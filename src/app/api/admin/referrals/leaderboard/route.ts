@@ -5,7 +5,7 @@ import { getDb } from "@/lib/mongodb";
 import { errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { createAdminLog } from "@/lib/adminLog";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { ObjectId } from "mongodb";
 import { ReferralAwardError } from "@/lib/contests/referralAward";
 import { awardIterationReferralsNow } from "@/lib/contests/engine";

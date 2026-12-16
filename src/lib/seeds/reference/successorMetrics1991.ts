@@ -1,5 +1,5 @@
 import { clamp } from "@/lib/numeric/rules";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { demographicAnchor1991 } from "./successorDemographicAnchors1991";
 import { makeEasternBlocStateMetrics } from "@/lib/seeds/shared/easternBlocMetrics";
 import { SUCCESSOR_NOMINAL_GDP_1991 } from "./successorGdp1991";

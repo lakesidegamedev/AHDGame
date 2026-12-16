@@ -17,6 +17,7 @@ import { LeanMapLegend } from "./LeanMapLegend";
 import { StateLeanPanel } from "./StateLeanPanel";
 import { useResourceMapData } from "./useResourceMapData";
 import { useFreightDemandData } from "./useFreightDemandData";
+import { registrationCell, useVoterRegistrationData } from "./useVoterRegistrationData";
 import { freightHaulLoadCaption } from "./freightHaulLoadCopy";
 import { COUNTRY_MAP_CONFIGS, type CountryMapConfig, type MapGameTime } from "./countryMapConfigs";
 
@@ -82,18 +83,35 @@ export function UnifiedMapWithModes({
 
   const resourceData = useResourceMapData(mode, config.id, resourceType);
   const freightData = useFreightDemandData(mode, config.id);
+  const registration = useVoterRegistrationData(mode, config.id);
 
   const regionData = useMemo(
     () =>
-      countryConfig.buildRegionData({
-        mode,
-        mapData,
-        leanAxis,
-        resourceData,
-        resourceToggle,
-        freightData,
-      }),
-    [countryConfig, mode, mapData, leanAxis, resourceData, resourceToggle, freightData]
+      mode === "voterRegistration"
+        ? Object.fromEntries(
+            countryConfig.regions.map((region) => [
+              region.id,
+              registrationCell(region.id, registration),
+            ])
+          )
+        : countryConfig.buildRegionData({
+            mode,
+            mapData,
+            leanAxis,
+            resourceData,
+            resourceToggle,
+            freightData,
+          }),
+    [
+      countryConfig,
+      mode,
+      mapData,
+      leanAxis,
+      resourceData,
+      resourceToggle,
+      freightData,
+      registration,
+    ]
   );
 
   const selectRegion = (id: string) => {
@@ -129,7 +147,7 @@ export function UnifiedMapWithModes({
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-10 lg:px-12">
+      <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-10 lg:px-12">
         <div className="mb-4 sm:mb-6 flex items-center gap-3">
           <BackButton iconOnly />
           <div className="min-w-0">
@@ -393,7 +411,7 @@ export function UnifiedMapWithModes({
             ← {displayName} Overview
           </Link>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

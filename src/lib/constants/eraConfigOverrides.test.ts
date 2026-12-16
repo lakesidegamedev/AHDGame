@@ -4,7 +4,7 @@ import path from "node:path";
 import { COUNTRY_CONFIGS, ERA_COUNTRY_CONFIG_OVERRIDES, getCountryConfig } from "./countries";
 import { SHIPPING_PRESETS } from "@/lib/world/eraRoster";
 import { vacantSeatsFor } from "@/lib/world/eraRoster";
-import { US_HOUSE_2020 } from "./historicalSeats";
+import { US_HOUSE_2020 } from "./historicalSeatsTables";
 
 describe("era country config overrides", () => {
   it("gives the 1953 Senate 96 seats, for 48 states", () => {

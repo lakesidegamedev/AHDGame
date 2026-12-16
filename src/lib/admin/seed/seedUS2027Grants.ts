@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { FederalBudget, StateBudget } from "@/lib/db/types";
+import type { FederalBudget, StateBudget } from "@/lib/db/types/budget";
 import { processFormulaGrants } from "@/lib/budget/grants";
 import { openingRegionalGrantBudget } from "@/lib/budget/rules/formulaGrants";
 import { federalSurplus } from "@/lib/budget/federalSurplus";

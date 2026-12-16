@@ -349,7 +349,9 @@ describe("POST /api/corporations/[id]/shares/consolidate", () => {
     const { runRequiredTransaction } = await import("@/lib/db/runRequiredTransaction");
     const { generateStockExchangeSnapshots } = await import("@/lib/turn/stockExchangeSnapshot");
     Object.assign(db, { client: {} });
-    vi.mocked(withAtomicEconomicCommand).mockImplementationOnce(withSessionDb);
+    vi.mocked(withAtomicEconomicCommand).mockImplementationOnce(
+      withSessionDb as typeof withAtomicEconomicCommand
+    );
     vi.mocked(runRequiredTransaction).mockImplementationOnce(async (work) => {
       const response = await work({} as Parameters<typeof work>[0]);
       expect(generateStockExchangeSnapshots).not.toHaveBeenCalled();

@@ -55,6 +55,17 @@ describe("ParliamentaryGovernmentActions appoint CTA", () => {
     expect(screen.getByRole("button", { name: APPOINT_BUTTON })).toBeTruthy();
   });
 
+  it("offers a seated Japanese member the ordinary nomination path", () => {
+    renderActions({
+      countryCode: "JP",
+      governmentStatus: "pending",
+      viewerMayAppoint: true,
+      memberMayNominate: true,
+    });
+    expect(screen.getByText(/As a lower-house member/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: APPOINT_BUTTON })).toBeTruthy();
+  });
+
   it("hides the nominate CTA while pending when the viewer is not eligible", () => {
     renderActions({ governmentStatus: "pending", viewerMayAppoint: false });
     expect(screen.queryByRole("button", { name: APPOINT_BUTTON })).toBeNull();

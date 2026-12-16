@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { buildStateRivals } from "@/lib/states/buildStateRivals";
 import { resolvePartyFamily, getDefaultPrimaryAllocation } from "@/lib/constants/primaryCalendar";
 import {
@@ -30,7 +30,7 @@ import {
   psInvestmentRate,
   PS_INVESTMENT_MAX_TIERS,
   STATE_PASSIVE_PS_PER_TURN,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+} from "@/lib/politicalStrength/strengthConstants";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { coerceStoredNumber } from "@/lib/utils/coerceStoredNumber";
 import { getGameTime } from "@/lib/time/gameTime";

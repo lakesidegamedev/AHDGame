@@ -30,10 +30,6 @@ type ScanRecord = {
   error?: string;
 };
 
-declare global {
-  var _ahdPostTurnScansRunning: boolean | undefined;
-}
-
 const SCANS: Array<{
   name: PostTurnScanName;
   run: (db: Db, turn: number) => Promise<unknown>;

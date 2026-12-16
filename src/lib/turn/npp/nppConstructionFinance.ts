@@ -22,7 +22,8 @@ import {
   convertFaceBetweenCurrencies,
   namedLoanPaymentDue,
   remainingLoanTurns,
-} from "@/lib/banking/lendingMath";
+} from "@/lib/banking/rules/lendingMath";
+import { LOAN_ORIGINATION_FEE_FRACTION } from "@/lib/banking/rules/loanFees";
 import { quoteConstructionFinance } from "@/lib/banking/rules/constructionFinance";
 import { CAPACITY_BUILD_CANCEL_REFUND } from "@/lib/constants/capacityEconomy";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
@@ -93,6 +94,15 @@ export interface NppConstructionFundingPool {
   /** Outstanding construction loans per borrower, converted to its cash currency. */
   constructionOutstandingByCorpAndCurrency?: ReadonlyMap<string, number>;
   fxByCurrency: ReadonlyMap<CurrencyCode, number>;
+}
+
+export interface NppConstructionWorkingCapacity {
+  lenders: Map<string, BankingSnapshot>;
+  borrowers: Map<string, { cashContributionLimitLocal: number; committedPaymentPerTurn: number }>;
+}
+
+export function createNppConstructionWorkingCapacity(): NppConstructionWorkingCapacity {
+  return { lenders: new Map(), borrowers: new Map() };
 }
 
 function borrowerCurrencyKey(corporationId: string, currency: CurrencyCode): string {
@@ -334,19 +344,28 @@ export async function loadNppConstructionFundingPool(input: {
 /** Pick the lowest-rate eligible same-currency lender, with id as stable tie break. */
 export function selectNppConstructionFundingContext(
   pool: NppConstructionFundingPool,
-  candidate: NppConstructionFinanceCandidate
+  candidate: NppConstructionFinanceCandidate,
+  working?: NppConstructionWorkingCapacity
 ): { bankId: ObjectId; principal: number; context: PreloadedConstructionFundingContext } | null {
   const borrowerId = candidate.corporation._id.toHexString();
   const baseBorrower = pool.borrowersByCorpAndCurrency.get(
     borrowerCurrencyKey(borrowerId, candidate.currency)
   );
   if (!baseBorrower) return null;
+  const borrowerKey = borrowerCurrencyKey(borrowerId, candidate.currency);
+  const borrowerCapacity = working?.borrowers.get(borrowerKey) ?? {
+    cashContributionLimitLocal: candidate.cashContributionLimitLocal,
+    committedPaymentPerTurn: baseBorrower.committedPaymentPerTurn,
+  };
   const principal = candidate.costLocal * CAPACITY_BUILD_CANCEL_REFUND;
   const options = pool.lendersByCurrency.get(candidate.currency) ?? [];
   const eligible: Array<{
     lender: NppConstructionLender;
+    snapshot: BankingSnapshot;
     borrower: BorrowerSnapshot;
     ratePercent: number;
+    contribution: number;
+    proceeds: number;
   }> = [];
   for (const lender of options) {
     if (lender.bank._id.equals(candidate.corporation._id)) continue;
@@ -357,10 +376,15 @@ export function selectNppConstructionFundingContext(
       { corporationId: borrowerId },
       (fundId) => lender.fundConstituents.get(fundId) ?? []
     );
-    const borrower: BorrowerSnapshot = { ...baseBorrower, blocked };
+    const snapshot = working?.lenders.get(lender.snapshot.bankId) ?? lender.snapshot;
+    const borrower: BorrowerSnapshot = {
+      ...baseBorrower,
+      committedPaymentPerTurn: borrowerCapacity.committedPaymentPerTurn,
+      blocked,
+    };
     const quote = quoteConstructionFinance({
       enabled: true,
-      bank: lender.snapshot,
+      bank: snapshot,
       borrower,
       loanId: "000000000000000000000001",
       claimId: "npp-quote",
@@ -369,11 +393,20 @@ export function selectNppConstructionFundingContext(
       termTurns: NPP_CONSTRUCTION_FINANCE_TERM_TURNS,
       constructionCostLocal: candidate.costLocal,
       collateralCostLocal: candidate.costLocal,
-      borrowerCashLocal: candidate.cashContributionLimitLocal,
+      borrowerCashLocal: Math.min(
+        candidate.cashContributionLimitLocal,
+        borrowerCapacity.cashContributionLimitLocal
+      ),
     });
-    if (!quote.allowed || quote.borrowerContribution > candidate.cashContributionLimitLocal)
-      continue;
-    eligible.push({ lender, borrower, ratePercent: quote.ratePercent });
+    if (!quote.allowed) continue;
+    eligible.push({
+      lender,
+      snapshot,
+      borrower,
+      ratePercent: quote.ratePercent,
+      contribution: quote.borrowerContribution,
+      proceeds: quote.proceeds,
+    });
   }
   eligible.sort(
     (a, b) =>
@@ -382,8 +415,27 @@ export function selectNppConstructionFundingContext(
   );
   const selected = eligible[0];
   if (!selected) return null;
+  if (working) {
+    const charter = selected.snapshot.charter!;
+    working.lenders.set(selected.snapshot.bankId, {
+      ...selected.snapshot,
+      corporationLiquidCapital: selected.snapshot.corporationLiquidCapital,
+      charter: {
+        ...charter,
+        cashReserves: (charter.cashReserves ?? 0) - selected.proceeds,
+        totalLoans: (charter.totalLoans ?? 0) + principal,
+      },
+    });
+    working.borrowers.set(borrowerKey, {
+      cashContributionLimitLocal:
+        borrowerCapacity.cashContributionLimitLocal - selected.contribution,
+      committedPaymentPerTurn:
+        borrowerCapacity.committedPaymentPerTurn +
+        namedLoanPaymentDue(principal, selected.ratePercent, NPP_CONSTRUCTION_FINANCE_TERM_TURNS),
+    });
+  }
   const context: PreloadedConstructionFundingContext = {
-    bankSnapshot: selected.lender.snapshot,
+    bankSnapshot: selected.snapshot,
     bankCorporation: selected.lender.bank,
     borrowerSnapshot: selected.borrower,
     turn: pool.turn,
@@ -430,6 +482,7 @@ export function boundNppShortageGrowthFinanceCandidates(
     const corporationId = candidate.corporation._id.toHexString();
     currencyByCorp.set(corporationId, candidate.currency);
     const principalLocal = candidate.costLocal * CAPACITY_BUILD_CANCEL_REFUND;
+    const netProceedsLocal = principalLocal * (1 - LOAN_ORIGINATION_FEE_FRACTION);
     return [
       {
         candidate,
@@ -438,7 +491,7 @@ export function boundNppShortageGrowthFinanceCandidates(
         pressure: candidate.shortageGrowth.pressure,
         paybackTurns: candidate.shortageGrowth.paybackTurns,
         principalLocal,
-        contributionLocal: candidate.costLocal - principalLocal,
+        contributionLocal: candidate.costLocal - netProceedsLocal,
         cashContributionLimitLocal: candidate.cashContributionLimitLocal,
         unitsOrdered: candidate.order.unitsOrdered,
       },

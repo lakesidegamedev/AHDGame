@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import { viewerRunsCorporation } from "@/lib/corporations/ceoActor";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import {
   acquirerOwnershipPercent,

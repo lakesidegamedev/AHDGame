@@ -1,5 +1,5 @@
 import { getCountryConfig, type CountryId, isDirectElection } from "@/lib/constants/countries";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 /**

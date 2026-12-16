@@ -2,13 +2,11 @@
  * Shared types and interfaces for the election engine sub-modules.
  */
 
-import type {
-  State,
-  StateDemographics,
-  StateDemographicTurnout,
-  StateRegistrationPool,
-} from "@/lib/db/types";
-import type { StatePartyOrg } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import type { StateRegistrationPool } from "@/lib/db/types/stateRegistrationPool";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { CountryId } from "@/lib/constants/countries";
 import type { RegionDemographics } from "@/lib/db/types/regionDemographics";
 

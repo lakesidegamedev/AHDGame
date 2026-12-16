@@ -33,6 +33,7 @@ import {
   SETTLED_DESIRE_TARGET,
 } from "@/lib/constants/referendum";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
+import { logger } from "@/lib/observability/logger";
 
 export interface ReferendumVoteOutcome {
   finalYesShare: number;
@@ -153,7 +154,9 @@ async function applyReferendumOutcomeInTransaction(
         note: "Parliamentary consent voting is open; conversion follows enactment.",
       },
     }).catch((err) =>
-      console.error(`${ref.regionId} referendum_passed history write failed:`, err)
+      logger.error("referendum", "referendum_passed history write failed", err, {
+        regionId: ref.regionId,
+      })
     );
     await afterCommit(db, () =>
       announceReferendumVoteResult(ref, {
@@ -200,7 +203,11 @@ async function applyReferendumOutcomeInTransaction(
       finalYesShare: outcome.finalYesShare,
       turnout: outcome.turnout,
     },
-  }).catch((err) => console.error(`${ref.regionId} referendum_failed history write failed:`, err));
+  }).catch((err) =>
+    logger.error("referendum", "referendum_failed history write failed", err, {
+      regionId: ref.regionId,
+    })
+  );
   await afterCommit(db, () =>
     announceReferendumVoteResult(ref, {
       passed: false,

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
-import { seatGroupsFor } from "@/lib/constants/historicalSeats";
+import { seatGroupsFor } from "@/lib/seats/rules/historicalSeats";
 import { getHouseSeats } from "@/lib/constants/states";
 import { seedOpeningHouseHolders } from "./seedOpeningHolders";
 

@@ -48,6 +48,25 @@ function input(over: Partial<PlantsCapacityInput> = {}): PlantsCapacityInput {
 }
 
 describe("computePlantsCapacity — plants capacity advance + P5 basis (#588)", () => {
+  it.each([0, 24.8])("keeps whole plant operating capacity when wear starts at %s", (wear) => {
+    const args = input({
+      isFlipTurn: false,
+      wholePlants: true,
+      sector: {
+        ...input().sector,
+        capitalStock: 1000,
+        plantCount: 40,
+        plantUnitRemainder: 0,
+        plantWearUnits: wear,
+        plantsStartTurn: 900,
+      } as PlantsCapacityInput["sector"],
+    });
+    const legacy = computePlantsCapacity(args);
+    const fast = computePlantsCapacity({ ...args, skipSettlementOwnedCapacity: true });
+    expect(fast.plantsOwnedCapacity).toBe(legacy.plantsOwnedCapacity);
+    expect(fast.plantsCapacity).toBe(legacy.plantsCapacity);
+    expect(fast.plantsNameplateRevenue).toBe(legacy.plantsNameplateRevenue);
+  });
   it("is inert when plants are off", () => {
     const r = computePlantsCapacity(input({ plantsEnabled: false, isFlipTurn: false }));
     expect(r.mothballed).toBe(false);

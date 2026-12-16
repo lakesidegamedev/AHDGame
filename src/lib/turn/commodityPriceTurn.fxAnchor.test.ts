@@ -44,8 +44,8 @@ describe("commodityPriceTurn sector currency anchoring", () => {
 
   it("normalizes foreign-owned sector revenue at the host currency rate", async () => {
     const corporationId = new ObjectId();
-    const positionalReads = [
-      [
+    const rowsByCollection: Record<string, unknown[]> = {
+      corporateSectors: [
         {
           _id: new ObjectId(),
           corporationId,
@@ -58,8 +58,7 @@ describe("commodityPriceTurn sector currency anchoring", () => {
           transitionStartTurn: null,
         },
       ],
-      [],
-      [
+      corporations: [
         {
           _id: corporationId,
           countryId: "US",
@@ -69,45 +68,21 @@ describe("commodityPriceTurn sector currency anchoring", () => {
           headquartersState: "US-CA",
         },
       ],
-      [],
-      [{ _id: "FR-IDF", countryId: "FR", gdp: 1_000_000 }],
-      [],
-      [],
-      [
+      states: [{ _id: "FR-IDF", countryId: "FR", gdp: 1_000_000 }],
+      exchangeRates: [
         { currencyCode: "USD", rate: 1 },
         { currencyCode: "FRF", rate: 400 },
       ],
-      [],
-      [],
-      [],
-    ];
-
-    const dataCollection = vi.fn();
-    for (const data of positionalReads) {
-      dataCollection.mockReturnValueOnce(createChainableCursor(data));
-    }
-    dataCollection.mockReturnValue({
+    };
+    mockCollection.mockImplementation((name: string) => ({
       bulkWrite: mockBulkWrite,
       insertMany: vi.fn().mockResolvedValue({ insertedIds: [] }),
       updateOne: vi.fn().mockResolvedValue({}),
       deleteMany: vi.fn().mockResolvedValue({}),
       createIndex: vi.fn().mockResolvedValue(""),
       findOne: vi.fn().mockResolvedValue(null),
-      find: vi.fn().mockReturnValue(createChainableCursor([])),
-    });
-    // The ledger configuration read precedes the sector data reads and must
-    // not consume a positional fixture intended for a different collection.
-    const ledgerConfig = {
-      findOne: vi.fn().mockResolvedValue(null),
-      updateOne: vi.fn().mockResolvedValue({}),
-    };
-    mockCollection.mockImplementation((name: string) =>
-      name === "gameConfig"
-        ? ledgerConfig
-        : name === "countryGameStates"
-          ? { find: () => createChainableCursor([]) }
-          : dataCollection(name)
-    );
+      find: vi.fn().mockReturnValue(createChainableCursor(rowsByCollection[name] ?? [])),
+    }));
 
     await processCommodityPriceTurn(100);
 

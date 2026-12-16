@@ -218,4 +218,67 @@ describe("supply-chain attribution", () => {
         );
     }
   });
+  it("drops pure floating-point dust relationships while retaining real flows", () => {
+    const fakeReceipt = {
+      turn: 5,
+      offers: [
+        {
+          id: id("CT", "output"),
+          accountId: "company",
+          commodity: "steel",
+          book: "world",
+          units: 10,
+          unitPrice: 2,
+          countryId: "US",
+          stateId: "CT",
+        },
+      ],
+      orders: [
+        {
+          id: id("real", "input"),
+          accountId: "buyer-real",
+          commodity: "steel",
+          book: "world",
+          units: 4,
+          maximumUnitPrice: 5,
+          countryId: "US",
+          stateId: "NY",
+        },
+        {
+          id: id("dust", "input"),
+          accountId: "buyer-dust",
+          commodity: "steel",
+          book: "world",
+          units: 1e-16,
+          maximumUnitPrice: 5,
+          countryId: "US",
+          stateId: "NY",
+        },
+      ],
+      fills: [
+        {
+          orderId: id("real", "input"),
+          kind: "sale" as const,
+          unitPrice: 2,
+          units: 4,
+          sellerCountry: "US",
+          buyerCountry: "US",
+          supplierOfferIds: [id("CT", "output")],
+        },
+        {
+          orderId: id("dust", "input"),
+          kind: "sale" as const,
+          unitPrice: 2,
+          units: 1e-16,
+          sellerCountry: "US",
+          buyerCountry: "US",
+          supplierOfferIds: [id("CT", "output")],
+        },
+      ],
+      tradeCount: 2,
+    };
+    const flows = companyFlows(fakeReceipt, "company", sites);
+    expect(flows).toHaveLength(1);
+    expect(flows[0]).toMatchObject({ counterpartyId: "buyer-real", units: 4, amount: 8 });
+  });
 });

@@ -1,9 +1,21 @@
 import type { Db } from "mongodb";
 import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
-import type { State } from "@/lib/db/types";
-import { allRegionCodes } from "./regionManifest";
+import type { State } from "@/lib/db/types/state";
+import { allRegionCodes, SOVIET_REPUBLIC_LOOKUP_SHARD } from "./regionManifest";
 import type { WorldEntityId } from "@/lib/world/worldEntityManifest";
 import { statesCollection } from "@/lib/db/repositories/states";
+import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
+
+/** Include the aggregate geometry only in a world seeded with those regions. */
+export async function regionCodesForWorld(db: Db): Promise<string[]> {
+  const country = await countryGameStatesCollection<{
+    _id: string;
+    ruColdWarRepublicRegions?: boolean;
+  }>(db).findOne({ _id: "RU" }, { projection: { ruColdWarRepublicRegions: 1 } });
+  return country?.ruColdWarRepublicRegions
+    ? [...allRegionCodes(), ...SOVIET_REPUBLIC_LOOKUP_SHARD.codes]
+    : allRegionCodes();
+}
 
 /**
  * Of the requested codes with no `states` doc, which have SECEDED into a
@@ -115,6 +127,9 @@ export async function regionCodesOfCountry(db: Db, countryId: WorldEntityId): Pr
     .find({ countryId: countryId as CountryId })
     .project({ _id: 1 })
     .toArray();
-  const drawable = new Set(allRegionCodes());
+  const hasRepublic = docs.some((doc) =>
+    SOVIET_REPUBLIC_LOOKUP_SHARD.codes.includes(String(doc._id))
+  );
+  const drawable = new Set(hasRepublic ? await regionCodesForWorld(db) : allRegionCodes());
   return docs.map((d) => String(d._id)).filter((code) => drawable.has(code));
 }

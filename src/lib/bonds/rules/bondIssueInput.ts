@@ -50,7 +50,7 @@ export type BondIssueLimit = "perIssuance" | "leverage" | "exitEquity";
 export function bondIssueLimitText(limit: BondIssueLimit | undefined): string {
   switch (limit) {
     case "exitEquity":
-      return "what creditors could recover if the corporation sold up";
+      return "recoverable asset value";
     case "leverage":
       return "the debt to equity limit";
     case "perIssuance":

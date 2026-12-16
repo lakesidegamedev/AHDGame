@@ -8,8 +8,10 @@
  * `launchCorpProspect` command a player uses (cost, cap, ledger).
  */
 
+import { boundSession } from "@/lib/db/sessionDb";
+import { runInLanes } from "@/lib/turn/settlementLanes";
 import type { Db } from "mongodb";
-import type { CorporateSector, ExchangeRate, GameConfig } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types";
 import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
 import type { ExtractableResource } from "@/lib/constants/commodities";
 import { EXTRACTABLE_RESOURCES } from "@/lib/constants/commodities";
@@ -18,13 +20,15 @@ import { getExtractionStrategyResources } from "@/lib/corporations/extractionStr
 import { launchCorpProspect } from "@/lib/extraction/commands/launchCorpProspect";
 import { getStateResourceCapacityCollection } from "@/lib/db/collections/stateResourceCapacity";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
-import { glutStaggerEligible } from "@/lib/turn/npp/cohort";
+import { glutStaggerEligible, glutStaggerFilter } from "@/lib/turn/npp/cohort";
+import { operatorPermissionsFor } from "@/lib/turn/npp/operatorPermissions";
+import { operatorMay } from "@/lib/corporations/rules/operatorPolicy";
+import { getNppCashFloorAnchor } from "@/lib/turn/npp/nppCashReserve";
 import { prospectCostAnchor } from "@/lib/constants/prospecting";
 import {
   anchorToCorpCapital,
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
-import { SETTLEMENT_HISTORY_EXCLUDED } from "@/lib/banking/settlementHistory";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
@@ -46,6 +50,7 @@ export type NppProspectPick = {
 export function pickNppProspect(args: {
   corpId: string;
   cashLocal: number;
+  cashFloorLocal?: number;
   fxRate: number;
   currencyCode: string | undefined;
   sectors: Array<{
@@ -87,8 +92,12 @@ export function pickNppProspect(args: {
       const costLocal = args.currencyCode
         ? anchorToCorpCapital(costAnchor, args.currencyCode, args.fxRate)
         : costAnchor;
+      const floorLocal =
+        typeof args.cashFloorLocal === "number" && Number.isFinite(args.cashFloorLocal)
+          ? Math.max(0, args.cashFloorLocal)
+          : 0;
       if (costLocal > args.cashLocal * NPP_PROSPECT_CASH_SHARE) continue;
-      if (args.cashLocal - costLocal <= 0) continue;
+      if (args.cashLocal - costLocal < floorLocal || args.cashLocal - costLocal <= 0) continue;
       const score = ratio;
       if (!best || score > best.score) {
         best = { stateId: s.stateId, resource, score, costLocal };
@@ -99,37 +108,86 @@ export function pickNppProspect(args: {
   return { corpId: args.corpId, stateId: best.stateId, resource: best.resource };
 }
 
-export async function processNppProspecting(db: Db, turn: number, now: Date): Promise<number> {
-  const cfg = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    { projection: { prospectingEnabled: 1 } }
-  );
+export async function processNppProspecting(
+  db: Db,
+  turn: number,
+  now: Date,
+  options?: { prospectingEnabled: boolean }
+): Promise<number> {
+  const cfg =
+    options ??
+    (await gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { prospectingEnabled: 1 } }
+    ));
   if (cfg?.prospectingEnabled !== true) return 0;
 
   const nppCorps = await corporationsCollection(db)
     .find(
       { ceoType: "npp", type: "extraction", suspended: { $ne: true } },
-      { projection: SETTLEMENT_HISTORY_EXCLUDED }
+      {
+        projection: {
+          countryId: 1,
+          countryOwnerId: 1,
+          ownershipState: 1,
+          ceoType: 1,
+          caretakerCeo: 1,
+          operatorPolicy: 1,
+          groupDirection: 1,
+          subsidiaryFormalizedAtTurn: 1,
+          liquidCapital: 1,
+          liquidCurrencyCode: 1,
+          type: 1,
+          secondaryType: 1,
+          name: 1,
+          userId: 1,
+          rdScore: 1,
+        },
+      }
     )
     .toArray();
   if (nppCorps.length === 0) return 0;
 
   const corpIds = nppCorps.map((c) => c._id);
-  const sectors = await corporateSectorsCollection(db)
-    .find(
-      { corporationId: { $in: corpIds }, sectorType: "extraction" },
-      {
-        projection: {
-          corporationId: 1,
-          stateId: 1,
-          countryId: 1,
-          sectorType: 1,
-          mothballed: 1,
-          strategyId: 1,
+  const [sectors, priceDocs, rateDocs, surveys] = await Promise.all([
+    corporateSectorsCollection(db)
+      .find(
+        // Retain the full company list for lane scheduling. Only this
+        // turn's eligible companies can inspect their extraction sites.
+        {
+          corporationId: { $in: corpIds },
+          sectorType: "extraction",
+          ...glutStaggerFilter(turn, "corporationId"),
         },
-      }
-    )
-    .toArray();
+        {
+          projection: {
+            corporationId: 1,
+            stateId: 1,
+            countryId: 1,
+            sectorType: 1,
+            mothballed: 1,
+            strategyId: 1,
+          },
+        }
+      )
+      .toArray(),
+    commodityPricesCollection(db)
+      .find(
+        {},
+        { projection: { commodity: 1, turn: 1, basePrice: 1, globalPrice: 1, nationalPrices: 1 } }
+      )
+      .toArray(),
+    exchangeRatesCollection(db)
+      .find({}, { projection: { currencyCode: 1, rate: 1 } })
+      .toArray(),
+    prospectingSurveysCollection<{
+      stateId: string;
+      resource: ExtractableResource;
+      status: string;
+    }>(db)
+      .find({ status: "succeeded" }, { projection: { stateId: 1, resource: 1 } })
+      .toArray(),
+  ]);
   const sectorsByCorp = new Map<string, CorporateSector[]>();
   for (const s of sectors) {
     const key = s.corporationId.toString();
@@ -138,7 +196,6 @@ export async function processNppProspecting(db: Db, turn: number, now: Date): Pr
     sectorsByCorp.set(key, list);
   }
 
-  const priceDocs = await commodityPricesCollection(db).find({}).toArray();
   const priceByCommodity = new Map<string, CommodityPrice>();
   for (const doc of priceDocs) {
     const existing = priceByCommodity.get(doc.commodity);
@@ -148,19 +205,12 @@ export async function processNppProspecting(db: Db, turn: number, now: Date): Pr
   }
 
   const fxByCurrency = new Map<string, number>();
-  for (const rate of await exchangeRatesCollection(db).find({}).toArray()) {
+  for (const rate of rateDocs) {
     if (rate.currencyCode && typeof rate.rate === "number" && rate.rate > 0) {
       fxByCurrency.set(rate.currencyCode, rate.rate);
     }
   }
 
-  const surveys = await prospectingSurveysCollection<{
-    stateId: string;
-    resource: ExtractableResource;
-    status: string;
-  }>(db)
-    .find({ status: "succeeded" }, { projection: { stateId: 1, resource: 1 } })
-    .toArray();
   const successCounts = new Map<string, number>();
   for (const s of surveys) {
     const key = `${s.stateId}:${s.resource}`;
@@ -188,15 +238,23 @@ export async function processNppProspecting(db: Db, turn: number, now: Date): Pr
   }
 
   let launched = 0;
-  for (const corp of nppCorps) {
-    if (isStateOwned(corp)) continue;
-    if (!glutStaggerEligible(corp._id.toString(), turn)) continue;
+  await runInLanes(nppCorps, boundSession(db) ? 1 : 8, async (corp) => {
+    if (isStateOwned(corp)) return;
+    if (corp.caretakerCeo?.mandate === "passive") return;
+    if (corp.groupDirection?.allowInvestment === false) return;
+    if (!operatorMay(operatorPermissionsFor(corp), "grow")) return;
+    if (!glutStaggerEligible(corp._id.toString(), turn)) return;
     const corpSectors = sectorsByCorp.get(corp._id.toString()) ?? [];
     const currencyCode = resolveCorpLiquidCurrencyCode(corp);
     const fxRate = (currencyCode && fxByCurrency.get(currencyCode)) || 1;
+    const floorAnchor = getNppCashFloorAnchor(undefined, 1);
+    const cashFloorLocal = currencyCode
+      ? anchorToCorpCapital(floorAnchor, currencyCode, fxRate)
+      : floorAnchor;
     const pick = pickNppProspect({
       corpId: corp._id.toString(),
       cashLocal: corp.liquidCapital ?? 0,
+      cashFloorLocal,
       fxRate,
       currencyCode,
       sectors: corpSectors,
@@ -211,7 +269,7 @@ export async function processNppProspecting(db: Db, turn: number, now: Date): Pr
       hasDeposit: (stateId, resource, countryId) =>
         countryId != null && depositKeys.has(`${countryId}:${stateId}:${resource}`),
     });
-    if (!pick) continue;
+    if (!pick) return;
     const result = await launchCorpProspect(
       db,
       corp,
@@ -220,6 +278,6 @@ export async function processNppProspecting(db: Db, turn: number, now: Date): Pr
       now
     );
     if (result.ok) launched += 1;
-  }
+  });
   return launched;
 }

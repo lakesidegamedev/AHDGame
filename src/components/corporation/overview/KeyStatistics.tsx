@@ -9,7 +9,7 @@ import { CompareBars } from "../ledger/CompareBars";
 import { RatingScale } from "../ledger/RatingScale";
 import { StackBar } from "../ledger/StackBar";
 import type { LedgerSegment } from "../ledger/seriesColours";
-import type { corpIncomeBasis } from "../financials/financialsModel";
+import { bondCouponSettlementStatus, type corpIncomeBasis } from "../financials/financialsModel";
 import type {
   BalanceSheet,
   BondInfo,
@@ -137,11 +137,17 @@ export function KeyStatistics({
   });
 
   const recorded = financials.lastTurnReconciliation?.statement ?? null;
-  const recordedTurn = financials.lastTurnReconciliation?.turn;
+  const recordedTurn = financials.lastTurnReconciliation?.turn ?? financials.realizedIncomeTurn;
+  const couponStatus = bondCouponSettlementStatus(financials);
+  const showForecastNet =
+    basis?.isRealized === true &&
+    typeof financials.income === "number" &&
+    Number.isFinite(financials.income) &&
+    Math.abs(scale(financials.income) - scale(basis.netIncome)) >= 1;
   // A recorded turn is drawn from its own books end to end; otherwise the forecast is used throughout.
   const recordedSplit = basis?.isRealized && recorded ? recordedRevenueSplit(recorded) : null;
   const splitRevenue = recordedSplit ? (recorded?.revenue ?? 0) : financials.totalRevenue;
-  const split = recordedSplit ?? (basis ? revenueSplit(financials, basis) : null);
+  const split = recordedSplit ?? (basis && !recorded ? revenueSplit(financials, basis) : null);
   const splitSegments: LedgerSegment[] = split
     ? (
         [
@@ -308,6 +314,23 @@ export function KeyStatistics({
                     ? `recorded, turn ${recordedTurn}`
                     : "recorded"
                   : "projected"
+              }
+            />
+          )}
+          {showForecastNet && (
+            <KVRow
+              label={`Net income, forecast${suffix}`}
+              value={
+                <span className={signTone(financials.income)}>
+                  {est(fmtSigned(scale(financials.income)))}
+                </span>
+              }
+              hint={
+                couponStatus?.kind === "arrears"
+                  ? `includes ${est(fmt(scale(couponStatus.unpaidDaily)))} unpaid coupons`
+                  : couponStatus?.kind === "new_holdings"
+                    ? "includes new bond coupons"
+                    : "forecast"
               }
             />
           )}

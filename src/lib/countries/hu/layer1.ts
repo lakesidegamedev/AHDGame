@@ -1,14 +1,15 @@
+import { censusRecords, convertLayer1Census } from "@/lib/seeds/international/convertLayer1Census";
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { easternBlocEraKey, makeEasternBlocModel } from "@/lib/seeds/shared/easternBlocModel";
-import { huRegionCensusData, type HURegionLayer1 } from "@/lib/seeds/hu/huRegionCensusData";
+import { huRegionCensusData } from "@/lib/seeds/hu/huRegionCensusData";
 import { huRegionCensusData1953 } from "@/lib/seeds/hu/huRegionCensusData1953";
 
 type Census = Record<string, Record<string, Record<string, number>>>;
 
 const ERA_CENSUS: Record<"1953" | "1979", Census> = {
-  "1953": huRegionCensusData1953 as unknown as Census,
-  "1979": huRegionCensusData as unknown as Census,
+  "1953": censusRecords(huRegionCensusData1953),
+  "1979": censusRecords(huRegionCensusData),
 };
 
 /**
@@ -152,18 +153,7 @@ const MODERN_POSITIONS: Record<string, Record<string, DemographicPosition>> = {
  * 2027 retrofit keeps the same six region ids, so keys resolve either way.
  */
 function getHuModernModel(): CountryLayer1Model {
-  const census = Object.fromEntries(
-    Object.entries(huRegionCensusData).map(([regionId, layer1]: [string, HURegionLayer1]) => [
-      regionId,
-      {
-        ethnicity: layer1.ethnicity as unknown as Record<string, number>,
-        age: layer1.age as unknown as Record<string, number>,
-        education: layer1.education as unknown as Record<string, number>,
-        income: layer1.income as unknown as Record<string, number>,
-        urbanization: layer1.urbanization as unknown as Record<string, number>,
-      },
-    ])
-  );
+  const census = convertLayer1Census(huRegionCensusData);
   return {
     countryId: "HU",
     categoryId: "hu_voterGroups",
@@ -171,8 +161,8 @@ function getHuModernModel(): CountryLayer1Model {
     dims: ["ethnicity", "age", "education", "income", "urbanization"],
     turnoutRates: MODERN_TURNOUT,
     positions: MODERN_POSITIONS,
-    composition: MODERN_COMPOSITION as unknown as CountryLayer1Model["composition"],
-    defaultLeans: MODERN_LEANS as unknown as CountryLayer1Model["defaultLeans"],
+    composition: MODERN_COMPOSITION,
+    defaultLeans: MODERN_LEANS,
     census,
   };
 }

@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
 import { checkWikiDisabled } from "@/lib/api/wikiGuard";
-import type { WikiPage, SystemTag } from "@/lib/db/types";
+import type { SystemTag } from "@/lib/db/types/systemTag";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
 import { wikiPagesCollection } from "@/lib/db/repositories/wikiPages";
 import { systemTagsCollection } from "@/lib/db/repositories/systemTags";
 

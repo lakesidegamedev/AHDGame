@@ -5,7 +5,7 @@ import { recordAudit } from "@/lib/audit/recordAudit";
 import { checkRateLimit, ELECTION_LIMITS, rateLimitResponse } from "@/lib/api/rateLimit";
 import { logRequest } from "@/lib/api/requestLog";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
-import type { ElectionCandidate } from "@/lib/db/types";
+import type { ElectionCandidate } from "@/lib/db/types/election";
 import { removeWithdrawnCandidateFromTally } from "@/lib/elections/engine/tallyCleaner";
 import { resolveElectionRouteParam } from "@/lib/elections/electionParamResolution";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";

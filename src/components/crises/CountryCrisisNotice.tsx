@@ -16,12 +16,15 @@ export async function CountryCrisisNotice({
     .find(
       {
         status: "active",
-        $or: [
-          { scope: "country", countryIds: countryId },
-          { scope: "global", countryIds: countryId },
-          { scope: "global", countryIds: { $size: 0 } },
-          ...(regionId ? [{ scope: "region" as const, regionIds: regionId }] : []),
-        ],
+        ...(regionId
+          ? { regionIds: regionId }
+          : {
+              $or: [
+                { scope: "country" as const, countryIds: countryId },
+                { scope: "global" as const, countryIds: countryId },
+                { scope: "global" as const, countryIds: { $size: 0 } },
+              ],
+            }),
       },
       { projection: { name: 1 }, sort: { startTurn: -1, _id: -1 }, limit: regionId ? 5 : undefined }
     )
@@ -29,15 +32,16 @@ export async function CountryCrisisNotice({
 
   if (crises.length === 0) return null;
 
+  const label = regionId ? "Crises affecting this region" : "Active crises";
   return (
     // A notice above the page title, not a page section: a labelled aside with
     // a plain title, so the page's own H1 stays first in the heading outline.
     <aside
-      aria-label="Active crises"
+      aria-label={label}
       className={`rounded-xl border border-card-border bg-card px-4 py-3 ${className ?? ""}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-body font-semibold text-foreground">Active crises</p>
+        <p className="text-body font-semibold text-foreground">{label}</p>
         <Link className="text-body text-primary hover:underline" href="/world/crises">
           Crisis board
         </Link>

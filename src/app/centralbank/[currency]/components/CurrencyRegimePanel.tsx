@@ -4,21 +4,10 @@ import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui";
-import { CentralBankSection } from "./CentralBankSection";
+import { InfoTooltip } from "@/components/InfoTooltip";
 import { InterventionPreview } from "./InterventionPreview";
+import { CentralBankSection } from "./CentralBankSection";
 import type { DefencePreviewContext } from "@/lib/currency/intervention/rules/preview";
-
-/**
- * B6 currency regimes, from the chair's seat.
- *
- * The regime is a declared commitment (float, band, or peg) plus a capital
- * account stance, and the impossible trinity prices the combination: a stable
- * rate with an open capital account costs the policy rate.
- *
- * Country-scoped only: an intorg bank has no single chair-declared regime,
- * and the API path this posts to is country-scoped. Only the seated chair
- * may post; admins change it through the same seat.
- */
 
 type FxRegime = "float" | "band" | "peg";
 
@@ -44,11 +33,10 @@ const REGIME_LABELS: Record<FxRegime, string> = {
   peg: "Peg",
 };
 
-const REGIME_BLURBS: Record<FxRegime, string> = {
-  float:
-    "The rate goes where the market takes it. No reserves are committed to defending anything.",
-  band: "A public promise to defend a corridor. Set the floor and ceiling in the intervention band controls on this tab; the trinity treats a band as a fixed rate.",
-  peg: "A hard commitment to one rate. With an open capital account, defending it takes the policy rate out of your hands.",
+const REGIME_SHORT: Record<FxRegime, string> = {
+  float: "Market-set, zero defense spend",
+  band: "Defend floor/ceiling corridor",
+  peg: "Hard target; costs rate if open",
 };
 
 export function CurrencyRegimePanel({
@@ -74,6 +62,7 @@ export function CurrencyRegimePanel({
   const [regime, setRegime] = useState<FxRegime>("float");
   const [capitalControls, setCapitalControls] = useState(false);
   const [pegTarget, setPegTarget] = useState("");
+  const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -133,6 +122,7 @@ export function CurrencyRegimePanel({
       } else {
         setSuccess(`Regime declared. ${json.summary ?? ""}`.trim());
         setConfirming(false);
+        setEditing(false);
         await load();
         onChanged();
       }
@@ -144,68 +134,94 @@ export function CurrencyRegimePanel({
   }
 
   return (
-    <CentralBankSection title="Currency regime">
-      <InlineError error={loadError} className="text-body text-error" />
+    <CentralBankSection
+      title="Currency regime"
+      action={
+        <div className="flex flex-wrap items-center gap-1.5">
+          {data && (
+            <>
+              <span className="rounded-md border border-card-border bg-card-elevated px-2 py-0.5 text-body-sm font-semibold text-foreground">
+                {REGIME_LABELS[data.regime]}
+                {data.regime === "peg" && data.pegTarget != null
+                  ? ` @ ${data.pegTarget.toFixed(4)}`
+                  : ""}{" "}
+                · {data.capitalControls ? "Closed capital" : "Open capital"}
+              </span>
+              {cooldownRemaining > 0 && (
+                <span className="rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 font-mono text-body-sm text-warning">
+                  {cooldownRemaining}t lock
+                </span>
+              )}
+              {isChair && cooldownRemaining === 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing((prev) => !prev);
+                    setConfirming(false);
+                  }}
+                  className="text-body-sm font-medium text-primary hover:underline"
+                >
+                  {editing ? "Close" : "Change"}
+                </button>
+              )}
+            </>
+          )}
+          <InfoTooltip
+            trigger={
+              <span className="inline-flex h-4 w-4 cursor-help items-center justify-center rounded-full border border-card-border text-body-sm text-muted">
+                ?
+              </span>
+            }
+            width={280}
+          >
+            <p className="text-body-sm text-muted">
+              A regime declaration locks for 48 turns. Under the impossible trinity, defending a peg
+              or band with an open capital account hands the policy rate to the FX commitment.
+            </p>
+          </InfoTooltip>
+        </div>
+      }
+    >
+      <InlineError error={loadError} className="mb-2 text-body-sm text-error" />
 
       {data && (
-        <div className="mb-4 max-w-3xl text-body">
-          <p>
-            Declared regime: <span className="font-semibold">{REGIME_LABELS[data.regime]}</span>
-            {data.regime === "peg" && data.pegTarget != null && (
-              <>
-                {" "}
-                at <span className="font-mono">{data.pegTarget.toFixed(4)}</span> per internal unit
-              </>
-            )}{" "}
-            with the capital account{" "}
-            <span className="font-semibold">{data.capitalControls ? "closed" : "open"}</span>
-          </p>
-          <p className="mt-1 text-muted">{data.summary}</p>
-          <div className="mt-3 grid grid-cols-1 gap-1 sm:grid-cols-3">
-            <TrinityCorner label="Stable exchange rate" held={data.trinity.exchangeRateStability} />
-            <TrinityCorner label="Free capital movement" held={data.trinity.capitalMobility} />
-            <TrinityCorner
-              label="Independent policy rate"
-              held={data.trinity.monetaryIndependence}
-            />
-          </div>
-          {data.trinity.wasteful && (
-            <p className="mt-2 text-warning">
-              This configuration gives up more than the trinity requires.
-            </p>
-          )}
-          {cooldownRemaining > 0 && (
-            <p className="mt-2 text-warning">
-              Cooldown: {cooldownRemaining} turn{cooldownRemaining === 1 ? "" : "s"} before the
-              regime can be changed again.
-            </p>
-          )}
+        <div className="flex flex-wrap gap-1.5">
+          <TrinityPill label="Stable FX" held={data.trinity.exchangeRateStability} />
+          <TrinityPill label="Free capital" held={data.trinity.capitalMobility} />
+          <TrinityPill label="Independent rate" held={data.trinity.monetaryIndependence} />
         </div>
       )}
 
-      {isChair && data && (
-        <div className="space-y-3 border-t border-card-border pt-4">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      {data?.trinity.wasteful && (
+        <p className="mt-2 text-body-sm text-warning">
+          This configuration gives up more than the trinity requires.
+        </p>
+      )}
+
+      {isChair && data && editing && (
+        <div className="mt-3 space-y-3 border-t border-card-border/60 pt-3">
+          <div className="grid grid-cols-3 gap-2">
             {(Object.keys(REGIME_LABELS) as FxRegime[]).map((r) => (
               <label
                 key={r}
-                className={`flex cursor-pointer flex-col rounded-md border px-3 py-2 text-body ${
+                className={`flex cursor-pointer flex-col rounded-lg border px-2.5 py-2 text-body-sm transition-colors ${
                   regime === r
-                    ? "border-foreground/60 bg-card-elevated"
-                    : "border-card-border hover:border-foreground/40"
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : "border-card-border hover:border-foreground/30"
                 }`}
               >
-                <span className="flex items-center gap-2 font-semibold">
+                <span className="flex items-center gap-1.5 font-semibold">
                   <input
                     type="radio"
                     name="fx-regime"
                     checked={regime === r}
                     onChange={() => setRegime(r)}
                     disabled={submitting}
+                    className="accent-primary"
                   />
                   {REGIME_LABELS[r]}
                 </span>
-                <span className="mt-1 text-body-sm text-muted">{REGIME_BLURBS[r]}</span>
+                <span className="mt-0.5 text-body-sm text-muted">{REGIME_SHORT[r]}</span>
               </label>
             ))}
           </div>
@@ -219,7 +235,7 @@ export function CurrencyRegimePanel({
                 min={0}
                 value={pegTarget}
                 onChange={(e) => setPegTarget(e.target.value)}
-                className="rounded-md border border-card-border bg-background px-2 py-1 font-mono text-body text-foreground"
+                className="rounded-md border border-card-border bg-background px-2 py-1 font-mono text-body-sm text-foreground"
                 disabled={submitting}
               />
             </label>
@@ -232,69 +248,67 @@ export function CurrencyRegimePanel({
               currency={currencyCode ?? ""}
             />
           )}
-          <label className="flex items-center gap-2 text-body">
-            <input
-              type="checkbox"
-              checked={capitalControls}
-              onChange={(e) => setCapitalControls(e.target.checked)}
-              disabled={submitting}
-            />
-            Impose capital controls (close the capital account)
-          </label>
 
-          {regime === "float" && (
-            <p className="text-body-sm text-muted">
-              Declaring a float cancels any standing intervention band. They are contradictory
-              promises and cannot stand together.
-            </p>
-          )}
-
-          {confirming ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" onClick={submit} disabled={submitting || !pegValid}>
-                {submitting
-                  ? "Declaring..."
-                  : `Confirm: declare a ${REGIME_LABELS[regime].toLowerCase()}${capitalControls ? " with capital controls" : ""}`}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setConfirming(false)}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="flex items-center gap-2 text-body-sm text-foreground">
+              <input
+                type="checkbox"
+                checked={capitalControls}
+                onChange={(e) => setCapitalControls(e.target.checked)}
                 disabled={submitting}
+                className="accent-primary"
+              />
+              Capital controls
+            </label>
+
+            {confirming ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button size="sm" type="button" onClick={submit} disabled={submitting || !pegValid}>
+                  {submitting ? "Declaring..." : `Confirm ${REGIME_LABELS[regime].toLowerCase()}`}
+                </Button>
+                <Button
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setConfirming(false)}
+                  disabled={submitting}
+                >
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <Button
+                size="sm"
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setSuccess(null);
+                  setConfirming(true);
+                }}
+                disabled={!dirty || !pegValid || cooldownRemaining > 0}
               >
-                Cancel
+                Declare regime
               </Button>
-            </div>
-          ) : (
-            <Button
-              type="button"
-              onClick={() => {
-                setError(null);
-                setSuccess(null);
-                setConfirming(true);
-              }}
-              disabled={!dirty || !pegValid || cooldownRemaining > 0}
-            >
-              Declare regime
-            </Button>
-          )}
-          <p className="text-body-sm text-muted">
-            A declaration is public and locked in for 48 turns. A regime nobody believes is not a
-            regime.
-          </p>
+            )}
+          </div>
         </div>
       )}
 
-      <InlineError error={error} className="mt-2 text-body text-error" />
-      {success && <p className="mt-2 text-body text-success">{success}</p>}
+      <InlineError error={error} className="mt-2 text-body-sm text-error" />
+      {success && <p className="mt-2 text-body-sm text-success">{success}</p>}
     </CentralBankSection>
   );
 }
 
-function TrinityCorner({ label, held }: { label: string; held: boolean }) {
+function TrinityPill({ label, held }: { label: string; held: boolean }) {
   return (
-    <span className={`text-body-sm ${held ? "text-foreground" : "text-muted line-through"}`}>
-      {held ? "Held: " : "Given up: "}
+    <span
+      className={`rounded-md border px-2 py-0.5 text-body-sm ${
+        held
+          ? "border-success/30 bg-success/10 text-success"
+          : "border-card-border bg-background text-muted line-through"
+      }`}
+    >
       {label}
     </span>
   );

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import {
   NPP_ARCHETYPE_TARGET_FUND_SHARE,
   NPP_FUND_REDEMPTION_MAX_FRACTION_PER_TURN,

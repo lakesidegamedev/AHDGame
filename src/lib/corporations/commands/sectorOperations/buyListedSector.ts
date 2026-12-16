@@ -1,3 +1,4 @@
+import { sectorSalePriceRefusal } from "@/lib/corporations/sectorSaleRelatedParty";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { afterCommit } from "@/lib/db/sessionDb";
 import { controllerTransferBarrierError } from "../acquisitions/controllerTransferBarrier";
@@ -23,6 +24,7 @@ import { getDb } from "@/lib/mongodb";
 import { applyBrandFacilityLoss } from "@/lib/corporations/brandFacilityLoss";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
+import { isCeoActor } from "@/lib/corporations/ceoActor";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -48,7 +50,8 @@ import { logEconomicAction } from "@/lib/corporations/economicActionLog";
 import { createNotification } from "@/lib/notifications";
 import { isCorporateSectorDuplicateKey } from "@/lib/corporations/sectorLocation";
 import { mergeSectorPlantFields } from "@/lib/corporations/sectorTransferCapex";
-import { sectorMergeStrategyRefusal } from "@/lib/corporations/sectorMergeStrategy";
+import { quotePurchaseConversion, applyPurchaseConversion } from "./purchaseConversion";
+import { settlesThroughSecuredSale } from "@/lib/corporations/sectorSalePurchaseQuote";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
 import { clampProductionPolicy } from "@/lib/utils/productionPolicy";
 import { buySecuredConstructionProperty } from "@/lib/banking/constructionSale";
@@ -59,9 +62,32 @@ import {
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { MAX_NPC_SECTOR_PREMIUM_PERCENT } from "@/lib/corporations/rules/npcSectorOffer";
+import { npcSectorSellerAccepts, quoteNpcSectorOffer } from "./npcSectorOfferQuote";
 
 const buySectorSchema = z.object({
   buyerCorporationId: schemas.objectId,
+  expectedPriceAnchor: z.number().finite().positive().optional(),
+  npcOffer: z
+    .object({
+      premiumPercent: z.number().int().min(0).max(MAX_NPC_SECTOR_PREMIUM_PERCENT),
+      quotedTurn: z.number().int().nonnegative(),
+      worldEpoch: z.string().optional(),
+      totalLocal: z.number().finite().positive(),
+    })
+    .optional(),
+  expectedConversion: z
+    .object({
+      from: z.string(),
+      to: z.string(),
+      siteId: schemas.objectId,
+      costLocal: z.number().finite().nonnegative(),
+      currency: z.string(),
+      turns: z.number().int().nonnegative(),
+      totalLocal: z.number().finite().positive(),
+    })
+    .strict()
+    .optional(),
 });
 
 interface RouteParams {
@@ -83,7 +109,7 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
     if (!parsed.success) {
       return errorResponse(parsed.status, parsed.error);
     }
-    const { buyerCorporationId } = parsed.data;
+    const { buyerCorporationId, expectedPriceAnchor, npcOffer } = parsed.data;
 
     if (!ObjectId.isValid(sectorId)) {
       return errorResponse(400, "Invalid sector ID");
@@ -108,21 +134,51 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
         return errorResponse(400, "A corporation cannot buy its own sector");
       }
 
-      if (
-        buyer.ceoVacant === true ||
-        !buyer.userId ||
-        buyer.userId.toString() !== auth.user.userId
-      ) {
+      if (!isCeoActor(buyer, auth.user)) {
         return errorResponse(403, "You must be the CEO of the buying corporation");
       }
 
-      const sector = await corporateSectorsCollection(db).findOne({ _id: new ObjectId(sectorId) });
+      let sector = await corporateSectorsCollection(db).findOne({ _id: new ObjectId(sectorId) });
       const securedClaim = sector?.constructionFinancing;
       const saleRetry =
         securedClaim?.borrowerId === String(seller._id) &&
         securedClaim.sale?.buyerId === String(buyer._id);
       if (!sector || (!sector.corporationId.equals(seller._id) && !saleRetry)) {
         return errorResponse(404, "Sector not found");
+      }
+
+      const directQuote =
+        npcOffer &&
+        !saleRetry &&
+        (await quoteNpcSectorOffer(db, seller, sector, npcOffer.premiumPercent));
+      if (
+        npcOffer &&
+        (!directQuote ||
+          directQuote.quotedTurn !== npcOffer.quotedTurn ||
+          directQuote.worldEpoch !== npcOffer.worldEpoch ||
+          directQuote.priceAnchor !== expectedPriceAnchor)
+      ) {
+        return errorResponse(409, "The sector offer changed. Get a fresh quote.");
+      }
+      if (directQuote) sector = { ...sector, forSale: directQuote.listing };
+      const purchaseClaim = {
+        _id: sector._id,
+        corporationId: seller._id,
+        forSale: directQuote ? null : { $ne: null },
+      };
+
+      if (!saleRetry && sector.forSale) {
+        if (!Number.isFinite(sector.forSale.priceAnchor) || sector.forSale.priceAnchor <= 0)
+          return errorResponse(400, "Listing price is invalid; ask the seller to relist.");
+        const requiresPriceConfirmation = sector.forSale.suggestedPriceAnchor !== undefined;
+        if (
+          (requiresPriceConfirmation || expectedPriceAnchor !== undefined) &&
+          expectedPriceAnchor !== sector.forSale.priceAnchor
+        ) {
+          return errorResponse(409, "Confirm the current listing price before buying this sector.");
+        }
+        const relatedPriceError = await sectorSalePriceRefusal(db, seller, buyer, sector.forSale);
+        if (relatedPriceError) return errorResponse(403, relatedPriceError);
       }
 
       if (!saleRetry) {
@@ -135,10 +191,52 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
         if (transferRestriction) return errorResponse(403, transferRestriction);
       }
 
-      if (
-        saleRetry ||
-        (securedClaim?.loanFunded && ["building", "released"].includes(securedClaim.status))
-      ) {
+      // If the buyer already operates this sector type in this state, allow the
+      // purchase but merge the acquired sector into the existing one rather than
+      // transferring it (which would violate the unique index).
+      const existingBuyerSector =
+        saleRetry || !sector.forSale
+          ? null
+          : await corporateSectorsCollection(db).findOne({
+              corporationId: buyer._id,
+              stateId: sector.stateId,
+              sectorType: sector.sectorType,
+            });
+      const expected = parsed.data.expectedConversion;
+      let conversionLocal = 0;
+      let conversionAnchor = 0;
+      if (!saleRetry && sector.forSale) {
+        const conversion = await quotePurchaseConversion(db, buyer, sector, existingBuyerSector);
+        if (conversion?.error !== undefined) return errorResponse(409, conversion.error);
+        if (conversion && existingBuyerSector) {
+          const { terms } = conversion;
+          if (
+            !expected ||
+            expectedPriceAnchor !== sector.forSale.priceAnchor ||
+            expected.siteId !== terms.siteId ||
+            expected.from !== terms.from ||
+            expected.to !== terms.to ||
+            expected.currency !== terms.currency ||
+            expected.costLocal !== terms.costLocal ||
+            expected.turns !== terms.turns
+          )
+            return errorResponse(409, "Refresh and confirm the current strategy conversion cost.");
+          const applied = await applyPurchaseConversion(
+            db,
+            buyer,
+            sector,
+            existingBuyerSector,
+            conversion
+          );
+          if (applied.error !== undefined) return errorResponse(409, applied.error);
+          sector = applied.sector;
+          conversionLocal = terms.costLocal;
+          conversionAnchor = conversion.pricing.quote.retoolCost;
+        } else if (expected)
+          return errorResponse(409, "The sites changed. Refresh the purchase quote.");
+      }
+
+      if (saleRetry || settlesThroughSecuredSale(securedClaim)) {
         if (
           !saleRetry &&
           (await isPrivateEnterpriseBlocked(db, sector.countryId ?? seller.countryId))
@@ -155,10 +253,14 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
           turn: await getCurrentTurn(db),
         });
         if (!result.ok) return errorResponse(409, result.error);
+        const totalLocal = result.quote.buyerCostLocal + conversionLocal;
+        if (!saleRetry && expected && expected.totalLocal !== totalLocal)
+          return errorResponse(409, "The total changed. Refresh the quote.");
         return NextResponse.json({
           success: true,
           priceAnchor: result.quote.priceAnchor,
-          priceInBuyerCapital: result.quote.buyerCostLocal,
+          priceInBuyerCapital: totalLocal,
+          conversionLocal,
           priceInSellerCapital: result.quote.ownerProceeds,
           buyerCurrency: result.quote.buyerCurrency,
           sellerCurrency: securedClaim?.currency,
@@ -194,29 +296,13 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
         );
       }
 
-      // If the buyer already operates this sector type in this state, allow the
-      // purchase but merge the acquired sector into the existing one rather than
-      // transferring it (which would violate the unique index).
-      const existingBuyerSector = await corporateSectorsCollection(db).findOne({
-        corporationId: buyer._id,
-        stateId: sector.stateId,
-        sectorType: sector.sectorType,
-      });
       if (existingBuyerSector && hasProtectedConstructionProperty(existingBuyerSector))
         return errorResponse(
           409,
           "The buyer's existing site has an unfinished secured obligation."
         );
 
-      const strategyRefusal = existingBuyerSector
-        ? sectorMergeStrategyRefusal(sector, existingBuyerSector)
-        : null;
-      if (strategyRefusal) return errorResponse(409, strategyRefusal);
-
       const priceAnchor = sector.forSale.priceAnchor;
-      if (!Number.isFinite(priceAnchor) || priceAnchor <= 0) {
-        return errorResponse(400, "Listing price is invalid; ask the seller to relist.");
-      }
 
       // Pull live FX rates for both sides — the seller and buyer can be on
       // different home currencies (forex aware). Each conversion goes through ₳.
@@ -238,9 +324,33 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
       const priceInBuyerCapital = Math.round(
         anchorToCorpLiquidCapital(priceAnchor + acqSpread.spreadAnchor, buyer, buyerFxRate)
       );
+      const totalLocal = priceInBuyerCapital + conversionLocal;
+      if (expected && expected.totalLocal !== totalLocal)
+        return errorResponse(409, "The total changed. Refresh the quote.");
       const priceInSellerCapital = Math.round(
         anchorToCorpLiquidCapital(priceAnchor, seller, sellerFxRate)
       );
+
+      if (
+        !Number.isSafeInteger(priceInBuyerCapital) ||
+        priceInBuyerCapital <= 0 ||
+        !Number.isSafeInteger(priceInSellerCapital) ||
+        priceInSellerCapital <= 0
+      )
+        return errorResponse(
+          400,
+          "Listing price cannot be settled in these currencies; ask the seller to relist."
+        );
+
+      if (directQuote && npcOffer) {
+        if (totalLocal !== npcOffer.totalLocal)
+          return errorResponse(409, "The total changed. Refresh the quote.");
+        if (!npcSectorSellerAccepts(sectorId, directQuote))
+          return errorResponse(
+            409,
+            "The company declined your offer. Your company was not charged."
+          );
+      }
 
       // Atomic balance-gated debit on the buyer's corp. Race-safe: a concurrent
       // bond purchase or share buy from the same corp cannot drain liquidCapital
@@ -293,10 +403,10 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
         // Buyer already owns this sector type in this state. Claim the listing
         // atomically, merge stats into the existing sector, then delete the
         // purchased doc.
-        const claimResult = await corporateSectorsCollection(db).updateOne(
-          { _id: sector._id, corporationId: seller._id, forSale: { $ne: null } },
-          { $unset: { forSale: "" }, $set: { updatedAt: now } }
-        );
+        const claimResult = await corporateSectorsCollection(db).updateOne(purchaseClaim, {
+          $unset: { forSale: "" },
+          $set: { updatedAt: now },
+        });
         if (claimResult.matchedCount === 0) {
           return errorResponse(
             409,
@@ -444,9 +554,8 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
             turn,
             characterName: buyer.name,
             countryId: buyer.countryId,
-            // priceAnchor + acquisition spread is the buyer's total ₳ (anchor) cost;
             // revenueAnchor is the acquired sector's revenue normalized to ₳.
-            corpCashCostAnchor: priceAnchor + acqSpread.spreadAnchor,
+            corpCashCostAnchor: priceAnchor + acqSpread.spreadAnchor + conversionAnchor,
             capturedRevenueAnchor: revenueAnchor,
             currencyCode: buyerCurrency ?? undefined,
             result: {
@@ -483,11 +592,12 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
           }
           return NextResponse.json({
             success: true,
-            message: `Merged ${sectorLabel} sector in ${stateName} into your existing sector for ${priceInBuyerCapital.toLocaleString()} ${
+            message: `Merged ${sectorLabel} sector in ${stateName} into your existing sector for ${totalLocal.toLocaleString()} ${
               buyerCurrency ?? "USD"
             }.`,
             priceAnchor,
-            priceInBuyerCapital,
+            priceInBuyerCapital: totalLocal,
+            conversionLocal,
             priceInSellerCapital,
             spreadPaid: Math.round(
               anchorToCorpLiquidCapital(acqSpread.spreadAnchor, buyer, buyerFxRate)
@@ -509,21 +619,18 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
         // forSale presence so a concurrent unlist or another buy attempt can't
         // double-spend the listing.
         try {
-          const transferResult = await corporateSectorsCollection(db).updateOne(
-            { _id: sector._id, corporationId: seller._id, forSale: { $ne: null } },
-            {
-              $set: {
-                corporationId: buyer._id,
-                // PLANTS-GATED: reassign path — the doc keeps its own plant
-                // state, and under plants `revenue` is restated from that
-                // capacity next turn regardless of the value written here.
-                revenue: newRevenueLocal,
-                currentGrowthCost: newGrowthCostLocal,
-                updatedAt: now,
-              },
-              $unset: { forSale: "" },
-            }
-          );
+          const transferResult = await corporateSectorsCollection(db).updateOne(purchaseClaim, {
+            $set: {
+              corporationId: buyer._id,
+              // PLANTS-GATED: reassign path — the doc keeps its own plant
+              // state, and under plants `revenue` is restated from that
+              // capacity next turn regardless of the value written here.
+              revenue: newRevenueLocal,
+              currentGrowthCost: newGrowthCostLocal,
+              updatedAt: now,
+            },
+            $unset: { forSale: "" },
+          });
           if (transferResult.matchedCount === 0) {
             return errorResponse(
               409,

@@ -3,7 +3,7 @@
  * switches read by id from `statePolicies` (see `src/lib/redistricting/caps.ts`),
  * not metric-moving programs, so they stay outside the political law book.
  */
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import { policyOptions } from "@/lib/seeds/reference/policyOptionHelpers";
 
 function weightedTargets(

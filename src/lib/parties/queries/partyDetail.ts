@@ -1,9 +1,14 @@
+import { hasActiveInterimChair } from "@/lib/parties/interimChair";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { loadCampaignPriceLevel } from "@/lib/campaigns/campaignCurrency";
 import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
 import { ObjectId, type Db } from "mongodb";
 import { getPartyBudgetCollection } from "@/lib/db/collections";
-import type { GameConfig, NPP, PoliticalParty, State, User } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { User } from "@/lib/db/types/user";
 import type { PartyData, PartyLeader, PartyMember } from "@/lib/parties/dto/partyView";
 import { resolvePartyPsCap, resolvePartyTier } from "@/lib/parties/partyTier";
 import { nppActionPointCap, nppActionPointRegen } from "@/lib/npp/actionPoints";
@@ -21,7 +26,7 @@ import {
   PS_INVESTMENT_MAX_TIERS,
   NATIONAL_PASSIVE_PS_PER_TURN,
   nationalCapForCountry,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+} from "@/lib/politicalStrength/strengthConstants";
 import { effectivePsInvestmentBudget } from "@/lib/parties/rules/nppTreasurySpendDown";
 import { getPartyHex } from "@/lib/utils/politics";
 import { isDisplayedPartyPlayer } from "@/lib/parties/rules/displayedPlayers";
@@ -42,8 +47,13 @@ import { usersCollection } from "@/lib/db/repositories/users";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { stateRolesByPerson } from "@/lib/parties/rules/stateRoles";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { stateDemographicTurnoutCollection } from "@/lib/db/repositories/stateDemographicTurnout";
+import { resolvePartyPurgeEnabled } from "@/lib/parties/rules/memberExpulsion";
 import type { Document } from "mongodb";
+
+const recordedAxis = (value: number | undefined): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
 
 export async function loadPartyLeaders(
   db: Db,
@@ -124,6 +134,7 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     nationalBudget,
     nationalGdpPerCapita,
     { presence, frontier },
+    purgeGateState,
   ] = await Promise.all([
     loadPartyLeaders(db, [
       party.chairId,
@@ -165,6 +176,8 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
             donorBaseLevel: 1,
             funds: 1,
             countryId: 1,
+            "policies.economic": 1,
+            "policies.social": 1,
           },
         }
       )
@@ -200,6 +213,7 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     ),
     loadNationalGdpPerCapita(db, partyCountry),
     getPartyFrontier(db, partyCountry, String(party.sequentialId)),
+    gameStateCollection(db).findOne({ _id: "current" }, { projection: { partyPurgeEnabled: 1 } }),
   ]);
 
   const leader = (id: ObjectId | null | undefined) =>
@@ -265,6 +279,8 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     homeState: member.homeState,
     currentOffice: member.currentOffice,
     partyInfluence: member.partyInfluence ?? 0,
+    economicPosition: recordedAxis(member.policies?.economic),
+    socialPosition: recordedAxis(member.policies?.social),
   }));
 
   const nppMembers: PartyMember[] = npps.map((npp) => ({
@@ -274,6 +290,8 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     homeState: npp.homeState,
     currentOffice: npp.currentOffice,
     isNPP: true,
+    economicPosition: recordedAxis(npp.policies?.economic),
+    socialPosition: recordedAxis(npp.policies?.social),
   }));
 
   const memberList: PartyMember[] = [...characterMembers, ...nppMembers];
@@ -447,6 +465,7 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     // client shows is the one the server enforces.
     seatedOfficers: countDistinctOfficers([chair?.id, viceChair?.id, treasurer?.id]),
     chair,
+    interimChair: hasActiveInterimChair(party) ? leader(party.interimChair?.characterId) : null,
     viceChair,
     treasurer,
     leadershipTitles: party.leadershipTitles,
@@ -505,12 +524,22 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     members: memberList,
     logoUrl: party.logoUrl,
     lastPurgeAtTurn: party.lastPurgeAtTurn,
+    purgeCount: party.purgeCount,
+    partyPurgeEnabled: resolvePartyPurgeEnabled(purgeGateState),
     currentTurn,
     membershipMode: party.membershipMode ?? "open",
     pendingJoinRequests: (party.pendingJoinRequests ?? []).map((r) => ({
       characterId: r.characterId.toString(),
       characterName: r.characterName,
       requestedAt: r.requestedAt.toISOString(),
+    })),
+    expelledMembers: (party.expelledMembers ?? []).map((e) => ({
+      characterId: e.characterId.toString(),
+      characterName: e.characterName,
+      expelledAtTurn: e.expelledAtTurn,
+      expelledAt: e.expelledAt instanceof Date ? e.expelledAt.toISOString() : String(e.expelledAt),
+      method: e.method,
+      ...(e.reason ? { reason: e.reason } : {}),
     })),
   };
 }

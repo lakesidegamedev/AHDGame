@@ -1,9 +1,6 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import type { Db } from "mongodb";
-import type { PoliticalParty } from "@/lib/db/types/party";
-import type { NPP } from "@/lib/db/types/npp";
-import type { ElectedOfficial } from "@/lib/db/types";
 import type { GameState } from "@/lib/db/types/gameState";
 import {
   collectBalanceMetrics,
@@ -465,25 +462,25 @@ export async function collectExperimentsReport(
   options: { runId?: string } = {}
 ): Promise<ExperimentsReport> {
   const [
-    seatsRows,
-    partyOrgRows,
-    corpRows,
+    seatsTimeline,
+    partyOrgTimeline,
+    corporationsTimeline,
     partyRows,
     finalMetrics,
     gameStateDoc,
     gameConfigDoc,
     simRunDoc,
   ] = await Promise.all([
-    parliamentSeatsHistoryCollection<Document>(db)
-      .find({}, { projection: { _id: 0, createdAt: 0 } })
+    parliamentSeatsHistoryCollection(db)
+      .find<SeatsTimelinePoint>({}, { projection: { _id: 0, createdAt: 0 } })
       .sort({ turn: 1 })
       .toArray(),
-    partyHistoryCollection<Document>(db)
-      .find({}, { projection: { _id: 0, createdAt: 0 } })
+    partyHistoryCollection(db)
+      .find<PartyOrgTimelinePoint>({}, { projection: { _id: 0, createdAt: 0 } })
       .sort({ turn: 1 })
       .toArray(),
-    corporationCountryHistoryCollection<Document>(db)
-      .find({}, { projection: { _id: 0, createdAt: 0 } })
+    corporationCountryHistoryCollection(db)
+      .find<CorporationsTimelinePoint>({}, { projection: { _id: 0, createdAt: 0 } })
       .sort({ turn: 1 })
       .toArray(),
     politicalPartiesCollection(db)
@@ -513,8 +510,6 @@ export async function collectExperimentsReport(
     abbreviation: p.abbreviation,
     color: p.color,
   }));
-
-  const seatsTimeline = seatsRows as unknown as SeatsTimelinePoint[];
 
   // Report window = span of the retained snapshot history.
   const turnNums = seatsTimeline.map((s) => s.turn);
@@ -560,8 +555,8 @@ export async function collectExperimentsReport(
     turn: finalMetrics.turn,
     runConfig,
     seatsTimeline,
-    partyOrgTimeline: partyOrgRows as unknown as PartyOrgTimelinePoint[],
-    corporationsTimeline: corpRows as unknown as CorporationsTimelinePoint[],
+    partyOrgTimeline,
+    corporationsTimeline,
     parties,
     governmentTimeline: deriveGovernmentTimeline(seatsTimeline),
     wealthLeaders,

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { Character, Election, NPP, RecruitmentSlate, SlateCandidate } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { RecruitmentSlate, SlateCandidate } from "@/lib/db/types/recruitmentSlate";
 import {
   isSlateRowVisibleToChair,
   listStateAssignedCandidateIds,

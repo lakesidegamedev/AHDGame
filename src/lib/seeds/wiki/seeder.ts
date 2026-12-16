@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { WikiPage } from "@/lib/db/types";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
 import type { WikiSeedPage } from "./types";
 import { WIKI_SEED_PAGES } from "./pages";
 import { WIKI_LAST_UPDATED } from "./lastUpdated.generated";

@@ -1,4 +1,4 @@
-import type { WikiPage } from "@/lib/db/types";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
 import { PLAYER_SUBMITTABLE_CATEGORY_IDS, getCategoryById } from "@/lib/wiki/categories";
 
 const DEFAULT_WIKI_CATEGORY = "reference";

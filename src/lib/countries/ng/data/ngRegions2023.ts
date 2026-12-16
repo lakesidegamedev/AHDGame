@@ -10,7 +10,7 @@
  * `houseDistricts` (House 360) and `stateSenateSeats` (Senate 109) are
  * structural and held constant across eras.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const ngRegions2023: State[] = [
   {

@@ -17,6 +17,9 @@ import type {
 } from "@/lib/db/types/incomeTax";
 import { computeExpiresAtSync } from "@/lib/financialTxLog/expiresAt";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
@@ -239,22 +242,59 @@ async function deliver(db: Db, original: Batch): Promise<void> {
         regional.set(assessment.stateId, sum);
       }
     }
+    const resetTargets = batch.fundedTreasury
+      ? await loadResetTreasuryCashTargets(
+          db,
+          [...national.values()].map((sum) => String(sum.countryId))
+        )
+      : new Map();
+    const pendingResetCountries =
+      batch.fundedTreasury && resetTargets.size > 0
+        ? new Set(
+            (
+              await federalBudgetCollection(db)
+                .find(
+                  { _id: { $in: [...national.keys()] }, ...receiptGuard(batch.turn) },
+                  { projection: { countryId: 1 } }
+                )
+                .toArray()
+            ).map((row) => String(row.countryId))
+          )
+        : new Set<string>();
+    const resetOps: AnyBulkWriteOperation<ResetNationalTreasurySnapshot>[] = [];
     const nationalOps: AnyBulkWriteOperation<FederalBudget>[] = Array.from(
       national,
-      ([id, sum]) => ({
-        updateOne: {
-          filter: { _id: id, countryId: sum.countryId, ...receiptGuard(batch.turn) },
-          update: {
-            $inc: {
-              treasuryBalance: sum.amount,
-              ...(batch.fundedTreasury ? { treasuryCashLocal: sum.amount } : {}),
+      ([id, sum]) => {
+        const country = String(sum.countryId);
+        const resetTarget = batch.fundedTreasury ? resetTargets.get(country) : undefined;
+        if (resetTarget && pendingResetCountries.has(country)) {
+          resetOps.push({
+            updateOne: {
+              filter: resetTarget.filter,
+              update: { $inc: { cash: sum.amount } },
             },
-            $set: { incomeTaxBatchReceipt: { key: batch.key, turn: batch.turn } },
+          });
+        }
+        return {
+          updateOne: {
+            filter: { _id: id, countryId: sum.countryId, ...receiptGuard(batch.turn) },
+            update: {
+              $inc: {
+                treasuryBalance: sum.amount,
+                ...(batch.fundedTreasury && !resetTarget ? { treasuryCashLocal: sum.amount } : {}),
+              },
+              $set: { incomeTaxBatchReceipt: { key: batch.key, turn: batch.turn } },
+            },
           },
-        },
-      })
+        };
+      }
     );
     if (nationalOps.length) await federalBudgetCollection(db).bulkWrite(nationalOps);
+    if (resetOps.length) {
+      await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(db).bulkWrite(
+        resetOps
+      );
+    }
     await creditRegionalCash(
       db,
       [...regional].map(([stateId, row]) => ({ stateId, ...row })),

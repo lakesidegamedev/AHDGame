@@ -159,6 +159,7 @@ export const REPUDIATE_FX_DEPRECIATION = 0.4;
 export const REPUDIATE_TRUST_HIT = -0.3;
 export const REPUDIATE_BOND_MARKET_PRICE = 0.05;
 export const REPUDIATE_LOCKOUT_TURNS = 48;
+export const REPUDIATE_CREDIT_RATING = "CCC";
 
 // Restructure
 export const RESTRUCTURE_HAIRCUT = 0.4;
@@ -169,6 +170,7 @@ export const RESTRUCTURE_FX_DEPRECIATION = 0.15;
 export const RESTRUCTURE_TRUST_HIT = -0.15;
 export const RESTRUCTURE_BOND_MARKET_PRICE = 0.6;
 export const RESTRUCTURE_LOCKOUT_TURNS = 16;
+export const RESTRUCTURE_CREDIT_RATING = "B";
 // Remaining ~3% emergent from existing budget→metrics pipeline
 
 // ============================================================================

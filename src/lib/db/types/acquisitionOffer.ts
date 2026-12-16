@@ -21,22 +21,32 @@ export type AcquisitionOfferStatus =
  */
 export type AcquisitionOutcome = "merge" | "subsidiary";
 
+/** Who opened the offer. Absent on legacy offers, which are buyer-initiated. */
+export type AcquisitionOfferInitiator = "acquirer" | "seller";
+
 /**
- * An agreed corp-to-corp acquisition offer: the acquirer's CEO offers to buy the
- * whole target corporation for `priceAnchor` (₳). The target's CEO accepts or
- * rejects. On accept, the target is absorbed into the acquirer and its
- * shareholders are cashed out (see executeAgreedAcquisition). Stored in the
- * `acquisitionOffers` collection.
+ * An agreed corp-to-corp acquisition offer: either buyer-initiated (the acquirer's
+ * CEO offers to buy the target, and the target's CEO accepts or rejects) or
+ * seller-initiated (a parent CEO offers to sell one of its formalized subsidiaries
+ * to a player-run buyer corporation, and the buyer's CEO chooses subsidiary or merge
+ * on accept). Stored in the `acquisitionOffers` collection.
  */
 export interface AcquisitionOffer {
   _id: ObjectId;
   acquirerCorporationId: ObjectId;
   targetCorporationId: ObjectId;
-  /** The acquirer's CEO character at propose time. */
+  /** Present on seller-initiated subsidiary sales: the controlling parent corporation. */
+  sellerCorporationId?: ObjectId;
+  /** Absent on legacy buyer-initiated offers. */
+  initiatedBy?: AcquisitionOfferInitiator;
+  /** The proposing CEO character at propose time (acquirer CEO or selling parent CEO). */
   proposedByCharacterId: ObjectId;
   /** The proposing user (for authorization checks on withdraw). */
   proposedByUserId?: ObjectId;
-  /** Absent on legacy offers, which always merge. */
+  /**
+   * Absent on legacy buyer-initiated offers (which merge) and on pending
+   * seller-initiated offers until the buyer chooses an outcome on accept.
+   */
   outcome?: AcquisitionOutcome;
   /** Agreed all-in price for the whole target, in ₳ (anchor units). */
   priceAnchor: number;

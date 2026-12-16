@@ -3,7 +3,7 @@
  *
  * Provides per-country seat composition for the "1991" scenario, computed
  * once from the existing _1990/_1992 historical seat arrays in
- * `src/lib/constants/historicalSeats.ts`. The dashboard widget consumes
+ * `src/lib/constants/historicalSeatsTables.ts`. The dashboard widget consumes
  * this so it doesn't recompute totals on every render.
  */
 
@@ -23,7 +23,7 @@ import {
   US_HOUSE_1992,
   US_SENATE_1992,
   type HistoricalSeat,
-} from "@/lib/constants/historicalSeats";
+} from "@/lib/constants/historicalSeatsTables";
 import type { CountryId } from "@/lib/constants/countries";
 
 export type ScenarioCountryId = Extract<

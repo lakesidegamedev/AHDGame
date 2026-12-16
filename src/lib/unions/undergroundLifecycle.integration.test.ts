@@ -10,7 +10,8 @@ vi.mock("@/lib/db/sessionDb", async (original) => ({
 }));
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { Character, Union } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Union } from "@/lib/db/types/union";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { applyUnionLawProvision, isUnionsBanned } from "@/lib/labour/unionLaws";

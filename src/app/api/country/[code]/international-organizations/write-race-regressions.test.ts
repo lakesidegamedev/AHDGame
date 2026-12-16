@@ -50,6 +50,7 @@ vi.mock("@/lib/countryAccess", () => ({
 
 vi.mock("@/lib/api/headOfGovernment", () => ({
   getHeadOfGovernmentCharacterId: vi.fn(),
+  getHeadOfGovernmentCharacterIds: vi.fn().mockResolvedValue(new Map()),
 }));
 
 function duplicateKeyError(message: string, keyPattern: Record<string, number>) {
@@ -147,7 +148,8 @@ describe("International-organization write race regressions", () => {
     const candidateId = new ObjectId("507f1f77bcf86cd799439041");
     const { getDb } = await import("@/lib/mongodb");
     const service = await import("@/lib/internationalOrganizations/service");
-    const { getHeadOfGovernmentCharacterId } = await import("@/lib/api/headOfGovernment");
+    const { getHeadOfGovernmentCharacterId, getHeadOfGovernmentCharacterIds } =
+      await import("@/lib/api/headOfGovernment");
 
     vi.mocked(getDb).mockResolvedValue({
       collection: vi.fn((name: string) => {
@@ -174,6 +176,7 @@ describe("International-organization write race regressions", () => {
     vi.mocked(service.isMember).mockResolvedValue(true);
     vi.mocked(service.getMembers).mockResolvedValue(["US"]);
     vi.mocked(getHeadOfGovernmentCharacterId).mockResolvedValue(null);
+    vi.mocked(getHeadOfGovernmentCharacterIds).mockResolvedValue(new Map());
 
     vi.spyOn(
       await import("@/lib/db/collections"),
@@ -198,12 +201,21 @@ describe("International-organization write race regressions", () => {
     vi.spyOn(
       await import("@/lib/db/collections/cabinetMembers"),
       "getCabinetMembersCollection"
-    ).mockResolvedValue({
+    ).mockReturnValue({
       findOne: vi.fn().mockResolvedValue({
         countryId: "US",
         positionId: "foreign-minister",
         characterId: candidateId,
       }),
+      find: vi.fn(() => ({
+        toArray: vi.fn().mockResolvedValue([
+          {
+            countryId: "US",
+            positionId: "foreign-minister",
+            characterId: candidateId,
+          },
+        ]),
+      })),
     } as never);
 
     const { POST } = await import("./[orgId]/leadership/nominate/route");

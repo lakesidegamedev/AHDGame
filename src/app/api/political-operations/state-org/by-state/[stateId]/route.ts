@@ -4,12 +4,12 @@ import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, badRequest } from "@/lib/api/errors";
 import { ELECTORAL_VOTE_UNITS } from "@/lib/constants/states";
-import { loadUsPoliticalStateIds } from "@/lib/elections/usPoliticalHome";
+import { loadUsPoliticalStateIds } from "@/lib/countries/us/politicalHome";
 import { isUsResidentPoliticalRegion } from "@/lib/elections/statehoodAdmission";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { loadCampaignFxRate } from "@/lib/currency/campaignFxRate";
 import { statePresenceNextCost } from "@/lib/campaigns/statePresenceCost";
-import type { CharacterStateOrg } from "@/lib/db/types";
+import type { CharacterStateOrg } from "@/lib/db/types/characterStateOrg";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { characterStateOrgCollection } from "@/lib/db/repositories/characterStateOrg";
 

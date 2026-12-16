@@ -5,7 +5,7 @@ import { getDb } from "@/lib/mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { canManageOffice } from "@/lib/governorOffice/access";
 import { cancelQueue } from "@/lib/governorOffice/legislation/cancelQueue";
-import type { GovernorQueuedBill } from "@/lib/db/types";
+import type { GovernorQueuedBill } from "@/lib/db/types/governorQueuedBill";
 import { governorLegislationQueueCollection } from "@/lib/db/repositories/governorLegislationQueue";
 
 // DELETE /api/country/[code]/region/[id]/office/legislation/queue/[queueId]

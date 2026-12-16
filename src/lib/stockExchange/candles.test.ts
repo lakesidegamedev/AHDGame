@@ -10,7 +10,7 @@ import {
   mergeQuarterCandles,
   supportsLogarithmicScale,
   type QuarterTick,
-} from "./candles";
+} from "@/lib/stockExchange/rules/candles";
 
 const pts = (caps: number[]): CandleInput[] =>
   caps.map((cap, i) => ({ turn: 100 + i, time: 1_700_000_000 + i * 3600, cap, volume: 10 }));

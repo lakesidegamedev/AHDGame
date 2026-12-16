@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { MongoClient, type Db, type Document } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { runSavingsCommand } from "@/lib/savings/accountsShell";
 import { originateLoan } from "@/lib/banking/lending";
 import { namedLoanHeadroom } from "@/lib/banking/rules/loans";

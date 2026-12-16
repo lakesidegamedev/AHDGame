@@ -1,4 +1,4 @@
-import type { Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
 import { roundFaceToBondUnits } from "@/lib/bonds/rules/units";
 
 /** Haircut the old debt while retaining each creditor's proportional claim against the assuming institution. */

@@ -28,7 +28,7 @@ import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { roundCurrency } from "@/lib/wealth/computeCharacterWealth";
 import { getOppoDrainPerTurn } from "@/lib/campaigns/opsEffects";
 import { getEffectiveBranchCost } from "@/lib/campaigns/upgradeCosts";
-import type { Campaign } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
 import {
   UNCOVERED_PRESIDENTIAL_NOMINATION,
   assertKnownActorMechanic,

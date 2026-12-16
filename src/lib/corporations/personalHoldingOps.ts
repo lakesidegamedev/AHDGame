@@ -3,7 +3,7 @@
  * updatePersonalHolding compares the prior inventory before applying a lot change.
  */
 import type { ClientSession, Db, ObjectId } from "mongodb";
-import type { Corporation, Shareholder } from "@/lib/db/types";
+import type { Corporation, Shareholder } from "@/lib/db/types/corporation";
 import { getCorpFxRate } from "@/lib/currency/corporationCapital";
 import { applyKeyedUpdate, type MoneyFlowLegOutcome } from "@/lib/db/nonAtomicMoneyFlow";
 import {

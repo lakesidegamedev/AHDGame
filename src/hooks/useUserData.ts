@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import { useAuthMe } from "@/contexts/AuthDataContext";
+import { useAuthMe, type AuthMeUser } from "@/contexts/AuthDataContext";
 
 interface UserData {
   username: string;
@@ -13,13 +13,10 @@ interface HomeState {
   name: string;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type RawUser = Record<string, any>;
-
 interface UseUserDataResult {
   userData: UserData | null;
-  /** Full /api/auth/me user object — avoids re-fetching for pages that need extra fields */
-  rawUser: RawUser | null;
+  /** Shared client-nav user payload */
+  rawUser: AuthMeUser | null;
   hasCharacter: boolean;
   homeState: HomeState | null;
   loading: boolean;

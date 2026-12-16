@@ -71,14 +71,18 @@ export function ResourcesTab({ stateId, countryId, isAdmin = false }: Props) {
   const gameTurn = useGameTurnStatus();
   const { isNationalIssuer, isStateIssuer } = useExtractionIssuerAccess(countryId, stateId);
   const {
-    surveys,
+    surveys = [],
+    mySurveys = [],
+    currentTurn: surveyCurrentTurn = null,
     loading: surveysLoading,
     refresh: refreshSurveys,
   } = useProspectingSurveys({
     stateId,
     countryId,
+    includeMine: true,
     enabled: !!data?.prospectingEnabled,
   });
+  const mySurveyIds = new Set(mySurveys.map((s) => s._id));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -325,8 +329,9 @@ export function ResourcesTab({ stateId, countryId, isAdmin = false }: Props) {
             </p>
             <ProspectingSurveyList
               surveys={surveys}
-              currentTurn={gameTurn?.currentTurn ?? 0}
+              currentTurn={surveyCurrentTurn ?? gameTurn?.currentTurn ?? 0}
               loading={surveysLoading}
+              mySurveyIds={mySurveyIds}
             />
           </div>
         )}

@@ -4,7 +4,7 @@ import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { adminLawTypesCreateSchema } from "@/lib/api/schemas/admin";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import { legislationTypes as seedLegislationTypes } from "@/lib/seeds/reference/legislationTypes";
 import type { LegislationTypePosition } from "@/lib/db/types/legislation";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";

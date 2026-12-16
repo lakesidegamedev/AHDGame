@@ -10,7 +10,7 @@
 
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
 import { BASE_APPROVAL } from "@/lib/utils/governmentApproval";
 import { approvalCoattailMultiplier, coattailMultiplierMapToPct } from "./coattailMagnitude";

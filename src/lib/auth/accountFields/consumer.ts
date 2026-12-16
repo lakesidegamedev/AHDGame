@@ -333,10 +333,6 @@ export async function countFailClosedRefusals(
   return { lastHour, byHour: rows.map((r) => ({ hour: r._id, count: r.count })) };
 }
 
-declare global {
-  var __ahdAccountFieldsConsumer: ReturnType<typeof setInterval> | undefined;
-}
-
 /** Starts the poller in the web process. Inert unless a mode is central and the bridge is set up. */
 export function startAccountFieldsConsumer(): boolean {
   const following = getAccountFieldsMode() === "central" || getUsernameMode() === "central";

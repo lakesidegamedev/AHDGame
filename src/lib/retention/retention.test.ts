@@ -4,18 +4,18 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { RetentionMode } from "./policy";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
-vi.mock("@/lib/r2", () => ({ isR2Enabled: vi.fn(() => true) }));
-vi.mock("./archive", () => ({
-  archiveDocs: vi.fn(
-    async (params: { onArchivedBatch?: (rows: Record<string, unknown>[]) => Promise<void> }) => {
-      await params.onArchivedBatch?.([{ _id: "archived", turn: 1 }]);
-      return { archivedCount: 9, parts: 1, bytes: 10, keys: ["k"] };
-    }
-  ),
+vi.mock("@/lib/r2", () => ({ isR2ArchiveEnabled: vi.fn(() => true) }));
+vi.mock("./archive", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./archive")>()),
+  archiveDocs: vi.fn(async (params: Parameters<typeof archiveDocs>[0]) => {
+    await params.onVerifiedPart?.("k", 9);
+    await params.onArchivedBatch?.([{ _id: "archived", turn: 1 }], "k");
+    return { archivedCount: 9, parts: 1, bytes: 10, keys: ["k"] };
+  }),
 }));
 
 import { getDb } from "@/lib/mongodb";
-import { isR2Enabled } from "@/lib/r2";
+import { isR2ArchiveEnabled } from "@/lib/r2";
 import { archiveDocs } from "./archive";
 import { runRetention } from "./retention";
 
@@ -29,11 +29,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   db = createMockDb();
   (getDb as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(db);
-  (isR2Enabled as unknown as ReturnType<typeof vi.fn>).mockReturnValue(true);
+  (isR2ArchiveEnabled as unknown as ReturnType<typeof vi.fn>).mockReturnValue(true);
   withCurrentTurn(1009);
 });
 
-describe("runRetention — dry run", () => {
+describe("runRetention dry run", () => {
   it("performs NO writes and returns a manifest", async () => {
     const col = db.collection("financialTxLog");
     col.countDocuments = vi.fn().mockResolvedValue(100);
@@ -49,7 +49,7 @@ describe("runRetention — dry run", () => {
   });
 });
 
-describe("runRetention — guard exclusion", () => {
+describe("runRetention guard exclusion", () => {
   it("excludes each corp's latest row from the deleteMany filter", async () => {
     const col = db.collection("corporationHistory");
     col.countDocuments = vi.fn().mockResolvedValue(10);
@@ -70,25 +70,63 @@ describe("runRetention — guard exclusion", () => {
   });
 });
 
-describe("runRetention — downsample", () => {
-  it("deletes only rows NOT congruent to keep-every-K", async () => {
-    const col = db.collection("orgRegLedger");
-    col.countDocuments = vi.fn().mockResolvedValue(1000);
-    col.deleteMany = vi.fn().mockResolvedValue({ deletedCount: 800 });
+describe("runRetention downsample", () => {
+  it("previews the transition without establishing it in dry run or without an archive", async () => {
+    const options = { collections: ["orgRegLedger"], compact: true };
+    const states = db.collection("retentionDownsampleStates");
+    const command = vi.fn();
+    Object.assign(db, { command });
+    const preview = await runRetention(options);
+    expect(preview.results[0]).toMatchObject({ protectedBeforeTurn: 937, wouldArchive: 0 });
+    expect(preview.results[0].error).toBeUndefined();
 
-    const summary = await runRetention({ dryRun: false, collections: ["orgRegLedger"] });
+    vi.mocked(isR2ArchiveEnabled).mockReturnValue(false);
+    const refused = await runRetention({ ...options, dryRun: false });
+    expect(refused.results[0].error).toContain("Private R2 retention bucket");
+    expect(states.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(archiveDocs).not.toHaveBeenCalled();
+    expect(command).not.toHaveBeenCalled();
+  });
 
-    const filter = col.deleteMany.mock.calls[0][0] as Record<string, unknown>;
-    const and = filter.$and as Record<string, unknown>[];
-    const expr = and.find((c) => "$expr" in c) as { $expr: { $ne: unknown[] } };
-    expect(expr.$expr.$ne).toBeDefined();
-    // downsample archives the FULL old window (recoverable), not just the deleted subset
-    expect(summary.results[0].mode).toBe(RetentionMode.DOWNSAMPLE);
-    expect(archiveDocs).toHaveBeenCalledTimes(1);
+  it("reports an explicit downsample compaction failure", async () => {
+    const states = db.collection("retentionDownsampleStates");
+    states.findOneAndUpdate.mockResolvedValue({ protectedBeforeTurn: 937, keepEveryK: 6 });
+    const command = vi.fn().mockRejectedValue(new Error("compact rejected"));
+    Object.assign(db, { command });
+    const result = await runRetention({
+      dryRun: false,
+      collections: ["orgRegLedger"],
+      compact: true,
+    });
+    expect(command).toHaveBeenCalledExactlyOnceWith({ compact: "orgRegLedger" });
+    expect(result.results[0]).toMatchObject({ compacted: false, error: "compact rejected" });
   });
 });
 
-describe("runRetention — indexFundTransactions null-turn fallback", () => {
+it("keeps archive and deletion progress when explicit compaction fails and can retry it", async () => {
+  const command = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("compact rejected"))
+    .mockResolvedValue({ ok: 1 });
+  Object.assign(db, { command });
+  const col = db.collection("financialTxLog");
+  col.countDocuments.mockResolvedValue(9);
+  col.deleteMany.mockResolvedValue({ deletedCount: 1 });
+  const options = { dryRun: false, collections: ["financialTxLog"], compact: true };
+  const first = await runRetention(options);
+  expect(first.results[0]).toMatchObject({
+    archivedCount: 9,
+    archiveKeys: ["k"],
+    deletedCount: 1,
+    compacted: false,
+    error: "compact rejected",
+  });
+  const retry = await runRetention(options);
+  expect(retry.results[0].compacted).toBe(true);
+  expect(retry.results[0].error).toBeUndefined();
+});
+
+describe("runRetention indexFundTransactions null-turn fallback", () => {
   it("uses a createdAt fallback in the old-row filter", async () => {
     const col = db.collection("indexFundTransactions");
     const seen: unknown[] = [];
@@ -107,7 +145,7 @@ describe("runRetention — indexFundTransactions null-turn fallback", () => {
   });
 });
 
-describe("runRetention — fast-mode cadence", () => {
+describe("runRetention fast-mode cadence", () => {
   it("sizes the timestamp fallback window at 30-minute turns", async () => {
     db.collection("gameState").findOne = vi
       .fn()
@@ -135,16 +173,16 @@ describe("runRetention — fast-mode cadence", () => {
   });
 });
 
-describe("runRetention — archive-only never deletes", () => {
-  it("archives actionLogs but issues no deleteMany", async () => {
-    const col = db.collection("actionLogs");
-    col.countDocuments = vi.fn().mockResolvedValue(50);
-
-    await runRetention({ dryRun: false, collections: ["actionLogs"] });
-
-    expect(archiveDocs).toHaveBeenCalledTimes(1);
-    expect(col.deleteMany).not.toHaveBeenCalled();
-  });
+it("can suspend action log pruning without affecting other retention policies", async () => {
+  vi.stubEnv("ACTION_LOG_RETENTION_ENABLED", "0");
+  try {
+    const summary = await runRetention({ dryRun: false, collections: ["actionLogs"] });
+    expect(summary.results[0].skipped).toBe("action-log-prune-disabled");
+    expect(archiveDocs).not.toHaveBeenCalled();
+    expect(db.collection("actionLogs").deleteMany).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 describe("research telemetry retention", () => {
@@ -159,5 +197,62 @@ describe("research telemetry retention", () => {
     col.countDocuments = vi.fn().mockResolvedValue(3);
     const summary = await runRetention({ dryRun: true, collections: ["securityTelemetry"] });
     expect(summary.results[0]).toMatchObject({ cutoff: 1009 - 504, wouldDelete: 3 });
+  });
+});
+
+describe("bounded execution safeguards", () => {
+  it("skips destructive work while a turn is processing", async () => {
+    db.collection("gameState").findOne = vi.fn().mockResolvedValue({
+      currentTurn: 3000,
+      isProcessing: true,
+    });
+    const result = await runRetention({ dryRun: false, collections: ["analyticsRecords"] });
+    expect(result.results[0]).toMatchObject({ skipped: "turn-processing", cutoff: 840 });
+    expect(db.collection("analyticsRecords").countDocuments).not.toHaveBeenCalled();
+    expect(archiveDocs).not.toHaveBeenCalled();
+  });
+
+  it("requires R2 before deleting an eligible batch", async () => {
+    withCurrentTurn(3000);
+    vi.mocked(isR2ArchiveEnabled).mockReturnValue(false);
+    const col = db.collection("analyticsRecords");
+    col.countDocuments = vi.fn().mockResolvedValue(1);
+    const result = await runRetention({ dryRun: false, collections: ["analyticsRecords"] });
+    expect(result.results[0]).toMatchObject({
+      wouldDelete: 1,
+      error: expect.stringContaining("R2"),
+    });
+    expect(archiveDocs).not.toHaveBeenCalled();
+    expect(col.deleteMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("primary snapshot retention", () => {
+  it.each([
+    [undefined, 90],
+    ["30", 30],
+    ["0", 90],
+  ])("applies the recordedAt cutoff for the configured window %s", async (config, days) => {
+    vi.stubEnv("PRIMARY_SNAPSHOT_RETENTION_DAYS", config);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
+    try {
+      const col = db.collection("primarySnapshots");
+      col.countDocuments = vi.fn().mockResolvedValue(1);
+      const cutoff = new Date(Date.now() - days * 86_400_000);
+      const result = await runRetention({ collections: ["primarySnapshots"] });
+      expect(result.results[0]).toMatchObject({
+        cutoff: cutoff.getTime(),
+        cutoffUnit: "epoch-ms",
+        wouldDelete: 1,
+      });
+      expect(col.countDocuments).toHaveBeenCalledWith(
+        { recordedAt: { $lt: cutoff } },
+        expect.objectContaining({ limit: expect.any(Number) })
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      vi.useRealTimers();
+    }
   });
 });

@@ -22,7 +22,6 @@ import {
   DE_LANDTAG_2020,
   DE_MINISTERPRAESIDENTEN_1992,
   DE_MINISTERPRAESIDENTEN_2020,
-  getPresetSeats,
   IE_DAIL_1991,
   IE_DAIL_2020,
   IE_SEANAD_1991,
@@ -60,7 +59,8 @@ import {
   US_SENATE_2020,
   US_STATE_SENATE_1990,
   US_STATE_SENATE_2020,
-} from "./historicalSeats";
+} from "./historicalSeatsTables";
+import { getPresetSeats } from "../seats/rules/historicalSeats";
 import {
   modeledBrMacroregionGovernors,
   modeledIeRegionalOffices,

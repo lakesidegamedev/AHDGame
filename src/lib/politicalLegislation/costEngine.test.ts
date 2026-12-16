@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { budgetKeyForLaw } from "./budgetKeys";
 import { computeLawCost } from "./costEngine";
-import { RU_LAWS } from "./laws/ruLaws";
-import { UK_LAWS } from "./laws/ukLaws";
-import { US_LAWS } from "./laws/usLaws";
+import { RU_LAWS } from "../countries/ru/data/ruLaws";
+import { UK_LAWS } from "../countries/uk/data/ukLaws";
+import { US_LAWS } from "../countries/us/data/usLaws";
 
 const UK_BASE = { gdp: 19_800_000_000, population: 52_600_000 };
 const US_BASE = { gdp: 397_100_000_000, population: 151_300_000 };

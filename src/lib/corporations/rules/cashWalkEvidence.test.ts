@@ -23,6 +23,22 @@ describe("cash snapshot evidence", () => {
       filter: { turn: 10 },
     });
   });
+  it("bounds the ledger scan to the turns the snapshot window can span", () => {
+    const closed = new Date("2030-01-01T11:12:00Z");
+    const filter = cashWalkEvidence(
+      { turn: 10, createdAt: latest, cashSnapshotAt: closed },
+      { turn: 9, createdAt: previous, cashSnapshotAt: previous }
+    ).filter;
+    expect(filter.turn).toEqual({ $gte: 9, $lte: 11 });
+    expect(filter.createdAt).toEqual({ $gt: previous, $lte: closed });
+  });
+  it("leaves the turn unbounded when the previous turn is unknown", () => {
+    const filter = cashWalkEvidence(
+      { turn: 10, createdAt: latest },
+      { createdAt: previous }
+    ).filter;
+    expect(filter.turn).toBeUndefined();
+  });
   it("tracks unconvertible movements and converts foreign groups at frozen FX", () => {
     const group = {
       _id: { type: "corp_capacity_build", currencyCode: "CAD" },

@@ -225,20 +225,39 @@ describe("processBankSolvencyTurn", () => {
     });
 
     db.collectionMocks.bankLoans!.aggregate.mockImplementation((pipeline: unknown[]) => {
-      const match = (pipeline[0] as { $match?: Record<string, unknown> })?.$match ?? {};
-      const status = match.status;
-      const lastProcessedTurn = match.lastProcessedTurn;
-      const bankId = match.bankCorporationId as ObjectId | undefined;
-      let sum = 0;
-      for (const loan of loans) {
-        if (bankId && !loan.bankCorporationId.equals(bankId)) continue;
-        if (status && loan.status !== status) continue;
-        if (lastProcessedTurn !== undefined && loan.lastProcessedTurn !== lastProcessedTurn) {
-          continue;
+      const match = (
+        pipeline[0] as {
+          $match?: {
+            bankCorporationId?: { $in?: ObjectId[] };
+            $or?: Array<{ status: string; lastProcessedTurn?: number }>;
+          };
         }
-        sum += loan.outstanding;
+      )?.$match;
+      const ids = match?.bankCorporationId?.$in ?? [];
+      const grouped = new Map<
+        string,
+        { _id: { bankCorporationId: ObjectId; status: string }; total: number }
+      >();
+      for (const loan of loans) {
+        if (!ids.some((id) => loan.bankCorporationId.equals(id))) continue;
+        if (
+          !match?.$or?.some(
+            (branch) =>
+              loan.status === branch.status &&
+              (branch.lastProcessedTurn === undefined ||
+                loan.lastProcessedTurn === branch.lastProcessedTurn)
+          )
+        )
+          continue;
+        const key = `${loan.bankCorporationId}:${loan.status}`;
+        const row = grouped.get(key) ?? {
+          _id: { bankCorporationId: loan.bankCorporationId, status: loan.status },
+          total: 0,
+        };
+        row.total += loan.outstanding;
+        grouped.set(key, row);
       }
-      return { toArray: vi.fn().mockResolvedValue(sum > 0 ? [{ total: sum }] : []) };
+      return { toArray: vi.fn().mockResolvedValue([...grouped.values()]) };
     });
 
     db.collectionMocks.bankCharterHistory!.insertOne.mockImplementation(async (doc) => {
@@ -312,6 +331,24 @@ describe("processBankSolvencyTurn", () => {
           backing[method].bind(backing) as never
         );
     }
+  });
+
+  it("publishes healthy banks in one batch and preserves replay stamps", async () => {
+    const banks = Array.from({ length: 4 }, () =>
+      makeBankCorp(makeCharter({ cashReserves: 2_000_000, panicTurns: 2 }))
+    );
+    seedBanks(banks);
+    const summary = await processBankSolvencyTurn(db as unknown as Db, TURN);
+    expect(summary.banksEvaluated).toBe(4);
+    expect(summary.failures).toBe(0);
+    expect(db.collectionMocks.corporations!.bulkWrite).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks.corporations!.updateOne).not.toHaveBeenCalled();
+    for (const bank of liveCorps.values()) {
+      expect(bank.bankCharter?.lastSolvencyTurn).toBe(TURN);
+      expect(bank.bankCharter?.panicTurns).toBe(1);
+    }
+    expect((await processBankSolvencyTurn(db as unknown as Db, TURN)).banksEvaluated).toBe(0);
+    expect(db.collectionMocks.corporations!.bulkWrite).toHaveBeenCalledTimes(1);
   });
 
   it("reads the feature policy exactly once per turn", async () => {
@@ -556,13 +593,12 @@ describe("processBankSolvencyTurn", () => {
       })
     );
     const riskPublicationOrder =
-      db.collectionMocks.corporations!.updateOne.mock.invocationCallOrder.find(
-        (_order, index) =>
-          (
-            db.collectionMocks.corporations!.updateOne.mock.calls[index]![1] as {
-              $set?: Record<string, unknown>;
-            }
-          ).$set?.["bankCharter.warningBand"] === "red"
+      db.collectionMocks.corporations!.bulkWrite.mock.invocationCallOrder.find((_order, index) =>
+        (
+          db.collectionMocks.corporations!.bulkWrite.mock.calls[index]![0] as {
+            updateOne: { update: { $set?: Record<string, unknown> } };
+          }[]
+        ).some((op) => op.updateOne.update.$set?.["bankCharter.warningBand"] === "red")
       );
     expect(riskPublicationOrder).toBeDefined();
     expect(vi.mocked(ensureBankFailureResponseWindow).mock.invocationCallOrder[0]).toBeLessThan(

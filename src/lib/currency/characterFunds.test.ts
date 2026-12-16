@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import {
   getPersonalBalance,
   getSavingsBalance,

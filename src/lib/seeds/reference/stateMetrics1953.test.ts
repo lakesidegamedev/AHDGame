@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { stateMetrics1953 } from "./stateMetrics1953";
-import { states1953 } from "./states1953";
+import { stateMetrics1953 } from "../../countries/us/data/usStateMetrics1953";
+import { states1953 } from "../../countries/us/data/usStates1953";
 import { getRegionCensusData } from "@/lib/seeds/regionCensusData";
 import { synthesizeAgeSexVector } from "@/lib/demographics/seedSynthesis";
 import {

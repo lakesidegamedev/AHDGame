@@ -142,18 +142,15 @@ export async function assertSandboxDb(db: Db): Promise<void> {
   }
 }
 
-async function upserts(
-  db: Db,
-  collection: string,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  docs: Array<Record<string, any>>
-): Promise<number> {
+type SyntheticDocument = { _id: ObjectId } & Record<string, unknown>;
+
+async function upserts(db: Db, collection: string, docs: SyntheticDocument[]): Promise<number> {
   if (docs.length === 0) return 0;
   const ops = docs.map((doc) => ({
     updateOne: { filter: { _id: doc._id }, update: { $set: doc }, upsert: true },
   }));
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await db.collection(collection).bulkWrite(ops as any);
+
+  await db.collection<SyntheticDocument>(collection).bulkWrite(ops);
   return docs.length;
 }
 
@@ -413,9 +410,9 @@ export async function materializeSyntheticActors(
     seatedOrgs[0] ??
     null;
 
-  const statePartyElections: Array<Record<string, unknown>> = [];
-  const statePartyCandidates: Array<Record<string, unknown>> = [];
-  const statePartyVotes: Array<Record<string, unknown>> = [];
+  const statePartyElections: SyntheticDocument[] = [];
+  const statePartyCandidates: SyntheticDocument[] = [];
+  const statePartyVotes: SyntheticDocument[] = [];
   if (targetOrg) {
     const orgCountryId = (targetOrg.countryId ?? "US") as CountryId;
     const memberCharacter = characters.find((character) => character._id.equals(memberCharacterId));
@@ -694,9 +691,7 @@ async function queueSyntheticFedNomination(
   const bank = await centralBanksCollection(db).findOne({ _id: bankId });
   if (!bank) return 0;
   const nomineeId = new ObjectId(nominee.characterIdHex);
-  const nominations = (bank.nominations ?? []) as Array<{
-    characterId: ObjectId;
-  }>;
+  const nominations = bank.nominations ?? [];
   if (nominations.some((n) => n.characterId?.toString() === nominee.characterIdHex)) return 0;
   // Route checks: window open, at most 3 nominations, target is a player
   // character in a member country who does not hold the executive office.
@@ -729,8 +724,7 @@ async function queueSyntheticFedNomination(
         upsert: false,
       },
     },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ] as any);
+  ]);
   return 1;
 }
 

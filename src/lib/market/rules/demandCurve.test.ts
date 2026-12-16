@@ -65,6 +65,20 @@ describe("demandSteps", () => {
     expect(demandSteps({ budget: 0, maximumUnitPrice: 10, priceElasticity: 1 })).toEqual([]);
     expect(demandSteps({ budget: 10, maximumUnitPrice: 0, priceElasticity: 1 })).toEqual([]);
   });
+
+  it("lifts step 0 ceiling via ceilingUnitPrice without shrinking baseUnits or altering lower steps", () => {
+    const base = demandSteps({ budget: 1_000, maximumUnitPrice: 10, priceElasticity: 0.5 });
+    const lifted = demandSteps({
+      budget: 1_000,
+      maximumUnitPrice: 10,
+      ceilingUnitPrice: 24,
+      priceElasticity: 0.5,
+    });
+    expect(lifted[0]!.maximumUnitPrice).toBe(24);
+    expect(lifted[0]!.units).toBeCloseTo(base[0]!.units, 9);
+    expect(lifted[0]!.maximumSpend).toBe(1_000);
+    expect(lifted.slice(1)).toEqual(base.slice(1));
+  });
 });
 
 describe("incomeAdjustedWeights", () => {

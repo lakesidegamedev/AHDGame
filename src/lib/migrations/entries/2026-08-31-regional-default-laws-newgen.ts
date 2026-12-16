@@ -8,7 +8,7 @@ import {
   regionalDefaultLaws,
 } from "@/lib/politicalLegislation/regionalDefaults";
 import { LAW_COUNTRY_IDS } from "@/lib/politicalLegislation/types";
-import { DD_LAND_STATE_IDS } from "@/lib/politicalLegislation/laws/ddLandLaws";
+import { DD_LAND_STATE_IDS } from "@/lib/countries/dd/data/ddLandLaws";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";

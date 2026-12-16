@@ -9,7 +9,7 @@
  * GDP/capita via the income-gdp-scale audit (ratio ~1.4).
  * `population.birthRate` is the 0-100 fertility index (metricDefinitions).
  */
-import type { MetricPresetBundle } from "@/lib/seeds/ie/ieMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/ie/data/ieMetricPresets";
 
 const GR_REGIONS = ["GR_ATT", "GR_MAC", "GR_THE", "GR_EPC", "GR_PEL", "GR_ISL"] as const;
 

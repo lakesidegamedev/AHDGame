@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { OrgRegLedger } from "../types";
+import type { OrgRegLedger } from "@/lib/db/types/orgRegLedger";
 import type { CollectionSource } from "./source";
 
 /**

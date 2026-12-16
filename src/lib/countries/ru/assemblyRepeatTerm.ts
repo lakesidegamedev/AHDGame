@@ -4,7 +4,7 @@
  * an already seated predecessor without extending its constitutional election clock.
  */
 import type { ClientSession, Db } from "mongodb";
-import type { CountryGameState } from "@/lib/db/types";
+import type { CountryGameState } from "@/lib/db/types/gameState";
 import { type RussianAssemblySeatingRecord } from "./assemblySeating";
 import { loadRussianDumaAuthority, russianDumaBoundRoot } from "./dumaConvocationAuthority";
 import { validateRussianAssemblyRepeatTerm } from "./rules/assemblyTermBinding";

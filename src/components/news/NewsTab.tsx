@@ -5,6 +5,19 @@ import type { SerializedPost } from "./NewsPost";
 import { NewsFeed } from "./NewsFeed";
 import { NewsWhoToWatch } from "./NewsWhoToWatch";
 import { useHasSession } from "@/contexts/AuthDataContext";
+import { pillClass } from "@/components/ui/selectedState";
+import type { NewsCategory } from "@/lib/db/types/newsPost";
+import type { NewsSort } from "@/lib/news/queries/newsQueries";
+import { WIRE_NEWS_CATEGORIES, type NewsTabFeed } from "@/lib/news/types";
+
+const WIRE_CATEGORY_LABELS: Record<NewsCategory, string> = {
+  executive: "Executive",
+  legislation: "Legislation",
+  election: "Election",
+  judicial: "Judicial",
+  sovereign: "Sovereign",
+  general: "General",
+};
 
 interface CurrentUser {
   name: string;
@@ -13,14 +26,16 @@ interface CurrentUser {
 
 interface NewsTabProps {
   authorId?: string | null;
+  initialFeed?: NewsTabFeed;
   initialPosts?: SerializedPost[];
   registerOnPost?: (fn: (post: SerializedPost) => void) => void;
-  activeFeed: "article" | "advertisement";
-  onActiveFeedChange: (feed: "article" | "advertisement") => void;
+  activeFeed: NewsTabFeed;
+  onActiveFeedChange: (feed: NewsTabFeed) => void;
 }
 
 export function NewsTab({
   authorId,
+  initialFeed = "article",
   initialPosts,
   registerOnPost,
   activeFeed,
@@ -29,6 +44,12 @@ export function NewsTab({
   // A signed-out visitor has no character, so the per-user state starts
   // settled at null and never needs a state write from the effect below.
   const hasSession = useHasSession();
+  const [sort, setSort] = useState<NewsSort>("newest");
+  const [wireCategory, setWireCategory] = useState<NewsCategory | null>(null);
+  const feedSort = activeFeed === "article" ? sort : "newest";
+  const feedCategory = activeFeed === "wire" ? wireCategory : null;
+  const feedInitialPosts =
+    activeFeed === initialFeed && feedSort === "newest" && !feedCategory ? initialPosts : undefined;
   const [currentUser, setCurrentUser] = useState<CurrentUser | null | undefined>(
     hasSession ? undefined : null
   );
@@ -70,11 +91,17 @@ export function NewsTab({
       <div className="grid gap-6 lg:grid-cols-3 max-w-full">
         {/* Feed — 2/3 width */}
         <div className="lg:col-span-2 min-w-0 space-y-3">
-          <div className="flex flex-wrap gap-2 rounded-xl border border-card-border bg-card p-1">
+          <div
+            className="flex flex-wrap gap-2 rounded-xl border border-card-border bg-card p-1"
+            role="tablist"
+            aria-label="News feeds"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={activeFeed === "article"}
               onClick={() => onActiveFeedChange("article")}
-              className={`flex-1 min-w-[120px] rounded-lg px-3 py-2 text-body font-semibold transition-colors ${
+              className={`flex-1 min-w-[110px] rounded-lg px-3 py-2 text-body font-semibold transition-colors ${
                 activeFeed === "article"
                   ? "bg-primary text-primary-foreground shadow-sm"
                   : "text-muted hover:text-foreground hover:bg-card-muted/60"
@@ -82,10 +109,27 @@ export function NewsTab({
             >
               News
             </button>
+            {!authorId && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeFeed === "wire"}
+                onClick={() => onActiveFeedChange("wire")}
+                className={`flex-1 min-w-[110px] rounded-lg px-3 py-2 text-body font-semibold transition-colors ${
+                  activeFeed === "wire"
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted hover:text-foreground hover:bg-card-muted/60"
+                }`}
+              >
+                Wire Service
+              </button>
+            )}
             <button
               type="button"
+              role="tab"
+              aria-selected={activeFeed === "advertisement"}
               onClick={() => onActiveFeedChange("advertisement")}
-              className={`flex-1 min-w-[120px] rounded-lg px-3 py-2 text-body font-semibold transition-colors ${
+              className={`flex-1 min-w-[110px] rounded-lg px-3 py-2 text-body font-semibold transition-colors ${
                 activeFeed === "advertisement"
                   ? "bg-primary text-primary-foreground shadow-sm"
                   : "text-muted hover:text-foreground hover:bg-card-muted/60"
@@ -94,9 +138,51 @@ export function NewsTab({
               Sponsored
             </button>
           </div>
+          {activeFeed === "article" && (
+            <label className="flex items-center justify-end gap-2 text-body-sm text-muted">
+              Sort news
+              <select
+                className="rounded-lg border border-card-border bg-card px-3 py-1.5 text-body-sm text-foreground"
+                value={sort}
+                onChange={(event) =>
+                  setSort(event.target.value === "popular" ? "popular" : "newest")
+                }
+              >
+                <option value="newest">Newest</option>
+                <option value="popular">Most popular</option>
+              </select>
+            </label>
+          )}
+          {activeFeed === "wire" && (
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label="Filter wire dispatches by category"
+            >
+              <button
+                type="button"
+                aria-pressed={wireCategory === null}
+                onClick={() => setWireCategory(null)}
+                className={`px-3 py-1 text-body-sm ${pillClass(wireCategory === null)}`}
+              >
+                All
+              </button>
+              {WIRE_NEWS_CATEGORIES.map((category) => (
+                <button
+                  key={category}
+                  type="button"
+                  aria-pressed={wireCategory === category}
+                  onClick={() => setWireCategory(category)}
+                  className={`px-3 py-1 text-body-sm ${pillClass(wireCategory === category)}`}
+                >
+                  {WIRE_CATEGORY_LABELS[category]}
+                </button>
+              ))}
+            </div>
+          )}
           {/* With server-fetched posts, render the feed immediately (SSR-visible for
               crawlers); auth-dependent affordances fill in once /api/auth/me resolves. */}
-          {currentUser === undefined && !initialPosts ? (
+          {currentUser === undefined && !feedInitialPosts ? (
             <div className="space-y-4">
               {[1, 2, 3, 4, 5].map((i) => (
                 <div
@@ -125,12 +211,15 @@ export function NewsTab({
             </div>
           ) : (
             <NewsFeed
-              key={activeFeed}
+              key={`${activeFeed}:${feedSort}:${feedCategory ?? "all"}`}
               feed={activeFeed}
+              initialFeed={initialFeed}
+              sort={feedSort}
+              category={feedCategory}
               currentUser={currentUser ?? null}
               currentCharacterId={currentCharacterId}
-              authorId={authorId}
-              initialPosts={initialPosts}
+              authorId={activeFeed === "wire" ? null : authorId}
+              initialPosts={feedInitialPosts}
               registerOnPost={registerOnPost}
               moderationApiBase={moderationApiBase}
             />

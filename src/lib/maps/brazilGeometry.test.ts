@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
-import { BR_REGION_CODES, BR_LABEL_OVERRIDES, isBrazilRegion } from "./brazilGeometry";
+import {
+  BR_REGION_CODES,
+  BR_LABEL_OVERRIDES,
+  isBrazilRegion,
+} from "@/lib/countries/br/data/brazilGeometry";
 
 describe("brazilGeometry", () => {
   it("lists the five Brazilian macro-region codes", () => {

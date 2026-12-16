@@ -1,7 +1,8 @@
 import { usesUKDevolution } from "@/lib/countries/uk/devolution/rules";
 import { isUKRegionalExecutiveActive } from "@/lib/countries/uk/devolution/service";
 import type { Db, ObjectId } from "mongodb";
-import type { ElectedOfficial, GovernorOfficeState } from "@/lib/db/types";
+import type { GovernorOfficeState } from "@/lib/db/types/governorOfficeState";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { getRegionalExecutiveOfficeKey, type CountryId } from "@/lib/constants/countries";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { governorOfficeStateCollection } from "@/lib/db/repositories/governorOfficeState";

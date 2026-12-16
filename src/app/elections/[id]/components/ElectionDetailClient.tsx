@@ -1,4 +1,5 @@
 "use client";
+import { PublicPositions } from "@/app/campaign-manager/components/PublicPositions";
 
 import Link from "next/link";
 import React, { useState, useEffect, useCallback } from "react";
@@ -569,6 +570,9 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
             initialFocus={focusStateParam}
           />
 
+          <div className="mx-auto max-w-6xl px-4 py-4">
+            <PublicPositions electionId={election.id} />
+          </div>
           {desktopTail}
         </div>
       </RaceModeProvider>
@@ -604,6 +608,9 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
             per-ticket tally and the deadline strip all appear up there, so the
             blocks below are asked to leave them out rather than print the same
             standing twice on one page. */}
+          <div className="mx-auto max-w-6xl px-4 py-4">
+            <PublicPositions electionId={election.id} />
+          </div>
           {desktopTail}
         </div>
       </RaceModeProvider>
@@ -657,6 +664,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
     <div className="min-h-screen bg-background">
       <main className="mx-auto max-w-6xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
         <ElectionNavigation election={election} />
+        <PublicPositions electionId={election.id} />
         {confirmDialogNode}
 
         <ElectionHeader

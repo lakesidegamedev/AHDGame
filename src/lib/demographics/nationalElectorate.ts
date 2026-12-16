@@ -7,7 +7,7 @@
  * region and this folds them together.
  */
 import type { ElectorateUnit } from "./electorateUnit";
-import type { CensusGroupView, StateDemographics } from "@/lib/db/types";
+import type { CensusGroupView, StateDemographics } from "@/lib/db/types/demographics";
 import type { EnrichedCandidate } from "@/lib/elections/engine/types";
 import {
   GRANULAR_CATEGORY_ID,

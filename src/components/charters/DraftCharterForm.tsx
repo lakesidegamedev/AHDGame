@@ -9,7 +9,7 @@ import { FounderPicker } from "./FounderPicker";
 import { FoundingCohortPicker, defaultCohort } from "./FoundingCohortPicker";
 import { adjacentStates } from "@/lib/constants/stateAdjacency";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import type { FoundingCohortPick } from "@/lib/db/types";
+import type { FoundingCohortPick } from "@/lib/db/types/partyCharter";
 import { PartySwitchElectionWarning } from "@/components/party/PartySwitchElectionWarning";
 
 const EMPTY_PLATFORM: PlatformValue = {

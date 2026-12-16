@@ -11,7 +11,7 @@ import {
   autoGenerateLandesliste,
   getLandesliste,
   reorderLandesliste,
-} from "@/lib/elections/germanyLandesliste";
+} from "@/lib/countries/de/elections/germanyLandesliste";
 import type { CountryId } from "@/lib/constants/countries";
 
 interface RouteParams {

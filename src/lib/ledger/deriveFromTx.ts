@@ -90,6 +90,7 @@ const REASON_BY_TX_TYPE: Partial<Record<FinancialTxLogEntry["type"], string>> = 
   // Phase-3 `unattributed` backlog.
   referral_reward: "referral_reward",
   onboarding_reward: "onboarding_reward",
+  wallet_stimulus: "wallet_stimulus",
   // The weekly contest prize is the same kind of system mint: no in-world payer.
   contest_prize: "contest_prize",
   // The Discord casino house is a system bank: stakes sink into it and

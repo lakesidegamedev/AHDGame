@@ -25,9 +25,9 @@ describe("checkRateLimit", () => {
     expect(result.retryAfter).toBeDefined();
   });
 
-  it("returns ok for unknown/empty identifier", () => {
-    expect(checkRateLimit("", 10, 60000).ok).toBe(true);
-    expect(checkRateLimit("unknown", 10, 60000).ok).toBe(true);
+  it("shares a quota across unknown and empty identifiers", () => {
+    expect(checkRateLimit("", 1, 60000).ok).toBe(true);
+    expect(checkRateLimit("unknown", 1, 60000).ok).toBe(false);
   });
 
   it("AUTH_LIMITS has expected shape", () => {

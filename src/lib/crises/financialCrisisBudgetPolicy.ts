@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 
 /** Expire before normal treasury accrual, including between fiscal boundaries. */

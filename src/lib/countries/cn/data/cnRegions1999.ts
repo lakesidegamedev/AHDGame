@@ -10,7 +10,7 @@
  * ~1999 regional GDP (CNY millions). `houseDistricts`/`stateSenateSeats` are
  * structural.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const cnRegions1999: State[] = [
   {

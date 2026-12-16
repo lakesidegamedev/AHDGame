@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /**
  * Quebec's eight successor regions, each a group of whole administrative

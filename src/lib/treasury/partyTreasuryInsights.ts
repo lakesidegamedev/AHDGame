@@ -1,11 +1,9 @@
 import type { Db } from "mongodb";
-import type {
-  AdminLog,
-  PartyBudget,
-  State,
-  StatePartyOrg,
-  TreasuryTransaction,
-} from "@/lib/db/types";
+import type { AdminLog } from "@/lib/db/types/adminLog";
+import type { PartyBudget } from "@/lib/db/types/partyBudget";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { TreasuryTransaction } from "@/lib/db/types/treasuryTransaction";
 import type { CountryId } from "@/lib/constants/countries";
 import { regionPartyUrl } from "@/lib/urls";
 import { statesCollection } from "@/lib/db/repositories/states";

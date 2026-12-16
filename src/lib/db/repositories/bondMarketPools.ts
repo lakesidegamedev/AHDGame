@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { BondMarketPool } from "../types";
+import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
 import type { CollectionSource } from "./source";
 
 /**

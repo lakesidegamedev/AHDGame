@@ -8,7 +8,7 @@ import {
   discountWindowRatePercent,
   discountWindowStigma,
   quoteDiscountWindow,
-} from "./discountWindow";
+} from "./rules/discountWindow";
 
 const charter = (over: Record<string, unknown> = {}) =>
   ({

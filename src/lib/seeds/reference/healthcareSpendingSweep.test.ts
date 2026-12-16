@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import { legislationTypes } from "./legislationTypes";
-import { ieLegislationTypes } from "../ie/ieLegislationTypes";
+import { ieLegislationTypes } from "@/lib/countries/ie/data/ieLegislationTypes";
 
 /**
  * §4.7 healthcare spending sweep guard (P2b). These healthcare outcomes are

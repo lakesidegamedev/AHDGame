@@ -1,6 +1,28 @@
 {
   "worldOrganizations": {
+    "cabinetDirectives": {
+      "title": "Cabinet directives",
+      "description": "The head of government can request a specific setting. Accepted directives complete when the minister changes that setting to the requested value. Directives do not transfer to a new government or minister.",
+      "setting": "Setting",
+      "value": "Requested value",
+      "chooseSetting": "Choose a setting",
+      "chooseValue": "Choose a value",
+      "issue": "Issue directive",
+      "accept": "Accept",
+      "proposed": "Proposed",
+      "accepted": "Accepted",
+      "cancel": "Cancel",
+      "cancelled": "Cancelled",
+      "completed": "Completed",
+      "empty": "No directives yet.",
+      "error": "The directive could not be updated. Refresh and try again.",
+      "noRegion": "No target"
+    },
     "cabinetActions": {
+      "plantExpandHeading": "Expand capacity",
+      "plantExpandDescription": "Increase this plant's generation capacity.",
+      "plantRetireHeading": "Retire plant",
+      "plantRetireDescription": "Remove this plant and end its upkeep.",
       "actionsTab": "Actions",
       "allocationsTab": "Allocations",
       "allocationsNotice": "Not every department has program allocations. Controls appear only for active programs funded by enacted laws, so a department without a related funded law may have none to set.",

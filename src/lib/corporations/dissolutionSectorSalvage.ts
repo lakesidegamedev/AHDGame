@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { CorporateSector, Corporation } from "@/lib/db/types";
+import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { sumCorporateSectorNpv } from "@/lib/bonds/corporateCredit";
 import { buildPrimeRateByCountry } from "@/lib/centralBank/helpers";

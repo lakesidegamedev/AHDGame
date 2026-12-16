@@ -4,7 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { render as rtlRender, screen, fireEvent, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { PoliticalStanding } from "./PoliticalStanding";
 import enProfile from "../../../../messages/en/profile.json";
 
@@ -24,7 +24,6 @@ const baseProps = {
   influenceDecay: "0",
   nationalGainPerTurn: "0",
   favorability: 50,
-  favDecayDisplay: null,
   infamy: 0,
   infamyPenalty: null,
   maxNPI: 100,
@@ -96,7 +95,6 @@ describe("PoliticalStanding table", () => {
         nationalInfluence={12.6}
         nationalGainPerTurn="1.34"
         favorability={63.4}
-        favDecayDisplay="0.2"
         infamy={24.5}
         infamyPenalty="0.23"
       />
@@ -106,7 +104,7 @@ describe("PoliticalStanding table", () => {
     expect(within(rowFor("National influence")).getByText("+1.34").className).toContain(
       "text-success"
     );
-    expect(within(rowFor("Favorability")).getByText("−0.2").className).toContain("text-error");
+    expect(within(rowFor("Favorability")).getByText("−0.395").className).toContain("text-error");
     // The infamy penalty is the only red note; the values themselves stay neutral.
     const infamyRow = rowFor("Infamy");
     const penaltyNotes = within(infamyRow).getAllByText("Costs 0.23% favorability per turn");

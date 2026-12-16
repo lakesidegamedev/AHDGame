@@ -46,7 +46,11 @@ export async function votingMembers(
     getMembers(db, orgId),
     access ? Promise.resolve(access) : getAllCountryAccess(db),
   ]);
-  return members.filter((id): id is CountryId => isEnabled(table, id));
+  return playerVotingMembers(members, table);
+}
+
+export function playerVotingMembers(members: OrgMemberId[], access: AccessTable): CountryId[] {
+  return members.filter((id): id is CountryId => isEnabled(access, id));
 }
 
 /** Members that owe tribute rather than dues — the exact complement of the above. */

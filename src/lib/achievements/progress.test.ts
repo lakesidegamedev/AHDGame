@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Achievement } from "@/lib/db/types";
+import type { Achievement } from "@/lib/db/types/achievement";
 import { getAchievementProgress, getAchievementProgressMap } from "./progress";
 
 function fakeDb() {

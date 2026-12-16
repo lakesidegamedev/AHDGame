@@ -1,7 +1,7 @@
 import { TAXABLE_PLAYER_INCOME_TYPES } from "@/lib/budget/rules/incomeTaxTiers";
 import { incomeWindow, recurringIncomePerTurn, type IncomeWindowClock } from "./rules/income";
 import type { Db } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";

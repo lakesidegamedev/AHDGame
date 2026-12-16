@@ -1,0 +1,11 @@
+{
+  "name": "producer-market-wasm",
+  "version": "0.1.0",
+  "files": [
+    "producer_market_wasm_bg.wasm",
+    "producer_market_wasm.js",
+    "producer_market_wasm.d.ts"
+  ],
+  "main": "producer_market_wasm.js",
+  "types": "producer_market_wasm.d.ts"
+}

@@ -18,8 +18,8 @@ import { LOAN_ORIGINATION_FEE_FRACTION } from "@/lib/banking/rules/loanFees";
 import { CAPACITY_BUILD_CANCEL_REFUND } from "@/lib/constants/capacityEconomy";
 import { plantPressure } from "@/lib/market/producerMarket/shortageGrowthRules";
 
-/** Buyers got at most 75% of what they ordered: asked / delivered >= 1 / 0.75. */
-export const SHORTAGE_GROWTH_FINANCE_MIN_PRESSURE = 1.33;
+/** Buyers got at most ~87% of what they ordered: asked / delivered >= 1.15. */
+export const SHORTAGE_GROWTH_FINANCE_MIN_PRESSURE = 1.15;
 /** Largest share of current cash a company may put into short-lane builds in one turn. */
 export const SHORTAGE_GROWTH_FINANCE_CASH_SHARE = 0.25;
 /**
@@ -41,8 +41,8 @@ export const SHORTAGE_GROWTH_FINANCE_DEFAULTS = Object.freeze({
    * each request's bank transaction stays inside the corporation turn budget.
    */
   candidateLimit: 128,
-  /** Turns of current sector profit a new unit must earn back within. */
-  maxPaybackTurns: 100,
+  /** Turns of current per-turn sector profit a new unit must earn back within (15 game days). */
+  maxPaybackTurns: 360,
   /** Outstanding construction finance may not exceed this many turns of average profit. */
   maxExposureProfitTurns: 24,
 });
@@ -200,6 +200,7 @@ export function sizeShortageGrowthFinance<S>(
     stepCapUnits: number;
     cashLocal: number;
     cashFloorLocal: number;
+    floorHeld?: boolean;
   }
 ): { growthUnits: number; shortageGrowth: { pressure: number; paybackTurns: number } } | null {
   if (!(facts.stepCapUnits > 0)) return null;
@@ -216,7 +217,8 @@ export function sizeShortageGrowthFinance<S>(
       perUnitCostLocal: facts.perUnitBuildCostLocal,
       contributionLimitLocal: shortageGrowthCashContributionLimit(
         facts.cashLocal,
-        facts.cashFloorLocal
+        facts.cashFloorLocal,
+        facts.floorHeld === true
       ),
     }),
     shortageGrowth: { pressure: verdict.pressure, paybackTurns: verdict.paybackTurns },

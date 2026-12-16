@@ -2,7 +2,7 @@ import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { type OperatingSectorType } from "@/lib/constants/corporations";
 import { ObjectId, type Db } from "mongodb";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CorporationType } from "@/lib/constants/corporations";
 import { generateNppCorpName, spawnNppCorporation } from "@/lib/admin/spawnNppCorporation";

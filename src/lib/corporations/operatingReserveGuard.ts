@@ -10,7 +10,7 @@
 import type { Db, ObjectId } from "mongodb";
 import type { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api/errors";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import {

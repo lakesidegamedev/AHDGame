@@ -388,6 +388,9 @@ describe("GET /api/country/[code]/executive/cabinet/[positionId]/briefing", () =
     const json = (await response.json()) as {
       arsenal?: { stock: Record<string, number>; grade: Record<string, number> };
       contracts?: unknown[];
+      board?: unknown[];
+      boardActivity?: unknown[];
+      contractors?: unknown[];
       suppliers?: unknown[];
       lotPricePerLot?: number | null;
     };
@@ -403,7 +406,80 @@ describe("GET /api/country/[code]/executive/cabinet/[positionId]/briefing", () =
     // contract list they can cancel from but never add to — which is how C2 originally
     // shipped, and is not something type-checking can see.
     expect(Array.isArray(json.suppliers)).toBe(true);
+    expect(Array.isArray(json.board)).toBe(true);
+    expect(Array.isArray(json.boardActivity)).toBe(true);
+    expect(Array.isArray(json.contractors)).toBe(true);
     expect(json).toHaveProperty("lotPricePerLot");
+  });
+
+  // The minister's copy of the board is read from the offers the turn actually posted, so
+  // the panel cannot disagree with the demand it was generated from.
+  it("carries the postings the ministry is making, with the clock on each", async () => {
+    db.collection("cabinetMembers");
+    db.collection("cabinetSettings");
+    db.collection("militaryUnits");
+    db.collection("defenceBoardOffers");
+    db.collectionMocks.cabinetMembers.findOne.mockResolvedValue(null);
+    db.collectionMocks.cabinetSettings.findOne.mockResolvedValue(null);
+    db.collectionMocks.militaryUnits.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([]),
+    } as never);
+    db.collectionMocks.defenceBoardOffers.find.mockReturnValue({
+      sort: vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([
+          {
+            _id: new ObjectId(),
+            countryId: "US",
+            programmeId: "m48-paton",
+            name: "M48 Patton",
+            component: "ground",
+            grade: 1,
+            lots: 4,
+            pricePerLot: 1_000,
+            windowTurns: 8,
+            minStanding: 0,
+            basis: "deficit",
+            note: "Medium tank battalion",
+            postedTurn: 8,
+            expiresTurn: 16,
+            status: "open",
+          },
+        ]),
+        // The history query is the same collection bounded by its own limit.
+        limit: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+      }),
+    } as never);
+
+    const { GET } =
+      await import("@/app/api/country/[code]/executive/cabinet/[positionId]/briefing/route");
+    const response = await GET(
+      new Request(
+        "http://localhost/api/country/us/executive/cabinet/secretary_of_defense/briefing"
+      ),
+      { params: Promise.resolve({ code: "us", positionId: "secretary_of_defense" }) }
+    );
+    const json = (await response.json()) as {
+      board?: Array<{
+        name: string;
+        component: string;
+        lots: number;
+        value: number;
+        basisText: string;
+        turnsLeft: number;
+      }>;
+    };
+
+    expect(json.board).toEqual([
+      expect.objectContaining({
+        name: "M48 Patton",
+        component: "ground",
+        lots: 4,
+        value: 4_000,
+        basisText: "Arsenal shortfall",
+        // No gameState document in this fixture, so the briefing reads turn 1.
+        turnsLeft: 15,
+      }),
+    ]);
   });
 
   it("carries a missing gdp through as null rather than a free-unit zero", async () => {

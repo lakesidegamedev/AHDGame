@@ -1,6 +1,6 @@
 /** Freeze build fees before loan funding is admitted. */
 import { ObjectId, type Db, type Document } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import {
   CURRENCY_ANCHOR_COUNTRY,
   SPREAD_FEE_FOREX_REVENUE_RATIO,

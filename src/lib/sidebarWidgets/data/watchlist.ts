@@ -2,7 +2,7 @@ import { recordedHistoryWindow } from "@/lib/corporations/rules/historyCurrency"
 import { loadFxRatesRecord } from "@/lib/currency/corporationCapital";
 import { ObjectId, type Db } from "mongodb";
 
-import type { CommodityPrice } from "@/lib/db/types";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
 import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commoditiesCore";

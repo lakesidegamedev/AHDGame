@@ -164,6 +164,13 @@ export function SelectedCaucus({
             </div>
           </div>
           <div className="flex flex-wrap items-start justify-end gap-3">
+            {caucus.logoUrl && (
+              <img
+                src={caucus.logoUrl}
+                alt={`${caucus.name} logo`}
+                className="order-last h-20 w-20 shrink-0 rounded-lg object-contain sm:h-28 sm:w-28"
+              />
+            )}
             <DiscordInviteButton inviteUrl={caucus.discordInviteUrl} entityName={caucus.name} />
             <div className="grid grid-cols-2 gap-3 text-body-sm sm:grid-cols-4">
               <div>

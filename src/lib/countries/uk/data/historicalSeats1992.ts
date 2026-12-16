@@ -17,7 +17,7 @@ export const UK_FIRST_MINISTERS_1992: HistoricalSeat[] = [];
 //   - Northern Ireland: 1989 district council elections
 //
 // Totals match each region's current `stateSenateSeats` config in
-// `src/lib/seeds/uk/ukRegions.ts`. The seat counts in the config are the
+// `src/lib/countries/uk/data/ukRegions.ts`. The seat counts in the config are the
 // modern devolved-parliament/assembly sizes (SCO 129 MSPs, WAL 60 MSs, NIR
 // 90 MLAs, LON 32 GLA-equivalent) — we keep them as the chamber size for
 // gameplay purposes and just allocate them according to the 1989-91 local

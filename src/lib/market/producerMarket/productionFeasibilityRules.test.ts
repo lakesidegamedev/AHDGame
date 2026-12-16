@@ -1,11 +1,59 @@
 import { describe, expect, it } from "vitest";
 import {
+  ActivityCoefficients,
   feasibleProduction,
+  feasibleProductionSparse,
   productionRepairStats,
   reconcileProduction,
 } from "./productionFeasibilityRules";
 
 describe("joint physical production feasibility", () => {
+  it("nets repeated contributions from a plant before solving in column order", () => {
+    const row = new ActivityCoefficients();
+    row.add(0, -2);
+    row.add(0, 1);
+    row.add(1, 4);
+    row.add(1, -4);
+    row.add(2, 0);
+    row.add(3, 5);
+    row.add(3, -5);
+    row.add(3, 2);
+    expect([...row]).toEqual([
+      [0, -1],
+      [3, 2],
+    ]);
+    expect([...row.values()]).toEqual([-1, 2]);
+    const solve = (entries: ActivityCoefficients | Map<number, number>) =>
+      feasibleProductionSparse({
+        activities: ["supply", "balanced", "unused", "demand"].map((id) => ({ id, value: 1 })),
+        constraints: [{ available: 0, entries }],
+      });
+    const direct = solve(row);
+    expect(direct).toEqual(solve(new Map(row)));
+    expect(direct[3]).toBeCloseTo(0.5, 12);
+    expect(() => row.add(1, 1)).toThrow("Unordered production activity");
+  });
+
+  it("matches dense feasibility after sparse column grouping", () => {
+    const activities = Array.from({ length: 60 }, (_, i) => ({
+      id: `site:${i}`,
+      value: i < 30 ? 4 : 2,
+    }));
+    const constraints = [
+      { available: 20, coefficients: activities.map((_, i) => (i < 30 ? 1 : 2)) },
+      { available: 15, coefficients: activities.map((_, i) => (i < 30 ? 2 : 1)) },
+    ];
+    const sparse = feasibleProductionSparse({
+      activities,
+      constraints: constraints.map((row) => ({
+        available: row.available,
+        entries: new Map(row.coefficients.map((value, index) => [index, value])),
+      })),
+    });
+    const dense = feasibleProduction({ activities, constraints });
+    sparse.forEach((value, index) => expect(value).toBeCloseTo(dense[index], 12));
+  });
+
   it("keeps upstream suppliers running while limiting a competing final producer", () => {
     const result = feasibleProduction({
       activities: [

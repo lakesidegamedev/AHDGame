@@ -1,6 +1,7 @@
 import { electricityMode, type ElectricityNetworkMode } from "@/lib/electricityNetwork/rules/types";
 import { clampStoreMarkup } from "@/lib/stores/rules/storeRules";
 import { wholePlantsOn } from "@/lib/corporations/wholePlants/rules";
+import { extractionCapacityRebased } from "@/lib/extraction/rules/extractionCapacityRebase";
 import { PUBLIC_CARRY_DEFAULT_SHARE } from "@/lib/market/producerMarket/publicCarryRules";
 import { PROCUREMENT_SPILL_DEFAULT_SHARE } from "@/lib/market/producerMarket/procurementSpillRules";
 import { SUBSTITUTION_SHARE as SPILLOVER_DEFAULT_SHARE } from "@/lib/market/producerMarket/spilloverRules";
@@ -54,6 +55,9 @@ export function producerStageEnv(
         producerHouseholdIncomeFloor?: number;
         producerConsumerEconomyStage?: number;
         producerConsumerEconomyStartTurn?: number;
+        producerExtractionRebalanceStage?: number;
+        producerExtractionRebalanceStartTurn?: number;
+        producerExtractionCapacityRebasedTurn?: number;
         producerJointValueCostStage?: number;
         producerStateBudgetsStage?: number;
         producerHouseholdBankDepositsStage?: number;
@@ -61,6 +65,16 @@ export function producerStageEnv(
         producerFloatIncomeStage?: number;
         producerExternalConsumerStage?: number;
         producerWholeUnitOrdersStage?: number;
+        producerPublicTransitStage?: number;
+        producerDemandScaleRampStage?: number;
+        producerDemandScaleRampPaused?: boolean;
+        producerDemandScaleRampMax?: number;
+        producerDemandScaleRampHoldTurns?: number;
+        producerDemandScaleRampPlateaus?: number[];
+        producerDemandScaleRampConserveM2?: boolean;
+        producerDemandScaleRampMaxRise?: number;
+        producerDemandScaleRampMaxLead?: number;
+        producerDemandScaleRampGlideShare?: number;
         producerStockCover?: number;
         producerCreditRunTurns?: number;
         producerCreditStuckTurns?: number;
@@ -103,6 +117,8 @@ export function producerStageEnv(
         householdSpendingPowerRampTurns?: number;
         householdSpendingPowerStartTurn?: number;
         storeMarkup?: number;
+        retailV2Enabled?: boolean;
+        conglomerateScopeStage?: number;
         fiscalScaleStage?: number;
       } & LabourWageConfig)
     | null
@@ -155,6 +171,8 @@ export function producerStageEnv(
     householdSpendingPowerRampTurns: config?.householdSpendingPowerRampTurns,
     householdSpendingPowerStartTurn: config?.householdSpendingPowerStartTurn,
     storeMarkup: clampStoreMarkup(config?.storeMarkup),
+    retailV2Enabled: config?.retailV2Enabled === true,
+    conglomerateScopeStage: config?.conglomerateScopeStage,
     spilloverShare:
       (config?.producerSpilloverStage ?? 0) >= 1
         ? (config?.producerSpilloverShare ?? SPILLOVER_DEFAULT_SHARE)
@@ -165,6 +183,9 @@ export function producerStageEnv(
     // Opt-in modular consumer-economy switches (all default 0).
     consumerEconomyStage: config?.producerConsumerEconomyStage ?? 0,
     consumerEconomyStartTurn: config?.producerConsumerEconomyStartTurn,
+    extractionRebalanceStage: config?.producerExtractionRebalanceStage ?? 0,
+    extractionRebalanceStartTurn: config?.producerExtractionRebalanceStartTurn,
+    extractionCapacityRebased: extractionCapacityRebased(config),
     jointValueCostStage: config?.producerJointValueCostStage ?? 0,
     stateBudgetsStage: config?.producerStateBudgetsStage ?? 0,
     householdBankDepositsStage: config?.producerHouseholdBankDepositsStage ?? 0,
@@ -172,6 +193,16 @@ export function producerStageEnv(
     floatIncomeStage: config?.producerFloatIncomeStage ?? 0,
     externalConsumerStage: config?.producerExternalConsumerStage ?? 0,
     wholeUnitOrdersStage: config?.producerWholeUnitOrdersStage ?? 0,
+    publicTransitStage: config?.producerPublicTransitStage ?? 0,
+    demandScaleRampStage: config?.producerDemandScaleRampStage ?? 0,
+    demandScaleRampPaused: config?.producerDemandScaleRampPaused === true,
+    demandScaleRampMax: config?.producerDemandScaleRampMax,
+    demandScaleRampHoldTurns: config?.producerDemandScaleRampHoldTurns,
+    demandScaleRampPlateaus: config?.producerDemandScaleRampPlateaus,
+    demandScaleRampConserveM2: config?.producerDemandScaleRampConserveM2,
+    demandScaleRampMaxRise: config?.producerDemandScaleRampMaxRise,
+    demandScaleRampMaxLead: config?.producerDemandScaleRampMaxLead,
+    demandScaleRampGlideShare: config?.producerDemandScaleRampGlideShare,
     stockCoverTurns: config?.producerStockCover,
     creditRunTurns: config?.producerCreditRunTurns,
     creditStuckTurns: config?.producerCreditStuckTurns,

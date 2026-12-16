@@ -269,25 +269,66 @@ describe("GET /api/crises/active-for-character: domestic bank response", () => {
 });
 
 describe("GET /api/crises/active-for-character — query volume", () => {
-  it("loads the nation's capability once no matter how many global responses are open", async () => {
-    // Capability is country-scoped: budget, approval and military rows are the
-    // same for every crisis in one request. Reloading them per crisis multiplies
-    // a militaryUnits scan across a feed every player polls each minute.
-    const second = { ...makeCrisis(), _id: new ObjectId() };
-    mockInteractions(makeInteraction(), { ...makeInteraction(), crisisId: second._id });
+  it("batches distinct conflicts and reuses the nation's capability across actionable cards", async () => {
+    const first = makeCrisis();
+    const second = {
+      ...first,
+      _id: new ObjectId(),
+      globalResponse: { ...first.globalResponse, campaign: { stage: "posture" } },
+    };
+    const third = {
+      ...first,
+      _id: new ObjectId(),
+      globalResponse: { ...first.globalResponse, conflictKey: "vietnam" },
+    };
+    const crises = [first, second, third];
+    mockInteractions(...crises.map((crisis) => ({ ...makeInteraction(), crisisId: crisis._id })));
     db.collectionMocks["crises"]!.find.mockReturnValue({
-      toArray: vi.fn().mockResolvedValue([makeCrisis(), second]),
+      toArray: vi.fn().mockResolvedValue(crises),
     });
+    const berlinState = { defKey: "berlin", campaign: { stage: "settlement" } };
+    const conflicts = db.collectionMocks["livingConflicts"]!;
+    conflicts.find.mockReturnValue({ toArray: vi.fn().mockResolvedValue([berlinState]) });
+    conflicts.findOne.mockImplementation(async ({ defKey }) =>
+      defKey === "berlin" ? berlinState : null
+    );
 
     const res = await get();
-    const body = (await res.json()) as { crises: unknown[] };
+    const body = (await res.json()) as { crises: import("./route").ActiveCrisisForCharacter[] };
 
-    expect(body.crises).toHaveLength(2);
+    expect(body.crises).toHaveLength(3);
+    const availability = body.crises.map((entry) => entry.optionAvailability);
+    expect(availability).toEqual(
+      crises.map(() =>
+        expect.objectContaining({
+          allied_support: expect.objectContaining({ eligible: false }),
+          allied_mediation: expect.objectContaining({ eligible: true }),
+        })
+      )
+    );
+    for (const [index, crisis] of crises.entries()) {
+      const entry = body.crises.find(({ crisis: card }) => String(card._id) === String(crisis._id));
+      const reasons = entry?.optionAvailability?.allied_support?.reasons.join(" ");
+      expect(reasons).toMatch(/military readiness 42/);
+      expect(reasons?.includes("Available during")).toBe(index === 0);
+    }
     expect(db.collectionMocks["federalBudget"]!.findOne).toHaveBeenCalledTimes(1);
     expect(db.collectionMocks["governmentApprovals"]!.findOne).toHaveBeenCalledTimes(1);
     expect(db.collectionMocks["militaryUnits"]!.find).toHaveBeenCalledTimes(1);
     expect(db.collectionMocks["crisisInteractions"]!.find).toHaveBeenCalledTimes(1);
     expect(db.collectionMocks["crisisInteractions"]!.findOne).not.toHaveBeenCalled();
+    expect(conflicts.find).toHaveBeenCalledTimes(1);
+    expect(conflicts.find).toHaveBeenCalledWith({ defKey: { $in: ["berlin", "vietnam"] } });
+    expect(conflicts.findOne).not.toHaveBeenCalled();
+  });
+
+  it("skips conflict reads when the global prompt is resolved", async () => {
+    mockInteractions({ ...makeInteraction(), resolvedAt: new Date() });
+
+    const res = await get();
+    expect(await res.json()).toMatchObject({ crises: [] });
+    expect(db.collectionMocks["livingConflicts"]!.find).not.toHaveBeenCalled();
+    expect(db.collectionMocks["livingConflicts"]!.findOne).not.toHaveBeenCalled();
   });
 });
 

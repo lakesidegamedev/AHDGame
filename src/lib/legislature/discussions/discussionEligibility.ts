@@ -8,7 +8,7 @@ import { getVotingUpperChamberKey } from "@/lib/countries/rules/officeLayout";
 import type { Db } from "mongodb";
 import { getSubNationalLegislatureKey } from "@/lib/constants/countries";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
-import type { Character, ElectedOfficial } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { BillDiscussionScope } from "./types";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 
@@ -22,7 +22,7 @@ export async function canPostBillDiscussion(
   character: Character,
   scope: BillDiscussionScope
 ): Promise<boolean> {
-  if (scope.kind === "national") {
+  if (scope.kind !== "state") {
     const { config } = await loadRuntimeCountryOffices(db, scope.countryId);
     const lowerKey = config.legislature.lowerChamber.key;
     const upperKey = getVotingUpperChamberKey(config);

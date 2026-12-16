@@ -52,6 +52,7 @@ function settledTitle(conflict: ConflictDoc): string {
   if (term.kind === "regime_change") return `${name(loser)} is made to change its government`;
   if (term.kind === "demilitarisation") return `${name(loser)} is disarmed by treaty`;
   if (term.kind === "reunification") return "Germany is made one";
+  if (term.kind === "region_cession") return `${name(term.cedingCountry)} cedes ${term.regionName}`;
   if (term.amount > 0) return `${name(loser)} pays for the peace`;
   return `${conflict.name} ends with nothing taken`;
 }
@@ -107,6 +108,9 @@ function settledBody(conflict: ConflictDoc, rulingPartyName?: string | null): st
       `${conflict.name} is over, and ${loser} ${how}. Its armouries stay shut to new ` +
       `orders for as long as the settlement holds, while what it already bought keeps arriving.`
     );
+  }
+  if (s.term.kind === "region_cession") {
+    return `${name(s.term.cedingCountry)} ceded ${s.term.regionName} to ${name(s.term.receivingCountry)} under the peace agreement ending ${conflict.name}.`;
   }
   if (s.term.kind === "reunification") {
     // NAMES NEITHER PARTY, deliberately. `imposedBy` and `target` record which end of

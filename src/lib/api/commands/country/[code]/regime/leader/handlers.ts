@@ -59,8 +59,9 @@ import {
 import { COUNTRY_CONFIGS as COUNTRY_CFGS_FOR_MOOD } from "@/lib/constants/countries";
 import { computePopularTurnDrift } from "@/lib/turn/popularLegitimacyTurn";
 import { collectEconomicSignalsForCountry } from "@/lib/turn/popularLegitimacyDriverCollectors";
-import { popularLegitimacyBleedIntoParty } from "@/lib/turn/rulingPartyPriorities";
+import { popularLegitimacyBleedIntoParty } from "@/lib/onePartyState/rulingPartyPriorities";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { logger } from "@/lib/observability/logger";
 
 const PROJECTION_TURNS = 48;
 
@@ -256,7 +257,7 @@ export async function GET(request: Request, { params }: RouteParams) {
           : p;
       });
     } catch (err) {
-      console.warn(`${countryId} banned-parties lookup skipped:`, err);
+      logger.warn("regime/leader", "Banned-parties lookup skipped", { countryId, error: err });
     }
 
     // 48-turn forward projection: re-runs the popular-drift aggregator
@@ -314,7 +315,7 @@ export async function GET(request: Request, { params }: RouteParams) {
           // economic-signals lookup fails (e.g. test mock without a
           // central bank collection) we degrade to no projection
           // rather than failing the whole endpoint.
-          console.warn(`${countryId} projection skipped:`, err);
+          logger.warn("regime/leader", "Projection skipped", { countryId, error: err });
         }
       }
     }

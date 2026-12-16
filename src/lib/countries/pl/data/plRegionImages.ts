@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Poland's eight macro-regions (Wikimedia
  * Commons via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/pl/plRegions.ts` /
+ * (= `states._id`, matching `src/lib/countries/pl/data/plRegions.ts` /
  * `plRegions1953.ts`).
  */
 const PL_REGION_IMAGES: Record<string, string> = {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useAbortableEffectFetch } from "@/hooks/useAbortableEffectFetch";
 import type { TurnoutTargetSection } from "@/lib/demographics/turnoutTargets";
 
@@ -12,8 +12,8 @@ export function useTurnoutTargetSections(countryId: string): TurnoutTargetSectio
     sections: TurnoutTargetSection[];
   } | null>(null);
 
-  useAbortableEffectFetch(
-    async (signal) => {
+  const run = useCallback(
+    async (signal: AbortSignal) => {
       try {
         const response = await fetch(
           `/api/country/${normalizedCountryId.toLowerCase()}/turnout-targets`,
@@ -35,6 +35,7 @@ export function useTurnoutTargetSections(countryId: string): TurnoutTargetSectio
     },
     [normalizedCountryId]
   );
+  useAbortableEffectFetch(run);
 
   // Never expose the previous country's options while the next request is in
   // flight. Doing so briefly allowed a fast submit to save an invalid target.

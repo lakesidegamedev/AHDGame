@@ -3,7 +3,7 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { creditRegionalExtractionReceipt } from "@/lib/extraction/creditRegionalExtractionReceipt";
 import { createHash } from "node:crypto";
 import { getStateDisplayName } from "@/lib/commodity-map/commodityRegionMappings";
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { ExtractionContract } from "@/lib/db/types/extractionContract";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import type { Corporation } from "@/lib/db/types/corporation";
@@ -30,6 +30,7 @@ import type { ExtractableResource } from "@/lib/constants/commodities";
 import type { CountryId } from "@/lib/constants/countries";
 import { CONTRACT_DEFAULT_MISSED_PAYMENTS } from "@/lib/constants/prospecting";
 import { loadTreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
+import { cashCreditLegTarget } from "@/lib/resetFinance/treasuryTarget";
 import { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";
 import {
   resumeSettlement,
@@ -350,13 +351,28 @@ export async function settleExtractionContracts(
   const txEntries: Parameters<typeof emitTxBulk>[1] = [];
   const orphanedContractIds: ObjectId[] = [];
 
+  let pendingContractWrites: AnyBulkWriteOperation<ExtractionContract>[] = [];
+  const stampFilter = (contract: ExtractionContract) => ({
+    _id: contract._id,
+    status: "active" as const,
+    revokedTurn: { $exists: false },
+    $or: [{ lastRoyaltyTurn: { $lt: turn } }, { lastRoyaltyTurn: { $exists: false } }],
+  });
+  const flushContractWrites = async () => {
+    if (!pendingContractWrites.length) return;
+    await contractsCol.bulkWrite(pendingContractWrites);
+    pendingContractWrites = [];
+  };
+
   for (const contract of activeContracts) {
     // Term expiry takes precedence — an expiring contract is not charged.
     if (contract.expiresTurn != null && contract.expiresTurn <= turn) {
-      await contractsCol.updateOne(
-        { _id: contract._id },
-        { $set: { status: "expired", revokedTurn: turn, updatedAt: now } }
-      );
+      pendingContractWrites.push({
+        updateOne: {
+          filter: { _id: contract._id },
+          update: { $set: { status: "expired", revokedTurn: turn, updatedAt: now } },
+        },
+      });
       result.contractsExpired += 1;
       const corp = corpById.get(contract.corporationId.toString());
       if (corp?.userId) {
@@ -375,6 +391,7 @@ export async function settleExtractionContracts(
         contract.grantedByLevel === "national" ||
         !stateBudgetKeys.has(`${contract.stateId}|${contract.countryId}`));
     if (priorRoyaltyReceipt) {
+      await flushContractWrites();
       const resumed = await resumeFrozenRoyaltyReceipt(db, receiptKey);
       await emitFundedRoyaltyLogs(
         db,
@@ -405,9 +422,36 @@ export async function settleExtractionContracts(
       continue;
     }
 
-    // Legacy state-credit outcomes keep their original claim path. Funded
-    // national outcomes stamp inside the durable settlement receipt instead.
-    if (!fundedNational && contract.grantedByLevel === "national") {
+    const rate = contract.royaltyRatePerTurn ?? 0;
+    const capKey = `${contract.stateId}|${contract.countryId}`;
+    const stateCapUnits =
+      capByKey.get(capKey)?.resources?.[contract.resource as ExtractableResource] ?? 0;
+    const priceDoc = priceByCommodity.get(contract.resource);
+    const priceAnchor =
+      priceDoc?.statePrices?.[contract.stateId] ??
+      priceDoc?.globalPrice ??
+      priceDoc?.basePrice ??
+      COMMODITY_BASE_PRICES[contract.resource as ExtractableResource] ??
+      0;
+    const dueAnchor =
+      rate <= 0 ? 0 : royaltyDueAnchor(rate, contract.share, stateCapUnits, priceAnchor);
+    const claimLegacyNational = !fundedNational && contract.grantedByLevel === "national";
+    if (dueAnchor <= 0 && !claimLegacyNational) {
+      if (fundedNational) {
+        pendingContractWrites.push({
+          updateOne: {
+            filter: stampFilter(contract),
+            update: { $set: { lastRoyaltyTurn: turn, updatedAt: now } },
+          },
+        });
+      }
+      result.contractsSettled += 1;
+      continue;
+    }
+
+    // Financial outcomes use the live payer balance in contract order.
+    await flushContractWrites();
+    if (claimLegacyNational) {
       const settlementClaim = await contractsCol.updateOne(
         {
           _id: contract._id,
@@ -419,48 +463,7 @@ export async function settleExtractionContracts(
       );
       if (settlementClaim.matchedCount === 0) continue;
     }
-
-    const rate = contract.royaltyRatePerTurn ?? 0;
-    if (rate <= 0) {
-      if (fundedNational) {
-        await contractsCol.updateOne(
-          {
-            _id: contract._id,
-            status: "active",
-            revokedTurn: { $exists: false },
-            $or: [{ lastRoyaltyTurn: { $lt: turn } }, { lastRoyaltyTurn: { $exists: false } }],
-          },
-          { $set: { lastRoyaltyTurn: turn, updatedAt: now } }
-        );
-      }
-      result.contractsSettled += 1;
-      continue;
-    }
-
-    const capKey = `${contract.stateId}|${contract.countryId}`;
-    const stateCapUnits =
-      capByKey.get(capKey)?.resources?.[contract.resource as ExtractableResource] ?? 0;
-    const priceDoc = priceByCommodity.get(contract.resource);
-    const priceAnchor =
-      priceDoc?.statePrices?.[contract.stateId] ??
-      priceDoc?.globalPrice ??
-      priceDoc?.basePrice ??
-      COMMODITY_BASE_PRICES[contract.resource as ExtractableResource] ??
-      0;
-
-    const dueAnchor = royaltyDueAnchor(rate, contract.share, stateCapUnits, priceAnchor);
     if (dueAnchor <= 0) {
-      if (fundedNational) {
-        await contractsCol.updateOne(
-          {
-            _id: contract._id,
-            status: "active",
-            revokedTurn: { $exists: false },
-            $or: [{ lastRoyaltyTurn: { $lt: turn } }, { lastRoyaltyTurn: { $exists: false } }],
-          },
-          { $set: { lastRoyaltyTurn: turn, updatedAt: now } }
-        );
-      }
       result.contractsSettled += 1;
       continue;
     }
@@ -650,6 +653,11 @@ export async function settleExtractionContracts(
         continue;
       }
 
+      const treasuryTarget = cashCreditLegTarget(
+        treasuryCashContext?.resetTreasuryTargets,
+        countryId,
+        { countryId }
+      );
       const transition: BankingTransition = {
         key: receiptKey,
         kind: "extraction_contract_royalty",
@@ -672,9 +680,9 @@ export async function settleExtractionContracts(
             kind: "credit",
             amount: amountTreasury,
             valuation: { currencyCode: countryCurrency, localPerAnchor: treasuryRate },
-            collection: "federalBudget",
-            filter: { countryId },
-            path: "treasuryCashLocal",
+            collection: treasuryTarget.collection,
+            filter: treasuryTarget.filter,
+            path: treasuryTarget.path,
             note: "Credit payer-funded national royalty to spendable Treasury cash",
           },
         ],
@@ -926,6 +934,7 @@ export async function settleExtractionContracts(
     result.contractsSettled += 1;
   }
 
+  await flushContractWrites();
   if (orphanedContractIds.length > 0) {
     const closed = await contractsCol.updateMany(
       { _id: { $in: orphanedContractIds }, revokedTurn: { $exists: false } },

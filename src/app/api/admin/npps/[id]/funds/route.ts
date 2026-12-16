@@ -10,7 +10,7 @@ import { requireAdmin } from "@/lib/api/requireAdmin";
 import { parseJsonBody, schemas } from "@/lib/api/validate";
 import { handleRouteError, notFound, errorResponse } from "@/lib/api/errors";
 import { z } from "zod";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { loadCharacterFxRate } from "@/lib/currency/characterFunds";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import { withAuditedGrant } from "@/lib/audit/grants/recordGrant";

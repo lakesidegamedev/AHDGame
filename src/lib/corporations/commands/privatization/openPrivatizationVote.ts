@@ -1,7 +1,9 @@
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { controllerTransferBarrierError } from "../acquisitions/controllerTransferBarrier";
 import type { Db, ObjectId } from "mongodb";
-import type { Character, Corporation, CorporationPrivatizationVote } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { CorporationPrivatizationVote } from "@/lib/db/types/corporationPrivatizationVote";
 import {
   PRIVATIZATION_THRESHOLD_PCT,
   PRIVATIZATION_VOTE_DURATION_TURNS,

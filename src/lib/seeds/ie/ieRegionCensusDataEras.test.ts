@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { ieRegionCensusData1979 } from "./ieRegionCensusData1979";
-import { ieRegionCensusData1999 } from "./ieRegionCensusData1999";
-import { ieRegionCensusData2007 } from "./ieRegionCensusData2007";
-import { ieRegionCensusData2023 } from "./ieRegionCensusData2023";
-import { ieRegions } from "./ieRegions";
+import { ieRegionCensusData1979 } from "@/lib/countries/ie/data/ieRegionCensusData1979";
+import { ieRegionCensusData1999 } from "@/lib/countries/ie/data/ieRegionCensusData1999";
+import { ieRegionCensusData2007 } from "@/lib/countries/ie/data/ieRegionCensusData2007";
+import { ieRegionCensusData2023 } from "@/lib/countries/ie/data/ieRegionCensusData2023";
+import { ieRegions } from "../../countries/ie/data/ieRegions";
 
 const DIMS = {
   ethnicity: ["irish", "uk_british", "eu_other", "rest_of_world"],

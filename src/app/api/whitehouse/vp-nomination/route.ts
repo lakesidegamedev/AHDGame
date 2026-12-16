@@ -2,7 +2,7 @@
  * POST /api/whitehouse/vp-nomination — President nominates a VP when the seat is vacant
  */
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
+import { ObjectId, type OptionalId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -11,7 +11,7 @@ import { z } from "zod";
 import { createNotification } from "@/lib/notifications";
 import { CONGRESS_LIMITS, checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getGameTime } from "@/lib/time/gameTime";
-import type { CabinetNomination, ElectedOfficial, Character } from "@/lib/db/types";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -58,9 +58,12 @@ export async function POST(request: Request) {
       return errorResponse(400, "No President in office");
     }
 
-    const myCharacter = await charactersCollection(db).findOne({
-      userId: new ObjectId(authUser.userId),
-    });
+    const myCharacter = await charactersCollection(db).findOne(
+      {
+        userId: new ObjectId(authUser.userId),
+      },
+      { projection: { _id: 1, name: 1 } }
+    );
     if (!myCharacter || !presidentOfficial.characterId.equals(myCharacter._id)) {
       return errorResponse(403, "Only the President can nominate a Vice President");
     }
@@ -91,7 +94,10 @@ export async function POST(request: Request) {
       return errorResponse(400, "Invalid nomineeCharacterId");
     }
 
-    const nominee = await charactersCollection(db).findOne({ _id: nomineeOid });
+    const nominee = await charactersCollection(db).findOne(
+      { _id: nomineeOid },
+      { projection: { userId: 1, countryId: 1, name: 1, party: 1 } }
+    );
     if (!nominee) {
       return errorResponse(404, "Nominee character not found");
     }
@@ -134,9 +140,8 @@ export async function POST(request: Request) {
       updatedAt: now,
     };
 
-    const result = await cabinetNominationsCollection(db).insertOne(
-      nomination as unknown as CabinetNomination
-    );
+    const result =
+      await cabinetNominationsCollection<OptionalId<CabinetNomination>>(db).insertOne(nomination);
 
     // Notify all US senators and representatives (player characters)
     const legislators = await electedOfficialsCollection(db)

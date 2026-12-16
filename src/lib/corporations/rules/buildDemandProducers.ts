@@ -1,7 +1,8 @@
 /** Convert current sector capacity into comparable output for build advice. */
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
-import { getSectorTechEffects, type LegacyTechContext } from "@/lib/constants/techTree";
+import { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
+import type { LegacyTechContext } from "@/lib/techTree/rules/legacyTech";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { deliveredFraction } from "../buildDelivery";
 import { productionProductivityMultiplier } from "./productionProductivity";

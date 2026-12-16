@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { CongressionalDistrict } from "@/lib/db/types";
+import type { CongressionalDistrict } from "@/lib/db/types/congressionalDistrict";
 import { buildDistrictDocsForStates } from "./buildStateDocs";
 import { seedRedistrictingAuthority } from "./seedRedistrictingAuthority";
 import { congressionalDistrictsCollection } from "@/lib/db/repositories/congressionalDistricts";

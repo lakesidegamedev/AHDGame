@@ -5,6 +5,11 @@ import { planEuroSettlement } from "@/lib/currency/euro/rules";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { GET, POST } from "./route";
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (transactionDb: unknown) => unknown) => work(db),
+}));
+
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuthWithCharacter: vi.fn() }));
 vi.mock("@/lib/api/rateLimit", () => ({
@@ -46,13 +51,18 @@ beforeEach(() => {
     _id: "ECB",
     chairCharacterId: chairId,
   });
-  db.collection("exchangeRates").findOne.mockResolvedValue({ countryId: "DE", fxRegime: "float" });
+  db.collection("exchangeRates").findOne.mockResolvedValue({
+    _id: "DE",
+    countryId: "DE",
+    fxRegime: "float",
+  });
 });
 
 describe("euro FX regime", () => {
   it("reads the common currency regime from a member's page", async () => {
     const response = await GET(new Request("http://localhost"), context);
     expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
     expect(db.collectionMocks.exchangeRates.findOne).toHaveBeenCalledWith({ countryId: "DE" });
   });
   it("lets the common chair change only the common FX record", async () => {
@@ -62,7 +72,7 @@ describe("euro FX regime", () => {
       expect.anything()
     );
     expect(db.collectionMocks.exchangeRates.updateOne).toHaveBeenCalledWith(
-      { countryId: "DE" },
+      expect.objectContaining({ _id: "DE", countryId: "DE", fxRegime: "float" }),
       expect.anything()
     );
   });
@@ -164,4 +174,14 @@ describe("declared peg lifecycle", () => {
       expect(db.collectionMocks.exchangeRates.updateOne).not.toHaveBeenCalled();
     }
   );
+});
+
+it("returns a conflict without changing policy when the chair fence fails", async () => {
+  db.collection("centralBanks").updateOne.mockResolvedValue({ matchedCount: 0 });
+  expect((await POST(request(), context)).status).toBe(409);
+  expect(db.collection("centralBanks").updateOne).toHaveBeenCalledWith(
+    expect.objectContaining({ _id: "ECB", chairCharacterId: chairId }),
+    expect.anything()
+  );
+  expect(db.collection("exchangeRates").updateOne).not.toHaveBeenCalled();
 });

@@ -1,3 +1,4 @@
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 // GET /api/country/[code]/region/[id]/budget — Return the budget breakdown for a region/state
 // Auth: requireAuth
@@ -108,7 +109,10 @@ async function serveRegionalBudget(
       countryId,
     });
     if (!fallbackStateBudget) {
-      const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+      const state = await statesCollection(db).findOne(
+        { _id: stateId, countryId },
+        { projection: { _id: 1, countryId: 1, population: 1, gdp: 1 } }
+      );
       if (state) {
         const { generateStateBudgets } = await import("@/lib/seeds/reference/budgets");
         fallbackStateBudget =
@@ -131,6 +135,9 @@ async function serveRegionalBudget(
       .toArray();
 
     return NextResponse.json({
+      ...((await resolveAppropriationsStartTurn(db)) !== null
+        ? { supplyDocketAvailable: true }
+        : {}),
       budget: {
         ...fallbackStateBudget,
         fiscalYear: liveFiscalYear,
@@ -148,7 +155,10 @@ async function serveRegionalBudget(
   }
 
   // Fetch state for the region's fiscal base (population + GDP)
-  const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+  const state = await statesCollection(db).findOne(
+    { _id: stateId, countryId },
+    { projection: { population: 1, gdp: 1 } }
+  );
   const population = state?.population ?? 0;
 
   // Compute spending by category from enacted regional policies
@@ -163,7 +173,18 @@ async function serveRegionalBudget(
   // (legacy policies only — v2 laws price through the shared cost engine).
   const legTypeIds = spendingPolicies.map((p) => p.legislationTypeId);
   const legTypes = await legislationTypesCollection(db)
-    .find({ _id: { $in: legTypeIds } })
+    .find(
+      { _id: { $in: legTypeIds } },
+      {
+        projection: {
+          _id: 1,
+          policyDomain: 1,
+          "policyOptions.id": 1,
+          "policyOptions.annualCostPerCapita": 1,
+          "policyOptions.costModelV2": 1,
+        },
+      }
+    )
     .toArray();
 
   const byCategory = computeRegionalSpendingByCategory({
@@ -211,6 +232,7 @@ async function serveRegionalBudget(
   const grantBreakdown = [{ program: grantLabel, amount: grantAmount }];
 
   return NextResponse.json({
+    ...((await resolveAppropriationsStartTurn(db)) !== null ? { supplyDocketAvailable: true } : {}),
     budget,
     enactedLaws,
     grantBreakdown,
@@ -243,6 +265,7 @@ async function serveStateBudget(
   const balance = stateBudget.revenue.total - spending.total;
 
   return NextResponse.json({
+    ...((await resolveAppropriationsStartTurn(db)) !== null ? { supplyDocketAvailable: true } : {}),
     budget: {
       ...stateBudget,
       spending,

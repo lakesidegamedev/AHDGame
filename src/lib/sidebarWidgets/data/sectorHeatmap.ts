@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { StockExchangeSnapshot } from "@/lib/db/types/stockExchangeSnapshot";
-import { EXCHANGE_API_KEYS } from "@/lib/constants/exchangeRegistry";
+import { EXCHANGE_API_KEYS } from "@/lib/constants/exchangeRegistryTables";
 import { stockExchangeSnapshotsCollection } from "@/lib/db/repositories/stockExchangeSnapshots";
 
 export interface SectorTile {

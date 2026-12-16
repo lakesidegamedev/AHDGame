@@ -1,7 +1,7 @@
 import type { EasternBlocSeedConfig } from "@/lib/admin/seed/seedEasternBloc";
-import { huRegions } from "@/lib/seeds/hu/huRegions";
-import { huRegions1953 } from "@/lib/seeds/hu/huRegions1953";
-import { huParties } from "@/lib/seeds/hu/huParties";
+import { huRegions } from "@/lib/countries/hu/data/huRegions";
+import { huRegions1953 } from "@/lib/countries/hu/data/huRegions1953";
+import { huParties } from "@/lib/countries/hu/data/huParties";
 import {
   makeEasternBlocStateMetrics,
   makeEasternBlocBaselines,

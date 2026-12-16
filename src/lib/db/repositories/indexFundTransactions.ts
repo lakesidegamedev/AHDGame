@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { IndexFundTransaction } from "../types";
+import type { IndexFundTransaction } from "@/lib/db/types/indexFund";
 import type { CollectionSource } from "./source";
 
 /**

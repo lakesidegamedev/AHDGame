@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /**
  * Japan regions, 1990 Census + 1991 nominal prefectural GDP (JPY millions).

@@ -1,6 +1,7 @@
 import type { Db } from "mongodb";
 import { viewerRunsCorporation } from "@/lib/corporations/ceoActor";
-import type { Corporation, User } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { User } from "@/lib/db/types/user";
 import {
   INACTIVE_CEO_TURN_THRESHOLD,
   isInactiveCeoPenaltyCandidate,

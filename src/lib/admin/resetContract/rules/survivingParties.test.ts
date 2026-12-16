@@ -33,6 +33,8 @@ const oldLabour = {
   treasury: 5,
   memberCount: 12,
   chairId: "someone",
+  interimChair: { characterId: "someone", vacancyId: "vacancy", electionId: "election" },
+  interimChairVacancy: { removalId: "vacancy", openedAtTurn: 10 },
   isDefunct: true,
   defunctAtTurn: 52,
   mergedIntoPartyId: "other",
@@ -77,6 +79,8 @@ describe("partyResetUpdate", () => {
   it("removes the merger, titles, warning, keys and unknown fields", () => {
     expect(update.unset).toEqual(
       expect.arrayContaining([
+        "interimChair",
+        "interimChairVacancy",
         "isDefunct",
         "defunctAtTurn",
         "mergedIntoPartyId",
@@ -106,7 +110,15 @@ describe("partyResetUpdate", () => {
 describe("partyResidue (the rehearsal gate)", () => {
   it("fails a defunct, merged party", () => {
     const fields = partyResidue(oldLabour, seedValues);
-    expect(fields).toEqual(expect.arrayContaining(["isDefunct", "mergedIntoPartyId", "tier"]));
+    expect(fields).toEqual(
+      expect.arrayContaining([
+        "isDefunct",
+        "mergedIntoPartyId",
+        "tier",
+        "interimChair",
+        "interimChairVacancy",
+      ])
+    );
   });
   it("fails a field outside the contract", () => {
     expect(partyResidue({ ...oldLabour, isDefunct: undefined, somethingNew: 1 }, null)).toContain(

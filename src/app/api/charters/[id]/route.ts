@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
-import type { PartyCharter } from "@/lib/db/types";
+import type { PartyCharter } from "@/lib/db/types/partyCharter";
 import { partyChartersCollection } from "@/lib/db/repositories/partyCharters";
 
 interface RouteParams {

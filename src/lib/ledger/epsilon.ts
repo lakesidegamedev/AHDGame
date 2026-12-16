@@ -6,18 +6,22 @@ import type { LedgerLeg } from "@/lib/ledger/types";
  */
 export function epsilonFor(magnitudes: number[]): number {
   const maxMag = magnitudes.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
-  return Math.max(0.01, 1e-9 * maxMag);
+  return epsilonForMax(maxMag);
 }
 
-function anchorResidual(legs: Pick<LedgerLeg, "anchorAmount">[]): number {
-  return legs.reduce((sum, leg) => sum + leg.anchorAmount, 0);
+function epsilonForMax(maxMag: number) {
+  return Math.max(0.01, 1e-9 * maxMag);
 }
 
 /** Entry balances when |Σ anchorAmount| < ε. */
 export function isAnchorBalanced(legs: Pick<LedgerLeg, "anchorAmount">[]): boolean {
-  const residual = anchorResidual(legs);
-  const eps = epsilonFor(legs.map((l) => l.anchorAmount));
-  return Math.abs(residual) < eps;
+  let residual = 0;
+  let maximum = 0;
+  for (const leg of legs) {
+    residual += leg.anchorAmount;
+    maximum = Math.max(maximum, Math.abs(leg.anchorAmount));
+  }
+  return Math.abs(residual) < epsilonForMax(maximum);
 }
 
 /**
@@ -29,25 +33,15 @@ export function isAnchorBalanced(legs: Pick<LedgerLeg, "anchorAmount">[]): boole
 export function nativeImbalance(
   legs: Pick<LedgerLeg, "amount" | "currencyCode">[]
 ): { currencyCode: string; residual: number } | null {
-  const byCurrency = new Map<string, number[]>();
+  if (!legs.length) return null;
+  const currencyCode = legs[0].currencyCode;
+  let residual = 0;
+  let maximum = 0;
   for (const leg of legs) {
-    const arr = byCurrency.get(leg.currencyCode) ?? [];
-    arr.push(leg.amount);
-    byCurrency.set(leg.currencyCode, arr);
+    // A cross-currency entry need only balance in anchor units.
+    if (leg.currencyCode !== currencyCode) return null;
+    residual += leg.amount;
+    maximum = Math.max(maximum, Math.abs(leg.amount));
   }
-  // An entry that spans multiple currencies is a legitimate FX conversion —
-  // native sums are expected to differ. Only single-currency entries are
-  // required to net to zero natively.
-  if (byCurrency.size !== 1) return null;
-  let worst: { currencyCode: string; residual: number } | null = null;
-  for (const [currencyCode, amounts] of byCurrency) {
-    const residual = amounts.reduce((a, b) => a + b, 0);
-    const eps = epsilonFor(amounts);
-    if (Math.abs(residual) >= eps) {
-      if (!worst || Math.abs(residual) > Math.abs(worst.residual)) {
-        worst = { currencyCode, residual };
-      }
-    }
-  }
-  return worst;
+  return Math.abs(residual) >= epsilonForMax(maximum) ? { currencyCode, residual } : null;
 }

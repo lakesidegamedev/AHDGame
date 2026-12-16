@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ImpeachmentPanel from "./ImpeachmentPanel";
+import { NationalImpeachmentControls } from "@/components/legislation/NationalImpeachmentControls";
 const fetchMock = vi.fn();
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
@@ -234,4 +235,38 @@ describe("NPP impeachment filing", () => {
     expect(await screen.findByText(/No eligible party legislator/)).toBeTruthy();
     expect(screen.queryByText("Articles of impeachment filed.")).toBeNull();
   });
+});
+
+it("shows one national filing entry point and the filing options for the selected official", async () => {
+  render(
+    <NationalImpeachmentControls
+      targets={[
+        {
+          countryId: "US",
+          targetCharacterId: "president",
+          targetName: "President Avery",
+          isViewerTarget: false,
+        },
+        {
+          countryId: "US",
+          office: "cabinet",
+          targetCabinetMemberId: "cabinet",
+          targetCharacterId: "secretary",
+          targetName: "Secretary Morgan",
+          isViewerTarget: false,
+        },
+      ]}
+    />
+  );
+  expect(screen.getAllByRole("button")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "File impeachment" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "Choose an official" }), {
+    target: { value: "cabinet:cabinet" },
+  });
+  expect(await screen.findByText("No case open against Secretary Morgan.")).toBeTruthy();
+  expect(screen.queryByText("No case open against President Avery.")).toBeNull();
+  expect(screen.getByRole("button", { name: "File articles of impeachment" })).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "File articles through party legislator" })
+  ).toBeTruthy();
 });

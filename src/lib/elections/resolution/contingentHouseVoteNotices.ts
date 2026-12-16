@@ -5,15 +5,12 @@
  */
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type {
-  Character,
-  Coalition,
-  ElectedOfficial,
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Coalition } from "@/lib/db/types/coalition";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import type { CountryId } from "@/lib/constants/countries";
 import { CONTINGENT_EXCLUDED_HOUSE_STATE } from "@/lib/elections/contingentConstants";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";

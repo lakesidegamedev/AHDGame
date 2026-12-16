@@ -1,9 +1,10 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { withWorldResetAdmission } from "./resetAdmission";
+import { applyEconomyReset } from "./economyReset/apply";
 function fixture() {
   const state = createTransactionalMemoryDb();
   state.memory.seed("gameState", [
@@ -87,3 +88,57 @@ it("keeps failed bootstrap sealed while making an explicit retry possible", asyn
     resetAdmissionId: null,
   });
 });
+
+it("blocks economy reset admission while a world reset owns the world", async () => {
+  const { db, memory } = fixture();
+  const state = memory.collection("gameState").docs[0];
+  state.worldEpochId = "epoch";
+  await withWorldResetAdmission(db, async () => {
+    const admission = state.resetAdmissionId;
+    await expect(
+      applyEconomyReset(db, {
+        expectedWorldEpoch: "epoch",
+        approvalReference: "test",
+        approvedDigest: "approved",
+      })
+    ).rejects.toThrow("world reset");
+    expect(state).toMatchObject({ resetAdmissionId: admission, isProcessing: false });
+    expect(await memory.collection("economyResetPlans").countDocuments()).toBe(0);
+  });
+});
+
+it("keeps a world reset reservation that lands after the economy reset reads the world", async () => {
+  const { db, memory } = fixture();
+  const states = memory.collection("gameState");
+  states.docs[0].worldEpochId = "epoch";
+  states.docs[0].isActive = false;
+  const updateOne = states.updateOne.bind(states);
+  vi.spyOn(states, "updateOne").mockImplementationOnce(async (filter, update, options) => {
+    await updateOne({ _id: "current" }, { $set: { resetAdmissionId: "winner", isActive: false } });
+    return updateOne(filter, update, options);
+  });
+  await expect(
+    applyEconomyReset(db, {
+      expectedWorldEpoch: "epoch",
+      approvalReference: "test",
+      approvedDigest: "approved",
+    })
+  ).rejects.toThrow("maintenance");
+  expect(states.docs[0]).toMatchObject({
+    resetAdmissionId: "winner",
+    isProcessing: false,
+    isActive: false,
+  });
+});
+
+it.each([true, false])(
+  "denies world reset while an economy reset holds the lock or is awaiting recovery (%s)",
+  async (isProcessing) => {
+    const { db, memory } = fixture();
+    Object.assign(memory.collection("gameState").docs[0], {
+      isProcessing,
+      processingKind: "economyReset",
+    });
+    await expect(withWorldResetAdmission(db, async () => "admitted")).rejects.toThrow("processing");
+  }
+);

@@ -1,11 +1,9 @@
 import type { Db } from "mongodb";
-import type {
-  User,
-  WealthListSnapshot,
-  TurnPhaseTelemetryMap,
-  Election,
-  GameIteration,
-} from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { GameIteration } from "@/lib/db/types/gameState";
+import type { TurnPhaseTelemetryMap } from "@/lib/db/types/turnPhaseTelemetry";
+import type { User } from "@/lib/db/types/user";
+import type { WealthListSnapshot } from "@/lib/db/types/wealthListSnapshot";
 import type { ConflictDoc } from "@/lib/db/types/conflict";
 import type { Crisis } from "@/lib/db/types/crisis";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";

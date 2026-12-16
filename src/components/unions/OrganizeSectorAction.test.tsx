@@ -147,4 +147,40 @@ describe("OrganizeSectorAction gating", () => {
     expect(await screen.findByText(/already organizes this sector/i)).toBeTruthy();
     expect(screen.getByRole("button", { name: /organize this sector/i })).toBeTruthy();
   });
+
+  it("previews deterministic raid win or failure from approval edge before spending", async () => {
+    global.fetch = mockFetch({
+      unionLeaderOf: "u1",
+      union: { ...MY_UNION, approval: 74 } as typeof MY_UNION,
+    });
+    const { rerender } = render(
+      <OrganizeSectorAction
+        countryId="US"
+        sectorType="manufacturing"
+        sectorId="s1"
+        unionization={30}
+        representingUnionId="rival-1"
+        representingUnionName="Rival Steelworkers"
+        representingUnionApproval={66}
+      />
+    );
+
+    const meter = await screen.findByTestId("raid-contest-meter");
+    expect(meter.textContent).toContain("Projected win (+8.0pp lead)");
+
+    rerender(
+      <OrganizeSectorAction
+        countryId="US"
+        sectorType="manufacturing"
+        sectorId="s1"
+        unionization={30}
+        representingUnionId="rival-1"
+        representingUnionName="Rival Steelworkers"
+        representingUnionApproval={72}
+      />
+    );
+    expect(screen.getByTestId("raid-contest-meter").textContent).toContain(
+      "Will fail (+2.0pp, need +5pp)"
+    );
+  });
 });

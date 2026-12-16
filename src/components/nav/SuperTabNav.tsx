@@ -29,6 +29,7 @@ export interface NavSubTabDef {
 }
 
 export interface NavSuperTabDef {
+  badge?: React.ReactNode;
   id: string;
   label: string;
   icon?: React.ReactNode;
@@ -235,6 +236,7 @@ export function SuperTabNav({
                 >
                   {tab.icon}
                   {tab.label}
+                  {tab.badge}
                 </button>
               );
               return (
@@ -311,6 +313,7 @@ export function SuperTabNav({
               >
                 {tab.icon}
                 {tab.label}
+                {tab.badge}
               </button>
             );
             return (

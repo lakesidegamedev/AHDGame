@@ -8,7 +8,8 @@ import {
 } from "@/lib/campaigns/campaignCurrency";
 import { isCampaignEligibleElection } from "@/lib/campaigns/isCampaignEligible";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
-import type { Campaign, CampaignFieldOffice } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { CampaignFieldOffice } from "@/lib/db/types/campaignFieldOffice";
 import { getFieldOfficeCostAnchor, getFieldOfficeRules } from "./rules";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";

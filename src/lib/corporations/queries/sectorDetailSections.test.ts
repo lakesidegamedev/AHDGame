@@ -7,7 +7,8 @@ import {
   computeSectorTaxSection,
   computeSectorMarketPosition,
 } from "@/lib/corporations/queries/sectorDetailSections";
-import type { Corporation, CorporateSector, FederalBudget, StateBudget } from "@/lib/db/types";
+import type { FederalBudget, StateBudget } from "@/lib/db/types/budget";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 
 function makeCorp(overrides: Partial<Corporation> = {}): Corporation {
   return {
@@ -243,10 +244,33 @@ describe("pledged property sale affordability", () => {
       blockReason: "merge_blocked",
     });
   });
+
+  it("quotes a secured listing with no pledged flag at the secured total", async () => {
+    const memory = createInMemoryDb();
+    const rate = 1.1547604898680277;
+    const viewer = makeCorp({ liquidCurrencyCode: "CAD", liquidCapital: 10_000_000 });
+    const sector = makeSector({
+      forSale: { priceAnchor: 1_402_339, listedAt: new Date(0), npvAnchor: 1_402_339 },
+      constructionFinancing: {
+        currency: "CAD",
+        loanFunded: true,
+        status: "released",
+      } as CorporateSector["constructionFinancing"],
+    });
+    memory.seed("corporateSectors", []);
+    const quote = await buildSectorForSaleInfo(memory as unknown as Db, {
+      sector,
+      viewerCorporation: viewer,
+      isCeo: false,
+      viewerCorpFxRate: rate,
+    });
+    expect(quote?.priceInViewerCapital).toBe(1_402_339 * rate);
+    expect(quote?.priceInViewerCapital).not.toBe(Math.round(1_402_339 * rate));
+  });
 });
 
 describe("unavailable sector purchases", () => {
-  it("blocks a buyer whose site in that market runs a different strategy and names both", async () => {
+  it("refuses an unavailable target method before quoting a purchase", async () => {
     const memory = createInMemoryDb();
     const viewer = makeCorp({ liquidCapital: 1000 });
     const sector = makeSector({
@@ -272,7 +296,7 @@ describe("unavailable sector purchases", () => {
     ]);
     const info = await buildSectorForSaleInfo(mismatched as unknown as Db, args);
     expect(info).toMatchObject({ eligible: false, blockReason: "strategy_mismatch" });
-    expect(info?.blockDetail).toMatch(/Switch your existing site to/);
+    expect(info?.blockDetail).toContain("Invalid strategy");
   });
 
   it("rejects a merge into a buyer's protected construction property", async () => {

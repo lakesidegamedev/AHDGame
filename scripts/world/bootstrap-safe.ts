@@ -10,19 +10,20 @@
  * it prints fallback instructions (Railway shell or local machine).
  *
  * Usage:
- *   npx tsx scripts/bootstrap-safe.ts --preset=2020-default
- *   npx tsx scripts/bootstrap-safe.ts --preset=2020-default --reset-reference
+ *   npx tsx scripts/world/bootstrap-safe.ts --preset=2019-default
+ *   npx tsx scripts/world/bootstrap-safe.ts --preset=2019-default --reset-reference
  *
  * Or directly with more memory (same effect):
- *   node --max-old-space-size=4096 --expose-gc node_modules/.bin/tsx scripts/bootstrap-full.ts --preset=2020-default
+ *   node --max-old-space-size=4096 --expose-gc node_modules/.bin/tsx scripts/world/bootstrap-full.ts --preset=2019-default
  */
 
 import { spawn } from "child_process";
 import * as path from "path";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 
 function main() {
   const args = process.argv.slice(2);
-  const preset = args.find((a) => a.startsWith("--preset=")) ?? "--preset=2020-default";
+  const preset = args.find((a) => a.startsWith("--preset=")) ?? `--preset=${DEFAULT_SEED_PRESET}`;
   const mode = args.find((a) => a.startsWith("--mode=")) ?? "--mode=historical";
   const flags = args.filter(
     (a) => a.startsWith("--") && !a.startsWith("--preset=") && !a.startsWith("--mode=")
@@ -65,18 +66,18 @@ function main() {
       );
       console.error('       export MONGO_DB_NAME="a-house-divided-sandbox"');
       console.error(
-        `       npx tsx scripts/bootstrap-full.ts ${preset} ${mode} ${flags.join(" ")}`
+        `       npx tsx scripts/world/bootstrap-full.ts ${preset} ${mode} ${flags.join(" ")}`
       );
       console.error("");
       console.error("  Option B — Your local machine (fastest, no network latency):");
       console.error("    1. cd a-house-divided");
       console.error("    2. Ensure .env.local has MONGODB_URI pointing to Railway");
       console.error(
-        `    3. npx tsx scripts/bootstrap-full.ts ${preset} ${mode} ${flags.join(" ")}`
+        `    3. npx tsx scripts/world/bootstrap-full.ts ${preset} ${mode} ${flags.join(" ")}`
       );
       console.error("");
       console.error("  Option C — Single-country seed (lightweight, for testing CN):");
-      console.error(`    npx tsx scripts/seed-cn.ts --reset`);
+      console.error("    npx tsx scripts/seed/seed-cn.ts --reset");
       console.error("");
       process.exit(code ?? 1);
     }

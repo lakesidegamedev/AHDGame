@@ -23,36 +23,39 @@ interface MigrationStatus {
   result?: string;
 }
 
+const INITIAL_MIGRATIONS: Migration[] = [
+  {
+    id: "create-indexes-v1",
+    name: "Create Database Indexes",
+    description:
+      "Creates 21 missing indexes across 16 collections to eliminate full collection scans on hot-path queries (elections, candidates, bonds, parties, etc.).",
+    endpoint: "/api/admin/migrations/create-indexes",
+    diagnoseEndpoint: "/api/admin/migrations/create-indexes/diagnose",
+    status: "pending",
+  },
+  {
+    id: "npp-portraits-v1",
+    name: "NPP Portrait Backfill",
+    description:
+      "Backfills gender, ethnicity, and avatarUrl on NPPs generated before portrait demographics were tracked. Gender is inferred from the NPP's first name, ethnicity is weighted by country, and portraits are selected from the Wikipedia image pool.",
+    endpoint: "/api/admin/heal/npp-portraits",
+    diagnoseEndpoint: "/api/admin/heal/npp-portraits",
+    status: "pending",
+  },
+  {
+    id: "npp-names-v1",
+    name: "NPP Name Pool Backfill",
+    description:
+      "Renames NPPs seeded before their country had a name pool of its own. Those countries fell back to the US pool, so French, Italian, Spanish, Swedish, Turkish and Russian chambers are staffed with American names. Renamed NPPs also get a fresh portrait and a gender that matches the new name.",
+    endpoint: "/api/admin/heal/npp-names",
+    diagnoseEndpoint: "/api/admin/heal/npp-names",
+    status: "pending",
+  },
+];
+const KNOWN_MIGRATION_IDS = new Set(INITIAL_MIGRATIONS.map(({ id }) => id));
+
 export function MigrationsTab() {
-  const [migrations, setMigrations] = useState<Migration[]>([
-    {
-      id: "create-indexes-v1",
-      name: "Create Database Indexes",
-      description:
-        "Creates 21 missing indexes across 16 collections to eliminate full collection scans on hot-path queries (elections, candidates, bonds, parties, etc.).",
-      endpoint: "/api/admin/migrations/create-indexes",
-      diagnoseEndpoint: "/api/admin/migrations/create-indexes/diagnose",
-      status: "pending",
-    },
-    {
-      id: "npp-portraits-v1",
-      name: "NPP Portrait Backfill",
-      description:
-        "Backfills gender, ethnicity, and avatarUrl on NPPs generated before portrait demographics were tracked. Gender is inferred from the NPP's first name, ethnicity is weighted by country, and portraits are selected from the Wikipedia image pool.",
-      endpoint: "/api/admin/heal/npp-portraits",
-      diagnoseEndpoint: "/api/admin/heal/npp-portraits",
-      status: "pending",
-    },
-    {
-      id: "npp-names-v1",
-      name: "NPP Name Pool Backfill",
-      description:
-        "Renames NPPs seeded before their country had a name pool of its own. Those countries fell back to the US pool, so French, Italian, Spanish, Swedish, Turkish and Russian chambers are staffed with American names. Renamed NPPs also get a fresh portrait and a gender that matches the new name.",
-      endpoint: "/api/admin/heal/npp-names",
-      diagnoseEndpoint: "/api/admin/heal/npp-names",
-      status: "pending",
-    },
-  ]);
+  const [migrations, setMigrations] = useState(INITIAL_MIGRATIONS);
   const [loading, setLoading] = useState<string | null>(null);
   const [diagnosing, setDiagnosing] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -65,7 +68,6 @@ export function MigrationsTab() {
     })
       .then((data) => {
         if (data.migrations) {
-          const knownIds = migrations.map((m) => m.id);
           // Update known migrations with their status
           setMigrations((prev) =>
             prev.map((m) => {
@@ -82,14 +84,13 @@ export function MigrationsTab() {
             })
           );
           // Track orphan records (in DB but not in current migration list)
-          const orphans = data.migrations.filter((s) => !knownIds.includes(s.id));
+          const orphans = data.migrations.filter((s) => !KNOWN_MIGRATION_IDS.has(s.id));
           setOrphanRecords(orphans);
         }
       })
       .catch(() => {
         // Ignore - status endpoint may not exist yet
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const deleteMigrationRecord = async (migrationId: string) => {

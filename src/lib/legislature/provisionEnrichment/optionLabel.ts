@@ -1,4 +1,4 @@
-import type { LegislationPolicyOption } from "@/lib/db/types";
+import type { LegislationPolicyOption } from "@/lib/db/types/legislation";
 import type { ProvisionLabel } from "./types";
 
 /**

@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { TurnMustStopError } from "@/lib/turn/turnMustStop";
@@ -23,6 +24,13 @@ import {
   normalizeStateTaxRates,
   loadLatestSourcedImportAggregates,
 } from "./revenue";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import {
+  combinedEconomicEscalationRate,
+  recordRealizedEconomicRate,
+} from "@/lib/appropriations/rules";
+import { fiscalSupply, scaledSupplyPrograms } from "@/lib/appropriations/rules/programFunding";
+import { loadSupplySources } from "@/lib/appropriations/supplySources";
 import { calculateFederalSpending, calculateStateSpendingDetail } from "./spending";
 import { processAnnualDebt, resolveDebtCeilingCrisis, getDebtThreshold } from "./debt";
 import { raisedDebtCeiling } from "./rules/debtCeilingRaise";
@@ -36,7 +44,10 @@ import {
 import { getNationalDocId, NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { resolvePipelineGdpGrowth } from "@/lib/country/nationalGdpGrowth";
 import { smoothNationalGdp } from "@/lib/metricEngine/gdpLevel";
-import { GDP_SMOOTHING_INERTIA, smoothNationalGdpPerTurn } from "@/lib/metricEngine/priceLevel";
+import {
+  GDP_SMOOTHING_INERTIA,
+  smoothNationalGdpPerTurn,
+} from "@/lib/metricEngine/rules/priceLevel";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import {
   getSharedFiscalYearStartTurnInYear,
@@ -60,7 +71,7 @@ import {
 } from "@/lib/world/macro/rules/backgroundBudget";
 import type { MacroCountryState } from "@/lib/world/macro/types";
 import { loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";
-import { ensureBudgetDraftForFiscalYear } from "@/lib/db/collections/ukBudgets";
+import { ensureBudgetDraftForFiscalYear } from "@/lib/countries/uk/db/budgets";
 import { resolveRegionalSpending } from "./rules/regionalSpending";
 import { regionalLawClaims } from "./rules/regionalLawClaims";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -150,7 +161,7 @@ async function processFiscalYearWork(
 ): Promise<void> {
   const federalBudgets = await federalBudgetCollection(db).find({}).toArray();
   if (federalBudgets.length === 0) {
-    console.log("[FiscalYear] No federal budget found, skipping fiscal year processing");
+    logger.info("FiscalYear", "No federal budget found, skipping fiscal year processing");
     return;
   }
 
@@ -279,17 +290,19 @@ async function processFiscalYearWork(
   // one FX table, one sourcingNetworkLoad read for the whole annual pass -
   // same hoist-once pattern as `refreshNationalBudgetRevenue`, never one read
   // per country in this per-budget loop.
-  const [moneyWiringConfig, fxByCurrency, tariffExposureSnapshot, couponBooks] = await Promise.all([
-    gameConfigCollection(db).findOne(
-      { _id: "default" },
-      { projection: { interstateMoneyWiringEnabled: 1 } }
-    ),
-    loadFxRatesByCurrency(db),
-    loadTurnTariffInflationExposure(db, currentTurn),
-    // Debt interest is charged on the coupons the stock carries: one
-    // projected read for the annual pass, never one per country.
-    loadSovereignCouponBooks(db),
-  ]);
+  const [moneyWiringConfig, fxByCurrency, tariffExposureSnapshot, couponBooks, supplySources] =
+    await Promise.all([
+      gameConfigCollection(db).findOne(
+        { _id: "default" },
+        { projection: { interstateMoneyWiringEnabled: 1 } }
+      ),
+      loadFxRatesByCurrency(db),
+      loadTurnTariffInflationExposure(db, currentTurn),
+      // Debt interest is charged on the coupons the stock carries: one
+      // projected read for the annual pass, never one per country.
+      loadSovereignCouponBooks(db),
+      loadSupplySources(db, "national"),
+    ]);
   const moneyWiringEnabled = moneyWiringConfig?.interstateMoneyWiringEnabled === true;
   const sourcedImportsByCountry = moneyWiringEnabled
     ? await loadLatestSourcedImportAggregates(db, currentTurn)
@@ -335,8 +348,9 @@ async function processFiscalYearWork(
         // step, so one malformed document must not abort rollover for the
         // rest of the world. Skip and surface the bad budget instead.
         if (!normalizedTaxRates || !federalBudget.debt) {
-          console.warn(
-            `[FiscalYear] Skipping ${countryId} budget ${budgetId} because required fiscal fields are missing`
+          logger.warn(
+            "FiscalYear",
+            `Skipping ${countryId} budget ${budgetId} because required fiscal fields are missing`
           );
           return { processed: false as const };
         }
@@ -443,8 +457,9 @@ async function processFiscalYearWork(
             }
           );
 
-          console.log(
-            `[FiscalYear] ${countryId} annual reconciliation: GDP ${economicFactors.gdpGrowth}%, ` +
+          logger.info(
+            "FiscalYear",
+            `${countryId} annual reconciliation: GDP ${economicFactors.gdpGrowth}%, ` +
               `inflation ${economicFactors.inflationRate}% (tax bases grow per-turn via fiscalBaseGrowth)`
           );
         }
@@ -529,7 +544,8 @@ async function processFiscalYearWork(
           db,
           federalBudget,
           newGdpSmoothed,
-          couponBooks.get(countryId) ?? null
+          couponBooks.get(countryId) ?? null,
+          currentTurn
         );
         let federalSpending = backgroundOpening
           ? backgroundOpening.spending
@@ -537,10 +553,15 @@ async function processFiscalYearWork(
               db,
               {
                 ...federalBudget,
+                fiscalYear: newFiscalYear,
                 revenue: federalRevenue,
                 gdp: newGdp,
               },
-              debtResult.interestPayment
+              debtResult.interestPayment,
+              undefined,
+              undefined,
+              undefined,
+              supplySources
             );
 
         // Background country: close its derived budget instead. The stabilizer
@@ -636,6 +657,7 @@ async function processFiscalYearWork(
             federalRevenue.total
           );
           finalSpending = {
+            ...scaledSupplyPrograms(federalSpending.supplyPrograms, austerity.scaleFactor),
             byCategory: austerity.scaledByCategory,
             stateGrants: austerity.scaledStateGrants,
             debtInterest: austerity.scaledDebtInterest,
@@ -643,8 +665,9 @@ async function processFiscalYearWork(
           };
           finalSurplus = federalRevenue.total - austerity.scaledTotal;
           if (austerity.scaleFactor < 1) {
-            console.log(
-              `[FiscalYear] ${countryId} austerity cap applied: factor ${austerity.scaleFactor.toFixed(3)} ` +
+            logger.info(
+              "FiscalYear",
+              `${countryId} austerity cap applied: factor ${austerity.scaleFactor.toFixed(3)} ` +
                 `(spending $${(federalSpending.total / 1e9).toFixed(1)}B → $${(austerity.scaledTotal / 1e9).toFixed(1)}B)`
             );
           }
@@ -693,6 +716,17 @@ async function processFiscalYearWork(
         // `debt.principal` is owned by the bond ledger (bonds/sovereignPrincipal.ts);
         // never re-derive it from the balance here, or same-turn issuance/maturity is
         // clobbered. Rate/ratio/rating below refresh off the bond-owned stock.
+        const updatedSupply =
+          appropriationsStartTurn() !== null
+            ? recordRealizedEconomicRate(
+                federalBudget.legislativeSupply,
+                currentTurn,
+                combinedEconomicEscalationRate(
+                  economicFactors.gdpGrowth,
+                  economicFactors.inflationRate
+                )
+              )
+            : undefined;
         await federalBudgetCollection(db).updateOne(
           { _id: federalBudget._id },
           {
@@ -701,6 +735,9 @@ async function processFiscalYearWork(
               taxRates: normalizedTaxRates,
               revenue: federalRevenue,
               spending: finalSpending,
+              ...(updatedSupply && updatedSupply !== federalBudget.legislativeSupply
+                ? { legislativeSupply: updatedSupply }
+                : {}),
               ...((federalBudget.financialCrisisAusterityUntilTurn ?? -1) >= currentTurn
                 ? { financialCrisisAusterityBaseSpending: federalSpending }
                 : {}),
@@ -732,13 +769,14 @@ async function processFiscalYearWork(
             try {
               await emitFiscalConsolidationNews(unboundDb(db), countryId, record, newGdp);
             } catch (error) {
-              console.error(`[FiscalYear] Consolidation news failed for ${countryId}:`, error);
+              logger.error("FiscalYear", `Consolidation news failed for ${countryId}:`, error);
             }
           });
         }
 
-        console.log(
-          `[FiscalYear] ${countryId} FY${newFiscalYear} processed: Revenue $${(federalRevenue.total / 1e9).toFixed(1)}B, ` +
+        logger.info(
+          "FiscalYear",
+          `${countryId} FY${newFiscalYear} processed: Revenue $${(federalRevenue.total / 1e9).toFixed(1)}B, ` +
             `Spending $${(finalSpending.total / 1e9).toFixed(1)}B, ` +
             `${finalSurplus >= 0 ? "Surplus" : "Deficit"} $${(Math.abs(finalSurplus) / 1e9).toFixed(1)}B, ` +
             `Debt/GDP ${(debtResult.debtToGdpRatio * 100).toFixed(1)}% (${debtResult.creditRating})`
@@ -748,8 +786,9 @@ async function processFiscalYearWork(
           // Any breach is cured by the raise above, which is the resolution the
           // crisis flag was waiting for (nothing else ever cleared it).
           await resolveDebtCeilingCrisis(db);
-          console.log(
-            `[FiscalYear] US debt ceiling raised to ${raisedCeiling} for FY${newFiscalYear}`
+          logger.info(
+            "FiscalYear",
+            `US debt ceiling raised to ${raisedCeiling} for FY${newFiscalYear}`
           );
         }
 
@@ -848,18 +887,23 @@ async function processStateFiscalYear(
   openingServices?: ResetRegionalOpeningBoard,
   standingServices: readonly (RegionalProgramClaim & { category: string })[] = []
 ): Promise<void> {
-  const stateBudget = await stateBudgetsCollection(db).findOne({ _id: stateId, countryId });
+  const stateReadFilter =
+    countryId === COUNTRY_CONFIGS.US.id
+      ? { _id: stateId, $or: [{ countryId }, { countryId: { $exists: false } }] }
+      : { _id: stateId, countryId };
+  const stateBudget = await stateBudgetsCollection(db).findOne(stateReadFilter);
   if (!stateBudget) {
     // State budget doesn't exist yet, skip
     return;
   }
 
+  const stateFilter = { _id: stateId, countryId: stateBudget.countryId ?? { $exists: false } };
   const normalizedTaxRates = normalizeStateTaxRates(stateBudget.taxRates);
   // State budgets can briefly exist before their tax-rate payload is fully
   // seeded; skipping keeps one broken state from aborting the national
   // fiscal-year pass while still leaving a clear breadcrumb in the logs.
   if (!normalizedTaxRates) {
-    console.warn(`[FiscalYear] Skipping state ${stateId} because taxRates are missing`);
+    logger.warn("FiscalYear", `Skipping state ${stateId} because taxRates are missing`);
     return;
   }
 
@@ -884,15 +928,12 @@ async function processStateFiscalYear(
         : newStateGdp * (1 + economicFactors.gdpGrowth / 100);
 
     // Update tax bases in DB before revenue calculation
-    await stateBudgetsCollection(db).updateOne(
-      { _id: stateId, countryId },
-      {
-        $set: {
-          taxBases: newTaxBases,
-          stateGdp: newStateGdp,
-        },
-      }
-    );
+    await stateBudgetsCollection(db).updateOne(stateFilter, {
+      $set: {
+        taxBases: newTaxBases,
+        stateGdp: newStateGdp,
+      },
+    });
   }
 
   // Calculate state revenue including federal grants (now using grown bases)
@@ -915,7 +956,15 @@ async function processStateFiscalYear(
     ...standingServices,
   ];
   const previousIds = new Set(Object.keys(stateBudget.regionalProgramSettlements ?? {}));
+  const supply = fiscalSupply(
+    countryId,
+    stateBudget.legislativeSupply,
+    currentTurn,
+    appropriationsStartTurn()
+  );
   const result = resolveRegionalSpending({
+    supply,
+    previous: stateBudget.regionalProgramSettlements,
     baseSpending: spendingDetail.spending,
     services: serviceClaims,
     laws: regionalLawClaims(spendingDetail.lawCosts, legislationTypeMap, previousIds),
@@ -925,7 +974,11 @@ async function processStateFiscalYear(
     }),
     revenue: revenue.total,
     cash: stateBudget.balance ?? 0,
-    settle: regionalFinanceEnabled || resetPrograms.length > 0 || serviceClaims.length > 0,
+    settle:
+      Boolean(supply) ||
+      regionalFinanceEnabled ||
+      resetPrograms.length > 0 ||
+      serviceClaims.length > 0,
   });
   const { spending, authorizedSpending } = result;
   const regionalSettlementEnabled = result.settlement !== undefined;
@@ -945,20 +998,17 @@ async function processStateFiscalYear(
   // Calculate surplus/deficit
   const surplus = revenue.total - spending.total;
 
-  await stateBudgetsCollection(db).updateOne(
-    { _id: stateId, countryId },
-    {
-      $set: {
-        fiscalYear,
-        taxRates: normalizedTaxRates,
-        revenue,
-        spending,
-        ...(regionalSettlementEnabled ? { authorizedSpending, regionalProgramSettlements } : {}),
-        surplus,
-        updatedAt: new Date(),
-      },
-    }
-  );
+  await stateBudgetsCollection(db).updateOne(stateFilter, {
+    $set: {
+      fiscalYear,
+      taxRates: normalizedTaxRates,
+      revenue,
+      spending,
+      ...(regionalSettlementEnabled ? { authorizedSpending, regionalProgramSettlements } : {}),
+      surplus,
+      updatedAt: new Date(),
+    },
+  });
 }
 
 /**
@@ -1075,7 +1125,7 @@ export async function saveFiscalYearSnapshot(
     upsert: true,
   });
 
-  console.log(`[FiscalYear] Snapshot saved: ${snapshot._id}`);
+  logger.info("FiscalYear", `Snapshot saved: ${snapshot._id}`);
 }
 
 import { resetRegionalOpeningBoardsCollection } from "@/lib/db/repositories/resetRegionalOpeningBoards";

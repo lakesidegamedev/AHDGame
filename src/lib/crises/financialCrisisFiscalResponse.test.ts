@@ -1,5 +1,5 @@
 import { expireFinancialCrisisAusterity } from "./financialCrisisBudgetPolicy";
-import type { FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { ObjectId, type Db } from "mongodb";
 import { describe, expect, it, vi } from "vitest";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";

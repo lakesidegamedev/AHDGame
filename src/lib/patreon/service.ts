@@ -7,8 +7,9 @@ import { afterCommit } from "@/lib/db/sessionDb";
 import { ObjectId, type Db, type Filter } from "mongodb";
 import { awardAchievement } from "@/lib/achievements";
 import { createNotification } from "@/lib/notifications";
-import type { PatreonTier, SupporterProvider, User } from "@/lib/db/types";
-import { isPatreonActive, isPlusOrBetter } from "@/lib/db/types";
+import type { PatreonTier, SupporterProvider } from "@/lib/db/types/patreon";
+import type { User } from "@/lib/db/types/user";
+import { isPatreonActive, isPlusOrBetter } from "@/lib/db/types/patreon";
 import { getPatreonGracePeriodMs, getPatreonTierMap } from "./config";
 import { usersCollection } from "@/lib/db/repositories/users";
 

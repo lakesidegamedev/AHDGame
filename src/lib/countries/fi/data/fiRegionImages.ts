@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Finland's six macro-regions (Wikimedia
  * Commons via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/fi/fiRegions.ts` /
+ * (= `states._id`, matching `src/lib/countries/fi/data/fiRegions.ts` /
  * `fiRegions1953.ts`).
  */
 const FI_REGION_IMAGES: Record<string, string> = {

@@ -8,9 +8,41 @@ import {
 } from "@/lib/countries/uk/cabinetEligibility";
 
 describe("cabinetEligibility", () => {
-  it("keeps UK cabinet eligibility scoped to the lower chamber", () => {
+  it("uses the Commons for UK parliamentary records", () => {
     expect(getCabinetEligibleChamberKeys("UK")).toEqual(["commons"]);
     expect(getCabinetEligibleChamberLabel("UK")).toBe("House of Commons");
+  });
+
+  it("includes British players without seats in the Cabinet picker and requires seats for shadow posts", async () => {
+    const db = createMockDb();
+    const pmCharacterId = new ObjectId();
+    const civilian = { _id: new ObjectId(), name: "Civilian", userId: new ObjectId() };
+    const member = { _id: new ObjectId(), name: "MP", userId: new ObjectId() };
+    const bankChair = { _id: new ObjectId(), name: "Bank Chair", userId: new ObjectId() };
+
+    db.collection("electedOfficials");
+    db.collectionMocks.electedOfficials.find.mockReturnValue({
+      toArray: async () => [{ characterId: member._id, officeType: "commons", state: "LON" }],
+    });
+    db.collection("characters");
+    db.collectionMocks.characters.find.mockImplementation((query) => ({
+      toArray: async () => (query.countryId === "UK" ? [civilian, member, bankChair] : [member]),
+    }));
+    db.collection("centralBanks");
+    db.collectionMocks.centralBanks.find.mockReturnValue({
+      toArray: async () => [{ countryId: "UK", chairCharacterId: bankChair._id }],
+    });
+
+    const eligible = await getEligibleCabinetCharacters(db as never, "UK", pmCharacterId);
+    const shadow = await getEligibleCabinetCharacters(db as never, "UK", pmCharacterId, {
+      shadow: true,
+    });
+
+    expect(eligible.map(({ name, constituency }) => ({ name, constituency }))).toEqual([
+      { name: "Civilian", constituency: "No legislative seat" },
+      { name: "MP", constituency: "Constituency LON" },
+    ]);
+    expect(shadow.map(({ name }) => name)).toEqual(["MP"]);
   });
 
   it("allows JP cabinet eligibility from both Diet chambers", () => {

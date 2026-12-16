@@ -9,10 +9,10 @@ import type {
   SpeakerElection,
   SpeakerNomination,
   SpeakerVacateMotion,
-  ElectedOfficial,
-  NPP,
-  PoliticalParty,
-} from "@/lib/db/types";
+} from "@/lib/db/types/leadership";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type {
   SpeakerDisplay,
   CandidacyDisplay,

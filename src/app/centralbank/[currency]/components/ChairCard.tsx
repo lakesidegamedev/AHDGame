@@ -5,10 +5,12 @@ import { useGameTurnStatus } from "@/hooks/useGameEvents";
 import { formatGameMonth } from "@/lib/utils/gameDate";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
 import {
+  capScrutinyGain,
   RESOLVE_SCRUTINY_RELIEF,
   RESOLVE_TURNS_REQUIRED,
   turnsUntilResolveRelief,
 } from "@/lib/centralBank/credibility";
+import { computeScrutinyDelta } from "@/lib/centralBank/scrutinyRules";
 import { Avatar } from "@/components/Avatar";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { ChairAppointmentActions } from "./ChairAppointmentActions";
@@ -71,10 +73,9 @@ export function ChairCard({
   const stanceHeld = streak > 0;
   const resolveTurnsRemaining = turnsUntilResolveRelief(streak);
   const inflation = currentInflation ?? 0;
-  const inflDelta = (inflation - targetInflation) * 0.5;
-  const growthDelta = (2.0 - latestGdp) * 0.5;
-  let rawDelta = inflDelta + growthDelta;
-  if (rawDelta < 0) rawDelta *= Math.max(0.1, 1 - infamy / 150);
+  const rawDelta = capScrutinyGain(
+    computeScrutinyDelta(inflation, latestGdp, infamy, targetInflation)
+  );
   const decay = -(infamy * 0.05);
   const netChange = decay + rawDelta;
   // Colour only once scrutiny starts to cost something: amber from 10, red from
@@ -122,7 +123,7 @@ export function ChairCard({
           <div className="flex min-w-0 items-center gap-3">
             <Avatar url={chair.avatarUrl} name={chair.name} size="h-12 w-12" />
             <div className="min-w-0 flex-1">
-              <span className="block break-words text-body-lg font-semibold text-foreground">
+              <span className="block break-words text-body font-semibold text-foreground">
                 {chair.name}
               </span>
               <span className="block text-body-sm text-muted">Autonomous chair (AI)</span>
@@ -148,7 +149,7 @@ export function ChairCard({
             <div className="min-w-0 flex-1">
               <Link
                 href={`/character/${chair.sequentialId ?? chair.characterId}`}
-                className="block break-words text-body-lg font-semibold text-foreground underline-offset-4 hover:underline"
+                className="block break-words text-body font-semibold text-foreground underline-offset-4 hover:underline"
               >
                 {chair.name}
               </Link>
@@ -163,7 +164,7 @@ export function ChairCard({
         )
       ) : (
         <div>
-          <p className="text-body-lg text-muted">Vacant</p>
+          <p className="text-body text-muted">Vacant</p>
           <p className="text-body-sm text-muted">Awaiting appointment</p>
         </div>
       )}
@@ -222,8 +223,9 @@ export function ChairCard({
               }
             >
               <p className="text-muted">
-                Measures public confidence in the chair&apos;s economic stewardship. High inflation
-                and low GDP growth increase scrutiny; the inverse reduces it.
+                Measures public confidence in the chair&apos;s economic stewardship. Inflation far
+                above or below the target and low GDP growth increase scrutiny. Inflation near
+                target and stronger growth reduce it.
               </p>
               <p className="text-muted mt-1.5">
                 Above 25, office benefits (actions and national influence) are halved. Recovery
@@ -234,7 +236,7 @@ export function ChairCard({
                 Aggressive rate cuts and failed FX intervention can add separate event scrutiny.
               </p>
             </InfoTooltip>
-            <span className={`text-body-lg font-semibold tabular-nums ${colorClass}`}>
+            <span className={`font-mono text-body font-semibold tabular-nums ${colorClass}`}>
               {infamy.toFixed(1)}
             </span>
           </div>

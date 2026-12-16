@@ -6,7 +6,7 @@
  * state series constant where no newer comparable release is available. Same-era imports (states2027 for region IDs) and type-only
  * imports are allowed.
  */
-import type { StateMetrics, StateMetricValue } from "@/lib/db/types";
+import type { StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import { states2027 } from "./usStates2027";
 import { withUniformMetricSet } from "@/lib/seeds/shared/uniformStateMetrics";
 import { airQualityIndexFromPm25 } from "@/lib/seeds/shared/airQualityIndex";

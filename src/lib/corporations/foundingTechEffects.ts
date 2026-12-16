@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
-import { getSectorTechEffects } from "@/lib/constants/techTree";
+import { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
 import { loadLegacyTechContext } from "@/lib/corporations/techTree/legacyTechContext";
 import { loadStrengthUpkeepStage, upkeptDominanceShield } from "@/lib/corporations/strengthUpkeep";
 

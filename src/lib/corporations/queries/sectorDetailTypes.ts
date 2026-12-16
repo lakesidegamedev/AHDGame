@@ -1,4 +1,4 @@
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 /**
  * The slice of a rival corporation the market-position panel needs: enough to

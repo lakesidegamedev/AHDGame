@@ -1,4 +1,4 @@
-import type { CensusGroupView } from "@/lib/db/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
 
 /**
  * Japan region demographics , 1991 era (JP voter groups).

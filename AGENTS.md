@@ -21,6 +21,33 @@ Treat every change as production-bound.
   repository layer.
 - No em dashes or en dashes in player-facing copy, in any language.
 
+## Producer market vs. legacy clearing
+
+Whenever `gameConfig.marketSystemMode === "plants"` and `turn >= gameConfig.producerMarketLiveFromTurn` (`fundedProducerTurn === true` in `src/lib/turn/corporation/index.ts`), all non-media production and goods allocation run exclusively on the **funded producer market**:
+
+- **Default to the funded market engine** for investigations and fixes: `src/lib/market/producerMarket/` (including `productionInputOrders.ts`, `rules.ts`, and `rust/producer-market-core/`), `src/lib/turn/corporation/fundedProducerTurn.ts`, `src/lib/turn/corporation/settleFundedProducerTurn.ts`, and `src/lib/corporations/groups/rules/fundedGroupSupply.ts` + `fundedGroupSupplyHost.ts`.
+- **Legacy `clearing.ts` / `clearingPrePass.ts` is retired for physical goods.** In `clearingPrePass.ts`, `const clears = !fundedProducerTurn || sector.sectorType === "media"`, so `src/lib/corporations/clearing.ts`, `groupSupplyContext.ts`, and `marketCoordination.ts` only clear `media` (`advertising`) or turns before `producerMarketLiveFromTurn`.
+- `index.ts` still calls `runClearingPrePass` on every turn (so `media` still clears and `groupForecastWriteOps` still stamps a legacy `groupSupplyBasis` header with `books: []`). Never mistake those legacy files or passing unit tests under `clearing.ts` / `marketCoordination.ts` for the live physical goods pipeline.
+
+## Every number must still line up
+
+Any change that creates, moves or removes a quantity players can see (supply,
+demand, money, prices, votes, seats, members, anything with a total) must keep
+every screen and API that shows it reconciled. This applies to small changes
+too, such as adding demand or adding votes to candidates.
+
+- Each source of the number is its own labelled row wherever the total is
+  shown (for example real producers, background economy, imports, exports).
+  The visible rows add up to the visible total.
+- One definition per figure. A screen must not invent its own version of a
+  total ("demand minus exports plus imports"). Use the shared builder; if none
+  exists, create one and point every screen at it.
+- Same unit everywhere, and say which (per turn, per day).
+- Add a reconciliation test: displayed rows sum to the displayed total, using a
+  fixture that includes the new source.
+- Before calling the work done, open one affected screen on the running game
+  and check that it adds up.
+
 ## Systems need a portable rules core
 
 Every system's rules (formulas, eligibility, resolution, state transitions) must
@@ -105,15 +132,15 @@ explain its lifecycle or concurrency requirement in the PR.
 ## Turn phase performance rules
 
 The hourly turn is the product. Every player waits on it in multiplayer and
-clicks through it in singleplayer, so a phase that quietly gets slower costs
-more than any feature it carries. Two things make a turn slow, and they are
-different on the two deployments:
+clicks through it in singleplayer. Both deployments pay for command dispatch,
+query execution, BSON encoding and decoding, and simulation CPU. The production
+worker and MongoDB currently run in separate containers on the same host.
 
-- **Multiplayer** talks to a remote Mongo, so turn time is round trips times
-  latency. A loop that runs one query per row (an N+1) adds seconds per turn.
-- **Singleplayer** runs Mongo locally, so turn time is CPU, and most of that
-  CPU is decoding BSON. Reading a 31 KB NPP document to use two numbers from it
-  is the cost, not the query.
+Use command counts to spot work that grows per row. Compare elapsed time on the
+critical path, accounting for overlapping phases. Measure CPU, bytes and database
+work on representative data. A small fixed loop and one query per player have
+different costs, even though the architecture check flags both. Batch independent
+operations while preserving order, transaction boundaries and recovery checks.
 
 Rules for anything that runs inside `processTurn`:
 
@@ -126,9 +153,11 @@ Rules for anything that runs inside `processTurn`:
    needed carries a `// full-read(<collection>): <reason>` comment.
 2. **No query per row.** Collect the ids, read once with `$in`, write once with
    `bulkWrite`. Every phase has a round-trip budget in
-   `src/simulation/engine/turnPhaseBudgets.ts`; `runPhase` counts every Mongo
-   command per phase on every turn and logs a warning, and records
-   `roundTrips` / `overBudget` on the phase telemetry, when a phase exceeds it.
+   `src/simulation/engine/turnPhaseBudgets.ts`. With driver command monitoring
+   enabled, `runPhase` records `roundTrips` and `overBudget` on phase telemetry
+   and warns when the count exceeds the budget. The production worker normally
+   leaves monitoring off to avoid decoding replies twice. Missing counts mean
+   the command volume is unknown.
    If your change legitimately needs more, raise the budget in the same PR with
    the measurement.
 3. **Measure before and after.** On a local world:

@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { getGameState } from "@/lib/gameState";
@@ -43,11 +44,11 @@ export async function GET(req: Request) {
       const secret = servicesConfig.cronSecret();
       const authHeader = req.headers.get("authorization");
       if (!secret) {
-        console.error("[cron/turn] Unauthorized: CRON_SECRET env var is not configured");
+        logger.error("cron/turn", "Unauthorized: CRON_SECRET env var is not configured");
       } else if (!authHeader) {
-        console.warn("[cron/turn] Unauthorized: Authorization header missing (external caller?)");
+        logger.warn("cron/turn", "Unauthorized: Authorization header missing (external caller?)");
       } else {
-        console.warn("[cron/turn] Unauthorized: Authorization header present but secret mismatch");
+        logger.warn("cron/turn", "Unauthorized: Authorization header present but secret mismatch");
       }
       return errorResponse(401, "Unauthorized");
     }
@@ -55,13 +56,13 @@ export async function GET(req: Request) {
     // The worker runs the schedule itself; an external trigger here would run the
     // turn inside the web server and block player requests for its duration.
     if (turnsOwnedByWorker(serverEnv())) {
-      console.info("[cron/turn] Skipped: the turn worker owns turns (CRON_OWNER=worker)");
+      logger.info("cron/turn", "Skipped: the turn worker owns turns (CRON_OWNER=worker)");
       return NextResponse.json({ skipped: true, message: "The turn worker owns turns." });
     }
 
     const gameState = await getGameState();
     if (!gameState?.isActive) {
-      console.info("[cron/turn] Skipped: turn system is paused");
+      logger.info("cron/turn", "Skipped: turn system is paused");
       return NextResponse.json({ skipped: true, message: "Turn system is paused" });
     }
 
@@ -74,7 +75,7 @@ export async function GET(req: Request) {
     if (source === "backup" && !gameState.fastMode) {
       const shouldFire = await shouldFireBackupTurn(now, gameState);
       if (!shouldFire) {
-        console.info("[cron/turn] Skipped: primary fire already processed this hour", {
+        logger.info("cron/turn", "Skipped: primary fire already processed this hour", {
           latestCompletedTurnAt: "N/A",
           source,
         });
@@ -91,7 +92,7 @@ export async function GET(req: Request) {
     const status = result.success || result.turn > 0 ? 200 : 500;
     const durationMs = Date.now() - start;
     logRequest("GET", "/api/cron/turn", status, durationMs);
-    console.info("[cron/turn] Completed", {
+    logger.info("cron/turn", "Completed", {
       turn: result.turn,
       success: result.success,
       durationMs,
@@ -114,12 +115,10 @@ export async function GET(req: Request) {
     captureTurnHealth(result, durationMs);
     return NextResponse.json(result, { status });
   } catch (error) {
-    console.error("[cron/turn] Failed", {
+    logger.warn("cron/turn", "Failed", {
       error: error instanceof Error ? error.message : String(error),
     });
-    // handleRouteError already captures the exception to Sentry (see
-    // src/lib/api/errors.ts) — do NOT also logger.error() here or the turn
-    // failure double-captures into two separately-grouped error issues.
+    // handleRouteError owns exception capture; the warning supplies route context.
     return handleRouteError(error);
   }
 }

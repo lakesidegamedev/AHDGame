@@ -26,9 +26,8 @@ import { getDb } from "@/lib/mongodb";
 import { accumulateNGPresidentVoteTurn } from "@/lib/elections/resolution/ngPresidentAccumulation";
 import { TALLY_WITH_SNAPSHOT_TURNS_ONLY } from "@/lib/elections/engine/tallyProjections";
 import { COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS } from "@/lib/constants/countries";
-import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type {
-  Campaign,
   Election,
   ElectionCandidate,
   ElectionVoteTally,
@@ -36,16 +35,14 @@ import type {
   PrimaryResults,
   PrimaryResultEntry,
   State,
-  StateDemographics,
-  StateDemographicTurnout,
   StatePartyOrg,
-  StateRegistrationPool,
 } from "@/lib/db/types";
 import {
   fetchEnrichedCandidates,
-  initElectionVoteTally,
-  accumulateVoteTurn,
-} from "@/lib/elections/engine";
+  loadCandidateEnrichmentPreload,
+} from "@/lib/elections/engine/candidateEnrichment";
+import { initElectionVoteTally } from "@/lib/elections/engine/tallyInitialization";
+import { accumulateVoteTurn, createVoteTurnMemo } from "@/lib/elections/engine/tallyManagement";
 import {
   initPresidentVoteTally,
   accumulatePresidentVoteTurn,
@@ -59,10 +56,12 @@ import {
   scorePrimaryCandidate,
 } from "@/lib/primaryScore";
 import { parseSeatId } from "@/lib/seats/seatId";
-import { getAllStateApprovalsForElection } from "@/lib/utils/getStateApprovalForElection";
+import {
+  getAllStateApprovalsForElection,
+  loadStateApprovalsForElection,
+} from "@/lib/utils/getStateApprovalForElection";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { getPrimaryWinnersForElection, type CountryId } from "@/lib/constants/countries";
-import { createVoteTurnMemo } from "@/lib/elections/engine/tallyManagement";
 import { writeVoteTallies } from "@/lib/elections/resolution/writeVoteTallies";
 import { loadFundsByPartyForElections } from "@/lib/elections/engine/fundsByParty";
 import { ballotSharesWithinParty, scoreByPrimaryVotes } from "@/lib/turn/primaryBallots";
@@ -88,7 +87,6 @@ import { finaliseManifestosAtElectionCall } from "@/lib/countries/uk/manifesto/m
 import { getStandingPlatformsForCountry } from "@/lib/countries/uk/conference/conferenceCommands";
 import { hydrateVoteTurnMemo } from "@/lib/turn/voteAccumulationPreload";
 import { capturePrimaryOutcome } from "@/lib/analytics/electionAnalytics";
-import { loadCandidateEnrichmentPreload } from "@/lib/elections/engine/candidateEnrichment";
 import { loadEnrichmentCountryConfigsByElection } from "./electionEnrichmentPreload";
 import { forEachWithConcurrency } from "@/lib/utils/forEachWithConcurrency";
 import {
@@ -670,7 +668,12 @@ export async function resolvePrimariesIfNeeded(
                 .then(({ awardAchievement }) =>
                   awardAchievement(char.userId, "presidential_nominee", c.characterId)
                 )
-                .catch((e) => console.error("Achievement check failed:", e))
+                .catch((error) =>
+                  logger.error("Turn", "Presidential nominee achievement check failed", error, {
+                    electionId: String(election._id),
+                    characterId: String(c.characterId),
+                  })
+                )
             );
           }
         }
@@ -752,15 +755,15 @@ export async function resolvePrimariesIfNeeded(
 
       await capturePrimaryOutcome(db, election, candidates, primaryResultsByParty, currentTurn);
     } catch (error) {
-      console.error(
-        `[Turn] Primary resolution failed for election ${String(election._id)}:`,
-        error
-      );
+      logger.error("Turn", "Primary resolution failed", error, {
+        electionId: String(election._id),
+      });
     }
   }
 
-  if (totalEliminated > 0)
-    console.log(`[Turn] Primaries resolved: ${totalEliminated} candidate(s) eliminated`);
+  if (totalEliminated > 0) {
+    logger.info("Turn", "Primaries resolved", { totalEliminated });
+  }
 }
 
 /**
@@ -775,9 +778,9 @@ export async function accumulateGeneralElectionVotes(
   now: Date,
   turn: number,
   scope?: ElectionSweepScope,
-  options?: { slice?: "early" }
+  options?: { slice?: "early"; db?: Db }
 ): Promise<void> {
-  const db = await getDb();
+  const db = options?.db ?? (await getDb());
   // Half-hour results tick (electionHalfTick.ts): early halves of races
   // already counting general turns only; primary stagger waves and new
   // tallies stay on the turn.
@@ -806,13 +809,15 @@ export async function accumulateGeneralElectionVotes(
     })
     .toArray();
 
+  if (generalElections.length === 0) return;
   const stateElections = generalElections.filter((e) => !usesLegacyPresidentialCampaign(e));
-  const hasStateElections = stateElections.length > 0;
-
-  let approvalMap: Map<string, number> | undefined;
-  let preload: import("@/lib/elections/engine").AccumulateVoteTurnPreload | undefined;
-
-  if (hasStateElections) {
+  const loadBallotInputs = async (): Promise<
+    readonly [
+      Map<string, number> | undefined,
+      import("@/lib/elections/engine/types").AccumulateVoteTurnPreload | undefined,
+    ]
+  > => {
+    if (stateElections.length === 0) return [undefined, undefined] as const;
     const uniqueStateIds = [...new Set(stateElections.map((e) => e.state as string))];
     const uniqueCountries = [
       ...new Set(stateElections.map((e) => (e.countryId ?? "US") as CountryId)),
@@ -831,8 +836,10 @@ export async function accumulateGeneralElectionVotes(
             $or: [{ _id: { $in: uniqueStateIds } }, { countryId: { $in: nationwideCountries } }],
           }
         : { _id: { $in: uniqueStateIds } };
-    [approvalMap, preload] = await Promise.all([
-      getAllStateApprovalsForElection({ countryIds: uniqueCountries }),
+    return Promise.all([
+      options?.db
+        ? loadStateApprovalsForElection(db, { countryIds: uniqueCountries })
+        : getAllStateApprovalsForElection({ countryIds: uniqueCountries }),
       (async () => {
         const [
           states,
@@ -936,36 +943,19 @@ export async function accumulateGeneralElectionVotes(
         };
       })(),
     ]);
-  }
+  };
 
   const electionIds = generalElections.map((e) => e._id);
-  const [existingTallies, allActiveCandidates] = await Promise.all([
+  const [existingTallies, allActiveCandidates, [approvalMap, preload]] = await Promise.all([
     electionVoteTalliesCollection(db)
-      .find({ electionId: { $in: electionIds } })
+      .find({ electionId: { $in: electionIds } }, { projection: TALLY_WITH_SNAPSHOT_TURNS_ONLY })
       .toArray(),
     electionCandidatesCollection(db)
       .find({ electionId: { $in: electionIds }, status: "active" })
       .toArray(),
+    loadBallotInputs(),
   ]);
   const tallyByElection = new Map(existingTallies.map((t) => [t.electionId.toString(), t]));
-  if (preload?.turnMemo) {
-    await hydrateVoteTurnMemo(db, preload.turnMemo, allActiveCandidates, electionIds);
-  }
-  // Money driver inputs for every general election in one read; the per
-  // election path stays for callers without a preload.
-  if (preload) {
-    preload.fundsByPartyByElection = await loadFundsByPartyForElections(
-      generalElections.filter((e) => !usesLegacyPresidentialCampaign(e)).map((e) => e._id),
-      db
-    );
-    // One handle for the phase so per-Db caches (country state) hit, and
-    // incumbent seat shares for every race in two reads (#2695).
-    preload.db = db;
-    preload.incumbentSeatShareByElection = await preloadIncumbentSeatShares(
-      generalElections.filter((e) => e.electionType !== "president"),
-      db
-    );
-  }
   const candidatesByElection = new Map<string, ElectionCandidate[]>();
   for (const c of allActiveCandidates) {
     const eid = c.electionId.toString();
@@ -974,10 +964,36 @@ export async function accumulateGeneralElectionVotes(
     candidatesByElection.set(eid, list);
   }
   if (preload) {
-    const [legislativeIncumbency, enrichmentCountryConfigByElection] = await Promise.all([
+    preload.db = db;
+    const [
+      ,
+      fundsByPartyByElection,
+      incumbentSeatShareByElection,
+      legislativeIncumbency,
+      enrichmentCountryConfigByElection,
+    ] = await Promise.all([
+      preload.turnMemo
+        ? hydrateVoteTurnMemo(
+            db,
+            preload.turnMemo,
+            allActiveCandidates,
+            electionIds,
+            stateElections
+          )
+        : Promise.resolve(),
+      loadFundsByPartyForElections(
+        generalElections.filter((e) => !usesLegacyPresidentialCampaign(e)).map((e) => e._id),
+        db
+      ),
+      preloadIncumbentSeatShares(
+        generalElections.filter((e) => e.electionType !== "president"),
+        db
+      ),
       preloadLegislativeIncumbencies(stateElections, candidatesByElection, db),
       loadEnrichmentCountryConfigsByElection(db, stateElections),
     ]);
+    preload.fundsByPartyByElection = fundsByPartyByElection;
+    preload.incumbentSeatShareByElection = incumbentSeatShareByElection;
     preload.legislativeIncumbentByElection = legislativeIncumbency.singleSeatByElection;
     preload.houseIncumbentTenuresByElection = legislativeIncumbency.houseTenuresByElection;
     preload.enrichmentCountryConfigByElection = enrichmentCountryConfigByElection;
@@ -1013,7 +1029,13 @@ export async function accumulateGeneralElectionVotes(
         ) {
           await accumulateNGPresidentVoteTurn(db, election._id, now, turn, slice);
         } else {
-          await accumulatePresidentVoteTurn(election._id, turn, now, undefined, slice);
+          await accumulatePresidentVoteTurn(
+            election._id,
+            turn,
+            now,
+            undefined,
+            options?.db ? { ...slice, db } : slice
+          );
         }
       } else {
         if (!existing && activeCandidates.length > 0) {

@@ -2,7 +2,7 @@ import { statePartyVotesCollection } from "@/lib/db/repositories/statePartyVotes
 import { nationalCommitteeVotesCollection } from "@/lib/db/repositories/nationalCommitteeVotes";
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { ElectionCandidate } from "@/lib/db/types";
+import type { ElectionCandidate } from "@/lib/db/types/election";
 import { removeWithdrawnCandidateFromTally } from "@/lib/elections/engine/tallyCleaner";
 import { archiveCampaignsForCandidates } from "@/lib/campaigns/archiveWithdrawnCampaigns";
 import { withdrawFromPartyLeadershipElections } from "@/lib/elections/withdrawFromPartyLeadershipElections";

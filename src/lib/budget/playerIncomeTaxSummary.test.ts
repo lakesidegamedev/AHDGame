@@ -72,6 +72,31 @@ describe("player tax liability valuation", () => {
       withheldAtSource: true,
     });
   });
+  it("limits wealth liabilities to the requested active characters", async () => {
+    const memory = createInMemoryDb();
+    const active = new ObjectId();
+    const inactive = new ObjectId();
+    memory.seed(
+      "playerIncomeTaxAssessments",
+      [active, inactive].map((characterId, index) => ({
+        _id: String(index),
+        characterId,
+        status: "unpaid",
+        currency: "USD",
+        sourceFx: 1,
+        federal: 80,
+        regional: 20,
+        collectedFederal: 30,
+      }))
+    );
+    const db = memory as unknown as Db;
+    const all = await loadUnpaidIncomeTaxByCharacter(db);
+    const selected = await loadUnpaidIncomeTaxByCharacter(db, undefined, [active]);
+    expect(selected).toEqual(new Map([[active.toHexString(), all.get(active.toHexString())]]));
+    expect(selected.get(active.toHexString())).toBe(70);
+    expect(await loadUnpaidIncomeTaxByCharacter(db, undefined, [])).toEqual(new Map());
+  });
+
   it.each([0, -1, NaN, Infinity])(
     "uses the same frozen FX fallback in statements and wealth for %s",
     async (currentRate) => {

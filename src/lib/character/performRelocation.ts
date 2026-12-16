@@ -2,7 +2,8 @@ import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalytics";
 import { flushServerPosthog } from "@/lib/analytics/serverPosthog";
 import type { Db, ObjectId } from "mongodb";
-import type { Character, State, CareerEvent } from "@/lib/db/types";
+import type { Character, CareerEvent } from "@/lib/db/types/character";
+import type { State } from "@/lib/db/types/state";
 import {
   withdrawAllActiveCandidacies,
   cleanupPartyPositionsOnSwitch,

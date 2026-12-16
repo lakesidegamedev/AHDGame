@@ -4,6 +4,36 @@ import { z } from "zod";
 
 describe("validate utilities - extended tests", () => {
   describe("parseJsonBody - edge cases", () => {
+    it("counts UTF-8 bytes for request doubles that only expose text", async () => {
+      const request = {
+        headers: new Headers(),
+        text: async () => JSON.stringify("é"),
+      } as Request;
+      expect(await parseJsonBody(request, z.string(), { maxBytes: 3 })).toMatchObject({
+        status: 413,
+      });
+    });
+
+    it("returns a 400 for a stream that fails during intake", async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          controller.error(new Error("Request interrupted"));
+        },
+      });
+      const request = new Request("http://test", {
+        method: "POST",
+        body: stream,
+        // @ts-expect-error undici requires duplex for a streamed body.
+        duplex: "half",
+      });
+      expect(await parseJsonBody(request, z.object({}))).toEqual({
+        success: false,
+        error: "Invalid JSON body",
+        status: 400,
+      });
+      expect(stream.locked).toBe(false);
+    });
+
     it("handles deeply nested schema validation", async () => {
       const schema = z.object({
         user: z.object({

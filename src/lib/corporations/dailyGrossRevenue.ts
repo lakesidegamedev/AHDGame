@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { sectorEconomicScale } from "@/lib/corporations/sectorProfitBasis";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
@@ -9,7 +9,7 @@ import {
   type TechPlantBasis,
   type TechPlantBasisSlice,
 } from "@/lib/constants/techTree/costs";
-import { isPrimaryTechSector } from "@/lib/constants/techTree/selectors";
+import { isPrimaryTechSector } from "@/lib/techTree/rules/selectors";
 import { TURNS_PER_DAY } from "@/lib/constants/corporations";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import {

@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export type UnitDomain = "ground" | "naval" | "air" | "rocket" | "space" | "marine";
 export type Posture = "garrison" | "standard" | "forward" | "alert";

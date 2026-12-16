@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 import { CAPACITY_ANCHOR_YEAR } from "@/lib/constants/capacityEconomy";
 import { foundingStarterUnits } from "@/lib/corporations/foundingPlant";
-import { ceoArchetypeModifiers } from "@/lib/turn/ceoArchetype";
+import { ceoArchetypeModifiers } from "@/lib/npp/ceoArchetype";
 import { makeNppCorpDecision } from "@/lib/turn/nppCorporationBehavior";
 import type { PlacementSignals } from "./marketSignals";
 import { createPaceLedger } from "./buildPacingShell";

@@ -6,7 +6,7 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
 import { makeNppCorpDecision, type CommodityPriceRatioFn } from "./nppCorporationBehavior";
-import { ceoArchetypeModifiers, type CeoArchetype } from "./ceoArchetype";
+import { ceoArchetypeModifiers, type CeoArchetype } from "../npp/ceoArchetype";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 
 const noPrices: CommodityPriceRatioFn = () => null;

@@ -1,3 +1,5 @@
+import { getProfileArticles } from "@/lib/news/queries/profileArticles";
+import { PublishedArticles } from "@/app/profile/components/PublishedArticles";
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { countImplementedSuggestions } from "@/lib/suggestions/completionAnnouncement";
@@ -27,7 +29,10 @@ import { fundraiseYieldLocal } from "@/lib/actions";
 import { resolveStartingCountryId } from "@/lib/utils/profileDemographics";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { getSiteUrl } from "@/lib/siteMetadata";
-import type { Character, CongressLeader, SupremeCourtSeat, ElectedOfficial } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CongressLeader } from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { SupremeCourtSeat } from "@/lib/db/types/scotus";
 import { PolicyDemographicsCard } from "@/app/profile/components/PolicyDemographicsCard";
 import type { CompassMarker } from "@/components/PoliticalCompass";
 import { ProfileMessageButton } from "@/app/profile/components/ProfileMessageButton";
@@ -46,7 +51,6 @@ import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import {
-  calculateFavorabilityAboveThresholdPenalty,
   calculateNetNationalInfluencePerTurn,
   calculatePoliticalInfluenceDecay,
 } from "@shared/constants/formulas";
@@ -59,7 +63,7 @@ import {
   computeTurnGain,
   computeBonusActions,
   loadLeadershipBonusOptions,
-} from "@/lib/parties/influenceQueries";
+} from "@/lib/turn/partyInfluenceTurn";
 import { buildCharacterHref } from "@/lib/utils/profileUrls";
 import { playerWikiSlug } from "@/lib/wiki/playerPages";
 import type { CountryId } from "@/lib/constants/countries";
@@ -169,6 +173,7 @@ export default async function CharacterPage({ params }: PageProps) {
     electedSeat,
     nationalGdpPerCapita,
     affiliation,
+    articles,
   ] = await Promise.all([
     getFinancialData(earlyCharacter._id),
     unionContributionIncomePerTurn(pageDb, earlyCharacter._id),
@@ -236,6 +241,7 @@ export default async function CharacterPage({ params }: PageProps) {
       ? Promise.resolve(undefined)
       : loadNationalGdpPerCapita(pageDb, earlyCharacter.countryId ?? "US"),
     loadProfileCaucusAffiliation(pageDb, !!userData, earlyCharacter, !!data.party),
+    getProfileArticles(pageDb, earlyCharacter._id),
   ]);
 
   const {
@@ -294,8 +300,6 @@ export default async function CharacterPage({ params }: PageProps) {
     character.politicalInfluenceDecayMultiplier ?? 1
   ).toFixed(2);
   const infamyPenalty = infamy > 20 ? ((infamy - 20) * 0.05).toFixed(2) : null;
-  const favAboveThresholdPenalty = calculateFavorabilityAboveThresholdPenalty(favorability);
-  const favDecayDisplay = favAboveThresholdPenalty > 0 ? favAboveThresholdPenalty.toFixed(1) : null;
   const baseActionsPerTurn = Math.max(
     gameConfig?.baseActionsPerTurn ?? 0,
     MIN_BASE_ACTIONS_PER_TURN
@@ -624,13 +628,7 @@ export default async function CharacterPage({ params }: PageProps) {
                   affiliation={affiliation}
                   countryId={character.countryId}
                   partyId={String(party.sequentialId)}
-                  canViewCaucus={
-                    !!(
-                      userData?.isAdmin ||
-                      (userData?.character?.countryId === character.countryId &&
-                        userData.character.party === character.party)
-                    )
-                  }
+                  canViewCaucus
                 />
               </div>
             )}
@@ -692,7 +690,6 @@ export default async function CharacterPage({ params }: PageProps) {
               influenceDecay={influenceDecay}
               nationalGainPerTurn={nationalGainPerTurn}
               favorability={favorability}
-              favDecayDisplay={favDecayDisplay}
               infamy={infamy}
               infamyPenalty={infamyPenalty}
               maxNPI={maxNPI}
@@ -758,6 +755,8 @@ export default async function CharacterPage({ params }: PageProps) {
 
             {character.stats && <CharacterStatsPanel stats={character.stats} />}
             {isOwnProfile && forexEnabled ? <LocWalletStrip countryId={countryIdResolved} /> : null}
+
+            <PublishedArticles authorId={character._id.toHexString()} articles={articles} />
 
             <ProfileAchievements
               characterId={character._id.toString()}

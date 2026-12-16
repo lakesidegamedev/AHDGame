@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { Subsidy } from "@/lib/db/types";
+import type { Subsidy } from "@/lib/db/types/subsidy";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import {

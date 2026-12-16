@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { processCommodityPriceTurn, realizedOutputFraction } from "./commodityPriceTurn";
+import { drainDeferredTurnWork } from "./deferredTurnWork";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import {
@@ -31,17 +32,37 @@ import { getDb } from "@/lib/mongodb";
 describe("commodityPriceTurn", () => {
   let mockDb: Db;
   let mockCollection: ReturnType<typeof vi.fn>;
+  let fallbackCollection: ReturnType<typeof vi.fn<(name: string) => Record<string, unknown>>>;
+  let mockSectorFind: ReturnType<
+    typeof vi.fn<
+      (
+        filter: Record<string, unknown>,
+        options: { projection?: Record<string, unknown> }
+      ) => unknown
+    >
+  >;
   let mockBulkWrite: ReturnType<typeof vi.fn>;
   let mockInsertMany: ReturnType<typeof vi.fn>;
+  let mockDeleteMany: ReturnType<typeof vi.fn>;
   let mockTradeUpdateOne: ReturnType<typeof vi.fn>;
-  let mockFind: ReturnType<typeof vi.fn>;
+  let mockFind: ReturnType<
+    typeof vi.fn<
+      (
+        filter: Record<string, unknown>,
+        options: { projection?: Record<string, unknown> }
+      ) => unknown
+    >
+  >;
 
   beforeEach(() => {
     mockBulkWrite = vi.fn().mockResolvedValue({});
     mockInsertMany = vi.fn().mockResolvedValue({ insertedIds: [] });
+    mockDeleteMany = vi.fn().mockResolvedValue({});
     mockTradeUpdateOne = vi.fn().mockResolvedValue({});
     mockFind = vi.fn();
     mockCollection = vi.fn();
+    fallbackCollection = vi.fn();
+    mockSectorFind = vi.fn();
 
     mockDb = {
       collection: mockCollection,
@@ -51,9 +72,10 @@ describe("commodityPriceTurn", () => {
     vi.clearAllMocks();
   });
 
+  afterEach(drainDeferredTurnWork);
+
   function createChainableCursor(data: any[]) {
     return {
-      find: mockFind.mockReturnThis(),
       project: vi.fn().mockReturnThis(),
       sort: vi.fn().mockReturnThis(),
       limit: vi.fn().mockReturnThis(),
@@ -62,7 +84,6 @@ describe("commodityPriceTurn", () => {
     };
   }
 
-  /** Sets up the 11 positional mocks for the parallel fetches in processCommodityPriceTurn. */
   function setupMocks(
     overrides: {
       sectors?: any[];
@@ -77,39 +98,84 @@ describe("commodityPriceTurn", () => {
       existingPrices?: any[];
       stateBudgets?: any[];
       productsEnabled?: boolean;
+      worldEpochId?: string;
+      producerMarketLiveFromTurn?: number;
+      simTurnPhaseMode?: "full" | "elections-only" | "economy-only" | "macro-only";
     } = {}
   ) {
-    mockCollection.mockReturnValueOnce({
-      find: vi.fn().mockReturnValue(
-        createChainableCursor([
-          { _id: "SCO", status: "active" },
-          { _id: "WAL", status: "active" },
-        ])
-      ),
+    const rowsByCollection: Record<string, unknown[]> = {
+      countryGameStates: [
+        { _id: "SCO", status: "active" },
+        { _id: "WAL", status: "active" },
+      ],
+      corporateSectors: overrides.sectors ?? [],
+      macroMetrics: overrides.stateMetrics ?? [],
+      corporations: overrides.corporations ?? [],
+      centralBanks: overrides.centralBanks ?? [],
+      states: overrides.states ?? [],
+      bonds: overrides.bonds ?? [],
+      federalBudget: overrides.federalBudgets ?? [],
+      exchangeRates: overrides.exchangeRates ?? [],
+      stateBudgets: overrides.stateBudgets ?? [],
+    };
+    mockCollection.mockImplementation((name: string) => {
+      const fallback = fallbackCollection(name);
+      if (name === "gameState" && overrides.worldEpochId) {
+        return {
+          ...fallback,
+          findOne: vi.fn().mockResolvedValue({
+            _id: "current",
+            worldEpochId: overrides.worldEpochId,
+          }),
+        };
+      }
+      if (name === "gameConfig") {
+        return {
+          ...fallback,
+          findOne: vi.fn().mockResolvedValue({
+            marketSystemMode: overrides.productsEnabled ? "plants" : "off",
+            productLinesV2Enabled: overrides.productsEnabled === true,
+            ...(overrides.producerMarketLiveFromTurn != null
+              ? { producerMarketLiveFromTurn: overrides.producerMarketLiveFromTurn }
+              : {}),
+            ...(overrides.simTurnPhaseMode != null
+              ? { simTurnPhaseMode: overrides.simTurnPhaseMode }
+              : {}),
+          }),
+        };
+      }
+      if (name === "tradeFlowSnapshots") {
+        return {
+          ...fallback,
+          updateOne: mockTradeUpdateOne,
+        };
+      }
+      if (name === "commodityPrices" || name in rowsByCollection) {
+        return {
+          ...fallback,
+          find: (
+            filter: Record<string, unknown>,
+            options: { projection?: Record<string, unknown> } = {}
+          ) => {
+            mockFind(filter, options);
+            if (name === "corporateSectors") mockSectorFind(filter, options);
+            const rows =
+              name === "commodityPrices"
+                ? "nudgeTurn" in filter
+                  ? overrides.nudges
+                  : overrides.existingPrices
+                : rowsByCollection[name];
+            return createChainableCursor(rows ?? []);
+          },
+        };
+      }
+      return fallback;
     });
-    // Product maps are projected only after the existing gameConfig flag read.
-    mockCollection.mockReturnValueOnce({
-      findOne: vi.fn().mockResolvedValue({
-        marketSystemMode: overrides.productsEnabled === true ? "plants" : "off",
-        productLinesV2Enabled: overrides.productsEnabled === true,
-      }),
-    });
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.sectors ?? [])); // 1. sectors
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.stateMetrics ?? [])); // 2. stateMetrics
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.corporations ?? [])); // 3. corporations
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.centralBanks ?? [])); // 4. centralBanks
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.states ?? [])); // 5. states
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.bonds ?? [])); // 6. bonds
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.federalBudgets ?? [])); // 7. federalBudgets
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.exchangeRates ?? [])); // 8. exchangeRates
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.nudges ?? [])); // 9. nudgeDocs
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.existingPrices ?? [])); // 10. existingPrices
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.stateBudgets ?? [])); // 11. stateBudgets
-    mockCollection.mockReturnValue({
+    fallbackCollection.mockReturnValue({
       bulkWrite: mockBulkWrite,
       insertMany: mockInsertMany,
-      updateOne: mockTradeUpdateOne,
-      deleteMany: vi.fn().mockResolvedValue({}),
+      updateOne: vi.fn().mockResolvedValue({}),
+      deleteMany: mockDeleteMany,
       // Lazy index creation is fire-and-forget on the real driver. The ledger
       // ones sit behind marketSystemMode >= "ledger" (mocked "off" here), but
       // the tradeFlowSnapshots {turn:-1} index for the reachable-book read runs
@@ -119,9 +185,7 @@ describe("commodityPriceTurn", () => {
       // hit gameConfig.findOne; default to null so every flag reads
       // as off, matching getMarketSystemMode("off") above.
       findOne: vi.fn().mockResolvedValue(null),
-      // Phase 6 influence-lever reads (FTA legislation, org memberships,
-      // tariffs, embargoes, embargo-bill reconcile) run after the positional
-      // reads; default to an empty chainable cursor.
+      // Trade context reads default to an empty cursor.
       find: vi.fn().mockReturnValue({
         sort: vi.fn().mockReturnThis(),
         toArray: vi.fn().mockResolvedValue([]),
@@ -130,6 +194,68 @@ describe("commodityPriceTurn", () => {
   }
 
   describe("processCommodityPriceTurn", () => {
+    it("starts prior commodity flows before the config-gated sector read", async () => {
+      setupMocks();
+      await processCommodityPriceTurn(100);
+
+      const collections = mockCollection.mock.calls.map(([name]) => name);
+      expect(collections).toContain("commodityFlows");
+      expect(collections.indexOf("commodityFlows")).toBeLessThan(
+        collections.indexOf("corporateSectors")
+      );
+    });
+
+    it("writes the market snapshot before deferring corporation output and retention", async () => {
+      const turn = 264;
+      const pruneFilter = { turn: { $lt: 24 } };
+      const corpId = new ObjectId();
+      setupMocks({
+        sectors: [
+          {
+            _id: new ObjectId(),
+            sectorType: "agriculture",
+            revenue: 24_000,
+            stateId: "US-TX",
+            countryId: "US",
+            corporationId: corpId,
+          },
+        ],
+        corporations: [{ _id: corpId, countryId: "US" }],
+        states: [{ _id: "US-TX", countryId: "US", gdp: 1000 }],
+      });
+
+      await processCommodityPriceTurn(turn);
+
+      expect(mockTradeUpdateOne).toHaveBeenCalledWith(
+        { turn },
+        expect.objectContaining({ $set: expect.any(Object) }),
+        { upsert: true }
+      );
+      expect(mockBulkWrite).toHaveBeenCalledTimes(2);
+      expect(mockDeleteMany).not.toHaveBeenCalledWith(pruneFilter);
+
+      await drainDeferredTurnWork();
+
+      expect(mockBulkWrite).toHaveBeenNthCalledWith(
+        3,
+        [
+          {
+            updateOne: {
+              filter: { corporationId: corpId, turn },
+              update: {
+                $set: {
+                  commodityOutput: expect.objectContaining({ food: expect.any(Number) }),
+                  commodityOutputBasis: "plants-ledger-v1",
+                },
+              },
+            },
+          },
+        ],
+        { ordered: false }
+      );
+      expect(mockDeleteMany).toHaveBeenCalledWith(pruneFilter);
+    });
+
     it("returns zero result when no sectors exist", async () => {
       setupMocks();
 
@@ -138,7 +264,9 @@ describe("commodityPriceTurn", () => {
       expect(result.commoditiesUpdated).toBe(COMMODITY_TYPES.length);
       expect(result.statesWithActivity).toBe(0);
       expect(mockBulkWrite).toHaveBeenCalledTimes(2);
-      expect(mockFind.mock.calls[0]?.[1]?.projection).not.toHaveProperty("outputUnitsByCommodity");
+      expect(mockSectorFind.mock.calls[0]?.[1]?.projection).not.toHaveProperty(
+        "outputUnitsByCommodity"
+      );
     });
 
     it("projects the defense-diversion fields consumed by the supply ledger", async () => {
@@ -146,7 +274,7 @@ describe("commodityPriceTurn", () => {
 
       await processCommodityPriceTurn(100);
 
-      expect(mockFind.mock.calls[0]?.[1]?.projection).toMatchObject({
+      expect(mockSectorFind.mock.calls[0]?.[1]?.projection).toMatchObject({
         militaryDivertedFraction: 1,
         militaryDivertedTurn: 1,
       });
@@ -157,7 +285,7 @@ describe("commodityPriceTurn", () => {
 
       await processCommodityPriceTurn(100);
 
-      expect(mockFind.mock.calls[0]?.[1]?.projection).toMatchObject({});
+      expect(mockSectorFind.mock.calls[0]?.[1]?.projection).toMatchObject({});
     });
 
     it("projects exact product output only when the corporation product flag is on", async () => {
@@ -165,7 +293,7 @@ describe("commodityPriceTurn", () => {
 
       await processCommodityPriceTurn(100);
 
-      expect(mockFind.mock.calls[0]?.[1]?.projection).toMatchObject({
+      expect(mockSectorFind.mock.calls[0]?.[1]?.projection).toMatchObject({
         outputUnitsByCommodity: 1,
         outputAnchorByCommodity: 1,
         productQualityByCommodity: 1,
@@ -193,6 +321,16 @@ describe("commodityPriceTurn", () => {
       expect(update.$set).toHaveProperty("commodities");
       expect(update.$set).toHaveProperty("national");
       expect(result.tradeClearedVolume).toBe(update.$set.world.clearedVolume);
+      expect(update.$set).not.toHaveProperty("arbitrageShadow");
+      expect(mockTradeUpdateOne).toHaveBeenCalledTimes(1);
+
+      await drainDeferredTurnWork();
+
+      expect(mockTradeUpdateOne).toHaveBeenNthCalledWith(
+        2,
+        { turn: 412, updatedAt: update.$set.updatedAt },
+        { $set: { arbitrageShadow: expect.any(Object) } }
+      );
     });
 
     it("processes sectors and updates commodity prices", async () => {
@@ -239,7 +377,8 @@ describe("commodityPriceTurn", () => {
               }),
             }),
           }),
-        ])
+        ]),
+        { ordered: false }
       );
     });
 
@@ -268,7 +407,7 @@ describe("commodityPriceTurn", () => {
 
       // Base stabilizer 50,000 + (6,000 revenue * 0.65 supply rate / 60 base price) * 1.15 policy,
       // plus/minus the bounded unowned-commodity drift term (±UNOWNED_DRIFT_AMPLITUDE of the
-      // 50,000 stabilizer, i.e. ±3,000 — see applyUnownedCommodityDrift in commodities.ts). The
+      // 50,000 stabilizer, i.e. ±3,000: see applyUnownedCommodityDrift in commodities.ts). The
       // drift is deterministic per (commodity, turn) but not worth re-deriving here, so assert a
       // bounded range instead of an exact figure.
       expect(energyOp.updateOne.update.$set.globalSupply).toBeGreaterThanOrEqual(50074.75 - 3000);
@@ -339,7 +478,7 @@ describe("commodityPriceTurn", () => {
         states: [{ _id: "pl_mz", countryId: "PL", gdp: 1_000_000 }],
         exchangeRates: [{ currencyCode: "USD", rate: 1.0 }],
       });
-      mockCollection.mockReturnValue({
+      fallbackCollection.mockReturnValue({
         bulkWrite: mockBulkWrite,
         insertMany: mockInsertMany,
         updateOne: mockTradeUpdateOne,
@@ -379,7 +518,7 @@ describe("commodityPriceTurn", () => {
       const ops = mockBulkWrite.mock.calls[0][0];
       const advertisingOp = ops.find((op: any) => op.updateOne.filter.commodity === "advertising");
       // $10k funded against a $10k economy-wide total: far below the 2e8
-      // reference, so the sublinear pivot cushions demand — 60 linear units
+      // reference, so the sublinear pivot cushions demand: 60 linear units
       // × (1e4/2e8)^-0.15 (demand audit step 7).
       expect(advertisingOp.updateOne.update.$set.stateDemand["US-CA"]).toBeCloseTo(
         60 * Math.pow(10_000 / 2e8, -0.15),
@@ -540,7 +679,8 @@ describe("commodityPriceTurn", () => {
               upsert: true,
             }),
           }),
-        ])
+        ]),
+        { ordered: false }
       );
     });
 
@@ -794,7 +934,7 @@ describe("commodityPriceTurn", () => {
       };
       /** Re-stub the catch-all so the preset read resolves to the 1953 world. */
       const withPreset1953 = () =>
-        mockCollection.mockReturnValue({
+        fallbackCollection.mockReturnValue({
           bulkWrite: mockBulkWrite,
           insertMany: mockInsertMany,
           updateOne: mockTradeUpdateOne,
@@ -826,7 +966,7 @@ describe("commodityPriceTurn", () => {
       // 48,000,000 zł ÷ 24 = ₳2,000,000/yr → ÷48 turns ÷ (4,500 / 69.77 era
       // unit basis) × 0.005 ≈ 3.23 units: the ledger converts on the 1953
       // base-price table (eraScaledBasePrices), so unit counts carry the era
-      // scale. The property under test is unchanged — at the old 1.0 FX
+      // scale. The property under test is unchanged: at the old 1.0 FX
       // fallback the same budget yielded 24x more (≈77.6).
       const eraScale = 27_000_000_000_000 / 387_000_000_000;
       expect(added).toBeCloseTo(0.0463 * eraScale, 1);
@@ -925,6 +1065,34 @@ describe("commodityPriceTurn", () => {
       expect(op.updateOne.update.$set.stateDemand["us_ny"]).toBeCloseTo(expected, 0);
     });
   });
+
+  describe("funded-world fallback guard", () => {
+    it("refuses silent legacy pricing when a funded world has no settled turn claim or outcome", async () => {
+      setupMocks({
+        productsEnabled: true,
+        worldEpochId: "epoch-live",
+        producerMarketLiveFromTurn: 10,
+      });
+
+      await expect(processCommodityPriceTurn(515)).rejects.toThrow(
+        /Funded turn 515 has no settled supply and demand/
+      );
+      expect(mockBulkWrite).not.toHaveBeenCalled();
+    });
+
+    it("allows macro-only sim profiles to reprice without a corporationTurn claim", async () => {
+      setupMocks({
+        productsEnabled: true,
+        worldEpochId: "epoch-sim",
+        producerMarketLiveFromTurn: 10,
+        simTurnPhaseMode: "macro-only",
+      });
+
+      await expect(processCommodityPriceTurn(515)).resolves.toMatchObject({
+        commoditiesUpdated: expect.any(Number),
+      });
+    });
+  });
 });
 
 describe("realizedOutputFraction", () => {
@@ -934,7 +1102,7 @@ describe("realizedOutputFraction", () => {
     expect(realizedOutputFraction(0, 100)).toBe(0);
   });
 
-  it("clamps ABOVE 1 — a stale-low revenue must not over-book depletion", () => {
+  it("clamps ABOVE 1: a stale-low revenue must not over-book depletion", () => {
     // A NatCorp sector minted by `nationalizeSectorWide` carries a 15%-haircut
     // revenue alongside full capacity, so before its first `sectorTurn` restates
     // `revenue` the raw ratio is ~1/0.85 ≈ 1.176. Unclamped, that books ~18%

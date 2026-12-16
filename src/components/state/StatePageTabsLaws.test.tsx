@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { LawsTab } from "./StatePageTabsLaws";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),

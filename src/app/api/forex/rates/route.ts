@@ -7,7 +7,7 @@ import { publicBandStatus } from "@/lib/currency/interventionBandStatus";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
-import type { ExchangeRate } from "@/lib/db/types";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { resolveMonetaryRegime, type MonetaryRegime } from "@/lib/monetary/brettonWoods";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";

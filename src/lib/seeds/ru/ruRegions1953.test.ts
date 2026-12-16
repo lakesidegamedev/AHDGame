@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { INITIAL_RATES_1953 } from "@/lib/constants/currencies";
 import { INCOME_ANCHORS } from "@/lib/era/metricCatalog";
-import { ruRegions1953 } from "./ruRegions1953";
+import { ruRegions1953 } from "../../countries/ru/data/ruRegions1953";
 
 describe("ruRegions1953 fiscal basis (spec §4.1 re-scale ruling)", () => {
   it("rolls up to the ₽1.029T budget basis (±0.5%)", () => {

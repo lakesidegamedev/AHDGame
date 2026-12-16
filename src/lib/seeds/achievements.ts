@@ -1,9 +1,11 @@
 import { ObjectId } from "mongodb";
-import type { Achievement } from "@/lib/db/types";
+import type { Achievement } from "@/lib/db/types/achievement";
 
 import { CONTEST_ACHIEVEMENTS } from "@/lib/contests/achievementDefinitions";
 import { SCOTUS_ACHIEVEMENTS } from "@/lib/scotus/achievementDefinitions";
 import { INTERNATIONAL_LEADER_ACHIEVEMENT } from "@/lib/achievements/careerPostAchievements";
+
+import { DOLLAR_BILLIONAIRE_ACHIEVEMENT } from "@/lib/achievements/dollarBillionaireDefinition";
 
 const now = new Date();
 
@@ -28,6 +30,7 @@ export const ACHIEVEMENT_SEED: Omit<Achievement, "_id">[] = [
     updatedAt: now,
   })),
   { ...INTERNATIONAL_LEADER_ACHIEVEMENT, createdAt: now, updatedAt: now },
+  { ...DOLLAR_BILLIONAIRE_ACHIEVEMENT, createdAt: now, updatedAt: now },
   // Special
   {
     slug: "alpha_tester",

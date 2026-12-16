@@ -8,6 +8,7 @@
 import { isCeoActor } from "@/lib/corporations/ceoActor";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
+import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
@@ -57,6 +58,8 @@ export async function POST(request: Request, { params }: RouteParams): Promise<N
   try {
     const loaded = await load(params);
     if (loaded.response) return loaded.response;
+    const pause = await requireCorporationActionsEnabled(loaded.db);
+    if (pause) return pause;
     const parsed = await parseJsonBody(request, ceoPayResponseSchema);
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
     const result = await respondToCeoPayDemand(

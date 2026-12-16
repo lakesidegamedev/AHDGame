@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getNewCharacterTransferBarrier,
   NEW_CHARACTER_TRANSFER_BARRIER_TURNS,
-} from "./newCharacterTransferBarrier";
+} from "@/lib/character/rules/newCharacterTransferBarrier";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
 
 const now = new Date("2026-05-30T16:00:00Z").getTime();

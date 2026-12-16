@@ -22,18 +22,22 @@ export async function GET(request: Request) {
     const query: Record<string, unknown> = { defaulted: { $ne: true } };
 
     if (corp) {
-      const corpDoc = await corporationsCollection(db).findOne({
-        name: { $regex: escapeRegex(corp), $options: "i" },
-      });
+      const corpDoc = await corporationsCollection(db).findOne(
+        { name: { $regex: escapeRegex(corp), $options: "i" } },
+        { projection: { _id: 1 } }
+      );
       if (corpDoc) {
         query.corporationId = corpDoc._id;
       } else {
-        return NextResponse.json({
-          ok: true,
-          found: false,
-          bonds: [],
-          pagination: { page, totalCount: 0, totalPages: 0 },
-        }, { headers: guard.headers });
+        return NextResponse.json(
+          {
+            ok: true,
+            found: false,
+            bonds: [],
+            pagination: { page, totalCount: 0, totalPages: 0 },
+          },
+          { headers: guard.headers }
+        );
       }
     }
 
@@ -46,27 +50,30 @@ export async function GET(request: Request) {
       bondsCollection(db).countDocuments(query),
     ]);
 
-    return NextResponse.json({
-      ok: true,
-      found: bonds.length > 0,
-      bonds: bonds.map((b) => ({
-        id: b._id.toString(),
-        couponRate: b.couponRate,
-        maturityLabel: (b as Record<string, unknown>).maturityLabel ?? null,
-        totalIssued: b.totalIssued,
-        marketPrice: b.marketPrice,
-        turnsRemaining: (b as Record<string, unknown>).turnsRemaining ?? 0,
-        yieldToMaturity: (b as Record<string, unknown>).yieldToMaturity ?? null,
-        holders: Array.isArray(b.holders) ? b.holders.length : 0,
-        defaulted: b.defaulted,
-      })),
-      pagination: {
-        page,
-        perPage: PER_PAGE,
-        totalCount: total,
-        totalPages: Math.ceil(total / PER_PAGE),
+    return NextResponse.json(
+      {
+        ok: true,
+        found: bonds.length > 0,
+        bonds: bonds.map((b) => ({
+          id: b._id.toString(),
+          couponRate: b.couponRate,
+          maturityLabel: (b as Record<string, unknown>).maturityLabel ?? null,
+          totalIssued: b.totalIssued,
+          marketPrice: b.marketPrice,
+          turnsRemaining: (b as Record<string, unknown>).turnsRemaining ?? 0,
+          yieldToMaturity: (b as Record<string, unknown>).yieldToMaturity ?? null,
+          holders: Array.isArray(b.holders) ? b.holders.length : 0,
+          defaulted: b.defaulted,
+        })),
+        pagination: {
+          page,
+          perPage: PER_PAGE,
+          totalCount: total,
+          totalPages: Math.ceil(total / PER_PAGE),
+        },
       },
-    }, { headers: guard.headers });
+      { headers: guard.headers }
+    );
   } catch (error) {
     return handleRouteError(error);
   }

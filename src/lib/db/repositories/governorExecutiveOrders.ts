@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { GovernorExecutiveOrder } from "../types";
+import type { GovernorExecutiveOrder } from "@/lib/db/types/governorExecutiveOrder";
 import type { CollectionSource } from "./source";
 
 /**

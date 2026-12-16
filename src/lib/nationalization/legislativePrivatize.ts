@@ -10,7 +10,7 @@
  * nationalize handler's resilience.
  */
 import type { Db } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { PrivatizeProvision } from "@/lib/db/types/legislation";
 import type { CountryId } from "@/lib/constants/countries";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";

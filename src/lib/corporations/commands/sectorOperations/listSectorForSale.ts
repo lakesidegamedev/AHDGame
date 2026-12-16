@@ -1,57 +1,28 @@
 /**
  * POST /api/corporations/[id]/sectors/[sectorId]/list
- * List a sector on the secondary market at SECTOR_FOR_SALE_PRICE_FRACTION × NPV.
- * CEO only. Loss-making sectors (no positive base profit) cannot be listed.
+ * List a sector on the secondary market at a CEO-selected price.
+ * Eligibility and the suggested valuation follow the existing earnings and plant-book rules.
  */
+import { z } from "zod";
+import { parseJsonBody } from "@/lib/api/validate";
 import { NextResponse } from "next/server";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import type { CorporateSector, Corporation } from "@/lib/db/types";
-import { getSectorHostFxRate } from "@/lib/currency/corporationCapital";
-import { computeSectorListingValuation } from "@/lib/corporations/sectorValuation";
 import { SECTOR_FOR_SALE_PRICE_FRACTION } from "@/lib/constants/corporations";
-import { getGameState } from "@/lib/gameState";
-import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
-import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { loadListingQuote } from "./sectorListingQuote";
 
 interface RouteParams {
   params: Promise<{ id: string; sectorId: string }>;
 }
 
-/**
- * The listing quote: what a sector is worth and the price it would list at.
- * One function for the quote endpoint and the listing, so they cannot differ.
- */
-async function loadListingQuote(db: Db, sector: CorporateSector, corporation: Corporation) {
-  const hostFxRate = await getSectorHostFxRate(db, sector, corporation);
-  const plantsEnabled = marketAtLeast(await getMarketSystemModeForDb(db), "plants");
-  const gameState = await getGameState(db);
-  const listingTurn = gameState?.currentTurn ?? null;
-  const valuation = computeSectorListingValuation(
-    sector,
-    corporation,
-    hostFxRate,
-    plantsEnabled,
-    plantsEnabled
-      ? {
-          sector,
-          currentYear: gameState?.currentYear,
-          currentTurn: listingTurn,
-          eraUnitScale: await loadWorldEraUnitScale(db),
-        }
-      : undefined
-  );
-  return { valuation, plantsEnabled, listingTurn };
-}
-
-export async function listSectorForSale(_request: Request, { params }: RouteParams) {
+export async function listSectorForSale(request: Request, { params }: RouteParams) {
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
@@ -63,6 +34,12 @@ export async function listSectorForSale(_request: Request, { params }: RoutePara
     );
     if (!rateLimit.ok) return rateLimitResponse(rateLimit.retryAfter);
 
+    const parsed = await parseJsonBody(
+      request,
+      z.object({ priceAnchor: z.number().int().safe().positive().optional() }),
+      { allowEmpty: true }
+    );
+    if (!parsed.success) return errorResponse(parsed.status, parsed.error);
     const { id, sectorId } = await params;
     const db = await getDb();
     const corpGuard = await requireCorporationActionsEnabled(db);
@@ -127,20 +104,22 @@ export async function listSectorForSale(_request: Request, { params }: RoutePara
     )
       return errorResponse(409, "Retry a refused secured sale after the next turn.");
 
-    if (valuation.priceAnchor <= 0) {
+    if (!Number.isSafeInteger(valuation.priceAnchor) || valuation.priceAnchor <= 0) {
       return errorResponse(
         400,
         plantsEnabled
-          ? "Cannot list a sector with no capacity and no profitability. Build capacity or improve base margin first."
+          ? "Cannot list a sector with no capacity and no profitability. Build plants or improve base margin first."
           : "Cannot list a sector with no positive profitability. Improve base margin or reduce growth cost first."
       );
     }
 
+    const askingPrice = parsed.data.priceAnchor ?? valuation.priceAnchor;
     const now = new Date();
     const listed = await corporateSectorsCollection(db).updateOne(
       {
         _id: sector._id,
         corporationId: corporation._id,
+        forSale: null,
         constructionPropertyTransition: { $exists: false },
         "constructionFinancing.foreclosure": { $exists: false },
         ...(abortedSale
@@ -152,7 +131,8 @@ export async function listSectorForSale(_request: Request, { params }: RoutePara
           forSale: {
             pledged: sector.constructionFinancing?.loanFunded === true,
             listedAt: now,
-            priceAnchor: valuation.priceAnchor,
+            priceAnchor: askingPrice,
+            suggestedPriceAnchor: valuation.priceAnchor,
             npvAnchor: valuation.npvAnchor,
           },
           updatedAt: now,
@@ -165,7 +145,8 @@ export async function listSectorForSale(_request: Request, { params }: RoutePara
 
     return NextResponse.json({
       success: true,
-      priceAnchor: valuation.priceAnchor,
+      priceAnchor: askingPrice,
+      suggestedPriceAnchor: valuation.priceAnchor,
       npvAnchor: valuation.npvAnchor,
     });
   } catch (error) {

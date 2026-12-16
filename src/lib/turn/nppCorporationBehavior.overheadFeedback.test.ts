@@ -22,7 +22,7 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
 import { makeNppCorpDecision, type CommodityPriceRatioFn } from "./nppCorporationBehavior";
-import { ceoArchetypeModifiers } from "./ceoArchetype";
+import { ceoArchetypeModifiers } from "../npp/ceoArchetype";
 import { TURNS_PER_DAY } from "@/lib/constants/corporations";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 

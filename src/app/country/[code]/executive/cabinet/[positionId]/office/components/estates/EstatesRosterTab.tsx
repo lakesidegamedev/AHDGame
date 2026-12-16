@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import type { EstateView } from "../../useCabinetOffice";
-import { getPortfolioCatalog } from "@/lib/constants/cabinetEstates";
+import { getPortfolioCatalog } from "@/lib/cabinet/rules/estates";
 import { AggTile, EstateIcon, fmtMoneyM } from "./estatesUi";
 import { EstateCard } from "./EstateCard";
 import { OpenEstatePanel } from "./OpenEstatePanel";

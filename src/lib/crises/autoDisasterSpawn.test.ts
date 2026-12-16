@@ -1,7 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { processAutoDisasterSpawn, shouldSpawn, staggerHash } from "./autoDisasterSpawn";
+import {
+  processAutoDisasterSpawn,
+  settlePendingDisasterFiscalLosses,
+  shouldSpawn,
+  staggerHash,
+} from "./autoDisasterSpawn";
 import * as selectDisasterTemplateModule from "./selectDisasterTemplate";
 import type { CrisisTemplate } from "@/lib/db/types/crisis";
 
@@ -27,6 +32,21 @@ function setupHappyPath(lastDisasterTurn: number | null = 0) {
   const cursor = { toArray: vi.fn().mockResolvedValue(REGIONS) };
   db.collectionMocks["states"]!.find.mockReturnValue(cursor);
 }
+
+it("leaves unfunded fiscal losses pending without opening settlement transactions", async () => {
+  db.collectionMocks["crises"]!.find.mockReturnValue({
+    limit: () => ({ toArray: async () => [{ countryIds: ["BR"], autoDisasterFiscalCost: 100 }] }),
+  } as never);
+  db.collection("gameConfig").findOne.mockResolvedValue({ treasuryCashLedgerEnabled: true });
+  db.collection("federalBudget").find.mockReturnValue({
+    toArray: async () => [{ countryId: "BR", treasuryCashLocal: 0 }],
+  } as never);
+
+  await settlePendingDisasterFiscalLosses(db as unknown as Db);
+
+  expect(db.collectionMocks["crises"]!.findOne).not.toHaveBeenCalled();
+  expect(db.collectionMocks["federalBudget"]!.updateOne).not.toHaveBeenCalled();
+});
 
 describe("shouldSpawn", () => {
   it("returns false before the cadence boundary", () => {

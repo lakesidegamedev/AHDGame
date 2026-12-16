@@ -1,4 +1,4 @@
-import type { CensusGroupView } from "@/lib/db/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
 
 /**
  * UK region demographics using UK voter groups.

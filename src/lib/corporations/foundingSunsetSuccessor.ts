@@ -9,7 +9,7 @@
  */
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { getStrategyAvailability } from "@/lib/constants/techTree/strategyAvailability";
 import { sunsetSuccessorFor } from "@/lib/constants/techTree/sunset";
 

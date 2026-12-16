@@ -1,5 +1,6 @@
 import type { AnyBulkWriteOperation } from "mongodb";
-import type { LegislationType, StatePolicy } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
+import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import {
   INCOME_TAX_POLICY_JURISDICTIONS,
   incomeTaxPolicyOptionId,

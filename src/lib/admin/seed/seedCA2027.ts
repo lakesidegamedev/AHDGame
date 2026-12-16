@@ -5,7 +5,9 @@
  * it, so this ships dark until the roster lists the country.
  */
 import { ObjectId, type AnyBulkWriteOperation, type Db, type Document } from "mongodb";
-import type { PoliticalParty, StateDemographics, StatePartyOrg } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";

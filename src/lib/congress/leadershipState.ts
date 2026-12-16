@@ -4,8 +4,6 @@ import { getGameTime } from "@/lib/time/gameTime";
 import { resolveLeadershipElection, isLeadershipElectionClosed } from "./leadershipElections";
 import type {
   CongressLeader,
-  NPP,
-  PoliticalParty,
   SenateLeadershipElection,
   HouseLeadershipElection,
   SenateLeadershipElectionRole,
@@ -13,7 +11,9 @@ import type {
   SenateLeadershipNomination,
   HouseLeadershipNomination,
   LeadershipRole,
-} from "@/lib/db/types";
+} from "@/lib/db/types/leadership";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import {
   computeCongressLeadershipTally,

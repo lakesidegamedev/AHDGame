@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 import { InlineError } from "@/components/ui/InlineError";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
@@ -318,10 +320,12 @@ export function CreateOrgForm({
               <Label htmlFor="org-logo">Logo (optional)</Label>
               <div className="mt-1 flex items-center gap-3">
                 {logoPath ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <Image
                     src={logoPath}
                     alt="Organization logo preview"
+                    width={48}
+                    height={48}
+                    unoptimized
                     className="h-12 w-12 rounded-lg border border-card-border object-contain"
                   />
                 ) : (

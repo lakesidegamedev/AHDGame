@@ -1,4 +1,6 @@
 "use client";
+import { isUkLeadershipDurationCountry } from "@/lib/countries/uk/rules/leadershipDuration";
+import { useTranslations } from "next-intl";
 
 import { formatMoney } from "@/lib/ui/numbers";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
@@ -75,6 +77,8 @@ function ProposalTitle({
   countryCode?: string;
   currencyCode?: string;
 }) {
+  const tExpel = useTranslations("parties.expulsion");
+  const t = useTranslations("parties.leadershipDuration");
   const currency =
     currencyCode ??
     (countryCode ? COUNTRY_CURRENCY_MAP[countryCode.toUpperCase() as CountryId] : "");
@@ -115,6 +119,12 @@ function ProposalTitle({
     );
   }
   if (proposal.type === "electionDuration" && proposal.electionDuration) {
+    if (
+      isUkLeadershipDurationCountry(countryCode) &&
+      proposal.electionDuration.leadershipOnly === true
+    ) {
+      return <span>{t("shortTitle", { turns: proposal.electionDuration.durationTurns })}</span>;
+    }
     const weeks = (proposal.electionDuration.durationTurns / 168).toFixed(1).replace(/\.0$/, "");
     return (
       <span>
@@ -131,6 +141,14 @@ function ProposalTitle({
     return (
       <span>
         Remove <strong>{REMOVE_ROLE_LABEL[role]}</strong> {targetCharacterName}
+      </span>
+    );
+  }
+  if (proposal.type === "interimChairAppointment" && proposal.interimChairAppointment) {
+    return (
+      <span>
+        Appoint <strong>{proposal.interimChairAppointment.targetCharacterName}</strong> as interim
+        chair
       </span>
     );
   }
@@ -172,6 +190,20 @@ function ProposalTitle({
     return (
       <span>
         Switch treasury approval mode to <strong>{label}</strong>
+      </span>
+    );
+  }
+  if (proposal.type === "expelMember" && proposal.expelMember) {
+    return (
+      <span>
+        {tExpel("proposalTitleExpel")} <strong>{proposal.expelMember.targetCharacterName}</strong>
+      </span>
+    );
+  }
+  if (proposal.type === "unbanMember" && proposal.unbanMember) {
+    return (
+      <span>
+        {tExpel("proposalTitleUnban")} <strong>{proposal.unbanMember.targetCharacterName}</strong>
       </span>
     );
   }
@@ -227,6 +259,7 @@ export function ProposalCard({
   votingSide: "proposing" | "target" | null;
   onVoted: () => void;
 }) {
+  const tExpel = useTranslations("parties.expulsion");
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState("");
 
@@ -287,6 +320,12 @@ export function ProposalCard({
         {isOpen && ` · expires turn ${proposal.expiresAtTurn}`}
         {!isOpen && proposal.resolvedAtTurn && ` · resolved turn ${proposal.resolvedAtTurn}`}
       </div>
+
+      {proposal.type === "expelMember" && proposal.expelMember?.reason && (
+        <div className="text-body-sm text-muted">
+          {tExpel("reasonPrefix", { reason: proposal.expelMember.reason })}
+        </div>
+      )}
 
       {isOpen && proposal.earliestPassAt && (
         <MinimumOpenNote

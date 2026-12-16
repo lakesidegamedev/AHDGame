@@ -3,7 +3,9 @@ import {
   enterpriseIncomeAfterOverheads,
 } from "@/lib/nationalization/rules/settledEnterprise";
 import type { Db } from "mongodb";
-import type { Corporation, CorporateSector, FederalRevenue, StateMetrics } from "@/lib/db/types";
+import type { FederalRevenue } from "@/lib/db/types/budget";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { CountryId } from "@/lib/constants/countries";
 import { type CurrencyCode } from "@/lib/constants/currencies";
 import {

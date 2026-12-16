@@ -36,7 +36,7 @@ Picture a corporation with 100 million of bonds outstanding. The rescue keeps 60
 
 ## Where you stand
 
-- **CEO.** This is why your salary reads zero. You cannot set a salary above zero or declare a dividend while the rescue lasts, and a shareholder vote to pay you is ignored. Your best move is to raise income so the payment is covered. The ordinary bond-default refinance option is also unavailable.
+- **CEO.** This is why your salary reads zero. You cannot set a salary above zero or declare a dividend while the rescue lasts. Your best move is to raise income so the payment is covered. The ordinary bond-default refinance option is also unavailable.
 - **Shareholder.** Your stake is diluted and the price is lower, so the question is whether to hold for the recovery or sell.
 - **Bondholder.** Your bonds are deleted and you get a notice. The notice says holders keep part of face value, but nothing is paid to you: the retained amount becomes the IMF's loan, and every repayment goes to the IMF. The company cannot issue new bonds while the rescue is active. Check the corporation's page and your mail.
 - **Everyone else.** The IMF holds the rescued company as a portfolio position, and the loan is recorded as a receivable on the IMF side.

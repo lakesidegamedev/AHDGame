@@ -1,3 +1,4 @@
+import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
 import { ensureGovernmentApproval } from "@/lib/approval/ensureGovernmentApproval";
 import { approvalDeltaUpdate } from "@/lib/approval/rules/adjustment";
 import { type Db, ObjectId } from "mongodb";
@@ -11,6 +12,7 @@ import {
 import type { CharacterStats, StatKey } from "@/lib/stats/statsConstants";
 import { STAT_MIN, STAT_MAX } from "@/lib/stats/statsConstants";
 import { resolveCrisisMetricPath } from "@/lib/crises/rules/metricPath";
+import { clampCrisisInteractionInflationDelta } from "@/lib/crises/rules/inflationShock";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -68,18 +70,16 @@ export async function applyCrisisEffects(
 }
 
 /**
- * Crisis inflation shock. Bumps each affected country's national inflation rate
- * (`federalBudget.economicFactors.inflationRate`). The per-turn inflation recalc
- * (`recalculateInflationPerTurn`) blends this through ~35% inertia, so the shock
- * decays over subsequent turns rather than persisting forever — the realistic
- * behaviour for a transient crisis.
+ * Crisis inflation shock, bounded so one-shot hits cannot jump CPI by multiple points
+ * outside the per-turn inflation engine.
  */
 async function applyInflationEffects(
   db: Db,
   affectedCountries: string[],
   effects: CrisisEffect[]
 ): Promise<void> {
-  const delta = effects.reduce((sum, e) => sum + e.value, 0);
+  const rawDelta = effects.reduce((sum, e) => sum + e.value, 0);
+  const delta = clampCrisisInteractionInflationDelta(rawDelta);
   if (affectedCountries.length === 0 || delta === 0) return;
 
   await federalBudgetCollection(db).updateMany(
@@ -117,8 +117,8 @@ async function applyMetricEffects(
   const writes: Array<Promise<unknown>> = [];
   if (Object.keys(macroInc).length > 0) {
     writes.push(
-      macroMetricsCollection<Document>(db).updateMany(
-        { _id: { $in: targetStateIds.map((id) => id as unknown as import("mongodb").ObjectId) } },
+      macroMetricsCollection(db).updateMany(
+        { _id: { $in: targetStateIds } },
         { $inc: macroInc, $set: { lastUpdated: new Date() } }
       )
     );
@@ -163,9 +163,11 @@ async function applyApprovalEffects(
   const approvalDelta = effects.reduce((sum, e) => sum + e.value, 0);
 
   if (affectedCountries.length > 0) {
-    await governmentApprovalsCollection<Document>(db).updateMany(
+    await governmentApprovalsCollection<
+      Pick<GovernmentApproval, "approvalRating"> & { _id: string }
+    >(db).updateMany(
       {
-        _id: { $in: affectedCountries.map((id) => id as unknown as import("mongodb").ObjectId) },
+        _id: { $in: affectedCountries },
       },
       approvalDeltaUpdate(approvalDelta)
     );

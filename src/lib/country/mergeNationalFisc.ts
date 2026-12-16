@@ -268,8 +268,8 @@ async function mergeInTransaction(
   // Re-point both budgets' stored principal at the ledger rather than the
   // combined cash. Safe to re-run: a retry after a crash converges since a
   // re-run finds no bonds left to rescope.
-  await resyncSovereignPrincipalFromBonds(db, toCountryId);
-  await resyncSovereignPrincipalFromBonds(db, fromCountryId);
+  await resyncSovereignPrincipalFromBonds(db, toCountryId, currentTurn);
+  await resyncSovereignPrincipalFromBonds(db, fromCountryId, currentTurn);
 
   // ── National enacted laws ──────────────────────────────────────────────────
   // Region law books rode their regions across; the NATIONAL book (scope

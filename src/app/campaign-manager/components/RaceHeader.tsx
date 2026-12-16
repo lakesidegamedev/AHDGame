@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { BLEND } from "@/components/blend/tokens";
 import { useBlendGround } from "@/components/blend/useBlendGround";
-import { raceStanding, type CmRace } from "@/lib/campaignManager/rules";
+import { raceStanding } from "@/lib/campaignManager/rules/standing";
+import type { CmRace } from "@/lib/campaignManager/rules/raceIndex";
 import { raceTitle, typeLabel } from "../raceLabels";
 import { ratingChipStyle, tierShade } from "../ui";
 

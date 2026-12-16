@@ -97,4 +97,46 @@ describe("getCachedPublicViewingMode", () => {
     expect(await getCachedPublicViewingMode()).toBe(true);
     expect(db.collectionMocks["gameConfig"]!.findOne).toHaveBeenCalledTimes(2);
   });
+
+  it("shares a pending DB read across concurrent cache misses", async () => {
+    const config = Promise.withResolvers<{ publicViewingMode: boolean }>();
+    const { findOne } = db.collection("gameConfig");
+    findOne.mockReturnValue(config.promise);
+
+    const reads = [getCachedPublicViewingMode(), getCachedPublicViewingMode()];
+    config.resolve({ publicViewingMode: false });
+
+    expect(await Promise.all(reads)).toEqual([false, false]);
+    expect(findOne).toHaveBeenCalledOnce();
+  });
+
+  it("retries after a rejected DB read", async () => {
+    const { findOne } = db.collection("gameConfig");
+    findOne.mockRejectedValueOnce(new Error("Config read failed"));
+    findOne.mockResolvedValue({ publicViewingMode: false });
+
+    await expect(getCachedPublicViewingMode()).rejects.toThrow("Config read failed");
+    await expect(getCachedPublicViewingMode()).resolves.toBe(false);
+    expect(findOne).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a pre-invalidation read from caching or clearing the pending refresh", async () => {
+    const stale = Promise.withResolvers<{ publicViewingMode: boolean }>();
+    const fresh = Promise.withResolvers<{ publicViewingMode: boolean }>();
+    const { findOne } = db.collection("gameConfig");
+    findOne.mockReturnValueOnce(stale.promise).mockReturnValueOnce(fresh.promise);
+
+    const oldRead = getCachedPublicViewingMode();
+    invalidatePublicViewingCache();
+    const newRead = getCachedPublicViewingMode();
+
+    stale.resolve({ publicViewingMode: true });
+    expect(await oldRead).toBe(true);
+    const concurrentRead = getCachedPublicViewingMode();
+    fresh.resolve({ publicViewingMode: false });
+
+    expect(await Promise.all([newRead, concurrentRead])).toEqual([false, false]);
+    expect(await getCachedPublicViewingMode()).toBe(false);
+    expect(findOne).toHaveBeenCalledTimes(2);
+  });
 });

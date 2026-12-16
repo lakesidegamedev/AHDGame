@@ -6,7 +6,7 @@ import {
   REAL_MONGO_ENABLED,
   type IsolatedMongod,
 } from "@/lib/test-utils/realMongoFixture";
-import type { Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
 import { frozenRelocationDecisionPlan } from "@/lib/turn/npp/frozenRelocationDecisionPlan";
 import { POST } from "@/app/api/investment-funds/[slug]/subscribe/route";
 let mongo: IsolatedMongod | undefined;

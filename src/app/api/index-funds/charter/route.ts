@@ -62,7 +62,21 @@ export async function POST(request: Request) {
 
     const query = corporationQueryFromParamId(body.sponsorCorporationId);
     if (!query) return errorResponse(400, "Invalid corporation id");
-    const sponsor = await corporationsCollection(db).findOne(query);
+    const sponsor = await corporationsCollection(db).findOne(query, {
+      projection: {
+        _id: 1,
+        userId: 1,
+        ceoId: 1,
+        ceoType: 1,
+        ceoVacant: 1,
+        caretakerCeo: 1,
+        countryId: 1,
+        liquidCapital: 1,
+        liquidCurrencyCode: 1,
+        "bankCharter.status": 1,
+        "bankCharter.type": 1,
+      },
+    });
     if (!sponsor) return errorResponse(404, "Corporation not found");
 
     const ceoCheck = requireCeo(sponsor, auth.user);

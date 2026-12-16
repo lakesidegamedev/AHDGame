@@ -1,7 +1,7 @@
 import type { Db, UpdateFilter } from "mongodb";
 import { ObjectId } from "mongodb";
 
-import type { IndexFund, IndexFundHolding } from "@/lib/db/types";
+import type { IndexFund, IndexFundHolding } from "@/lib/db/types/indexFund";
 import { computeHoldingsValueAnchor } from "@/lib/indexFunds/fundAllocation";
 import {
   insertFundTransaction,

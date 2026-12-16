@@ -21,7 +21,7 @@
  * is what makes the confusion easy to fall into and hard to notice.
  */
 import type { Db, ObjectId } from "mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { apportionSeats } from "./seatApportionment";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";

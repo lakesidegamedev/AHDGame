@@ -3,7 +3,8 @@
  * population and groups by relative earnings, preserving total taxable income.
  */
 import type { Db, AnyBulkWriteOperation } from "mongodb";
-import type { FederalBudget, StateBudget, State } from "@/lib/db/types";
+import type { FederalBudget, StateBudget } from "@/lib/db/types/budget";
+import type { State } from "@/lib/db/types/state";
 import { getRegionCensusData } from "@/lib/seeds/regionCensusData";
 import { getCountryLayer1Model } from "@/lib/seeds/international";
 import { eraForPreset } from "@/lib/seeds/presetSelector";

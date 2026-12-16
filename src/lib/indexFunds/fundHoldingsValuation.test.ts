@@ -6,7 +6,7 @@ import {
   holdingsNeedMarkToMarketRefresh,
   refreshFundHoldingsMarkToMarket,
 } from "./fundHoldingsValuation";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 
 describe("fundHoldingsValuation", () => {
   const corpId = new ObjectId();

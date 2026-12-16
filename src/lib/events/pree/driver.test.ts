@@ -552,6 +552,9 @@ describe("PREE driver", () => {
     db.collectionMocks.eventInstances!.findOne.mockImplementation(() =>
       Promise.resolve(superseded ? null : pending)
     );
+    db.collectionMocks.eventInstances!.find.mockImplementation(() => ({
+      toArray: vi.fn().mockImplementation(async () => (superseded ? [] : [pending])),
+    }));
     db.collectionMocks.eventInstances!.findOneAndUpdate.mockImplementation(() => {
       superseded = true;
       return Promise.resolve({

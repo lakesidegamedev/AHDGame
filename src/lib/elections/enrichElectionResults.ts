@@ -6,7 +6,7 @@ import { cycleAnchorContextFromGameState } from "@/lib/elections/cycleAnchorCont
 import { eraYearContextFromGameState } from "@/lib/era/context";
 import { censusMedianVoter } from "@/lib/elections/censusMedianVoter";
 import { ObjectId } from "mongodb";
-import type { StateDemographics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
 import { getRegionalExecutiveOfficeKey, type CountryId } from "@/lib/constants/countries";
 import {
   isHeadOfGovernmentRace,

@@ -475,3 +475,39 @@ describe("political residual delivery under an ownership law", () => {
     expect(result.allocations[0]!.deliveredUnits).toBeCloseTo(15);
   });
 });
+
+it("buys expiring domestic airtime at its posted ask after all funded deliveries", () => {
+  const result = settlePoliticalAdMarket({
+    orders: [
+      {
+        orderId: "national",
+        countryId: "US",
+        stateId: "NY",
+        countryWide: true,
+        createdTurn: 10,
+        budgetAnchor: 1000,
+      },
+    ],
+    offers: [{ ...offer, clearing: { ...clearing, soldByCommodity: { advertising: 1 } } }],
+    fundedProducts: new Map([
+      [
+        input.sectorId,
+        {
+          offeredUnits: 10,
+          deliveredUnits: 6,
+          lostUnits: 3,
+          askingUnitPrice: 75,
+        },
+      ],
+    ]),
+    clearingBySectorId: new Map(),
+    clearingEnabled: true,
+    qualityPremiumEnabled: false,
+    turn: 11,
+  });
+  const plan = result.settlementPlans[0]!.plan;
+  expect(plan.deliveredAnchor).toBeCloseTo(225);
+  expect(plan.unfilledAnchor).toBeCloseTo(775);
+  expect(plan.sellers[0]!.units).toBeCloseTo(3 * TURNS_PER_DAY);
+  expect(plan.sellers[0]!.sellerLocalAmount).toBeCloseTo(225 * offer.sellerLocalPerAnchor);
+});

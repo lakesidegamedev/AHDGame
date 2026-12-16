@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { launchCorpProspect } from "./launchCorpProspect";
 vi.mock("@/lib/era/context", () => ({ getEraContext: async () => ({ year: 2027 }) }));

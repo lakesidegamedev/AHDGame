@@ -41,6 +41,22 @@ beforeEach(() => mockFetch());
 afterEach(() => vi.unstubAllGlobals());
 
 describe("OperatorPolicyCard", () => {
+  it("lets an autopilot owner require approval for individual plant and dividend decisions", async () => {
+    render(<OperatorPolicyCard corpId="c1" />);
+    const found = await screen.findByRole("combobox", { name: "Open new plants" });
+    expect(screen.getAllByRole("option", { name: "Ask first" })).toHaveLength(2);
+    fireEvent.change(found, { target: { value: "ask" } });
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.init?.method === "PUT" &&
+            JSON.parse(String(call.init.body)).actions?.found === "ask"
+        )
+      ).toBe(true)
+    );
+  });
+
   it("applies an attitude with one click", async () => {
     render(<OperatorPolicyCard corpId="c1" />);
     fireEvent.click(await screen.findByText("Advise only"));

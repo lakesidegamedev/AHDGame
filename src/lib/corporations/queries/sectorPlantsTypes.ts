@@ -56,8 +56,24 @@ export interface PlantBuildOrderView {
   onlineTurn: number;
   /** Turns still to run before the capacity fully lands. 0 = lands next turn. */
   turnsRemaining: number;
+  /** True when the shortage speed-up shortened this order's remaining window. */
+  accelerated: boolean;
+  /**
+   * Completion turn this order carried before the speed-up. Null when the
+   * order was never brought forward.
+   */
+  acceleratedFromTurn: number | null;
   /** Fraction of capacity DELIVERED so far, 0-1. */
   progress: number;
+  /** Set on material-gated Phase 2 build orders. */
+  capexMode?: "material_v1";
+  escrowAnchor?: number;
+  initialEscrowAnchor?: number;
+  spentOnMaterialsAnchor?: number;
+  awaitingFunding?: boolean;
+  bottleneckCommodity?: string | null;
+  bomTotal?: Partial<Record<string, number>>;
+  bomDelivered?: Partial<Record<string, number>>;
 }
 
 /**
@@ -99,6 +115,10 @@ export interface SectorPlantsSection {
 
   /** A store's settled turn: goods bought, sold to households, markup, running costs. */
   storeLedger?: import("@/lib/stores/rules/storeLedgerView").StoreLedgerView;
+  /** Reconciled stock-holding retail shelf P&L when Retail V2 is active. */
+  stockStoreLedger?: import("@/lib/stores/rules/stock/liveAdapter").StockStoreLedgerView;
+  /** World switch for Retail V2 (stock-holding stores and site playbooks). */
+  retailV2Enabled?: boolean;
   /** Units handed free to the company's own sites (funded market). Not sales, not unsold. */
   ownSiteUnits: number | null;
   /** producedUnits − soldUnits − ownSiteUnits, floored at 0. */
@@ -234,6 +254,28 @@ export interface SectorPlantsSection {
     acumenMultiplier: number;
     techMultiplier: number;
     hostPriceMultiplier: number;
+    /** Blended live BOM multiplier (1 when the 24-turn live BOM ramp is off). */
+    liveBomMultiplier?: number;
+    /** Active 24-turn live BOM ramp share in `[0, 1]`. */
+    liveBomShare?: number;
+    /** Full host-market live-to-base BOM price index for this sector. */
+    liveBomPriceIndex?: number;
+    /** Phase 2 material-gated capex active for new cash builds. */
+    materialCapexEnabled?: boolean;
+    /** Contingency escrow buffer rate applied above live BOM cost when material-gated capex is on. */
+    escrowBufferRate?: number;
+    /** Total material escrow (live BOM + contingency buffer) per unit when material-gated capex is on. */
+    escrowPerUnitAnchor?: number;
+    /** Refundable contingency buffer per unit when material-gated capex is on. */
+    escrowBufferPerUnitAnchor?: number;
+    /** Calendar/financed construction cost per unit (excludes material escrow buffer and follows the live BOM ramp). */
+    financedPerUnitAnchor?: number;
+    /** Physical capital-goods cost per unit (excludes dominance and financing surcharges). */
+    materialPerUnitAnchor?: number;
+    /** Undelivered capacity units currently queued on this sector (feeds sublinear site pacing). */
+    queuedUndeliveredUnits?: number;
+    /** Per-facility itemized BOM preview rows; row spend sums to 1 facility's material budget. */
+    bomLines?: import("@/lib/corporations/rules/capexBom").CapexBomLine[];
     /** unitPriceAnchor × every multiplier - the ₳ of CONSTRUCTION per unit. */
     perUnitAnchor: number;
     /**
@@ -400,6 +442,8 @@ export interface SectorPlantsSection {
      */
     inventory: {
       stockpileUnsold: boolean;
+      runFullToStockpile?: boolean;
+      hasStorableOutput?: boolean;
       heldUnits: number;
       heldValueAnchor: number;
       byCommodity: { commodity: string; units: number }[];

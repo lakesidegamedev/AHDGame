@@ -110,6 +110,28 @@ describe("era money scale — cash and founding move together", () => {
     expect(b.max).toBe(getEraNominalAmount(MODERN.max, "1953-default"));
   });
 
+  it.each([1, 1.2, 1.25])(
+    "reconciles the 1953 maximum at a confidence multiplier of %s",
+    (confidenceMultiplier) => {
+      const preset = "1953-default";
+      const bounds = getEraFoundingBounds(preset, MODERN);
+      const cost = computeFoundingCosts({
+        startingCapitalAnchor: bounds.max,
+        foundingRate: 0.92,
+        confidenceMultiplier,
+        preset,
+      });
+      expect(cost.corpStartingCapital).toBe(Math.round(bounds.max * 0.92));
+      expect(cost.confidencePremiumLocal).toBe(
+        Math.round(bounds.fee * (confidenceMultiplier - 1) * 0.92)
+      );
+      expect(cost.totalPlayerCost).toBe(cost.corpStartingCapital + cost.confidencePremiumLocal);
+      expect(cost.foundingFeeLocal + cost.extraCapitalLocal + cost.confidencePremiumLocal).toBe(
+        cost.totalPlayerCost
+      );
+    }
+  );
+
   it("preserves the min < baseline <= max ordering", () => {
     for (const preset of ["1953-default", "2019-default"]) {
       const b = getEraFoundingBounds(preset, MODERN);

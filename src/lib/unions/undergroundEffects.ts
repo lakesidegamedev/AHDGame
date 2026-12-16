@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { Union } from "@/lib/db/types";
+import type { Union } from "@/lib/db/types/union";
 import { UNIONIZATION_BAN_DECAY_STEP_PER_TURN } from "@/lib/labour/unionization";
 import { undergroundStrength } from "./underground";
 import { unionsCollection } from "@/lib/db/repositories/unions";

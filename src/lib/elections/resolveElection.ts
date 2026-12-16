@@ -22,22 +22,18 @@ import { parseSeatId } from "@/lib/seats/seatId";
 import { findVoluntaryWithdrawals } from "@/lib/elections/voluntaryWithdrawal";
 import type { Db, ObjectId as MongoObjectId } from "mongodb";
 import { ObjectId } from "mongodb";
-import type {
-  Election,
-  ElectionCandidate,
-  Character,
-  NPP,
-  PoliticalParty,
-  GameState,
-  NPPEndorsement,
-  PlayerEndorsement,
-  PrimarySnapshot,
-  Campaign,
-  StatePartyOrg,
-  ElectionVoteTally,
-  State,
-  CongressionalDistrict,
-} from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Character } from "@/lib/db/types/character";
+import type { CongressionalDistrict } from "@/lib/db/types/congressionalDistrict";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { NPP } from "@/lib/db/types/npp";
+import type { NPPEndorsement, PlayerEndorsement } from "@/lib/db/types/nppInfluence";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PrimarySnapshot } from "@/lib/db/types/primarySnapshot";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { getGameTime } from "@/lib/time/gameTime";
 import { isHexObjectIdString } from "@/lib/utils/objectIdHex";
 import type {

@@ -23,8 +23,8 @@ import type {
   NgChamberLeadershipElection,
   NgChamberLeadershipNomination,
   NgChamberLeadershipRole,
-  PoliticalParty,
-} from "@/lib/db/types";
+} from "@/lib/db/types/leadership";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { NG_ROLE_CONFIG } from "./config";
 import { getNgChamberComposition } from "./composition";
 import { resolveNgChamberLeadershipElection } from "./resolveElection";

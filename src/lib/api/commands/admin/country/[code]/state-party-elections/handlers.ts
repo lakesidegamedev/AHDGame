@@ -33,11 +33,9 @@ import {
   createMissingCommitteeElections,
   COMMITTEE_ELECTION_DURATION_TURNS,
 } from "@/lib/elections/party/nationalCommitteeElections";
-import type {
-  NationalPartyElection,
-  NationalCommitteeElection,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { NationalCommitteeElection } from "@/lib/db/types/nationalCommitteeElection";
+import type { NationalPartyElection } from "@/lib/db/types/nationalPartyElection";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getGameTime } from "@/lib/time/gameTime";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

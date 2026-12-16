@@ -1,24 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
-
-/**
- * Turn-path reads of the fat collections must project.
- *
- * A turn's CPU is mostly BSON decoding, and three collections dominate it:
- * an NPP is 31 KB (30 KB of which is `policies.domainPositions`), a corporate
- * sector is 2.5 KB (45% `buildQueue` + `plantsPnl`), a legislation type is
- * 2.4 KB (`policyOptions`). Reading them in full "because it is simpler" is
- * how the 2026-09 turn got to 436 MB of BSON per turn; projecting brought it
- * to 168 MB. This test keeps it that way: every `.find(` on these collections
- * in turn-path code must either carry a projection or be marked, on one of
- * the four lines above the `.collection(` call, with
- *
- *   // full-read(<collection>): <why every field is needed>
- *
- * so the next reader sees the reason instead of a silent 30 KB-per-row cost.
- * Measure with `AHD_TURN_ROUNDTRIP_PROFILE=1 npx tsx scripts/perf/one-turn.ts`.
- */
 
 const FAT_COLLECTIONS = ["npps", "corporateSectors", "legislationTypes"] as const;
 
@@ -38,17 +21,12 @@ const TURN_PATH_FILES = [
   "src/lib/ledger/balanceSnapshot.ts",
 ];
 
-const READ_PATTERN = new RegExp(
-  `\\.collection(?:<[^>]*>)?\\("(${FAT_COLLECTIONS.join("|")})"\\)\\s*\\.find\\(`,
-  "g"
-);
-const GETTER_READ_PATTERN =
-  /\(\s*await\s+get(Npps|CorporateSectors)Collection\([^)]*\)\s*\)\s*\.find\(/g;
-const GETTER_COLLECTIONS: Record<string, string> = {
-  Npps: "npps",
-  CorporateSectors: "corporateSectors",
-};
-const MARKER = /full-read\((npps|corporateSectors|legislationTypes)\)/;
+const GETTER_COLLECTIONS = new Map<string, string>();
+for (const collection of FAT_COLLECTIONS) {
+  const capitalized = collection[0].toUpperCase() + collection.slice(1);
+  GETTER_COLLECTIONS.set(`${collection}Collection`, collection);
+  GETTER_COLLECTIONS.set(`get${capitalized}Collection`, collection);
+}
 
 function listSourceFiles(root: string): string[] {
   const out: string[] = [];
@@ -70,20 +48,95 @@ interface Violation {
   collection: string;
 }
 
-/** True when the chained statement starting at `from` carries a projection. */
-function hasProjection(source: string, from: number): boolean {
-  const tail = source.slice(from, from + 2000);
-  const end = tail.search(/\.toArray\(\)|\.next\(\)|\.forEach\(|for await|;\s*\n/);
-  const statement = end === -1 ? tail : tail.slice(0, end);
-  return /projection\s*:|\.project\s*[<(]/.test(statement);
+function unwrap(expression: ts.Expression): ts.Expression {
+  while (ts.isParenthesizedExpression(expression) || ts.isAwaitExpression(expression)) {
+    expression = expression.expression;
+  }
+  return expression;
 }
 
-function isMarked(lines: string[], lineIndex: number, collection: string): boolean {
-  for (let i = Math.max(0, lineIndex - 4); i <= lineIndex; i++) {
-    const m = MARKER.exec(lines[i] ?? "");
-    if (m && m[1] === collection) return true;
+function resolveInitializer(expression: ts.Expression): ts.Expression {
+  const value = unwrap(expression);
+  if (!ts.isIdentifier(value)) return value;
+
+  for (let scope: ts.Node | undefined = value.parent; scope; scope = scope.parent) {
+    if (!ts.isBlock(scope) && !ts.isSourceFile(scope)) continue;
+    for (const statement of scope.statements) {
+      if (!ts.isVariableStatement(statement) || statement.pos > value.pos) continue;
+      const declaration = statement.declarationList.declarations.find(
+        (binding) => ts.isIdentifier(binding.name) && binding.name.text === value.text
+      );
+      if (declaration?.initializer) return unwrap(declaration.initializer);
+    }
+  }
+  return value;
+}
+
+function readCollection(receiver: ts.Expression): string | undefined {
+  const expression = resolveInitializer(receiver);
+  if (!ts.isCallExpression(expression)) return;
+  const callee = expression.expression;
+  if (ts.isIdentifier(callee)) return GETTER_COLLECTIONS.get(callee.text);
+  const name = expression.arguments[0];
+  if (
+    ts.isPropertyAccessExpression(callee) &&
+    callee.name.text === "collection" &&
+    name &&
+    ts.isStringLiteralLike(name)
+  ) {
+    return FAT_COLLECTIONS.find((collection) => collection === name.text);
+  }
+}
+
+function hasProjection(read: ts.CallExpression, method: "find" | "findOne"): boolean {
+  const argument = read.arguments[1];
+  const options = argument && resolveInitializer(argument);
+  if (
+    options &&
+    ts.isObjectLiteralExpression(options) &&
+    options.properties.some(
+      (property) =>
+        (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) &&
+        (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name)) &&
+        property.name.text === "projection"
+    )
+  ) {
+    return true;
+  }
+  if (method === "findOne") return false;
+  for (
+    let step = read.parent;
+    ts.isPropertyAccessExpression(step) && ts.isCallExpression(step.parent);
+    step = step.parent.parent
+  ) {
+    if (step.name.text === "project") return true;
   }
   return false;
+}
+
+function findReads(source: string, file: string): Violation[] {
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const lines = source.split("\n");
+  const violations: Violation[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const { name, expression } = node.expression;
+      if (name.text === "find" || name.text === "findOne") {
+        const collection = readCollection(expression);
+        if (collection && !hasProjection(node, name.text)) {
+          const { line } = ast.getLineAndCharacterOfPosition(expression.getStart(ast));
+          const readLine = ast.getLineAndCharacterOfPosition(name.getStart(ast)).line;
+          const marked = lines
+            .slice(Math.max(0, line - 4), readLine + 1)
+            .some((text) => text.includes(`// full-read(${collection}):`));
+          if (!marked) violations.push({ file, line: line + 1, collection });
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ast);
+  return violations;
 }
 
 export function findUnprojectedFatReads(repoRoot: string): Violation[] {
@@ -91,28 +144,41 @@ export function findUnprojectedFatReads(repoRoot: string): Violation[] {
     ...TURN_PATH_ROOTS.flatMap((root) => listSourceFiles(join(repoRoot, root))),
     ...TURN_PATH_FILES.map((f) => join(repoRoot, f)),
   ];
-  const violations: Violation[] = [];
-  for (const file of files) {
-    const source = readFileSync(file, "utf8");
-    const lines = source.split("\n");
-    const reads = [
-      ...[...source.matchAll(READ_PATTERN)].map((m) => ({ match: m, collection: m[1]! })),
-      ...[...source.matchAll(GETTER_READ_PATTERN)].map((m) => ({
-        match: m,
-        collection: GETTER_COLLECTIONS[m[1]!]!,
-      })),
-    ];
-    for (const { match, collection } of reads) {
-      const lineIndex = source.slice(0, match.index).split("\n").length - 1;
-      if (hasProjection(source, match.index! + match[0].length)) continue;
-      if (isMarked(lines, lineIndex, collection)) continue;
-      violations.push({ file: relative(repoRoot, file), line: lineIndex + 1, collection });
-    }
-  }
-  return violations;
+  return files.flatMap((file) => findReads(readFileSync(file, "utf8"), relative(repoRoot, file)));
 }
 
 describe("turn-path reads of fat collections", () => {
+  it("finds direct and repository reads when a nearby query has a projection", () => {
+    const source = [
+      'const rows = db.collection<Readonly<NPP>>("npps");',
+      "await rows.findOne({});",
+      "await nppsCollection(db).findOne({});",
+      "await nppsCollection(db).findOne({}, { projection: { party: 1 } });",
+      "await (await getCorporateSectorsCollection(db)).find({}).toArray();",
+      "await legislationTypesCollection(db).find({}).project({ label: 1 }).toArray();",
+      "export {};",
+    ].join("\n");
+
+    expect(findReads(source, "phase.ts")).toEqual([
+      { file: "phase.ts", line: 2, collection: "npps" },
+      { file: "phase.ts", line: 3, collection: "npps" },
+      { file: "phase.ts", line: 5, collection: "corporateSectors" },
+    ]);
+  });
+
+  it("recognizes shared options and reasons attached to the read", () => {
+    const source = [
+      "const projection = { party: 1 };",
+      "const options = { projection };",
+      "await nppsCollection(db).findOne({}, options);",
+      "await legislationTypesCollection(db)",
+      "// full-read(legislationTypes): Price authored policy effects.",
+      ".find({}).toArray();",
+    ].join("\n");
+
+    expect(findReads(source, "phase.ts")).toEqual([]);
+  });
+
   it("project, or say why they need the whole document", () => {
     const violations = findUnprojectedFatReads(process.cwd());
     const report = violations.map((v) => `  ${v.file}:${v.line}  ${v.collection}`).join("\n");

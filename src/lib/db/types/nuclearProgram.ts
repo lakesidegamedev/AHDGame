@@ -1,4 +1,4 @@
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /**
  * Per-country nuclear weapons program: adopted tree nodes, the stockpile the

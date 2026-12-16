@@ -41,6 +41,29 @@ const accounts = [
   { id: "supplier", cash: 0 },
 ];
 
+describe("plant opening checks", () => {
+  it("allows sibling plants to share recipes and rejects duplicates within a plant", () => {
+    const first = plant({ id: "a" });
+    const second = plant({ id: "b" });
+    const run = (other: ProductionPlan) =>
+      advanceProducerEconomy({ turn: 1, accounts, producers: [other, first] });
+    expect(run(second).producers.map((p) => p.id)).toEqual(["a", "b"]);
+    expect(() => run({ ...second, inputs: [...second.inputs, ...second.inputs] })).toThrow(
+      "Duplicate input recipe"
+    );
+    expect(() => run({ ...second, outputs: [...second.outputs, ...second.outputs] })).toThrow(
+      "Duplicate output recipe"
+    );
+    expect(() =>
+      run({
+        ...second,
+        outputs: [],
+        outputStock: [{ commodity: first.outputs[0].commodity, book: "world", units: 1 }],
+      })
+    ).toThrow("Unrecognized produced stock or market book");
+  });
+});
+
 describe("internal supply accounting", () => {
   it("does not allocate site income for a company purchase outside the plant accounts", () => {
     const producer = plant({
@@ -1451,10 +1474,14 @@ describe("receipt-backed production", () => {
     // The ask follows the cost.
     expect(run(9).askingUnitPrice).toBeCloseTo(9.9);
     expect(run(9, -0.1).askingUnitPrice).toBeCloseTo(8.1);
-    // Capped at 3x the reference price.
-    const capped = run(40);
+    // Markup capped at 3x the reference price when unit cost is under the ceiling.
+    const capped = run(29);
     expect(capped.askingUnitPrice).toBeCloseTo(30);
-    expect(capped.costPlus).toEqual({ markup: 0.1, unitCost: 40, capped: true });
+    expect(capped.costPlus).toEqual({ markup: 0.1, unitCost: 29, capped: true });
+    // Never forces a cost-plus quote below actual unit cost when the ceiling is lower.
+    const aboveCeilingCost = run(40);
+    expect(aboveCeilingCost.askingUnitPrice).toBeCloseTo(44);
+    expect(aboveCeilingCost.costPlus).toEqual({ markup: 0.1, unitCost: 40 });
     // No cost history: the market price, and the receipt says so.
     const fallback = run(undefined);
     expect(fallback.askingUnitPrice).toBeCloseTo(10);
@@ -1509,6 +1536,62 @@ describe("receipt-backed production", () => {
     const manual = run({ kind: "manual", unitPrice: 9 }).producers[0].products[0];
     expect(manual.askingUnitPrice).toBeCloseTo(9);
     expect(manual.askBracket).toBeUndefined();
+  });
+
+  it("does not let a prior ask bracket override an explicit non-zero market pricing posture", () => {
+    const lane = "healthcare_services|country:US";
+    const bracket = { rejectedAsk: 12_450, referenceUnitPrice: 12_000, turns: 0 };
+    const run = (targetMarkup: number) =>
+      advanceProducerEconomy({
+        turn: 2,
+        accounts,
+        producers: [
+          plant({
+            inputs: [],
+            outputs: [
+              {
+                commodity: "healthcare_services",
+                book: "country:US",
+                unitsPerOutput: 1,
+                policy: { kind: "automatic", targetMarkup },
+                referenceUnitPrice: 12_000,
+                storable: false,
+              },
+            ],
+            capacityUnits: 20,
+            askBracketByOutput: {
+              [lane]: { ask: 11_545, soldUnits: 20, offeredUnits: 20, bracket },
+            },
+          }),
+        ],
+        clearingPriceByLane: { [lane]: 11_800 },
+        postureAnchorByLane: { [lane]: 11_800 },
+        externalOrders: [
+          {
+            id: "buyer",
+            accountId: "households",
+            commodity: "healthcare_services",
+            book: "country:US",
+            units: 20,
+            maximumUnitPrice: 14_000,
+          },
+        ],
+      }).producers[0].products[0];
+
+    // Pure automatic (targetMarkup === 0) still bisects the known bracket.
+    const auto = run(0);
+    expect(auto.askingUnitPrice).toBeCloseTo((11_545 + 12_450) / 2);
+    expect(auto.askBracket).toBeDefined();
+
+    // Explicit -5% posture posts below the posture anchor instead of bisecting up to ~11,997.5.
+    const discount = run(-0.05);
+    expect(discount.askingUnitPrice).toBeCloseTo(11_800 * 0.95);
+    expect(discount.askBracket).toBeUndefined();
+
+    // Explicit +10% posture posts above the bracket instead of being pulled back into it.
+    const premium = run(0.1);
+    expect(premium.askingUnitPrice).toBeCloseTo(11_800 * 1.1);
+    expect(premium.askBracket).toBeUndefined();
   });
 
   it("keeps a shortage raise above the clearing even when the steady anchor is lower", () => {
@@ -1872,6 +1955,7 @@ describe("spillover measurement tags", () => {
                 ([k]) =>
                   k !== "spilloverRequested" &&
                   k !== "spilloverRequestedUnits" &&
+                  k !== "spilloverOrderId" &&
                   k !== "planning" &&
                   k !== "soldTo" &&
                   k !== "cashChanges" &&
@@ -1922,6 +2006,67 @@ describe("spillover measurement tags", () => {
         .reduce((sum, o) => sum + (o.spilloverRequestedUnits ?? 0), 0);
       expect(row.spilloverRequested ?? 0).toBeCloseTo(tagged, 9);
     }
+  });
+
+  it("prevents demand-curve phantom spillover, allows spilled spend past spendGroup, and ignores overpriced stock", () => {
+    const runCurve = (steelStock: number, foodStock: number, overpricedFood = 0) =>
+      advanceProducerEconomy({
+        turn: 1,
+        accounts: [
+          { id: "scarce-corp", cash: 0 },
+          { id: "plenty-corp", cash: 0 },
+          { id: "dear-corp", cash: 0 },
+          { id: "chem-corp", cash: 0 },
+          { id: "hh-a", cash: 1000 },
+          { id: "services", cash: 0 },
+        ],
+        carryLossByCommodity: { steel: 0, food: 0, chemicals: 0 },
+        producers: [
+          stock("scarce", "steel", steelStock, 10),
+          stock("plenty", "food", foodStock, 5),
+          ...(overpricedFood > 0 ? [stock("dear", "food", overpricedFood, 20)] : []),
+          stock("chem", "chemicals", 500, 2),
+        ],
+        households: [
+          {
+            accountId: "hh-a",
+            countryId: "US",
+            spendFraction: 1,
+            demandCurve: { incomeIndex: 1 },
+            products: [
+              { commodity: "steel", book: "world", maximumUnitPrice: 12, weight: 1 },
+              { commodity: "food", book: "world", maximumUnitPrice: 6, weight: 1 },
+              { commodity: "chemicals", book: "world", maximumUnitPrice: 3, weight: 1 },
+            ],
+          },
+        ],
+        spilloverShare: 0.7,
+        trackCountryBooks: true,
+      });
+
+    // When steel's top step fills in full, unfilled bargain steps must create zero spillover.
+    const fullTop = runCurve(100, 1000);
+    expect(fullTop.spillover).toBeUndefined();
+
+    // Food has 75 affordable units (+ 500 overpriced at 20); spillover caps to affordable unsold,
+    // raises spendGroup past its 333.33 cap (75 * 5 = 375), and sends overflow to chemicals.
+    const tightFood = runCurve(2, 75, 500);
+    const foodOutcomes = tightFood.orderOutcomes.filter(
+      (o) => o.accountId === "hh-a" && o.commodity === "food"
+    );
+    const foodTop = foodOutcomes.find((o) => (o.spilloverRequestedUnits ?? 0) > 0)!;
+    const foodDelivered = foodOutcomes.reduce((sum, o) => sum + o.deliveredUnits, 0);
+    expect(foodTop).toBeDefined();
+    expect(foodTop.spilloverRequestedUnits!).toBeLessThan(18);
+    expect(foodDelivered).toBeCloseTo(75, 6);
+    const chemOut = tightFood.orderOutcomes.find(
+      (o) =>
+        o.accountId === "hh-a" &&
+        o.commodity === "chemicals" &&
+        (o.spilloverRequestedUnits ?? 0) > 0
+    )!;
+    expect(chemOut.spilloverRequestedUnits!).toBeGreaterThan(30);
+    expect(chemOut.deliveredUnits).toBeCloseTo(chemOut.requestedUnits, 6);
   });
 });
 
@@ -2072,27 +2217,37 @@ describe("own freight and the input gauge", () => {
         { commodity: "freight", unitsPerOutput: 0.05, book: "country:US", maximumUnitPrice: 60 },
       ],
     });
-    const result = advanceProducerEconomy({
-      turn: 1,
-      accounts,
-      producers: [freight, chemicals],
-      externalOffers: [
-        {
-          id: "freight",
-          accountId: "supplier",
-          commodity: "freight",
-          book: "country:US",
-          units: 50,
-          unitPrice: 10,
-        },
-      ],
-      ownSitesFirst: true,
-    });
+    const run = (producers: (typeof freight)[]) =>
+      advanceProducerEconomy({
+        turn: 1,
+        accounts,
+        producers,
+        externalOffers: [
+          {
+            id: "freight",
+            accountId: "supplier",
+            commodity: "freight",
+            book: "country:US",
+            units: 50,
+            unitPrice: 10,
+          },
+        ],
+        ownSitesFirst: true,
+      });
+    const result = run([freight, chemicals]);
     const shipped = result.producers.find((p) => p.id === "logistics")!.products[0];
     expect(shipped.internalDeliveredUnits).toBeCloseTo(1);
     expect(shipped.ownSiteDemandUnits).toBeCloseTo(5);
     const chem = result.producers.find((p) => p.id === "chemicals")!.products[0];
     expect(chem.ownSiteDemandUnits).toBeUndefined();
+
+    // The ordering site can precede both suppliers. Its request is split by
+    // active capacity even when one supplier cannot cover the full order.
+    const split = run([chemicals, freight, { ...freight, id: "depot", capacityUnits: 3 }]);
+    const demand = (id: string) =>
+      split.producers.find((p) => p.id === id)!.products[0].ownSiteDemandUnits;
+    expect(demand("logistics")).toBeCloseTo(1.25);
+    expect(demand("depot")).toBeCloseTo(3.75);
   });
 
   it("names the input that cut the run when own freight falls short", () => {
@@ -2421,5 +2576,559 @@ describe("outside sales by buyer kind", () => {
   it("leaves every settled figure unchanged by the tally", () => {
     const { soldTo: _soldTo, ...rest } = run().producers[0].products[0];
     expect(rest).toMatchObject({ revenue: 105, soldUnits: 35 });
+  });
+});
+
+describe("automatic costFloor external-cost and severe-shortfall guards", () => {
+  const accounts = [
+    { id: "integrated", cash: 100_000 },
+    { id: "standalone", cash: 100_000 },
+    { id: "supplier", cash: 100_000 },
+    { id: "households", cash: 10_000_000 },
+    { id: "sliver-buyer", cash: 10_000_000 },
+    { id: "services", cash: 0 },
+  ];
+
+  it("discounts own-site supply and clearing input prices so integrated plants are not trapped above clearing", () => {
+    const pharmaLane = "pharmaceuticals|world";
+    const chemLane = "chemicals|world";
+    const result = advanceProducerEconomy({
+      turn: 10,
+      accounts,
+      ownSitesFirst: true,
+      resilientProfitability: true,
+      clearingPriceByLane: {
+        [chemLane]: 100,
+        [pharmaLane]: 200,
+      },
+      postureAnchorByLane: {
+        [chemLane]: 100,
+        [pharmaLane]: 200,
+      },
+      producers: [
+        // Sister chemical plant covering 100% of integrated's downstream chemical needs internally ($0 cash).
+        plant({
+          id: "integrated-chem",
+          accountId: "integrated",
+          capacityUnits: 100,
+          inputs: [],
+          outputs: [
+            {
+              commodity: "chemicals",
+              book: "world",
+              unitsPerOutput: 2,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 100,
+              storable: true,
+            },
+          ],
+        }),
+        // Vertically integrated pharma plant with high bid ceiling (200/chem => 400/unit at bid ceiling).
+        plant({
+          id: "integrated-pharma",
+          accountId: "integrated",
+          capacityUnits: 100,
+          inputs: [
+            { commodity: "chemicals", book: "world", unitsPerOutput: 2, maximumUnitPrice: 200 },
+          ],
+          outputs: [
+            {
+              commodity: "pharmaceuticals",
+              book: "world",
+              unitsPerOutput: 1,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 200,
+              storable: true,
+            },
+          ],
+          recentSoldUnits: 80,
+          recentOfferedByOutput: { [pharmaLane]: 100 },
+          recentSoldByOutput: { [pharmaLane]: 80 },
+        }),
+      ],
+      externalOrders: [
+        {
+          id: "hh-pharma",
+          accountId: "households",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 100,
+          maximumUnitPrice: 210,
+        },
+        {
+          id: "sliver-pharma",
+          accountId: "sliver-buyer",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 2,
+          maximumUnitPrice: 450,
+        },
+      ],
+    });
+    const pharma = result.producers.find((p) => p.id === "integrated-pharma")!.products[0];
+    // Own-site chemical supply is $0 external cash, so costFloor stays below clearing and all 100 units sell.
+    expect(pharma.askingUnitPrice).toBeCloseTo(200, 4);
+    expect(pharma.soldUnits).toBeCloseTo(100, 4);
+  });
+
+  it("prices standalone costFloor at input clearing price rather than inflated maximumUnitPrice bid ceilings", () => {
+    const chemLane = "chemicals|world";
+    const pharmaLane = "pharmaceuticals|world";
+    const result = advanceProducerEconomy({
+      turn: 10,
+      accounts,
+      clearingPriceByLane: {
+        [chemLane]: 80,
+        [pharmaLane]: 200,
+      },
+      postureAnchorByLane: {
+        [chemLane]: 80,
+        [pharmaLane]: 200,
+      },
+      externalOffers: [
+        {
+          id: "chem-ext",
+          accountId: "supplier",
+          commodity: "chemicals",
+          book: "world",
+          units: 500,
+          unitPrice: 80,
+        },
+      ],
+      producers: [
+        plant({
+          id: "standalone-pharma",
+          accountId: "standalone",
+          capacityUnits: 100,
+          // Clearing cost is 2 * 80 = 160 (< 200 output clearing), while bid ceiling is 2 * 180 = 360 (> 200).
+          inputs: [
+            { commodity: "chemicals", book: "world", unitsPerOutput: 2, maximumUnitPrice: 180 },
+          ],
+          outputs: [
+            {
+              commodity: "pharmaceuticals",
+              book: "world",
+              unitsPerOutput: 1,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 200,
+              storable: true,
+            },
+          ],
+          recentSoldUnits: 80,
+          recentOfferedByOutput: { [pharmaLane]: 100 },
+          recentSoldByOutput: { [pharmaLane]: 80 },
+        }),
+      ],
+      externalOrders: [
+        {
+          id: "hh-pharma",
+          accountId: "households",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 100,
+          maximumUnitPrice: 210,
+        },
+        {
+          id: "sliver-pharma",
+          accountId: "sliver-buyer",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 2,
+          maximumUnitPrice: 400,
+        },
+      ],
+    });
+    const pharma = result.producers[0].products[0];
+    expect(pharma.askingUnitPrice).toBeCloseTo(200, 4);
+    expect(pharma.soldUnits).toBeCloseTo(100, 4);
+  });
+
+  it("releases costFloor and costPassthroughAskFloor after a severe sell-through collapse (<25%) even when a tiny sliver sold", () => {
+    const chemLane = "chemicals|world";
+    const pharmaLane = "pharmaceuticals|world";
+    const runWithPriorSold = (recentSold: number) =>
+      advanceProducerEconomy({
+        turn: 10,
+        accounts,
+        resilientProfitability: true,
+        clearingPriceByLane: {
+          [chemLane]: 150,
+          [pharmaLane]: 200,
+        },
+        postureAnchorByLane: {
+          [chemLane]: 150,
+          [pharmaLane]: 200,
+        },
+        externalOffers: [
+          {
+            id: "chem-ext",
+            accountId: "supplier",
+            commodity: "chemicals",
+            book: "world",
+            units: 500,
+            unitPrice: 150,
+          },
+        ],
+        producers: [
+          plant({
+            id: "standalone-pharma",
+            accountId: "standalone",
+            capacityUnits: 100,
+            // True external clearing input cost = 2 * 150 = 300 > 200 output clearing.
+            inputs: [
+              { commodity: "chemicals", book: "world", unitsPerOutput: 2, maximumUnitPrice: 150 },
+            ],
+            outputs: [
+              {
+                commodity: "pharmaceuticals",
+                book: "world",
+                unitsPerOutput: 1,
+                policy: { kind: "automatic", targetMarkup: 0 },
+                referenceUnitPrice: 200,
+                storable: true,
+              },
+            ],
+            recentSoldUnits: recentSold,
+            // Mirrors live producerPhysicalPreparation.ts: non-advertising goods report
+            // prior offered/sold via askBracketByOutput rather than recentOfferedByOutput.
+            askBracketByOutput: {
+              [pharmaLane]: {
+                ask: 300,
+                soldUnits: recentSold,
+                offeredUnits: 100,
+              },
+            },
+          }),
+        ],
+        externalOrders: [
+          {
+            id: "hh-pharma",
+            accountId: "households",
+            commodity: "pharmaceuticals",
+            book: "world",
+            units: 100,
+            maximumUnitPrice: 210,
+          },
+          {
+            id: "sliver-pharma",
+            accountId: "sliver-buyer",
+            commodity: "pharmaceuticals",
+            book: "world",
+            units: 2,
+            maximumUnitPrice: 350,
+          },
+        ],
+      }).producers[0].products[0];
+
+    // 1.5% sliver sale (< 25%) releases both costFloor and costPassthroughAskFloor -> clears at 200.
+    const released = runWithPriorSold(1.5);
+    expect(released.askingUnitPrice).toBeCloseTo(200, 4);
+    expect(released.soldUnits).toBeCloseTo(100, 4);
+
+    // 60% sell-through (>= 25%) retains the cost floor so viable pass-through still holds.
+    const held = runWithPriorSold(60);
+    expect(held.askingUnitPrice).toBeCloseTo(300, 4);
+  });
+
+  it("prices group-supply / contract inputReservations at their reservation unitPrice instead of bid ceilings", () => {
+    const chemLane = "chemicals|world";
+    const pharmaLane = "pharmaceuticals|world";
+    const result = advanceProducerEconomy({
+      turn: 10,
+      accounts,
+      resilientProfitability: true,
+      clearingPriceByLane: {
+        [chemLane]: 150,
+        [pharmaLane]: 200,
+      },
+      postureAnchorByLane: {
+        [chemLane]: 150,
+        [pharmaLane]: 200,
+      },
+      externalOffers: [
+        {
+          id: "sister-sub-chem",
+          accountId: "supplier",
+          commodity: "chemicals",
+          book: "world",
+          units: 500,
+          unitPrice: 150,
+        },
+      ],
+      inputReservations: [
+        {
+          id: "group-supply-free",
+          producerId: "sub-pharma",
+          commodity: "chemicals",
+          supplierOfferId: "sister-sub-chem",
+          units: 200,
+          unitPrice: 0,
+        },
+      ],
+      producers: [
+        plant({
+          id: "sub-pharma",
+          accountId: "standalone",
+          capacityUnits: 100,
+          inputs: [
+            { commodity: "chemicals", book: "world", unitsPerOutput: 2, maximumUnitPrice: 200 },
+          ],
+          outputs: [
+            {
+              commodity: "pharmaceuticals",
+              book: "world",
+              unitsPerOutput: 1,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 200,
+              storable: true,
+            },
+          ],
+          recentSoldUnits: 80,
+          recentOfferedByOutput: { [pharmaLane]: 100 },
+          recentSoldByOutput: { [pharmaLane]: 80 },
+        }),
+      ],
+      externalOrders: [
+        {
+          id: "hh-pharma",
+          accountId: "households",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 100,
+          maximumUnitPrice: 210,
+        },
+        {
+          id: "sliver-pharma",
+          accountId: "sliver-buyer",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 2,
+          maximumUnitPrice: 350,
+        },
+      ],
+    });
+    const pharma = result.producers[0].products[0];
+    expect(pharma.askingUnitPrice).toBeCloseTo(200, 4);
+    expect(pharma.soldUnits).toBeCloseTo(100, 4);
+  });
+
+  it("keeps below-market postureFloor protection on full clearing input cost even for integrated plants", () => {
+    const chemLane = "chemicals|world";
+    const pharmaLane = "pharmaceuticals|world";
+    const result = advanceProducerEconomy({
+      turn: 10,
+      accounts,
+      ownSitesFirst: true,
+      clearingPriceByLane: {
+        [chemLane]: 90,
+        [pharmaLane]: 200,
+      },
+      postureAnchorByLane: {
+        [chemLane]: 90,
+        [pharmaLane]: 200,
+      },
+      producers: [
+        plant({
+          id: "integrated-chem",
+          accountId: "integrated",
+          capacityUnits: 100,
+          inputs: [],
+          outputs: [
+            {
+              commodity: "chemicals",
+              book: "world",
+              unitsPerOutput: 2,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 90,
+              storable: true,
+            },
+          ],
+        }),
+        // Negative -20% posture would ask 160, but full clearing variable cost is 2 * 90 = 180
+        // (+ 0.3 fixed/unit = 180.3 break-even), so belowMarketAskFloor still protects at 180.3.
+        plant({
+          id: "integrated-pharma-discount",
+          accountId: "integrated",
+          capacityUnits: 100,
+          inputs: [
+            { commodity: "chemicals", book: "world", unitsPerOutput: 2, maximumUnitPrice: 120 },
+          ],
+          outputs: [
+            {
+              commodity: "pharmaceuticals",
+              book: "world",
+              unitsPerOutput: 1,
+              policy: { kind: "automatic", targetMarkup: -0.2 },
+              referenceUnitPrice: 200,
+              storable: true,
+            },
+          ],
+          recentSoldUnits: 80,
+          recentOfferedByOutput: { [pharmaLane]: 100 },
+          recentSoldByOutput: { [pharmaLane]: 80 },
+        }),
+      ],
+      externalOrders: [
+        {
+          id: "hh-pharma",
+          accountId: "households",
+          commodity: "pharmaceuticals",
+          book: "world",
+          units: 100,
+          maximumUnitPrice: 220,
+        },
+      ],
+    });
+    const pharma = result.producers.find((p) => p.id === "integrated-pharma-discount")!.products[0];
+    expect(pharma.askingUnitPrice).toBeCloseTo(180.3, 4);
+    expect(pharma.soldUnits).toBeCloseTo(100, 4);
+  });
+
+  it("keeps the market ask instead of zero when a zero-LP plant ramps up via own-site supply", () => {
+    const vehiclesLane = "vehicles|world";
+    const result = advanceProducerEconomy({
+      turn: 1,
+      ownSitesFirst: true,
+      askBuyerTieBreak: true,
+      clearingPriceByLane: { "iron|world": 10, [vehiclesLane]: 100, "electronics|world": 500 },
+      accounts: [...accounts, { id: "rival", cash: 100_000 }],
+      producers: [
+        plant({
+          id: "integrated-iron",
+          accountId: "integrated",
+          capacityUnits: 100,
+          inputs: [],
+          outputs: [
+            {
+              commodity: "iron",
+              book: "world",
+              unitsPerOutput: 1,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 10,
+              storable: true,
+            },
+          ],
+        }),
+        // Higher value per unit of iron so the opening feasibility LP allocates all iron here,
+        // leaving integrated-vehicles at plannedUnits === 0 before ownSitesFirst planning passes.
+        plant({
+          id: "rival-electronics",
+          accountId: "rival",
+          capacityUnits: 100,
+          inputs: [{ commodity: "iron", book: "world", unitsPerOutput: 1, maximumUnitPrice: 20 }],
+          outputs: [
+            {
+              commodity: "electronics",
+              book: "world",
+              unitsPerOutput: 1,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 500,
+              storable: true,
+            },
+          ],
+        }),
+        plant({
+          id: "integrated-vehicles",
+          accountId: "integrated",
+          capacityUnits: 100,
+          inputs: [{ commodity: "iron", book: "world", unitsPerOutput: 1, maximumUnitPrice: 20 }],
+          outputs: [
+            {
+              commodity: "vehicles",
+              book: "world",
+              unitsPerOutput: 1,
+              policy: { kind: "automatic", targetMarkup: 0 },
+              referenceUnitPrice: 100,
+              storable: true,
+            },
+          ],
+        }),
+      ],
+      externalOrders: [
+        {
+          id: "hh-vehicles",
+          accountId: "households",
+          commodity: "vehicles",
+          book: "world",
+          units: 100,
+          maximumUnitPrice: 120,
+        },
+        {
+          id: "hh-electronics",
+          accountId: "households",
+          commodity: "electronics",
+          book: "world",
+          units: 100,
+          maximumUnitPrice: 550,
+        },
+      ],
+    });
+    const vehiclesPlan = result.producers.find((p) => p.id === "integrated-vehicles")!;
+    const vehicles = vehiclesPlan.products[0];
+    expect(vehiclesPlan.plannedUnits).toBe(0);
+    expect(vehiclesPlan.producedUnits).toBeCloseTo(100, 4);
+    expect(vehicles.askingUnitPrice).toBeCloseTo(100, 4);
+    expect(vehicles.realizedUnitPrice).toBeCloseTo(100, 4);
+    expect(vehicles.soldUnits).toBeCloseTo(100, 4);
+    expect(vehicles.revenue).toBeCloseTo(10_000, 4);
+  });
+});
+
+describe("overproduction maintenance", () => {
+  function run(openingWear: number, cash: number, activeFraction = 1) {
+    return advanceProducerEconomy({
+      turn: 1,
+      accounts: accounts.map((a) => (a.id === "corp" ? { ...a, cash } : a)),
+      producers: [
+        plant({
+          inputs: [],
+          activeFraction,
+          outputMultiplier: 1.25,
+          idleOperatingCost: 2,
+          overproductionMaintenance: { openingWear, neutralOutput: 100 },
+        }),
+      ],
+    });
+  }
+
+  it("adds wear for output above the neutral plan and charges only after the grace period", () => {
+    const first = run(0, 1000).producers[0];
+    const sustained = run(12, 1000).producers[0];
+    expect(first).toMatchObject({
+      producedUnits: 125,
+      overproductionMaintenance: { wear: 1, cost: 0 },
+      otherOperatingPaid: 10,
+    });
+    expect(sustained).toMatchObject({
+      overproductionMaintenance: { wear: 12, cost: 0.8 },
+      otherOperatingPaid: 10.8,
+      otherOperatingArrears: 0,
+    });
+    expect(first.profit - sustained.profit).toBeCloseTo(0.8);
+  });
+
+  it("settles the maintenance payment once and carries any unpaid part as an operating payable", () => {
+    const paid = run(12, 1000);
+    expect(paid.accounts.find((account) => account.id === "services")?.cash).toBeCloseTo(10.8);
+    expect(paid.accounts.reduce((sum, account) => sum + account.cash, 0)).toBeCloseTo(2000);
+    expect(paid.payables).toEqual([]);
+
+    const owed = run(12, 30);
+    expect(owed.accounts.find((account) => account.id === "corp")?.cash).toBeCloseTo(0);
+    expect(owed.payables).toMatchObject([{ kind: "operating" }]);
+    expect(owed.payables[0].amount).toBeCloseTo(0.8);
+    expect(owed.producers[0].otherOperatingArrears).toBeCloseTo(0.8);
+    expect(owed.producers[0].profit).toBeCloseTo(paid.producers[0].profit);
+  });
+
+  it("recovers during idle or below-normal production despite a high policy", () => {
+    expect(run(2, 1000, 0.5).producers[0]).toMatchObject({
+      producedUnits: 62.5,
+      overproductionMaintenance: { wear: 1, cost: 0 },
+    });
+    expect(run(12, 1000, 0).producers[0]).toMatchObject({
+      producedUnits: 0,
+      overproductionMaintenance: { wear: 11, cost: 0 },
+    });
   });
 });

@@ -12,9 +12,11 @@ import { ForumPost, type ForumAuthor } from "@/components/suggestions/ForumPost"
 import { SuggestionVotes } from "@/components/suggestions/SuggestionVotes";
 import { SuggestionReportButton } from "@/components/suggestions/SuggestionReportButton";
 import { DiscordDiscussLink } from "@/components/suggestions/DiscordDiscussLink";
+import { SuggestionTimeline } from "@/components/suggestions/SuggestionTimeline";
 import { SUGGESTION_CATEGORY_LABELS } from "@/components/FeedbackModal/constants";
 import { LocalTime, RelativeTime } from "@/components/time/LocalTime";
 import type { CountryId } from "@/lib/constants/countriesCore";
+import type { SuggestionTimelineEvent } from "@/lib/suggestions/timeline";
 
 interface Detail {
   issueNumber: number;
@@ -23,6 +25,7 @@ interface Detail {
   category: string;
   gameSystem: string;
   status: string;
+  timeline?: SuggestionTimelineEvent[];
   impact: string | null;
   priority: number | null;
   screenshotUrl: string | null;
@@ -213,7 +216,7 @@ export default function FeedbackDetailPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: newStatus }),
       });
-      if (res.ok) setDetail((prev) => (prev ? { ...prev, status: newStatus } : prev));
+      if (res.ok) await loadDetail();
     } catch {
       /* ignore */
     }
@@ -448,6 +451,12 @@ export default function FeedbackDetailPage() {
       </div>
 
       {/* Replies */}
+      {detail.timeline?.length ? (
+        <div className="mt-5">
+          <SuggestionTimeline events={detail.timeline} />
+        </div>
+      ) : null}
+
       <section className="mt-8" aria-label="Replies">
         <SectionLabel>
           {commentsTotal} {commentsTotal === 1 ? "reply" : "replies"}

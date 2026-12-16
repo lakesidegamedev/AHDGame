@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { NoConfidenceVote } from "../types";
+import type { NoConfidenceVote } from "@/lib/db/types/parliamentaryGovernment";
 import type { CollectionSource } from "./source";
 
 /**

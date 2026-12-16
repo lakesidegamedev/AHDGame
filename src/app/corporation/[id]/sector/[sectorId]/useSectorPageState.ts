@@ -15,6 +15,7 @@ import type {
   AttackInfo,
   StateResources,
   ExtractionCapacityRow,
+  ExtractionProspectingContext,
   ResourceOpportunity,
   ForSaleInfo,
   FinancialVisibility,
@@ -82,6 +83,7 @@ export interface SectorPageState {
   nameSaving: boolean;
   nameMessage: string;
   stateResources: StateResources;
+  extractionProspectingContext: ExtractionProspectingContext | null;
   extractionCapacity: ExtractionCapacityRow[] | null;
   extractionOpportunities: ResourceOpportunity[] | null;
   forexEnabled: boolean;
@@ -138,6 +140,7 @@ export type SectorPageAction =
   | { type: "SET_NAME_SAVING"; value: boolean }
   | { type: "SET_NAME_MESSAGE"; value: string }
   | { type: "SET_STATE_RESOURCES"; value: StateResources }
+  | { type: "SET_EXTRACTION_PROSPECTING_CONTEXT"; value: ExtractionProspectingContext | null }
   | { type: "SET_EXTRACTION_CAPACITY"; value: ExtractionCapacityRow[] | null }
   | { type: "SET_EXTRACTION_OPPORTUNITIES"; value: ResourceOpportunity[] | null }
   | { type: "SET_FOREX_ENABLED"; value: boolean }
@@ -193,6 +196,7 @@ const initialState: SectorPageState = {
   nameSaving: false,
   nameMessage: "",
   stateResources: null,
+  extractionProspectingContext: null,
   extractionCapacity: null,
   extractionOpportunities: null,
   forexEnabled: false,
@@ -297,6 +301,8 @@ export function sectorPageReducer(
       return { ...state, nameMessage: action.value };
     case "SET_STATE_RESOURCES":
       return { ...state, stateResources: action.value };
+    case "SET_EXTRACTION_PROSPECTING_CONTEXT":
+      return { ...state, extractionProspectingContext: action.value };
     case "SET_EXTRACTION_CAPACITY":
       return { ...state, extractionCapacity: action.value };
     case "SET_EXTRACTION_OPPORTUNITIES":

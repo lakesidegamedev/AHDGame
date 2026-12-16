@@ -45,7 +45,23 @@ export async function GET(
 
     // Fetch all relevant parties
     const parties = await politicalPartiesCollection(db)
-      .find({ _id: { $in: allPartyIds } })
+      .find(
+        { _id: { $in: allPartyIds } },
+        {
+          projection: {
+            _id: 1,
+            sequentialId: 1,
+            chairId: 1,
+            economicPosition: 1,
+            socialPosition: 1,
+            name: 1,
+            abbreviation: 1,
+            color: 1,
+            logoUrl: 1,
+            regimeStatus: 1,
+          },
+        }
+      )
       .toArray();
 
     const partyMap = new Map(parties.map((p) => [p._id.toString(), p]));

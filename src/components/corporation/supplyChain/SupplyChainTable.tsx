@@ -9,6 +9,9 @@ const label = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const modes = { "open-market": "Open market", agreement: "Agreement", internal: "Internal" };
 const quantity = (units: number) => units.toLocaleString(undefined, { maximumFractionDigits: 2 });
+const isMinorRow = (row: SupplyChainRow) =>
+  row.units < 0.005 && (row.mode === "internal" || row.amount < 0.5);
+
 export function SupplyChainTable({
   direction,
   rows,
@@ -23,28 +26,45 @@ export function SupplyChainTable({
   bySite: boolean;
 }) {
   const [page, setPage] = useState(0);
+  const [showMinor, setShowMinor] = useState(false);
   const { formatAmount, formatPrice } = useCurrency();
   const total = rows.filter((r) => r.mode !== "internal").reduce((sum, r) => sum + r.amount, 0);
+  const minorCount = rows.filter(isMinorRow).length;
+  const displayedRows = showMinor ? rows : rows.filter((r) => !isMinorRow(r));
   const title = direction === "suppliers" ? "Suppliers" : "Customers";
-  const pages = Math.max(1, Math.ceil(rows.length / 25));
+  const pages = Math.max(1, Math.ceil(displayedRows.length / 25));
   const visiblePage = Math.min(page, pages - 1);
   const cell = "border-b border-card-border/60 px-2 py-2 text-left align-top";
   return (
     <section aria-label={title} className="space-y-2">
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="font-semibold">
           {title}{" "}
           <span className="ml-1 text-body-sm font-normal text-muted">
-            {rows.length} {rows.length === 1 ? "relationship" : "relationships"}
+            {displayedRows.length} {displayedRows.length === 1 ? "relationship" : "relationships"}
           </span>
+          {minorCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowMinor((v) => !v);
+                setPage(0);
+              }}
+              className="ml-2 text-body-sm font-normal text-muted underline hover:text-foreground"
+            >
+              {showMinor ? `Hide ${minorCount} minor` : `Show ${minorCount} minor`}
+            </button>
+          )}
         </h3>
         <span className="text-body-sm text-muted">
           {direction === "suppliers" ? "Purchases" : "Receipts"} this turn: {formatAmount(total)}
         </span>
       </div>
-      {!rows.length ? (
+      {!displayedRows.length ? (
         <p className="rounded border border-card-border py-6 text-center text-body text-muted">
-          No {direction} match these filters in this turn.
+          {minorCount > 0
+            ? `All ${minorCount} ${direction} in this turn had under 0.01 units and under $0.50.`
+            : `No ${direction} match these filters in this turn.`}
         </p>
       ) : (
         <>
@@ -82,7 +102,7 @@ export function SupplyChainTable({
                 </tr>
               </thead>
               <tbody>
-                {rows.slice(visiblePage * 25, (visiblePage + 1) * 25).map((row) => {
+                {displayedRows.slice(visiblePage * 25, (visiblePage + 1) * 25).map((row) => {
                   const party = parties.get(row.counterpartyId);
                   const name = party?.name ?? "Former market participant";
                   return (

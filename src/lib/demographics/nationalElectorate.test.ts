@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { State, CensusGroupView } from "@/lib/db/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
+import type { State } from "@/lib/db/types/state";
 import type { EnrichedCandidate } from "@/lib/elections/engine/types";
 import { buildNationalSubstrate } from "@/lib/elections/engine/nationwideElectorate";
 import type { GranularElectorateUnit, GranularSubstrate } from "./granularElectorate";

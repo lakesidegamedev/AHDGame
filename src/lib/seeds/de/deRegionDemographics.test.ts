@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { deRegionDemographics } from "./deRegionDemographics";
-import { deRegions } from "./deRegions";
+import { deRegionDemographics } from "@/lib/countries/de/data/deRegionDemographics";
+import { deRegions } from "../../countries/de/data/deRegions";
 import { getCountryLayer1Model } from "@/lib/seeds/international";
 
 const EXPECTED_ARCHETYPE_KEYS = new Set(getCountryLayer1Model("DE", "2019")!.groupIds);

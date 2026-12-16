@@ -7,7 +7,8 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { CabinetNomination, ElectedOfficial } from "@/lib/db/types";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { getCabinetPositionById } from "@/lib/constants";
 import {
   computeCabinetNominationBreakdown,
@@ -42,7 +43,10 @@ export const GET = withNoStore(async function GET(
 
     const authUser = await getAuthUser();
     const myCharacter = authUser
-      ? await charactersCollection(db).findOne({ userId: new ObjectId(authUser.userId) })
+      ? await charactersCollection(db).findOne(
+          { userId: new ObjectId(authUser.userId) },
+          { projection: { _id: 1 } }
+        )
       : null;
     const senatorOfficial = myCharacter
       ? await electedOfficialsCollection(db).findOne({

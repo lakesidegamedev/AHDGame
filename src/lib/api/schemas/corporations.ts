@@ -18,6 +18,7 @@ import { containsBlockedName } from "@/lib/moderation";
 import { ZOD_CURRENCY_ENUM } from "@/lib/constants/currencies";
 import { countryIdSchema } from "@/lib/api/schemas/country";
 import { schemas } from "@/lib/api/validate";
+import { MAX_SELECTED_SITES } from "@/lib/corporations/rules/bulkSiteActions";
 
 function moderatedNameSchema(label: string, minLength: number, maxLength: number) {
   return z
@@ -150,6 +151,12 @@ export const expandSectorSchema = z.object({
   strategyId: z.string().min(1).max(80).optional(),
   preview: z.boolean().optional(),
   maximumCostLocal: z.number().finite().nonnegative().optional(),
+  quotedStarterUnits: z.number().finite().nonnegative().optional(),
+  quotedBuildTurns: z.number().int().nonnegative().optional(),
+  autopilotProposalId: z
+    .string()
+    .regex(/^[0-9a-f]{24}$/)
+    .optional(),
 });
 
 export const setGrowthRateSchema = z.object({
@@ -161,6 +168,10 @@ export const setGrowthRateSchema = z.object({
 });
 
 export const setDividendRateSchema = z.object({
+  autopilotProposalId: z
+    .string()
+    .regex(/^[0-9a-f]{24}$/)
+    .optional(),
   dividendRate: z
     .number()
     .min(0, "Dividend rate cannot be negative")
@@ -234,10 +245,15 @@ export const setSectorPolicySchema = z.object({
   productionPolicy: z.number().min(-25).max(25),
 });
 
-// Sell-all vs build-inventory toggle (design-realization-legs §6).
-export const setSectorStockpileSchema = z.object({
-  stockpileUnsold: z.boolean(),
-});
+// Sell-all vs build-inventory and full-run stockpiling opt-in toggles.
+export const setSectorStockpileSchema = z
+  .object({
+    stockpileUnsold: z.boolean().optional(),
+    runFullToStockpile: z.boolean().optional(),
+  })
+  .refine((data) => data.stockpileUnsold !== undefined || data.runFullToStockpile !== undefined, {
+    message: "Provide stockpileUnsold or runFullToStockpile",
+  });
 
 // Posted-price market clearing (marketSystemMode >= "clearing"): posture is
 // the CEO's price relative to market, -20%..+20%; null reverts to auto.
@@ -254,11 +270,26 @@ export const setSectorWageLevelSchema = z.object({
   wageLevel: z.number().min(WAGE_LEVEL_MIN).max(WAGE_LEVEL_MAX),
 });
 
+const selectedSiteIds = z.array(schemas.objectId).min(1).max(MAX_SELECTED_SITES);
+
+export const bulkSiteActionSchema = z
+  .object({
+    sectorIds: selectedSiteIds,
+    action: z.enum(["abandon", "strategy"]),
+    strategyId: z.string().min(1).max(64).optional(),
+    confirmation: z.string().length(64).optional(),
+  })
+  .refine((body) => (body.action === "strategy") === (body.strategyId !== undefined), {
+    message: "Specify a strategy for a strategy change",
+  });
+
 export const bulkSectorOperationsSchema = z
   .object({
-    countryId: countryIdSchema,
+    countryId: countryIdSchema.optional(),
     // Omitted/null → apply to every sector type the corp holds in this country (Corporate-Wide).
     sectorType: z.enum(OPERATING_SECTOR_TYPES).optional(),
+    /** Optional explicit sector selection; allows targeting checked rows across states or types. */
+    sectorIds: selectedSiteIds.optional(),
     targetGrowthRate: z
       .number()
       .min(MIN_GROWTH_RATE, `Growth rate cannot be below ${MIN_GROWTH_RATE}%`)
@@ -272,6 +303,9 @@ export const bulkSectorOperationsSchema = z
     // sent on its own, never combined with the other levers.
     capacity: z.enum(["mothball", "reactivate"]).optional(),
     preview: z.boolean().optional().default(false),
+  })
+  .refine((d) => d.countryId !== undefined || (d.sectorIds?.length ?? 0) > 0, {
+    message: "Specify a country or at least one sector",
   })
   .refine(
     (d) =>
@@ -293,6 +327,8 @@ export const bulkSectorOperationsSchema = z
       message: "Need growth, production policy, pricing, wages or capacity", // pragma: allowlist secret
     }
   );
+
+export const bulkSectorCommandSchema = z.union([bulkSiteActionSchema, bulkSectorOperationsSchema]);
 
 export const setSectorDisplayNameSchema = z.object({
   displayName: z
@@ -343,4 +379,5 @@ export const hostileTakeoverSchema = z.object({
 
 export const parentBondPayoffSchema = z.object({
   parentCorporationId: schemas.objectId,
+  fundingSource: z.enum(["parent", "subsidiary_first"]).optional(),
 });

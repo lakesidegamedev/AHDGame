@@ -74,6 +74,12 @@ Each exchange displays values in that country's currency. If you hold shares in 
 
 Share prices also mark the prop desk book of investment banks (see [Private Banking](/wiki/private-banking)). Computer-run politicians trade on value: they buy where the price sits below a company's fundamental value, and are more likely to sell shares priced far above it. Overall trading volume stays about the same.
 
+## Tax when you sell
+
+Tax is withheld from the gain above the cost of the shares sold. Shares held for fewer than 48 turns are short-term, so their gains use your income tax rates. Shares held for at least 48 turns are long-term, so their gains use your capital gains tax rates. The calculation uses your applicable national and regional rates.
+
+If you own both short- and long-term shares, choose which group to sell. Check the tax and net proceeds in the sale preview before confirming.
+
 ## Dividends and the CEO's share levers
 
 The CEO sets a **dividend rate** (0 to 25% of after-tax income). Dividends are paid to all shareholders each turn in proportion to their share count. Higher dividend rates attract income-focused investors but reduce the corporation's reinvestment capacity. Dividend rate changes have a **24-hour cooldown** before another change can be made. High-dividend companies suit income investors; low or zero dividend companies reinvest, and their price rises with tangible book value and earnings power.
@@ -126,15 +132,15 @@ This lets any player audit structural changes and verify that ownership percenta
 
 ## Who gets the CEO seat
 
-Shareholders can vote for a CEO candidate at any time, whether the seat is vacant or held. The vote is **weighted by voting power**: 500 ordinary shares = 500 votes, not one vote per holder, and supershares count for more where a company has adopted them. A significant stake can swing a contested vote, and a tie goes to the sitting CEO.
+Shareholders elect the board of directors in board elections. The board then appoints the CEO by majority vote of sitting directors, with one equal vote per director. Directors also review the CEO through confidence votes, set the CEO salary, and can remove the CEO. Shareholders do not vote on the CEO directly.
 
 **Candidate eligibility:**
 - Must be located in the corporation's **HQ state**
 - Must be in the corporation's **home country**
 - The sitting CEO is exempt from both location rules
-- Self-voting is allowed
+- A sole owner of a vacant private corporation may reclaim the seat from outside the HQ
 
-The leading candidate (highest vote total) receives a pending CEO offer notification, unless they hold the corporation's bonds. They must accept the position before taking office. Going public is a CEO decision on the corporation page; privatising is a 24-turn buyout vote that only a CEO holding more than 75% can open.
+A CEO appointment vote stays open for at least 6 turns. After that window, a candidate who wins a majority of sitting directors receives a pending CEO offer notification, unless they hold the corporation's bonds. They must accept the position before taking office. A director can withdraw their vote, and the offer clears if no candidate keeps a board majority. Going public is a CEO decision on the corporation page; privatising is a 24-turn buyout vote that only a CEO holding more than 75% can open.
 
 ## Control, groups and takeovers
 

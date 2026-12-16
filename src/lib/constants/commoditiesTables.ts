@@ -18,23 +18,9 @@ import type { CountryId } from "./countries";
 export * from "./commoditiesCore";
 
 /**
- * Per-country, per-commodity national demand multiplier: the demand half of the
- * DD fix. The seed half grows East German construction capacity; this grows the
- * domestic appetite that capacity is meant to feed.
- *
- * DD construction is seeded x8 to soak its lignite-fed steel glut, but the
- * Aufbau/Stalinallee programme has no in-game buyer sized to it:
- * construction_services is a service DD cannot export, the West is CoCom-embargoed,
- * and a command economy bans the private founding that would create demand. Live
- * supply 18,276 vs demand 784 (ratio 0.04), so the sector clears at the price
- * floor and the state corp bleeds. The x18 lifts DD's national construction demand
- * to ~0.75x its own supply so the programme buys the crew-days it was built for.
- *
- * HARD GUARD. This is a pure per-(country, commodity) lookup that defaults to 1
- * (see countryCommodityDemandMultiplier). Applied only to the per-country national
- * demand leg, never to the global book, so other pairs are byte-identical.
- * Deliberately not applied to `vehicles`, which has no reachable buyer, so
- * inflating it would be fictional clearing.
+ * Per-(country, commodity) national demand multiplier (defaults to 1).
+ * Applied only to the country national demand leg (`vehicles` omitted as it
+ * has no reachable domestic buyer).
  */
 export const COUNTRY_COMMODITY_DEMAND_MULTIPLIER: Partial<
   Record<CountryId, Partial<Record<CommodityType, number>>>
@@ -45,26 +31,9 @@ export const COUNTRY_COMMODITY_DEMAND_MULTIPLIER: Partial<
 };
 
 /**
- * Per-resource extraction output scale. In the S/D ratio the base price
- * cancels, so shortage is Σ(extraction_revenue × supply_rate) vs
- * Σ(manufacturing_revenue × demand_rate). Manufacturing out-masses
- * extraction in revenue, so extractables run chronically short; this lifts
- * the supply side per-resource, calibrated to how short each one is (coal is
- * near-balanced, so it's omitted).
- *
- * This is a calibration stabilizer, not the durable fix: it gets the board to
- * a sane starting point so clearing/capital tiers can equilibrate from there.
- * It's a static multiplier and will drift as the economy grows; re-tune
- * periodically.
- *
- * Gated by extractionOutputScaleEnabled, applied BEFORE the capacity haircut
- * so the boost fills idle capacity rather than exceeding it. It does not
- * apply to extraction with a realized fraction: that tonnage is the real
- * amount mined, so boosting it would count the same ore twice.
- *
- * rare_earth's 2.5x (the merged copper market) was calibrated against a
- * global S/D that later received a large one-off manual boost. Revisit
- * before enabling the flag.
+ * Per-resource extraction output scale (gated by `extractionOutputScaleEnabled`,
+ * applied before the capacity haircut and skipped when a realized fraction is set
+ * so ore is not double-counted). Coal is omitted as near-balanced.
  */
 export const EXTRACTION_OUTPUT_SCALE: Partial<Record<ExtractableResource, number>> = {
   rare_earth: 2.5,
@@ -76,25 +45,9 @@ export const EXTRACTION_OUTPUT_SCALE: Partial<Record<ExtractableResource, number
 };
 
 /**
- * Per-state commodity list prices normally use a 50/25/25 blend of global,
- * national (country-aggregate), and regional (state) raw prices. For these
- * commodities the *regional* leg falls through to country-national S/D — state
- * activity is meaningless because the market is driven by nationwide budgets,
- * campaigns, or bond issuance rather than a single state's local balance, so the
- * effective blend becomes 50% global + 50% national.
- *
- * energy and natural_gas were here too, for a different reason: they had no
- * freight class, so the sourcing pass never moved them and a pure-local
- * regional leg priced each state off whatever happened to be built there with
- * no transport to arbitrage it (observed t202: natural_gas state prices 0.24 to
- * 0.84 in the same turn while the global ratio sat at 0.95). Pooling the
- * regional leg nationally was the stopgap, and it created the opposite problem:
- * the price said national market while the physics still said the state you
- * built in, so at t225 energy ran 128 states in local surplus against 100 short
- * and 27.8% of it went unsold. The `grid` freight class is the replacement the
- * stopgap was waiting for (freightClass.ts open question 5), so they are now
- * off this list and price on the same three-leg blend as everything else that
- * physically moves.
+ * Commodities whose regional price leg falls back to country-national S/D (50%
+ * global + 50% national instead of 50/25/25), because their demand is driven by
+ * national budgets, campaigns, or bonds rather than single-state supply.
  */
 export const COMMODITIES_NATIONAL_REGIONAL_PRICE_BLEND: ReadonlySet<CommodityType> = new Set([
   "financial_services",
@@ -103,10 +56,7 @@ export const COMMODITIES_NATIONAL_REGIONAL_PRICE_BLEND: ReadonlySet<CommodityTyp
   "real_estate_services",
 ]);
 
-/**
- * Base price per unit for each commodity (in dollars).
- * Used to convert dollar-equivalent flows into unit quantities.
- */
+/** Base price per unit for each commodity in dollars, translating dollar flows to unit quantities. */
 export const COMMODITY_BASE_PRICES: Record<CommodityType, number> = {
   steel: 800, // $/ton
   electronics: 500, // $/unit
@@ -226,10 +176,8 @@ export const COMMODITY_STABILIZER: Record<CommodityType, number> = {
 };
 
 /**
- * Commodities income demographics demand as end consumers: EVERY commodity
- * EXCEPT the raw extractables (a household buys petrol/electronics/services,
- * not crude oil or rare-earth ore; rare_earth covers copper). Consumers pull the whole finished + intermediate
- * chain; only the raw resources themselves are excluded (2026-07-06 owner spec).
+ * Commodities income demographics demand as end consumers: every commodity
+ * except raw extractables (`EXTRACTABLE_RESOURCES`).
  */
 export const DEMOGRAPHIC_CONSUMER_COMMODITIES: readonly CommodityType[] = COMMODITY_TYPES.filter(
   (c) => !(EXTRACTABLE_RESOURCES as readonly string[]).includes(c)
@@ -342,22 +290,8 @@ export const MARKETING_ADVERTISING_DEMAND_ELASTICITY = 0.85;
 export const MARKETING_ADVERTISING_REFERENCE_BUDGETS_ANCHOR = 2e8;
 
 /**
- * Fraction of annual national healthcare budget spending (normalized to ₳) that
- * converts to healthcare_services commodity demand per turn. Calibrated so that
- * the US budget (~$935B ≈ ₳873B) produces ~180k demand units/turn, with UK and
- * JP scaling proportionally via their FX-adjusted spending.
- * Raw conversion: (annualSpendAnchor / 48 turns / ₳2500 base price) × rate.
- *
- * History: reduced in stages 0.025 → 0.018 → 0.013 → 0.005 against the OLD
- * era-inflated budgets (US ~$935B). The era-cost rework then cut those budgets
- * ~9x without touching this rate, collapsing healthcare demand to ~21% of
- * supply (issue #3137, forensic report t1048). Budgets were re-normalized to
- * real-world %GDP shares on 2026-07-12 (US $375B / UK $40B / JP ¥23.1T /
- * DE $180B / CN ¥48.5B / IE €3.7B), and this rate re-raised to 0.015 against
- * them: global D/S 0.335 → ~0.68, every country except DE below the 1.5
- * shortage cap (DE is structurally under-supplied — no rate fixes it; imports
- * relieve ~half via trade convergence). Staged follow-up: step toward
- * 0.02–0.025 (global band 0.9–1.1) once US/DE healthcare supply grows.
+ * Share of annual national healthcare budget (normalized to anchor) converting to
+ * `healthcare_services` demand per turn: `(annualSpendAnchor / 48 / 2500) * rate`.
  */
 export const GOVT_HEALTHCARE_DEMAND_RATE = 0.015;
 
@@ -394,18 +328,8 @@ export const GOVT_SPEND_CATEGORY_ALIASES: Readonly<Record<string, readonly strin
 };
 
 /**
- * Fraction of a government's annual defense budget that converts to `ordnance`
- * demand (procurement), the defense analogue of
- * {@link GOVT_HEALTHCARE_DEMAND_RATE}.
- *
- * Rate is lower than healthcare's 0.015 because 1953 defense budgets are mostly
- * personnel and operations, not procurement, and ordnance has few defense
- * sectors to supply it: a higher rate would pin the price at the shortage
- * ceiling. 0.005 keeps defense sectors profitable and leaves headroom to raise
- * the rate once supply grows.
- *
- * Known consequence, accepted: ordnance is a cost input to `extraction`, so a
- * sustained ordnance price rise is mild cost-push into mining.
+ * Fraction of annual defense budget converting to `ordnance` procurement demand.
+ * Kept lower than {@link GOVT_HEALTHCARE_DEMAND_RATE} since ordnance also feeds extraction costs.
  */
 export const GOVT_DEFENSE_ORDNANCE_DEMAND_RATE = 0.005;
 
@@ -537,25 +461,8 @@ export const FINANCIAL_RATE_GDP_FRACTION = 1e-7;
 // ─── Commodity shortage/surplus margin modifiers ─────────────────────────────
 
 /**
- * Logarithmic scaling constant for commodity margin modifiers.
- * modifier = K × Σ(rate_i × ln(effectivePressure_i))
- *
- * At K=40, commodities are a meaningful margin factor. Moderate shortages
- * produce noticeable pain; sellers in scarce markets get bonuses.
- * Per-commodity contributions are soft-capped at ±50% before summing.
- *
- * Reference values (rate=0.25):
- *   1× demand (balanced): 0%
- *   1.1× demand (mild): -0.95%
- *   1.4× demand (moderate): -3.4%
- *   2× demand (severe): -6.9%
- *   5× demand (extreme, past soft-knee): -12.3%
- *
- * Multi-commodity stacking (defense inputs, all ~39% short at 1.39×):
- *   Steel(0.2) -2.6% + Electronics(0.2) -2.6% + Software(0.1) -1.3% = -6.5% total
- *
- * Effective margin can go negative — sectors drain corporate cash when
- * input costs exceed revenue.
+ * Logarithmic scaling constant for commodity margin modifiers:
+ * `modifier = K * sum(rate_i * ln(effectivePressure_i))` (per-commodity leg soft-capped at +-50%).
  */
 export const COMMODITY_LOG_K = 40;
 

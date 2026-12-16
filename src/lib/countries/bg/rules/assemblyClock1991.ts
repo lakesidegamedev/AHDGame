@@ -3,7 +3,7 @@
  * transition. Pending national counts block new cohorts; the first ordinary
  * campaign starts promptly and its actual ballot anchors later four-year terms.
  */
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { BG_ORDINARY_ASSEMBLY_START_TURN } from "./assemblyTransition";
 const BG_ASSEMBLY_TERM_TURNS = 192;
 const BG_FIRST_ORDINARY_PRIMARY_TURNS = 4;

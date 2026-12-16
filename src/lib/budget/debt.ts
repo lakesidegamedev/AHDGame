@@ -20,7 +20,7 @@ import {
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import type { DebtTrajectory } from "@/lib/budget/rules/sovereignDebtSustainability";
-import { explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
+import { capSovereignRecoveryRating, explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
 
 export {
   DEBT_THRESHOLDS,
@@ -41,7 +41,8 @@ export async function processAnnualDebt(
    * the coupons the stock carries plus the marginal rate on unrepresented stock.
    * Omitted: legacy whole-stock pricing.
    */
-  couponBook?: SovereignCouponBook | null
+  couponBook?: SovereignCouponBook | null,
+  turn?: number
 ): Promise<{
   newPrincipal: number;
   interestPayment: number;
@@ -83,7 +84,7 @@ export async function processAnnualDebt(
     imfBailoutActive: federalBudget.imfSovereignBailoutActive,
     sovereignRiskAnchor: federalBudget.sovereignRiskAnchor,
   });
-  const creditRating = rate.ladderRating;
+  const creditRating = capSovereignRecoveryRating(rate.ladderRating, federalBudget, turn);
   const interestRate = rate.effectiveRate;
   const ceilingExceeded =
     newPrincipal >

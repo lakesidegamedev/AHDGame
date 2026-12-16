@@ -8,7 +8,7 @@ import { describe, it, expect } from "vitest";
 import { type Db } from "mongodb";
 import { expandToSubRegions } from "./expandToSubRegions";
 import { promoteEconomyToNational } from "./promoteEconomyToNational";
-import { scoRegions } from "@/lib/seeds/sco/scoRegions";
+import { scoRegions } from "@/lib/countries/sco/data/scoRegions";
 
 type Doc = Record<string, unknown>;
 

@@ -1,6 +1,7 @@
 import type { Db } from "mongodb";
-import type { Character, Corporation } from "@/lib/db/types";
-import { getNewCharacterTransferBarrier } from "@/lib/character/newCharacterTransferBarrier";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
+import { getNewCharacterTransferBarrier } from "@/lib/character/rules/newCharacterTransferBarrier";
 
 /** API command guard, shared by direct merges and subsidiary control transfers. */
 export async function controllerTransferBarrierError(

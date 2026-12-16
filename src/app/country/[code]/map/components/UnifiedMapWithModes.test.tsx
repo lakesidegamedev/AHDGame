@@ -2,9 +2,9 @@
  * @vitest-environment happy-dom
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { UnifiedMapWithModes } from "./UnifiedMapWithModes";
-import { COUNTRY_MAP_CONFIGS } from "./countryMapConfigs";
+import { COUNTRY_MAP_CONFIGS, type CountryMapConfig } from "./countryMapConfigs";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import type { MapOverviewResponse } from "@/lib/map/overviewTypes";
 import { regionUrl } from "@/lib/urls";
@@ -40,6 +40,56 @@ describe("UnifiedMapWithModes", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("loads and displays registration on selection for unified countries", async () => {
+    const request = vi.fn((url: string) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(
+            url.includes("voter-registration")
+              ? {
+                  DE_BE: {
+                    leadingParty: "1",
+                    leadingPartyName: "Example",
+                    leadColor: "#123456",
+                    share: 37,
+                    tooltip: ["Example: 37.0%", "Independent: 20.0%"],
+                  },
+                }
+              : {}
+          ),
+          { status: 200 }
+        )
+      )
+    );
+    vi.stubGlobal("fetch", request);
+    const config = {
+      ...COUNTRY_MAP_CONFIGS.DE,
+      regions: [{ id: "DE_BE", name: "Berlin", secondaryLabel: "1 seat" }],
+      renderPaths: ({
+        regionData,
+        onRegionClick,
+      }: Parameters<typeof COUNTRY_MAP_CONFIGS.DE.renderPaths>[0]) => (
+        <button onClick={() => onRegionClick("DE_BE")}>{regionData.DE_BE?.label ?? "Map"}</button>
+      ),
+    } satisfies CountryMapConfig;
+    render(
+      <UnifiedMapWithModes
+        mapData={null}
+        config={COUNTRY_CONFIGS.DE}
+        countryConfig={config}
+        onRegionClick={vi.fn()}
+      />
+    );
+    expect(request.mock.calls.some(([url]) => url.includes("voter-registration"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Voter registration" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Example 37.0%" })).toBeTruthy());
+    expect(
+      request.mock.calls.some(([url]) => url.includes("voter-registration?countryId=DE"))
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Example 37.0%" }));
+    expect(screen.getByText("Independent: 20.0%")).toBeTruthy();
   });
 
   it("renders the DE header subtitle and all mode tabs from config", () => {

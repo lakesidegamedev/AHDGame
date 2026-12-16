@@ -16,7 +16,7 @@ const { triggerSnapElection, updateCountryState } = vi.hoisted(() => ({
   updateCountryState: vi.fn(async () => ({}) as never),
 }));
 
-vi.mock("@/lib/turn/snapElection", () => ({
+vi.mock("@/lib/elections/resolution/snapElection", () => ({
   triggerSnapElection,
   SnapElectionError: class SnapElectionError extends Error {},
 }));

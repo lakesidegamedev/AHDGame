@@ -1,10 +1,11 @@
 /** The plants section of the sector detail view. */
 import { storeLedgerView } from "@/lib/stores/rules/storeLedgerView";
+import { buildStockStoreLedgerView } from "@/lib/stores/rules/stock/liveAdapter";
 import type { PlantIdleCause, SectorPlantsSection, PlantBuildOrderView } from "./sectorPlantsTypes";
-import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types";
+import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types/corporation";
 import { COMMODITY_LABELS } from "@/lib/constants/commoditiesCore";
 import type { CommodityType } from "@/lib/constants/commodities";
-import { SOLD_OUT_FILL } from "@/lib/turn/corporation/demandThrottle";
+import { SOLD_OUT_FILL } from "@/lib/turn/corporation/rules/demandThrottle";
 import { type OperatingSectorType, TURNS_PER_DAY } from "@/lib/constants/corporations";
 import {
   type GovernorGlide,
@@ -56,6 +57,14 @@ import {
   manualRestartGraceEndsTurn,
 } from "@/lib/turn/npp/nppCorporationTuning";
 import { IDLE_RETIRE_GRACE_TURNS } from "@/lib/turn/corporation/rules/idleCapacityRetirement";
+import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
+import {
+  CAPEX_ESCROW_BUFFER_RATE,
+  isMaterialBuildOrder,
+  materialBuildOrderFromCost,
+} from "@/lib/corporations/rules/materialCapex";
+import { buildCapexBomPreview, sectorBomLivePriceIndex } from "@/lib/corporations/rules/capexBom";
+import { queuedUndeliveredUnitsTotal } from "@/lib/corporations/rules/capexPacing";
 
 import { fundedIdleWeights, type IdleWeight } from "./sectorFundedIdle";
 export { fundedIdleWeights, type IdleWeight } from "./sectorFundedIdle";
@@ -96,6 +105,12 @@ export function buildSectorPlantsSection(args: {
   techDominanceShield?: number;
   /** `gameConfig.plantBuildPriceScale`, resolved. Absent = shipped default. */
   buildPriceScale?: number;
+  /** Active share in `[0, 1]` of the 24-turn live BOM build pricing ramp. */
+  liveBomShare?: number;
+  /** Phase 2 material-gated capex active (`gameConfig.materialCapexStage >= 1`). */
+  materialCapexEnabled?: boolean;
+  /** Host-market live commodity prices for BOM quoting and itemized preview. */
+  livePrices?: Partial<Record<CommodityType, number>>;
   /**
    * Commodity-level toll inputs (see `commodityTollModels`): the firm's potential
    * output of each commodity this sector makes against world demand. Empty or
@@ -131,6 +146,8 @@ export function buildSectorPlantsSection(args: {
   autopilotEnabled?: boolean;
   /** True when this extraction sector is clamped by its state's deposits. */
   depositBound: boolean;
+  /** True when at least one output produced by this sector is storable in warehouse inventory. */
+  hasStorableOutput?: boolean;
   /**
    * C9: `SECTOR_FX_SPREAD` when the corp's currency differs from the host
    * country's, else 0. Resolved by the caller (which knows both currencies) and
@@ -220,6 +237,14 @@ export function buildSectorPlantsSection(args: {
           producedUnits: storeReceipt.producedUnits,
           offeredUnits: storeReceipt.offeredUnits,
         },
+      })
+    : null;
+  const stockStoreLedger = sector.retailStockState?.lastLedger
+    ? buildStockStoreLedgerView({
+        turn: sector.retailStockState.turn,
+        turnsPerDay: TURNS_PER_DAY,
+        ...(args.localPerAnchor != null ? { localPerAnchor: args.localPerAnchor } : {}),
+        ledger: sector.retailStockState.lastLedger,
       })
     : null;
   const ownSiteShare = ownSite?.share ?? 0;
@@ -338,8 +363,22 @@ export function buildSectorPlantsSection(args: {
       costPaidAnchor: o.costPaidAnchor,
       startTurn: o.startTurn,
       onlineTurn: o.onlineTurn,
+      accelerated: o.accelerated === true,
+      acceleratedFromTurn: o.accelerated === true ? (num(o.acceleratedFromTurn) ?? null) : null,
       turnsRemaining: nonNeg(o.onlineTurn - currentTurn),
       progress: delivered,
+      ...(isMaterialBuildOrder(o)
+        ? {
+            capexMode: "material_v1" as const,
+            escrowAnchor: nonNeg(num(o.escrowAnchor) ?? 0),
+            initialEscrowAnchor: nonNeg(num(o.initialEscrowAnchor) ?? 0),
+            spentOnMaterialsAnchor: nonNeg(num(o.spentOnMaterialsAnchor) ?? 0),
+            awaitingFunding: o.awaitingFunding === true,
+            bottleneckCommodity: o.bottleneckCommodity ?? null,
+            bomTotal: o.bomTotal ?? {},
+            bomDelivered: o.bomDelivered ?? {},
+          }
+        : {}),
     };
   });
 
@@ -361,6 +400,9 @@ export function buildSectorPlantsSection(args: {
 
   // ─── Build quote ──────────────────────────────────────────────────────────
   const tollModels = args.commodityTollModels ?? [];
+  const materialCapexEnabled = args.materialCapexEnabled === true;
+  const liveBomShare = args.liveBomShare ?? 0;
+  const liveBomPriceIndex = sectorBomLivePriceIndex(sectorType, args.livePrices, eraUnitScale);
   const oneUnitInputs = {
     sectorType,
     units: 1,
@@ -379,6 +421,8 @@ export function buildSectorPlantsSection(args: {
     techGrowthCostMultiplier,
     techDominanceShield,
     buildPriceScale,
+    liveBomPriceIndex,
+    liveBomShare,
   };
   // The local/national toll alone, then the full quote for one unit. The
   // commodity toll reads the ratio after the order lands, so the dialog
@@ -389,7 +433,18 @@ export function buildSectorPlantsSection(args: {
     strategyId: oneUnitInputs.strategyId,
     commodityDominanceRatio: worstTollRatioForOrder(tollModels, 1),
   });
-  const perUnitAnchor = oneUnit.totalAnchor;
+  const materialOneUnit = materialCapexEnabled
+    ? materialBuildOrderFromCost({
+        sectorType,
+        unitsOrdered: 1,
+        plantUnits: plantSizeForSector({ sectorType, strategyId: sector.strategyId }),
+        buildTurns: 1,
+        cost: oneUnit,
+        livePrices: args.livePrices,
+        eraUnitScale,
+      })
+    : null;
+  const perUnitAnchor = materialOneUnit ? materialOneUnit.costPaidAnchor : oneUnit.totalAnchor;
   // C9: the server charges construction cost PLUS the cross-currency spread
   // (buildCapacity.ts). Both the quote and the affordability gate have to price
   // the same thing the server bills, or a foreign build is quoted low and then
@@ -528,6 +583,7 @@ export function buildSectorPlantsSection(args: {
   const otherBreakdown = funded
     ? (() => {
         const siteRunningAnchor = funded.siteRunningAnchor;
+        const overproductionMaintenanceAnchor = funded.overproductionMaintenanceAnchor ?? 0;
         const minorInputPremiumAnchor = funded.minorInputPremiumAnchor;
         const inventoryWriteOffAnchor = funded.inventoryWriteOffAnchor;
         const managementOverheadAnchor = funded.managementOverheadAnchor ?? 0;
@@ -537,6 +593,9 @@ export function buildSectorPlantsSection(args: {
           inventoryCarryAnchor: 0,
           eventsAnchor: 0,
           siteRunningAnchor,
+          ...(funded.productionWear != null
+            ? { overproductionMaintenanceAnchor, productionWear: funded.productionWear }
+            : {}),
           minorInputPremiumAnchor,
           inventoryWriteOffAnchor,
           managementOverheadAnchor,
@@ -545,6 +604,7 @@ export function buildSectorPlantsSection(args: {
           remainderAnchor:
             otherOperatingAnchor -
             siteRunningAnchor -
+            overproductionMaintenanceAnchor -
             minorInputPremiumAnchor -
             inventoryWriteOffAnchor -
             managementOverheadAnchor -
@@ -675,6 +735,7 @@ export function buildSectorPlantsSection(args: {
     soldUnits,
     ...(settledOffer ? { settledOffer } : {}),
     ...(storeView ? { storeLedger: storeView } : {}),
+    ...(stockStoreLedger ? { stockStoreLedger } : {}),
     ownSiteUnits,
     unsoldUnits,
     idleUnits,
@@ -754,6 +815,30 @@ export function buildSectorPlantsSection(args: {
       acumenMultiplier: oneUnit.acumenMultiplier,
       techMultiplier: oneUnit.techMultiplier,
       hostPriceMultiplier: oneUnit.hostPriceMultiplier,
+      liveBomMultiplier: oneUnit.liveBomMultiplier,
+      liveBomShare,
+      liveBomPriceIndex,
+      ...(materialOneUnit
+        ? {
+            materialCapexEnabled: true,
+            escrowBufferRate: CAPEX_ESCROW_BUFFER_RATE,
+            escrowPerUnitAnchor: materialOneUnit.initialEscrowAnchor,
+            escrowBufferPerUnitAnchor: materialOneUnit.escrowBufferAnchor,
+            financedPerUnitAnchor: oneUnit.totalAnchor,
+          }
+        : {}),
+      materialPerUnitAnchor: materialOneUnit
+        ? materialOneUnit.quotedLiveBomCostAnchor
+        : oneUnit.materialCostAnchor,
+      queuedUndeliveredUnits: queuedUndeliveredUnitsTotal(rawQueue, currentTurn),
+      bomLines: buildCapexBomPreview({
+        sectorType,
+        materialBudgetAnchor:
+          (materialOneUnit ? materialOneUnit.quotedLiveBomCostAnchor : oneUnit.materialCostAnchor) *
+          plantSizeForSector({ sectorType, strategyId: sector.strategyId }),
+        livePrices: args.livePrices,
+        eraUnitScale,
+      }),
       perUnitAnchor,
       fxSpreadRate: safeFxSpreadRate,
       perUnitChargedAnchor,
@@ -813,19 +898,40 @@ export function buildSectorPlantsSection(args: {
         soldShare: soldFraction,
       }),
       sellOutsideFirst: sector.sellOutsideFirst === true,
-      inventory: {
-        stockpileUnsold: sector.stockpileUnsold === true,
-        heldUnits: Object.values(sector.inventoryUnits ?? {}).reduce<number>(
-          (s, u) => s + (typeof u === "number" && Number.isFinite(u) ? u : 0),
-          0
-        ),
-        heldValueAnchor: num(sector.inventoryValueAnchor) ?? 0,
-        byCommodity: Object.entries(sector.inventoryUnits ?? {})
-          .filter((e): e is [string, number] => typeof e[1] === "number" && e[1] > 0)
-          .map(([commodity, units]) => ({ commodity, units })),
-        drainedUnits: num(sector.inventoryDrainedUnits) ?? 0,
-        spoiledUnits: num(sector.inventorySpoiledUnits) ?? 0,
-      },
+      inventory: (() => {
+        const fundedStock = (sector.producerInventory?.outputStock ?? []).filter(
+          (row) => typeof row.units === "number" && row.units > 0
+        );
+        const byCommodity =
+          fundedStock.length > 0
+            ? [
+                ...fundedStock.reduce((m, row) => {
+                  m.set(row.commodity, (m.get(row.commodity) ?? 0) + row.units);
+                  return m;
+                }, new Map<string, number>()),
+              ].map(([commodity, units]) => ({ commodity, units }))
+            : Object.entries(sector.inventoryUnits ?? {})
+                .filter((e): e is [string, number] => typeof e[1] === "number" && e[1] > 0)
+                .map(([commodity, units]) => ({ commodity, units }));
+        const heldUnits = byCommodity.reduce((sum, row) => sum + row.units, 0);
+        const heldValueAnchor =
+          fundedStock.length > 0
+            ? fundedStock.reduce(
+                (sum, row) => sum + row.units * Math.max(0, row.quoteUnitCost ?? 0),
+                0
+              )
+            : (num(sector.inventoryValueAnchor) ?? 0);
+        return {
+          stockpileUnsold: sector.stockpileUnsold === true,
+          runFullToStockpile: sector.runFullToStockpile === true,
+          hasStorableOutput: args.hasStorableOutput ?? true,
+          heldUnits,
+          heldValueAnchor,
+          byCommodity,
+          drainedUnits: num(sector.inventoryDrainedUnits) ?? 0,
+          spoiledUnits: num(sector.inventorySpoiledUnits) ?? 0,
+        };
+      })(),
       receivedPerUnitAnchor,
       costPerUnitAnchor,
       fillAdjustedMarginPct,

@@ -6,7 +6,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireBotToken } from "@/lib/api/requireBotToken";
 import { checkRateLimit, rateLimitResponse, BOT_FINANCIAL_LIMITS } from "@/lib/api/rateLimit";
 import { toAbsoluteUploadUrl } from "@/lib/discord";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { bulkFetchCharacterNames } from "@/lib/db/characterLookup";
 import {
   OPERATING_SECTOR_TYPE_LABELS,
@@ -51,8 +51,9 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 // GET /api/discord-bot/financials — Returns a detailed financial statement for a corporation by name, including income statement, balance sheet, and credit rating.
 // Auth: requireAdminOrApiKey

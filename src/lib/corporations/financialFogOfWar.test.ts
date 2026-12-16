@@ -10,7 +10,7 @@ import {
   historyTotalCostsPerTurn,
   realizedNetIncomePerTurn,
 } from "@/lib/corporations/financialFogOfWar";
-import type { CorporationHistory } from "@/lib/db/types";
+import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
 import type { Financials } from "@/components/corporation/CorporationPageTypes";
 import { ObjectId } from "mongodb";
 

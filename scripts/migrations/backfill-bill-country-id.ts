@@ -6,7 +6,7 @@
  */
 import { connectDb, closeDb } from "../utils/db";
 import { resolveBillCountryId } from "../../src/lib/congress/resolveBillCountryId";
-import type { Bill } from "../../src/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 
 async function main() {
   const db = await connectDb();

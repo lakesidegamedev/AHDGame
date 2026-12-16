@@ -4,7 +4,10 @@ import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
 import type { ManpowerView } from "../../useCabinetOffice";
-import { SectionCard, Tile, Badge, Meter } from "../dossier";
+import { SectionCard } from "../dossier/SectionCard";
+import { Tile } from "../dossier/Tile";
+import { Badge } from "../dossier/Badge";
+import { Meter } from "../dossier/Meter";
 
 const MODE_LABEL: Record<ManpowerView["mode"], string> = {
   off: "No replacements",

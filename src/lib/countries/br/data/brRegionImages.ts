@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Brazil's five geographic regions (Wikimedia
  * Commons via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/br/brRegions.ts` and era variants
+ * (= `states._id`, matching `src/lib/countries/br/data/brRegions.ts` and era variants
  * — all presets share the same five region codes).
  */
 const BR_REGION_IMAGES: Record<string, string> = {

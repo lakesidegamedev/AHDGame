@@ -1,3 +1,4 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 /**
  * Autonomous privatization bills for NPP-governed planned (or formerly planned)
  * economies. The rules core (`turn/npp/rules/privatizationSponsorship`) decides
@@ -9,18 +10,14 @@
  * clamps every carve to the anti-monopoly cap once more at enactment.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { PrivatizeProvision } from "@/lib/db/types/legislation";
-import type {
-  Bill,
-  BillChamber,
-  BillStatus,
-  CorporateSector,
-  ElectedOfficial,
-  NPP,
-  PoliticalParty,
-} from "@/lib/db/types";
-import { MARKETIZATION_SCHEDULE } from "@/lib/constants/commandEconomy";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { Bill, BillChamber, BillStatus } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import { MARKETIZATION_SCHEDULE } from "@/lib/constants/marketizationSchedule";
 import { CORPORATION_TYPE_LABELS } from "@/lib/constants/corporations";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import {
@@ -56,7 +53,13 @@ import { billsCollection } from "@/lib/db/repositories/bills";
 const PRIVATIZATION_BILL_CATEGORY = "state ownership";
 
 /** Same terminal set the NPP active-bill cap uses. */
-const TERMINAL_STATUSES: BillStatus[] = ["failed", "withdrawn", "signed", "override_failed"];
+const TERMINAL_STATUSES: BillStatus[] = [
+  "failed",
+  "withdrawn",
+  "signed",
+  "override_failed",
+  "floor_denied",
+];
 
 type SectorRow = Pick<
   CorporateSector,
@@ -326,21 +329,26 @@ export async function proposeNppPrivatizationBill(
     sponsorName: npp.name,
     sponsorParty: npp.party ?? undefined,
     nppSponsored: true,
-    status: "active",
+    status: countryId === COUNTRY_CONFIGS.US.id ? "proposed" : "active",
+    ...(countryId === COUNTRY_CONFIGS.US.id ? { floorLeadershipGate: true } : {}),
     votesFor: 0,
     votesAgainst: 0,
     votesAbstain: 0,
     votes: {},
     proposedAt: now,
     proposedTurn: currentTurn,
-    votingStartedAt: now,
-    votingEndsAt: new Date(now.getTime() + duration * 60 * 60 * 1000),
-    votingEndsOnTurn: currentTurn + duration,
+    ...(countryId !== COUNTRY_CONFIGS.US.id
+      ? {
+          votingStartedAt: now,
+          votingEndsAt: new Date(now.getTime() + duration * 60 * 60 * 1000),
+          votingEndsOnTurn: currentTurn + duration,
+        }
+      : {}),
     createdAt: now,
     updatedAt: now,
   };
   try {
-    const result = await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+    const result = await insertOpenBill(db, bill);
     return { ok: true, billId: result.insertedId.toString(), sectors: sectorCount };
   } catch (error) {
     if ((error as { code?: number }).code === 11000)

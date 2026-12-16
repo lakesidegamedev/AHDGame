@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyEra1953BaselineAdjustments } from "./stateBaselines1953";
-import type { StateMetricBaseline } from "@/lib/db/types";
+import { applyEra1953BaselineAdjustments } from "../../countries/us/data/usStateBaselines1953";
+import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 
 function baselineWithMedianAge(medianAge: number): StateMetricBaseline {
   return {

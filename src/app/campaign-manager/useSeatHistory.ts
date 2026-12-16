@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { fetchJson } from "@/lib/observability/fetchJson";
-import type { SeatCycle } from "@/lib/campaignManager/rules";
+import type { SeatCycle } from "@/lib/campaignManager/rules/seatHistory";
 
 /**
  * Every cycle of the selected race's seat, newest first, for the header arrows

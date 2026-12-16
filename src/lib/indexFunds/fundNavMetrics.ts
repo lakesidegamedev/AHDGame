@@ -1,4 +1,4 @@
-import type { IndexFundSnapshot } from "@/lib/db/types";
+import type { IndexFundSnapshot } from "@/lib/db/types/indexFund";
 
 /** Compute NAV % change from snapshot series (newest-first). */
 export function navChangeFromSnapshots(

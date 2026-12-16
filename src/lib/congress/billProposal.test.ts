@@ -70,6 +70,16 @@ describe("validateBillProvisions: reset version isolation", () => {
     ).toMatchObject({ ok: false, status: 409 });
   });
 
+  it("accepts a US national v2 tariff only on a Trade bill", async () => {
+    const provisions = [{ type: "tariff", scopeType: "economy_wide", rate: 100 }];
+    expect(
+      await validateBillProvisions(db as unknown as Db, provisions, "trade", "US")
+    ).toMatchObject({ ok: true, tariffProvisions: provisions });
+    expect(
+      await validateBillProvisions(db as unknown as Db, provisions, "economy", "US")
+    ).toMatchObject({ ok: false, status: 400 });
+  });
+
   it.each(["US", "UK", "JP"] as const)(
     "accepts national v2 embargoes and repeal in %s",
     async (country) => {
@@ -132,8 +142,8 @@ describe("validateBillProvisions: reset version isolation", () => {
 
     const result = await validateBillProvisions(
       db as unknown as Db,
-      [{ type: "tariff", scopeType: "economy_wide", rate: 10 }],
-      "trade",
+      [{ type: "nationalize", targetCorporationId: "5f1c2a000000000000000000" }],
+      "industry",
       "US"
     );
 

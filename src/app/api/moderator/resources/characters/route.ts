@@ -13,7 +13,23 @@ export async function GET() {
 
     const db = await getDb();
 
-    const characters = await charactersCollection(db).find({}).sort({ name: 1 }).toArray();
+    const characters = await charactersCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            _id: 1,
+            name: 1,
+            party: 1,
+            homeState: 1,
+            actions: 1,
+            "currencyBalances.campaign": 1,
+            funds: 1,
+          },
+        }
+      )
+      .sort({ name: 1 })
+      .toArray();
 
     const characterList = characters.map((char) => ({
       id: char._id.toString(),

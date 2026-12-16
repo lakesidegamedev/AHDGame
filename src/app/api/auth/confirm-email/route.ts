@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { isPlaceholderEmail } from "@/lib/auth/placeholderEmail";
 import { authMigrationFenceAbsentFilter } from "@/lib/auth/sourceFence";
 import { invalidateCachedUser } from "@/lib/auth/userDocCache";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { getDb } from "@/lib/mongodb";
 import { getClientIp } from "@/lib/utils/network";
 import { AUTH_LIMITS, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -24,6 +24,7 @@ import {
   shadowMirrorWrite,
 } from "@/lib/auth/centralLogin";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { runtimeConfig } from "@/lib/config/runtime";
 
 const NO_STORE = { headers: { "Cache-Control": "private, no-store" } };
 const INVALID_LINK =
@@ -147,7 +148,7 @@ export async function POST(request: Request) {
             "The email on your A House Divided account was just changed to a new address.",
             "If this was not you, contact support on Discord right away.",
           ],
-          baseUrl: process.env.NEXT_PUBLIC_BASE_URL || EMAIL_DEFAULT_BASE_URL,
+          baseUrl: runtimeConfig.publicBaseUrl() || EMAIL_DEFAULT_BASE_URL,
         }),
       });
     }

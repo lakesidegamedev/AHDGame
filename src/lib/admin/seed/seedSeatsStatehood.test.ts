@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
-import type { Seat } from "@/lib/db/types";
+import type { Seat } from "@/lib/db/types/seat";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { buildUsStateSeats, seedSeats } from "./seedSeats";
 

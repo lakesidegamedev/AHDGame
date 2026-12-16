@@ -1,5 +1,5 @@
 import { spinOff } from "@/lib/corporations/subsidiaries/commands/spinOff";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { handleRelocateWithCorp } from "@/lib/character/relocateWithCorp";
 import { privatizeAsset } from "@/lib/nationalization/privatizeAsset";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";

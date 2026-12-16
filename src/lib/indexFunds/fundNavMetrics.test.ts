@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildFundNavMetrics, navChangeFromSnapshots } from "./fundNavMetrics";
-import type { IndexFundSnapshot } from "@/lib/db/types";
+import type { IndexFundSnapshot } from "@/lib/db/types/indexFund";
 import { ObjectId } from "mongodb";
 
 function snap(turn: number, quotedNav: number): IndexFundSnapshot {

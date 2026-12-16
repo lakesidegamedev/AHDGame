@@ -40,7 +40,7 @@ import type { IncomeTaxBatchReceipt } from "./incomeTax";
 
 import type { IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { JurisdictionMode } from "./legislation";
 
 /** Frozen snapshot of a country's federal budget at a fiscal year boundary. */
@@ -175,6 +175,7 @@ export interface StateSpending {
 }
 
 export interface StateBudget {
+  legislativeSupply?: import("@/lib/appropriations/rules").SupplyState;
   financing?: RegionalDebtLedger;
   /** Monotonic tax-collection proof, reset with the owning world balance. */
   incomeTaxBatchReceipt?: IncomeTaxBatchReceipt | null;
@@ -201,6 +202,9 @@ export interface StateBudget {
   regionalProgramSettlements?: Record<
     string,
     {
+      budgetCategory?: string;
+      supplyProgramId?: string;
+      standingSupply?: boolean;
       programId: string;
       legislationTypeId: string;
       policyOptionId: string;
@@ -208,6 +212,7 @@ export interface StateBudget {
       fundedAmount: number;
       unfundedAmount: number;
       implementationFactor: number;
+      metricEffectMultiplier?: number;
       obligationPriority: number;
       lastSettledTurn: number;
       /** Inclusive turn through which this cadence-based settlement is current. */

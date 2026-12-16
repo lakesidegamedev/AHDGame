@@ -4,7 +4,7 @@ import type { ManpowerView, MilitaryUnitView } from "../../useCabinetOffice";
 import { ManpowerPanel } from "./ManpowerPanel";
 import { POSTURES } from "@/lib/constants/military";
 import { RESERVE_THEATER_ID } from "@/lib/military/theaters";
-import { Badge } from "../dossier";
+import { Badge } from "../dossier/Badge";
 
 /** A unit's location label. Conflicts are dynamic now, so a non-reserve location is
  *  the conflict id itself (its display name is threaded in by the conflict board). */

@@ -1,8 +1,8 @@
 "use client";
 
 import type { EstateSummaryView } from "../useCabinetOffice";
-import { Tile } from "./dossier";
-import { ESTATE_UPKEEP_UNIT } from "@/lib/constants/cabinetEstates";
+import { Tile } from "./dossier/Tile";
+import { ESTATE_UPKEEP_UNIT } from "@/lib/constants/cabinetEstatesTables";
 import { fmtMoneyM, fmtMoneyAbs } from "./estates/estatesUi";
 
 /** Portfolio facilities and costs, displayed alongside the office's national outcome metrics. */

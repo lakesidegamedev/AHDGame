@@ -17,7 +17,7 @@ import { resetLedgerShadowFlagCache } from "@/lib/ledger/featureFlag";
 import { writeBalanceSnapshot, writePreForexBalanceCheckpoint } from "@/lib/ledger/balanceSnapshot";
 import { reconcileTurn } from "@/lib/ledger/reconcile";
 import type { LedgerEntry } from "@/lib/ledger/types";
-import type { NationalizationAuction } from "@/lib/db/types";
+import type { NationalizationAuction } from "@/lib/db/types/nationalizationAuction";
 import { resetCorpFxRateCacheForTests } from "@/lib/currency/corporationCapital";
 import { nationalizeSector, nationalizeWholeCorp } from "./ownershipTransition";
 import { nationalizeSectorWide } from "./nationalizeSectorWide";

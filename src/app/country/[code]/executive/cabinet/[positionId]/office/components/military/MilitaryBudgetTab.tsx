@@ -3,7 +3,8 @@
 import type { MilitaryUnitView, ForceSummaryView } from "../../useCabinetOffice";
 import { getBranches } from "@/lib/constants/military";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import { SectionCard, Meter } from "../dossier";
+import { SectionCard } from "../dossier/SectionCard";
+import { Meter } from "../dossier/Meter";
 import { fmtMoneyAbs } from "./militaryUi";
 
 export function MilitaryBudgetTab({

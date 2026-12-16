@@ -3,7 +3,7 @@ import {
   POPULAR_MOOD_AXES,
   CN_POPULAR_MOOD_PROFILE,
   type PopularMoodAxisProfile,
-} from "@/lib/constants/popularMoodProfiles";
+} from "@/lib/countries/cn/data/popularMoodProfiles";
 
 describe("PopularMoodAxisProfile", () => {
   it("CN profile defines a weight for every axis", () => {

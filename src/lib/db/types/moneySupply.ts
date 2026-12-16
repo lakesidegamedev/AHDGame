@@ -1,22 +1,16 @@
-import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { CountryId } from "@/lib/constants/countries";
-import type { MoneyAggregates } from "@/lib/moneySupply/calculate";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { MoneyAggregates } from "@/lib/moneySupply/rules/calculate";
 
 export interface MoneySupplySnapshot extends MoneyAggregates {
-  /**
-   * Observation contract version: 1 pre-method, 2 comparable-window, 3 with
-   * bond-pool settlement inventory outside observed M2. Absent on
-   * legacy demographic/weighted observations. Growth is only comparable
-   * between snapshots on the same version; `excludedBondPoolCash` /
-   * `observedBondPoolCash` are absent before v3.
-   */
+  /** Version 5 uses the treasury and international fund balances recorded since version 3. */
   accountingVersion?: number;
   _id: string;
   turn: number;
   countryId: CountryId;
   bankId: string;
   currencyCode: CurrencyCode;
-  /** Null when the observation window is shorter than a game-quarter. */
+  /** Smoothed annualized growth of M2 plus repo cash less treasury and international fund cash, or null during warmup. */
   annualizedM2GrowthPct: number | null;
   netMoneyCreatedLifetime: number;
   /**
@@ -28,6 +22,8 @@ export interface MoneySupplySnapshot extends MoneyAggregates {
   /** The population-times-wage top-up (householdSpendingPowerRules), same terms. */
   householdSpendingPowerTurn?: number;
   householdSpendingPowerLifetime?: number;
+  /** Liquidity sterilized in the central bank's ON RRP facility (outside observed M2). */
+  overnightRepoBalance?: number;
   createdAt: Date;
 }
 
@@ -41,6 +37,10 @@ export interface MonetaryOperationRecord {
   reserveDelta: number;
   bondId?: string;
   units?: number;
+  /** Maturity bucket for auto-routed QE/QT operations. */
+  maturityBucket?: "short" | "medium" | "long" | "all";
+  /** Number of sovereign bond legs filled by a routed QE/QT operation. */
+  legsCount?: number;
   actorName: string;
   reason?: string;
   createdAt: Date;

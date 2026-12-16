@@ -2,7 +2,7 @@ import type { Db } from "mongodb";
 import { COUNTRY_CURRENCY_MAP, CURRENCY_ANCHOR_COUNTRY } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { ExchangeRate } from "@/lib/db/types";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 
 /**

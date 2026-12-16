@@ -73,7 +73,7 @@ function collections(networks: unknown[], agencies: unknown[], budgets: Budget[]
   const db = {
     collection: (name: string) => {
       if (name === "federalBudget") {
-        return {
+        const collection = {
           find: (filter: { $or?: { countryId?: { $in?: string[] } }[] }) => ({
             // Mirrors the real $or: a country qualifies by having a line OR owning a network.
             toArray: async () => {
@@ -124,6 +124,21 @@ function collections(networks: unknown[], agencies: unknown[], budgets: Budget[]
               }
             }
             return { matchedCount: 1, modifiedCount: 1 };
+          },
+        };
+        return {
+          ...collection,
+          bulkWrite: async (
+            ops: Array<{
+              updateOne: { filter: Record<string, unknown>; update: Record<string, unknown> };
+            }>
+          ) => {
+            let matchedCount = 0;
+            for (const op of ops) {
+              const result = await collection.updateOne(op.updateOne.filter, op.updateOne.update);
+              matchedCount += result.matchedCount;
+            }
+            return { matchedCount, modifiedCount: matchedCount };
           },
         };
       }

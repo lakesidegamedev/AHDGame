@@ -133,6 +133,17 @@ export default async function NewsPostPermalinkPage({ params }: Props) {
             </h1>
           )}
           <p className="mt-2 text-body text-muted">
+            {post.publisher && (
+              <>
+                <Link
+                  href={`/corporation/${post.publisher.id}`}
+                  className="font-semibold text-primary break-words hover:underline"
+                >
+                  {post.publisher.name}
+                </Link>
+                {" by "}
+              </>
+            )}
             <span className="font-medium text-foreground">{post.authorName}</span>
             <span className="mx-2">·</span>
             <time dateTime={post.createdAt.toISOString()}>{postedGameMonth}</time>

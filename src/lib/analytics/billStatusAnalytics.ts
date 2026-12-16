@@ -20,6 +20,7 @@ const BILL_STATUSES = new Set([
   "override_closing",
   "vetoed",
   "withdrawn",
+  "floor_denied",
   "cabinet_review",
   "filibustered",
 ]);

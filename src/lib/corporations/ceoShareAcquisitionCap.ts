@@ -1,5 +1,6 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation, ShareTradeHistory, ShareTradeKind, ShareOrder } from "@/lib/db/types";
+import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
+import type { ShareTradeHistory, ShareTradeKind } from "@/lib/db/types/shareTradeHistory";
 import type { ShareOffer } from "@/lib/db/types/shareListings";
 import {
   CEO_SELF_ACQUISITION_CAP_FRACTION,

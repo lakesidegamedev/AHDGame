@@ -4,7 +4,7 @@ import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
  * Money an equity market pool holds beyond what it was given or earned, in
  * local currency.
  *
- *     residual = cashLocal
+ *     residual = cashLocal + cashRemainderLocal
  *              - (seedLocal + purchasesIn + dividendsIn
  *                 - salesOut - issuanceOut - sweepOut)
  *
@@ -35,5 +35,5 @@ export function poolConservationResidual(pool: EquityMarketPool): number {
     n(l.issuanceOut) -
     n(l.sweepOut) -
     n(l.householdPayoutOut);
-  return pool.cashLocal - entitled;
+  return pool.cashLocal - entitled + n(pool.cashRemainderLocal);
 }

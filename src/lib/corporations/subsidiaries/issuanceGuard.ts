@@ -1,4 +1,4 @@
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 /**
  * A formalized subsidiary may not issue new equity (self-issuance, public share

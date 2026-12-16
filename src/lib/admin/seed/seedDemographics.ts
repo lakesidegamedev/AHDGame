@@ -1,19 +1,21 @@
 import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
 import { ApiError } from "@/lib/api/errors";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type { StateDemographics, StateDemographicTurnout, State } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
 import {
   generateStateDemographics,
   registerAndGenerate,
   stateCensusData,
 } from "@/lib/seeds/stateDemographics";
-import { stateCensusData1953 } from "@/lib/seeds/stateCensusData1953";
-import { stateCensusData1979 } from "@/lib/seeds/stateCensusData1979";
-import { stateCensusData1991 } from "@/lib/seeds/stateCensusData1991";
-import { stateCensusData1999 } from "@/lib/seeds/stateCensusData1999";
-import { stateCensusData2007 } from "@/lib/seeds/stateCensusData2007";
-import { stateCensusData2023 } from "@/lib/seeds/stateCensusData2023";
-import { stateCensusData2027 } from "@/lib/seeds/stateCensusData2027";
+import { stateCensusData1953 } from "@/lib/countries/us/data/usStateCensusData1953";
+import { stateCensusData1979 } from "@/lib/countries/us/data/usStateCensusData1979";
+import { stateCensusData1991 } from "@/lib/countries/us/data/usStateCensusData1991";
+import { stateCensusData1999 } from "@/lib/countries/us/data/usStateCensusData1999";
+import { stateCensusData2007 } from "@/lib/countries/us/data/usStateCensusData2007";
+import { stateCensusData2023 } from "@/lib/countries/us/data/usStateCensusData2023";
+import { stateCensusData2027 } from "@/lib/countries/us/data/usStateCensusData2027";
 import { selectPresetBundle, strictEraForPreset } from "@/lib/seeds/presetSelector";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { loadEraFullOverride } from "@/lib/seeds/loadEraPositionOverride";

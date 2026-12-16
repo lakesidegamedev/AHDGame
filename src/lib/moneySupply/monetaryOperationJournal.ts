@@ -4,7 +4,9 @@
  * a refused QT asset exchange refunds the original market payment before releasing the command.
  */
 import { ObjectId, type Db, type Document } from "mongodb";
-import type { Bond, CentralBank, MonetaryOperationRecord } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { MonetaryOperationRecord } from "@/lib/db/types/moneySupply";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { getBankId } from "@/lib/centralBank/helpers";
@@ -19,6 +21,7 @@ import { getAuditRequestContext } from "@/lib/observability/context";
 import { DEFAULT_TURN_LENGTH_MINUTES } from "@/lib/db/types/financialTxLog";
 import type { ActionAuditRecord } from "@/lib/db/types/actionAuditLog";
 import { settleAtomicDocumentTransition } from "@/lib/banking/atomicDocumentSettlement";
+import { cashDeltaIsRepresented } from "@/lib/banking/rules/representedCashDelta";
 import {
   resumeSettlement,
   settleTransition,
@@ -293,6 +296,16 @@ async function prepare(db: Db, command: Command): Promise<Receipt> {
   )
     throw new MonetaryOperationRejected("No bond units available for this operation");
   receipt.currency = bondPoolCurrency(bond);
+  if (command.type === "qe") {
+    const pool = await bondMarketPoolsCollection<{ _id: string; cashLocal?: number }>(db).findOne(
+      { _id: receipt.currency },
+      { projection: { cashLocal: 1 } }
+    );
+    if (!cashDeltaIsRepresented(pool?.cashLocal ?? 0, plan.consideration))
+      throw new MonetaryOperationRejected(
+        "The bond market pool cannot represent the purchase price at its current cash balance"
+      );
+  }
   receipt.cash.currency = receipt.currency;
   receipt.result = {
     ...receipt.result,

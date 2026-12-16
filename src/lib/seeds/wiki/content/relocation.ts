@@ -60,6 +60,8 @@ Press **Relocate here** on any state or region page you are eligible for. If you
 
 The third option is greyed out if the corporation cannot afford the chosen payment method (not enough Liquid Capital for cash, or a bond cooldown or the leverage cap for bonds). The other two stay available. A CEO must live in the corporation's headquarters state, so a plain move costs you the CEO seat (a national corporation's CEO only has to stay in its country).
 
+If the combined move changes your company's currency, the game cancels its open share orders and listings and refunds the escrow before conversion. Players keep their share holdings, and the company's existing bonds still pay in the currency specified at issuance.
+
 ## When the button does nothing
 
 - You moved less than 72 turns ago. The button counts down in hours or days.
@@ -68,7 +70,7 @@ The third option is greyed out if the corporation cannot afford the chosen payme
 - You have not yet confirmed the party warning.
 - The move would cut your party's territory in two (leave another member, active NPP or officeholder in a connecting region first).
 
-Holding an office or running in a race does **not** block a move. Those are cleared for you.
+The move withdraws your open candidacies and applies the office rules above. National offices stay with you if you move within the same country.
 
 ## A move from Ohio to Michigan
 

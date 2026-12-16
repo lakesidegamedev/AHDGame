@@ -7,7 +7,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { cancelPendingTransaction } from "@/lib/parties/pendingTreasuryTransactions";
-import type { PendingTreasuryTransaction } from "@/lib/db/types";
+import type { PendingTreasuryTransaction } from "@/lib/db/types/pendingTreasuryTransaction";
 import { pendingTreasuryTransactionsCollection } from "@/lib/db/repositories/pendingTreasuryTransactions";
 
 interface RouteParams {

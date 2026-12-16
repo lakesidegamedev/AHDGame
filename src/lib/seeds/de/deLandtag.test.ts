@@ -3,7 +3,7 @@ import {
   LANDTAG_CYCLE1_END_TURN_BY_LAND,
   LANDTAG_CYCLE1_END_TURN_BY_LAND_1991,
   getLandtagAnchor,
-} from "./deLandtag";
+} from "@/lib/countries/de/data/deLandtag";
 
 describe("getLandtagAnchor", () => {
   it("returns 2019-default anchor for 2019 preset", () => {

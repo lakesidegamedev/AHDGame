@@ -4,7 +4,11 @@ import { getWealthBonus } from "@/lib/constants/characterWealth";
 import { getEraNominalAmount } from "@/lib/constants/sectorSeedEra";
 import { captureEconomyResetPlan } from "./census";
 import { applyEconomyReset, type ApplyEconomyResetResult } from "./apply";
-import type { EconomyResetPlan } from "./types";
+import { ECONOMY_RESET_PHASES, type EconomyResetPlan } from "./types";
+import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
+import { withWorldResetAdmission } from "@/lib/admin/resetAdmission";
+import { storeEconomyResetPlan } from "./planStore";
 
 let db: Db;
 vi.mock("@/lib/mongodb", () => ({
@@ -33,6 +37,64 @@ let plan: EconomyResetPlan;
 let digest: string;
 let first: ApplyEconomyResetResult;
 
+async function resetLeaseFixture() {
+  const { db: resetDb, memory } = createTransactionalMemoryDb();
+  const approvalReference = "test-approval";
+  memory.seed("gameState", [
+    {
+      _id: "current",
+      worldEpochId: EPOCH,
+      currentTurn: 1,
+      preset: "1991-default",
+      isActive: true,
+      isProcessing: false,
+      corporationActionsPaused: true,
+      playerTransfersPaused: false,
+    },
+  ]);
+  const census = await captureEconomyResetPlan(resetDb, {
+    expectedWorldEpoch: EPOCH,
+    approvalReference,
+    lock: "idle",
+  });
+  return {
+    memory,
+    resetDb,
+    plan: census.plan,
+    options: {
+      expectedWorldEpoch: EPOCH,
+      approvalReference,
+      approvedDigest: census.planDigest,
+    },
+  };
+}
+
+async function finishingReset() {
+  const fixture = await resetLeaseFixture();
+  const { memory, resetDb, plan, options } = fixture;
+  const startedAt = new Date();
+  await storeEconomyResetPlan(resetDb, options.approvedDigest, plan, startedAt);
+  await memory.collection("gameState").updateOne(
+    { _id: "current" },
+    {
+      $set: {
+        isActive: false,
+        processingKind: "economyReset",
+        playerTransfersPaused: true,
+        economyReset: {
+          digest: options.approvedDigest,
+          approvalReference: options.approvalReference,
+          phasesDone: [...ECONOMY_RESET_PHASES],
+          startedAt,
+          diagnosticFailures: 3,
+          restore: { corporationActionsPaused: true, playerTransfersPaused: false },
+        },
+      },
+    }
+  );
+  return fixture;
+}
+
 async function all(name: string, filter: Document = {}) {
   return db.collection(name).find(filter).sort({ _id: 1 }).toArray();
 }
@@ -43,10 +105,11 @@ function sovereignFace(rows: Document[]) {
     .reduce((sum, bond) => sum + (bond.totalIssued ?? 0), 0);
 }
 
-beforeAll(async () => {
-  const { createTransactionalMemoryDb } = await import("@/lib/test-utils/transactionalMemoryDb");
-  const createInMemoryDb = () => createTransactionalMemoryDb().memory;
-  db = createInMemoryDb() as unknown as Db;
+async function prepareWorld() {
+  const fixture = createTransactionalMemoryDb();
+  const { memory } = fixture;
+  Object.assign(memory, { dropCollection: (name: string) => memory.collection(name).drop() });
+  db = fixture.db;
   const { bootstrapGameWorld } = await import("@/lib/admin/bootstrapGameWorld");
   await bootstrapGameWorld({ db, preset: "1991-default", resetReference: true, log: () => {} });
   await db.collection("gameState").updateOne(
@@ -355,9 +418,11 @@ beforeAll(async () => {
     approvalReference: "test-approval",
     approvedDigest: digest,
   });
-}, 900_000);
+}
 
 describe("economy-only reset end to end", () => {
+  beforeAll(prepareWorld, 900_000);
+
   it("builds a clean census and runs every phase", () => {
     expect(plan.blockers).toEqual([]);
     expect(plan.characters.map((row) => row.id)).toContain(characterId.toHexString());
@@ -593,6 +658,116 @@ describe("economy-only reset end to end", () => {
         approvalReference: "test-approval",
         approvedDigest: "0".repeat(64),
       })
-    ).rejects.toThrow(/different economy reset/);
+    ).rejects.toThrow("different economy reset");
+  });
+});
+
+describe("economy reset lease orchestration", () => {
+  it("restores the original pause settings when the plan fails approval", async () => {
+    const { memory, resetDb, options } = await resetLeaseFixture();
+    await expect(
+      applyEconomyReset(resetDb, { ...options, approvedDigest: "wrong" })
+    ).rejects.toThrow("differs from the reviewed census");
+    const state = memory.collection("gameState").docs[0];
+    expect(state).toMatchObject({
+      isActive: true,
+      isProcessing: false,
+      processingKind: null,
+      corporationActionsPaused: true,
+      playerTransfersPaused: false,
+    });
+    expect(state.economyReset).toBeUndefined();
+  });
+
+  it("blocks double admission and resumes after a phase receipt survives interruption", async () => {
+    const { memory, resetDb, options } = await resetLeaseFixture();
+    const fault = withInjectedCrash(memory, {
+      collection: "gameState",
+      op: "updateOne",
+      onCall: 1,
+      matches: ([, update]) =>
+        (update as Document).$addToSet?.["economyReset.phasesDone"] === "holders",
+      afterWrite: true,
+    });
+    const states = memory.collection("gameState");
+    const updateOne = states.updateOne.bind(states);
+    vi.spyOn(states, "updateOne").mockImplementationOnce(async (filter, update, config) => {
+      const result = await updateOne(filter, update, config);
+      expect(result.modifiedCount).toBe(1);
+      await expect(applyEconomyReset(resetDb, options)).rejects.toThrow("maintenance");
+      return result;
+    });
+
+    await expect(applyEconomyReset(fault.db, options)).rejects.toThrow("crash after gameState");
+    expect(states.docs[0]).toMatchObject({
+      isActive: false,
+      isProcessing: false,
+      processingKind: "economyReset",
+      corporationActionsPaused: true,
+      playerTransfersPaused: true,
+      economyReset: { digest: options.approvedDigest, phasesDone: ["holders"] },
+    });
+    await expect(withWorldResetAdmission(resetDb, async () => "admitted")).rejects.toThrow(
+      "processing"
+    );
+
+    const nextPhase = new Error("stop before the next phase");
+    const log = vi.fn(() => {
+      throw nextPhase;
+    });
+    await expect(applyEconomyReset(resetDb, { ...options, log })).rejects.toBe(nextPhase);
+    expect(log).toHaveBeenCalledExactlyOnceWith("Economy reset phase: bonds");
+  });
+
+  it("retries as a no-op after losing the final write acknowledgement", async () => {
+    const { memory, resetDb, options } = await finishingReset();
+    const fault = withInjectedCrash(memory, {
+      collection: "gameState",
+      op: "updateOne",
+      onCall: 1,
+      afterWrite: true,
+      matches: ([, update]) => Boolean((update as Document).$set?.["economyReset.completedAt"]),
+    });
+    await expect(applyEconomyReset(fault.db, options)).rejects.toThrow("crash after gameState");
+    const state = memory.collection("gameState").docs[0];
+    expect(state).toMatchObject({
+      isActive: false,
+      processingKind: null,
+      isProcessing: false,
+      processingHolderId: null,
+      processingStartedAt: null,
+      processingHeartbeatAt: null,
+      corporationActionsPaused: true,
+      playerTransfersPaused: false,
+      economyReset: { completedAt: expect.any(Date), diagnosticFailures: 3 },
+    });
+    await expect(applyEconomyReset(resetDb, options)).resolves.toMatchObject({
+      noop: true,
+      diagnosticFailures: 3,
+    });
+    await withWorldResetAdmission(resetDb, async () => {
+      await expect(applyEconomyReset(resetDb, options)).rejects.toThrow("world reset");
+    });
+  });
+
+  it("rejects completion when the world epoch changes before the final write", async () => {
+    const { memory, resetDb, options } = await finishingReset();
+    const logs = memory.collection("adminLogs");
+    const updateOne = logs.updateOne.bind(logs);
+    vi.spyOn(logs, "updateOne").mockImplementation(async (filter, update, config) => {
+      const state = memory.collection("gameState").docs[0];
+      state.worldEpochId = "replacement";
+      state.processingHolderId = "replacement";
+      return updateOne(filter, update, config);
+    });
+    await expect(applyEconomyReset(resetDb, options)).rejects.toThrow(
+      "could not record completion"
+    );
+    expect(memory.collection("gameState").docs[0]).toMatchObject({
+      worldEpochId: "replacement",
+      processingHolderId: "replacement",
+      isProcessing: true,
+    });
+    expect(memory.collection("gameState").docs[0]).not.toHaveProperty("economyReset.completedAt");
   });
 });

@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { BillVoteSnapshot } from "@/lib/db/types/voteSnapshot";
 import {
   buildScopedVoteInputs,

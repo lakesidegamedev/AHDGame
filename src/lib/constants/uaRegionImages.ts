@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Ukraine's six regions (Wikimedia Commons via
  * the stable Special:FilePath redirect), keyed by region id (= `states._id`,
- * matching `src/lib/seeds/ua/uaRegions.ts` / `uaRegions1953.ts`).
+ * matching `src/lib/countries/ukr/data/uaRegions.ts` / `uaRegions1953.ts`).
  *
  * Follows `blrRegionImages.ts`. Subjects are chosen for what the region IS in
  * the simulation - the Donbas is a coalfield, the Dnieper belt is metallurgy,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { electorateFromFixture } from "@/lib/demographics/electorateFixture";
 import { computeMedianVoter, computeNationalEvWeightedMedian } from "./medianVoter";
-import type { DemographicCategory, CensusGroupView } from "@/lib/db/types";
+import type { DemographicCategory, CensusGroupView } from "@/lib/db/types/demographics";
 
 function makeCategories(): DemographicCategory[] {
   return [

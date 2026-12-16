@@ -67,8 +67,10 @@ export interface CountryMapConfig {
    * Optional custom extractor for the feature ID string from a geo feature.
    * Defaults to: String(geo.id ?? geo.properties?.id ?? geo.properties?.RS ?? "")
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  featureIdExtractor?: (geo: any) => string;
+  featureIdExtractor?: (geo: {
+    id?: string | number;
+    properties?: Record<string, unknown> | null;
+  }) => string;
   /** Projection type to use for the subnational map */
   projection?: "albers-usa" | "mercator";
   /** Mercator projection center [longitude, latitude] (overrides per-country default) */

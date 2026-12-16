@@ -1,7 +1,8 @@
 import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import type { Db, ObjectId } from "mongodb";
 import { ObjectId as MongoObjectId } from "mongodb";
-import type { GovernorAddress, PartyGroupFavorability } from "@/lib/db/types";
+import type { GovernorAddress } from "@/lib/db/types/governorAddress";
+import type { PartyGroupFavorability } from "@/lib/db/types/partyGroupFavorability";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   ADDRESS_COOLDOWN_TURNS,

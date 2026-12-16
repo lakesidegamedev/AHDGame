@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { AltCluster } from "../types";
+import type { AltCluster } from "@/lib/db/types/altDetection";
 import type { CollectionSource } from "./source";
 
 /**

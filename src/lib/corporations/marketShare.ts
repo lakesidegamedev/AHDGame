@@ -9,7 +9,8 @@
  */
 
 import type { Db, Filter } from "mongodb";
-import type { Corporation, CorporateSector, State } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
   resolveSectorHostCurrencyCode,

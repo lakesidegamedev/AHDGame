@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { containsBlockedName } from "@/lib/moderation";
 import { schemas } from "@/lib/api/validate";
+import { EXPULSION_REASON_MAX_LENGTH } from "@/lib/parties/rules/memberExpulsion";
+import {
+  UK_NATIONAL_LEADERSHIP_MIN_DURATION_TURNS,
+  NATIONAL_ELECTION_MAX_DURATION_TURNS,
+} from "@/lib/elections/party/nationalPartyElectionConstants";
 
 function moderatedNameSchema(label: string, minLength: number, maxLength: number) {
   return z
@@ -51,7 +56,17 @@ export const createProposalSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("electionDuration"),
-    durationTurns: z.number().int().min(168).max(420),
+    durationTurns: z
+      .number()
+      .int()
+      .min(UK_NATIONAL_LEADERSHIP_MIN_DURATION_TURNS)
+      .max(NATIONAL_ELECTION_MAX_DURATION_TURNS),
+  }),
+  z.object({
+    type: z.literal("interimChairAppointment"),
+    targetCharacterId: schemas.objectId,
+    vacancyId: schemas.objectId,
+    electionId: schemas.objectId,
   }),
   z.object({
     type: z.literal("removeOfficeHolder"),
@@ -74,6 +89,15 @@ export const createProposalSchema = z.discriminatedUnion("type", [
     // rejects a proposal whose `mode` matches the party's current
     // setting (no-op proposals not allowed).
     mode: z.enum(["single", "double"]),
+  }),
+  z.object({
+    type: z.literal("expelMember"),
+    targetCharacterId: schemas.objectId,
+    reason: z.string().trim().max(EXPULSION_REASON_MAX_LENGTH).optional(),
+  }),
+  z.object({
+    type: z.literal("unbanMember"),
+    targetCharacterId: schemas.objectId,
   }),
 ]);
 

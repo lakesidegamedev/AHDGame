@@ -218,10 +218,8 @@ describe("StateEconomy", () => {
     render(<StateEconomy stateId="TX" countryId="US" />);
 
     await waitFor(() => expect(screen.getByText("$1.82T")).toBeTruthy());
-    expect(screen.getByText("No untapped demand")).toBeTruthy();
-    expect(
-      screen.getByText("A new plant here would compete with current producers for sales.")
-    ).toBeTruthy();
+    expect(screen.getByText("No measured room to build")).toBeTruthy();
+    expect(screen.getByTitle("Room for 0 units/day of new capacity")).toBeTruthy();
     const buildHere = screen.getByRole("link", { name: /Build here/i });
     expect(buildHere.getAttribute("href")).toBe(
       "/corporation/corp-me?tab=sectors&expand=1&state=TX&sectorType=energy"

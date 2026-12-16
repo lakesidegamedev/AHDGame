@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { expandToSubRegions } from "./expandToSubRegions";
-import { scoRegions } from "@/lib/seeds/sco/scoRegions";
+import { scoRegions } from "@/lib/countries/sco/data/scoRegions";
 
 describe("expandToSubRegions — structural", () => {
   let db: MockDb;

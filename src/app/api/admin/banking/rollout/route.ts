@@ -6,7 +6,7 @@ import { errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { createAdminLog } from "@/lib/adminLog";
 import { getCurrentTurn } from "@/lib/currentTurn";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { FOREX_ACTIVE_CURRENCIES } from "@/lib/constants/currencies";
 import { loadBankingPolicy } from "@/lib/banking/policy";
 import { buildBankingHealth, type BankingHealthReport } from "@/lib/banking/health";

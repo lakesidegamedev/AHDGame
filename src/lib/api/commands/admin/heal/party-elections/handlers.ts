@@ -5,11 +5,9 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
-import type {
-  StatePartyElection,
-  NationalPartyElection,
-  NationalCommitteeElection,
-} from "@/lib/db/types";
+import type { NationalCommitteeElection } from "@/lib/db/types/nationalCommitteeElection";
+import type { NationalPartyElection } from "@/lib/db/types/nationalPartyElection";
+import type { StatePartyElection } from "@/lib/db/types/statePartyElection";
 import type {
   CommitteeElectionIssue,
   ElectionIssue,
@@ -22,6 +20,12 @@ import type { Document } from "mongodb";
 import { nationalPartyElectionsCollection } from "@/lib/db/repositories/nationalPartyElections";
 import { statePartyElectionsCollection } from "@/lib/db/repositories/statePartyElections";
 import { nationalCommitteeElectionsCollection } from "@/lib/db/repositories/nationalCommitteeElections";
+import { logger } from "@/lib/observability/logger";
+
+type LegacyElectionField = "startTurn" | "endTurn" | "durationTurns" | "countryId";
+type LegacyElection<T> = Omit<T, LegacyElectionField> & {
+  [K in keyof T & LegacyElectionField]?: T[K] | null;
+};
 
 /**
  * GET /api/admin/heal/party-elections
@@ -35,7 +39,9 @@ export async function GET() {
     const db = await getDb();
 
     // Find state elections missing fields
-    const stateElectionsWithIssues = (await statePartyElectionsCollection<Document>(db)
+    const stateElectionsWithIssues = await statePartyElectionsCollection<
+      LegacyElection<StatePartyElection>
+    >(db)
       .find({
         $or: [
           { startTurn: { $exists: false } },
@@ -46,10 +52,12 @@ export async function GET() {
           { durationTurns: null },
         ],
       })
-      .toArray()) as unknown as StatePartyElection[];
+      .toArray();
 
     // Find national elections missing fields (including countryId)
-    const nationalElectionsWithIssues = (await nationalPartyElectionsCollection<Document>(db)
+    const nationalElectionsWithIssues = await nationalPartyElectionsCollection<
+      LegacyElection<NationalPartyElection>
+    >(db)
       .find({
         $or: [
           { startTurn: { $exists: false } },
@@ -62,7 +70,7 @@ export async function GET() {
           { countryId: null },
         ],
       })
-      .toArray()) as unknown as NationalPartyElection[];
+      .toArray();
 
     const stateIssues: StateElectionIssue[] = stateElectionsWithIssues.map((e) => ({
       _id: e._id.toString(),
@@ -90,7 +98,9 @@ export async function GET() {
     }));
 
     // Find committee elections missing fields (including countryId)
-    const committeeElectionsWithIssues = (await nationalCommitteeElectionsCollection<Document>(db)
+    const committeeElectionsWithIssues = await nationalCommitteeElectionsCollection<
+      LegacyElection<NationalCommitteeElection>
+    >(db)
       .find({
         $or: [
           { startTurn: { $exists: false } },
@@ -103,7 +113,7 @@ export async function GET() {
           { countryId: null },
         ],
       })
-      .toArray()) as unknown as NationalCommitteeElection[];
+      .toArray();
 
     const committeeIssues: CommitteeElectionIssue[] = committeeElectionsWithIssues.map((e) => ({
       _id: e._id.toString(),
@@ -157,7 +167,9 @@ export async function POST() {
     let nationalFixed = 0;
 
     // Fix state elections
-    const stateElectionsToFix = (await statePartyElectionsCollection<Document>(db)
+    const stateElectionsToFix = await statePartyElectionsCollection<
+      LegacyElection<StatePartyElection>
+    >(db)
       .find({
         $or: [
           { startTurn: { $exists: false } },
@@ -168,7 +180,7 @@ export async function POST() {
           { durationTurns: null },
         ],
       })
-      .toArray()) as unknown as StatePartyElection[];
+      .toArray();
 
     for (const election of stateElectionsToFix) {
       let startTurn: number | null = null;
@@ -176,13 +188,15 @@ export async function POST() {
       let durationTurns: number = defaultDuration;
 
       // Try to find a sibling election with valid turn fields
-      const siblingElection = (await statePartyElectionsCollection<Document>(db).findOne({
+      const siblingElection = await statePartyElectionsCollection<
+        LegacyElection<StatePartyElection>
+      >(db).findOne({
         stateId: election.stateId,
         partyId: election.partyId,
         position: { $ne: election.position },
         startTurn: { $exists: true, $ne: null },
         endTurn: { $exists: true, $ne: null },
-      })) as StatePartyElection | null;
+      });
 
       if (siblingElection && siblingElection.startTurn != null && siblingElection.endTurn != null) {
         startTurn = siblingElection.startTurn;
@@ -213,7 +227,9 @@ export async function POST() {
     }
 
     // Fix national elections
-    const nationalElectionsToFix = (await nationalPartyElectionsCollection<Document>(db)
+    const nationalElectionsToFix = await nationalPartyElectionsCollection<
+      LegacyElection<NationalPartyElection>
+    >(db)
       .find({
         $or: [
           { startTurn: { $exists: false } },
@@ -226,7 +242,7 @@ export async function POST() {
           { countryId: null },
         ],
       })
-      .toArray()) as unknown as NationalPartyElection[];
+      .toArray();
 
     for (const election of nationalElectionsToFix) {
       let startTurn: number | null = null;
@@ -243,9 +259,10 @@ export async function POST() {
         endTurn: { $exists: true, $ne: null },
       };
       if (election.countryId) siblingQuery.countryId = election.countryId;
-      const siblingElection = (await nationalPartyElectionsCollection<Document>(db).findOne(
-        siblingQuery
-      )) as NationalPartyElection | null;
+      const siblingElection =
+        await nationalPartyElectionsCollection<LegacyElection<NationalPartyElection>>(db).findOne(
+          siblingQuery
+        );
 
       if (siblingElection && siblingElection.startTurn != null && siblingElection.endTurn != null) {
         startTurn = siblingElection.startTurn;
@@ -278,9 +295,10 @@ export async function POST() {
             countryId = parties[0].countryId;
           } else if (parties.length > 1) {
             // Multiple parties with same sequentialId - default to US
-            console.warn(
-              `[HealPartyElections] Ambiguous: ${parties.length} parties with sequentialId ${partySeqId}, defaulting to US`
-            );
+            logger.warn("HealPartyElections", "Defaulting to US due to ambiguous party lookup", {
+              partySeqId,
+              partyCount: parties.length,
+            });
             countryId = "US";
           }
         }
@@ -306,7 +324,9 @@ export async function POST() {
     }
 
     // Fix committee elections
-    const committeeElectionsToFix = (await nationalCommitteeElectionsCollection<Document>(db)
+    const committeeElectionsToFix = await nationalCommitteeElectionsCollection<
+      LegacyElection<NationalCommitteeElection>
+    >(db)
       .find({
         $or: [
           { startTurn: { $exists: false } },
@@ -319,7 +339,7 @@ export async function POST() {
           { countryId: null },
         ],
       })
-      .toArray()) as unknown as NationalCommitteeElection[];
+      .toArray();
 
     let committeeFixed = 0;
     const committeeDuration = 168; // Committee elections are 168 turns (1 week)
@@ -351,8 +371,10 @@ export async function POST() {
             countryId = parties[0].countryId;
           } else if (parties.length > 1) {
             // Multiple parties with same sequentialId - default to US
-            console.warn(
-              `[HealPartyElections] Committee: Ambiguous: ${parties.length} parties with sequentialId ${partySeqId}, defaulting to US`
+            logger.warn(
+              "HealPartyElections",
+              "Defaulting to US due to ambiguous committee party lookup",
+              { partySeqId, partyCount: parties.length }
             );
             countryId = "US";
           }

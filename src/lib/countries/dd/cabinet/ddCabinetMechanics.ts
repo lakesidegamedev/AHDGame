@@ -13,7 +13,7 @@
  * seat while the levers stay shared. Pinned by ddCabinetMechanics.test.ts.
  */
 import type { CabinetPositionMechanics } from "@/lib/constants/cabinetMechanicsTypes";
-import { RU_CABINET_MECHANICS } from "@/lib/constants/ruCabinetMechanics";
+import { RU_CABINET_MECHANICS } from "@/lib/countries/ru/cabinet/ruCabinetMechanics";
 
 const { premier, ...sharedCouncilMechanics } = RU_CABINET_MECHANICS;
 

@@ -1,3 +1,12 @@
+import { isUsFloorLeadershipCountry } from "@/lib/countries/us/elections/floorLeadership";
+import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
+import { notifyBillsVoteOpen } from "@/lib/turn/billLifecycle/lifecycleHelpers";
+import {
+  floorOpeningFields,
+  pendingFloorChamber,
+  seatedPlayerFloorLeader,
+} from "@/lib/congress/floorLeadership";
+import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import { withAtomicStatusResult } from "@/lib/api/withAtomicStatusResult";
 import { applyV2BillVotePolicyShift } from "@/lib/legislature/v2VotePolicyShift";
 import { billVotePositions } from "@/lib/legislature/votePositions";
@@ -27,7 +36,8 @@ import { buildEmbeddedVoteTallyUpdate } from "@/lib/votes/embeddedVoteTally";
 import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
 import { getGameState } from "@/lib/gameState";
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
-import type { Bill, Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Bill } from "@/lib/db/types/legislation";
 import { isBannedParty } from "@/lib/turn/onePartyConstraints";
 import { getCountryState } from "@/lib/countryState";
 import { statMultiplier } from "@/lib/stats/statMultiplier";
@@ -42,15 +52,22 @@ import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParti
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
+import { amendNationalOmnibusBill, type AmendOmnibusInput } from "@/lib/appropriations/amendments";
+import { logger } from "@/lib/observability/logger";
+import { reopenWithdrawnUKBudget } from "@/lib/countries/uk/db/budgets";
 
 export type NationalBillActionInput =
+  | { action: "designate_confidence" }
+  | { action: "open_floor_vote" }
+  | { action: "decline_floor_vote" }
   | { action: "vote"; vote: "for" | "against" | "abstain" }
   | { action: "veto_override_vote"; vote: "for" | "against" }
   | { action: "cosponsor" }
   | { action: "uncosponsor" }
   | { action: "withdraw" }
   | { action: "presidential_action"; decision: "sign" | "veto"; vetoMessage?: string }
-  | { action: "filibuster" };
+  | { action: "filibuster" }
+  | ({ action: "amend_omnibus" } & AmendOmnibusInput);
 
 export async function performNationalBillAction(
   db: Db,
@@ -95,6 +112,90 @@ async function performNationalBillActionInTransaction(
     getOfficeTypeForChamber(countryId, key, preset, config)
   );
   const action = input.action;
+  if (action === "designate_confidence") {
+    const { designateConfidenceBill } =
+      await import("@/lib/countries/uk/confidence/billConfidence");
+    return designateConfidenceBill(db, bill, character._id, currentTurn, now);
+  }
+  if (action === "amend_omnibus") {
+    return amendNationalOmnibusBill(db, {
+      character,
+      bill,
+      countryId,
+      isAdmin: authUser.isAdmin,
+      input: {
+        lines: input.lines,
+        escalation: input.escalation,
+        taxChanges: input.taxChanges,
+        cancelledPrograms: input.cancelledPrograms,
+        startedPrograms: input.startedPrograms,
+        subsidyChanges: input.subsidyChanges,
+        note: input.note,
+      },
+    });
+  }
+  if (action === "open_floor_vote" || action === "decline_floor_vote") {
+    const chamber = pendingFloorChamber(bill);
+    if (!isUsFloorLeadershipCountry(countryId) || !chamber)
+      return { status: 409, body: { error: "This bill is not awaiting a floor vote." } };
+    const leader = await seatedPlayerFloorLeader(db, chamber);
+    if (!leader?.equals(character._id))
+      return {
+        status: 403,
+        body: { error: "Only the seated chamber majority leader can decide this vote." },
+      };
+    // Fence a concurrent leadership replacement in the same transaction.
+    const fenced = await congressLeadersCollection<Document>(db).updateOne(
+      {
+        role: chamber === "house" ? "majority_leader_house" : "majority_leader_senate",
+        characterId: character._id,
+      },
+      { $inc: { floorVoteRevision: 1 } }
+    );
+    const seated = await electedOfficialsCollection<Document>(db).updateOne(
+      {
+        characterId: character._id,
+        officeType: chamber,
+        isNPP: { $ne: true },
+        $and: [
+          { $or: [{ countryId: "US" }, { countryId: { $exists: false } }] },
+          { $or: [{ seatsHeld: { $gt: 0 } }, { seatsHeld: { $exists: false } }] },
+        ],
+      },
+      { $inc: { floorVoteRevision: 1 } }
+    );
+    if (seated.matchedCount !== 1)
+      return { status: 409, body: { error: "Your chamber seat changed. Please refresh." } };
+    if (fenced.matchedCount !== 1)
+      return { status: 409, body: { error: "Chamber leadership changed. Please refresh." } };
+    const opened = await billsCollection(db).updateOne(
+      { _id: bill._id, status: bill.status, floorLeadershipGate: true, currentChamber: chamber },
+      {
+        $set:
+          action === "open_floor_vote"
+            ? floorOpeningFields(bill, now, currentTurn)
+            : {
+                status: "floor_denied",
+                floorDenial: { chamber, leaderId: character._id, decidedAt: now },
+                updatedAt: now,
+              },
+      }
+    );
+    if (opened.modifiedCount !== 1)
+      return { status: 409, body: { error: "The bill has changed. Please refresh." } };
+    if (action === "open_floor_vote") {
+      await afterCommit(db, () =>
+        notifyBillsVoteOpen(unboundDb(db), [{ bill, chamberType: chamber }])
+      );
+    }
+    return {
+      status: 200,
+      body: {
+        message:
+          action === "open_floor_vote" ? "Floor voting is now open." : "Floor vote declined.",
+      },
+    };
+  }
   if (
     (config.legislature.lowerChamber.elected === false ||
       config.legislature.lowerChamber.seats < 1) &&
@@ -411,7 +512,10 @@ async function performNationalBillActionInTransaction(
           ledgerEntry,
         });
       } catch (error) {
-        console.warn("[policyShift] Failed to apply policy shift from congress vote:", error);
+        logger.warn("policyShift", "Failed to apply policy shift from congress vote", {
+          error,
+          billId: bill._id.toString(),
+        });
         if (bill.provisions?.some((p) => p.type === "reset_law"))
           return {
             status: 503,
@@ -510,7 +614,10 @@ async function performNationalBillActionInTransaction(
           "vetoOverrideVotes"
         );
       } catch (error) {
-        console.warn("[policyShift] Failed to apply policy shift from override vote:", error);
+        logger.warn("policyShift", "Failed to apply policy shift from override vote", {
+          error,
+          billId: bill._id.toString(),
+        });
         if (bill.provisions?.some((p) => p.type === "reset_law"))
           return {
             status: 503,
@@ -565,14 +672,12 @@ async function performNationalBillActionInTransaction(
       const { awardAchievement } = await import("@/lib/achievements");
       await awardAchievement(new ObjectId(authUser.userId), "cosponsor", character._id);
     } catch (error) {
-      console.error(
-        JSON.stringify({
-          error: "achievement_check_failed",
-          operation: "bill_cosponsor_achievement",
-          timestamp: new Date().toISOString(),
-          details: error instanceof Error ? error.message : "Unknown error",
-        })
-      );
+      logger.error("nationalBillActions", "Bill cosponsor achievement check failed", error, {
+        error: "achievement_check_failed",
+        operation: "bill_cosponsor_achievement",
+        timestamp: new Date().toISOString(),
+        details: error instanceof Error ? error.message : "Unknown error",
+      });
     }
     return { status: 200, body: { message: `${character.name} added as co-sponsor.` } };
   }
@@ -615,10 +720,24 @@ async function performNationalBillActionInTransaction(
         },
       };
     }
-    await billsCollection(db).updateOne(
-      { _id: bill._id },
+    const withdrawn = await billsCollection(db).updateOne(
+      { _id: bill._id, status: bill.status },
       { $set: { status: "withdrawn", updatedAt: now } }
     );
+    if (withdrawn.matchedCount !== 1) {
+      return { status: 409, body: { error: "The bill status changed. Please refresh." } };
+    }
+    if (
+      countryHasFeature("ukLib", countryId) &&
+      bill.category === "budget" &&
+      bill.budgetFiscalYear != null
+    ) {
+      await reopenWithdrawnUKBudget(
+        db,
+        { fiscalYear: bill.budgetFiscalYear, billId: bill._id, proposedAt: bill.proposedAt },
+        now
+      );
+    }
 
     await captureBillStatusChanged({
       db,
@@ -680,6 +799,16 @@ async function performNationalBillActionInTransaction(
       return {
         status: 400,
         body: { error: "Filibuster is only available in the US Senate." },
+      };
+    }
+
+    if (bill.category === "appropriations") {
+      return {
+        status: 400,
+        body: {
+          error:
+            "Appropriations omnibus bills are exempt from the Senate filibuster and pass by simple majority.",
+        },
       };
     }
 

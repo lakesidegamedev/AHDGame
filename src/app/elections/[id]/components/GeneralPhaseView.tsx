@@ -17,7 +17,7 @@ import { RaceDetailTabs, type RaceDetailPane } from "./RaceDetailTabs";
 import { StateOrganizationTab } from "@/app/political-operations/components/StateOrganizationTab";
 import { GeneralVoteCharts, type LineSeries } from "./ElectionDetailCharts";
 import { buildGeneralColors } from "@/lib/utils/politics";
-import { states as referenceStates } from "@/lib/seeds/reference/states";
+import { states as referenceStates } from "@/lib/countries/us/data/usStates";
 import type { ElectionDetail } from "./ElectionDetailTypes";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 

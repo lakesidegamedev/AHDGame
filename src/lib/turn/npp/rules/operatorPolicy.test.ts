@@ -66,18 +66,21 @@ describe("owner policy", () => {
     expect(operatorMay(p, "divest")).toBe(true);
   });
 
-  it("reads ask as never where the owner has no advisory to read", () => {
+  it("retains ask only for supported proposals or advisories with an autopilot owner", () => {
     const p = resolveOperatorPermissions(autopilot, {
       setTurn: 1,
-      actions: { found: "ask", divest: "ask", budgets: "ask" },
+      actions: { found: "ask", dividends: "ask", divest: "ask", budgets: "ask" },
     });
-    expect(p.actions.found).toBe("never");
+    expect(p.actions.found).toBe("ask");
+    expect(p.actions.dividends).toBe("ask");
     expect(p.actions.budgets).toBe("never");
     expect(p.actions.divest).toBe("ask");
     const caretaker = resolveOperatorPermissions(
       { autopilot: false, caretaker: true, ownedByParent: false },
-      { setTurn: 1, actions: { divest: "ask", research: "ask" } }
+      { setTurn: 1, actions: { found: "ask", dividends: "ask", divest: "ask", research: "ask" } }
     );
+    expect(caretaker.actions.found).toBe("never");
+    expect(caretaker.actions.dividends).toBe("never");
     expect(caretaker.actions.divest).toBe("never");
     expect(caretaker.actions.research).toBe("never");
   });

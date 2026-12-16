@@ -1,4 +1,4 @@
-import type { ElectionCandidate } from "@/lib/db/types";
+import type { ElectionCandidate } from "@/lib/db/types/election";
 import { ObjectId, type Db } from "mongodb";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 

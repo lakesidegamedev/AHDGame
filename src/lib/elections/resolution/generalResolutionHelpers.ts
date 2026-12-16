@@ -1,12 +1,9 @@
 import type { Db } from "mongodb";
-import type {
-  Election,
-  ElectionStatus,
-  ElectionVoteTally,
-  ElectedOfficial,
-  NPP,
-  OfficeType,
-} from "@/lib/db/types";
+import type { OfficeType } from "@/lib/db/types/character";
+import type { Election, ElectionStatus } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import {
   MULTI_SEAT_TYPES,
   isCommonsGeneralElection,
@@ -31,6 +28,7 @@ import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import type { Document } from "mongodb";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
+import { logger } from "@/lib/observability/logger";
 
 export interface OneElectionResult {
   resolved: boolean;
@@ -330,10 +328,11 @@ export async function resolveElectionWithNoTally(
       if (election.electionType === "senate") {
         await notifyGovernorOfSenateVacancy(db, election.state, election.senateClass);
       }
-      console.log(
-        `[Turn] Vacated ${election.electionType} seat ` +
-          `(${election.state}${election.senateClass ? ` Class ${election.senateClass}` : ""}) — election resolved with no tally`
-      );
+      logger.info("Turn", "Vacated seat after resolving election with no tally", {
+        electionType: election.electionType,
+        state: election.state,
+        senateClass: election.senateClass,
+      });
     }
   }
   // An empty Commons by-election seats nobody: reopen its claimed vacancies
@@ -447,10 +446,11 @@ export async function resolveElectionWithZeroVotes(
       if (election.electionType === "senate") {
         await notifyGovernorOfSenateVacancy(db, election.state, election.senateClass);
       }
-      console.log(
-        `[Turn] Vacated ${election.electionType} seat ` +
-          `(${election.state}${election.senateClass ? ` Class ${election.senateClass}` : ""}) — election resolved with zero votes cast`
-      );
+      logger.info("Turn", "Vacated seat after resolving election with zero votes cast", {
+        electionType: election.electionType,
+        state: election.state,
+        senateClass: election.senateClass,
+      });
     }
   }
   // An empty Commons by-election seats nobody: reopen its claimed vacancies
@@ -560,10 +560,11 @@ export async function resolveElectionWithNoRankedCandidates(
       if (election.electionType === "senate") {
         await notifyGovernorOfSenateVacancy(db, election.state, election.senateClass);
       }
-      console.log(
-        `[Turn] Vacated ${election.electionType} seat ` +
-          `(${election.state}${election.senateClass ? ` Class ${election.senateClass}` : ""}) — election resolved with no ranked candidates`
-      );
+      logger.info("Turn", "Vacated seat after resolving election with no ranked candidates", {
+        electionType: election.electionType,
+        state: election.state,
+        senateClass: election.senateClass,
+      });
     }
   }
   // An empty Commons by-election seats nobody: reopen its claimed vacancies

@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /**
  * Wales's 6 sub-regions as latent State documents, modeled on `ieRegions.ts`.

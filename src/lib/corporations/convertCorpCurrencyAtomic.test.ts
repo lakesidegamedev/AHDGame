@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { convertCorpCurrency } from "./convertCorpCurrency";
 vi.mock("@/lib/currency/featureFlag", () => ({ isForexEnabled: async () => false }));

@@ -341,6 +341,38 @@ describe.skipIf(!REAL_MONGO_ENABLED)("value safety on an owned Mongo replica set
       { balance: 0, accruedInterest: 0 }
     );
   }, 20000);
+  it("retries the quarterly transaction when its income receipt changes during payout", async () => {
+    const owner = await savingsWorld();
+    await processSavingsInterestTurn(db, 12);
+    const receipts = db.collection<Row>("playerIncomeTaxBatches");
+    let attempts = 0;
+    const racing = intercept(db, "playerIncomeTaxBatches", "replaceOne", async (_args, run) => {
+      if (++attempts === 1) {
+        const updated = await receipts.updateOne(
+          { kind: "income-payout", turn: 12 },
+          { $set: { reviewed: true } }
+        );
+        expect(updated.modifiedCount).toBe(1);
+      }
+      return run();
+    });
+    await processSavingsInterestTurn(racing, 24);
+    expect(attempts).toBe(2);
+    await processSavingsInterestTurn(db, 24);
+    expect(await receipts.countDocuments({ kind: "income-payout", turn: 24 })).toBe(1);
+    expect(await db.collection("savingsLedger").countDocuments()).toBe(2);
+    expect(
+      await db.collection("bankMoneyMoves").countDocuments({
+        phase: "savings-interest",
+        turn: 24,
+        status: "applied",
+      })
+    ).toBe(1);
+    const wallet = await db.collection<Row>("characters").findOne({ _id: owner });
+    const account = await db.collection<Row>("savingsAccounts").findOne({ _id: "synthetic" });
+    expect(account?.balance).toBeCloseTo(10005.2, 8);
+    expect(wallet?.currencyBalances.savings.USD).toBe(account?.balance);
+  }, 20000);
   it("joins quarterly tax settlement to the phase transaction without a nested-session deadlock", async () => {
     const owner = await savingsWorld();
     let fail = true;
@@ -617,13 +649,11 @@ describe.skipIf(!REAL_MONGO_ENABLED)("value safety on an owned Mongo replica set
       { _id: "NY", economic: { gdpGrowth: { value: 4 } } },
       { _id: "federal", economic: { gdpGrowth: { value: 4 } } },
     ]);
-    let writes = 0;
     const fault = intercept(db, "macroMetricsHistory", "bulkWrite", async (_args, run) => {
-      const result = await run();
-      if (++writes === 2) throw new Error("Lost national history acknowledgement");
-      return result;
+      await run();
+      throw new Error("Lost history acknowledgement");
     });
-    await expect(snapshotMetricHistory(fault, 100)).rejects.toThrow("Lost national history");
+    await expect(snapshotMetricHistory(fault, 100)).rejects.toThrow("Lost history acknowledgement");
     expect(await db.collection("macroMetricsHistory").countDocuments()).toBe(0);
     await snapshotMetricHistory(db, 100);
     expect(await db.collection("macroMetricsHistory").countDocuments()).toBe(2);

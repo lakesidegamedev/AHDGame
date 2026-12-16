@@ -132,6 +132,6 @@ describe("/api/corporations/[id]/operator-policy", () => {
   it("clears the policy", async () => {
     const res = await DELETE(new Request("http://localhost/x", { method: "DELETE" }), ctx);
     expect(res.status).toBe(200);
-    expect(firstUpdate()[1].$unset).toEqual({ operatorPolicy: "" });
+    expect(firstUpdate()[1].$unset).toEqual({ operatorPolicy: "", "autopilot.proposals": "" });
   });
 });

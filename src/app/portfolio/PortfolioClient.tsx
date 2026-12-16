@@ -33,6 +33,7 @@ import {
   type PortfolioRailItem,
 } from "./components/PortfolioShell";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import { WalletStimulus } from "./components/WalletStimulus";
 import type { LocSnapshot } from "./components/LoansPane";
 import type { Holding, BondHolding } from "@/components/portfolio/HoldingsTables";
 
@@ -132,10 +133,48 @@ const LEGACY_TAB_MAP: Record<string, Section> = {
   currency: "cash",
 };
 
-// GET /api/character/portfolio is typed `any` (wide payload); the server seed
-// carries the same shape, so mirror that here rather than duplicate ~18 fields.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type PortfolioSeed = any;
+interface PortfolioSeed {
+  holdings?: Holding[];
+  bondHoldings?: BondHolding[];
+  incomeTax?: PlayerTaxStatement | null;
+  totalValue?: number;
+  totalBondValue?: number;
+  totalFundValue?: number;
+  totalBondIncomePerTurn?: number;
+  cashOnHand?: number;
+  locDebtValue?: number;
+  history?: HistoryPoint[];
+  savingsBalances?: Partial<Record<CurrencyCode, number>>;
+  apyByCurrency?: Partial<Record<CurrencyCode, number>>;
+  savingsAccountsOpened?: Partial<Record<CurrencyCode, boolean>>;
+  interestEarnedByCurrency?: Partial<Record<CurrencyCode, number>>;
+  pendingSavingsInterestByCurrency?: Partial<Record<CurrencyCode, number>>;
+  turnsUntilSavingsCredit?: number | null;
+  estimatedSavingsAccrualPerTurn?: Partial<Record<CurrencyCode, number>>;
+}
+
+const EMPTY_HISTORY: HistoryPoint[] = [];
+
+interface PortfolioMe {
+  character?: {
+    _id: string;
+    isImperial?: boolean;
+    incomeTax?: PlayerTaxStatement | null;
+    countryId?: string;
+    currencyBalances?: {
+      campaign: number;
+      personal: Partial<Record<CurrencyCode, number>>;
+      savings?: Partial<Record<CurrencyCode, number>>;
+    };
+    homeCurrency?: CurrencyCode;
+  };
+  fundPositions?: unknown;
+  corporation?: MeCeoCorporation | null;
+}
+
+interface PortfolioCorpDetail {
+  ceo?: { characterId?: string } | null;
+}
 
 /**
  * Report a portfolio load failure, except 4xx. A signed-out or expired session
@@ -171,20 +210,34 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
 
   const rawSection = searchParams.get("section");
   const rawTab = searchParams.get("tab");
-  const initialSection: Section =
+  const activeSection: Section =
     rawSection && VALID_SECTIONS.includes(rawSection as Section)
       ? (rawSection as Section)
       : rawTab && LEGACY_TAB_MAP[rawTab]
         ? LEGACY_TAB_MAP[rawTab]
         : "overview";
 
-  const [holdings, setHoldings] = useState<Holding[]>([]);
-  const [bondHoldings, setBondHoldings] = useState<BondHolding[]>([]);
-  const [totalValue, setTotalValue] = useState(0);
-  const [totalBondValue, setTotalBondValue] = useState(0);
-  const [totalBondIncomePerTurn, setTotalBondIncomePerTurn] = useState(0);
-  const [cashOnHand, setCashOnHand] = useState(0);
-  const [portfolioLoanDebtValue, setPortfolioLoanDebtValue] = useState(0);
+  const [portfolio, setPortfolio] = useState<PortfolioSeed>(initialPortfolio ?? {});
+  const {
+    holdings = [],
+    bondHoldings = [],
+    apyByCurrency: savingsApyByCurrency,
+    savingsAccountsOpened: savingsAccountsOpenedState,
+    interestEarnedByCurrency,
+    pendingSavingsInterestByCurrency,
+    estimatedSavingsAccrualPerTurn,
+  } = portfolio;
+  const history = portfolio.history ?? EMPTY_HISTORY;
+  const totalValue = portfolio.totalValue || 0;
+  const totalBondValue = portfolio.totalBondValue || 0;
+  const fundHoldingsValue = portfolio.totalFundValue || 0;
+  const totalBondIncomePerTurn = portfolio.totalBondIncomePerTurn || 0;
+  const portfolioLoanDebtValue = portfolio.locDebtValue || 0;
+  const turnsUntilSavingsCredit =
+    typeof portfolio.turnsUntilSavingsCredit === "number"
+      ? portfolio.turnsUntilSavingsCredit
+      : null;
+  const [cashOnHand, setCashOnHand] = useState(initialPortfolio?.cashOnHand || 0);
   const [myCharacterId, setMyCharacterId] = useState("");
   const [myCountryId, setMyCountryId] = useState("");
   // Seeded from the server → holdings render immediately; the wallet / CEO / LoC
@@ -192,8 +245,6 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
   const [loading, setLoading] = useState(initialPortfolio === undefined);
   const [loadError, setLoadError] = useState(false);
   const skipInitialPortfolioFetch = useRef(initialPortfolio !== undefined);
-  const [activeSection, setActiveSection] = useState<Section>(initialSection);
-  const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [chartView, setChartView] = useState<ChartView>("total");
   const [seriesView, setSeriesView] = useState<SeriesView>("total");
   const [currencyBalances, setCurrencyBalances] = useState<{
@@ -201,32 +252,22 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
     personal: Partial<Record<CurrencyCode, number>>;
     savings?: Partial<Record<CurrencyCode, number>>;
   } | null>(null);
-  const [savingsAccountsOpenedState, setSavingsAccountsOpenedState] = useState<Partial<
-    Record<CurrencyCode, boolean>
-  > | null>(null);
-  const [savingsApyByCurrency, setSavingsApyByCurrency] = useState<Partial<
-    Record<CurrencyCode, number>
-  > | null>(null);
-  const [interestEarnedByCurrency, setInterestEarnedByCurrency] = useState<Partial<
-    Record<CurrencyCode, number>
-  > | null>(null);
-  const [pendingSavingsInterestByCurrency, setPendingSavingsInterestByCurrency] = useState<Partial<
-    Record<CurrencyCode, number>
-  > | null>(null);
-  const [turnsUntilSavingsCredit, setTurnsUntilSavingsCredit] = useState<number | null>(null);
-  const [estimatedSavingsAccrualPerTurn, setEstimatedSavingsAccrualPerTurn] = useState<Partial<
-    Record<CurrencyCode, number>
-  > | null>(null);
   const [homeCurrency, setHomeCurrency] = useState<CurrencyCode | null>(null);
   const [ceoCorporation, setCeoCorporation] = useState<MeCeoCorporation | null>(null);
   const [corpViewIsCeo, setCorpViewIsCeo] = useState(false);
-  const [incomeTaxStatement, setIncomeTaxStatement] = useState<PlayerTaxStatement | null>(null);
+  const [incomeTaxStatement, setIncomeTaxStatement] = useState<PlayerTaxStatement | null>(
+    initialPortfolio?.incomeTax ?? null
+  );
   const [locSnapshot, setLocSnapshot] = useState<LocSnapshot | null>(null);
-  const [fundHoldingsValue, setFundHoldingsValue] = useState(0);
   const [fundsFeatureEnabled, setFundsFeatureEnabled] = useState(false);
 
   const corpQuery = searchParams.get("corp");
   const showCorpPortfolio = !!corpQuery;
+  const [loadInputs, setLoadInputs] = useState({ corpQuery, initialPortfolio });
+  if (loadInputs.corpQuery !== corpQuery || loadInputs.initialPortfolio !== initialPortfolio) {
+    setLoadInputs({ corpQuery, initialPortfolio });
+    setLoadError(false);
+  }
 
   const ceoPortfolioPathId =
     ceoCorporation != null
@@ -236,7 +277,6 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
       : "";
 
   const handleSectionChange = (section: Section) => {
-    setActiveSection(section);
     const params = new URLSearchParams(searchParams.toString());
     params.delete("tab");
     if (section === "overview") {
@@ -248,29 +288,10 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
 
-  // Apply the portfolio payload (server-seeded on first paint, or freshly
-  // fetched on refetch) to the portfolio-derived state.
-  const applyPortfolio = useCallback((portfolio: PortfolioSeed) => {
-    setHoldings(portfolio.holdings || []);
-    setIncomeTaxStatement(portfolio.incomeTax ?? null);
-    setBondHoldings(portfolio.bondHoldings || []);
-    setTotalValue(portfolio.totalValue || 0);
-    setTotalBondValue(portfolio.totalBondValue || 0);
-    setFundHoldingsValue(portfolio.totalFundValue || 0);
-    setTotalBondIncomePerTurn(portfolio.totalBondIncomePerTurn || 0);
-    setCashOnHand(portfolio.cashOnHand || 0);
-    setPortfolioLoanDebtValue(portfolio.locDebtValue || 0);
-    setHistory(portfolio.history || []);
-    setSavingsApyByCurrency(portfolio.apyByCurrency ?? null);
-    setSavingsAccountsOpenedState(portfolio.savingsAccountsOpened ?? null);
-    setInterestEarnedByCurrency(portfolio.interestEarnedByCurrency ?? null);
-    setPendingSavingsInterestByCurrency(portfolio.pendingSavingsInterestByCurrency ?? null);
-    setTurnsUntilSavingsCredit(
-      typeof portfolio.turnsUntilSavingsCredit === "number"
-        ? portfolio.turnsUntilSavingsCredit
-        : null
-    );
-    setEstimatedSavingsAccrualPerTurn(portfolio.estimatedSavingsAccrualPerTurn ?? null);
+  const applyPortfolio = useCallback((next: PortfolioSeed) => {
+    setPortfolio(next);
+    setIncomeTaxStatement(next.incomeTax ?? null);
+    setCashOnHand(next.cashOnHand || 0);
   }, []);
 
   // Apply the me + corp-detail + LoC payloads. `savingsBalances` comes from the
@@ -278,10 +299,10 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
   // per-currency snapshot over the character doc's).
   const applySecondary = useCallback(
     (
-      me: PortfolioSeed,
-      corpDetail: PortfolioSeed,
-      locData: unknown,
-      savingsBalances: unknown,
+      me: PortfolioMe | null,
+      corpDetail: PortfolioCorpDetail | null,
+      locData: LocSnapshot | null,
+      savingsBalances: Partial<Record<CurrencyCode, number>> | undefined,
       corpQ: string | null
     ) => {
       if (me?.character) {
@@ -315,7 +336,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
       } else {
         setCorpViewIsCeo(false);
       }
-      setLocSnapshot((locData as LocSnapshot | null) ?? null);
+      setLocSnapshot(locData ?? null);
     },
     []
   );
@@ -324,22 +345,21 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
     const corpQ = corpQuery;
     return Promise.all([
       // Critical data: fetchJson throws (and reports 5xx/network) instead of
-      // parsing an error body into a "$0 portfolio" that looks real. Typed as
-      // any to match the previous untyped r.json() consumption below.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      fetchJson<any>("/api/character/portfolio", { feature: "portfolio" }),
+      // parsing an error body into a "$0 portfolio" that looks real.
+
+      fetchJson<PortfolioSeed>("/api/character/portfolio", { feature: "portfolio" }),
       // `include=funds` rides the response this page already waits for: the
       // fund positions used to be a second id-keyed request issued only after
       // this one resolved, costing every portfolio visit an extra round trip.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      fetchJson<any>("/api/character/me?include=funds", { feature: "portfolio" }),
+
+      fetchJson<PortfolioMe>("/api/character/me?include=funds", { feature: "portfolio" }),
       corpQ
         ? fetch(`/api/corporations/${corpQ}`).then((r) => (r.ok ? r.json() : null))
         : Promise.resolve(null),
       // Optional data: fetchJson reports network/5xx to the error tracker; the catch
       // degrades to null (no LoC section) rather than failing the whole load.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      fetchJson<any>("/api/character/loc", { feature: "portfolio" }).catch(() => null),
+
+      fetchJson<LocSnapshot>("/api/character/loc", { feature: "portfolio" }).catch(() => null),
     ]).then(([portfolio, me, corpDetail, locData]) => {
       applyPortfolio(portfolio);
       applySecondary(me, corpDetail, locData, portfolio.savingsBalances, corpQ);
@@ -359,41 +379,34 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
       // `include=funds` rides the response this page already waits for: the
       // fund positions used to be a second id-keyed request issued only after
       // this one resolved, costing every portfolio visit an extra round trip.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      fetchJson<any>("/api/character/me?include=funds", { feature: "portfolio" }),
+
+      fetchJson<PortfolioMe>("/api/character/me?include=funds", { feature: "portfolio" }),
       corpQ
         ? fetch(`/api/corporations/${corpQ}`).then((r) => (r.ok ? r.json() : null))
         : Promise.resolve(null),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      fetchJson<any>("/api/character/loc", { feature: "portfolio" }).catch(() => null),
+
+      fetchJson<LocSnapshot>("/api/character/loc", { feature: "portfolio" }).catch(() => null),
     ]).then(([me, corpDetail, locData]) => {
       applySecondary(me, corpDetail, locData, initialPortfolio?.savingsBalances, corpQ);
     });
   }, [corpQuery, applySecondary, initialPortfolio]);
 
   useEffect(() => {
-    // Intentional reset of stale error state when (re)loading on dep change —
-    // the synchronous-setState-in-effect the rule permits for this purpose.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoadError(false);
-    let promise: Promise<void>;
-    if (skipInitialPortfolioFetch.current) {
-      // First paint with server-seeded portfolio: apply it, fetch only secondaries.
-      skipInitialPortfolioFetch.current = false;
-      if (initialPortfolio) applyPortfolio(initialPortfolio);
-      promise = loadSecondaryOnly();
-    } else {
-      promise = loadPortfolioAndMe();
-    }
+    let active = true;
+    const promise = skipInitialPortfolioFetch.current ? loadSecondaryOnly() : loadPortfolioAndMe();
+    skipInitialPortfolioFetch.current = false;
     promise
       .catch((err) => {
-        // Was `.catch(() => {})` — a failed load silently rendered a $0
-        // portfolio. Surface it to the user and report it.
-        setLoadError(true);
+        if (active) setLoadError(true);
         reportPortfolioLoadError(err);
       })
-      .finally(() => setLoading(false));
-  }, [loadPortfolioAndMe, loadSecondaryOnly, applyPortfolio, initialPortfolio]);
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loadPortfolioAndMe, loadSecondaryOnly]);
 
   const setPortfolioOwner = (owner: "character" | "corporation") => {
     const params = new URLSearchParams(searchParams.toString());
@@ -698,6 +711,13 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
               setChartView={setChartView}
               seriesView={seriesView}
               setSeriesView={setSeriesView}
+            />
+          )}
+
+          {activeSection === "cash" && myCharacterId && (
+            <WalletStimulus
+              key={myCharacterId}
+              onClaimed={() => void loadPortfolioAndMe().catch(reportPortfolioLoadError)}
             />
           )}
 

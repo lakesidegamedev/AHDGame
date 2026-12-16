@@ -9,7 +9,7 @@ import {
 import { generateTickerSymbol } from "@/lib/corporations/tickerSymbol";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { resolveGameYear } from "@/lib/era/era";
 import type { Migration, MigrationResult } from "../types";
 

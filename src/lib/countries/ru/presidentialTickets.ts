@@ -4,7 +4,8 @@
  * from a distinct same-party NPC.
  */
 import { type Db, type ClientSession } from "mongodb";
-import type { Election, ElectionCandidate, NPP } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
 import { chooseRussianNpcRunningMate } from "./rules/presidentialTicket";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { nppsCollection } from "@/lib/db/repositories/npps";

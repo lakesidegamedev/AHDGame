@@ -11,7 +11,6 @@ import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 /** The map is the way into a state's campaign actions on US races only. */
 export function campaignMapIsEntry(countryId: string | null | undefined): boolean {
-  // eslint-disable-next-line local/no-country-literals -- the presidential map is the US state map
   return countryHasFeature("usLib", countryId);
 }
 

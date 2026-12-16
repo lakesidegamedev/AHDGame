@@ -49,6 +49,9 @@ All parent actions need you to be the parent's CEO.
 - **Inject capital.** Send cash straight into the subsidiary's treasury, converted by exchange rate if needed. One injection is capped at 25% of your liquid capital, with a 24-turn wait per subsidiary. Use it to prop up a struggling subsidiary or fund growth without the stock market. With ₳8,000,000 of liquid capital, you can inject up to ₳2,000,000 now, and again after 24 turns.
 - **Set a dividend floor.** Choose a minimum dividend rate from 0% to 25% that the subsidiary must pay, which its own CEO cannot undercut (they can pay more). The dividends go to its shareholders, including you. Lose control and the floor stops at once.
 - **Appoint the CEO.** Reseat the CEO with a computer-run caretaker (the previous human stays attached and can reclaim later) or with a different human. If the seat is vacant you can appoint an eligible computer-run official. A reclaim is refused if that human already runs another of your subsidiaries.
+- **Change branding.** Open the subsidiary's corporation page. If it is formalized, your corporation controls more than 50% of its votes, and its CEO is computer-run or vacant, the parent management panel lets you rename it, change its logo or banner, and remove the banner. A sitting player CEO controls their own company's branding. Your authority follows the current parent CEO and controlling corporation.
+
+  A rename costs the subsidiary the local equivalent of ₳500,000 and 25% of its current Marketing Strength. The name must be unique and 2 to 60 characters, and the company must wait 48 turns between renames. Logos and banners accept JPEG, PNG, WebP or GIF, up to 2 MB for a logo and 4 MB for a banner.
 - **Spin off a piece of your business.** Carve one sector type out of your own corporation into a new corporation that starts private and 100% owned by your corporation. All sectors of that type move with their plant capacity intact. It is a formalized subsidiary from the moment it exists.
 - **Release.** After 24 turns you can let a subsidiary go.
 
@@ -84,5 +87,5 @@ Open the Subsidiary Group page from the link under My Corporation or from the gr
 
 Your corporation page also shows a read-only **group balance sheet**: total liquid capital, total sector revenue, sector count, and how many industries and countries the group spans.
 
-Available in worlds where the feature is open. If the Keep as subsidiary choice and the Subsidiary Group page do not appear for you, your world does not have it. Group supply and its discount are offered only where the Group page shows them. Last checked 2026-10-29, version 1.18.0. Exact rules: [Subsidiary Corporations (design)](https://docs.lakesidegames.net/design/subsidiary-corporations.html). See also: [Glossary](/wiki/glossary)
+Available in worlds where the feature is open. If the Keep as subsidiary choice and the Subsidiary Group page do not appear for you, your world does not have it. Group supply and its discount are offered only where the Group page shows them. Last checked 2026-12-01, version 1.20.0. Exact rules: [Subsidiary Corporations (design)](https://docs.lakesidegames.net/design/subsidiary-corporations.html). See also: [Glossary](/wiki/glossary)
 `;

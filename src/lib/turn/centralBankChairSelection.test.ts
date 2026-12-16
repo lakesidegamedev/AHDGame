@@ -8,6 +8,11 @@ import {
   CHAIR_ACCEPTANCE_WINDOW_TURNS,
 } from "./centralBankChairSelection";
 
+vi.mock("@/lib/db/runRequiredTransaction", async (original) => ({
+  ...(await original<typeof import("@/lib/db/runRequiredTransaction")>()),
+  runRequiredTransaction: (body: (session: unknown) => Promise<unknown>) => body({}),
+}));
+
 const officeCapture = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("@/lib/analytics/officeTransitionAnalytics", () => ({
   captureOfficeTransition: officeCapture,
@@ -229,8 +234,8 @@ describe("processCentralBankChairSelection", () => {
     mockFind.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([
         {
-          _id: "US",
-          countryId: "US",
+          _id: "JP",
+          countryId: "JP",
           chairCharacterId: null,
           chairCharacterName: null,
           chairTermExpiresAtTurn: null,
@@ -248,7 +253,7 @@ describe("processCentralBankChairSelection", () => {
           _id: executiveId,
           userId: executiveUserId,
           name: "The President",
-          countryId: "US",
+          countryId: "JP",
         });
       }
       if (filter._id?.toString() === candidateId.toString()) {
@@ -256,10 +261,75 @@ describe("processCentralBankChairSelection", () => {
           _id: candidateId,
           userId: candidateUserId,
           name: "Wealthy Player",
-          countryId: "US",
+          countryId: "JP",
         });
       }
       return Promise.resolve(null);
+    });
+  });
+
+  it("clears a pre-confirmation US draw without seating its nominee", async () => {
+    mockFind.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: "US",
+          countryId: "US",
+          chairCharacterId: null,
+          chairTermExpiresAtTurn: null,
+          chairSelectionPending: { characterId: candidateId, proposedAtTurn: 10 },
+          nominations: [],
+          lobbyingPool: [],
+        },
+      ]),
+    });
+    const { processCentralBankChairSelection } = await import("./centralBankChairSelection");
+    const result = await processCentralBankChairSelection(mockDb as any, 11, gameNow);
+    expect(mockFind).toHaveBeenCalledWith(
+      {},
+      {
+        projection: expect.objectContaining({
+          chairNppId: 1,
+          chairSelectionPending: 1,
+          monetaryAuthorityId: 1,
+          vacancyAwaitingAutomaticSelection: 1,
+          fomcBoard: 1,
+          nominations: 1,
+          lobbyingPool: 1,
+        }),
+      }
+    );
+    expect(result.politicalPicks).toBe(0);
+    expect(mockUpdateOne).toHaveBeenCalledWith(expect.objectContaining({ _id: "US" }), {
+      $set: { chairSelectionPending: null, updatedAt: gameNow },
+    });
+  });
+
+  it("repairs a vacant US chair mirror without restarting automatic selection", async () => {
+    mockFind.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: "US",
+          countryId: "US",
+          chairCharacterId: null,
+          chairTermExpiresAtTurn: null,
+          chairMode: "npp",
+          chairNppId: new ObjectId(),
+          vacancyAwaitingAutomaticSelection: true,
+          fomcBoard: [{ seatId: "seat-1", isChair: true, occupantType: "vacant" }],
+          nominations: [],
+          lobbyingPool: [],
+        },
+      ]),
+    });
+    const { processCentralBankChairSelection } = await import("./centralBankChairSelection");
+    await processCentralBankChairSelection(mockDb as any, 11, gameNow);
+    expect(mockUpdateOne).toHaveBeenCalledWith(expect.objectContaining({ _id: "US" }), {
+      $set: {
+        chairMode: "character",
+        chairNppId: null,
+        vacancyAwaitingAutomaticSelection: false,
+        updatedAt: gameNow,
+      },
     });
   });
 
@@ -267,8 +337,8 @@ describe("processCentralBankChairSelection", () => {
     mockFind.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([
         {
-          _id: "US",
-          countryId: "US",
+          _id: "JP",
+          countryId: "JP",
           chairCharacterId: chairId,
           chairTermExpiresAtTurn: 300,
           nominations: [],
@@ -291,8 +361,8 @@ describe("processCentralBankChairSelection", () => {
     mockFind.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([
         {
-          _id: "US",
-          countryId: "US",
+          _id: "JP",
+          countryId: "JP",
           chairMode: "npp",
           chairNppId: new ObjectId(),
           chairCharacterId: null,
@@ -323,8 +393,8 @@ describe("processCentralBankChairSelection", () => {
     mockFind.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([
         {
-          _id: "US",
-          countryId: "US",
+          _id: "JP",
+          countryId: "JP",
           chairMode: "npp",
           chairNppId: new ObjectId(),
           chairCharacterId: null,
@@ -359,8 +429,8 @@ describe("processCentralBankChairSelection", () => {
     mockFind.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([
         {
-          _id: "US",
-          countryId: "US",
+          _id: "JP",
+          countryId: "JP",
           chairMode: "npp",
           chairNppId: new ObjectId(),
           chairCharacterId: null,
@@ -392,8 +462,8 @@ describe("processCentralBankChairSelection", () => {
     mockFind.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([
         {
-          _id: "US",
-          countryId: "US",
+          _id: "JP",
+          countryId: "JP",
           chairCharacterId: null,
           chairCharacterName: null,
           chairTermExpiresAtTurn: null,
@@ -421,8 +491,8 @@ describe("processCentralBankChairSelection", () => {
     mockFind.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([
         {
-          _id: "US",
-          countryId: "US",
+          _id: "JP",
+          countryId: "JP",
           chairCharacterId: null,
           chairCharacterName: null,
           chairTermExpiresAtTurn: null,
@@ -444,8 +514,8 @@ describe("processCentralBankChairSelection", () => {
     mockFind.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([
         {
-          _id: "US",
-          countryId: "US",
+          _id: "JP",
+          countryId: "JP",
           chairCharacterId: chairId,
           chairTermExpiresAtTurn: 192,
           nominations: [],
@@ -462,7 +532,7 @@ describe("processCentralBankChairSelection", () => {
         officeType: "centralBankChair",
         transitionType: "lost",
         turn: 192,
-        nationId: "US",
+        nationId: "JP",
       })
     );
   });
@@ -475,8 +545,8 @@ describe("processCentralBankChairSelection", () => {
             find: vi.fn().mockReturnValue({
               toArray: vi.fn().mockResolvedValue([
                 {
-                  _id: "US",
-                  countryId: "US",
+                  _id: "JP",
+                  countryId: "JP",
                   chairCharacterId: chairId,
                   chairTermExpiresAtTurn: 50,
                   nominations: [],
@@ -555,8 +625,8 @@ describe("processCentralBankChairSelection", () => {
     mockFind.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([
         {
-          _id: "US",
-          countryId: "US",
+          _id: "JP",
+          countryId: "JP",
           chairCharacterId: chairId,
           chairTermExpiresAtTurn: 50,
           nominations: [],
@@ -569,7 +639,7 @@ describe("processCentralBankChairSelection", () => {
     await processCentralBankChairSelection(mockDb as any, 50, gameNow);
 
     const updateCall = mockUpdateOne.mock.calls.find(
-      (call: unknown[]) => (call[0] as Record<string, unknown>)?._id === "US"
+      (call: unknown[]) => (call[0] as Record<string, unknown>)?._id === "JP"
     );
     if (updateCall) {
       const setFields = (updateCall[1] as Record<string, Record<string, unknown>>).$set;
@@ -597,8 +667,8 @@ describe("processCentralBankChairSelection", () => {
             find: vi.fn().mockReturnValue({
               toArray: vi.fn().mockResolvedValue([
                 {
-                  _id: "US",
-                  countryId: "US",
+                  _id: "JP",
+                  countryId: "JP",
                   chairCharacterId: chairId,
                   chairTermExpiresAtTurn: 10,
                   nominations: [],
@@ -656,8 +726,8 @@ describe("processCentralBankChairSelection", () => {
             find: vi.fn().mockReturnValue({
               toArray: vi.fn().mockResolvedValue([
                 {
-                  _id: "US",
-                  countryId: "US",
+                  _id: "JP",
+                  countryId: "JP",
                   chairCharacterId: chairId,
                   chairTermExpiresAtTurn: 10,
                   nominations: [],
@@ -730,8 +800,8 @@ describe("processCentralBankChairSelection — pending appointment timeout", () 
 
   function pendingBank(proposedAtTurn: number | undefined) {
     return {
-      _id: "US",
-      countryId: "US",
+      _id: "JP",
+      countryId: "JP",
       chairCharacterId: null,
       chairCharacterName: null,
       chairTermExpiresAtTurn: null,
@@ -821,7 +891,7 @@ describe("processCentralBankChairSelection — pending appointment timeout", () 
           _id: executiveId,
           userId: executiveUserId,
           name: "The President",
-          countryId: "US",
+          countryId: "JP",
         });
       }
       if (filter._id?.toString() === candidateId.toString()) {
@@ -829,7 +899,7 @@ describe("processCentralBankChairSelection — pending appointment timeout", () 
           _id: candidateId,
           userId: candidateUserId,
           name: "Wealthy Player",
-          countryId: "US",
+          countryId: "JP",
         });
       }
       return Promise.resolve(null);
@@ -865,7 +935,7 @@ describe("processCentralBankChairSelection — pending appointment timeout", () 
     // null), then persists the fresh pick — grab the persist call.
     const updateCall = mockUpdateOne.mock.calls.find(
       (call: unknown[]) =>
-        (call[0] as Record<string, unknown>)?._id === "US" &&
+        (call[0] as Record<string, unknown>)?._id === "JP" &&
         !!(call[1] as Record<string, Record<string, any>>)?.$set?.chairSelectionPending
     );
     expect(updateCall).toBeDefined();
@@ -906,8 +976,8 @@ describe("lapsePendingCentralBankChairSelection", () => {
 
   function bankDoc(pending: unknown) {
     return {
-      _id: "US",
-      countryId: "US",
+      _id: "JP",
+      countryId: "JP",
       chairCharacterId: null,
       chairCharacterName: null,
       chairTermExpiresAtTurn: null,
@@ -989,7 +1059,7 @@ describe("lapsePendingCentralBankChairSelection", () => {
           _id: executiveId,
           userId: executiveUserId,
           name: "The President",
-          countryId: "US",
+          countryId: "JP",
         });
       }
       if (filter._id?.toString() === candidateId.toString()) {
@@ -997,7 +1067,7 @@ describe("lapsePendingCentralBankChairSelection", () => {
           _id: candidateId,
           userId: candidateUserId,
           name: "Wealthy Player",
-          countryId: "US",
+          countryId: "JP",
         });
       }
       if (filter._id?.toString() === lapsedId.toString()) {
@@ -1013,7 +1083,7 @@ describe("lapsePendingCentralBankChairSelection", () => {
     const { lapsePendingCentralBankChairSelection } = await import("./centralBankChairSelection");
     const result = await lapsePendingCentralBankChairSelection(
       mockDb as any,
-      "US" as any,
+      "JP" as any,
       gameNow,
       200
     );
@@ -1038,7 +1108,7 @@ describe("lapsePendingCentralBankChairSelection", () => {
     const { lapsePendingCentralBankChairSelection } = await import("./centralBankChairSelection");
     const result = await lapsePendingCentralBankChairSelection(
       mockDb as any,
-      "US" as any,
+      "JP" as any,
       gameNow,
       200
     );
@@ -1049,7 +1119,7 @@ describe("lapsePendingCentralBankChairSelection", () => {
     // null), then persists the fresh pick — grab the persist call.
     const updateCall = mockBankUpdateOne.mock.calls.find(
       (call: unknown[]) =>
-        (call[0] as Record<string, unknown>)?._id === "US" &&
+        (call[0] as Record<string, unknown>)?._id === "JP" &&
         !!(call[1] as Record<string, Record<string, any>>)?.$set?.chairSelectionPending
     );
     expect(updateCall).toBeDefined();
@@ -1080,7 +1150,7 @@ describe("lapsePendingCentralBankChairSelection", () => {
     const { lapsePendingCentralBankChairSelection } = await import("./centralBankChairSelection");
     const result = await lapsePendingCentralBankChairSelection(
       mockDb as any,
-      "US" as any,
+      "JP" as any,
       gameNow,
       200
     );
@@ -1106,8 +1176,8 @@ describe("acceptCentralBankChairSelection — executive guard", () => {
         if (name === "centralBanks") {
           return {
             findOne: vi.fn().mockResolvedValue({
-              _id: "US",
-              countryId: "US",
+              _id: "JP",
+              countryId: "JP",
               chairCharacterId: null,
               chairSelectionPending: {
                 characterId: acceptingId,
@@ -1141,7 +1211,7 @@ describe("acceptCentralBankChairSelection — executive guard", () => {
     const { acceptCentralBankChairSelection } = await import("./centralBankChairSelection");
     const result = await acceptCentralBankChairSelection(
       db as any,
-      "US" as any,
+      "JP" as any,
       acceptingId,
       gameNow,
       100
@@ -1185,6 +1255,7 @@ describe("processCentralBankChairSelection — NPP autonomy fallback", () => {
     const nppInsertOne = vi.fn().mockResolvedValue({ insertedId: new ObjectId() });
 
     const db = {
+      client: {},
       collection: vi.fn((name: string) => {
         if (name === "centralBanks") {
           return {
@@ -1357,7 +1428,9 @@ describe("processCentralBankChairSelection — NPP autonomy fallback", () => {
     expect(nppInsertOne).not.toHaveBeenCalled();
     expect(result.vacanciesRemaining).toBe(1);
     const bankUpdate = updateOneCalls.find(
-      (args: unknown[]) => (args[0] as Record<string, unknown>)?._id === "US"
+      (args: unknown[]) =>
+        (args[0] as Record<string, unknown>)?._id === "US" &&
+        Object.hasOwn((args[1] as { $set?: object }).$set ?? {}, "chairCharacterId")
     );
     const $set = (bankUpdate![1] as Record<string, Record<string, unknown>>).$set;
     expect($set.chairCharacterId).toBeNull();
@@ -1386,7 +1459,7 @@ describe("processCentralBankChairSelection — NPP autonomy fallback", () => {
 });
 
 describe("chair acceptance cabinet conflict", () => {
-  it.each(["US", "UK", "JP"] as const)(
+  it.each(["UK", "JP"] as const)(
     "rechecks cabinet membership when a %s nominee accepts",
     async (countryId) => {
       const { createMockDb } = await import("@/lib/test-utils/mockDb");
@@ -1421,4 +1494,175 @@ describe("chair acceptance cabinet conflict", () => {
       expect(db.collectionMocks.characters.updateOne).not.toHaveBeenCalled();
     }
   );
+});
+
+describe("automatic caretaker NPP chairs and governors", () => {
+  it("seats caretaker NPPs into US Fed chair and governor seats vacant past the 6-turn grace window while skipping seats with active nominations", async () => {
+    const { createTransactionalMemoryDb } = await import("@/lib/test-utils/transactionalMemoryDb");
+    const { processCentralBankChairSelection } = await import("./centralBankChairSelection");
+    const f = createTransactionalMemoryDb();
+    f.memory.seed("gameState", [{ _id: "current", nppAutonomyEnabled: true }]);
+    f.memory.seed("countryGameStates", [{ _id: "US", enabledForPlayers: true }]);
+    f.memory.seed("centralBanks", [
+      {
+        _id: "US",
+        countryId: "US",
+        chairMode: "character",
+        chairCharacterId: null,
+        chairNppId: null,
+        chairTermExpiresAtTurn: null,
+        fomcBoard: [
+          {
+            seatId: "seat-1",
+            isChair: true,
+            occupantType: "vacant",
+            characterId: null,
+            characterName: null,
+            nppId: null,
+            alignment: "hawk",
+            appointedByPresidentId: null,
+            appointedAtTurn: 550,
+            termExpiresAtTurn: null,
+          },
+          {
+            seatId: "seat-2",
+            isChair: false,
+            occupantType: "vacant",
+            characterId: null,
+            characterName: null,
+            nppId: null,
+            alignment: "dove",
+            appointedByPresidentId: null,
+            appointedAtTurn: 550,
+            termExpiresAtTurn: null,
+          },
+          {
+            seatId: "seat-3",
+            isChair: false,
+            occupantType: "vacant",
+            characterId: null,
+            characterName: null,
+            nppId: null,
+            alignment: "hawk",
+            appointedByPresidentId: null,
+            appointedAtTurn: 554, // inside 6-turn grace window at turn 556
+            termExpiresAtTurn: null,
+          },
+        ],
+      },
+    ]);
+    // seat-2 has an active Senate confirmation -> must NOT receive a caretaker NPP.
+    f.memory.seed("fomcNominations", [
+      {
+        _id: new ObjectId(),
+        bankId: "US",
+        countryId: "US",
+        seatId: "seat-2",
+        makeChair: false,
+        status: "active",
+      },
+    ]);
+
+    await processCentralBankChairSelection(f.db, 556, new Date("2026-12-10T00:00:00Z"));
+
+    const bank = f.memory.collection("centralBanks").docs[0];
+    const board = bank.fomcBoard as Array<Record<string, unknown>>;
+    // seat-1 (vacant 6 turns, no nomination) received a caretaker NPP Chair!
+    expect(board[0].occupantType).toBe("npp");
+    expect(board[0].nppId).toBeInstanceOf(ObjectId);
+    expect(bank.chairMode).toBe("npp");
+    expect(bank.chairNppId).toEqual(board[0].nppId);
+    expect(bank.chairTermExpiresAtTurn).toBe(board[0].termExpiresAtTurn);
+    // seat-2 (pending nomination) stayed vacant.
+    expect(board[1].occupantType).toBe("vacant");
+    // seat-3 (vacant only 2 turns) stayed vacant inside grace window.
+    expect(board[2].occupantType).toBe("vacant");
+    expect(f.memory.collection("npps").docs).toHaveLength(1);
+  });
+
+  it("seats caretaker NPP chairs for vacant background non-US banks while skipping delegated EUR member banks", async () => {
+    const { createTransactionalMemoryDb } = await import("@/lib/test-utils/transactionalMemoryDb");
+    const { processCentralBankChairSelection } = await import("./centralBankChairSelection");
+    const f = createTransactionalMemoryDb();
+    f.memory.seed("gameState", [
+      { _id: "current", nppAutonomyEnabled: true, eurozoneEnabled: true, preset: "2027-default" },
+    ]);
+    f.memory.seed("countryGameStates", [
+      { _id: "BR", backgroundCountry: true, enabledForPlayers: false },
+      { _id: "FR", backgroundCountry: true, enabledForPlayers: false },
+    ]);
+    f.memory.seed("centralBanks", [
+      {
+        _id: "BR",
+        countryId: "BR",
+        chairCharacterId: null,
+        chairCharacterName: null,
+        chairTermExpiresAtTurn: null,
+      },
+      {
+        _id: "FR",
+        countryId: "FR",
+        chairCharacterId: null,
+        chairCharacterName: null,
+        chairTermExpiresAtTurn: null,
+      },
+    ]);
+
+    await processCentralBankChairSelection(f.db, 556, new Date("2026-12-10T00:00:00Z"));
+
+    const br = f.memory.collection("centralBanks").docs.find((d) => d._id === "BR")!;
+    const fr = f.memory.collection("centralBanks").docs.find((d) => d._id === "FR")!;
+    expect(br.chairMode).toBe("npp");
+    expect(br.chairNppId).toBeInstanceOf(ObjectId);
+    expect(br.chairTermExpiresAtTurn).toBe(556 + 192);
+    // FR is a Eurozone member under 2027-default when eurozoneEnabled=true -> not independently seated.
+    expect(fr.chairMode).toBeUndefined();
+    expect(fr.chairNppId).toBeUndefined();
+  });
+
+  it("immediately runs selection when a caretaker NPP bank is flagged after an executive nomination", async () => {
+    const { createTransactionalMemoryDb } = await import("@/lib/test-utils/transactionalMemoryDb");
+    const { processCentralBankChairSelection } = await import("./centralBankChairSelection");
+    const f = createTransactionalMemoryDb();
+    const nomineeId = new ObjectId();
+    const nomineeUserId = new ObjectId();
+    const execId = new ObjectId();
+    f.memory.seed("gameState", [{ _id: "current", nppAutonomyEnabled: true }]);
+    f.memory.seed("countryGameStates", [{ _id: "CA", enabledForPlayers: true }]);
+    f.memory.seed("users", [{ _id: nomineeUserId, activeCharacterId: nomineeId }]);
+    f.memory.seed("characters", [
+      { _id: nomineeId, userId: nomineeUserId, countryId: "CA", name: "Mark Carney" },
+    ]);
+    f.memory.seed("centralBanks", [
+      {
+        _id: "CA",
+        countryId: "CA",
+        chairMode: "npp",
+        chairNppId: new ObjectId(),
+        chairCharacterId: null,
+        chairCharacterName: null,
+        chairTermExpiresAtTurn: 740,
+        vacancyAwaitingAutomaticSelection: true,
+        nominations: [
+          {
+            characterId: nomineeId,
+            characterName: "Mark Carney",
+            nominatedBy: execId,
+            nominatedByName: "PM",
+            nominatedAt: new Date(),
+          },
+        ],
+        lobbyingPool: [],
+        chairInfamy: 0,
+      },
+    ]);
+
+    const res = await processCentralBankChairSelection(f.db, 556, new Date("2026-12-10T00:00:00Z"));
+    expect(res.politicalPicks).toBe(1);
+    const ca = f.memory.collection("centralBanks").docs[0];
+    expect(ca.chairSelectionPending).toMatchObject({
+      characterId: nomineeId,
+      characterName: "Mark Carney",
+    });
+  });
 });

@@ -243,6 +243,76 @@ describe("processSlateResponses", () => {
     expect(candidateRow.refusalReason).toBeNull();
   });
 
+  it("declines a stale invitation after the NPP changes party", async () => {
+    const npp = makeNPP({ party: "2" });
+    const slateId = new ObjectId();
+    const electionId = new ObjectId();
+    const chairId = new ObjectId();
+
+    const slate: RecruitmentSlate = {
+      _id: slateId,
+      countryId: "US",
+      partyId: "1",
+      electionId,
+      state: "US_CA",
+      electionType: "house",
+      priority: "high",
+      archivedAt: null,
+      createdBy: chairId,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    const candidateRow: SlateCandidate = {
+      _id: new ObjectId(),
+      slateId,
+      electionId,
+      partyId: "1",
+      countryId: "US",
+      candidateType: "npp",
+      candidateId: npp._id,
+      candidateName: npp.name,
+      homeState: npp.homeState,
+      status: "invited",
+      fitScore: 0,
+      refusalReason: null,
+      autoFilled: false,
+      invitedAt: new Date(),
+      respondedAt: null,
+      filedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    const relationship: NPPRelationship = {
+      _id: `${chairId.toString()}_${npp._id.toString()}`,
+      characterId: chairId,
+      nppId: npp._id,
+      relationshipScore: 80,
+      totalAttempts: 0,
+      successfulAttempts: 0,
+      lastAttemptTurn: 0,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    const db = buildDb({
+      recruitmentSlates: [slate],
+      slateCandidates: [candidateRow],
+      nppRelationships: [relationship],
+      elections: [],
+      electionCandidates: [],
+    });
+
+    const summary = await processSlateResponses(makeCtx(db, [npp]));
+    expect(summary.rowsConsidered).toBe(1);
+    expect(summary.accepted).toBe(0);
+    expect(summary.declined).toBe(1);
+    expect(candidateRow.status).toBe("declined");
+    expect(candidateRow.respondedAt).toBeInstanceOf(Date);
+    expect(candidateRow.refusalReason).toBe("npp_unavailable");
+  });
+
   it("re-resolves a legacy 'considering' row to accepted for a compliant NPP", async () => {
     const npp = makeNPP({ personality: { loyalty: 60, ambition: 50, stubbornness: 40 } });
     const slateId = new ObjectId();
@@ -800,6 +870,60 @@ describe("fileAcceptedSlateRows", () => {
 
   it("withdraws accepted rows when the target NPP retired before filing", async () => {
     const retiredNpp = makeNPP({ retiredAt: new Date() });
+    const slateId = new ObjectId();
+    const electionId = new ObjectId();
+
+    const election: Election = {
+      _id: electionId,
+      countryId: "US",
+      electionType: "house",
+      state: "US_CA",
+      cycle: 1,
+      status: "active",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as Election;
+
+    const candidateRow: SlateCandidate = {
+      _id: new ObjectId(),
+      slateId,
+      electionId,
+      partyId: "1",
+      countryId: "US",
+      candidateType: "npp",
+      candidateId: retiredNpp._id,
+      candidateName: retiredNpp.name,
+      homeState: retiredNpp.homeState,
+      status: "accepted",
+      fitScore: 90,
+      refusalReason: null,
+      autoFilled: false,
+      invitedAt: new Date(),
+      respondedAt: new Date(),
+      filedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    const inserted: ElectionCandidate[] = [];
+    const db = buildDb({
+      recruitmentSlates: [],
+      slateCandidates: [candidateRow],
+      nppRelationships: [],
+      elections: [election],
+      electionCandidates: inserted,
+    });
+
+    const summary = await fileAcceptedSlateRows(makeCtx(db, [retiredNpp]));
+    expect(summary.filed).toBe(0);
+    expect(summary.skipped).toBe(1);
+    expect(inserted).toHaveLength(0);
+    expect(candidateRow.status).toBe("withdrawn");
+    expect(candidateRow.refusalReason).toBe("npp_unavailable");
+  });
+
+  it("withdraws an accepted row after the NPP changes party", async () => {
+    const retiredNpp = makeNPP({ party: "2" });
     const slateId = new ObjectId();
     const electionId = new ObjectId();
 

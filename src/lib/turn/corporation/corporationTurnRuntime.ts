@@ -1,4 +1,4 @@
-import { substepMarker } from "@/lib/observability/phaseSubsteps";
+import { substepMarkerWithCpu } from "@/lib/observability/phaseSubsteps";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { workerConfig } from "@/lib/config/worker";
 
@@ -25,7 +25,7 @@ export function createCorporationTurnTimer() {
   const enabled = workerConfig.simCorpTiming();
   const timings: Array<[string, number]> = [];
   let previous = enabled ? Date.now() : 0;
-  const steps = substepMarker();
+  const steps = substepMarkerWithCpu();
 
   return {
     mark(label: string): void {

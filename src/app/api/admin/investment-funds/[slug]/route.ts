@@ -6,7 +6,7 @@ import { handleRouteError, notFound, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { resolveFundBySlugOrId, setFundStatus } from "@/lib/indexFunds/fundQueries";
 import { createAdminLog } from "@/lib/adminLog";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 
 const pauseSchema = z.object({
   status: z.enum(["active", "paused", "delisted"]),

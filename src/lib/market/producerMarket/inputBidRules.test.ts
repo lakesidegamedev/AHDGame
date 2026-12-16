@@ -24,7 +24,19 @@ describe("producer input buying headroom", () => {
   it("caps clearing-based bids against the independent reference", () => {
     expect(
       producerInputBidLimit({ referenceUnitPrice: 100, headroom: 1.25, clearingUnitPrice: 1000 })
-    ).toBe(300);
+    ).toBe(500);
+  });
+
+  it("lets economic willingness to pay lift a bid above a stale 1.25x local reference", () => {
+    // Stale CA freight reference 3750 (1.25x = 4687.50) vs profitable buyer
+    // able to pay 7500 per TEU: bid limit rises to 7500 instead of blocking sales.
+    expect(
+      producerInputBidLimit({
+        referenceUnitPrice: 3750,
+        headroom: 1.25,
+        economicCapUnitPrice: 7500,
+      })
+    ).toBe(7500);
   });
 
   it("keeps no extra markup when configured with no headroom", () => {

@@ -2,7 +2,8 @@
  * Standing targeted ads follow a character into every candidacy. Mutates only
  * loaded documents in the read-side overlay; never persists candidacies.
  */
-import type { Character, ElectionCandidate } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectionCandidate } from "@/lib/db/types/election";
 import { combinedAds } from "./rules";
 
 export function applyStandingAds(

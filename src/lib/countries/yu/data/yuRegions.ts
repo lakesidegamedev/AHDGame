@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 /**
  * Yugoslavia regions (1979; Tito's self-management socialism) — the eight
  * federal units of the 1974 constitution: six republics plus Serbia's two

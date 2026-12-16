@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { demandThrottleFactor, DEMAND_THROTTLE_FLOOR } from "./demandThrottle";
+import {
+  demandThrottleFactor,
+  DEMAND_THROTTLE_FLOOR,
+  LOSS_RUN_PROBE_FLOOR,
+} from "./demandThrottle";
 import { contributionShare, LOSS_RUN_STEP, LOSS_RUN_STREAK_TURNS, nextLossRun } from "./lossRun";
 
 const pnl = (over: Partial<Parameters<typeof contributionShare>[0] & object> = {}) => ({
@@ -93,9 +97,13 @@ describe("demandThrottleFactor with a loss run share", () => {
     expect(demandThrottleFactor(1000, 1000, 1000, 0, 0, 0.6)).toBeCloseTo(0.6, 9);
   });
 
-  it("never cuts a named buyer's contract and keeps the probe floor", () => {
+  it("never cuts a named buyer's contract and drops to the reduced probe floor at zero loss share", () => {
     expect(demandThrottleFactor(1000, 1000, 1000, 800, 0, 0.3)).toBeCloseTo(0.8, 9);
-    expect(demandThrottleFactor(1000, 1000, 1000, 0, 0, 0)).toBe(DEMAND_THROTTLE_FLOOR);
+    // Normal profitable plant with zero sales stays at DEMAND_THROTTLE_FLOOR (10%)
+    expect(demandThrottleFactor(1000, 0, 1000, 0, 0, 1)).toBe(DEMAND_THROTTLE_FLOOR);
+    // Chronically bleeding plant cut to 0% by lossRun drops to LOSS_RUN_PROBE_FLOOR (1%)
+    expect(demandThrottleFactor(1000, 1000, 1000, 0, 0, 0)).toBe(LOSS_RUN_PROBE_FLOOR);
+    expect(demandThrottleFactor(1000, 1000, 1000, 0, 0, 0.05)).toBeCloseTo(0.05, 9);
   });
 
   it("applies the share to a plant with no sales history", () => {

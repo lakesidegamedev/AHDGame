@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
+import { getAuthUser } from "@/lib/auth";
+import { withNoStore } from "@/lib/api/withNoStore";
+import { shouldRedactCorporation } from "@/lib/corporations/redaction";
+import type { Corporation } from "@/lib/db/types";
 import { handleRouteError } from "@/lib/api/errors";
 import {
   OPERATING_SECTOR_TYPES,
@@ -64,7 +68,7 @@ const PAGE_SIZE = 50;
 //   sort=revenue|type|state|country|margin|growth (default: revenue)
 //   dir=asc|desc (default: desc)
 //   page=1
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   try {
     const url = new URL(request.url);
     const sp = url.searchParams;
@@ -199,6 +203,7 @@ export async function GET(request: Request) {
         .filter((id) => ObjectId.isValid(id))
         .map((id) => new ObjectId(id));
 
+      const viewer = await getAuthUser().catch(() => null);
       const corporations =
         corpObjectIds.length > 0
           ? await corporationsCollection(db)
@@ -209,7 +214,11 @@ export async function GET(request: Request) {
                   name: string;
                   sequentialId?: number;
                   logoUrl?: string;
-                } & CorpCapitalCurrencyInfo
+                } & CorpCapitalCurrencyInfo &
+                  Pick<
+                    Corporation,
+                    "isPrivate" | "userId" | "ceoId" | "ceoType" | "ceoVacant" | "caretakerCeo"
+                  >
               >({
                 _id: 1,
                 name: 1,
@@ -217,6 +226,12 @@ export async function GET(request: Request) {
                 logoUrl: 1,
                 countryId: 1,
                 liquidCurrencyCode: 1,
+                isPrivate: 1,
+                userId: 1,
+                ceoId: 1,
+                ceoType: 1,
+                ceoVacant: 1,
+                caretakerCeo: 1,
               })
               .toArray()
           : [];
@@ -233,11 +248,22 @@ export async function GET(request: Request) {
         // a country that no longer holds it, and after the filter narrowing above
         // that country is not even offered as an option to find it under.
         const hostCountryId = hostCountryOf(s.stateId, s.countryId, corp?.countryId);
-        const revenueAnchor = readCorpEconomicAnchor(
-          s.revenue,
-          resolveSectorHostCurrencyCode({ countryId: hostCountryId }, corp),
-          fxRateForSectorHostFromMap({ countryId: hostCountryId }, corp, fxByCurrency)
-        );
+        const hideRevenue =
+          !corp ||
+          shouldRedactCorporation(
+            corp,
+            viewer?.userId,
+            viewer?.isAdmin === true,
+            false,
+            viewer?.activeCharacterId
+          );
+        const revenueAnchor = hideRevenue
+          ? 0
+          : readCorpEconomicAnchor(
+              s.revenue,
+              resolveSectorHostCurrencyCode({ countryId: hostCountryId }, corp),
+              fxRateForSectorHostFromMap({ countryId: hostCountryId }, corp, fxByCurrency)
+            );
 
         rows.push({
           id: s._id.toString(),
@@ -253,7 +279,7 @@ export async function GET(request: Request) {
           corporationName: corp?.name ?? "Unknown",
           corporationSequentialId: corp?.sequentialId ?? null,
           corporationLogoUrl: corp?.logoUrl ?? null,
-          revenue: Math.round(s.revenue),
+          revenue: hideRevenue ? 0 : Math.round(s.revenue),
           revenueAnchor: Math.round(revenueAnchor),
           // The margin the last turn settled at, the figure the sector page shows.
           // The seeded base margin is a constant and would read the same everywhere.
@@ -282,7 +308,7 @@ export async function GET(request: Request) {
           return ((a.growthRate ?? 0) - (b.growthRate ?? 0)) * sign;
         case "revenue":
         default:
-          return (a.revenueAnchor - b.revenueAnchor) * sign;
+          return (a.revenueAnchor - b.revenueAnchor) * sign || a.id.localeCompare(b.id);
       }
     });
 
@@ -341,3 +367,5 @@ export async function GET(request: Request) {
     return handleRouteError(error);
   }
 }
+
+export const GET = withNoStore(handleGET);

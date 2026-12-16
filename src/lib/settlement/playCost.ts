@@ -6,7 +6,7 @@
  * mis-charges by the FX rate — see `fundsUnit` on `SettlementPlayDef`.
  */
 import type { Db } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { SettlementPlayDef } from "@/lib/constants/settlementCrisis";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getHomeCurrency, loadCharacterFxRate } from "@/lib/currency/characterFunds";

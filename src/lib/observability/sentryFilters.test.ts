@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { isValuelessNonErrorRejection, isMarketPollingTeardown } from "./sentryFilters";
+import {
+  isBrowserRequestAbort,
+  isBrowserRequestAbortEvent,
+  isValuelessNonErrorRejection,
+  isMarketPollingTeardown,
+} from "./sentryFilters";
 
 describe("market polling teardown", () => {
   const event = (type: string, value: string) => ({ exception: { values: [{ type, value }] } });
@@ -82,5 +87,23 @@ describe("isValuelessNonErrorRejection", () => {
       isValuelessNonErrorRejection("Cannot read properties of undefined (reading 'x')", undefined)
     ).toBe(false);
     expect(isValuelessNonErrorRejection("", undefined)).toBe(false);
+  });
+});
+
+describe("browser abort signatures", () => {
+  it("keeps missing, custom and non-error payloads", () => {
+    for (const error of [
+      undefined,
+      null,
+      "The user aborted a request.",
+      {},
+      { name: "AbortError" },
+      new Error("aborted"),
+      new DOMException("request deadline exceeded", "AbortError"),
+    ]) {
+      expect(isBrowserRequestAbort(error)).toBe(false);
+    }
+    expect(isBrowserRequestAbortEvent({})).toBe(false);
+    expect(isBrowserRequestAbortEvent({ exception: { values: [] } })).toBe(false);
   });
 });

@@ -7,8 +7,17 @@ import { SignJWT } from "jose";
 import { getCachedMaintenanceStatus, isMaintenanceBypassPath } from "@/lib/maintenanceStatus";
 import { getCachedPublicViewingMode, isPublicApiReadBypassPath } from "@/lib/publicViewing";
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
+import { getSessionCookieOptions } from "@/lib/auth/sessionCookie";
 import { CHARACTER_GATE_COOKIE, isCharacterGatedPath } from "@/lib/auth/characterGate";
-import { isLoopbackOrigin, isSingleplayer, singleplayerSessionClaims } from "@/lib/singleplayer";
+import {
+  isSingleplayer,
+  SINGLEPLAYER_USER_ID,
+  singleplayerSessionClaims,
+} from "@/lib/singleplayer";
+import {
+  hasSingleplayerOperatorAccess,
+  SINGLEPLAYER_OPERATOR_HEADER,
+} from "@/lib/api/requireSingleplayer";
 import { getAuthUserFromToken, verifyAuthToken, type AuthUser } from "@/lib/auth";
 import { legacyStockMarketRedirectUrl } from "@/lib/market/legacyStockMarketRedirect";
 import { errorResponse } from "@/lib/api/errors";
@@ -33,6 +42,7 @@ import {
   isVpnGateAllowedWritePath,
   shouldBlockVpnRequest,
 } from "@/lib/vpn/gate";
+import { logger } from "@/lib/observability/logger";
 
 // Well-known root files that must never be rewritten under /wiki on the
 // subdomain — /robots.txt would otherwise hit the wiki [slug] route and serve
@@ -76,7 +86,7 @@ async function requestIsAdmin(request: NextRequest): Promise<boolean> {
  * supply it; the read-only staff role is denied whenever it is missing.
  */
 function apiPassthrough(request: NextRequest): NextResponse {
-  const requestHeaders = new Headers(request.headers);
+  const requestHeaders = forwardedHeaders(request);
   requestHeaders.set(REQUEST_METHOD_HEADER, request.method.toUpperCase());
   return NextResponse.next({ request: { headers: requestHeaders } });
 }
@@ -98,7 +108,7 @@ async function handleApiReadGate(request: NextRequest): Promise<NextResponse> {
   try {
     publicViewing = await getCachedPublicViewingMode();
   } catch (err) {
-    console.warn("[proxy] public-viewing lookup failed; allowing read", err);
+    logger.warn("proxy", "Public-viewing lookup failed. Allowing read.", { error: err });
     return apiPassthrough(request);
   }
   if (publicViewing) return apiPassthrough(request);
@@ -113,7 +123,7 @@ async function handleApiReadGate(request: NextRequest): Promise<NextResponse> {
   try {
     if (await getSessionUser(request)) return apiPassthrough(request);
   } catch {
-    console.warn("[proxy] session lookup failed; failing closed");
+    logger.warn("proxy", "Session lookup failed. Denying request.");
     return errorResponse(503, "Authentication service unavailable. Try again.", {
       headers: { "Cache-Control": "private, no-store" },
     });
@@ -156,10 +166,18 @@ async function handleApiWriteGate(request: NextRequest): Promise<NextResponse> {
  * can read them via headers() without client-only workarounds.
  */
 function passthrough(request: NextRequest): NextResponse {
-  const requestHeaders = new Headers(request.headers);
+  const requestHeaders = forwardedHeaders(request);
   requestHeaders.set("x-pathname", request.nextUrl.pathname);
   requestHeaders.set("x-search", request.nextUrl.search);
   return NextResponse.next({ request: { headers: requestHeaders } });
+}
+
+function forwardedHeaders(request: NextRequest): Headers {
+  const headers = new Headers(request.headers);
+  if (!request.nextUrl.pathname.startsWith("/api/singleplayer/")) {
+    headers.delete(SINGLEPLAYER_OPERATOR_HEADER);
+  }
+  return headers;
 }
 
 /**
@@ -200,60 +218,49 @@ function withAcquisitionCookie(
 /** `/api/auth/<provider>/callback`: safe to move between hosts as a GET. */
 const OAUTH_CALLBACK_PATH = /^\/api\/auth\/(discord|google|apple|oidc)\/callback$/;
 
+function privateAuthResponse(response: NextResponse): NextResponse {
+  response.headers.set("Cache-Control", "private, no-store");
+  response.headers.set("Referrer-Policy", "no-referrer");
+  return response;
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  if (
+    (request.method === "GET" || request.method === "HEAD") &&
+    (pathname === "/api/health" || pathname === "/api/health/ready")
+  ) {
+    return NextResponse.next();
+  }
   const compactUrl = canonicalCanadianPlayerUrl(request.url);
   if (compactUrl && (request.method === "GET" || request.method === "HEAD"))
     return NextResponse.redirect(compactUrl, 308);
   const host = request.headers.get("host") ?? "";
   const singleplayer = isSingleplayer();
 
-  // Singleplayer: one account, on the player's machine, nobody to log in as.
-  // Mint the local player's session here rather than special-casing auth
-  // downstream, so every route reads an ordinary logged-in session. Returns
-  // early with the cookie attached; the retried request then flows through
-  // the normal path below. See @/lib/singleplayer for the guards that stop
-  // this running anywhere that serves more than one person.
-  //
-  // Host mode (singleplayer serving the LAN): only loopback remotes get the
-  // fixed local session. A guest arriving over the network must register and
-  // log in as themselves — minting them the host's session would hand every
-  // guest the keys to the world. The request URL names the server address
-  // the request targeted, so a loopback hostname means the host's own browser.
-  const loopbackRemote = isLoopbackOrigin(request.nextUrl.origin);
-  if (singleplayer && loopbackRemote) {
-    // Offline mint path: strict shared JWT check only, no DB. A transient
-    // verification failure re-mints rather than blocking the local player.
-    let session = null;
-    try {
-      const token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
-      session = token ? await verifyAuthToken(token) : null;
-    } catch {
-      session = null;
+  if (singleplayer) {
+    const operator = hasSingleplayerOperatorAccess(request);
+    if (operator && (pathname === "/login" || pathname === "/register" || pathname === "/logout")) {
+      return privateAuthResponse(NextResponse.redirect(new URL("/profile", request.url)));
     }
-    const expected = singleplayerSessionClaims();
-    // Loopback cookies cross ports, but each world signs with its own secret.
-    // Also replace old admin claims when the current world is a player session.
-    if (
-      !session ||
-      session.userId !== expected.userId ||
-      session.role !== expected.role ||
-      session.isAdmin !== expected.isAdmin
-    ) {
-      return await grantSingleplayerSession(request);
-    }
-  }
 
-  // The local build has no account lifecycle. Keep old bookmarks to the
-  // public auth pages inside the local launcher rather than showing a sign-in,
-  // registration, or logout screen for the fixed local session. Loopback-only
-  // like the mint above: LAN guests in host mode need the real auth pages.
-  if (
-    singleplayer &&
-    loopbackRemote &&
-    (pathname === "/login" || pathname === "/register" || pathname === "/logout")
-  ) {
-    return NextResponse.redirect(new URL("/profile", request.url));
+    const token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
+    const session = token ? await verifyAuthToken(token).catch(() => null) : null;
+    if (operator) {
+      const expected = singleplayerSessionClaims();
+      if (
+        session?.userId !== expected.userId ||
+        session.role !== expected.role ||
+        session.isAdmin !== expected.isAdmin
+      ) {
+        return privateAuthResponse(await grantSingleplayerSession(request));
+      }
+    } else if (session?.userId === SINGLEPLAYER_USER_ID) {
+      // A fixed session cookie must stay on the operator connection.
+      const response = errorResponse(403, "The local player session requires operator access");
+      response.cookies.set(AUTH_COOKIE_NAME, "", await getSessionCookieOptions({ maxAge: 0 }));
+      return privateAuthResponse(response);
+    }
   }
 
   // Canonical host is the apex domain. www duplicates every page (splits SEO
@@ -276,18 +283,21 @@ export async function proxy(request: NextRequest) {
     request.method === "GET" &&
     OAUTH_CALLBACK_PATH.test(pathname)
   ) {
-    const url = request.nextUrl.clone();
-    url.protocol = "https:";
-    url.host = "ahousedividedgame.com";
-    url.port = "";
-    return NextResponse.redirect(url, 307);
+    const oidcUri = pathname === "/api/auth/oidc/callback" && authConfig.unifiedOidcRedirectUri();
+    if (!oidcUri || !URL.canParse(oidcUri) || new URL(oidcUri).host !== host) {
+      const url = request.nextUrl.clone();
+      url.protocol = "https:";
+      url.host = "ahousedividedgame.com";
+      url.port = "";
+      return privateAuthResponse(NextResponse.redirect(url, 307));
+    }
   }
   if (host === "www.ahousedividedgame.com" && !pathname.startsWith("/api/")) {
     const url = request.nextUrl.clone();
     url.protocol = "https:";
     url.host = "ahousedividedgame.com";
     url.port = "";
-    return NextResponse.redirect(url, 301);
+    return privateAuthResponse(NextResponse.redirect(url, 301));
   }
 
   // Legacy page families that exist only to redirect. Answering the 307 here
@@ -308,7 +318,7 @@ export async function proxy(request: NextRequest) {
         : null;
   if (legacyPanel) {
     const target = legacyRedirect(legacyPanel, pathname, request.nextUrl.searchParams);
-    return NextResponse.redirect(new URL(target, request.url));
+    return privateAuthResponse(NextResponse.redirect(new URL(target, request.url)));
   }
 
   // /corporations is a redirect-only legacy path. Answering it here turns the
@@ -373,7 +383,7 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/create-character";
     url.search = "";
-    return NextResponse.redirect(url);
+    return privateAuthResponse(NextResponse.redirect(url));
   }
 
   // Maintenance enforcement runs in the proxy (not just the root layout)
@@ -394,7 +404,7 @@ export async function proxy(request: NextRequest) {
       const maintenance = await getCachedMaintenanceStatus();
       maintenanceMode = maintenance.mode;
     } catch (err) {
-      console.warn("[proxy] maintenance lookup failed; passing through", err);
+      logger.warn("proxy", "Maintenance lookup failed. Allowing request.", { error: err });
     }
     if (maintenanceMode === "full") {
       // Staff bypass reflects the current account record, not stale token
@@ -404,15 +414,13 @@ export async function proxy(request: NextRequest) {
       try {
         isAdmin = await requestIsAdmin(request);
       } catch {
-        console.warn("[proxy] session lookup failed during maintenance gate; failing closed");
+        logger.warn("proxy", "Maintenance gate session lookup failed. Denying request.");
         return errorResponse(503, "Authentication service unavailable. Try again.", {
           headers: { "Cache-Control": "private, no-store" },
         });
       }
       if (!isAdmin) {
-        const response = NextResponse.redirect(new URL("/maintenance", request.url));
-        response.headers.set("Cache-Control", "private, no-store");
-        return response;
+        return privateAuthResponse(NextResponse.redirect(new URL("/maintenance", request.url)));
       }
     }
   }
@@ -465,7 +473,7 @@ async function grantSingleplayerSession(request: NextRequest): Promise<NextRespo
     .setExpirationTime("10y")
     .sign(new TextEncoder().encode(secret));
 
-  const requestHeaders = new Headers(request.headers);
+  const requestHeaders = forwardedHeaders(request);
   requestHeaders.set("x-pathname", request.nextUrl.pathname);
   requestHeaders.set("x-search", request.nextUrl.search);
   const existing = (requestHeaders.get("cookie") ?? "")
@@ -478,15 +486,11 @@ async function grantSingleplayerSession(request: NextRequest): Promise<NextRespo
   );
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
-  response.cookies.set(AUTH_COOKIE_NAME, token, {
-    httpOnly: true,
-    // Loopback is not a secure origin in the browser's eyes; a Secure cookie
-    // over plain http would be dropped and the player would never get a session.
-    secure: false,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 365 * 10,
-  });
+  response.cookies.set(
+    AUTH_COOKIE_NAME,
+    token,
+    await getSessionCookieOptions({ maxAge: 60 * 60 * 24 * 365 * 10 })
+  );
   return response;
 }
 

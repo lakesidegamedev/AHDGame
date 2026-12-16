@@ -2,7 +2,7 @@
 
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import { getPositionLabels } from "./helpers";
-import type { PartyData } from "./types";
+import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 import type {
   CommitteeMemberView,
   LeadershipStateView,

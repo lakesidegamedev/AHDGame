@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { BankCharter } from "@/lib/db/types/bank";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));

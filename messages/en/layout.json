@@ -1,5 +1,26 @@
 {
   "layout": {
+    "suggestionTimeline": {
+      "title": "Suggestion timeline",
+      "submitted": "Suggestion received",
+      "reopened": "Review reopened",
+      "planned": "Planned",
+      "in_progress": "In progress",
+      "completed": "Completed",
+      "not_implementing": "Not implementing",
+      "merged": "Merged into another suggestion",
+      "update": "Staff update",
+      "testing": "In testing",
+      "live": "Live in game",
+      "updateStage": "Update milestone",
+      "publicUpdate": "Public update",
+      "publicUpdateHint": "Shown on the suggestion timeline. Explain the decision or share what has changed.",
+      "decisionDue": "First decision due",
+      "decisionOverdue": "First decision overdue",
+      "decisionOnTime": "Decided within 72 hours",
+      "decisionLate": "Decided after 72 hours",
+      "decisionDateUnknown": "First decision date unavailable"
+    },
     "skipToMainContent": "Skip to main content",
     "error": {
       "networkRetryingTitle": "Reconnecting to the server",
@@ -27,6 +48,9 @@
       "noEffects": "Custom bills contain flavour text only. They have no provisions and make no budget or metric changes.",
       "messageBody": "Message body",
       "characterCount": "{count, number} / {limit, number} characters",
+      "statePartyBillCost": "Filing costs 4 to 8 state party Political Strength, depending on recent party actions. National influence costs still apply when applicable.",
+      "statePartyStrengthCostLine": "Cost: 4 to 8 state party Political Strength + {npi} national influence · Voting: 48 hours",
+      "statePartyStrengthCostHeader": "Costs 4 to 8 state party Political Strength and {npi} national influence at the current draft size.",
       "changeStartingPoint": "Change starting point",
       "required": "Add a title and message body.",
       "byDomain": "By Domain",

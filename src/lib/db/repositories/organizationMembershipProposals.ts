@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { OrganizationMembershipProposal } from "../types";
+import type { OrganizationMembershipProposal } from "@/lib/db/types/internationalOrganization";
 import type { CollectionSource } from "./source";
 
 /**

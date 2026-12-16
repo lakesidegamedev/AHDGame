@@ -2,6 +2,12 @@ import type { CollectionEntry } from "@/lib/admin/seed/seedManifestTypes";
 
 export const RUNTIME_IMPEACHMENTS: CollectionEntry[] = [
   {
+    name: "presidentialBillRequests",
+    category: "runtime",
+    notes:
+      "US presidential requests and their Congressional sponsorship links belong to one world.",
+  },
+  {
     name: "senateExpulsions",
     category: "runtime",
     notes: "US Senate expulsion motions and ballots belong to one world.",
@@ -31,6 +37,11 @@ export const RUNTIME_IMPEACHMENTS: CollectionEntry[] = [
       "Westminster party manifestos (#901). Owned by gameplay; no seeder writes them. Accessed via db/collections/manifestos.ts.",
   },
 
+  {
+    name: "annualBudgets",
+    category: "runtime",
+    notes: "Annual discretionary appropriations and their linked votes belong to one world.",
+  },
   {
     name: "ukBudgets",
     category: "runtime",

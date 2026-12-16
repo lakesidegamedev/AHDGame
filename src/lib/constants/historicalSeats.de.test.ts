@@ -5,9 +5,8 @@ import { describe, it, expect } from "vitest";
 import {
   DE_BUNDESTAG_2021,
   DE_MINISTERPRAESIDENTEN_2020,
-  getPresetSeats,
-  getHistoricalSeats,
-} from "@/lib/constants/historicalSeats";
+} from "@/lib/constants/historicalSeatsTables";
+import { getPresetSeats, getHistoricalSeats } from "@/lib/seats/rules/historicalSeats";
 
 describe("DE Historical Seats", () => {
   it("DE_BUNDESTAG_2021 has seats for all 16 Länder", () => {

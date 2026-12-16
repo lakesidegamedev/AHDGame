@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ElectionResponse } from "@/lib/elections/electionResponseTypes";
+import { buildRaceIndex } from "./raceIndex";
 import {
-  buildRaceIndex,
   lastDelta,
   myRaceSummary,
   partyLines,
@@ -12,7 +12,7 @@ import {
   resolveSelectedRace,
   seatSummary,
   subunitShares,
-} from "./index";
+} from "./standing";
 import { cand, election } from "./__fixtures__/election";
 
 const ctx = { currentTurn: 10, nationalChamberKeys: ["senate", "house"] };

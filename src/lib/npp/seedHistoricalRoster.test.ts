@@ -8,9 +8,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { seedFromSeats } from "@/lib/npp/seedHistorical";
-import { seatGroupsFor, type HistoricalSeat } from "@/lib/constants/historicalSeats";
+import { seatGroupsFor } from "@/lib/seats/rules/historicalSeats";
+import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
 import { REAL_POLITICIAN_NAME_SAMPLE } from "@/lib/test-utils/realPoliticianNames";
-import { buildSeatId } from "@/lib/seats";
+import { buildSeatId } from "@/lib/seats/seatId";
 import { collectSeatIntegrity } from "@/lib/turn/gameHealthSnapshot";
 import type { Db } from "mongodb";
 

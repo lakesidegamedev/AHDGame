@@ -13,7 +13,7 @@ import {
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { withCorporationSettlementLock } from "@/lib/corporations/settlementLock";
 import { executeCorporationBondDefaultDissolution } from "./executeCorporationBondDefaultDissolution";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 vi.mock("@/lib/currency/featureFlag", () => ({ isForexEnabled: vi.fn().mockResolvedValue(true) }));
 vi.mock("@/lib/wireEvent", () => ({
   logWireEvent: vi.fn(),

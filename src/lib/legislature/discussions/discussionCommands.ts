@@ -1,15 +1,10 @@
 import { ObjectId, type Db } from "mongodb";
-import { badRequest, forbidden, notFound } from "@/lib/api/errors";
+import { badRequest, forbidden, isDuplicateKeyError, notFound } from "@/lib/api/errors";
 import { containsSlur } from "@/lib/moderation";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { getCountryConfig } from "@/lib/constants/countries";
-import type {
-  BillDiscussion,
-  BillDiscussionReaction,
-  Character,
-  PoliticalParty,
-  State,
-} from "@/lib/db/types";
+import type { BillDiscussion } from "@/lib/db/types/billDiscussion";
+import type { Character } from "@/lib/db/types/character";
 import { canPostBillDiscussion } from "./discussionEligibility";
 import { serializeBillDiscussion } from "./dto/discussionView";
 import type { BillDiscussionScope, BillDiscussionView } from "./types";
@@ -27,6 +22,7 @@ interface CreateInput {
 /** Human-readable 403 message for a non-legislator attempting to post. */
 function eligibilityDeniedMessage(scope: BillDiscussionScope): string {
   const config = getCountryConfig(scope.countryId);
+  if (scope.kind === "floor") return "Only sitting members of this legislature may post.";
   if (scope.kind === "national") {
     return `Only ${config.legislature.name} members can post a discussion on this bill.`;
   }
@@ -65,7 +61,7 @@ export async function createBillDiscussion(
   const doc: BillDiscussion = {
     _id: new ObjectId(),
     billScope: scope.kind,
-    billId: new ObjectId(scope.billId),
+    billId: scope.kind === "floor" ? null : new ObjectId(scope.billId),
     countryId: scope.countryId,
     ...(scope.kind === "state" ? { stateId: scope.stateId.toUpperCase() } : {}),
     authorId: character._id,
@@ -115,14 +111,29 @@ export async function reactToBillDiscussion(
 
   let viewerReaction: "agree" | "disagree" | null = reaction;
   if (!existing) {
-    await reactions.insertOne({
-      _id: new ObjectId(),
-      discussionId: did,
-      userId: uid,
-      reaction,
-      createdAt: new Date(),
-    });
-    await posts.updateOne({ _id: did }, { $inc: { [`reactions.${reaction}`]: 1 } });
+    try {
+      await reactions.insertOne({
+        _id: new ObjectId(),
+        discussionId: did,
+        userId: uid,
+        reaction,
+        createdAt: new Date(),
+      });
+      await posts.updateOne({ _id: did }, { $inc: { [`reactions.${reaction}`]: 1 } });
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+      // A concurrent click stored this user's reaction first (unique
+      // discussionId+userId index). Converge on the winner instead of failing.
+      const winner = await reactions.findOne({ discussionId: did, userId: uid });
+      if (!winner) throw error;
+      if (winner.reaction !== reaction) {
+        await reactions.updateOne({ _id: winner._id }, { $set: { reaction } });
+        await posts.updateOne(
+          { _id: did },
+          { $inc: { [`reactions.${winner.reaction}`]: -1, [`reactions.${reaction}`]: 1 } }
+        );
+      }
+    }
   } else if (existing.reaction === reaction) {
     await reactions.deleteOne({ _id: existing._id });
     await posts.updateOne({ _id: did }, { $inc: { [`reactions.${reaction}`]: -1 } });

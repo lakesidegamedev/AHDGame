@@ -4,10 +4,11 @@ import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import { optimizeImage, IMAGE_PRESETS } from "@/lib/imageOptimize";
 import { isR2Enabled, uploadFile, deleteByPrefix } from "@/lib/r2";
+import { assertLocalUploadsAllowed } from "@/lib/config/localUploads";
 import { parseFormData } from "@/lib/api/validate";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { usersCollection } from "@/lib/db/repositories/users";
@@ -84,6 +85,7 @@ export async function POST(request: Request) {
         optimized
       );
     } else {
+      assertLocalUploadsAllowed();
       const fs = await import("fs/promises");
       const path = await import("path");
 

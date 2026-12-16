@@ -5,6 +5,7 @@ export type LegislatureBillStatusFilter = "all" | "voting" | "passed" | "failed"
 const PASSED_STATUSES = new Set<BillStatus | string>(["passed_origin", "signed", "enacted"]);
 const FAILED_STATUSES = new Set<BillStatus | string>([
   "failed",
+  "floor_denied",
   "override_failed",
   "withdrawn",
   "vetoed",

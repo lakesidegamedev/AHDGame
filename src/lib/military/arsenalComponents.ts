@@ -1,5 +1,7 @@
 import type { UnitDomain } from "@/lib/db/types/militaryUnit";
-import { getNodeById, isDecadeReached, CORP_LANE_EFFECT_SCALE } from "@/lib/constants/techTree";
+import { getNodeById } from "@/lib/techTree/rules/selectors";
+import { isDecadeReached } from "@/lib/constants/techTree/decades";
+import { CORP_LANE_EFFECT_SCALE } from "@/lib/constants/techTree/effects";
 
 /**
  * Which arsenal component a defence plant supplies, derived from the production strategy the

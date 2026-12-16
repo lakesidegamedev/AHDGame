@@ -6,9 +6,9 @@ import {
   STRESS_LOSS_FRACTION,
   assessCapital,
   capitalShortfall,
-  mayDistribute,
   recapDeadlineExpired,
-} from "./capitalAdequacy";
+} from "./rules/capitalAdequacy";
+import { mayDistribute } from "./rules/balanceSheet";
 
 const bank = (over: Partial<Parameters<typeof assessCapital>[0]> = {}) =>
   assessCapital({

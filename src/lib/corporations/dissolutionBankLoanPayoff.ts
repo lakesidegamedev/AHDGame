@@ -10,7 +10,8 @@ import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { boundSession } from "@/lib/db/sessionDb";
-import type { BankLoan, Corporation } from "@/lib/db/types";
+import type { BankLoan } from "@/lib/db/types/bank";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { emitTxStrict } from "@/lib/financialTxLog/emit";
 import { dissolutionLoanPayoffTotal, fullLoanPayoff } from "./rules/dissolutionLoanPayoff";
 
@@ -27,6 +28,8 @@ export async function quoteDissolutionBankLoanPayoff(db: Db, corporation: Corpor
   const loans = await bankLoansCollection(db)
     .find(unsettledDissolutionLoans(corporation._id))
     .toArray();
+  if (loans.some((loan) => loan.sbaLine && loan.outstanding > 0))
+    throw badRequest("Pay off the SBA line before dissolving this company.");
   if (loans.some((loan) => loan.status === "pending"))
     throw badRequest("Resolve pending bank loan applications before dissolving this corporation.");
 

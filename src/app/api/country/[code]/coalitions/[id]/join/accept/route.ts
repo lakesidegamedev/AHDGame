@@ -5,8 +5,6 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, badRequest, forbidden, notFound, errorResponse } from "@/lib/api/errors";
 import { createNotification } from "@/lib/notifications";
-import type { Coalition } from "@/lib/db/types/coalition";
-import type { PoliticalParty } from "@/lib/db/types/party";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { isBannedParty } from "@/lib/turn/onePartyConstraints";
@@ -15,13 +13,12 @@ import { admitPartyToCoalition } from "@/lib/coalitions/admitParty";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { coalitionsCollection } from "@/lib/db/repositories/coalitions";
-import type { Document } from "mongodb";
 
 const acceptSchema = z.object({
   partySequentialId: z.number().int().positive(),
 });
 
-// POST /api/coalitions/[id]/join/accept — Accept a join request (coalition chair only)
+// POST /api/coalitions/[id]/join/accept - Accept a join request (coalition chair only)
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ code: string; id: string }> }
@@ -65,10 +62,22 @@ export async function POST(
     }
 
     // Find the requesting party
-    const requestingParty = await politicalPartiesCollection(db).findOne({
-      sequentialId: parsed.data.partySequentialId,
-      countryId,
-    });
+    const requestingParty = await politicalPartiesCollection(db).findOne(
+      {
+        sequentialId: parsed.data.partySequentialId,
+        countryId,
+      },
+      {
+        projection: {
+          _id: 1,
+          sequentialId: 1,
+          regimeStatus: 1,
+          coalitionId: 1,
+          chairId: 1,
+          name: 1,
+        },
+      }
+    );
     if (!requestingParty) {
       throw notFound("Requesting party not found.");
     }
@@ -103,13 +112,13 @@ export async function POST(
     const isAlreadyMember = coalition.members.some((m) => m.partyId.equals(requestingParty._id));
     if (isAlreadyMember) {
       // Remove from joinRequests and return success
-      // $pull with nested object filter hits a TypeScript limitation in MongoDB's UpdateFilter
-      /* eslint-disable @typescript-eslint/no-explicit-any */
-      await coalitionsCollection<Document>(db).updateOne({ _id: coalition._id }, {
-        $pull: { joinRequests: { partyId: requestingParty._id } },
-        $set: { updatedAt: new Date() },
-      } as any);
-      /* eslint-enable @typescript-eslint/no-explicit-any */
+      await coalitionsCollection(db).updateOne(
+        { _id: coalition._id },
+        {
+          $pull: { joinRequests: { partyId: requestingParty._id } },
+          $set: { updatedAt: new Date() },
+        }
+      );
       return NextResponse.json({ success: true });
     }
 

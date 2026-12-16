@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type KeyboardEvent } from "react";
+import { currencySymbolSep } from "@/lib/currency/symbolSep";
 import { formatFundsCompact } from "@/lib/utils/formatters";
 import { REV_COLORS, SPEND_COLORS } from "./fiscalColors";
 
@@ -49,9 +50,10 @@ export function groupFlowLines(
 ): FlowGroup[] {
   const sorted = lines
     .map((l, i) => ({ label: l.label, value: l.value, color: colors[i % colors.length] }))
+    .filter((g) => g.value > 0)
     .sort((a, b) => b.value - a.value);
   const top: FlowGroup[] = sorted.slice(0, keep).map((g) => ({ ...g, label: shortLabel(g.label) }));
-  const rest = sorted.slice(keep).filter((g) => g.value > 0);
+  const rest = sorted.slice(keep);
   const restTotal = rest.reduce((s, g) => s + g.value, 0);
   if (restTotal > 0)
     top.push({
@@ -98,6 +100,10 @@ export function FiscalFlow({
   // exist on a phone, so the list must not depend on it.
   const [pinned, setPinned] = useState<string | null>(null);
   const money = (n: number) => formatFundsCompact(n, sym);
+  const fullMoney = (n: number) =>
+    `${n < 0 ? "-" : ""}${sym}${currencySymbolSep(sym)}${Math.abs(n).toLocaleString("en-US", {
+      maximumFractionDigits: 2,
+    })}`;
 
   const W = 760;
   const H = 360;
@@ -108,10 +114,10 @@ export function FiscalFlow({
   const trunkX2 = W / 2 + 26;
 
   // Top 5 revenue and top 6 spending lines; the rest fold into one bar each.
-  // Labels are kept full (no " — " trim) so e.g. Corporate Tax — Domestic/Foreign
-  // stay distinct lines.
   const revTop = groupFlowLines(revenue, 5, REV_COLORS, "sources");
   const spTop = groupFlowLines(spending, 6, SPEND_COLORS, "outlays");
+  const spendingAdjustments = spending.filter((line) => line.value < 0);
+  const grossOutlays = spTop.reduce((sum, line) => sum + line.value, 0);
 
   const deficit = spendingTotal - revenueTotal;
 
@@ -123,7 +129,7 @@ export function FiscalFlow({
   const rightItems: Array<FlowGroup & { surplus?: boolean }> = [...spTop];
   if (deficit < 0)
     rightItems.push({ label: "Surplus", value: -deficit, color: "#22c55e", surplus: true });
-  const rightTotal = rightItems.reduce((s, g) => s + g.value, 0);
+  const rightTotal = grossOutlays + Math.max(0, -deficit);
 
   const trunkTotal = Math.max(leftTotal, rightTotal, 1);
   const usableH = H - PAD * 2;
@@ -253,7 +259,7 @@ export function FiscalFlow({
           TREASURY
         </text>
         <text x={W / 2} y={trunkY + trunkH / 2 + 9} textAnchor="middle" fontSize="9" fill="#1a120a">
-          {money(trunkTotal)}
+          {money(Math.max(revenueTotal, spendingTotal))}
         </text>
         <text
           x={W / 2}
@@ -263,7 +269,7 @@ export function FiscalFlow({
           fill="#1a120a"
           fillOpacity={0.7}
         >
-          annual flow
+          {spendingAdjustments.length > 0 ? "net annual flow" : "annual flow"}
         </text>
 
         {/* left nodes + labels */}
@@ -336,6 +342,28 @@ export function FiscalFlow({
             <>Tap or click a grey &quot;Smaller&quot; bar to see the lines inside it.</>
           )}
         </div>
+      )}
+      {spendingAdjustments.length > 0 && (
+        <dl
+          role="group"
+          aria-label="Annual outlay reconciliation"
+          className="mt-2 space-y-1 rounded-lg border border-card-border bg-background/40 p-3 text-body-sm"
+        >
+          <div className="flex justify-between gap-3 text-muted">
+            <dt>Annual outlays before adjustments</dt>
+            <dd className="tabular-nums text-foreground">{fullMoney(grossOutlays)}</dd>
+          </div>
+          {spendingAdjustments.map(({ label, value }, i) => (
+            <div key={`${label}-${i}`} className="flex justify-between gap-3 text-muted">
+              <dt>{label}</dt>
+              <dd className="tabular-nums text-foreground">{fullMoney(value)}</dd>
+            </div>
+          ))}
+          <div className="flex justify-between gap-3 font-semibold text-foreground">
+            <dt>Net annual outlays</dt>
+            <dd className="tabular-nums">{fullMoney(spendingTotal)}</dd>
+          </div>
+        </dl>
       )}
       <div className="mt-1 flex items-center justify-between text-body-sm text-muted">
         <span>

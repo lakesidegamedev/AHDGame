@@ -1,7 +1,7 @@
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { getEraContext } from "@/lib/era/context";
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { ProspectingSurvey } from "@/lib/db/types/prospectingSurvey";
 import type { ExtractableResource } from "@/lib/constants/commodities";
 import type { CurrencyCode } from "@/lib/constants/currencies";

@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import { legislationTypes } from "@/lib/seeds/reference/legislationTypes";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 

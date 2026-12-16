@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { proposeAcquisitionOffer } from "./acquisitionOffers";
 import { executeAgreedAcquisition } from "./executeAgreedAcquisition";
@@ -117,8 +117,13 @@ describe("proposeAcquisitionOffer against NPP targets (#217)", () => {
     expect(inserted.status).toBe("accepted");
     expect(vi.mocked(executeAgreedAcquisition)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(createNotification)).not.toHaveBeenCalled();
-    // Other pending offers touching the absorbed shell are withdrawn.
-    expect(db.collectionMocks.acquisitionOffers!.updateMany).toHaveBeenCalled();
+    // Other pending offers touching the absorbed shell are queried for resolver withdrawal.
+    expect(db.collectionMocks.acquisitionOffers!.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "pending",
+        $or: expect.arrayContaining([{ targetCorporationId: TGT }]),
+      })
+    );
   });
 
   it("auto-rejects one unit below the asking price and records the rejection", async () => {
@@ -128,6 +133,7 @@ describe("proposeAcquisitionOffer against NPP targets (#217)", () => {
     expect(r.status).toBe(400);
     expect(r.error).toMatch(/asking price/);
     expect(r.error).toMatch(/1,100,000/);
+    expect(r.minimumPriceAnchor).toBe(1_100_000);
 
     const inserted = db.collectionMocks.acquisitionOffers!.insertOne.mock.calls[0][0] as {
       status: string;

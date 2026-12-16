@@ -18,10 +18,10 @@ import {
 import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { resolveCabinetRoster } from "@/lib/cabinet/rosterEra";
 import { getLiveGameYear, getManuallyEnabledSeats } from "@/lib/cabinet/liveGameYear";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { UnifiedCabinetMember } from "@/lib/db/types/unifiedCabinetMember";
 import { ObjectId } from "mongodb";
-import { getUKCabinetCooldownsCollection } from "@/lib/db/collections/ukGovernment";
+import { getUKCabinetCooldownsCollection } from "@/lib/countries/uk/db/government";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getGameTime } from "@/lib/time/gameTime";
@@ -73,7 +73,10 @@ async function handleParliamentaryCabinet(countryId: CountryId) {
   const pmCharId = govFormation?.pmCharacterId ?? null;
 
   const myCharacter = authUser
-    ? await charactersCollection(db).findOne({ userId: new ObjectId(authUser.userId) })
+    ? await charactersCollection(db).findOne(
+        { userId: new ObjectId(authUser.userId) },
+        { projection: { _id: 1 } }
+      )
     : null;
   const isPrimeMinister = !!pmCharId && !!myCharacter && pmCharId.equals(myCharacter._id);
 

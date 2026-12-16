@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { resolveSeedPartyTier } from "./defaultPartyTiers";
 import { politicalParties as usParties } from "./reference/politicalParties";
-import { ukParties } from "./uk/ukParties";
-import { deParties } from "./de/deParties";
+import { ukParties } from "../countries/uk/data/ukParties";
+import { deParties } from "../countries/de/data/deParties";
 import { jpParties } from "@/lib/countries/jp/data/jpParties";
-import { brParties } from "./br/brParties";
-import { ieParties } from "./ie/ieParties";
-import { cnParties } from "./cn/cnParties";
+import { brParties } from "../countries/br/data/brParties";
+import { ieParties } from "../countries/ie/data/ieParties";
+import { cnParties } from "../countries/cn/data/cnParties";
 import { isPartyValidForPreset } from "./ensureDefaultParties";
 
 const seed = (countryId: string, abbreviation: string, isDefault = true) => ({

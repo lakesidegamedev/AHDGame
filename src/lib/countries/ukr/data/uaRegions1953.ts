@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /**
  * Ukraine (Ukrainian SSR) 1953. Pop 41.0M; gdp in millions of Soviet rubles, the

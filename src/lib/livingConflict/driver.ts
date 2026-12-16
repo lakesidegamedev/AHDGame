@@ -76,10 +76,24 @@ export function nationsForRoles(p: ConflictParticipants, roles: ConflictRole[] |
   return [...out];
 }
 
+function normalizeStoredConflictState(doc: LivingConflictState): LivingConflictState {
+  return { ...doc, campaign: normalizeCampaignState(doc.campaign) };
+}
+
 export async function loadConflictState(db: Db, defKey: string): Promise<LivingConflictState> {
   const doc = await livingConflictsCollection<LivingConflictState>(db).findOne({ defKey });
-  if (!doc) return emptyConflictState(defKey);
-  return { ...doc, campaign: normalizeCampaignState(doc.campaign) };
+  return doc ? normalizeStoredConflictState(doc) : emptyConflictState(defKey);
+}
+
+export async function loadConflictStates(
+  db: Db,
+  defKeys: readonly string[]
+): Promise<Map<string, LivingConflictState>> {
+  if (defKeys.length === 0) return new Map();
+  const docs = await livingConflictsCollection<LivingConflictState>(db)
+    .find({ defKey: { $in: [...new Set(defKeys)] } })
+    .toArray();
+  return new Map(docs.map((doc) => [doc.defKey, normalizeStoredConflictState(doc)]));
 }
 
 export async function saveConflictState(db: Db, state: LivingConflictState): Promise<void> {
@@ -112,9 +126,11 @@ export async function driveConflictTurn(
   year: number | null | undefined,
   externalPressure = 0,
   openingTrackDeltas: Record<string, number> = {},
-  observedTrackValues: Record<string, number> = {}
+  observedTrackValues: Record<string, number> = {},
+  preloadedState?: LivingConflictState,
+  persist = true
 ): Promise<DriveResult> {
-  let state = normalizeConflictState(def, await loadConflictState(db, def.key));
+  let state = normalizeConflictState(def, preloadedState ?? (await loadConflictState(db, def.key)));
   if (state.lastProcessedTurn === turn) return { state, events: [] };
   if (state.status === "closed") return { state, events: [] };
   if (participants.representedActors)
@@ -232,6 +248,6 @@ export async function driveConflictTurn(
   }));
 
   state = { ...state, lastProcessedTurn: turn };
-  await saveConflictState(db, state);
+  if (persist) await saveConflictState(db, state);
   return { state, events };
 }

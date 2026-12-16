@@ -9,7 +9,7 @@ import {
 import { anchorHoldingPosition, positionHoldingTerms } from "@/lib/corporations/rules/holdingTerms";
 import { recordCorporationExit } from "@/lib/corporations/exits/recordCorporationExit";
 import { ObjectId } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { type EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 import { equityPoolCurrency } from "@/lib/equities/marketPool";
 import type { AcquisitionOffer, AcquisitionOutcome } from "@/lib/db/types/acquisitionOffer";
@@ -40,7 +40,10 @@ import {
   settleConstructionBorrowerTransfers,
 } from "@/lib/banking/constructionBorrowerTransfer";
 import { recordAudit } from "@/lib/audit/recordAudit";
-import { assertMergerClearance } from "@/lib/corporations/mergerReview/gate";
+import {
+  acquisitionsBarredByDivestiture,
+  assertMergerClearance,
+} from "@/lib/corporations/mergerReview/gate";
 import { attachMergerRemedy } from "@/lib/corporations/mergerReview/lifecycle";
 import type { AcquisitionSettlement } from "@/lib/db/types/acquisitionSettlement";
 import type { MergerReview } from "@/lib/db/types/mergerReview";
@@ -52,6 +55,8 @@ import {
 import { withCorpLock } from "@/lib/corporations/corpMoneyLock";
 import { buildAcquisitionPayoutPlan } from "./rules/acquisitionPayoutPlan";
 import { acquisitionOutcomeOf } from "./rules/subsidiaryOutcome";
+import { isSellerInitiatedOffer } from "./rules/subsidiarySale";
+import { checkSubsidiarySaleEligibility } from "./subsidiarySaleOffer";
 import {
   checkSubsidiaryAcquisition,
   equityAlreadyTransferred,
@@ -68,6 +73,11 @@ import {
   markAcquisitionProgress,
 } from "./acquisitionSettlement";
 import { getNppsCollection } from "@/lib/db/collections/npps";
+import { transferFinancialHoldings } from "@/lib/nationalization/transferFinancialHoldings";
+import { wouldCreateOwnershipCycle } from "@/lib/corporations/subsidiaries/helpers";
+import { casReleaseIssuerFloat } from "@/lib/corporations/releaseSharesConservation";
+import { loadCorporationFundPortfolio } from "@/lib/indexFunds/corporationPortfolio";
+import { findImfFacilityReceivablesForLender } from "@/lib/corporations/imfPortfolioReceivables";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -86,7 +96,13 @@ export interface ExecuteAgreedAcquisitionParams {
 }
 
 export type ExecuteAgreedAcquisitionResult =
-  | { ok: false; error: string; status: number; terminal?: boolean }
+  | {
+      ok: false;
+      error: string;
+      status: number;
+      terminal?: boolean;
+      referredDecideByTurn?: number;
+    }
   | {
       ok: true;
       sectorsMoved: number;
@@ -176,9 +192,25 @@ async function runAgreedAcquisition(
 
   const outcome = acquisitionOutcomeOf(offer);
   const subsidiary = outcome === "subsidiary";
+  const sellerInitiated = isSellerInitiatedOffer(offer);
   const priorSettlement = await loadAcquisitionSettlement(db, offer._id);
   if (!priorSettlement) {
-    for (const corporation of [acquirer, target]) {
+    let sellerCorp: Corporation | null = null;
+    if (sellerInitiated) {
+      sellerCorp = await corps.findOne({ _id: offer.sellerCorporationId });
+      if (!sellerCorp) {
+        return { ok: false, error: "Selling parent corporation no longer exists", status: 404 };
+      }
+      const saleCheck = await checkSubsidiarySaleEligibility(db, {
+        seller: sellerCorp,
+        target,
+        buyer: acquirer,
+      });
+      if (!saleCheck.ok) return { ok: false, error: saleCheck.error, status: saleCheck.status };
+      const barred = acquisitionsBarredByDivestiture(acquirer, currentTurn);
+      if (barred) return { ok: false, error: barred, status: 403 };
+    }
+    for (const corporation of sellerCorp ? [sellerCorp, acquirer, target] : [acquirer, target]) {
       const restriction = await controllerTransferBarrierError(
         db,
         corporation,
@@ -199,13 +231,6 @@ async function runAgreedAcquisition(
         ok: false,
         error:
           "The target has outstanding bonds or financing liabilities. Repay them before merging, or acquire it as a subsidiary.",
-        status: 400,
-      };
-    if (!subsidiary && floor.portfolioAnchor > 0)
-      return {
-        ok: false,
-        error:
-          "Sell or transfer the target's investment holdings before merging, or acquire it as a subsidiary.",
         status: 400,
       };
   }
@@ -229,10 +254,18 @@ async function runAgreedAcquisition(
 
   if (subsidiary) {
     // The target survives, so its own bonds and minority holdings stay with it.
-    const eligibility = await checkSubsidiaryAcquisition(db, acquirer, target);
+    const eligibility = await checkSubsidiaryAcquisition(
+      db,
+      acquirer,
+      target,
+      sellerInitiated ? { allowSellingParentId: offer.sellerCorporationId } : undefined
+    );
     if (!eligibility.ok) return { ok: false, error: eligibility.error, status: eligibility.status };
   } else {
-    // v1 scope guards — defer bond assumption + cross-holding transfer.
+    // v1 scope guards — defer bond assumption. Cross-holding equity now
+    // transfers at settlement (non-acquirer issuers to the acquirer; the
+    // acquirer's own shares to its public float). Bonds, funds and IMF
+    // receivables remain deferred: no transfer machinery exists for them yet.
     const openBonds = await bondsCollection(db).countDocuments({
       corporationId: target._id,
       matured: false,
@@ -244,16 +277,56 @@ async function runAgreedAcquisition(
           "The target has outstanding bonds; acquiring an indebted corporation is not yet supported (have it repay or refinance first).",
         status: 400,
       };
-    const targetOwnsEquity = await corps.countDocuments({
-      "shareholders.corporationId": target._id,
+    const heldBonds = await bondsCollection(db).countDocuments({
+      "holders.corporationId": target._id,
+      corporationId: { $ne: target._id },
+      matured: false,
     });
-    if (targetOwnsEquity > 0)
+    if (heldBonds > 0)
       return {
         ok: false,
         error:
-          "The target holds equity in other corporations; acquiring a corporate parent is not yet supported.",
+          "Sell or transfer the target's investment holdings before merging, or acquire it as a subsidiary.",
         status: 400,
       };
+    const funds = await loadCorporationFundPortfolio(db, target._id);
+    if (funds.valueAnchor > 0)
+      return {
+        ok: false,
+        error:
+          "Sell or transfer the target's investment holdings before merging, or acquire it as a subsidiary.",
+        status: 400,
+      };
+    const receivables = await findImfFacilityReceivablesForLender(db, target._id);
+    if (receivables.totalPrincipal > 0)
+      return {
+        ok: false,
+        error:
+          "Sell or transfer the target's investment holdings before merging, or acquire it as a subsidiary.",
+        status: 400,
+      };
+    // Self-holding: the target may not end up holding its own acquirer's
+    // shares, and a control loop (target controls the acquirer) stays blocked.
+    const targetHoldsAcquirer =
+      (await corps.countDocuments({
+        _id: acquirer._id,
+        "shareholders.corporationId": target._id,
+      })) > 0;
+    if (targetHoldsAcquirer) {
+      const allCorps = await corps
+        .find(
+          {},
+          { projection: { _id: 1, shareholders: 1, totalShares: 1, superShareMultiplier: 1 } }
+        )
+        .toArray();
+      if (wouldCreateOwnershipCycle(acquirer, target, allCorps))
+        return {
+          ok: false,
+          error:
+            "That corporation already controls yours, directly or through a chain of subsidiaries. Buying it would create a circular ownership loop.",
+          status: 400,
+        };
+    }
   }
 
   // The charter is a sub-document on the target, so deleting the shell would
@@ -283,7 +356,16 @@ async function runAgreedAcquisition(
     "agreedAcquisition",
     currentTurn
   );
-  if (!clearance.ok) return { ok: false, error: clearance.error, status: clearance.status };
+  if (!clearance.ok) {
+    return {
+      ok: false,
+      error: clearance.error,
+      status: clearance.status,
+      ...(clearance.review.status === "pending"
+        ? { referredDecideByTurn: clearance.review.decideByTurn }
+        : {}),
+    };
+  }
 
   // Subsidiary Limits and Foreign Investment Acts of the target's country.
   const lawRejection =
@@ -340,7 +422,7 @@ async function runAgreedAcquisition(
   // them. Refuse an unaffordable offer first so a doomed attempt cancels
   // nothing. A retry has a pinned plan and must not re-read the cap table.
   let planTarget: Corporation = target;
-  if (subsidiary && !priorSettlement) {
+  if ((subsidiary || sellerInitiated) && !priorSettlement) {
     const affordable = Math.round(
       anchorToCorpLiquidCapital(offer.priceAnchor, acquirer, acquirerFxRate)
     );
@@ -720,6 +802,27 @@ async function runAgreedAcquisition(
     // any that are left on the target.
     await assumeCorporateLoans(db, { fromId: target._id, toId: acquirer._id });
     await assumeExtractionContracts(db, { fromId: target._id, toId: acquirer._id, now });
+
+    // 7b. Transfer the target's cross-corporation equity. Shares held in the
+    // acquirer itself cannot be re-homed onto it (self-holding); they go to
+    // the acquirer's public float instead, conserving the share count.
+    // Non-acquirer issuers move to the acquirer. Idempotent on retry.
+    const acquirerDoc = await corps.findOne(
+      { _id: acquirer._id },
+      { projection: { shareholders: 1, publicFloat: 1 } }
+    );
+    if (acquirerDoc?.shareholders?.some((h) => h.corporationId?.equals(target._id))) {
+      await casReleaseIssuerFloat({
+        corps,
+        issuerId: acquirer._id,
+        snapshotHolders: acquirerDoc.shareholders ?? [],
+        snapshotFloat: acquirerDoc.publicFloat,
+        key: "corporationId",
+        wanted: new Set([target._id.toString()]),
+        now,
+      });
+    }
+    await transferFinancialHoldings(db, target._id, acquirer._id, now);
 
     // 8. Tear down the target shell.
     const forexEnabledNow = await isForexEnabled();

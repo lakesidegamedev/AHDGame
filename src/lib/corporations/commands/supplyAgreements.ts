@@ -1,3 +1,5 @@
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { fenceNewSupplyAgreement } from "@/lib/corporations/supplyExchange/tradePolicyFence";
 import { observedSupplyOffer } from "@/lib/corporations/supplyExchange/observedOffer";
 import { controllerTransferBarrierError } from "./acquisitions/controllerTransferBarrier";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
@@ -13,7 +15,7 @@ import {
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { createNotification } from "@/lib/notifications";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 import {
   contractCancelEffectiveTurn,
@@ -61,7 +63,14 @@ import type { SupplyAgreementPricing } from "@/lib/db/types/supplyAgreement";
 
 type AgreementTerms = Pick<
   SupplyAgreement,
-  "commodity" | "stateId" | "volumeCap" | "pricePremium" | "exclusive" | "durationTurns"
+  | "commodity"
+  | "stateId"
+  | "volumeCap"
+  | "volumeMode"
+  | "outputShare"
+  | "pricePremium"
+  | "exclusive"
+  | "durationTurns"
 > &
   SupplyAgreementPricing;
 
@@ -126,6 +135,8 @@ export function makeOffer(args: {
     revision: args.revision,
     proposedByCorpId: args.proposedByCorpId,
     volumeCap: args.terms.volumeCap,
+    ...(args.terms.volumeMode ? { volumeMode: args.terms.volumeMode } : {}),
+    ...(args.terms.outputShare !== undefined ? { outputShare: args.terms.outputShare } : {}),
     pricePremium: args.terms.pricePremium,
     ...pricingFieldsOf(args.terms),
     exclusive: args.terms.exclusive,
@@ -145,6 +156,7 @@ function latestOffer(agreement: SupplyAgreement): SupplyAgreementOffer {
     proposedByCorpId: agreement.proposedByCorpId,
     volumeCap: agreement.volumeCap,
     pricePremium: agreement.pricePremium,
+    ...pricingFieldsOf(agreement),
     exclusive: agreement.exclusive,
     ...(agreement.durationTurns !== undefined ? { durationTurns: agreement.durationTurns } : {}),
     proposedAt: agreement.createdAt,
@@ -363,11 +375,18 @@ export async function proposeSupplyAgreement(request: Request, initiatingCorpId:
     }
 
     const now = new Date();
+    const volumeFields =
+      body.volumeMode === "output_share" && body.outputShare !== undefined
+        ? { volumeMode: "output_share" as const, outputShare: body.outputShare }
+        : body.volumeMode === "fixed_units"
+          ? { volumeMode: "fixed_units" as const }
+          : {};
     const openingOffer = makeOffer({
       revision: 1,
       proposedByCorpId: initiator._id,
       terms: {
         volumeCap,
+        ...volumeFields,
         ...pricing.terms,
         exclusive: body.exclusive,
         ...(body.durationTurns !== undefined ? { durationTurns: body.durationTurns } : {}),
@@ -395,6 +414,7 @@ export async function proposeSupplyAgreement(request: Request, initiatingCorpId:
       commodity,
       ...(stateId ? { stateId } : {}),
       volumeCap,
+      ...volumeFields,
       ...pricing.terms,
       exclusive: body.exclusive,
       ...(body.durationTurns !== undefined ? { durationTurns: body.durationTurns } : {}),
@@ -497,6 +517,9 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
     const currentOfferAuthor = currentOffer.proposedByCorpId;
 
     if (body.action === "accept") {
+      if (body.reviewedRevision !== currentOffer.revision) {
+        return errorResponse(409, "This offer is no longer current. Refresh and review its terms.");
+      }
       if (currentOfferAuthor.equals(corp._id)) {
         return errorResponse(403, "Only the counterparty can accept");
       }
@@ -550,29 +573,50 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
       }
       const acceptedTerms = {
         volumeCap: currentOffer.volumeCap,
+        ...(currentOffer.volumeMode ? { volumeMode: currentOffer.volumeMode } : {}),
+        ...(currentOffer.outputShare !== undefined
+          ? { outputShare: currentOffer.outputShare }
+          : {}),
         pricePremium: acceptedPremium,
         ...acceptedPricing,
         exclusive: currentOffer.exclusive,
         ...(durationTurns !== undefined ? { durationTurns } : {}),
       };
-      const accepted = await supplyAgreementsCollection(db).updateOne(
-        {
-          _id: agreement._id,
-          status: "pending",
-          proposedByCorpId: currentOfferAuthor,
-          ...observedSupplyOffer(agreement),
-        },
-        {
-          $set: {
-            ...acceptedTerms,
-            status: "active",
-            startsAtTurn: currentTurn,
-            ...(durationTurns !== undefined ? { expiresAtTurn: currentTurn + durationTurns } : {}),
-            updatedAt: now,
+      const accepted = await withSessionDb(db, async (transactionDb) => {
+        if (
+          !(await fenceNewSupplyAgreement(
+            transactionDb,
+            agreement.supplierCorpId,
+            agreement.buyerCorpId
+          ))
+        )
+          return null;
+        return supplyAgreementsCollection(transactionDb).updateOne(
+          {
+            _id: agreement._id,
+            status: "pending",
+            proposedByCorpId: currentOfferAuthor,
+            ...observedSupplyOffer(agreement),
+            ...(agreement.currentOffer
+              ? { "currentOffer.revision": body.reviewedRevision }
+              : { offers: agreement.offers ?? { $exists: false } }),
           },
-          ...(durationTurns === undefined ? { $unset: { expiresAtTurn: "" } } : {}),
-        }
-      );
+          {
+            $set: {
+              ...acceptedTerms,
+              status: "active",
+              startsAtTurn: currentTurn,
+              ...(durationTurns !== undefined
+                ? { expiresAtTurn: currentTurn + durationTurns }
+                : {}),
+              updatedAt: now,
+            },
+            ...(durationTurns === undefined ? { $unset: { expiresAtTurn: "" } } : {}),
+          }
+        );
+      });
+      if (!accepted)
+        return errorResponse(403, "One of these companies has blocked trade with the other.");
       if (accepted.matchedCount === 0) {
         return errorResponse(409, "This offer is no longer current");
       }
@@ -657,11 +701,18 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
 
       const now = new Date();
       const revision = currentOffer.revision + 1;
+      const counterVolumeFields =
+        body.volumeMode === "output_share" && body.outputShare !== undefined
+          ? { volumeMode: "output_share" as const, outputShare: body.outputShare }
+          : body.volumeMode === "fixed_units"
+            ? { volumeMode: "fixed_units" as const }
+            : {};
       const offer = makeOffer({
         revision,
         proposedByCorpId: corp._id,
         terms: {
           volumeCap: body.volumeCap,
+          ...counterVolumeFields,
           ...counterPricing.terms,
           exclusive: body.exclusive,
           ...(body.durationTurns !== undefined ? { durationTurns: body.durationTurns } : {}),
@@ -672,6 +723,7 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
       const update: UpdateFilter<SupplyAgreement> = {
         $set: {
           volumeCap: body.volumeCap,
+          ...counterVolumeFields,
           ...counterPricing.terms,
           exclusive: body.exclusive,
           proposedByCorpId: corp._id,

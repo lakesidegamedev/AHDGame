@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ukRegions1953 } from "@/lib/seeds/uk/ukRegions1953";
+import { ukRegions1953 } from "@/lib/countries/uk/data/ukRegions1953";
 import {
   UK_COMMONS_SEATS,
   UK_COMMONS_SEATS_1953,

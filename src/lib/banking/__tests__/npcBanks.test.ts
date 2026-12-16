@@ -3,7 +3,7 @@ import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { MONEY_MOVE_COLLECTION } from "../moneyMove";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { MODERN_DEPOSIT_CORRIDOR, MODERN_LENDING_CORRIDOR } from "@/lib/banking/regulationQ";
 import { NPP_CAPITAL_STATES } from "@/lib/admin/spawnNppCorporation";
 import { NPC_BANKS_PER_COUNTRY } from "../npcBanks";

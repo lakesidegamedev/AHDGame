@@ -12,9 +12,11 @@ import {
   type CountryId,
   type RegionAppointableSeatSpec,
 } from "@/lib/constants/countries";
-import type { ElectedOfficial, State, SenateClass } from "@/lib/db/types";
+import type { ElectedOfficial, SenateClass } from "@/lib/db/types/officials";
+import type { State } from "@/lib/db/types/state";
 import { SENATE_CLASSES } from "@/lib/constants";
 import { subNationalChamberSeats } from "@/lib/constants/states";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { errorResponse } from "@/lib/api/errors";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -81,6 +83,11 @@ export const GET = withAdminRoute(
     // Era-sized chambers (CN: 1,226 deputies in 1953 vs 2,980 modern) need the
     // active preset, resolved once outside the per-spec map.
     const preset = await getGameStatePreset(db);
+    const republicTotal = countryHasFeature("ruAdmin", countryId)
+      ? await (
+          await import("@/lib/countries/ru/resolveNationalitiesSeatTotal")
+        ).resolveNationalitiesSeatTotal(db, stateId, preset)
+      : null;
     const seatGroups: SeatGroup[] = specs.map((spec) => {
       const groupOfficials = officials.filter((o) => o.officeType === spec.officeType);
       const base = {
@@ -113,7 +120,9 @@ export const GET = withAdminRoute(
       }
 
       // Multi-seat chamber (federal lower or sub-national).
-      const total = totalForSpec(spec, state, countryId, preset);
+      const total =
+        (spec.officeType === "nationalitiesDeputy" ? republicTotal : null) ??
+        totalForSpec(spec, state, countryId, preset);
       const filled = groupOfficials
         .filter(isFilled)
         .reduce((sum, o) => sum + (o.seatsHeld ?? 1), 0);

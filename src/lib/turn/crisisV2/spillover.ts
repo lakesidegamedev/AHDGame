@@ -224,12 +224,12 @@ export async function loadSpilloverWorld(
 }
 
 export async function loadActiveCrisisDocs(db: Db): Promise<SpilloverCrisisDoc[]> {
-  return (await crisesCollection(db)
+  return crisesCollection<SpilloverCrisisDoc>(db)
     .find(
       { status: "active", "v2.definitionId": { $exists: true } },
       { projection: { scope: 1, countryIds: 1, regionIds: 1, v2: 1 } }
     )
-    .toArray()) as unknown as SpilloverCrisisDoc[];
+    .toArray();
 }
 
 export async function resolveCrisisCountries(

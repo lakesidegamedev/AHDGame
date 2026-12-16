@@ -4,7 +4,6 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
-import type { Document } from "mongodb";
 
 export type DebitResult = { ok: true; newBalance: number } | { ok: false; error: string };
 
@@ -69,10 +68,8 @@ export async function atomicallyDebitCharacterCash(
   }
 
   const newBalance = forexEnabled
-    ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ((result as any).currencyBalances?.personal?.[currency] ?? 0)
-    : // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ((result as any).cashOnHand ?? 0);
+    ? (result.currencyBalances?.personal?.[currency] ?? 0)
+    : (result.cashOnHand ?? 0);
 
   return { ok: true, newBalance };
 }
@@ -143,8 +140,8 @@ export async function atomicallyDebitCorpLiquidCapital(
       error:
         "Insufficient spendable corporate funds, or taxes and operating payables must settle first",
     };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return { ok: true, newBalance: (result as any).liquidCapital ?? 0 };
+
+  return { ok: true, newBalance: result.liquidCapital ?? 0 };
 }
 
 /**
@@ -196,8 +193,8 @@ export async function creditCorpLiquidCapital(
     },
     { returnDocument: "after", projection: { liquidCapital: 1 }, ...mongoOptions(options) }
   );
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return result ? ((result as any).liquidCapital ?? 0) : null;
+
+  return result ? (result.liquidCapital ?? 0) : null;
 }
 
 /**
@@ -336,8 +333,8 @@ export async function debitCorpShareEscrowFloored(
     }
   );
   if (!before) return null;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const preEscrow = before ? ((before as any).shareEscrowBalance ?? 0) : 0;
+
+  const preEscrow = before ? (before.shareEscrowBalance ?? 0) : 0;
   const escrowDebited = Math.min(amount, Math.max(0, preEscrow));
   return { escrowDebited, treasuryDebited: amount - escrowDebited };
 }
@@ -396,8 +393,8 @@ export async function debitCorpShareEscrowCapped(
     }
   );
   if (!before) return null;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const preEscrow = (before as any).shareEscrowBalance ?? 0;
+
+  const preEscrow = before.shareEscrowBalance ?? 0;
   const escrowDebited = Math.min(amount, Math.max(0, preEscrow));
   return { escrowDebited, treasuryDebited: amount - escrowDebited };
 }
@@ -420,7 +417,7 @@ export async function atomicallyDebitImperialCash(
     return { ok: false, error: "Invalid amount" };
   }
   const balanceField = forexEnabled ? `currencyBalances.personal.${currency}` : "cashOnHand";
-  const result = await imperialCharactersCollection<Document>(db).findOneAndUpdate(
+  const result = await imperialCharactersCollection(db).findOneAndUpdate(
     { _id: imperialId, [balanceField]: { $gte: amount } },
     { $inc: { [balanceField]: -amount }, $set: { updatedAt: new Date() } },
     {
@@ -431,10 +428,8 @@ export async function atomicallyDebitImperialCash(
   );
   if (!result) return { ok: false, error: "Insufficient funds" };
   const newBalance = forexEnabled
-    ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ((result as any).currencyBalances?.personal?.[currency] ?? 0)
-    : // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ((result as any).cashOnHand ?? 0);
+    ? (result.currencyBalances?.personal?.[currency] ?? 0)
+    : (result.cashOnHand ?? 0);
   return { ok: true, newBalance };
 }
 
@@ -451,7 +446,7 @@ export async function refundImperialCash(
 ): Promise<void> {
   if (!Number.isFinite(amount) || amount <= 0) return;
   const balanceField = forexEnabled ? `currencyBalances.personal.${currency}` : "cashOnHand";
-  await imperialCharactersCollection<Document>(db).updateOne(
+  await imperialCharactersCollection(db).updateOne(
     { _id: imperialId },
     { $inc: { [balanceField]: amount }, $set: { updatedAt: new Date() } },
     mongoOptions(options)

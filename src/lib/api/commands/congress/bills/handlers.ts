@@ -24,16 +24,18 @@ import {
 } from "@/lib/congress/vetoOverrideTally";
 import { NATIONAL_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
 import { canonicalizeLegislationTypeId } from "@/lib/legislationTypeAliases";
-import type { Bill, Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Bill } from "@/lib/db/types/legislation";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import type { BillDisplay, BillsResponse } from "@/lib/legislature/dto/billDisplay";
 import { mayRuleByDecree } from "@/lib/singleplayerHeadOfState";
-import { getBillProposalAutoFailWarning } from "@/lib/legislature/billAutoFailWarning";
+import { getBillProposalAutoFailWarnings } from "@/lib/legislature/billAutoFailWarning";
 import { loadBillLegislationTypes } from "@/lib/legislature/queries/loadBillLegislationTypes";
 import { proposeNationalBill } from "@/lib/legislature/commands/proposeNationalBill";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { billsCollection } from "@/lib/db/repositories/bills";
+import { loadUsSupplyExpirationSummary } from "@/lib/appropriations/expiration";
 export type { BillDisplay, BillsResponse } from "@/lib/legislature/dto/billDisplay";
 
 // GET /api/congress/bills — Returns a paginated list of bills, optionally filtered by chamber and status.
@@ -217,13 +219,10 @@ export async function GET(request: Request) {
       }
     }
 
-    const proposalWarningsEntries = await Promise.all(
-      (["house", "senate", "joint"] as const).map(async (originChamber) => [
-        originChamber,
-        await getBillProposalAutoFailWarning(db, "US", originChamber),
-      ])
-    );
-    const proposalWarnings = Object.fromEntries(proposalWarningsEntries);
+    const [proposalWarnings, supplyExpiration] = await Promise.all([
+      getBillProposalAutoFailWarnings(db, "US", ["house", "senate", "joint"]),
+      loadUsSupplyExpirationSummary(db),
+    ]);
 
     const billDisplays: BillDisplay[] = buildBillDisplays(bills, {
       partyMap,
@@ -245,6 +244,7 @@ export async function GET(request: Request) {
       hasActiveBill,
       blockedProvisions,
       proposalWarnings,
+      ...(supplyExpiration ? { supplyExpiration } : {}),
     } satisfies BillsResponse);
   } catch (error) {
     return handleRouteError(error);
@@ -287,7 +287,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (parsed.data.proposeViaPartyNpp) {
+    if (parsed.data.proposeViaPartyNpp || parsed.data.category === "appropriations") {
       const freeze = await checkLegislationFreeze("US");
       if (!freeze.ok) return freeze.response;
     }

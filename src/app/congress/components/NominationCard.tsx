@@ -4,7 +4,11 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Avatar } from "@/components/Avatar";
 import { LegislatureSeal } from "@/components/legislature/LegislatureSeal";
-import { KickerLabel, StatusPill, TheCountRail } from "@/components/legislature/dispatch";
+import {
+  KickerLabel,
+  StatusPill,
+  TheCountRail,
+} from "@/components/legislature/dispatch/primitives";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
 import { LocalTime } from "@/components/time/LocalTime";
 import { useGameClock } from "@/contexts/useGameClock";
@@ -12,7 +16,7 @@ import type { NominationPerson } from "@/lib/congress/nominationPeople";
 
 export interface NominationDisplay {
   id: string;
-  kind: "cabinet" | "scotus";
+  kind: "cabinet" | "scotus" | "fomc";
   positionName: string;
   seatNumber?: number;
   nomineeCharacterName: string;
@@ -24,6 +28,8 @@ export interface NominationDisplay {
   votesAgainst: number;
   votesAbstain: number;
   votingEndsAt: string | null;
+  /** Turn-based deadline used by Federal Reserve confirmations. */
+  votingEndsOnTurn?: number | null;
   proposedAt?: string;
   myVote: "for" | "against" | "abstain" | null;
 }
@@ -71,21 +77,32 @@ function PersonLink({
  */
 export function NominationCard({ nom }: { nom: NominationDisplay }) {
   const clock = useGameClock();
+  // FOMC chair and governor nominations use the shared Senate confirmation
+  // detail page so Senators can cast and review roll-call votes in the Senate.
   const href =
     nom.kind === "scotus"
       ? `/congress/scotus-nominations/${nom.id}`
-      : `/congress/nominations/${nom.id}`;
+      : nom.kind === "fomc"
+        ? `/congress/nominations/${nom.id}?kind=fomc`
+        : `/congress/nominations/${nom.id}`;
   const nominee = nom.nominee;
   const nominator = nom.nominator;
   const nomineeName = nominee?.name ?? nom.nomineeCharacterName;
   const nominatorName = nominator?.name ?? nom.proposedByPresidentName ?? "President";
-  const kicker = nom.kind === "scotus" ? "Supreme Court nomination" : "Cabinet nomination";
+  const kicker =
+    nom.kind === "scotus"
+      ? "Supreme Court nomination"
+      : nom.kind === "fomc"
+        ? "Federal Reserve nomination"
+        : "Cabinet nomination";
   const office =
     nom.kind === "scotus" && nom.seatNumber != null
       ? `Supreme Court Seat ${nom.seatNumber}`
       : nom.positionName;
 
-  const remaining = clock.formatRemaining(nom.votingEndsAt);
+  const remaining = nom.votingEndsAt
+    ? clock.formatRemaining(nom.votingEndsAt)
+    : clock.formatRemainingTurns(nom.votingEndsOnTurn ?? null);
   const closed = remaining.urgency === "ended";
   const votes = { for: nom.votesFor, against: nom.votesAgainst, abstain: nom.votesAbstain };
   const cast = votes.for + votes.against + votes.abstain;
@@ -173,7 +190,7 @@ export function NominationCard({ nom }: { nom: NominationDisplay }) {
 
       <div className="pointer-events-none relative">
         <TheCountRail votes={votes} eligible={cast || 1} />
-        {nom.votingEndsAt && (
+        {(nom.votingEndsAt || nom.votingEndsOnTurn != null) && (
           <p
             className={`mt-2 text-body-sm font-medium ${
               closed
@@ -184,9 +201,11 @@ export function NominationCard({ nom }: { nom: NominationDisplay }) {
             }`}
           >
             {closed ? "Voting closed" : `Closes in ${remaining.text}`}
-            <span className="block text-body-sm font-normal text-muted/70">
-              <LocalTime value={nom.votingEndsAt} />
-            </span>
+            {nom.votingEndsAt && (
+              <span className="block text-body-sm font-normal text-muted/70">
+                <LocalTime value={nom.votingEndsAt} />
+              </span>
+            )}
           </p>
         )}
       </div>

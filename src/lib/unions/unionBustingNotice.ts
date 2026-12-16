@@ -25,7 +25,7 @@
 import type { Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { OPERATING_SECTOR_TYPE_LABELS, type CorporationType } from "@/lib/constants/corporations";
-import type { Union, UnionOrganizer } from "@/lib/db/types";
+import type { Union, UnionOrganizer } from "@/lib/db/types/union";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { unionsCollection } from "@/lib/db/repositories/unions";

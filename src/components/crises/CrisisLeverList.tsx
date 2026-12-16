@@ -53,6 +53,7 @@ export function CrisisLeverList({ crisisId, levers, corporations, onPulled }: Pr
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError({ leverId: lever.id, message: apiErrorText(data, "Could not pull this lever") });
+        if (res.status === 409) onPulled?.();
         return;
       }
       setPulled((prev) => ({ ...prev, [lever.id]: data.billId ? "bill" : "done" }));

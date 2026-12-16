@@ -2,8 +2,11 @@
 
 import { useState, useEffect, useCallback } from "react";
 import type { BillDisplay, BillsResponse } from "@/lib/legislature/dto/billDisplay";
+import type { SupplyExpirationSummary } from "@/lib/appropriations/rules/amendments";
+import { SupplyExpirationBanner } from "@/components/budget/SupplyExpirationBanner";
 import { EmptyState } from "./CongressShared";
 import { STATUS_LABELS } from "./CongressConstants";
+import { PresidentialBillRequests, type PresidentialRequest } from "./PresidentialBillRequests";
 import { ProposeBillModal } from "./ProposeBillModal";
 import type { ChamberTab } from "./CongressConstants";
 import { type CountryId } from "@/lib/constants/countriesCore";
@@ -51,14 +54,17 @@ export function CongressBillsTab({
     activeTab !== "senate" && selectedStatus === "confirmations" ? "all" : selectedStatus;
   const confirmationsOnly = statusFilter === "confirmations";
   const [showPropose, setShowPropose] = useState(false);
+  const [presidentialRequest, setPresidentialRequest] = useState<PresidentialRequest | null>(null);
+  const [requestRevision, setRequestRevision] = useState(0);
   const [voteFilter, setVoteFilter] = useState<BillVoteFilter>("all");
+  const [supplyExpiration, setSupplyExpiration] = useState<SupplyExpirationSummary | null>(null);
 
   const fetchAll = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
       try {
         const params = new URLSearchParams({ chamber: activeTab });
-        const [billsRes, cabinetNomRes, scotusNomRes] = await Promise.all([
+        const [billsRes, cabinetNomRes, scotusNomRes, fomcNomRes] = await Promise.all([
           fetch(`/api/congress/bills?${params}`, { cache: "no-store", signal }),
           activeTab === "senate"
             ? fetch("/api/congress/cabinet-nominations", { cache: "no-store", signal })
@@ -66,12 +72,16 @@ export function CongressBillsTab({
           activeTab === "senate"
             ? fetch("/api/congress/scotus-nominations", { cache: "no-store", signal })
             : null,
+          activeTab === "senate"
+            ? fetch("/api/congress/fomc-nominations", { cache: "no-store", signal })
+            : null,
         ]);
         if (billsRes.ok) {
           const data: BillsResponse = await billsRes.json();
           setBills(data.bills);
           setBlockedProvisions(data.blockedProvisions ?? []);
           setProposalWarnings(data.proposalWarnings ?? {});
+          setSupplyExpiration(data.supplyExpiration ?? null);
         }
         if (activeTab === "senate") {
           const merged: NominationDisplay[] = [];
@@ -85,6 +95,12 @@ export function CongressBillsTab({
             const data = await scotusNomRes.json();
             for (const n of data.nominations ?? []) {
               merged.push({ ...n, kind: "scotus" as const });
+            }
+          }
+          if (fomcNomRes?.ok) {
+            const data = await fomcNomRes.json();
+            for (const n of data.nominations ?? []) {
+              merged.push({ ...n, kind: "fomc" as const });
             }
           }
           setNominations(merged);
@@ -131,9 +147,13 @@ export function CongressBillsTab({
     return filteredBills;
   })();
 
-  const cabinetNominations = nominations.filter((nomination) => nomination.kind === "cabinet");
+  // Confirmations cover every Senate-confirmed executive appointment: cabinet
+  // posts and Federal Reserve seats (SCOTUS has its own filter).
+  const confirmationNominations = nominations.filter(
+    (nomination) => nomination.kind === "cabinet" || nomination.kind === "fomc"
+  );
   const filteredNominations = confirmationsOnly
-    ? cabinetNominations
+    ? confirmationNominations
     : activeTab === "senate" && (statusFilter === "all" || statusFilter === "active")
       ? nominations
       : [];
@@ -144,7 +164,7 @@ export function CongressBillsTab({
         type: "nomination";
         id: string;
         date: string;
-        kind: "cabinet" | "scotus";
+        kind: "cabinet" | "scotus" | "fomc";
         priority: number;
       };
   const sortedItems: ListItem[] = [
@@ -179,7 +199,7 @@ export function CongressBillsTab({
     ])
   ) as Record<string, number>;
   const openVotes = statusCounts.active;
-  statusCounts.confirmations = cabinetNominations.length;
+  statusCounts.confirmations = confirmationNominations.length;
 
   const billMap = new Map(voteFiltered.map((b) => [b.id, b]));
   const nomMap = new Map(filteredNominations.map((n) => [`${n.kind}:${n.id}`, n]));
@@ -188,6 +208,7 @@ export function CongressBillsTab({
     <>
       {showPropose && (
         <ProposeBillModal
+          presidentialRequest={presidentialRequest ?? undefined}
           chamber={activeTab}
           adminOverride={adminOverride}
           myChamber={myChamber}
@@ -195,12 +216,34 @@ export function CongressBillsTab({
           countryId={countryId}
           blockedProvisions={blockedProvisions}
           proposalWarnings={proposalWarnings}
-          onClose={() => setShowPropose(false)}
-          onSuccess={fetchAll}
+          onClose={() => {
+            setShowPropose(false);
+            setPresidentialRequest(null);
+          }}
+          onSuccess={() => {
+            setShowPropose(false);
+            setPresidentialRequest(null);
+            setRequestRevision((value) => value + 1);
+            void fetchAll();
+          }}
         />
       )}
 
       <div className="space-y-4">
+        {supplyExpiration && <SupplyExpirationBanner expiration={supplyExpiration} />}
+        {countryId === COUNTRY_CLIENT_CONFIGS.US.id && (
+          <PresidentialBillRequests
+            revision={requestRevision}
+            onSponsor={
+              canPropose && myChamber && !hasActiveBill
+                ? (request) => {
+                    setPresidentialRequest(request);
+                    setShowPropose(true);
+                  }
+                : undefined
+            }
+          />
+        )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-card-border bg-card px-4 py-3 shadow-card">
           <LegislatureSeal
             countryId={countryId}
@@ -262,9 +305,7 @@ export function CongressBillsTab({
               { key: "enrolled", label: "President" },
               { key: "signed", label: "Signed" },
               { key: "failed", label: "Failed" },
-              ...(activeTab === "senate"
-                ? [{ key: "confirmations", label: "Cabinet confirmations" }]
-                : []),
+              ...(activeTab === "senate" ? [{ key: "confirmations", label: "Confirmations" }] : []),
             ].map(({ key, label }) => (
               <button
                 key={key}
@@ -304,7 +345,7 @@ export function CongressBillsTab({
           </div>
         ) : confirmationsOnly && sortedItems.length === 0 ? (
           <EmptyState
-            title="No open cabinet confirmations"
+            title="No open confirmations"
             body="New nominations appear here while the Senate vote is open."
           />
         ) : sortedItems.length === 0 ? (

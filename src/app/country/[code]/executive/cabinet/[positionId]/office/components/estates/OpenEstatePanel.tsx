@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { getPortfolioCatalog } from "@/lib/constants/cabinetEstates";
+import { getPortfolioCatalog } from "@/lib/cabinet/rules/estates";
 import { EstateIcon, fmtMoneyM } from "./estatesUi";
 import { metricLabel, fmtEffectDelta } from "../metricLabel";
 

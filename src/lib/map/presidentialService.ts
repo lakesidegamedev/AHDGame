@@ -1,11 +1,8 @@
 import type { Db } from "mongodb";
-import type {
-  Election,
-  ElectionVoteTally,
-  ElectionCandidate,
-  State,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import type { CountryId } from "@/lib/constants/countries";
 import {} from "@/lib/constants";
 import { loadApportionment } from "@/lib/elections/apportionment";

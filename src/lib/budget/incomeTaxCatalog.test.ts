@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import { expandIncomeTaxTypes } from "./incomeTaxCatalog";
 import { alignSeedIncomeTaxTierRecords } from "./incomeTaxSeedPolicies";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";

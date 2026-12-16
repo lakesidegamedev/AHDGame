@@ -1,4 +1,4 @@
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { RegionCode } from "@/lib/military/types";
 import type { WarGoal } from "@/lib/military/warGoals";
 import type { WorldEntityId } from "@/lib/world/worldEntityManifest";

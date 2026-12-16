@@ -37,6 +37,10 @@ import {
   MILITARY_COUNTRY_SCALE,
   UNIT_TYPES,
   VETM,
+  type PostureDef,
+  type UnitArchetype,
+} from "./militaryCoreTables";
+import {
   archetypeResearchBlock,
   computeEffectivePower,
   eqAvg,
@@ -46,9 +50,7 @@ import {
   postureDef,
   techPowerMult,
   techUpkeepMult,
-  type PostureDef,
-  type UnitArchetype,
-} from "./militaryCore";
+} from "../military/rules/unitModel";
 import { CA_CABINET_SEAT_IDS, CA_MILITARY_BRANCHES } from "@/lib/countries/ca/institutionsFacts";
 import { QC_CABINET_SEAT_IDS, QC_MILITARY_BRANCHES } from "@/lib/countries/qc/institutionsFacts";
 import { AB_CABINET_SEAT_IDS, AB_MILITARY_BRANCHES } from "@/lib/countries/ab/institutionsFacts";

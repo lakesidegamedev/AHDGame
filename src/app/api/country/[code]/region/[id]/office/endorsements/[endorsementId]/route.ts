@@ -5,7 +5,7 @@ import { getDb } from "@/lib/mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getOfficeHolderRow } from "@/lib/governorOffice/queries";
 import { withdrawEndorsement } from "@/lib/governorOffice/endorsements/withdrawEndorsement";
-import type { GovernorEndorsement } from "@/lib/db/types";
+import type { GovernorEndorsement } from "@/lib/db/types/governorEndorsement";
 import { governorEndorsementsCollection } from "@/lib/db/repositories/governorEndorsements";
 
 // DELETE /api/country/[code]/region/[id]/office/endorsements/[endorsementId] — Withdraw.

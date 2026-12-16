@@ -14,7 +14,7 @@ import { notifyVoteEvent } from "@/lib/corporations/votes/voteNotifications";
 import { getGameState } from "@/lib/gameState";
 import { shareholderVotingPower, totalVotingPower } from "@/lib/corporations/superShares";
 
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporationVotesCollection } from "@/lib/db/repositories/corporationVotes";
 

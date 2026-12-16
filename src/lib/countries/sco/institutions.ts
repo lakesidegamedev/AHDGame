@@ -1,6 +1,6 @@
 import type { CountryInstitutions } from "../contract";
-import { SCO_CABINET_POSITIONS } from "@/lib/constants/scoCabinet";
-import { SCO_MINISTERIAL_ORDERS } from "@/lib/constants/scoCabinet";
+import { SCO_CABINET_POSITIONS } from "@/lib/countries/sco/data/scoCabinet";
+import { SCO_MINISTERIAL_ORDERS } from "@/lib/countries/sco/data/scoCabinet";
 import {
   SCO_CABINET_SEAT_IDS,
   SCO_CONFIG,

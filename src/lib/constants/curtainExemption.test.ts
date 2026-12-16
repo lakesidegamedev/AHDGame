@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCurtained, isPlannedEconomy } from "./commandEconomy";
+import { isCurtained, isPlannedEconomy } from "../economy/rules/commandEconomy";
 
 describe("iron curtain membership (isCurtained)", () => {
   it("keeps the bloc behind the curtain in 1953", () => {

@@ -2,10 +2,10 @@ import { ObjectId, type Db } from "mongodb";
 import type { BankCharter, PropPosition } from "@/lib/db/types/bank";
 import type { Bond } from "@/lib/db/types/bond";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { IndexFund } from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { ZOD_CURRENCY_ENUM } from "@/lib/constants/currencies";
+import { COUNTRY_CURRENCY_MAP, ZOD_CURRENCY_ENUM } from "@/lib/constants/currencies";
 import {
   anchorToCorpCapital,
   corpCapitalToAnchor,
@@ -13,10 +13,11 @@ import {
   resolveCorpLiquidCurrencyCode,
   shareTradeAnchorValue,
 } from "@/lib/currency/corporationCapital";
-import { mayDistribute } from "./capitalAdequacy";
+import { mayDistribute, type BalanceSheetOptions } from "./rules/balanceSheet";
 import { getCashReserves } from "./bankCash";
 import { charterMay } from "@/lib/banking/rules/capabilities";
 import { settlePropBookChange } from "./propSettlement";
+import { releasePropBondUnits, reservePropBondUnits } from "./propBondHolders";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { escapeRegex } from "@/lib/utils/escapeRegex";
 import {
@@ -28,7 +29,6 @@ import { addPropForexVolume } from "./rules/propForexFees";
 import { loadBankingPolicy } from "./policy";
 import { allowedPropOpeningAssets } from "./rules/propAssets";
 import { savingsReadsAuthoritative } from "./rules/policy";
-import type { BalanceSheetOptions } from "./rules/balanceSheet";
 
 /**
  * Leverage math lives in the rules zone (`rules/propLeverage.ts`) so
@@ -223,7 +223,10 @@ function forexMarkByCurrency(positions: PropPosition[]): Map<string, number> {
 }
 
 type MarkCorp = Pick<Corporation, "_id" | "sharePrice" | "liquidCurrencyCode" | "countryId">;
-type MarkBond = Pick<Bond, "_id" | "marketPrice" | "faceValue" | "countryId" | "corporationId">;
+type MarkBond = Pick<
+  Bond,
+  "_id" | "marketPrice" | "faceValue" | "countryId" | "corporationId" | "currencyCode" | "matured"
+>;
 
 /** Price inputs for a set of positions, keyed by `_id` hex string. */
 interface MarkInputs {
@@ -270,7 +273,16 @@ async function loadMarkInputs(
       ? bondsCollection(db)
           .find(
             { _id: { $in: bondIds } },
-            { projection: { marketPrice: 1, faceValue: 1, countryId: 1, corporationId: 1 } }
+            {
+              projection: {
+                marketPrice: 1,
+                faceValue: 1,
+                countryId: 1,
+                corporationId: 1,
+                currencyCode: 1,
+                matured: 1,
+              },
+            }
           )
           .toArray()
       : Promise.resolve([] as Bond[]),
@@ -280,7 +292,9 @@ async function loadMarkInputs(
   const issuerIds = [
     ...new Map(
       bonds
-        .filter((b) => b.corporationId && !corporations.has(b.corporationId.toString()))
+        .filter(
+          (b) => !b.currencyCode && b.corporationId && !corporations.has(b.corporationId.toString())
+        )
         .map((b) => [b.corporationId!.toString(), b.corporationId!])
     ).values(),
   ];
@@ -330,15 +344,18 @@ function markFromInputs(
   if (position.asset === "bond") {
     if (!ObjectId.isValid(position.ref)) return 0;
     const bond = inputs.bonds.get(new ObjectId(position.ref).toString());
-    if (!bond) return 0;
+    if (!bond || bond.matured) return 0;
     const face = finiteOrZero(bond.faceValue) || BOND_UNIT_FACE_VALUE;
     const price = finiteOrZero(bond.marketPrice);
     const localFace = units * face * price;
-    // Bond face is in the issuer's currency; resolve via issuer corp when possible.
-    let bondCurrency: CurrencyCode | undefined;
-    if (bond.corporationId) {
+    // Bond face is in the bond's currency (explicit currencyCode, issuer corp, or issuing country).
+    let bondCurrency: CurrencyCode | undefined = bond.currencyCode as CurrencyCode | undefined;
+    if (!bondCurrency && bond.corporationId) {
       const issuer = inputs.corporations.get(bond.corporationId.toString()) ?? null;
       bondCurrency = resolveCorpLiquidCurrencyCode(issuer) ?? undefined;
+    }
+    if (!bondCurrency && bond.countryId && bond.countryId in COUNTRY_CURRENCY_MAP) {
+      bondCurrency = COUNTRY_CURRENCY_MAP[bond.countryId as keyof typeof COUNTRY_CURRENCY_MAP];
     }
     if (bondCurrency && bondCurrency !== homeCurrency) {
       const bondRate = rates.get(bondCurrency) ?? 1;
@@ -550,8 +567,26 @@ export async function openPosition(
     }
   }
 
+  // A bond buy has to consume the issue's public float and register the bank as
+  // a holder on the bond, not only add a prop-book row: the float is the whole
+  // supply a player can buy from, and the coupon phase pays holder rows. Without
+  // this the same units could be bought over and over.
+  const bankId = new ObjectId(corporationId);
+  const bondNow = new Date();
+  const bondBuy = positionInput.asset === "bond";
+  if (bondBuy) {
+    const reserved = await reservePropBondUnits(
+      db,
+      new ObjectId(positionInput.ref),
+      bankId,
+      positionInput.units,
+      bondNow
+    );
+    if (!reserved.ok) return { ok: false, error: reserved.error };
+  }
+
   const updated = await settlePropBookChange(db, {
-    bankId: corporationId,
+    bankId,
     bankName: corp.name,
     charter,
     revision: corp.bankPropBookRevision,
@@ -575,7 +610,18 @@ export async function openPosition(
       : {}),
     meta: { asset: positionInput.asset, ref: positionInput.ref, units: positionInput.units },
   });
-  if (!updated.ok) return { ok: false, error: "Failed to settle purchase (capital moved)" };
+  if (!updated.ok) {
+    // The book write lost the race, so hand the reserved units back to the float.
+    if (bondBuy)
+      await releasePropBondUnits(
+        db,
+        new ObjectId(positionInput.ref),
+        bankId,
+        positionInput.units,
+        bondNow
+      );
+    return { ok: false, error: "Failed to settle purchase (capital moved)" };
+  }
 
   const position = nextBook.find(
     (p) => p.asset === positionInput.asset && p.ref === positionInput.ref
@@ -623,17 +669,26 @@ export async function closePosition(
   }
 
   const book = charter.propBook ?? [];
-  const idx = book.findIndex((p) => p.asset === input.asset && p.ref === input.ref);
+  const trimmedRef = typeof input.ref === "string" ? input.ref.trim() : "";
+  const lookupRef =
+    input.asset === "bond" && ObjectId.isValid(trimmedRef)
+      ? new ObjectId(trimmedRef).toString()
+      : input.asset === "forex"
+        ? trimmedRef.toUpperCase()
+        : input.ref;
+  const idx = book.findIndex(
+    (p) => p.asset === input.asset && (p.ref === lookupRef || p.ref === input.ref)
+  );
   if (idx < 0) return { ok: false, error: "Position not found" };
   const held = book[idx]!;
-  if (input.units > held.units + 1e-12) {
+  if (input.units > held.units + 1e-9) {
     return { ok: false, error: "Cannot close more units than held" };
   }
 
   const homeCurrency = charter.currency as CurrencyCode;
   let grossProceeds = await markPositionValue(
     db,
-    { asset: input.asset, ref: input.ref, units: input.units },
+    { asset: input.asset, ref: held.ref, units: input.units },
     homeCurrency
   );
   const turn = await getCurrentTurn(db);
@@ -644,7 +699,7 @@ export async function closePosition(
         db,
         corp,
         homeCurrency,
-        input.ref as CurrencyCode,
+        held.ref as CurrencyCode,
         input.units,
         turn
       );
@@ -659,12 +714,13 @@ export async function closePosition(
   const proceeds = grossProceeds - (forexQuote?.feeLocal ?? 0);
   if (input.minProceeds !== undefined && proceeds + 1e-9 < input.minProceeds)
     return { ok: false, error: "Cash quote changed; request a new quote" };
-  const fraction = input.units / held.units;
+  const fullClose = input.units >= held.units - 1e-9;
+  const fraction = fullClose ? 1 : input.units / held.units;
   const costReleased = held.costBasis * fraction;
   const realizedPnl = proceeds - costReleased;
 
   const nextBook = book.map((p) => ({ ...p }));
-  if (input.units >= held.units - 1e-12) {
+  if (fullClose) {
     nextBook.splice(idx, 1);
   } else {
     const prev = nextBook[idx]!;
@@ -679,8 +735,24 @@ export async function closePosition(
   const nextMark = sumPositionMarks(nextBook);
   const nextLiquid = Math.max(0, getCashReserves(corp.bankCharter) + proceeds);
 
+  // Selling prop-book bonds returns the units to the issuer's public float and
+  // shrinks the bank's holder row, so the sale cannot leave phantom supply off
+  // the float. A failed book write puts the reservation back below.
+  const bankId = new ObjectId(corporationId);
+  const bondNow = new Date();
+  const bondSell = input.asset === "bond";
+  if (bondSell && !ObjectId.isValid(held.ref)) {
+    return { ok: false, error: "Bond positions require a valid id" };
+  }
+  const bondId = bondSell ? new ObjectId(held.ref) : null;
+  const bondUnitsToRelease = fullClose ? held.units : input.units;
+  if (bondId) {
+    const released = await releasePropBondUnits(db, bondId, bankId, bondUnitsToRelease, bondNow);
+    if (!released.ok) return { ok: false, error: released.error };
+  }
+
   const updated = await settlePropBookChange(db, {
-    bankId: corporationId,
+    bankId,
     bankName: corp.name,
     charter,
     revision: corp.bankPropBookRevision,
@@ -699,9 +771,12 @@ export async function closePosition(
           ),
         }
       : {}),
-    meta: { asset: input.asset, ref: input.ref, units: input.units },
+    meta: { asset: input.asset, ref: held.ref, units: input.units },
   });
-  if (!updated.ok) return { ok: false, error: "Failed to settle sale" };
+  if (!updated.ok) {
+    if (bondId) await reservePropBondUnits(db, bondId, bankId, bondUnitsToRelease, bondNow);
+    return { ok: false, error: "Failed to settle sale" };
+  }
 
   return {
     ok: true,
@@ -743,16 +818,26 @@ export async function forceLiquidateToLeverageCap(
     };
   }
 
+  const bankId = new ObjectId(corporationId);
   const keepFraction = Math.max(0, Math.min(1, cap / marked.propBookMarkValue));
   const sellFraction = 1 - keepFraction;
   let cashBack = 0;
   const nextPositions: PropPosition[] = [];
+  const bondReleases = new Map<string, { bondId: ObjectId; units: number }>();
   for (const p of marked.positions) {
     const mark = Math.max(0, finiteOrZero(p.markValue ?? p.costBasis));
-    const soldMark = mark * sellFraction;
-    cashBack += soldMark;
     const keepUnits = p.units * keepFraction;
-    if (keepUnits <= 1e-12) continue;
+    const fullClose = keepUnits <= 1e-9;
+    const soldMark = fullClose ? mark : mark * sellFraction;
+    cashBack += soldMark;
+    const soldUnits = fullClose ? p.units : p.units - keepUnits;
+    if (p.asset === "bond" && soldUnits > 0 && ObjectId.isValid(p.ref)) {
+      const bondId = new ObjectId(p.ref);
+      const key = bondId.toString();
+      const prev = bondReleases.get(key);
+      bondReleases.set(key, { bondId, units: (prev?.units ?? 0) + soldUnits });
+    }
+    if (fullClose) continue;
     nextPositions.push({
       asset: p.asset,
       ref: p.ref,
@@ -771,8 +856,27 @@ export async function forceLiquidateToLeverageCap(
     propBookMarkValue: nextMark,
   };
 
+  // Return liquidated bond units to publicFloat and shrink/remove the bank's
+  // holder row, rolling back every release if any bond or the charter write
+  // loses a concurrency guard.
+  const bondNow = new Date();
+  const releasedBonds: Array<{ bondId: ObjectId; units: number }> = [];
+  const rollbackReleasedBonds = async () => {
+    for (const released of releasedBonds) {
+      await reservePropBondUnits(db, released.bondId, bankId, released.units, bondNow);
+    }
+  };
+  for (const release of bondReleases.values()) {
+    const released = await releasePropBondUnits(db, release.bondId, bankId, release.units, bondNow);
+    if (!released.ok) {
+      await rollbackReleasedBonds();
+      return { cashReserves, charter, forced: false, stale: true };
+    }
+    releasedBonds.push(release);
+  }
+
   const updated = await settlePropBookChange(db, {
-    bankId: corporationId,
+    bankId,
     bankName,
     charter,
     revision,
@@ -784,6 +888,7 @@ export async function forceLiquidateToLeverageCap(
     meta: { reason: "leverage_cap" },
   });
   if (!updated.ok) {
+    await rollbackReleasedBonds();
     return { cashReserves, charter, forced: false, stale: true };
   }
 

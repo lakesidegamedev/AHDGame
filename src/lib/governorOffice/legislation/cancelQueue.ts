@@ -1,6 +1,6 @@
 import { withAtomicStatusResult } from "@/lib/api/withAtomicStatusResult";
 import type { Db, ObjectId } from "mongodb";
-import type { GovernorQueuedBill } from "@/lib/db/types";
+import type { GovernorQueuedBill } from "@/lib/db/types/governorQueuedBill";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { governorLegislationQueueCollection } from "@/lib/db/repositories/governorLegislationQueue";
 

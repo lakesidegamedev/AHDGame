@@ -4,6 +4,10 @@ import type { CountryId } from "@/lib/constants/countries";
 import {
   aggregateMix,
   ENERGY_EFFECT,
+  ENERGY_DISCRETIONARY_BASELINE,
+  ENERGY_DISCRETIONARY_CAP,
+  ENERGY_DISCRETIONARY_FRACTION,
+  ENERGY_ENVELOPE_FALLBACK_GDP_FRACTION,
   ENERGY_UPKEEP_UNIT,
   resolveEnergyPosition,
   type MixAggregate,
@@ -18,7 +22,7 @@ import {
 } from "@/lib/politicalLegislation/politicalMacroInputs";
 import { legacyValueFromPoliticalScore } from "@/lib/politicalMetrics/derive/legacyInversion";
 import { resolveGameYear } from "@/lib/era/era";
-import type { GameState } from "@/lib/db/types";
+import type { FederalBudget, GameState } from "@/lib/db/types";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 
 const CAP = 0.08; // matches MAX_PER_METRIC_MODIFIER_PER_TURN; the pipeline re-clamps too.
@@ -33,16 +37,9 @@ export function reliabilityScore(mix: MixAggregate): number {
 }
 
 /**
- * Pure: nudge a region's energy metrics toward its mix-implied targets.
- *
- * UNITS. `current.reliability` arrives in the metric's OWN unit — grid uptime
- * percent, which sits in a realistic 97-99.9 band — while `reliabilityScore`
- * returns a 0-100 QUALITY score. Differencing them directly compared a score of
- * 70 against an uptime of 99, so the gap was hugely negative for every mix on
- * earth, the result pinned to the -CAP clamp every single turn, and an energy
- * estate could only ever DAMAGE its own grid. `relTarget` is converted into the
- * metric's own unit first, so a good mix raises reliability and a bad one
- * lowers it, which is the whole point of the mechanic.
+ * Nudge regional metrics toward their plant mix targets. Convert reliability
+ * quality to the same grid uptime units used by the current metric before
+ * computing its delta.
  */
 export function computeRegionEnergyDeltas(
   regionPlants: EnergyPlant[],
@@ -85,14 +82,25 @@ export async function applyEnergyEffects(
   countryId: string,
   positionId: string,
   bucket: { national: Record<string, number>; regional: Record<string, Record<string, number>> },
-  knownPoliticalInputs?: PoliticalMacroInputs
+  knownPoliticalInputs?: PoliticalMacroInputs,
+  preloaded?: {
+    energyPlants: EnergyPlant[];
+    gameState: Pick<
+      GameState,
+      "currentYear" | "currentTurn" | "startingYear" | "worldEpochId" | "resetWorldId"
+    > | null;
+    budget: Pick<FederalBudget, "gdp"> | null;
+  }
 ): Promise<void> {
   if (!resolveEnergyPosition(countryId, positionId)) return;
   const mechanics = getCabinetMechanics(countryId, positionId);
   if (!mechanics) return;
 
-  const col = getEnergyPlantsCollection(db);
-  const plants = await col.find({ countryId: countryId as CountryId, positionId }).toArray();
+  const plants =
+    preloaded?.energyPlants ??
+    (await getEnergyPlantsCollection(db)
+      .find({ countryId: countryId as CountryId, positionId })
+      .toArray());
   if (plants.length === 0) return;
 
   const metrics = [...mechanics.nationalMetrics, ...mechanics.regionalMetrics];
@@ -108,7 +116,7 @@ export async function applyEnergyEffects(
   // board instead of the legacy doc. All three paths have ADAPTER_TIER1 rows.
   // `legacyValue`, not `legacyUnit`: the deltas below are computed against real
   // legacy units (renewable %, tCO2/capita, grid reliability), and only
-  // powerGridReliability has an authored Bridge A band — the other two would
+  // powerGridReliability has an authored Bridge A band - the other two would
   // come back null and silently pin `current` to 0. Which BAND each of the three
   // resolves against is decided per metric at the `current` construction below;
   // the rule is that it must match the band its target is expressed in.
@@ -116,12 +124,14 @@ export async function applyEnergyEffects(
   // Era-aware only while the era system is on, matching the dynamics phase: a
   // realistic 1953 grid never clears the modern band, so scoring it there reads
   // every early-Cold-War region as bottom-of-scale.
-  const eraGameState = await (
-    await getGameStateCollection(db)
-  ).findOne(
-    { _id: "current" as GameState["_id"] },
-    { projection: { currentYear: 1, currentTurn: 1, startingYear: 1 } }
-  );
+  const eraGameState = preloaded
+    ? preloaded.gameState
+    : await (
+        await getGameStateCollection(db)
+      ).findOne(
+        { _id: "current" as GameState["_id"] },
+        { projection: { currentYear: 1, currentTurn: 1, startingYear: 1 } }
+      );
   const era = {
     countryId,
     year: eraGameState ? (resolveGameYear(eraGameState) ?? null) : null,
@@ -136,7 +146,7 @@ export async function applyEnergyEffects(
     const current = {
       // Renewable and carbon are compared against targets in the metric's OWN
       // natural units (a share × 100, an intensity × carbonTargetMax), which do
-      // not move with the era — so their `current` must stay on the era-blind
+      // not move with the era - so their `current` must stay on the era-blind
       // band too. Reading these era-aware would be the same mistake in reverse:
       // 1958's renewable band bottoms out at −30%, and a coal plant measured
       // against a negative "current" would read as RAISING renewable share.
@@ -157,13 +167,29 @@ export async function applyEnergyEffects(
     }
   }
 
-  // National budget tilt — fleet upkeep (millions) vs envelope (absolute → millions).
+  // National budget tilt - fleet upkeep (millions) vs envelope (absolute → millions).
   const agg = aggregateMix(plants);
-  const envelopeM = (await resolveEnergyEnvelope(db, countryId)) / ENERGY_UPKEEP_UNIT;
+  const envelope = preloaded
+    ? energyEnvelopeFromBudget(preloaded.budget)
+    : await resolveEnergyEnvelope(db, countryId);
+  const envelopeM = envelope / ENERGY_UPKEEP_UNIT;
   if (envelopeM > 0) {
     const gap = Math.max(-1, Math.min(1, (envelopeM - agg.totalUpkeep) / envelopeM));
     const bpath = resolveMetricPath("governance.budgetBalance", metrics);
     bucket.national[bpath] =
       (bucket.national[bpath] ?? 0) + +(gap * ENERGY_EFFECT.budgetWeight).toFixed(4);
   }
+}
+
+function energyEnvelopeFromBudget(budget: Pick<FederalBudget, "gdp"> | null): number {
+  if (!budget) return 0;
+  const gdp = budget.gdp;
+  const slice =
+    typeof gdp === "number" && gdp > 0
+      ? gdp * ENERGY_ENVELOPE_FALLBACK_GDP_FRACTION * ENERGY_DISCRETIONARY_FRACTION
+      : 0;
+  return Math.min(
+    Math.max(slice, ENERGY_DISCRETIONARY_BASELINE * ENERGY_UPKEEP_UNIT),
+    ENERGY_DISCRETIONARY_CAP * ENERGY_UPKEEP_UNIT
+  );
 }

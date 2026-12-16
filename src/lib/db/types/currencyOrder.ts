@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
-import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 
 export type CurrencyOrderType = "market" | "limit" | "direct";
 export type CurrencyOrderStatus =

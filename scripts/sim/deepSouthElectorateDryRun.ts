@@ -17,7 +17,7 @@
  * preservation, and pruning counterweight survival.
  */
 import "@/lib/seeds/stateDemographics";
-import type { Layer1PositionOverlay, CensusGroupView } from "@/lib/db/types";
+import type { Layer1PositionOverlay, CensusGroupView } from "@/lib/db/types/demographics";
 import {
   buildGranularElectorateSubstrate,
   clearGranularElectorateCache,
@@ -25,7 +25,7 @@ import {
   type GranularElectorateUnit,
 } from "@/lib/demographics/granularElectorate";
 import { SOUTHERN_REALIGNMENT_CHECKPOINT } from "@/lib/demographics/eraCheckpoints";
-import { stateCensusData1953 } from "@/lib/seeds/stateCensusData1953";
+import { stateCensusData1953 } from "@/lib/countries/us/data/usStateCensusData1953";
 import { conditionedOffsetsAtAnchor } from "@/lib/seeds/demographicCategories";
 
 /** Deep South states carrying the 1953 Black-class correction. */

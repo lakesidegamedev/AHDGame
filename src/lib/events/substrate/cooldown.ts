@@ -70,7 +70,7 @@ export function getLastFiredTurn(
   ledger: Pick<EventCooldownLedger, "lastFiredTurnByKind"> | null,
   kind: string
 ): number | undefined {
-  const recorded = ledger?.lastFiredTurnByKind as unknown as Record<string, unknown> | undefined;
+  const recorded: Readonly<Record<string, unknown>> | undefined = ledger?.lastFiredTurnByKind;
   if (!recorded) return undefined;
 
   const direct = recorded[kind];

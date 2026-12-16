@@ -133,7 +133,7 @@ House, State Senate and other multi-seat contests allocate seats by the largest 
 
 - **Declare** for one office in your home state or region (President is national). Your home country must match the election's country.
 - **Party.** You run under your character's current party. Independents nominate through their own voter groups, and cannot run at all in one-party states.
-- **Withdraw** any time before the election resolves. Your votes are removed for good, your campaign is archived and you cannot re-enter that election. During a primary this is almost always wrong; during a general you are losing it can free your actions for the next cycle.
+- **Withdraw** any time before the election resolves. Withdrawal generally removes your votes, archives the campaign and bars re-entry. Hungary’s 1991 district races and Bulgarian founding district races allow re-entry. During a primary this is almost always wrong; during a general you are losing it can free your actions for the next cycle.
 - **Campaign** with your character's actions (see [Fundraising and Ads](/wiki/fundraising-ads)), and in a presidential race also from the race page's Campaign mode (see [Campaign Manager](/wiki/campaign-manager)).
 - **Build presence, travel, suspend or endorse** in presidential races, as described above.
 

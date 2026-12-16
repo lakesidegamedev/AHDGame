@@ -24,7 +24,7 @@ import {
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
 import { rescaleOtherOpexAnchorForRetool } from "@/lib/corporations/physicalPnl";
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";
-import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types";
+import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types/corporation";
 
 export interface ConversionSource {
   sectorType: CorporateSector["sectorType"];

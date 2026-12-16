@@ -1,6 +1,11 @@
 /** @vitest-environment happy-dom */
-import { describe, it, expect } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { beforeEach, describe, it, expect, vi } from "vitest";
+import messages from "../../../messages/en/elections.json";
+import { fetchJson } from "@/lib/observability/fetchJson";
 import {
+  RegionalGeoMap,
   computeFitProjection,
   regionLabelText,
   gradientEndpoints,
@@ -9,8 +14,8 @@ import {
   type GeoFeature,
 } from "./RegionalGeoMap";
 
-// react-simple-maps async-loads geojson, so the deterministic unit is the
-// projection fit (pure d3-geo). Full render is a dev-server visual check.
+vi.mock("@/lib/observability/fetchJson", () => ({ fetchJson: vi.fn() }));
+
 const nirFeature = {
   type: "Feature" as const,
   properties: { regionCode: "NIR" },
@@ -27,6 +32,84 @@ const nirFeature = {
     ],
   },
 };
+
+const sctFeature = { ...nirFeature, properties: { regionCode: "SCT" } };
+const nirGeometry = { type: "FeatureCollection", features: [nirFeature] };
+const sctGeometry = { type: "FeatureCollection", features: [sctFeature] };
+const fetchGeometry = vi.mocked(fetchJson);
+
+function map(sourceUrl: string, features?: GeoFeature[]) {
+  return (
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      <RegionalGeoMap
+        sourceUrl={sourceUrl}
+        features={features}
+        regionCodes={["NIR", "SCT"]}
+        regionData={{
+          NIR: { label: "Northern Ireland", color: "red" },
+          SCT: { label: "Scotland", color: "blue" },
+        }}
+        onRegionClick={vi.fn()}
+      />
+    </NextIntlClientProvider>
+  );
+}
+
+describe("RegionalGeoMap geometry", () => {
+  beforeEach(() => {
+    fetchGeometry.mockReset();
+  });
+
+  it("announces a failed fetch and loads the map when retried", async () => {
+    fetchGeometry
+      .mockRejectedValueOnce(new Error("Unavailable"))
+      .mockResolvedValueOnce(nirGeometry);
+    render(map("/first.geojson"));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("The map shapes could not load.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("button", { name: "NIR: Northern Ireland" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(fetchGeometry.mock.calls.map(([url]) => url)).toEqual([
+      "/first.geojson",
+      "/first.geojson",
+    ]);
+  });
+
+  it("renders preloaded features without requesting the URL", async () => {
+    render(map("/first.geojson", [nirFeature]));
+
+    expect(await screen.findByRole("button", { name: "NIR: Northern Ireland" })).toBeTruthy();
+    expect(fetchGeometry).not.toHaveBeenCalled();
+  });
+
+  it("removes the previous URL's geometry while the next URL is loading", async () => {
+    const next = Promise.withResolvers<typeof sctGeometry>();
+    fetchGeometry.mockResolvedValueOnce(nirGeometry).mockReturnValueOnce(next.promise);
+    const { rerender } = render(map("/first.geojson"));
+    expect(await screen.findByRole("button", { name: "NIR: Northern Ireland" })).toBeTruthy();
+
+    rerender(map("/next.geojson"));
+    expect(screen.queryByRole("button", { name: "NIR: Northern Ireland" })).toBeNull();
+    next.resolve(sctGeometry);
+    expect(await screen.findByRole("button", { name: "SCT: Scotland" })).toBeTruthy();
+  });
+
+  it("ignores an earlier URL's response even when it finishes last", async () => {
+    const first = Promise.withResolvers<typeof nirGeometry>();
+    fetchGeometry.mockReturnValueOnce(first.promise).mockResolvedValueOnce(sctGeometry);
+    const { rerender } = render(map("/first.geojson"));
+
+    rerender(map("/next.geojson"));
+    expect(await screen.findByRole("button", { name: "SCT: Scotland" })).toBeTruthy();
+    expect(fetchGeometry.mock.calls[0][1]?.signal?.aborted).toBe(true);
+
+    await act(async () => first.resolve(nirGeometry));
+    expect(screen.queryByRole("button", { name: "NIR: Northern Ireland" })).toBeNull();
+    expect(screen.getByRole("button", { name: "SCT: Scotland" })).toBeTruthy();
+  });
+});
 
 describe("computeFitProjection", () => {
   it("returns a finite center + positive scale fitting the given features", () => {

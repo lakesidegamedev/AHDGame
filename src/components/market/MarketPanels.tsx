@@ -1,24 +1,36 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { StockList } from "@/app/country/[code]/stockmarket/components/StockList";
 import { BondTable } from "@/app/country/[code]/stockmarket/components/BondTable";
 import { WealthList } from "@/app/country/[code]/stockmarket/components/WealthList";
 import { FundTable } from "@/app/country/[code]/stockmarket/components/FundTable";
-import type { ExchangeData, WealthEntry } from "@/app/country/[code]/stockmarket/types";
+import type {
+  ExchangeData,
+  SortDir,
+  SortField,
+  WealthEntry,
+} from "@/app/country/[code]/stockmarket/types";
 import { PanelState, pctText, toneClass } from "./marketUi";
 import { useMarketJson } from "./useMarketJson";
 import {
-  BONDS_URL,
   FUNDS_URL,
+  STOCKS_PAGE_SIZE,
+  bondsUrl,
   sectorsUrl,
   stocksUrl,
   type BondsResponse,
   type FundsResponse,
   type SectorsForSaleResponse,
 } from "./marketEndpoints";
+import {
+  BOND_PAGE_SIZE,
+  type BondListingTypeFilter,
+  type BondSortDir,
+  type BondSortField,
+} from "@/lib/bonds/listing";
 
 export { BONDS_URL, FUNDS_URL, STOCKS_URL, stocksUrl } from "./marketEndpoints";
 export type {
@@ -30,16 +42,60 @@ export type {
 import { formatCount } from "@/lib/ui/numbers";
 
 export function StocksPanel({ exchange = "global" }: { exchange?: string }) {
-  const { data, error, loading } = useMarketJson<ExchangeData>(stocksUrl(exchange));
+  const [prevExchange, setPrevExchange] = useState(exchange);
+  const [page, setPage] = useState(1);
+  const [sortField, setSortField] = useState<SortField>("marketCap");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [showNpp, setShowNpp] = useState(false);
-  const all = data?.listings ?? [];
-  const nppCount = all.filter((l) => l.isNpp).length;
+
+  if (prevExchange !== exchange) {
+    setPrevExchange(exchange);
+    setPage(1);
+    setSearchInput("");
+    setDebouncedSearch("");
+  }
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 200);
+    return () => window.clearTimeout(handle);
+  }, [searchInput]);
+
+  const { data, error, loading } = useMarketJson<ExchangeData>(
+    stocksUrl(exchange, {
+      page,
+      pageSize: STOCKS_PAGE_SIZE,
+      sort: sortField,
+      sortDir,
+      timeframe: "24h",
+      search: debouncedSearch,
+      includeNpp: showNpp,
+    }),
+    { keepPreviousData: true }
+  );
+
+  const matchingData =
+    data && (!data.exchange || data.exchange.toLowerCase() === exchange.toLowerCase())
+      ? data
+      : null;
+  const initialLoading = loading && !matchingData;
+  const all = matchingData?.listings ?? [];
+  const nppCount = matchingData?.nppCount ?? all.filter((l) => l.isNpp).length;
   const visible = showNpp ? all : all.filter((l) => !l.isNpp);
+  const totalCount = matchingData?.totalCount ?? visible.length;
+  const totalPages =
+    matchingData?.totalPages ?? Math.max(1, Math.ceil(totalCount / STOCKS_PAGE_SIZE));
+  const currentPage = matchingData?.page ?? page;
+  const trulyEmpty = !debouncedSearch && totalCount === 0 && nppCount === 0;
+
   return (
     <PanelState
-      loading={loading}
+      loading={initialLoading}
       error={error}
-      empty={all.length === 0}
+      empty={trulyEmpty}
       emptyText="No listed corporations yet."
     >
       {nppCount > 0 && (
@@ -48,12 +104,38 @@ export function StocksPanel({ exchange = "global" }: { exchange?: string }) {
             type="checkbox"
             className="accent-primary"
             checked={showNpp}
-            onChange={(e) => setShowNpp(e.target.checked)}
+            onChange={(e) => {
+              setShowNpp(e.target.checked);
+              setPage(1);
+            }}
           />
           Show NPP corporations ({nppCount})
         </label>
       )}
-      <StockList listings={visible} timeframe="24h" />
+      <StockList
+        listings={visible}
+        timeframe="24h"
+        serverPagination={{
+          page: currentPage,
+          pageSize: matchingData?.pageSize ?? STOCKS_PAGE_SIZE,
+          totalCount,
+          totalPages,
+          loading: loading && !initialLoading,
+          sortField,
+          sortDir,
+          search: searchInput,
+          onPageChange: setPage,
+          onSortChange: (field, dir) => {
+            setSortField(field);
+            setSortDir(dir);
+            setPage(1);
+          },
+          onSearchChange: (nextSearch) => {
+            setSearchInput(nextSearch);
+            setPage(1);
+          },
+        }}
+      />
     </PanelState>
   );
 }
@@ -81,10 +163,73 @@ export function WealthPanel({ exchange = "global" }: { exchange?: string }) {
 }
 
 export function BondsPanel() {
-  const { data, error, loading } = useMarketJson<BondsResponse>(BONDS_URL);
+  const [type, setType] = useState<BondListingTypeFilter>("corporate");
+  const [showDefaulted, setShowDefaulted] = useState(false);
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [sortField, setSortField] = useState<BondSortField>("yield");
+  const [sortDir, setSortDir] = useState<BondSortDir>("desc");
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => setDebouncedSearch(searchInput.trim()), 200);
+    return () => window.clearTimeout(handle);
+  }, [searchInput]);
+
+  const { data, error, loading, reload } = useMarketJson<BondsResponse>(
+    bondsUrl({
+      type,
+      showDefaulted,
+      availableOnly,
+      search: debouncedSearch,
+      sort: sortField,
+      sortDir,
+      page,
+    }),
+    { keepPreviousData: true }
+  );
+
   return (
-    <PanelState loading={loading} error={error}>
-      <BondTable bonds={data?.bonds ?? []} totalOutstanding={data?.totalOutstanding} />
+    <PanelState loading={loading && !data} error={error}>
+      <BondTable
+        bonds={data?.bonds ?? []}
+        totalOutstanding={data?.totalOutstanding}
+        counts={data?.counts}
+        pagination={{
+          page: data?.page ?? page,
+          pageSize: data?.pageSize ?? BOND_PAGE_SIZE,
+          totalCount: data?.totalCount ?? 0,
+          totalPages: data?.totalPages ?? 1,
+          loading: loading && Boolean(data),
+          sortField,
+          sortDir,
+          search: searchInput,
+          type,
+          showDefaulted,
+          availableOnly,
+          onPageChange: setPage,
+          onSortChange: (field, dir) => {
+            setSortField(field);
+            setSortDir(dir);
+            setPage(1);
+          },
+          onSearchChange: setSearchInput,
+          onTypeChange: (next) => {
+            setType(next);
+            setPage(1);
+          },
+          onShowDefaultedChange: (next) => {
+            setShowDefaulted(next);
+            setPage(1);
+          },
+          onAvailableOnlyChange: (next) => {
+            setAvailableOnly(next);
+            setPage(1);
+          },
+        }}
+        onTradeSuccess={reload}
+      />
     </PanelState>
   );
 }

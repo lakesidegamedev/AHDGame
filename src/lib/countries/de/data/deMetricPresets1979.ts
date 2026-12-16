@@ -1,4 +1,4 @@
-import type { MetricPresetBundle } from "@/lib/seeds/de/deMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/de/data/deMetricPresets";
 
 /**
  * 1979 West Germany — Helmut Schmidt (SPD-FDP coalition). "Modell Deutschland" at its apex;

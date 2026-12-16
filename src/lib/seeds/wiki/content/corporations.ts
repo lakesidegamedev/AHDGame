@@ -17,7 +17,7 @@ The numbers that matter most, in one place:
 
 | Rule | Value |
 | --- | --- |
-| Founding fee and starting capital | ₳1,000,000 each in modern money (deflated in a 1953 world); starting treasury up to ₳50,000,000, with everything above ₳1,000,000 paid from your own cash |
+| Founding fee and starting capital | The ₳1,000,000 fee funds the default ₳1,000,000 treasury. You can invest more of your cash for a total of up to ₳200,000,000 in modern money. |
 | Wait before founding again | 96 turns after your last corporation ends |
 | Starting shares | 10,000,000 to the CEO (scaled with era money); opening price is treasury divided by shares, ₳0.10 at the ₳1,000,000 baseline |
 | IPO float | 1% to 49% of the company (90% with dual-class stock); 96-turn wait after a privatization |
@@ -49,7 +49,9 @@ Every turn, the game processes each corporation through these phases:
 
 ## Founding a corporation
 
-The headline founding fee is **₳1,000,000** in modern money, and the new corporation starts with **₳1,000,000** in liquid capital. A 1953 world deflates both figures to that era's money (1979, 1991 and modern worlds use the figures above), outside the US the amount is converted into local currency at the world's base exchange rate, and the founding dialog always shows the exact amount before you confirm. Low investor confidence can add up to **25%** to the fee, paid to the country treasury; the corporation's starting capital is never reduced. You can optionally raise the starting treasury as high as **₳50,000,000**; everything above the ₳1,000,000 baseline is deducted from your personal cash on top of the fee.
+In modern money, the **₳1,000,000** founding fee gives your company a **₳1,000,000** starting treasury. You can choose a total starting treasury of up to **₳200,000,000**. You pay everything above the baseline from personal cash. At the maximum, your ₳1,000,000 fee plus ₳199,000,000 funds the full ₳200,000,000 treasury. Low investor confidence can add up to 25% of the fee, paid separately to the country treasury.
+
+The limit and fee scale down in a 1953 world. The founding form shows the amounts in your local currency at the world's base exchange rate before you confirm.
 
 At founding you choose from the **15 corporation types**:
 
@@ -116,12 +118,17 @@ A single-class float is capped at 49% so a founder keeps majority ownership; dua
 
 You found a manufacturing corporation with a ₳1,000,000 fee and ₳1,000,000 of capital. You hold 10,000,000 shares at ₳0.10. You go public with a 25% float: the game offers 10,000,000 x 25 / 75 = 3,333,333 new shares, which raise about ₳333,333 for the treasury and leave you with 75% of the company once all of them are placed.
 
-### Dual-class supershares
+### Weighted voting rights (WVR, dual-class supershares)
 
-A founder may adopt dual-class stock at IPO or later through a
-shareholder vote. The chosen multiplier is an integer
-from 2x to 10x. Supershares receive the same dividends and buyout value as
-common shares; only governance voting power changes.
+A founder chooses at IPO whether to adopt weighted voting rights (WVR). The
+chosen multiplier is an integer from 2x to 10x. The choice is a live governance
+setting, not a fixed constant. After listing, the board can change the
+multiplier or remove WVR through a board agenda vote plus class consent where
+required. Adopting or raising WVR needs a simple majority of votes cast in the
+common class. Lowering or removing WVR needs a simple majority of votes cast in
+the weighted class. Board votes and class consent votes each stay open for at
+least 6 turns. Supershares receive the same dividends and buyout value as common
+shares; only governance voting power changes.
 
 Supershares never transfer. A buyer always receives common stock. If the
 founder sells below the number of supershares originally marked, their
@@ -148,7 +155,7 @@ A CEO who controls more than 75% of a public corporation's **voting power** can 
 
 ### Shareholder governance votes
 
-Public corporations use shareholder votes for legal structure changes, HQ relocation, dissolution, public share issuance, ticker changes, adopting dual-class stock, and CEO pay rises above the share of net income a CEO can award themselves. The CEO opens the vote from the corporation page, and each shareholder's ballot is weighted by the number of shares they control.
+Public corporations use shareholder votes for legal structure changes, HQ relocation, dissolution, public share issuance, and ticker changes. Weighted voting rights changes are proposed in board agenda items, approved by the board, and then sent to the affected class for consent. Shareholders elect the board of directors in elections that stay open for at least 6 turns, and the board appoints the CEO, reviews the CEO, sets the CEO salary, and can remove the CEO. The board chair or CEO can open a shareholder vote to remove a director; it carries when FOR reaches 60% of the shares voted FOR or AGAINST, otherwise it is void. CEO appointment votes also stay open for at least 6 turns. The CEO opens shareholder votes from the corporation page, and each shareholder's ballot is weighted by the number of shares they control.
 
 Votes run for 24 turns but can finish early once the result is mathematically certain:
 
@@ -334,10 +341,11 @@ Private corporations and listed ones in the bottom half earn nothing. This is a 
 
 ### CEO salary
 
-Set a daily salary from zero up to 1.25x the corporation's daily gross sector
-revenue. A corporation with zero revenue has a zero salary cap. Salary is
-deducted from liquid capital each turn, so high salaries drain capital and
-reduce share price over time.
+The board of directors sets a daily salary from zero up to 1.25x the
+corporation's daily gross sector revenue, and the CEO cannot set their own pay.
+The board chair approves the salary on the board's behalf. A corporation with
+zero revenue has a zero salary cap. Salary is deducted from liquid capital each
+turn, so high salaries drain capital and reduce share price over time.
 
 ### Overhead cap
 
@@ -413,9 +421,13 @@ Aggressive policy maximizes revenue and commodity throughput but also raises inp
 
 Your corporation's Overview has an **Autopilot** switch. You stay CEO and can still act by hand. Each turn, while it is on, autopilot sets the marketing, logistics and R&D budgets and the dividend, grows plants that are selling, and opens new plants when there is spare cash. It can also reduce active capacity at a demand-limited plant that is losing money, then restore it when buyers return or production constraints clear. The plant and its paid capacity remain yours. Budgets and dividends you set by hand are reset each turn, unless you tell autopilot to leave them alone under **What the NPP may do** on the same card. Autopilot may also adjust active capacity at eligible plants, so a hand-set level there may change next turn.
 
+A named assistant runs autopilot while you remain CEO. The card shows the assistant's operating experience, recorded by industry as the business runs. Under **What the NPP may do**, choose **Ask first** for opening new plants, dividend changes, or both. When autopilot finds a suitable move, its proposal appears on the Autopilot card for you to approve or reject. Each kind can have one proposal waiting at a time.
+
+For a new plant, select **Review quote** to see its current cost, starting capacity and build time, then approve if the terms suit you. If the terms or your eligibility change, refresh and review again. Dividend proposals show the current and proposed rates and remain subject to the normal restrictions and cooldown. Changing the operator policy clears pending proposals, and you can reject a proposal and wait for another.
+
 Autopilot reinvests slowly. Each turn it commits at most 15% of the cash above the corporation's reserve to new capacity, adds at most 5% to any one plant, and keeps only one growth order in flight per plant. It builds only where the plant made a profit last turn, runs at 85% or more of its capacity, the market has room for more, the corporation's earnings are positive, and the extra output should repay the build within 30 turns of coming online. Turning it on asks you to confirm, and the Overview shows what it may spend, with a button to turn it off.
 
-By default it never borrows, picks research, retools, sells or closes plants, or buys rivals. **What the NPP may do** lets you pick an attitude (Standard, Growth, Cost cutter, Advise only) or set each action yourself, including allowing it to sell or close plants, which removes them with no sale proceeds. When one of those is worth doing, it lists it on the Overview, and urgent items also arrive in your inbox. A corporation on autopilot is not penalised for an inactive CEO, but its CEO's national influence is capped at the standard rate rather than the higher top-listed-company rate. Appointing an NPP caretaker switches autopilot off.
+By default it never borrows, picks research, retools, sells or closes plants, or buys rivals. **What the NPP may do** lets you pick an attitude (Standard, Growth, Cost cutter, Advise only) or set each action yourself, including allowing it to sell or close plants, which removes them with no sale proceeds. **Tell me** for research and selling or closing plants provides an advisory for you to act on yourself. Advisories appear on the Overview, and urgent items can also arrive in your inbox. A corporation on autopilot is not penalised for an inactive CEO, but its CEO's national influence is capped at the standard rate rather than the higher top-listed-company rate. Appointing an NPP caretaker switches autopilot off.
 
 ![Corporation overview with the Autopilot switch, Simple and Pro toggle and key statistics](/wiki-images/screens/corporations-autopilot-overview.webp)
 

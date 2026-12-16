@@ -8,7 +8,7 @@ import {
   ESTATE_DISC_FLOOR,
   ESTATE_DISC_CAP,
   ESTATE_UPKEEP_UNIT,
-} from "@/lib/constants/cabinetEstates";
+} from "@/lib/constants/cabinetEstatesTables";
 import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 
 /**

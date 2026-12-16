@@ -11,6 +11,7 @@
  * inline it was unreachable from any test: a missing import survived review
  * here and would have thrown in production on every clearing-enabled world.
  */
+import type { commodityMixWeight } from "@/lib/constants/commodities";
 import type { CountryId } from "@/lib/constants/countries";
 import { TURNS_PER_DAY } from "@/lib/constants/corporations";
 import { priceRealizationFactor } from "@/lib/market/priceRealization";
@@ -30,8 +31,7 @@ export interface AdvertisingOfferInput {
 export interface AdvertisingDeliveredValueArgs {
   inputs: readonly AdvertisingOfferInput[];
   /** Era-scaled base prices; only `advertising` is read. */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  clearingBasePrices: { advertising: number } & Record<string, any>;
+  clearingBasePrices: Parameters<typeof commodityMixWeight>[1];
   plantsEnabled: boolean;
   /** Clearing group (country) per sector; "" means the global book. */
   clearingGroupBySector?: Map<string, string>;
@@ -50,10 +50,7 @@ export interface AdvertisingDeliveredValueArgs {
   priceRatioByCommodity: ReadonlyMap<string, number>;
   sectorCorpId: ReadonlyMap<string, string>;
   /** Weight of advertising in a multi-commodity output mix. */
-  // Typed loosely on purpose: the turn passes the engine's fully-keyed record
-  // and its own mix helper, and this module only ever reads the advertising leg.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  commodityMixWeight: (rates: any, basePrices: any, commodity: "advertising") => number;
+  commodityMixWeight: typeof commodityMixWeight;
   qualityPremiumPricingEnabled: boolean;
   /** Optional output for turn consumers that need local outlet audience shares. */
   deliveredUnitsBySectorOut?: Map<string, number>;

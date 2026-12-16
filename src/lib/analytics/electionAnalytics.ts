@@ -1,6 +1,7 @@
 import type { Db } from "mongodb";
 import type { GameIteration } from "@/lib/db/types/gameState";
-import type { Election, ElectionCandidate, PrimaryResultEntry } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { PrimaryResultEntry } from "@/lib/db/types/voteTally";
 import { ANALYTICS_ELECTION_TYPES } from "./electionTypes";
 import { captureServerGameEvent } from "./serverPosthog";
 

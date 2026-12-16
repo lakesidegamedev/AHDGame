@@ -7,7 +7,7 @@ import { deriveGranularElectorateUnits } from "@/lib/demographics/granularElecto
 import { electorateMeanLean, type ElectorateLean } from "@/lib/demographics/electorateLean";
 import { presetForEra } from "@/lib/seeds/presetSelector";
 import { getDisplayLean } from "@/lib/utils/demographics";
-import type { Layer1PositionOverlay, Layer1TurnoutOverlay } from "@/lib/db/types";
+import type { Layer1PositionOverlay, Layer1TurnoutOverlay } from "@/lib/db/types/demographics";
 import type { EditorStateConfig, DerivedComposition } from "./types";
 
 /**

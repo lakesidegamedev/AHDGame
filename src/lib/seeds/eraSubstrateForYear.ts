@@ -184,14 +184,13 @@ export function getUsSubstrateForYear(
   const atHi = resolveUsSubstrateAtAnchor(hi, stateId, opts);
   if (!atLo || !atHi) return atLo ?? atHi;
 
-  const config = { ...atLo.config } as Layer1Config;
+  const config = { ...atLo.config };
+  const marginals: Record<(typeof CONFIG_DIMS)[number], Record<string, number>> = config;
   for (const dim of CONFIG_DIMS) {
-    const loDim = atLo.config[dim] as Record<string, number> | undefined;
-    const hiDim = atHi.config[dim] as Record<string, number> | undefined;
+    const loDim = atLo.config[dim];
+    const hiDim = atHi.config[dim];
     if (!loDim && !hiDim) continue;
-    (config as unknown as Record<string, Record<string, number>>)[dim] = renormalizeMarginals(
-      unionLerpNumbers(loDim, hiDim, t)
-    );
+    marginals[dim] = renormalizeMarginals(unionLerpNumbers(loDim, hiDim, t));
   }
   // `positions` on the blended config would be stale (its overrides are already
   // folded into the resolved tables below); drop it so nothing re-applies them.
@@ -228,23 +227,21 @@ export function getUsTurnoutRatesForYear(
 ): DemographicTurnoutRates {
   const { lo, hi, t } = resolveEraBlend(year);
   const loRates = ERA_TURNOUT_RATES[lo];
-  const blended = (
-    t === 0 || lo === hi ? loRates : lerpNumericTree(loRates, ERA_TURNOUT_RATES[hi], t)
-  ) as DemographicTurnoutRates;
+  const blended =
+    t === 0 || lo === hi ? loRates : lerpNumericTree(loRates, ERA_TURNOUT_RATES[hi], t);
 
   const baked = bakedCheckpointBucketShifts(stateId, "turnout", year, opts.startingYear);
-  const out = {} as Record<string, Record<string, number>>;
-  for (const [dim, buckets] of Object.entries(
-    blended as unknown as Record<string, Record<string, number>>
-  )) {
-    const d: Record<string, number> = {};
+  const out = { ...blended };
+  const byDimension: Record<string, Record<string, number>> = out;
+  for (const [dim, buckets] of Object.entries(byDimension)) {
+    const adjusted: Record<string, number> = {};
     for (const [key, rate] of Object.entries(buckets)) {
       const delta = baked[`${dim}:${key}`] ?? 0;
-      d[key] = Math.max(1, Math.min(99, rate - delta));
+      adjusted[key] = Math.max(1, Math.min(99, rate - delta));
     }
-    out[dim] = d;
+    byDimension[dim] = adjusted;
   }
-  return out as unknown as DemographicTurnoutRates;
+  return out;
 }
 
 // ─── Everyone else ──────────────────────────────────────────────────────────

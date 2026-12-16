@@ -1,0 +1,173 @@
+import type { LedgerEntry } from "@/lib/ledger/types";
+import { BSON, ObjectId, type FindCursor } from "mongodb";
+import type { CompletedLedgerTurn } from "./repositories/ledgerTurnoverByTurn";
+import type { Bond } from "./types/bond";
+import type { CorporateSector, Corporation } from "./types/corporation";
+
+const unsupported = new Error("Use the MongoDB decoder");
+const Type = BSON.BSONType;
+const CACHE_SIZE = 1 << 16;
+
+// Projected turn documents repeat millions of short field names, commodity names
+// and book IDs. The slot is only a hint. Compare every ASCII byte before
+// reusing a string, including when two strings collide.
+function readText(bytes: Buffer, start: number, end: number, names: string[]) {
+  const size = end - start;
+  const slot =
+    ((bytes[start] << 10) + (bytes[start + 1] << 5) + (size << 3) + bytes[end - 1]) &
+    (CACHE_SIZE - 1);
+  const cached = names[slot];
+  if (cached && cached.length === size) {
+    let i = 0;
+    while (i < size && cached.charCodeAt(i) === bytes[start + i]) i++;
+    if (i === size) return cached;
+  }
+  const key = bytes.toString("utf8", start, end);
+  // Let BSON handle DBRefs, special property assignment and ambiguous UTF-8.
+  if (key.startsWith("$") || key === "__proto__" || key.includes("\uFFFD")) throw unsupported;
+  if (size <= 64 && size === key.length) names[slot] = key;
+  return key;
+}
+
+// Only the common subset in turn projections. On an unfamiliar value or
+// layout, discard the partial result and decode the entire original document
+// with BSON, including its validation and default type promotion.
+function readDocument(
+  bytes: Buffer,
+  start: number,
+  end: number,
+  array: boolean,
+  depth: number,
+  names: string[]
+): BSON.Document {
+  if (depth > 10 || end - start < 5 || bytes[end - 1] !== 0) throw unsupported;
+  // Large projections have many optional fields in varying orders. Build
+  // those roots as dictionaries, then restore the normal BSON prototype.
+  // Size is a hint only. Nested documents and arrays use the usual path.
+  const wide = depth === 0 && end - start >= 2 * 1024;
+  const result: BSON.Document = array ? [] : wide ? Object.create(null) : {};
+  let index = 0;
+  let offset = start + 4;
+  while (offset < end - 1) {
+    const type = bytes[offset++];
+    const keyStart = offset;
+    while (offset < end - 1 && bytes[offset] !== 0) offset++;
+    if (offset >= end - 1) throw unsupported;
+    const key = array ? index++ : readText(bytes, keyStart, offset, names);
+    offset++;
+    let value: unknown;
+    switch (type) {
+      case Type.double:
+        value = bytes.readDoubleLE(offset);
+        offset += 8;
+        break;
+      case Type.int:
+        value = bytes.readInt32LE(offset);
+        offset += 4;
+        break;
+      case Type.string: {
+        const length = bytes.readInt32LE(offset);
+        offset += 4;
+        const next = offset + length;
+        if (length < 1 || next >= end || bytes[next - 1] !== 0) throw unsupported;
+        value = readText(bytes, offset, next - 1, names);
+        offset = next;
+        break;
+      }
+      case Type.object:
+      case Type.array: {
+        const length = bytes.readInt32LE(offset);
+        if (length < 5 || offset + length >= end) throw unsupported;
+        value = readDocument(bytes, offset, offset + length, type === Type.array, depth + 1, names);
+        offset += length;
+        break;
+      }
+      case Type.objectId:
+        if (offset + 12 >= end) throw unsupported;
+        value = new ObjectId(bytes.subarray(offset, offset + 12));
+        offset += 12;
+        break;
+      case Type.bool:
+        if (bytes[offset] > 1) throw unsupported;
+        value = bytes[offset++] === 1;
+        break;
+      case Type.date:
+        value = new Date(Number(bytes.readBigInt64LE(offset)));
+        offset += 8;
+        break;
+      case Type.null:
+        value = null;
+        break;
+      default:
+        throw unsupported;
+    }
+    result[key] = value;
+  }
+  if (offset !== end - 1) throw unsupported;
+  if (wide) Object.setPrototypeOf(result, Object.prototype);
+  return result;
+}
+
+/** For the turn's projected snapshots with default BSON options only.
+ * In-memory databases can return decoded documents even when raw was requested.
+ */
+function decodeSnapshots<
+  T extends CorporateSector | Corporation | Bond | CompletedLedgerTurn | LedgerEntry,
+>(rows: (Uint8Array | T)[]): T[] {
+  if (rows.every((row): row is T => !(row instanceof Uint8Array))) return rows;
+  const names = new Array<string>(CACHE_SIZE);
+  return rows.map((row) => {
+    if (!(row instanceof Uint8Array)) return row;
+    if (Buffer.isBuffer(row) && row.length >= 5 && row.readInt32LE(0) === row.length) {
+      try {
+        return readDocument(row, 0, row.length, false, 0, names) as T;
+      } catch (error) {
+        if (error !== unsupported && !(error instanceof RangeError)) throw error;
+      }
+    }
+    return BSON.deserialize(row) as T;
+  });
+}
+
+export const decodeSectorSnapshots = decodeSnapshots<CorporateSector>;
+export const decodeCorporationSnapshots = decodeSnapshots<Corporation>;
+export const decodeBondSnapshots = decodeSnapshots<Bond>;
+export const decodeLedgerTurnoverSnapshots = decodeSnapshots<CompletedLedgerTurn>;
+export const decodeLedgerEntries = decodeSnapshots<LedgerEntry>;
+
+/**
+ * For an untransformed raw sector cursor only. Drain each server batch in
+ * order. While its bytes are decoded, let the driver fetch one more batch.
+ * Only one operation owns the cursor at any time, including on failure.
+ */
+export async function readSectorSnapshots(cursor: FindCursor<Buffer>): Promise<CorporateSector[]> {
+  // Test databases can supply only toArray and already-decoded documents.
+  if (typeof cursor.readBufferedDocuments !== "function")
+    return decodeSectorSnapshots(await cursor.toArray());
+
+  const sectors: CorporateSector[] = [];
+  try {
+    let more = await cursor.hasNext();
+    while (more) {
+      const rows = cursor.readBufferedDocuments();
+      if (cursor.closed) {
+        for (const row of decodeSectorSnapshots(rows)) sectors.push(row);
+        break;
+      }
+      const [next, batch] = await Promise.allSettled([
+        cursor.hasNext(),
+        // Give the driver a chance to send getMore before synchronous decoding.
+        new Promise<void>((resolve) => setImmediate(resolve)).then(() =>
+          decodeSectorSnapshots(rows)
+        ),
+      ]);
+      if (next.status === "rejected") throw next.reason;
+      if (batch.status === "rejected") throw batch.reason;
+      for (const row of batch.value) sectors.push(row);
+      more = next.value;
+    }
+  } finally {
+    await cursor.close();
+  }
+  return sectors;
+}

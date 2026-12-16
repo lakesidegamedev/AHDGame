@@ -1,11 +1,25 @@
-import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeAll,
+  beforeEach,
+  afterEach,
+  type MockInstance,
+} from "vitest";
+import type { logger } from "@/lib/observability/logger";
+
+vi.mock("@/lib/api/requireAdmin", () => ({
+  requireAdmin: vi.fn().mockResolvedValue({ ok: true }),
+}));
 
 // Mock node-cron
 vi.mock("node-cron", () => ({
   default: {
-    schedule: vi.fn(),
+    createTask: vi.fn(),
   },
-  schedule: vi.fn(),
+  createTask: vi.fn(),
 }));
 
 // Mock turnSystem
@@ -19,6 +33,8 @@ vi.mock("./turnSystem", () => ({
 vi.mock("./cron/backupFireGuard", () => ({
   shouldFireBackupTurn: vi.fn(),
 }));
+
+vi.mock("@/lib/ops/backupStatus", () => ({ checkBackupStatus: vi.fn() }));
 
 const { mockRunShareFillRecoveryPass, mockRunPatreonReconcile, mockGetDb } = vi.hoisted(() => ({
   mockRunShareFillRecoveryPass: vi.fn(),
@@ -36,13 +52,18 @@ vi.mock("@/lib/patreon/reconcile", () => ({
   runPatreonReconcile: mockRunPatreonReconcile,
 }));
 
-const { mockRunMarketTick, mockRunHalfHourTick } = vi.hoisted(() => ({
-  mockRunMarketTick: vi.fn(),
-  mockRunHalfHourTick: vi.fn(),
-}));
+const { mockRunMarketTick, mockRunHalfHourTick, mockRunNppSubhourTick, mockTrackCheckpoint } =
+  vi.hoisted(() => ({
+    mockRunMarketTick: vi.fn(),
+    mockRunHalfHourTick: vi.fn(),
+    mockRunNppSubhourTick: vi.fn(),
+    mockTrackCheckpoint: vi.fn((_kind: string, run: () => unknown) => run()),
+  }));
 // Tick bodies (lock handling, pricing) are tested in their own modules.
 vi.mock("@/lib/turn/subhour/marketTick", () => ({ runMarketTick: mockRunMarketTick }));
 vi.mock("@/lib/turn/subhour/halfHourTick", () => ({ runHalfHourTick: mockRunHalfHourTick }));
+vi.mock("@/lib/turn/subhour/nppSubhourTick", () => ({ runNppSubhourTick: mockRunNppSubhourTick }));
+vi.mock("@/lib/turn/subhour/checkpointTelemetry", () => ({ trackCheckpoint: mockTrackCheckpoint }));
 
 // Mock mongodb: the recovery sweep calls getDb() when idle. Other callbacks
 // that reach the real getDb do so inside their own try/catch, so a stubbed
@@ -51,9 +72,23 @@ vi.mock("@/lib/mongodb", () => ({
   getDb: mockGetDb,
 }));
 
+const { mockAbandon, mockAlertOps } = vi.hoisted(() => ({
+  mockAbandon: vi.fn(),
+  mockAlertOps: vi.fn(),
+}));
+vi.mock("@/lib/db/repositories/gameState", () => ({
+  gameStateCollection: () => ({ updateOne: mockAbandon }),
+}));
+vi.mock("@/lib/observability/alertOps", () => ({ alertOps: mockAlertOps }));
+
+const mockSetSentryTag = vi.hoisted(() => vi.fn());
+
 // Mock @sentry/nextjs — withMonitor must forward to the wrapped fn so cron logic still runs.
 vi.mock("@sentry/nextjs", () => ({
   withMonitor: vi.fn((_slug: string, fn: () => unknown | Promise<unknown>) => fn()),
+  withScope: vi.fn((fn: (scope: { setTag: typeof mockSetSentryTag }) => void) =>
+    fn({ setTag: mockSetSentryTag })
+  ),
   captureException: vi.fn(),
   captureMessage: vi.fn(),
 }));
@@ -69,31 +104,30 @@ describe("cron jobs", () => {
   let mockGetGameState: ReturnType<typeof vi.fn>;
   let mockInitializeGameState: ReturnType<typeof vi.fn>;
   let mockShouldFireBackupTurn: ReturnType<typeof vi.fn>;
-  let consoleLogSpy: ReturnType<typeof vi.spyOn>;
-  let consoleErrorSpy: ReturnType<typeof vi.fn>;
-
-  // Cold transforms belong to suite setup, outside the lifecycle assertion timeout.
-  beforeAll(async () => {
-    await import("./cron");
-  }, 30_000);
+  let infoSpy: MockInstance<typeof logger.info>;
+  let errorSpy: MockInstance<typeof logger.error>;
 
   // Module loading has its own setup budget; cron callback assertions keep their timeout.
   beforeAll(async () => {
     await import("./cron");
-  }, 30_000);
+  }, 120_000);
 
   beforeEach(async () => {
     const cron = await import("node-cron");
     const turnSystem = await import("./turnSystem");
     const backupFireGuard = await import("./cron/backupFireGuard");
-    mockSchedule = vi.mocked(cron.schedule);
+    mockSchedule = vi.mocked(cron.createTask);
     mockProcessTurn = vi.mocked(turnSystem.processTurn);
     mockGetGameState = vi.mocked(turnSystem.getGameState);
     mockInitializeGameState = vi.mocked(turnSystem.initializeGameState);
     mockShouldFireBackupTurn = vi.mocked(backupFireGuard.shouldFireBackupTurn);
-    consoleLogSpy = vi.spyOn(console, "log").mockImplementation(() => {});
-    consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { logger } = await import("@/lib/observability/logger");
+    infoSpy = vi.spyOn(logger, "info").mockImplementation(() => {});
+    errorSpy = vi.spyOn(logger, "error");
     vi.clearAllMocks();
+    mockSchedule.mockReset();
+    mockInitializeGameState.mockReset().mockResolvedValue(undefined);
+    mockGetGameState.mockReset();
     mockRunShareFillRecoveryPass.mockResolvedValue({
       status: "completed",
       examined: 0,
@@ -104,6 +138,7 @@ describe("cron jobs", () => {
       incomplete: 0,
     });
     mockGetDb.mockResolvedValue({});
+    mockAbandon.mockResolvedValue({ modifiedCount: 1 });
     mockRunPatreonReconcile.mockResolvedValue({
       dryRun: false,
       counts: {
@@ -136,13 +171,76 @@ describe("cron jobs", () => {
   }
 
   afterEach(() => {
-    consoleLogSpy.mockRestore();
-    consoleErrorSpy.mockRestore();
+    infoSpy.mockRestore();
+    errorSpy.mockRestore();
     vi.unstubAllEnvs();
     vi.resetModules();
   });
 
   describe("initializeCronJobs", () => {
+    it("logs the registered UTC time for daily history retention", async () => {
+      mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
+      mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() } as any);
+      const { initializeCronJobs } = await import("./cron");
+      await initializeCronJobs();
+
+      expect(mockSchedule).toHaveBeenCalledWith("42 4 * * *", expect.any(Function), {
+        timezone: "UTC",
+        noOverlap: true,
+      });
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        "History retention scheduled",
+        expect.objectContaining({ at: "04:42 UTC" })
+      );
+    });
+
+    it("awaits the production backup status check and handles a rejected check", async () => {
+      vi.stubEnv("CRON_OWNER", "worker");
+      vi.stubEnv("AHD_TURN_WORKER_PROCESS", "1");
+      vi.stubEnv("SINGLEPLAYER", undefined);
+      vi.stubEnv("NODE_ENV", "production");
+      const { checkBackupStatus } = await import("@/lib/ops/backupStatus");
+      const check = Promise.withResolvers<void>();
+      vi.mocked(checkBackupStatus).mockReturnValueOnce(check.promise);
+      mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
+      mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() } as any);
+      const { initializeCronJobs } = await import("./cron");
+      await initializeCronJobs();
+
+      const callback = findScheduledCallback("0 13 * * *");
+      const finished = vi.fn();
+      const running = Promise.resolve(callback()).then(finished);
+      await Promise.resolve();
+      expect(checkBackupStatus).toHaveBeenCalledOnce();
+      expect(finished).not.toHaveBeenCalled();
+      check.resolve();
+      await running;
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        "Backup status check finished",
+        expect.objectContaining({ durationMs: expect.any(Number) })
+      );
+
+      vi.mocked(checkBackupStatus).mockRejectedValueOnce(new Error("Backup check failed"));
+      await expect(callback()).resolves.toBeUndefined();
+      expect(errorSpy).toHaveBeenCalledWith("Cron", "Backup status check failed", undefined, {
+        job: "backupStatus",
+      });
+    });
+
+    it("declines hosted worker startup before initializing game state when disabled", async () => {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("CRON_OWNER", "worker");
+      vi.stubEnv("AHD_TURN_WORKER_PROCESS", "1");
+      vi.stubEnv("DISABLE_DEV_BACKGROUND", "1");
+
+      const { initializeCronJobs } = await import("./cron");
+      expect(await initializeCronJobs()).toBe(false);
+      expect(mockInitializeGameState).not.toHaveBeenCalled();
+      expect(mockSchedule).not.toHaveBeenCalled();
+    });
+
     it("does not reconcile production supporters from an unconfigured sandbox worker", async () => {
       vi.stubEnv("CRON_OWNER", "worker");
       vi.stubEnv("NODE_ENV", "production");
@@ -150,7 +248,7 @@ describe("cron jobs", () => {
       vi.stubEnv("PATREON_CREATOR_TOKEN", undefined);
       const { initializeCronJobs, PATREON_RECONCILIATION_SCHEDULE } = await import("./cron");
       mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
-      mockSchedule.mockReturnValue({ start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() } as any);
+      mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() } as any);
       await initializeCronJobs();
       expect(
         mockSchedule.mock.calls.some(([schedule]) => schedule === PATREON_RECONCILIATION_SCHEDULE)
@@ -159,12 +257,13 @@ describe("cron jobs", () => {
 
     it("runs Patreon reconciliation in apply mode from the hosted worker schedule", async () => {
       vi.stubEnv("CRON_OWNER", "worker");
+      vi.stubEnv("AHD_TURN_WORKER_PROCESS", "1");
       vi.stubEnv("SINGLEPLAYER", undefined);
       vi.stubEnv("NODE_ENV", "production");
       const { initializeCronJobs, PATREON_RECONCILIATION_SCHEDULE } = await import("./cron");
       mockInitializeGameState.mockResolvedValue(undefined);
       mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
-      mockSchedule.mockReturnValue({ start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() } as any);
+      mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() } as any);
 
       await initializeCronJobs();
       await findScheduledCallback(PATREON_RECONCILIATION_SCHEDULE)();
@@ -176,7 +275,7 @@ describe("cron jobs", () => {
       expect(registration?.[2]).toMatchObject({ timezone: "UTC" });
     });
 
-    it.each(["web", undefined])(
+    it.each(["web", "none"])(
       "does not schedule Patreon reconciliation with cron owner %s",
       async (owner) => {
         vi.stubEnv("CRON_OWNER", owner);
@@ -184,7 +283,11 @@ describe("cron jobs", () => {
         vi.stubEnv("NODE_ENV", "production");
         mockInitializeGameState.mockResolvedValue(undefined);
         mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
-        mockSchedule.mockReturnValue({ start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() } as any);
+        mockSchedule.mockReturnValue({
+          start: vi.fn(),
+          destroy: vi.fn(),
+          getStatus: vi.fn(),
+        } as any);
 
         const { initializeCronJobs, PATREON_RECONCILIATION_SCHEDULE } = await import("./cron");
         await initializeCronJobs();
@@ -195,6 +298,15 @@ describe("cron jobs", () => {
       }
     );
 
+    it("rejects an unset production owner before scheduling", async () => {
+      vi.stubEnv("CRON_OWNER", undefined);
+      vi.stubEnv("SINGLEPLAYER", undefined);
+      vi.stubEnv("NODE_ENV", "production");
+      const { initializeCronJobs } = await import("./cron");
+      await expect(initializeCronJobs()).rejects.toThrow("CRON_OWNER");
+      expect(mockSchedule).not.toHaveBeenCalled();
+    });
+
     it("does not schedule Patreon reconciliation in singleplayer even if marked worker", async () => {
       const { initializeCronJobs, PATREON_RECONCILIATION_SCHEDULE } = await import("./cron");
       vi.stubEnv("CRON_OWNER", "worker");
@@ -202,7 +314,7 @@ describe("cron jobs", () => {
       vi.stubEnv("NODE_ENV", "production");
       mockInitializeGameState.mockResolvedValue(undefined);
       mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
-      mockSchedule.mockReturnValue({ start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() } as any);
+      mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() } as any);
 
       await initializeCronJobs();
 
@@ -218,7 +330,7 @@ describe("cron jobs", () => {
       vi.stubEnv("NODE_ENV", "development");
       mockInitializeGameState.mockResolvedValue(undefined);
       mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
-      mockSchedule.mockReturnValue({ start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() } as any);
+      mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() } as any);
 
       await initializeCronJobs();
 
@@ -236,7 +348,7 @@ describe("cron jobs", () => {
       });
       mockSchedule.mockReturnValue({
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       } as any);
 
@@ -256,7 +368,7 @@ describe("cron jobs", () => {
       });
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -283,7 +395,7 @@ describe("cron jobs", () => {
       });
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -305,20 +417,143 @@ describe("cron jobs", () => {
       });
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
 
       const { initializeCronJobs } = await import("./cron");
-      await initializeCronJobs();
-      await initializeCronJobs(); // Call twice to test stop logic
+      expect(await initializeCronJobs()).toBe(true);
+      const taskCount = mockSchedule.mock.calls.length;
+      expect(await initializeCronJobs()).toBe(true);
 
-      // Eight cron jobs: turn processing, backup turn, stuck turn-lock recovery
-      // sweep, stock exchange refresh, fog of war, player random events sweep,
-      // the share-fill recovery sweep and the stale-lock watchdog. All share the
-      // same mocked handle, so stop() is called once per active job on re-init.
-      expect(mockCronJob.stop).toHaveBeenCalledTimes(8);
+      expect(mockCronJob.destroy).toHaveBeenCalledTimes(taskCount);
+      expect(mockSchedule).toHaveBeenCalledTimes(taskCount * 2);
+    });
+
+    it("serializes concurrent initialization and retires every earlier callback", async () => {
+      const readingState = Promise.withResolvers<void>();
+      const state = Promise.withResolvers<{ currentTurn: number; isActive: boolean }>();
+      mockGetGameState
+        .mockImplementationOnce(() => {
+          readingState.resolve();
+          return state.promise;
+        })
+        .mockResolvedValue({ currentTurn: 1, isActive: true, fastMode: true });
+      const handles: Array<{ start: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn> }> =
+        [];
+      mockSchedule.mockImplementation(() => {
+        const handle = { start: vi.fn(), destroy: vi.fn() };
+        handles.push(handle);
+        return handle;
+      });
+
+      const { getCronStatus, initializeCronJobs } = await import("./cron");
+      const first = initializeCronJobs();
+      const second = initializeCronJobs();
+      await readingState.promise;
+
+      expect(mockInitializeGameState).toHaveBeenCalledTimes(1);
+      expect(mockSchedule).not.toHaveBeenCalled();
+      expect(getCronStatus().running).toBe(false);
+
+      state.resolve({ currentTurn: 1, isActive: true });
+      await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+      const firstCount = handles.length / 2;
+      expect(firstCount).toBeGreaterThan(0);
+      for (const handle of handles.slice(0, firstCount)) {
+        expect(handle.start).toHaveBeenCalledTimes(1);
+        expect(handle.destroy).toHaveBeenCalledTimes(1);
+      }
+      for (const handle of handles.slice(firstCount)) {
+        expect(handle.start).toHaveBeenCalledTimes(1);
+        expect(handle.destroy).not.toHaveBeenCalled();
+      }
+      expect(mockSchedule.mock.calls[0][0]).toBe("0 * * * *");
+      expect(mockSchedule.mock.calls[firstCount][0]).toBe("0,30 * * * *");
+      await findScheduledCallback("0 * * * *")();
+      expect(mockProcessTurn).not.toHaveBeenCalled();
+    });
+
+    it("leaves the installed schedule intact when a restart cannot read game state", async () => {
+      mockGetGameState.mockResolvedValueOnce({ currentTurn: 1, isActive: true });
+      mockGetGameState.mockResolvedValueOnce(null);
+      const handle = { start: vi.fn(), destroy: vi.fn() };
+      mockSchedule.mockReturnValue(handle);
+      const { getCronStatus, initializeCronJobs, restartCronWithSchedule } = await import("./cron");
+
+      await initializeCronJobs();
+      mockSchedule.mockClear();
+      await expect(restartCronWithSchedule()).rejects.toThrow("Game state unavailable");
+      expect(mockSchedule).not.toHaveBeenCalled();
+      expect(handle.destroy).not.toHaveBeenCalled();
+      expect(getCronStatus().running).toBe(true);
+    });
+
+    it("rejects a failed initialization before registering any jobs", async () => {
+      vi.stubEnv("NATIVE_PUSH_ENABLED", "true");
+      mockInitializeGameState.mockRejectedValueOnce(new Error("Database unavailable"));
+      const { getCronStatus, initializeCronJobs } = await import("./cron");
+
+      await expect(initializeCronJobs()).rejects.toThrow("Database unavailable");
+      expect(mockSchedule).not.toHaveBeenCalled();
+      expect(getCronStatus().running).toBe(false);
+    });
+
+    it("rolls back every registered task if starting a task throws and permits a retry", async () => {
+      mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
+      const first = { start: vi.fn(), destroy: vi.fn() };
+      const broken = {
+        start: vi.fn(() => {
+          throw new Error("Cannot start");
+        }),
+        destroy: vi.fn(),
+      };
+      const remaining = { start: vi.fn(), destroy: vi.fn() };
+      mockSchedule
+        .mockReturnValue(remaining)
+        .mockReturnValueOnce(first)
+        .mockReturnValueOnce(broken);
+      const { getCronStatus, initializeCronJobs } = await import("./cron");
+
+      await expect(initializeCronJobs()).rejects.toThrow("Cannot start");
+      expect(first.start).toHaveBeenCalledTimes(1);
+      expect(first.destroy).toHaveBeenCalledTimes(1);
+      expect(broken.destroy).toHaveBeenCalledTimes(1);
+      expect(remaining.destroy).toHaveBeenCalledTimes(mockSchedule.mock.calls.length - 2);
+      expect(remaining.start).not.toHaveBeenCalled();
+      expect(getCronStatus().running).toBe(false);
+      await expect(initializeCronJobs()).resolves.toBe(true);
+      expect(getCronStatus().running).toBe(true);
+    });
+
+    it("stop fences an await in progress and initialization already queued behind it", async () => {
+      const started = Promise.withResolvers<void>();
+      const init = Promise.withResolvers<void>();
+      mockInitializeGameState.mockImplementationOnce(() => {
+        started.resolve();
+        return init.promise;
+      });
+      const { getCronStatus, initializeCronJobs, stopCronJobs } = await import("./cron");
+      const initializing = expect(initializeCronJobs()).rejects.toThrow("interrupted by stop");
+      const queued = expect(initializeCronJobs()).rejects.toThrow("interrupted by stop");
+
+      await started.promise;
+      stopCronJobs();
+      init.resolve();
+      await Promise.all([initializing, queued]);
+      expect(getCronStatus().running).toBe(false);
+      expect(mockSchedule).not.toHaveBeenCalled();
+    });
+
+    it("uses the hosted admission gate even in development", async () => {
+      vi.stubEnv("NODE_ENV", "development");
+      vi.stubEnv("DISABLE_DEV_BACKGROUND", "1");
+      const { initializeCronJobs } = await import("./cron");
+
+      await expect(initializeCronJobs()).resolves.toBe(false);
+      expect(mockInitializeGameState).not.toHaveBeenCalled();
+      expect(mockSchedule).not.toHaveBeenCalled();
     });
 
     it("logs initialization message", async () => {
@@ -330,26 +565,66 @@ describe("cron jobs", () => {
       });
       mockSchedule.mockReturnValue({
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       } as any);
 
       const { initializeCronJobs } = await import("./cron");
       await initializeCronJobs();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Cron jobs initialized")
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        expect.stringContaining("Cron jobs initialized"),
+        expect.objectContaining({ turnSchedule: expect.any(String) })
       );
+    });
+  });
+
+  describe("admin turn init POST", () => {
+    it("initializes game state once when scheduling is enabled", async () => {
+      mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
+      mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn() });
+      const { POST } = await import("@/app/api/admin/turn/init/route");
+
+      const response = await POST();
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ success: true, cronScheduled: true });
+      expect(mockInitializeGameState).toHaveBeenCalledTimes(1);
+    });
+
+    it("initializes game state when the schedule is owned elsewhere", async () => {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("CRON_OWNER", "worker");
+      vi.stubEnv("AHD_TURN_WORKER_PROCESS", undefined);
+      const { POST } = await import("@/app/api/admin/turn/init/route");
+
+      const response = await POST();
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ success: true, cronScheduled: false });
+      expect(mockInitializeGameState).toHaveBeenCalledTimes(1);
+      expect(mockSchedule).not.toHaveBeenCalled();
+    });
+
+    it("returns HTTP 500 when a scheduling prerequisite fails", async () => {
+      mockGetGameState.mockResolvedValue(null);
+      const { POST } = await import("@/app/api/admin/turn/init/route");
+
+      const response = await POST();
+      expect(response.status).toBe(500);
+      expect(await response.json()).toMatchObject({ code: "INTERNAL_ERROR" });
+      expect(mockSchedule).not.toHaveBeenCalled();
     });
   });
 
   describe("primary turn cron callback", () => {
     it("skips turn when game state is not found", async () => {
       mockInitializeGameState.mockResolvedValue(undefined);
-      mockGetGameState.mockResolvedValue(null);
+      mockGetGameState
+        .mockResolvedValueOnce({ currentTurn: 1, isActive: true })
+        .mockResolvedValue(null);
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -361,9 +636,7 @@ describe("cron jobs", () => {
       const callback = mockSchedule.mock.calls[0][1];
       await callback();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Game state not found")
-      );
+      expect(infoSpy).toHaveBeenCalledWith("Cron", expect.stringContaining("Game state not found"));
       expect(mockProcessTurn).not.toHaveBeenCalled();
     });
 
@@ -376,7 +649,7 @@ describe("cron jobs", () => {
       });
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -387,8 +660,9 @@ describe("cron jobs", () => {
       const callback = mockSchedule.mock.calls[0][1];
       await callback();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Turn system is not active")
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        expect.stringContaining("Turn system is not active")
       );
       expect(mockProcessTurn).not.toHaveBeenCalled();
     });
@@ -404,7 +678,7 @@ describe("cron jobs", () => {
       });
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -415,8 +689,10 @@ describe("cron jobs", () => {
       const callback = mockSchedule.mock.calls[0][1];
       await callback();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Turn processing skipped — turn already in progress")
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        "Turn processing skipped; turn already in progress",
+        { source: "primary", outcome: "skipped", reason: "lock" }
       );
       expect(mockProcessTurn).not.toHaveBeenCalled();
     });
@@ -440,7 +716,7 @@ describe("cron jobs", () => {
       mockProcessTurn.mockResolvedValue({} as any);
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -471,7 +747,7 @@ describe("cron jobs", () => {
       mockProcessTurn.mockResolvedValue({} as any);
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -497,8 +773,8 @@ describe("cron jobs", () => {
         isActive: true,
         lastProcessed: new Date(),
       });
-      mockProcessTurn.mockResolvedValue({} as any);
-      mockSchedule.mockReturnValue({ start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() } as any);
+      mockProcessTurn.mockResolvedValue({ success: true, turn: 2 } as any);
+      mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() } as any);
 
       const { initializeCronJobs } = await import("./cron");
       await initializeCronJobs();
@@ -506,11 +782,9 @@ describe("cron jobs", () => {
       const callback = mockSchedule.mock.calls[0][1] as () => Promise<void>;
       await callback();
 
-      const tickFiredLog = consoleLogSpy.mock.calls.findIndex((args: unknown[]) =>
-        args.some((a) => typeof a === "string" && a.includes("[Cron] tick fired"))
-      );
-      const turnCheckLog = consoleLogSpy.mock.calls.findIndex((args: unknown[]) =>
-        args.some((a) => typeof a === "string" && a.includes("Turn check triggered"))
+      const tickFiredLog = infoSpy.mock.calls.findIndex(([, message]) => message === "tick fired");
+      const turnCheckLog = infoSpy.mock.calls.findIndex(
+        ([, message]) => message === "Turn check triggered"
       );
       expect(tickFiredLog).toBeGreaterThanOrEqual(0);
       expect(turnCheckLog).toBeGreaterThanOrEqual(0);
@@ -524,8 +798,8 @@ describe("cron jobs", () => {
         isActive: true,
         lastProcessed: new Date(),
       });
-      mockProcessTurn.mockResolvedValue({} as any);
-      mockSchedule.mockReturnValue({ start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() } as any);
+      mockProcessTurn.mockResolvedValue({ success: true, turn: 2 } as any);
+      mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() } as any);
 
       const { initializeCronJobs } = await import("./cron");
       await initializeCronJobs();
@@ -533,10 +807,10 @@ describe("cron jobs", () => {
       const callback = mockSchedule.mock.calls[0][1] as () => Promise<void>;
       await callback();
 
-      const completedLog = consoleLogSpy.mock.calls.some((args: unknown[]) =>
-        args.some((a) => typeof a === "string" && /\[Cron\] tick completed in \d+ms/.test(a))
-      );
-      expect(completedLog).toBe(true);
+      expect(infoSpy).toHaveBeenCalledWith("Cron", "tick completed", {
+        durationMs: expect.any(Number),
+        outcome: "advanced",
+      });
     });
 
     it("logs tick-failed with elapsed timing and does NOT reject the cron callback when Sentry.withMonitor throws", async () => {
@@ -555,7 +829,7 @@ describe("cron jobs", () => {
         isActive: true,
         lastProcessed: new Date(),
       });
-      mockSchedule.mockReturnValue({ start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() } as any);
+      mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() } as any);
 
       const { initializeCronJobs } = await import("./cron");
       await initializeCronJobs();
@@ -564,17 +838,20 @@ describe("cron jobs", () => {
       // Must NOT reject — that would crash the process via unhandledRejection.
       await expect(callback()).resolves.toBeUndefined();
 
-      const failedLog = consoleErrorSpy.mock.calls.some((args: unknown[]) =>
-        args.some((a) => typeof a === "string" && /\[Cron\] tick failed after \d+ms/.test(a))
+      expect(errorSpy).toHaveBeenCalledWith(
+        "turnCron",
+        "tick failed (withMonitor threw)",
+        expect.any(Error),
+        { durationMs: expect.any(Number) }
       );
-      expect(failedLog).toBe(true);
 
       // Also forwards to Sentry so the alerting path doesn't regress vs. the
       // previous unhandledRejection → crashCapture → exit behavior.
+      expect(mockSetSentryTag).toHaveBeenCalledWith("op", "withMonitor");
       expect(vi.mocked(Sentry.captureException)).toHaveBeenCalledWith(
         expect.any(Error),
         expect.objectContaining({
-          tags: expect.objectContaining({ component: "turnCron", op: "withMonitor" }),
+          tags: { component: "turnCron" },
         })
       );
     });
@@ -587,14 +864,13 @@ describe("cron jobs", () => {
         lastProcessed: new Date(),
       });
       mockProcessTurn.mockResolvedValue({
-        corporationsProcessed: 10,
-        sectorsProcessed: 25,
-        totalRevenueGenerated: 1000000,
-        totalIncomeGenerated: 500000,
+        success: true,
+        turn: 2,
+        message: "Turn completed",
       });
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -606,15 +882,62 @@ describe("cron jobs", () => {
       await callback();
 
       expect(mockProcessTurn).toHaveBeenCalled();
-      // Check that log was called with the result object (any call containing "Turn processing result")
-      const logCalls = consoleLogSpy.mock.calls;
-      const foundResultLog = logCalls.some((call: unknown[]) =>
-        call.some(
-          (arg: unknown) =>
-            typeof arg === "string" && arg.includes("[Cron] Turn processing result:")
-        )
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        "Turn outcome",
+        expect.objectContaining({ source: "primary", outcome: "advanced", turn: 2 })
       );
-      expect(foundResultLog).toBe(true);
+    });
+
+    it("reports a lock race as a skip and completes the scheduler heartbeat", async () => {
+      mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
+      mockProcessTurn.mockResolvedValue({
+        success: true,
+        turn: 0,
+        message: "Skipped: concurrent turn in progress",
+      });
+      mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() } as any);
+
+      const { initializeCronJobs } = await import("./cron");
+      await initializeCronJobs();
+      await findScheduledCallback("0 * * * *")();
+
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        "Turn outcome",
+        expect.objectContaining({ source: "primary", outcome: "skipped", reason: "lock" })
+      );
+      expect(infoSpy).toHaveBeenCalledWith("Cron", "tick completed", {
+        durationMs: expect.any(Number),
+        outcome: "skipped",
+      });
+      expect(errorSpy).not.toHaveBeenCalled();
+    });
+
+    it("reports a returned turn failure separately from the scheduler heartbeat", async () => {
+      mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
+      mockProcessTurn.mockResolvedValue({ success: false, turn: 2, message: "Phase failed" });
+      mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() } as any);
+
+      const { initializeCronJobs } = await import("./cron");
+      await initializeCronJobs();
+      await expect(findScheduledCallback("0 * * * *")()).resolves.toBeUndefined();
+
+      expect(errorSpy).toHaveBeenCalledWith(
+        "Cron",
+        "Turn outcome",
+        undefined,
+        expect.objectContaining({
+          source: "primary",
+          outcome: "failed",
+          turn: 2,
+          message: "Phase failed",
+        })
+      );
+      expect(infoSpy).toHaveBeenCalledWith("Cron", "tick completed", {
+        durationMs: expect.any(Number),
+        outcome: "failed",
+      });
     });
 
     it("logs error when turn processing fails", async () => {
@@ -627,7 +950,7 @@ describe("cron jobs", () => {
       mockProcessTurn.mockRejectedValue(new Error("Turn processing failed"));
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -638,14 +961,15 @@ describe("cron jobs", () => {
       const callback = mockSchedule.mock.calls[0][1] as unknown as () => Promise<void>;
       await callback();
 
-      // Check that error was logged with the message
-      const errorCalls = consoleErrorSpy.mock.calls;
-      const foundErrorLog = errorCalls.some((call) =>
-        call.some(
-          (arg) => typeof arg === "string" && arg.includes("[Cron] Error in turn processing:")
-        )
-      );
-      expect(foundErrorLog).toBe(true);
+      expect(errorSpy).toHaveBeenCalledWith("cron", "Error in turn processing", expect.any(Error), {
+        job: "turn",
+        source: "primary",
+        outcome: "failed",
+      });
+      expect(infoSpy).toHaveBeenCalledWith("Cron", "tick completed", {
+        durationMs: expect.any(Number),
+        outcome: "failed",
+      });
     });
 
     it("logs cron trigger with timestamp", async () => {
@@ -658,7 +982,7 @@ describe("cron jobs", () => {
       mockProcessTurn.mockResolvedValue({} as any);
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -669,14 +993,10 @@ describe("cron jobs", () => {
       const callback = mockSchedule.mock.calls[0][1] as unknown as () => Promise<void>;
       await callback();
 
-      // Check that log was called with timestamp
-      const logCalls = consoleLogSpy.mock.calls;
-      const foundTimestampLog = logCalls.some((call: unknown[]) =>
-        call.some(
-          (arg: unknown) => typeof arg === "string" && arg.includes("Turn check triggered at")
-        )
-      );
-      expect(foundTimestampLog).toBe(true);
+      const at = infoSpy.mock.calls.find(([, message]) => message === "Turn check triggered")?.[2]
+        ?.at;
+      expect(typeof at).toBe("string");
+      expect(at).toBe(new Date(String(at)).toISOString());
     });
 
     it("reports a Sentry cron-monitor check-in on every callback fire", async () => {
@@ -691,7 +1011,7 @@ describe("cron jobs", () => {
         lastProcessed: new Date(),
       });
       mockProcessTurn.mockResolvedValue({} as any);
-      const mockCronJob = { start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() };
+      const mockCronJob = { start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() };
       mockSchedule.mockReturnValue(mockCronJob as any);
 
       const Sentry = await import("@sentry/nextjs");
@@ -705,7 +1025,7 @@ describe("cron jobs", () => {
       expect(mockWithMonitor).toHaveBeenCalledTimes(1);
       const [slug, wrappedFn] = mockWithMonitor.mock.calls[0];
       expect(typeof slug).toBe("string");
-      expect(slug).toMatch(/^turn-cron/);
+      expect(slug.startsWith("turn-cron-")).toBe(true);
       expect(typeof wrappedFn).toBe("function");
     });
 
@@ -752,7 +1072,7 @@ describe("cron jobs", () => {
         isActive: false,
         lastProcessed: new Date(),
       });
-      const mockCronJob = { start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() };
+      const mockCronJob = { start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() };
       mockSchedule.mockReturnValue(mockCronJob as any);
 
       const Sentry = await import("@sentry/nextjs");
@@ -765,6 +1085,7 @@ describe("cron jobs", () => {
 
       expect(mockWithMonitor).toHaveBeenCalledTimes(1);
       expect(mockProcessTurn).not.toHaveBeenCalled();
+      expect(errorSpy).not.toHaveBeenCalled();
     });
   });
 
@@ -779,7 +1100,7 @@ describe("cron jobs", () => {
       });
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -806,7 +1127,7 @@ describe("cron jobs", () => {
       });
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -817,8 +1138,10 @@ describe("cron jobs", () => {
       const backupCallback = mockSchedule.mock.calls[1][1];
       await backupCallback();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Backup turn skipped — turn already in progress")
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        "Backup turn skipped; turn already in progress",
+        { source: "backup", outcome: "skipped", reason: "lock" }
       );
       expect(mockProcessTurn).not.toHaveBeenCalled();
     });
@@ -841,7 +1164,7 @@ describe("cron jobs", () => {
       mockProcessTurn.mockResolvedValue({} as any);
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -855,18 +1178,20 @@ describe("cron jobs", () => {
       expect(mockProcessTurn).toHaveBeenCalled();
     });
 
-    it("skips backup turn when shouldFireBackupTurn returns false", async () => {
+    it("dispatches the half-hour tick against the clock and world used by the backup decision", async () => {
       mockInitializeGameState.mockResolvedValue(undefined);
-      mockGetGameState.mockResolvedValue({
+      const state = {
         currentTurn: 1,
+        worldEpochId: "world-a",
         isActive: true,
         fastMode: false,
         lastProcessed: new Date(),
-      });
+      };
+      mockGetGameState.mockResolvedValue(state);
       mockShouldFireBackupTurn.mockResolvedValue(false);
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -877,9 +1202,15 @@ describe("cron jobs", () => {
       const backupCallback = mockSchedule.mock.calls[1][1];
       await backupCallback();
 
-      expect(mockShouldFireBackupTurn).toHaveBeenCalled();
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Backup turn skipped — primary already processed this hour")
+      expect(mockShouldFireBackupTurn).toHaveBeenCalledWith(expect.any(Date), state);
+      expect(mockRunHalfHourTick).toHaveBeenCalledWith(
+        mockShouldFireBackupTurn.mock.calls[0][0],
+        undefined,
+        state
+      );
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        expect.stringContaining("Backup turn skipped; primary already processed this hour")
       );
       expect(mockProcessTurn).not.toHaveBeenCalled();
     });
@@ -894,12 +1225,13 @@ describe("cron jobs", () => {
       });
       mockShouldFireBackupTurn.mockResolvedValue(true);
       mockProcessTurn.mockResolvedValue({
-        corporationsProcessed: 10,
-        sectorsProcessed: 25,
+        success: true,
+        turn: 2,
+        message: "Turn completed",
       });
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -912,13 +1244,11 @@ describe("cron jobs", () => {
 
       expect(mockShouldFireBackupTurn).toHaveBeenCalled();
       expect(mockProcessTurn).toHaveBeenCalled();
-      const logCalls = consoleLogSpy.mock.calls;
-      const foundBackupLog = logCalls.some((call: unknown[]) =>
-        call.some(
-          (arg: unknown) => typeof arg === "string" && arg.includes("[Cron] Backup turn processed:")
-        )
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        "Turn outcome",
+        expect.objectContaining({ source: "backup", outcome: "advanced", turn: 2 })
       );
-      expect(foundBackupLog).toBe(true);
     });
   });
 
@@ -932,7 +1262,7 @@ describe("cron jobs", () => {
     const FRESH = new Date();
 
     function armCron() {
-      const mockCronJob = { start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() };
+      const mockCronJob = { start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() };
       mockSchedule.mockReturnValue(mockCronJob as any);
     }
 
@@ -954,6 +1284,40 @@ describe("cron jobs", () => {
       await findScheduledCallback(STUCK_LOCK_SWEEP_SCHEDULE)();
 
       expect(mockProcessTurn).toHaveBeenCalledTimes(1);
+      expect(mockAlertOps).toHaveBeenCalledTimes(1);
+    });
+
+    it("resumes an already abandoned lock without a second alert", async () => {
+      mockGetGameState.mockResolvedValue({
+        isActive: true,
+        isProcessing: true,
+        processingKind: "turn",
+        processingHeartbeatAt: STALE,
+        processingAbandonedAt: STALE,
+      });
+      armCron();
+      const { initializeCronJobs } = await import("./cron");
+      await initializeCronJobs();
+      await findScheduledCallback(STUCK_LOCK_SWEEP_SCHEDULE)();
+      expect(mockAbandon).not.toHaveBeenCalled();
+      expect(mockAlertOps).not.toHaveBeenCalled();
+      expect(mockProcessTurn).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not alert or resume if the lock changed", async () => {
+      mockGetGameState.mockResolvedValue({
+        isActive: true,
+        isProcessing: true,
+        processingKind: "turn",
+        processingHeartbeatAt: STALE,
+      });
+      mockAbandon.mockResolvedValue({ modifiedCount: 0 });
+      armCron();
+      const { initializeCronJobs } = await import("./cron");
+      await initializeCronJobs();
+      await findScheduledCallback(STUCK_LOCK_SWEEP_SCHEDULE)();
+      expect(mockAlertOps).not.toHaveBeenCalled();
+      expect(mockProcessTurn).not.toHaveBeenCalled();
     });
 
     it("leaves a healthy in-flight turn alone", async () => {
@@ -1068,7 +1432,7 @@ describe("cron jobs", () => {
   // re-init/restart/stop.
   describe("share-fill recovery sweep", () => {
     function armCron() {
-      const mockCronJob = { start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() };
+      const mockCronJob = { start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() };
       mockSchedule.mockReturnValue(mockCronJob as any);
     }
 
@@ -1118,8 +1482,9 @@ describe("cron jobs", () => {
       await initializeCronJobs();
       await findScheduledCallback(SHARE_FILL_RECOVERY_SCHEDULE)();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Share-fill recovery skipped - world inactive")
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        expect.stringContaining("Share-fill recovery skipped - world inactive")
       );
       expect(mockGetDb).not.toHaveBeenCalled();
       expect(mockRunShareFillRecoveryPass).not.toHaveBeenCalled();
@@ -1127,15 +1492,18 @@ describe("cron jobs", () => {
 
     it("skips without touching the database when game state is missing", async () => {
       mockInitializeGameState.mockResolvedValue(undefined);
-      mockGetGameState.mockResolvedValue(null);
+      mockGetGameState
+        .mockResolvedValueOnce({ currentTurn: 1, isActive: true })
+        .mockResolvedValue(null);
       armCron();
 
       const { initializeCronJobs, SHARE_FILL_RECOVERY_SCHEDULE } = await import("./cron");
       await initializeCronJobs();
       await findScheduledCallback(SHARE_FILL_RECOVERY_SCHEDULE)();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Share-fill recovery skipped - world inactive")
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        expect.stringContaining("Share-fill recovery skipped - world inactive")
       );
       expect(mockGetDb).not.toHaveBeenCalled();
       expect(mockRunShareFillRecoveryPass).not.toHaveBeenCalled();
@@ -1155,8 +1523,9 @@ describe("cron jobs", () => {
       await initializeCronJobs();
       await findScheduledCallback(SHARE_FILL_RECOVERY_SCHEDULE)();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Share-fill recovery skipped — turn in progress")
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        expect.stringContaining("Share-fill recovery skipped; turn in progress")
       );
       expect(mockGetDb).not.toHaveBeenCalled();
       expect(mockRunShareFillRecoveryPass).not.toHaveBeenCalled();
@@ -1187,9 +1556,9 @@ describe("cron jobs", () => {
       // itself is stopped, not just the shared-handle count. The per-test
       // mockImplementation is reset at the end so later tests keep their
       // own mockReturnValue behavior.
-      const handles = new Map<string, { stop: ReturnType<typeof vi.fn> }>();
+      const handles = new Map<string, { destroy: ReturnType<typeof vi.fn> }>();
       mockSchedule.mockImplementation((expression: string) => {
-        const handle = { start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() };
+        const handle = { start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() };
         handles.set(expression, handle);
         return handle;
       });
@@ -1209,17 +1578,17 @@ describe("cron jobs", () => {
 
         // Re-init stops the previous registration before replacing it.
         await initializeCronJobs();
-        expect(firstHandle!.stop).toHaveBeenCalledTimes(1);
+        expect(firstHandle!.destroy).toHaveBeenCalledTimes(1);
 
         // Restart stops the current registration, then re-inits from null.
         const currentHandle = handles.get(SHARE_FILL_RECOVERY_SCHEDULE);
         await restartCronWithSchedule();
-        expect(currentHandle!.stop).toHaveBeenCalledTimes(1);
+        expect(currentHandle!.destroy).toHaveBeenCalledTimes(1);
 
         // Stop halts the latest registration.
         const latestHandle = handles.get(SHARE_FILL_RECOVERY_SCHEDULE);
         stopCronJobs();
-        expect(latestHandle!.stop).toHaveBeenCalledTimes(1);
+        expect(latestHandle!.destroy).toHaveBeenCalledTimes(1);
       } finally {
         mockSchedule.mockReset();
       }
@@ -1242,7 +1611,7 @@ describe("cron jobs", () => {
         isActive: true,
         lastProcessed: new Date(),
       });
-      mockSchedule.mockReturnValue({ start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() } as any);
+      mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() } as any);
       const { initializeCronJobs } = await import("./cron");
       await initializeCronJobs();
     };
@@ -1258,10 +1627,78 @@ describe("cron jobs", () => {
       mockRunMarketTick.mockResolvedValueOnce(null);
       await init();
       await findScheduledCallback(STOCK_EXCHANGE_SCHEDULE)();
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Market tick skipped")
-      );
+      expect(infoSpy).toHaveBeenCalledWith("Cron", expect.stringContaining("Market tick skipped"));
     });
+  });
+
+  it("runs each NPP group in its own checkpoint and replaces and stops all schedules", async () => {
+    const handles = new Map<string, { destroy: ReturnType<typeof vi.fn> }>();
+    mockSchedule.mockImplementation((expression: string) => {
+      const handle = { start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() };
+      handles.set(expression, handle);
+      return handle;
+    });
+    mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
+    const { initializeCronJobs, restartCronWithSchedule, stopCronJobs } = await import("./cron");
+    const schedules = ["12,16 * * * *", "19,26 * * * *", "39 * * * *", "48 * * * *"];
+
+    await initializeCronJobs();
+    for (const schedule of schedules) await findScheduledCallback(schedule)();
+    expect(mockRunNppSubhourTick.mock.calls).toEqual([
+      ["postTurn"],
+      ["groupA"],
+      ["groupB"],
+      ["preTurn"],
+    ]);
+    expect(mockTrackCheckpoint.mock.calls.map(([kind]) => kind)).toEqual([
+      "npp-post-turn",
+      "npp-group-a",
+      "npp-group-b",
+      "npp-pre-turn",
+    ]);
+
+    const initialHandles = schedules.map((schedule) => handles.get(schedule)!);
+    await restartCronWithSchedule();
+    for (const handle of initialHandles) expect(handle.destroy).toHaveBeenCalledTimes(1);
+    const restartedHandles = schedules.map((schedule) => handles.get(schedule)!);
+    stopCronJobs();
+    for (const handle of restartedHandles) expect(handle.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("captures an NPP tick failure once with its checkpoint tag", async () => {
+    const failure = new Error("NPP tick failed");
+    mockRunNppSubhourTick.mockRejectedValueOnce(failure);
+    mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
+    mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn() });
+    const { initializeCronJobs } = await import("./cron");
+    const { captureException } = await import("@sentry/nextjs");
+
+    await initializeCronJobs();
+    await expect(findScheduledCallback("12,16 * * * *")()).resolves.toBeUndefined();
+
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(captureException).toHaveBeenCalledWith(
+      failure,
+      expect.objectContaining({ tags: { component: "cron" } })
+    );
+    expect(mockSetSentryTag).toHaveBeenCalledWith("job", "npp-post-turn");
+  });
+
+  it("captures a fatal fog refresh failure once at the cron boundary", async () => {
+    const failure = new Error("Fog query failed");
+    mockGetDb.mockRejectedValueOnce(failure);
+    mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
+    mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn() });
+    const { initializeCronJobs } = await import("./cron");
+    const { captureException } = await import("@sentry/nextjs");
+
+    await initializeCronJobs();
+    const fog = mockSchedule.mock.calls.filter(([schedule]) => schedule === "0 * * * *")[1][1];
+    await expect(fog()).resolves.toBeUndefined();
+
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(captureException).toHaveBeenCalledWith(failure, expect.anything());
+    expect(mockSetSentryTag).toHaveBeenCalledWith("job", "fogOfWar");
   });
 
   describe("stopCronJobs", () => {
@@ -1274,7 +1711,7 @@ describe("cron jobs", () => {
       });
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -1283,10 +1720,8 @@ describe("cron jobs", () => {
       await initializeCronJobs();
       stopCronJobs();
 
-      expect(mockCronJob.stop).toHaveBeenCalled();
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Cron jobs stopped")
-      );
+      expect(mockCronJob.destroy).toHaveBeenCalled();
+      expect(infoSpy).toHaveBeenCalledWith("Cron", expect.stringContaining("Cron jobs stopped"));
     });
 
     it("logs stop message even when cron job is not initialized", async () => {
@@ -1295,9 +1730,7 @@ describe("cron jobs", () => {
       const { stopCronJobs } = await import("./cron");
       stopCronJobs();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Cron jobs stopped")
-      );
+      expect(infoSpy).toHaveBeenCalledWith("Cron", expect.stringContaining("Cron jobs stopped"));
     });
   });
 
@@ -1317,7 +1750,7 @@ describe("cron jobs", () => {
       });
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -1338,7 +1771,7 @@ describe("cron jobs", () => {
       });
       const mockCronJob = {
         start: vi.fn(),
-        stop: vi.fn(),
+        destroy: vi.fn(),
         getStatus: vi.fn(),
       };
       mockSchedule.mockReturnValue(mockCronJob as any);
@@ -1370,23 +1803,27 @@ describe("cron jobs with TURN_CRON_MINUTE=30", () => {
   it("schedules the turn and fog of war at :30, the backup at :00, and leaves the market tick alone", async () => {
     const cron = await import("node-cron");
     const turnSystem = await import("./turnSystem");
-    const schedule = vi.mocked(cron.schedule);
-    schedule.mockReturnValue({ start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() } as any);
+    const schedule = vi.mocked(cron.createTask);
+    schedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() } as any);
     vi.mocked(turnSystem.initializeGameState).mockResolvedValue(undefined as any);
     vi.mocked(turnSystem.getGameState).mockResolvedValue({
       currentTurn: 1,
       isActive: true,
       fastMode: false,
     } as any);
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    const { logger } = await import("@/lib/observability/logger");
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
 
     const { initializeCronJobs, MARKET_TICK_SCHEDULE } = await import("./cron");
     await initializeCronJobs();
 
+    info.mockRestore();
     const expressions = schedule.mock.calls.map((call) => call[0]);
     expect(expressions.filter((e) => e === "30 * * * *")).toHaveLength(2); // turn + fog of war
     expect(expressions).toContain("0 * * * *"); // backup tick
     expect(expressions).toContain(MARKET_TICK_SCHEDULE);
+    expect(expressions).toContain("49,56 * * * *");
+    expect(expressions).toContain("9 * * * *");
     expect(MARKET_TICK_SCHEDULE).toBe("15,45 * * * *");
   }, 30_000);
 });

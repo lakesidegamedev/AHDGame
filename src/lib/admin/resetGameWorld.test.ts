@@ -37,7 +37,7 @@ vi.mock("@/lib/npp/seedHistorical", () => ({
   seedHistoricalOfficials: vi.fn().mockResolvedValue({ nppsCreated: 0, officialsCreated: 0 }),
 }));
 
-vi.mock("@/lib/constants/historicalSeats", () => ({
+vi.mock("@/lib/seats/rules/historicalSeats", () => ({
   getPresetById: vi.fn().mockReturnValue({ deleteDefaultParties: true }),
 }));
 
@@ -210,6 +210,8 @@ describe("resetGameWorld", () => {
       $set?: Record<string, unknown>;
       $unset?: Record<string, unknown>;
     };
+    expect(update.$set?.tradePolicyFence).toBe(0);
+    expect(update.$set?.billConfidenceFence).toBe(0);
     const resetFields = new Set([
       ...Object.keys(update.$set ?? {}),
       ...Object.keys(update.$unset ?? {}),

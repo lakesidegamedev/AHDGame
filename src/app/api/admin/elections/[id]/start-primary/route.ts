@@ -11,7 +11,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { DEFAULT_DURATIONS } from "@/lib/elections/scheduling";
 import { getGameTime } from "@/lib/time/gameTime";
 import { electionsCollection } from "@/lib/db/repositories/elections";

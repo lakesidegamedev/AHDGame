@@ -1,6 +1,6 @@
 import { commodityMixWeight, type CommodityType } from "@/lib/constants/commodities";
 import type { SectorStrategy } from "@/lib/constants/sectorStrategies";
-import { DEMAND_PROBE_MARGIN } from "@/lib/turn/corporation/demandThrottle";
+import { DEMAND_PROBE_MARGIN } from "@/lib/turn/corporation/rules/demandThrottle";
 import { fundedSaleRecord } from "@/lib/corporations/rules/fundedSaleRecord";
 
 /**

@@ -1,6 +1,7 @@
 /** Constituent signatures authorize introduction, while adoption still needs a separate vote. */
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type { ElectedOfficial, NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { computePartyLineForce, verdictFromForces } from "@/lib/turn/npp/crossPressure";
 import {
   bg1991ConstituentDisposition,

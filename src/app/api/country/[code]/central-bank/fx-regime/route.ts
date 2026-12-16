@@ -1,7 +1,15 @@
-// GET/POST /api/country/[code]/central-bank/fx-regime — the chair declares the
-// exchange-rate regime and the capital account (B6).
-// Auth: requireAuthWithCharacter, seated chair (or admin)
-// Errors: 400, 401, 403, 404, 429
+import { withSessionDb } from "@/lib/db/sessionDb";
+import {
+  fenceCentralBankAuthority,
+  nextPolicyTimestamp,
+  policySnapshotFields,
+  staleMonetaryPolicy,
+} from "@/lib/monetaryPolicy/commands/updatePrimeRate";
+import { withNoStore } from "@/lib/api/withNoStore";
+// GET/POST /api/country/[code]/central-bank/fx-regime
+// The seated chair declares the exchange-rate regime and capital controls.
+// Auth: requireAuthWithCharacter
+// Errors: 400, 401, 403, 404, 409, 429
 
 import { effectiveInterventionPolicy } from "@/lib/currency/intervention/rules";
 import { NextResponse } from "next/server";
@@ -12,8 +20,13 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { handleRouteError, forbidden, notFound, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
-import { getMonetaryPolicyScope } from "@/lib/centralBank/helpers";
+import {
+  getBankId,
+  getConfiguredSharedBankMemberCountries,
+  getMonetaryPolicyScope,
+} from "@/lib/centralBank/helpers";
+import { sendMultiCountryGameEvent } from "@/lib/discordWebhooks";
+import { buildFxRegimeChangeEmbed } from "@/lib/centralBankWebhook";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { createSystemNewsPost } from "@/lib/news";
@@ -35,7 +48,7 @@ const schema = z.object({
 /** Turns between regime changes. A regime nobody believes is not a regime. */
 export const FX_REGIME_COOLDOWN_TURNS = 48;
 
-export async function GET(_request: Request, context: RouteContext) {
+export const GET = withNoStore(async function GET(_request: Request, context: RouteContext) {
   try {
     const auth = await requireAuthWithCharacter();
     if (!auth.ok) return auth.response;
@@ -64,7 +77,7 @@ export async function GET(_request: Request, context: RouteContext) {
   } catch (error) {
     return handleRouteError(error);
   }
-}
+});
 
 export async function POST(request: Request, context: RouteContext) {
   try {
@@ -84,7 +97,15 @@ export async function POST(request: Request, context: RouteContext) {
     const fxCountryId = scope.currencyCode === "EUR" ? "DE" : countryId;
     const bank = await centralBanksCollection(db).findOne(
       { _id: scope.bankId },
-      { projection: { chairCharacterId: 1, chairControlsLocked: 1 } }
+      {
+        projection: {
+          chairCharacterId: 1,
+          chairControlsLocked: 1,
+          chairTermExpiresAtTurn: 1,
+          governmentControlled: 1,
+          updatedAt: 1,
+        },
+      }
     );
     if (!bank)
       return NextResponse.json(notFound("Central bank not found").toJson(), { status: 404 });
@@ -114,6 +135,8 @@ export async function POST(request: Request, context: RouteContext) {
         status: 404,
       });
 
+    // Capture the regime the country is leaving: the update below overwrites it.
+    const previousRegime: FxRegime = fx.fxRegime ?? (fx.interventionPolicy ? "band" : "float");
     const turn = await getCurrentTurn(db);
     const since = fx.fxRegimeSetAtTurn ?? -Infinity;
     if (turn - since < FX_REGIME_COOLDOWN_TURNS) {
@@ -124,38 +147,68 @@ export async function POST(request: Request, context: RouteContext) {
       );
     }
 
-    await exchangeRatesCollection(db).updateOne(
-      { countryId: fxCountryId },
-      {
-        $set: {
-          fxRegime: regime,
-          capitalControls,
-          pegTarget: regime === "peg" ? pegTarget : null,
-          fxRegimeSetAtTurn: turn,
-          ...(regime === "peg"
-            ? {
-                interventionPolicy: {
-                  ...effectiveInterventionPolicy({ ...fx, fxRegime: regime, pegTarget })!,
-                  setByCharacterId: auth.user.character._id,
-                  setByCharacterName: auth.user.character.name,
-                  setAtTurn: turn,
-                  lastAdjustedAtTurn: turn,
-                },
-              }
-            : {}),
-          updatedAt: new Date(),
+    await withSessionDb(db, async (transactionDb) => {
+      await fenceCentralBankAuthority(transactionDb, bank);
+      const result = await exchangeRatesCollection(transactionDb).updateOne(
+        {
+          _id: fx._id,
+          countryId: fxCountryId,
+          ...policySnapshotFields(fx, [
+            "fxRegime",
+            "capitalControls",
+            "pegTarget",
+            "fxRegimeSetAtTurn",
+            "interventionPolicy",
+            "updatedAt",
+          ]),
         },
-        // Leaving a peg for band requires a corridor through the band controls.
-        ...(regime === "float" || (fx.fxRegime === "peg" && regime === "band")
-          ? { $unset: { interventionPolicy: "" } }
-          : {}),
-      }
-    );
+        {
+          $set: {
+            fxRegime: regime,
+            capitalControls,
+            pegTarget: regime === "peg" ? pegTarget : null,
+            fxRegimeSetAtTurn: turn,
+            ...(regime === "peg"
+              ? {
+                  interventionPolicy: {
+                    ...effectiveInterventionPolicy({ ...fx, fxRegime: regime, pegTarget })!,
+                    setByCharacterId: auth.user.character._id,
+                    setByCharacterName: auth.user.character.name,
+                    setAtTurn: turn,
+                    lastAdjustedAtTurn: turn,
+                  },
+                }
+              : {}),
+            updatedAt: nextPolicyTimestamp(fx.updatedAt),
+          },
+          // Leaving a peg for band requires a corridor through the band controls.
+          ...(regime === "float" || (fx.fxRegime === "peg" && regime === "band")
+            ? { $unset: { interventionPolicy: "" } }
+            : {}),
+        }
+      );
+      if (result.matchedCount !== 1) throw staleMonetaryPolicy();
+    });
 
     const trinity = resolveTrinity(regime, capitalControls);
     createSystemNewsPost(
       `The ${config.centralBank.name} declared a ${regime === "float" ? "floating" : regime === "peg" ? "pegged" : "banded"} exchange rate${capitalControls ? " with capital controls" : ""}. ${describeTrinity(trinity)}`,
       "legislation"
+    ).catch(() => {});
+
+    // A regime change alters the rules for every holder, so it goes to the country
+    // channel the way a rate change does. Shared banks notify every member.
+    const sharedMembers = getConfiguredSharedBankMemberCountries(getBankId(countryId));
+    sendMultiCountryGameEvent(
+      sharedMembers.length > 0 ? sharedMembers : [countryId],
+      buildFxRegimeChangeEmbed({
+        countryId,
+        previousRegime,
+        regime,
+        capitalControls,
+        pegTarget: pegTarget ?? null,
+        changedByName: auth.user.character.name,
+      })
     ).catch(() => {});
 
     recordAudit({

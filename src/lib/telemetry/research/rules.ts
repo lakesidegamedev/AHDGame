@@ -706,7 +706,7 @@ export interface SecuritiesMarketMetrics {
  * share, value-weighted spread and bond-holder coverage (last observation).
  */
 export function securitiesMarketMetrics(
-  rows: readonly SecurityTelemetryRow[]
+  rows: readonly Pick<SecurityTelemetryRow, "turn" | "securities">[]
 ): SecuritiesMarketMetrics {
   const traded = new Set<string>();
   const equities = new Set<string>();

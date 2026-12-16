@@ -9,6 +9,7 @@
  */
 
 import { ObjectId, type Db } from "mongodb";
+import type { AcquisitionOffer } from "@/lib/db/types/acquisitionOffer";
 import type { MergerReview, PendingDivestiture } from "@/lib/db/types/mergerReview";
 import type { CountryId } from "@/lib/constants/countries";
 import { createNotification } from "@/lib/notifications";
@@ -26,18 +27,24 @@ import {
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { controlledGroupIds, settleDivestitureIfSatisfied } from "./divestiture";
+import {
+  controlledGroupIds,
+  loadControlChildren,
+  settleDivestitureIfSatisfied,
+} from "./divestiture";
 import { loadIndustryBasis } from "../corpMarketShare";
-import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
+import type { CorporationType } from "@/lib/constants/corporations";
 import {
   autoResolveDecision,
+  canDecideMergerReview,
   MERGER_REMEDY_OVERDUE_FINE_RATE,
   MERGER_REMEDY_TURNS,
   type MergerReviewDecision,
 } from "./constants";
-import { SETTLEMENT_HISTORY_EXCLUDED } from "@/lib/banking/settlementHistory";
+import { acquisitionOffersCollection } from "@/lib/db/repositories/acquisitionOffers";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { mergerReviewsCollection } from "@/lib/db/repositories/mergerReviews";
+import { resolveAcquisitionOfferStatus } from "../commands/acquisitions/resolveAcquisitionOfferStatus";
 
 export type LifecycleResult<T = object> =
   { ok: false; error: string; status: number } | ({ ok: true } & T);
@@ -83,14 +90,21 @@ export async function decideMergerReview(
   }
 ): Promise<LifecycleResult<{ review: MergerReview }>> {
   const { review, decision, currentTurn, decidedByCharacterId, decisionNote } = input;
-  if (review.status !== "pending")
-    return { ok: false, error: "This review has already been decided", status: 409 };
+  const byAuthority = Boolean(decidedByCharacterId);
+  if (!canDecideMergerReview(review.status, decision, byAuthority)) {
+    const error =
+      review.status === "blocked" && decision === "blocked"
+        ? "This review is already blocked"
+        : "This review has already been decided";
+    return { ok: false, error, status: 409 };
+  }
 
+  const overturnedFromBlocked = review.status === "blocked";
   const now = new Date();
   const set: Partial<MergerReview> = {
     status: decision,
     resolvedAtTurn: currentTurn,
-    resolvedBy: decidedByCharacterId ? "authority" : "deadline",
+    resolvedBy: byAuthority ? "authority" : "deadline",
     updatedAt: now,
   };
   if (decidedByCharacterId) set.decidedByCharacterId = decidedByCharacterId;
@@ -100,33 +114,58 @@ export async function decideMergerReview(
   // divestiture of something harmless and call the problem solved.
   if (decision === "clearedWithRemedy") set.remedySectorType = review.leadSectorType;
 
-  // Atomic claim on the pending→decided transition, so two officeholders (or a
-  // decision racing the deadline sweep) cannot both resolve it.
+  const unset: Partial<Record<keyof MergerReview, "">> = {};
+  if (decision !== "clearedWithRemedy" && review.remedySectorType) unset.remedySectorType = "";
+  if (overturnedFromBlocked && !decisionNote && review.decisionNote) unset.decisionNote = "";
+
+  // Atomic claim on the current status transition so concurrent decisions or
+  // the deadline sweep cannot race and both resolve the same review.
   const claim = await mergerReviewsCollection<MergerReview>(db).updateOne(
-    { _id: review._id, status: "pending" },
-    { $set: set }
+    { _id: review._id, status: review.status },
+    Object.keys(unset).length > 0 ? { $set: set, $unset: unset } : { $set: set }
   );
   if (claim.matchedCount === 0)
     return { ok: false, error: "This review has already been decided", status: 409 };
 
+  if (decision === "blocked") {
+    // Route open offers through resolveAcquisitionOfferStatus so any offer
+    // holding an in-progress settlement compensates cleanly before closing.
+    const pendingOffers = await acquisitionOffersCollection<AcquisitionOffer>(db)
+      .find({
+        acquirerCorporationId: review.acquirerCorporationId,
+        targetCorporationId: review.targetCorporationId,
+        status: "pending",
+      })
+      .toArray();
+    for (const offer of pendingOffers) {
+      await resolveAcquisitionOfferStatus(db, offer, "rejected", currentTurn);
+    }
+  }
+
   const decided = { ...review, ...set } as MergerReview;
+  if (unset.remedySectorType === "") delete decided.remedySectorType;
+  if (unset.decisionNote === "") delete decided.decisionNote;
 
   const headline =
     decision === "blocked"
-      ? "Merger blocked"
+      ? byAuthority
+        ? "Merger blocked"
+        : "Merger blocked at deadline"
       : decision === "clearedWithRemedy"
         ? "Merger cleared with conditions"
         : "Merger cleared";
   const body =
     decision === "blocked"
-      ? `${review.acquirerName}'s acquisition of ${review.targetName} was blocked on competition grounds.`
+      ? byAuthority
+        ? `${review.acquirerName}'s acquisition of ${review.targetName} was blocked on competition grounds.`
+        : `${review.acquirerName}'s acquisition of ${review.targetName} was blocked automatically at the review deadline. The reviewing authority can still clear it, or you can resubmit for a new review.`
       : decision === "clearedWithRemedy"
         ? `${review.acquirerName}'s acquisition of ${review.targetName} may proceed, on condition that the combined firm divests its ${review.leadSectorType} business within ${MERGER_REMEDY_TURNS} turns of completion.`
         : `${review.acquirerName}'s acquisition of ${review.targetName} was cleared.`;
   await notifyParties(db, decided, headline, body);
 
   recordAudit({
-    source: decidedByCharacterId ? "api" : "turn",
+    source: byAuthority ? "api" : "turn",
     action: "merger.review.decide",
     category: "corp",
     turn: currentTurn,
@@ -138,6 +177,7 @@ export async function decideMergerReview(
       mergerReviewId: review._id,
       decision,
       resolvedBy: set.resolvedBy,
+      ...(overturnedFromBlocked ? { overturnedFrom: "blocked" } : {}),
       combinedSharePercent: review.combinedSharePercent,
       thresholdPercent: review.thresholdPercent,
       countryId: review.countryId,
@@ -209,44 +249,63 @@ export async function fineOverdueDivestitures(
   const corps = await corporationsCollection(db)
     .find(
       { "pendingDivestiture.dueTurn": { $lt: currentTurn } },
-      { projection: SETTLEMENT_HISTORY_EXCLUDED }
+      {
+        projection: {
+          pendingDivestiture: 1,
+          name: 1,
+          countryId: 1,
+          liquidCurrencyCode: 1,
+          userId: 1,
+        },
+      }
     )
     .toArray();
   if (corps.length === 0) return { fined: 0, totalAnchor: 0 };
 
   const now = new Date();
+  // Fines and discharges change neither voting control nor industry revenue.
+  // Read after subsidiary cleanup and keep the snapshot local to this sweep.
+  const industries = new Map<CountryId, Set<CorporationType>>();
+  for (const { pendingDivestiture: order } of corps) {
+    if (!order) continue;
+    const country = order.countryId as CountryId;
+    let types = industries.get(country);
+    if (!types) industries.set(country, (types = new Set()));
+    types.add(order.sectorType);
+  }
+  const [children, nationalMarkets] = await Promise.all([
+    loadControlChildren(db),
+    Promise.all(
+      [...industries].map(
+        async ([country, types]) =>
+          [country, await loadIndustryBasis(db, country, [...types])] as const
+      )
+    ),
+  ]);
+  const markets = new Map(nationalMarkets);
+  const rates = new Map<CurrencyCode | undefined, number>();
   let fined = 0;
   let totalAnchor = 0;
   for (const corp of corps) {
     const obligation = corp.pendingDivestiture;
     if (!obligation) continue;
-    // Re-measure first: the group may have sold down since the order was made,
-    // by spin-off-and-sale or any other route. A satisfied order is discharged
-    // rather than fined.
-    if (await settleDivestitureIfSatisfied(db, corp)) continue;
-
-    // Fine base is the whole CONTROLLED GROUP's ₳ revenue in that industry IN
-    // THE REVIEWING COUNTRY. Not just the parent's own sectors: otherwise
-    // pushing the business down into a subsidiary — the exact arrangement the
-    // order exists to undo — would zero the fine while leaving the market as
-    // concentrated as it was. Read off the same country-scoped, ₳-normalized
-    // rollup the review measured, so the fine and the finding agree.
-    const byType = await loadIndustryBasis(
-      db,
-      obligation.countryId as CountryId,
-      [obligation.sectorType],
-      marketAtLeast(await getMarketSystemModeForDb(db), "plants")
-    );
-    const basis = byType.get(obligation.sectorType);
+    const basis = markets.get(obligation.countryId as CountryId)?.get(obligation.sectorType);
+    const group = await controlledGroupIds(db, corp._id, children);
+    if (await settleDivestitureIfSatisfied(db, corp, { basis, group })) continue;
     if (!basis) continue;
-    const group = await controlledGroupIds(db, corp._id);
+
     let groupRevenueAnchor = 0;
     for (const [corpId, anchor] of basis.anchorByCorp) {
       if (group.has(corpId)) groupRevenueAnchor += anchor;
     }
     if (groupRevenueAnchor <= 0) continue;
 
-    const fxRate = await getCorpFxRate(db, corp);
+    const currency = resolveCorpLiquidCurrencyCode(corp);
+    let fxRate = rates.get(currency);
+    if (fxRate === undefined) {
+      fxRate = await getCorpFxRate(db, corp);
+      rates.set(currency, fxRate);
+    }
     const fineLocal = Math.round(
       anchorToCorpLiquidCapital(groupRevenueAnchor * MERGER_REMEDY_OVERDUE_FINE_RATE, corp, fxRate)
     );
@@ -255,7 +314,7 @@ export async function fineOverdueDivestitures(
     const fundedPaid = await collectFundedCorporationPayment(db, {
       countryId: obligation.countryId as CountryId,
       corpId: corp._id,
-      corpCurrency: (resolveCorpLiquidCurrencyCode(corp) ?? "USD") as CurrencyCode,
+      corpCurrency: currency ?? "USD",
       amountLocal: fineLocal,
       key: `merger-overdue-fine:${corp._id.toString()}:${obligation.reviewId.toString()}:${obligation.sectorType}:${currentTurn}`,
       now,
@@ -292,7 +351,7 @@ export async function fineOverdueDivestitures(
       subjectId: corp._id,
       subjectName: corp.name,
       amount: -fineLocal,
-      currencyCode: (resolveCorpLiquidCurrencyCode(corp) ?? "USD") as CurrencyCode,
+      currencyCode: currency ?? "USD",
       counterpartyType: "government",
       counterpartyName: obligation.countryId,
       meta: {

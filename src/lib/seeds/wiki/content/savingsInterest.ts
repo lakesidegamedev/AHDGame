@@ -1,8 +1,8 @@
 export const savingsInterestContent = `# Savings & Interest
 
-When prices rise nearly as fast as the prime rate, your savings earn almost nothing. That is the first thing to know about parking cash: the yield is tied to your central bank's prime rate and to inflation, the interest is added to your balance once a quarter, and the money is always withdrawable. It is worth knowing what it pays and when a bond or a bank deposit beats it.
+When prices rise nearly as fast as the prime rate, your savings earn almost nothing. That is the first thing to know about parking cash: the yield is tied to your central bank's prime rate and to inflation, central bank interest is added once a quarter, and you can normally withdraw on demand. It is worth knowing what it pays and when a bond or a bank deposit beats it.
 
-## What the yield is
+## What the central bank pays
 
 The savings yield (APY, the annual percentage yield) is **half the real rate**. The real rate is the prime rate minus local inflation, never less than 0.5 points. The prime rate and its deposit bonus come from [Central Banks](/wiki/central-banks), and local inflation from [National Metrics](/wiki/national-metrics).
 
@@ -54,7 +54,7 @@ If the whole currency has 10,000,000 in savings and you hold 4,000,000, only 2,5
 
 ## Moving cash in and out
 
-Open the Savings tab on the Central Bank page for the currency you want to save in and move cash between your wallet and savings. You can withdraw at any time, with no lock-up. The tab shows your balance, lifetime interest, accrued but uncredited interest, an estimate for this turn, and the total savings in the currency.
+Open the Savings tab on the Central Bank page for the currency you want to save in and move cash between your wallet and savings. Savings have no fixed term. A failed private bank can temporarily freeze cash-backed accounts during resolution. The tab shows your balance, lifetime interest, accrued but uncredited interest, an estimate for this turn, and the total savings in the currency.
 
 ![Savings tab showing APY, accrued interest, next credit turn and the open savings account button](/wiki-images/screens/savings-interest-savings-tab.webp)
 
@@ -62,9 +62,9 @@ Savings can be pulled out without you asking: the automatic payment on a [Line o
 
 ## When something else pays more
 
-Keep an eye on the real rate, not the headline prime rate. A balance held at a private bank earns that bank's own rate, which the savings screen quotes. Player savings at a private bank are a label on your account, not cash the bank holds, so the bank failing does not take your principal. See [Private Banking](/wiki/private-banking).
+Keep an eye on the real rate, not the headline prime rate. A balance held at a private bank earns the rate quoted on the savings screen. Where the private bank holds the cash backing your account, it credits interest each turn from its own funds and can scale down the payment if reserves fall short. In currencies still on the older model, the central bank credits its base rate quarterly and the private bank pays the premium each turn. During resolution, cash-backed accounts can be frozen temporarily. Once settlement completes, the balance is available at the central bank. See [Private Banking](/wiki/private-banking).
 
 Sovereign bond coupons are the prime rate plus a term premium and any credit risk spread, so a bond usually pays more than savings, but its price moves and it cannot be withdrawn at par on demand. See [Sovereign Bonds](/wiki/sovereign-bonds).
 
-Live in every world, at the central banks of the 18 core countries with tradable currencies, including the Soviet Union and East Germany in the Cold War eras. Eurozone members share one euro account from 1999. The Eastern European central banks added in later eras do not offer savings. Last checked 2026-10-29, version 1.18.0. Exact rules: [Monetary system (design)](https://docs.lakesidegames.net/design/monetary-system-as-shipped.html)
+Look for the **Savings** tab on the central bank page for the currency. The world's setup determines which central banks are present. Eurozone members share one euro account once the euro is in use. Exact rules: [Monetary system (design)](https://docs.lakesidegames.net/design/monetary-system-as-shipped.html)
 `;

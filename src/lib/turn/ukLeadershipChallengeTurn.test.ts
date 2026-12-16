@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import { processUkLeadershipChallengeTurn } from "./ukLeadershipChallengeTurn";
+import { processUkLeadershipChallengeTurn } from "../countries/uk/ukLeadershipChallengeTurn";
 import {
   castLeadershipBallotVote,
   initiateLeadershipChallenge,

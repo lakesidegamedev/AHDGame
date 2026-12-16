@@ -6,7 +6,7 @@ import { CountryFlag } from "@/components/CountryFlag";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { metricCategories, type MetricDefinition } from "@/lib/constants/metricDefinitions";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import {
   MAX_COMPARE_NATIONS,
   humanizeMetricId,

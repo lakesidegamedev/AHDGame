@@ -1,3 +1,4 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 /**
  * National European bills use seated sponsors and ordinary chamber votes.
  * Existing sponsorship limits apply; duplicate or recently attempted decisions
@@ -5,14 +6,10 @@
  */
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type {
-  Bill,
-  BillChamber,
-  BillStatus,
-  ElectedOfficial,
-  NPP,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { Bill, BillChamber, BillStatus } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import {
   getChamberKeyForOfficeType,
@@ -105,7 +102,7 @@ export async function proposeNppEuropeanBill(
     updatedAt: now,
   };
   try {
-    await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+    await insertOpenBill(db, bill);
   } catch (error) {
     if ((error as { code?: number }).code === 11000) return false;
     throw error;

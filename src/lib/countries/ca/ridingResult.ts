@@ -1,4 +1,6 @@
-import type { Election, ElectionVoteTally, PoliticalParty } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { loadSubdivisionFile } from "@/lib/maps/subdivisionData";
 import { getPartyHex } from "@/lib/utils/politics";
 import { isCanadianCommons, canadianRidingNotice } from "./rules/localGeography";

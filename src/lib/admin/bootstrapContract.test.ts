@@ -196,7 +196,7 @@ describe("bootstrap contract: seed manifest", () => {
       "utf8"
     );
     const populations = source.indexOf(
-      "await seedAllCountryData(db, resetReference, log, preset, options.run)"
+      "await seedAllCountryData(db, resetReference, log, preset, options.run, includeColdWarRepublics)"
     );
     const counties = source.indexOf("await seedCountyPopulations(db,");
     expect(populations).toBeGreaterThan(-1);

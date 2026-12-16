@@ -3,6 +3,7 @@
  * Existing obligations, input needs, available cash and legal delivery lanes bound every reservation.
  */
 import { canReceiveGroupSupply, type GroupOperator } from "./participation";
+import { effectiveMemberGroupDiscount } from "./discounts";
 import type { GroupReceivingPreference, GroupSupplyPolicy } from "../managementTypes";
 export interface SupplyMember extends GroupOperator {
   /** Per-turn available cash after required commitments and reserve protection, in anchor currency. */
@@ -102,14 +103,16 @@ export function allocateGroupSupply(input: GroupSupplyInput): GroupReservation[]
   const costByBuyer = new Map<string, number>();
   for (const row of needed.values()) {
     row.units = Math.max(0, row.required - row.contracted);
-    const amount = row.units * input.marketPriceByScope.get(row.scope)!;
+    const member = members.get(row.memberId)!;
+    const effectiveRate = 1 - effectiveMemberGroupDiscount(member.supplyDiscount, member);
+    const amount = row.units * input.marketPriceByScope.get(row.scope)! * effectiveRate;
     costByBuyer.set(row.memberId, (costByBuyer.get(row.memberId) ?? 0) + amount);
   }
   // Reserve a buyer's budget across its whole input basket, rather than spending it anew in each market.
   for (const row of needed.values()) {
     const cash = positive(members.get(row.memberId)!.cashAvailableAnchor),
       cost = costByBuyer.get(row.memberId) ?? 0;
-    row.units *= cost > 0 ? Math.min(1, cash / cost) : 0;
+    if (cost > 0) row.units *= Math.min(1, cash / cost);
   }
   const results: GroupReservation[] = [];
   for (const offer of [...offered.values()].sort(

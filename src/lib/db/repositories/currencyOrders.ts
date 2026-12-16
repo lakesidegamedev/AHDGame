@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { CurrencyOrder } from "../types";
+import type { CurrencyOrder } from "@/lib/db/types/currencyOrder";
 import type { CollectionSource } from "./source";
 
 /**

@@ -8,7 +8,10 @@ import { getDb } from "@/lib/mongodb";
 import { getAuthUserWithCharacter, type AuthUserWithCharacter } from "@/lib/auth"; // Optional auth — intentionally uses getAuthUserWithCharacter()
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { ObjectId } from "mongodb";
-import type { Campaign, Character, NPP, PoliticalParty } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { resolveElectionRouteParam } from "@/lib/elections/electionParamResolution";
 import { getEffectiveUpgradeCost } from "@/lib/campaigns/upgradeCosts";
 import { buildCampaignBudgetPreview } from "@/lib/campaigns/rules/budgetPreview";
@@ -22,6 +25,7 @@ import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 import { campaignFieldOfficesCollection } from "@/lib/db/repositories/campaignFieldOffices";
+import { logger } from "@/lib/observability/logger";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -240,14 +244,19 @@ function formatCampaignForViewer(
 ): Record<string, unknown> | null {
   // Look up candidate from map with null safety
   if (!campaign.candidateId) {
-    console.error(`Campaign ${campaign._id} has no candidateId`);
+    logger.error("elections/campaigns", "Campaign has no candidateId", undefined, {
+      campaignId: String(campaign._id),
+    });
     return null;
   }
 
   const candidate = candidateMap.get(campaign.candidateId.toString());
   if (!candidate) {
     // Candidate has been deleted - skip this campaign
-    console.warn(`Campaign ${campaign._id} has missing candidate ${campaign.candidateId}`);
+    logger.warn("elections/campaigns", "Campaign candidate missing", {
+      campaignId: String(campaign._id),
+      candidateId: campaign.candidateId.toString(),
+    });
     return null;
   }
 

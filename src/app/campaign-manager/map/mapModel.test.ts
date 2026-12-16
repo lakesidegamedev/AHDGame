@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRaceIndex } from "@/lib/campaignManager/rules";
+import { buildRaceIndex } from "@/lib/campaignManager/rules/raceIndex";
 import { election, cand } from "@/lib/campaignManager/rules/__fixtures__/election";
 import { countySourceFor, unitRowsFrom, visibleRegions } from "./mapModel";
 

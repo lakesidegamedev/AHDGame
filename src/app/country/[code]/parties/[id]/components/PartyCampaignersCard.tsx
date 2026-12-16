@@ -3,7 +3,7 @@
 import { CampaignerPicker } from "@/components/party/CampaignerPicker";
 import { partyApiUrl } from "@/lib/urls";
 import { MAX_NATIONAL_CAMPAIGNERS } from "@/lib/parties/access";
-import type { PartyData } from "./types";
+import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 interface PartyCampaignersCardProps {

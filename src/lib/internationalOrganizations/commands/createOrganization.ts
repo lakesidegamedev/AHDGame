@@ -20,7 +20,7 @@ import {
 import { recordOrgHistoryEvent } from "@/lib/internationalOrganizations/service";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { resolveGameYear } from "@/lib/era/era";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { loadAlignmentTopology } from "@/lib/alignment/topology";
 import type { AlignmentTopology } from "@/lib/alignment/rules/customBlocs";
 import { foundCustomBlocPole } from "@/lib/alignment/rules/customBlocs";

@@ -1,4 +1,4 @@
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { ObjectId, type Db } from "mongodb";
 import type { Crisis } from "@/lib/db/types/crisis";

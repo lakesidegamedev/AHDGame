@@ -1,10 +1,10 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 // src/lib/legislature/commands/proposeCrisisAidBill.ts
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { ObjectId, type Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getGameState } from "@/lib/gameState";
-import type { Bill, BillChamber } from "@/lib/db/types";
-import { billsCollection } from "@/lib/db/repositories/bills";
+import type { Bill, BillChamber } from "@/lib/db/types/legislation";
 
 const VOTING_DURATION_HOURS = 24;
 const VOTING_DURATION_MS = VOTING_DURATION_HOURS * 60 * 60 * 1000;
@@ -66,6 +66,6 @@ export async function proposeCrisisAidBill(
   };
 
   const _id = input.billId ?? new ObjectId();
-  await billsCollection(db).insertOne({ _id, ...bill });
+  await insertOpenBill(db, { _id, ...bill });
   return _id;
 }

@@ -3,17 +3,19 @@ import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import { partyApiUrl } from "@/lib/urls";
 import { CaucusAffiliationBadge } from "@/components/party/CaucusAffiliationBadge";
 import type { CaucusAffiliation } from "@/lib/caucus/affiliations";
 import { EmptyState } from "@/components/ui";
-import type { PartyData } from "./types";
+import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { PARTY_SECTION_HEADING_CLASS } from "@/components/party/partyPageStyles";
 import { NppAbbr } from "@/components/elections/NppAbbr";
 import { partyMemberOfficeLabels } from "./partyMemberRole";
 import { stateRoleLabel } from "@/lib/parties/rules/stateRoles";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
+import { formatLeanValue } from "@/lib/utils/demographics";
 
 function memberRoleLabel(
   party: PartyData,
@@ -31,6 +33,8 @@ function memberRoleLabel(
 }
 
 type RosterFilter = "all" | "player" | "npp";
+type RosterSort = "default" | "economic" | "social" | "caucus";
+const EMPTY_AFFILIATIONS: Record<string, CaucusAffiliation> = {};
 
 export function MembersPanel({
   party,
@@ -41,12 +45,15 @@ export function MembersPanel({
   isAuthenticated?: boolean;
   canViewCaucus?: boolean;
 }) {
+  const translate = useTranslations("parties.memberRoster");
   const scope = `${party.countryId}:${party.id}`;
   const [loaded, setLoaded] = useState<{
     scope: string;
     affiliations: Record<string, CaucusAffiliation>;
-  }>({ scope: "", affiliations: {} });
-  const affiliations = loaded.scope === scope ? loaded.affiliations : {};
+    ok: boolean;
+  }>({ scope: "", affiliations: {}, ok: false });
+  const affiliations = loaded.scope === scope ? loaded.affiliations : EMPTY_AFFILIATIONS;
+  const canSortCaucus = isAuthenticated && loaded.scope === scope && loaded.ok;
   useEffect(() => {
     if (!isAuthenticated) return;
     const controller = new AbortController();
@@ -57,25 +64,45 @@ export function MembersPanel({
       .then((response) => (response.ok ? response.json() : null))
       .then((data: { affiliations: Record<string, CaucusAffiliation> } | null) => {
         if (!controller.signal.aborted)
-          setLoaded({ scope, affiliations: data?.affiliations ?? {} });
+          setLoaded({ scope, affiliations: data?.affiliations ?? {}, ok: data !== null });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setLoaded({ scope, affiliations: {} });
+        if (!controller.signal.aborted) setLoaded({ scope, affiliations: {}, ok: false });
       });
     return () => controller.abort();
   }, [party.countryId, party.id, isAuthenticated, scope]);
   const [filter, setFilter] = useState<RosterFilter>("all");
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<RosterSort>("default");
+  const effectiveSort = sort === "caucus" && !canSortCaucus ? "default" : sort;
 
   const filteredMembers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return party.members.filter((m) => {
+    const filtered = party.members.filter((m) => {
       if (filter === "player" && m.isNPP) return false;
       if (filter === "npp" && !m.isNPP) return false;
       if (q && !m.name.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [party.members, filter, search]);
+    if (effectiveSort === "default") return filtered;
+    return filtered.sort((a, b) => {
+      if (effectiveSort === "caucus") {
+        const name = (m: PartyData["members"][number]) =>
+          affiliations[`${m.isNPP ? "npp" : "character"}:${m.id}`]?.name;
+        const left = name(a),
+          right = name(b);
+        if (!left || !right) return left ? -1 : right ? 1 : 0;
+        return left.localeCompare(right);
+      }
+      const axis = effectiveSort === "economic" ? "economicPosition" : "socialPosition";
+      const left = a[axis],
+        right = b[axis];
+      const leftKnown = typeof left === "number" && Number.isFinite(left);
+      const rightKnown = typeof right === "number" && Number.isFinite(right);
+      if (!leftKnown || !rightKnown) return leftKnown ? -1 : rightKnown ? 1 : 0;
+      return left - right;
+    });
+  }, [party.members, filter, search, effectiveSort, affiliations]);
 
   const playerCount = party.members.filter((m) => !m.isNPP).length;
   const nppCount = party.members.length - playerCount;
@@ -99,6 +126,19 @@ export function MembersPanel({
             onChange={(e) => setSearch(e.target.value)}
             className="rounded-md border border-card-border bg-background px-3 py-1.5 text-body"
           />
+          <label className="flex items-center gap-2 text-body-sm text-muted">
+            {translate("sortLabel")}
+            <select
+              value={effectiveSort}
+              onChange={(event) => setSort(event.target.value as RosterSort)}
+              className="rounded-md border border-card-border bg-background px-3 py-1.5 text-body"
+            >
+              <option value="default">{translate("sortDefault")}</option>
+              <option value="economic">{translate("sortEconomic")}</option>
+              <option value="social">{translate("sortSocial")}</option>
+              {canSortCaucus && <option value="caucus">{translate("sortCaucus")}</option>}
+            </select>
+          </label>
           <div className={`${PILL_TRACK} text-body`} role="tablist" aria-label="Filter roster">
             <FilterButton
               label="All"
@@ -142,6 +182,8 @@ export function MembersPanel({
                 <th className="px-6 py-2.5 font-medium">Home state</th>
                 <th className="px-6 py-2.5 font-medium">Office</th>
                 <th className="px-6 py-2.5 font-medium">Role</th>
+                <th className="px-6 py-2.5 font-medium">{translate("economic")}</th>
+                <th className="px-6 py-2.5 font-medium">{translate("social")}</th>
                 <th className="py-2.5 pl-6 text-right font-medium">Party influence</th>
               </tr>
             </thead>
@@ -202,6 +244,16 @@ export function MembersPanel({
                       ) : (
                         <span className="text-muted">Member</span>
                       )}
+                    </td>
+                    <td className="px-6 py-3 tabular-nums">
+                      {typeof m.economicPosition === "number" && Number.isFinite(m.economicPosition)
+                        ? formatLeanValue(m.economicPosition)
+                        : "—"}
+                    </td>
+                    <td className="px-6 py-3 tabular-nums">
+                      {typeof m.socialPosition === "number" && Number.isFinite(m.socialPosition)
+                        ? formatLeanValue(m.socialPosition)
+                        : "—"}
                     </td>
                     <td className="py-3 pl-6 text-right tabular-nums">
                       {m.isNPP ? (

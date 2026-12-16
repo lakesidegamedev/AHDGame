@@ -17,7 +17,9 @@ import {
   ADDRESS_TITLE_MAX_LENGTH,
   ADDRESS_BODY_MAX_LENGTH,
 } from "@/lib/constants/governorOffice";
-import type { GameState, GovernorAddress, GovernorOfficeState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { GovernorAddress } from "@/lib/db/types/governorAddress";
+import type { GovernorOfficeState } from "@/lib/db/types/governorOfficeState";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { governorAddressesCollection } from "@/lib/db/repositories/governorAddresses";
@@ -124,7 +126,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
         .limit(1)
         .toArray(),
       gameStateCollection(db).findOne({ _id: "current" }),
-      characterId ? charactersCollection(db).findOne({ _id: characterId }) : Promise.resolve(null),
+      characterId
+        ? charactersCollection(db).findOne(
+            { _id: characterId },
+            { projection: { nationalInfluence: 1 } }
+          )
+        : Promise.resolve(null),
     ]);
 
     const currentTurn = gameStateDoc?.currentTurn ?? 0;

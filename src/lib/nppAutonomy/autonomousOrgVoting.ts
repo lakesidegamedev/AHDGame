@@ -14,7 +14,8 @@
 import { ObjectId, type Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
-import type { NPP, NppForeignPolicyMode } from "@/lib/db/types";
+import type { NppForeignPolicyMode } from "@/lib/db/types/gameState";
+import type { NPP } from "@/lib/db/types/npp";
 import type { ProposalVoteRecord } from "@/lib/db/types/internationalOrganization";
 import {
   getOrganizationLeadershipElectionsCollection,

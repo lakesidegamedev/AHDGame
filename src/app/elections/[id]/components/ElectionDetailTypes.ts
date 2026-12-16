@@ -1,5 +1,5 @@
 import type { SeatMargin } from "@/lib/elections/seatMargins";
-import type { ElectionVoteTally } from "@/lib/db/types";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import type { CountryId } from "@/lib/constants/countries";
 import type {
   ContingentElectionDisplay,

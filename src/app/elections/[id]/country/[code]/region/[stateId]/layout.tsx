@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type { Election } from "@/lib/db/types/election";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { canonicalRegionId } from "@/lib/constants/countries";
 import { getSiteUrl } from "@/lib/siteMetadata";
 import { redirect } from "next/navigation";

@@ -1,3 +1,8 @@
+import {
+  automatedTradePolicy,
+  policyBeforeEdit,
+} from "@/lib/corporations/supplyExchange/turnTradePolicy";
+import { accountPairMayTrade } from "@/lib/market/producerMarket/accountPairRules";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { ObjectId } from "mongodb";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
@@ -139,6 +144,28 @@ describe("decideNppSupplyAgreements", () => {
       staggerEligible: always,
     });
     expect(d).toContainEqual({ action: "activate", agreementId: "ag1" });
+  });
+
+  it("skips blocked pending and new NPP agreements", () => {
+    const pending: ExistingNppAgreement = {
+      id: "blocked",
+      supplierCorpId: "seller1",
+      buyerCorpId: "buyer1",
+      commodity: "iron",
+      volumeCap: 100,
+      pricePremium: 0,
+      status: "pending",
+    };
+    const decisions = decideNppSupplyAgreements({
+      turn: TURN,
+      plantsEnabled: true,
+      parties: [mill(), miner()],
+      agreements: [pending],
+      priceRatioOf: prices({ iron: 1.4 }),
+      staggerEligible: always,
+      accountPairMayTrade: () => false,
+    });
+    expect(decisions.some((d) => d.action === "activate" || d.action === "propose")).toBe(false);
   });
 
   it("refuses a gouging inbound premium", () => {
@@ -679,6 +706,32 @@ describe("AI supplier accepts a player buy proposal", () => {
       externalBuyers: new Map([["player1", { countryId: "US" }]]),
       ...over,
     });
+
+  it("uses the pre-edit policy this turn and the new policy next turn", () => {
+    const before = { blockedTradeCorporationIds: [] };
+    const snapshot = policyBeforeEdit(before, {
+      currentTurn: TURN - 1,
+      isProcessing: true,
+      processingKind: "turn",
+      processingTargetTurn: TURN,
+      worldEpochId: "world",
+    });
+    const changed = { blockedTradeCorporationIds: ["player1"], inFlightTradePolicy: snapshot };
+    const mayTradeAt = (turn: number) => {
+      const pairs = new Map([["seller1", new Set(automatedTradePolicy(changed, turn, "world"))]]);
+      return (supplier: string, buyer: string) => accountPairMayTrade(pairs, buyer, supplier);
+    };
+    expect(run([proposal()], { turn: TURN, accountPairMayTrade: mayTradeAt(TURN) })).toContainEqual(
+      { action: "activate", agreementId: "pb1" }
+    );
+    expect(
+      run([proposal()], { turn: TURN + 1, accountPairMayTrade: mayTradeAt(TURN + 1) })
+    ).not.toContainEqual({ action: "activate", agreementId: "pb1" });
+  });
+
+  it("does not answer a proposal from a blocked counterparty", () => {
+    expect(run([proposal()], { accountPairMayTrade: () => false })).toEqual([]);
+  });
 
   it("accepts with spare capacity at par", () => {
     expect(run([proposal()])).toContainEqual({ action: "activate", agreementId: "pb1" });

@@ -5,7 +5,7 @@ import {
 } from "@/lib/constants/corporations";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { resolveSectorHostCurrencyCode } from "@/lib/currency/corporationCapital";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import {
   sectorBookValueAnchor,
   sectorDailyProfitAnchor,

@@ -1,5 +1,5 @@
 import type { Filter } from "mongodb";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 
 /**
  * Mongo filter fragments for election phase boundaries — turn-first with a Date

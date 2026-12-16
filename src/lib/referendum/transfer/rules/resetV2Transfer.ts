@@ -6,12 +6,17 @@ import {
 import type { OpeningLawReference } from "@/lib/resetLegislation/openingLaw";
 import type { ResetRegionalOpeningBoard } from "@/lib/resetFinance/rules/regionalOpeningBoard";
 import type { ResetMetricSnapshot } from "@/lib/resetMetrics/rules/snapshot";
+import type { ResetCountry } from "@/lib/resetLegislation/fundingOwner";
 
-function rekeyReference(reference: OpeningLawReference, scale: number): OpeningLawReference {
+function rekeyReference(
+  reference: OpeningLawReference,
+  countryId: ResetCountry,
+  scale: number
+): OpeningLawReference {
   return {
     ...reference,
-    key: `IE:regional:${reference.familyId}`,
-    country: "IE",
+    key: `${countryId}:regional:${reference.familyId}`,
+    country: countryId,
     scope: "regional",
     sourceComponents: reference.sourceComponents.map((component) => ({
       ...component,
@@ -25,19 +30,39 @@ export function transferResetV2MetricToIreland(
   regionId: string,
   scale = 1
 ): ResetMetricSnapshot {
+  return normalizeConvertedMetricBoard(transferResetV2Metric(source, "IE", regionId, scale));
+}
+
+export function transferResetV2Metric(
+  source: ResetMetricSnapshot,
+  countryId: ResetCountry,
+  regionId: string,
+  scale: number
+): ResetMetricSnapshot {
   if (!Number.isFinite(scale) || scale <= 0)
-    throw new Error("Invalid reunification currency scale");
-  return normalizeConvertedMetricBoard({
+    throw new Error("Invalid regional transfer currency scale");
+  return {
     ...source,
-    _id: `IE:${regionId}`,
-    countryId: "IE",
+    _id: `${countryId}:${regionId}`,
+    countryId,
     scope: "regional",
     regionId,
     observations: Object.fromEntries(
       Object.entries(source.observations).map(([id, value]) => [
         id,
         id === "02" && value.value != null
-          ? { ...value, value: value.value * scale }
+          ? {
+              ...value,
+              value: value.value * scale,
+              ...(value.householdBasis
+                ? {
+                    householdBasis: {
+                      ...value.householdBasis,
+                      median: value.householdBasis.median * scale,
+                    },
+                  }
+                : {}),
+            }
           : { ...value },
       ])
     ),
@@ -52,7 +77,17 @@ export function transferResetV2MetricToIreland(
           })),
         ])
       ),
-  });
+    openingValues: scaleHouseholdValue(source.openingValues, scale),
+    priorValues: scaleHouseholdValue(source.priorValues, scale),
+  };
+}
+
+function scaleHouseholdValue<T extends number | null>(
+  values: Record<string, T> | undefined,
+  scale: number
+): Record<string, T | number> | undefined {
+  const income = values?.["02"];
+  return income == null ? values : { ...values, "02": income * scale };
 }
 
 export function transferResetV2LawToIreland(
@@ -60,13 +95,25 @@ export function transferResetV2LawToIreland(
   regionId: string,
   scale = 1
 ): ResetLawOpeningBoard {
+  return transferResetV2Law(source, "IE", regionId, scale);
+}
+
+export function transferResetV2Law(
+  source: ResetLawOpeningBoard,
+  countryId: ResetCountry,
+  regionId: string,
+  scale: number
+): ResetLawOpeningBoard {
   return buildResetLawOpeningBoard({
     worldId: source.worldId,
-    countryId: "IE",
+    countryId,
     regionId,
     sourceTurn: source.sourceTurn,
+    // The incoming opening is inherited from another territorial law book.
+    modeled: true,
+    modeledOpening: source.modeledOpening,
     references: Object.values(source.references).map((reference) =>
-      rekeyReference(reference, scale)
+      rekeyReference(reference, countryId, scale)
     ),
   });
 }
@@ -76,12 +123,21 @@ export function transferResetV2FiscalToIreland(
   regionId: string,
   scale = 1
 ): ResetRegionalOpeningBoard {
+  return transferResetV2Fiscal(source, "IE", regionId, scale);
+}
+
+export function transferResetV2Fiscal(
+  source: ResetRegionalOpeningBoard,
+  countryId: ResetCountry,
+  regionId: string,
+  scale: number
+): ResetRegionalOpeningBoard {
   if (!Number.isFinite(scale) || scale <= 0)
-    throw new Error("Invalid reunification currency scale");
+    throw new Error("Invalid regional transfer currency scale");
   return {
     ...source,
-    _id: `IE:${regionId}`,
-    countryId: "IE",
+    _id: `${countryId}:${regionId}`,
+    countryId,
     regionId,
     annualSpending: source.annualSpending * scale,
     familyOwned: source.familyOwned * scale,

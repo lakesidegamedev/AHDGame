@@ -6,7 +6,6 @@ import { requireHumanSession } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import type { User } from "@/lib/db/types";
 import { validateStatAllocation } from "@/lib/stats/validateStatAllocation";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
@@ -25,7 +24,9 @@ async function loadActiveCharacter(userId: string) {
   const query = userDoc?.activeCharacterId
     ? { _id: userDoc.activeCharacterId, userId: new ObjectId(userId) }
     : { userId: new ObjectId(userId) };
-  const character = await charactersCollection(db).findOne(query);
+  const character = await charactersCollection(db).findOne(query, {
+    projection: { _id: 1, statsAllocated: 1, statsReallocationUsed: 1 },
+  });
   return { db, character };
 }
 

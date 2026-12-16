@@ -45,6 +45,7 @@ import {
   NPP_GROWTH_MAX_STEP_OF_RUN,
   NPP_REINVEST_MAX_SECTORS_PER_TURN,
   NPP_REINVEST_MAINTENANCE_CASH_SHARE,
+  NPP_MAX_BUILD_UNITS_PER_ORDER,
 } from "@/lib/turn/npp/nppCorporationTuning";
 import { bucketKey } from "@/lib/market/marketBuckets";
 import {
@@ -52,11 +53,12 @@ import {
   unprotectedConstructionPropertyFilter,
 } from "@/lib/corporations/securedConstructionProperty";
 import { nppOperatingCapacityUnits } from "@/lib/turn/npp/rules/fundedSellThrough";
+import { CAPACITY_BUILD_TURNS, computeBuildCost } from "@/lib/constants/capacityEconomy";
+import { pacedBuildTurns, queuedUndeliveredUnitsTotal } from "@/lib/corporations/rules/capexPacing";
 import {
-  CAPACITY_BUILD_TURNS,
-  computeBuildCost,
-  MAX_BUILD_UNITS_PER_ORDER,
-} from "@/lib/constants/capacityEconomy";
+  materialBuildOrderFromCost,
+  toMaterialBuildOrderFields,
+} from "@/lib/corporations/rules/materialCapex";
 import {
   fragileReinvestmentPriority,
   extractionGrowthHeadroom,
@@ -67,6 +69,7 @@ import {
   extractionDemandBoundUnits,
   isMarketSaturated,
 } from "@/lib/turn/npp/rules/marketSaturation";
+import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 import { existingPlantGrowthStep, existingPlantGrowthUnits } from "./rules/existingPlantGrowth";
 import { sizeShortageGrowthFinance } from "@/lib/turn/npp/rules/shortageGrowthFinance";
@@ -392,26 +395,40 @@ export function decideNppCapacityReinvestment({
           (extractionHeadroom > 0 && (mineUnmetUnits === null || mineUnmetUnits > 0)));
       // Existing plants pay the same dominance-tolled list price as players.
       const growthShare = capitalStock > 0 ? (ctx.localShareOf?.(sector) ?? 0) : 0;
-      const perUnitGrowthLocal = canGrow
-        ? toCorpLocal(
-            computeBuildCost({
+      const unitGrowthQuote = canGrow
+        ? computeBuildCost({
+            sectorType: sector.sectorType,
+            units: 1,
+            strategyId: sector.strategyId ?? null,
+            year: plants.year,
+            preset: plants.preset,
+            eraUnitScale: plants.eraUnitScale,
+            marketSharePercent: growthShare,
+            nationalMarketSharePercent: nationalShare(sectorCountryId, sector.sectorType),
+            primeRate: plants.primeRateOf(sectorCountryId),
+            commodityDominanceRatio: commodityRatioFor(sector, 1),
+            acumen: NEUTRAL_STAT,
+            hostCostOfLivingIndex: plants.costOfLivingOf(sector.stateId),
+            founding: false,
+            buildPriceScale: plants.buildPriceScale,
+            liveBomPriceIndex: plants.liveBomPriceIndexOf?.(sector.sectorType, sectorCountryId),
+            liveBomShare: plants.capexLiveBomShare,
+          })
+        : null;
+      const perUnitGrowthAnchor = unitGrowthQuote
+        ? plants.materialCapexEnabled
+          ? materialBuildOrderFromCost({
               sectorType: sector.sectorType,
-              units: 1,
-              strategyId: sector.strategyId ?? null,
-              year: plants.year,
-              preset: plants.preset,
+              unitsOrdered: 1,
+              plantUnits: plantSizeForSector(sector),
+              buildTurns: 1,
+              cost: unitGrowthQuote,
+              livePrices: plants.livePricesOf?.(sectorCountryId),
               eraUnitScale: plants.eraUnitScale,
-              marketSharePercent: growthShare,
-              nationalMarketSharePercent: nationalShare(sectorCountryId, sector.sectorType),
-              primeRate: plants.primeRateOf(sectorCountryId),
-              commodityDominanceRatio: commodityRatioFor(sector, 1),
-              acumen: NEUTRAL_STAT,
-              hostCostOfLivingIndex: plants.costOfLivingOf(sector.stateId),
-              founding: false,
-              buildPriceScale: plants.buildPriceScale,
-            }).totalAnchor
-          )
+            }).costPaidAnchor
+          : unitGrowthQuote.totalAnchor
         : 0;
+      const perUnitGrowthLocal = unitGrowthQuote ? toCorpLocal(perUnitGrowthAnchor) : 0;
       // A firm behind a dominant sector leader deploys more of its surplus and
       // steps faster. The leader and healthy sectors read 1, so nothing slows.
       // Autopilot is a hands-off owner's money: no catch-up boost.
@@ -456,20 +473,22 @@ export function decideNppCapacityReinvestment({
               Math.min(
                 growthBudgetLocal / perUnitGrowthLocal,
                 growthCapUnits,
-                MAX_BUILD_UNITS_PER_ORDER
+                NPP_MAX_BUILD_UNITS_PER_ORDER
               )
             )
           : 0;
       let growthUnits = existingPlantGrowthUnits(affordableGrowthUnits, growthCapUnits);
+      const sectorProfitPerTurnLocal = sectorEconomicToCorpLocal(sp.income, sector) / TURNS_PER_DAY;
       const shortageSizing =
         ctx.shortageGrowthFinance && !autopilot && borrowAllowed && canGrow && sp.isProfitable
           ? sizeShortageGrowthFinance(ctx.shortageGrowthFinance, sector, {
-              sectorProfitLocal: sectorEconomicToCorpLocal(sp.income, sector),
+              sectorProfitLocal: sectorProfitPerTurnLocal,
               operatingCapacityUnits: productionCapacity,
               perUnitBuildCostLocal: perUnitGrowthLocal,
-              stepCapUnits: Math.min(growthCapUnits, MAX_BUILD_UNITS_PER_ORDER),
+              stepCapUnits: Math.min(growthCapUnits, NPP_MAX_BUILD_UNITS_PER_ORDER),
               cashLocal,
               cashFloorLocal: effectiveCashFloor,
+              floorHeld: plants?.holdExpansionAtCashFloor === true,
             })
           : null;
       if (shortageSizing) growthUnits = Math.max(growthUnits, shortageSizing.growthUnits);
@@ -490,9 +509,9 @@ export function decideNppCapacityReinvestment({
       if (autopilot && growthUnits > 0) {
         growthUnits = autopilotBoundGrowthUnits(growthUnits, unmetUnits);
         autopilotGate = evaluateAutopilotGrowthGate({
-          sectorProfitLocal: sectorEconomicToCorpLocal(sp.income, sector),
+          sectorProfitLocal: sectorProfitPerTurnLocal,
           operatingCapacityUnits: productionCapacity,
-          corpEarningsLocal: totalIncome,
+          corpEarningsLocal: totalIncome / TURNS_PER_DAY,
           growthUnits,
           growthCostLocal: perUnitGrowthLocal * growthUnits,
           unmetDemandUnits: unmetUnits,
@@ -591,6 +610,12 @@ export function decideNppCapacityReinvestment({
       const marketSharePercent = capitalStock > 0 ? (ctx.localShareOf?.(sector) ?? 0) : 0;
 
       // Keep the breakdown for capacity-decision telemetry.
+      const sectorCountryId = sector.countryId ?? corp.countryId;
+      const plantUnits = plantSizeForSector(sector);
+      const livePrices = plants.materialCapexEnabled
+        ? plants.livePricesOf?.(sectorCountryId)
+        : undefined;
+      const baseBuildTurns = Math.max(1, CAPACITY_BUILD_TURNS(sector.sectorType));
       const reinvestPrice = computeBuildCost({
         sectorType: sector.sectorType,
         units,
@@ -599,14 +624,11 @@ export function decideNppCapacityReinvestment({
         preset: plants.preset,
         eraUnitScale: plants.eraUnitScale,
         marketSharePercent,
-        nationalMarketSharePercent: nationalShare(
-          sector.countryId ?? corp.countryId,
-          sector.sectorType
-        ),
+        nationalMarketSharePercent: nationalShare(sectorCountryId, sector.sectorType),
         // Replacement units re-lay capacity that is wearing out; only the
         // growth part raises the firm's potential output.
         commodityDominanceRatio: commodityRatioFor(sector, candidate.growthUnits),
-        primeRate: plants.primeRateOf(sector.countryId ?? corp.countryId),
+        primeRate: plants.primeRateOf(sectorCountryId),
         // An NPP CEO is an NPP, not a Character — no Business Acumen to read.
         acumen: NEUTRAL_STAT,
         hostCostOfLivingIndex: plants.costOfLivingOf(sector.stateId),
@@ -615,8 +637,23 @@ export function decideNppCapacityReinvestment({
         // list price a player pays through `buildCapacity`.
         founding: false,
         buildPriceScale: plants.buildPriceScale,
+        liveBomPriceIndex: plants.liveBomPriceIndexOf?.(sector.sectorType, sectorCountryId),
+        liveBomShare: plants.capexLiveBomShare,
       });
-      const costAnchor = reinvestPrice.totalAnchor;
+      const initialMaterialInit = plants.materialCapexEnabled
+        ? materialBuildOrderFromCost({
+            sectorType: sector.sectorType,
+            unitsOrdered: units,
+            plantUnits,
+            buildTurns: baseBuildTurns,
+            cost: reinvestPrice,
+            livePrices,
+            eraUnitScale: plants.eraUnitScale,
+          })
+        : null;
+      const costAnchor = initialMaterialInit
+        ? initialMaterialInit.costPaidAnchor
+        : reinvestPrice.totalAnchor;
       const costLocal = toCorpLocal(costAnchor);
 
       // Affordability. Nobody builds free — this is also the SOE capex
@@ -656,28 +693,105 @@ export function decideNppCapacityReinvestment({
           ? cashLocal - costLocal >= effectiveCashFloor
           : costLocal <= Math.max(0, cashLocal) * NPP_REINVEST_MAINTENANCE_CASH_SHARE &&
             cashLocal - costLocal > 0;
-      const buildTurns = Math.max(1, CAPACITY_BUILD_TURNS(sector.sectorType));
-      const order: SectorBuildOrder = {
-        unitsOrdered: units,
-        strategyId: sector.strategyId ?? null,
-        costPaidAnchor: costAnchor,
-        startTurn: ctx.turn,
-        onlineTurn: ctx.turn + buildTurns,
-        smooth: true,
-        deliveryBaseFraction: 0,
-        ...(plants?.wholePlants ? { plantUnits: plantSizeForSector(sector) } : {}),
-      };
-      if (!affordable) {
+      let effectiveUnits = units;
+      let effectivePrice = reinvestPrice;
+      let effectiveCostAnchor = costAnchor;
+      let effectiveMaterialBudgetAnchor = initialMaterialInit
+        ? initialMaterialInit.materialBudgetAnchor
+        : reinvestPrice.materialCostAnchor;
+      let effectiveCostLocal = costLocal;
+      let effectiveAffordable = affordable;
+      // When borrowing is unavailable (or not queued), shrink an oversized
+      // cash build down to what surplus cash actually covers instead of
+      // dropping the whole build after dominance or whole-plant rounding.
+      if (!effectiveAffordable && !borrowAllowed && candidate.growthUnits > 0) {
+        const cashRoomLocal = Math.max(0, cashLocal - effectiveCashFloor);
+        const unitCostLocal = effectiveUnits > 0 ? effectiveCostLocal / effectiveUnits : 0;
+        if (cashRoomLocal > 0 && unitCostLocal > 0) {
+          const rawFit = Math.floor(cashRoomLocal / unitCostLocal);
+          const fitUnits = plants?.wholePlants
+            ? floorUnitsToPlants(rawFit, plantSizeForSector(sector))
+            : rawFit;
+          if (fitUnits > 0 && fitUnits < effectiveUnits) {
+            const fitPrice = computeBuildCost({
+              sectorType: sector.sectorType,
+              units: fitUnits,
+              strategyId: sector.strategyId ?? null,
+              year: plants.year,
+              preset: plants.preset,
+              eraUnitScale: plants.eraUnitScale,
+              marketSharePercent,
+              nationalMarketSharePercent: nationalShare(sectorCountryId, sector.sectorType),
+              commodityDominanceRatio: commodityRatioFor(
+                sector,
+                Math.max(0, fitUnits - (candidate.replacementUnits ?? 0))
+              ),
+              primeRate: plants.primeRateOf(sectorCountryId),
+              acumen: NEUTRAL_STAT,
+              hostCostOfLivingIndex: plants.costOfLivingOf(sector.stateId),
+              founding: false,
+              buildPriceScale: plants.buildPriceScale,
+              liveBomPriceIndex: plants.liveBomPriceIndexOf?.(sector.sectorType, sectorCountryId),
+              liveBomShare: plants.capexLiveBomShare,
+            });
+            const fitMaterialInit = plants.materialCapexEnabled
+              ? materialBuildOrderFromCost({
+                  sectorType: sector.sectorType,
+                  unitsOrdered: fitUnits,
+                  plantUnits,
+                  buildTurns: baseBuildTurns,
+                  cost: fitPrice,
+                  livePrices,
+                  eraUnitScale: plants.eraUnitScale,
+                })
+              : null;
+            const fitCostAnchor = fitMaterialInit
+              ? fitMaterialInit.costPaidAnchor
+              : fitPrice.totalAnchor;
+            const fitCostLocal = toCorpLocal(fitCostAnchor);
+            if (fitCostLocal > 0 && cashLocal - fitCostLocal >= effectiveCashFloor) {
+              effectiveUnits = fitUnits;
+              effectivePrice = fitPrice;
+              effectiveCostAnchor = fitCostAnchor;
+              effectiveMaterialBudgetAnchor = fitMaterialInit
+                ? fitMaterialInit.materialBudgetAnchor
+                : fitPrice.materialCostAnchor;
+              effectiveCostLocal = fitCostLocal;
+              effectiveAffordable = true;
+            }
+          }
+        }
+      }
+      const buildTurns = pacedBuildTurns({
+        baseTurns: baseBuildTurns,
+        unitsOrdered: effectiveUnits,
+        plantUnits,
+        queuedUndeliveredUnits: queuedUndeliveredUnitsTotal(sector.buildQueue, ctx.turn),
+      });
+      if (!effectiveAffordable) {
         const cashContributionLimitLocal =
           candidate.growthUnits > 0
             ? Math.max(0, cashLocal - effectiveCashFloor)
             : Math.max(0, Math.min(cashLocal, cashLocal * NPP_REINVEST_MAINTENANCE_CASH_SHARE));
+        // Bank-financed builds stay on calendar delivery in Phase 2 (no material escrow buffer).
+        const financedOrder: SectorBuildOrder = {
+          unitsOrdered: effectiveUnits,
+          strategyId: sector.strategyId ?? null,
+          costPaidAnchor: effectivePrice.totalAnchor,
+          materialBudgetAnchor: effectivePrice.materialCostAnchor,
+          startTurn: ctx.turn,
+          onlineTurn: ctx.turn + buildTurns,
+          smooth: true,
+          deliveryBaseFraction: 0,
+          ...(plants?.wholePlants ? { plantUnits } : {}),
+        };
+        const financedCostLocal = toCorpLocal(effectivePrice.totalAnchor);
         // An operator barred from borrowing never queues a financing request.
         if (borrowAllowed) {
           constructionFinanceIntents.push({
             sector,
-            order,
-            costLocal,
+            order: financedOrder,
+            costLocal: financedCostLocal,
             cashContributionLimitLocal,
             growthUnits: candidate.growthUnits,
             priority: candidate.interventionPriority,
@@ -688,13 +802,38 @@ export function decideNppCapacityReinvestment({
         observePricedReinvestCandidate(
           "insufficient_cash",
           sector,
-          units,
-          costAnchor,
+          effectiveUnits,
+          effectiveCostAnchor,
           reinvestPrice.dominanceMultiplier,
-          cashToAnchor(cashLocal - costLocal)
+          cashToAnchor(cashLocal - effectiveCostLocal)
         );
         continue;
       }
+      const finalMaterialInit = plants.materialCapexEnabled
+        ? materialBuildOrderFromCost({
+            sectorType: sector.sectorType,
+            unitsOrdered: effectiveUnits,
+            plantUnits,
+            buildTurns,
+            cost: effectivePrice,
+            livePrices,
+            eraUnitScale: plants.eraUnitScale,
+          })
+        : null;
+      const order: SectorBuildOrder = {
+        unitsOrdered: effectiveUnits,
+        strategyId: sector.strategyId ?? null,
+        costPaidAnchor: finalMaterialInit ? finalMaterialInit.costPaidAnchor : effectiveCostAnchor,
+        materialBudgetAnchor: finalMaterialInit
+          ? finalMaterialInit.materialBudgetAnchor
+          : effectiveMaterialBudgetAnchor,
+        startTurn: ctx.turn,
+        onlineTurn: ctx.turn + buildTurns,
+        smooth: true,
+        deliveryBaseFraction: 0,
+        ...(plants?.wholePlants ? { plantUnits } : {}),
+        ...(finalMaterialInit ? toMaterialBuildOrderFields(finalMaterialInit) : {}),
+      };
 
       // ─── The queue write is a DELTA, never a whole-array `$set` ───────────
       //
@@ -720,23 +859,27 @@ export function decideNppCapacityReinvestment({
       // Growth capacity is claimed against the bucket's unmet demand so later
       // corporations this pass read the market net of it; replacement claims
       // nothing.
-      if (candidate.growthUnits > 0) {
+      const effectiveGrowthUnits = Math.max(
+        0,
+        Math.min(candidate.growthUnits, effectiveUnits - (candidate.replacementUnits ?? 0))
+      );
+      if (effectiveGrowthUnits > 0) {
         demandClaims.push({
           stateId: sector.stateId,
           countryId: sector.countryId ?? corp.countryId,
           sectorType: sector.sectorType,
-          units: candidate.growthUnits,
+          units: effectiveGrowthUnits,
           ...(sector.sectorType === "extraction" ? { strategyId: sector.strategyId ?? null } : {}),
         });
       }
-      cashLocal -= costLocal;
-      autopilotCapexSpent += costLocal;
+      cashLocal -= effectiveCostLocal;
+      autopilotCapexSpent += effectiveCostLocal;
       reinvestments.push({
         sectorId: sector._id,
         sectorType: sector.sectorType,
-        units,
-        costAnchor,
-        costLocal,
+        units: effectiveUnits,
+        costAnchor: effectiveCostAnchor,
+        costLocal: effectiveCostLocal,
         onlineTurn: order.onlineTurn,
       });
       // Observed after the spend: cash headroom is cash after the charged
@@ -744,8 +887,8 @@ export function decideNppCapacityReinvestment({
       observePricedReinvestCandidate(
         "placed",
         sector,
-        units,
-        costAnchor,
+        effectiveUnits,
+        effectiveCostAnchor,
         reinvestPrice.dominanceMultiplier,
         cashToAnchor(cashLocal)
       );

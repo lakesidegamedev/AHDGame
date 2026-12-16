@@ -14,7 +14,8 @@
  */
 
 import { ObjectId, type Db } from "mongodb";
-import type { Character, Corporation } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { SavingsAccount } from "@/lib/db/types/savingsAccount";
 import type { CurrencyCode } from "@/lib/constants/currencies";

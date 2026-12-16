@@ -1,5 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Bill, PlayerWhipMode } from "@/lib/db/types";
+import type { PlayerWhipMode } from "@/lib/db/types/billWhip";
+import type { Bill } from "@/lib/db/types/legislation";
 import { billsCollection } from "@/lib/db/repositories/bills";
 
 /**

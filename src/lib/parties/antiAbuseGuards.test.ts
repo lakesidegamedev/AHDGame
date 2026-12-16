@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { Character, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import {
   buildNppElectionEligiblePartyKeys,
@@ -10,7 +11,7 @@ import {
   prunePurgeRejoinBlocks,
 } from "./antiAbuseGuards";
 import { PURGE_REJOIN_COOLDOWN_TURNS } from "@/lib/constants/partyActions";
-import type { PurgeRejoinBlock } from "@/lib/db/types";
+import type { PurgeRejoinBlock } from "@/lib/db/types/character";
 
 function makeParty(overrides: Partial<PoliticalParty> = {}): PoliticalParty {
   const now = new Date("2026-01-01T00:00:00Z");

@@ -9,7 +9,7 @@
  * rural; Norte frontier just opening. Income uses era-neutral relative tiers.
  */
 
-import type { BRRegionLayer1 } from "@/lib/seeds/br/brRegionCensusData";
+import type { BRRegionLayer1 } from "@/lib/countries/br/data/brRegionCensusData";
 
 export const brRegionCensusData1979: Record<string, BRRegionLayer1> = {
   // Norte — frontier opening; sparse, young, heavily rural, highest indígena share.

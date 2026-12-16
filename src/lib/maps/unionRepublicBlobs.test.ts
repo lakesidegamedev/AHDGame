@@ -3,8 +3,8 @@ import { readFileSync } from "fs";
 import * as pcMod from "polygon-clipping";
 import { computeRegionBlobs } from "./regionOverlay";
 import { UA_REGION_CODES } from "./uaGeometry";
-import { BLR_REGION_CODES } from "./blrGeometry";
-import { BAL_REGION_CODES } from "./balGeometry";
+import { BLR_REGION_CODES } from "@/lib/countries/blr/data/blrGeometry";
+import { BAL_REGION_CODES } from "@/lib/countries/bal/data/balGeometry";
 import { REGION_SHARDS } from "./regionManifest";
 
 // The three union republics left the USSR and became their own countries, which

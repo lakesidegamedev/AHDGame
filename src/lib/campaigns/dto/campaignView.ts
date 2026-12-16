@@ -1,6 +1,6 @@
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { Campaign } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
 import type { CampaignStatePresence } from "@/lib/elections/dto/campaignStatePresence";
 import type { OppositionTarget } from "@/lib/campaigns/oppositionTargets";
 import {

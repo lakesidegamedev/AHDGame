@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NEUTRAL_TECH_EFFECTS } from "@/lib/constants/techTree";
+import { NEUTRAL_TECH_EFFECTS } from "@/lib/constants/techTree/effects";
 import {
   foldTransitionPolicies,
   renewablesReliabilityEntries,

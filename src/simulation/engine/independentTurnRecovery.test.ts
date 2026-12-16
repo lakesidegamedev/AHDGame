@@ -45,6 +45,31 @@ describe("independent turn recovery", () => {
     expect(calls).toEqual(input.adapters.map((a) => a.key));
     expect(input.createIndependentRuntime).not.toHaveBeenCalled();
   });
+  it("overlaps only the financial tail with the political chain", async () => {
+    const { input, calls } = fixture();
+    let releaseTail!: () => void;
+    const tail = new Promise<void>((resolve) => {
+      releaseTail = resolve;
+    });
+    input.adapters.splice(1, 0, {
+      key: "financialTail",
+      async execute() {
+        calls.push("financialTail:start");
+        await tail;
+        calls.push("financialTail:end");
+      },
+    });
+    const running = executeTurnAdapters(input);
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(calls.indexOf("financialTail:start")).toBeGreaterThan(
+      calls.indexOf("resourceAndFinanceStart")
+    );
+    expect(calls).toContain("electionCoverageAndSuccession");
+    expect(calls).not.toContain("fiscalYearBoundary");
+    releaseTail();
+    await running;
+    expect(calls.indexOf("financialTail:end")).toBeLessThan(calls.indexOf("fiscalYearBoundary"));
+  });
   it("drains the market then completes the political chain, retaining the failure", async () => {
     const error = new TurnMustStopError("corporationTurn", new Error("deadline"));
     const { input, calls } = fixture(error);

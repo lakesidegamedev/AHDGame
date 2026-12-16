@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isUrlSafeToFetch } from "@/lib/security/ssrfGuard";
+import { logger } from "@/lib/observability/logger";
 
 const IMAGE_PROXY_USER_AGENT =
   "a-house-divided/1.0 (game; https://github.com/lakesidegamedev/a-house-divided)";
@@ -75,7 +76,7 @@ async function isServableImageCandidate(
     // private/reserved IP (cloud metadata, RFC1918, loopback). Relative URLs
     // resolve to our own origin and are not user-controlled.
     if (isAbsoluteHttpUrl(resolvedUrl) && !(await isUrlSafeToFetch(resolvedUrl))) {
-      console.warn(`[${logPrefix}] Blocked SSRF-unsafe image candidate ${resolvedUrl}`);
+      logger.warn(logPrefix, "Blocked SSRF-unsafe image candidate", { url: resolvedUrl });
       setCachedValidation(resolvedUrl, false);
       return false;
     }
@@ -103,22 +104,22 @@ async function isServableImageCandidate(
     await response.body?.cancel().catch(() => {});
 
     if (!response.ok) {
-      console.warn(
-        `[${logPrefix}] Skipping non-ok image candidate ${resolvedUrl}: ${response.status}`
-      );
+      logger.warn(logPrefix, "Skipping unsuccessful image candidate", {
+        url: resolvedUrl,
+        status: response.status,
+      });
     } else if (!isValid) {
-      console.warn(
-        `[${logPrefix}] Skipping non-image candidate ${resolvedUrl}: ${
-          contentType || "missing content-type"
-        }`
-      );
+      logger.warn(logPrefix, "Skipping non-image candidate", {
+        url: resolvedUrl,
+        contentType: contentType || "missing content-type",
+      });
     }
 
     setCachedValidation(resolvedUrl, isValid);
     return isValid;
   } catch (err) {
     setCachedValidation(resolvedUrl, false);
-    console.warn(`[${logPrefix}] Failed to fetch image candidate ${resolvedUrl}:`, err);
+    logger.warn(logPrefix, "Failed to fetch image candidate", { url: resolvedUrl, error: err });
     return false;
   }
 }

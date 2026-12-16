@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { matureHoldingTerms } from "@/lib/corporations/rules/holdingTerms";
-import type { ShareListing, ShareOffer } from "@/lib/db/types";
+import type { ShareListing, ShareOffer } from "@/lib/db/types/shareListings";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError } from "@/lib/api/errors";

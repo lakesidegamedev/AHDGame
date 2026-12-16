@@ -22,7 +22,7 @@ Numbers you plan around:
 
 | Item | Value |
 | --- | --- |
-| Ministerial actions | Cap 4, regain 1 every 6 turns |
+| Ministerial actions | Refills to 4 at midnight Eastern Time |
 | Open, Expand, build a plant, upgrade a plant, start a project | 1 ministerial action each |
 | Close, Fund, change project funding, cancel | Free |
 | Estate tiers (upkeep multiplier) | Basic 1.0, Established 1.5, Expanded 2.0, Flagship 2.5 |

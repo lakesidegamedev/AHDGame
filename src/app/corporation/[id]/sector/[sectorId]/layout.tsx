@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type { CorporateSector } from "@/lib/db/types/corporation";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { getSiteUrl } from "@/lib/siteMetadata";
 import {
   corporationQueryFromParamId,

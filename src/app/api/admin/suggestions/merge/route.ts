@@ -6,7 +6,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { adminSuggestionMergeSchema } from "@/lib/api/schemas/admin";
 import { createNotification } from "@/lib/notifications";
-import type { Suggestion } from "@/lib/db/types";
+import type { Suggestion } from "@/lib/db/types/suggestion";
 import { getSuggestionsCollection } from "@/lib/db/collections/suggestions";
 import { getSuggestionCommentsCollection } from "@/lib/db/collections/suggestionComments";
 
@@ -70,8 +70,17 @@ export async function POST(request: Request) {
         {
           $set: {
             mergedInto: target._id,
+            mergedAt: now,
             status: "not_implementing" as const,
             updatedAt: now,
+          },
+          $push: {
+            statusHistory: {
+              status: "not_implementing",
+              at: now,
+              event: "merged",
+              source: "admin",
+            },
           },
         }
       );

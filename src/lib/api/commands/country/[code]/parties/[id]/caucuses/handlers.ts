@@ -8,14 +8,14 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import {
   listCaucusesForParty,
-  countCaucusMembers,
+  countCaucusMembersByIds,
   normaliseCaucusSlug,
   reclaimSlug,
 } from "@/lib/db/caucusLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { buildPartyCaucusHealthSnapshot } from "@/lib/caucus/caucusHealth";
 import { cleanupCaucusParticipationForCharacters } from "@/lib/caucus/cleanupCaucusParticipationForCharacters";
-import type { Caucus } from "@/lib/db/types";
+import type { Caucus } from "@/lib/db/types/caucus";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { caucusesCollection } from "@/lib/db/repositories/caucuses";
 import { caucusMembershipsCollection } from "@/lib/db/repositories/caucusMemberships";
@@ -71,49 +71,52 @@ export async function GET(
       chairs.map((character) => [character._id.toString(), character.name])
     );
 
-    const items = await Promise.all(
-      caucuses.map(async (c) => {
-        const counts = await countCaucusMembers(db, c._id);
-        const health = healthByCaucusId.get(c._id.toString());
-        return {
-          id: c._id.toString(),
-          slug: c.slug,
-          name: c.name,
-          description: c.description,
-          color: c.color,
-          logoUrl: c.logoUrl ?? null,
-          ideology: c.ideology ?? null,
-          discordInviteUrl: c.discordInviteUrl ?? null,
-          chairId: c.chairId?.toString() ?? null,
-          chairName: c.chairId ? (chairNameById.get(c.chairId.toString()) ?? "Unknown") : null,
-          viceChairId: c.viceChairId?.toString() ?? null,
-          viceChairName: c.viceChairId
-            ? (chairNameById.get(c.viceChairId.toString()) ?? "Unknown")
-            : null,
-          whipMode: c.whipMode,
-          treasury: c.treasury,
-          taxRate: c.taxRate,
-          motto: c.motto ?? null,
-          lastElectedTurn: c.lastElectedTurn,
-          nextElectionTurn: c.nextElectionTurn,
-          termsServed: c.termsServed,
-          memberCounts: counts,
-          createdAt: c.createdAt.toISOString(),
-          health: health
-            ? {
-                statusLabel: health.statusLabel,
-                statusReason: health.statusReason,
-                activeDefianceCount: health.activeDefianceCount,
-                atRiskCount: health.atRiskCount,
-                recentJoinCount: health.recentJoinCount,
-                recentLeaveCount: health.recentLeaveCount,
-                recentForcedExitCount: health.recentForcedExitCount,
-                electionStatus: health.election.status,
-              }
-            : null,
-        };
-      })
+    const countsByCaucusId = await countCaucusMembersByIds(
+      db,
+      caucuses.map((c) => c._id)
     );
+
+    const items = caucuses.map((c) => {
+      const counts = countsByCaucusId.get(c._id.toString()) ?? { players: 0, npps: 0, total: 0 };
+      const health = healthByCaucusId.get(c._id.toString());
+      return {
+        id: c._id.toString(),
+        slug: c.slug,
+        name: c.name,
+        description: c.description,
+        color: c.color,
+        logoUrl: c.logoUrl ?? null,
+        ideology: c.ideology ?? null,
+        discordInviteUrl: c.discordInviteUrl ?? null,
+        chairId: c.chairId?.toString() ?? null,
+        chairName: c.chairId ? (chairNameById.get(c.chairId.toString()) ?? "Unknown") : null,
+        viceChairId: c.viceChairId?.toString() ?? null,
+        viceChairName: c.viceChairId
+          ? (chairNameById.get(c.viceChairId.toString()) ?? "Unknown")
+          : null,
+        whipMode: c.whipMode,
+        treasury: c.treasury,
+        taxRate: c.taxRate,
+        motto: c.motto ?? null,
+        lastElectedTurn: c.lastElectedTurn,
+        nextElectionTurn: c.nextElectionTurn,
+        termsServed: c.termsServed,
+        memberCounts: counts,
+        createdAt: c.createdAt.toISOString(),
+        health: health
+          ? {
+              statusLabel: health.statusLabel,
+              statusReason: health.statusReason,
+              activeDefianceCount: health.activeDefianceCount,
+              atRiskCount: health.atRiskCount,
+              recentJoinCount: health.recentJoinCount,
+              recentLeaveCount: health.recentLeaveCount,
+              recentForcedExitCount: health.recentForcedExitCount,
+              electionStatus: health.election.status,
+            }
+          : null,
+      };
+    });
 
     return NextResponse.json({ items });
   } catch (error) {

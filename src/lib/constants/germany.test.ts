@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { getDERegionImage } from "./germany";
-import { deRegions } from "@/lib/seeds/de/deRegions";
+import { getDERegionImage } from "@/lib/countries/de/data/germany";
+import { deRegions } from "@/lib/countries/de/data/deRegions";
 
 describe("getDERegionImage", () => {
   // A nonexistent id returns the shared Reichstag fallback.

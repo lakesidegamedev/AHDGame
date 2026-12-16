@@ -15,7 +15,8 @@ import {
   materializeSlateAssignmentsFromTemplate,
 } from "@/lib/db/recruitmentSlateLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { Election, ElectionCandidate, RecruitmentSlate } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { RecruitmentSlate } from "@/lib/db/types/recruitmentSlate";
 import { buildElectionPhaseStatusSummary } from "@/lib/elections/electionPhaseStatus";
 import { resolveElection } from "@/lib/elections/resolveElection";
 import { mapElectionResponseToDisplay } from "@/lib/elections/mapElectionResponseToDisplay";

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { logger } from "@/lib/observability/logger";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -184,7 +185,7 @@ describe("autosave", () => {
 
   it("records a failure for the list and does not throw", async () => {
     archive.write.mockRejectedValueOnce(new Error("disk full"));
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const log = vi.spyOn(logger, "error").mockImplementation(() => undefined);
     expect(await maybeAutosave(fakeDb(), 5, home)).toBeNull();
     expect((await readSaveState(home)).lastAutosaveError?.message).toBe("disk full");
     expect(await maybeAutosave(fakeDb(), 5, home)).not.toBeNull();
@@ -242,7 +243,7 @@ describe("loading a save", () => {
     const save = await createManualSave(fakeDb(), "target", home);
     await requestLoad(save.id, home);
     archive.restore.mockRejectedValueOnce(new Error("boom"));
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const log = vi.spyOn(logger, "error").mockImplementation(() => undefined);
     const outcome = await applyPendingRestore(fakeDb(), home);
     log.mockRestore();
     expect(outcome?.ok).toBe(false);

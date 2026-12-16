@@ -9,7 +9,7 @@ import { viewerRunsCorporation } from "@/lib/corporations/ceoActor";
 import { displayedMarketDepth } from "@/lib/equities/displayedDepth";
 import type { Db } from "mongodb";
 import { loadPoolSellPacing } from "@/lib/equities/blockPacing";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import {
   indexFundOwnershipFraction,
@@ -50,7 +50,7 @@ import { computeIncomeStatement } from "./corporationDetail/incomeStatement";
 import { loadSubsidiaryContext } from "./corporationDetail/subsidiaryContext";
 import { buildFinancials } from "./corporationDetail/financials";
 import { withoutOwnedTechAdvisory } from "@/lib/corporations/autopilot";
-import { getTreeForType } from "@/lib/constants/techTree";
+import { getTreeForType } from "@/lib/techTree/rules/selectors";
 import {
   lastQualityChangeFromHistory,
   qualityPillarsView,
@@ -67,6 +67,7 @@ import { buildShareholderList, loadShareholderContext } from "./corporationDetai
 import { buildPhysicalPnl } from "./corporationDetail/physicalPnl";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { unplacedIpoShares } from "@/lib/corporations/rules/dividendShares";
+import { nextBoardElectionTurn } from "@/lib/corporations/board/electionSchedule";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
 import { shareListingsCollection } from "@/lib/db/repositories/shareListings";
@@ -92,18 +93,38 @@ export async function loadCorporationDetailView(args: {
 }) {
   const { db, corporation, currentTurn, viewerUserId, viewerCharacterId } = args;
 
-  const refDataPromise = getTurnReferenceData(db, currentTurn);
-  // Funded-market transition window, for the sector rows' transition panel.
-  const openingPromise = gameStateCollection(db)
-    .findOne({ _id: "current" }, { projection: { worldEpochId: 1, producerOpening: 1 } })
-    .then((g) =>
-      g?.producerOpening && g.producerOpening.worldEpoch === g.worldEpochId
-        ? g.producerOpening.turn + 1
-        : undefined
-    );
-  const equityQuotePromise = loadEquityQuote(db, corporation);
-  const sellPacingPromise = loadPoolSellPacing(db, corporation._id);
-  const qualityHistoryPromise =
+  const viewerOwnsCorporation = viewerRunsCorporation(corporation, viewerUserId, viewerCharacterId);
+  const showPrivateFinancials = viewerOwnsCorporation && corporation.ceoVacant !== true;
+  const [
+    { refData, sectors, blendPresenceKeys, ftaCoverage },
+    openListingsForInvariant,
+    openSellOrdersForInvariant,
+    transitionFirstFundedTurn,
+    equityQuote,
+    sellPacing,
+    qualityHistory,
+    strengthHistory,
+    underwritingPolicy,
+  ] = await Promise.all([
+    loadReferenceSectors(db, corporation, getTurnReferenceData(db, currentTurn), currentTurn),
+    shareListingsCollection(db).find({ corporationId: corporation._id, status: "open" }).toArray(),
+    shareOrdersCollection(db)
+      .find({
+        corporationId: corporation._id,
+        type: "sell",
+        status: "open",
+        $or: [{ placerCorporationId: { $exists: true } }, { sharesDebitedAtCreation: true }],
+      })
+      .toArray(),
+    gameStateCollection(db)
+      .findOne({ _id: "current" }, { projection: { worldEpochId: 1, producerOpening: 1 } })
+      .then((g) =>
+        g?.producerOpening && g.producerOpening.worldEpoch === g.worldEpochId
+          ? g.producerOpening.turn + 1
+          : undefined
+      ),
+    loadEquityQuote(db, corporation),
+    loadPoolSellPacing(db, corporation._id),
     corporation.averageQuality != null
       ? corporationHistoryCollection<QualityHistoryRow>(db)
           .find(
@@ -115,33 +136,18 @@ export async function loadCorporationDetailView(args: {
             }
           )
           .toArray()
-      : Promise.resolve([]);
-  const strengthHistoryPromise = corporationHistoryCollection<StrengthHistoryRow>(db)
-    .find(
-      { corporationId: corporation._id },
-      {
-        sort: { turn: -1 },
-        limit: 2,
-        projection: { turn: 1, marketingStrength: 1, logisticsStrength: 1, rdScore: 1 },
-      }
-    )
-    .toArray();
-  const viewerOwnsCorporation = viewerRunsCorporation(corporation, viewerUserId, viewerCharacterId);
-  const bankingPolicyPromise =
-    corporation.bankCharter || viewerOwnsCorporation
-      ? loadBankingPolicy(db)
-      : Promise.resolve(null);
-
-  const [openListingsForInvariant, openSellOrdersForInvariant] = await Promise.all([
-    shareListingsCollection(db).find({ corporationId: corporation._id, status: "open" }).toArray(),
-    shareOrdersCollection(db)
-      .find({
-        corporationId: corporation._id,
-        type: "sell",
-        status: "open",
-        $or: [{ placerCorporationId: { $exists: true } }, { sharesDebitedAtCreation: true }],
-      })
+      : [],
+    corporationHistoryCollection<StrengthHistoryRow>(db)
+      .find(
+        { corporationId: corporation._id },
+        {
+          sort: { turn: -1 },
+          limit: 2,
+          projection: { turn: 1, marketingStrength: 1, logisticsStrength: 1, rdScore: 1 },
+        }
+      )
       .toArray(),
+    corporation.bankCharter || viewerOwnsCorporation ? loadBankingPolicy(db) : null,
   ]);
   const reservedHoldings = reservedCorporatePositions(
     openSellOrdersForInvariant,
@@ -150,24 +156,6 @@ export async function loadCorporationDetailView(args: {
   );
   const corporationForControl = corporationWithReservedHoldings(corporation, reservedHoldings);
 
-  const shareholderCtx = await loadShareholderContext(db, corporationForControl);
-  const { isImperialCeo, isNppCeo, ceo, corpBorderMap } = shareholderCtx;
-
-  const { ceoShareWindow, ceoIsInactive } = await loadCeoViewFlags(
-    db,
-    corporation,
-    viewerUserId,
-    isImperialCeo,
-    currentTurn,
-    viewerCharacterId
-  );
-
-  const { refData, sectors, blendPresenceKeys, ftaCoverage } = await loadReferenceSectors(
-    db,
-    corporation,
-    refDataPromise,
-    currentTurn
-  );
   const {
     commodityPrices,
     allStates,
@@ -178,18 +166,32 @@ export async function loadCorporationDetailView(args: {
     stateBudgetsForTax,
   } = refData;
 
-  const stateCtx = await loadStateViewContext(db, corporation, sectors, allStates);
+  const [
+    shareholderCtx,
+    stateCtx,
+    subsidiary,
+    { plantsMode, commandEconomyEnabled, realizedGrowthRate, ownTruckTeuByState },
+    crisisEffectsFor,
+    lastTurnReconciliation,
+  ] = await Promise.all([
+    loadShareholderContext(db, corporationForControl),
+    loadStateViewContext(db, corporation, sectors, allStates),
+    loadSubsidiaryContext(
+      db,
+      corporationForControl,
+      corporation,
+      viewerUserId,
+      currentTurn,
+      viewerCharacterId
+    ),
+    loadSectorModeFlags(db, corporation),
+    loadSectorCrisisEffects(db, currentTurn),
+    showPrivateFinancials ? loadLastTurnReconciliation(db, corporation) : undefined,
+  ]);
+  const { isImperialCeo, isNppCeo, ceo, corpBorderMap } = shareholderCtx;
   const { states, stateNameMap, stateCountryMap, uniqueStateIds, federalBudgets, gameState } =
     stateCtx;
 
-  const methodOpenings = await loadMethodOpeningYears(
-    db,
-    gameState?.preset,
-    sectors
-      .map((sector) => sector.countryId)
-      .filter((countryId): countryId is NonNullable<typeof countryId> => !!countryId),
-    corporation.ceoType === "npp" ? "npp" : "player"
-  );
   const methodYear =
     gameState?.currentYear ??
     STARTING_YEAR + Math.floor((Math.max(1, currentTurn) - 1) / TURNS_PER_YEAR);
@@ -211,28 +213,35 @@ export async function loadCorporationDetailView(args: {
   const restatement = buildSectorCurrencyRestatement(corporation, fxByCurrency);
   const sectorFieldToCorpCcy = restatement.toCorpCurrency;
 
-  const marketCtx = await loadMarketViewContext(db, {
-    corporation,
-    sectors,
-    states,
-    stateCountryMap,
-    uniqueStateIds,
-    fxByCurrency,
-    gameState,
-    commodityPrices,
-  });
-
-  // Fallback realization ratio from the corp's latest history snapshot for
-  // sectors without a persisted realizedRevenue. See realizationRatio.ts.
-  const revenueRealizationRatio = await computeRevenueRealizationRatio(
-    db,
-    corporation,
-    sectors,
-    sectorFieldToCorpCcy
-  );
-
-  const { plantsMode, commandEconomyEnabled, realizedGrowthRate, ownTruckTeuByState } =
-    await loadSectorModeFlags(db, corporation);
+  const [
+    { ceoShareWindow, ceoIsInactive },
+    methodOpenings,
+    marketCtx,
+    revenueRealizationRatio,
+    portfolio,
+  ] = await Promise.all([
+    loadCeoViewFlags(db, corporation, viewerUserId, isImperialCeo, currentTurn, viewerCharacterId),
+    loadMethodOpeningYears(
+      db,
+      gameState?.preset,
+      sectors
+        .map((sector) => sector.countryId)
+        .filter((countryId): countryId is NonNullable<typeof countryId> => !!countryId),
+      corporation.ceoType === "npp" ? "npp" : "player"
+    ),
+    loadMarketViewContext(db, {
+      corporation,
+      sectors,
+      states,
+      stateCountryMap,
+      uniqueStateIds,
+      fxByCurrency,
+      gameState,
+      commodityPrices,
+    }),
+    computeRevenueRealizationRatio(db, corporation, sectors, sectorFieldToCorpCcy),
+    loadPortfolioHoldings(db, corporation, currentTurn, fxByCurrency),
+  ]);
 
   const { sectorDetails, totals, wageBillAnchorPerTurnBySectorId, physicalRollups } =
     buildSectorDetails({
@@ -240,7 +249,7 @@ export async function loadCorporationDetailView(args: {
       sectors,
       currentTurn,
       worldBuildSettledTurn: gameState?.buildDeliverySettledTurn,
-      transitionFirstFundedTurn: await openingPromise,
+      transitionFirstFundedTurn,
       plantsMode,
       commandEconomyEnabled,
       ownTruckTeuByState,
@@ -254,7 +263,6 @@ export async function loadCorporationDetailView(args: {
       viewerIsCeo: viewerOwnsCorporation,
     });
 
-  const crisisEffectsFor = await loadSectorCrisisEffects(db, currentTurn);
   const crisisEffectsBySector = new Map(
     sectors.map((sector) => [
       sector._id.toString(),
@@ -265,32 +273,33 @@ export async function loadCorporationDetailView(args: {
     ])
   );
 
-  const portfolio = await loadPortfolioHoldings(db, corporation, currentTurn, fxByCurrency);
-
-  const income = await computeIncomeStatement({
-    db,
-    corporation,
-    currentTurn,
-    totals,
-    wageBillAnchorPerTurnBySectorId,
-    restatement,
-    fxByCurrency,
-    federalBudgets,
-    stateBudgetsForTax,
-    sectorDetails,
-    portfolio,
-    bankingPolicyPromise,
-    gameState,
-  });
-
-  const subsidiary = await loadSubsidiaryContext(
-    db,
-    corporationForControl,
-    corporation,
-    viewerUserId,
-    currentTurn,
-    viewerCharacterId
-  );
+  const [income, arrears] = await Promise.all([
+    computeIncomeStatement({
+      db,
+      corporation,
+      currentTurn,
+      totals,
+      wageBillAnchorPerTurnBySectorId,
+      restatement,
+      fxByCurrency,
+      federalBudgets,
+      stateBudgetsForTax,
+      sectorDetails,
+      portfolio,
+      bankingPolicyPromise: Promise.resolve(underwritingPolicy),
+      gameState,
+    }),
+    showPrivateFinancials
+      ? loadArrearsView({
+          db,
+          corporation,
+          viewerUserId,
+          viewerCharacterId,
+          rates: fxByCurrency,
+          turn: portfolio.latestCorpIncomeRow?.turn ?? currentTurn,
+        })
+      : undefined,
+  ]);
 
   const financials = buildFinancials({
     corporation,
@@ -302,7 +311,7 @@ export async function loadCorporationDetailView(args: {
     realizedGrowthRate,
   });
 
-  const shareholders = buildShareholderList({
+  const { shareholders, shareOwnership } = buildShareholderList({
     viewerUserId:
       gameState?.stockHoldingTaxStartTurn !== undefined &&
       currentTurn >= gameState.stockHoldingTaxStartTurn
@@ -328,10 +337,6 @@ export async function loadCorporationDetailView(args: {
   // cannot end up half-reading it.
   const physical = buildPhysicalPnl(plantsMode, physicalRollups, sectorDetails.length);
 
-  const equityQuote = await equityQuotePromise;
-  const sellPacing = await sellPacingPromise;
-  const underwritingPolicy = await bankingPolicyPromise;
-
   return {
     corporation: {
       ...brandLoyaltyFields,
@@ -345,12 +350,10 @@ export async function loadCorporationDetailView(args: {
           ? Math.round(corporation.averageQuality * 10) / 10
           : undefined,
       averageQualityPillars:
-        corporation.averageQuality != null
-          ? qualityPillarsView(await qualityHistoryPromise)
-          : undefined,
+        corporation.averageQuality != null ? qualityPillarsView(qualityHistory) : undefined,
       averageQualityChange:
         corporation.averageQuality != null
-          ? lastQualityChangeFromHistory(corporation.averageQuality, await qualityHistoryPromise)
+          ? lastQualityChangeFromHistory(corporation.averageQuality, qualityHistory)
           : undefined,
       ceoShareWindow,
       _id: corporation._id.toString(),
@@ -405,7 +408,7 @@ export async function loadCorporationDetailView(args: {
       rdBudget: corporation.rdBudget ?? 0,
       rdScore: Math.round(income.currentRdScore * 1000) / 1000,
       rdScoreNetChange: Math.round(income.rdScoreNetChange * 1000) / 1000,
-      lastTurnStrengthChange: lastTurnStrengthChange(await strengthHistoryPromise) ?? undefined,
+      lastTurnStrengthChange: lastTurnStrengthChange(strengthHistory) ?? undefined,
       rdDevelopmentProjects: income.rdDevelopmentProjects,
       marketCapitalization: Math.round(income.marketCapitalization),
       logoUrl: corporation.logoUrl,
@@ -430,9 +433,11 @@ export async function loadCorporationDetailView(args: {
       publicFloat: corporation.publicFloat ?? 0,
       pendingIpoShares: unplacedIpoShares(corporation),
       shareholders,
+      shareOwnership,
       superShareMultiplier: corporation.superShareMultiplier ?? undefined,
       superSharesAdoptedAtTurn: corporation.superSharesAdoptedAtTurn ?? undefined,
       dividendRate: corporation.dividendRate ?? 0,
+      nextBoardElectionTurn: nextBoardElectionTurn(corporation.boardOfDirectors),
       lastDividendChange: corporation.lastDividendChange ?? null,
       lastShareIssuance: corporation.lastShareIssuance ?? null,
       shareBuybackMode: corporation.shareBuybackMode ?? "instant",
@@ -473,6 +478,7 @@ export async function loadCorporationDetailView(args: {
             )
           : 0,
       ceoVacant: corporation.ceoVacant ?? false,
+      ceoInterim: corporation.ceoInterim === true,
       ceoCharacterId:
         corporation.ceoType === "character" && corporation.ceoId
           ? corporation.ceoId.toString()
@@ -488,6 +494,8 @@ export async function loadCorporationDetailView(args: {
         viewerOwnsCorporation && corporation.autopilot
           ? {
               enabledTurn: corporation.autopilot.enabledTurn,
+              assistant: corporation.autopilotAssistant ?? null,
+              proposals: corporation.autopilot.proposals ?? {},
               budgetChanges: corporation.autopilot.budgetChanges ?? {},
               advisories: withoutOwnedTechAdvisory(
                 corporation.autopilot.advisories ?? [],
@@ -567,22 +575,7 @@ export async function loadCorporationDetailView(args: {
     ceoIsInactive,
     financials: {
       ...financials,
-      ...(viewerOwnsCorporation && corporation.ceoVacant !== true
-        ? {
-            arrears: await loadArrearsView({
-              db,
-              corporation,
-              viewerUserId,
-              viewerCharacterId,
-              rates: fxByCurrency,
-              turn: portfolio.latestCorpIncomeRow?.turn ?? currentTurn,
-            }),
-          }
-        : {}),
-      // Cash movements outside the income statement are the owner's own books.
-      ...(viewerOwnsCorporation && corporation.ceoVacant !== true
-        ? { lastTurnReconciliation: await loadLastTurnReconciliation(db, corporation) }
-        : {}),
+      ...(showPrivateFinancials ? { arrears, lastTurnReconciliation } : {}),
     },
     sectors: sectorDetails.map((sd) => {
       const tax = income.perSectorTax.get(sd._id.toString());

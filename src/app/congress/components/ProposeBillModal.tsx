@@ -133,6 +133,7 @@ function useLegacyProposeBillModalContext({
   blockedProvisions,
   proposalWarnings,
   hasActiveBill = false,
+  presidentialRequest,
   onClose,
   onSuccess,
 }: {
@@ -144,12 +145,13 @@ function useLegacyProposeBillModalContext({
   proposalWarnings?: Record<string, BillProposalAutoFailWarning | null>;
   /** Player already has a bill in voting — modal stays browsable, submit blocked. */
   hasActiveBill?: boolean;
+  presidentialRequest?: { id: string; title: string; summary: string };
   onClose: () => void;
   onSuccess: () => void;
 }) {
   const { showToast } = useToast();
-  const [title, setTitle] = useState("");
-  const [summary, setSummary] = useState("");
+  const [title, setTitle] = useState(presidentialRequest?.title ?? "");
+  const [summary, setSummary] = useState(presidentialRequest?.summary ?? "");
   const [chosenCategory, setCat] = useState<string>(BILL_CATEGORIES[0]);
   // Use myChamber (the user's actual chamber) if available, otherwise fall back to activeTab
   const effectiveChamber = myChamber ?? chamber;
@@ -635,7 +637,9 @@ function useLegacyProposeBillModalContext({
         data,
         cancelled,
       } = await postBillProposalWithElectionConfirmation({
-        url: "/api/congress/bills",
+        url: presidentialRequest
+          ? `/api/congress/presidential-bill-requests/${presidentialRequest.id}/sponsor`
+          : "/api/congress/bills",
         body,
       });
       if (cancelled) {
@@ -756,11 +760,15 @@ export function ProposeBillModal(props: Parameters<typeof LegacyProposeBillModal
     return (
       <GuidedLegislationModal
         countryId={props.countryId}
-        endpoint="/api/congress/bills"
+        endpoint={
+          props.presidentialRequest
+            ? `/api/congress/presidential-bill-requests/${props.presidentialRequest.id}/sponsor`
+            : "/api/congress/bills"
+        }
+        initialRequest={props.presidentialRequest}
         chambers={[
           { value: "house", label: "House" },
           { value: "senate", label: "Senate" },
-          { value: "joint", label: "Joint" },
         ]}
         initialChamber={initial}
         adminOverride={props.adminOverride}

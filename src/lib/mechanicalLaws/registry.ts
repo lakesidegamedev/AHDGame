@@ -5,8 +5,7 @@
 import type { CountryId } from "@/lib/constants/countries";
 import { LEGISLATION_COUNTRY_SCOPES } from "@/lib/policy/nationalPolicyRecords";
 import { ANTITRUST_LAW_BY_COUNTRY } from "@/lib/corporations/mergerReview/constants";
-import { BANKING_SEPARATION_SPECS } from "@/lib/seeds/shared/bankingSeparationLegislation";
-import { MECHANICAL_LAW_ID_SUFFIX } from "./legislation";
+import { MECHANICAL_LAW_ID_SUFFIX, mechanicalLegislationTypes } from "./legislation";
 import type { MechanicalLawKey, MechanicalLawLevel } from "./rules";
 
 /**
@@ -19,9 +18,15 @@ export const MECHANICAL_LAW_BASELINE: Record<MechanicalLawKey, MechanicalLawLeve
   competition: 2,
   subsidiaryLimits: 0,
   foreignInvestment: 0,
+  smallBusinessTax: 0,
+  smallBusinessLending: 0,
 };
 
-const PREFIX_BY_SCOPE = new Map(BANKING_SEPARATION_SPECS.map((s) => [s.scope, s.prefix]));
+const generatedIds = new Map<string, string>();
+for (const law of mechanicalLegislationTypes) {
+  const key = mechanicalLawKeyForId(law._id);
+  if (key && law.countryScope) generatedIds.set(`${law.countryScope}:${key}`, law._id);
+}
 
 /**
  * Legislation type id for a country's mechanical law, or null when the country
@@ -34,8 +39,7 @@ export function mechanicalLawId(countryId: CountryId, key: MechanicalLawKey): st
     if (newGeneration) return newGeneration;
   }
   const scope = LEGISLATION_COUNTRY_SCOPES[countryId];
-  const prefix = scope ? PREFIX_BY_SCOPE.get(scope) : undefined;
-  return prefix ? `${prefix}${MECHANICAL_LAW_ID_SUFFIX[key]}` : null;
+  return generatedIds.get(`${scope}:${key}`) ?? null;
 }
 
 /**

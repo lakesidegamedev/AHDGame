@@ -7,7 +7,8 @@ import dynamic from "next/dynamic";
 import { useCountdownTimer } from "@/hooks/useCountdownTimer";
 import { useGameClock } from "@/contexts/useGameClock";
 import type { ElectionPhaseStatusSummary } from "@/lib/elections/electionPhaseStatus";
-import type { ElectionDisplay, GameStateDisplay, SlateRefusalReason } from "@/lib/db/types";
+import type { ElectionDisplay, GameStateDisplay } from "@/lib/db/types/display";
+import type { SlateRefusalReason } from "@/lib/db/types/recruitmentSlate";
 import { ElectionPhaseStatusStrip } from "@/components/elections/ElectionPhaseStatusStrip";
 import { SlateElectionResults } from "@/components/elections/SlateElectionResults";
 import type { StateMapData } from "@/components/USAMapPaths";
@@ -40,7 +41,7 @@ const GermanyMapPaths = dynamic(
   () => import("@/components/GermanyMapPaths").then((m) => ({ default: m.GermanyMapPaths })),
   { loading: MapFallback, ssr: false }
 );
-import type { PartyMember as PartyRosterMember } from "./types";
+import type { PartyMember as PartyRosterMember } from "../../../../../../lib/parties/dto/partyView";
 import {
   getStateMap,
   getStateMapRenderMode,

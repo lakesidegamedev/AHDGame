@@ -20,9 +20,9 @@ import { INCOME_BAND_BACKSOLVE_MAX, INCOME_BAND_BACKSOLVE_MIN } from "@/lib/nati
 import { ngRegions1991 } from "@/lib/countries/ng/data/ngRegions1991";
 import { cnRegions1991 } from "@/lib/countries/cn/data/cnRegions1991";
 import { trRegions1991 } from "@/lib/countries/tr/data/trRegions1991";
-import { ngStateMetrics } from "@/lib/seeds/ng/ngStateMetrics";
-import { cnStateMetrics } from "@/lib/seeds/cn/cnStateMetrics";
-import { trStateMetrics } from "@/lib/seeds/tr/trStateMetrics";
+import { ngStateMetrics } from "@/lib/countries/ng/data/ngStateMetrics";
+import { cnStateMetrics } from "@/lib/countries/cn/data/cnStateMetrics";
+import { trStateMetrics } from "@/lib/countries/tr/data/trStateMetrics";
 import {
   INCOME_1991_REGIONAL,
   gdpPerResident1991,

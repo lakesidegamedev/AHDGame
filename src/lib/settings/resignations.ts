@@ -1,7 +1,7 @@
 import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { heldBlocRowIds, releaseVacatedBlocSeats } from "@/lib/elections/vacatedBlocSeats";
 import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalytics";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { ObjectId, type Db } from "mongodb";
 import {
   COUNTRY_CONFIGS,
@@ -22,15 +22,13 @@ import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { vacateCommonsSeat } from "@/lib/countries/uk/elections/commonsVacancyShell";
 import { resignCabinetSeat } from "@/lib/cabinet/resignMember";
-import type {
-  CabinetMember,
-  Character,
-  CentralBank,
-  CongressLeader,
-  ElectedOfficial,
-  PoliticalParty,
-  StatePartyOrg,
-} from "@/lib/db/types";
+import type { CabinetMember } from "@/lib/db/types/cabinet";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { Character } from "@/lib/db/types/character";
+import type { CongressLeader } from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { commonsChamberForOffice } from "@/lib/elections/rules/commonsByElectionChambers";

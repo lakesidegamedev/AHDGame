@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { NotificationType, Notification } from "@/lib/db/types";
+import type { NotificationType, Notification } from "@/lib/db/types/notifications";
 import { notificationsCollection } from "@/lib/db/repositories/notifications";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
@@ -120,11 +120,14 @@ export async function createNotification(opts: NotificationInput): Promise<void>
  * Empty arrays are a no-op. Failures are swallowed and logged so the caller
  * does not crash a turn over a notification side effect.
  */
-export async function createNotifications(inputs: NotificationInput[]): Promise<void> {
+export async function createNotifications(
+  inputs: NotificationInput[],
+  sourceDb?: Awaited<ReturnType<typeof getDb>>
+): Promise<void> {
   const deliverable = inputs.filter(hasRecipient);
   if (deliverable.length === 0) return;
   try {
-    const db = await getDb();
+    const db = sourceDb ?? (await getDb());
     const stamped = await stampCorporationOwners(db, deliverable);
     await notificationsCollection<Omit<Notification, "_id">>(db).insertMany(stamped.map(toDoc));
   } catch (err) {

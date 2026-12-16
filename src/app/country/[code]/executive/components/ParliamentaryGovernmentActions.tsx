@@ -15,6 +15,7 @@ interface ParliamentaryGovernmentActionsProps {
   activeAppointmentVotes: AppointmentVotePayload[];
   activeNoConfidenceVote: NoConfidenceVotePayload | null;
   viewerMayAppoint: boolean;
+  memberMayNominate?: boolean;
   viewerIsCommonsMp: boolean;
   viewerMayProposeNoConfidence: boolean;
   noConfidenceCooldownTurns: number | null;
@@ -53,6 +54,7 @@ export function ParliamentaryGovernmentActions({
   activeAppointmentVotes,
   activeNoConfidenceVote,
   viewerMayAppoint,
+  memberMayNominate = false,
   viewerIsCommonsMp,
   viewerMayProposeNoConfidence,
   noConfidenceCooldownTurns,
@@ -111,11 +113,15 @@ export function ParliamentaryGovernmentActions({
               </p>
               <p className="text-body-sm text-muted">
                 {governmentStatus === "pending" ? (
-                  <>As party or coalition chair, you may nominate a {executiveTitle}.</>
+                  <>
+                    {memberMayNominate ? "As a lower-house member" : "As party or coalition chair"},
+                    you may nominate a {executiveTitle}.
+                  </>
                 ) : (
                   <>
-                    As party or coalition chair, you may nominate an alternative {executiveTitle}{" "}
-                    while the no-confidence vote runs.
+                    {memberMayNominate ? "As a lower-house member" : "As party or coalition chair"},
+                    you may nominate an alternative {executiveTitle} while the no-confidence vote
+                    runs.
                   </>
                 )}
               </p>

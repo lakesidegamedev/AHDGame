@@ -9,7 +9,8 @@ import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimizatio
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { MINISTERIAL_ACTION_CAP } from "@/lib/constants/cabinetMechanicsTypes";
 import { getCabinetActionCopy } from "./actionCopy";
-import { Chop, Badge } from "./dossier";
+import { Chop } from "./dossier/Chop";
+import { Badge } from "./dossier/Badge";
 import { CabinetTabBar } from "./CabinetTabBar";
 import type { CabinetTab, CabinetTabId } from "../cabinetTabs";
 

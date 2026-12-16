@@ -1,4 +1,4 @@
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { StateMetricMarginContribution } from "@/lib/corporations/stateMetricMarginTypes";
 import type { OperatingSectorType } from "./corporationsClient";
 
@@ -47,7 +47,7 @@ export const CORPORATION_STARTING_CAPITAL = 1_000_000;
 export const MIN_CORPORATION_STARTING_CAPITAL = 1_000_000;
 
 /** Maximum starting capital the founder may commit to the corporation's treasury at founding */
-export const MAX_CORPORATION_STARTING_CAPITAL = 50_000_000;
+export const MAX_CORPORATION_STARTING_CAPITAL = 200_000_000;
 
 /**
  * Fraction of a dissolving corp's sector NPV that is recoverable as cash in a
@@ -767,9 +767,18 @@ export const TYPE_SWITCH_PENALTY_TURNS = 24;
 /** Cooldown in turns (hours) before the corp can switch type again */
 export const TYPE_SWITCH_COOLDOWN_TURNS = 48;
 
-/** -0.5% for every 2 sectors over 15 (logistical sprawl) */
+/** -0.75% for every 2 sectors over 15 (logistical sprawl; doubled if dual-type) */
 export const SPRAWL_SECTOR_THRESHOLD = 15;
-export const SPRAWL_PENALTY_PER_PAIR = -0.5;
+export const SPRAWL_PENALTY_PER_PAIR = -0.75;
+
+/** Logistics sectors pay 50% of normal sprawl instead of being fully exempt. */
+export const LOGISTICS_SECTOR_SPRAWL_SCALE = 0.5;
+
+/** Maximum extra penalty-free sectors granted by logistics strength (15 -> 25). */
+export const LOGISTICS_SPRAWL_MAX_THRESHOLD_BONUS = 10;
+
+/** Maximum sprawl slope reduction from logistics strength (35% relief at LS >= 200). */
+export const LOGISTICS_SPRAWL_MAX_SLOPE_RELIEF = 0.35;
 
 // ─── Logistics Spending ─────────────────────────────────────────────────────
 
@@ -791,8 +800,9 @@ export const LOGISTICS_BUDGET_DENOM = 500_000;
 
 /**
  * Reference logistics strength used as the denominator for the sprawl
- * benefit curve. Threshold growth is unbounded; penalty reduction is
- * clamped to a 50% floor so very high scores cannot invert the penalty.
+ * benefit curve. Threshold growth caps at +LOGISTICS_SPRAWL_MAX_THRESHOLD_BONUS
+ * sectors and penalty reduction caps at LOGISTICS_SPRAWL_MAX_SLOPE_RELIEF so
+ * very large conglomerates still face meaningful sprawl drag.
  */
 export const LOGISTICS_MAX_SPRAWL_EFFECT = 200;
 

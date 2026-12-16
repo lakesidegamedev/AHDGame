@@ -2,7 +2,7 @@
 // Mirrors the palette and fonts of the _coldwar/ boards; not AHD design tokens.
 
 export const MIL_FONT = {
-  mono: "'IBM Plex Mono',monospace",
+  mono: "var(--font-cold-war-mono, monospace)",
   heading: "var(--font-geist-sans),system-ui,sans-serif",
   sans: "system-ui,-apple-system,sans-serif",
 } as const;

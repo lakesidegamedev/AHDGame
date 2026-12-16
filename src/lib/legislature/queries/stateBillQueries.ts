@@ -12,7 +12,8 @@ import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { buildVotesByParty, type ScopedVoteOfficial } from "@/lib/congress/billVoting";
 import { resolveBillCardTally, scopeStateBillVotes } from "@/lib/legislature/stateBillVoteScope";
 import { snapshotWeightMap } from "@/lib/legislature/voteSnapshot";
-import type { AxisPositions, ElectedOfficial } from "@/lib/db/types";
+import type { AxisPositions } from "@/lib/db/types/legislation";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { buildVoteShiftPreview } from "@/lib/legislature/voteShiftPreview";
 
 import type { StateBillDetail } from "@/lib/legislature/dto/stateBillDetail";
@@ -26,12 +27,12 @@ import {
 } from "@/lib/legislationTypeAliases";
 import {
   loadLiveCurrentPolicies,
-  resolvePolicyProvision,
   resolveProposedLabel,
-  directionLabel as directionFromEffect,
-  type ProvisionDisplay,
   type SnapshottedProvision,
-} from "@/lib/legislature/provisionEnrichment";
+} from "@/lib/legislature/provisionEnrichment/currentLaw";
+import { resolvePolicyProvision } from "@/lib/legislature/provisionEnrichment/resolvePolicyProvision";
+import { directionLabel as directionFromEffect } from "@/lib/legislature/provisionEnrichment/optionLabel";
+import type { ProvisionDisplay } from "@/lib/legislature/provisionEnrichment/types";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -66,7 +67,11 @@ export async function listStateLegislatureBills(
   }
 ): Promise<StateLegislatureBillsPage> {
   const [bills, parties] = await Promise.all([
-    stateBillsCollection(db).find({ stateId }).sort({ proposedAt: -1 }).limit(100).toArray(),
+    stateBillsCollection(db)
+      .find({ stateId }, { projection: { supplyStatement: 0 } })
+      .sort({ proposedAt: -1 })
+      .limit(100)
+      .toArray(),
     politicalPartiesCollection(db).find({ countryId }).toArray(),
   ]);
   const partyMap = new Map(parties.map((party) => [String(party.sequentialId), party]));
@@ -605,6 +610,8 @@ export async function getStateLegislatureBillDetail(
     countryId,
     title: bill.title,
     summary: bill.summary,
+    ...(bill.supplyPlan ? { supplyPlan: bill.supplyPlan, supplyOutcome: bill.supplyOutcome } : {}),
+    ...(bill.supplyStatement ? { supplyStatement: bill.supplyStatement } : {}),
     ...(bill.adminProposed ? { adminProposed: true } : {}),
     sponsorId: bill.sponsorId?.toString() ?? null,
     ...(sponsorSequentialId != null ? { sponsorSequentialId } : {}),

@@ -6,7 +6,7 @@ import { COUNTRY_CONFIGS, getCountryDisplayName, type CountryId } from "@/lib/co
 import { resolveCountryIdentity } from "@/lib/country/countryIdentity";
 import { getGameState } from "@/lib/gameState";
 import { getDb } from "@/lib/mongodb";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import CountryOverviewClient from "./CountryOverviewClient";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 

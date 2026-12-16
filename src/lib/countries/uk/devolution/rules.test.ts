@@ -1,5 +1,5 @@
 import { isMetricActive } from "@/lib/era/metricCatalog";
-import { UK_FIRST_MINISTERS_1992 } from "@/lib/constants/historicalSeats";
+import { UK_FIRST_MINISTERS_1992 } from "@/lib/constants/historicalSeatsTables";
 import { describe, expect, it } from "vitest";
 import { canonicalTurnsForCycle } from "@/lib/elections/canonicalCycle";
 import { applyUKDevolutionPolicy, executiveCycleAnchor, initialUKDevolutionState } from "./rules";

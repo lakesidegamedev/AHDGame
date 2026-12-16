@@ -4,7 +4,7 @@ vi.mock("@/lib/db/withAtomicResult", () => ({
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { CEO_INITIAL_SHARES } from "@/lib/constants/corporations";
 
@@ -19,7 +19,7 @@ import { emitTx } from "@/lib/financialTxLog/emit";
 import { creditTreasuryProceedsPaired } from "@/lib/nationalization/treasury";
 import { spinOff } from "./spinOff";
 import { spinOffCostAnchor } from "../constants";
-import { autoGrantedNodeIds } from "@/lib/constants/techTree";
+import { autoGrantedNodeIds } from "@/lib/techTree/rules/selectors";
 
 const parentId = new ObjectId();
 const callerUserId = new ObjectId(); // parent owner + parent CEO's user

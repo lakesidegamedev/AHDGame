@@ -201,3 +201,35 @@ it("buys from the standing Actions endpoint without a campaign", async () => {
     "/api/targeted-ads"
   );
 });
+
+it("quotes and submits the chosen race on the personal actions screen", async () => {
+  const race = {
+    id: "abcdef1234567890abcdef12",
+    office: "president",
+    region: "US",
+    actions: 2,
+    funds: 500,
+  };
+  fetchMock.mockResolvedValue(response({ ...quote, fundingCampaigns: [race] }));
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <TargetedAdsPanel onResourcesSpent={onSpent} />
+    </NextIntlClientProvider>
+  );
+  const source = await screen.findByLabelText("Pay with");
+  expect((source as HTMLSelectElement).value).toBe("");
+  fireEvent.change(source, { target: { value: race.id } });
+  fireEvent.change(screen.getByLabelText("Audience"), { target: { value: "race:white" } });
+  await screen.findByText(/Campaign cost: ₳200 from the race treasury/);
+  fireEvent.click(screen.getByRole("button", { name: "Run targeted ads" }));
+  await waitFor(() =>
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, req]) =>
+          url === "/api/targeted-ads" &&
+          req?.method === "POST" &&
+          JSON.parse(req.body).fundingCampaignId === race.id
+      )
+    ).toBe(true)
+  );
+});

@@ -12,7 +12,8 @@ import {
   type HoldingTerm,
 } from "@/lib/corporations/rules/holdingTerms";
 import { stockSaleTaxReceipt } from "@/lib/corporations/rules/stockTaxReceipt";
-import type { Corporation, IndexFund, ShareOrder } from "@/lib/db/types";
+import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { settleBuyOrderFill, checkTotalSharesAfterFill } from "./fillShareOrderSettlement";
 import {

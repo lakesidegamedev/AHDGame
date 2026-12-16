@@ -29,8 +29,14 @@ function fakeDb() {
         doc = { pledges: [], lockedAt: null } as unknown as Manifesto;
         Object.assign(doc, update.$setOnInsert);
         docs.push(doc);
+        // Mongo reports the upsert; the conditional-write callers read these
+        // counts to tell a fresh row from a racing one.
+        if (update.$set) Object.assign(doc, update.$set);
+        return { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedCount: 1 };
       }
-      if (doc) Object.assign(doc, update.$set);
+      if (!doc) return { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedCount: 0 };
+      Object.assign(doc, update.$set);
+      return { acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedCount: 0 };
     },
   });
 

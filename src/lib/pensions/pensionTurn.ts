@@ -1,3 +1,4 @@
+import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 /**
  * Turn pass that moves pension money: charges employers, accrues worker claims,
@@ -18,7 +19,7 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
  */
 
 import { ObjectId, type Db } from "mongodb";
-import type { Union } from "@/lib/db/types";
+import type { Union } from "@/lib/db/types/union";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { PensionScheme } from "@/lib/db/types/pensionScheme";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -64,6 +65,11 @@ export interface PensionTurnResult {
   investing: PensionInvestingResult;
   errors: string[];
 }
+
+type ChargeResult = Pick<
+  PensionTurnResult,
+  "schemesCharged" | "contributionsAnchor" | "topUpsAnchor" | "accrualsAnchor" | "shortfalls"
+>;
 
 /** The scheme for a union, created on first use. */
 async function ensurePensionScheme(
@@ -156,14 +162,22 @@ export async function runPensionTurn(
   // funding ratio this turn. A top-up charged against a stale valuation would
   // bill an employer for a deficit that a risen fund had already closed, or let
   // a fallen one off entirely.
-  await refreshSchemeInvestedValues(db);
-
-  const agreements = await collectiveAgreementsCollection(db)
-    .find({
-      ...activeCollectiveAgreementFilter(currentTurn),
-      pensionContributionRate: { $gt: 0 },
-    })
-    .toArray();
+  const [, agreements] = await Promise.all([
+    refreshSchemeInvestedValues(db),
+    collectiveAgreementsCollection(db)
+      .find(
+        { ...activeCollectiveAgreementFilter(currentTurn), pensionContributionRate: { $gt: 0 } },
+        {
+          projection: {
+            unionId: 1,
+            employerCorporationId: 1,
+            sectorIds: 1,
+            pensionContributionRate: 1,
+          },
+        }
+      )
+      .toArray(),
+  ]);
   if (agreements.length === 0) {
     await runPensionPostContributionPasses(db, currentTurn, result, rerunSafe);
     return result;
@@ -172,39 +186,33 @@ export async function runPensionTurn(
   const unionIds = [...new Set(agreements.map((a) => a.unionId.toString()))].map(
     (id) => new ObjectId(id)
   );
-  const unions = await unionsCollection(db)
-    .find({ _id: { $in: unionIds } }, { projection: { name: 1, countryId: 1 } })
-    .toArray();
-  const unionById = new Map(unions.map((u) => [u._id.toString(), u]));
-
   const employerIds = [...new Set(agreements.map((a) => a.employerCorporationId.toString()))].map(
     (id) => new ObjectId(id)
   );
-  const employers = await corporationsCollection(db)
-    .find(
-      { _id: { $in: employerIds } },
-      {
-        projection: {
-          name: 1,
-          countryId: 1,
-          liquidCurrencyCode: 1,
-          ...(rerunSafe ? { pensionDebitTurns: 1 } : {}),
-        },
-      }
-    )
-    .toArray();
-  const employerById = new Map(employers.map((c) => [c._id.toString(), c]));
-  const fxByCurrency = await loadFxRatesByCurrency(db);
-
-  // Sectors live in their own collection, so load every covered sector for the
-  // whole sweep in one read rather than per agreement.
   const coveredSectorIds = agreements.flatMap((a) => a.sectorIds);
-  const sectors = await corporateSectorsCollection(db)
-    .find({ _id: { $in: coveredSectorIds } }, { projection: { laborCost: 1 } })
-    .toArray();
-  const sectorById = new Map(sectors.map((s) => [s._id.toString(), s]));
+  const [unions, employers, fxByCurrency, sectors] = await Promise.all([
+    unionsCollection(db)
+      .find({ _id: { $in: unionIds } }, { projection: { name: 1, countryId: 1 } })
+      .toArray(),
+    corporationsCollection(db)
+      .find(
+        { _id: { $in: employerIds } },
+        { projection: { name: 1, countryId: 1, liquidCurrencyCode: 1, pensionDebitTurns: 1 } }
+      )
+      .toArray(),
+    loadFxRatesByCurrency(db),
+    corporateSectorsCollection(db)
+      .find({ _id: { $in: coveredSectorIds } }, { projection: { laborCost: 1 } })
+      .toArray(),
+  ]);
+  const unionById = new Map(unions.map((u) => [u._id.toString(), u]));
+  const employerById = new Map(employers.map((c) => [c._id.toString(), c]));
+  const sectorById = new Map(sectors.map((sector) => [sector._id.toString(), sector]));
 
-  for (const agreement of agreements) {
+  const lock = new KeyedQueue();
+  const outcomes = new Map<string, ChargeResult | string>();
+  const settleAgreement = async (agreement: (typeof agreements)[number]) => {
+    const key = agreement._id.toString();
     try {
       const accepted = await withTurnValueSettlement(
         db,
@@ -399,15 +407,29 @@ export async function runPensionTurn(
         },
         { sourceKey: `${agreement._id}:${currentTurn}` }
       );
-      result.schemesCharged += accepted.schemesCharged;
-      result.contributionsAnchor += accepted.contributionsAnchor;
-      result.topUpsAnchor += accepted.topUpsAnchor;
-      result.accrualsAnchor += accepted.accrualsAnchor;
-      result.shortfalls += accepted.shortfalls;
+      outcomes.set(key, accepted);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      result.errors.push(`Agreement ${agreement._id.toString()}: ${message}`);
+      outcomes.set(key, `Agreement ${key}: ${message}`);
     }
+  };
+  await runInLanes(agreements, 4, (agreement) =>
+    lock.run([`scheme:${agreement.unionId}`, `employer:${agreement.employerCorporationId}`], () =>
+      settleAgreement(agreement)
+    )
+  );
+
+  for (const agreement of agreements) {
+    const accepted = outcomes.get(agreement._id.toString())!;
+    if (typeof accepted === "string") {
+      result.errors.push(accepted);
+      continue;
+    }
+    result.schemesCharged += accepted.schemesCharged;
+    result.contributionsAnchor += accepted.contributionsAnchor;
+    result.topUpsAnchor += accepted.topUpsAnchor;
+    result.accrualsAnchor += accepted.accrualsAnchor;
+    result.shortfalls += accepted.shortfalls;
   }
 
   await runPensionPostContributionPasses(db, currentTurn, result, rerunSafe);
@@ -436,5 +458,5 @@ async function runPensionPostContributionPasses(
   result.investing = rerunSafe
     ? await runStampedPensionSchemeInvestments(db, currentTurn)
     : await runPensionSchemeInvestments(db, currentTurn);
-  await refreshSchemeInvestedValues(db);
+  if (result.investing.schemesInvesting > 0) await refreshSchemeInvestedValues(db);
 }

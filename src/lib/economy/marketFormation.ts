@@ -3,7 +3,7 @@
  * unmet demand in units of facility capacity. computeMarketFormationSnapshot counts every
  * observed cell before sampling examples, so missing demand stays unknown.
  */
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
 import type { CorporationType } from "@/lib/constants/corporations";
 import { COMMODITY_BASE_PRICES, SECTOR_SUPPLY } from "@/lib/constants/commodities";
@@ -124,22 +124,8 @@ export function computeMarketFormationSnapshot(args: {
   entryFunnel?: NppMarketEntryFunnel | null;
   eraUnitScale: number;
 }): MarketFormationSnapshot {
-  const liveSectors = args.sectors.filter((sector) => sector.mothballed !== true);
-  const activeBuckets = new Set(
-    liveSectors.map((sector) => bucketKey(sector.stateId, sector.sectorType))
-  );
-  const firmsByBucket = new Map<string, number>();
-  const corpsByBucket = new Map<string, Set<string>>();
-  for (const sector of liveSectors) {
-    const key = bucketKey(sector.stateId, sector.sectorType);
-    firmsByBucket.set(key, (firmsByBucket.get(key) ?? 0) + 1);
-    let corps = corpsByBucket.get(key);
-    if (!corps) {
-      corps = new Set();
-      corpsByBucket.set(key, corps);
-    }
-    corps.add(sector.corporationId.toString());
-  }
+  const activeBuckets = new Map<string, { firms: number; corps: Set<string> }>();
+  const corpsByState = new Map<string, Set<string>>();
   type Bucket = {
     countryId: string;
     stateId: string;
@@ -160,6 +146,22 @@ export function computeMarketFormationSnapshot(args: {
         sectorType: sector.sectorType,
       });
     }
+    if (sector.mothballed === true) continue;
+
+    // Count each active site once and share its company ID between the
+    // local market and the whole state. Dormant sites still define cells.
+    const id = sector.corporationId.toString();
+    let bucket = activeBuckets.get(key);
+    if (!bucket) {
+      bucket = { firms: 0, corps: new Set() };
+      activeBuckets.set(key, bucket);
+    }
+    bucket.firms++;
+    bucket.corps.add(id);
+    const stateKey = `${sector.countryId}\u0000${sector.stateId}`;
+    let corps = corpsByState.get(stateKey);
+    if (!corps) corpsByState.set(stateKey, (corps = new Set()));
+    corps.add(id);
   }
 
   const pricesByCommodity = new Map(args.prices.map((price) => [price.commodity, price]));
@@ -179,7 +181,8 @@ export function computeMarketFormationSnapshot(args: {
         : 0;
     });
     const facilityReady = starterUnits > 0 && unmetDemandUnits >= starterUnits;
-    if (facilityReady && !activeBuckets.has(key)) {
+    const active = activeBuckets.get(key);
+    if (facilityReady && !active) {
       facilityReadyByState.set(pool.stateId, (facilityReadyByState.get(pool.stateId) ?? 0) + 1);
     }
     const market = marketValueFor(pool.stateId, pool.sectorType, pricesByCommodity);
@@ -187,9 +190,9 @@ export function computeMarketFormationSnapshot(args: {
     return {
       key,
       pool,
-      active: activeBuckets.has(key),
-      firms: firmsByBucket.get(key) ?? 0,
-      corps: corpsByBucket.get(key)?.size ?? 0,
+      active: !!active,
+      firms: active?.firms ?? 0,
+      corps: active?.corps.size ?? 0,
       starterUnits,
       unmetDemandUnits,
       facilityReady,
@@ -322,7 +325,7 @@ export function computeMarketFormationSnapshot(args: {
         inboundSupplyValue: 0,
         outputValue: 0,
         demandCoverage: { observedCells: 0, positiveUseCells: 0, emptyPositiveUseCells: 0 },
-        corps: new Set<string>(),
+        corps: corpsByState.get(stateKey) ?? new Set<string>(),
       };
       coverageAccum.set(stateKey, row);
     }
@@ -346,10 +349,6 @@ export function computeMarketFormationSnapshot(args: {
       row.inboundSupplyValue += cell.inbound;
       row.outputValue += cell.market.placed;
     }
-  }
-  for (const sector of liveSectors) {
-    const row = coverageAccum.get(`${sector.countryId}\u0000${sector.stateId}`);
-    row?.corps.add(sector.corporationId.toString());
   }
   const coverageByState: StateSectorCoverage[] = [...coverageAccum.values()]
     .map(({ corps, ...row }) => ({ ...row, activeCorps: corps.size }))

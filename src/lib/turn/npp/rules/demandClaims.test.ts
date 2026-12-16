@@ -2,11 +2,9 @@ import { describe, expect, it } from "vitest";
 import { addDemandClaim, isRegionalBookSupplyMix, netUnmetDemandUnits } from "./demandClaims";
 
 describe("isRegionalBookSupplyMix", () => {
-  it("accepts a mix of regional-book services only", () => {
-    expect(isRegionalBookSupplyMix({ healthcare_services: 0.5 })).toBe(true);
-    expect(isRegionalBookSupplyMix({ real_estate_services: 0.5 })).toBe(true);
-  });
-  it("rejects services sold anywhere in their country, whose gap is national", () => {
+  it("rejects all four domestic services now unified onto national country books", () => {
+    expect(isRegionalBookSupplyMix({ healthcare_services: 0.5 })).toBe(false);
+    expect(isRegionalBookSupplyMix({ real_estate_services: 0.5 })).toBe(false);
     expect(isRegionalBookSupplyMix({ construction_services: 0.45 })).toBe(false);
     expect(isRegionalBookSupplyMix({ freight: 0.45 })).toBe(false);
   });

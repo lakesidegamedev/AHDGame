@@ -1,3 +1,4 @@
+import { withNoStore } from "@/lib/api/withNoStore";
 import { uniqueTurnHistory } from "@/lib/turn/rules/turnHistory";
 // GET /api/country/[code]/central-bank/savings — National savings totals, prime/APY, character balances, ledger, chart history
 // Auth: requireBasicAuth
@@ -24,6 +25,7 @@ import {
   estimateSavingsAccrualFromApy,
   savingsApyPercent,
   interestEligibleBalance,
+  savingsAccrualAtApy,
   SAVINGS_CREDIT_INTERVAL_TURNS,
   turnsUntilSavingsCredit,
 } from "@/lib/currency/rules/savingsInterest";
@@ -43,7 +45,10 @@ import { portfolioHistoryCollection } from "@/lib/db/repositories/portfolioHisto
 
 const DEFAULT_PRIME = 2.5;
 
-export async function GET(_request: Request, { params }: { params: Promise<{ code: string }> }) {
+export const GET = withNoStore(async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ code: string }> }
+) {
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
@@ -114,7 +119,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
       loadBankingPolicy(db),
       holderIsCentralBank || !holderId
         ? Promise.resolve(null)
-        : corporationsCollection(db).findOne({ _id: holderId }),
+        : corporationsCollection(db).findOne(
+            { _id: holderId },
+            { projection: { bankCharter: 1, name: 1 } }
+          ),
     ]);
     const validPrivateHolder = holdsPlayerSavings(holderBank?.bankCharter, nationalCurrency);
     let apyPercent = centralBankApyPercent;
@@ -168,10 +176,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
       savingsHolderType === "central-bank"
         ? interestEligibleBalance(savingsBalance, bank?.nationalSavingsBalance ?? 0)
         : savingsBalance;
-    const estimatedAccrualThisTurn =
-      forexEnabled && savingsBalance > 0
+    const estimatedAccrualThisTurn = !forexEnabled
+      ? 0
+      : creditIntervalTurns === 1
         ? estimateSavingsAccrualFromApy(eligibleBalance, accrualApyPercent, nationalCurrency)
-        : 0;
+        : savingsAccrualAtApy(eligibleBalance, accrualApyPercent);
 
     return NextResponse.json({
       countryId,
@@ -205,4 +214,4 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
   } catch (error) {
     return handleRouteError(error);
   }
-}
+});

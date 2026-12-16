@@ -2,11 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
-const { buildBill, getMembers, getConflict, autonomyActive, loadWorldPreset } = vi.hoisted(() => ({
+const { buildBill, loadWorldPreset } = vi.hoisted(() => ({
   buildBill: vi.fn(),
-  getMembers: vi.fn(),
-  getConflict: vi.fn(),
-  autonomyActive: vi.fn(),
   loadWorldPreset: vi.fn().mockResolvedValue("1953-default"),
 }));
 
@@ -14,14 +11,17 @@ vi.mock("@/lib/internationalOrganizations/commands/buildJoinConflictBill", () =>
   buildJoinConflictBill: (...args: unknown[]) => buildBill(...args),
 }));
 vi.mock("@/lib/internationalOrganizations/service", () => ({
-  getMembers: (...args: unknown[]) => getMembers(...args),
-  loadOrganizationDef: vi.fn().mockResolvedValue(null),
-}));
-vi.mock("@/lib/db/collections/conflicts", () => ({
-  getConflict: (...args: unknown[]) => getConflict(...args),
+  loadOrganizationDefsById: vi.fn().mockResolvedValue(new Map()),
 }));
 vi.mock("@/lib/nppAutonomy/featureFlag", () => ({
-  isNppAutonomyActive: (...args: unknown[]) => autonomyActive(...args),
+  isNppAutonomyEnabled: vi.fn().mockResolvedValue(true),
+}));
+vi.mock("@/lib/countryAccess", () => ({
+  getAllCountryAccess: vi.fn().mockResolvedValue({
+    US: { enabledForPlayers: true },
+    FR: { enabledForPlayers: false },
+    BE: { enabledForPlayers: true },
+  }),
 }));
 vi.mock("@/lib/currency/gdpAnchorRate", () => ({
   loadWorldPreset: (...args: unknown[]) => loadWorldPreset(...args),
@@ -52,34 +52,36 @@ function setup(existingBills: unknown[] = []): MockDb {
   });
   db.collection("organizationLegislation").find().toArray.mockResolvedValue([resolution]);
   db.collection("bills").find().toArray.mockResolvedValue(existingBills);
-  db.collection("governmentFormations").findOne.mockImplementation(
-    async ({ _id }: { _id: string }) =>
-      _id === "FR"
-        ? { _id: "FR", countryId: "FR", status: "formed", pmNppId: new ObjectId() }
-        : null
-  );
-  db.collection("npps").findOne.mockResolvedValue({
-    _id: new ObjectId(),
-    countryId: "FR",
-    name: "French Premier",
-    party: "1",
-  });
+  db.collection("conflicts")
+    .find()
+    .toArray.mockResolvedValue([
+      {
+        _id: "germany",
+        name: "The War for Germany",
+        status: "active",
+        sideA: { label: "United States", countries: ["US"] },
+        sideB: { label: "East Germany", countries: ["DD", "RU"] },
+      },
+    ]);
+  db.collection("organizationMemberships")
+    .find()
+    .toArray.mockResolvedValue(
+      ["US", "FR", "BE"].map((countryId) => ({ organizationId: "NATO", countryId }))
+    );
+  const headId = new ObjectId();
+  db.collection("governmentFormations")
+    .find()
+    .toArray.mockResolvedValue([{ _id: "FR", countryId: "FR", status: "formed", pmNppId: headId }]);
+  db.collection("npps")
+    .find()
+    .toArray.mockResolvedValue([
+      { _id: headId, countryId: "FR", name: "French Premier", party: "1" },
+    ]);
   return db;
 }
 
 beforeEach(() => {
   buildBill.mockReset().mockResolvedValue(undefined);
-  getMembers.mockReset().mockResolvedValue(["US", "FR", "BE"]);
-  getConflict.mockReset().mockResolvedValue({
-    _id: "germany",
-    name: "The War for Germany",
-    status: "active",
-    sideA: { label: "United States", countries: ["US"] },
-    sideB: { label: "East Germany", countries: ["DD", "RU"] },
-  });
-  autonomyActive
-    .mockReset()
-    .mockImplementation(async (_db: Db, countryId: string) => countryId === "FR");
 });
 
 describe("reconcileAutonomousWarEntryBills", () => {
@@ -100,6 +102,10 @@ describe("reconcileAutonomousWarEntryBills", () => {
         }),
         sponsor: expect.objectContaining({ isNpp: true, characterName: "French Premier" }),
       })
+    );
+    expect(db.collection("npps").find).toHaveBeenLastCalledWith(
+      { _id: { $in: [expect.any(ObjectId)] } },
+      { projection: { _id: 1, name: 1, party: 1 } }
     );
   });
 

@@ -6,6 +6,108 @@ import { processRegionalDebt } from "./regionalDebtTurn";
 vi.mock("@/lib/country/countryTier", () => ({
   loadCountryTiers: vi.fn(async () => ({ fullSimulationIds: ["US", "CA"] })),
 }));
+it.each([false, true])(
+  "holds annual regional payments and restores the voted amount with a historic key=%s",
+  async (historic) => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    try {
+      const db = createInMemoryDb() as unknown as Db;
+      const states = db.collection("stateBudgets");
+      const id = { _id: "TX" as never };
+      const base = { byCategory: { healthcare: 1440 }, total: 1440 };
+      const programs = Object.fromEntries(
+        [
+          ["clinic", 480],
+          ["medicaid", 960],
+        ].map(([name, amount]) => [
+          name,
+          {
+            programId: name,
+            legislationTypeId: name,
+            policyOptionId: "yes",
+            budgetCategory: "healthcare",
+            authorizedCost: amount,
+            fundedAmount: amount,
+            lastSettledTurn: 39,
+            validThroughTurn: 70,
+            obligationPriority: 5,
+          },
+        ])
+      );
+      await states.insertOne({
+        ...id,
+        ...(historic ? {} : { countryId: "US" }),
+        authorizedSpending: base,
+        spending: base,
+        regionalProgramSettlements: programs,
+        balance: 1000,
+        revenue: { total: 0 },
+      });
+      await processRegionalDebt(db, 40);
+      const closed = await states.findOne(id);
+      expect(closed?.balance).toBe(980);
+      expect(closed?.spending.byCategory.healthcare).toBe(960);
+      expect(closed?.regionalProgramSettlements.clinic.implementationFactor).toBe(0);
+      await processRegionalDebt(db, 40);
+      expect(await states.findOne(id)).toEqual(closed);
+      await states.updateOne(id, {
+        $set: {
+          legislativeSupply: {
+            revision: 1,
+            grants: [
+              {
+                periodStart: 40,
+                effectiveTurn: 41,
+                through: 87,
+                kind: "annual",
+                billId: "approved",
+                lines: [{ programId: "clinic", percent: 150 }],
+              },
+            ],
+          },
+        },
+      });
+      await processRegionalDebt(db, 41);
+      const reopened = await states.findOne(id);
+      expect(reopened?.spending.byCategory.healthcare).toBe(1680);
+      expect(reopened?.balance).toBe(945);
+      expect(reopened?.authorizedSpending).toEqual(base);
+      expect(reopened?.regionalProgramSettlements.clinic).toMatchObject({
+        fundedAmount: 720,
+        authorizedCost: 480,
+        implementationFactor: 1,
+        metricEffectMultiplier: 1.25,
+      });
+      expect(reopened?.regionalProgramSettlements.medicaid).not.toHaveProperty(
+        "metricEffectMultiplier"
+      );
+      await states.updateOne(id, {
+        $set: { "legislativeSupply.grants.0.lines.0.percent": 100 },
+      });
+      await processRegionalDebt(db, 42);
+      const renewed = await states.findOne(id);
+      expect(renewed?.regionalProgramSettlements.clinic).not.toHaveProperty(
+        "metricEffectMultiplier"
+      );
+      expect(renewed?.regionalProgramSettlements.clinic.fundedAmount).toBe(480);
+      await states.updateOne(id, { $set: { "legislativeSupply.grants.0.lines.0.percent": 50 } });
+      await processRegionalDebt(db, 43);
+      const reduced = await states.findOne(id);
+      expect(reduced?.regionalProgramSettlements.clinic).toMatchObject({
+        authorizedCost: 480,
+        fundedAmount: 240,
+        implementationFactor: 0.5,
+      });
+      expect(reduced?.regionalProgramSettlements.clinic.metricEffectMultiplier).toBeCloseTo(
+        7 / 12,
+        12
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }
+);
+
 function fixture() {
   const db = createMockDb();
   const state = {
@@ -64,6 +166,47 @@ describe("regional debt turn", () => {
     const region = await db.collection("regionalBudgets").findOne({ _id: "ON" as never });
     expect(state?.financing).toMatchObject({ principal: 200.1, borrowed: 100.1 });
     expect(region?.financing).toMatchObject({ principal: 200.1, borrowed: 100.1 });
+  });
+
+  it("charges only the part of authorized spending the producer market did not pay", async () => {
+    const db = createInMemoryDb() as unknown as Db;
+    const states = db.collection("stateBudgets");
+    await states.insertOne({
+      _id: "TX" as never,
+      countryId: "US",
+      balance: 30,
+      revenue: { total: 0 },
+      spending: { total: 4800 },
+    });
+    const leg = {
+      applied: true,
+      collection: "stateBudgets",
+      filter: { _id: "TX" },
+      path: "balance",
+    };
+    await db.collection("bankMoneyMoves").insertMany([
+      {
+        _id: "producer-state-public-funding:world:1:US:TX" as never,
+        status: "applied",
+        legs: [{ ...leg, kind: "debit", amount: 40 }],
+      },
+      {
+        _id: "producer-state-public-return:world:1:US:TX" as never,
+        status: "applied",
+        legs: [{ ...leg, kind: "credit", amount: 20 }],
+      },
+      {
+        _id: "producer-state-public-funding:world:2:US:TX" as never,
+        status: "applied",
+        legs: [{ ...leg, kind: "debit", amount: 100 }],
+      },
+    ]);
+    await processRegionalDebt(db, 1, "world");
+    // Opened at 50, paid 20 through the market, and owed 100 in all.
+    expect((await states.findOne({ _id: "TX" as never }))?.financing).toMatchObject({
+      principal: 50,
+      cash: 0,
+    });
   });
 
   it.each(["revenue", "authority"] as const)(

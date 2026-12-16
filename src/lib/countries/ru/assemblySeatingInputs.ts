@@ -4,7 +4,7 @@
  * missing or incompatible winners as explicit vacancies in the seating plan.
  */
 import { type ClientSession, type Db, ObjectId } from "mongodb";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import type { UnifiedCabinetMember } from "@/lib/db/types/unifiedCabinetMember";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { calendarTurn } from "@/lib/utils/gameDate";

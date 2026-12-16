@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Character, GameState } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { GameState } from "@/lib/db/types/gameState";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { processPlayerIncomeTax } from "./playerIncomeTax";

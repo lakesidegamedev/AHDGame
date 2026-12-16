@@ -11,7 +11,7 @@ import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQu
 import { subsidiaryIssuanceBlockReason } from "@/lib/corporations/subsidiaries/issuanceGuard";
 import { hasOpenPrivatizationVote } from "@/lib/corporations/commands/privatization/openVoteGuard";
 import { MAX_PUBLIC_ISSUANCE_PERCENT } from "@/lib/constants/corporations";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { corpLiquidCapitalToAnchor, getCorpFxRate } from "@/lib/currency/corporationCapital";
 import { resolveShareExecutionPrice } from "@/lib/corporations/marketExecution";

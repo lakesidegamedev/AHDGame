@@ -5,12 +5,8 @@
  */
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type {
-  BargainingCampaign,
-  BargainingEscalationLevel,
-  GameConfig,
-  Union,
-} from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { BargainingCampaign, BargainingEscalationLevel, Union } from "@/lib/db/types/union";
 import type { PoliticalMetricId } from "@/lib/politicalMetrics/types";
 import { normalizeServiceIds, servicesWorkerSecurityNudge } from "./unionServices";
 import { loadFundedUnionServices, UNION_SERVICE_FUNDING_PROJECTION } from "./unionServiceFunding";

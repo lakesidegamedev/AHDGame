@@ -259,10 +259,10 @@ function edgeKey(p0: { x: number; y: number }, p1: { x: number; y: number }) {
 /** Stripe repeat length in viewBox units for coincident seat-history segments. */
 const TIE_STRIPE_PERIOD = 14;
 
-function collectSeriesCoords(
-  snapshots: VoteTurnSnapshot[],
+function collectSeriesCoords<TSnapshot>(
+  snapshots: TSnapshot[],
   series: LineSeries[],
-  yValues: (id: string, snap: VoteTurnSnapshot) => number | null,
+  yValues: (id: string, snap: TSnapshot) => number | null,
   xScale: (i: number) => number,
   yScale: (v: number) => number
 ) {
@@ -286,7 +286,7 @@ function collectSeriesCoords(
   });
 }
 
-export function LineGraph({
+export function LineGraph<TSnapshot>({
   snapshots,
   series,
   yValues,
@@ -299,13 +299,13 @@ export function LineGraph({
   thresholdLine,
   tooltipValue,
 }: {
-  snapshots: VoteTurnSnapshot[];
+  snapshots: TSnapshot[];
   series: LineSeries[];
-  yValues: (id: string, snap: VoteTurnSnapshot) => number | null;
+  yValues: (id: string, snap: TSnapshot) => number | null;
   yMin?: number;
   yMax: number;
   yLabel: (v: number) => string;
-  xLabel: (snap: VoteTurnSnapshot) => string;
+  xLabel: (snap: TSnapshot) => string;
   gridCount?: number;
   /** When true, identical line segments (same endpoints) are drawn once with alternating colors (e.g. tied seat counts). */
   stripeCoincidentSegments?: boolean;
@@ -922,11 +922,9 @@ export function GeneralVoteCharts({
 
       {chartToShow === "ev" && hasEvChart && evByTurn ? (
         <LineGraph
-          snapshots={evByTurn as unknown as VoteTurnSnapshot[]}
+          snapshots={evByTurn}
           series={series}
-          yValues={(id, snap) =>
-            (snap as unknown as EvTurnSnapshot).electoralVotesByCandidate[id] ?? null
-          }
+          yValues={(id, snap) => snap.electoralVotesByCandidate[id] ?? null}
           yMax={538}
           yLabel={(v) => `${v}`}
           tooltipValue={(v) => `${Math.round(v)} EV`}

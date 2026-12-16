@@ -17,18 +17,21 @@ import {
   isCeoRecordTurn,
   type NppCeoTrackRecord,
 } from "@/lib/nppAutonomy/v6/rules/ceoTrackRecord";
+import { ceoAlignmentEffects } from "@/lib/corporations/rules/subsidiaryGovernance";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 
 /** Pure: the `npps` writes for this turn's samples against the stored records. */
 export function buildCeoTrackRecordWrites(
   samples: ReturnType<typeof computeCeoSamples>,
   records: ReadonlyMap<string, NppCeoTrackRecord | undefined>,
-  turn: number
+  turn: number,
+  speedMultByNppId?: ReadonlyMap<string, number>
 ): AnyBulkWriteOperation<NPP>[] {
   const setByNpp = new Map<string, Record<string, unknown>>();
   for (const sample of samples) {
     const prior = records.get(sample.nppId)?.[sample.lane];
-    const next = applyCeoSample(prior, sample.relMarginPp, turn);
+    const speedMult = speedMultByNppId?.get(sample.nppId) ?? 1;
+    const next = applyCeoSample(prior, sample.relMarginPp, turn, speedMult);
     if (next === prior) continue;
     const set = setByNpp.get(sample.nppId) ?? {};
     set[`ceoTrackRecord.${sample.lane}`] = next;
@@ -48,6 +51,19 @@ export async function recordNppCeoTrackRecords(
   const samples = computeCeoSamples(lookups.corporations, lookups.sectorsByCorp);
   if (samples.length === 0) return { updated: 0 };
 
+  // Incentive compensation & high alignment accelerate daily executive development.
+  const speedMultByNppId = new Map<string, number>();
+  for (const corp of lookups.corporations) {
+    if (corp.ceoType !== "npp" || !corp.ceoId) continue;
+    const tier = corp.operatorPolicy?.compensationTier;
+    const alignment = corp.ceoPay?.alignment;
+    if (tier == null && alignment == null) continue;
+    const mult = ceoAlignmentEffects(alignment, tier).trackRecordMult;
+    const key = corp.ceoId.toString();
+    const existing = speedMultByNppId.get(key);
+    speedMultByNppId.set(key, existing != null ? Math.max(existing, mult) : mult);
+  }
+
   const ids = [...new Set(samples.map((s) => s.nppId))]
     .filter((id) => ObjectId.isValid(id))
     .map((id) => new ObjectId(id));
@@ -60,7 +76,8 @@ export async function recordNppCeoTrackRecords(
   const writes = buildCeoTrackRecordWrites(
     samples.filter((s) => records.has(s.nppId)),
     records,
-    turn
+    turn,
+    speedMultByNppId
   );
   if (writes.length === 0) return { updated: 0 };
   await nppsCollection(db).bulkWrite(writes, { ordered: false });

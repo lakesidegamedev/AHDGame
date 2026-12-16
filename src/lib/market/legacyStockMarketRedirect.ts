@@ -1,4 +1,4 @@
-import { getExchangeApiKey } from "@/lib/constants/exchangeRegistry";
+import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { legacyStockTabToMarketTab } from "./hubTabs";
 
 /** Translate an old country stock-market URL into its current market-hub URL. */

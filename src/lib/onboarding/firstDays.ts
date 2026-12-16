@@ -1,11 +1,12 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import { getGameTime } from "@/lib/time/gameTime";
+import type { Character } from "@/lib/db/types/character";
 import type { CountryId } from "@/lib/constants/countries";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import type { Document } from "mongodb";
-import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
+import { countActionHistory } from "@/lib/db/repositories/actionHistory";
 
 /**
  * The first-days panel: three goals a new character can act on immediately,
@@ -30,6 +31,8 @@ export interface FirstDaysRace {
   label: string;
   /** Hours until entry closes (primary end), rounded down; null when unknown. */
   closesInHours: number | null;
+  closesOnTurn?: number;
+  senateClass?: number;
   candidates: number;
 }
 
@@ -75,6 +78,8 @@ interface ElectionRow {
   state?: string;
   status?: string;
   primaryEndTime?: Date | string;
+  primaryEndTurn?: number;
+  senateClass?: number;
 }
 
 /**
@@ -89,8 +94,10 @@ export async function loadFirstDays(
 ): Promise<FirstDaysData | null> {
   if (mode === "automatic" && !isInFirstDays(character, now.getTime())) return null;
 
-  const [campaigns, candidacies, elections] = await Promise.all([
-    actionLogsCollection<Document>(db).countDocuments(
+  const [clock, campaigns, candidacies, elections] = await Promise.all([
+    getGameTime(),
+    countActionHistory(
+      db,
       { characterId: character._id, actionType: "campaign" },
       { limit: FIRST_DAYS_CAMPAIGN_GOAL }
     ),
@@ -105,9 +112,8 @@ export async function loadFirstDays(
           state: character.homeState,
           status: { $in: ["upcoming", "active"] },
         },
-        { projection: { electionType: 1, countryId: 1, primaryEndTime: 1 } }
+        { projection: { electionType: 1, primaryEndTurn: 1, primaryEndTime: 1, senateClass: 1 } }
       )
-      .limit(20)
       .toArray(),
   ]);
 
@@ -117,15 +123,28 @@ export async function loadFirstDays(
       const end = e.primaryEndTime ? new Date(e.primaryEndTime).getTime() : NaN;
       return { e, end };
     })
-    .filter(({ end }) => Number.isNaN(end) || end > now.getTime())
-    .sort((a, b) => (a.end || Infinity) - (b.end || Infinity))
+    .filter(({ e, end }) =>
+      typeof e.primaryEndTurn === "number"
+        ? clock.currentTurn < e.primaryEndTurn
+        : Number.isNaN(end) || end >= clock.effectiveNow.getTime()
+    )
+    .sort(
+      (a, b) =>
+        (a.e.primaryEndTurn ?? Infinity) - (b.e.primaryEndTurn ?? Infinity) ||
+        (a.end || Infinity) - (b.end || Infinity)
+    )
     .slice(0, MAX_RACES);
 
   const races: FirstDaysRace[] = await Promise.all(
     open.map(async ({ e, end }) => ({
       id: e._id.toString(),
       label: formatElectionTypeLabel(e.electionType, character.countryId as CountryId),
-      closesInHours: Number.isNaN(end) ? null : Math.floor((end - now.getTime()) / 3_600_000),
+      closesOnTurn: e.primaryEndTurn,
+      senateClass: e.electionType === "senate" ? e.senateClass : undefined,
+      closesInHours:
+        e.primaryEndTurn != null || Number.isNaN(end)
+          ? null
+          : Math.floor((end - clock.effectiveNow.getTime()) / 3_600_000),
       candidates: await electionCandidatesCollection<Document>(db).countDocuments({
         electionId: e._id,
       }),

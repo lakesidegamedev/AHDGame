@@ -1,5 +1,5 @@
 import type { Filter, ObjectId } from "mongodb";
-import type { ElectionCandidate } from "@/lib/db/types";
+import type { ElectionCandidate } from "@/lib/db/types/election";
 
 /**
  * NPP candidacies use `characterId === npp._id` (see `turn/npp/electionEntry.ts`).

@@ -5,6 +5,7 @@ vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({ fenceEconomicTurn: async
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { ObjectId } from "mongodb";
+import { GET, PATCH, POST } from "./route";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/auth", () => ({
@@ -36,6 +37,17 @@ vi.mock("@/lib/db/patreonBorders", () => ({
 vi.mock("@/lib/notifications", () => ({
   createNotification: vi.fn(() => Promise.resolve()),
 }));
+vi.mock("@/lib/financialTxLog/emit", () => ({
+  emitTxStrict: vi.fn(),
+}));
+vi.mock("@sentry/nextjs", () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+  withScope: vi.fn(
+    (fn: (scope: { setTag: () => void; setExtra: () => void; setUser: () => void }) => unknown) =>
+      fn({ setTag: vi.fn(), setExtra: vi.fn(), setUser: vi.fn() })
+  ),
+}));
 
 /** Same id string/ObjectId pair for `requireBasicAuth` and `characters.findOne`. */
 const testUserId = new ObjectId();
@@ -43,7 +55,7 @@ const testUserId = new ObjectId();
 let db: MockDb;
 
 beforeEach(async () => {
-  vi.resetModules();
+  vi.clearAllMocks();
   db = createMockDb();
   db.collection("characters");
   db.collection("newsPosts");
@@ -82,7 +94,6 @@ describe("POST /api/news", () => {
     db.collectionMocks.characters!.findOne.mockResolvedValue(char);
     db.collectionMocks.newsPosts!.findOne.mockResolvedValue(null);
 
-    const { POST } = await import("./route");
     const res = await POST(
       new Request("http://localhost/api/news", {
         method: "POST",
@@ -121,7 +132,6 @@ describe("POST /api/news", () => {
         _id: new ObjectId(),
         createdAt: new Date(Date.now() - elapsed),
       });
-      const { POST } = await import("./route");
       const res = await POST(
         new Request("http://localhost/api/news", {
           method: "POST",
@@ -144,7 +154,6 @@ describe("POST /api/news", () => {
       createdAt: new Date(),
     });
 
-    const { POST } = await import("./route");
     const res = await POST(
       new Request("http://localhost/api/news", {
         method: "POST",
@@ -159,6 +168,51 @@ describe("POST /api/news", () => {
 });
 
 describe("GET /api/news", () => {
+  it("orders visible articles by net reactions with a stable timestamp tie break", async () => {
+    const authorId = new ObjectId();
+    const res = await GET(
+      new Request(`http://localhost/api/news?sort=popular&authorId=${authorId}&offset=20`)
+    );
+
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.newsPosts!.aggregate).toHaveBeenCalledWith([
+      {
+        $match: {
+          $and: [
+            {
+              authorId,
+              parentId: { $exists: false },
+              isSystem: { $ne: true },
+              feedType: { $ne: "advertisement" },
+            },
+            { $or: [{ moderation: { $exists: false } }, { "moderation.status": "visible" }] },
+          ],
+        },
+      },
+      {
+        $set: {
+          popularity: {
+            $subtract: [
+              { $ifNull: ["$reactions.agree", 0] },
+              { $ifNull: ["$reactions.disagree", 0] },
+            ],
+          },
+        },
+      },
+      { $sort: { popularity: -1, createdAt: -1, _id: -1 } },
+      { $skip: 20 },
+      { $limit: 20 },
+      { $unset: "popularity" },
+    ]);
+  });
+
+  it("keeps sponsored posts chronological when an article sort is supplied", async () => {
+    const res = await GET(new Request("http://localhost/api/news?feed=advertisement&sort=popular"));
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.newsPosts!.aggregate).not.toHaveBeenCalled();
+    expect(db.collectionMocks.newsPosts!.find).toHaveBeenCalled();
+  });
+
   it("returns player-authored title and body text without replacement", async () => {
     const postId = new ObjectId();
     const authorId = new ObjectId();
@@ -184,7 +238,6 @@ describe("GET /api/news", () => {
 
     db.collectionMocks.newsPosts!.find.mockReturnValue(postsCursor as never);
 
-    const { GET } = await import("./route");
     const res = await GET(new Request("http://localhost/api/news"));
     const json = await res.json();
 
@@ -198,12 +251,96 @@ describe("GET /api/news", () => {
       $and: [
         {
           parentId: { $exists: false },
-          $or: [{ isSystem: true }, { feedType: { $ne: "advertisement" } }],
+          isSystem: { $ne: true },
+          feedType: { $ne: "advertisement" },
         },
         {
           $or: [{ moderation: { $exists: false } }, { "moderation.status": "visible" }],
         },
       ],
     });
+  });
+
+  it("queries only National Wire Service posts for feed=wire and ignores authorId and popular sort", async () => {
+    const authorId = new ObjectId();
+    const res = await GET(
+      new Request(`http://localhost/api/news?feed=wire&sort=popular&authorId=${authorId}`)
+    );
+
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.newsPosts!.aggregate).not.toHaveBeenCalled();
+    expect(db.collectionMocks.newsPosts!.find).toHaveBeenCalledWith({
+      $and: [
+        {
+          parentId: { $exists: false },
+          isSystem: true,
+        },
+        {
+          $or: [{ moderation: { $exists: false } }, { "moderation.status": "visible" }],
+        },
+      ],
+    });
+  });
+
+  it("filters feed=wire by a valid category and ignores unknown categories", async () => {
+    const validRes = await GET(
+      new Request("http://localhost/api/news?feed=wire&category=executive")
+    );
+    expect(validRes.status).toBe(200);
+    expect(db.collectionMocks.newsPosts!.find).toHaveBeenLastCalledWith({
+      $and: [
+        {
+          parentId: { $exists: false },
+          isSystem: true,
+          category: "executive",
+        },
+        {
+          $or: [{ moderation: { $exists: false } }, { "moderation.status": "visible" }],
+        },
+      ],
+    });
+
+    const invalidRes = await GET(
+      new Request("http://localhost/api/news?feed=wire&category=not-a-category&offset=20")
+    );
+    expect(invalidRes.status).toBe(200);
+    expect(db.collectionMocks.newsPosts!.find).toHaveBeenLastCalledWith({
+      $and: [
+        {
+          parentId: { $exists: false },
+          isSystem: true,
+        },
+        {
+          $or: [{ moderation: { $exists: false } }, { "moderation.status": "visible" }],
+        },
+      ],
+    });
+  });
+});
+
+describe("company byline access", () => {
+  it("keeps the private list and roster changes behind sign-in", async () => {
+    const { requireBasicAuth } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireBasicAuth).mockResolvedValue({
+      ok: false,
+      response: Response.json({ error: "Sign in" }, { status: 401 }),
+    } as never);
+    const result = await GET(new Request("http://localhost/api/news?view=bylines"));
+    expect(result.status).toBe(401);
+    expect(result.headers.get("Cache-Control")).toContain("no-store");
+    expect(
+      (await PATCH(new Request("http://localhost/api/news", { method: "PATCH" }))).status
+    ).toBe(401);
+  });
+
+  it("rejects malformed roster changes before reaching the company", async () => {
+    const result = await PATCH(
+      new Request("http://localhost/api/news", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "appoint", characterId: "unknown" }),
+      })
+    );
+    expect(result.status).toBe(400);
   });
 });

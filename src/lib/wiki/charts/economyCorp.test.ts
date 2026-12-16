@@ -12,7 +12,7 @@ import { loyaltyLabel } from "@/lib/market/brandLoyalty";
 import { getSprawlModifier } from "@/lib/constants/corporations";
 import { unionPremium } from "@/lib/labour/unionization";
 import { STRIKE_UNIONIZATION_THRESHOLD } from "@/lib/labour/strikes";
-import { COMMAND_CEILING, DUAL_TRACK_CEILING } from "@/lib/constants/commandEconomy";
+import { COMMAND_CEILING, DUAL_TRACK_CEILING } from "@/lib/constants/commandEconomyTables";
 import { MARKETIZATION_SCHEDULE } from "@/lib/constants/marketizationSchedule";
 import { COMMODITY_PRICE_DRIFT_RATE } from "@/lib/constants/commodities";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";

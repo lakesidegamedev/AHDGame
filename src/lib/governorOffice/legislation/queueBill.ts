@@ -1,7 +1,8 @@
 import { withAtomicStatusResult } from "@/lib/api/withAtomicStatusResult";
 import type { Db, ObjectId } from "mongodb";
 import { ObjectId as MongoObjectId } from "mongodb";
-import type { GovernorQueuedBill, StateBillProvision } from "@/lib/db/types";
+import type { GovernorQueuedBill } from "@/lib/db/types/governorQueuedBill";
+import type { StateBillProvision } from "@/lib/db/types/stateBill";
 import { getSubNationalLegislatureKey, type CountryId } from "@/lib/constants/countries";
 import { STATE_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
 import { BILL_PROPOSE_ACTION_COST, getProvisionCostTotal } from "@shared/constants/legislation";

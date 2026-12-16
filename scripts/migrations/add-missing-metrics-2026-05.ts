@@ -12,15 +12,15 @@
  */
 
 import { closeDb, connectDb } from "../utils/db";
-import type { StateMetrics } from "../../src/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { StateMetricBaseline } from "../../src/lib/db/types/statePolicy";
-import { stateMetrics as usStateMetrics } from "../../src/lib/seeds/reference/stateMetrics";
-import { ukStateMetrics } from "../../src/lib/seeds/uk/ukStateMetrics";
+import { stateMetrics as usStateMetrics } from "../../src/lib/countries/us/data/usStateMetrics";
+import { ukStateMetrics } from "../../src/lib/countries/uk/data/ukStateMetrics";
 import { jpStateMetrics } from "../../src/lib/countries/jp/data/jpStateMetrics";
-import { deStateMetrics } from "../../src/lib/seeds/de/deStateMetrics";
-import { ieStateMetrics } from "../../src/lib/seeds/ie/ieStateMetrics";
-import { brStateMetrics } from "../../src/lib/seeds/br/brStateMetrics";
-import { cnStateMetrics } from "../../src/lib/seeds/cn/cnStateMetrics";
+import { deStateMetrics } from "../../src/lib/countries/de/data/deStateMetrics";
+import { ieStateMetrics } from "../../src/lib/countries/ie/data/ieStateMetrics";
+import { brStateMetrics } from "../../src/lib/countries/br/data/brStateMetrics";
+import { cnStateMetrics } from "../../src/lib/countries/cn/data/cnStateMetrics";
 import { computeNationalMetrics } from "../../src/lib/nationalMetrics";
 import {
   UNIFORM_METRIC_PATHS,

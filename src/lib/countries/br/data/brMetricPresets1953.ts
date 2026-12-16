@@ -1,4 +1,4 @@
-import type { MetricPresetBundle } from "@/lib/seeds/br/brMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/br/data/brMetricPresets";
 
 /**
  * 1953 Brazil — Getúlio Vargas (2nd term; Estado Novo authoritarian legacy; suicide Aug 1954).

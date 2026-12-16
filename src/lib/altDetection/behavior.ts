@@ -166,18 +166,20 @@ export interface ActivitySession {
 export const SESSION_GAP_MS = 30 * 60 * 1000;
 
 /** Maximum gap between one account's last event and the other's first for
- * the transition to count as a handoff. Ten minutes is about how long it
- * takes to log out, switch accounts, and log back in. */
-const HANDOFF_MAX_GAP_MS = 10 * 60 * 1000;
+ * the transition to count as a handoff. Five minutes catches real logout/login
+ * switching without sweeping in unrelated players around hourly turns. */
+const HANDOFF_MAX_GAP_MS = 5 * 60 * 1000;
 
 /** Minimum handoff transitions before the pattern is treated as evidence.
- * Two accounts will alternate by chance occasionally; four times without a
- * single concurrent session is a pattern. */
-const MIN_HANDOFFS = 4;
+ * Six tight transitions with strong alternation and zero concurrent play
+ * separates single-operator switching from hourly-turn coincidence. */
+const MIN_HANDOFFS = 6;
 
-/** Minimum sessions per side. A pair with two sessions each can hit four
- * handoffs trivially. */
-const MIN_SESSIONS_PER_SIDE = 4;
+/** Minimum sessions per side before evaluating handoffs. */
+const MIN_SESSIONS_PER_SIDE = 5;
+
+/** Minimum strictly-alternating session run (A, B, A, B) to qualify. */
+const MIN_LONGEST_ALTERNATION = 4;
 
 /**
  * Maximum share of the shorter account's online time that may overlap with
@@ -326,17 +328,69 @@ export function analyzeSessionInterleave(
   if (a.length < MIN_SESSIONS_PER_SIDE || b.length < MIN_SESSIONS_PER_SIDE) {
     return { ...base, qualifies: false, reason: "too_few_sessions" };
   }
-  if (handoffs < MIN_HANDOFFS) {
+  if (handoffs < MIN_HANDOFFS || alternation < MIN_LONGEST_ALTERNATION) {
     return { ...base, qualifies: false, reason: "too_few_handoffs" };
   }
   // Overlap is only disqualifying when there IS measurable online time to
   // compare. Two accounts made entirely of single-event sessions have zero
-  // duration and therefore zero overlap by construction — that's a clean
-  // alternation pattern, not a missing check.
+  // duration and therefore zero overlap by construction.
   if (shorter > 0 && overlapRatio > MAX_CONCURRENT_OVERLAP_RATIO) {
     return { ...base, qualifies: false, reason: "concurrent_activity" };
   }
   return { ...base, qualifies: true };
+}
+
+export interface SimultaneousActivityResult {
+  /** Distinct action pairs where both accounts acted within 15 seconds. */
+  within15s: number;
+  /** Distinct action pairs where both accounts acted within 60 seconds. */
+  within60s: number;
+}
+
+const SIMULTANEOUS_15S_MS = 15 * 1000;
+const SIMULTANEOUS_60S_MS = 60 * 1000;
+
+/**
+ * Count how many times two accounts executed game actions within 15s and 60s
+ * of each other. Repeated tight simultaneous actions are strong exonerating
+ * evidence that two separate humans are at their keyboards at the same time.
+ */
+export function countSimultaneousActions(a: Date[], b: Date[]): SimultaneousActivityResult {
+  if (a.length === 0 || b.length === 0) return { within15s: 0, within60s: 0 };
+  const sortedA = a
+    .map((d) => d.getTime())
+    .filter((t) => Number.isFinite(t))
+    .sort((x, y) => x - y);
+  const sortedB = b
+    .map((d) => d.getTime())
+    .filter((t) => Number.isFinite(t))
+    .sort((x, y) => x - y);
+  if (sortedA.length === 0 || sortedB.length === 0) return { within15s: 0, within60s: 0 };
+
+  let within15s = 0;
+  let within60s = 0;
+  let j = 0;
+  let lastCounted60s = -Infinity;
+  let lastCounted15s = -Infinity;
+
+  for (const ta of sortedA) {
+    while (j < sortedB.length && sortedB[j] < ta - SIMULTANEOUS_60S_MS) j += 1;
+    let bestDelta = Infinity;
+    for (let k = j; k < sortedB.length && sortedB[k] <= ta + SIMULTANEOUS_60S_MS; k += 1) {
+      const delta = Math.abs(sortedB[k] - ta);
+      if (delta < bestDelta) bestDelta = delta;
+    }
+    if (bestDelta <= SIMULTANEOUS_60S_MS && ta - lastCounted60s >= SIMULTANEOUS_60S_MS) {
+      within60s += 1;
+      lastCounted60s = ta;
+    }
+    if (bestDelta <= SIMULTANEOUS_15S_MS && ta - lastCounted15s >= SIMULTANEOUS_15S_MS) {
+      within15s += 1;
+      lastCounted15s = ta;
+    }
+  }
+
+  return { within15s, within60s };
 }
 
 // ─── Shared-target overlap (behavioral_similarity inputs) ──────────────────

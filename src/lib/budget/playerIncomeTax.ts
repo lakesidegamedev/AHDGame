@@ -6,7 +6,10 @@
 import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import type { TradeHistoryEntry } from "@/lib/db/types/tradeHistory";
 import { type Db, type AnyBulkWriteOperation } from "mongodb";
-import type { Character, StateBudget, ExchangeRate, GameState } from "@/lib/db/types";
+import type { StateBudget } from "@/lib/db/types/budget";
+import type { Character } from "@/lib/db/types/character";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { GameState } from "@/lib/db/types/gameState";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";

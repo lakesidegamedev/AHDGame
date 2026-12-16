@@ -1,3 +1,5 @@
+import { loadResetTreasuryCashTargetsFromGameState } from "@/lib/resetFinance/treasuryTarget";
+import type { ResetVersionState } from "@/lib/resetVersions/rules";
 import { organizationFundCountry } from "@/lib/internationalOrganizations/cashLedger";
 import type { CountryId } from "@/lib/constants/countries";
 import { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";
@@ -253,11 +255,25 @@ async function collectBalanceState(
   }
 
   // --- Governments: federalBudget treasuryBalance ----------------------------
-  const gameState = await gameStateCollection<{
-    _id: string;
-    preset?: string;
-    worldEpochId?: string;
-  }>(db).findOne({ _id: "current" }, { projection: { preset: 1, worldEpochId: 1 } });
+  const gameState = await gameStateCollection<
+    ResetVersionState & {
+      _id: string;
+      preset?: string;
+      worldEpochId?: string;
+    }
+  >(db).findOne(
+    { _id: "current" },
+    {
+      projection: {
+        preset: 1,
+        worldEpochId: 1,
+        resetWorldId: 1,
+        resetVersionSeeds: 1,
+        cabinetSystemVersion: 1,
+        metricsSystemVersion: 1,
+      },
+    }
+  );
   const producerWalletCursor = producerEconomyAccountsCollection(db).find(
     { worldEpoch: gameState?.worldEpochId ?? "" },
     { projection: { currency: 1, cash: 1 } }
@@ -287,6 +303,9 @@ async function collectBalanceState(
     treasuryCashLocal?: number;
     currencyCode?: CurrencyCode;
   }>(db);
+  const targets = treasuryCashLedgerEnabled
+    ? await loadResetTreasuryCashTargetsFromGameState(db, gameState)
+    : undefined;
   const budgetCursor = budgets.find(
     {},
     {
@@ -312,11 +331,12 @@ async function collectBalanceState(
     // a budget-only authored valuation is not an exchangeRates trading quote.
     accountValuations[account] = valuation;
     add(balances, account, b.treasuryBalance / valuation.anchorRate);
-    if (treasuryCashLedgerEnabled && typeof b.treasuryCashLocal === "number") {
+    const spendable = targets?.get(b.countryId)?.cashLocal ?? b.treasuryCashLocal;
+    if (treasuryCashLedgerEnabled && typeof spendable === "number") {
       add(
         balances,
         accountId("government_cash", b.countryId, cur),
-        b.treasuryCashLocal / valuation.anchorRate
+        spendable / valuation.anchorRate
       );
       accountValuations[accountId("government_cash", b.countryId, cur)] = valuation;
     }

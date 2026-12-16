@@ -595,6 +595,92 @@ describe("processCompletedNationalElections", () => {
     expect(coalitionOp.updateMany.update.$set.chairCharacterId.equals(PERSON_Q_ID)).toBe(true);
   });
 
+  it("ends an interim appointment and removal vacancy when its chair election closes", async () => {
+    const election = makeElection(US_ELECTION_ID, "US", "chair");
+    const interim = new ObjectId();
+    const vacancy = new ObjectId();
+    setMockCollection("nationalPartyElections", {
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([election]) }),
+      bulkWrite: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
+    });
+    setMockCollection("nationalPartyCandidates", {
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+    });
+    setMockCollection("nationalPartyVotes", {
+      aggregate: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+    });
+    const partyBulkWrite = vi.fn().mockResolvedValue({ modifiedCount: 1 });
+    setMockCollection("politicalParties", {
+      find: vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([
+          {
+            ...usParty,
+            chairId: interim,
+            interimChairVacancy: { removalId: vacancy, openedAtTurn: 1 },
+            interimChair: {
+              characterId: interim,
+              vacancyId: vacancy,
+              electionId: election._id,
+            },
+          },
+        ]),
+      }),
+      bulkWrite: partyBulkWrite,
+    });
+    setMockCollection("coalitions", { bulkWrite: vi.fn().mockResolvedValue({ modifiedCount: 0 }) });
+    const { processCompletedNationalElections } = await import("./nationalPartyElections");
+    await processCompletedNationalElections(10);
+    expect(partyBulkWrite.mock.calls[0][0][0].updateOne).toMatchObject({
+      filter: { "interimChairVacancy.openedAtTurn": { $lt: election.endTurn } },
+      update: [{ $set: { interimChair: null, interimChairVacancy: null } }],
+    });
+  });
+
+  it("clears coalition leadership when an interim candidate stands but the election has no winner", async () => {
+    const election = makeElection(US_ELECTION_ID, "US", "chair");
+    const interim = new ObjectId();
+    const vacancy = new ObjectId();
+    const candidate = makeCandidate(US_ELECTION_ID, interim, "Interim", "chair");
+    setMockCollection("nationalPartyElections", {
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([election]) }),
+      bulkWrite: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
+    });
+    setMockCollection("nationalPartyCandidates", {
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([candidate]) }),
+    });
+    setMockCollection("nationalPartyVotes", {
+      aggregate: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+    });
+    setMockCollection("politicalParties", {
+      find: vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([
+          {
+            ...usParty,
+            chairId: interim,
+            interimChairVacancy: { removalId: vacancy, openedAtTurn: 1 },
+            interimChair: {
+              characterId: interim,
+              vacancyId: vacancy,
+              electionId: election._id,
+            },
+          },
+        ]),
+      }),
+      bulkWrite: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
+    });
+    const coalitionBulkWrite = vi.fn().mockResolvedValue({ modifiedCount: 1 });
+    setMockCollection("coalitions", { bulkWrite: coalitionBulkWrite });
+    const { processCompletedNationalElections } = await import("./nationalPartyElections");
+    await processCompletedNationalElections(10);
+    expect(coalitionBulkWrite).toHaveBeenCalledWith([
+      expect.objectContaining({
+        updateMany: expect.objectContaining({
+          update: { $set: expect.objectContaining({ chairCharacterId: null }) },
+        }),
+      }),
+    ]);
+  });
+
   it("does not update any party when the seat is already vacant and no candidates stand", async () => {
     const election = makeElection(US_ELECTION_ID, "US");
 
@@ -1630,6 +1716,68 @@ describe("createMissingNationalElections", () => {
       expect(doc.endTurn).toBe(150);
       expect(doc.durationTurns).toBe(30); // 150 - 120
     }
+  });
+
+  it("keeps future committee elections on the shared duration when UK leadership uses four days", async () => {
+    const ukParty = {
+      ...party,
+      countryId: "UK",
+      _id: new ObjectId(),
+      sequentialId: 2,
+      customUkLeadershipDurationTurns: 96,
+      customElectionDurationTurns: 240,
+    };
+    const insertMany = vi.fn().mockResolvedValue({ insertedCount: 1 });
+    setMockCollection("nationalCommitteeElections", {
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+      insertMany,
+    });
+    setMockCollection("politicalParties", {
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([ukParty]) }),
+      findOne: vi.fn().mockResolvedValue(ukParty),
+    });
+    setMockCollection("characters", {
+      find: vi.fn().mockReturnValue({
+        project: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+      }),
+    });
+    const { createMissingCommitteeElections } = await import("./nationalCommitteeElections");
+    await createMissingCommitteeElections(120, 168, new Date(), undefined);
+    expect(insertMany).toHaveBeenCalledOnce();
+    expect(insertMany.mock.calls[0][0]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ countryId: "UK", durationTurns: 240, endTurn: 360 }),
+      ])
+    );
+  });
+
+  it("uses the UK-only duration for future leadership elections", async () => {
+    const ukParty = {
+      ...party,
+      countryId: "UK",
+      _id: new ObjectId(),
+      sequentialId: 2,
+      customUkLeadershipDurationTurns: 96,
+      customElectionDurationTurns: 240,
+    };
+    const insertMany = vi.fn().mockResolvedValue({ insertedCount: 3 });
+    setMockCollection("nationalPartyElections", { find: electionFind([], []), insertMany });
+    setMockCollection("politicalParties", {
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([ukParty]) }),
+    });
+    setMockCollection("characters", {
+      find: vi.fn().mockReturnValue({
+        project: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+      }),
+    });
+    const { createMissingNationalElections } = await import("./nationalPartyElections");
+    await createMissingNationalElections(120, 72, new Date(), undefined);
+    expect(insertMany).toHaveBeenCalledOnce();
+    expect(insertMany.mock.calls[0][0]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ countryId: "UK", durationTurns: 96, endTurn: 216 }),
+      ])
+    );
   });
 
   it("does not align parties with a voted custom duration", async () => {

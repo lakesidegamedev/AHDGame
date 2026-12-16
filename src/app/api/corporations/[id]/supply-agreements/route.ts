@@ -5,12 +5,13 @@ import { handleRouteError } from "@/lib/api/errors";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { requireCeo, resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { proposeSupplyAgreement } from "@/lib/corporations/commands/supplyAgreements";
+import { listSupplyContractCounterparties } from "@/lib/corporations/supplyExchange/listCounterparties";
 import {
   contractCancelEffectiveTurn,
   type SupplyAgreementOffer,
   type SupplyAgreement,
 } from "@/lib/db/types/supplyAgreement";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { GameState } from "@/lib/db/types/gameState";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commodities";
@@ -31,6 +32,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { consumerEconomyShare } from "@/lib/market/producerMarket/consumerEconomyRules";
 import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
 
 interface RouteParams {
@@ -56,8 +58,11 @@ function serializeOffer(offer: SupplyAgreementOffer) {
   };
 }
 
-/** GET: list this corp's supply agreements (as supplier or buyer). */
-export async function GET(_request: Request, { params }: RouteParams) {
+/** GET: list this corp's supply agreements, or active direct contract counterparties when view=counterparties. */
+export async function GET(request: Request, { params }: RouteParams) {
+  if (new URL(request.url).searchParams.get("view") === "counterparties") {
+    return listSupplyContractCounterparties(request, { params });
+  }
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
@@ -150,7 +155,13 @@ export async function GET(_request: Request, { params }: RouteParams) {
         ),
         gameConfigCollection(db).findOne(
           { _id: "default" },
-          { projection: { commandEconomyEnabled: 1 } }
+          {
+            projection: {
+              commandEconomyEnabled: 1,
+              producerConsumerEconomyStage: 1,
+              producerConsumerEconomyStartTurn: 1,
+            },
+          }
         ),
       ]);
       const context = {
@@ -200,7 +211,12 @@ export async function GET(_request: Request, { params }: RouteParams) {
         buyerStatesByCommodity[commodity] = buyerCommodityUse(
           sectors,
           commodity,
-          context.turn
+          context.turn,
+          consumerEconomyShare(
+            config?.producerConsumerEconomyStage,
+            config?.producerConsumerEconomyStartTurn,
+            context.turn
+          )
         ).states.map((stateId) => ({ id: stateId, name: stateNameById.get(stateId) ?? stateId }));
       }
     }

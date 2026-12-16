@@ -20,7 +20,7 @@ import {
 } from "@/lib/auth/centralLogin";
 import { isAuthMigrationFenced } from "@/lib/auth/sourceFence";
 import { isProviderSubjectBanned, recordProviderLinkEvent } from "@/lib/auth/providerLinkHistory";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import type { OAuthCookieStore, OAuthDb, OAuthLinkAdapter } from "./types";
 import { usersCollection } from "@/lib/db/repositories/users";
 

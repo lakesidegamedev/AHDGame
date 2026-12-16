@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { Modal } from "@/components/ui/Modal";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 
 // Both panels are full campaign screens (CanvassingPanel alone is ~620 lines)
 // and only mount after the player opens the modal, so they must not sit in the

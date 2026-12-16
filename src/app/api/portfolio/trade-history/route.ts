@@ -11,7 +11,7 @@ import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, badRequest, forbidden } from "@/lib/api/errors";
-import type { ShareTradeHistory } from "@/lib/db/types";
+import type { ShareTradeHistory } from "@/lib/db/types/shareTradeHistory";
 import { computeRealizedPnlByCorporation, type LedgerViewer } from "@/lib/corporations/tradeLedger";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { shareTradeHistoryCollection } from "@/lib/db/repositories/shareTradeHistory";

@@ -1,3 +1,4 @@
+import { commodityMixWeights, mixWeightFor } from "@/lib/market/rules/commodityMixWeights";
 import { priceRealizationFactor } from "@/lib/market/priceRealization";
 /** Group supply uses existing turn snapshots and adds no per-corporation queries or cash transfers. */
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
@@ -6,8 +7,10 @@ import { CEO_ARCHETYPE_MODIFIERS } from "@/lib/npp/ceoArchetype";
 import { groupOperator } from "@/lib/corporations/groups/operator";
 import { computeSupplyAgreementSectorDemand } from "@/lib/corporations/groups/rules/inputDemand";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
+import { FREIGHT_CLASS_BY_COMMODITY, freightTeuPerUnitHop } from "@/lib/logistics/freightClass";
 import {
-  commodityMixWeight,
+  COMMODITY_BASE_PRICES,
+  COMMODITY_TYPES,
   eraScaledBasePrices,
   plantsSupplyScaledUnits,
   embargoSupplyFactorFor,
@@ -16,7 +19,7 @@ import {
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import {
   fxRateForCorpFromMap,
-  fxRateForSectorHostFromMap,
+  fxRateForCurrencyFromMap,
   resolveSectorHostCurrencyCode,
   corpCapitalToAnchor,
 } from "@/lib/currency/corporationCapital";
@@ -29,7 +32,8 @@ export function buildGroupSupplyContext(
   lookups: CorporationLookups,
   turn: number,
   agreements: readonly SettleableSupplyAgreement[] = [],
-  membership?: import("@/lib/corporations/groups/groupMembership").GroupMembership
+  membership?: import("@/lib/corporations/groups/groupMembership").GroupMembership,
+  clearingSellers?: ReadonlyMap<string, string>
 ): NonNullable<Parameters<typeof computeClearingFactors>[0]["groupSupply"]> {
   const groups = membership ?? resolveGroupRows(lookups.corporations);
   const members = lookups.corporations.flatMap((c) => {
@@ -53,10 +57,11 @@ export function buildGroupSupplyContext(
     );
     // Protect a full turn of operating commitments in addition to the NPP reserve.
     const costs = (lookups.sectorsByCorp.get(c._id.toString()) ?? []).reduce((sum, sector) => {
+      const sectorCurrencyCode = resolveSectorHostCurrencyCode(sector, c);
       const revenue = readCorpEconomicAnchor(
         sector.realizedRevenue ?? sector.revenue,
-        resolveSectorHostCurrencyCode(sector, c),
-        fxRateForSectorHostFromMap(sector, c, lookups.exchangeRatesByCurrency)
+        sectorCurrencyCode,
+        fxRateForCurrencyFromMap(sectorCurrencyCode, lookups.exchangeRatesByCurrency)
       );
       return sum + Math.max(0, (revenue * (1 - (sector.profitMargin ?? 0) / 100)) / TURNS_PER_DAY);
     }, 0);
@@ -115,18 +120,43 @@ export function buildGroupSupplyContext(
   }
   // The era price table is one object per world, not one per sector.
   const basePrices = eraScaledBasePrices(lookups.eraUnitScale);
+  // Public freight rate per unit per state-line crossing, per-turn anchor money,
+  // so a cross-region group lane pays what the sourcing pass would have charged
+  // to haul the same goods into that state.
+  const freightUnitChargePerHopByCommodity = new Map<CommodityType, number>();
+  {
+    const freightUnitPrice =
+      COMMODITY_BASE_PRICES.freight *
+      (lookups.priceRatioByCommodity.get("freight" as CommodityType) ?? 1);
+    for (const commodity of COMMODITY_TYPES) {
+      const freightClass = FREIGHT_CLASS_BY_COMMODITY[commodity];
+      if (!freightClass) continue;
+      const perHop = (freightUnitPrice * freightTeuPerUnitHop(freightClass)) / TURNS_PER_DAY;
+      if (perHop > 0) freightUnitChargePerHopByCommodity.set(commodity, perHop);
+    }
+  }
+  // `null` means buildCorporationLookups skipped the trade graph because the
+  // world has open postwar trade (no block embargoes or funded tariffs).
+  const tradeOpen = lookups.tradeRoutes
+    ? (commodity: CommodityType, fromCountryId: string, toCountryId: string) =>
+        lookups.tradeRoutes!.affinityFor(commodity, fromCountryId as never, toCountryId as never) >
+        0
+    : lookups.tradeRoutes === null
+      ? () => true
+      : undefined;
   for (const [corpId, sectors] of lookups.sectorsByCorp) {
     const corp = lookups.corpById.get(corpId);
     if (!corp || corp.suspended) continue;
+    const contracted = contractedByBuyer.get(corpId);
     for (const sector of sectors) {
       const sectorId = sector._id.toString();
       const countryId =
         lookups.stateCountryMap?.get(sector.stateId) ?? sector.countryId ?? corp.countryId ?? "";
-      locationBySector.set(sectorId, { countryId, stateId: sector.stateId });
+      const sectorCurrencyCode = resolveSectorHostCurrencyCode(sector, corp);
       const revenueAnchor = readCorpEconomicAnchor(
         sector.revenue,
-        resolveSectorHostCurrencyCode(sector, corp),
-        fxRateForSectorHostFromMap(sector, corp, lookups.exchangeRatesByCurrency)
+        sectorCurrencyCode,
+        fxRateForCurrencyFromMap(sectorCurrencyCode, lookups.exchangeRatesByCurrency)
       );
       const demand = computeSupplyAgreementSectorDemand({
         preset: lookups.preset,
@@ -150,13 +180,15 @@ export function buildGroupSupplyContext(
       });
       for (const [commodity, units] of demand) {
         if (commodity.includes("@")) continue;
-        const contracted = contractedByBuyer.get(corpId);
         // State-addressed obligations consume their lane before a corporation-wide obligation.
         let commitment = 0;
-        for (const key of [commodity + "@" + sector.stateId, commodity]) {
-          const take = Math.min(Math.max(0, units - commitment), contracted?.get(key) ?? 0);
-          commitment += take;
-          if (contracted) contracted.set(key, Math.max(0, (contracted.get(key) ?? 0) - take));
+        if (contracted) {
+          for (const key of [commodity + "@" + sector.stateId, commodity]) {
+            const remaining = contracted.get(key) ?? 0;
+            const take = Math.min(Math.max(0, units - commitment), remaining);
+            commitment += take;
+            contracted.set(key, Math.max(0, remaining - take));
+          }
         }
         const rows = buyersByCommodity.get(commodity as CommodityType) ?? [];
         rows.push({
@@ -175,6 +207,10 @@ export function buildGroupSupplyContext(
         });
         buyersByCommodity.set(commodity as CommodityType, rows);
       }
+      // Every plant can consume a contracted input. Only sellers entering
+      // this clearing pass need a location and a physical output split.
+      if (clearingSellers && !clearingSellers.has(sectorId)) continue;
+      locationBySector.set(sectorId, { countryId, stateId: sector.stateId });
       const rates = getEffectiveStrategyRates(
         sector.sectorType,
         sector.strategyId ?? "standard",
@@ -189,11 +225,9 @@ export function buildGroupSupplyContext(
         embargoSupplyFactor: embargoSupplyFactorFor(sector),
       });
       const byCommodity = new Map<CommodityType, number>();
+      const weights = commodityMixWeights(rates.supply ?? {}, basePrices);
       for (const commodity of Object.keys(rates.supply ?? {}) as CommodityType[])
-        byCommodity.set(
-          commodity,
-          Math.max(0, output ?? 0) * commodityMixWeight(rates.supply ?? {}, basePrices, commodity)
-        );
+        byCommodity.set(commodity, Math.max(0, output ?? 0) * mixWeightFor(weights, commodity));
       physicalBySectorCommodity.set(sectorId, byCommodity);
     }
   }
@@ -206,6 +240,8 @@ export function buildGroupSupplyContext(
     members,
     buyersByCommodity,
     locationBySector,
+    freightUnitChargePerHopByCommodity,
+    tradeOpen,
     physicalBySectorCommodity,
     receipts: [],
     committedOutputBySector: members.some(

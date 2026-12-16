@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -59,6 +59,10 @@ export const EXEMPT: Record<string, string> = {
   "components/askDrawer/AskDrawerPanel.tsx": "icon toggles, not tabs or pills",
   "components/character/WealthTierRepickGate.tsx": "choice cards in a dialog",
   "components/corporation/ExpandMarketModal.view.tsx": "selectable list rows in a dialog",
+  "components/corporation/groups/GroupMandateDrawer.tsx":
+    "objective choice cards and region picker rows in the mandate modal",
+  "components/corporation/groups/GroupMandateDrawerPanels.tsx":
+    "compensation tier choice cards in the mandate modal",
   "components/corporation/groups/GroupSupplyChain.tsx": "policy choice cards",
   "components/corporation/shares/HoldingTermSelector.tsx": "choice cards in a trade form",
   "components/crises/CrisisV2Strip.tsx": "stage progress track, not a control",
@@ -103,7 +107,7 @@ function tagEnd(source: string, start: number): number {
 export function offendingSelectionControls(): string[] {
   const offenders: string[] = [];
   for (const file of files(SRC)) {
-    const path = relative(SRC, file);
+    const path = relative(SRC, file).split(sep).join("/");
     if (EXEMPT[path]) continue;
     const source = readFileSync(file, "utf8");
     for (const match of source.matchAll(/<(button|a|Link|span|div|li|label)\b/g)) {
@@ -162,7 +166,7 @@ export function offendingUnmarkedToggles(): string[] {
   const tinted =
     /\?\s*(["'`])[^"'`]*\bbg-primary\/[\d[\].]+[^"'`]*\btext-primary\b[^"'`]*\1\s*:\s*(["'`])[^"'`]*\btext-muted\b/;
   for (const file of files(SRC)) {
-    const path = relative(SRC, file);
+    const path = relative(SRC, file).split(sep).join("/");
     if (EXEMPT[path] || TINT_EXEMPT[path]) continue;
     const source = readFileSync(file, "utf8");
     for (const match of source.matchAll(/<(button|a|Link|span|div|li)\b/g)) {

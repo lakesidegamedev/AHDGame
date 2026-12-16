@@ -1,3 +1,4 @@
+import { approveAutopilotDividend } from "@/lib/corporations/commands/approveAutopilotDividend";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
@@ -73,26 +74,41 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     const now = new Date();
     const cooldownCutoff = new Date(now.getTime() - DIVIDEND_COOLDOWN_MS);
-    const update = await corporationsCollection(db).updateOne(
-      {
-        _id: corporation._id,
-        $or: [
-          { lastDividendChange: { $exists: false } },
-          { lastDividendChange: { $lte: cooldownCutoff } },
-        ],
-      },
-      {
-        $set: {
-          dividendRate: parsed.data.dividendRate,
-          lastDividendChange: now,
-          updatedAt: now,
-        },
-      }
-    );
+    const update = parsed.data.autopilotProposalId
+      ? {
+          matchedCount: (await approveAutopilotDividend(
+            db,
+            corporation,
+            parsed.data.autopilotProposalId,
+            parsed.data.dividendRate,
+            now,
+            DIVIDEND_COOLDOWN_MS
+          ))
+            ? 1
+            : 0,
+        }
+      : await corporationsCollection(db).updateOne(
+          {
+            _id: corporation._id,
+            $or: [
+              { lastDividendChange: { $exists: false } },
+              { lastDividendChange: { $lte: cooldownCutoff } },
+            ],
+          },
+          {
+            $set: {
+              dividendRate: parsed.data.dividendRate,
+              lastDividendChange: now,
+              updatedAt: now,
+            },
+          }
+        );
     if (update.matchedCount === 0) {
       return errorResponse(
-        429,
-        "Dividend rate was changed by another request. Try again after the cooldown."
+        parsed.data.autopilotProposalId ? 409 : 429,
+        parsed.data.autopilotProposalId
+          ? "The proposal or corporation changed. Refresh and review it again."
+          : "Dividend rate was changed by another request. Try again after the cooldown."
       );
     }
 

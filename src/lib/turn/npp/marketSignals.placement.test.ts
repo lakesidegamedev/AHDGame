@@ -286,6 +286,51 @@ describe("empty-market coverage treatment", () => {
     expect(signals.activeMarketBuckets).toContain("AZ:logistics");
   });
 
+  it("reaches beyond a covered frontier to enter an uncovered state of the same type", () => {
+    const pool = new Map([
+      ["US", [us("manufacturing", "TX", 10_000_000), us("manufacturing", "VT", 100_000)]],
+    ]);
+    const pick = findBestMarketCandidate(
+      "US",
+      "CA",
+      "manufacturing",
+      null,
+      new Set(),
+      pool,
+      new Set(),
+      ratios({}),
+      true,
+      1,
+      { preferEmptyMarkets: true, activeMarketBuckets: new Set(["TX:manufacturing"]) },
+      new Set(["TX"])
+    );
+
+    expect(pick).toMatchObject({ stateId: "VT", sectorType: "manufacturing" });
+  });
+
+  it("lets an uncovered energy cell bypass input starvation so power can bootstrap an empty state", () => {
+    const pool = new Map([["US", [us("energy", "VT", 100_000)]]]);
+    const pick = findBestMarketCandidate(
+      "US",
+      "DC",
+      "energy",
+      null,
+      new Set(),
+      pool,
+      new Set(),
+      ratios({ energy: 2.0 }),
+      true,
+      1,
+      {
+        preferEmptyMarkets: true,
+        activeMarketBuckets: new Set(),
+        foundingInputAvailabilityOf: () => 0,
+      }
+    );
+
+    expect(pick).toMatchObject({ stateId: "VT", sectorType: "energy" });
+  });
+
   it("reports which filter bound when no candidate survives", () => {
     const pool = new Map([
       ["US", [us("manufacturing", "PA", 0), us("manufacturing", "NY", 100_000)]],

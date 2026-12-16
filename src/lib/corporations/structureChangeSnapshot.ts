@@ -1,4 +1,4 @@
-import type { Shareholder } from "@/lib/db/types";
+import type { Shareholder } from "@/lib/db/types/corporation";
 import type { ShareTradeStructureChangeHolder } from "@/lib/db/types/shareTradeHistory";
 
 export interface StructureChangeNameMaps {

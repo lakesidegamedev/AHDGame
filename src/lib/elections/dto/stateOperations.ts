@@ -5,7 +5,7 @@
  * importing a module that pulls in the Mongo driver.
  */
 
-import type { PrimaryStateActionKind } from "@/lib/db/types";
+import type { PrimaryStateActionKind } from "@/lib/db/types/primaryStateAction";
 import type { PrimaryViewerCampaign } from "@/lib/elections/dto/primaryPartyDetail";
 
 export interface StatePresenceRow {

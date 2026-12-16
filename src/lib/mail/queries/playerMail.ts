@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { PlayerMail } from "@/lib/db/types";
+import type { PlayerMail } from "@/lib/db/types/playerMail";
 import { serializePlayerMail, type PlayerMailView } from "@/lib/mail/dto/playerMailView";
 import { playerMailCollection } from "@/lib/db/repositories/playerMail";
 

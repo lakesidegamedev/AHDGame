@@ -16,7 +16,8 @@ import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { recordPrimarySnapshots } from "@/lib/turnSystem";
-import { initElectionVoteTally, fetchEnrichedCandidates } from "@/lib/elections/engine";
+import { initElectionVoteTally } from "@/lib/elections/engine/tallyInitialization";
+import { fetchEnrichedCandidates } from "@/lib/elections/engine/candidateEnrichment";
 import { initPresidentVoteTally } from "@/lib/elections/presidential/presidentialElectionEngine";
 import {
   calcPrimaryScore,
@@ -25,7 +26,8 @@ import {
   buildPartyChairMaps,
   resolvePartyChairPrimaryRole,
 } from "@/lib/primaryScore";
-import type { Character, NPP } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
 import {
   COUNTRY_CONFIGS,
   getPrimaryWinnersForElection,

@@ -1,13 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { getWorldEntityOrThrow, getWorldEntityPresetManifest } from "../worldEntityManifest";
-import {
-  ALL_EXPECTED_1953_ENTITY_IDS,
-  EXPECTED_1953_ENTITIES_BY_REGION,
-  FORBIDDEN_1953_DISPLAY_NAMES,
-  FORBIDDEN_NAME_ALLOWLIST_IDS,
-  assert1953CoverageComplete,
-  getWorldCoverageDiagnostics,
-} from "./index";
+import { ALL_EXPECTED_1953_ENTITY_IDS, EXPECTED_1953_ENTITIES_BY_REGION } from "./checklist1953";
+import { FORBIDDEN_1953_DISPLAY_NAMES, FORBIDDEN_NAME_ALLOWLIST_IDS } from "./modernNameBanlist";
+import { assert1953CoverageComplete, getWorldCoverageDiagnostics } from "./coverageDiagnostics";
 
 describe("1953 Tier-3 world coverage registry (#3728)", () => {
   it("passes the coverage gate (omissions, parents, recognition, UN, modern names)", () => {

@@ -3,6 +3,8 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import messages from "../../../../../messages/en/parties.json";
 import { ToastProvider } from "@/contexts/ToastContext";
 import { quoteOrganizationBatch } from "@/lib/parties/rules/repeatedOrganization";
 import { BuildOrgPanel } from "./BuildOrgPanel";
@@ -11,19 +13,21 @@ afterEach(() => vi.unstubAllGlobals());
 
 function renderPanel(extra?: Partial<React.ComponentProps<typeof BuildOrgPanel>>) {
   return render(
-    <ToastProvider>
-      <BuildOrgPanel
-        countryCode="US"
-        stateId="AK"
-        partyId="9"
-        partyColor="#2563eb"
-        ps={100}
-        hasPresence
-        canBuildOrg
-        onSuccess={() => {}}
-        {...extra}
-      />
-    </ToastProvider>
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      <ToastProvider>
+        <BuildOrgPanel
+          countryCode="US"
+          stateId="AK"
+          partyId="9"
+          partyColor="#2563eb"
+          ps={100}
+          hasPresence
+          canBuildOrg
+          onSuccess={() => {}}
+          {...extra}
+        />
+      </ToastProvider>
+    </NextIntlClientProvider>
   );
 }
 
@@ -276,6 +280,7 @@ describe("BuildOrgPanel", () => {
     // US state 37,500 × 0.075 = 2,813; national 75,000 × 0.075 = 5,625.
     expect(stateButton.getAttribute("title")).toMatch(/\$2,813/);
     expect(nationalButton.getAttribute("title")).toMatch(/\$5,625/);
+    expect(await screen.findByText(/State pool: 1 PS and \$2,813/)).toBeTruthy();
   });
 
   // Price scales with the state's size, so the per-pool button tooltips must

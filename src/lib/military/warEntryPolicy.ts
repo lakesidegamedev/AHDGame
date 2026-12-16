@@ -15,22 +15,14 @@ import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentA
 import { militaryUnitsCollection } from "@/lib/db/repositories/militaryUnits";
 import { countryAlignmentsCollection } from "@/lib/db/repositories/countryAlignments";
 import { sphereMembershipsCollection } from "@/lib/db/repositories/sphereMemberships";
+import type { WarEntryPoliticalPressure, WarEntryStake } from "./warEntryTypes";
+
+export type { WarEntryPoliticalPressure, WarEntryStake } from "./warEntryTypes";
 
 type WarEntryOrganization = Pick<
   InternationalOrganizationDef,
   "category" | "alignment" | "foundingMembers"
 >;
-
-export type WarEntryStake =
-  "principal_belligerent" | "collective_defense" | "offensive_coalition" | "discretionary";
-
-export interface WarEntryPoliticalPressure {
-  blocRelations: number;
-  securityStakes: number;
-  readiness: number;
-  domesticPolitics: number;
-  total: number;
-}
 
 type WarEntryConflict = Pick<
   ConflictDoc,

@@ -5,7 +5,11 @@
  */
 import { supportsNoStartingParties } from "@/lib/admin/startingPartiesPresets";
 import { ObjectId, type Db, type Filter, type Document } from "mongodb";
-import type { Bond, CentralBank, Corporation, GameState, NPP } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { NPP } from "@/lib/db/types/npp";
 import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import { getEnabledCountryIdsFromDb } from "@/lib/countryAccess";
 import { invalidateCachedCountryState } from "@/lib/countryState/cache";

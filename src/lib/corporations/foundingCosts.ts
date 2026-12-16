@@ -68,6 +68,8 @@ export interface FoundingCostResult {
   corpStartingCapital: number;
   /** Total charged to the founder, in their (local) home currency. */
   totalPlayerCost: number;
+  foundingFeeLocal: number;
+  extraCapitalLocal: number;
   /** Extra capital committed above baseline, in ₳ (for ledger meta). */
   extraCapitalOverBaselineAnchor: number;
   /**
@@ -100,17 +102,17 @@ export function computeFoundingCosts({
   const foundingCost = getEraNominalAmount(CORPORATION_FOUNDING_COST, preset);
   const extraCapitalOverBaselineAnchor = startingCapitalAnchor - baselineCapital;
   const mult = Math.max(1, confidenceMultiplier);
-  // The fee leg carries the confidence premium; the corp seed is unchanged. At
-  // mult=1 the founder pays exactly the seed (conserving); above 1 the surplus
-  // (`confidencePremiumLocal`) is captured by the treasury at the route.
-  const feeAnchor = foundingCost * mult;
-  const totalPlayerCostAnchor = feeAnchor + extraCapitalOverBaselineAnchor;
-  const premiumAnchor = foundingCost * (mult - 1);
+  // Round the two transfers separately, then split the personal cost for display.
+  const foundingFeeLocal = Math.round(foundingCost * foundingRate);
+  const baseCharge = Math.round((foundingCost + extraCapitalOverBaselineAnchor) * foundingRate);
+  const confidencePremiumLocal = Math.round(foundingCost * (mult - 1) * foundingRate);
 
   return {
     corpStartingCapital: Math.round(startingCapitalAnchor * foundingRate),
-    totalPlayerCost: Math.round(totalPlayerCostAnchor * foundingRate),
+    totalPlayerCost: baseCharge + confidencePremiumLocal,
+    foundingFeeLocal,
+    extraCapitalLocal: baseCharge - foundingFeeLocal,
     extraCapitalOverBaselineAnchor,
-    confidencePremiumLocal: Math.round(premiumAnchor * foundingRate),
+    confidencePremiumLocal,
   };
 }

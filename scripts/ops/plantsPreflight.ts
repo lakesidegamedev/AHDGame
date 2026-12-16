@@ -68,7 +68,7 @@ import {
   MARKET_REALIZATION_DEVIATION_CAP,
   MARKET_REALIZATION_RAMP_TURNS,
 } from "../../src/lib/market/capital";
-import type { GameConfig } from "../../src/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import {
   argFlag,
   argNumber,

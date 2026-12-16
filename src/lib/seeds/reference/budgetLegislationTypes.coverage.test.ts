@@ -18,7 +18,7 @@ import { describe, expect, it } from "vitest";
 
 import { legislationTypes } from "./legislationTypes";
 import { SEED_FISCAL_LEVERS } from "./seedFiscalLadders";
-import { ieLegislationTypes } from "@/lib/seeds/ie/ieLegislationTypes";
+import { ieLegislationTypes } from "@/lib/countries/ie/data/ieLegislationTypes";
 
 import { getNationalBudgetSeedConfigsForPreset, generateDefaultEnactedLaws } from "./budgets";
 

@@ -1,5 +1,5 @@
 import { COUNTRY_ORDER } from "@/lib/constants/countries";
-import { isCurtained } from "@/lib/constants/commandEconomy";
+import { isCurtained } from "@/lib/economy/rules/commandEconomy";
 import type { OrganizationMembership } from "@/lib/db/types/internationalOrganization";
 
 /** countryId -> set of org-bloc ids, for trade affinity. */

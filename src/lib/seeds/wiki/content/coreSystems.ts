@@ -28,7 +28,7 @@ Terms are measured in turns, and [Election Mechanics](/wiki/election-mechanics) 
 | US Senate | 288 | 12 | 6 (three staggered classes) |
 | US President | 192 | 8 | 4 |
 | US Governor, State Senate | 192 | 8 | 4 |
-| UK House of Commons | 240 | 10 | 5 |
+| UK House of Commons | 192 | 8 | 4 |
 | German Bundestag | 192 | 8 | 4 |
 | Japanese House of Councillors | 288 | 12 | 6 |
 | Irish Dáil | 192 | 8 | 4 |
@@ -53,7 +53,7 @@ Actions are your activity budget. Campaigning, ads, polls, sponsored news posts 
 action-stockpile-hoarding
 \`\`\`
 
-**Office pools.** Ministerial, Vice President, justice and gubernatorial actions are separate pools, not part of your main balance. Ministerial actions return 1 every 6 turns up to 4. Vice President and Supreme Court actions return 1 every 12 turns up to 2. A governor holds up to 3. Once per turn per pool, you can pay **10 main actions to buy 1 office action**, up to that pool's cap.
+**Office pools.** Ministerial, Vice President, justice and gubernatorial actions are separate pools, not part of your main balance. Ministerial actions refill to 4 at midnight Eastern Time. Vice President and Supreme Court actions return 1 every 12 turns up to 2. A governor holds up to 3. Once per turn per pool, you can pay **10 main actions to buy 1 office action**, up to that pool's cap.
 
 ## Two pools of money
 

@@ -15,7 +15,7 @@ if (mode === "init") {
   console.log(`Wrote baseline for ${Object.keys(current).length} files.`);
 } else if (mode === "lower") {
   const baseline = readBaseline().files;
-  const lowered = lowerBaseline(baseline, current);
+  const lowered = lowerBaseline(baseline, current, process.argv.slice(3));
   writeBaseline(lowered);
   console.log(`double casts: ${total(baseline)} -> ${total(lowered)}`);
 } else if (mode === "totals") {

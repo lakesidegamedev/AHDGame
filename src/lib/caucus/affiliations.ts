@@ -69,11 +69,12 @@ export async function loadProfileCaucusAffiliation(
   db: Db,
   viewerAuthenticated: boolean,
   subject: { _id: ObjectId; countryId: CountryId; party: string; factionId?: ObjectId | null },
-  partyExists: boolean
+  partyExists: boolean,
+  memberType: CaucusSubject["memberType"] = "character"
 ): Promise<CaucusAffiliation | null> {
   if (!viewerAuthenticated || !partyExists || !subject.party || !subject.factionId) return null;
   const affiliations = await loadCaucusAffiliations(db, subject.countryId, subject.party, [
-    { id: subject._id, memberType: "character", factionId: subject.factionId },
+    { id: subject._id, memberType, factionId: subject.factionId },
   ]);
-  return affiliations.get(`character:${subject._id}`) ?? null;
+  return affiliations.get(`${memberType}:${subject._id}`) ?? null;
 }

@@ -4,7 +4,7 @@
  * Conflicting canonical names stop reconciliation before any write.
  */
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { caParties } from "./data/caParties";

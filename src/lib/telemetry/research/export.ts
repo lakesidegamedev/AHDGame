@@ -44,7 +44,6 @@ import {
   tradePanelRowKey,
   type ResearchQuery,
   type SecurityPanelRow,
-  type SecurityTelemetryRow,
   type TradePanelRow,
   type TradeTelemetryRow,
 } from "./rules";
@@ -216,7 +215,7 @@ export async function runResearchExport(
       page.map((r) => r.turn),
       page,
       more && last ? `${last.turn}:${securityPanelRowKey(last)}` : null,
-      securitiesMarketMetrics(metricTurns as unknown as SecurityTelemetryRow[])
+      securitiesMarketMetrics(metricTurns)
     );
   }
 

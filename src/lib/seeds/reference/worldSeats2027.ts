@@ -1,4 +1,4 @@
-import type { HistoricalSeat } from "@/lib/constants/historicalSeats";
+import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
 
 /**
  * January 2027 modern legislature snapshot. UK rows reproduce the official

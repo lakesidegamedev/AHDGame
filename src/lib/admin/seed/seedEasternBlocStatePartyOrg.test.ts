@@ -19,15 +19,15 @@ import {
   easternBlocOrgEra,
 } from "@/lib/seeds/shared/easternBlocStatePartyOrg";
 import { seedEasternBlocStatePartyOrg } from "./seedEasternBlocStatePartyOrg";
-import { getPlSeedConfig } from "@/lib/seeds/pl/plSeed";
-import { getHuSeedConfig } from "@/lib/seeds/hu/huSeed";
-import { getRoSeedConfig } from "@/lib/seeds/ro/roSeed";
-import { getBgSeedConfig } from "@/lib/seeds/bg/bgSeed";
-import { getCsSeedConfig } from "@/lib/seeds/cs/csSeed";
-import { getYuSeedConfig } from "@/lib/seeds/yu/yuSeed";
-import { getUaSeedConfig } from "@/lib/seeds/ua/uaSeed";
-import { getBlrSeedConfig } from "@/lib/seeds/blr/blrSeed";
-import { getBalSeedConfig } from "@/lib/seeds/bal/balSeed";
+import { getPlSeedConfig } from "@/lib/countries/pl/data/plSeed";
+import { getHuSeedConfig } from "@/lib/countries/hu/data/huSeed";
+import { getRoSeedConfig } from "@/lib/countries/ro/data/roSeed";
+import { getBgSeedConfig } from "@/lib/countries/bg/data/bgSeed";
+import { getCsSeedConfig } from "@/lib/countries/cs/data/csSeed";
+import { getYuSeedConfig } from "@/lib/countries/yu/data/yuSeed";
+import { getUaSeedConfig } from "@/lib/countries/ukr/data/uaSeed";
+import { getBlrSeedConfig } from "@/lib/countries/blr/data/blrSeed";
+import { getBalSeedConfig } from "@/lib/countries/bal/data/balSeed";
 import type { EasternBlocSeedConfig } from "./seedEasternBloc";
 
 const CONFIGS: Record<string, (preset: string) => EasternBlocSeedConfig> = {
@@ -65,6 +65,17 @@ function makeDb() {
 }
 
 describe("seedEasternBlocStatePartyOrg", () => {
+  it.each(["1953-default", "1979-default"])(
+    "does not seed separate republic party rows in unified %s",
+    async (preset) => {
+      const { db, upserts } = makeDb();
+      await seedEasternBlocStatePartyOrg(db, false, () => {}, preset, true);
+      expect(upserts).toHaveLength(38);
+      expect(upserts.some((row) => ["UKR", "BLR", "BAL"].includes(String(row.doc.countryId)))).toBe(
+        false
+      );
+    }
+  );
   it.each(["1953-default", "1979-default"])(
     "%s: seeds one ruling-party row for every region of all nine one-party states",
     async (preset) => {

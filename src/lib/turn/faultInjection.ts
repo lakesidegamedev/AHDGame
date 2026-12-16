@@ -38,30 +38,32 @@ export function parseTurnFaultSpec(raw: string | undefined | null): TurnFaultSpe
   return { phase: parts[0], substep: parts[1] ?? null, once, stop };
 }
 
-declare global {
-  var _ahdTurnFault: { spec: TurnFaultSpec; fired: boolean } | undefined;
-}
+type GlobalWithTurnFault = typeof globalThis & {
+  _ahdTurnFault?: { spec: TurnFaultSpec; fired: boolean };
+};
+
+const turnFaultGlobal = globalThis as GlobalWithTurnFault;
 
 /** Arm (or clear, with null) the fault for this process. */
 export function armTurnFault(spec: TurnFaultSpec | null): void {
   if (!spec) {
-    globalThis._ahdTurnFault = undefined;
+    turnFaultGlobal._ahdTurnFault = undefined;
     return;
   }
   // Re-arming with the same spec keeps its fired state, so `once` holds across
   // the turn attempts of one process.
-  const current = globalThis._ahdTurnFault;
+  const current = turnFaultGlobal._ahdTurnFault;
   if (current && JSON.stringify(current.spec) === JSON.stringify(spec)) return;
-  globalThis._ahdTurnFault = { spec, fired: false };
+  turnFaultGlobal._ahdTurnFault = { spec, fired: false };
 }
 
 export function turnFaultArmed(): boolean {
-  return globalThis._ahdTurnFault !== undefined;
+  return turnFaultGlobal._ahdTurnFault !== undefined;
 }
 
 /** Throws when the armed fault matches this phase (and substep, when given). */
 export function maybeInjectTurnFault(phase: string, substep: string | null): void {
-  const armed = globalThis._ahdTurnFault;
+  const armed = turnFaultGlobal._ahdTurnFault;
   if (!armed || armed.spec.phase !== phase || armed.spec.substep !== substep) return;
   if (armed.spec.once && armed.fired) return;
   armed.fired = true;

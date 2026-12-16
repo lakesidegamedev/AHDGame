@@ -27,7 +27,7 @@ import {
   type SeedStrengthRow,
 } from "./backfillMissingSeats";
 import { seedFromSeats } from "@/lib/npp/seedHistorical";
-import type { HistoricalSeat } from "@/lib/constants/historicalSeats";
+import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
 import { HOUSE_SEATS, HOUSE_SEATS_1953 } from "@/lib/constants/states";
 
 const row = (

@@ -7,7 +7,7 @@
  * Every dimension sums to 100.
  */
 
-import type { ITRegionLayer1 } from "@/lib/seeds/it/itRegionCensusData";
+import type { ITRegionLayer1 } from "@/lib/countries/it/data/itRegionCensusData";
 
 export const itRegionCensusData1953: Record<string, ITRegionLayer1> = {
   IT_NW: {

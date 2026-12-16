@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { resetCorpFxRateCacheForTests } from "@/lib/currency/corporationCapital";
 import { listAdvertisingSuppliers } from "./suppliers";
 

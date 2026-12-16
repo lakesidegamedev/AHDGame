@@ -6,7 +6,7 @@ import {
   buildUnionStrikePreview,
   unionStrikeBlockReason,
 } from "./unionEconomy";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 
 // Recruitment-drive (recruitPressureGain/applyRecruit) and pressure-trickle
 // dues (duesTrickle/decayMembershipPressure) coverage retired with union dues

@@ -437,7 +437,7 @@ export function StatusBar({
                 className="shrink-0 text-muted"
                 title={
                   gameState.preIterationActive
-                    ? "In-game date — frozen at the era start until the founding elections finish"
+                    ? "In-game date (frozen at the era start until the founding elections finish)"
                     : "In-game date"
                 }
               >
@@ -773,6 +773,13 @@ export function StatusBar({
                   label="Bond coupons"
                   value={`+${compactInternal(stats!.bondIncome)}/turn`}
                   valueClass="text-amber-400"
+                />
+              )}
+              {(stats?.garnishmentLastTurn ?? 0) > 0 && (
+                <BreakdownRow
+                  label="Loan garnishment (last turn)"
+                  value={`−${compactInternal(stats!.garnishmentLastTurn!)}`}
+                  valueClass="text-red-400"
                 />
               )}
             </div>

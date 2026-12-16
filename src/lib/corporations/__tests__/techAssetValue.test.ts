@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeTechAssetValueAnchor } from "../techAssetValue";
-import { autoGrantedNodeIds, getTreeForType } from "@/lib/constants/techTree/selectors";
+import { autoGrantedNodeIds, getTreeForType } from "@/lib/techTree/rules/selectors";
 import { getResearchableDecades } from "@/lib/constants/techTree/decades";
 import { TECH_ASSET_VALUE_PER_RD_ANCHOR } from "@/lib/constants/corporations";
 

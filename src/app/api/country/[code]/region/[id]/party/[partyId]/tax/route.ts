@@ -4,7 +4,8 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { taxRateSchema } from "@/lib/api/schemas/settings";
-import type { StatePartyOrg, State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import {
   findPartyBySequentialId,
   getPartyIdString,
@@ -54,7 +55,10 @@ export async function POST(request: Request, { params }: RouteParams) {
     const db = await getDb();
 
     // Verify state exists
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { _id: 1, name: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "State not found");
     }

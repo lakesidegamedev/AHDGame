@@ -6,7 +6,7 @@ import { createCrisisFromTemplate } from "./createCrisisFromTemplate";
 
 const createCrisisInteraction = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 
-vi.mock("./interactionEngine", () => ({ createCrisisInteraction }));
+vi.mock("./createCrisisInteraction", () => ({ createCrisisInteraction }));
 vi.mock("./crisisLocation", () => ({
   resolveCrisisLocationName: vi.fn().mockResolvedValue("Testland"),
   interpolateLocation: (text: string) => text,

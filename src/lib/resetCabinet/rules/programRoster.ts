@@ -37,7 +37,7 @@ export function activeDepartmentProgramFamilyIds(
 }
 
 export function activeDepartmentProgramFundingControl(
-  account: ResetDepartmentAccountSnapshot,
+  account: Pick<ResetDepartmentAccountSnapshot, "_id" | "countryId" | "familyAnnualDemand">,
   familyId: string,
   currentPrograms: readonly CurrentNationalLawProgram[]
 ): LawFundingControl {

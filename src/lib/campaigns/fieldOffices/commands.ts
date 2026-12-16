@@ -15,14 +15,12 @@ import {
   getCurrentTurn,
 } from "@/lib/campaigns/commands/campaignManagementCommands";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
-import type {
-  Campaign,
-  CampaignFieldOffice,
-  Character,
-  Election,
-  PoliticalParty,
-  State,
-} from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { CampaignFieldOffice } from "@/lib/db/types/campaignFieldOffice";
+import type { Character } from "@/lib/db/types/character";
+import type { Election } from "@/lib/db/types/election";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
 import { fieldOfficeYield } from "./effects";
 import { loadLiveStateLean } from "./liveLean";
 import {

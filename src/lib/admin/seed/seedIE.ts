@@ -1,13 +1,11 @@
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import {
-  State,
-  PoliticalParty,
-  StateDemographics,
-  StateDemographicTurnout,
-  StateMetrics,
-  StatePartyOrg,
-} from "@/lib/db/types";
+import { StateDemographics } from "@/lib/db/types/demographics";
+import { PoliticalParty } from "@/lib/db/types/party";
+import { State } from "@/lib/db/types/state";
+import { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import { StateMetrics } from "@/lib/db/types/stateMetrics";
+import { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
@@ -50,13 +48,14 @@ export async function seedIERegions(
 export async function seedIEParties(db: Db, log: (msg: string) => void, preset?: string) {
   const { isPartyValidForPreset, prunePresetMismatchedDefaultParties } =
     await import("@/lib/seeds/ensureDefaultParties");
-  const { ieParties } = await import("@/lib/seeds/ie/ieParties");
+  const { ieParties } = await import("@/lib/countries/ie/data/ieParties");
 
   let activePreset = preset;
   if (!activePreset) {
-    const gameState = await gameStateCollection<{ preset?: string }>(db).findOne({
-      _id: "current" as unknown as undefined,
-    });
+    const gameState = await gameStateCollection(db).findOne(
+      { _id: "current" },
+      { projection: { preset: 1 } }
+    );
     activePreset = gameState?.preset ?? DEFAULT_SEED_PRESET;
   }
 
@@ -111,7 +110,7 @@ export async function seedIEDemographics(
   }
 
   const { ieRegionDemographics: ieRegionDemographicsStatic } =
-    await import("@/lib/seeds/ie/ieRegionDemographics");
+    await import("@/lib/countries/ie/data/ieRegionDemographics");
   const is1991 = preset === "1991-default";
   const { applyEra1991DemographicAdjustments } = is1991
     ? await import("@/lib/seeds/reference/stateDemographics1991")
@@ -142,7 +141,7 @@ export async function seedIEDemographics(
     await stateDemographicsCollection(db).updateOne({ _id }, { $set: demoData }, { upsert: true });
   }
 
-  const { ieDemographicTurnout } = await import("@/lib/seeds/ie/ieDemographicTurnout");
+  const { ieDemographicTurnout } = await import("@/lib/countries/ie/data/ieDemographicTurnout");
   for (const turnout of ieDemographicTurnout) {
     const { _id, ...turnoutData } = turnout;
     await stateDemographicTurnoutCollection(db).updateOne(
@@ -168,8 +167,8 @@ export async function seedIEStateMetrics(
       _id: { $in: IE_REGION_IDS } as never,
     });
   }
-  const { ieStateMetrics } = await import("@/lib/seeds/ie/ieStateMetrics");
-  const { applyEra1991Adjustments } = await import("@/lib/seeds/reference/stateMetrics1991");
+  const { ieStateMetrics } = await import("@/lib/countries/ie/data/ieStateMetrics");
+  const { applyEra1991Adjustments } = await import("@/lib/countries/us/data/usStateMetrics1991");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
   const transformed =
@@ -202,20 +201,20 @@ export async function seedIEBaselines(
       _id: { $in: IE_REGION_IDS } as never,
     });
   }
-  const { ieStateBaselines } = await import("@/lib/seeds/ie/ieStateBaselines");
+  const { ieStateBaselines } = await import("@/lib/countries/ie/data/ieStateBaselines");
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
   const is1991 = preset === "1991-default";
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1991BaselineAdjustments } = is1991
-    ? await import("@/lib/seeds/reference/stateBaselines1991")
+    ? await import("@/lib/countries/us/data/usStateBaselines1991")
     : { applyEra1991BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   for (const raw of ieStateBaselines) {
     const adjusted = is1991
@@ -241,7 +240,7 @@ export async function seedIEGovernmentFormation(
   log: (msg: string) => void,
   preset: string
 ) {
-  const { ieGovernmentFormation } = await import("@/lib/seeds/ie/ieGovernmentFormation");
+  const { ieGovernmentFormation } = await import("@/lib/countries/ie/data/ieGovernmentFormation");
   const now = new Date();
   const { _id, ...formationData } = ieGovernmentFormation;
   // 1953 Dáil Éireann had 147 seats (13th Dáil). Majority: 74.
@@ -273,7 +272,8 @@ export async function seedIEStatePartyOrg(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateIEStatePartyOrgs } = await import("@/lib/seeds/ie/ieStatePartyOrgCalculations");
+  const { calculateIEStatePartyOrgs } =
+    await import("@/lib/countries/ie/data/ieStatePartyOrgCalculations");
   const orgs = await calculateIEStatePartyOrgs(db, activePreset);
   const now = new Date();
   for (const org of orgs) {
@@ -303,15 +303,15 @@ export async function ensureMissingIEStatePartyOrgRows(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateIEStatePartyOrgs } = await import("@/lib/seeds/ie/ieStatePartyOrgCalculations");
+  const { calculateIEStatePartyOrgs } =
+    await import("@/lib/countries/ie/data/ieStatePartyOrgCalculations");
   const now = new Date();
   const orgs = await calculateIEStatePartyOrgs(db, activePreset);
 
   const ids = orgs.map((o) => o._id);
   const existing = await statePartyOrgCollection(db)
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    .find({ _id: { $in: ids as any } } as any)
-    /* eslint-enable @typescript-eslint/no-explicit-any */
+    .find({ _id: { $in: ids } })
+
     .project<{ _id: string }>({ _id: 1 })
     .toArray();
   const existingIds = new Set(existing.map((r) => String(r._id)));

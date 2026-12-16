@@ -13,6 +13,8 @@
 
 import type { CreditRating } from "@/lib/db/types/centralBank";
 import { CREDIT_RATING_SPREADS, CREDIT_RATINGS } from "@/lib/db/types/centralBank";
+import { deflationCreditSpreadPct } from "@/lib/budget/rules/inflationExpectations";
+export { deflationCreditSpreadPct };
 import { calculateCorporateCreditScore } from "@/lib/bonds/rules/corporateCreditScore";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import type { BondMaturityTurns } from "@/lib/db/types/bond";
@@ -240,7 +242,7 @@ export function calculateCreditScore(
 
 /**
  * Get the effective coupon rate for a **corporate** bond issuance.
- * couponRate = primeRate + tierSpread + CORPORATE_BOND_SPREAD_PREMIUM + termPremium
+ * couponRate = primeRate + tierSpread + CORPORATE_BOND_SPREAD_PREMIUM + termPremium + deflationSpread
  *
  * `maturityTurns` is optional — omit it for display/what-if contexts that have
  * no specific duration in scope (gives the 2yr base rate, i.e. zero term premium).
@@ -248,16 +250,19 @@ export function calculateCreditScore(
 export function getBondCouponRate(
   primeRate: number,
   creditRating: CreditRating,
-  maturityTurns?: BondMaturityTurns
+  maturityTurns?: BondMaturityTurns,
+  expectedInflation?: number
 ): number {
   const termPremium =
     maturityTurns != null ? (CORPORATE_BOND_TERM_PREMIUMS[maturityTurns] ?? 0) : 0;
+  const deflationSpread = deflationCreditSpreadPct(expectedInflation);
   return (
     Math.round(
       (primeRate +
         CREDIT_RATING_SPREADS[creditRating] +
         CORPORATE_BOND_SPREAD_PREMIUM +
-        termPremium) *
+        termPremium +
+        deflationSpread) *
         100
     ) / 100
   );

@@ -337,7 +337,7 @@ async function applyGroup(
       defectId: DEFECT_ID,
       collection: SOVEREIGN_COUPON_CLAIMS_COLLECTION,
       docId: member._id,
-      doc: member as unknown as Record<string, unknown>,
+      doc: { ...member },
       createdAt: ctx.now,
     })),
     { ordered: true }

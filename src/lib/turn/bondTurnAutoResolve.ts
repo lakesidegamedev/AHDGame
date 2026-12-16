@@ -10,6 +10,15 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
 import type { Document } from "mongodb";
 
+export function loadLingeringDefaultIds(db: Db, turn: number) {
+  return bondsCollection(db).distinct("corporationId", {
+    matured: false,
+    defaulted: true,
+    defaultedAtTurn: { $lt: turn },
+    issuerType: { $ne: "sovereign" },
+  });
+}
+
 /**
  * Auto-resolve lingering corporate defaults.
  *
@@ -29,17 +38,14 @@ export async function autoResolveLingeringDefaults(args: {
   db: Db;
   turn: number;
   now: Date;
+  lingeringDefaults?: ReturnType<typeof loadLingeringDefaultIds>;
 }): Promise<{ bondsAutoRestructured: number; bondsAutoRefinanced: number }> {
   const { db, turn, now } = args;
   let bondsAutoRestructured = 0;
   let bondsAutoRefinanced = 0;
   const phase7Notifications: NotificationInput[] = [];
-  const lingeringDefaultCorpIds = await bondsCollection(db).distinct("corporationId", {
-    matured: false,
-    defaulted: true,
-    defaultedAtTurn: { $lt: turn },
-    issuerType: { $ne: "sovereign" },
-  });
+  const lingeringDefaultCorpIds = await (args.lingeringDefaults ??
+    loadLingeringDefaultIds(db, turn));
   if (lingeringDefaultCorpIds.length > 0) {
     const [
       { executeCorporationBondRestructure },
@@ -50,9 +56,25 @@ export async function autoResolveLingeringDefaults(args: {
       import("@/lib/bonds/executeCorporationBondRefinance"),
       import("@/lib/corporations/settlementLock"),
     ]);
-    const candidateCorps = await corporationsCollection(db)
-      .find({ _id: { $in: lingeringDefaultCorpIds } }, { projection: SETTLEMENT_HISTORY_EXCLUDED })
-      .toArray();
+    const [candidateCorps, defaultedBonds] = await Promise.all([
+      corporationsCollection(db)
+        .find(
+          { _id: { $in: lingeringDefaultCorpIds } },
+          { projection: SETTLEMENT_HISTORY_EXCLUDED }
+        )
+        .toArray(),
+      bondsCollection(db)
+        .find({ corporationId: { $in: lingeringDefaultCorpIds }, matured: false, defaulted: true })
+        .project({ corporationId: 1, maturityTurns: 1 })
+        .toArray(),
+    ]);
+    const bondsByCorp = new Map<string, typeof defaultedBonds>();
+    for (const bond of defaultedBonds) {
+      const id = String(bond.corporationId);
+      const group = bondsByCorp.get(id) ?? [];
+      group.push(bond);
+      bondsByCorp.set(id, group);
+    }
     const auditRows: Record<string, unknown>[] = [];
     // Mirror each auto-restructure/refinance row into `actionAuditEntries`
     // so state changes with no actor are queryable from the unified audit spine.
@@ -65,10 +87,7 @@ export async function autoResolveLingeringDefaults(args: {
       // replacement bond's term (defaults to 96 / 2yr when none is a valid
       // BondMaturityTurns) so a refinanced long-dated bond isn't silently
       // shortened.
-      const corpDefaultedBonds = await bondsCollection(db)
-        .find({ corporationId: corp._id, matured: false, defaulted: true })
-        .project({ maturityTurns: 1 })
-        .toArray();
+      const corpDefaultedBonds = bondsByCorp.get(String(corp._id)) ?? [];
       const validMaturities: BondMaturityTurns[] = [48, 96, 240, 336];
       let refiMaturityTurns: BondMaturityTurns = 96;
       for (const b of corpDefaultedBonds) {

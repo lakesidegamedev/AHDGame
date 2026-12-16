@@ -147,7 +147,8 @@ describe("turn shell", () => {
     const $set = setOf();
     const board = $set.fomcBoard as Array<{ seatId: string; occupantType: string }>;
     expect(board.find((s) => s.seatId === "seat-1")?.occupantType).toBe("vacant");
-    expect($set.vacancyAwaitingAutomaticSelection).toBe(true);
+    expect($set.vacancyAwaitingAutomaticSelection).toBe(false);
+    expect($set.chairMode).toBe("character");
     expect($set.lastFomcVacancyNoticeAtTurn).toBe(109);
     expect(createNotifications).toHaveBeenCalledTimes(1);
   });

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
-import type { CensusGroupView } from "@/lib/db/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { buildModelRegionDemographics } from "@/lib/seeds/international/derive";
 import { getUkModel } from "./layer1Model";

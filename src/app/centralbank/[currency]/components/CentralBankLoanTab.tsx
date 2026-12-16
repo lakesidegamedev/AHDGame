@@ -37,6 +37,7 @@ interface LedgerRow {
 }
 
 interface Snapshot {
+  repaymentOnly?: boolean;
   composite: number;
   spreadPercentPoints: number;
   grossAssetsInternal: number;
@@ -309,6 +310,12 @@ export function CentralBankLoanTab({ countryId }: Props) {
 
   return (
     <div className="space-y-12 pb-16">
+      {s.repaymentOnly && (
+        <p className="rounded-xl border border-card-border bg-card p-4 text-body">
+          Personal central bank credit is closed to new borrowing. Use a commercial bank for new
+          loans. Existing balances still accrue interest and accept repayments.
+        </p>
+      )}
       {/* Figures: your rate, outstanding, available, system pool */}
       <div className="grid grid-cols-2 gap-x-8 gap-y-5 sm:grid-cols-4">
         <CentralBankFigure
@@ -328,29 +335,33 @@ export function CentralBankLoanTab({ countryId }: Props) {
           valueClassName={arrears > 0 ? "text-warning" : "text-foreground"}
           size="lg"
         />
-        <CentralBankFigure
-          label="Available credit"
-          value={noIncome && !equityOnlyMode ? "-" : formatAmount(s.perPlayerAvailableInternal)}
-          hint={
-            equityOnlyMode
-              ? "Equity-backed only"
-              : noIncome
-                ? "No income"
-                : `${usagePctText}% of limit used`
-          }
-          valueClassName={noIncome ? "text-warning" : "text-foreground"}
-          size="lg"
-        />
-        <CentralBankFigure
-          label="System pool"
-          value={
-            s.availableBorrowFace !== undefined
-              ? formatNative(s.availableBorrowFace, cbCurrency)
-              : formatAmount(s.availableBorrowInternal)
-          }
-          hint={`This bank's lending pool, shared across all borrowers. Your credit limit is shared across every bank.`}
-          size="lg"
-        />
+        {!s.repaymentOnly && (
+          <>
+            <CentralBankFigure
+              label="Available credit"
+              value={noIncome && !equityOnlyMode ? "-" : formatAmount(s.perPlayerAvailableInternal)}
+              hint={
+                equityOnlyMode
+                  ? "Equity-backed only"
+                  : noIncome
+                    ? "No income"
+                    : `${usagePctText}% of limit used`
+              }
+              valueClassName={noIncome ? "text-warning" : "text-foreground"}
+              size="lg"
+            />
+            <CentralBankFigure
+              label="System pool"
+              value={
+                s.availableBorrowFace !== undefined
+                  ? formatNative(s.availableBorrowFace, cbCurrency)
+                  : formatAmount(s.availableBorrowInternal)
+              }
+              hint={`This bank's lending pool, shared across all borrowers. Your credit limit is shared across every bank.`}
+              size="lg"
+            />
+          </>
+        )}
       </div>
 
       {s.policyPricingActive && (
@@ -367,7 +378,7 @@ export function CentralBankLoanTab({ countryId }: Props) {
       )}
 
       {/* Frozen / income callouts: each needs the player to act. */}
-      {s.drawFrozen && (
+      {!s.repaymentOnly && s.drawFrozen && (
         <div className="rounded-xl border border-warning/30 bg-warning/10 p-4">
           <p className="text-body font-semibold text-warning">Draws frozen</p>
           <p className="mt-1 text-body-sm text-muted">
@@ -375,7 +386,7 @@ export function CentralBankLoanTab({ countryId }: Props) {
           </p>
         </div>
       )}
-      {noIncome && (
+      {!s.repaymentOnly && noIncome && (
         <div className="rounded-xl border border-warning/30 bg-warning/10 p-4">
           <p className="text-body font-semibold text-warning">No qualifying income detected</p>
           <p className="mt-1 text-body-sm text-muted">
@@ -389,60 +400,62 @@ export function CentralBankLoanTab({ countryId }: Props) {
       {/* Two columns: limit and account on the left, borrow and repay on the right */}
       <div className="grid gap-x-12 gap-y-12 lg:grid-cols-3">
         <div className="space-y-10 lg:col-span-2">
-          <CentralBankSection
-            title="Credit limit"
-            action={
-              <span className="text-body tabular-nums text-muted">
-                {formatAmount(s.outstandingInternal)} /{" "}
-                <span className="font-semibold text-foreground">
-                  {noIncome && !equityOnlyMode ? "-" : formatAmount(s.perPlayerLimitInternal)}
-                </span>
-              </span>
-            }
-          >
-            <div className="h-2 w-full overflow-hidden rounded-full bg-track">
-              <div
-                className={`h-full rounded-full ${usageColor}`}
-                style={{ width: `${(usedPct * 100).toFixed(1)}%` }}
-              />
-            </div>
-            {(!noIncome || equityOnlyMode) && (
-              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 text-body-sm tabular-nums text-muted">
-                <span>
-                  Income cap:{" "}
-                  <span
-                    className={
-                      !noIncome && s.dtiLimitInternal <= s.netWorthLimitInternal
-                        ? "font-semibold text-foreground"
-                        : ""
-                    }
-                  >
-                    {noIncome ? "-" : formatAmount(s.dtiLimitInternal)}
+          {!s.repaymentOnly && (
+            <CentralBankSection
+              title="Credit limit"
+              action={
+                <span className="text-body tabular-nums text-muted">
+                  {formatAmount(s.outstandingInternal)} /{" "}
+                  <span className="font-semibold text-foreground">
+                    {noIncome && !equityOnlyMode ? "-" : formatAmount(s.perPlayerLimitInternal)}
                   </span>
                 </span>
-                <span>
-                  Equity cap:{" "}
-                  <span
-                    className={
-                      noIncome || s.netWorthLimitInternal < s.dtiLimitInternal
-                        ? "font-semibold text-foreground"
-                        : ""
-                    }
-                  >
-                    {formatAmount(s.netWorthLimitInternal)}
-                  </span>
-                </span>
+              }
+            >
+              <div className="h-2 w-full overflow-hidden rounded-full bg-track">
+                <div
+                  className={`h-full rounded-full ${usageColor}`}
+                  style={{ width: `${(usedPct * 100).toFixed(1)}%` }}
+                />
               </div>
-            )}
-            <p className="mt-2 max-w-3xl text-body-sm text-muted">
-              {equityOnlyMode
-                ? "No income history yet, so you can only borrow against what you own. The income cap grows as bond coupons, salary, or dividends build up over the last 48 turns."
-                : "Your limit is the lower of the two caps above. The income cap grows as bond coupons, salary, or dividends build up over the last 48 turns."}
-            </p>
-            {s.collateralNote && (
-              <p className="mt-1 max-w-3xl text-body-sm text-muted">{s.collateralNote}</p>
-            )}
-          </CentralBankSection>
+              {(!noIncome || equityOnlyMode) && (
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 text-body-sm tabular-nums text-muted">
+                  <span>
+                    Income cap:{" "}
+                    <span
+                      className={
+                        !noIncome && s.dtiLimitInternal <= s.netWorthLimitInternal
+                          ? "font-semibold text-foreground"
+                          : ""
+                      }
+                    >
+                      {noIncome ? "-" : formatAmount(s.dtiLimitInternal)}
+                    </span>
+                  </span>
+                  <span>
+                    Equity cap:{" "}
+                    <span
+                      className={
+                        noIncome || s.netWorthLimitInternal < s.dtiLimitInternal
+                          ? "font-semibold text-foreground"
+                          : ""
+                      }
+                    >
+                      {formatAmount(s.netWorthLimitInternal)}
+                    </span>
+                  </span>
+                </div>
+              )}
+              <p className="mt-2 max-w-3xl text-body-sm text-muted">
+                {equityOnlyMode
+                  ? "No income history yet, so you can only borrow against what you own. The income cap grows as bond coupons, salary, or dividends build up over the last 48 turns."
+                  : "Your limit is the lower of the two caps above. The income cap grows as bond coupons, salary, or dividends build up over the last 48 turns."}
+              </p>
+              {s.collateralNote && (
+                <p className="mt-1 max-w-3xl text-body-sm text-muted">{s.collateralNote}</p>
+              )}
+            </CentralBankSection>
+          )}
 
           {/* The account is interactive (open it, choose how it pays), so it keeps a card. */}
           <div className="rounded-xl border border-card-border bg-card p-5">
@@ -467,7 +480,7 @@ export function CentralBankLoanTab({ countryId }: Props) {
                   size="lg"
                 />
               </div>
-            ) : (
+            ) : s.repaymentOnly ? null : (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-body text-muted">
                   Open a {cbCurrency} loan account at {config.centralBank.abbreviation} to start
@@ -505,40 +518,42 @@ export function CentralBankLoanTab({ countryId }: Props) {
 
         {/* Borrow + repay forms */}
         <div className="space-y-6">
-          <div className="rounded-xl border border-card-border bg-card p-5">
-            <h2 className="mb-3 text-body-lg font-semibold text-foreground">Borrow</h2>
-            {!opened ? (
-              <p className="text-body-sm text-muted">Open the {cbCurrency} account first.</p>
-            ) : noIncome && !equityOnlyMode ? (
-              <p className="text-body-sm text-muted">Qualifying income required.</p>
-            ) : s.drawFrozen ? (
-              <p className="text-body-sm text-warning">Frozen. Clear your arrears first.</p>
-            ) : (
-              <div className="space-y-3">
-                <div>
-                  <label className="mb-1 block text-body-sm text-muted">Amount ({sym})</label>
-                  <Input
-                    placeholder={cbCurrency === "JPY" ? "500000" : "1000"}
-                    value={drawAmt}
-                    onChange={(e) => setDrawAmt(e.target.value)}
-                  />
+          {!s.repaymentOnly && (
+            <div className="rounded-xl border border-card-border bg-card p-5">
+              <h2 className="mb-3 text-body-lg font-semibold text-foreground">Borrow</h2>
+              {!opened ? (
+                <p className="text-body-sm text-muted">Open the {cbCurrency} account first.</p>
+              ) : noIncome && !equityOnlyMode ? (
+                <p className="text-body-sm text-muted">Qualifying income required.</p>
+              ) : s.drawFrozen ? (
+                <p className="text-body-sm text-warning">Frozen. Clear your arrears first.</p>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <label className="mb-1 block text-body-sm text-muted">Amount ({sym})</label>
+                    <Input
+                      placeholder={cbCurrency === "JPY" ? "500000" : "1000"}
+                      value={drawAmt}
+                      onChange={(e) => setDrawAmt(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    className="w-full"
+                    disabled={busy}
+                    onClick={() => void runDraw()}
+                  >
+                    Borrow to wallet
+                  </Button>
+                  <p className="text-body-sm text-muted">
+                    {ioSurchargeActive
+                      ? `Interest builds up every hour at ${effectiveRateHere.toFixed(2)}% a year. Auto-pay covers the interest only, so what you owe stays the same until you switch back to paying down the loan.`
+                      : `Interest builds up every hour at ${effectiveRateHere.toFixed(2)}% a year and auto-pays from your income.`}
+                  </p>
                 </div>
-                <Button
-                  type="button"
-                  className="w-full"
-                  disabled={busy}
-                  onClick={() => void runDraw()}
-                >
-                  Borrow to wallet
-                </Button>
-                <p className="text-body-sm text-muted">
-                  {ioSurchargeActive
-                    ? `Interest builds up every hour at ${effectiveRateHere.toFixed(2)}% a year. Auto-pay covers the interest only, so what you owe stays the same until you switch back to paying down the loan.`
-                    : `Interest builds up every hour at ${effectiveRateHere.toFixed(2)}% a year and auto-pays from your income.`}
-                </p>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
 
           <div className="rounded-xl border border-card-border bg-card p-5">
             <h2 className="mb-3 text-body-lg font-semibold text-foreground">Repay</h2>

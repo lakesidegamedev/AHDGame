@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { type Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
-import { getRegionOwnership, regionCodesOfCountry } from "./regionOwnership";
+import { getRegionOwnership, regionCodesOfCountry, regionCodesForWorld } from "./regionOwnership";
 
 function cursorOf(docs: unknown[]) {
   const c = { project: vi.fn(() => c), toArray: vi.fn().mockResolvedValue(docs) };
@@ -44,6 +44,19 @@ describe("getRegionOwnership", () => {
 });
 
 describe("regionCodesOfCountry", () => {
+  it("selects Soviet republic geometry only for a marked world", async () => {
+    const db = createMockDb();
+    db.collection("countryGameStates").findOne.mockResolvedValue(null);
+    expect(await regionCodesForWorld(db as unknown as Db)).not.toContain("SU_UKR");
+    db.collection("countryGameStates").findOne.mockResolvedValue({
+      ruColdWarRepublicRegions: true,
+    });
+    expect(await regionCodesForWorld(db as unknown as Db)).toContain("SU_UKR");
+    db.collection("states").find.mockReturnValue(cursorOf([{ _id: "SU_UKR" }]));
+    expect(await regionCodesOfCountry(db as unknown as Db, "RU")).toEqual(["SU_UKR"]);
+    db.collection("countryGameStates").findOne.mockResolvedValue(null);
+    expect(await regionCodesOfCountry(db as unknown as Db, "RU")).toEqual([]);
+  });
   it("returns the country's region codes that the map manifest can draw", async () => {
     const db = createMockDb();
     // CA and TX are US shard codes; "NOPE" is in no shard.

@@ -61,8 +61,6 @@ function proposalSummary(vote: CorporationVote): string {
     }
     case "share_issuance":
       return `Issue ${vote.payload.newShareCount?.toLocaleString("en-US") ?? "?"} new shares`;
-    case "adopt_supershares":
-      return `Adopt dual-class supershares (founder votes count ${vote.payload.superShareMultiplier ?? "?"}× each)`;
     case "ticker_change":
       return `Change stock ticker to ${vote.payload.newTicker ?? "?"}`;
     case "ceo_salary":
@@ -80,8 +78,6 @@ function typeLabel(type: CorporationVote["type"]): string {
       return "Relocation";
     case "share_issuance":
       return "Share issuance";
-    case "adopt_supershares":
-      return "Supershares";
     case "ticker_change":
       return "Ticker change";
     case "ceo_salary":
@@ -157,9 +153,10 @@ export function CorporationVoteCard({
 
   // One abortable mount load for all three reads: without it the responses land
   // on an unmounted card, and in tests they reject during happy-dom teardown.
-  useAbortableEffectFetch(async () => {
+  const run = useCallback(async () => {
     await Promise.all([fetchVote(), fetchIdentities(), fetchDirectableFunds()]);
   }, [fetchVote, fetchIdentities, fetchDirectableFunds]);
+  useAbortableEffectFetch(run);
 
   async function directFund(fundId: string, choice: "yes" | "no" | null) {
     setLoading(true);

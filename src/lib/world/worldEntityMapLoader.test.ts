@@ -71,6 +71,23 @@ describe("runtime world map loader", () => {
     expect(getWorldEntityOrThrow("1991-default", "CS").status).toBe("sovereign");
   });
 
+  it.each(["1953-default", "1979-default"])(
+    "hides the separate republic entries only when the world uses the Union roster (%s)",
+    async (preset) => {
+      const memory = createInMemoryDb();
+      const db = memory as unknown as Db;
+      const legacy = await loadWorldEntityMapSnapshot(db, preset);
+      expect(legacy.byEntityId?.UKR).toBeDefined();
+      memory.seed("countryGameStates", [{ _id: "RU", ruColdWarRepublicRegions: true }]);
+
+      const unified = await loadWorldEntityMapSnapshot(db, preset);
+      expect(unified.byEntityId?.RU).toBeDefined();
+      expect(unified.byEntityId?.UKR).toBeUndefined();
+      expect(unified.byEntityId?.BLR).toBeUndefined();
+      expect(unified.byEntityId?.BAL).toBeUndefined();
+    }
+  );
+
   it("fails closed when a settlement receipt lacks a successor state", async () => {
     const memory = splitWorld();
     memory.collection("worldEntityStates").docs.pop();

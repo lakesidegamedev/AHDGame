@@ -104,6 +104,13 @@ describe("caucus affiliations", () => {
     expect(
       (await loadProfileCaucusAffiliation(db as unknown as Db, true, subject, true))?.name
     ).toBe("Reform");
+    const nppSubject = { ...subject, _id: npp };
+    expect(
+      await loadProfileCaucusAffiliation(db as unknown as Db, true, nppSubject, true, "npp")
+    ).toMatchObject({ name: "Reform" });
+    expect(
+      await loadProfileCaucusAffiliation(db as unknown as Db, false, nppSubject, true, "npp")
+    ).toBeNull();
     expect(
       await loadProfileCaucusAffiliation(db as unknown as Db, true, subject, false)
     ).toBeNull();

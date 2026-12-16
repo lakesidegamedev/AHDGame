@@ -1,4 +1,4 @@
-import type { StateMetricBaseline } from "@/lib/db/types";
+import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import { metricCategories } from "@/lib/constants/metricDefinitions";
 
 // Generate a baseline value in the 40-60 range with some state variation

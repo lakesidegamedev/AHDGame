@@ -113,12 +113,20 @@ describe("GET /api/corporations/[id]", () => {
       defenceContracts: {
         contracts: [],
         pendingCount: 0,
+        currentTurn: 10,
         gradeCeiling: 0,
         totalEarned: 0,
         // Gross earnings alone became misleading once deliveries carried a production cost:
         // a corporation can take a fat headline number on a contract it lost money on.
         totalNetMargin: 0,
         totalEncumbered: 0,
+        board: [],
+        boardPlants: [],
+        standing: 100,
+        // Board work this corporation is holding, against the ceiling that keeps one supplier
+        // from taking every posting.
+        liveBoardOrders: 0,
+        boardOrderCap: 6,
       },
     });
   });

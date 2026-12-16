@@ -1,13 +1,12 @@
 import { describe, it, expect } from "vitest";
+import { ALL_EXCHANGES, EXCHANGE_API_KEYS } from "./exchangeRegistryTables";
 import {
-  ALL_EXCHANGES,
-  EXCHANGE_API_KEYS,
   getExchangeForCountry,
   getExchangeApiKey,
   getCountryForExchange,
   getExchangeLabel,
   isStateRegister,
-} from "./exchangeRegistry";
+} from "../stockExchange/rules/exchangeRegistry";
 
 describe("exchangeRegistry", () => {
   it("registers one exchange per country with an exchangeName, plus global api key", () => {

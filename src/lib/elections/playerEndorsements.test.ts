@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import type { PlayerEndorsement } from "@/lib/db/types";
+import type { PlayerEndorsement } from "@/lib/db/types/nppInfluence";
 import {
   isPrimaryPhaseOpen,
   sweepPartyMismatchedPlayerEndorsements,

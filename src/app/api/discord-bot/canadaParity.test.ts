@@ -102,10 +102,13 @@ describe("Canadian Discord API parity", () => {
       { params: Promise.resolve({ code: "ca" }) }
     );
     expect(response.status).toBe(200);
-    expect(db.collectionMocks.states.findOne).toHaveBeenCalledWith({
-      _id: { $in: [id, `CA_${id}`] },
-      countryId: "CA",
-    });
+    expect(db.collectionMocks.states.findOne).toHaveBeenCalledWith(
+      {
+        _id: { $in: [id, `CA_${id}`] },
+        countryId: "CA",
+      },
+      expect.objectContaining({ projection: expect.any(Object) })
+    );
     expect(db.collectionMocks.electedOfficials.find).toHaveBeenCalledWith({
       state: "CA_ON",
       countryId: "CA",
@@ -121,10 +124,13 @@ describe("Canadian Discord API parity", () => {
       new Request("http://localhost/api/discord-bot/country/us/region?id=CA"),
       { params: Promise.resolve({ code: "US" }) }
     );
-    expect(db.collectionMocks.states.findOne).toHaveBeenCalledWith({
-      _id: { $in: ["CA", "US_CA"] },
-      countryId: "US",
-    });
+    expect(db.collectionMocks.states.findOne).toHaveBeenCalledWith(
+      {
+        _id: { $in: ["CA", "US_CA"] },
+        countryId: "US",
+      },
+      expect.objectContaining({ projection: expect.any(Object) })
+    );
     expect(await response.json()).toEqual({ found: false });
   });
 

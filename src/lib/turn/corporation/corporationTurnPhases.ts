@@ -1,4 +1,9 @@
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
+import {
+  buildUniversalTaxReceiptBulkOps,
+  convertCountryUniversalReceiptsToLocal,
+  type UniversalTaxAccumulatorByCountry,
+} from "./universalTaxTurn";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { type JournalContext } from "./resume/journal";
 import { settleCorporateTaxPriority } from "./corporateTaxPriority";
@@ -9,6 +14,7 @@ import { fillPendingShareOrders } from "./shareOrders";
 import { trimCorporateBuyOrdersToReserve } from "./shareOrderReserveTrim";
 import { expireShareListings } from "./shareListings";
 import { snapshotMarketCap } from "./marketCapSnapshot";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import { ObjectId } from "mongodb";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { Character, Corporation, FederalBudget, StateBudget } from "@/lib/db/types";
@@ -33,7 +39,6 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
-import type { Document } from "mongodb";
 
 /**
  * v2: persist the per-state labour wage index (+ v2-3b: automation index) to
@@ -76,10 +81,10 @@ async function applyLabourIndices(args: {
   const { db, wagesEnabled, labourWageIndexByState, automationIndexByState } = args;
   if (wagesEnabled && labourWageIndexByState.size > 0) {
     // v2-2/v2-3b: capture each state's PRIOR wage + automation index before
-    // this turn's overwrite (this is the corp turn — the only place that
+    // this turn's overwrite (this is the corp turn - the only place that
     // still has last turn's value) so the metric engine can Δ-passthrough the
     // changes into medianIncome / unemployment. Missing prior (cold start /
-    // labour just turned on) ⇒ delta 0 — no false first-turn signal.
+    // labour just turned on) ⇒ delta 0 - no false first-turn signal.
     // automationIndexByState shares its keyset with labourWageIndexByState by
     // construction (both accumulate inside the same per-sector conditional).
     const stateIds = Array.from(labourWageIndexByState.keys());
@@ -128,8 +133,7 @@ async function applyLabourIndices(args: {
         },
       };
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await macroMetricsCollection<Document>(db).bulkWrite(wageIndexOps as any[]);
+    await macroMetricsCollection(db).bulkWrite(wageIndexOps);
   }
 }
 
@@ -186,8 +190,7 @@ export async function persistLabourDemand(args: {
     },
   }));
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await macroMetricsCollection<Document>(db).bulkWrite(ops as any[]);
+  await macroMetricsCollection(db).bulkWrite(ops);
 }
 
 /**
@@ -208,6 +211,7 @@ export async function creditCorpDividends(args: {
   corpDividendPaymentsAnchorByCorpCurrency: Map<string, Map<CurrencyCode, number>>;
   /** Anchor amount of each corp's received dividends already taxed at source. */
   corpDividendTaxedAtSourceAnchorByCorpId?: Map<string, number>;
+  corpDividendTaxableInclusionAnchorByCorpId?: Map<string, number>;
   turn: number | undefined;
   now: Date;
   thresholds: TxThresholds;
@@ -221,6 +225,7 @@ export async function creditCorpDividends(args: {
     corpDividendPaymentsAnchorByCorpId,
     corpDividendPaymentsAnchorByCorpCurrency,
     corpDividendTaxedAtSourceAnchorByCorpId,
+    corpDividendTaxableInclusionAnchorByCorpId,
     turn,
     now,
     thresholds,
@@ -284,7 +289,20 @@ export async function creditCorpDividends(args: {
           (corpDividendTaxedAtSourceAnchorByCorpId?.get(recipientCorpIdStr) ?? 0) / anchorAmount
         )
       );
-      const dividendTaxAnchor = grossAfterSpread * (1 - taxedAtSource) * 0.5 * (fedRate / 100);
+      const taxableInclusionShare = corpDividendTaxableInclusionAnchorByCorpId?.has(
+        recipientCorpIdStr
+      )
+        ? Math.min(
+            1,
+            Math.max(
+              0,
+              (corpDividendTaxableInclusionAnchorByCorpId.get(recipientCorpIdStr) ?? 0) /
+                anchorAmount
+            )
+          )
+        : 0.5;
+      const dividendTaxAnchor =
+        grossAfterSpread * (1 - taxedAtSource) * taxableInclusionShare * (fedRate / 100);
       const netAnchor = Math.max(0, grossAfterSpread - dividendTaxAnchor);
       const liquidInc = anchorToCorpCapital(netAnchor, resolved, fx);
       if (!Number.isFinite(liquidInc) || liquidInc <= 0) continue;
@@ -391,6 +409,7 @@ export async function updateCorporateTaxBases(args: {
   foreignIncomeByCountry: Map<string, number>;
   domesticIncomeByOperatingState: Map<string, number>;
   foreignIncomeByOperatingState: Map<string, number>;
+  universalTaxByCountry?: UniversalTaxAccumulatorByCountry;
 }): Promise<void> {
   const {
     db,
@@ -399,6 +418,7 @@ export async function updateCorporateTaxBases(args: {
     foreignIncomeByCountry,
     domesticIncomeByOperatingState,
     foreignIncomeByOperatingState,
+    universalTaxByCountry,
   } = args;
   const fxForCountry = (countryId: string): number => {
     const code = COUNTRY_CURRENCY_MAP[countryId as keyof typeof COUNTRY_CURRENCY_MAP];
@@ -409,8 +429,9 @@ export async function updateCorporateTaxBases(args: {
 
   // Federal tax bases: split domestic/foreign. Each side blends 75% GDP-derived floor
   // (scaled by its own factor, 6% domestic / 2% foreign of GDP) with 25% actual annualized
-  // corp income. A budget is written to if EITHER pool has contributions — the other side
+  // corp income. A budget is written to if EITHER pool has contributions - the other side
   // falls back to just the GDP-floor.
+  const updatedFederalBudgetIds = new Set<string>();
   const federalTaxBaseOps: AnyBulkWriteOperation<FederalBudget>[] = lookups.federalBudgets
     .filter(
       (b): b is typeof b & { countryId: string } =>
@@ -418,6 +439,7 @@ export async function updateCorporateTaxBases(args: {
         (domesticIncomeByCountry.has(b.countryId) || foreignIncomeByCountry.has(b.countryId))
     )
     .map((b) => {
+      updatedFederalBudgetIds.add(String(b._id));
       const fxRate = fxForCountry(b.countryId);
       const domSharePct = b.taxBaseGdpShareBaseline?.domesticCorporateProfits;
       const forSharePct = b.taxBaseGdpShareBaseline?.foreignCorporateProfits;
@@ -429,6 +451,7 @@ export async function updateCorporateTaxBases(args: {
       const forActual = (foreignIncomeByCountry.get(b.countryId) ?? 0) * fxRate;
       const domBlended = domGdp * 0.75 + domActual * 0.25;
       const forBlended = forGdp * 0.75 + forActual * 0.25;
+      const countryUniversal = universalTaxByCountry?.get(b.countryId);
       return {
         updateOne: {
           filter: { _id: b._id },
@@ -436,13 +459,28 @@ export async function updateCorporateTaxBases(args: {
             $set: {
               "taxBases.domesticCorporateProfits": domBlended,
               "taxBases.foreignCorporateProfits": forBlended,
+              ...(countryUniversal
+                ? {
+                    universalTaxReceiptsLocal: convertCountryUniversalReceiptsToLocal(
+                      b.countryId,
+                      countryUniversal,
+                      lookups.exchangeRatesByCurrency
+                    ),
+                  }
+                : {}),
             },
           },
         },
       };
     });
-  if (federalTaxBaseOps.length > 0) {
-    await federalBudgetCollection(db).bulkWrite(federalTaxBaseOps);
+  const extraUniversalOps = buildUniversalTaxReceiptBulkOps({
+    federalBudgets: lookups.federalBudgets,
+    accumulator: universalTaxByCountry,
+    exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
+    alreadyUpdatedBudgetIds: updatedFederalBudgetIds,
+  });
+  if (federalTaxBaseOps.length > 0 || extraUniversalOps.length > 0) {
+    await federalBudgetCollection(db).bulkWrite([...federalTaxBaseOps, ...extraUniversalOps]);
   }
 
   // State tax bases: a state gets written to if it has any domestic OR foreign
@@ -486,7 +524,7 @@ export async function updateCorporateTaxBases(args: {
     }
   }
 
-  // Phase 4b: Diagnostic — per-turn split of annualized operating income by domestic/foreign.
+  // Phase 4b: Diagnostic - per-turn split of annualized operating income by domestic/foreign.
   // Staged post-split so we can eyeball the 75/25 bootstrap ratio settling toward actuals.
   // Remove or gate behind a flag if log volume becomes noisy.
   {
@@ -671,7 +709,7 @@ export async function emitCorporationTurnTx(args: {
         // via the npps bulkWrite above, they have no character/imperial name to
         // resolve, and emitCharRecipientTx skips them. The raw key here is the
         // unstripped "npp:<id>" string, so feeding it to new ObjectId() would
-        // throw BSONError and abort the entire corporation turn — skip it.
+        // throw BSONError and abort the entire corporation turn - skip it.
         continue;
       } else {
         allRegularIds.push(new ObjectId(id));
@@ -696,7 +734,7 @@ export async function emitCorporationTurnTx(args: {
   );
 
   // For dividend tx, we'd love to attribute each row to a single paying
-  // corp. The map shape doesn't carry that — `dividendPayments` is keyed by
+  // corp. The map shape doesn't carry that - `dividendPayments` is keyed by
   // recipient, not by source. We log the aggregate here and rely on
   // `corporationHistory.dividendPaidPerTurn` for the source-corp breakdown.
   // counterpartyName is left unset for the same reason.
@@ -772,6 +810,8 @@ export async function settleShareMarketTurn(args: {
   dividendTaxPaidByCountry: Map<string, Map<string, number>>;
   rng: () => number;
   mark: (phase: string) => void;
+  afterOrders?: () => void;
+  publishMarketCap?: Parameters<typeof snapshotMarketCap>[10];
 }): Promise<void> {
   const {
     db,
@@ -783,6 +823,8 @@ export async function settleShareMarketTurn(args: {
     dividendTaxPaidByCountry,
     rng,
     mark,
+    afterOrders,
+    publishMarketCap,
   } = args;
   // A company below its operating reserve gets escrow back from its unconfirmed
   // resting buy orders before they fill (shareOrderReserveTrim.ts).
@@ -790,6 +832,7 @@ export async function settleShareMarketTurn(args: {
   await fillPendingShareOrders(db, now, turn ?? 0, lookups.stockHoldingTaxStartTurn);
   await expireShareListings(db, now, turn ?? 0);
   mark("fillOrders+expireListings");
+  afterOrders?.();
   if (typeof turn === "number")
     await snapshotMarketCap(
       db,
@@ -801,7 +844,8 @@ export async function settleShareMarketTurn(args: {
       now,
       rng,
       dividendIncomeReceivedByCorpId,
-      dividendTaxPaidByCountry
+      dividendTaxPaidByCountry,
+      publishMarketCap ?? deferAfterTurn
     );
   mark("snapshotMarketCap");
 }

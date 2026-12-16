@@ -5,7 +5,7 @@
  * `gameConfig.groupSizeCostsStage` reaches the group toll stage.
  */
 import type { Db } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import {
   GROUP_DOMINANCE_TOLL_STAGE,
   FIRM_SECTOR_PROJECTION,
@@ -20,7 +20,9 @@ import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 export async function loadGroupDominanceSectorResolver(
   db: Db,
-  turn: number
+  turn: number,
+  preloadedCorporations?: readonly Corporation[],
+  preloadedSectors?: readonly CorporateSector[]
 ): Promise<((corporationId: string) => CommodityDominanceSector[]) | null> {
   const cfg = await gameConfigCollection<{ groupSizeCostsStage?: number }>(db).findOne(
     { _id: "default" as never },
@@ -28,12 +30,16 @@ export async function loadGroupDominanceSectorResolver(
   );
   if ((cfg?.groupSizeCostsStage ?? 0) < GROUP_DOMINANCE_TOLL_STAGE) return null;
   const [corps, sectors] = await Promise.all([
-    corporationsCollection(db)
-      .find({}, { projection: { shareholders: 1, totalShares: 1, superShareMultiplier: 1 } })
-      .toArray(),
-    corporateSectorsCollection(db)
-      .find({}, { projection: { ...FIRM_SECTOR_PROJECTION, corporationId: 1 } })
-      .toArray(),
+    preloadedCorporations
+      ? Promise.resolve(preloadedCorporations)
+      : corporationsCollection(db)
+          .find({}, { projection: { shareholders: 1, totalShares: 1, superShareMultiplier: 1 } })
+          .toArray(),
+    preloadedSectors
+      ? Promise.resolve(preloadedSectors)
+      : corporateSectorsCollection(db)
+          .find({}, { projection: { ...FIRM_SECTOR_PROJECTION, corporationId: 1 } })
+          .toArray(),
   ]);
   const rootByCorpId = controlGroupRootByCorpId(corps);
   const bySector = new Map<string, CommodityDominanceSector[]>();

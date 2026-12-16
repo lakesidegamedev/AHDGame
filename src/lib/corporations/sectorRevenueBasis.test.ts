@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { sectorEconomicRevenue } from "@/lib/corporations/sectorRevenueBasis";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 
 describe("sectorEconomicRevenue", () => {
   it("prefers realizedRevenue when present (even when 0)", () => {

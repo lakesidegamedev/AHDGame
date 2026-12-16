@@ -6,7 +6,7 @@ import {
   eraRateForCurrency,
   type CurrencyCode,
 } from "@/lib/constants/currencies";
-import type { ExchangeRate } from "@/lib/db/types";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import type { GovernmentTender } from "./types";
 import { extractionCapacityQuote, type ContractCurrencyQuote } from "./rules/presentation";

@@ -8,13 +8,20 @@
  * country code or never-seeded country).
  */
 
+import { snapshotBudgetProjection } from "./snapshotBudgetProjection";
 import type { Db, ObjectId } from "mongodb";
+import type { Bond } from "@/lib/db/types";
 import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
 import { getEffectiveRate } from "@/lib/db/types/centralBank";
-import { getNationalBudgetId, sovereignRolloverFromBonds } from "@/lib/bonds/sovereign";
+import { currentSovereignCreditRating } from "@/lib/budget/rules/sovereignRate";
+import {
+  getNationalBudgetId,
+  sovereignRolloverFromBonds,
+  SOVEREIGN_ISSUANCE_INTERVAL_TURNS,
+} from "@/lib/bonds/sovereign";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { FX_DEPRECIATION_LOOKBACK_TURNS, RECOVERY_CREDIBILITY_RATE_DISCOUNT } from "./constants";
 import { computeRequiredIssuance, requiredIssuanceFrom } from "./requiredIssuance";
@@ -30,7 +37,10 @@ import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetri
 export async function loadCountrySovereignSnapshot(
   db: Db,
   countryCode: string,
-  currentTurn: number
+  currentTurn: number,
+  // Only the auction uses this input. Its budget and issuance were just
+  // read inside this same settlement transaction, before any writes.
+  auction?: { budget: SnapshotBudget; requiredIssuance: number }
 ): Promise<SovereignDemandSnapshot | null> {
   // Reject country codes not in COUNTRY_CONFIGS up-front so getNationalBudgetId
   // doesn't crash on an unknown id. Treats unknown codes as "no budget."
@@ -39,24 +49,39 @@ export async function loadCountrySovereignSnapshot(
   // Use the canonical helper for the US-legacy `_id: "federal"` mapping
   // (and any future direct-election country that adopts the same convention).
   const budgetId = getNationalBudgetId(countryCode as CountryId);
-  const federalBudget = await federalBudgetCollection(db).findOne({ _id: budgetId });
+  const federalBudget =
+    auction?.budget ??
+    (await federalBudgetCollection(db).findOne(
+      { _id: budgetId },
+      {
+        projection: snapshotBudgetProjection,
+      }
+    ));
   if (!federalBudget) return null;
 
-  const centralBank = await centralBanksCollection(db).findOne({ _id: countryCode });
+  const centralBank = await centralBanksCollection(db).findOne(
+    { _id: countryCode },
+    { projection: { primeRate: 1 } }
+  );
 
   // `countryCode` is already known to be a real country: the COUNTRY_CONFIGS
   // guard at the top of this function returned null otherwise.
   const boards = await politicalMetricsCollection(db)
-    .find({ countryId: countryCode as CountryId })
+    .find({ countryId: countryCode as CountryId }, { projection: { values: 1 } })
     .toArray();
 
-  const exchangeRate = await exchangeRatesCollection(db).findOne({ _id: countryCode });
+  const exchange = exchangeRatesCollection(db);
+  const recentRate = await exchange.findOne(
+    { _id: countryCode },
+    { projection: recentFxProjection }
+  );
+  const exchangeRate = needsFullFxHistory(recentRate, currentTurn)
+    ? await exchange.findOne({ _id: countryCode }, { projection: { rate: 1, rateHistory: 1 } })
+    : recentRate;
 
-  // Phase 3 — entity-participation inputs. Run in parallel since they're
-  // independent of each other and of the existing single-doc fetches above.
   const [entityHoldings, requiredIssuance] = await Promise.all([
     sumQualifyingEntitySovereignHoldings(db, countryCode),
-    computeRequiredIssuance(db, countryCode, currentTurn),
+    auction?.requiredIssuance ?? computeRequiredIssuance(db, countryCode, currentTurn),
   ]);
 
   return assembleSovereignSnapshot({
@@ -78,6 +103,8 @@ type SnapshotBudget = Pick<
   | "creditRating"
   | "recoveryCredibilityBonusUntilTurn"
   | "lastDefaultTurn"
+  | "crisisChoice"
+  | "sovereignCrisisState"
 >;
 
 function assembleSovereignSnapshot(input: {
@@ -101,7 +128,12 @@ function assembleSovereignSnapshot(input: {
     inflationRate: federalBudget.economicFactors.inflationRate / 100,
     trust: computeTrust(input.boards),
     sovereignCouponRate: applyRecoveryCredibilityBonus(
-      centralBank ? getEffectiveRate(centralBank.primeRate, federalBudget.creditRating) : 0,
+      centralBank
+        ? getEffectiveRate(
+            centralBank.primeRate,
+            currentSovereignCreditRating(federalBudget, currentTurn)
+          )
+        : 0,
       federalBudget.recoveryCredibilityBonusUntilTurn ?? null,
       currentTurn
     ),
@@ -119,73 +151,99 @@ function assembleSovereignSnapshot(input: {
  * `loadCountrySovereignSnapshot` for many countries at once, for the bond
  * turn's pool pass, which needs every sovereign issuer's snapshot.
  *
- * The single-country loader issues about nine reads per country (the budget
- * three times, full sovereign bond documents twice). This reads each
- * collection once for the whole list, projected to the fields the snapshot
- * uses, and assembles the identical snapshot from them. Callers must not
+ * This reads each collection once for the whole list. The pool pass
+ * uses gross maturing face. The individual auction accounts for the
+ * pool's appetite for an exchange before issuing debt. Callers must not
  * interleave writes to these collections with the call, the same condition
  * under which the per-country loads agreed with each other.
  *
  * Every requested code gets an entry; `null` means what it means for the
- * single loader (unknown country or no national budget).
+ * single loader (unknown country or no national budget). An optional map
+ * receives maturing face by denomination for the pool pass.
  */
 export async function loadCountrySovereignSnapshots(
   db: Db,
   countryCodes: readonly string[],
-  currentTurn: number
+  currentTurn: number,
+  rolloverByCurrency?: Map<string, number>,
+  preloadedBonds?: Promise<readonly Bond[]> | readonly Bond[]
 ): Promise<Map<string, SovereignDemandSnapshot | null>> {
   const out = new Map<string, SovereignDemandSnapshot | null>();
   const known = [...new Set(countryCodes)].filter(
     (code) => !!COUNTRY_CONFIGS[code as CountryId]
   ) as CountryId[];
   for (const code of countryCodes) out.set(code, null);
-  if (known.length === 0) return out;
+  if (known.length === 0 && !rolloverByCurrency) return out;
 
   const budgetIdByCountry = new Map(known.map((code) => [code, getNationalBudgetId(code)]));
-  const [budgets, centralBanks, boards, exchangeRates, imfCorp, bonds] = await Promise.all([
-    federalBudgetCollection(db)
-      .find({ _id: { $in: [...budgetIdByCountry.values()] } } as never, {
-        projection: {
-          debtToGdpRatio: 1,
-          "economicFactors.inflationRate": 1,
-          creditRating: 1,
-          recoveryCredibilityBonusUntilTurn: 1,
-          lastDefaultTurn: 1,
-          surplus: 1,
-          "debt.principal": 1,
-        },
-      })
-      .toArray(),
-    centralBanksCollection(db)
-      .find({ _id: { $in: known } } as never, { projection: { primeRate: 1 } })
-      .toArray(),
-    // `values` whole: the trust key is the literal dotted name
-    // "governance.integrity", which a projection path cannot address.
-    politicalMetricsCollection(db)
-      .find({ countryId: { $in: known } }, { projection: { countryId: 1, values: 1 } })
-      .toArray(),
-    exchangeRatesCollection(db)
-      .find({ _id: { $in: known } } as never, { projection: { rate: 1, rateHistory: 1 } })
-      .toArray(),
-    corporationsCollection<{ _id: ObjectId }>(db).findOne(
-      { imfInstitution: true },
-      { projection: { _id: 1 } }
-    ),
-    bondsCollection(db)
-      .find(
-        { issuerType: "sovereign", countryId: { $in: known }, matured: false, defaulted: false },
-        {
-          projection: {
-            countryId: 1,
-            maturityTurn: 1,
-            totalIssued: 1,
-            "holders.corporationId": 1,
-            "holders.units": 1,
-          },
-        }
+  const rolloverWindow = {
+    $gte: currentTurn,
+    $lt: currentTurn + SOVEREIGN_ISSUANCE_INTERVAL_TURNS,
+  };
+  const activeBonds =
+    preloadedBonds !== undefined
+      ? Promise.resolve(preloadedBonds)
+      : bondsCollection(db)
+          .find(
+            {
+              issuerType: "sovereign",
+              matured: false,
+              defaulted: false,
+              ...(rolloverByCurrency ? {} : { countryId: { $in: known } }),
+            },
+            {
+              projection: {
+                countryId: 1,
+                currencyCode: 1,
+                maturityTurn: 1,
+                totalIssued: 1,
+                "holders.corporationId": 1,
+                "holders.units": 1,
+              },
+            }
+          )
+          .toArray();
+  const [budgets, centralBanks, boards, exchangeRates, imfCorp, bonds] =
+    known.length > 0
+      ? await Promise.all([
+          federalBudgetCollection(db)
+            .find({ _id: { $in: [...budgetIdByCountry.values()] } } as never, {
+              projection: {
+                ...snapshotBudgetProjection,
+                surplus: 1,
+                "debt.principal": 1,
+              },
+            })
+            .toArray(),
+          centralBanksCollection(db)
+            .find({ _id: { $in: known } } as never, { projection: { primeRate: 1 } })
+            .toArray(),
+          // `values` whole: the trust key is the literal dotted name
+          // "governance.integrity", which a projection path cannot address.
+          politicalMetricsCollection(db)
+            .find({ countryId: { $in: known } }, { projection: { countryId: 1, values: 1 } })
+            .toArray(),
+          loadExchangeRateHistory(db, known, currentTurn),
+          corporationsCollection<{ _id: ObjectId }>(db).findOne(
+            { imfInstitution: true },
+            { projection: { _id: 1 } }
+          ),
+          activeBonds,
+        ])
+      : ([[], [], [], [], null, await activeBonds] as const);
+
+  if (rolloverByCurrency) {
+    for (const { currencyCode, maturityTurn, totalIssued } of bonds) {
+      if (
+        !currencyCode ||
+        typeof maturityTurn !== "number" ||
+        !(maturityTurn >= rolloverWindow.$gte && maturityTurn < rolloverWindow.$lt)
       )
-      .toArray(),
-  ]);
+        continue;
+      const face = typeof totalIssued === "number" && totalIssued > 0 ? totalIssued : 0;
+      rolloverByCurrency.set(currencyCode, (rolloverByCurrency.get(currencyCode) ?? 0) + face);
+    }
+  }
 
   const budgetById = new Map(budgets.map((doc) => [String(doc._id), doc]));
   const bankById = new Map(centralBanks.map((doc) => [String(doc._id), doc]));
@@ -259,6 +317,35 @@ function computeTrust(boards: Array<Pick<PoliticalMetricsDoc, "values">>): numbe
   return Math.max(0, Math.min(1, sum / boards.length / 100));
 }
 
+const FX_HISTORY_SLICE = FX_DEPRECIATION_LOOKBACK_TURNS + 5;
+const recentFxProjection = { rate: 1, rateHistory: { $slice: -FX_HISTORY_SLICE } };
+
+function needsFullFxHistory(exchange: Pick<ExchangeRate, "rateHistory"> | null, turn: number) {
+  const history = exchange?.rateHistory;
+  const threshold = turn - FX_DEPRECIATION_LOOKBACK_TURNS;
+  // A truncated history wholly to either side of the threshold can hide the chosen rate.
+  return (
+    history?.length === FX_HISTORY_SLICE &&
+    (history[0].turn >= threshold || history[FX_HISTORY_SLICE - 1].turn < threshold)
+  );
+}
+
+async function loadExchangeRateHistory(db: Db, countryCodes: string[], currentTurn: number) {
+  const exchange = exchangeRatesCollection(db);
+  const recent = await exchange
+    .find({ _id: { $in: countryCodes } } as never, { projection: recentFxProjection })
+    .toArray();
+  const needsHistory = recent
+    .filter((rate) => needsFullFxHistory(rate, currentTurn))
+    .map(({ _id }) => _id);
+  if (!needsHistory.length) return recent;
+  const full = await exchange
+    .find({ _id: { $in: needsHistory } }, { projection: { rate: 1, rateHistory: 1 } })
+    .toArray();
+  const byId = new Map(full.map((rate) => [rate._id, rate]));
+  return recent.map((rate) => byId.get(rate._id) ?? rate);
+}
+
 function computeFxDepreciation(
   exchangeRate: Pick<ExchangeRate, "rate" | "rateHistory"> | null,
   currentTurn: number
@@ -267,7 +354,7 @@ function computeFxDepreciation(
     return 0;
   }
   const lookbackTurn = currentTurn - FX_DEPRECIATION_LOOKBACK_TURNS;
-  // Find the snapshot at or before lookbackTurn — fallback to oldest available
+  // Use the first snapshot within the window, or the oldest available.
   const sorted = [...exchangeRate.rateHistory].sort((a, b) => a.turn - b.turn);
   const past = sorted.find((s) => s.turn >= lookbackTurn) ?? sorted[0];
   if (!past || past.rate === 0) return 0;

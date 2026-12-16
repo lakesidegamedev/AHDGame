@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { inferSeedLocal } from "./2026-09-07-equity-pool-seed-backfill";
 import { poolConservationResidual } from "@/lib/equities/poolConservation";
-import type { EquityMarketPool } from "@/lib/db/types";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 
 const pool = (over: Partial<EquityMarketPool>): EquityMarketPool =>
   ({

@@ -1,4 +1,4 @@
-import type { WikiPage } from "@/lib/db/types";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
 import type { Migration } from "../types";
 import { wikiPagesCollection } from "@/lib/db/repositories/wikiPages";
 

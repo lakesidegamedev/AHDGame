@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { ObjectId } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
@@ -8,12 +9,12 @@ vi.mock("@/lib/api/requireAdmin", () => ({ requireAdmin: vi.fn() }));
 let db: MockDb;
 
 beforeEach(() => {
-  db = createMockDb();
+  db = Object.assign(createMockDb(), { client: createTransactionalMemoryDb().db.client });
   vi.clearAllMocks();
   db.collection("extractionContracts");
   db.collection("corporations");
   db.collection("states");
-  db.collection("gameState");
+  db.collection("gameState").findOne.mockResolvedValue({ currentTurn: 10 });
 });
 
 async function setup() {

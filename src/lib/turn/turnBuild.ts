@@ -1,3 +1,4 @@
+import { configuredBuildCommit } from "@/lib/config/deployment";
 import { serverEnv } from "@/lib/config/read";
 
 /**
@@ -20,7 +21,7 @@ export interface TurnBuild {
 export function currentTurnBuild(
   env: Record<string, string | undefined> = serverEnv()
 ): TurnBuild | undefined {
-  const raw = env.RAILWAY_GIT_COMMIT_SHA ?? env.BUILD_GIT_COMMIT_SHA;
+  const raw = configuredBuildCommit(env);
   const commit = raw?.trim().toLowerCase();
   return commit && /^[0-9a-f]{7,40}$/.test(commit) ? { commit } : undefined;
 }

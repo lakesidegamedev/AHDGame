@@ -32,10 +32,8 @@ export function setGameContext(turn: number, office?: OfficeType | null): void {
   const officeStr = officeLabel(office);
   Sentry.setTag("game.office", officeStr);
 
-  // Use a plain record to safely access optional properties on the discriminated union.
-  const props = office as unknown as Record<string, unknown>;
-  if (props.state) {
-    Sentry.setTag("game.officeState", String(props.state));
+  if ("state" in office && office.state) {
+    Sentry.setTag("game.officeState", String(office.state));
   }
 }
 
@@ -47,9 +45,8 @@ export function setGameContext(turn: number, office?: OfficeType | null): void {
  * to filter the error tracker issues by office type.
  */
 export function officeLabel(office: OfficeType): string {
-  const props = office as unknown as Record<string, unknown>;
-  const state = props.state ? `:${props.state}` : "";
-  const positionId = props.positionId ? String(props.positionId) : "";
+  const state = "state" in office && office.state ? `:${office.state}` : "";
+  const positionId = "positionId" in office && office.positionId ? String(office.positionId) : "";
 
   switch (office.type) {
     // US

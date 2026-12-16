@@ -24,9 +24,23 @@ vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
 vi.mock("@/lib/notifications", () => ({ createNotifications: vi.fn() }));
 vi.mock("@/lib/achievements", () => ({ awardAchievement: vi.fn().mockResolvedValue(true) }));
-vi.mock("@/lib/congress/governmentVoteBreakdown", () => ({
-  computeCabinetNominationTally: vi.fn(),
-}));
+vi.mock("@/lib/congress/governmentVoteBreakdown", () => {
+  const computeCabinetNominationTally = vi.fn();
+  return {
+    computeCabinetNominationTally,
+    computeCabinetNominationTallies: vi.fn(
+      async (_db, _country, nominations) =>
+        new Map(
+          await Promise.all(
+            nominations.map(async (nom: { _id: ObjectId }) => [
+              nom._id.toString(),
+              await computeCabinetNominationTally(),
+            ])
+          )
+        )
+    ),
+  };
+});
 vi.mock("@/lib/discordWebhooks", () => ({
   sendCountryGameEvent: vi.fn().mockResolvedValue(undefined),
   DISCORD_COLORS: { scotusRuling: 0x4b2e83 },
@@ -88,16 +102,14 @@ describe("processScotusNominationLifecycle", { timeout: 60000 }, () => {
       votesAbstain: 0,
     } as never);
 
-    db.collectionMocks.npps!.findOne.mockResolvedValue({
-      _id: nomineeNppId,
-      policies: { economic: 2, social: -4 },
-    });
-    db.collectionMocks.politicalParties!.findOne.mockResolvedValue({
-      sequentialId: 12,
-      countryId: "US",
-      economicPosition: -2,
-      socialPosition: 4,
-    });
+    db.collectionMocks.npps!.find.mockReturnValue({
+      toArray: async () => [{ _id: nomineeNppId, policies: { economic: 2, social: -4 } }],
+    } as never);
+    db.collectionMocks.politicalParties!.find.mockReturnValue({
+      toArray: async () => [
+        { sequentialId: 12, countryId: "US", economicPosition: -2, socialPosition: 4 },
+      ],
+    } as never);
 
     const { processScotusNominationLifecycle } = await import("./scotusNominationLifecycle");
     const result = await processScotusNominationLifecycle(new Date(0), db as unknown as Db);
@@ -105,8 +117,8 @@ describe("processScotusNominationLifecycle", { timeout: 60000 }, () => {
     expect(result.confirmed).toBe(1);
     expect(result.rejected).toBe(0);
 
-    // economic: 2*0.65 + -2*0.35 = 0.6 ; social: -4*0.65 + 4*0.35 = -1.2
-    expect(db.collectionMocks.supremeCourtSeats!.updateOne).toHaveBeenCalledWith(
+    // The shared ideology formula still uses the nominee and party positions.
+    expect(bulkOps(db.collectionMocks.supremeCourtSeats!.bulkWrite)).toContainEqual([
       { countryId: "US", seatNumber: 5 },
       expect.objectContaining({
         $set: expect.objectContaining({
@@ -118,8 +130,8 @@ describe("processScotusNominationLifecycle", { timeout: 60000 }, () => {
           seatedAtTurn: 100,
           divergentHazardStartsTurn: 100 + DIVERGENT_TENURE_FLOOR_TURNS,
         }),
-      })
-    );
+      }),
+    ]);
 
     expect(bulkOps(db.collectionMocks.scotusNominations!.bulkWrite)).toContainEqual([
       { _id: nomination._id, status: "active" },
@@ -286,7 +298,7 @@ describe("processScotusNominationLifecycle", { timeout: 60000 }, () => {
 
     expect(result.rejected).toBe(1);
     expect(result.confirmed).toBe(0);
-    expect(db.collectionMocks.supremeCourtSeats!.updateOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks.supremeCourtSeats!.bulkWrite).not.toHaveBeenCalled();
     expect(bulkOps(db.collectionMocks.scotusNominations!.bulkWrite)).toContainEqual([
       { _id: nomination._id, status: "active" },
       expect.objectContaining({ $set: expect.objectContaining({ status: "rejected" }) }),
@@ -371,11 +383,11 @@ describe("processScotusNominationLifecycle", { timeout: 60000 }, () => {
     expect(db.collectionMocks.npps!.find).toHaveBeenCalledTimes(1);
     expect(db.collectionMocks.characters!.find).toHaveBeenCalledWith(
       { _id: { $in: nominations.slice(0, 3).map((nom) => nom.nomineeCharacterId) } },
-      { projection: { avatarUrl: 1, userId: 1 } }
+      { projection: { avatarUrl: 1, userId: 1, "policies.economic": 1, "policies.social": 1 } }
     );
     expect(db.collectionMocks.npps!.find).toHaveBeenCalledWith(
       { _id: { $in: nominations.slice(3).map((nom) => nom.nomineeNppId) } },
-      { projection: { avatarUrl: 1 } }
+      { projection: { avatarUrl: 1, "policies.economic": 1, "policies.social": 1 } }
     );
     expect(db.collectionMocks.characters!.findOne).not.toHaveBeenCalledWith(expect.anything(), {
       projection: { avatarUrl: 1 },

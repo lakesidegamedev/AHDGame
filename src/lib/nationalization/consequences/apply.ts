@@ -6,7 +6,8 @@
  * ownership is recorded + wired only (no relations system exists — spec §12.3).
  */
 import type { Db } from "mongodb";
-import type { State, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
 import type {
   CountryLeaderState,
   LeaderConfidenceHistoryEntry,

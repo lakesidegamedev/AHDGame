@@ -14,15 +14,14 @@ export async function POST() {
     const auth = await requireAdmin();
     if (!auth.ok) return auth.response;
 
-    // Initialize game state
-    await initializeGameState();
-
-    // Initialize cron jobs
-    await initializeCronJobs();
+    const cronScheduled = await initializeCronJobs({ initializeStateWhenDisabled: true });
 
     return NextResponse.json({
       success: true,
-      message: "Turn system initialized successfully",
+      cronScheduled,
+      message: cronScheduled
+        ? "Turn system initialized successfully"
+        : "Game state initialized; cron is owned elsewhere or disabled",
     });
   } catch (error) {
     return handleRouteError(error);

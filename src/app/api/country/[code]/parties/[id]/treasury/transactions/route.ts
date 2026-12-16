@@ -5,7 +5,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { listHolderTreasuryTransactions } from "@/lib/db/treasuryTransactionLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { TreasuryTransactionCategory } from "@/lib/db/types";
+import type { TreasuryTransactionCategory } from "@/lib/db/types/treasuryTransaction";
 import { TREASURY_TRANSACTION_CATEGORIES } from "@/lib/db/types/treasuryTransaction";
 
 /**

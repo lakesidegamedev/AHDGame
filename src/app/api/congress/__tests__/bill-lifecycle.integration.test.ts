@@ -207,7 +207,7 @@ describe("Bill Lifecycle Integration Tests", () => {
       const json = await res.json();
       expect(json).toHaveProperty("id");
       expect(json.message).toContain("proposed");
-      expect(json.message).toContain("voting is now open");
+      expect(json.message).toContain("awaiting a floor vote");
 
       // Verify bill was created
       expect(billsInsertOne).toHaveBeenCalled();
@@ -218,7 +218,8 @@ describe("Bill Lifecycle Integration Tests", () => {
         originChamber: "house",
         currentChamber: "house",
         sponsorId: mockCharacterId,
-        status: "active",
+        status: "proposed",
+        floorLeadershipGate: true,
         category: "economy",
       });
       expect(insertCall.provisions).toHaveLength(1);

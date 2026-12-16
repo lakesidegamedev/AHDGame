@@ -2,7 +2,7 @@ import {
   computeStateApprovalBase,
   computeNationalAveragesFromMetrics,
 } from "@/lib/utils/governmentApproval";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { describe, expect, it } from "vitest";
 import {
   evaluateResetApprovalModifiers,

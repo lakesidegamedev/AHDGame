@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import { bucketProfileLean, getBucketProfileForRegion } from "@/lib/demographics/bucketProfile";
 import { eraYearContextFromGameState } from "@/lib/era/context";
@@ -29,7 +29,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const db = await getDb();
 
     const [state, gameState, leanScale] = await Promise.all([
-      statesCollection(db).findOne({ _id: stateId, countryId }),
+      statesCollection(db).findOne(
+        { _id: stateId, countryId },
+        { projection: { name: 1, cachedEconomicLean: 1, cachedSocialLean: 1 } }
+      ),
       getGameStateCollection(db).then((games) =>
         games.findOne(
           { _id: "current" },

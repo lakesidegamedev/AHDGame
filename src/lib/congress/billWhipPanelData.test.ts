@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
-import type { Bill, BillWhip, PoliticalParty } from "@/lib/db/types";
+import type { BillWhip } from "@/lib/db/types/billWhip";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { buildBillWhipPanelData } from "./billWhipPanelData";
 
 describe("buildBillWhipPanelData", () => {

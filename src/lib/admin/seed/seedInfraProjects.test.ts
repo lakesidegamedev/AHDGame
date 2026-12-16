@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildCountryPipeline } from "./seedInfraProjects";
-import { getInfraArchetype } from "@/lib/constants/cabinetInfra";
+import { getInfraArchetype } from "@/lib/cabinet/rules/infra";
 
 describe("buildCountryPipeline", () => {
   it("is deterministic", () => {

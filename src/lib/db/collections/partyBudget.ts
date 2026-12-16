@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { PartyBudget } from "../types";
+import type { PartyBudget } from "@/lib/db/types/partyBudget";
 
 /**
  * Get the partyBudget collection.

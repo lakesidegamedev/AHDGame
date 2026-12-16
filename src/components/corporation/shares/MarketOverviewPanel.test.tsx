@@ -6,9 +6,6 @@ import { render, screen, within } from "@testing-library/react";
 import MarketOverviewPanel from "./MarketOverviewPanel";
 import type { CorporationDetail } from "../CorporationPageTypes";
 
-vi.mock("@/lib/observability/fetchJson", () => ({
-  fetchJson: vi.fn().mockResolvedValue({ tallies: [], myVote: null }),
-}));
 vi.mock("next/link", () => ({
   default: ({ children, href }: { children: React.ReactNode; href: string }) => (
     <a href={href}>{children}</a>
@@ -30,16 +27,7 @@ const corporation = {
 
 describe("MarketOverviewPanel holders bar", () => {
   it("splits ownership across holders and the market in one bar", () => {
-    render(
-      <MarketOverviewPanel
-        corporation={corporation}
-        myCharacterId="me"
-        corpId="7"
-        onRefresh={vi.fn()}
-        setActionError={vi.fn()}
-        setActionSuccess={vi.fn()}
-      />
-    );
+    render(<MarketOverviewPanel corporation={corporation} myCharacterId="me" corpId="7" />);
     const bar = screen.getByRole("img", { name: /^Ownership:/ });
     expect(bar.querySelectorAll("[data-segment]")).toHaveLength(3);
     const legend = bar.parentElement!;

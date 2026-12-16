@@ -10,7 +10,7 @@
  * pagination, which is what this replaces.
  */
 
-import type { ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
 import type { CountryId } from "@/lib/constants/countries";
 import { isCompetitiveElection } from "@/app/elections/electionsHelpers";
 import {

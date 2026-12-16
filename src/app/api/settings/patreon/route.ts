@@ -5,8 +5,9 @@ import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { PATREON_BORDER_OPTIONS, type ProfileBorderKey, type User } from "@/lib/db/types";
-import { isPatreonActive, isPlusOrBetter } from "@/lib/db/types";
+import { PATREON_BORDER_OPTIONS, type ProfileBorderKey } from "@/lib/db/types/patreon";
+import type { User } from "@/lib/db/types/user";
+import { isPatreonActive, isPlusOrBetter } from "@/lib/db/types/patreon";
 import { usersCollection } from "@/lib/db/repositories/users";
 
 const borderKeys = PATREON_BORDER_OPTIONS.map((option) => option.key) as [

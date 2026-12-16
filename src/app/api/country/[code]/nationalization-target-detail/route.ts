@@ -38,7 +38,29 @@ export async function GET(request: Request, { params }: RouteParams) {
     }
 
     const db = await getDb();
-    const corp = await corporationsCollection(db).findOne({ _id: new ObjectId(corporationId) });
+    const corp = await corporationsCollection(db).findOne(
+      { _id: new ObjectId(corporationId) },
+      {
+        projection: {
+          _id: 1,
+          countryId: 1,
+          countryOwnerId: 1,
+          ownershipState: 1,
+          name: 1,
+          userId: 1,
+          ceoVacant: 1,
+          ceoVacantSinceTurn: 1,
+          financialDistressSinceTurn: 1,
+          producerPayables: 1,
+          liquidCapital: 1,
+          liquidCurrencyCode: 1,
+          sharePrice: 1,
+          totalShares: 1,
+          headquartersState: 1,
+          ceoId: 1,
+        },
+      }
+    );
     if (!corp || corp.countryId !== countryId) {
       return errorResponse(404, "Corporation not found in this country.");
     }

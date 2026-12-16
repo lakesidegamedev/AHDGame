@@ -27,30 +27,37 @@ export function InterventionPreview({
     <section
       aria-label="Intervention estimate"
       aria-live="polite"
-      className="rounded-md border border-card-border bg-background p-4 text-body-sm"
+      className="border-t border-card-border/60 pt-3 text-body-sm"
     >
-      <h3 className="mb-2 font-semibold">If conditions stay the same</h3>
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="font-medium text-foreground">Next-turn estimate</h3>
+        <span className="text-muted">Conditional on current flow and reserves</span>
+      </div>
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
         <div>
-          <dt className="text-muted">Next-turn reserve draw</dt>
-          <dd className="font-mono">{money(quote.spendHome)}</dd>
+          <dt className="text-muted">Reserve draw</dt>
+          <dd className="font-mono font-semibold tabular-nums text-foreground">
+            {money(quote.spendHome)}
+          </dd>
         </div>
         <div>
-          <dt className="text-muted">Expected rate after intervention</dt>
-          <dd className="font-mono">{quote.projectedRate.toFixed(6)}</dd>
+          <dt className="text-muted">Rate with defence</dt>
+          <dd className="font-mono font-semibold tabular-nums text-foreground">
+            {quote.projectedRate.toFixed(4)}
+          </dd>
         </div>
         <div>
-          <dt className="text-muted">Expected rate without intervention</dt>
-          <dd className="font-mono">{quote.unassistedRate.toFixed(6)}</dd>
+          <dt className="text-muted">Without defence</dt>
+          <dd className="font-mono tabular-nums text-muted">{quote.unassistedRate.toFixed(4)}</dd>
         </div>
         <div>
           <dt className="text-muted">Action</dt>
-          <dd>
+          <dd className="text-foreground">
             {quote.direction === "buy"
-              ? "Buy home currency using foreign reserves"
+              ? "Buy home currency"
               : quote.direction === "sell"
-                ? "Sell home currency to acquire foreign reserves"
-                : "No intervention needed"}
+                ? "Sell home currency"
+                : "No intervention"}
           </dd>
         </div>
       </dl>
@@ -74,15 +81,9 @@ export function InterventionPreview({
       )}
       {quote.reserveRunway !== null && (
         <p className="mt-2 text-muted">
-          Existing usable reserves cover about {quote.reserveRunway.toFixed(1)} turns at this quoted
-          spending, before new income or changing conditions.
+          Usable reserves cover about {quote.reserveRunway.toFixed(1)} turns at this spending pace.
         </p>
       )}
-      <p className="mt-2 text-muted">
-        Estimate, not a guaranteed rate or total cost. Uses current market activity, fundamentals
-        and reserves, without random noise. Prices, trading and policy can change before the next
-        turn.
-      </p>
     </section>
   );
 }

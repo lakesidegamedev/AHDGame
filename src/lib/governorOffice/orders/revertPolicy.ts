@@ -1,9 +1,6 @@
-import type {
-  GovernorExecutiveOrder,
-  LegislationPolicyOption,
-  LegislationType,
-  StatePolicy,
-} from "@/lib/db/types";
+import type { GovernorExecutiveOrder } from "@/lib/db/types/governorExecutiveOrder";
+import type { LegislationPolicyOption, LegislationType } from "@/lib/db/types/legislation";
+import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import { effectDirectionAtIndex } from "@/lib/legislature/optionIntensity";
 
 type RevertPolicyFields = Pick<

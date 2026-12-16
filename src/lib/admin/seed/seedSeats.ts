@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
-import type { Seat } from "@/lib/db/types";
+import type { Seat } from "@/lib/db/types/seat";
 import type { CountryId } from "@/lib/constants/countries";
-import { buildSeatId, getLocalRegionId } from "@/lib/seats";
+import { buildSeatId, getLocalRegionId } from "@/lib/seats/seatId";
 import { SENATE_CLASSES, getCnPeoplesCongressSeats } from "@/lib/constants";
 import {
   STATE_IDS,
@@ -12,10 +12,10 @@ import {
   getJpSangiinSeats,
   getJpSangiinClassSeats,
 } from "@/lib/constants/states";
-import { brRegions } from "@/lib/seeds/br/brRegions";
-import { ngRegions } from "@/lib/seeds/ng/ngRegions";
-import { cnRegions } from "@/lib/seeds/cn/cnRegions";
-import { ieRegions } from "@/lib/seeds/ie/ieRegions";
+import { brRegions } from "@/lib/countries/br/data/brRegions";
+import { ngRegions } from "@/lib/countries/ng/data/ngRegions";
+import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
+import { ieRegions } from "@/lib/countries/ie/data/ieRegions";
 import { TERRITORY_ADMISSIONS } from "@/lib/elections/statehoodAdmission";
 import { JP_GEOGRAPHY } from "@/lib/countries/jp/geography";
 import { UK_GEOGRAPHY } from "@/lib/countries/uk/geography";
@@ -25,7 +25,7 @@ import { IE_GEOGRAPHY } from "@/lib/countries/ie/geography";
 import { NG_GEOGRAPHY } from "@/lib/countries/ng/geography";
 import { BR_GEOGRAPHY } from "@/lib/countries/br/geography";
 import { IE_LOCAL_COUNCIL_SEATS } from "@/lib/countries/ie/data/ieLocalCouncilSeats";
-import { US_STATE_NAMES } from "@/lib/constants/usStateNames";
+import { US_STATE_NAMES } from "@/lib/countries/us/data/usStateNames";
 import { CA_REGION_NAMES } from "@/lib/countries/ca/geographyFacts";
 import { CA_COMMONS_SEATS_PER_REGION } from "@/lib/countries/ca/data/caRegions2027";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -282,13 +282,12 @@ export async function seedSeats(
   // live delegation size off the state docs. Without this a reset of a world
   // that admitted Alaska in 1959 would silently strip its seats back out.
   const admittedHouseSeats = new Map<string, number>();
-  const usStateDocs = (await statesCollection<Document>(db)
-    .find({ countryId: "US" }, { projection: { _id: 1, houseDistricts: 1, admittedYear: 1 } })
-    .toArray()) as unknown as Array<{
-    _id: string;
-    houseDistricts?: number;
-    admittedYear?: number;
-  }>;
+  const usStateDocs = await statesCollection(db)
+    .find<{ _id: string; houseDistricts?: number; admittedYear?: number }>(
+      { countryId: "US" },
+      { projection: { _id: 1, houseDistricts: 1, admittedYear: 1 } }
+    )
+    .toArray();
   for (const s of usStateDocs) {
     if (typeof s.admittedYear === "number") {
       admittedHouseSeats.set(s._id, s.houseDistricts ?? 1);
@@ -364,7 +363,7 @@ export async function seedSeats(
   }
 
   // DE Landtag (one seat doc per Bundesland)
-  const { deRegions } = await import("@/lib/seeds/de/deRegions");
+  const { deRegions } = await import("@/lib/countries/de/data/deRegions");
   for (const region of deRegions) {
     seats.push({
       _id: buildSeatId("DE", "landtag", region._id),

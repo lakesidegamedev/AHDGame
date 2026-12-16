@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import type { CentralBank } from "@/lib/db/types";
+import type { CentralBank } from "@/lib/db/types/centralBank";
 import {
   executeReservePoolTransfer,
   resumeReservePoolTransfers,

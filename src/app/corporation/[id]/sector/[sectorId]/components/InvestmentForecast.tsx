@@ -9,13 +9,15 @@ import type { PlantsData } from "../types";
 export default function InvestmentForecast({
   plants,
   units,
+  buildTurns,
 }: {
   plants: PlantsData;
   units: number;
+  buildTurns?: number;
 }) {
   const t = useTranslations("corporations.sectorInvestment");
   const { formatAmount } = useCurrency();
-  const input = investmentForecastInput(plants, units);
+  const input = investmentForecastInput(plants, units, buildTurns);
   const forecast = input ? forecastSectorInvestment(input) : null;
   if (!forecast) return <p className="text-body-sm text-muted">{t("noForecast")}</p>;
   return (

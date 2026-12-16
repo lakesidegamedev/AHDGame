@@ -36,6 +36,73 @@ beforeEach(() => {
   fail.afterConversion = true;
   fail.reachedConversion = false;
 });
+
+it("keeps treaty statehood and its new seats atomic with the ownership update", async () => {
+  const f = createTransactionalMemoryDb();
+  f.memory.seed("gameState", [
+    { _id: "current", currentTurn: 5, currentYear: 2027, preset: "2027-default" },
+  ]);
+  f.memory.seed("states", [
+    {
+      _id: "CA_BC",
+      countryId: "CA",
+      name: "British Columbia",
+      population: 100,
+      gdp: 100,
+      houseDistricts: 2,
+      stateSenateSeats: 2,
+    },
+    {
+      _id: "CA_ON",
+      countryId: "CA",
+      name: "Ontario",
+      population: 1000,
+      gdp: 1000,
+      houseDistricts: 12,
+      stateSenateSeats: 4,
+    },
+    {
+      _id: "WA",
+      countryId: "US",
+      name: "Washington",
+      population: 1000,
+      gdp: 1000,
+      houseDistricts: 12,
+      stateSenateSeats: 4,
+    },
+  ]);
+  const request = {
+    regionId: "CA_BC",
+    fromCountryId: "CA",
+    toCountryId: "US",
+    province: "West",
+    relocateToRegionId: "CA_ON",
+    currentTurn: 5,
+    peaceCession: { year: 2027, regionType: "state" },
+    deferCountryWidePasses: true,
+  } as const;
+  await expect(transferRegion(f.db, request)).rejects.toThrow(
+    "interrupted after resident conversion"
+  );
+  expect((await f.db.collection("states").findOne({ _id: "CA_BC" } as never))!.countryId).toBe(
+    "CA"
+  );
+  expect(await f.db.collection("seats").findOne({ _id: "US-house-CA_BC" } as never)).toBeNull();
+
+  fail.afterConversion = false;
+  await expect(transferRegion(f.db, request)).resolves.toMatchObject({ ok: true });
+  expect(await f.db.collection("states").findOne({ _id: "CA_BC" } as never)).toMatchObject({
+    countryId: "US",
+    regionType: "state",
+    admittedYear: 2027,
+  });
+  expect(await f.db.collection("seats").findOne({ _id: "US-house-CA_BC" } as never)).toMatchObject({
+    state: "CA_BC",
+    countryId: "US",
+    totalSeats: 1,
+  });
+});
+
 it("rolls back a non-Irish transfer's ownership and native money after conversion, then retries", async () => {
   const f = createTransactionalMemoryDb();
   const corpId = new ObjectId(),

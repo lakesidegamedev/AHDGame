@@ -34,6 +34,7 @@ import {
 import { defconFor, isArmed } from "./outcome";
 import { DISCORD_COLORS, sendNewsEvent, type DiscordEmbed } from "@/lib/discordWebhooks";
 import { createSystemNewsPost } from "@/lib/news";
+import { logger } from "@/lib/observability/logger";
 
 /** Moments that get their own post. Each fires at most once per crisis. */
 export type SettlementWireEvent = "opened" | "armed" | "war" | "settled";
@@ -340,13 +341,13 @@ export async function postSettlementWire(dispatch: SettlementDispatch): Promise<
   try {
     await createSystemNewsPost(dispatch.body, "general", { title: dispatch.title });
   } catch (err) {
-    console.error("[Settlement] news post failed:", err);
+    logger.error("Settlement", "News post failed", err);
   }
   try {
     await sendNewsEvent(dispatch.embed);
     return true;
   } catch (err) {
-    console.error("[Settlement] world news webhook failed:", err);
+    logger.error("Settlement", "World news webhook failed", err);
     return false;
   }
 }

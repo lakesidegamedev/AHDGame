@@ -4,7 +4,7 @@
  * its posture. No DB. Metric paths are `${category}.${field}` into StateMetrics
  * and were verified against src/lib/db/types/stateMetrics.ts.
  */
-import type { Corporation, CorporateSector, SoeMandate } from "@/lib/db/types";
+import type { Corporation, CorporateSector, SoeMandate } from "@/lib/db/types/corporation";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";
 import {

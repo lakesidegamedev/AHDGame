@@ -2,6 +2,18 @@ import type { NationalClaims, NationalTreasuryState } from "./settlement";
 
 export type ResetTreasuryCountry = "US" | "UK" | "JP" | "IE" | "SCO" | "WAL" | "CA";
 
+/** Local currency amounts captured by the Cabinet settlement, before later transfers. */
+export interface TreasurySettlementReceipt {
+  turn: number;
+  previousClosing?: number;
+  opening: number;
+  revenue: number;
+  authorityPaid: number;
+  bondNet: number;
+  financing: number;
+  closing: number;
+}
+
 /** A world-bound cash ledger, separate from the legacy signed budget balance. */
 export interface ResetNationalTreasurySnapshot extends NationalTreasuryState {
   _id: ResetTreasuryCountry;
@@ -12,12 +24,16 @@ export interface ResetNationalTreasurySnapshot extends NationalTreasuryState {
   /** Seeded account identities cannot silently disappear from a live cash roster. */
   departmentAccountIds?: string[];
   lastPaid?: NationalClaims;
+  lastSettlement?: TreasurySettlementReceipt;
   lastEmergencyAdvanceDrawn?: number;
   /** Operating shortfall already represented by the signed national budget balance. */
   lastAppropriationFinancing?: number;
   /** Individually owed authority; category totals must match treasury arrears. */
   claimArrears?: Record<string, number>;
   lastPaidByClaim?: Record<string, number>;
+  /** Authority used for the receipt, including a lapse during a partially retried turn. */
+  lastSupplyByAccount?: Record<string, Record<string, number>>;
+  lastAppropriatedDemandByAccount?: Record<string, Record<string, number>>;
   fiscalCrisis?: { sinceTurn: number; reason: "emergency_advance" | "debt_ceiling" };
 }
 
@@ -88,6 +104,8 @@ export function openingNationalTreasuryPayload(
           row.lastAppropriationFinancing !== undefined ||
           row.claimArrears !== undefined ||
           row.lastPaidByClaim !== undefined ||
+          row.lastSupplyByAccount !== undefined ||
+          row.lastAppropriatedDemandByAccount !== undefined ||
           row.fiscalCrisis !== undefined
         ) {
           throw new Error(`Invalid national treasury opening ${row._id}`);

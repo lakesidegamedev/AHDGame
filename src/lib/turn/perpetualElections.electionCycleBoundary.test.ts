@@ -287,11 +287,11 @@ function freshMount(): Mount {
 
 /** Run every named family spawner in registry order (shugiin before its mirror). */
 async function runBoundarySpawners(now: Date, currentTurn?: number): Promise<void> {
-  const { ensureIELocalCouncilElections } = await import("@/lib/elections/scheduling/countries/ie");
+  const { ensureIELocalCouncilElections } = await import("@/lib/countries/ie/elections/perpetual");
   const { ensureJPElections, ensureJPRegionalCouncilElections } =
-    await import("@/lib/elections/scheduling/countries/jp");
+    await import("@/lib/countries/jp/elections/perpetual");
   const { ensureRURepublicSovietElections } =
-    await import("@/lib/elections/scheduling/countries/ru");
+    await import("@/lib/countries/ru/elections/perpetual");
   const { ensureFRSenateElections } =
     await import("@/lib/elections/scheduling/countries/betaParliaments");
   await ensureIELocalCouncilElections(now, currentTurn);

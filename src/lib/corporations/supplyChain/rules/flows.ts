@@ -85,5 +85,5 @@ export function companyFlows(
       totals.set(key, row);
     }
   }
-  return [...totals.values()];
+  return [...totals.values()].filter((row) => row.units > 1e-9 || row.amount > 1e-9);
 }

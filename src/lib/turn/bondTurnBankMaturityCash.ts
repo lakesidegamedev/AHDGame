@@ -11,6 +11,12 @@ export async function readFundedBankMaturityCash(db: Db, turn: number) {
     .find(
       {
         turn,
+        kind: {
+          $in: [
+            "sovereign_bank_maturity_escrow_funding",
+            "sovereign_bank_maturity_orphan_insurance",
+          ],
+        },
         "projections.projection.insert.emitSite": "banking/bankSovereignClaims:funding",
         "projections.projection.insert.txType": "gov_bond_maturity_payment",
       },

@@ -11,7 +11,7 @@ import { StateOperationsHere } from "@/app/campaign/[id]/components/StateOperati
 import { MyCampaignStateBlock, type MyCampaign } from "@/app/elections/[id]/blend/useMyCampaign";
 import { stateActionSections } from "@/lib/campaignManager/mapActions";
 import type { CampaignStatePresence } from "@/lib/elections/dto/campaignStatePresence";
-import type { PrimaryStateActionKind } from "@/lib/db/types";
+import type { PrimaryStateActionKind } from "@/lib/db/types/primaryStateAction";
 import { apiErrorText } from "@/lib/errors/catalog";
 import type { CampaignDesk } from "./useCampaignDesk";
 

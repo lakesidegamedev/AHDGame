@@ -6,7 +6,7 @@ import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationAc
 import { parseJsonBody } from "@/lib/api/validate";
 import { bondDefaultRefinanceSchema } from "@/lib/api/schemas/bondDefault";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { BondMaturityTurns } from "@/lib/db/types";
+import type { BondMaturityTurns } from "@/lib/db/types/bond";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { getGameState } from "@/lib/gameState";
 import { executeCorporationBondRefinance } from "@/lib/bonds/executeCorporationBondRefinance";

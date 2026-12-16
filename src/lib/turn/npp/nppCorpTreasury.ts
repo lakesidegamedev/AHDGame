@@ -1,3 +1,5 @@
+import { assertTransactionSupportAtBoot } from "@/lib/db/transactionSupport";
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 /**
  * NPP corporate treasury.
  *
@@ -13,12 +15,12 @@
 import { withBondPoolLedgerSnapshot } from "@/lib/bonds/marketPoolLedger";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Bond, Corporation, CorporateSector, ExchangeRate } from "@/lib/db/types";
+import type { Bond, Corporation, CorporateSector, TxThresholds } from "@/lib/db/types";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
-import { glutStaggerEligible } from "@/lib/turn/npp/cohort";
+import { glutStaggerEligible, glutStaggerFilter } from "@/lib/turn/npp/cohort";
 import {
   anchorToCorpCapital,
   resolveCorpLiquidCurrencyCode,
@@ -29,14 +31,28 @@ import {
   atomicallyDebitCorpLiquidCapital,
   refundCorpLiquidCapital,
 } from "@/lib/financialTxLog/atomicCashGuard";
-import { reserveBondUnitsForHolder } from "@/lib/bonds/bondHolderOps";
-import { bondPoolCurrency, creditBondPool } from "@/lib/bonds/marketPool";
-import { sovereignBondCapError } from "@/lib/bonds/holderCap";
-import { emitTx } from "@/lib/financialTxLog/emit";
+import { releaseBondUnitsForHolder, reserveBondUnitsForHolder } from "@/lib/bonds/bondHolderOps";
+import type { AnyBulkWriteOperation } from "mongodb";
+import {
+  bondPoolCurrency,
+  creditBondPool,
+  debitBondPoolGated,
+  refundBondPoolDebit,
+} from "@/lib/bonds/marketPool";
+import { SOVEREIGN_BOND_HOLDER_CAP, sovereignBondCapError } from "@/lib/bonds/holderCap";
+import { emitTx, emitTxBulk, loadTxThresholds, type TxInput } from "@/lib/financialTxLog/emit";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
+import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
+import { operatorPermissionsFor } from "@/lib/turn/npp/operatorPermissions";
+import { operatorMay } from "@/lib/corporations/rules/operatorPolicy";
+import { getNppCashFloorAnchor } from "@/lib/turn/npp/nppCashReserve";
+import {
+  pickNppBondLiquidation,
+  type HeldTreasuryBond,
+} from "@/lib/turn/npp/rules/nppTreasuryLiquidation";
 
 /** Keep this many days of revenue as operating cash. Revenue is already daily. */
 export const NPP_TREASURY_REVENUE_DAYS = 1;
@@ -117,7 +133,7 @@ export function pickNppCorpBond(args: {
   if (capErr) {
     const faceValue = best.bond.faceValue || BOND_UNIT_FACE_VALUE;
     const totalUnits = (best.bond.totalIssued ?? 0) / faceValue;
-    const capUnits = Math.floor(0.25 * totalUnits);
+    const capUnits = Math.floor(SOVEREIGN_BOND_HOLDER_CAP * totalUnits);
     const held =
       best.bond.holders?.find((h) => h.corporationId?.toString() === args.corpId)?.units ?? 0;
     units = Math.max(0, capUnits - held);
@@ -142,68 +158,158 @@ function resolveBondCurrency(bond: Bond, fallbackCountry: string | undefined): C
   return "USD";
 }
 
-export async function processNppCorpTreasury(db: Db, turn: number, now: Date): Promise<number> {
-  return withBondPoolLedgerSnapshot(db, turn, () => runNppCorpTreasury(db, turn, now));
+type TreasurySector = Pick<
+  CorporateSector,
+  "stateId" | "countryId" | "revenue" | "realizedRevenue"
+>;
+
+interface TreasuryReferences {
+  exchangeRates?: ReadonlyMap<CurrencyCode, number>;
+  sectorsByCorp?: (corpId: string) => readonly TreasurySector[] | undefined;
+  thresholds?: TxThresholds;
+  ledgerShadow?: boolean;
 }
 
-async function runNppCorpTreasury(db: Db, turn: number, now: Date): Promise<number> {
+export async function processNppCorpTreasury(
+  db: Db,
+  turn: number,
+  now: Date,
+  references?: TreasuryReferences
+): Promise<number> {
+  return withBondPoolLedgerSnapshot(db, turn, () => runNppCorpTreasury(db, turn, now, references));
+}
+
+async function runNppCorpTreasury(
+  db: Db,
+  turn: number,
+  now: Date,
+  references?: TreasuryReferences
+): Promise<number> {
   const nppCorps = await corporationsCollection(db)
     .find(
-      { ceoType: "npp", suspended: { $ne: true } },
+      { ceoType: "npp", suspended: { $ne: true }, ...glutStaggerFilter(turn) },
       {
         projection: {
           countryId: 1,
           countryOwnerId: 1,
           ownershipState: 1,
+          ceoType: 1,
           liquidCapital: 1,
           liquidCurrencyCode: 1,
           earningsHistory: 1,
           name: 1,
           caretakerCeo: 1,
+          operatorPolicy: 1,
+          groupDirection: 1,
+          subsidiaryFormalizedAtTurn: 1,
         },
       }
     )
     .toArray();
   if (nppCorps.length === 0) return 0;
 
-  const corpIds = nppCorps.map((c) => c._id);
-  const sectors = await corporateSectorsCollection(db)
-    .find(
-      { corporationId: { $in: corpIds } },
-      { projection: { corporationId: 1, countryId: 1, stateId: 1, revenue: 1, realizedRevenue: 1 } }
-    )
-    .toArray();
-  const sectorsByCorp = new Map<string, CorporateSector[]>();
-  for (const s of sectors) {
-    const key = s.corporationId.toString();
-    const list = sectorsByCorp.get(key) ?? [];
-    list.push(s);
-    sectorsByCorp.set(key, list);
-  }
+  const treasuryAllowedCorps = nppCorps.filter(
+    (corp) =>
+      !isStateOwned(corp) &&
+      corp.caretakerCeo?.mandate !== "passive" &&
+      glutStaggerEligible(corp._id.toString(), turn) &&
+      operatorMay(operatorPermissionsFor(corp), "treasury") &&
+      Boolean(resolveCorpLiquidCurrencyCode(corp))
+  );
+  if (treasuryAllowedCorps.length === 0) return 0;
 
-  const fxByCurrency = new Map<string, number>();
-  for (const rate of await exchangeRatesCollection(db).find({}).toArray()) {
-    if (rate.currencyCode && typeof rate.rate === "number" && rate.rate > 0) {
-      fxByCurrency.set(rate.currencyCode, rate.rate);
-    }
+  const eligibleCorps = treasuryAllowedCorps.filter((corp) => {
+    const lastEarnings = corp.earningsHistory?.[corp.earningsHistory.length - 1] ?? 0;
+    return (
+      lastEarnings > 0 &&
+      (corp.liquidCapital ?? 0) > 0 &&
+      corp.groupDirection?.objective !== "profit"
+    );
+  });
+  const sectorsByCorp = new Map<string, readonly TreasurySector[]>();
+  const missingSectors = [];
+  for (const corp of eligibleCorps) {
+    const id = corp._id.toHexString();
+    const sectors = references?.sectorsByCorp?.(id);
+    if (sectors === undefined) missingSectors.push(corp._id);
+    else sectorsByCorp.set(id, sectors);
   }
-
-  const liveBonds = await bondsCollection(db)
-    .find({
-      matured: { $ne: true },
-      defaulted: { $ne: true },
-      publicFloat: { $gt: 0 },
-      maturityTurn: { $gt: turn },
-    })
-    .toArray();
+  const [unloadedSectors, exchangeRates, liveBonds, poolDocs] = await Promise.all([
+    missingSectors.length
+      ? corporateSectorsCollection(db)
+          .find(
+            { corporationId: { $in: missingSectors } },
+            {
+              projection: {
+                corporationId: 1,
+                countryId: 1,
+                stateId: 1,
+                revenue: 1,
+                realizedRevenue: 1,
+              },
+            }
+          )
+          .toArray()
+      : [],
+    references?.exchangeRates ??
+      exchangeRatesCollection(db)
+        .find({}, { projection: { currencyCode: 1, rate: 1 } })
+        .toArray()
+        .then(
+          (rates) =>
+            new Map(
+              rates
+                .filter(({ rate }) => rate > 0)
+                .map(({ currencyCode, rate }) => [currencyCode, rate])
+            )
+        ),
+    bondsCollection(db)
+      .find({
+        matured: { $ne: true },
+        defaulted: { $ne: true },
+        maturityTurn: { $gt: turn },
+      })
+      .toArray(),
+    bondMarketPoolsCollection<{ _id: CurrencyCode; cashLocal?: number }>(db)
+      .find({}, { projection: { _id: 1, cashLocal: 1 } })
+      .toArray(),
+  ]);
+  const loadedSectors = new Map<string, TreasurySector[]>();
+  for (const sector of unloadedSectors) {
+    const key = sector.corporationId.toHexString();
+    const list = loadedSectors.get(key);
+    if (list) list.push(sector);
+    else loadedSectors.set(key, [sector]);
+  }
   if (liveBonds.length === 0) return 0;
 
+  const poolCashByCurrency = new Map<CurrencyCode, number>(
+    poolDocs.map((p) => [p._id, Math.max(0, p.cashLocal ?? 0)])
+  );
+  const holdingsByCorpId = new Map<string, HeldTreasuryBond[]>();
   const bondsByCurrency = new Map<string, NppTreasuryBond[]>();
   const bondById = new Map<string, Bond>();
   for (const bond of liveBonds) {
     const currency = resolveBondCurrency(bond, bond.countryId);
+    const idStr = bond._id.toString();
+    bondById.set(idStr, bond);
+    for (const h of bond.holders ?? []) {
+      if (!h.corporationId || !(h.units > 0)) continue;
+      const cid = h.corporationId.toString();
+      const list = holdingsByCorpId.get(cid) ?? [];
+      list.push({
+        bondId: idStr,
+        currencyCode: currency,
+        heldUnits: h.units,
+        couponRate: bond.couponRate,
+        marketPrice: bond.marketPrice,
+        issuerName: bond.issuerName,
+      });
+      holdingsByCorpId.set(cid, list);
+    }
+    if (!(bond.publicFloat > 0)) continue;
     const row: NppTreasuryBond = {
-      id: bond._id.toString(),
+      id: idStr,
       issuerCorpId: bond.corporationId?.toString() ?? null,
       currencyCode: currency,
       couponRate: bond.couponRate,
@@ -217,17 +323,64 @@ async function runNppCorpTreasury(db: Db, turn: number, now: Date): Promise<numb
     const list = bondsByCurrency.get(currency) ?? [];
     list.push(row);
     bondsByCurrency.set(currency, list);
-    bondById.set(row.id, bond);
+  }
+
+  // Liquidate held bonds for cash-short NPP corps before buying new bonds so
+  // liquidity-squeezed firms recover runway instead of hoarding paper.
+  const floorAnchor = getNppCashFloorAnchor(undefined, 1);
+  let liquidated = 0;
+  const liquidationCorpOps: AnyBulkWriteOperation<Corporation>[] = [];
+  const liquidationTxEntries: TxInput[] = [];
+  for (const corp of treasuryAllowedCorps) {
+    const currencyCode = resolveCorpLiquidCurrencyCode(corp);
+    if (!currencyCode) continue;
+    const corpHoldings = holdingsByCorpId.get(corp._id.toString());
+    if (!corpHoldings?.length) continue;
+    const fx = exchangeRates.get(currencyCode) ?? 1;
+    const cashFloorLocal = anchorToCorpCapital(floorAnchor, currencyCode, fx);
+    const targetCashLocal = cashFloorLocal * 1.25;
+    const poolCash = poolCashByCurrency.get(currencyCode) ?? 0;
+    const picks = pickNppBondLiquidation({
+      cashLocal: corp.liquidCapital ?? 0,
+      targetCashLocal,
+      currencyCode,
+      poolCashLocal: poolCash,
+      holdings: corpHoldings,
+    });
+    if (picks.length === 0) continue;
+    const settled = await settleNppBondLiquidations(
+      db,
+      corp,
+      picks,
+      bondById,
+      currencyCode,
+      turn,
+      now
+    );
+    if (settled.raisedLocal > 0) {
+      poolCashByCurrency.set(currencyCode, Math.max(0, poolCash - settled.raisedLocal));
+      corp.liquidCapital = (corp.liquidCapital ?? 0) + settled.raisedLocal;
+      liquidationCorpOps.push({
+        updateOne: {
+          filter: { _id: corp._id },
+          update: { $inc: { liquidCapital: settled.raisedLocal }, $set: { updatedAt: now } },
+        },
+      });
+      liquidationTxEntries.push(...settled.entries);
+      liquidated += 1;
+    }
+  }
+  if (liquidationCorpOps.length > 0) {
+    await corporationsCollection(db).bulkWrite(liquidationCorpOps, { ordered: false });
+    const thresholds = references?.thresholds ?? (await loadTxThresholds(db));
+    await emitTxBulk(db, liquidationTxEntries, thresholds, { ratesByCurrency: exchangeRates });
   }
 
   // Bond float and holder caps only contend within a currency book. Preserve
   // corporation order inside each book, while allowing independent currencies
   // to settle concurrently instead of serializing every market behind USD.
   const corpsByCurrency = new Map<CurrencyCode, Corporation[]>();
-  for (const corp of nppCorps) {
-    if (isStateOwned(corp)) continue;
-    if (corp.caretakerCeo?.mandate === "passive") continue;
-    if (!glutStaggerEligible(corp._id.toString(), turn)) continue;
+  for (const corp of eligibleCorps) {
     const currencyCode = resolveCorpLiquidCurrencyCode(corp);
     if (!currencyCode) continue;
     const list = corpsByCurrency.get(currencyCode) ?? [];
@@ -235,86 +388,181 @@ async function runNppCorpTreasury(db: Db, turn: number, now: Date): Promise<numb
     corpsByCurrency.set(currencyCode, list);
   }
 
-  const purchasesByCurrency = await Promise.all(
+  const canBatch = Boolean(
+    boundSession(db) || (db.client && (await assertTransactionSupportAtBoot()))
+  );
+  let thresholdsRead: Promise<TxThresholds> | undefined;
+  const purchasesByCurrency = await Promise.allSettled(
     [...corpsByCurrency].map(async ([currencyCode, corps]) => {
-      let currencyPurchases = 0;
-      for (const corp of corps) {
-        const corpFx = fxByCurrency.get(currencyCode) || 1;
-        const toCorpLocal = (amountAnchor: number) =>
-          anchorToCorpCapital(amountAnchor, currencyCode, corpFx);
-        let dailyRevenueLocal = 0;
-        for (const s of sectorsByCorp.get(corp._id.toString()) ?? []) {
-          const hostCurrency = resolveSectorHostCurrencyCode(s, corp);
-          const hostRate =
-            (hostCurrency && fxByCurrency.get(hostCurrency)) ??
-            (hostCurrency === currencyCode ? corpFx : 1);
-          dailyRevenueLocal += toCorpLocal(
-            readCorpEconomicAnchor(s.realizedRevenue ?? s.revenue ?? 0, hostCurrency, hostRate)
-          );
-        }
-        const lastEarnings = corp.earningsHistory?.[corp.earningsHistory.length - 1] ?? 0;
-        const pick = pickNppCorpBond({
-          corpId: corp._id.toString(),
-          cashLocal: corp.liquidCapital ?? 0,
-          dailyRevenueLocal,
-          income: lastEarnings,
-          currencyCode,
-          bonds: bondsByCurrency.get(currencyCode) ?? [],
-        });
-        if (!pick) continue;
-
-        const bond = bondById.get(pick.bondId);
-        if (!bond) continue;
-        const capErr = sovereignBondCapError(bond, "corporationId", corp._id, pick.units);
-        if (capErr) continue;
-
-        const debit = await atomicallyDebitCorpLiquidCapital(db, corp._id, pick.costLocal);
-        if (!debit.ok) continue;
-        try {
-          const reserved = await reserveBondUnitsForHolder(
-            db,
-            bond._id,
-            { field: "corporationId", id: corp._id },
-            pick.units,
-            now
-          );
-          if (!reserved) {
-            await refundCorpLiquidCapital(db, corp._id, pick.costLocal);
-            continue;
+      const settleCurrency = async (cashDb: Db) => {
+        let currencyPurchases = 0;
+        const poolCredits = new Map<CurrencyCode, number>();
+        const entries: TxInput[] = [];
+        const book = (bondsByCurrency.get(currencyCode) ?? []).map((row) => ({ ...row }));
+        const rateOf = (currency: CurrencyCode) => {
+          const rate = exchangeRates.get(currency);
+          return rate && rate > 0 ? rate : undefined;
+        };
+        for (const corp of corps) {
+          const corpFx = rateOf(currencyCode) ?? 1;
+          const toCorpLocal = (amountAnchor: number) =>
+            anchorToCorpCapital(amountAnchor, currencyCode, corpFx);
+          let dailyRevenueLocal = 0;
+          for (const s of sectorsByCorp.get(corp._id.toHexString()) ??
+            loadedSectors.get(corp._id.toHexString()) ??
+            []) {
+            const hostCurrency = resolveSectorHostCurrencyCode(s, corp);
+            const hostRate =
+              (hostCurrency && rateOf(hostCurrency)) ??
+              (hostCurrency === currencyCode ? corpFx : 1);
+            dailyRevenueLocal += toCorpLocal(
+              readCorpEconomicAnchor(s.realizedRevenue ?? s.revenue ?? 0, hostCurrency, hostRate)
+            );
           }
-          await creditBondPool(db, bondPoolCurrency(bond), pick.costLocal, "purchasesIn", now);
-          await emitTx(db, {
-            type: "bond_purchase",
-            turn,
-            createdAt: now,
-            subjectType: "corporation",
-            subjectId: corp._id,
-            subjectName: corp.name,
-            amount: -pick.costLocal,
-            balanceAfter: debit.newBalance,
+          const lastEarnings = corp.earningsHistory?.[corp.earningsHistory.length - 1] ?? 0;
+          const pick = pickNppCorpBond({
+            corpId: corp._id.toString(),
+            cashLocal: corp.liquidCapital ?? 0,
+            dailyRevenueLocal,
+            income: lastEarnings,
             currencyCode,
-            counterpartyType: "system",
-            counterpartyName: bond.issuerName ?? "Bond market",
-            meta: {
-              bondId: bond._id.toString(),
-              units: pick.units,
-              pricePerUnit: bond.marketPrice,
-              nppTreasury: true,
-            },
+            bonds: book,
           });
-          currencyPurchases += 1;
-          const book = bondsByCurrency.get(currencyCode);
-          const row = book?.find((b) => b.id === pick.bondId);
-          if (row) row.publicFloat = Math.max(0, row.publicFloat - pick.units);
-          bond.publicFloat = Math.max(0, (bond.publicFloat ?? 0) - pick.units);
-        } catch (err) {
-          await refundCorpLiquidCapital(db, corp._id, pick.costLocal);
-          throw err;
+          if (!pick) continue;
+
+          const bond = bondById.get(pick.bondId);
+          if (!bond) continue;
+          const capErr = sovereignBondCapError(bond, "corporationId", corp._id, pick.units);
+          if (capErr) continue;
+
+          const debit = await atomicallyDebitCorpLiquidCapital(cashDb, corp._id, pick.costLocal);
+          if (!debit.ok) continue;
+          try {
+            const reserved = await reserveBondUnitsForHolder(
+              cashDb,
+              bond._id,
+              { field: "corporationId", id: corp._id },
+              pick.units,
+              now
+            );
+            if (!reserved) {
+              await refundCorpLiquidCapital(cashDb, corp._id, pick.costLocal);
+              continue;
+            }
+            const poolCurrency = bondPoolCurrency(bond);
+            const entry: TxInput = {
+              type: "bond_purchase",
+              turn,
+              createdAt: now,
+              subjectType: "corporation",
+              subjectId: corp._id,
+              subjectName: corp.name,
+              amount: -pick.costLocal,
+              balanceAfter: debit.newBalance,
+              currencyCode,
+              counterpartyType: "system",
+              counterpartyName: bond.issuerName ?? "Bond market",
+              meta: {
+                bondId: bond._id.toString(),
+                units: pick.units,
+                pricePerUnit: bond.marketPrice,
+                nppTreasury: true,
+              },
+            };
+            if (canBatch) {
+              poolCredits.set(poolCurrency, (poolCredits.get(poolCurrency) ?? 0) + pick.costLocal);
+              entries.push(entry);
+            } else {
+              await creditBondPool(cashDb, poolCurrency, pick.costLocal, "purchasesIn", now);
+              await emitTx(cashDb, entry);
+            }
+            currencyPurchases += 1;
+            const row = book.find((b) => b.id === pick.bondId);
+            if (row) row.publicFloat = Math.max(0, row.publicFloat - pick.units);
+          } catch (err) {
+            if (!canBatch) await refundCorpLiquidCapital(cashDb, corp._id, pick.costLocal);
+            throw err;
+          }
         }
-      }
-      return currencyPurchases;
+        if (entries.length) {
+          const ledgerContext =
+            references?.ledgerShadow === undefined || !references.exchangeRates
+              ? undefined
+              : references.ledgerShadow
+                ? { turn, rates: references.exchangeRates }
+                : null;
+          for (const [poolCurrency, amount] of poolCredits)
+            await creditBondPool(cashDb, poolCurrency, amount, "purchasesIn", now, {
+              ledgerContext,
+            });
+          const thresholds =
+            references?.thresholds ?? (await (thresholdsRead ??= loadTxThresholds(db)));
+          await emitTxBulk(cashDb, entries, thresholds, { ratesByCurrency: exchangeRates });
+        }
+        return currencyPurchases;
+      };
+      return canBatch ? withSessionDb(db, settleCurrency) : settleCurrency(db);
     })
   );
 
-  return purchasesByCurrency.reduce((total, purchases) => total + purchases, 0);
+  let total = liquidated;
+  for (const result of purchasesByCurrency) {
+    if (result.status === "rejected") throw result.reason;
+    total += result.value;
+  }
+  return total;
+}
+
+async function settleNppBondLiquidations(
+  db: Db,
+  corp: Corporation,
+  picks: readonly { bondId: string; units: number; proceedsLocal: number }[],
+  bondById: ReadonlyMap<string, Bond>,
+  currencyCode: CurrencyCode,
+  turn: number,
+  now: Date
+): Promise<{ raisedLocal: number; entries: TxInput[] }> {
+  let raisedLocal = 0;
+  let runningBalance = corp.liquidCapital ?? 0;
+  const entries: TxInput[] = [];
+  for (const pick of picks) {
+    const bond = bondById.get(pick.bondId);
+    if (!bond) continue;
+    const poolCurrency = bondPoolCurrency(bond);
+    const debit = await debitBondPoolGated(db, poolCurrency, pick.proceedsLocal, "salesOut", now);
+    if (!debit.ok) continue;
+    const released = await releaseBondUnitsForHolder(
+      db,
+      bond._id,
+      { field: "corporationId", id: corp._id },
+      pick.units,
+      now
+    );
+    if (!released) {
+      await refundBondPoolDebit(db, poolCurrency, pick.proceedsLocal, "salesOut", now);
+      continue;
+    }
+    runningBalance += pick.proceedsLocal;
+    raisedLocal += pick.proceedsLocal;
+    entries.push({
+      type: "bond_sell",
+      turn,
+      createdAt: now,
+      subjectType: "corporation",
+      subjectId: corp._id,
+      subjectName: corp.name,
+      amount: pick.proceedsLocal,
+      balanceAfter: runningBalance,
+      currencyCode,
+      counterpartyType: "system",
+      counterpartyName: bond.issuerName ?? "Bond market",
+      meta: {
+        bondId: bond._id.toString(),
+        units: pick.units,
+        pricePerUnit: bond.marketPrice,
+        nppTreasuryLiquidation: true,
+      },
+    });
+  }
+  return { raisedLocal, entries };
 }

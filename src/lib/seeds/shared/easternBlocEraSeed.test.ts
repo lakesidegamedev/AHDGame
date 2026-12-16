@@ -31,15 +31,15 @@ import {
 } from "@/lib/internationalOrganizations/founding";
 import { getPresetEnablementCountries } from "@/lib/admin/seed/seedCountryGameStates";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
-import { getPlSeedConfig } from "@/lib/seeds/pl/plSeed";
-import { getHuSeedConfig } from "@/lib/seeds/hu/huSeed";
-import { getRoSeedConfig } from "@/lib/seeds/ro/roSeed";
-import { getBgSeedConfig } from "@/lib/seeds/bg/bgSeed";
-import { getCsSeedConfig } from "@/lib/seeds/cs/csSeed";
-import { getYuSeedConfig } from "@/lib/seeds/yu/yuSeed";
-import { getUaSeedConfig } from "@/lib/seeds/ua/uaSeed";
-import { getBlrSeedConfig } from "@/lib/seeds/blr/blrSeed";
-import { getBalSeedConfig } from "@/lib/seeds/bal/balSeed";
+import { getPlSeedConfig } from "@/lib/countries/pl/data/plSeed";
+import { getHuSeedConfig } from "@/lib/countries/hu/data/huSeed";
+import { getRoSeedConfig } from "@/lib/countries/ro/data/roSeed";
+import { getBgSeedConfig } from "@/lib/countries/bg/data/bgSeed";
+import { getCsSeedConfig } from "@/lib/countries/cs/data/csSeed";
+import { getYuSeedConfig } from "@/lib/countries/yu/data/yuSeed";
+import { getUaSeedConfig } from "@/lib/countries/ukr/data/uaSeed";
+import { getBlrSeedConfig } from "@/lib/countries/blr/data/blrSeed";
+import { getBalSeedConfig } from "@/lib/countries/bal/data/balSeed";
 import type { EasternBlocSeedConfig } from "@/lib/admin/seed/seedEasternBloc";
 
 const BLOC: Array<{ id: string; getConfig: (preset: string) => EasternBlocSeedConfig }> = [

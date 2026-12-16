@@ -56,6 +56,13 @@ export interface SyntheticDemandSource {
 }
 
 export interface CommodityDetail {
+  politicalAdvertising?: {
+    _id: string;
+    orders: number;
+    requested: number;
+    spent: number;
+    refunded: number;
+  }[];
   commodity: string;
   label: string;
   icon: string;
@@ -78,6 +85,7 @@ export interface CommodityDetail {
   statePrices: Record<string, number>;
   stateSupply: Record<string, number>;
   stateDemand: Record<string, number>;
+  freightMode?: "funded" | "sourcing";
   /** Freight-only, state-scoped load/capacity and a one-hop full-capacity estimate. */
   freightNetwork?: {
     turn: number | null;

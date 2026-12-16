@@ -4,6 +4,7 @@ import type { Document } from "mongodb";
 
 /** Fields that hold engine, campaign, cache, or legacy state rather than the region baseline. */
 export const STATE_RUNTIME_UNSET_FIELDS = [
+  "cabinetFocusRevision",
   "votingEligiblePopulation",
   "workingAgePopulation",
   "militaryServicePopulation",
@@ -28,6 +29,7 @@ export const STATE_RUNTIME_UNSET_FIELDS = [
   "topSectorsCache",
   "sectorSpecializations",
   "admittedYear",
+  "regionalAccession",
   "votingSystem",
   "politicalLean",
   "cachedEconomicLean",

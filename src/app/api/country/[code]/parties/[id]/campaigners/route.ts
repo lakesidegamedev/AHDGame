@@ -1,3 +1,4 @@
+import type { Character } from "@/lib/db/types/character";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ObjectId } from "mongodb";
@@ -9,7 +10,8 @@ import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { MAX_NATIONAL_CAMPAIGNERS } from "@/lib/parties/access";
 import { canActAsChair } from "@/lib/parties/actingChair";
-import type { CommitteeProposal, PoliticalParty } from "@/lib/db/types";
+import type { CommitteeProposal } from "@/lib/db/types/committeeProposal";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { AuthUserWithCharacter } from "@/lib/auth";
 import type { Db } from "mongodb";
 import { getGameTime } from "@/lib/time/gameTime";
@@ -48,6 +50,7 @@ async function validateCandidates(
 
   const characters = await charactersCollection(db)
     .find({ _id: { $in: candidateIds } })
+    .project<Character>({ _id: 1, party: 1, countryId: 1, name: 1, lastRelocatedTurn: 1 })
     .toArray();
   if (characters.length !== candidateIds.length) {
     return errorResponse(400, "One or more campaigners are not valid characters");

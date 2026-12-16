@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { loadOppositionTargets } from "./oppositionTargets";
 import type { GameTimeContext } from "@/lib/time/gameTime";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 
 const ME = new ObjectId();
 const SAME_PARTY = new ObjectId();

@@ -24,7 +24,11 @@ import {
   type PrimaryCalendarFamily,
 } from "@/lib/constants/primaryCalendar";
 import { allocateDelegates, type AllocationMethod } from "@/lib/primaryDelegateAllocation";
-import type { DemographicCategory, CensusGroupView, StateDemographicGroup } from "@/lib/db/types";
+import type {
+  DemographicCategory,
+  CensusGroupView,
+  StateDemographicGroup,
+} from "@/lib/db/types/demographics";
 import type { EnrichedCandidate, DistributeVotesOptions } from "@/lib/elections/engine/types";
 
 // ─── Fixtures: demographics + states (matches election-simulation.ts shape) ─

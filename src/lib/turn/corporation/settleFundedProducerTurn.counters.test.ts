@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { noRepeatIncrement, settledSectorCounterUpdate } from "./settleFundedProducerTurn";
+import {
+  noRepeatIncrement,
+  settledSectorCounterUpdate,
+  settledZeroSalesStep,
+} from "./settleFundedProducerTurn";
 import { fundedLowSaleStreakStep, fundedTakenShare } from "@/lib/turn/npp/rules/fundedSellThrough";
 
 const EPOCH = "epoch-1";
@@ -85,5 +89,28 @@ describe("settled sector counters", () => {
     expect(noRepeatIncrement("increment", true)).toBe("hold");
     expect(noRepeatIncrement("reset", true)).toBe("reset");
     expect(noRepeatIncrement("increment", false)).toBe("increment");
+  });
+
+  it("counts own-site deliveries in the coalesced zero-sales step when captive delivery is on", () => {
+    const captiveMine = {
+      soldUnits: 0,
+      producedUnits: 100,
+      products: [{ commodity: "coal", internalDeliveredUnits: 100 }],
+    };
+    expect(settledZeroSalesStep(captiveMine, true)).toBe("reset");
+    expect(settledZeroSalesStep(captiveMine, false)).toBe("increment");
+    expect(
+      settledZeroSalesStep(
+        {
+          soldUnits: 0,
+          producedUnits: 100,
+          products: [{ commodity: "coal", internalDeliveredUnits: 0 }],
+        },
+        true
+      )
+    ).toBe("increment");
+    expect(settledZeroSalesStep({ soldUnits: 0, producedUnits: 0, products: [] }, true)).toBe(
+      "hold"
+    );
   });
 });

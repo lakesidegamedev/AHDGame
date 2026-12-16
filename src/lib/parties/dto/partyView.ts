@@ -1,6 +1,6 @@
 import type { CountryId } from "@/lib/constants/countries";
 import type { PartyCommitteeTitles, PartyLeadershipTitles } from "@/lib/db/types/party";
-import type { NationalPartyElectionPosition } from "@/lib/db/types";
+import type { NationalPartyElectionPosition } from "@/lib/db/types/nationalPartyElection";
 import type { PositionShiftAxis, RetiredPositionShiftAxis } from "@/lib/db/types/committeeProposal";
 import type { TreasuryPresetId } from "@/lib/treasury/partyTreasuryPresets";
 
@@ -19,6 +19,8 @@ export interface PartyMember {
   currentOffice: { type: string; state?: string; seatsHeld?: number } | null;
   isNPP?: boolean;
   partyInfluence?: number;
+  economicPosition?: number | null;
+  socialPosition?: number | null;
   /** State party offices this person holds. */
   stateRoles?: { stateId: string; role: "chair" | "viceChair" | "treasurer" }[];
 }
@@ -29,6 +31,15 @@ export interface PartyJoinRequestView {
   characterName: string;
   /** ISO-8601 instant the request was filed. */
   requestedAt: string;
+}
+
+export interface PartyExpelledMemberView {
+  characterId: string;
+  characterName: string;
+  expelledAtTurn: number;
+  expelledAt: string;
+  method: "purge" | "committee";
+  reason?: string;
 }
 
 export interface PartyData {
@@ -50,6 +61,8 @@ export interface PartyData {
    */
   seatedOfficers: number;
   chair: PartyLeader | null;
+  /** Committee choice serving for the remainder of the chair-election cycle. */
+  interimChair?: PartyLeader | null;
   viceChair: PartyLeader | null;
   treasurer: PartyLeader | null;
   leadershipTitles?: PartyLeadershipTitles;
@@ -132,6 +145,10 @@ export interface PartyData {
   logoUrl?: string;
   /** Turn on which the party's last member purge occurred (undefined = never purged) */
   lastPurgeAtTurn?: number;
+  /** Consecutive chair purge count for escalating infamy calculation. */
+  purgeCount?: number;
+  /** Whether Chair instant purge is currently enabled via gameState.partyPurgeEnabled. */
+  partyPurgeEnabled?: boolean;
   /** Current game turn — used by the chair UI to compute purge cooldown remaining */
   currentTurn?: number;
   /** True when this party has been dissolved via a merge */
@@ -157,6 +174,11 @@ export interface PartyData {
    * leaders in the Chair Office; empty when the party is open or has none.
    */
   pendingJoinRequests?: PartyJoinRequestView[];
+  /**
+   * Characters permanently banned from rejoining this party after expulsion.
+   * Shown in the Chair Office and committee unban proposal picker.
+   */
+  expelledMembers?: PartyExpelledMemberView[];
 }
 
 export interface CommitteeMember {
@@ -354,7 +376,10 @@ export interface ProposalView {
     | "transactionApprovalMode"
     | "fundsApprovalPolicy"
     | "fundsTransactionVote"
-    | "campaignerAppointment";
+    | "campaignerAppointment"
+    | "interimChairAppointment"
+    | "expelMember"
+    | "unbanMember";
   status: "open" | "passed" | "rejected" | "expired";
   proposedBy: string;
   proposedByName: string;
@@ -370,7 +395,7 @@ export interface ProposalView {
   };
   merge?: { targetPartyId: string; targetPartyName: string };
   electionMethod?: { method: "party" | "committee" | "influence" };
-  electionDuration?: { durationTurns: number };
+  electionDuration?: { durationTurns: number; leadershipOnly?: boolean };
   removeOfficeHolder?: {
     role: "chair" | "viceChair" | "treasurer" | "committeeMember" | "campaigner";
     targetCharacterId: string;
@@ -381,9 +406,12 @@ export interface ProposalView {
   /** Removal votes only: the minimum open window has elapsed. */
   canPassNow?: boolean;
   campaignerAppointment?: { targetCharacterId: string; targetCharacterName: string };
+  interimChairAppointment?: { targetCharacterId: string; targetCharacterName: string };
   transactionApprovalMode?: { mode: "single" | "double" };
   fundsApprovalPolicy?: import("@/lib/db/types/committeeProposal").CommitteeProposal["fundsApprovalPolicy"];
   fundsTransactionVote?: { transactionId: string; amount: number; recipientName: string };
+  expelMember?: { targetCharacterId: string; targetCharacterName: string; reason?: string };
+  unbanMember?: { targetCharacterId: string; targetCharacterName: string };
 
   proposingVoteSummary: ProposalVoteSummary;
   targetVoteSummary?: ProposalVoteSummary;
@@ -395,6 +423,12 @@ export interface ProposalView {
 }
 
 export interface ProposalsResponse {
+  interimChairSelection?: { id: string; name: string } | null;
+  interimChairOpportunity?: {
+    vacancyId: string;
+    electionId: string;
+    candidates: { id: string; name: string }[];
+  } | null;
   openProposals: ProposalView[];
   /** Merge proposals from other parties targeting this party */
   incomingMergeProposals: ProposalView[];

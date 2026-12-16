@@ -12,7 +12,8 @@
 import { ObjectId, type Db } from "mongodb";
 import { calculateBondMarketPrice } from "@/lib/constants/bonds";
 import { getOpeningPolicyRate } from "@/lib/centralBank/rules/openingPolicyRate";
-import type { Bond, Corporation } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { sovereignCreditSpreadPp } from "@/lib/bonds/rules/sovereignCreditSpread";
 import { COUNTRY_ORDER, getCountryConfig, type CountryId } from "@/lib/constants/countries";

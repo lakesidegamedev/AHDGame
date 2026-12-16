@@ -1,4 +1,4 @@
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { loadNationalMetrics } from "@/lib/country/nationalMetrics";
 

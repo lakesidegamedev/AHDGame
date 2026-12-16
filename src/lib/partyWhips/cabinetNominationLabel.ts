@@ -1,5 +1,5 @@
 import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
-import type { CabinetNomination } from "@/lib/db/types";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
 
 /**
  * Whip room label for a cabinet nomination: nominee plus the seat they were

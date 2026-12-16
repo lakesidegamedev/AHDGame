@@ -1,11 +1,13 @@
-import { beforeAll, afterAll, it, expect, describe, vi } from "vitest";
-import { ObjectId, type Db } from "mongodb";
+import { beforeAll, afterAll, afterEach, it, expect, describe, vi } from "vitest";
+import { BSON, ObjectId, type Db } from "mongodb";
 import {
   startIsolatedMongod,
   stopIsolatedMongod,
   REAL_MONGO_ENABLED,
   type IsolatedMongod,
 } from "@/lib/test-utils/realMongoFixture";
+import { drainDeferredTurnWork } from "./deferredTurnWork";
+import { loadActiveBondInputs } from "./bondTurnInputs";
 import { processBondTurn } from "./bondTurn";
 let mongo: IsolatedMongod | null = null;
 vi.mock("@/lib/mongodb", () => ({
@@ -91,9 +93,51 @@ describe.skipIf(!REAL_MONGO_ENABLED)("native bond host recovery", () => {
   afterAll(async () => {
     await stopIsolatedMongod(mongo);
   }, 30000);
+  it("preserves the frozen claim and holder order on both active bond paths", async () => {
+    const db = mongo!.db;
+    const holders = [
+      { corporationId: new ObjectId(), units: 2.25 },
+      { corporationId: new ObjectId(), units: 3 },
+    ];
+    const future = {
+      _id: new ObjectId(),
+      issuerType: "sovereign",
+      maturityTurn: 12,
+      holders,
+      matured: false,
+    };
+    const due = {
+      ...future,
+      _id: new ObjectId(),
+      maturityTurn: 11,
+      sovereignMaturityClaim: {
+        createdAt: new Date(500),
+        amount: BSON.Decimal128.fromString("5.25"),
+      },
+    };
+    const corporate = { ...future, _id: new ObjectId(), issuerType: "corporation" };
+    await db
+      .collection("bonds")
+      .insertMany([future, due, { ...future, _id: new ObjectId(), matured: true }, corporate]);
+    const active = await loadActiveBondInputs(db, 11, false);
+    expect(active).toStrictEqual([future, due, corporate]);
+    const funded = await loadActiveBondInputs(db, 11, true);
+    expect(funded).toStrictEqual([due, corporate, { ...future, holders: [] }]);
+    for (const row of [active[1], funded[0]]) {
+      expect(BSON.serialize({ holders: row.holders })).toEqual(BSON.serialize({ holders }));
+      expect(BSON.serialize(row.sovereignMaturityClaim!)).toEqual(
+        BSON.serialize(due.sovereignMaturityClaim)
+      );
+    }
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
   it.each(["maturity", "coupon"] as const)(
     "%s replays interrupted mixed-currency claims and conserves every payee's cash",
     async (kind) => {
+      // Turn ten must include the history snapshot asserted below.
+      vi.stubEnv("AHD_BOND_HISTORY_EVERY_TURNS", "1");
       await mongo!.db.dropDatabase();
       const db = mongo!.db,
         issuer = new ObjectId(),
@@ -175,6 +219,8 @@ describe.skipIf(!REAL_MONGO_ENABLED)("native bond host recovery", () => {
         expect((await db.collection("bonds").findOne({ _id: bond }))?.holders).toEqual([]);
       await Promise.all([processBondTurn(10), processBondTurn(10)]);
       await processBondTurn(10);
+      // The host drains history and frozen input cleanup after releasing the turn lock.
+      await drainDeferredTurnWork();
       expect(
         await db.collection("bankMoneyMoves").countDocuments({ kind: "frozen-bond-turn-input" })
       ).toBe(0);

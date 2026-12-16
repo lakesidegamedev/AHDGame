@@ -6,7 +6,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { getTasksCollection } from "@/lib/db/collections/tasks";
 import { z } from "zod";
-import type { Task, TaskType, TaskPriority, TaskStatus } from "@/lib/db/types";
+import type { Task, TaskType, TaskPriority, TaskStatus } from "@/lib/db/types/task";
 
 // GET /api/admin/tasks — Return all tasks with optional filtering by type, status, and priority.
 // Auth: requireAdminOrApiKey

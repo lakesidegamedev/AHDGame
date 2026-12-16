@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import type { LivingConflictState } from "./types";
 import { northernIrelandRatificationDeltas } from "./northernIrelandRatification";
 

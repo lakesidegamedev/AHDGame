@@ -46,7 +46,7 @@ The Chief of Staff is not in the line of succession.
 
 ### Parliamentary countries
 
-In the UK, Japan, Germany and Ireland the Prime Minister, Chancellor or Taoiseach appoints ministers directly after [government formation](/wiki/government-formation), with no confirmation vote. The whole cabinet resets when the government changes. Japan also lets cabinet members propose bills through a cabinet review step before the Diet. UK and German ministers use the ordinary chamber route. Every country's seats and powers are in the [Cabinet Guide](/wiki/cabinet-guide).
+In the UK, Japan, Germany and Ireland the Prime Minister, Chancellor or Taoiseach appoints ministers directly after [government formation](/wiki/government-formation), with no confirmation vote. In the UK, British player characters can serve as ministers even without a seat in Parliament. The whole cabinet resets when the government changes. Japan also lets cabinet members propose bills through a cabinet review step before the Diet. UK and German ministers use the ordinary chamber route. Every country's seats and powers are in the [Cabinet Guide](/wiki/cabinet-guide).
 
 ## When a seat falls vacant
 
@@ -73,7 +73,7 @@ Once seated you can issue ministerial orders (1 action each) that change metrics
 | Item | Value |
 | --- | --- |
 | Senate vote window | 24 hours |
-| Cabinet actions (ministerial actions) | Cap 4, regain 1 every 6 turns |
+| Cabinet actions (ministerial actions) | Refills to 4 at midnight Eastern Time |
 | Buy one extra action | 10 action points, once per turn, never above the cap |
 | Ministerial order | Costs 1 action; lasts 24 turns by default |
 | Acting secretary | 24 turns, once per seat per presidency |

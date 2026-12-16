@@ -13,7 +13,9 @@ import { roundFaceToBondUnits } from "./rules/units";
  */
 
 import type { ObjectId } from "mongodb";
-import type { Bond, CentralBank, Corporation, CorporateSector } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { type BondMaturityTurns } from "@/lib/db/types/bond";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CorpCapitalCurrencyInfo } from "@/lib/currency/corporationCapital";
@@ -173,6 +175,7 @@ export function previewRefinanceIssuance(params: {
   currentTurn: number;
   fxByCurrency: ReadonlyMap<CurrencyCode, number>;
   maturityTurns?: BondMaturityTurns;
+  expectedInflation?: number;
 }): {
   creditRating: ReturnType<typeof calculateCreditScore>;
   couponRate: number;
@@ -188,6 +191,7 @@ export function previewRefinanceIssuance(params: {
     currentTurn,
     fxByCurrency,
     maturityTurns,
+    expectedInflation,
   } = params;
 
   const nonDefaultedPool = allNonMaturedBonds.filter((b) => !b.defaulted);
@@ -232,7 +236,12 @@ export function previewRefinanceIssuance(params: {
         }).liquidityScore ?? undefined,
     }
   );
-  const couponRate = getBondCouponRate(primeRate, creditRating.rating, maturityTurns);
+  const couponRate = getBondCouponRate(
+    primeRate,
+    creditRating.rating,
+    maturityTurns,
+    expectedInflation
+  );
 
   return { creditRating, couponRate };
 }

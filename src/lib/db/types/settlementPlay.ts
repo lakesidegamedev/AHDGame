@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { SettlementInstitutionId, SettlementSeatId } from "./settlementCrisis";
 
 /** Whether a play was made for the nation or by the character personally. */

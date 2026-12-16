@@ -41,6 +41,12 @@ export interface SubsidiaryAcquisitionFacts {
    * NPP-run target, which occupies no human seat.
    */
   ceoConflict: SubsidiaryCeoConflict | null;
+  /**
+   * True when the target's controlling corporate parent explicitly initiated a
+   * subsidiary sale offer to this acquirer, permitting handover of an already
+   * formalized subsidiary to the new parent.
+   */
+  sellingParentAuthorized?: boolean;
 }
 
 export interface SubsidiaryBlock {
@@ -67,14 +73,14 @@ export function subsidiaryAcquisitionBlock(
   if (facts.targetStateOwned) {
     return { error: "National corporations cannot be held as subsidiaries.", status: 400 };
   }
-  if (facts.targetHasOtherControllingParent) {
+  if (!facts.sellingParentAuthorized && facts.targetHasOtherControllingParent) {
     return {
       error:
         "That corporation is already controlled by another corporation. Its owner decides whether it is sold.",
       status: 400,
     };
   }
-  if (facts.targetIsFormalizedSubsidiary) {
+  if (!facts.sellingParentAuthorized && facts.targetIsFormalizedSubsidiary) {
     return { error: "That corporation is already a formalized subsidiary.", status: 400 };
   }
   if (facts.targetControlsOtherCorporations) {

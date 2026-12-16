@@ -41,7 +41,10 @@ const { captureExceptionMock, recordAuditMock } = vi.hoisted(() => ({
   recordAuditMock: vi.fn(),
 }));
 
-vi.mock("@sentry/nextjs", () => ({ captureException: captureExceptionMock }));
+vi.mock("@sentry/nextjs", () => ({
+  addBreadcrumb: vi.fn(),
+  captureException: captureExceptionMock,
+}));
 vi.mock("@/lib/audit/recordAudit", () => ({
   recordAudit: recordAuditMock,
   recordAuditBulk: vi.fn(),

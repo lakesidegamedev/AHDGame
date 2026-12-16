@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
-const { getDbMock, requireHumanSessionMock, upsertManifestoDraftMock, lockManifestoMock } =
+const { getDbMock, requireHumanSessionMock, upsertManifestoDraftMock, saveLockedManifestoMock } =
   vi.hoisted(() => ({
     getDbMock: vi.fn(),
     requireHumanSessionMock: vi.fn(),
     upsertManifestoDraftMock: vi.fn(),
-    lockManifestoMock: vi.fn(),
+    saveLockedManifestoMock: vi.fn(),
   }));
 
 vi.mock("@/lib/mongodb", () => ({ getDb: getDbMock }));
@@ -22,7 +22,7 @@ vi.mock("@/lib/db/collections/manifestos", async (importOriginal) => {
   return {
     ...original,
     upsertManifestoDraft: upsertManifestoDraftMock,
-    lockManifesto: lockManifestoMock,
+    saveLockedManifesto: saveLockedManifestoMock,
   };
 });
 
@@ -72,16 +72,11 @@ beforeEach(() => {
     user: { character: { _id: CHARACTER_ID, userId: new ObjectId() } },
   });
   upsertManifestoDraftMock.mockResolvedValue(true);
-  lockManifestoMock.mockResolvedValue({ ok: true });
+  saveLockedManifestoMock.mockResolvedValue({ ok: true });
 });
 
 describe("/api/country/[code]/elections/[electionId]/manifesto", () => {
-  /**
-   * Reads moved to the batch route (`…/elections/manifestos`) so the elections
-   * page stops issuing one request per contested race. This route is now
-   * write-only; a GET handler here would be a second, untested read path.
-   */
-  it("serves no GET — reads come from the batch route", () => {
+  it("serves no GET", () => {
     expect("GET" in route).toBe(false);
   });
 
@@ -101,7 +96,7 @@ describe("/api/country/[code]/elections/[electionId]/manifesto", () => {
         pledges: PLEDGES.map((id) => ({ catalogEntryId: id })),
       })
     );
-    expect(lockManifestoMock).not.toHaveBeenCalled();
+    expect(saveLockedManifestoMock).not.toHaveBeenCalled();
   });
 
   it("locks when asked", async () => {
@@ -111,7 +106,12 @@ describe("/api/country/[code]/elections/[electionId]/manifesto", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, locked: true });
-    expect(lockManifestoMock).toHaveBeenCalled();
+    expect(upsertManifestoDraftMock).not.toHaveBeenCalled();
+    expect(saveLockedManifestoMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ pledges: PLEDGES.map((id) => ({ catalogEntryId: id })) }),
+      expect.any(Set)
+    );
   });
 
   it("refuses a caller who chairs no party", async () => {

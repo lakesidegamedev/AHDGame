@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { ElectionComparisonPanel } from "./ElectionComparisonPanel";
 import type { StoredPoll, PollData } from "../types";
@@ -34,7 +34,7 @@ export function PollResults({
           countryId={(character.countryId ?? "US") as CountryId}
           myPotentialVoters={poll.totalPotentialVoters}
           myAppeal={poll.overallAppeal}
-          inRaceVoteShare={poll.inRaceVoteShare}
+          inRaceVoteShare={pollData.currentRaceVotes ?? undefined}
           myParty={character.party}
           partyColors={pollData.partyColors}
         />

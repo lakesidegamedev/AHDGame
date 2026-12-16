@@ -4,7 +4,9 @@
  * authority and preserves historical contests; restoration schedules new races.
  */
 import type { Db } from "mongodb";
-import type { State, Election, GameState, ElectionCandidate } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
 import type { LivingConflictState } from "@/lib/livingConflict/types";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
 import { readUKDevolutionState, vacateUKRegionalExecutives } from "../devolution/service";

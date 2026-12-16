@@ -20,10 +20,18 @@ export const OPERATOR_ACTIONS: readonly CorpOperatorAction[] = [
   "budgets",
   "dividends",
   "research",
+  "pricing",
+  "treasury",
+  "equity",
 ];
 
 /** Actions that can end as an owner advisory; `ask` on any other action means `never`. */
-const ADVISABLE: ReadonlySet<CorpOperatorAction> = new Set(["divest", "research"]);
+const ADVISABLE: ReadonlySet<CorpOperatorAction> = new Set([
+  "divest",
+  "research",
+  "found",
+  "dividends",
+]);
 
 export interface OperatorPermissions {
   role: OperatorRole;
@@ -61,15 +69,23 @@ function defaultActions(
     budgets: "allow",
     dividends: "allow",
     research: "allow",
+    pricing: "allow",
+    treasury: "allow",
+    equity: "allow",
   };
   if (input.autopilot) {
     base.divest = "ask";
     base.retool = "never";
     base.borrow = "never";
     base.research = "ask";
+    base.treasury = "never";
+    base.equity = "never";
+  } else if (input.caretaker) {
+    base.equity = "never";
   } else if (input.ownedByParent) {
     base.divest = "never";
     base.retool = "never";
+    base.equity = "never";
   }
   return base;
 }
@@ -85,7 +101,7 @@ export function resolveOperatorPermissions(
   policy: CorporationOperatorPolicy | undefined
 ): OperatorPermissions {
   const actions = defaultActions(input);
-  // An autopilot owner has no advisory path for anything but divest and research.
+  // Autopilot owners may receive advisories or proposals for supported actions.
   const canAdvise = (action: CorpOperatorAction) => input.autopilot && ADVISABLE.has(action);
   for (const action of OPERATOR_ACTIONS) {
     const chosen = policy?.actions?.[action];

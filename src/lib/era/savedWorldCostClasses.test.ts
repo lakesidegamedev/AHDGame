@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { calculateEnactedLawAnnualCost } from "@/lib/budget/costs";
-import type { EnactedLaw } from "@/lib/db/types";
+import type { EnactedLaw } from "@/lib/db/types/budget";
 import { LEGISLATION_COST_CLASS, getCostClass } from "./legislationCostCatalog";
 import { SAVED_WORLD_COST_CLASS } from "./savedWorldCostClasses";
 import KNOWN_COST_CLASS_IDS from "./costClassIds.snapshot.json";

@@ -1,5 +1,7 @@
 # Pre-move snapshots
 
+Status (2026-12-09): All 28 remaining `*.pre-move.json` snapshots (174,542 lines) were retired after country folder migration completed. Like `jp.pre-move.json` before them, they remain recoverable from git history if ever needed.
+
 One JSON file per country, holding what every registry said about that country
 **before** its folder absorbed anything.
 

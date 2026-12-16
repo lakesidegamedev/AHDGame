@@ -13,6 +13,8 @@ import {
   isStateCampaigner,
   resolveSpenderScope,
   resolveSpenderScopeEligibility,
+  resolveBuildOrgScopeEligibility,
+  resolveBuildOrgScope,
 } from "@/lib/parties/access";
 
 describe("party access helpers", () => {
@@ -338,6 +340,59 @@ describe("resolveSpenderScopeEligibility + resolveSpenderScope (dual-pool)", () 
     expect(
       resolveSpenderScope(party as never, stateParty as never, mkUser(nationalChairId), "state")
     ).toBe("national-targeted");
+  });
+});
+
+describe("Build Org vacant state proxy", () => {
+  const chair = new ObjectId();
+  const vice = new ObjectId();
+  const campaigner = new ObjectId();
+  const party = {
+    sequentialId: 1,
+    countryId: "US",
+    chairId: chair,
+    viceChairId: vice,
+    campaignerIds: [campaigner],
+  };
+  const vacant = {
+    chairId: null,
+    viceChairId: null,
+    treasurerId: null,
+    campaignerId: new ObjectId(),
+  };
+  const user = (id: ObjectId, partyId = "1", countryId = "US") =>
+    ({ character: { _id: id, party: partyId, countryId } }) as never;
+
+  it.each([chair, vice])("allows an explicit state choice but defaults to national", (id) => {
+    expect(resolveBuildOrgScopeEligibility(party as never, vacant, user(id))).toEqual({
+      state: true,
+      national: true,
+    });
+    expect(resolveBuildOrgScope(party as never, vacant, user(id))).toBe("national-targeted");
+    expect(resolveBuildOrgScope(party as never, vacant, user(id), "state")).toBe("state");
+  });
+  it.each(["chairId", "viceChairId", "treasurerId"] as const)(
+    "refuses proxy when %s is filled",
+    (key) => {
+      expect(
+        resolveBuildOrgScopeEligibility(
+          party as never,
+          { ...vacant, [key]: new ObjectId() },
+          user(chair)
+        ).state
+      ).toBe(false);
+    }
+  );
+  it("rejects national campaigners and foreign or other-party actors", () => {
+    expect(resolveBuildOrgScopeEligibility(party as never, vacant, user(campaigner)).state).toBe(
+      false
+    );
+    expect(resolveBuildOrgScopeEligibility(party as never, vacant, user(chair, "2")).state).toBe(
+      false
+    );
+    expect(
+      resolveBuildOrgScopeEligibility(party as never, vacant, user(chair, "1", "DE")).state
+    ).toBe(false);
   });
 });
 

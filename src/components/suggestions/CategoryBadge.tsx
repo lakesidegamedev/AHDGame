@@ -4,7 +4,7 @@ import {
   SUGGESTION_GAME_SYSTEM_LABELS,
   GAME_SYSTEM_COLORS,
 } from "@/components/FeedbackModal/constants";
-import type { SuggestionCategory, SuggestionGameSystem } from "@/lib/db/types";
+import type { SuggestionCategory, SuggestionGameSystem } from "@/lib/db/types/suggestion";
 
 interface CategoryBadgeProps {
   category: SuggestionCategory;

@@ -1,4 +1,6 @@
-import type { Character, NPP, NPPRelationship, InfluenceType } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { NPPRelationship, InfluenceType } from "@/lib/db/types/nppInfluence";
 import { INFLUENCE_ACTIONS, INFLUENCE_LIMITS, INFLUENCE_MODIFIERS } from "./constants";
 
 export interface InfluenceCalculation {

@@ -4,13 +4,35 @@ import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
+import {
+  OPERATING_SECTOR_TYPE_LABELS,
+  type OperatingSectorType,
+} from "@/lib/constants/corporationsClient";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { PublicSubsidiaryGroup } from "@/lib/corporations/groups/rules/publicListing";
+import { formatCount } from "@/lib/ui/numbers";
 import { CorporationLogo } from "@/components/corporation/CorporationLogo";
 import { PanelState } from "./marketUi";
 import { useMarketJson } from "./useMarketJson";
+
 const PAGE_SIZE = 10;
 type Sort = "name" | "equityValueAnchor" | "revenueAnchor" | "cashAnchor" | "sectorCount";
+
+const NUMERIC_COLUMNS = new Set([
+  "members",
+  "equityValueAnchor",
+  "cashAnchor",
+  "revenueAnchor",
+  "sectorCount",
+]);
+const SORTABLE_COLUMNS = new Set<Sort>([
+  "name",
+  "equityValueAnchor",
+  "cashAnchor",
+  "revenueAnchor",
+  "sectorCount",
+]);
+
 export function SubsidiaryGroupsPanel({ country = "global" }: { country?: string }) {
   const t = useTranslations("corporations.marketGroups");
   const { formatAmount } = useCurrency();
@@ -24,6 +46,7 @@ export function SubsidiaryGroupsPanel({ country = "global" }: { country?: string
   const [sort, setSort] = useState<Sort>("equityValueAnchor");
   const [ascending, setAscending] = useState(false);
   const [page, setPage] = useState(1);
+
   const all = useMemo(() => data?.groups ?? [], [data]);
   const industries = [...new Set(all.flatMap((g) => g.industries))].sort();
   const filtered = useMemo(
@@ -55,9 +78,21 @@ export function SubsidiaryGroupsPanel({ country = "global" }: { country?: string
         }),
     [all, country, industry, search, sort, ascending, showNpp]
   );
+
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pages);
   const inputClass = "rounded-lg border border-card-border bg-card px-3 py-2 text-body";
+
+  function handleColumnSort(col: Sort) {
+    if (sort === col) {
+      setAscending((prev) => !prev);
+    } else {
+      setSort(col);
+      setAscending(col === "name");
+    }
+    setPage(1);
+  }
+
   if (signInRequired) {
     return (
       <p className="py-6 text-body text-muted">
@@ -70,6 +105,7 @@ export function SubsidiaryGroupsPanel({ country = "global" }: { country?: string
       </p>
     );
   }
+
   return (
     <PanelState loading={loading} error={error}>
       <div className="space-y-4">
@@ -111,7 +147,7 @@ export function SubsidiaryGroupsPanel({ country = "global" }: { country?: string
             <option value="">{t("allIndustries")}</option>
             {industries.map((i) => (
               <option key={i} value={i}>
-                {i.replaceAll("_", " ")}
+                {OPERATING_SECTOR_TYPE_LABELS[i as OperatingSectorType] ?? i.replaceAll("_", " ")}
               </option>
             ))}
           </select>
@@ -133,6 +169,7 @@ export function SubsidiaryGroupsPanel({ country = "global" }: { country?: string
             ))}
           </select>
           <button
+            type="button"
             className={inputClass}
             onClick={() => {
               setAscending(!ascending);
@@ -142,24 +179,49 @@ export function SubsidiaryGroupsPanel({ country = "global" }: { country?: string
             {t(ascending ? "ascending" : "descending")}
           </button>
         </div>
+
         <div className="overflow-x-auto rounded-xl border border-card-border bg-card">
           <table className="w-full text-body">
             <caption className="sr-only">{t("title")}</caption>
-            <thead className="bg-card-elevated text-body-sm text-muted">
+            <thead className="bg-card-elevated text-body-sm uppercase tracking-wider text-muted">
               <tr>
-                {[
-                  "name",
-                  "country",
-                  "members",
-                  "equityValueAnchor",
-                  "cashAnchor",
-                  "revenueAnchor",
-                  "sectorCount",
-                ].map((key) => (
-                  <th key={key} className="whitespace-nowrap px-4 py-3 text-left">
-                    {t(key)}
-                  </th>
-                ))}
+                {(
+                  [
+                    "name",
+                    "country",
+                    "members",
+                    "equityValueAnchor",
+                    "cashAnchor",
+                    "revenueAnchor",
+                    "sectorCount",
+                  ] as const
+                ).map((key) => {
+                  const isNumeric = NUMERIC_COLUMNS.has(key);
+                  const isSortable = SORTABLE_COLUMNS.has(key as Sort);
+                  const activeSort = sort === key;
+                  return (
+                    <th
+                      key={key}
+                      aria-sort={activeSort ? (ascending ? "ascending" : "descending") : undefined}
+                      className={`whitespace-nowrap px-4 py-3 ${isNumeric ? "text-right" : "text-left"}`}
+                    >
+                      {isSortable ? (
+                        <button
+                          type="button"
+                          onClick={() => handleColumnSort(key as Sort)}
+                          className={`inline-flex items-center gap-1 font-semibold uppercase tracking-wider hover:text-foreground ${
+                            activeSort ? "text-foreground" : "text-muted"
+                          }`}
+                        >
+                          <span>{t(key)}</span>
+                          {activeSort && <span aria-hidden>{ascending ? "↑" : "↓"}</span>}
+                        </button>
+                      ) : (
+                        t(key)
+                      )}
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
@@ -180,29 +242,35 @@ export function SubsidiaryGroupsPanel({ country = "global" }: { country?: string
                     </Link>
                   </td>
                   <td className="px-4 py-3">{countryName(g.countryId as CountryId)}</td>
-                  <td className="px-4 py-3 tabular-nums">{g.members.length}</td>
-                  <td className="whitespace-nowrap px-4 py-3 font-mono">
+                  <td className="px-4 py-3 text-right font-mono tabular-nums">
+                    {formatCount(g.members.length)}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-mono tabular-nums">
                     {g.equityValueAnchor === null
                       ? t("unavailable")
                       : formatAmount(g.equityValueAnchor)}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 font-mono">
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-mono tabular-nums">
                     {g.cashAnchor === null ? t("unavailable") : formatAmount(g.cashAnchor)}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 font-mono">
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-mono tabular-nums">
                     {g.revenueAnchor === null ? t("unavailable") : formatAmount(g.revenueAnchor)}
                   </td>
-                  <td className="px-4 py-3 tabular-nums">{g.sectorCount}</td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums">
+                    {formatCount(g.sectorCount)}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
           {filtered.length === 0 && <p className="p-6 text-body text-muted">{t("empty")}</p>}
         </div>
+
         <div className="flex items-center justify-between gap-3 text-body text-muted">
           <span>{t("pagination", { page: current, pages, count: filtered.length })}</span>
           <div className="flex gap-2">
             <button
+              type="button"
               className={inputClass}
               disabled={current <= 1}
               onClick={() => setPage(current - 1)}
@@ -210,6 +278,7 @@ export function SubsidiaryGroupsPanel({ country = "global" }: { country?: string
               {t("previous")}
             </button>
             <button
+              type="button"
               className={inputClass}
               disabled={current >= pages}
               onClick={() => setPage(current + 1)}

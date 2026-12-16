@@ -35,4 +35,23 @@ describe("loadCorporateLoanDebtAnchorByCorpId", () => {
     expect(filter.borrowerType).toBe("corporation");
     expect(filter.status.$in).toEqual(["current", "arrears", "defaulted"]);
   });
+
+  it("counts construction loan principal with other debt before statement rounding", async () => {
+    const borrowerId = new ObjectId();
+    const find = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        { borrowerId, outstanding: 4.25, currency: "GBP", constructionCollateral: {} },
+        { borrowerId, outstanding: 8.6, currency: "USD" },
+      ]),
+    });
+    const db = { collection: vi.fn().mockReturnValue({ find }) } as unknown as Db;
+    const debt = await loadCorporateLoanDebtAnchorByCorpId(
+      db,
+      new Map([
+        ["GBP", 0.5],
+        ["USD", 2],
+      ])
+    );
+    expect(debt.get(borrowerId.toString())).toBeCloseTo(12.8);
+  });
 });

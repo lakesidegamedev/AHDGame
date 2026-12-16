@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { Shareholder } from "./corporation";
 import type { QualityPillars } from "@/lib/market/brandQuality";
 

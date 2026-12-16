@@ -37,6 +37,61 @@ function world(privateBankingEnabled = false) {
 }
 
 describe("treasury accrual stock-flow ownership", () => {
+  it.each([false, true])(
+    "accrues only funded national cash, replays once, and restores the voted level with a historic key=%s",
+    async (historic) => {
+      vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+      try {
+        const db = world();
+        const budget = db.collection("federalBudget").docs[0];
+        if (historic) delete budget.countryId;
+        budget.treasuryBalance = 1000;
+        budget.revenue = { total: 0 };
+        budget.spending = {
+          byCategory: { healthcare: 1440 },
+          total: 1440,
+          debtInterest: 0,
+          supplyPrograms: [
+            { programId: "clinic", category: "healthcare", annual: 480, protected: false },
+            { programId: "medicaid", category: "healthcare", annual: 960, protected: true },
+          ],
+        };
+        await processTreasuryTurn(40);
+        expect(budget).toMatchObject({
+          treasuryBalance: 980,
+          treasuryAccrual: {
+            programMetricEffects: [{ programId: "clinic", multiplier: 0 }],
+          },
+        });
+        await processTreasuryTurn(40);
+        expect(budget.treasuryBalance).toBe(980);
+        budget.legislativeSupply = {
+          revision: 1,
+          grants: [
+            {
+              periodStart: 40,
+              effectiveTurn: 41,
+              through: 87,
+              kind: "annual",
+              billId: "renewed",
+              lines: [{ programId: "clinic", percent: 150 }],
+            },
+          ],
+        };
+        await processTreasuryTurn(41);
+        expect(budget).toMatchObject({
+          treasuryBalance: 945,
+          treasuryAccrual: {
+            programMetricEffects: [{ programId: "clinic", multiplier: 1.25 }],
+          },
+          spending: { total: 1440 },
+        });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+  );
+
   function fundedCouponWorld(maturityTurn: number, treasuryCashLocal: number) {
     const db = world(true);
     const bankId = new ObjectId("650000000000000000000081");
@@ -184,10 +239,10 @@ describe("treasury accrual stock-flow ownership", () => {
 
     await processTreasuryTurn(10);
 
-    // One grouping builds the settleable payee locks and the phase prefetch adds
-    // the oldest-open and pool-currency groupings. Each is grouped by budget id
-    // and scoped to the budgets it serves, never a whole-collection scan.
-    expect(aggregate).toHaveBeenCalledTimes(3);
+    // The phase prefetch runs only the oldest-open aggregation once, deriving
+    // pool currencies from loaded claims and skipping settleable holder keys
+    // when passable budgets cover the cohort.
+    expect(aggregate).toHaveBeenCalledTimes(1);
     for (const [pipeline] of aggregate.mock.calls) {
       const [match] = pipeline as Array<{ $match?: Record<string, unknown> }>;
       const filter = match.$match ?? {};
@@ -415,11 +470,9 @@ describe("treasury accrual stock-flow ownership", () => {
     expect(db.collection("ledgerEntries").docs).toHaveLength(1);
   });
 
-  // The accrual claim is one guarded write per budget. The witness for it is
-  // published once for the whole cohort after the lanes, so the injection
-  // point is that bulk write.
+  // Accrual and witness publishing use separate bulk writes.
   it.each([
-    { collection: "federalBudget", op: "updateOne" as const, afterWrite: true },
+    { collection: "federalBudget", op: "bulkWrite" as const, afterWrite: true },
     { collection: "ledgerEntries", op: "bulkWrite" as const, afterWrite: false },
     { collection: "ledgerEntries", op: "bulkWrite" as const, afterWrite: true },
   ])("recovers $collection afterWrite=$afterWrite without charging again", async (fault) => {

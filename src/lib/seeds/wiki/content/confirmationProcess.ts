@@ -20,7 +20,7 @@ Pending nominations appear on the executive dashboard for the President, and ope
 
 - All Cabinet seats, except the White House Chief of Staff, whom the President appoints alone with no Senate vote.
 - Supreme Court justices, who use the same NPP party-line behavior (see [Supreme Court](/wiki/scotus)).
-- Federal Reserve chair and governors, nominated from the FOMC committee page and confirmed by the Senate (see [FOMC / Rate-Setting Board](/wiki/fomc) and [central-banks](/wiki/central-banks)). The Senate confirms anyone the President puts on the FOMC board; a vacant Fed chair seat can also be filled by the chair draw on Central Banks.
+- Federal Reserve chair and governors. The sitting US President nominates to the vacant chair seat from the FOMC page. A Senate-confirmed player chair then has 24 turns to accept. An eligible NPP chair or ordinary governor takes office at confirmation. See [FOMC / Rate-Setting Board](/wiki/fomc).
 - A Vice President nomination to fill a vacancy needs both the Senate and the House: each chamber must pass it with a strict majority.
 
 Nigeria's President nominates the same way and its Senate confirms on the same rules. Parliamentary countries (UK, Japan, Germany) have no Senate confirmation. The Prime Minister or Chancellor appoints cabinet members directly. See [Government Formation](/wiki/government-formation).

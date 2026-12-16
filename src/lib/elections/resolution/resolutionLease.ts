@@ -1,4 +1,4 @@
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 
 /**
  * A whole hourly turn takes a few minutes, so a claim older than this belongs

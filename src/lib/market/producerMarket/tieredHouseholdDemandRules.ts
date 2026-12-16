@@ -21,6 +21,10 @@ import {
   type IncomeTier,
 } from "@/lib/budget/rules/incomeTaxTiers";
 import type { HouseholdSpec } from "./householdDemandRules";
+import {
+  commodityExpectationMultiplier,
+  computeHouseholdExpectationShift,
+} from "@/lib/budget/rules/inflationExpectations";
 
 export const ESSENTIAL_CONSUMER_GOODS: readonly CommodityType[] = [
   "food",
@@ -147,6 +151,12 @@ export interface TieredHouseholdStateInput {
   eraYear?: number | null;
   /** Current country inflation (%) for Fisher real-rate neutrality when inflation is elevated. */
   currentInflationPct?: number;
+  /** Enables adaptive consumer inflation expectations (durable deferral/front-loading + real-rate spending). */
+  consumerExpectationsEnabled?: boolean;
+  /** Consumer expected annual CPI (%). Used when consumerExpectationsEnabled is true. */
+  expectedInflationPct?: number;
+  /** Central bank target inflation (%) for computing neutral real rate. */
+  targetInflationPct?: number;
   /** Optional state income population shares (from StateBudget.incomeTaxShares); defaults to 30/50/20. */
   incomePopulationShares?: Partial<IncomeShares>;
   /** Optional state poverty rate (%) to tilt low-income share when incomeTaxShares is absent. */
@@ -155,6 +165,8 @@ export interface TieredHouseholdStateInput {
   privateHealthcareAccess?: number;
   /** Optional climate heat energy demand multiplier for hot states (default 1). */
   climateEnergyDemand?: number;
+  /** Optional public-transit vs. private-auto mobility weights (`producerPublicTransitStage`). */
+  mobilityWeights?: { freightWeight: number; vehiclesWeight: number };
   /** Optional live demand-curve state income index (from `incomeIndexByState`). */
   demandCurveIncomeIndex?: number;
   /** Whether the live demand-curve price ladder is active for this wallet. */
@@ -336,7 +348,31 @@ export function planTieredHouseholdDemand(
     typeof input.primeRatePct === "number" && Number.isFinite(input.primeRatePct)
       ? input.primeRatePct
       : neutralRatePct;
-  const rateGap = effectivePolicyRateGap(rate, neutralRatePct);
+  const expectationsActive =
+    input.consumerExpectationsEnabled === true &&
+    typeof input.expectedInflationPct === "number" &&
+    Number.isFinite(input.expectedInflationPct);
+  const targetInflPct =
+    typeof input.targetInflationPct === "number" && Number.isFinite(input.targetInflationPct)
+      ? input.targetInflationPct
+      : (getEraMonetaryBaseline(input.countryId as CountryId, input.eraYear)?.targetInflation ??
+        MONETARY_BASELINES[input.countryId as CountryId]?.targetInflation ??
+        2.0);
+  const expShift = expectationsActive
+    ? computeHouseholdExpectationShift({
+        expectedInflation: input.expectedInflationPct!,
+        targetInflation: targetInflPct,
+        primeRate: rate,
+        neutralPrimeRate: neutralRatePct,
+      })
+    : null;
+  // When consumer expectations are active, evaluate household saving/spending on the real rate.
+  const rateGap = expShift
+    ? effectivePolicyRateGap(expShift.realRate, expShift.neutralRealRate)
+    : effectivePolicyRateGap(rate, neutralRatePct);
+  const maxBankWithdrawShare = expShift
+    ? expShift.maxBankWithdrawalShare
+    : MAX_LOW_RATE_BANK_WITHDRAWAL_SHARE;
 
   const walletCash = pos(input.walletCashAnchor);
   const wageShares = resolveTierWageShares(input.incomePopulationShares, input.povertyRatePct);
@@ -353,6 +389,14 @@ export function planTieredHouseholdDemand(
       ? input.privateHealthcareAccess
       : 1;
 
+  const effectiveBasket: Readonly<Partial<Record<CommodityType, number>>> = input.mobilityWeights
+    ? {
+        ...input.basket,
+        freight: input.mobilityWeights.freightWeight,
+        vehicles: input.mobilityWeights.vehiclesWeight,
+      }
+    : input.basket;
+
   // Resolve priced basket entries with climate energy and uninsured healthcare access applied.
   const pricedItems: Array<{
     commodity: CommodityType;
@@ -361,9 +405,9 @@ export function planTieredHouseholdDemand(
     book: string;
     isEssential: boolean;
   }> = [];
-  for (const [commodity, rawW] of (Object.entries(input.basket) as [CommodityType, number][]).sort(
-    ([a], [b]) => (a < b ? -1 : 1)
-  )) {
+  for (const [commodity, rawW] of (
+    Object.entries(effectiveBasket) as [CommodityType, number][]
+  ).sort(([a], [b]) => (a < b ? -1 : 1))) {
     if (typeof rawW !== "number" || !Number.isFinite(rawW) || !(rawW > 0)) continue;
     const price = input.marketUnitPrice(commodity);
     if (price == null || !Number.isFinite(price) || !(price > 0)) continue;
@@ -376,7 +420,10 @@ export function planTieredHouseholdDemand(
       baseWeight: w,
       price,
       book: input.bookForCommodity(commodity),
-      isEssential: ESSENTIAL_SET.has(commodity),
+      // Under public-transit mobility mode, passenger transit (`freight`) acts as a
+      // commute essential (heavier for low-income riders) while `vehicles` stays discretionary.
+      isEssential:
+        ESSENTIAL_SET.has(commodity) || (Boolean(input.mobilityWeights) && commodity === "freight"),
     });
   }
 
@@ -452,18 +499,24 @@ export function planTieredHouseholdDemand(
         : walletCash * g.walletBufferWeight;
     const availBank = pos(input.bankDepositBalanceAnchor) * g.bankWeight;
 
+    const frontloadSpendBump =
+      expShift && expShift.durableShift > 0 ? expShift.durableShift * 0.35 : 0;
+    const spendMaxCap =
+      expShift && expShift.durableShift > 0
+        ? Math.max(g.prof.maxSpendFraction, 0.98)
+        : g.prof.maxSpendFraction;
     const spendFrac = Math.min(
-      g.prof.maxSpendFraction,
-      Math.max(g.prof.minSpendFraction, g.prof.baseSpendFraction - g.prof.rateSensitivity * rateGap)
+      spendMaxCap,
+      Math.max(
+        g.prof.minSpendFraction,
+        g.prof.baseSpendFraction - g.prof.rateSensitivity * rateGap + frontloadSpendBump
+      )
     );
 
     // Low-rate bank withdrawal only fires when rate is strictly below country neutral - deadband.
     let bankWithdrawal = 0;
     if (enableBankDeposits && rateGap < 0 && availBank > 0) {
-      const withdrawFrac = Math.min(
-        MAX_LOW_RATE_BANK_WITHDRAWAL_SHARE,
-        -rateGap * g.prof.rateSensitivity * 1.5
-      );
+      const withdrawFrac = Math.min(maxBankWithdrawShare, -rateGap * g.prof.rateSensitivity * 1.5);
       bankWithdrawal = Math.min(availBank, availBank * withdrawFrac);
     }
 
@@ -490,10 +543,12 @@ export function planTieredHouseholdDemand(
 
     const desiredWalletBuffer = inc * g.prof.walletBufferTurns;
     const excessWalletCash = Math.max(0, availWallet - inc - desiredWalletBuffer);
+    const excessDrawRate =
+      expShift && expShift.durableShift > 0 ? Math.min(0.55, 0.25 + expShift.durableShift) : 0.25;
     const baseSpendBasis = totalTurnIncome > 0 ? inc : availWallet;
     const plannedSpend = Math.min(
       availWallet + bankWithdrawal,
-      baseSpendBasis * spendFrac + bankWithdrawal + excessWalletCash * 0.25
+      baseSpendBasis * spendFrac + bankWithdrawal + excessWalletCash * excessDrawRate
     );
 
     const essentialShare = essWeightSum / totalW;
@@ -518,20 +573,52 @@ export function planTieredHouseholdDemand(
     }
 
     const essentialUnmet = Math.max(0, baselineEssentialTarget - essentialBudget);
-    const discretionaryBudget =
+    const plannedDiscretionaryBudget =
       essentialUnmet > 0 ? 0 : Math.max(0, plannedSpend - essentialBudget);
 
     totalEssentialTarget += baselineEssentialTarget;
     totalUnmetEssential += essentialUnmet;
 
+    // Deflation deferral withholds cash from durable goods without renormalizing into essentials;
+    // inflation front-loading tilts discretionary spending toward durables before prices rise.
+    let discretionaryBudget = 0;
+    let frontloadWeightedDiscSum = 0;
+    if (expShift && expShift.durableShift > 0) {
+      for (const item of pricedItems) {
+        if (!item.isEssential) {
+          frontloadWeightedDiscSum +=
+            item.baseWeight *
+            g.prof.discretionaryTilt *
+            commodityExpectationMultiplier(item.commodity, expShift);
+        }
+      }
+    }
+
     for (const item of pricedItems) {
-      const shareBudget = item.isEssential
-        ? essWeightSum > 0
-          ? essentialBudget * ((item.baseWeight * g.prof.essentialTilt) / essWeightSum)
-          : 0
-        : discWeightSum > 0
-          ? discretionaryBudget * ((item.baseWeight * g.prof.discretionaryTilt) / discWeightSum)
-          : 0;
+      let shareBudget = 0;
+      if (item.isEssential) {
+        shareBudget =
+          essWeightSum > 0
+            ? essentialBudget * ((item.baseWeight * g.prof.essentialTilt) / essWeightSum)
+            : 0;
+      } else if (discWeightSum > 0 && plannedDiscretionaryBudget > 0) {
+        if (expShift && expShift.durableShift < 0) {
+          const baseShare =
+            plannedDiscretionaryBudget *
+            ((item.baseWeight * g.prof.discretionaryTilt) / discWeightSum);
+          shareBudget = baseShare * commodityExpectationMultiplier(item.commodity, expShift);
+        } else if (expShift && expShift.durableShift > 0 && frontloadWeightedDiscSum > 0) {
+          const mult = commodityExpectationMultiplier(item.commodity, expShift);
+          shareBudget =
+            plannedDiscretionaryBudget *
+            ((item.baseWeight * g.prof.discretionaryTilt * mult) / frontloadWeightedDiscSum);
+        } else {
+          shareBudget =
+            plannedDiscretionaryBudget *
+            ((item.baseWeight * g.prof.discretionaryTilt) / discWeightSum);
+        }
+        discretionaryBudget += shareBudget;
+      }
       if (shareBudget > 0) {
         commodityBudgetAccum.set(
           item.commodity,
@@ -541,6 +628,12 @@ export function planTieredHouseholdDemand(
     }
 
     const groupSpend = essentialBudget + discretionaryBudget;
+    const plannedGroupSpend = essentialBudget + plannedDiscretionaryBudget;
+    const deferralSpendRatio =
+      expShift && expShift.durableShift < 0 && plannedGroupSpend > 0
+        ? Math.max(0.5, Math.min(1, groupSpend / plannedGroupSpend))
+        : 1;
+    const realizedSpendFrac = spendFrac * deferralSpendRatio;
     let bankDeposit = 0;
     if (enableBankDeposits && essentialUnmet <= 0) {
       const cashLeftAfterSpend = Math.max(0, availWallet + bankWithdrawal - groupSpend);
@@ -556,13 +649,13 @@ export function planTieredHouseholdDemand(
     const netBankDelta = enableBankDeposits ? bankDeposit - bankWithdrawal : 0;
     totalNetDepositDelta += netBankDelta;
     const spendWeight = totalTurnIncome > 0 ? inc : availWallet;
-    weightedSpendNum += spendWeight * spendFrac;
+    weightedSpendNum += spendWeight * realizedSpendFrac;
     weightedSpendDen += spendWeight;
 
     tiers.push({
       tier: g.tier,
       turnIncomeAnchor: inc,
-      spendFraction: spendFrac,
+      spendFraction: realizedSpendFrac,
       essentialBudgetAnchor: essentialBudget,
       discretionaryBudgetAnchor: discretionaryBudget,
       unmetEssentialAnchor: essentialUnmet,
@@ -595,7 +688,8 @@ export function planTieredHouseholdDemand(
   );
   const rawEffectiveSpend =
     weightedSpendDen > 0 ? weightedSpendNum / weightedSpendDen : fallbackSpendFrac;
-  const effectiveSpendFraction = Math.min(0.98, Math.max(0.6, rawEffectiveSpend));
+  const spendFloor = expShift && expShift.durableShift < 0 ? 0.45 : 0.6;
+  const effectiveSpendFraction = Math.min(0.98, Math.max(spendFloor, rawEffectiveSpend));
 
   const householdSpec: HouseholdSpec = {
     accountId: input.accountId,
@@ -611,6 +705,9 @@ export function planTieredHouseholdDemand(
               Number.isFinite(input.demandCurveIncomeIndex)
                 ? input.demandCurveIncomeIndex
                 : 1,
+            ...(expShift && expShift.bargainElasticityScale < 1
+              ? { durableElasticityScale: expShift.bargainElasticityScale }
+              : {}),
           },
         }
       : {}),

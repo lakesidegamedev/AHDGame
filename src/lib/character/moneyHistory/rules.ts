@@ -41,6 +41,7 @@ export type MoneyHistoryKind =
   | "crisis"
   | "grant"
   | "reward"
+  | "wallet_stimulus"
   | "casino"
   | "staff_adjustment"
   | "other";
@@ -101,6 +102,7 @@ const KIND_BY_TYPE: Partial<Record<FinancialTxType, MoneyHistoryKind>> = {
   gov_subsidy_paid: "grant",
   gov_grant_paid: "grant",
   referral_reward: "reward",
+  wallet_stimulus: "wallet_stimulus",
   onboarding_reward: "reward",
   starting_capital: "reward",
   contest_prize: "reward",

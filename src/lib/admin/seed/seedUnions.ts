@@ -2,7 +2,7 @@ import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
 import type { State } from "@/lib/db/types/state";
 import type { CorporateSector } from "@/lib/db/types/corporation";
-import type { Union } from "@/lib/db/types";
+import type { Union } from "@/lib/db/types/union";
 import { OPERATING_SECTOR_TYPES, type CorporationType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";
 import { getUnionName } from "@/lib/unions/unionNames";

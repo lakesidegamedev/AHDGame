@@ -206,19 +206,18 @@ export function renderLegacyProposeBillModalView(
                 className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body"
                 disabled={!adminOverride && !!myChamber}
               >
-                {/* Non-admins can only propose to their chamber or joint */}
+                {/* Non-admins can only propose to their chamber. */}
                 {(adminOverride || !myChamber || myChamber === "house") && (
                   <option value="house">House</option>
                 )}
                 {(adminOverride || !myChamber || myChamber === "senate") && (
                   <option value="senate">Senate</option>
                 )}
-                <option value="joint">Joint</option>
               </select>
               {!adminOverride && myChamber && (
                 <p className="text-body-sm text-muted mt-1">
                   As a {myChamber === "house" ? "Representative" : "Senator"}, you can propose{" "}
-                  {myChamber === "house" ? "House" : "Senate"} or Joint bills.
+                  {myChamber === "house" ? "House" : "Senate"} bills.
                 </p>
               )}
             </div>

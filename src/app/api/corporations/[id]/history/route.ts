@@ -5,7 +5,7 @@ import { compressedJson } from "@/lib/api/jsonCompression";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { getAuthUser } from "@/lib/auth";
 import { shouldRedactCorporationForViewer } from "@/lib/corporations/reservedCorporateHoldings";
-import type { CorporationHistory } from "@/lib/db/types";
+import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
 import { getGameState } from "@/lib/gameState";
 

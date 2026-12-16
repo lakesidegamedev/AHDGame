@@ -1,6 +1,7 @@
 /** Cancel and refund boundary-related construction before changing ownership or currency. */
 import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
-import type { CorporateSector, GameState } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { GameState } from "@/lib/db/types/gameState";
 import { boundSession } from "@/lib/db/sessionDb";
 import { cancelFinancedConstruction } from "@/lib/banking/constructionCancellation";
 import {

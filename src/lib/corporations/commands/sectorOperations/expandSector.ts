@@ -1,9 +1,15 @@
+import { currentAutopilotProposal } from "@/lib/corporations/autopilotProposal";
 import { loadFoundingStrategies } from "./foundingStrategies";
 import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
 import { firstDeliveryTurn } from "@/lib/corporations/buildDelivery";
 import { requireSpendableCorporateCash } from "@/lib/api/corporations/requireSpendableCash";
 import { rejectWhileTurnProcessing } from "./turnGuard";
 import { loadWholePlantsOn } from "@/lib/corporations/wholePlants/stage";
+import { loadCapexLiveBomContext } from "@/lib/corporations/capexLiveBom";
+import {
+  toMaterialBuildOrderFields,
+  type MaterialBuildOrderInit,
+} from "@/lib/corporations/rules/materialCapex";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -15,7 +21,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { expandSectorSchema } from "@/lib/api/schemas/corporations";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
-import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types";
+import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types/corporation";
 import {
   DEFAULT_PROFIT_MARGIN,
   DEFAULT_SECTOR_STARTING_REVENUE,
@@ -114,6 +120,9 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       strategyId,
       preview,
       maximumCostLocal,
+      quotedStarterUnits,
+      quotedBuildTurns,
+      autopilotProposalId,
     } = parsed.data;
     const db = await getDb();
     const corpGuard = await requireCorporationActionsEnabled(db);
@@ -127,6 +136,18 @@ export async function expandSector(request: Request, { params }: RouteParams) {
 
     const ceoCheck = requireCeo(corporation, auth.user);
     if (ceoCheck) return ceoCheck;
+    const proposal = autopilotProposalId
+      ? currentAutopilotProposal(corporation, "found", autopilotProposalId)
+      : null;
+    if (
+      autopilotProposalId &&
+      (!proposal ||
+        proposal.kind !== "found" ||
+        proposal.stateId !== stateId ||
+        proposal.sectorType !== requestedSectorType ||
+        (proposal.strategyId ?? undefined) !== strategyId)
+    )
+      return errorResponse(409, "This proposal is no longer current.");
 
     const plantsEnabled = marketAtLeast(await getMarketSystemModeForDb(db), "plants");
     // Building is allowed in any sector type. The corp's primary and secondary
@@ -135,7 +156,9 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     // default to the corp's primary lane. A lane carries its identity: the
     // vehicles lane opens a manufacturing sector with the vehicles model.
     const corporationLane = corporation.type;
-    if (!plantsEnabled && (strategyId || preview))
+    if (!plantsEnabled && proposal?.kind === "found" && proposal.sectorType !== corporationLane)
+      return errorResponse(409, "The proposed sector is no longer available.");
+    if (!plantsEnabled && (strategyId || (preview && !proposal)))
       return errorResponse(400, "Strategy selection is unavailable in this world.");
     const lane = plantsEnabled ? (requestedSectorType ?? corporationLane) : corporationLane;
     const sectorType = lane;
@@ -151,6 +174,8 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     if (!state) {
       return errorResponse(400, "Invalid state");
     }
+    if (proposal?.kind === "found" && state.countryId !== proposal.countryId)
+      return errorResponse(409, "The proposed region changed country.");
 
     // Every entry rule runs through `evaluateMarketEntry`, the same pure helper
     // expand-suggestions uses to label each market, so the picker and this
@@ -260,6 +285,8 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     // because a greenfield first plant is scoped to the site from day one.
     let starterUnits = 0;
     let starterBuildAnchor = 0;
+    let starterMaterialBudgetAnchor = 0;
+    let starterMaterialInit: MaterialBuildOrderInit | null = null;
     let starterOnlineTurn = 0;
     let starterFirstDeliveryTurn = 0;
     let currentTurn = 0;
@@ -270,24 +297,30 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       currentTurn = gameState?.currentTurn ?? 0;
       eraUnitScale = getEraUnitScale(worldPreset);
 
-      const [primeRate, ceoChar, hostMetrics, nationalMarketSharePercent] = await Promise.all([
-        resolveCountryPrimeRate(db, state.countryId),
-        corporation.ceoId
-          ? charactersCollection(db).findOne(
-              { _id: corporation.ceoId },
-              { projection: { "stats.businessAcumen": 1 } }
-            )
-          : Promise.resolve(null),
-        macroMetricsCollection(db).findOne(
-          { _id: stateId },
-          { projection: { "economic.costOfLiving": 1 } }
-        ),
-        fetchCorporationNationalSectorSharePercent(db, {
-          corporationId: corporation._id,
-          countryId: state.countryId as CountryId,
-          sectorType,
-        }),
-      ]);
+      const [primeRate, ceoChar, hostMetrics, nationalMarketSharePercent, capexLiveBom] =
+        await Promise.all([
+          resolveCountryPrimeRate(db, state.countryId),
+          corporation.ceoId
+            ? charactersCollection(db).findOne(
+                { _id: corporation.ceoId },
+                { projection: { "stats.businessAcumen": 1 } }
+              )
+            : Promise.resolve(null),
+          macroMetricsCollection(db).findOne(
+            { _id: stateId },
+            { projection: { "economic.costOfLiving": 1 } }
+          ),
+          fetchCorporationNationalSectorSharePercent(db, {
+            corporationId: corporation._id,
+            countryId: state.countryId as CountryId,
+            sectorType,
+          }),
+          loadCapexLiveBomContext(db, {
+            currentTurn,
+            eraUnitScale,
+            countryId: state.countryId,
+          }),
+        ]);
 
       // One facility quantum, the honest "first plant", priced through the
       // same quote the expansion picker shows.
@@ -304,9 +337,15 @@ export async function expandSector(request: Request, { params }: RouteParams) {
         primeRate,
         acumen: ceoChar?.stats?.businessAcumen ?? NEUTRAL_STAT,
         hostCostOfLivingIndex: hostMetrics?.economic?.costOfLiving?.value ?? null,
+        liveBomPriceIndex: capexLiveBom.liveBomPriceIndexOf(sectorType),
+        liveBomShare: capexLiveBom.liveBomShare,
+        materialCapexEnabled: capexLiveBom.materialCapexEnabled,
+        livePrices: capexLiveBom.livePrices,
       });
       starterUnits = quote.starterUnits;
       starterBuildAnchor = quote.starterBuildAnchor;
+      starterMaterialBudgetAnchor = quote.starterMaterialBudgetAnchor;
+      starterMaterialInit = quote.materialInit ?? null;
       starterOnlineTurn = currentTurn + quote.buildTurns;
     }
 
@@ -345,7 +384,20 @@ export async function expandSector(request: Request, { params }: RouteParams) {
         buildTurns: starterOnlineTurn - currentTurn,
         affordable: capitalGate.canEnter,
       });
-    if (maximumCostLocal != null && totalCostLocal > maximumCostLocal + 0.001)
+    if (
+      proposal &&
+      !preview &&
+      (maximumCostLocal == null || quotedStarterUnits == null || quotedBuildTurns == null)
+    )
+      return errorResponse(400, "Review a current quote before approving.");
+    if (
+      proposal &&
+      !preview &&
+      (quotedStarterUnits !== starterUnits || quotedBuildTurns !== starterOnlineTurn - currentTurn)
+    )
+      return errorResponse(409, "The plant quote changed. Review it again.");
+    const costLimit = maximumCostLocal;
+    if (costLimit != null && totalCostLocal > costLimit + 0.001)
       return errorResponse(409, "The price changed. Get a new quote before building.");
     if (!capitalGate.canEnter) {
       return errorResponse(
@@ -418,11 +470,13 @@ export async function expandSector(request: Request, { params }: RouteParams) {
         unitsOrdered: starterUnits,
         strategyId: strategyId ?? null,
         costPaidAnchor: starterBuildAnchor,
+        materialBudgetAnchor: starterMaterialBudgetAnchor,
         startTurn: currentTurn,
         onlineTurn: starterOnlineTurn,
         smooth: true,
         deliveryBaseFraction: 0,
         ...(wholePlants ? { plantUnits: starterUnits } : {}),
+        ...(starterMaterialInit ? toMaterialBuildOrderFields(starterMaterialInit) : {}),
       };
       // capitalStock 0 + a queued order: the sector exists, owns nothing yet, and
       // produces nothing until the starter build lands. `sectorTurn` derives
@@ -480,6 +534,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
         chargeLocal: costInCorpCapital,
         site: { insert: newSector },
         now,
+        ...(autopilotProposalId ? { autopilotFoundProposalId: autopilotProposalId } : {}),
         record: async (tx) => {
           if (plantsEnabled && starterUnits > 0) {
             // Shadow-ledger debit leg for the starter build — the cash → CIP reclass,

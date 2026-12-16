@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { type CountryId } from "@/lib/constants/countriesCore";
-import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
-import { formatGDP, formatCurrencyCompactChip } from "@/lib/utils/formatters";
-import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { COUNTRY_REGION_LABELS } from "@/lib/country/countryRegionLabels";
+import { formatGDP, formatCurrencyCompactChip } from "@/lib/utils/formattersCore";
+import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 import { budgetUrl } from "@/lib/urls";
 import { Sparkline } from "@/components/metrics/Sparkline";
 
@@ -82,16 +82,16 @@ function Cell({
 }
 
 /**
- * The five-cell pulse strip — GDP, GDP growth (central-bank hero figure),
- * inflation vs target, prime rate, credit standing — with the existing-history
+ * The five-cell pulse strip shows GDP, GDP growth (central-bank hero figure),
+ * inflation vs target, prime rate, credit standing with the existing-history
  * sparklines. Direction is never color-only: polarity-aware success/error
  * always pairs with ▲▼ glyphs. Lives inside the EconomyMasthead, in the same
  * position as Budget's fiscal stat strip and Metrics' headline tiles.
  */
 export function PulseStrip({ countryId, pulse }: PulseStripProps) {
-  const config = COUNTRY_CLIENT_CONFIGS[(countryId as string).toUpperCase() as CountryId];
-  const prefix = getCurrencyPrefix(countryId as CountryId);
-  const regionWord = (config?.regionLabel ?? "State").toLowerCase();
+  const id = countryId.toUpperCase() as CountryId;
+  const prefix = CURRENCY_SYMBOLS[COUNTRY_CURRENCY_MAP[id] ?? "USD"];
+  const regionWord = (COUNTRY_REGION_LABELS[id]?.singular ?? "State").toLowerCase();
 
   const growth = pulse.gdpGrowth.value;
   const inflation = pulse.inflation.value;
@@ -116,12 +116,12 @@ export function PulseStrip({ countryId, pulse }: PulseStripProps) {
     <div className="grid grid-cols-2 divide-x divide-card-border bg-card-muted/60 lg:grid-cols-5">
       <Cell label="Gross domestic product" className="col-span-2 lg:col-span-1">
         <span className="font-mono text-heading font-bold leading-tight tabular-nums text-foreground">
-          {pulse.gdpMillions > 0 ? formatGDP(pulse.gdpMillions, prefix) : "—"}
+          {pulse.gdpMillions > 0 ? formatGDP(pulse.gdpMillions, prefix) : "-"}
         </span>
         <span className="text-body-sm text-muted">
           per capita{" "}
           <span className="font-mono font-semibold text-foreground">
-            {pulse.gdpPerCapita > 0 ? formatCurrencyCompactChip(pulse.gdpPerCapita, prefix) : "—"}
+            {pulse.gdpPerCapita > 0 ? formatCurrencyCompactChip(pulse.gdpPerCapita, prefix) : "-"}
           </span>{" "}
           · {regionWord}-aggregated
         </span>
@@ -138,7 +138,7 @@ export function PulseStrip({ countryId, pulse }: PulseStripProps) {
               {signed(growth)}% {growth >= 0 ? "▲" : "▼"}
             </>
           ) : (
-            "—"
+            "-"
           )}
         </span>
         <span className="text-body-sm text-muted">central bank · /yr</span>
@@ -158,7 +158,7 @@ export function PulseStrip({ countryId, pulse }: PulseStripProps) {
               {inflation.toFixed(1)}%{inflationDir && ` ${inflationDir === "up" ? "▲" : "▼"}`}
             </>
           ) : (
-            "—"
+            "-"
           )}
         </span>
         <span className="text-body-sm text-muted">target {pulse.inflation.target.toFixed(1)}%</span>
@@ -177,7 +177,7 @@ export function PulseStrip({ countryId, pulse }: PulseStripProps) {
               </span>
             </>
           ) : (
-            "—"
+            "-"
           )}
         </span>
         <span className="text-body-sm text-muted">
@@ -191,7 +191,7 @@ export function PulseStrip({ countryId, pulse }: PulseStripProps) {
 
       <Cell label="Credit standing">
         <span className="font-mono text-heading font-bold leading-tight">
-          <span style={{ color: "var(--stat, var(--primary))" }}>{pulse.credit.rating ?? "—"}</span>{" "}
+          <span style={{ color: "var(--stat, var(--primary))" }}>{pulse.credit.rating ?? "-"}</span>{" "}
           {pulse.credit.debtToGdpRatio != null && (
             <span className="text-body-sm font-bold text-muted">
               {(pulse.credit.debtToGdpRatio * 100).toFixed(1)}% debt-to-GDP

@@ -11,7 +11,7 @@ import {
   ResponsiveContainer,
   ReferenceDot,
 } from "recharts";
-import type { GameHealthSnapshot } from "@/lib/db/types";
+import type { GameHealthSnapshot } from "@/lib/db/types/gameHealthSnapshot";
 import { gameHealthPhaseCounts } from "@/lib/observability/rules/gameHealthPhaseCounts";
 
 interface Props {

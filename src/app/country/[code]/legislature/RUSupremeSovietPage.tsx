@@ -27,6 +27,7 @@ import type { LegislatureBillStatusFilter } from "@/lib/legislature/billStatusFi
 import { ProposeLegislationModal } from "./ProposeLegislationModal";
 import { ParliamentaryGovernmentActions } from "@/app/country/[code]/executive/components/ParliamentaryGovernmentActions";
 import { fetchJson } from "@/lib/observability/fetchJson";
+import type { ExecutiveGovernmentResponse } from "@/lib/government/executiveViewerState";
 import type {
   AppointmentVotePayload,
   NoConfidenceVotePayload,
@@ -248,7 +249,13 @@ function LeadershipTab({
  * (population-apportioned) and the Soviet of Nationalities
  * (republic-weighted, D11) — with the shared bills/leadership machinery.
  */
-export function RUSupremeSovietPage({ countryId }: { countryId: CountryId }) {
+export function RUSupremeSovietPage({
+  countryId,
+  ruColdWarSeats,
+}: {
+  countryId: CountryId;
+  ruColdWarSeats?: number;
+}) {
   const [chamberKey, setChamberKey] = useState<RuChamberKey>("sovietOfTheUnion");
   const { members, bills, leaders, loading, error, refetch } = useLegislatureData(
     countryId,
@@ -273,11 +280,13 @@ export function RUSupremeSovietPage({ countryId }: { countryId: CountryId }) {
   const [viewerWhippedFrom, setViewerWhippedFrom] = useState<Record<string, string>>({});
 
   const fetchGovernmentData = useCallback(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    fetchJson<any>(`/api/country/${countryId.toLowerCase()}/executive`, {
-      cache: "no-store",
-      feature: "ru-supreme-soviet-government",
-    })
+    fetchJson<ExecutiveGovernmentResponse & { government?: GovernmentData }>(
+      `/api/country/${countryId.toLowerCase()}/executive`,
+      {
+        cache: "no-store",
+        feature: "ru-supreme-soviet-government",
+      }
+    )
       .then((data) => {
         if (!data) return;
         setGovernment(data.government ?? null);
@@ -300,8 +309,19 @@ export function RUSupremeSovietPage({ countryId }: { countryId: CountryId }) {
   const config = COUNTRY_CLIENT_CONFIGS[countryId];
   const lowerChamber = config.legislature.lowerChamber;
   const upperChamber = config.legislature.upperChamber;
-  const activeChamber =
+  const sourceChamber =
     chamberKey === "sovietOfTheUnion" ? lowerChamber : (upperChamber ?? lowerChamber);
+  const activeChamber =
+    ruColdWarSeats == null
+      ? sourceChamber
+      : {
+          ...sourceChamber,
+          seats: chamberKey === "sovietOfTheUnion" ? ruColdWarSeats : 640,
+          description:
+            chamberKey === "sovietOfTheUnion"
+              ? `${ruColdWarSeats} deputies elected by population to the Soviet of the Union.`
+              : sourceChamber.description,
+        };
 
   const majorityParty = members?.composition[0];
   const headerStats = {

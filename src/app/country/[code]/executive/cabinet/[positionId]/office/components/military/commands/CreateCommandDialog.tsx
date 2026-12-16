@@ -12,7 +12,7 @@ import { COMMAND_TYPES, POSTURES, REGION_CAP } from "@/lib/military/config";
 import { STRATEGIC_REGIONS } from "@/lib/military/regions";
 import { validateDraft, type CommandDraft } from "@/lib/military/commands";
 import { draftEffectiveness, effIntent } from "@/lib/military/calc";
-import { Badge } from "../../dossier";
+import { Badge } from "../../dossier/Badge";
 import { PostureEffects, TypeBonuses } from "@/components/CommandEffects";
 import { pillClass } from "@/components/ui/selectedState";
 

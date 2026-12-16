@@ -33,7 +33,7 @@ import {
   regionalDefaultLaws,
 } from "@/lib/politicalLegislation/regionalDefaults";
 import { LAW_COUNTRY_IDS, type LawCountryId } from "@/lib/politicalLegislation/types";
-import { DD_LAND_STATE_IDS } from "@/lib/politicalLegislation/laws/ddLandLaws";
+import { DD_LAND_STATE_IDS } from "@/lib/countries/dd/data/ddLandLaws";
 import { refreshNationalBudgetRevenue } from "@/lib/budget/revenue";
 import { formulaGrantPool } from "@/lib/budget/rules/formulaGrants";
 import { formulaGrants } from "@/lib/seeds/reference/formulaGrants";

@@ -81,6 +81,7 @@ describe("GET /api/country/[code]/parties/[id]/treasury/payout-allowance", () =>
   it("reports the full cap to a member who has drawn nothing", async () => {
     const response = await call(memberId.toString());
     expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("private, no-store");
     const body = await response.json();
     expect(body).toMatchObject({ cap: 2_000_000, used: 0, remaining: 2_000_000 });
   });
@@ -167,6 +168,7 @@ describe("GET /api/country/[code]/parties/[id]/treasury/payout-allowance", () =>
   it("refuses an ordinary member reading someone else's allowance", async () => {
     const response = await call(otherId.toString());
     expect(response.status).toBe(403);
+    expect(response.headers.get("cache-control")).toContain("private, no-store");
   });
 
   it("defaults to the caller when characterId is omitted", async () => {

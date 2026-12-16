@@ -10,7 +10,9 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError } from "@/lib/api/errors";
 import { fundraiseYieldAnchor } from "@/lib/actions";
 import { calculateFullFundDistribution, getPopulationTier } from "@/lib/utils/fundGeneration";
-import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
+import { DEFAULT_SEED_PRESET } from "@/lib/db/collections/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { loadSettledGarnishment } from "@/lib/lineOfCredit/statusGarnishment";
 import { campaignAnchorToLocal } from "@/lib/campaigns/campaignCurrency";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getTotalPersonalLiquidWealth, getHomeCurrency } from "@/lib/currency/characterFunds";
@@ -61,6 +63,13 @@ import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import type { Document } from "mongodb";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
+
+function noCharacterResponse() {
+  return NextResponse.json(
+    { status: "no-character" },
+    { headers: { "Cache-Control": "private, no-store, no-transform" } }
+  );
+}
 
 // GET /api/client-status — Returns status bar enrichment data (funds, corp, election stats, income).
 // Auth: requireBasicAuth
@@ -116,12 +125,7 @@ export async function handleClientStatus(request: Request) {
         _id: user!.activeImperialCharacterId!,
         userId: new ObjectId(userId),
       });
-      if (!imperial) {
-        return NextResponse.json(
-          { status: "no-character" },
-          { headers: { "Cache-Control": "private, no-store, no-transform" } }
-        );
-      }
+      if (!imperial) return noCharacterResponse();
 
       // Imperial characters: corporation, dividend income, bond income — no elections/offices
       const [ceoCorp, dividendCorps, holderBonds] = await Promise.all([
@@ -364,19 +368,29 @@ export async function handleClientStatus(request: Request) {
     const characterQuery = user?.activeCharacterId
       ? { _id: user.activeCharacterId, userId: new ObjectId(userId) }
       : { userId: new ObjectId(userId) };
-    const character = await charactersCollection(db).findOne(characterQuery);
-
-    if (!character) {
-      return NextResponse.json(
-        { status: "no-character" },
-        { headers: { "Cache-Control": "private, no-store, no-transform" } }
-      );
-    }
-
     // Minimal layout hides every chip: identity + wallet scalars only, no
     // enrichment queries. Same keys as the full payload so consumers keep
     // their shape; a layout switch refetches with the wider layout.
     if (!includeChipData) {
+      const character = await charactersCollection(db).findOne(characterQuery, {
+        projection: {
+          _id: 1,
+          name: 1,
+          avatarUrl: 1,
+          actions: 1,
+          "stats.energy": 1,
+          funds: 1,
+          cashOnHand: 1,
+          countryId: 1,
+          "currencyBalances.campaign": 1,
+          "currencyBalances.personal": 1,
+          donorBaseLevel: 1,
+          politicalInfluence: 1,
+          favorability: 1,
+        },
+      });
+      if (!character) return noCharacterResponse();
+
       const { cap: minimalActionCap, threshold: minimalHoardThreshold } = energyActionLimits(
         character.stats?.energy ?? STAT_MIN
       );
@@ -418,6 +432,10 @@ export async function handleClientStatus(request: Request) {
       );
     }
 
+    // full-read(characters): Enriched layouts use the character across multiple systems.
+    const character = await charactersCollection(db).findOne(characterQuery);
+    if (!character) return noCharacterResponse();
+
     // Position tier behind the national influence gain the profile shows. Only
     // the widgets read it; started here so it overlaps the main batch, and a
     // failure leaves that one change unknown instead of failing the poll.
@@ -439,7 +457,7 @@ export async function handleClientStatus(request: Request) {
       dividendCorps,
       holderBonds,
       unionContribution,
-      preset,
+      gameState,
       campaignRates,
       chairBank,
       gameConfigDoc,
@@ -531,7 +549,10 @@ export async function handleClientStatus(request: Request) {
       unionContributionIncomePerTurn(db, character._id),
       // GDP-baseline era for income math: the world's reset preset, so
       // historical worlds project in their own denomination (issue #798).
-      getGameStatePresetOrDefault(db),
+      gameStateCollection(db).findOne(
+        { _id: "current" },
+        { projection: { preset: 1, currentTurn: 1 } }
+      ),
       loadCampaignCurrencyRates(db),
       centralBanksCollection(db).findOne(
         { chairCharacterId: character._id },
@@ -569,6 +590,7 @@ export async function handleClientStatus(request: Request) {
     const statePopulation = homeState?.population ?? 0;
     const stateTaxRate = statePartyOrg?.stateTaxRate ?? 0;
     const nationalTaxRate = partyDoc?.nationalTaxRate ?? 0;
+    const preset = gameState?.preset ?? DEFAULT_SEED_PRESET;
     const fundDistribution = calculateFullFundDistribution(
       statePopulation,
       character.donorBaseLevel ?? 0,
@@ -604,7 +626,12 @@ export async function handleClientStatus(request: Request) {
       netPerTurn: toCampaignLocal(fundDistribution.characterReceives) + unionContribution,
     };
 
-    const dividendsReceived = await loadDividendsReceived(db, character._id);
+    const [dividendsReceived, garnishmentLastTurn] = await Promise.all([
+      loadDividendsReceived(db, character._id),
+      character.lineOfCredit && typeof gameState?.currentTurn === "number"
+        ? loadSettledGarnishment(db, character._id, gameState.currentTurn)
+        : Promise.resolve(0),
+    ]);
     const dividendIncomePerTurn = dividendsReceived?.amountAnchor ?? 0;
 
     // Cross-bond coupon accumulator. Each bond contributes LOCAL in
@@ -889,6 +916,8 @@ export async function handleClientStatus(request: Request) {
           politicalInfluenceDecayMultiplier: character.politicalInfluenceDecayMultiplier ?? 1,
           nationalInfluence: character.nationalInfluence ?? 0,
           favorability: character.favorability ?? 50,
+          infamy: character.infamy,
+          governmentFavorabilityDrain: character.governmentFavorabilityDrain,
           positionNiBonus: positionNiBonus ?? 0,
           fundsPerTurn: campaignIncomeBreakdown.netPerTurn,
         },
@@ -929,6 +958,7 @@ export async function handleClientStatus(request: Request) {
       bonusActionsFromParty,
       dividendIncome: Math.round(dividendIncomePerTurn),
       bondIncome: Math.round(bondIncomePerTurn),
+      garnishmentLastTurn,
       corpNav,
       electionStats,
       turnBriefing: buildTurnBriefing(corpNav, electionStats),

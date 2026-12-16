@@ -32,7 +32,7 @@ vi.mock("@/lib/turn/history/recordCountryEvent", () => ({
 
 import { makeInMemoryStore } from "@/lib/test-utils/inMemoryStore";
 import { secedeRegion } from "./secedeRegion";
-import { scoRegions } from "@/lib/seeds/sco/scoRegions";
+import { scoRegions } from "@/lib/countries/sco/data/scoRegions";
 
 // Aggregate SCO totals match the SP1 sub-region seeds (5.44M pop, 163k gdp).
 const SCO_POP = scoRegions.reduce((s, r) => s + r.population, 0);

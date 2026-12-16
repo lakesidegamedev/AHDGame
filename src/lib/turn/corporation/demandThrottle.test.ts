@@ -11,7 +11,7 @@ import {
   withRegulationBlockedFill,
   withEditorialAvailabilityRestored,
   liftedThrottleBalance,
-} from "./demandThrottle";
+} from "./rules/demandThrottle";
 
 describe("demandThrottleFactor — flip identity", () => {
   it("does not throttle a plant running at capacity and clearing it", () => {

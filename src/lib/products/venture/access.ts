@@ -7,7 +7,7 @@ import { getGameState } from "@/lib/gameState";
 import { getCurrentTurn } from "@/lib/currentTurn";
 import { loadValuationFxRates } from "@/lib/currency/corporationCapital";
 import { getMarketSystemMode, marketAtLeast } from "@/lib/market/featureFlag";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { ProductVenture, VentureDomain } from "./types";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";

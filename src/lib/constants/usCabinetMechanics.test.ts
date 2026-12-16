@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { US_CABINET_MECHANICS } from "./usCabinetMechanics";
-import { US_MINISTERIAL_ORDERS } from "./usCabinetOrders";
+import { US_CABINET_MECHANICS } from "../countries/us/cabinet/mechanics";
+import { US_MINISTERIAL_ORDERS } from "@/lib/countries/us/cabinet/orders";
 
 describe("US cabinet mechanics", () => {
   it("treats corruption as a lower-is-better metric for relevant offices", () => {

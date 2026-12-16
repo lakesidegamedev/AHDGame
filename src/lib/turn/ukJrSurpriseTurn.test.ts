@@ -41,7 +41,7 @@ describe("processUkJrSurpriseTurn", () => {
   });
 
   it("does nothing when the spawn roll misses", async () => {
-    const { processUkJrSurpriseTurn } = await import("./ukJrSurpriseTurn");
+    const { processUkJrSurpriseTurn } = await import("../countries/uk/judicialReviewTurn");
     const result = await processUkJrSurpriseTurn(
       1,
       db as unknown as Db,
@@ -56,7 +56,7 @@ describe("processUkJrSurpriseTurn", () => {
   it("does nothing in a world where the UK is not a full simulation country", async () => {
     const { getFullSimulationCountryIds } = await import("@/lib/country/countryTier");
     vi.mocked(getFullSimulationCountryIds).mockResolvedValueOnce(["US"] as never);
-    const { processUkJrSurpriseTurn } = await import("./ukJrSurpriseTurn");
+    const { processUkJrSurpriseTurn } = await import("../countries/uk/judicialReviewTurn");
     const result = await processUkJrSurpriseTurn(10, db as unknown as Db, 0, 0);
     expect(result.spawned).toBe(false);
     expect(db.collectionMocks["ukJudicialReviewCases"]!.insertOne).not.toHaveBeenCalled();
@@ -77,7 +77,7 @@ describe("processUkJrSurpriseTurn", () => {
       insertedId: new ObjectId(),
     });
 
-    const { processUkJrSurpriseTurn } = await import("./ukJrSurpriseTurn");
+    const { processUkJrSurpriseTurn } = await import("../countries/uk/judicialReviewTurn");
     const result = await processUkJrSurpriseTurn(10, db as unknown as Db, 0, 0);
 
     expect(result.spawned).toBe(true);
@@ -101,7 +101,7 @@ describe("processUkJrSurpriseTurn", () => {
       insertedId: new ObjectId(),
     });
 
-    const { processUkJrSurpriseTurn } = await import("./ukJrSurpriseTurn");
+    const { processUkJrSurpriseTurn } = await import("../countries/uk/judicialReviewTurn");
     const result = await processUkJrSurpriseTurn(10, db as unknown as Db, 0, 0);
 
     expect(result.spawned).toBe(true);

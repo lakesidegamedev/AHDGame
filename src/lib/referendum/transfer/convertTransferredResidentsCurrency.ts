@@ -21,7 +21,8 @@ import { redenominateTransferredSavings } from "@/lib/savings/redenominateTransf
 import { retainsCompletedSecuredCurrency } from "./rules/securedCurrency";
 import type { Db, Filter, AnyBulkWriteOperation } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { Character, Corporation } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { type CurrencyCode } from "@/lib/constants/currencies";
 import { type FxScalePair, loadFxScalePair } from "@/lib/country/mergeFxScale";
 import { convertCorpCurrency } from "@/lib/corporations/convertCorpCurrency";

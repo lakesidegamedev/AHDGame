@@ -4,7 +4,7 @@ import { fundPositionValue } from "./rules/portfolioValue";
  * The balance sheet converts that total to the corporation's own currency.
  */
 import type { Db, ObjectId } from "mongodb";
-import type { IndexFund, IndexFundPosition } from "@/lib/db/types";
+import type { IndexFund, IndexFundPosition } from "@/lib/db/types/indexFund";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { indexFundPositionsCollection } from "@/lib/db/repositories/indexFundPositions";
 

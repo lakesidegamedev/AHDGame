@@ -9,6 +9,8 @@ import {
   recordDocumentsReturned,
   totalBytesReturned,
   resetRoundTripProfiler,
+  resetRoundTripCounts,
+  roundTripCountsAvailable,
   roundTripProfilingEnabled,
   roundTripReport,
   totalDocumentsReturned,
@@ -36,6 +38,14 @@ afterEach(() => {
 });
 
 describe("round-trip profiler", () => {
+  it("distinguishes an unmonitored worker from a measured zero", () => {
+    expect(roundTripCountsAvailable()).toBe(false);
+    recordRoundTrip("bonds");
+    resetRoundTripCounts();
+    expect(roundTripCountsAvailable()).toBe(true);
+    expect(totalRoundTrips()).toBe(0);
+  });
+
   it("counts round trips even when the flag is off, but reports nothing", () => {
     delete process.env.AHD_TURN_ROUNDTRIP_PROFILE;
     resetRoundTripProfiler();
@@ -46,9 +56,8 @@ describe("round-trip profiler", () => {
     recordRoundTrip("corporations");
     endPhaseProfiling("corporationTurn");
 
-    // Counting is always on: runPhase compares every phase against its
-    // round-trip budget on every turn. Only the byte accounting and the
-    // printed report need the flag.
+    // The driver supplied events. Only byte accounting and the printed
+    // report need the profiling flag.
     expect(phaseRoundTrips("corporationTurn")).toBe(2);
     expect(totalRoundTrips()).toBe(2);
     expect(formatRoundTripReport()).toBeNull();

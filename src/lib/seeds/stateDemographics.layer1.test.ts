@@ -3,15 +3,15 @@ import { deriveGroupLeanFromLayer1 } from "./stateDemographics";
 import type { Layer1Config } from "./stateDemographics";
 import { ERA_COMPOSITIONS, getEraPositions } from "./demographicCategories";
 import { demographicCategories } from "./calibration/groupModelCategories";
-import { stateCensusData } from "./stateCensusData";
+import { stateCensusData } from "../countries/us/data/usStateCensusData";
 import { calculateStateLean, getDisplayLean } from "@/lib/utils/demographics";
-import { stateCensusData1953 } from "./stateCensusData1953";
-import { stateCensusData1979 } from "./stateCensusData1979";
-import { stateCensusData1991 } from "./stateCensusData1991";
-import { stateCensusData1999 } from "./stateCensusData1999";
-import { stateCensusData2007 } from "./stateCensusData2007";
-import { stateCensusData2023 } from "./stateCensusData2023";
-import { stateCensusData2027 } from "./stateCensusData2027";
+import { stateCensusData1953 } from "../countries/us/data/usStateCensusData1953";
+import { stateCensusData1979 } from "../countries/us/data/usStateCensusData1979";
+import { stateCensusData1991 } from "../countries/us/data/usStateCensusData1991";
+import { stateCensusData1999 } from "../countries/us/data/usStateCensusData1999";
+import { stateCensusData2007 } from "../countries/us/data/usStateCensusData2007";
+import { stateCensusData2023 } from "../countries/us/data/usStateCensusData2023";
+import { stateCensusData2027 } from "../countries/us/data/usStateCensusData2027";
 import type { EraId } from "./presetSelector";
 
 const REDDISH: Layer1Config = {

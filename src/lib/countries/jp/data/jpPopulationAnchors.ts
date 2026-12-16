@@ -1,5 +1,5 @@
 import { jpStateMetrics } from "@/lib/countries/jp/data/jpStateMetrics";
-import type { PopulationAnchor } from "@/lib/seeds/ie/iePopulationAnchors";
+import type { PopulationAnchor } from "@/lib/countries/ie/data/iePopulationAnchors";
 
 /**
  * Per-region population pyramid drivers (medianAge + birthRate) for Japan, by reset

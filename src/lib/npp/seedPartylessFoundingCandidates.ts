@@ -1,6 +1,9 @@
 import { ObjectId, type Db } from "mongodb";
 import { supportsNoStartingParties } from "@/lib/admin/startingPartiesPresets";
-import type { Election, GameState, NPP, State } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { NPP } from "@/lib/db/types/npp";
+import type { State } from "@/lib/db/types/state";
 import type { CountryId } from "@/lib/constants/countries";
 import { getCountryConfigForRuntime } from "@/lib/constants/countries";
 import { getEnabledCountryIdsFromDb } from "@/lib/countryAccess";

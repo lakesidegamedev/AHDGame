@@ -5,7 +5,10 @@ import {
   type CampaignCurrencyRates,
 } from "@/lib/campaigns/campaignCurrency";
 
-import type { Character, PoliticalParty, StatePartyOrg, NPP } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 
 import {
   projectCharacterGeneration,

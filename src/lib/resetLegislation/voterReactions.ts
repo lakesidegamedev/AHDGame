@@ -1,6 +1,7 @@
 import { ObjectId, type ClientSession, type Db, type AnyBulkWriteOperation } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { Character, NPP } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
 import type { ResetLawProvision } from "@/lib/db/types/legislation";
 import { finalV2Voters, v2EnactmentApproval, type VoterChoice } from "./rules/voterReactions";
 import { charactersCollection } from "@/lib/db/repositories/characters";

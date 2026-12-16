@@ -137,6 +137,48 @@ describe("GET /api/whitehouse/cabinet acting reporting", () => {
     expect(position.member.characterName).toBe("M. Ruiz");
   });
 
+  it("reports the viewer's own seat so the roster can offer Resign", async () => {
+    const holderId = new ObjectId();
+    const { getAuthUser } = await import("@/lib/auth");
+    vi.mocked(getAuthUser).mockResolvedValue({ userId: holderId.toString() } as never);
+    db.collectionMocks["characters"]!.findOne.mockResolvedValue({
+      _id: holderId,
+      name: "Sitting Secretary",
+    });
+    seatMember({
+      _id: new ObjectId(),
+      countryId: "US",
+      positionId: "secretary_of_treasury",
+      characterId: holderId,
+      characterName: "Sitting Secretary",
+      createdAt: new Date(0),
+    });
+
+    const body = await (await get()).json();
+    expect(body.myPositionId).toBe("secretary_of_treasury");
+  });
+
+  it("reports no seat for a signed-in viewer who holds none", async () => {
+    const viewerId = new ObjectId();
+    const { getAuthUser } = await import("@/lib/auth");
+    vi.mocked(getAuthUser).mockResolvedValue({ userId: viewerId.toString() } as never);
+    db.collectionMocks["characters"]!.findOne.mockResolvedValue({
+      _id: viewerId,
+      name: "Just Visiting",
+    });
+    seatMember({
+      _id: new ObjectId(),
+      countryId: "US",
+      positionId: "secretary_of_treasury",
+      characterId: new ObjectId(),
+      characterName: "Someone Else",
+      createdAt: new Date(0),
+    });
+
+    const body = await (await get()).json();
+    expect(body.myPositionId).toBeNull();
+  });
+
   it("reports a confirmed holder as not acting", async () => {
     seatMember({
       _id: new ObjectId(),

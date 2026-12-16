@@ -2,7 +2,7 @@ import { removeEmptyShareholder } from "./rules/removeEmptyShareholder";
 import { weightedPositionCredit } from "./rules/weightedPositionCredit";
 import type { ClientSession, Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { updatePersonalHolding, type PersonalHoldingChange } from "./personalHoldingOps";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 

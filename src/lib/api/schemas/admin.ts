@@ -3,14 +3,21 @@ import { schemas } from "../validate";
 import { countryIdSchema } from "@/lib/api/schemas/country";
 
 // admin/suggestions/[id] PATCH — player suggestion forum (`suggestions` collection)
-export const adminSuggestionPatchSchema = z.object({
-  status: z
-    .enum(["not_reviewed", "planned", "in_progress", "completed", "not_implementing"])
-    .optional(),
-  adminNotes: z.string().max(5000).optional(),
-  /** What shipped, in player-facing words. Posted to Discord when status becomes completed. */
-  implementationNote: z.string().trim().max(1000).optional(),
-});
+export const adminSuggestionPatchSchema = z
+  .object({
+    status: z
+      .enum(["not_reviewed", "planned", "in_progress", "completed", "not_implementing"])
+      .optional(),
+    adminNotes: z.string().max(5000).optional(),
+    publicUpdate: z.string().trim().min(1).max(1400).optional(),
+    publicUpdateStage: z.enum(["testing", "live"]).optional(),
+    /** What shipped, in player-facing words. Posted to Discord when status becomes completed. */
+    implementationNote: z.string().trim().max(1000).optional(),
+  })
+  .refine((value) => !value.publicUpdateStage || !!value.publicUpdate, {
+    path: ["publicUpdate"],
+    message: "Add a public update for the selected milestone.",
+  });
 
 // admin/suggestions/merge POST
 export const adminSuggestionMergeSchema = z.object({

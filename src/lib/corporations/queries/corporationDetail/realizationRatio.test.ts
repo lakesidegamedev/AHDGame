@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { computeRevenueRealizationRatio } from "./realizationRatio";
 import { TURNS_PER_DAY } from "@/lib/constants/corporations";
 

@@ -7,7 +7,7 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { getDb } from "@/lib/mongodb";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { PartyDiscussionPost } from "@/lib/db/types";
+import type { PartyDiscussionPost } from "@/lib/db/types/partyDiscussionPost";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { partyDiscussionPostsCollection } from "@/lib/db/repositories/partyDiscussionPosts";
 

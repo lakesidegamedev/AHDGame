@@ -25,7 +25,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { getBrModel, brLayer1Model, brGroupIds } from "./br";
+import { getBrModel, brLayer1Model, brGroupIds } from "@/lib/countries/br/layer1Model";
 import { modelRegionLean } from "./modelRegionLean";
 import { getDisplayLean } from "@/lib/utils/demographics";
 import type { EraId } from "@/lib/seeds/presetSelector";

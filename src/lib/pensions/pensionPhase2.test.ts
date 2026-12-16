@@ -21,7 +21,10 @@ vi.mock("@/lib/turn/withTurnValueSettlement", () => ({
     work: (db: Db) => Promise<unknown>
   ) => work(db),
 }));
-vi.mock("@/lib/financialTxLog/emit", () => ({ emitTx: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@/lib/financialTxLog/emit", () => ({
+  emitTx: vi.fn().mockResolvedValue(undefined),
+  loadTxThresholds: vi.fn(async () => ({})),
+}));
 
 const SCHEME_ID = new ObjectId();
 const UNION_ID = new ObjectId();

@@ -19,19 +19,19 @@ import type {
   CreateDepartmentProvision,
   EndSubsidyProvision,
   LegislationType,
-  PoliticalParty,
   SubsidyProvision,
   TariffProvision,
-} from "@/lib/db/types";
+} from "@/lib/db/types/legislation";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import { effectTargetLabelFromMetricId } from "@/lib/legislature/metricLabels";
+import { directionLabel } from "@/lib/legislature/provisionEnrichment/optionLabel";
 import {
-  directionLabel,
   loadLiveCurrentPolicies,
-  resolvePolicyProvision,
-  type ProvisionDisplay,
   type SnapshottedProvision,
-} from "@/lib/legislature/provisionEnrichment";
+} from "@/lib/legislature/provisionEnrichment/currentLaw";
+import { resolvePolicyProvision } from "@/lib/legislature/provisionEnrichment/resolvePolicyProvision";
+import type { ProvisionDisplay } from "@/lib/legislature/provisionEnrichment/types";
 import { formatEmbargoProvisionLabel } from "@/lib/legislature/embargoProvisionLabel";
 import {
   canonicalizeLegislationTypeId,
@@ -57,6 +57,7 @@ import {
   type OperatingSectorType,
 } from "@/lib/constants/corporations";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
+import { logger } from "@/lib/observability/logger";
 
 // Re-exported from billTargetPreview (the shared SSOT) for existing importers.
 export type { NationalizationProvisionDetail };
@@ -72,6 +73,9 @@ export type { NationalizationProvisionDetail };
 export type BillDetailProvision = ProvisionDisplay;
 
 export interface EnrichedBillDetail {
+  supplyPlan?: Bill["supplyPlan"];
+  supplyStatement?: Bill["supplyStatement"];
+  supplyOutcome?: Bill["supplyOutcome"];
   id: string;
   /** Resolved country (persisted on bill or derived from state / pseudo-state). */
   countryId: CountryId;
@@ -377,7 +381,7 @@ export async function resolveBillProvisions(
                 currentTurn
               );
             } catch (err) {
-              console.error("[billEnrichment] nationalization detail failed:", err);
+              logger.error("billEnrichment", "Nationalization detail failed", err);
             }
           }
 
@@ -405,7 +409,7 @@ export async function resolveBillProvisions(
                 nationalizationDetail = { ...nationalizationDetail, actualPayoutLocal: actual };
               }
             } catch (err) {
-              console.error("[billEnrichment] actual payout lookup failed:", err);
+              logger.error("billEnrichment", "Actual payout lookup failed", err);
             }
           }
 
@@ -740,6 +744,14 @@ export function billToDetail(
     ),
     title: bill.title,
     summary: bill.summary,
+    ...(bill.supplyPlan ? { supplyPlan: bill.supplyPlan, supplyOutcome: bill.supplyOutcome } : {}),
+    ...(bill.supplyStatement ? { supplyStatement: bill.supplyStatement } : {}),
+    ...(bill.amendmentRevision !== undefined ? { amendmentRevision: bill.amendmentRevision } : {}),
+    ...(bill.chamberApprovedRevision
+      ? { chamberApprovedRevision: bill.chamberApprovedRevision }
+      : {}),
+    ...(bill.pingPongRound !== undefined ? { pingPongRound: bill.pingPongRound } : {}),
+    ...(bill.supplyAmendments?.length ? { supplyAmendments: bill.supplyAmendments } : {}),
     ...(bill.adminProposed ? { adminProposed: true } : {}),
     fullText: bill.fullText ?? null,
     stateId: bill.stateId ?? null,
@@ -851,6 +863,7 @@ export function billToDetail(
       // the filibuster command for the same reason — see nationalBillActions.
       !!myCharacterId &&
       isSenateMember &&
+      bill.category !== "appropriations" &&
       bill.currentChamber === "senate" &&
       (bill.status === "active" || bill.status === "active_other") &&
       // Senator hasn't already filibustered this bill

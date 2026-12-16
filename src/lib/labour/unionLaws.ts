@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { Union } from "@/lib/db/types";
+import type { Union } from "@/lib/db/types/union";
 import type { UnionOrganizer } from "@/lib/db/types/union";
 import type { UnionLawProvision } from "@/lib/db/types/legislation";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";

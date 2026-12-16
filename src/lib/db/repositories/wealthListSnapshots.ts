@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { WealthListSnapshot } from "../types";
+import type { WealthListSnapshot } from "@/lib/db/types/wealthListSnapshot";
 import type { CollectionSource } from "./source";
 
 /**

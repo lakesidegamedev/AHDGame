@@ -9,7 +9,7 @@
  * Illiterates (~52%) were barred from voting under the 1946 Constitution,
  * effectively halving the electorate vs population figures.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const brRegions1953: State[] = [
   {

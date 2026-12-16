@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { describe, expect, it } from "vitest";
-import { COMMAND_CEILING } from "@/lib/constants/commandEconomy";
+import { COMMAND_CEILING } from "@/lib/constants/commandEconomyTables";
 import type { CountryId } from "@/lib/constants/countries";
 import { stubMarketizationDb as stubDb } from "@/lib/test-utils/stubMarketizationDb";
 import {

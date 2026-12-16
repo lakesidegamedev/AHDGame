@@ -6,7 +6,7 @@
  */
 import { sectorEconomicRevenue } from "@/lib/corporations/sectorRevenueBasis";
 import { readPlantsPnl } from "@/lib/corporations/plantsPnlBasis";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 
 /**
  * Corporation financials on the canonical basis:

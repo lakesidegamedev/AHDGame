@@ -14,9 +14,9 @@ import { expectedRegionCount } from "./regionBundles";
 export { expectedRegionCount };
 import { COUNTRY_READINESS_EXPECTATIONS } from "@/lib/constants/countryReadinessExpectations";
 import { getBranches } from "@/lib/constants/military";
-import { ESTATE_PORTFOLIO_BY_COUNTRY } from "@/lib/constants/cabinetEstates";
+import { ESTATE_PORTFOLIO_BY_COUNTRY } from "@/lib/constants/cabinetEstatesTables";
 import { ENERGY_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetEnergy";
-import { INFRA_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetInfra";
+import { INFRA_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetInfraTables";
 import {
   eraForPreset,
   isKnownPreset,
@@ -36,30 +36,30 @@ import {
   getPresetMonetaryScope,
   type MonetaryCoverageExclusion,
 } from "@/lib/monetaryPolicy/presetMonetaryScope";
-import { states } from "@/lib/seeds/reference/states";
-import { states1953 } from "@/lib/seeds/reference/states1953";
-import { states1979 } from "@/lib/seeds/reference/states1979";
-import { states1991 } from "@/lib/seeds/reference/states1991";
-import { states1999 } from "@/lib/seeds/reference/states1999";
-import { states2007 } from "@/lib/seeds/reference/states2007";
-import { states2023 } from "@/lib/seeds/reference/states2023";
-import { stateMetrics } from "@/lib/seeds/reference/stateMetrics";
-import { stateMetrics1953 } from "@/lib/seeds/reference/stateMetrics1953";
-import { stateMetrics1979 } from "@/lib/seeds/reference/stateMetrics1979";
-import { stateMetrics1991 } from "@/lib/seeds/reference/stateMetrics1991";
-import { stateMetrics1999 } from "@/lib/seeds/reference/stateMetrics1999";
-import { stateMetrics2007 } from "@/lib/seeds/reference/stateMetrics2007";
-import { stateMetrics2023 } from "@/lib/seeds/reference/stateMetrics2023";
-import { stateMetrics2027 } from "@/lib/seeds/reference/stateMetrics2027";
+import { states } from "@/lib/countries/us/data/usStates";
+import { states1953 } from "@/lib/countries/us/data/usStates1953";
+import { states1979 } from "@/lib/countries/us/data/usStates1979";
+import { states1991 } from "@/lib/countries/us/data/usStates1991";
+import { states1999 } from "@/lib/countries/us/data/usStates1999";
+import { states2007 } from "@/lib/countries/us/data/usStates2007";
+import { states2023 } from "@/lib/countries/us/data/usStates2023";
+import { stateMetrics } from "@/lib/countries/us/data/usStateMetrics";
+import { stateMetrics1953 } from "@/lib/countries/us/data/usStateMetrics1953";
+import { stateMetrics1979 } from "@/lib/countries/us/data/usStateMetrics1979";
+import { stateMetrics1991 } from "@/lib/countries/us/data/usStateMetrics1991";
+import { stateMetrics1999 } from "@/lib/countries/us/data/usStateMetrics1999";
+import { stateMetrics2007 } from "@/lib/countries/us/data/usStateMetrics2007";
+import { stateMetrics2023 } from "@/lib/countries/us/data/usStateMetrics2023";
+import { stateMetrics2027 } from "@/lib/countries/us/data/usStateMetrics2027";
 import { stateCensusData } from "@/lib/seeds/stateDemographics";
-import { stateCensusData1953 } from "@/lib/seeds/stateCensusData1953";
-import { stateCensusData1979 } from "@/lib/seeds/stateCensusData1979";
-import { stateCensusData1991 } from "@/lib/seeds/stateCensusData1991";
-import { stateCensusData1999 } from "@/lib/seeds/stateCensusData1999";
-import { stateCensusData2007 } from "@/lib/seeds/stateCensusData2007";
-import { stateCensusData2023 } from "@/lib/seeds/stateCensusData2023";
-import { stateCensusData2027 } from "@/lib/seeds/stateCensusData2027";
-import { states2027 } from "@/lib/seeds/reference/states2027";
+import { stateCensusData1953 } from "@/lib/countries/us/data/usStateCensusData1953";
+import { stateCensusData1979 } from "@/lib/countries/us/data/usStateCensusData1979";
+import { stateCensusData1991 } from "@/lib/countries/us/data/usStateCensusData1991";
+import { stateCensusData1999 } from "@/lib/countries/us/data/usStateCensusData1999";
+import { stateCensusData2007 } from "@/lib/countries/us/data/usStateCensusData2007";
+import { stateCensusData2023 } from "@/lib/countries/us/data/usStateCensusData2023";
+import { stateCensusData2027 } from "@/lib/countries/us/data/usStateCensusData2027";
+import { states2027 } from "@/lib/countries/us/data/usStates2027";
 
 // Per-country region seed bundles (same maps the country seeders use).
 
@@ -146,6 +146,7 @@ export interface NationalBudgetExpectation {
 }
 
 export interface SeedExpectations {
+  ruColdWarRepublicRegions?: boolean;
   preset: string;
   era: EraId;
   startingYear: number;

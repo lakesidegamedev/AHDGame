@@ -71,8 +71,17 @@ export function buildOwnRoutes(args: {
     const byState = books.get(key)!;
     const spare = new Map<string, number>();
     const need = new Map<string, number>();
+    const originsByCountry = new Map<string, string[]>();
     for (const [stateId, { supply, demand }] of byState) {
-      if (supply - demand > ROUTE_FLOOR_UNITS) spare.set(stateId, supply - demand);
+      if (supply - demand > ROUTE_FLOOR_UNITS) {
+        spare.set(stateId, supply - demand);
+        const country = args.stateToCountry.get(stateId);
+        if (country) {
+          const origins = originsByCountry.get(country) ?? [];
+          origins.push(stateId);
+          originsByCountry.set(country, origins);
+        }
+      }
       if (demand - supply > ROUTE_FLOOR_UNITS) need.set(stateId, demand - supply);
     }
     if (spare.size === 0 || need.size === 0) continue;
@@ -81,8 +90,7 @@ export function buildOwnRoutes(args: {
     for (const destStateId of [...need.keys()].sort()) {
       const country = args.stateToCountry.get(destStateId);
       if (!country) continue;
-      const origins = [...spare.keys()]
-        .filter((o) => args.stateToCountry.get(o) === country)
+      const origins = (originsByCountry.get(country) ?? [])
         .map((o) => ({ o, h: args.hops(country as CountryId, o, destStateId) }))
         .filter((x): x is { o: string; h: number } => x.h !== null && x.h > 0)
         .sort((a, b) => a.h - b.h || a.o.localeCompare(b.o));

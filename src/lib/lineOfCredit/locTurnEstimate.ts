@@ -6,7 +6,7 @@
 
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { FOREX_ACTIVE_CURRENCIES } from "@/lib/constants/currencies";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { Db } from "mongodb";
 import {
   computeLocBorrowerComposite,

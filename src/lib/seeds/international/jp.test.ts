@@ -22,7 +22,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { getJpModel, jpLayer1Model, jpGroupIds } from "./jp";
+import { getJpModel, jpLayer1Model, jpGroupIds } from "@/lib/countries/jp/layer1Model";
 import { modelRegionLean } from "./modelRegionLean";
 import { getDisplayLean } from "@/lib/utils/demographics";
 import type { EraId } from "@/lib/seeds/presetSelector";

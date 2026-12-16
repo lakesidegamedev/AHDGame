@@ -3,6 +3,7 @@ import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import { useState } from "react";
 import Link from "next/link";
+import { useIdempotentRequest } from "@/lib/api/useIdempotentRequest";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { COMMODITY_LABELS, COMMODITY_UNITS } from "@/lib/constants/commodities";
 import type { SupplyListingView } from "@/lib/db/types/supplyListing";
@@ -68,6 +69,7 @@ export function SupplyOfferRow({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
+  const post = useIdempotentRequest();
   const value = offerValuePerTurn(offer, marketPrice);
   const unitPrice = offerUnitPrice(offer.pricePremium, marketPrice);
 
@@ -75,13 +77,11 @@ export function SupplyOfferRow({
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch(`/api/corporations/${corpId}/supply-listings/take`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ listingId: offer.id, volume: Number(volume) }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(apiErrorText(data, "Could not take this offer."));
+      const { response, json } = await post<{ error?: string }>(
+        `/api/corporations/${corpId}/supply-listings/take`,
+        { listingId: offer.id, volume: Number(volume) }
+      );
+      if (!response.ok) throw new Error(apiErrorText(json, "Could not take this offer."));
       setFailed(false);
       const quantity = Number(volume);
       const size = Number.isFinite(quantity) ? `${formatVolume(quantity)} ` : "";

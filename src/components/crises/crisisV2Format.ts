@@ -41,15 +41,15 @@ export function forecastText(
   if (forecast.length === 0) return null;
   const end = forecast[forecast.length - 1];
   const turns = forecast.length;
+  const period = `${turns} ${turns === 1 ? "turn" : "turns"}`;
   const now = Math.round(severity);
   const later = Math.round(end);
   const grace =
     graceTurns != null && graceTurns > 0
       ? ` After ${graceTurns} idle ${graceTurns === 1 ? "turn" : "turns"}, inaction can add to severity.`
       : "";
-  if (Math.abs(later - now) < 1)
-    return `If nobody acts: holds near ${now} for ${turns} turns.${grace}`;
-  return `If nobody acts: ${now} now, about ${later} in ${turns} turns.${grace}`;
+  if (Math.abs(later - now) < 1) return `If nobody acts: holds near ${now} for ${period}.${grace}`;
+  return `If nobody acts: ${now} now, about ${later} in ${period}.${grace}`;
 }
 
 export interface ResponderView {
@@ -58,8 +58,14 @@ export interface ResponderView {
 }
 
 /** Why the viewer has no lever here, and who does. */
-export function noResponseText(responders: readonly ResponderView[]): string {
+export function noResponseText(
+  responders: readonly ResponderView[],
+  decisionClosed = false
+): string {
   if (responders.length === 0) {
+    if (decisionClosed) {
+      return "The response decision is closed. The crisis and its effects can continue.";
+    }
     return "Nobody can respond to this crisis directly. It runs its course and eases as its causes fade.";
   }
   const who = responders.map((r) => `${r.role.toLowerCase()} (${r.actions.join(", ")})`);

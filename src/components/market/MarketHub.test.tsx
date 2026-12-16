@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react";
+import { act, render, screen, waitFor, fireEvent, cleanup, within } from "@testing-library/react";
 import { clearMarketJsonCache } from "./useMarketJson";
 
 vi.mock("@/contexts/AuthDataContext", () => ({
@@ -181,7 +181,9 @@ describe("MarketHub", () => {
   it("does not fetch bonds or funds on an unrelated tab", async () => {
     search = "tab=commodities";
     render(<MarketHub />);
-    await waitFor(() => expect(screen.getAllByText("Detail", { selector: "a" })[0]).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("link", { name: /oil/ })).toBeTruthy(), {
+      timeout: 5000,
+    });
     expect(
       calls.some((u) => u.startsWith("/api/bonds") || u.startsWith("/api/investment-funds"))
     ).toBe(false);
@@ -199,10 +201,89 @@ describe("MarketHub", () => {
   });
 
   it("syncs the tab to the url", () => {
-    search = "";
+    search = "exchange=UK&view=recent";
     render(<MarketHub />);
     fireEvent.click(screen.getByRole("tab", { name: "Bonds" }));
-    expect(replace).toHaveBeenCalledWith("/market?tab=bonds", { scroll: false });
+    expect(replace).toHaveBeenCalledWith("/market?exchange=UK&view=recent&tab=bonds", {
+      scroll: false,
+    });
+  });
+
+  it("links each tab to its panel and exposes only the selected panel", () => {
+    search = "tab=commodities";
+    render(<MarketHub />);
+
+    const tablist = screen.getByRole("tablist", { name: "Market sections" });
+    const activePanel = screen.getByRole("tabpanel", { name: "Commodities" });
+    expect(screen.getAllByRole("tabpanel")).toEqual([activePanel]);
+    for (const tab of within(tablist).getAllByRole("tab")) {
+      const panel = document.getElementById(tab.getAttribute("aria-controls")!);
+      expect(panel?.getAttribute("role")).toBe("tabpanel");
+      expect(panel?.getAttribute("aria-labelledby")).toBe(tab.id);
+      expect(panel?.hidden).toBe(panel !== activePanel);
+      expect(tab.tabIndex).toBe(panel === activePanel ? 0 : -1);
+      if (panel !== activePanel) expect(panel?.childElementCount).toBe(0);
+    }
+  });
+
+  it("moves and scrolls keyboard focus without changing the selected tab or fetching other panels", async () => {
+    search = "tab=commodities";
+    render(<MarketHub />);
+    await screen.findByText("oil", {}, { timeout: 5000 });
+
+    const commodities = screen.getByRole("tab", { name: "Commodities" });
+    const overview = screen.getByRole("tab", { name: "Overview" });
+    const currencies = screen.getByRole("tab", { name: "Currencies" });
+    const bonds = screen.getByRole("tab", { name: "Bonds" });
+    const stocks = screen.getByRole("tab", { name: "Stocks" });
+    const scroll = vi.spyOn(currencies, "scrollIntoView");
+    act(() => commodities.focus());
+
+    const moves = [
+      [commodities, "Home", overview],
+      [overview, "ArrowLeft", currencies],
+      [currencies, "ArrowRight", overview],
+      [overview, "ArrowRight", stocks],
+      [stocks, "ArrowRight", bonds],
+      [bonds, "End", currencies],
+    ] as const;
+    for (const [from, key, to] of moves) {
+      fireEvent.keyDown(from, { key });
+      expect(document.activeElement).toBe(to);
+      expect(screen.getAllByRole("tab").filter((tab) => tab.tabIndex === 0)).toEqual([to]);
+      expect(commodities.getAttribute("aria-selected")).toBe("true");
+    }
+
+    const panel = screen.getByRole("tabpanel", { name: "Commodities" });
+    act(() => panel.focus());
+    expect(commodities.tabIndex).toBe(0);
+    expect(currencies.tabIndex).toBe(-1);
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+    expect(replace).not.toHaveBeenCalled();
+    expect(calls.some((url) => url.startsWith("/api/bonds"))).toBe(false);
+  });
+
+  it.each(["Enter", " "])("activates the focused tab with key %j", async (key) => {
+    search = "tab=stocks&exchange=UK&view=recent";
+    const { rerender } = render(<MarketHub />);
+    const stocks = screen.getByRole("tab", { name: "Stocks" });
+    const bonds = screen.getByRole("tab", { name: "Bonds" });
+    const bondsPanelId = bonds.getAttribute("aria-controls");
+    act(() => stocks.focus());
+    fireEvent.keyDown(stocks, { key: "ArrowRight" });
+
+    expect(document.activeElement).toBe(bonds);
+    expect(replace).not.toHaveBeenCalled();
+    expect(fireEvent.keyDown(bonds, { key })).toBe(false);
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/market?tab=bonds&exchange=UK&view=recent", {
+      scroll: false,
+    });
+
+    search = "tab=bonds&exchange=UK&view=recent";
+    rerender(<MarketHub />);
+    expect(bonds.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tabpanel", { name: "Bonds" }).id).toBe(bondsPanelId);
+    await waitFor(() => expect(calls.some((url) => url.startsWith("/api/bonds"))).toBe(true));
   });
 
   it("restores exchange selection on the chart and writes the selected venue to the URL", async () => {
@@ -230,6 +311,55 @@ describe("MarketHub", () => {
       )
     );
     await waitFor(() => expect(screen.getByText("No listed corporations yet.")).toBeTruthy());
+  });
+
+  it("shows a preview error for invalid JSON and can retry the failed preview", async () => {
+    search = "";
+    const originalFetch = vi.mocked(fetch).getMockImplementation()!;
+    let commodityRequests = 0;
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      if (String(input) === "/api/commodities" && ++commodityRequests === 1) {
+        return Promise.resolve(new Response("invalid JSON"));
+      }
+      return originalFetch(input, init);
+    });
+    render(<MarketHub />);
+    const preview = within(
+      screen.getByRole("heading", { name: "Commodities" }).closest("section")!
+    );
+    expect((await preview.findByRole("alert")).textContent).toBe("Could not load this section.");
+    fireEvent.click(preview.getByRole("button", { name: "Retry" }));
+    expect(await preview.findByText("oil")).toBeTruthy();
+    expect(preview.queryByRole("alert")).toBeNull();
+    expect(commodityRequests).toBe(2);
+  });
+
+  it("keeps successful Compare rows and retries only unavailable exchanges", async () => {
+    search = "exchange=JP";
+    const originalFetch = vi.mocked(fetch).getMockImplementation()!;
+    let nikkeiRequests = 0;
+    let globalRequests = 0;
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      const url = String(input);
+      if (!url.includes("summary=1")) return originalFetch(input, init);
+      if (url.includes("exchange=global")) globalRequests++;
+      if (url.includes("exchange=nikkei") && ++nikkeiRequests === 1) {
+        return Promise.resolve(new Response(null, { status: 503 }));
+      }
+      return Promise.resolve(Response.json({ totalCount: 4, totalMarketCap: 123 }));
+    });
+    render(<MarketHub />);
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    const compare = within(screen.getByRole("group", { name: "Exchange comparison" }));
+    const unavailable = await compare.findByText("Unavailable");
+    const row = unavailable.closest("button");
+    expect(row?.getAttribute("aria-pressed")).toBe("true");
+    expect(compare.getByRole("button", { name: "Global 4 · A123" })).toBeTruthy();
+    fireEvent.click(compare.getByRole("button", { name: "Retry unavailable exchanges" }));
+    await waitFor(() => expect(row?.textContent).toContain("4 · A123"));
+    expect(compare.queryByText("Unavailable")).toBeNull();
+    expect(nikkeiRequests).toBe(2);
+    expect(globalRequests).toBe(1);
   });
 
   it("labels NPP offers and defaults the supply tab to players", async () => {
@@ -266,6 +396,54 @@ describe("MarketHub", () => {
     render(<MarketHub />);
     expect(screen.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected")).toBe(
       "true"
+    );
+  });
+
+  it("loads the stocks tab with paginated server parameters and summary on compare", async () => {
+    search = "tab=stocks";
+    vi.mocked(fetch).mockImplementation((async (url: string) => {
+      calls.push(url);
+      return {
+        ok: true,
+        json: async () => ({
+          exchange: "GLOBAL",
+          exchangeName: "Global",
+          listings: [{ _id: "c1", name: "Acme" }],
+          page: 1,
+          pageSize: 50,
+          totalCount: 120,
+          totalPages: 3,
+          nppCount: 15,
+          hasMore: true,
+        }),
+      };
+    }) as never);
+
+    render(<MarketHub />);
+    await waitFor(() => expect(screen.getByText("stock-list")).toBeTruthy(), { timeout: 5000 });
+
+    const stockRequest = calls.find((u) => u.startsWith("/api/stock-exchange?exchange=global"));
+    expect(stockRequest).toBeTruthy();
+    expect(stockRequest).toContain("page=1");
+    expect(stockRequest).toContain("pageSize=50");
+    expect(stockRequest).toContain("sort=marketCap");
+    expect(stockRequest).toContain("sortDir=desc");
+    expect(stockRequest).toContain("includeNpp=0");
+
+    fireEvent.click(screen.getByRole("checkbox"));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (u) => u.startsWith("/api/stock-exchange?exchange=global") && u.includes("includeNpp=1")
+        )
+      ).toBe(true)
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    await waitFor(() =>
+      expect(
+        calls.some((u) => u.startsWith("/api/stock-exchange?exchange=") && u.includes("summary=1"))
+      ).toBe(true)
     );
   });
 });

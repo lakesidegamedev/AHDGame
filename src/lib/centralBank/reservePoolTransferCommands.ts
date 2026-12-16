@@ -2,7 +2,7 @@
 import { ObjectId, type Db, type Document } from "mongodb";
 import { isDeepStrictEqual } from "node:util";
 import * as Sentry from "@sentry/nextjs";
-import type { CentralBank } from "@/lib/db/types";
+import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { ActionAuditRecord } from "@/lib/db/types/actionAuditLog";
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";

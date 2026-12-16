@@ -9,9 +9,10 @@
 
 import { electorateFromFixture } from "@/lib/demographics/electorateFixture";
 import { describe, it, expect } from "vitest";
-import { distributeVotesByGroupLevelAllocation, calcStateTurnout } from "@/lib/elections/engine";
-import type { EnrichedCandidate } from "@/lib/elections/engine";
-import type { CensusGroupView, DemographicCategory } from "@/lib/db/types";
+import { distributeVotesByGroupLevelAllocation } from "@/lib/elections/engine/voteDistribution";
+import { calcStateTurnout } from "@/lib/elections/engine/voteCalculations";
+import type { EnrichedCandidate } from "@/lib/elections/engine/types";
+import type { CensusGroupView, DemographicCategory } from "@/lib/db/types/demographics";
 
 // Test data: Simplified demographics
 const TEST_CATEGORIES: DemographicCategory[] = [

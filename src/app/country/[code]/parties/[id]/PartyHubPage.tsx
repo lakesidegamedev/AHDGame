@@ -33,11 +33,11 @@ import {
 import type { PartyAnalyticsPayload } from "@/lib/partyAnalytics/types";
 
 import type {
-  UserData as NationalUserData,
+  PartyViewerData as NationalUserData,
   PartyData,
   NationalElectionsState,
   CommitteeData,
-} from "./components/types";
+} from "../../../../../lib/parties/dto/partyView";
 import { POSITIONS, fmt as nationalFmt } from "./components/helpers";
 import { PartyPageSkeleton } from "./PartyPageSkeleton";
 import { usePartyHubLoaders } from "./usePartyHubLoaders";
@@ -48,6 +48,7 @@ import { resolveScopeSwitcherRegionId } from "./resolveScopeSwitcherRegion";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { isPermanentlyBannedFromParty } from "@/lib/parties/rules/memberExpulsion";
 
 export function PartyHubPage({ scope }: { scope: PartyHubScope }) {
   if (scope.kind === "national") {
@@ -146,6 +147,10 @@ const ChairOfficeTab = dynamic(
 );
 const CaucusesTab = dynamic(
   () => import("./components/CaucusesTab").then((m) => ({ default: m.CaucusesTab })),
+  { loading: PanelFallback }
+);
+const PublicCaucusesTab = dynamic(
+  () => import("./components/PublicCaucusesTab").then((m) => ({ default: m.PublicCaucusesTab })),
   { loading: PanelFallback }
 );
 const WhipRoomTab = dynamic(
@@ -397,7 +402,7 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
         "members",
         "discussion",
       ])
-    : new Set<NationalMainTab>(["overview", "members"]);
+    : new Set<NationalMainTab>(["overview", "caucuses", "members"]);
   if (canViewExtendedTabsEarly && canManageNppsEarly) allowed.add("actions");
   if (canViewExtendedTabsEarly && canActAsChairEarly) allowed.add("chair-office");
   // UK party leadership removal and conferences: national hub, UK parties only.
@@ -554,6 +559,11 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
   const hasChar = !!user?.character?.id;
   const isInParty =
     hasChar && user?.character?.party === id && user?.character?.countryId === party.countryId;
+  const isViewerBannedFromParty =
+    hasChar &&
+    !user?.isAdmin &&
+    !isInParty &&
+    isPermanentlyBannedFromParty(party.expelledMembers, user?.character?.id ?? "");
   const isChair = hasChar && !!party.chair?.id && user?.character?.id === party.chair.id;
   const isViceChair =
     hasChar && !!party.viceChair?.id && user?.character?.id === party.viceChair.id;
@@ -618,6 +628,7 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
       ]
     : [
         { id: "overview", label: "Overview" },
+        { id: "caucuses", label: "Caucuses" },
         { id: "members", label: `Members (${party.memberCount})` },
       ];
 
@@ -673,16 +684,24 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
             <div className="flex max-w-72 flex-col items-stretch gap-2">
               <Button
                 onClick={handleJoin}
-                disabled={joining || !canJoinFromHomeRegion}
+                disabled={joining || !canJoinFromHomeRegion || isViewerBannedFromParty}
                 title={
-                  canJoinFromHomeRegion
-                    ? undefined
-                    : `${party.name} is not established in or next to your home region.`
+                  isViewerBannedFromParty
+                    ? tParties("expulsion.bannedTooltip", { party: party.name })
+                    : canJoinFromHomeRegion
+                      ? undefined
+                      : `${party.name} is not established in or next to your home region.`
                 }
               >
-                {joining ? "Joining…" : "Join party"}
+                {isViewerBannedFromParty
+                  ? tParties("expulsion.bannedButton")
+                  : joining
+                    ? "Joining…"
+                    : "Join party"}
               </Button>
-              {user.character?.party && user.character.party !== "independent" ? (
+              {isViewerBannedFromParty ? (
+                <p className="text-body-sm text-error">{tParties("expulsion.bannedNotice")}</p>
+              ) : user.character?.party && user.character.party !== "independent" ? (
                 <PartySwitchElectionWarning />
               ) : null}
             </div>
@@ -805,19 +824,26 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
         />
       )}
 
-      {activeTab === "caucuses" && (
-        <CaucusesTab
-          countryCode={backCountry}
-          partyId={String(party.id)}
-          partyIdeology={{ economic: party.economicPosition, social: party.socialPosition }}
-          viewerCharacterId={user?.character?.id ?? null}
-          currentTurn={currentTurn}
-          isNationalParty={true}
-          viewerInParty={isInParty}
-          eligibleStates={eligibleStates}
-          initialSelectedSlug={searchParams.get("caucus")}
-        />
-      )}
+      {activeTab === "caucuses" &&
+        (isInParty || user?.isAdmin ? (
+          <CaucusesTab
+            countryCode={backCountry}
+            partyId={String(party.id)}
+            partyIdeology={{ economic: party.economicPosition, social: party.socialPosition }}
+            viewerCharacterId={user?.character?.id ?? null}
+            currentTurn={currentTurn}
+            isNationalParty={true}
+            viewerInParty={isInParty}
+            eligibleStates={eligibleStates}
+            initialSelectedSlug={searchParams.get("caucus")}
+          />
+        ) : (
+          <PublicCaucusesTab
+            countryCode={backCountry}
+            partyId={String(party.id)}
+            selectedSlug={searchParams.get("caucus")}
+          />
+        ))}
 
       {activeTab === "whip-room" && (
         <WhipRoomTab
@@ -857,6 +883,7 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
             characterId={user?.character?.id ?? null}
             isChair={isChair}
             isDefaultParty={party.isDefault}
+            onPartyChanged={fetchParty}
           />
         </div>
       )}

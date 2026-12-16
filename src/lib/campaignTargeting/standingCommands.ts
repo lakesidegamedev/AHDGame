@@ -1,3 +1,6 @@
+import { adFundingCampaigns } from "./fundingCampaigns";
+import { campaignsCollection } from "@/lib/db/repositories/campaigns";
+import { currentAdPayerActions } from "./adPayer";
 import { withSessionDb } from "@/lib/db/sessionDb";
 /**
  * Standing targeted ads spend personal campaign resources on regional exposure.
@@ -5,7 +8,7 @@ import { withSessionDb } from "@/lib/db/sessionDb";
  * their bonuses persist across races while decaying through the shared rules.
  */
 import { ObjectId, type Db, type ClientSession } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { randomUUID } from "node:crypto";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/api/errors";
 import { runWithDbSession } from "@/lib/db/sessionDb";
@@ -19,6 +22,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 export type StandingAdRequest = CampaignTarget & {
+  fundingCampaignId?: string;
   stateId: string;
   count: number;
   quote: { turn: number; cost: number; revision: number };
@@ -73,12 +77,33 @@ async function purchaseStandingAdsInTransaction(
   )
     throw conflict("The ad quote changed. Refresh before buying.");
   const actions = AD_ACTION_COST * request.count;
-  const fundsField = quote.forex ? "currencyBalances.campaign" : "funds";
+  const campaignId = request.fundingCampaignId
+    ? new ObjectId(request.fundingCampaignId)
+    : undefined;
+  let campaign;
+  if (campaignId) {
+    if (!owner._id.equals(payer._id))
+      throw forbidden("Only the candidate can spend campaign resources on these ads");
+    [campaign] = await adFundingCampaigns(
+      db,
+      current,
+      request.stateId,
+      quote.currentTurn,
+      campaignId
+    );
+    if (!campaign) throw forbidden("This campaign cannot fund ads in this region");
+    if (campaign.actions < actions || campaign.funds < funds)
+      throw conflict("Insufficient campaign actions or treasury funds");
+  }
+  const fundsField = !campaign && quote.forex ? "currencyBalances.campaign" : "funds";
   const config = await gameConfigCollection(db).findOne(
     { _id: "default" },
     { projection: { politicalMediaMarketEnabled: 1 } }
   );
   if (config?.politicalMediaMarketEnabled === true) {
+    const currentActions =
+      campaign?.actions ??
+      (await currentAdPayerActions(db, payer._id, actions, funds, quote.forex));
     const orderId = randomUUID();
     const funding = await fundPoliticalMediaOrder(db, {
       orderId,
@@ -87,13 +112,13 @@ async function purchaseStandingAdsInTransaction(
       countryId: current.countryId ?? "US",
       targetStateId: request.stateId,
       payer: {
-        collection: "characters",
-        documentId: payer._id,
+        collection: campaignId ? "campaigns" : "characters",
+        documentId: campaignId ?? payer._id,
         path: fundsField,
         currencyCode: quote.forex ? getCampaignCurrency(current.countryId ?? "US") : "AHD",
         localPerAnchor: quote.rate,
         amountLocal: funds,
-        currentActions: payer.actions ?? 0,
+        currentActions,
         actionCost: actions,
       },
       details: {
@@ -134,14 +159,15 @@ async function purchaseStandingAdsInTransaction(
     if (!result.modifiedCount) throw conflict("Ad purchases changed. Refresh before buying");
   };
   const debit = async (session?: ClientSession) => {
-    const result = await charactersCollection(db).updateOne(
-      debitFilter,
+    const collection = campaignId ? campaignsCollection(db) : charactersCollection(db);
+    const result = await collection.updateOne(
+      { ...debitFilter, _id: campaignId ?? payer._id },
       { $inc: { actions: -actions, [fundsField]: -funds } },
       { session }
     );
     if (!result.modifiedCount) throw conflict("Insufficient personal actions or campaign funds");
   };
-  if (current._id.equals(payer._id)) {
+  if (!campaignId && current._id.equals(payer._id)) {
     const result = await charactersCollection(db).updateOne(
       { ...ownerFilter, ...debitFilter },
       {

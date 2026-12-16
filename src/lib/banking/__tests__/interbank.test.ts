@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import type { BankCharter, InterbankLoan } from "@/lib/db/types/bank";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { ARREARS_DEFAULT_TURNS, processBankingTurn } from "@/lib/turn/bankingTurn";
 import {
   CB_MARGIN_COLLATERAL_FRACTION,

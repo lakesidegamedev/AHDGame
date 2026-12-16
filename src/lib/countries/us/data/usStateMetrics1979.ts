@@ -27,7 +27,7 @@
  * prosperous pre-deindustrialization, and the Sun Belt (FL/AZ/GA/SC/NC) sits
  * poorer relative to its later position.
  */
-import type { StateMetrics, StateMetricValue } from "@/lib/db/types";
+import type { StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import { states1979 } from "./usStates1979";
 import { withUniformMetricSet } from "@/lib/seeds/shared/uniformStateMetrics";
 

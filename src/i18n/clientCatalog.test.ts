@@ -34,6 +34,7 @@ const NAMESPACES = [
   "governmentConfidence",
   "legislation",
   "economyHistory",
+  "appropriations",
 ] as const;
 
 function englishCatalog(): AbstractIntlMessages {
@@ -68,7 +69,16 @@ describe("clientNamespacesForPath", () => {
   it("matches a country subpage pattern and beats the family prefix", () => {
     expect(clientNamespacesForPath("/country/us/map")).toEqual(["elections", "nav", "tutorial"]);
     expect(clientNamespacesForPath("/country/us/map/")).toEqual(["elections", "nav", "tutorial"]);
-    expect(clientNamespacesForPath("/country/uk/budget")).toEqual(["nav", "tutorial"]);
+    expect(clientNamespacesForPath("/country/uk/budget")).toEqual([
+      "appropriations",
+      "nav",
+      "tutorial",
+    ]);
+    expect(clientNamespacesForPath("/country/us/budget/appropriations")).toEqual([
+      "appropriations",
+      "nav",
+      "tutorial",
+    ]);
     expect(clientNamespacesForPath("/country/jp/legislature")).toContain("parties");
     expect(clientNamespacesForPath("/country/us/economy")).toContain("economyHistory");
   });

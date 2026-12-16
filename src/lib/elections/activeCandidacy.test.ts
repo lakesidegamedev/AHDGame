@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { electionStatusBlocksFurtherEntry, findBlockingActiveCandidacy } from "./activeCandidacy";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 describe("electionStatusBlocksFurtherEntry", () => {

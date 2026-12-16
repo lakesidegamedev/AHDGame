@@ -15,7 +15,7 @@ import {
   ensureSingleplayerUser,
   setSingleplayerConfig,
 } from "@/lib/singleplayerServer";
-import type { SingleplayerDifficulty, SingleplayerMode } from "@/lib/db/types";
+import type { SingleplayerDifficulty, SingleplayerMode } from "@/lib/db/types/gameState";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 600;

@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { ActionAuditRecord } from "../types";
+import type { ActionAuditRecord } from "@/lib/db/types/actionAuditLog";
 import type { CollectionSource } from "./source";
 
 /**

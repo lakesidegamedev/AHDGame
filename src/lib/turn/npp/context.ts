@@ -397,6 +397,7 @@ export async function loadNPPContext(now: Date, options?: NPPContextOptions): Pr
             name: 1,
             party: 1,
             personality: 1,
+            lastPartySwitchTurn: 1,
             // Candidate strength for engine 6.1 placement at v6
             // (nppAutonomy/v6/rules/candidatePlacement.ts).
             politicalInfluence: 1,

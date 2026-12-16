@@ -87,8 +87,10 @@ describe("POST /api/auth/login — component persistence", () => {
     });
 
     const { POST } = await import("./route");
+    const { durableRateLimit } = await import("@/lib/api/rateLimit.mongo");
     const res = await POST(loginRequest());
     expect(res.status).toBe(200);
+    expect(durableRateLimit).toHaveBeenCalledWith("login:203.0.113.5", 10, 60_000);
     const setArg = updateOne.mock.calls[0][1].$set;
     expect(setArg.lastFingerprintComponents).toEqual({
       canvas: "C",

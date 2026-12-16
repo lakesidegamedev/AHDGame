@@ -413,4 +413,56 @@ describe("UnionBargainingPanel employer picker", () => {
       (screen.getByRole("button", { name: "Open campaign" }) as HTMLButtonElement).disabled
     ).toBe(true);
   });
+  it("filters employers by name while preserving selection and opens the selected campaign", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue({ ok: true, json: async () => ({ success: true }) } as Response);
+    vi.stubGlobal("fetch", fetchMock);
+    const onReload = vi.fn().mockResolvedValue(undefined);
+    render(
+      <UnionBargainingPanel
+        unionId="union1"
+        unionTreasury={2000}
+        currentTurn={105}
+        isLeader
+        employers={[
+          employer({ corporationId: "alpha", corporationName: "Alpha Works" }),
+          employer({ corporationId: "beta", corporationName: "Beta Industries" }),
+          employer({
+            corporationId: "blocked",
+            corporationName: "Beta Locked",
+            openBlockedReason: "Ineligible",
+          }),
+        ]}
+        campaigns={[]}
+        onReload={onReload}
+      />
+    );
+    const search = screen.getByRole("searchbox", { name: "Search employers" });
+    const select = screen.getByRole("combobox", { name: "Employer" }) as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe("alpha"));
+    fireEvent.change(search, { target: { value: " bEtA " } });
+    expect(select.value).toBe("alpha");
+    expect(screen.getByText("Your selected employer remains in the list.")).toBeTruthy();
+    expect(
+      (screen.getByRole("option", { name: /Beta Locked/ }) as HTMLOptionElement).disabled
+    ).toBe(true);
+    fireEvent.change(select, { target: { value: "beta" } });
+    fireEvent.change(search, { target: { value: "missing" } });
+    expect(screen.getByText("No employers match your search.")).toBeTruthy();
+    expect(select.value).toBe("beta");
+    expect(screen.queryByRole("option", { name: /Alpha Works/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open campaign" }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/unions/union1/bargaining",
+        expect.objectContaining({
+          method: "POST",
+          body: expect.stringContaining('"employerCorporationId":"beta"'),
+        })
+      )
+    );
+    expect(onReload).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+  });
 });

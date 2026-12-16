@@ -2,7 +2,7 @@ import { CDN_LOGO_URL } from "@/lib/images/staticCdnAssets";
 import type { Metadata } from "next";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { CabinetNomination } from "@/lib/db/types";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
 import { getCabinetPositionById } from "@/lib/constants";
 import { getSiteUrl } from "@/lib/siteMetadata";
 import { cabinetNominationsCollection } from "@/lib/db/repositories/cabinetNominations";

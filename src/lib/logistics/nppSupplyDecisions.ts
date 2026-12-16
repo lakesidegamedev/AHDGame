@@ -273,6 +273,8 @@ export function decideNppSupplyAgreements(args: {
   staggerEligible: (corpId: string) => boolean;
   /** Player buyers by corp id, for supplier-side accepts of their proposals. */
   externalBuyers?: ReadonlyMap<string, ExternalBuyer>;
+  /** Direct company restrictions frozen for this decision pass. */
+  accountPairMayTrade?: (supplierId: string, buyerId: string) => boolean;
   /** True when trade between the two countries is walled off for this commodity. */
   tradeBlocked?: (
     commodity: CommodityType,
@@ -330,9 +332,18 @@ export function decideNppSupplyAgreements(args: {
   };
 
   // 1. Auto-accept inbound pending proposals the NPP buyer actually needs.
+  const buyerContracted = new Map<string, number>();
+  for (const existing of agreements) {
+    if (existing.status !== "active" && existing.status !== "cancelling") continue;
+    const key = `${existing.buyerCorpId}|${existing.commodity}|${existing.stateId ?? NO_STATE}`;
+    buyerContracted.set(key, (buyerContracted.get(key) ?? 0) + existing.volumeCap);
+  }
   for (const a of agreements) {
     if (a.status !== "pending") continue;
+    if (args.accountPairMayTrade && !args.accountPairMayTrade(a.supplierCorpId, a.buyerCorpId))
+      continue;
     if (!agreementHasScope(a)) continue;
+    if (!(a.volumeCap > 0) || !Number.isFinite(a.volumeCap)) continue;
     const buyer = byId.get(a.buyerCorpId);
     if (!buyer || buyer.isNatcorp) continue;
     if (!staggerEligible(buyer.corpId)) continue;
@@ -340,7 +351,7 @@ export function decideNppSupplyAgreements(args: {
     if (a.pricePremium > NPP_CONTRACT_MAX_ACCEPT_PREMIUM) continue;
     if (a.pricePremium < -SUPPLY_AGREEMENT_PRICE_BAND) continue;
     // A state contract is only useful to plants in that state.
-    const uses = supplyAgreementSectorsInScope(buyer.sectors, a.stateId).some((s) => {
+    const consumingSectors = supplyAgreementSectorsInScope(buyer.sectors, a.stateId).filter((s) => {
       if (s.mothballed === true) return false;
       return commoditiesOf(
         s.sectorType,
@@ -351,9 +362,22 @@ export function decideNppSupplyAgreements(args: {
         turn
       ).includes(a.commodity);
     });
-    if (!uses) continue;
+    if (consumingSectors.length === 0) continue;
+    // Do not lock in a positive markup unless the buyer is actually starved or
+    // facing a shortage; discounted or at-market offers remain acceptable.
+    const buyerPriceRatio = priceRatioOf(a.commodity, buyer.countryId);
+    if (a.pricePremium > 0 && !starved(buyer, a.commodity, buyerPriceRatio, a.stateId)) continue;
+    // Avoid stacking duplicate contracts far beyond the consuming plants' scale.
+    const scopeKey = `${buyer.corpId}|${a.commodity}|${a.stateId ?? NO_STATE}`;
+    const existingBuyVol = buyerContracted.get(scopeKey) ?? 0;
+    const plantScale = consumingSectors.reduce(
+      (sum, s) => sum + Math.max(0, s.producedUnits ?? s.capitalStock ?? 0),
+      0
+    );
+    if (plantScale > 0 && existingBuyVol >= plantScale) continue;
     out.push({ action: "activate", agreementId: a.id });
     acceptedBuyer.add(buyer.corpId);
+    buyerContracted.set(scopeKey, existingBuyVol + a.volumeCap);
   }
 
   // 1b. An AI supplier answers a player buyer's pending proposal the turn it
@@ -364,6 +388,8 @@ export function decideNppSupplyAgreements(args: {
     const accepted = new Map<string, number>();
     for (const a of agreements) {
       if (a.status !== "pending") continue;
+      if (args.accountPairMayTrade && !args.accountPairMayTrade(a.supplierCorpId, a.buyerCorpId))
+        continue;
       if (!agreementHasScope(a)) continue;
       const buyer = args.externalBuyers.get(a.buyerCorpId);
       if (!buyer || a.proposedByCorpId !== a.buyerCorpId) continue;
@@ -429,38 +455,63 @@ export function decideNppSupplyAgreements(args: {
     }
   }
 
-  // 2. Serve cancel notice when the supplier has gone cold on that commodity.
+  // 2. Serve cancel notice when the supplier has gone cold OR the buyer no
+  // longer operates any plant consuming that commodity in scope.
+  const cancelledIds = new Set<string>();
   for (const a of agreements) {
     if (a.status !== "active") continue;
     if (!agreementHasScope(a)) continue;
     const supplier = byId.get(a.supplierCorpId);
-    if (!supplier) continue;
-    if (!staggerEligible(supplier.corpId)) continue;
-    const capacity = plantsEnabled
-      ? computeSupplierCommodityCapacityUnits({
-          sectors: supplier.sectors,
-          commodity: a.commodity,
-          isNatcorp: supplier.isNatcorp,
-          turn,
-          ...economy,
-          stateId: a.stateId,
-        })
-      : supplyAgreementSectorsInScope(supplier.sectors, a.stateId).some(
-            (s) =>
-              s.mothballed !== true &&
-              commoditiesOf(
-                s.sectorType,
-                "supply",
-                s.strategyId,
-                s.transitionFromStrategyId,
-                s.transitionStartTurn,
-                turn
-              ).includes(a.commodity)
-          )
-        ? 1
-        : 0;
-    if (capacity > 0) continue;
-    out.push({ action: "cancelNotice", agreementId: a.id });
+    if (supplier && staggerEligible(supplier.corpId)) {
+      const capacity = plantsEnabled
+        ? computeSupplierCommodityCapacityUnits({
+            sectors: supplier.sectors,
+            commodity: a.commodity,
+            isNatcorp: supplier.isNatcorp,
+            turn,
+            ...economy,
+            stateId: a.stateId,
+          })
+        : supplyAgreementSectorsInScope(supplier.sectors, a.stateId).some(
+              (s) =>
+                s.mothballed !== true &&
+                commoditiesOf(
+                  s.sectorType,
+                  "supply",
+                  s.strategyId,
+                  s.transitionFromStrategyId,
+                  s.transitionStartTurn,
+                  turn
+                ).includes(a.commodity)
+            )
+          ? 1
+          : 0;
+      if (!(capacity > 0)) {
+        out.push({ action: "cancelNotice", agreementId: a.id });
+        cancelledIds.add(a.id);
+        continue;
+      }
+    }
+    if (cancelledIds.has(a.id)) continue;
+    const buyer = byId.get(a.buyerCorpId);
+    if (buyer && !buyer.isPlayer && staggerEligible(buyer.corpId)) {
+      const stillConsumes = supplyAgreementSectorsInScope(buyer.sectors, a.stateId).some(
+        (s) =>
+          s.mothballed !== true &&
+          commoditiesOf(
+            s.sectorType,
+            "demand",
+            s.strategyId,
+            s.transitionFromStrategyId,
+            s.transitionStartTurn,
+            turn
+          ).includes(a.commodity)
+      );
+      if (!stillConsumes) {
+        out.push({ action: "cancelNotice", agreementId: a.id });
+        cancelledIds.add(a.id);
+      }
+    }
   }
 
   if (!plantsEnabled) return out;
@@ -528,6 +579,8 @@ export function decideNppSupplyAgreements(args: {
 
       for (const buyer of parties) {
         if (buyer.corpId === supplier.corpId) continue;
+        if (args.accountPairMayTrade && !args.accountPairMayTrade(supplier.corpId, buyer.corpId))
+          continue;
         if (buyer.isNatcorp) continue;
         if (buyer.isPlayer) continue;
         if (buyer.countryId !== supplier.countryId) continue;

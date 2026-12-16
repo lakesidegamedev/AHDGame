@@ -119,4 +119,79 @@ describe("buildAltLinks", () => {
     const links = buildAltLinks([a, b], { now: NOW, minConfidence: 0.9 });
     expect(links).toEqual([]); // referral_link alone (0.15) is below the floor
   });
+
+  it("caps standalone device_fingerprint_exact at 0.55 when uncorroborated by deviceKey/cookie/oauth", () => {
+    const a = facet({
+      userId: new ObjectId(),
+      fingerprints: ["fp-same-model"],
+      deviceKey: "dk-a",
+      trackingId: "tid-a",
+    });
+    const b = facet({
+      userId: new ObjectId(),
+      fingerprints: ["fp-same-model"],
+      deviceKey: "dk-b",
+      trackingId: "tid-b",
+    });
+    const [link] = buildAltLinks([a, b], { now: NOW });
+    expect(link.confidence).toBeCloseTo(0.55, 5);
+    expect(link.signals[0].evidence.toLowerCase()).toContain("uncorroborated");
+  });
+
+  it("matches historical deviceKeys even after current deviceKey is overwritten", () => {
+    const a = facet({
+      userId: new ObjectId(),
+      deviceKey: "dk-new-phone",
+      deviceKeys: ["dk-shared-old", "dk-new-phone"],
+    });
+    const b = facet({
+      userId: new ObjectId(),
+      deviceKey: "dk-shared-old",
+      deviceKeys: ["dk-shared-old"],
+    });
+    const [link] = buildAltLinks([a, b], { now: NOW });
+    expect(link.confidence).toBeCloseTo(0.93, 5);
+    expect(link.signals[0].type).toBe("deviceKey_exact");
+    expect(link.signals[0].evidence.toLowerCase()).toContain("historical");
+  });
+
+  it("discounts non-definitive signals when accounts repeatedly act simultaneously", () => {
+    const base = NOW.getTime();
+    const tsA = [0, 1, 2, 3, 4].map((i) => new Date(base + i * 120_000));
+    const tsB = [0, 1, 2, 3, 4].map((i) => new Date(base + i * 120_000 + 5_000));
+    const a = facet({
+      userId: new ObjectId(),
+      ips: [{ ip: "92.104.104.64", at: NOW }],
+      activityTimestamps: tsA,
+    });
+    const b = facet({
+      userId: new ObjectId(),
+      ips: [{ ip: "92.104.104.64", at: NOW }],
+      activityTimestamps: tsB,
+    });
+    const [link] = buildAltLinks([a, b], { now: NOW });
+    expect(link.confidence).toBeLessThan(0.2);
+    expect(link.signals[0].evidence.toLowerCase()).toContain("simultaneous actions");
+  });
+
+  it("does not escalate referral_link when the banned sibling was banned for slurs/conduct", () => {
+    const referrer = new ObjectId();
+    const referred = new ObjectId();
+    const slurBannedSibling = new ObjectId();
+    const a = facet({ userId: referrer, username: "referrer" });
+    const b = facet({ userId: referred, username: "referred", referredBy: referrer });
+    const c = facet({
+      userId: slurBannedSibling,
+      username: "slur-user",
+      referredBy: referrer,
+      isBanned: true,
+      banReason: "Renamed union to a slur",
+    });
+    const [referredLink] = buildAltLinks([a, b, c], { now: NOW }).filter((l) => {
+      const ids = [l.userA.toString(), l.userB.toString()];
+      return ids.includes(referrer.toString()) && ids.includes(referred.toString());
+    });
+    const referralSignal = referredLink.signals.find((s) => s.type === "referral_link");
+    expect(referralSignal?.weight).toBe(0.15);
+  });
 });

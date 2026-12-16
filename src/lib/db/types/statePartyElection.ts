@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export type StatePartyElectionStatus = "voting" | "completed" | "cancelled";
 export type StatePartyElectionPosition = "chair" | "viceChair" | "treasurer";

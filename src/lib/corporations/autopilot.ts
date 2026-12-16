@@ -5,7 +5,7 @@
  * steady return rather than an engaged player's. What it judges worthwhile but
  * leaves to the owner is recorded each turn as advisories.
  */
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CorpAutopilotAdvisory, CorpAutopilotAdvisoryKind } from "@/lib/db/types/corporation";
 import { CEO_ARCHETYPE_MODIFIERS, type CeoArchetypeModifiers } from "@/lib/npp/ceoArchetype";
 

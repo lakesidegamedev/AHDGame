@@ -71,7 +71,10 @@ export async function POST(request: Request) {
           throw error;
         }
 
-        const character = await charactersCollection(db).findOne({ _id: player.characterId });
+        const character = await charactersCollection(db).findOne(
+          { _id: player.characterId },
+          { projection: { _id: 1, cashOnHand: 1, currencyBalances: 1 } }
+        );
         const newCash = character ? getPersonalBalance(character, player.currency, true) : 0;
 
         return NextResponse.json({

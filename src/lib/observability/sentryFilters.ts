@@ -1,4 +1,4 @@
-// Pure, testable predicates for client-side Sentry `beforeSend` filtering.
+// Pure, testable predicates for Sentry `beforeSend` filtering.
 // Kept dependency-free so they can be unit-tested without booting the SDK.
 
 interface StreamErrorEvent {
@@ -10,6 +10,59 @@ interface StreamErrorEvent {
       stacktrace?: { frames?: Array<{ filename?: string; function?: string; in_app?: boolean }> };
     }>;
   };
+}
+
+/** Exact browser cancellation signatures; custom abort reasons remain actionable. */
+export function isBrowserRequestAbort(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    error.name === "AbortError" &&
+    "message" in error &&
+    (error.message === "The user aborted a request." ||
+      error.message === "The operation was aborted.")
+  );
+}
+
+export function isBrowserRequestAbortEvent(event: StreamErrorEvent): boolean {
+  const values = event.exception?.values;
+  return (
+    values?.length === 1 &&
+    isBrowserRequestAbort({ name: values[0].type, message: values[0].value })
+  );
+}
+
+/** Only Node's incoming HTTP abort is a client disconnect; outbound resets are faults. */
+export function isNodeIncomingRequestAbort(
+  event: StreamErrorEvent,
+  originalException: unknown
+): boolean {
+  const values = event.exception?.values;
+  if (!values || values.length !== 1) return false;
+  const value = values[0];
+  if (
+    value.type !== "Error" ||
+    value.value !== "aborted" ||
+    value.mechanism?.type !== "auto.function.nextjs.on_request_error" ||
+    typeof originalException !== "object" ||
+    originalException === null ||
+    !("code" in originalException) ||
+    originalException.code !== "ECONNRESET"
+  )
+    return false;
+  const frames = value.stacktrace?.frames;
+  return (
+    !!frames?.length &&
+    frames.some(
+      (frame) => frame.filename === "node:_http_server" && frame.function === "abortIncoming"
+    ) &&
+    frames.every(
+      (frame) =>
+        frame.in_app !== true &&
+        /^(?:node:_http_server$|node:events$|node:internal\/)/.test(frame.filename ?? "")
+    )
+  );
 }
 
 export const MARKET_POLLING_TEARDOWN = "Market polling stopped after view cleanup";

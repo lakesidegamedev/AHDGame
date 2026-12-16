@@ -80,6 +80,7 @@ export async function processCentralBankChairExecutiveRemoval(
     // 2. Pending nominee who has taken an executive office before accepting.
     if (
       bank.chairSelectionPending &&
+      !bank.chairSelectionPending.fomcNominationId &&
       executiveIds.has(bank.chairSelectionPending.characterId.toString())
     ) {
       await persistVacancy(db, bank._id, gameNow);

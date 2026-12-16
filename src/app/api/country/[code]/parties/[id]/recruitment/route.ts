@@ -12,7 +12,7 @@ import {
   nppTreasuryCurrency,
 } from "@/lib/npp/actionPoints";
 import { resolvePartyTier } from "@/lib/parties/partyTier";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getPartyNppControlStatus } from "@/lib/parties/antiAbuseGuards";
 import { getPartyNppCapacity, partyNppCapacityError } from "@/lib/npp/partyCapacity";

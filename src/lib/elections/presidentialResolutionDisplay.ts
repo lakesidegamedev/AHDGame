@@ -1,4 +1,4 @@
-import type { ElectionVoteTally } from "@/lib/db/types";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 
 export type PresidentialResolutionMode = "majority" | "contingent" | "contingent_deadlock";
 

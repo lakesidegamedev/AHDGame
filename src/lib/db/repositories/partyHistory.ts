@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { PartyHistorySnapshot } from "../types";
+import type { PartyHistorySnapshot } from "@/lib/db/types/partyHistory";
 import type { CollectionSource } from "./source";
 
 /**

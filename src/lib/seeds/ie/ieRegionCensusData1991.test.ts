@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { ieRegionCensusData1991 } from "./ieRegionCensusData1991";
-import { ieRegions } from "./ieRegions";
+import { ieRegionCensusData1991 } from "@/lib/countries/ie/data/ieRegionCensusData1991";
+import { ieRegions } from "../../countries/ie/data/ieRegions";
 
 const REGIONS = ["DUB", "KIL", "MID", "WEX", "LIM", "COR", "GAL", "DON"];
 

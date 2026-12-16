@@ -9,7 +9,7 @@
  * pass the sector rows they already hold so the operator scan is free.
  */
 import type { Db, Filter } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { State } from "@/lib/db/types/state";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";

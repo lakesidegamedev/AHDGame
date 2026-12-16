@@ -7,7 +7,7 @@ import {
   clearStoredMarketizationLevels,
   isCommandEconomy,
   commandEconomySoeSectors,
-} from "@/lib/constants/commandEconomy";
+} from "@/lib/economy/rules/commandEconomy";
 import { commandEconomyOffices } from "@/lib/constants/commandEconomyOffices";
 
 describe("mergeEconomicRegime", () => {

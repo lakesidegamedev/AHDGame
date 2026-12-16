@@ -242,6 +242,40 @@ describe("the loop", () => {
     expect(d.state.id).not.toBe("retrench");
   });
 
+  it("graduates out of retrench once debt dominance clears and margin recovers", () => {
+    const prior: NppStrategyState = {
+      id: "retrench",
+      adoptedTurn: 0,
+      baselineScore: -12,
+      scores: { retrench: 45, expand: 10 },
+    };
+    const d = advanceStrategy({
+      prior,
+      turn: 100,
+      situation: sit({ score: 25, debtDominant: false, hasHeadroom: true }),
+      eligible: true,
+    });
+    expect(d.changed).toBe(true);
+    expect(d.state.id).toBe("expand");
+  });
+
+  it("does not let a historical retrench spike pull a healthy corp back into retrench", () => {
+    const prior: NppStrategyState = {
+      id: "defend",
+      adoptedTurn: 0,
+      baselineScore: 20,
+      scores: { defend: 20, retrench: 45, harvest: 15 },
+    };
+    const d = advanceStrategy({
+      prior,
+      turn: 100,
+      situation: sit({ score: 12, debtDominant: false, hasHeadroom: false }),
+      eligible: true,
+    });
+    expect(d.changed).toBe(true);
+    expect(d.state.id).not.toBe("retrench");
+  });
+
   it("records the best score a strategy ever reached, not the latest", () => {
     const prior: NppStrategyState = {
       id: "defend",

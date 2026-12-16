@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { runTransactionWithSessionRetry } from "@/lib/db/transactionWithRetry";
 import { tradeCorporationFund } from "./corporationTrade";

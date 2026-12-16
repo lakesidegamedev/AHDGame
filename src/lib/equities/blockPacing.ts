@@ -21,8 +21,8 @@
 
 import type { ClientSession, Db, ObjectId } from "mongodb";
 import { getCorpFxRate } from "@/lib/currency/corporationCapital";
-import { getCurrentTurn } from "@/lib/currentTurn";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 /** Share of a company's market value the pool will buy from sellers in one turn. */
 const EQUITY_POOL_SELL_SHARE_PER_TURN = 0.05;
@@ -90,7 +90,7 @@ export async function loadPoolSellPacing(
   corporationId: ObjectId,
   options?: { session?: ClientSession }
 ): Promise<PoolSellPacing> {
-  const [corporation, turn] = await Promise.all([
+  const [corporation, state] = await Promise.all([
     corporationsCollection(db).findOne(
       { _id: corporationId },
       {
@@ -105,8 +105,9 @@ export async function loadPoolSellPacing(
         ...(options?.session ? { session: options.session } : {}),
       }
     ),
-    getCurrentTurn(db),
+    gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }),
   ]);
+  const turn = state?.currentTurn ?? 0;
   if (!corporation) return { turn, capLocal: 0, remainingLocal: 0 };
   const capLocal = poolSellCapLocal({
     sharePriceLocal: corporation.sharePrice ?? 0,

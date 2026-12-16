@@ -2,8 +2,8 @@
  * Deposit insurance arithmetic: the insured cap reference, the risk-weighted
  * premium, and the two sums the premium is computed over.
  *
- * The shell (`banking/insurance.ts`) owns the fund document, the era and FX
- * scaling of the cap, and failure resolution.
+ * The shell (`banking/insurance.ts`) loads era and FX inputs and owns
+ * the fund document and failure resolution.
  */
 
 import { clampWithUpperPriority as clamp } from "@/lib/numeric/rules";
@@ -11,6 +11,14 @@ import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 
 /** Modern-era USD reference insured cap. Era/FX scaled at call time. */
 export const INSURED_CAP_REFERENCE_USD = 5_000_000;
+
+/** Convert the reference cap to the world's era and local currency units. */
+export function insuredCapForWorld(eraUnitScale: number, rate: number): number {
+  const scale = eraUnitScale > 0 && Number.isFinite(eraUnitScale) ? eraUnitScale : 1;
+  const safeRate = rate > 0 && Number.isFinite(rate) ? rate : 1;
+  const anchor = INSURED_CAP_REFERENCE_USD / scale;
+  return Math.max(1, Math.round(anchor / safeRate));
+}
 
 /** Provisional annual premium rate on insured deposits (before risk weight). */
 export const BASE_PREMIUM_ANNUAL = 0.004;

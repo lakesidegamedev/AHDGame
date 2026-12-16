@@ -372,6 +372,7 @@ export async function resetAndBootstrapGameWorld(
         preset,
         skipRegionalCouncil,
         resetReference,
+        freshWorld: true,
         seedOnly,
         preIteration,
         startingParties,

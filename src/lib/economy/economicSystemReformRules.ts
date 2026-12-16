@@ -13,11 +13,9 @@
  */
 import type { CountryId } from "@/lib/constants/countries";
 import type { EconomicSystemTarget } from "@/lib/db/types/legislation";
-import {
-  MARKET_LEVEL,
-  MARKETIZATION_SCHEDULE,
-  marketizationGravity,
-} from "@/lib/constants/commandEconomy";
+import { MARKET_LEVEL } from "@/lib/constants/commandEconomyTables";
+import { MARKETIZATION_SCHEDULE } from "@/lib/constants/marketizationSchedule";
+import { marketizationGravity } from "@/lib/economy/rules/commandEconomy";
 
 export const ECONOMIC_SYSTEM_TARGETS: readonly EconomicSystemTarget[] = [
   "dual_track",

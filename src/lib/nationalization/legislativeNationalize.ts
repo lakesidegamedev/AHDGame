@@ -7,7 +7,8 @@
  * resolved governing party for the ideology multiplier).
  */
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation, CorporateSector, PendingNationalization } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { PendingNationalization } from "@/lib/db/types/pendingNationalization";
 import type { CountryLeaderState } from "@/lib/db/types/countryLeaderState";
 import type { NationalizeProvision } from "@/lib/db/types/legislation";
 import type { CountryId } from "@/lib/constants/countries";

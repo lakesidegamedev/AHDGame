@@ -1,14 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Character, Landesliste } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Landesliste } from "@/lib/db/types/landesliste";
 import {
   autoGenerateLandesliste,
   reorderLandesliste,
   lockLandesliste,
   getLandesliste,
   generateLandeslistenForCycle,
-} from "./germanyLandesliste";
+} from "../countries/de/elections/germanyLandesliste";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Lightweight in-memory Mongo-like stub — just enough to test Landesliste logic

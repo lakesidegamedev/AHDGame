@@ -70,8 +70,13 @@ export function createPricePersistence(
   current: ReadonlyMap<string, PricedCommodityLike>,
   prior: PriorSnapshots
 ): (cell: PaceCell, options?: { strategyId?: string | null }) => boolean {
+  const persistedByCell = new Map<string, boolean>();
   return (cell, options) => {
-    const mix = getStrategy(cell.sectorType, options?.strategyId ?? "").supply;
+    const strategy = getStrategy(cell.sectorType, options?.strategyId ?? "");
+    const key = `${cell.countryId}|${cell.stateId}|${cell.sectorType}|${strategy.id}`;
+    const cached = persistedByCell.get(key);
+    if (cached !== undefined) return cached;
+    const mix = strategy.supply;
     const legs: [number | null, number | null][] = [];
     for (const [commodity, rate] of Object.entries(mix) as [CommodityType, number][]) {
       if (!(rate > 0)) continue;
@@ -82,7 +87,9 @@ export function createPricePersistence(
       const before = priceOf(prior.get(commodity), commodity, cell);
       legs.push([now == null ? null : now / base, before == null ? null : before / base]);
     }
-    return priceSignalPersisted(legs);
+    const persisted = priceSignalPersisted(legs);
+    persistedByCell.set(key, persisted);
+    return persisted;
   };
 }
 

@@ -48,6 +48,8 @@ vi.mock("../../political/executivePoliticalImpact", () => ({
   applyExecutivePoliticalImpact: vi.fn().mockResolvedValue({ applied: false }),
 }));
 
+import { drainDeferredTurnWork } from "@/lib/turn/deferredTurnWork";
+import { applyExecutivePoliticalImpact } from "../../political/executivePoliticalImpact";
 import { applyRepudiateResolution } from "../repudiate";
 import { markCountryBondsRepudiated } from "../../bondMutations/repudiate";
 import { applyCrossCountryTrustHit } from "../../sideEffects/trustHit";
@@ -219,6 +221,32 @@ describe("applyRepudiateResolution — happy path", () => {
     expect(decisionUpdates[0].executiveChoice).toBe("repudiate");
     expect(emitRepudiatedNews).toHaveBeenCalledWith("US", 600, 5);
   });
+});
+
+it("uses the supplied proposer and defers post-commit news for turn auto-actions", async () => {
+  vi.mocked(emitRepudiatedNews).mockClear();
+  const { db } = makeMockDb({
+    _id: "federal",
+    countryId: "US",
+    sovereignCrisisState: "crisisPending",
+  });
+  const proposer = new ObjectId();
+  await applyRepudiateResolution(db, {
+    countryCode: "US",
+    currentTurn: 600,
+    realtimeMs: 1,
+    decisionId: new ObjectId(),
+    executiveCharacterId: null,
+    proposingCharacterId: proposer,
+    deferNews: true,
+  });
+  expect(applyExecutivePoliticalImpact).toHaveBeenCalledWith(db, proposer, "repudiate");
+  expect(
+    vi.mocked(db.collection).mock.calls.filter(([name]) => name === "sovereignCrisisDecisions")
+  ).toHaveLength(1);
+  expect(emitRepudiatedNews).not.toHaveBeenCalled();
+  await drainDeferredTurnWork();
+  expect(emitRepudiatedNews).toHaveBeenCalledWith("US", 600, 5);
 });
 
 describe("applyRepudiateResolution — ledger re-point and re-entry (#1975)", () => {

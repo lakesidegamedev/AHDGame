@@ -8,7 +8,9 @@ import {
 
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { ObjectId as MongoObjectId } from "mongodb";
-import type { LegislationType, Character, NPP } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { LegislationType } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
 
 import { needsPhaseIn, stepTaxRate } from "@/lib/budget/taxRatePhaseIn";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";

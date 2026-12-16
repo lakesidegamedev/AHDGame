@@ -17,6 +17,8 @@ import type { OrderOfBattleEntry } from "@/lib/seeds/reference/ordersOfBattle";
  * gives assent on the Crown's behalf, and the 105-seat Senate is appointed.
  */
 
+export const CA_NO_CONFIDENCE_QUORUM = 20;
+
 export const CA_CONFIG: CountryConfig = {
   id: "CA",
   seedEconomicModel: {

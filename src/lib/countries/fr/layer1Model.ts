@@ -13,8 +13,11 @@
 
 import { convertLayer1Census } from "@/lib/seeds/international/convertLayer1Census";
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
-import { frRegionCensusData, type FRRegionLayer1 } from "@/lib/seeds/fr/frRegionCensusData";
-import { frRegionCensusData1953 } from "@/lib/seeds/fr/frRegionCensusData1953";
+import {
+  frRegionCensusData,
+  type FRRegionLayer1,
+} from "@/lib/countries/fr/data/frRegionCensusData";
+import { frRegionCensusData1953 } from "@/lib/countries/fr/data/frRegionCensusData1953";
 import type { EraId } from "@/lib/seeds/presetSelector";
 
 const FR_GROUP_IDS = [

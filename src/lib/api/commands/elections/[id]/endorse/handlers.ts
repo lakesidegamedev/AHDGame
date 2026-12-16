@@ -1,5 +1,6 @@
+import { withSessionDb } from "@/lib/db/sessionDb";
 import { NextResponse } from "next/server";
-import { handleRouteError, errorResponse } from "@/lib/api/errors";
+import { ApiError, handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody, schemas } from "@/lib/api/validate";
 import { z } from "zod";
 import { ObjectId } from "mongodb";
@@ -7,14 +8,12 @@ import { getDb } from "@/lib/mongodb";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { claimPlayerEndorsementLock } from "@/lib/elections/playerEndorsementLock";
 import { requireHumanSessionWithCharacter } from "@/lib/api/requireAuth";
-import type { PlayerEndorsement } from "@/lib/db/types";
 import { resolveElectionRouteParam } from "@/lib/elections/electionParamResolution";
 import { isPrimaryPhaseOpen } from "@/lib/elections/playerEndorsements";
 import { getGameTime } from "@/lib/time/gameTime";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import { isActivePlayerEndorsementDuplicateKey } from "@/lib/elections/duplicateKey";
 import { assertSameCountry } from "@/lib/api/sameCountry";
-import { applyEndorsementSupportBump } from "@/lib/elections/campaigns/supportEvents";
+import { transitionPlayerEndorsement } from "@/lib/elections/campaigns/supportEvents";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { playerEndorsementsCollection } from "@/lib/db/repositories/playerEndorsements";
 
@@ -89,18 +88,6 @@ export async function POST(request: Request, { params }: RouteParams) {
       );
     }
 
-    const ownCandidacy = await electionCandidatesCollection(db).findOne({
-      electionId: electionObjectId,
-      characterId: character._id,
-      status: "active",
-    });
-    if (ownCandidacy?.campaignSuspended) {
-      return errorResponse(
-        400,
-        "Suspended presidential candidates cannot issue player endorsements"
-      );
-    }
-
     const releaseEndorsementLock = await claimPlayerEndorsementLock(
       db,
       character._id,
@@ -111,81 +98,46 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     try {
-      // Reverse the Support bump of any endorsement being replaced; the bump is
-      // non-idempotent, so re-POSTing would otherwise stack
-      // +SUPPORT_ENDORSEMENT_BUMP with no reversal. Skip NPP candidates (never bumped).
-      const priorEndorsements = await playerEndorsementsCollection(db)
-        .find({ characterId: character._id, electionId: electionObjectId, isActive: true })
-        .toArray();
-      for (const prior of priorEndorsements) {
-        const priorCandidate = await electionCandidatesCollection(db).findOne({
-          _id: prior.candidateId,
+      const endorsement = await withSessionDb(db, async (db) => {
+        const ownCandidacy = await electionCandidatesCollection(db).findOne({
+          electionId: electionObjectId,
+          characterId: character._id,
+          status: "active",
         });
-        if (priorCandidate && !priorCandidate.isNPP && priorCandidate.characterId) {
-          await applyEndorsementSupportBump(db, priorCandidate.characterId, true);
+        if (ownCandidacy?.campaignSuspended) {
+          throw new ApiError(
+            400,
+            "Suspended presidential candidates cannot issue player endorsements"
+          );
         }
-      }
-
-      // Withdraw any existing active endorsement for this election
-      await playerEndorsementsCollection(db).updateMany(
-        {
+        const target = await electionCandidatesCollection(db).findOne({
+          _id: candidate._id,
+          electionId: electionObjectId,
+          status: "active",
+        });
+        if (!target) throw new ApiError(404, "Candidate not found in this election");
+        const result = await transitionPlayerEndorsement(db, {
+          characterId: character._id,
+          characterName: character.name,
+          electionId: electionObjectId,
+          candidate: target,
+          now: new Date(),
+        });
+        if (!result.endorsement) throw new Error("Missing player endorsement");
+        return result.endorsement;
+      }).catch(async (error: unknown) => {
+        // A concurrent endorsement won the unique active-per-election index. The
+        // transaction is already aborted, so read the winning row outside it and
+        // report that endorsement rather than failing the request.
+        if ((error as { code?: number } | undefined)?.code !== 11000) throw error;
+        const winner = await playerEndorsementsCollection(db).findOne({
           characterId: character._id,
           electionId: electionObjectId,
           isActive: true,
-        },
-        {
-          $set: { isActive: false, withdrawnAt: new Date() },
-        }
-      );
-
-      // Create new endorsement. Key by the candidate row id so consumers can
-      // join to electionCandidates without guessing the underlying character.
-      const endorsement: PlayerEndorsement = {
-        _id: new ObjectId(),
-        characterId: character._id,
-        characterName: character.name,
-        electionId: electionObjectId,
-        candidateId: candidate._id,
-        candidateName: candidate.characterName,
-        isActive: true,
-        createdAt: new Date(),
-      };
-
-      try {
-        await playerEndorsementsCollection(db).insertOne(endorsement);
-      } catch (error) {
-        if (isActivePlayerEndorsementDuplicateKey(error)) {
-          const activeEndorsement = await playerEndorsementsCollection(db).findOne({
-            characterId: character._id,
-            electionId: electionObjectId,
-            isActive: true,
-          });
-
-          if (activeEndorsement) {
-            return NextResponse.json({
-              success: true,
-              electionType: election.electionType,
-              phase: inPrimary ? "primary" : "general",
-              endorsement: {
-                id: activeEndorsement._id.toString(),
-                candidateId: activeEndorsement.candidateId.toString(),
-                candidateName: activeEndorsement.candidateName,
-              },
-            });
-          }
-        }
-
-        throw error;
-      }
-
-      // B3: endorsement landing bumps Support on the endorsed candidate.
-      // One-shot; revocation in DELETE applies the negative form. Skip
-      // for NPP candidates. applySupportDelta is keyed by characterId
-      // which doesn't map for NPPs, and NPP "support" isn't a meaningful
-      // game-state field.
-      if (!candidate.isNPP) {
-        await applyEndorsementSupportBump(db, candidate.characterId);
-      }
+        });
+        if (!winner) throw error;
+        return winner;
+      });
 
       recordAudit({
         source: "api",
@@ -260,66 +212,16 @@ export async function DELETE(request: Request, { params }: RouteParams) {
     }
 
     try {
-      // B3: capture endorsed candidates before deactivating so we can
-      // reverse their Support bump. Only player-character candidates need
-      // the reverse. NPP endorsement candidates were skipped on the POST
-      // path so their revocation is a no-op too.
-      const activeEndorsements = await playerEndorsementsCollection(db)
-        .find({
+      const { withdrawn } = await withSessionDb(db, (db) =>
+        transitionPlayerEndorsement(db, {
           characterId: character._id,
+          characterName: character.name,
           electionId: electionObjectId,
-          isActive: true,
+          now: new Date(),
         })
-        .project<{ candidateId: ObjectId }>({ candidateId: 1 })
-        .toArray();
-
-      // Resolve candidate rows so we can filter NPPs from the bump reversal.
-      // playerEndorsements.candidateId is the candidate row id, not the
-      // character id, so join by _id.
-      const candidateIds: ObjectId[] = activeEndorsements.map((e) => e.candidateId);
-      const candidateRows =
-        candidateIds.length > 0
-          ? await electionCandidatesCollection(db)
-              .find({
-                electionId: electionObjectId,
-                _id: { $in: candidateIds },
-              })
-              .project<{ _id: ObjectId; characterId: ObjectId; isNPP?: boolean }>({
-                _id: 1,
-                characterId: 1,
-                isNPP: 1,
-              })
-              .toArray()
-          : [];
-      const isNppByCandidateId = new Map<string, boolean>(
-        candidateRows.map((c) => [c._id.toString(), c.isNPP === true])
-      );
-      const characterIdByCandidateId = new Map<string, ObjectId>(
-        candidateRows.map((c) => [c._id.toString(), c.characterId])
       );
 
-      const result = await playerEndorsementsCollection(db).updateMany(
-        {
-          characterId: character._id,
-          electionId: electionObjectId,
-          isActive: true,
-        },
-        {
-          $set: { isActive: false, withdrawnAt: new Date() },
-        }
-      );
-
-      // Apply the revocation Support penalty to each previously-endorsed
-      // player-character candidate. Symmetric with the landing bump in POST.
-      for (const e of activeEndorsements) {
-        const candidateId = e.candidateId.toString();
-        if (isNppByCandidateId.get(candidateId)) continue;
-        const candidateCharacterId = characterIdByCandidateId.get(candidateId);
-        if (!candidateCharacterId) continue;
-        await applyEndorsementSupportBump(db, candidateCharacterId, true);
-      }
-
-      if (result.modifiedCount > 0) {
+      if (withdrawn.length > 0) {
         recordAudit({
           source: "api",
           action: "election.endorse_withdraw",
@@ -327,8 +229,8 @@ export async function DELETE(request: Request, { params }: RouteParams) {
           subject: { type: "election", id: electionObjectId },
           refs: { electionId: electionObjectId },
           meta: {
-            withdrawnCount: result.modifiedCount,
-            candidateIds: activeEndorsements.map((e) => e.candidateId.toString()),
+            withdrawnCount: withdrawn.length,
+            candidateIds: withdrawn.map((e) => e.candidateId.toString()),
           },
           outcome: "ok",
         });
@@ -336,7 +238,7 @@ export async function DELETE(request: Request, { params }: RouteParams) {
 
       return NextResponse.json({
         success: true,
-        withdrawn: result.modifiedCount,
+        withdrawn: withdrawn.length,
         electionType: election.electionType,
         phase: "unknown",
       });

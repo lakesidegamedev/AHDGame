@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useHydrated } from "@/hooks/useHydrated";
 import { TurnStatusLink } from "./TurnStatusLink";
 
 const QUARTER_MS = 15 * 60_000;
@@ -34,6 +35,11 @@ export function minutesUntilNextElectionTick(nowMs: number): number {
   return Math.max(1, Math.ceil((next - nowMs) / 60_000));
 }
 
+interface MarketTickNoteProps {
+  lastMarketTickAt?: string | null;
+  statusLink?: boolean;
+}
+
 /**
  * Status bar note for the price refresh, which is separate from the turn:
  * stock prices refresh every 15 minutes (the turn at :00, market ticks at
@@ -42,21 +48,18 @@ export function minutesUntilNextElectionTick(nowMs: number): number {
  * wall-clock marker; lastTurnProcessed belongs to the game clock. Every 10 s
  * it fades over to the countdown for the next election results tick and back.
  */
-export function MarketTickNote({
-  lastMarketTickAt,
-  statusLink = false,
-}: {
-  lastMarketTickAt?: string | null;
-  statusLink?: boolean;
-}) {
-  const [nowMs, setNowMs] = useState<number | null>(null);
+export function MarketTickNote(props: MarketTickNoteProps) {
+  const hydrated = useHydrated();
+  return hydrated ? <MarketTickNoteContent {...props} /> : null;
+}
+
+function MarketTickNoteContent({ lastMarketTickAt, statusLink = false }: MarketTickNoteProps) {
+  const [nowMs, setNowMs] = useState(Date.now);
   const [fading, setFading] = useState(false);
   const [showElections, setShowElections] = useState(false);
   // Clock read after mount and on each rotation keeps SSR deterministic. The
   // label fades out just before the swap and back in once the text changes.
-  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    setNowMs(Date.now());
     let fadeTimer: ReturnType<typeof setTimeout> | undefined;
     const id = setInterval(() => {
       setFading(true);
@@ -71,11 +74,10 @@ export function MarketTickNote({
       clearTimeout(fadeTimer);
     };
   }, []);
-  /* eslint-enable react-hooks/set-state-in-effect */
 
   const parsed = lastMarketTickAt ? new Date(lastMarketTickAt).getTime() : Number.NaN;
   const lastMs = Number.isFinite(parsed) ? parsed : null;
-  if (nowMs === null || lastMs === null) return null;
+  if (lastMs === null) return null;
   const ago = minutesSince(lastMs, nowMs) ?? 0;
   const agoText = ago < 1 ? "just now" : `${ago} min ago`;
   const nextIn = minutesUntilNextRefresh(nowMs);

@@ -19,7 +19,6 @@ import {
   projectFavorabilityDecay,
   projectInfamyDecay,
 } from "@/lib/utils/decayProjections";
-import type { User, Notification, PoliticalParty, State, StatePartyOrg } from "@/lib/db/types";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -35,9 +34,24 @@ export async function GET() {
     if (!auth.ok) return auth.response;
 
     const db = await getDb();
-    const character = await charactersCollection(db).findOne({
-      userId: new ObjectId(auth.user.userId),
-    });
+    const character = await charactersCollection(db).findOne(
+      {
+        userId: new ObjectId(auth.user.userId),
+      },
+      {
+        projection: {
+          _id: 1,
+          homeState: 1,
+          countryId: 1,
+          party: 1,
+          politicalInfluence: 1,
+          favorability: 1,
+          infamy: 1,
+          donorBaseLevel: 1,
+          currentOffice: 1,
+        },
+      }
+    );
     if (!character) {
       return errorResponse(404, "Character not found");
     }
@@ -62,13 +76,19 @@ export async function GET() {
       unionContribution,
     ] = await Promise.all([
       character.homeState
-        ? statesCollection(db).findOne({ _id: character.homeState, countryId: character.countryId })
+        ? statesCollection(db).findOne(
+            { _id: character.homeState, countryId: character.countryId },
+            { projection: { population: 1, gdp: 1 } }
+          )
         : null,
       character.party && Number.isFinite(Number(character.party))
-        ? politicalPartiesCollection(db).findOne({
-            sequentialId: Number(character.party),
-            countryId: character.countryId,
-          })
+        ? politicalPartiesCollection(db).findOne(
+            {
+              sequentialId: Number(character.party),
+              countryId: character.countryId,
+            },
+            { projection: { nationalTaxRate: 1 } }
+          )
         : null,
       character.party
         ? statePartyOrgCollection(db).findOne({

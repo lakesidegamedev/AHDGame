@@ -4,6 +4,9 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuthWithCharacter: vi.fn() }));
+vi.mock("@/lib/turn/partyOrg/presence", () => ({
+  checkPartyPresence: vi.fn().mockResolvedValue(true),
+}));
 vi.mock("@/lib/db/partyLookup", async () => {
   const actual = await vi.importActual<object>("@/lib/db/partyLookup");
   return { ...actual, findPartyBySequentialId: vi.fn() };
@@ -20,6 +23,8 @@ describe("GET ps-spend-scope", () => {
   beforeEach(async () => {
     vi.resetModules();
     vi.clearAllMocks();
+    const { checkPartyPresence } = await import("@/lib/turn/partyOrg/presence");
+    vi.mocked(checkPartyPresence).mockResolvedValue(true);
     db = createMockDb();
     db.collection("statePartyOrg");
     db.collection("politicalParties");
@@ -70,6 +75,41 @@ describe("GET ps-spend-scope", () => {
     expect(body.eligibleScopes).toEqual({ state: true, national: true });
     expect(body.statePoolPS).toBe(120);
     expect(body.nationalPoolPS).toBe(540);
+  });
+  it("offers a vacant state proxy only for Build Org", async () => {
+    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireAuthWithCharacter).mockResolvedValue({
+      ok: true,
+      user: {
+        userId: new ObjectId().toString(),
+        isAdmin: false,
+        character: { _id: dualId, party: "1", countryId: "US" },
+      },
+    } as never);
+    db.collectionMocks["statePartyOrg"]!.findOne.mockResolvedValue({
+      _id: "CA_1",
+      stateId: "CA",
+      partyId: "1",
+      countryId: "US",
+      chairId: null,
+      viceChairId: null,
+      treasurerId: null,
+      politicalStrength: 20,
+    });
+    const { GET } = await import("./route");
+    const context = { params: Promise.resolve({ code: "us", id: "CA", partyId: "1" }) };
+    const standard = await (await GET(makeRequest(), context)).json();
+    expect(standard.eligibleScopes).toEqual({ state: false, national: true });
+    const build = await (
+      await GET(new Request("http://localhost/ps-spend-scope?action=build-org"), context)
+    ).json();
+    expect(build.eligibleScopes).toEqual({ state: true, national: true });
+    const { checkPartyPresence } = await import("@/lib/turn/partyOrg/presence");
+    vi.mocked(checkPartyPresence).mockResolvedValue(false);
+    const absent = await (
+      await GET(new Request("http://localhost/ps-spend-scope?action=build-org"), context)
+    ).json();
+    expect(absent.eligibleScopes).toEqual({ state: false, national: true });
   });
 
   it("rejects a cross-country viewer", async () => {

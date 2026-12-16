@@ -2,6 +2,9 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { useDialogA11y } from "@/components/ui/useDialogA11y";
+import { useBodyScrollLock } from "@/components/ui/useBodyScrollLock";
 import { getEraFoundingBounds, getEraFounderShares } from "@/lib/constants/sectorSeedEra";
 import {
   CORPORATION_FOUNDING_COST,
@@ -165,7 +168,15 @@ export function FoundCorporationModal({
   }, [open, foundingRate, eraBounds.baseline]);
 
   // ₳ (anchor) amount — the API contract — derived from the local input.
-  const startingCapital = Math.floor(treasuryLocalInput / foundingRate);
+  const minCapitalLocal = Math.round(eraBounds.min * foundingRate);
+  const maxCapitalLocal = Math.round(eraBounds.max * foundingRate);
+  // Rounded local endpoints must map back to their exact anchor amounts.
+  const startingCapital =
+    treasuryLocalInput === maxCapitalLocal
+      ? eraBounds.max
+      : treasuryLocalInput === minCapitalLocal
+        ? eraBounds.min
+        : Math.floor(treasuryLocalInput / foundingRate);
 
   // Every figure shown to the player is converted to local currency via the
   // shared helper, so the preview matches what the server actually charges.
@@ -173,7 +184,8 @@ export function FoundCorporationModal({
   const {
     corpStartingCapital,
     totalPlayerCost,
-    extraCapitalOverBaselineAnchor,
+    foundingFeeLocal,
+    extraCapitalLocal: extraCapital,
     confidencePremiumLocal,
   } = useMemo(
     () =>
@@ -190,18 +202,10 @@ export function FoundCorporationModal({
       }),
     [startingCapital, foundingRate, confidenceMultiplier, worldPreset]
   );
-  const foundingFeeLocal = Math.round(eraBounds.fee * foundingRate);
-  const extraCapital = Math.round(extraCapitalOverBaselineAnchor * foundingRate);
   const treasuryLocal = corpStartingCapital;
   const totalPersonalCost = totalPlayerCost;
   const initialSharePrice = Math.max(0.01, Math.round((treasuryLocal / founderShares) * 100) / 100);
-  // Local-currency bounds for the treasury input (anchor bounds × rate).
-  const minCapitalLocal = Math.round(eraBounds.min * foundingRate);
-  const maxCapitalLocal = Math.round(eraBounds.max * foundingRate);
-  // step must stay 1 (any integer). A 100_000 spinner step — fine for modern
-  // 1M–50M bounds — marks most in-range 1953 amounts `:invalid` in Chrome
-  // because (value − min) % step !== 0, painting a red outline on legal input
-  // (ticket #1003). Players type freely; spinner granularity is not worth that.
+  // Historical bounds can be odd amounts, so every whole local unit must be valid.
   const treasuryStepLocal = 1;
   const ipoPreview = useMemo(() => {
     if (foundingMode !== "public") return null;
@@ -217,8 +221,8 @@ export function FoundCorporationModal({
     }
   }, [foundingMode, floatPct, initialSharePrice, dualClass, founderShares]);
 
-  const capitalTooLow = startingCapital < eraBounds.min;
-  const capitalTooHigh = startingCapital > eraBounds.max;
+  const capitalTooLow = treasuryLocalInput < minCapitalLocal || startingCapital < eraBounds.min;
+  const capitalTooHigh = treasuryLocalInput > maxCapitalLocal || startingCapital > eraBounds.max;
   const secondaryMatchesPrimary = secondaryType !== "" && secondaryType === foundType;
   const onFoundingCooldown = foundingCooldownTurnsRemaining > 0;
   const maxFloatPct = dualClass ? SUPERSHARE_IPO_MAX_FLOAT_PCT : IPO_MAX_FLOAT_PCT;
@@ -290,23 +294,21 @@ export function FoundCorporationModal({
     }
   }
 
-  if (!open) return null;
+  const dismiss = () => {
+    setFoundError("");
+    onClose();
+  };
+  const { dialogProps, titleId } = useDialogA11y(dismiss, { closeOnEscape: open });
+  useBodyScrollLock(open);
+  if (!open || typeof document === "undefined") return null;
 
   const fmt = (n: number) => `${currencySymbol}${n.toLocaleString("en-US")}`;
 
-  return (
-    // z-[100] sits above the sticky StatusBar (z-50). Extra bottom padding on
-    // mobile keeps the Cancel/Found footer clear of that bar — same class of
-    // bug as IssueOrderModal (ticket #1003: "something is hidden" on Android).
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200 p-4 pb-28 sm:pb-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="found-corporation-title"
-    >
-      <div className="flex w-full max-w-md max-h-[85dvh] flex-col overflow-hidden rounded-xl border border-card-border bg-card shadow-modal animate-in zoom-in-95 duration-200">
-        <div className="min-h-0 flex-1 overflow-y-auto p-6">
-          <h2 id="found-corporation-title" className="text-heading font-bold text-foreground mb-1">
+  return createPortal(
+    <div className="corporation-dialog" {...dialogProps}>
+      <div className="flex w-full max-w-md max-h-full flex-col overflow-hidden rounded-xl border border-card-border bg-card shadow-modal animate-in zoom-in-95 duration-200">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+          <h2 id={titleId} className="text-heading font-bold text-foreground mb-1">
             Found a corporation
           </h2>
           <p className="text-body text-muted mb-4">
@@ -513,7 +515,7 @@ export function FoundCorporationModal({
                 {fmt(minCapitalLocal)} baseline is paid from your personal funds on top of the
                 founding fee. Higher treasury means higher starting share price (treasury ÷{" "}
                 {founderShares.toLocaleString("en-US")} founder shares). Range{" "}
-                {fmt(minCapitalLocal)} – {fmt(maxCapitalLocal)}.
+                {fmt(minCapitalLocal)} to {fmt(maxCapitalLocal)}.
               </p>
               {capitalTooLow && (
                 <p className="mt-1.5 text-body-sm text-error">
@@ -567,10 +569,13 @@ export function FoundCorporationModal({
                       className="mt-0.5 accent-primary"
                     />
                     <span>
-                      <span className="font-medium text-foreground">Dual-class supershares</span>
+                      <span className="font-medium text-foreground">
+                        Weighted voting rights (WVR, dual-class supershares)
+                      </span>
                       <span className="block text-body-sm text-muted mt-0.5">
                         Keep voting control while offering up to {SUPERSHARE_IPO_MAX_FLOAT_PCT}% of
-                        the company. Founder shares become ordinary shares when sold.
+                        the company. Founder shares become ordinary shares when sold. The board can
+                        later change or remove WVR with board approval and class consent.
                       </span>
                     </span>
                   </label>
@@ -743,13 +748,10 @@ export function FoundCorporationModal({
           </div>
         </div>
 
-        <div className="shrink-0 flex items-center justify-end gap-3 border-t border-card-border px-6 py-4">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-card-border p-3 sm:px-6 sm:py-4">
           <button
             type="button"
-            onClick={() => {
-              onClose();
-              setFoundError("");
-            }}
+            onClick={dismiss}
             className="rounded-lg border border-card-border px-4 py-2 text-body font-medium text-muted hover:text-foreground transition-colors hover:bg-card-elevated"
           >
             Cancel
@@ -764,6 +766,7 @@ export function FoundCorporationModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

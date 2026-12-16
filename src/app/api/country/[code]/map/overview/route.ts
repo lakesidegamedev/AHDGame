@@ -30,6 +30,7 @@ import {
 } from "@/lib/politicalLegislation/politicalApprovalProvider";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import type { State } from "@/lib/db/types/state";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { stateDemographicsCollection } from "@/lib/db/repositories/stateDemographics";
@@ -85,7 +86,15 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
     const db = await getDb();
 
     const [allStates, allDemographics] = await Promise.all([
-      statesCollection(db).find({ countryId }).toArray(),
+      statesCollection(db)
+        .find({ countryId })
+        .project<Pick<State, "_id" | "name" | "cachedEconomicLean" | "cachedSocialLean">>({
+          _id: 1,
+          name: 1,
+          cachedEconomicLean: 1,
+          cachedSocialLean: 1,
+        })
+        .toArray(),
       stateDemographicsCollection(db).find({ countryId }).toArray(),
     ]);
 

@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { CollectiveAgreement } from "@/lib/db/types";
+import type { CollectiveAgreement } from "@/lib/db/types/union";
 import { clampWageLevel } from "@/lib/labour/laborCost";
 import { activeCollectiveAgreementFilter } from "./bargaining";
 import { collectiveAgreementsCollection } from "@/lib/db/repositories/collectiveAgreements";

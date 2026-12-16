@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { MAX_DIVIDEND_RATE } from "@/lib/constants/corporations";
 import { resolveControllingCorporateParent } from "@/lib/corporations/reservedCorporateHoldings";
 import { canActOnCorporationAsParent } from "../authorization";

@@ -6,7 +6,10 @@
  */
 
 import type { Db, ObjectId } from "mongodb";
-import type { Character, CongressLeader, PartyCharter, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CongressLeader } from "@/lib/db/types/leadership";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PartyCharter } from "@/lib/db/types/partyCharter";
 import { vacateAllLeadershipRoles } from "@/lib/congress/leadership/reconcilePartyEligibility";
 import {
   withdrawFromMismatchedPrimaries,

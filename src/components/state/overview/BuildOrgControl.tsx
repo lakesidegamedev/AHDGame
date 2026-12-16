@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useFormatter, useTranslations } from "next-intl";
 import type { OverviewViewModel } from "@/lib/states/overview/types";
-import { useToast } from "@/contexts/ToastContext";
 import { regionPartyApiUrl } from "@/lib/urls";
 import { usePsSpendScope } from "@/components/state/politics/orgActions/usePsSpendScope";
 import { useActionPreview } from "@/components/state/politics/orgActions/useActionPreview";
@@ -22,7 +22,7 @@ type BuildOrgPreview =
       /** Below 1 when the treasury can only part-fund the cash price. */
       fundedFraction?: number;
     }
-  | { ok: false };
+  | { ok: false; message?: string };
 
 /**
  * The Organization pool's call to action: the viewer party's standing, the
@@ -40,8 +40,14 @@ export function BuildOrgControl({
   viewerPartyId?: string | null;
 }) {
   const router = useRouter();
-  const { showToast } = useToast();
+  const translate = useTranslations("parties.buildOrganization");
+  const format = useFormatter();
   const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{
+    summary: string;
+    stopReason?: string;
+    error?: boolean;
+  } | null>(null);
   const [count, setCount] = useState(1);
   const [bumpKey, setBumpKey] = useState(0);
   // Authoritative next-click estimate returned by the last successful spend.
@@ -107,6 +113,13 @@ export function BuildOrgControl({
     apiBase ? `${apiBase}/build-org/preview` : null,
     { enabled: !!apiBase, refetchKey: bumpKey }
   );
+  const { preview: statePreview } = useActionPreview<BuildOrgPreview>(
+    apiBase ? `${apiBase}/build-org/preview?psPool=state` : null,
+    {
+      enabled: !!apiBase && !!eligibleScopes?.state && !!eligibleScopes?.national,
+      refetchKey: bumpKey,
+    }
+  );
 
   // Once a fresh refetch resolves, defer to it (it reflects any cross-surface or
   // cross-turn pressure changes the optimistic value can't see).
@@ -120,6 +133,7 @@ export function BuildOrgControl({
 
   const handleBuildOrg = async (psPool?: "state" | "national") => {
     if (!buildOrgUrl) return;
+    setResult(null);
     setBusy(true);
     try {
       const r = await fetch(buildOrgUrl, {
@@ -129,7 +143,7 @@ export function BuildOrgControl({
       });
       const d = await r.json();
       if (!r.ok) {
-        showToast(apiErrorText(d, "Build Organization failed"), "error");
+        setResult({ summary: apiErrorText(d, "Build Organization failed"), error: true });
         return;
       }
       const cashCost = d.cashCost as number | undefined;
@@ -137,17 +151,17 @@ export function BuildOrgControl({
         cashCost !== undefined
           ? ` and ${CURRENCY_SYMBOLS[buildOrgCurrency as keyof typeof CURRENCY_SYMBOLS] ?? "$"}${Math.round(cashCost).toLocaleString("en-US")}`
           : "";
-      showToast(
-        `${d.completed != null ? `${d.completed} of ${count} builds completed. ` : ""}Organization ${(d.orgGain as number) >= 0 ? "+" : ""}${(d.orgGain as number).toFixed(2)}% for ${(d.psCost as number).toFixed(0)} PS${cash}${d.stopReason ? ` Stopped: ${d.stopReason}` : ""}`,
-        "success"
-      );
+      setResult({
+        summary: `${d.completed != null ? `${d.completed} of ${count} builds completed. ` : ""}Organization ${(d.orgGain as number) >= 0 ? "+" : ""}${(d.orgGain as number).toFixed(2)}% for ${(d.psCost as number).toFixed(0)} PS${cash}.`,
+        stopReason: d.stopReason,
+      });
       // Apply the server's next-click estimate immediately so the line reflects
       // the escalated pressure ladder without waiting on the async refetch.
       setLiveEstimate((d.nextPreview as BuildOrgPreview | undefined) ?? null);
       setBumpKey((k) => k + 1);
       router.refresh();
     } catch {
-      showToast("Network error", "error");
+      setResult({ summary: "Network error", error: true });
     } finally {
       setBusy(false);
     }
@@ -241,6 +255,34 @@ export function BuildOrgControl({
         )}
       </div>
 
+      <div role="status" aria-atomic="true">
+        {busy && <p className="text-body-sm text-muted">Building organization…</p>}
+        {result && (
+          <div className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body-sm">
+            <p className={result.error ? "text-error" : "text-foreground"}>{result.summary}</p>
+            {result.stopReason && <p className="mt-1 text-warning">{result.stopReason}</p>}
+          </div>
+        )}
+      </div>
+
+      {eligibleScopes?.state && eligibleScopes?.national && statePreview && (
+        <p className="text-body-sm text-muted">
+          {statePreview.ok && statePreview.cashPrice != null
+            ? translate("stateQuote", {
+                strength: statePreview.effectiveCost,
+                cash: format.number(Math.round(statePreview.cashPrice), {
+                  style: "currency",
+                  currency: buildOrgCurrency,
+                  maximumFractionDigits: 0,
+                }),
+              })
+            : statePreview.ok
+              ? translate("stateQuoteUnavailable")
+              : translate("stateQuoteError", {
+                  error: statePreview.message ?? translate("stateQuoteUnavailable"),
+                })}
+        </p>
+      )}
       {estimate?.ok ? (
         <div className="space-y-0.5">
           <p className="text-body-sm text-muted">

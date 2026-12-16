@@ -5,6 +5,8 @@ vi.mock("../../crisisNews", () => ({
   emitRecoveryCompleteNews: vi.fn().mockResolvedValue(undefined),
 }));
 
+import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
+import { drainDeferredTurnWork } from "@/lib/turn/deferredTurnWork";
 import { processSovereignRecoveryTurn } from "../recoveryTurn";
 import { emitRecoveryCompleteNews } from "../../crisisNews";
 import { RECOVERY_FLOOR_TURNS, RECOVERY_DISCIPLINE_REQUIRED_STREAK } from "../../constants";
@@ -13,6 +15,10 @@ interface FakeBudget {
   _id: string;
   countryId: string;
   sovereignCrisisState: string;
+  crisisChoice?: "repudiate" | "restructure";
+  creditRating?: "AAA" | "BB" | "CCC";
+  debtToGdpRatio?: number;
+  lastDefaultTurn?: number;
   recoveryStartedAt?: { turn: number } | null;
   recoveryFiscalDisciplineStreak?: number;
   recoveryGdpPenaltyTurnsRemaining?: number | null;
@@ -32,7 +38,9 @@ function makeDb(rows: FakeBudget[]) {
         toArray: vi
           .fn()
           .mockImplementation(async () =>
-            active.filter((r) => r.sovereignCrisisState === "recovering")
+            active.filter(
+              (r) => r.sovereignCrisisState === "recovering" || r.lastDefaultTurn != null
+            )
           ),
       }),
       bulkWrite: vi.fn(
@@ -63,6 +71,62 @@ beforeEach(() => {
 });
 
 describe("processSovereignRecoveryTurn", () => {
+  it("corrects a settled historic default in place and releases its rating at expiry", async () => {
+    const { db, sets } = makeDb([
+      {
+        _id: "federal",
+        countryId: "US",
+        sovereignCrisisState: "normal",
+        lastDefaultTurn: 388,
+        crisisChoice: "repudiate",
+        creditRating: "AAA",
+        debtToGdpRatio: 0,
+      },
+    ]);
+
+    expect(await processSovereignRecoveryTurn(db, 554)).toEqual({
+      countriesEvaluated: 0,
+      countriesExited: [],
+    });
+    await processSovereignRecoveryTurn(db, 555);
+    await processSovereignRecoveryTurn(db, 964);
+
+    expect(sets.map((row) => row.$set)).toEqual([{ creditRating: "BB" }, { creditRating: "AAA" }]);
+  });
+
+  it("restores the downgrade for countries already recovering with a stale rating", async () => {
+    const recovering = { sovereignCrisisState: "recovering", recoveryStartedAt: { turn: 100 } };
+    const { db, sets } = makeDb([
+      {
+        ...recovering,
+        _id: "federal",
+        countryId: "US",
+        crisisChoice: "repudiate",
+        creditRating: "AAA",
+      },
+      {
+        ...recovering,
+        _id: "NG",
+        countryId: "NG",
+        crisisChoice: "restructure",
+        creditRating: "AAA",
+      },
+      {
+        ...recovering,
+        _id: "CN",
+        countryId: "CN",
+        crisisChoice: "restructure",
+        creditRating: "CCC",
+      },
+    ]);
+
+    await processSovereignRecoveryTurn(db, 120);
+
+    expect(sets[0].$set.creditRating).toBe("CCC");
+    expect(sets[1].$set.creditRating).toBe("B");
+    expect(sets[2].$set).not.toHaveProperty("creditRating");
+  });
+
   it("evaluates only countries in recovering state", async () => {
     const { db, sets } = makeDb([
       {
@@ -134,7 +198,21 @@ describe("processSovereignRecoveryTurn", () => {
     ]);
     await processSovereignRecoveryTurn(db, 100 + RECOVERY_FLOOR_TURNS);
     expect(sets[0].$set.sovereignCrisisState).toBe("normal");
+    expect(emitRecoveryCompleteNews).not.toHaveBeenCalled();
+    await drainDeferredTurnWork();
     expect(emitRecoveryCompleteNews).toHaveBeenCalledWith("US", 100 + RECOVERY_FLOOR_TURNS);
+  });
+
+  it("skips settlement when a recovery row has no transition", async () => {
+    const { db, sets } = makeDb([
+      { _id: "federal", countryId: "US", sovereignCrisisState: "recovering" },
+    ]);
+    expect(await processSovereignRecoveryTurn(db, 100)).toEqual({
+      countriesEvaluated: 1,
+      countriesExited: [],
+    });
+    expect(sets).toHaveLength(0);
+    expect(withTurnValueSettlement).not.toHaveBeenCalled();
   });
 
   it("returns empty report when no countries are recovering", async () => {
@@ -147,12 +225,9 @@ describe("processSovereignRecoveryTurn", () => {
 
 // Formula/transport fixture; atomic monetary tests exercise the real settlement.
 vi.mock("@/lib/turn/withTurnValueSettlement", () => ({
-  withTurnValueSettlement: async (
-    db: unknown,
-    _phase: string,
-    _turn: number,
-    work: (db: unknown) => unknown
-  ) => work(db),
+  withTurnValueSettlement: vi.fn(
+    async (db: unknown, _phase: string, _turn: number, work: (db: unknown) => unknown) => work(db)
+  ),
 }));
 vi.mock("@/lib/db/sessionDb", () => ({
   afterCommit: async (_db: unknown, work: () => unknown) => work(),

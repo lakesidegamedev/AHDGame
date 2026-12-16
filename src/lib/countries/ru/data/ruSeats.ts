@@ -34,3 +34,14 @@ export const RU_NATIONALITIES_SEATS: Record<string, number> = {
   CAS: 111, // Uzbek + Turkmen + Tajik + Kirghiz SSRs (100) + Karakalpak ASSR (11)
   MOL: 25, // Moldavian SSR
 };
+
+/** Include a republic only when the Cold War roster actually contains it. */
+export function nationalitiesSeatsForRegions(regionIds: readonly string[], preset?: string) {
+  if (preset !== "1953-default" && preset !== "1979-default") return RU_NATIONALITIES_SEATS;
+  const present = new Set(regionIds);
+  const republics = ["SU_UKR", "SU_BLR", "SU_EE", "SU_LV", "SU_LT"];
+  return {
+    ...RU_NATIONALITIES_SEATS,
+    ...Object.fromEntries(republics.filter((id) => present.has(id)).map((id) => [id, 25])),
+  };
+}

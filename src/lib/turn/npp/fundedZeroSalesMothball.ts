@@ -5,6 +5,7 @@
 import type { ObjectId } from "mongodb";
 import type { CorporateSector } from "@/lib/db/types";
 import { chooseFundedRestart } from "@/lib/market/producerMarket/fundedRestartRules";
+import { offtakeUnits } from "@/lib/market/producerMarket/captiveDeliveryRules";
 import type { NppCorpDecision, NppCorpDecisionContext } from "@/lib/turn/npp/corpDecisionTypes";
 import type { OperatorPermissions } from "@/lib/corporations/rules/operatorPolicy";
 import { inManualRestartGrace } from "@/lib/turn/npp/nppCorporationTuning";
@@ -63,11 +64,24 @@ export function pushFundedZeroSalesMothballs({
           },
         },
       });
+    const captive = (ctx.captiveDeliveryStage ?? 0) >= 1;
     for (const sector of sectors) {
       if (reopen && sector._id.equals(reopen._id)) continue;
       const id = sector._id.toString();
       if (sector.mothballed === true || newlyMothballedIds.has(id)) continue;
       if (inManualRestartGrace(sector, ctx.turn)) continue;
+      const receipt = sector.producerSettlement;
+      if (
+        captive &&
+        receipt != null &&
+        (receipt.turn === ctx.turn - 1 || receipt.turn === ctx.turn) &&
+        (ctx.fundedWorldEpoch == null || receipt.worldEpoch === ctx.fundedWorldEpoch) &&
+        offtakeUnits({
+          soldUnits: receipt.soldUnits,
+          products: receipt.products ?? undefined,
+        }) > 0
+      )
+        continue;
       if ((sector.producerZeroSalesTurns ?? 0) < AI_ZERO_SALES_MOTHBALL_TURNS) continue;
       sectorUpdates.push({
         filter: { _id: sector._id, mothballed: { $ne: true } },

@@ -1,7 +1,7 @@
 /** Build the per-run indexes used by NPP corporation decisions. */
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 import type { NPP } from "@/lib/db/types/npp";
-import { deriveCeoArchetype, type CeoArchetype } from "@/lib/turn/ceoArchetype";
+import { deriveCeoArchetype, type CeoArchetype } from "@/lib/npp/ceoArchetype";
 
 type NppPersonalityRow = Pick<NPP, "_id"> & Partial<Pick<NPP, "personality">>;
 type NppDecisionCorporation = Pick<Corporation, "_id" | "ceoId" | "ceoType">;

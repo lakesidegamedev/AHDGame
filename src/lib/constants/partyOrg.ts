@@ -6,6 +6,8 @@
  * `docs/engineering/architecture-boundaries.md`).
  */
 
+import { UK_COMMONS_CYCLE_PERIOD_HOURS, UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS } from "./turnTime";
+
 /** Election cycle lengths in turns */
 export const CYCLE_TURNS = {
   // US election types
@@ -13,9 +15,9 @@ export const CYCLE_TURNS = {
   senate: 288,
   house: 96,
   stateSenate: 192,
-  // UK election types (commons = 5 year term = 240 turns; regionalCouncil syncs with commons)
-  commons: 240,
-  regionalCouncil: 240,
+  // UK national and council elections run on independent calendars.
+  commons: UK_COMMONS_CYCLE_PERIOD_HOURS,
+  regionalCouncil: UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS,
   // JP election types (shugiin = 4 year term = 192; sangiin = 6 year term per class = 288)
   shugiin: 192,
   sangiin: 288,

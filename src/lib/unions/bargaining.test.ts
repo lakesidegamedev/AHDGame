@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { UNION_STRIKE_CALL_COOLDOWN_TURNS } from "./unionEconomy";
-import type { BargainingCampaign, Union } from "@/lib/db/types";
+import type { BargainingCampaign, Union } from "@/lib/db/types/union";
 import {
   BARGAINING_DEADLINE_TURNS,
   buildBargainingEscalationPlan,

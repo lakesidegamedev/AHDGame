@@ -7,7 +7,7 @@
  */
 import { ObjectId, type Db } from "mongodb";
 import type { AdminLog } from "@/lib/db/types/adminLog";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
 

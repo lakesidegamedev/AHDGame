@@ -22,7 +22,7 @@ import { resolveCabinetRoster } from "@/lib/cabinet/rosterEra";
 import { getLiveGameYear } from "@/lib/cabinet/liveGameYear";
 import { getCountryState } from "@/lib/countryState";
 import { type CountryId } from "@/lib/constants/countries";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { ShadowCabinetAppointment } from "@/lib/db/types/party";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { resolveOppositionLeaderForCountry } from "@/lib/parliament/oppositionLeader";
@@ -116,13 +116,12 @@ export async function appointShadowCabinetHandler(request: Request, countryId: C
     );
     if (!position) throw badRequest("Invalid cabinet position");
 
-    // Validate the appointee is a real eligible character. Reuse the exact
-    // eligibility the real cabinet uses (seated player, not the head of
-    // government, not already a sitting minister); the sitting PM is excluded so
-    // the head of government cannot be shadow-appointed.
+    // Shadow posts are held by seated legislators outside the government.
     const govFormation = await getGovernmentFormationsCollection(db).findOne({ _id: countryId });
     const pmCharacterId = govFormation?.pmCharacterId ?? new ObjectId();
-    const eligible = await getEligibleCabinetCharacters(db, countryId, pmCharacterId);
+    const eligible = await getEligibleCabinetCharacters(db, countryId, pmCharacterId, {
+      shadow: true,
+    });
     const chosen = eligible.find((candidate) => candidate._id === characterIdStr);
     if (!chosen) throw forbidden("That character is not eligible for the shadow cabinet");
 

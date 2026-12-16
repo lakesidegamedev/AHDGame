@@ -74,13 +74,33 @@ describe("buildMarketReadout", () => {
           funded: 100,
           delivered: 90,
           unmet: 10,
-          capacityUnits: 4,
+          capacityUnits: 0,
         },
       ],
       10
     );
     expect(r.products[0].verdict).toBe("idle-covers");
     expect(r.summary).toBe("none-waiting");
+    expect(r.hasUnfilledOrders).toBe(true);
+  });
+
+  it("reports unfilled orders even when they leave room for less than one site", () => {
+    const r = buildMarketReadout(
+      [
+        {
+          commodity: "healthcare_services",
+          scope: "regional",
+          funded: 10,
+          delivered: 8,
+          unmet: 2,
+          capacityUnits: 1.33,
+        },
+      ],
+      5
+    );
+    expect(r.products[0]).toMatchObject({ verdict: "partial-room", facilities: 0 });
+    expect(r.hasUnfilledOrders).toBe(true);
+    expect(r.fullMixFacilities).toBe(0);
   });
 
   it("never reports a glut from missing measurements", () => {

@@ -80,21 +80,18 @@ function prefersReducedMotion(): boolean {
  * now and then does something from the variety set.
  */
 export function KeirSprite({ mood, scale = 1 }: { mood: KeirMood; scale?: number }) {
+  return <KeirAnimation key={mood} mood={mood} scale={scale} />;
+}
+
+function KeirAnimation({ mood, scale }: { mood: KeirMood; scale: number }) {
   const [playing, setPlaying] = useState<KeirMood>(mood);
   const [frame, setFrame] = useState(0);
   const idleTicks = useRef(0);
-
-  /* eslint-disable react-hooks/set-state-in-effect -- the requested mood restarts the animation */
-  useEffect(() => {
-    setPlaying(mood);
-    idleTicks.current = 0;
-  }, [mood]);
 
   useEffect(() => {
     if (prefersReducedMotion()) return;
     const state = KEIR_STATES[playing];
     let f = 0;
-    setFrame(0);
     const timer = window.setInterval(() => {
       f += 1;
       if (f < state.frames) {
@@ -102,6 +99,7 @@ export function KeirSprite({ mood, scale = 1 }: { mood: KeirMood; scale?: number
         return;
       }
       if (!state.loop) {
+        setFrame(0);
         setPlaying("idle");
         return;
       }
@@ -117,7 +115,6 @@ export function KeirSprite({ mood, scale = 1 }: { mood: KeirMood; scale?: number
     }, 1000 / state.fps);
     return () => window.clearInterval(timer);
   }, [playing]);
-  /* eslint-enable react-hooks/set-state-in-effect */
 
   const state = KEIR_STATES[playing];
   const px = CELL * scale;

@@ -1,11 +1,11 @@
 import type { CountryId } from "@/lib/constants/countries";
 import { DEFAULT_LEGACY_COUNTRY_ID } from "@/lib/constants/countries";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { applyMetricPresetToMetrics, getRegionMetricPresets } from "@/lib/seeds/metricPresets";
-import { stateMetrics } from "@/lib/seeds/reference/stateMetrics";
-import { applyEra1991Adjustments } from "@/lib/seeds/reference/stateMetrics1991";
+import { stateMetrics } from "@/lib/countries/us/data/usStateMetrics";
+import { applyEra1991Adjustments } from "@/lib/countries/us/data/usStateMetrics1991";
 import { apply1991IncomeVintage } from "@/lib/seeds/reference/income1991";
-import { stateMetrics1991 } from "@/lib/seeds/reference/stateMetrics1991";
+import { stateMetrics1991 } from "@/lib/countries/us/data/usStateMetrics1991";
 import { JP_GEOGRAPHY } from "@/lib/countries/jp/geography";
 import { US_GEOGRAPHY } from "@/lib/countries/us/geography";
 import { UK_GEOGRAPHY } from "@/lib/countries/uk/geography";

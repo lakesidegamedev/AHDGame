@@ -1,5 +1,7 @@
 import { ApiError, badRequest, forbidden, notFound } from "@/lib/api/errors";
-import type { Character, PlayerMail, PlayerMailReport, User } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { PlayerMail, PlayerMailReport } from "@/lib/db/types/playerMail";
+import type { User } from "@/lib/db/types/user";
 import { ObjectId, type Db } from "mongodb";
 import { createNotifications } from "@/lib/notifications";
 import { containsSlur } from "@/lib/moderation";

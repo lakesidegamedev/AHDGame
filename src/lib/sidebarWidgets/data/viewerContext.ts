@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import type { User } from "@/lib/db/types/user";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { CountryId } from "@/lib/constants/countries";
 import { getGameStateCore, type GameStateCore } from "@/lib/gameState";
 import { charactersCollection } from "@/lib/db/repositories/characters";

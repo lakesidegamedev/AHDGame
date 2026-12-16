@@ -6,7 +6,7 @@ import { conflict } from "@/lib/api/errors";
 import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type { CareerEvent, OfficeType } from "@/lib/db/types";
+import type { CareerEvent, OfficeType } from "@/lib/db/types/character";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import {
   getExecutiveOfficialFilter,

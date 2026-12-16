@@ -171,8 +171,9 @@ export function backgroundTradeOutcomes(input: {
   orders: readonly PurchaseOrder[];
   openingCash: ReadonlyMap<string, number>;
   closingCash: ReadonlyMap<string, number>;
-  /** Settled spend per fill (producerFillSpend). */
-  fills: readonly { buyerAccountId: string; amount: number }[];
+  /** Settled spend per fill or summed by account. */
+  fills?: readonly { buyerAccountId: string; amount: number }[];
+  spentByAccount?: ReadonlyMap<string, number>;
 }): Map<string, BackgroundTradeOutcome> {
   const out = new Map<string, BackgroundTradeOutcome>();
   const byAccount = new Map<string, BackgroundTradeOutcome>();
@@ -189,9 +190,13 @@ export function backgroundTradeOutcomes(input: {
     const row = byAccount.get(o.accountId);
     if (row) row.requestedValue += o.maximumSpend ?? 0;
   }
-  for (const f of input.fills) {
+  for (const f of input.fills ?? []) {
     const row = byAccount.get(f.buyerAccountId);
     if (row && f.amount > 0) row.boughtValue += f.amount;
+  }
+  for (const [accountId, amount] of input.spentByAccount ?? []) {
+    const row = byAccount.get(accountId);
+    if (row && amount > 0) row.boughtValue += amount;
   }
   for (const [accountId, row] of byAccount) {
     const opening = input.openingCash.get(accountId) ?? 0;

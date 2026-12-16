@@ -1,4 +1,4 @@
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { calculateRecruitmentSlots } from "./recruitment";
 
 export interface MergeNppCullResult {

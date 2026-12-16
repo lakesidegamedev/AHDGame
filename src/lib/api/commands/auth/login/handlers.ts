@@ -5,7 +5,7 @@ import { createHash, randomBytes, randomUUID } from "crypto";
 import { getDb } from "@/lib/mongodb";
 import { SignJWT } from "jose";
 import { cookies } from "next/headers";
-import { getJwtSecret, getAuthCookieOptions, getTrackingCookieOptions } from "@/lib/auth";
+import { getJwtSecret, getSessionCookieOptions, getTrackingCookieOptions } from "@/lib/auth";
 import { needsCharacterHint } from "@/lib/auth/characterGate";
 import { setCharacterGateCookie } from "@/lib/auth/characterGateCookie";
 import { resolveReauthIssuedAt } from "@/lib/auth/sessionIssue";
@@ -77,7 +77,11 @@ function hashIp(ip: string): string | undefined {
 export async function POST(request: Request) {
   try {
     const clientIp = await getClientIp();
-    const limit = await durableRateLimit(clientIp, AUTH_LIMITS.maxRequests, AUTH_LIMITS.windowMs);
+    const limit = await durableRateLimit(
+      `login:${clientIp}`,
+      AUTH_LIMITS.maxRequests,
+      AUTH_LIMITS.windowMs
+    );
     if (!limit.ok) return rateLimitResponse(limit.retryAfter);
 
     const parsed = await parseJsonBody(request, loginBodySchema);
@@ -356,7 +360,7 @@ export async function POST(request: Request) {
       return errorResponse(401, "Invalid credentials");
     }
 
-    cookieStore.set(AUTH_COOKIE_NAME, token, await getAuthCookieOptions());
+    cookieStore.set(AUTH_COOKIE_NAME, token, await getSessionCookieOptions());
 
     // Seed the character-creation hint cookie so a player with no character is
     // redirected to /create-character from their first navigation (the /api/auth/me

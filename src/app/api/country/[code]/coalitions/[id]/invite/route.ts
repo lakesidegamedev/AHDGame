@@ -64,10 +64,13 @@ export async function POST(
     }
 
     // Find target party
-    const targetParty = await politicalPartiesCollection(db).findOne({
-      sequentialId: parsed.data.partySequentialId,
-      countryId,
-    });
+    const targetParty = await politicalPartiesCollection(db).findOne(
+      {
+        sequentialId: parsed.data.partySequentialId,
+        countryId,
+      },
+      { projection: { _id: 1, coalitionId: 1, chairId: 1, regimeStatus: 1 } }
+    );
     if (!targetParty) {
       throw notFound("Target party not found.");
     }
@@ -78,10 +81,13 @@ export async function POST(
     const runtimeConfig = { governmentType: runtime.governmentType };
     if (runtime.governmentType === "onePartyState") {
       const invitingPartySeqId = parseInt(character.party ?? "0", 10);
-      const invitingParty = await politicalPartiesCollection(db).findOne({
-        sequentialId: invitingPartySeqId,
-        countryId,
-      });
+      const invitingParty = await politicalPartiesCollection(db).findOne(
+        {
+          sequentialId: invitingPartySeqId,
+          countryId,
+        },
+        { projection: { regimeStatus: 1 } }
+      );
       if (!canInviteToCoalition(runtimeConfig, invitingParty)) {
         throw forbidden("Only the ruling party may invite parties to a coalition in this country.");
       }

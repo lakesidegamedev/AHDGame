@@ -13,14 +13,15 @@
  * other case uses the composition-driven headcount below.
  */
 
-export type CaseAxis = "economic" | "social";
-export type MajorityDirection = 1 | -1;
-export type CaseOutcome = "affirmed" | "diverged";
+import {
+  tallyBench,
+  type CaseAxis,
+  type MajorityDirection,
+  type SeatedJusticeLean,
+} from "@/lib/courts/benchTally";
+export type { CaseAxis, MajorityDirection, SeatedJusticeLean } from "@/lib/courts/benchTally";
 
-export interface SeatedJusticeLean {
-  economicLean: number;
-  socialLean: number;
-}
+export type CaseOutcome = "affirmed" | "diverged";
 
 export interface CaseDivergenceResult {
   /** Count of seated (non-vacant) justices considered — vacant seats never appear in this list at all. */
@@ -70,19 +71,8 @@ export function decideCaseOutcome(
   historicalMajorityDirection: MajorityDirection,
   options?: DecideCaseOutcomeOptions
 ): CaseDivergenceResult {
-  let positiveCount = 0;
-  let negativeCount = 0;
-  let neutralCount = 0;
-
-  for (const justice of seatedJustices) {
-    const lean = axis === "economic" ? justice.economicLean : justice.socialLean;
-    if (lean > 0) positiveCount++;
-    else if (lean < 0) negativeCount++;
-    else neutralCount++;
-  }
-
-  const majoritySide: MajorityDirection | 0 =
-    positiveCount > negativeCount ? 1 : negativeCount > positiveCount ? -1 : 0;
+  const tally = tallyBench(seatedJustices, axis);
+  const { majoritySide } = tally;
 
   // A tied or empty bench cannot overrule: majoritySide 0 must affirm.
   // Otherwise it never equals the authored ±1 direction and fires as a
@@ -94,12 +84,5 @@ export function decideCaseOutcome(
         ? "affirmed"
         : "diverged";
 
-  return {
-    seatedCount: seatedJustices.length,
-    positiveCount,
-    negativeCount,
-    neutralCount,
-    majoritySide,
-    outcome,
-  };
+  return { ...tally, outcome };
 }

@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { CN_1991_MACROREGION_POPULATION } from "./cnPopulation1991";
 import { allocatePopulationTotal } from "@/lib/seeds/rules/populationAllocation";
 import { POPULATION_TOTALS_1991 } from "@/lib/seeds/reference/populationTotals1991";

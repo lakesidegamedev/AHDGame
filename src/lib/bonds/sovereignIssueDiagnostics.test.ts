@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import {
   classifySovereignDemandGap,

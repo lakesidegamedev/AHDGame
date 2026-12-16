@@ -15,7 +15,7 @@
  * DC = 0. stateSenateSeats/region are era-invariant.
  * National anchors: US 1980 pop ≈ 226.5M; nominal GDP 1979 ≈ $2.63T.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const states1979: State[] = [
   // Northeast

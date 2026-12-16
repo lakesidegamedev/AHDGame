@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import type { TurnLog } from "@/lib/db/types";
+import type { TurnLog } from "@/lib/db/types/turnLog";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAdmin", () => ({ requireAdmin: vi.fn() }));
@@ -74,7 +74,6 @@ describe("GET /api/admin/logs/hourly", () => {
     const toArray = vi.fn().mockResolvedValue(logs);
     const limit = vi.fn().mockReturnValue({ toArray });
     const sort = vi.fn().mockReturnValue({ limit, toArray });
-    db.collectionMocks.turnLogs.createIndex.mockResolvedValue("createdAt_1");
     db.collectionMocks.turnLogs.find.mockReturnValue({ sort, limit, toArray });
 
     const { GET } = await import("./route");
@@ -82,6 +81,10 @@ describe("GET /api/admin/logs/hourly", () => {
     const json = await response.json();
 
     expect(response.status).toBe(200);
+    expect(db.collectionMocks.turnLogs.createIndex).not.toHaveBeenCalled();
+    expect(db.collectionMocks.turnLogs.find).toHaveBeenCalledWith({
+      createdAt: { $gte: new Date("2026-04-28T10:00:00.000Z") },
+    });
     expect(json.count).toBe(2);
     expect(json.logs[0].phaseStatuses).toEqual(
       expect.objectContaining({

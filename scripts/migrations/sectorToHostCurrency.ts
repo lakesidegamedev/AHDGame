@@ -41,7 +41,7 @@ import {
   resolveCorpLiquidCurrencyCode,
   resolveSectorHostCurrencyCode,
 } from "../../src/lib/currency/corporationCapital";
-import type { Corporation, CorporateSector } from "../../src/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 
 const MARKER_ID = "sector-to-host-currency";
 

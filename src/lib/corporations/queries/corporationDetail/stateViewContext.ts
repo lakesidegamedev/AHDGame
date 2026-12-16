@@ -2,13 +2,10 @@ import type { Db } from "mongodb";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
 import { loadEconomicModelsByCountry } from "@/lib/economicModels/queries";
 import type { EconomicModelState } from "@/lib/constants/economicModels";
-import type {
-  Corporation,
-  CorporateSector,
-  FederalBudget,
-  GameState,
-  StateResourceCapacity,
-} from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import type { TurnReferenceData, TurnStateProjection } from "@/lib/corporations/turnReferenceData";
 import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
 import { loadOwnedMetricInputs } from "@/lib/resetMetrics/loadOwnedInputs";
@@ -142,6 +139,12 @@ export async function loadStateViewContext(
             "taxRates.foreignCorporateTax": 1,
             "taxRates.incomeTaxHigh": 1,
             "taxRates.incomeTax": 1,
+            "taxRates.exciseDuty": 1,
+            "taxRates.carbonTax": 1,
+            "taxRates.resourceWindfallTax": 1,
+            "taxRates.digitalServicesTax": 1,
+            "taxRates.stampDuty": 1,
+            "taxRates.bankLevy": 1,
             // Read by the expropriation-risk and SOE overreach margin terms.
             // Missing from this projection, both maps were always empty and
             // the corp page computed those terms as zero.

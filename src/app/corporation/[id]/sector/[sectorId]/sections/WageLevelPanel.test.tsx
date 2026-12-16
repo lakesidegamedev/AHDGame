@@ -40,7 +40,7 @@ describe("WageLevelPanel", () => {
         onSave={noop}
       />
     );
-    expect(screen.getByText(/1\.20×/)).toBeTruthy();
+    expect(screen.getAllByText(/1\.20×/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/\+20%/)).toBeTruthy();
     expect(screen.getByText(/0\.55× the median industry/)).toBeTruthy();
     expect(screen.getByText(/0\.66× the median industry/)).toBeTruthy();
@@ -173,5 +173,11 @@ describe("WageLevelPanel", () => {
       />
     );
     expect(screen.getByText(/Wage bill at 1\.50×: about M1250 per turn, now M1000/)).toBeTruthy();
+    const previewGrid = screen.getByTestId("wage-impact-preview");
+    expect(previewGrid.textContent).toContain("Projected wage bill");
+    expect(previewGrid.textContent).toContain("Cash change (wages)");
+    expect(previewGrid.textContent).toContain("+M250/turn");
+    expect(previewGrid.textContent).toContain("Unionization drift target");
+    expect(previewGrid.textContent).toContain("Staffing fill target");
   });
 });

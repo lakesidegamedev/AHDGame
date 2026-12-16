@@ -4,6 +4,7 @@ import { ENDPOINTS } from "@/lib/publicApi/catalog";
 import { publicApiGuard } from "@/lib/publicApi/middleware";
 import { publicApiMaxRequests } from "@/lib/publicApi/tierLimits";
 import { CDN_BASE } from "@/lib/images/cdnUrls";
+import { runtimeConfig } from "@/lib/config/runtime";
 
 export { ENDPOINTS } from "@/lib/publicApi/catalog";
 
@@ -13,7 +14,7 @@ export async function GET(request: Request) {
     const guard = await publicApiGuard(request, "meta");
     if (!guard.ok) return guard.response;
 
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+    const baseUrl = runtimeConfig.publicBaseUrlOrDefault();
     return NextResponse.json(
       {
         ok: true,

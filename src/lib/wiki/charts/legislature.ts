@@ -38,7 +38,7 @@ import {
   MINISTERIAL_ACTION_ACCRUAL_TURNS,
   MINISTERIAL_ACTION_CAP,
 } from "@/lib/constants/cabinetMechanicsTypes";
-import { driftCondition, fundingDef } from "@/lib/constants/cabinetEstates";
+import { driftCondition, fundingDef } from "@/lib/cabinet/rules/estates";
 import { assessCourtConcentration } from "@/lib/governanceStyle/competition";
 import { calculateNppWhipSuccessChance } from "@/lib/partyWhips/whipSuccess";
 import type { WikiChartBuilder, WikiChartSpec } from "./types";

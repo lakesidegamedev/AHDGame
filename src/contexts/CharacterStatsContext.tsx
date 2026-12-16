@@ -98,6 +98,8 @@ export interface CharacterStats {
   bonusActionsFromParty: number;
   dividendIncome: number;
   bondIncome: number;
+  /** Actual LOC garnishment from the most recently completed turn, in anchor units. */
+  garnishmentLastTurn?: number;
   electionStats: ElectionStats | null;
 }
 
@@ -154,6 +156,8 @@ export function buildStatusPatch(data: Record<string, unknown>): Partial<Charact
     patch.electionStats = (data.electionStats as ElectionStats | null) ?? null;
   if (typeof data.dividendIncome === "number") patch.dividendIncome = data.dividendIncome;
   if (typeof data.bondIncome === "number") patch.bondIncome = data.bondIncome;
+  if (typeof data.garnishmentLastTurn === "number")
+    patch.garnishmentLastTurn = data.garnishmentLastTurn;
   if (typeof data.projectedIncome === "number") patch.projectedIncome = data.projectedIncome;
   if (typeof data.politicalInfluence === "number")
     patch.politicalInfluence = data.politicalInfluence;
@@ -194,6 +198,7 @@ export function buildStatusStats(data: ClientStatusPayload): CharacterStats {
     bonusActionsFromParty: data.bonusActionsFromParty ?? 0,
     dividendIncome: data.dividendIncome ?? 0,
     bondIncome: data.bondIncome ?? 0,
+    garnishmentLastTurn: data.garnishmentLastTurn ?? 0,
     electionStats: data.electionStats ?? null,
   };
 }

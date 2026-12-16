@@ -55,6 +55,48 @@ describe("shared existing-law funding loader", () => {
     expect(ambiguous.settlements.size).toBe(0);
   });
 
+  it("reads clinical capacity strength from the national account while keeping its cash receipt separate", async () => {
+    const db = createMockDb();
+    const program = {
+      _id: "clinic",
+      country: "US",
+      scope: "national",
+      familyId: "L18",
+      fundingAccountId: "health",
+      effectiveTurn: 2,
+      primaryMetricEffects: [{ metricId: "18", favorableNormalizedPoints: 0.6 }],
+    };
+    db.collection("resetLawPrograms").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([program]),
+    });
+    db.collection("resetDepartmentAccounts").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: "health",
+          countryId: "US",
+          accruedThroughTurn: 10,
+          familyAnnualDemand: { L18: 480 },
+          lastProgramDelivery: {
+            L18: {
+              requested: 15,
+              outlaid: 15,
+              implementationFactor: 1,
+              metricEffectMultiplier: 1.25,
+            },
+          },
+        },
+      ]),
+    });
+    const result = await loadMetricLawDelivery(db as unknown as Db, {
+      worldId: "world",
+      turn: 10,
+      countryIds: ["US"],
+      regions: [],
+    });
+    expect(deliveredMetricEffects(result.programs, result.settlements, 10)["18"]).toBeCloseTo(0.75);
+    expect(metricLawOutlaysAtTurn(result.programs, result.settlements, 10)[0]?.amount).toBe(15);
+  });
+
   it("does not manufacture cash outlays from externally settled capability", async () => {
     const db = createMockDb();
     db.collection("resetLawPrograms").find.mockReturnValue({
@@ -185,6 +227,37 @@ describe("shared existing-law funding loader", () => {
         return deliveredMetricEffects(dataSet.programs, dataSet.settlements, 10)["26"] ?? 0;
       };
       expect(await run([])).toBe(0);
+      expect(
+        await run([
+          {
+            _id: "region",
+            countryId: country,
+            [field]: {
+              law: {
+                implementationFactor: 0.5,
+                metricEffectMultiplier: 7 / 12,
+                lastSettledTurn: 9,
+                validThroughTurn: 10,
+              },
+            },
+          },
+        ])
+      ).toBeCloseTo((0.8 * 7) / 12);
+      expect(
+        await run([
+          {
+            _id: "region",
+            countryId: country,
+            [field]: {
+              law: {
+                implementationFactor: 1,
+                metricEffectMultiplier: 1.25,
+                lastSettledTurn: 10,
+              },
+            },
+          },
+        ])
+      ).toBe(1);
       expect(
         await run([
           {

@@ -17,7 +17,7 @@ describe("applyTransferPricingAudit accrual batching", () => {
     const buyerId = new ObjectId();
     const agreementIds = [new ObjectId(), new ObjectId()];
     const bulkWrite = vi.fn().mockResolvedValue({ modifiedCount: 2 });
-    const agreementFind = vi.fn(() => ({
+    const agreementFind = vi.fn((_query?: unknown) => ({
       toArray: vi.fn(async () =>
         agreementIds.map((_id) => ({ _id, transferPricingExposureAnchor: 10 }))
       ),
@@ -54,5 +54,14 @@ describe("applyTransferPricingAudit accrual batching", () => {
     expect(bulkWrite).toHaveBeenCalledOnce();
     expect(bulkWrite.mock.calls[0]![0]).toHaveLength(2);
     expect(agreementFind).toHaveBeenCalledOnce();
+    expect(agreementFind.mock.calls[0]![0]).toEqual({
+      $or: [
+        { transferPricingPendingAssessment: { $exists: true } },
+        {
+          transferPricingExposureAnchor: { $gte: expect.any(Number) },
+          transferPricingClaim: { $exists: true },
+        },
+      ],
+    });
   });
 });

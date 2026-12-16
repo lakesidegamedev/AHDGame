@@ -9,17 +9,14 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type {
-  PoliticalParty,
-  StatePartyOrg,
-  PartyBudget,
-  NationalPartyElection,
-  StatePartyElection,
-  NPP,
-  Election,
-  ElectionCandidate,
-  ElectedOfficial,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NationalPartyElection } from "@/lib/db/types/nationalPartyElection";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PartyBudget } from "@/lib/db/types/partyBudget";
+import type { StatePartyElection } from "@/lib/db/types/statePartyElection";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { notifyGovernorOfSenateVacancy } from "@/lib/governors/senateVacancy";
 import { statesCollection } from "@/lib/db/repositories/states";

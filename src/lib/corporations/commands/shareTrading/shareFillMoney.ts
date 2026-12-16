@@ -13,10 +13,7 @@ import {
   runMoneyFlowSteps,
   type MoneyFlowStep,
 } from "@/lib/db/nonAtomicMoneyFlow";
-import {
-  markShareFillMoneyCommitted,
-  restoreFailedShareFillClaim,
-} from "@/lib/corporations/commands/shareTrading/shareFillAudit";
+import { markShareFillMoneyCommitted, restoreFailedShareFillClaim } from "./shareFillClaimReceipt";
 import {
   isShareFillMoneyPlan,
   buildShareFillMoneyKey,

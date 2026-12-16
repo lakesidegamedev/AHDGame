@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getPresetSeats } from "@/lib/constants/historicalSeats";
+import { getPresetSeats } from "@/lib/seats/rules/historicalSeats";
 import { seatsForCountry } from "@/lib/constants/presetSeatGroups";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
 import { IE_LOCAL_COUNCIL_SEATS } from "@/lib/countries/ie/data/ieLocalCouncilSeats";

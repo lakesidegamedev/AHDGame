@@ -32,7 +32,7 @@ Busy views show a working set of 24 items, with unread items that need action fi
 - **Mute a type.** In **Settings > Notifications**, switch an alert type off. Use the search box to find a type by name. Muted alerts are hidden from the inbox, from your badge counts and from push. They stay saved and come back, old ones included, when you switch the type back on.
 - **Mute direct-message alerts.** A separate switch hides unread-message badges. The messages are still delivered and still in your inbox.
 - **Snooze one item.** In the open item, press **Snooze** to hide that item for 12 hours. It returns on its own. If you want a type gone for good, mute it instead of snoozing every item.
-- **Archive.** Archiving a notification takes it out of your active views without deleting it. Archiving a mail thread deletes your copy of the received messages, so only archive mail you are done with.
+- **Archive.** Archiving a notification takes it out of your active views without deleting it. Archiving a mail thread deletes your copies of its sent and received messages, so only archive mail you are done with.
 
 ![Notification settings with per-type switches grouped by category and a direct-message alerts switch](/wiki-images/screens/notifications-settings-panel.webp)
 

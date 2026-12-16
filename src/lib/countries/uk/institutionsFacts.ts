@@ -51,8 +51,9 @@ export const UK_CONFIG: CountryConfig = {
         "650 elected MPs from single-member constituencies. The primary legislative chamber.",
     },
   },
+  nationalSupplyYears: 5,
   lowerElectionSystem: {
-    termYears: 5,
+    termYears: 4,
     seatsContested: "all",
     singleMemberConstituencies: true,
     snapElectionsAllowed: true,

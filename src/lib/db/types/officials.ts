@@ -1,11 +1,15 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export type SenateClass = 1 | 2 | 3;
 
 export interface ElectedOfficial {
+  directiveRevision?: number;
   _id: ObjectId;
   impeachmentFilingRevision?: number;
+  billConfidenceRevision?: number;
+  /** Serializes member-filed PM nominations with seat changes. */
+  pmNominationFence?: number;
   countryId?: CountryId;
   officeType:
     | "senate"

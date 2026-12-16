@@ -7,7 +7,7 @@ import {
   isFillClaimStale,
   recoverStaleFillClaims,
 } from "@/lib/forex/fillRecovery";
-import type { CurrencyOrder } from "@/lib/db/types";
+import type { CurrencyOrder } from "@/lib/db/types/currencyOrder";
 import { currencyOrdersCollection } from "@/lib/db/repositories/currencyOrders";
 
 // GET /api/admin/forex/recover - list peer-fill intents stuck in `processing`.

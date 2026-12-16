@@ -89,10 +89,14 @@ export function StateOrganizationPanel({ stateId }: { stateId: string }) {
       ) : (
         <ul className="mb-3 space-y-1 text-body">
           {candidates.map((c) => {
-            const filled = "▓".repeat(c.level);
-            const empty = "░".repeat(STATE_ORG_MAX_LEVEL - c.level);
+            const clampedLevel = Math.max(
+              0,
+              Math.min(STATE_ORG_MAX_LEVEL, Math.floor(c.level ?? 0))
+            );
+            const filled = "▓".repeat(clampedLevel);
+            const empty = "░".repeat(STATE_ORG_MAX_LEVEL - clampedLevel);
             const pct = Math.round(
-              (c.level / STATE_ORG_MAX_LEVEL) * MAX_STATE_ORG_BONUS_PRIMARY * 100
+              (clampedLevel / STATE_ORG_MAX_LEVEL) * MAX_STATE_ORG_BONUS_PRIMARY * 100
             );
             return (
               <li key={c.characterId} className="flex items-center justify-between">

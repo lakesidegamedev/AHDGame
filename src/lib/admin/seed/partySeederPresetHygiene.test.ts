@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { seedDDParties } from "./seedDD";
 import { seedFRParties } from "./seedFR";
 import { seedIEParties } from "./seedIE";
@@ -58,7 +58,7 @@ const CASES: SeederCase[] = [
   {
     name: "seedUKParties",
     run: (db, preset) => seedUKParties(db, noop, preset),
-    module: () => import("@/lib/seeds/uk/ukParties").then((m) => m.ukParties),
+    module: () => import("@/lib/countries/uk/data/ukParties").then((m) => m.ukParties),
     from: "2019-default",
     to: "1953-default",
   },
@@ -68,7 +68,7 @@ const CASES: SeederCase[] = [
       await setWorldPreset(db, preset);
       return seedNIParties(db, noop);
     },
-    module: () => import("@/lib/seeds/uk/ukParties").then((m) => m.ukParties),
+    module: () => import("@/lib/countries/uk/data/ukParties").then((m) => m.ukParties),
     from: "2019-default",
     to: "1953-default",
     // This seeder owns only the two Northern Irish parties.
@@ -77,14 +77,14 @@ const CASES: SeederCase[] = [
   {
     name: "seedDDParties",
     run: (db, preset) => seedDDParties(db, noop, preset),
-    module: () => import("@/lib/seeds/dd/ddParties").then((m) => m.ddParties),
+    module: () => import("@/lib/countries/dd/data/ddParties").then((m) => m.ddParties),
     from: "1979-default",
     to: "1991-default",
   },
   {
     name: "seedFRParties",
     run: (db, preset) => seedFRParties(db, noop, preset),
-    module: () => import("@/lib/seeds/fr/frParties").then((m) => m.frParties),
+    module: () => import("@/lib/countries/fr/data/frParties").then((m) => m.frParties),
     // The French roster has no 2019-era parties at all, so 2019 -> 1953 would
     // strand nothing and prove nothing. The RPR/UDF/PS generation is tagged
     // 1979+1991 and the Front National 1991-only.
@@ -94,7 +94,7 @@ const CASES: SeederCase[] = [
   {
     name: "seedIEParties",
     run: (db, preset) => seedIEParties(db, noop, preset),
-    module: () => import("@/lib/seeds/ie/ieParties").then((m) => m.ieParties),
+    module: () => import("@/lib/countries/ie/data/ieParties").then((m) => m.ieParties),
     from: "2019-default",
     to: "1953-default",
   },
@@ -114,7 +114,7 @@ const CASES: SeederCase[] = [
   {
     name: "seedNGParties",
     run: (db, preset) => seedNGParties(db, noop, preset),
-    module: () => import("@/lib/seeds/ng/ngParties").then((m) => m.ngParties),
+    module: () => import("@/lib/countries/ng/data/ngParties").then((m) => m.ngParties),
     from: "2019-default",
     to: "1953-default",
   },

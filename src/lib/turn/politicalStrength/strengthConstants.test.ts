@@ -17,7 +17,7 @@ import {
   effectiveStatePsCap,
   nationalCapForCountry,
   psInvestmentRate,
-} from "./strengthConstants";
+} from "../../politicalStrength/strengthConstants";
 
 describe("flat passive PS per turn", () => {
   it("national parties gain a flat 20 PS/turn", () => {

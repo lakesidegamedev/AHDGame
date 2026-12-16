@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { ObjectId } from "mongodb";
 import type { FundedSovereignCouponClaim } from "@/lib/db/types/budget";
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 import type { BankingTransition } from "./rules/boundary";
 import { fundedTreasuryPaymentLegs } from "@/lib/budget/rules/treasuryAccrual";
 import {
@@ -48,7 +49,8 @@ export function payoutTransition(
   budgetId: string,
   attemptTurn: number,
   witnessRate = claim.anchorRate,
-  witnessContext?: CouponCashWitnessContext
+  witnessContext?: CouponCashWitnessContext,
+  resetTarget?: ResetTreasuryCashTarget
 ): BankingTransition {
   const key = `${claim.id}:attempt:${attemptTurn}`;
   const legs: BankingTransition["legs"] = [
@@ -56,9 +58,11 @@ export function payoutTransition(
       kind: "debit",
       amount: claim.amountLocal,
       valuation: { currencyCode: claim.currencyCode, localPerAnchor: claim.anchorRate },
-      collection: "federalBudget",
-      filter: { _id: budgetId, treasuryCashLocal: { $gte: claim.amountLocal } },
-      path: "treasuryCashLocal",
+      collection: resetTarget ? resetTarget.collection : "federalBudget",
+      filter: resetTarget
+        ? { ...resetTarget.filter, cash: { $gte: claim.amountLocal } }
+        : { _id: budgetId, treasuryCashLocal: { $gte: claim.amountLocal } },
+      path: resetTarget ? resetTarget.path : "treasuryCashLocal",
       note: "Pay sovereign coupon claims from funded Treasury cash",
     },
   ];
@@ -92,21 +96,43 @@ export function payoutTransition(
       const payeeCurrency = holder.payeeCurrencyCode;
       if (!payeeRate || !payeeCurrency)
         throw new Error(`Missing frozen corporate FX quote for ${claim.id}`);
-      legs.push({
-        kind: "credit",
-        amount: holder.amountAnchor * payeeRate,
-        valuation: { currencyCode: payeeCurrency, localPerAnchor: payeeRate },
-        collection: "corporations",
-        filter: {
-          _id: new ObjectId(holder.id),
-          ...(holder.payeeCurrencyFieldPresent
-            ? { liquidCurrencyCode: holder.payeeCurrencyFieldValue ?? null }
-            : { liquidCurrencyCode: { $exists: false } }),
-          ...(holder.payeeCurrencyUsesCountryFallback ? { countryId: holder.payeeCountryId } : {}),
-        },
-        path: "liquidCapital",
-        note: "Pay frozen sovereign coupon to corporate cash",
-      });
+      const creditAmount = holder.amountAnchor * payeeRate;
+      if (holder.bankPropBook === true) {
+        legs.push({
+          kind: "credit",
+          amount: creditAmount,
+          valuation: { currencyCode: payeeCurrency, localPerAnchor: payeeRate },
+          collection: "corporations",
+          filter: {
+            _id: new ObjectId(holder.id),
+            "bankCharter.status": "active",
+            "bankCharter.currency": payeeCurrency,
+          },
+          path: "bankCharter.cashReserves",
+          ...(creditAmount > 0
+            ? { inc: { "bankCharter.sovereignCouponIncomePaidLifetime": creditAmount } }
+            : {}),
+          note: "Pay frozen sovereign coupon to bank prop-book reserves",
+        });
+      } else {
+        legs.push({
+          kind: "credit",
+          amount: creditAmount,
+          valuation: { currencyCode: payeeCurrency, localPerAnchor: payeeRate },
+          collection: "corporations",
+          filter: {
+            _id: new ObjectId(holder.id),
+            ...(holder.payeeCurrencyFieldPresent
+              ? { liquidCurrencyCode: holder.payeeCurrencyFieldValue ?? null }
+              : { liquidCurrencyCode: { $exists: false } }),
+            ...(holder.payeeCurrencyUsesCountryFallback
+              ? { countryId: holder.payeeCountryId }
+              : {}),
+          },
+          path: "liquidCapital",
+          note: "Pay frozen sovereign coupon to corporate cash",
+        });
+      }
     } else if (holder.kind === "fund") {
       if (!holder.id) throw new Error(`Missing index fund in sovereign coupon ${claim.id}`);
       legs.push({

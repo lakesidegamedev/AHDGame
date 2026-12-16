@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { SCO_CABINET_POSITIONS, SCO_CABINET_MECHANICS, SCO_MINISTERIAL_ORDERS } from "./scoCabinet";
-import { WAL_CABINET_POSITIONS, WAL_CABINET_MECHANICS, WAL_MINISTERIAL_ORDERS } from "./walCabinet";
+import {
+  SCO_CABINET_POSITIONS,
+  SCO_CABINET_MECHANICS,
+  SCO_MINISTERIAL_ORDERS,
+} from "@/lib/countries/sco/data/scoCabinet";
+import {
+  WAL_CABINET_POSITIONS,
+  WAL_CABINET_MECHANICS,
+  WAL_MINISTERIAL_ORDERS,
+} from "@/lib/countries/wal/data/walCabinet";
 import { getCabinetMechanics, getCabinetPositions } from "./cabinetMechanics";
 import { getMinisterialOrders } from "./cabinetOrders";
 import { COUNTRY_CONFIGS } from "./countries";

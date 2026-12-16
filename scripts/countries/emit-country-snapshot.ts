@@ -37,9 +37,9 @@ import { COST_SCALE_ANCHORS } from "../../src/lib/budget/costs";
 import { COUNTRY_MAP_REGISTRY } from "../../src/lib/commodity-map/commodityMapRegistry";
 import { STATE_DISPLAY_NAMES } from "../../src/lib/commodity-map/commodityRegionMappings";
 import { ENERGY_POSITION_BY_COUNTRY } from "../../src/lib/constants/cabinetEnergy";
-import { ESTATE_PORTFOLIO_BY_COUNTRY } from "../../src/lib/constants/cabinetEstates";
+import { ESTATE_PORTFOLIO_BY_COUNTRY } from "../../src/lib/constants/cabinetEstatesTables";
 import { CABINET_IDENTITY } from "../../src/lib/constants/cabinetIdentity";
-import { INFRA_POSITION_BY_COUNTRY } from "../../src/lib/constants/cabinetInfra";
+import { INFRA_POSITION_BY_COUNTRY } from "../../src/lib/constants/cabinetInfraTables";
 import {
   COUNTRY_CONFIGS,
   ERA_COUNTRY_CONFIG_OVERRIDES,

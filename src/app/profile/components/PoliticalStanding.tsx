@@ -1,13 +1,15 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import type { Character, State } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { State } from "@/lib/db/types/state";
 import { SectionHeader } from "./ProfileMeters";
 import { PROFILE_LINK_CLASS } from "./profileStyles";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { ACTION_HOARDING_PENALTY } from "@/lib/actions/recommendationsConstants";
 import { energyActionLimits } from "@/lib/stats/statDrift";
 import { STAT_MIN } from "@/lib/stats/statsConstants";
+import { favorabilityDecay } from "@/lib/government/rules/accountability";
 
 interface PoliticalStandingProps {
   character: Character;
@@ -17,7 +19,6 @@ interface PoliticalStandingProps {
   influenceDecay: string;
   nationalGainPerTurn: string;
   favorability: number;
-  favDecayDisplay: string | null;
   infamy: number;
   infamyPenalty: string | null;
   maxNPI: number;
@@ -178,7 +179,6 @@ export function PoliticalStanding({
   influenceDecay,
   nationalGainPerTurn,
   favorability,
-  favDecayDisplay,
   infamy,
   infamyPenalty,
   maxNPI,
@@ -210,7 +210,8 @@ export function PoliticalStanding({
   const actionsChange = signedChange(actionsPerTurn, 0);
   const influenceChange = signedChange(-Number(influenceDecay), 2);
   const nationalChange = signedChange(Number(nationalGainPerTurn), 2);
-  const favorabilityChange = favDecayDisplay ? signedChange(-Number(favDecayDisplay), 1) : null;
+  const favDecay = favorabilityDecay(favorability, infamy, character.governmentFavorabilityDrain);
+  const favorabilityChange = favDecay.total > 0 ? signedChange(-favDecay.total, 3) : null;
   const partyChange = partyInfluenceNetGain != null ? signedChange(partyInfluenceNetGain, 1) : null;
   const nationalTop = maxNPI.toFixed(1);
 
@@ -295,11 +296,34 @@ export function PoliticalStanding({
     {
       key: "favorability",
       label: t("favorability"),
-      tooltip: <p>{t("favorabilityTooltip")}</p>,
+      tooltip: (
+        <>
+          <p>{t("favorabilityTooltip")}</p>
+          {favDecay.total > 0 && (
+            <div className="space-y-0.5 border-t border-card-border/30 pt-1">
+              <BreakdownLine
+                label={t("favorabilityAboveThreshold")}
+                amount={-favDecay.aboveThreshold}
+                digits={3}
+              />
+              <BreakdownLine
+                label={t("favorabilityFromInfamy")}
+                amount={-favDecay.fromInfamy}
+                digits={3}
+              />
+              <BreakdownLine
+                label={t("favorabilityFromGovernment")}
+                amount={-favDecay.fromGovernment}
+                digits={3}
+              />
+            </div>
+          )}
+        </>
+      ),
       value: `${favorability.toFixed(1)}%`,
       perTurn: favorabilityChange?.text ?? null,
       perTurnTone: favorabilityChange?.tone ?? "neutral",
-      note: favDecayDisplay ? t("favorabilityCooling") : t("favorabilityStable"),
+      note: favDecay.total > 0 ? t("favorabilityCooling") : t("favorabilityStable"),
       noteTone: "neutral",
     },
     {

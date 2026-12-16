@@ -11,7 +11,8 @@ import {
   sumNonMaturedBondPrincipal,
   totalEquityForBonds,
 } from "./corporateBondDefault";
-import type { Bond, Corporation, CorporateSector } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { DISSOLUTION_SECTOR_SALVAGE_FRACTION } from "@/lib/constants/corporations";
 

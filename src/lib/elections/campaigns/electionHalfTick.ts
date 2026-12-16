@@ -1,11 +1,10 @@
-import { getDb } from "@/lib/mongodb";
-import type { GameState } from "@/lib/db/types/gameState";
+import type { Db } from "mongodb";
 import { runInAuditContext } from "@/lib/observability/context";
 import {
   accumulateGeneralElectionVotes,
   recordPrimarySnapshots,
 } from "@/lib/turn/primaryResolution";
-import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { withSubhourAdmission, type SubhourAdmission } from "@/lib/turn/subhour/admission";
 
 /**
  * Half-hour election results tick. Between hourly turns, bank the early half
@@ -19,23 +18,33 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
  * Returns the turn whose early half was banked, or null when the world is
  * inactive, a turn holds the lock, or turns already run every 30 minutes.
  */
-export async function runElectionHalfTick(now: Date = new Date()): Promise<number | null> {
-  const db = await getDb();
-  const state = await gameStateCollection(db).findOne(
-    { _id: "current" },
-    { projection: { currentTurn: 1, isActive: 1, isProcessing: 1, fastMode: 1 } }
-  );
-  if (!state?.isActive || state.isProcessing || state.fastMode) return null;
-  const turn = state.currentTurn + 1;
+export async function runElectionHalfTick(now: Date = new Date(), db?: Db): Promise<number | null> {
+  return withSubhourAdmission("election", now, db, bankEarlyVotes);
+}
+
+export async function runElectionHalfTickUnderLock(
+  admission: SubhourAdmission
+): Promise<number | null> {
+  return (await admission.claimChildSlot("election")) ? bankEarlyVotes(admission) : null;
+}
+
+async function bankEarlyVotes({
+  db,
+  now,
+  currentTurn,
+  assertOwned,
+}: SubhourAdmission): Promise<number> {
+  const turn = currentTurn + 1;
   await runInAuditContext(`election-half-tick:${turn}`, async () => {
     // Primaries run even when a general race failed; the failure still surfaces.
     let generalFailure: unknown;
     try {
-      await accumulateGeneralElectionVotes(now, turn, undefined, { slice: "early" });
+      await accumulateGeneralElectionVotes(now, turn, undefined, { slice: "early", db });
     } catch (error) {
       generalFailure = error;
     }
-    await recordPrimarySnapshots(now, turn, undefined, { slice: "early" });
+    await assertOwned();
+    await recordPrimarySnapshots(now, turn, undefined, { slice: "early", db });
     if (generalFailure) throw generalFailure;
   });
   return turn;

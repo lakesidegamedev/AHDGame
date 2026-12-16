@@ -38,10 +38,13 @@ export async function POST(
     const db = await getDb();
 
     // Find the user's party
-    const party = await politicalPartiesCollection(db).findOne({
-      sequentialId: Number(character.party),
-      countryId,
-    });
+    const party = await politicalPartiesCollection(db).findOne(
+      {
+        sequentialId: Number(character.party),
+        countryId,
+      },
+      { projection: { _id: 1, chairId: 1, viceChairId: 1, coalitionId: 1 } }
+    );
     if (!party) {
       throw notFound("Your party was not found.");
     }
@@ -85,9 +88,12 @@ export async function POST(
       const nextMember = sorted[0]!;
 
       // Look up new chair party to get their national chair character
-      const newChairParty = await politicalPartiesCollection(db).findOne({
-        _id: nextMember.partyId,
-      });
+      const newChairParty = await politicalPartiesCollection(db).findOne(
+        {
+          _id: nextMember.partyId,
+        },
+        { projection: { chairId: 1 } }
+      );
 
       const newChairCharacterId = newChairParty?.chairId ?? null;
 

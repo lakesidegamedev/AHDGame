@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /**
  * Ukraine (Ukrainian SSR) 1979. Pop 49.8M (January 1979 census; matches the

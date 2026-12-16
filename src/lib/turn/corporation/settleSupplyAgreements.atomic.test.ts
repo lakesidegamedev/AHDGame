@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
+import { lastTurnSupplyAgreementCash } from "@/lib/corporations/supplyAgreementCash";
+import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
 import { settleSupplyAgreements, resumePendingSupplyProjections } from "./settleSupplyAgreements";
 import { pendingSupplyCashPlans } from "./supplyAgreementPlan";
 import type { CorporationLookups } from "./types";
@@ -34,7 +36,9 @@ function fixture() {
   };
   fixture.memory.seed("gameState", [{ _id: "current", currentTurn: 5 }]);
   fixture.memory.seed("corporations", [supplier, buyer]);
-  fixture.memory.seed("supplyAgreements", [{ _id: agreementId }]);
+  fixture.memory.seed("supplyAgreements", [
+    { _id: agreementId, supplierCorpId: supplierId, buyerCorpId: buyerId },
+  ]);
   const lookups = {
     eraUnitScale: 1,
     exchangeRatesByCurrency: new Map([
@@ -70,6 +74,105 @@ function fixture() {
   return { ...fixture, args, buyerId, supplierId, agreementId };
 }
 describe("supply agreement cash recovery", () => {
+  it.each([
+    { name: "the native cash boundary", cash: 1.55, premium: 0.1, paidLocal: 1.55 },
+    { name: "a non-finite payer balance", cash: NaN, premium: 0.1, paidLocal: 0 },
+    { name: "a negative recipient balance", cash: -1_000_000, premium: -0.1, paidLocal: 0 },
+    { name: "an unrepresentable credit", cash: 1e30, premium: -0.1, paidLocal: 0 },
+  ])("reconciles independent cash legs at $name", async ({ cash, premium, paidLocal }) => {
+    const { memory, args, buyerId, supplierId } = fixture();
+    const distressedId = new ObjectId();
+    const agreementId = new ObjectId();
+    const distressed = {
+      ...args.lookups.corpById.get(buyerId.toString())!,
+      _id: distressedId,
+      name: "Distressed",
+      liquidCapital: 200000,
+    };
+    args.lookups.corpById.set(distressedId.toString(), distressed);
+    await memory.collection("corporations").insertOne({ ...distressed, liquidCapital: cash });
+    await memory
+      .collection("supplyAgreements")
+      .insertOne({ _id: agreementId, supplierCorpId: supplierId, buyerCorpId: distressedId });
+    args.agreements.unshift({
+      ...args.agreements[0]!,
+      agreementId: agreementId.toString(),
+      buyerCorpId: distressedId.toString(),
+      pricePremium: premium,
+    });
+    args.contractSettlementByCorp.get(supplierId.toString())!.set("food", 2000);
+    args.lookups.exchangeRatesByCurrency.set("CAD", 1.5);
+
+    const result = await settleSupplyAgreements(args);
+
+    const [seller, buyer, other] = memory.collection("corporations").docs;
+    const rows = memory.collection("financialTxLog").docs;
+    expect(result.settledCount).toBe(paidLocal > 0 ? 2 : 1);
+    expect(rows).toHaveLength(result.settledCount * 2);
+    const validPayment = result.deliveries[1]!.supplierCashDeltaLocal!;
+    expect(validPayment).toBeGreaterThan(0);
+    expect(other.liquidCapital).toBe(cash - paidLocal);
+    expect(Number(seller.liquidCapital) - 100000).toBeCloseTo(validPayment + paidLocal / 1.5, 8);
+    expect((200000 - Number(buyer.liquidCapital)) / 1.5).toBeCloseTo(validPayment, 8);
+    expect(result.deliveries[0]!.unpaidSettlementAnchor).toBeCloseTo(
+      validPayment - paidLocal / 1.5
+    );
+    expect(memory.collection("supplyAgreements").docs[1]).toMatchObject({
+      lastDeliveryTurn: 5,
+      lastDeliveredUnits: 1000,
+      lastBuyerCashDelta: paidLocal === 0 ? 0 : -paidLocal,
+      lastSupplierCashDelta: paidLocal / 1.5,
+    });
+    const agreementIds = args.agreements.map((agreement) => new ObjectId(agreement.agreementId));
+    const projectedAgreements = await supplyAgreementsCollection(args.db)
+      .find({ _id: { $in: agreementIds } })
+      .toArray();
+    const sellerCash = lastTurnSupplyAgreementCash({
+      corpId: supplierId.toString(),
+      turn: 5,
+      agreements: projectedAgreements,
+    });
+    expect(sellerCash.netLocal).toBeCloseTo(Number(seller.liquidCapital) - 100000, 8);
+    expect(
+      lastTurnSupplyAgreementCash({
+        corpId: distressedId.toString(),
+        turn: 5,
+        agreements: projectedAgreements,
+      })
+    ).toEqual({
+      netLocal: paidLocal === 0 ? 0 : -paidLocal,
+      unpaidAnchor: result.deliveries[0]!.unpaidSettlementAnchor,
+    });
+    const receiptTotal = rows.reduce(
+      (sum, row) => sum + Number(row.amount) / (row.currencyCode === "CAD" ? 1.5 : 1),
+      0
+    );
+    expect(receiptTotal).toBeCloseTo(0, 8);
+  });
+
+  it("replays a fully settled turn without charging or crediting either party again", async () => {
+    const { memory, args } = fixture();
+    const initial = await settleSupplyAgreements(args);
+    const balances = memory.collection("corporations").docs.map((row) => row.liquidCapital);
+    const delivery = { ...memory.collection("supplyAgreements").docs[0] };
+    const receipts = memory.collection("financialTxLog").docs.slice();
+    expect(initial.settledCount).toBe(1);
+    expect(receipts).toHaveLength(2);
+    expect(balances[0]).toBeGreaterThan(100000);
+    expect(balances[1]).toBeLessThan(200000);
+    expect(await pendingSupplyCashPlans(args.db)).toEqual([]);
+
+    args.agreements[0]!.pricePremium = 0.2;
+    const retry = await settleSupplyAgreements(args);
+
+    expect(retry).toEqual(initial);
+    expect(memory.collection("corporations").docs.map((row) => row.liquidCapital)).toEqual(
+      balances
+    );
+    expect(memory.collection("supplyAgreements").docs).toEqual([delivery]);
+    expect(memory.collection("financialTxLog").docs).toEqual(receipts);
+  });
+
   it("rolls back cash and the frozen plan if the cash receipt acknowledgement is lost", async () => {
     const { memory, args } = fixture();
     const fault = withInjectedCrash(memory, {

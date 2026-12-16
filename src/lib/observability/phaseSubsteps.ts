@@ -22,26 +22,42 @@ import {
 
 import { maybeInjectTurnFault } from "@/lib/turn/faultInjection";
 
-export type PhaseSubstep = { ms: number; roundTrips?: number; calls: number };
+export type PhaseSubstep = { ms: number; threadCpuMs?: number; roundTrips?: number; calls: number };
 export type PhaseSubsteps = Record<string, PhaseSubstep>;
 
-declare global {
-  var _ahdPhaseSubsteps: Map<string, PhaseSubsteps> | undefined;
-}
+type GlobalWithPhaseSubsteps = typeof globalThis & {
+  _ahdPhaseSubsteps?: Map<string, PhaseSubsteps>;
+};
 
 function store(): Map<string, PhaseSubsteps> {
-  globalThis._ahdPhaseSubsteps ??= new Map();
-  return globalThis._ahdPhaseSubsteps;
+  return ((globalThis as GlobalWithPhaseSubsteps)._ahdPhaseSubsteps ??= new Map());
 }
 
 export type SubstepMarker = { mark(name: string): void };
 
 const NOOP: SubstepMarker = { mark() {} };
 
-export function substepMarker(now: () => number = () => performance.now()): SubstepMarker {
+// Include the CPU used by this thread during the interval, including interleaved
+// callbacks. Native pool threads and the database have their own CPU clocks.
+function threadCpuMs(): number | undefined {
+  if (typeof process.threadCpuUsage !== "function") return undefined;
+  try {
+    const { user, system } = process.threadCpuUsage();
+    return (user + system) / 1000;
+  } catch {
+    // Older runtimes and unsupported platforms can still report wall time.
+    return undefined;
+  }
+}
+
+export function substepMarker(
+  now: () => number = () => performance.now(),
+  cpuNow?: () => number | undefined
+): SubstepMarker {
   const phase = currentTurnPhase();
   if (!phase) return NOOP;
   let lastAt = now();
+  let lastCpu = cpuNow?.();
   let lastRoundTrips = phaseRoundTrips(phase);
   return {
     mark(name: string) {
@@ -54,6 +70,10 @@ export function substepMarker(now: () => number = () => performance.now()): Subs
       const steps = store().get(phase) ?? {};
       const step = steps[name] ?? { ms: 0, calls: 0 };
       step.ms += at - lastAt;
+      const cpu = cpuNow?.();
+      if (cpu !== undefined && lastCpu !== undefined && cpu >= lastCpu)
+        step.threadCpuMs = (step.threadCpuMs ?? 0) + (cpu - lastCpu);
+      lastCpu = cpu;
       step.calls += 1;
       if (counting) step.roundTrips = (step.roundTrips ?? 0) + (roundTrips - lastRoundTrips);
       steps[name] = step;
@@ -62,6 +82,10 @@ export function substepMarker(now: () => number = () => performance.now()): Subs
       lastRoundTrips = roundTrips;
     },
   };
+}
+
+export function substepMarkerWithCpu(): SubstepMarker {
+  return substepMarker(undefined, threadCpuMs);
 }
 
 /**
@@ -85,7 +109,14 @@ export function peekPhaseSubsteps(phase: string): PhaseSubsteps | undefined {
   const steps = store().get(phase);
   if (!steps || Object.keys(steps).length === 0) return undefined;
   return Object.fromEntries(
-    Object.entries(steps).map(([name, step]) => [name, { ...step, ms: Math.round(step.ms) }])
+    Object.entries(steps).map(([name, step]) => [
+      name,
+      {
+        ...step,
+        ms: Math.round(step.ms),
+        ...(step.threadCpuMs === undefined ? {} : { threadCpuMs: Math.round(step.threadCpuMs) }),
+      },
+    ])
   );
 }
 

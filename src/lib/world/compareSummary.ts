@@ -5,7 +5,7 @@
  * figures that make the pair meaningful: both scores, the category average, and
  * a handful of metric lines. Pure: plain data in, a string out.
  */
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import {
   CATEGORY_LABELS,
   formatMetricValue,

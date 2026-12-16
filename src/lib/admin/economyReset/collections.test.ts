@@ -35,6 +35,11 @@ describe("economy-only reset collection contract", () => {
     expect(stale).toEqual([]);
   });
 
+  it("preserves cabinet directives across an economy-only reset", () => {
+    expect(keep.has("cabinetDirectives")).toBe(true);
+    expect(wipe.has("cabinetDirectives")).toBe(false);
+  });
+
   it("never wipes the owner keep-list", () => {
     for (const name of [
       "enactedLaws",

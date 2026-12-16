@@ -88,3 +88,33 @@ describe("aggregateForce does not double-count the tier", () => {
     expect(aggregateForce(units, "US", "reduced").totalUpkeep).toBeLessThan(standard);
   });
 });
+
+// An unmet materiel reserve is a real army debuff: formations settle toward a lower
+// baseline, and the drift walks them back up as soon as the board fills the store.
+describe("arsenal suppression moves the same baseline", () => {
+  const standard = POSTURE_READINESS_BASELINE.standard;
+
+  it("drops the target without touching the arrears path", () => {
+    expect(readinessBaselineOf("standard", 0, "standard", 0)).toBe(standard);
+    expect(readinessBaselineOf("standard", 0, "standard", 0.25)).toBe(Math.round(standard * 0.75));
+  });
+
+  it("stacks with the tier and arrears rather than replacing them", () => {
+    const both = readinessBaselineOf("standard", 1, "elevated", 0.25);
+    expect(both).toBeLessThan(readinessBaselineOf("standard", 1, "elevated", 0));
+    expect(both).toBeGreaterThan(0);
+  });
+
+  it("clamps impossible input instead of inverting the baseline", () => {
+    expect(readinessBaselineOf("standard", 0, "standard", 5)).toBeGreaterThan(0);
+    expect(readinessBaselineOf("standard", 0, "standard", -1)).toBe(standard);
+  });
+
+  it("walks a formation down toward the suppressed target and back up again", () => {
+    const suppressed = readinessBaselineOf("standard", 0, "standard", 0.25);
+    expect(driftReadiness(standard, "standard", 0, "standard", 0.25)).toBeLessThan(standard);
+    expect(driftReadiness(suppressed, "standard", 0, "standard", 0)).toBe(
+      suppressed + READINESS_DRIFT_STEP
+    );
+  });
+});

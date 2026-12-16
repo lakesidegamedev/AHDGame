@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { RU_NATIONALITIES_SEATS } from "@/lib/constants/ruSeats";
-import { ruRegions1953 } from "@/lib/seeds/ru/ruRegions1953";
-import { ruRegions } from "@/lib/seeds/ru/ruRegions";
+import { RU_NATIONALITIES_SEATS } from "@/lib/countries/ru/data/ruSeats";
+import { ruRegions1953 } from "@/lib/countries/ru/data/ruRegions1953";
+import { ruRegions } from "@/lib/countries/ru/data/ruRegions";
 
 describe("RU_NATIONALITIES_SEATS (D11)", () => {
   it("covers exactly the 14 RU regions of both presets", () => {

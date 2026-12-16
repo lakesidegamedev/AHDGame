@@ -64,6 +64,7 @@ describe("POST /api/upload/party-logo", () => {
   }
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     if (originalR2Key === undefined) {
       delete process.env.CLOUDFLARE_R2_ACCESS_KEY_ID;
     } else {
@@ -119,6 +120,31 @@ describe("POST /api/upload/party-logo", () => {
 
     expect(response.status).toBe(200);
     expect(db.collectionMocks.characters.findOne).not.toHaveBeenCalled();
+  });
+
+  it("returns 503 without writing an upload when R2 is missing in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("AHD_ALLOW_LOCAL_UPLOADS", undefined);
+    const chairId = new ObjectId();
+    await authAs(chairId);
+
+    const { isR2Enabled } = await import("@/lib/r2");
+    vi.mocked(isR2Enabled).mockReturnValueOnce(false);
+    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
+    vi.mocked(findPartyBySequentialId).mockResolvedValue({
+      _id: "party-us-1",
+      sequentialId: 1,
+      countryId: "US",
+      chairId,
+    } as never);
+
+    const { POST } = await import("./route");
+    const response = await POST(
+      new Request("http://localhost/api/upload/party-logo", { method: "POST", body: logoForm() })
+    );
+
+    expect(response.status).toBe(503);
+    expect(db.collectionMocks.politicalParties.updateOne).not.toHaveBeenCalled();
   });
 
   it("rejects a character that is not the chair", async () => {

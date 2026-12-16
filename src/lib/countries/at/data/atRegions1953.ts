@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /** Austria 1953 — the occupied Second Republic. Pop ~6.93M; GDP in millions
  *  of schilling. The ÖVP–SPÖ grand coalition governs under four-power
