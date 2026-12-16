@@ -185,6 +185,26 @@ describe("computeFundedBrandLoyaltyUpdates", () => {
     expect(u.loyalty).toBe(39);
   });
 
+  it("counts companies, including zero-weight rivals, regardless of site order", () => {
+    const seller = funded({ corpId: "a" });
+    const multiple = funded({ corpId: "a", sectors: [...seller.sectors, ...seller.sectors] });
+    expect(computeFundedBrandLoyaltyUpdates([multiple])).toEqual(
+      computeFundedBrandLoyaltyUpdates([seller])
+    );
+    const rival = funded({
+      corpId: "b",
+      sectors: [{ revenueAnchor: 0, fill: 0, commodities: ["steel"] }],
+    });
+    for (const corps of [
+      [multiple, rival],
+      [rival, multiple],
+    ]) {
+      const updates = computeFundedBrandLoyaltyUpdates(corps);
+      expect(updates).toHaveLength(1);
+      expect(updates[0]).toMatchObject({ corpId: "a", outcome: "accrued" });
+    }
+  });
+
   it("drifts idly for an uncontested seller", () => {
     const [u] = computeFundedBrandLoyaltyUpdates([funded({})]);
     expect(u.outcome).toBe("idle-decay");

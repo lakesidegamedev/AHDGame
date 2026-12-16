@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildProductionTurnWorld } from "./__fixtures__/productionTurnWorld";
 import { createSectorTurnSharedCache } from "./sectorTurnSharedCache";
+import { buildFreightBillingBySector } from "./freightBillingTurn";
 import { processSectors } from "./sectorCalculations";
 import {
   createProducerPhysicalScratch,
@@ -9,6 +10,33 @@ import {
 } from "./producerPhysicalPreparation";
 
 describe("shared funded sector inputs", () => {
+  it("keeps freight charges and credits identical when reusing opening strategies", () => {
+    const { lookups, labour, sectors, turn } = buildProductionTurnWorld({
+      corporations: 15,
+      sectorsPerCorp: 7,
+    });
+    for (const [index, sector] of sectors.entries()) {
+      sector.producedUnits = 25 + index;
+      sector.mothballed = index % 19 === 0;
+      if (index % 5 === 0) {
+        sector.transitionFromStrategyId = "standard";
+        sector.transitionStartTurn = turn - 1;
+      }
+    }
+    const args = {
+      lookups,
+      currentTurn: turn,
+      currentYear: 1991,
+      commandEconomyEnabled: true,
+      plantsEnabled: true,
+    };
+    const sharedCache = createSectorTurnSharedCache({ ...args, labour, techTreesEnabled: true });
+    const reference = buildFreightBillingBySector(args);
+    expect(reference.chargeBySectorId.size).toBeGreaterThan(0);
+    expect(reference.creditBySectorId.size).toBeGreaterThan(0);
+    expect(buildFreightBillingBySector({ ...args, sharedCache })).toEqual(reference);
+  });
+
   it("shares regional totals across passes and keeps active disaster penalties specific to the plant", () => {
     const { lookups, labour, sectors, turn } = buildProductionTurnWorld({
       corporations: 2,
