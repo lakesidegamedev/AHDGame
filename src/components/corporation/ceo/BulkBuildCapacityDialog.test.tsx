@@ -120,7 +120,7 @@ it("lets CEO select sectors via filters/checkboxes, quotes exact sectorIds, conf
   });
   expect(screen.getByText("1 of 1 sectors can be built")).toBeTruthy();
 
-  fireEvent.click(screen.getByRole("button", { name: "Build 1 sector" }));
+  fireEvent.click(screen.getByRole("button", { name: "Build plants in 1 sector" }));
   expect(screen.getByText("Spend up to $300 building in 1 sector?")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Confirm $300" }));
 
@@ -221,7 +221,8 @@ it("drops a stale quote when the selection or rule changes and shows server erro
   fireEvent.click(screen.getByRole("button", { name: "Quote 3 sectors" }));
   await waitFor(() => expect(screen.getByText("Not enough cash")).toBeTruthy());
   expect(
-    (screen.getByRole("button", { name: "Build 0 sectors" }) as HTMLButtonElement).disabled
+    (screen.getByRole("button", { name: "Build plants in 0 sectors" }) as HTMLButtonElement)
+      .disabled
   ).toBe(true);
 
   fireEvent.click(screen.getByRole("button", { name: "+ % capacity" }));
