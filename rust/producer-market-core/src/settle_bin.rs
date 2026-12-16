@@ -1052,6 +1052,7 @@ struct StaticTopology {
     outside_first_lanes: FxHashSet<(u32, u32)>,
     deferred_freight_by_prio: FxHashMap<u64, Vec<u32>>,
     freight_priority_markers: Vec<bool>,
+    market_dispatch: Vec<bool>,
 }
 
 impl StaticTopology {
@@ -1097,7 +1098,7 @@ struct RunScratch {
 
 #[derive(Default)]
 struct LocalCurveScratch {
-    exhausted_books: FxHashSet<usize>,
+    first_live_level: FxHashMap<usize, usize>,
     #[cfg(test)]
     disable_exhaustion_cache: bool,
     eligible_by_price: Vec<(f64, usize, usize)>,
@@ -2327,8 +2328,19 @@ impl BinMarket {
             cohort.receipt_slot = receipt_slot;
             receipt_slot += 1;
         }
+        // A fair group's first order dispatches every member. Keep other
+        // members only if they schedule freight or have their own later pass.
+        let mut market_dispatch = vec![true; self.num_orders];
+        for group in &fair_groups {
+            for &order in &group.orders[1..] {
+                let oi = order as usize;
+                market_dispatch[oi] =
+                    freight_priority_markers[oi] || self.order_flags[oi] & OF_AFTER_MARKET != 0;
+            }
+        }
         StaticTopology {
             lane_regions: None,
+            market_dispatch,
             sorted_orders: self.sorted_orders.clone(),
             phase0b_orders,
             deferred_reservation_qg,
@@ -3148,10 +3160,23 @@ impl BinMarket {
         let cache_exhaustion = home_country || self.compact_fallback;
         #[cfg(test)]
         let cache_exhaustion = cache_exhaustion && !scratch.disable_exhaustion_cache;
-        if cache_exhaustion && scratch.exhausted_books.contains(&book_id) {
-            return Ok((wanted, order_budget));
+        // Until whole-unit reconciliation, a depleted price level cannot
+        // supply a later buyer. Only skip physically empty levels. A blocked
+        // or unaffordable seller can still supply someone else.
+        let mut start = 0;
+        if cache_exhaustion {
+            let cursor = scratch.first_live_level.entry(book_id).or_default();
+            while let Some((_, offers)) = book.levels.get(*cursor) {
+                if offers.iter().any(|&fi| self.offer_remaining(fi) > 0.0) {
+                    break;
+                }
+                *cursor += 1;
+            }
+            start = *cursor;
+            if start == book.levels.len() {
+                return Ok((wanted, order_budget));
+            }
         }
-        let before = self.trade_count;
         let oi = order_idx as usize;
         let trade_book = if spill_book != NONE {
             spill_book
@@ -3160,11 +3185,16 @@ impl BinMarket {
         };
         let buyer_acct = self.order_acct[oi];
         let max_price = self.order_max_price[oi];
-        let levels = &book.levels;
+        let levels = &book.levels[start..];
 
         if self.has_demand_curve && wanted > 0.0 {
             let mut group_count = 0usize;
-            for (price, factor, static_offers) in &book.curve_groups {
+            let first_group = if start == 0 {
+                0
+            } else {
+                book.curve_groups.partition_point(|g| g.0 < levels[0].0)
+            };
+            for (price, factor, static_offers) in &book.curve_groups[first_group..] {
                 if *price > max_price {
                     break;
                 }
@@ -3397,17 +3427,6 @@ impl BinMarket {
                 &mut wanted,
                 &mut order_budget,
             )?;
-        }
-        // Local stock only shrinks before whole-unit reconciliation.
-        if cache_exhaustion
-            && before == self.trade_count
-            && levels.iter().all(|(_, offers)| {
-                offers
-                    .iter()
-                    .all(|&offer| !(self.offer_remaining(offer) > 0.0))
-            })
-        {
-            scratch.exhausted_books.insert(book_id);
         }
         Ok((wanted, order_budget))
     }
@@ -4747,7 +4766,7 @@ impl BinMarket {
         scratch: &mut RunScratch,
         mut cache: Option<(&mut LaneCache, &[f64], &[f64], bool)>,
     ) -> Result<(), String> {
-        scratch.local_curve.exhausted_books.clear();
+        scratch.local_curve.first_live_level.clear();
         let regions = topology.lane_regions.as_ref();
         let cache_whole = cache.as_ref().is_some_and(|(_, _, _, whole)| *whole);
         let (hits, mut fair_cache) = match cache.as_mut() {
@@ -5374,10 +5393,14 @@ impl BinMarket {
             }};
         }
 
-        let market_orders = sorted_orders;
+        // Own-site transfers, home purchases and region planning above still
+        // see every active order. Only compact the ordinary dispatch scan.
+        if !fair_groups.is_empty() {
+            active_orders.retain(|&order| topology.market_dispatch[order as usize]);
+        }
+        let market_orders = active_orders.as_slice();
         #[cfg(test)]
-        let market_orders = if scratch.unfiltered_phase_two && !deferred_freight_by_prio.is_empty()
-        {
+        let market_orders = if scratch.unfiltered_phase_two {
             &topology.sorted_orders
         } else {
             market_orders
@@ -8548,6 +8571,33 @@ mod prepared_tests {
 
     #[cfg(feature = "parallel")]
     #[test]
+    fn local_dispatch_keeps_zero_unit_leaders_and_all_fair_siblings_in_results() {
+        let (indices, values) = independent_fair_regions(false);
+        let mut compact = PreparedBinMarketCore::new(&indices, &values).unwrap();
+        let mut all = PreparedBinMarketCore::new(&indices, &values).unwrap();
+        all.scratch.unfiltered_phase_two = true;
+        for market in [&mut compact, &mut all] {
+            market
+                .patch_orders(&[0, 4], &[0.0, 0.0], &[0.0, 0.0])
+                .unwrap();
+        }
+        for qty in [1.0, 0.0, 3.25] {
+            for market in [&mut compact, &mut all] {
+                market
+                    .patch_orders(&[1, 5], &[qty, qty], &[0.0, 0.0])
+                    .unwrap();
+                market.set_flags(HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES, false);
+                market.settle_planning().unwrap();
+            }
+            assert_market_bits(&compact, &all);
+            assert_eq!(compact.scratch.active_orders, [0, 4, 8]);
+            assert_eq!(compact.settle_full(0).unwrap(), all.settle_full(0).unwrap());
+            assert_market_bits(&compact, &all);
+        }
+    }
+
+    #[cfg(feature = "parallel")]
+    #[test]
     fn cached_fair_wave_skips_region_hits_and_preserves_market_bits() {
         let (indices, values) = independent_fair_regions(false);
         let mut parallel = PreparedBinMarketCore::new(&indices, &values).unwrap();
@@ -8834,6 +8884,63 @@ mod prepared_tests {
     }
 
     #[test]
+    fn local_cursor_keeps_a_live_seller_skipped_by_its_own_buyer() {
+        let (mut indices, amounts) = lane_fixture();
+        // Both offers in the same home book, at different prices.
+        let second = 22 + 8 + 8;
+        indices[second + 1] = 0;
+        indices[second + 3] = 0;
+        indices[second + 4] = 0;
+        for curve in [false, true] {
+            let mut cached = PreparedBinMarketCore::new(&indices, &amounts).unwrap();
+            let mut uncached = PreparedBinMarketCore::new(&indices, &amounts).unwrap();
+            uncached.scratch.local_curve.disable_exhaustion_cache = true;
+            for market in [&mut cached, &mut uncached] {
+                let state = &mut market.market;
+                state.has_demand_curve = curve;
+                state.order_acct[0] = state.offer_acct[1];
+                state.order_units.fill(0.0);
+                for order in 0..2 {
+                    state.order_lane[order] = 0;
+                    state.order_book[order] = 0;
+                    state.order_country[order] = 0;
+                    state.order_flags[order] = OF_HOME_COUNTRY_FIRST;
+                    state.order_units[order] = 1.0;
+                    state.order_fb_len[order] = 0;
+                    state.order_spill_len[order] = 0;
+                }
+                market.cash_open.fill(10.0);
+                market.whole_order_flags.clone_from(&state.order_flags);
+                market.topology = state.build_topology();
+                market.topology.lane_regions = Some(LaneRegions::new(state, &market.topology));
+            }
+            for cheap in [0.0, 1.0] {
+                for market in [&mut cached, &mut uncached] {
+                    market.patch_offers(&[0, 1], &[cheap, 2.0]).unwrap();
+                }
+                assert_eq!(
+                    cached.settle_full(0).unwrap(),
+                    uncached.settle_full(0).unwrap()
+                );
+                assert_market_bits(&cached, &uncached);
+                // Ordinary clearing may fill the first buyer later. Only the
+                // home-country phase excludes stock held by that buyer.
+                let home_units = |order| {
+                    cached
+                        .market
+                        .fills
+                        .iter()
+                        .filter(|f| f.order_idx == order && f.flags & FL_HOME_COUNTRY != 0)
+                        .map(|f| f.units)
+                        .sum::<f64>()
+                };
+                assert_eq!(home_units(0), cheap);
+                assert_eq!(home_units(1), 1.0);
+            }
+        }
+    }
+
+    #[test]
     fn exhausted_home_and_fallback_books_match_uncached_passes() {
         let (indices, amounts) = lane_fixture();
         let mut cached = PreparedBinMarketCore::new(&indices, &amounts).unwrap();
@@ -8858,7 +8965,7 @@ mod prepared_tests {
             cached.settle_full(0).unwrap(),
             uncached.settle_full(0).unwrap()
         );
-        assert_eq!(cached.scratch.local_curve.exhausted_books.len(), 2);
+        assert_eq!(cached.scratch.local_curve.first_live_level.len(), 2);
         assert_market_bits(&cached, &uncached);
         for market in [&mut cached, &mut uncached] {
             market.patch_offers(&[0, 1], &[1.0, 2.0]).unwrap();

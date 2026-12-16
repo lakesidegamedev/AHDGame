@@ -9,7 +9,12 @@ import {
 } from "@/lib/test-utils/realMongoFixture";
 import { loadGroupDirectionMembership } from "../npp/groupDirectionMembership";
 import { buildMarketContext } from "@/lib/market/marketContext";
-import { configureGroupSupply, groupForecastWriteOps } from "./groupSupplyTurn";
+import { loadReservedCorporatePositionsByTarget } from "@/lib/corporations/reservedCorporateHoldings";
+import {
+  configureGroupSupply,
+  groupForecastWriteOps,
+  supplyGroupSnapshot,
+} from "./groupSupplyTurn";
 import type { CorporationLookups } from "./types";
 import type { Corporation } from "@/lib/db/types";
 describe.skipIf(!REAL_MONGO_ENABLED)("isolated group turn ownership and persistence", () => {
@@ -97,6 +102,14 @@ describe.skipIf(!REAL_MONGO_ENABLED)("isolated group turn ownership and persiste
     expect(groups?.eligibleManagementRoots?.has(root.toString())).toBe(true);
     expect(commands).toEqual(["find", "find", "find"]);
     const readBytes = replyBytes;
+    const rows = await db.collection<Corporation>("corporations").find({}).toArray();
+    const reserved = await loadReservedCorporatePositionsByTarget(db);
+    const snapshot = supplyGroupSnapshot(rows, reserved);
+    commands = [];
+    replyBytes = 0;
+    expect(await configureGroupSupply(db, market, true, snapshot)).toEqual(groups);
+    expect(commands).toEqual([]);
+    expect(replyBytes).toBe(0);
     const basis = {
       turn: 20,
       rootId: root.toString(),

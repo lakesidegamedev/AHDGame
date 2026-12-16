@@ -124,6 +124,22 @@ export function createPlainReceiptValidator(chunkBytes: number) {
   );
 }
 
+/** Each batch counted one comma. The last batch needs only the closing
+ * bracket, already included in the initial two bytes. Write fragments
+ * straight into the chunk without flattening a second large JSON string. */
+export function encodeReceiptFragments(parts: readonly string[], size: number): Buffer {
+  const bytes = Buffer.allocUnsafe(size - 1);
+  let offset = 0;
+  for (const part of parts) {
+    bytes[offset] = offset === 0 ? 91 : 44; // Opening bracket or comma.
+    offset++;
+    offset += bytes.write(part, offset, "utf8");
+  }
+  if (offset !== bytes.length - 1) throw new Error("Producer receipt fragment size mismatch");
+  bytes[offset] = 93;
+  return bytes;
+}
+
 export async function stageDirectRows(
   count: number,
   chunkBytes: number,
@@ -138,7 +154,7 @@ export async function stageDirectRows(
   let sinceYield = 0;
   const flush = () => {
     if (!parts.length) return;
-    save(Buffer.from(`[${parts.join(",")}]`), ids);
+    save(encodeReceiptFragments(parts, size), ids);
     parts.length = 0;
     size = 2;
   };

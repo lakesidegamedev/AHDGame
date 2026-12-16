@@ -55,6 +55,30 @@ function request() {
   };
 }
 
+describe("internal demand after clearing", () => {
+  it("shares orders by output capacity and excludes each supplier's own request", () => {
+    const input = request();
+    const [factory, power] = input.producers;
+    const small = {
+      ...power,
+      accountId: factory.accountId,
+      inputs: [{ ...factory.inputs[0], unitsPerOutput: 0.25 }],
+    };
+    const large = { ...power, id: "large", accountId: factory.accountId, capacityUnits: 200 };
+    const result = advanceProducerEconomy({
+      ...input,
+      ownSitesFirst: true,
+      producers: [factory, small, large],
+      externalOrders: [],
+    });
+    const product = (id: string) => result.producers.find((p) => p.id === id)!.products[0];
+    // The factory asks for 100 and the smaller supplier asks for 25.
+    expect(product(small.id).ownSiteDemandUnits).toBeCloseTo(100 / 3);
+    expect(product(large.id).ownSiteDemandUnits).toBeCloseTo((125 * 2) / 3);
+    expect(product(factory.id).ownSiteDemandUnits).toBeUndefined();
+  });
+});
+
 describe("production planning execution limits", () => {
   it("checks a whole-operation deadline inside final clearing too", () => {
     const input = request();
@@ -293,4 +317,41 @@ it("joins cached inputs by recipe when rows are reordered or missing", () => {
     [5, ["steel"]],
     [9, ["third"]],
   ]);
+});
+
+it("rebinds all recipe and reservation indices while ignoring zero requirements in make-do", () => {
+  const plan = request().producers[0];
+  const inputs = [0, 2].map((unitsPerOutput, i) => ({
+    ...plan.inputs[0],
+    commodity: String(i),
+    unitsPerOutput,
+  }));
+  const tables = planningTables.buildPlanningTables({
+    plans: [{ ...plan, inputs }],
+    plannedById: new Map([[plan.id, 1]]),
+    physicalMaximum: new Map([[plan.id, 1]]),
+    buildOrderIdsForInput: (_id, commodity) => [commodity, commodity + "-reserved"],
+    consumerOrders: [],
+    storeSites: [],
+    storeCapacityByState: new Map(),
+  });
+  const recipes = tables.planPlanningInputs[0];
+  expect(recipes).toHaveLength(2);
+  expect(tables.planningInputs[0]).toEqual([recipes[1]]);
+  expect(recipes[1].inputShare).toBe(1);
+  tables.resolveOrderIndices((id) => ["0", "0-reserved", "1", "1-reserved"].indexOf(id));
+  expect([...tables.orderIndexData]).toEqual([0, 1, 2, 3]);
+  tables.resolveOrderIndices((id) =>
+    new Map([
+      ["1", 0],
+      ["1-reserved", 2],
+    ]).get(id)
+  );
+  expect([...tables.orderIndexData]).toEqual([-1, -1, 0, 2]);
+  const delivered: number[] = [];
+  planningTables.createPlanningSiteCache(tables).unchanged(0, 1, undefined, (_id, index) => {
+    delivered.push(index);
+    return 0;
+  });
+  expect(delivered).toEqual([0, 2]);
 });

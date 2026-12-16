@@ -139,6 +139,8 @@ export function buildPlanningTables(input: {
     byRecipe ??= new Map(rows.map((r) => [`${r.planId.length}:${r.planId}${r.commodity}`, r]));
     return byRecipe.get(`${planId.length}:${planId}${commodity}`);
   };
+  let totalOrderIndices = 0;
+  const empty = new Int32Array(0);
   const planPlanningInputs = plans.map((p, pi) => {
     let stockByCommodity: Map<string, number> | undefined;
     refUnitVal[pi] = p.outputs.reduce(
@@ -147,9 +149,9 @@ export function buildPlanningTables(input: {
     );
     const start = plannedById.get(p.id)!;
     origPlan[pi] = start > 0 ? start : physicalMaximum.get(p.id)!;
-    planned[pi] = start > 0 ? start : physicalMaximum.get(p.id)!;
+    planned[pi] = origPlan[pi];
     if (!(start > 0)) plannedById.set(p.id, planned[pi]);
-    return p.inputs.map((recipe) => {
+    return p.inputs.map((recipe): PlanningInputRow => {
       const cached = cachedInput(p.id, recipe.commodity);
       if (!cached && !stockByCommodity) {
         stockByCommodity = new Map();
@@ -160,40 +162,40 @@ export function buildPlanningTables(input: {
           );
       }
       const orderIds = cached?.orderIds ?? buildOrderIdsForInput(p.id, recipe.commodity);
+      const orderIndexOffset = totalOrderIndices;
+      totalOrderIndices += orderIds.length;
       return {
-        ...recipe,
+        unitsPerOutput: recipe.unitsPerOutput,
+        maximumUnitPrice: recipe.maximumUnitPrice,
         stock: cached?.stock ?? stockByCommodity?.get(recipe.commodity) ?? 0,
         orderIds,
+        orderIndexData: empty,
+        orderIndexOffset,
+        orderIndexLength: orderIds.length,
+        minor: false,
+        inputShare: 0,
       };
     });
   });
-  let totalOrderIndices = 0;
-  for (const rows of planPlanningInputs)
-    for (const row of rows) if (row.unitsPerOutput > 0) totalOrderIndices += row.orderIds.length;
+  // Closing and patching need every recipe in its original position. Only
+  // positive requirements participate in make-do and its cost weights.
   const orderIndexData = new Int32Array(totalOrderIndices).fill(-1);
-  let nextOrderIndex = 0;
-  const planningInputs: PlanningInputRow[][] = planPlanningInputs.map((rows) => {
-    const used: typeof rows = [];
-    const weights: number[] = [];
+  const planningInputs = planPlanningInputs.map((rows) => {
+    let count = 0;
     let total = 0;
     for (const row of rows) {
+      row.orderIndexData = orderIndexData;
       if (!(row.unitsPerOutput > 0)) continue;
-      used.push(row);
-      const weight = Math.max(0, row.unitsPerOutput * Math.max(0, row.maximumUnitPrice));
-      weights.push(weight);
-      total += weight;
+      count++;
+      row.inputShare = Math.max(0, row.unitsPerOutput * Math.max(0, row.maximumUnitPrice));
+      total += row.inputShare;
     }
-    return used.map((row, k) => ({
-      unitsPerOutput: row.unitsPerOutput,
-      maximumUnitPrice: row.maximumUnitPrice,
-      stock: row.stock,
-      orderIds: row.orderIds,
-      orderIndexData,
-      orderIndexOffset: (nextOrderIndex += row.orderIds.length) - row.orderIds.length,
-      orderIndexLength: row.orderIds.length,
-      minor: total > 0 && Number.isFinite(total) && weights[k] / total <= MINOR_INPUT_COST_SHARE,
-      inputShare: total > 0 ? weights[k] / total : 1 / used.length,
-    }));
+    const used = count === rows.length ? rows : rows.filter((row) => row.unitsPerOutput > 0);
+    for (const row of used) {
+      row.inputShare = total > 0 ? row.inputShare / total : 1 / count;
+      row.minor = total > 0 && Number.isFinite(total) && row.inputShare <= MINOR_INPUT_COST_SHARE;
+    }
+    return used;
   });
   const stateIndex = new Map<string, number>();
   const stateOf = (id: string) => {
@@ -223,21 +225,19 @@ export function buildPlanningTables(input: {
     stateCapacityValue[pi] = stateCapacity;
     resaleValuePerRunUnit[pi] = p.store.resaleValuePerRunUnit;
   }
-  let resolved = false;
   const resolveOrderIndices = (orderIndex: (id: string) => number | undefined) => {
-    if (resolved) return;
-    for (const rows of planningInputs)
+    for (const rows of planPlanningInputs)
       for (const row of rows)
         for (let i = 0; i < row.orderIds.length; i++)
           row.orderIndexData[row.orderIndexOffset + i] = orderIndex(row.orderIds[i]) ?? -1;
     for (let i = 0; i < routedOrderIds.length; i++)
       routedOrderIndices[i] = orderIndex(routedOrderIds[i]) ?? -1;
-    resolved = true;
   };
   return {
     planned,
     origPlan,
     refUnitVal,
+    orderIndexData,
     planPlanningInputs,
     planningInputs,
     routedOrderIds,
@@ -291,12 +291,7 @@ export function updatePlanningPlan(
 }
 
 export function createPlanningSiteCache(tables: ReturnType<typeof buildPlanningTables>) {
-  const deliveries = new Float64Array(
-    tables.planningInputs.reduce(
-      (count, rows) => count + rows.reduce((sum, row) => sum + row.orderIndexLength, 0),
-      0
-    )
-  ).fill(NaN);
+  const deliveries = new Float64Array(tables.orderIndexData.length).fill(NaN);
   const previousPlans = new Float64Array(tables.planned.length);
   const previousResale = new Float64Array(tables.planned.length);
   const stable = new Uint8Array(tables.planned.length);

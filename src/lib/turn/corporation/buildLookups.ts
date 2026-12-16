@@ -1,4 +1,5 @@
 import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
+import { supplyGroupSnapshot } from "./groupSupplyTurn";
 import { sectorIdHex } from "./sectorTurnSharedCache";
 import { buildUniversalTaxRatesByCountry } from "./universalTaxTurn";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
@@ -267,6 +268,7 @@ export async function buildCorporationLookups(
       activeMediaProductProjects,
       productInputs,
       loadedCorporations,
+      reservedByTarget,
       states,
       activeBonds,
       exchangeRateDocs,
@@ -1428,6 +1430,14 @@ export async function buildCorporationLookups(
     ...(automationPolicyByCountry ? { automationPolicyByCountry } : {}),
   };
   Object.defineProperties(lookups, {
+    supplyGroupMembership: {
+      value:
+        options?.plantsEnabled && options.gameConfig?.groupSupplyCoordinationEnabled === true
+          ? supplyGroupSnapshot(loadedCorporations, reservedByTarget)
+          : undefined,
+      enumerable: false,
+      configurable: true,
+    },
     formalizedGroupMembership: {
       value: resolveGroupRows(loadedCorporations),
       enumerable: false,
