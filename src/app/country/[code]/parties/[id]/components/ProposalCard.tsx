@@ -1,10 +1,11 @@
 "use client";
+import { isUkLeadershipDurationCountry } from "@/lib/countries/uk/rules/leadershipDuration";
+import { useTranslations } from "next-intl";
 
 import { formatMoney } from "@/lib/ui/numbers";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { useState } from "react";
-import { useTranslations } from "next-intl";
 import { partyApiUrl } from "@/lib/urls";
 import type { ProposalView } from "@/lib/parties/dto/partyView";
 import { MergerNppWarning } from "./MergerNppWarning";
@@ -77,6 +78,7 @@ function ProposalTitle({
   currencyCode?: string;
 }) {
   const tExpel = useTranslations("parties.expulsion");
+  const t = useTranslations("parties.leadershipDuration");
   const currency =
     currencyCode ??
     (countryCode ? COUNTRY_CURRENCY_MAP[countryCode.toUpperCase() as CountryId] : "");
@@ -117,6 +119,12 @@ function ProposalTitle({
     );
   }
   if (proposal.type === "electionDuration" && proposal.electionDuration) {
+    if (
+      isUkLeadershipDurationCountry(countryCode) &&
+      proposal.electionDuration.leadershipOnly === true
+    ) {
+      return <span>{t("shortTitle", { turns: proposal.electionDuration.durationTurns })}</span>;
+    }
     const weeks = (proposal.electionDuration.durationTurns / 168).toFixed(1).replace(/\.0$/, "");
     return (
       <span>

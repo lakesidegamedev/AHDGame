@@ -97,3 +97,25 @@ describe("committee proposal pass threshold", () => {
     expect(document.body.textContent).toContain("Parteisperre aufheben für Sam Saboteur");
   });
 });
+
+it("labels a new UK duration proposal as applying to future leadership", () => {
+  const { getByText } = render(
+    <NextIntlClientProvider locale="en" messages={enMessages}>
+      <ProposalCard
+        proposal={{
+          ...proposal,
+          type: "electionDuration",
+          rename: undefined,
+          electionDuration: { durationTurns: 96, leadershipOnly: true },
+        }}
+        country="uk"
+        countryCode="UK"
+        partyId="1"
+        canVote={false}
+        votingSide={null}
+        onVoted={() => {}}
+      />
+    </NextIntlClientProvider>
+  );
+  expect(getByText("Set future UK party leadership elections to 96 turns.")).toBeTruthy();
+});
