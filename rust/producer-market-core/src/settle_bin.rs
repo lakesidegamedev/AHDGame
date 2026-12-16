@@ -1,9 +1,7 @@
 #[path = "lane_cache.rs"]
 mod lane_cache;
 
-#[cfg(test)]
-use crate::demand_curve::allocate_preference_groups;
-use crate::demand_curve::PreferenceGroup;
+use crate::demand_curve::{allocate_preference_groups, PreferenceGroup};
 use indexmap::IndexMap;
 #[cfg(feature = "parallel")]
 use lane_cache::FairCache;
@@ -1192,7 +1190,6 @@ struct FairScratch {
 #[derive(Default)]
 struct FairCurveAllocScratch {
     units: Vec<f64>,
-    live: Vec<usize>,
     weights: Vec<f64>,
     by_cap: Vec<(usize, f64)>,
 }
@@ -1206,22 +1203,25 @@ fn allocate_fair_curve_into(
     weights: Option<&LanePriceWeights>,
 ) -> bool {
     scratch.units.resize(groups.len(), 0.0);
-    scratch.units.fill(0.0);
-    scratch.live.clear();
-    scratch.live.extend(
-        groups
-            .iter()
-            .enumerate()
-            .filter(|(_, group)| group.remaining > 0.0)
-            .map(|(index, _)| index),
-    );
-    if scratch.live.is_empty() || !(wanted > 0.0) || !(budget > 0.0) {
+    if groups.is_empty() || !(wanted > 0.0) || !(budget > 0.0) {
+        scratch.units.fill(0.0);
         return true;
     }
+    // Clearing normally passes only live groups. Walk them directly and
+    // use the general allocator if any group has no available stock.
+    // Both dense paths overwrite every slot before reading the result.
     let mut min_price = f64::INFINITY;
-    for &index in &scratch.live {
-        if groups[index].unit_price < min_price {
-            min_price = groups[index].unit_price;
+    for group in groups {
+        if !(group.remaining > 0.0) {
+            let Some(units) = allocate_preference_groups(groups, wanted, budget, sensitivity)
+            else {
+                return false;
+            };
+            scratch.units = units;
+            return true;
+        }
+        if group.unit_price < min_price {
+            min_price = group.unit_price;
         }
     }
     if !(min_price > 0.0) || !min_price.is_finite() {
@@ -1233,8 +1233,7 @@ fn allocate_fair_curve_into(
     let mut open_units = 0.0;
     let mut open_spend = 0.0_f64;
     let cached_row = weights.and_then(|weights| weights.row(min_price).map(|row| (weights, row)));
-    for &index in &scratch.live {
-        let group = &groups[index];
+    for (index, group) in groups.iter().enumerate() {
         let cached = cached_row.and_then(|(weights, (min_index, row))| {
             let &index = weights.indices.get(&group.unit_price.to_bits())?;
             row.get(index.checked_sub(min_index)?).copied()
@@ -1259,14 +1258,14 @@ fn allocate_fair_curve_into(
     let integer_supply = wanted >= supply
         && !cash_cap.is_finite()
         && supply < (1_u64 << 53) as f64
-        && scratch.live.iter().all(|&index| {
+        && (0..groups.len()).all(|index| {
             let remaining = groups[index].remaining;
             scratch.weights[index] == remaining && remaining.fract() == 0.0
         });
     if integer_supply {
         // With identical integral caps and weights, the sorted loop always has rate one.
-        for &index in &scratch.live {
-            scratch.units[index] = groups[index].remaining;
+        for (units, group) in scratch.units.iter_mut().zip(groups) {
+            *units = group.remaining;
         }
     } else {
         let target_free = wanted.min(supply);
@@ -1274,10 +1273,8 @@ fn allocate_fair_curve_into(
         let mut free_cash = cash_cap;
         scratch.by_cap.clear();
         scratch.by_cap.extend(
-            scratch
-                .live
-                .iter()
-                .map(|&index| (index, groups[index].remaining / scratch.weights[index])),
+            (0..groups.len())
+                .map(|index| (index, groups[index].remaining / scratch.weights[index])),
         );
         let compare = |&(a, ra): &(usize, f64), &(b, rb): &(usize, f64)| {
             ra.partial_cmp(&rb)
@@ -1328,38 +1325,31 @@ fn allocate_fair_curve_into(
             }
             break;
         }
-        let allocated_total: f64 = scratch.live.iter().map(|&index| scratch.units[index]).sum();
-        if scratch.live.len() >= 2 && (wanted < supply || allocated_total < supply * (1.0 - 1e-12))
-        {
+        let allocated_total: f64 = scratch.units.iter().sum();
+        if groups.len() >= 2 && (wanted < supply || allocated_total < supply * (1.0 - 1e-12)) {
             let cutoff = (allocated_total * 1e-4).max((allocated_total * 1e-2).min(1e-2));
             let mut kept_count = 0usize;
             let mut kept_supply = 0.0_f64;
             let mut kept_spend = 0.0_f64;
-            for &index in &scratch.live {
-                if scratch.units[index] >= cutoff {
+            for (&units, group) in scratch.units.iter().zip(groups) {
+                if units >= cutoff {
                     kept_count += 1;
-                    kept_supply += groups[index].remaining;
-                    kept_spend += groups[index].remaining * groups[index].unit_price;
+                    kept_supply += group.remaining;
+                    kept_spend += group.remaining * group.unit_price;
                 }
             }
             if kept_count > 0
-                && kept_count < scratch.live.len()
+                && kept_count < groups.len()
                 && (kept_supply >= target_free || (cash_cap.is_finite() && kept_spend >= cash_cap))
             {
                 scratch
                     .by_cap
                     .retain(|&(index, _)| scratch.units[index] >= cutoff);
-                let mut open_units_kept: f64 = scratch
-                    .live
-                    .iter()
-                    .copied()
+                let mut open_units_kept: f64 = (0..groups.len())
                     .filter(|&index| scratch.units[index] >= cutoff)
                     .map(|index| scratch.weights[index])
                     .sum();
-                let mut open_spend_kept: f64 = scratch
-                    .live
-                    .iter()
-                    .copied()
+                let mut open_spend_kept: f64 = (0..groups.len())
                     .filter(|&index| scratch.units[index] >= cutoff)
                     .map(|index| scratch.weights[index] * groups[index].unit_price)
                     .sum();
@@ -8231,8 +8221,8 @@ mod prepared_tests {
     #[test]
     fn reused_curve_allocator_matches_original_bits() {
         let mut scratch = FairCurveAllocScratch::default();
-        for count in 0..8 {
-            for case in 0..24 {
+        for count in (0..8).chain([16, 63, 128]) {
+            for case in 0..48 {
                 let groups: Vec<PreferenceGroup> = (0..count)
                     .map(|index| PreferenceGroup {
                         unit_price: if case == 0 && index == 0 {
@@ -8241,7 +8231,9 @@ mod prepared_tests {
                             0.5 + ((index * 7 + case) % 9) as f64 * 0.25
                         },
                         factor: 0.7 + ((index * 3 + case) % 5) as f64 * 0.2,
-                        remaining: ((index * 5 + case) % 7) as f64 * 0.6,
+                        // Alternate between sparse and dense inputs in the same scratch.
+                        remaining: ((index * 5 + case) % 7) as f64 * 0.6
+                            + if case % 2 == 0 { 0.0 } else { 1e-8 },
                     })
                     .collect();
                 let wanted = (case % 11) as f64 * 0.8;
