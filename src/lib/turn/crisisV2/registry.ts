@@ -15,6 +15,8 @@ export interface CrisisInputContext {
   turn: number;
   countryIds: ReadonlySet<string>;
   stateIdsByCountry: ReadonlyMap<string, readonly string[]>;
+  /** Detectors retain the original state order across countries. */
+  stateIds?: readonly string[];
 }
 
 /**
