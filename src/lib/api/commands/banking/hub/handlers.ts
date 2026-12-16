@@ -258,24 +258,25 @@ async function handleGET() {
       : {};
     const isAdmin = auth.user.isAdmin === true;
 
+    type CharteredCorp = Pick<
+      Corporation,
+      | "_id"
+      | "sequentialId"
+      | "name"
+      | "countryId"
+      | "ceoId"
+      | "userId"
+      | "shareholders"
+      | "ceoType"
+      | "ceoVacant"
+      | "logoUrl"
+      | "bankCharter"
+    >;
+    let chartered: CharteredCorp[] = [];
     // Always load active charters for the private-bank table (flag on) and for
     // admin unwind (flag off is a freeze; admins still need the escape hatch).
     if (privateEnabled || isAdmin) {
-      type CharteredCorp = Pick<
-        Corporation,
-        | "_id"
-        | "sequentialId"
-        | "name"
-        | "countryId"
-        | "ceoId"
-        | "userId"
-        | "shareholders"
-        | "ceoType"
-        | "ceoVacant"
-        | "logoUrl"
-        | "bankCharter"
-      >;
-      const chartered = (await corporationsCollection(db)
+      chartered = (await corporationsCollection(db)
         .find({ "bankCharter.status": "active" })
         .project({
           _id: 1,
