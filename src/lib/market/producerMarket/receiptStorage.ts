@@ -946,6 +946,23 @@ export async function encodeReceiptAsync(
       });
   };
   const native = options?.trustedPlain && rustProducerMarketBackend() === "napi";
+  // Large dictionaries and direct rows have similar sizes. Recycle their
+  // backing storage only after the native job has finished reading it.
+  const available: Buffer[] = [];
+  const borrowed = new WeakMap<Buffer, Buffer>();
+  const allocate = (size: number) => {
+    if (size < ARRAY_CHUNK_BYTES / 4 || size > ARRAY_CHUNK_BYTES) return Buffer.allocUnsafe(size);
+    const backing = available.pop() ?? Buffer.allocUnsafe(ARRAY_CHUNK_BYTES);
+    const bytes = backing.subarray(0, size);
+    borrowed.set(bytes, backing);
+    return bytes;
+  };
+  const release = (bytes: Buffer) => {
+    const backing = borrowed.get(bytes);
+    if (!backing) return;
+    borrowed.delete(bytes);
+    if (available.length < 8) available.push(backing);
+  };
   let pending: { bytes: Buffer; ids: string[]; index: number }[] = [];
   let pendingBytes = 0;
   const nativeInFlight = new Set<Promise<void>>();
@@ -973,6 +990,7 @@ export async function encodeReceiptAsync(
         const id = result?.id ?? hash(bytes);
         ids[index] = id;
         scheduleChunk(id, bytes, result?.data);
+        if (result?.data) release(bytes);
       }
     })()
       .catch((error: unknown) => {
@@ -1078,7 +1096,8 @@ export async function encodeReceiptAsync(
         ARRAY_CHUNK_BYTES,
         (start, end) => JSON.stringify(rows.slice(start, end)).slice(1, -1),
         saveStaged,
-        checkBudget
+        checkBudget,
+        native ? allocate : undefined
       );
       if (marker) preencodedTables.set(rows, { ...marker, count: rows.length });
     };
@@ -1107,7 +1126,8 @@ export async function encodeReceiptAsync(
         ARRAY_CHUNK_BYTES,
         (start, end) => serializePlainObjectRows(keys, values, start, end),
         saveStaged,
-        checkBudget
+        checkBudget,
+        native ? allocate : undefined
       );
       if (marker) preencodedObjects.set(row, { $producerReceiptObject: marker });
     };
@@ -1180,7 +1200,9 @@ export async function encodeReceiptAsync(
               checkBudget,
               undefined,
               name,
-              shared ? orderReferences : undefined
+              shared ? orderReferences : undefined,
+              true,
+              allocate
             );
             const batches: Promise<ReceiptChunkEncoding[]>[] = [];
             let part = parts.next();
@@ -1202,7 +1224,10 @@ export async function encodeReceiptAsync(
               // copies and drain them on errors, including a late budget failure.
               if (batches.length >= NATIVE_CONCURRENCY)
                 await batches[batches.length - NATIVE_CONCURRENCY];
-              const batch = encodeNativeTable(segments, -3);
+              const batch = encodeNativeTable(segments, -3).then((output) => {
+                for (const segment of segments) release(segment.header);
+                return output;
+              });
               void batch.catch(() => undefined);
               batches.push(batch);
               nativeEncodes.push(batch);

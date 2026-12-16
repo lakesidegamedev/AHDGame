@@ -1,4 +1,5 @@
 import { type Db } from "mongodb";
+import { boundSession } from "@/lib/db/sessionDb";
 
 import type { FederalBudget, FundedSovereignCouponClaim } from "@/lib/db/types/budget";
 import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
@@ -57,10 +58,8 @@ export function sovereignCouponClaimStore(db: Db) {
       { budgetId: 1, settledTurn: 1, "claim.amountLocal": 1 },
       { name: "sovereignCouponClaims_budget_settled_amount", background: true }
     ),
-    // The phase groups the whole open queue once per turn (oldest due turn,
-    // smallest claim, which budgets owe one). Every budget-prefixed index has
-    // `settledTurn` in second position, so that grouping cannot bound it; this
-    // order walks only the open entries and covers the group.
+    // The grouped fallback bounds the scan to open entries. A missing
+    // settledTurn still requires a document check even with this index.
     store.createIndex(
       { settledTurn: 1, budgetId: 1, "claim.dueTurn": 1, "claim.amountLocal": 1 },
       { name: "sovereignCouponClaims_open_queue", background: true }
@@ -81,10 +80,7 @@ export interface SovereignCouponSettlementPrefetch {
   /**
    * Budgets that still owe at least one stored claim.
    *
-   * The phase used to ask the server for a distinct `budgetId` over every
-   * claim with no `settledTurn`, which cannot use the budget-prefixed indexes
-   * and walked the whole collection. The queue grouping below answers the same
-   * question for the budgets actually loaded.
+   * The same queue read supplies the two lower bounds for settlement.
    */
   budgetsWithOpenClaims: ReadonlySet<string>;
   /** Cash each budget held in the projected budget read the phase locks against. */
@@ -110,20 +106,58 @@ export const finiteNumber = (value: unknown): value is number =>
 
 /** These bounds depend only on the stored queue, never on this turn's tax receipts. */
 export async function readOpenCouponBounds(db: Db, budgetIds: string[]) {
-  return budgetIds.length
-    ? await sovereignCouponClaimStore(db)
-        .aggregate<OpenClaimBudgetSummaryRow>([
-          { $match: { ...OPEN_CLAIM, budgetId: { $in: budgetIds } } },
-          {
-            $group: {
-              _id: "$budgetId",
-              firstDueTurn: { $min: "$claim.dueTurn" },
-              smallestAmountLocal: { $min: "$claim.amountLocal" },
+  if (!budgetIds.length) return [];
+  const claims = sovereignCouponClaimStore(db);
+  const ids = [...new Set(budgetIds)];
+  // Each budget has one index ordered by due turn and another by amount.
+  // Read just the first open entry in each order. Keep both probes in one
+  // command and cap the number of indexed probes at 100. MongoDB
+  // does not allow $unionWith in a transaction.
+  if (!boundSession(db) && ids.length <= 50) {
+    const probes = ids.flatMap((budgetId) =>
+      ["claim.dueTurn", "claim.amountLocal"].map((field) => [
+        { $match: { budgetId, ...OPEN_CLAIM } },
+        { $sort: { [field]: 1 } },
+        { $limit: 1 },
+      ])
+    );
+    // A null or missing field sorts first but $min skips it. Signal an
+    // incomplete candidate with a nonfinite lower bound so the grouped
+    // fallback below can still find the first non-null value.
+    const bounds = await claims
+      .aggregate<OpenClaimBudgetSummaryRow>([
+        ...probes[0],
+        ...probes.slice(1).map((pipeline) => ({
+          $unionWith: { coll: "sovereignCouponClaims", pipeline },
+        })),
+        {
+          $group: {
+            _id: "$budgetId",
+            firstDueTurn: { $min: { $ifNull: ["$claim.dueTurn", Number.NEGATIVE_INFINITY] } },
+            smallestAmountLocal: {
+              $min: { $ifNull: ["$claim.amountLocal", Number.NEGATIVE_INFINITY] },
             },
           },
-        ])
-        .toArray()
-    : [];
+        },
+      ])
+      .toArray();
+    if (
+      bounds.every((row) => finiteNumber(row.firstDueTurn) && finiteNumber(row.smallestAmountLocal))
+    )
+      return bounds;
+  }
+  return claims
+    .aggregate<OpenClaimBudgetSummaryRow>([
+      { $match: { ...OPEN_CLAIM, budgetId: { $in: ids } } },
+      {
+        $group: {
+          _id: "$budgetId",
+          firstDueTurn: { $min: "$claim.dueTurn" },
+          smallestAmountLocal: { $min: "$claim.amountLocal" },
+        },
+      },
+    ])
+    .toArray();
 }
 
 /** Load queue bounds and receipt ownership before the per-budget settlement lanes. */

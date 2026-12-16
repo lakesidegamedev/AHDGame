@@ -127,8 +127,12 @@ export function createPlainReceiptValidator(chunkBytes: number) {
 /** Each batch counted one comma. The last batch needs only the closing
  * bracket, already included in the initial two bytes. Write fragments
  * straight into the chunk without flattening a second large JSON string. */
-export function encodeReceiptFragments(parts: readonly string[], size: number): Buffer {
-  const bytes = Buffer.allocUnsafe(size - 1);
+export function encodeReceiptFragments(
+  parts: readonly string[],
+  size: number,
+  allocate?: (size: number) => Buffer
+): Buffer {
+  const bytes = allocate ? allocate(size - 1) : Buffer.allocUnsafe(size - 1);
   let offset = 0;
   for (const part of parts) {
     bytes[offset] = offset === 0 ? 91 : 44; // Opening bracket or comma.
@@ -145,7 +149,8 @@ export async function stageDirectRows(
   chunkBytes: number,
   serialize: (start: number, end: number) => string | undefined,
   save: (bytes: Buffer, ids: string[]) => void,
-  checkBudget?: () => void
+  checkBudget?: () => void,
+  allocate?: (size: number) => Buffer
 ): Promise<ChunkArray | undefined> {
   const ids: string[] = [];
   const parts: string[] = [];
@@ -154,7 +159,7 @@ export async function stageDirectRows(
   let sinceYield = 0;
   const flush = () => {
     if (!parts.length) return;
-    save(encodeReceiptFragments(parts, size), ids);
+    save(encodeReceiptFragments(parts, size, allocate), ids);
     parts.length = 0;
     size = 2;
   };
