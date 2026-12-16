@@ -144,6 +144,34 @@ describe("shared closing trade replay", () => {
     expect(trades({ ...contract, accountId: "seller-mill" })).toEqual([]);
   });
 
+  it("distinguishes a missing country from a country with no sellers in the book", () => {
+    const data: ProducerTradeReceipt = {
+      turn: 8,
+      tradeCount: 4,
+      orders: [
+        { ...order, id: "away", countryId: "GB" },
+        { ...order, id: "unassigned", countryId: undefined },
+        order,
+        { ...order, id: "other", book: "country:GB" },
+      ],
+      offers: [
+        offer("first", 10, 8),
+        { ...offer("second", 10, 8), countryId: undefined },
+        offer("third", 10, 8, "country:GB"),
+      ],
+      fills: ["away", "unassigned", order.id, "other"].map((orderId) => ({
+        orderId,
+        kind: "sale",
+        units: 4,
+        unitPrice: 10,
+        homeCountry: true,
+      })),
+    };
+    const seen: string[] = [];
+    forEachProducerTradeFlow(data, (_kind, seller) => seen.push(seller.id));
+    expect(seen).toEqual(["second", "first", "third"]);
+  });
+
   it("updates pooled totals after named and home fills and leaves unrelated prices independent", () => {
     const data: ProducerTradeReceipt = {
       turn: 8,
