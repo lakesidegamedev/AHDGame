@@ -84,6 +84,110 @@ describe("named-supplier trade replay", () => {
 });
 
 describe("shared closing trade replay", () => {
+  it("resolves one contracted offer without admitting a different lane, price, owner or route", () => {
+    const data: ProducerTradeReceipt = {
+      turn: 8,
+      tradeCount: 1,
+      offers: [offer("mill", 10, 4), offer("other", 7, 4), offer("foreign", 7, 4, "country:GB")],
+      orders: [],
+      fills: [{ orderId: order.id, kind: "sale", units: 3, unitPrice: 7 }],
+    };
+    const contract = { ...order, supplierOfferId: "mill", contractUnitPrice: 7 };
+    const trades = (buyer: PurchaseOrder) => {
+      const current = { ...data, orders: [buyer] };
+      const result: string[] = [];
+      forEachProducerTradeFlow(current, (_kind, seller) => result.push(seller.id));
+      return result;
+    };
+    expect(trades(contract)).toEqual(["mill"]);
+    expect(trades({ ...contract, supplierOfferId: "foreign" })).toEqual([]);
+    expect(trades({ ...contract, supplierOfferId: "missing" })).toEqual([]);
+    expect(trades({ ...contract, contractUnitPrice: undefined })).toEqual([]);
+    expect(trades({ ...contract, eligibleOfferIds: ["other"] })).toEqual([]);
+    expect(trades({ ...contract, accountId: "seller-mill" })).toEqual([]);
+  });
+
+  it("updates pooled totals after named and home fills and leaves unrelated prices independent", () => {
+    const data: ProducerTradeReceipt = {
+      turn: 8,
+      tradeCount: 7,
+      orders: [order, { ...order, id: "other", book: "country:GB" }],
+      offers: [
+        offer("a", 10, 8),
+        { ...offer("b", 10, 4), countryId: "GB" },
+        offer("c", 12, 8),
+        offer("d", 10, 8, "country:GB"),
+      ],
+      fills: [
+        { orderId: order.id, kind: "sale", units: 2, unitPrice: 10, supplierOfferIds: ["a"] },
+        { orderId: order.id, kind: "sale", units: 2, unitPrice: 10, homeCountry: true },
+        { orderId: order.id, kind: "sale", units: 6, unitPrice: 12, supplierOfferIds: ["c"] },
+        { orderId: order.id, kind: "sale", units: 4, unitPrice: 10 },
+        { orderId: order.id, kind: "sale", units: 6, unitPrice: 12, homeCountry: true },
+        { orderId: order.id, kind: "sale", units: 1, unitPrice: 10, supplierOfferIds: ["a"] },
+        { orderId: order.id, kind: "sale", units: 4, unitPrice: 10, supplierOfferIds: ["a"] },
+      ],
+    };
+    const replay = () => {
+      const result: [string, number][] = [];
+      forEachProducerTradeFlow(data, (_kind, seller, _buyer, units) =>
+        result.push([seller.id, units])
+      );
+      return result;
+    };
+    const expected = replay();
+    expect(expected).toEqual([
+      ["a", 2],
+      ["a", 2],
+      ["c", 6],
+      ["a", 2],
+      ["b", 2],
+      ["c", 2],
+      ["a", 1],
+      ["a", 1],
+    ]);
+    const words = new Uint32Array(56).fill(0xffffffff);
+    for (let i = 0; i < 7; i++) {
+      words[i * 8] = 1;
+      words[i * 8 + 1] = i === 1 || i === 4 ? 2 : 0;
+    }
+    words[6] = 0;
+    words[22] = 1;
+    words[46] = 0;
+    words[54] = 0;
+    rustBinaryFillViews.set(data.fills, {
+      fillsU32: words,
+      fillsF64: Float64Array.of(
+        10,
+        2,
+        NaN,
+        10,
+        2,
+        NaN,
+        12,
+        6,
+        NaN,
+        10,
+        4,
+        NaN,
+        12,
+        6,
+        NaN,
+        10,
+        1,
+        NaN,
+        10,
+        4,
+        NaN
+      ),
+      supSetTable: [["a"], ["c"]],
+      books: [],
+      states: [],
+    });
+    rustBinaryReceiptOrderIndices.set(data.fills, Uint32Array.of(1, 0));
+    expect(replay()).toEqual(expected);
+  });
+
   it("preserves pooled stock across unrelated fills and remapped binary orders", () => {
     const data: ProducerTradeReceipt = {
       turn: 8,

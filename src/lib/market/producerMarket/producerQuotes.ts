@@ -1,4 +1,4 @@
-import { indexReplayOffers } from "./replayOfferIndex";
+import { indexReplayOffers, indexPooledFills, type BinaryFillView } from "./replayOfferIndex";
 import { accountPairMayTrade } from "./accountPairRules";
 import type { GridDelivery } from "@/lib/electricityNetwork/rules/types";
 import { ProducerSupplyPool } from "@/lib/market/producerMarket/supplyPoolRules";
@@ -7,21 +7,7 @@ import { bookKey } from "@/lib/market/producerMarket/bookKey";
 import { nextAutoAsk } from "@/lib/market/producerMarket/autoAskRules";
 import { belowMarketAskFloor } from "@/lib/market/producerMarket/rules/belowMarketFloor";
 
-export const rustBinaryFillViews = new WeakMap<
-  readonly unknown[],
-  {
-    fillsU32: Uint32Array;
-    fillsF64: Float64Array;
-    supSetTable: readonly (readonly string[])[];
-    eligibility?: {
-      offerIds: readonly string[];
-      indices: ReadonlyMap<readonly string[], number>;
-      lists: readonly (readonly number[])[];
-    };
-    books: readonly string[];
-    states: readonly string[];
-  }
->();
+export const rustBinaryFillViews = new WeakMap<readonly unknown[], BinaryFillView>();
 
 // Prepared markets can omit inactive order slots from their receipt.
 export const rustBinaryReceiptOrderIndices = new WeakMap<readonly unknown[], Uint32Array>();
@@ -431,16 +417,20 @@ export function forEachProducerTradeFlowIndexed(
   const poolSoldPerWeight = new Float64Array(poolCount);
   const poolActive = Int32Array.from(poolActiveArr);
 
-  const setOfferRemaining = (idx: number, units: number): void => {
+  const lastPooledFill = new Int32Array(poolCount).fill(binary ? -1 : fills.length);
+  const setOfferRemaining = (idx: number, units: number, fillIndex: number): void => {
     const pId = offerPoolId[idx]!;
     const factor = poolFactor[pId]!;
     const prior = offerWeight[idx]!;
     const before = prior * factor;
     if (!Number.isFinite(units) || units < 0 || units > before)
       throw new Error("Invalid producer stock withdrawal");
-    if (before > 0 && units === 0) poolActive[pId] = poolActive[pId]! - 1;
     const nextW = factor > 0 ? units / factor : 0;
     offerWeight[idx] = nextW;
+    // Later individual withdrawals still use this weight and the final factor.
+    // Only the next pooled withdrawal needs updated compensated totals.
+    if (fillIndex > lastPooledFill[pId]) return;
+    if (before > 0 && units === 0) poolActive[pId] = poolActive[pId]! - 1;
     if (poolActive[pId]! > 0) {
       let w = poolWeight[pId]!;
       let c = poolCorr[pId]!;
@@ -550,6 +540,7 @@ export function forEachProducerTradeFlowIndexed(
     return mapped;
   };
   const fillCount = binary ? binary.fillsF64.length / 3 : fills.length;
+  if (binary) indexPooledFills(binary, orderIndices, orderBookIdArr, poolsByBook, lastPooledFill);
   const supSetTouchesContractBook =
     contractBookIds && binary
       ? Uint8Array.from(binary.supSetTable, (ids) => {
@@ -660,7 +651,7 @@ export function forEachProducerTradeFlowIndexed(
         reservedDispatch > available + Math.max(1e-8, available * 1e-10)
       )
         throw Error("Electricity receipt exceeds supply");
-      setOfferRemaining(oIdx!, Math.max(0, available - reservedDispatch));
+      setOfferRemaining(oIdx!, Math.max(0, available - reservedDispatch), fillIdx);
       if (
         fill.units > 0 &&
         (filterAccountIdx < 0 ||
@@ -815,6 +806,14 @@ export function forEachProducerTradeFlowIndexed(
         candIdxs = namedIdxScratch;
         candLen = nLen;
       }
+    } else if (order.supplierOfferId && offerIdxById.size === offerCount) {
+      // A contract names one offer even when it pays a negotiated price.
+      // Keep book membership here and all per-order restrictions below.
+      const idx = offerIdxById.get(order.supplierOfferId);
+      if (idx === undefined || offerBookId[idx] !== bId) continue;
+      namedIdxScratch[0] = idx;
+      candIdxs = namedIdxScratch;
+      candLen = 1;
     } else {
       candIdxs = candidates(
         bId,
@@ -940,7 +939,7 @@ export function forEachProducerTradeFlowIndexed(
       const available = offerWeight[idx]! * poolFactor[offerPoolId[idx]!]!;
       const units = Math.min(available, ratio * available);
       if (!(units > 0)) continue;
-      if (pooledId < 0) setOfferRemaining(idx, Math.max(0, available - units));
+      if (pooledId < 0) setOfferRemaining(idx, Math.max(0, available - units), fillIdx);
       if (!(share > 0) || !selected || (checkAcct && offerAccountIdx[idx] !== filterAccountIdx))
         continue;
       const accepted = units * share;
