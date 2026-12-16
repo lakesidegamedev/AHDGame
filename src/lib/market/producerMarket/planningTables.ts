@@ -33,16 +33,21 @@ export function buildOutputOfferTemplates(
 export function mergeTrialOrders(
   buyers: readonly PurchaseOrder[],
   inputs: readonly PurchaseOrder[],
-  compare: (a: PurchaseOrder, b: PurchaseOrder) => number
+  compare: (a: PurchaseOrder, b: PurchaseOrder) => number,
+  slots?: { original: readonly number[]; positions: Int32Array }
 ): PurchaseOrder[] {
   const combined: PurchaseOrder[] = new Array(buyers.length + inputs.length);
   let bi = 0;
   let ii = 0;
   let write = 0;
-  while (bi < buyers.length && ii < inputs.length)
-    combined[write++] = compare(buyers[bi], inputs[ii]) <= 0 ? buyers[bi++] : inputs[ii++];
+  while (ii < inputs.length) {
+    const order = inputs[ii];
+    while (bi < buyers.length && compare(buyers[bi], order) <= 0) combined[write++] = buyers[bi++];
+    if (slots) slots.positions[slots.original[ii]] = write;
+    combined[write++] = order;
+    ii++;
+  }
   while (bi < buyers.length) combined[write++] = buyers[bi++];
-  while (ii < inputs.length) combined[write++] = inputs[ii++];
   return combined;
 }
 
@@ -227,11 +232,20 @@ export function buildPlanningTables(input: {
     stateCapacityValue[pi] = stateCapacity;
     resaleValuePerRunUnit[pi] = p.store.resaleValuePerRunUnit;
   }
-  const resolveOrderIndices = (orderIndex: (id: string) => number | undefined) => {
-    for (const rows of planPlanningInputs)
-      for (const row of rows)
-        for (let i = 0; i < row.orderIds.length; i++)
-          row.orderIndexData[row.orderIndexOffset + i] = orderIndex(row.orderIds[i]) ?? -1;
+  const resolveOrderIndices = (
+    orderIndex: (id: string) => number | undefined,
+    merged?: readonly Pick<PurchaseOrder, "id">[]
+  ) => {
+    for (const rows of planPlanningInputs) {
+      for (const row of rows) {
+        for (let i = 0; i < row.orderIds.length; i++) {
+          const slot = row.orderIndexOffset + i;
+          const id = row.orderIds[i];
+          if (merged && merged[orderIndexData[slot]]?.id === id) continue;
+          orderIndexData[slot] = orderIndex(id) ?? -1;
+        }
+      }
+    }
     for (let i = 0; i < routedOrderIds.length; i++)
       routedOrderIndices[i] = orderIndex(routedOrderIds[i]) ?? -1;
   };
