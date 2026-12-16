@@ -335,7 +335,9 @@ describe("production input order stock indexes", () => {
       result.plannedById.set(maker.id, units);
       const orders = result.inputOrders();
       expect(orders[1].units).toBe(Math.min(1.5, units));
-      expect(result.reservedUnitsById.get(ids[1])).toBe(1.5);
+      const reserved = result.planningRows.rows[0][0].reserved![0];
+      expect(reserved.baseReservedOrder.id).toBe(ids[1]);
+      expect(reserved.reservation.units).toBe(1.5);
     }
   });
 

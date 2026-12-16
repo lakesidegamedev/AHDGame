@@ -633,6 +633,28 @@ describe("prepared WASM market", () => {
     expect(full.tradeReceipt.orders[0].units).toBe(3.5);
   });
 
+  it("keeps the original limits of sibling reservations after sorting and replanning", () => {
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    const input = producerEconomy();
+    const contract = input.inputReservations![0];
+    input.inputReservations = [
+      { ...contract, id: "z", units: 0.125 },
+      { ...contract, id: "a", units: 3 },
+    ];
+    const planning = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settlePlanningPass");
+    const prepared = advanceProducerEconomy(input);
+    expect(planning.mock.calls.length).toBeGreaterThan(1);
+    const orders = prepared.tradeReceipt.orders.filter((order) => order.supplierOfferId === "ore");
+    expect(orders).toHaveLength(2);
+    for (const order of orders) {
+      const limit =
+        order.id === JSON.stringify([order.quantityGroup!.id, "reservation", "z"]) ? 0.125 : 3;
+      expect(order.units).toBe(Math.min(order.quantityGroup!.maximumUnits, limit));
+    }
+    vi.spyOn(preparedMarket, "canPrepareRustSettleProducerMarket").mockReturnValue(false);
+    expect(advanceProducerEconomy(input)).toStrictEqual(prepared);
+  });
+
   it("preserves complete production results through credit cuts, stores and spillover", () => {
     vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
     const input = producerEconomy();
@@ -816,7 +838,6 @@ describe("prepared WASM market", () => {
         plannedById: new Map<string, number>(),
         plans: [],
         planInputs: [],
-        reservedUnitsById: new Map<string, number>(),
         staticOfferCount: 1,
         outputOffers: [],
       });

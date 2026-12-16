@@ -817,7 +817,7 @@ export class PreparedRustMarket {
 
 type PlanningInput = Pick<
   import("./planningTables").PlanningInputRow,
-  "orderIds" | "unitsPerOutput" | "stock" | "orderIndexOffset" | "orderIndexData"
+  "orderIds" | "reserved" | "unitsPerOutput" | "stock" | "orderIndexOffset" | "orderIndexData"
 >;
 
 export function bindPreparedProductionMarket(
@@ -831,7 +831,6 @@ export function bindPreparedProductionMarket(
     plannedById: ReadonlyMap<string, number>;
     plans: readonly { id: string; accountId: string }[];
     planInputs: readonly (readonly PlanningInput[])[];
-    reservedUnitsById: ReadonlyMap<string, number>;
     staticOfferCount: number;
     outputOffers: readonly { planId: string; stock: number; unitsPerOutput: number }[];
   }
@@ -845,7 +844,6 @@ export function bindPreparedProductionMarket(
     plannedById,
     plans,
     planInputs,
-    reservedUnitsById,
     staticOfferCount,
     outputOffers,
   } = input;
@@ -892,7 +890,7 @@ export function bindPreparedProductionMarket(
           orderIds.length > 1 ? units : undefined
         );
         for (let i = 1; i < orderIds.length; i++) {
-          const limit = reservedUnitsById.get(orderIds[i])!;
+          const limit = recipe.reserved![i - 1].reservation.units;
           market.setOrderUnits(orderIndexData[orderIndexOffset + i], Math.min(units, limit));
         }
       }

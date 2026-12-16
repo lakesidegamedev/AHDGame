@@ -593,7 +593,6 @@ export function advanceProducerEconomy(
     inputOrders,
     orderIdsForInput: buildOrderIdsForInput,
     planningRows,
-    reservedUnitsById,
     internalAccountingAccounts,
     minorByPlan,
     proposedById,
@@ -778,7 +777,6 @@ export function advanceProducerEconomy(
               plannedById,
               plans,
               planInputs: planPlanningInputs,
-              reservedUnitsById,
               staticOfferCount: staticOffers.length,
               outputOffers: outputOfferTemplates,
             });
@@ -894,18 +892,19 @@ export function advanceProducerEconomy(
         });
       }
       for (let i = 0; i < plans.length; i++) {
-        for (const { orderIds, stock, unitsPerOutput } of planPlanningInputs[i]) {
+        for (const { orderIds, stock, unitsPerOutput, reserved } of planPlanningInputs[i]) {
           const order = orderById.get(orderIds[0]);
           if (!order) continue;
-          const reserved = orderIds.slice(1).map((id) => ({
-            order: orderById.get(id)!,
-            units: reservedUnitsById.get(id)!,
+          const suppliers = reserved?.map(({ reservation }, index) => ({
+            order: orderById.get(orderIds[index + 1])!,
+            units: reservation.units,
           }));
           patchesFor(plans[i].id).push((outputUnits) => {
             const units = Math.max(0, outputUnits * unitsPerOutput - stock);
             order.units = units;
             if (order.quantityGroup) order.quantityGroup.maximumUnits = units;
-            for (const row of reserved) row.order.units = Math.min(units, row.units);
+            if (suppliers)
+              for (const row of suppliers) row.order.units = Math.min(units, row.units);
           });
         }
       }
