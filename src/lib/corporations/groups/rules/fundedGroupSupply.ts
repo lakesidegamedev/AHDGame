@@ -616,7 +616,10 @@ export function summarizeFundedGroupSupply(
   return collector.finish(input.settledRebateByFlowKey);
 }
 
-function summaryCollector(input: SummarizeFundedGroupSupplyInput) {
+function summaryCollector(
+  input: SummarizeFundedGroupSupplyInput,
+  onGroupSale?: ProducerTradeFlowIndexedVisitor
+) {
   const summaries = new Map<string, GroupFundedSupplySummary>();
 
   const memberMaps = new Map<string, Map<string, GroupFundedSupplyMemberSummary>>();
@@ -668,7 +671,12 @@ function summaryCollector(input: SummarizeFundedGroupSupplyInput) {
       byMember = buyerRoot ? memberMaps.get(buyerRoot) : undefined;
       buyerRow = byMember?.get(buyerId);
     }
-    if (!buyerRoot || !byMember || !buyerRow) return;
+    if (!buyerRoot) return;
+    // The rebate planner only considers sales within one group. Reuse
+    // the replay's membership lookup even when a group has no summary.
+    const groupSale = isSale && sellerId !== buyerId && sellerRoots[offerIdx] === buyerRoot;
+    if (groupSale) onGroupSale?.(isSale, offerIdx, orderIdx, units, _unitPrice, amount);
+    if (!byMember || !buyerRow) return;
 
     const safeAmount = Number.isFinite(amount) && amount > 0 ? amount : 0;
 
@@ -678,8 +686,7 @@ function summaryCollector(input: SummarizeFundedGroupSupplyInput) {
       return;
     }
 
-    const sellerRoot = sellerRoots[offerIdx];
-    if (sellerRoot === buyerRoot) {
+    if (groupSale) {
       const meta = input.reservationMetaByOrderId.get(order.id);
       const isGroupPriority = meta?.channel === "group" && meta.rootId === buyerRoot;
       if (isGroupPriority) {
@@ -804,14 +811,10 @@ export function prepareGroupSettlement(
     Omit<SummarizeFundedGroupSupplyInput, "settledRebateByFlowKey">
 ) {
   const rebates = rebateCollector(input);
-  const summary = summaryCollector(input);
-  const visit: ProducerTradeFlowIndexedVisitor = (sale, offer, order, units, price, amount) => {
-    rebates.visit(sale, offer, order, units, price, amount);
-    summary.visit(sale, offer, order, units, price, amount);
-  };
+  const summary = summaryCollector(input, rebates.visit);
   return {
     buyers: Array.from(input.membersByRootId.values()).flat(),
-    visit,
+    visit: summary.visit,
     finish() {
       const planned = rebates.finish();
       return { planned, summaries: summary.finish(planned.settledRebateByFlowKey) };
