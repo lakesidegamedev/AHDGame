@@ -1,5 +1,6 @@
 "use client";
 
+import { isUkLeadershipDurationCountry } from "@/lib/countries/uk/rules/leadershipDuration";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -575,7 +576,7 @@ export function CreateProposalForm({
             onChange={(e) => setElectionDurationTurns(Number(e.target.value))}
           />
           <p className="text-body-sm text-muted">
-            {countryCode.toUpperCase() === "UK" ? t("ukShort") : t("standard")}
+            {isUkLeadershipDurationCountry(countryCode) ? t("ukShort") : t("standard")}
           </p>
         </div>
       )}

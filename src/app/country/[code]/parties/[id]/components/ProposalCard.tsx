@@ -1,4 +1,5 @@
 "use client";
+import { isUkLeadershipDurationCountry } from "@/lib/countries/uk/rules/leadershipDuration";
 import { useTranslations } from "next-intl";
 
 import { formatMoney } from "@/lib/ui/numbers";
@@ -118,7 +119,10 @@ function ProposalTitle({
     );
   }
   if (proposal.type === "electionDuration" && proposal.electionDuration) {
-    if (countryCode?.toUpperCase() === "UK" && proposal.electionDuration.leadershipOnly === true) {
+    if (
+      isUkLeadershipDurationCountry(countryCode) &&
+      proposal.electionDuration.leadershipOnly === true
+    ) {
       return <span>{t("shortTitle", { turns: proposal.electionDuration.durationTurns })}</span>;
     }
     const weeks = (proposal.electionDuration.durationTurns / 168).toFixed(1).replace(/\.0$/, "");

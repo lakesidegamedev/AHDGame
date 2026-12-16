@@ -1,3 +1,4 @@
+import { isUkLeadershipDurationCountry } from "@/lib/countries/uk/rules/leadershipDuration";
 import { loadBannedCharacterIds } from "@/lib/parties/bannedOfficers";
 import { hasActiveInterimChair, isEligibleInterimChair } from "@/lib/parties/interimChair";
 import { withPartyTerritoryMutation } from "@/lib/parties/territoryMutation";
@@ -245,7 +246,10 @@ export async function applyElectionDurationEffect(
     { _id: proposal.partyId },
     { projection: { sequentialId: 1, countryId: 1 } }
   );
-  if ((party?.countryId ?? "US") === "UK" && proposal.electionDuration.leadershipOnly === true) {
+  if (
+    isUkLeadershipDurationCountry(party?.countryId) &&
+    proposal.electionDuration.leadershipOnly === true
+  ) {
     await politicalPartiesCollection(db).updateOne(
       { _id: proposal.partyId },
       { $set: { customUkLeadershipDurationTurns: newDurationTurns, updatedAt: now } }

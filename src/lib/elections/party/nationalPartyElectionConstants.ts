@@ -1,14 +1,18 @@
+import {
+  isUkLeadershipDurationCountry,
+  UK_NATIONAL_LEADERSHIP_MIN_DURATION_TURNS,
+} from "@/lib/countries/uk/rules/leadershipDuration";
+export {
+  isUkLeadershipDurationCountry,
+  UK_NATIONAL_LEADERSHIP_MIN_DURATION_TURNS,
+} from "@/lib/countries/uk/rules/leadershipDuration";
+
 // Duration constants kept in a leaf module so caucus chair elections can read them
 // without importing the national election engine.
 
 export const NATIONAL_ELECTION_DURATION_TURNS = 72;
 export const NATIONAL_ELECTION_MIN_DURATION_TURNS = 168;
-export const UK_NATIONAL_LEADERSHIP_MIN_DURATION_TURNS = 96;
 export const NATIONAL_ELECTION_MAX_DURATION_TURNS = 420;
-export function isUkLeadershipDurationCountry(countryId: string): boolean {
-  return countryId.toUpperCase() === "UK";
-}
-
 export function nationalLeadershipDurationMinimum(countryId: string): number {
   return isUkLeadershipDurationCountry(countryId)
     ? UK_NATIONAL_LEADERSHIP_MIN_DURATION_TURNS
