@@ -8228,8 +8228,15 @@ impl PreparedBinMarketCore {
             &self.spend_group_max,
         );
         let regions = self.topology.lane_regions.as_ref().unwrap();
-        self.market.fair_generations.begin(mode.is_some());
-        let cache = mode.map(|(whole, seeded)| {
+        // In a connected market a broad planning update leaves little to
+        // replay. Avoid copying section keys and trade logs on that pass.
+        // Patches still advance every generation. Keep the whole-unit
+        // pass cached for subsequent credit checks, even after a large edit.
+        let broad_patch = self.market.fair_generations.majority_patched();
+        let cache_mode =
+            mode.filter(|&(whole, _)| whole || regions.has_independent_regions() || !broad_patch);
+        self.market.fair_generations.begin(cache_mode.is_some());
+        let cache = cache_mode.map(|(whole, seeded)| {
             self.lane_cache
                 .begin(regions, &self.cash_open, &self.credit_open, whole, seeded);
             self.market
@@ -8753,6 +8760,50 @@ mod prepared_tests {
         );
         assert_eq!(prepared.scratch.fair_wave_jobs, 0);
         assert_eq!(prepared.scratch.region_jobs, 0);
+    }
+
+    #[cfg(feature = "parallel")]
+    #[test]
+    fn connected_planning_skips_broad_patches_then_reuses_credit_checks() {
+        let (indices, values) = fair_regions(false, true);
+        let mut cached = PreparedBinMarketCore::new(&indices, &values).unwrap();
+        let mut reference = PreparedBinMarketCore::new(&indices, &values).unwrap();
+        reference.cache_disabled = true;
+        let compact = HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES;
+        for market in [&mut cached, &mut reference] {
+            market.set_flags(compact, false);
+            market.settle_planning().unwrap();
+        }
+        assert_market_bits(&cached, &reference);
+        let before = cached.lane_cache.fair.hits;
+        for market in [&mut cached, &mut reference] {
+            market.patch_offers(&[0, 1], &[1.0, 3.75]).unwrap();
+            market.settle_planning().unwrap();
+        }
+        assert_market_bits(&cached, &reference);
+        assert_eq!(cached.lane_cache.fair.hits, before);
+        for market in [&mut cached, &mut reference] {
+            market.patch_offers(&[2], &[0.75]).unwrap();
+            market.settle_planning().unwrap();
+        }
+        assert_market_bits(&cached, &reference);
+        for market in [&mut cached, &mut reference] {
+            market.set_flags(compact, true);
+            market.patch_offers(&[0, 1, 2], &[6.0, 5.0, 4.0]).unwrap();
+            market.settle_credit().unwrap();
+        }
+        assert_market_bits(&cached, &reference);
+        let before = cached.lane_cache.fair.hits;
+        for market in [&mut cached, &mut reference] {
+            market.patch_credit(&[3], &[0.25]).unwrap();
+            market.settle_credit().unwrap();
+        }
+        assert_market_bits(&cached, &reference);
+        assert!(cached.lane_cache.fair.hits > before);
+        assert_eq!(
+            cached.settle_full(0).unwrap(),
+            reference.settle_full(0).unwrap()
+        );
     }
 
     #[cfg(feature = "parallel")]
