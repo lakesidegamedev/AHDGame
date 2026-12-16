@@ -70,6 +70,41 @@ describe("loaded group market context", () => {
       next.members.find((m) => m.id === child._id.toString())!.cashAvailableAnchor
     ).toBeLessThan(child.liquidCapital);
   });
+  it("keeps every buyer and its commitments when only some sectors sell in this pass", () => {
+    const { child, sector, lookups } = fixture();
+    const buyer = { ...sector, _id: new ObjectId() };
+    const owner = child._id.toString();
+    lookups.sectorsByCorp.set(owner, [buyer, sector]);
+    const sellerId = sector._id.toString();
+    const buyerId = buyer._id.toString();
+    const [commodity, rows] = [...buildGroupSupplyContext(lookups, 20).buyersByCommodity][0];
+    const agreements = [
+      { buyerCorpId: owner, commodity, volumeCap: rows[0].requiredUnits * 1.5 },
+    ] as SettleableSupplyAgreement[];
+    const full = buildGroupSupplyContext(lookups, 20, agreements);
+    const scoped = buildGroupSupplyContext(
+      lookups,
+      20,
+      agreements,
+      undefined,
+      new Map([[sellerId, owner]])
+    );
+    expect(scoped.buyersByCommodity).toEqual(full.buyersByCommodity);
+    expect(scoped.buyersByCommodity.get(commodity)?.map((b) => b.sectorId)).toEqual([
+      buyerId,
+      sellerId,
+    ]);
+    expect(scoped.buyersByCommodity.get(commodity)?.[1].contractedUnits).toBeCloseTo(
+      rows[0].requiredUnits / 2
+    );
+    expect(scoped.locationBySector).toEqual(
+      new Map([[sellerId, full.locationBySector.get(sellerId)]])
+    );
+    expect(scoped.physicalBySectorCommodity).toEqual(
+      new Map([[sellerId, full.physicalBySectorCommodity.get(sellerId)]])
+    );
+    expect(scoped.forecastByRoot).toEqual(full.forecastByRoot);
+  });
   it.each(["suspended", "ceoVacant", "state", "cycle"])(
     "rejects invalid parent authority: %s",
     (kind) => {
