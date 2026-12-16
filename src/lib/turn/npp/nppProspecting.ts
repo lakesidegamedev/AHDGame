@@ -20,7 +20,7 @@ import { getExtractionStrategyResources } from "@/lib/corporations/extractionStr
 import { launchCorpProspect } from "@/lib/extraction/commands/launchCorpProspect";
 import { getStateResourceCapacityCollection } from "@/lib/db/collections/stateResourceCapacity";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
-import { glutStaggerEligible } from "@/lib/turn/npp/cohort";
+import { glutStaggerEligible, glutStaggerFilter } from "@/lib/turn/npp/cohort";
 import { operatorPermissionsFor } from "@/lib/turn/npp/operatorPermissions";
 import { operatorMay } from "@/lib/corporations/rules/operatorPolicy";
 import { getNppCashFloorAnchor } from "@/lib/turn/npp/nppCashReserve";
@@ -152,7 +152,13 @@ export async function processNppProspecting(
   const [sectors, priceDocs, rateDocs, surveys] = await Promise.all([
     corporateSectorsCollection(db)
       .find(
-        { corporationId: { $in: corpIds }, sectorType: "extraction" },
+        // Retain the full company list for lane scheduling. Only this
+        // turn's eligible companies can inspect their extraction sites.
+        {
+          corporationId: { $in: corpIds },
+          sectorType: "extraction",
+          ...glutStaggerFilter(turn, "corporationId"),
+        },
         {
           projection: {
             corporationId: 1,
