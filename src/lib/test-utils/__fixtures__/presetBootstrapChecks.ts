@@ -1,6 +1,7 @@
 import { beforeAll, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
+import { GLOBAL_STATE_COUNTRY_ID } from "@/lib/country/rules/countryTier";
 import { countriesByTier, tierFor, type ShippingPreset } from "@/lib/world/eraRoster";
 import { getPresetMonetaryScope } from "@/lib/monetaryPolicy/presetMonetaryScope";
 
@@ -76,7 +77,7 @@ export function registerPresetBootstrapChecks(preset: ShippingPreset) {
     const wrong: string[] = [];
     for (const country of COUNTRY_ORDER) {
       // The US runs off the global GameState and has no row by design.
-      if (country === "US") continue;
+      if (country === GLOBAL_STATE_COUNTRY_ID) continue;
       const row = await db
         .collection<{ _id: string; enabledForPlayers?: boolean; absentInEra?: boolean }>(
           "countryGameStates"
