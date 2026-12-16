@@ -1,6 +1,7 @@
 import { Db, ObjectId, type AnyBulkWriteOperation } from "mongodb";
 import type { Bond, Corporation } from "@/lib/db/types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import { decodeBondSnapshots } from "@/lib/db/sectorSnapshot";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { isCorporateBond } from "@/lib/bonds/sovereign";
@@ -37,10 +38,14 @@ const { holders: _holdersProjection, ...ACTIVE_BOND_PROJECTION_WITHOUT_HOLDERS }
 
 export async function loadActiveBondInputs(db: Db, turn: number, fundedCoupons: boolean) {
   const bonds = bondsCollection(db);
+  // A full active book usually fits in one reply. The server still
+  // splits larger books at its byte limit. Decode before freezing claims.
+  const options = { batchSize: 8_000, raw: true };
   if (!fundedCoupons)
     return bonds
-      .find({ matured: false }, { projection: ACTIVE_BOND_PROJECTION, batchSize: 2_000 })
-      .toArray();
+      .find({ matured: false }, { projection: ACTIVE_BOND_PROJECTION, ...options })
+      .toArray()
+      .then(decodeBondSnapshots);
   const needsHolders = (bond: Bond) => bond.issuerType !== "sovereign" || bond.maturityTurn <= turn;
   const futureSovereign = (bond: Bond) =>
     bond.issuerType === "sovereign" && bond.maturityTurn > turn;
@@ -70,9 +75,10 @@ export async function loadActiveBondInputs(db: Db, turn: number, fundedCoupons: 
           },
         },
       ],
-      { batchSize: 2_000 }
+      options
     )
-    .toArray();
+    .toArray()
+    .then(decodeBondSnapshots);
   return [...rows.filter(needsHolders), ...rows.filter(futureSovereign)];
 }
 
