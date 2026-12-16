@@ -72,8 +72,9 @@ export async function loadAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCo
 }
 
 async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMaps> {
+  const grants = getActiveSubsidies(db);
   const [subsidies, corporations, sectors, fxByCurrency, marketMode] = await Promise.all([
-    getActiveSubsidies(db),
+    grants,
     corporationsCollection(db)
       .find<Buffer>(
         {},
@@ -85,10 +86,27 @@ async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMa
       )
       .toArray()
       .then(decodeCorporationSnapshots),
-    corporateSectorsCollection(db)
-      .find<Buffer>(
-        {},
-        {
+    grants.then((active) => {
+      if (!active.length) return [];
+      // A state grant follows the site, regardless of its owner's country.
+      // Keep the full eligibility check below, including for legacy grants.
+      const states = new Set<string>();
+      const countries = new Set<(typeof active)[number]["countryId"]>();
+      let complete = true;
+      for (const grant of active) {
+        if (grant.scope === "state" && typeof grant.stateId === "string") states.add(grant.stateId);
+        else if (grant.scope !== "state" && typeof grant.countryId === "string")
+          countries.add(grant.countryId);
+        else complete = false;
+      }
+      const filter = complete
+        ? { $or: [{ stateId: { $in: [...states] } }, { countryId: { $in: [...countries] } }] }
+        : {};
+      return corporateSectorsCollection(db)
+        .find<Buffer>(filter, {
+          // Preserve collection order for fractional sums even when a
+          // territory index could visit the same sectors in a different order.
+          hint: { $natural: 1 },
           raw: true,
           batchSize: 20000,
           projection: {
@@ -101,10 +119,10 @@ async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMa
             realizedRevenue: 1,
             strategyId: 1,
           },
-        }
-      )
-      .toArray()
-      .then(decodeSectorSnapshots),
+        })
+        .toArray()
+        .then(decodeSectorSnapshots);
+    }),
     loadFxRatesByCurrency(db),
     getMarketSystemModeForDb(db),
   ]);

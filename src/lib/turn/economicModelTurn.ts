@@ -102,14 +102,17 @@ export async function processEconomicModelTurn(
     .find({}, { projection: { _id: 1, countryId: 1, gdp: 1 } })
     .toArray();
   const corporationsRead = (await getCorporationsCollection(db))
-    .find({})
+    .find({}, { batchSize: 5000 })
     .project<Pick<Corporation, "_id" | "countryId" | "countryOwnerId" | "ownershipState">>({
       countryId: 1,
       countryOwnerId: 1,
       ownershipState: 1,
     })
     .toArray();
-  const sectorInputs = Promise.all([loadSectorRevenueRows(db), corporationsRead] as const);
+  const sectorInputs = Promise.all([
+    loadSectorRevenueRows(db, "classification"),
+    corporationsRead,
+  ] as const);
   const [
     states,
     allStateMetrics,
@@ -123,8 +126,14 @@ export async function processEconomicModelTurn(
     macroMetricsCollection(db)
       .find({}, { projection: { _id: 1, economicModel: 1 } })
       .toArray(),
-    // Keep the provider's default valuation turn. Classification uses no sales tax.
-    sectorRevenueTaxProvider(db, 0, { states: statesRead, sectorInputs, skipSalesTax: true }),
+    // Classification uses host-currency revenue and background activity only.
+    // Skip plant volume calculations and their configuration read.
+    sectorRevenueTaxProvider(db, 0, {
+      states: statesRead,
+      sectorInputs,
+      gameConfig: null,
+      skipSalesTax: true,
+    }),
     enactedLawsCollection(db)
       .find({ repealedAt: { $exists: false } })
       .project<Pick<EnactedLaw, "legislationTypeId" | "countryId">>({

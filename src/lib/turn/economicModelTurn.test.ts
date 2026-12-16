@@ -79,6 +79,16 @@ describe("processEconomicModelTurn", () => {
     const [, turn, inputs] = vi.mocked(sectorRevenueTaxProvider).mock.calls[0]!;
     expect(turn).toBe(0);
     expect(inputs?.skipSalesTax).toBe(true);
+    expect(inputs?.gameConfig).toBeNull();
+    const cursor = vi.mocked(db.collectionMocks.corporateSectors!.find).mock.results[0]!.value;
+    expect(cursor.project).toHaveBeenCalledWith({
+      _id: 0,
+      stateId: 1,
+      countryId: 1,
+      revenue: 1,
+      sectorType: 1,
+      corporationId: 1,
+    });
     expect(await inputs?.states).toBe(states);
     const [sectorRows, owners] = (await inputs?.sectorInputs)!;
     expect(sectorRows).toBe(sectors);
