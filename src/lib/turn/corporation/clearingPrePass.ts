@@ -848,7 +848,13 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
     market.deliveryLimitedBySectorId = deliveryLimitedBySectorId;
     market.deliveryLimitedClassBySectorId = deliveryLimitedClassBySectorId;
     const groupSupply = market.groupSupplyEnabled
-      ? buildGroupSupplyContext(lookups, turn ?? 0, settleableAgreements, input.groupMembership)
+      ? buildGroupSupplyContext(
+          lookups,
+          turn ?? 0,
+          settleableAgreements,
+          input.groupMembership,
+          fundedProducerTurn ? sectorCorpId : undefined
+        )
       : undefined;
     market.groupSupplyCommittedInputsBySector = groupSupply?.committedOutputBySector
       ? committedInputsBySector(groupSupply.buyersByCommodity)
