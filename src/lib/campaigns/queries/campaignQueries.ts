@@ -170,8 +170,9 @@ export async function getCampaignDetail(
       : Promise.resolve(false),
     getPartyTreasuryAccess(db, campaign, election, user, detailPreset),
   ]);
-  // Running mate gets owner-level view (canSeeExact) but a narrower action
-  // set, enforced by client and server route gates, not here.
+  // Owner-level visibility does not confer management rights. Preserve the
+  // existing admin affordance without treating the running-mate role as admin access.
+  const hasManagementRole = isManager || isNominee || (isAdmin && !isRunningMate);
   const canSeeExact = isManager || isNominee || isAdmin || isRunningMate;
   const isSameParty =
     user?.character?.party === campaign.party &&
@@ -249,6 +250,7 @@ export async function getCampaignDetail(
     candidateIsNPP: campaign.candidateIsNPP,
     party: campaign.party,
     accessLevel,
+    canManageCampaign: false,
     countryId: electionCountryId,
     isArchived: campaign.status === "archived",
     isRunningMate,
@@ -595,6 +597,7 @@ export async function getCampaignDetail(
 
   return {
     ...base,
+    canManageCampaign: hasManagementRole && !base.isArchived && !campaignSuspended,
     ...(base.actions != null ? { actionsCap: campaignActionBankCap(grossActionsPerTurn) } : {}),
     ...(ownSupport ? { ownSupport } : {}),
     ...(briefing ? { briefing } : {}),

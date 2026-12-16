@@ -718,6 +718,69 @@ describe("getCampaignDetail", () => {
     });
   }
 
+  it.each([
+    { manager: true, vp: true, archived: false, suspended: false, allowed: true },
+    { manager: false, vp: true, archived: false, suspended: false, allowed: false },
+    { manager: true, vp: false, archived: false, suspended: false, allowed: true },
+    { manager: true, vp: true, archived: true, suspended: false, allowed: false },
+    { manager: true, vp: true, archived: false, suspended: true, allowed: false },
+  ])(
+    "returns management permission $allowed for $manager/$vp/$archived/$suspended",
+    async ({ manager, vp, archived, suspended, allowed }) => {
+      const [candidateId, electionId, campaignId, viewerId, userId, rowId] = Array.from(
+        { length: 6 },
+        () => new ObjectId()
+      );
+      const campaign = ownerPresidentCampaign(candidateId, electionId, campaignId);
+      campaign.status = archived ? "archived" : "active";
+      campaign.managers = manager
+        ? [{ userId, characterId: viewerId, appointedAt: new Date() }]
+        : [];
+      const candidateRow = {
+        _id: rowId,
+        characterId: candidateId,
+        electionId,
+        status: "active",
+        runningMateId: vp ? viewerId : undefined,
+        campaignSuspended: suspended,
+      };
+      registerCampaignCollections();
+      db.collection("campaigns").findOne.mockResolvedValue(campaign);
+      db.collection("characters").findOne.mockImplementation(async (filter) => {
+        const query = filter as { _id?: ObjectId; userId?: ObjectId };
+        if (query.userId) return null;
+        if (query._id?.equals(candidateId)) return { _id: candidateId, name: "Nominee" };
+        if (query._id?.equals(viewerId)) return { _id: viewerId, name: "Viewer" };
+        return null;
+      });
+      db.collection("elections").findOne.mockResolvedValue({
+        _id: electionId,
+        countryId: "US",
+        state: "US",
+        electionType: "president",
+        status: "active",
+        primaryEndTurn: 4,
+        endTurn: 12,
+      });
+      db.collection("electionCandidates").findOne.mockResolvedValue(candidateRow);
+      db.collection("electionCandidates").find.mockReturnValue({
+        toArray: async () => [candidateRow],
+      } as never);
+
+      const detail = await getCampaignDetail(
+        db as never,
+        campaignId,
+        nomineeUser(viewerId, userId)
+      );
+      expect(detail).toMatchObject({
+        accessLevel: "owner",
+        isRunningMate: vp,
+        canManageCampaign: allowed,
+      });
+      expect(Boolean(detail.runningMateSurrogate)).toBe(vp);
+    }
+  );
+
   it("gives an owner a delegate-path briefing with coalition weakness in the primary phase", async () => {
     const userId = new ObjectId();
     const candidateId = new ObjectId();

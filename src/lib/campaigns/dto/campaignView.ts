@@ -39,6 +39,8 @@ export interface CampaignData {
   candidateIsNPP: boolean;
   party: string;
   accessLevel: "owner" | "party" | "public";
+  /** Whether to show management controls, independently of owner-level visibility. */
+  canManageCampaign: boolean;
 
   /**
    * The country the RACE belongs to, not the viewer's.
@@ -58,9 +60,8 @@ export interface CampaignData {
 
   /**
    * True when the viewer owns the ticket's running mate. A running mate gets an
-   * owner-level VIEW of the ticket campaign, but a narrower set of ACTIONS:
-   * rally, the fundraising ops lane, and the surrogate panel only. Every other
-   * manage control stays manager/nominee-only, client-side and server-side.
+   * owner-level view and surrogate actions. Management controls are separate:
+   * a running mate who is also a manager keeps both sets of controls.
    */
   isRunningMate: boolean;
   /**

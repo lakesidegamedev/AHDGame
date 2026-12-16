@@ -19,6 +19,7 @@ const campaign = (over: Record<string, unknown> = {}) => ({
   id: "c1",
   electionId: "e1",
   accessLevel: "owner",
+  canManageCampaign: true,
   isRunningMate: false,
   isArchived: false,
   campaignSuspended: false,
@@ -64,7 +65,7 @@ describe("useCampaignDesk", () => {
   });
 
   it("gives a running mate the surrogate surface only", async () => {
-    stubFetch(routes(campaign({ isRunningMate: true })));
+    stubFetch(routes(campaign({ isRunningMate: true, canManageCampaign: false })));
     const { result } = renderHook(() => useCampaignDesk("c1"));
     await waitFor(() => expect(result.current.campaign).not.toBeNull());
     expect(result.current.canManage).toBe(false);
@@ -72,16 +73,27 @@ describe("useCampaignDesk", () => {
     expect(result.current.canvassStateId).toBeNull();
   });
 
-  it("closes every control on an archived campaign", async () => {
-    stubFetch(routes(campaign({ isArchived: true })));
+  it("keeps both management and surrogate controls for an appointed running mate", async () => {
+    stubFetch(routes(campaign({ isRunningMate: true, canManageCampaign: true })));
     const { result } = renderHook(() => useCampaignDesk("c1"));
     await waitFor(() => expect(result.current.campaign).not.toBeNull());
-    expect(result.current.canManage).toBe(false);
-    expect(result.current.canSurrogate).toBe(false);
+    expect(result.current.canManage).toBe(true);
+    expect(result.current.canSurrogate).toBe(true);
   });
 
+  it.each([{ isArchived: true }, { campaignSuspended: true }])(
+    "closes both sets of controls when the campaign is unavailable (%o)",
+    async (status) => {
+      stubFetch(routes(campaign({ ...status, isRunningMate: true, canManageCampaign: false })));
+      const { result } = renderHook(() => useCampaignDesk("c1"));
+      await waitFor(() => expect(result.current.campaign).not.toBeNull());
+      expect(result.current.canManage).toBe(false);
+      expect(result.current.canSurrogate).toBe(false);
+    }
+  );
+
   it("does not ask a rival's viewer for the candidate's hub or canvass state", async () => {
-    const fn = stubFetch(routes(campaign({ accessLevel: "public" })));
+    const fn = stubFetch(routes(campaign({ accessLevel: "public", canManageCampaign: false })));
     const { result } = renderHook(() => useCampaignDesk("c1"));
     await waitFor(() => expect(result.current.campaign).not.toBeNull());
     expect(result.current.canManage).toBe(false);

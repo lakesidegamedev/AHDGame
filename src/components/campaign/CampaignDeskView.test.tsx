@@ -18,6 +18,9 @@ vi.mock("@/app/campaign/[id]/components/CanvassingPanel", () => ({
 vi.mock("@/app/campaign/[id]/components/TargetedAdsPanel", () => ({
   TargetedAdsPanel: () => <div>targeted ads</div>,
 }));
+vi.mock("@/app/campaign/[id]/components/RunningMateSurrogatePanel", () => ({
+  RunningMateSurrogatePanel: () => <div>surrogate actions</div>,
+}));
 vi.mock("@/app/campaign/[id]/components/SuspendEndorsePanel", () => ({
   SuspendEndorsePanel: () => null,
 }));
@@ -73,4 +76,24 @@ describe("CampaignDeskView canvassing", () => {
     render(<CampaignDeskView desk={desk(false)} variant="inline" stateActionsOnMap />);
     expect(screen.queryByText("canvassing desk")).toBeNull();
   });
+});
+
+describe("CampaignDeskView running-mate manager controls", () => {
+  it.each([true, false])(
+    "shows targeted ads only with management access (%s)",
+    async (canManage) => {
+      const viewerDesk = desk(canManage);
+      viewerDesk.canSurrogate = true;
+      viewerDesk.campaign!.runningMateSurrogate = {
+        actionsRemaining: 3,
+        cap: 3,
+        resetHint: "Daily",
+      };
+
+      render(<CampaignDeskView desk={viewerDesk} variant="inline" />);
+
+      expect(await screen.findByText("surrogate actions")).toBeTruthy();
+      expect(Boolean(screen.queryByText("targeted ads"))).toBe(canManage);
+    }
+  );
 });
