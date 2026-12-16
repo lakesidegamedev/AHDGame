@@ -60,15 +60,18 @@ type EncodedList = SegmentReference & { json: string; byteLength: number; bytes?
 function receiptDictionaryHeader(
   prefix: string,
   lists: readonly EncodedList[],
-  suffix: string
+  suffix: string,
+  allocate?: (size: number) => Buffer
 ): Buffer {
-  const opening = Buffer.from(prefix);
-  const closing = Buffer.from(suffix);
-  let size = MAGIC.length + opening.length + closing.length + Math.max(0, lists.length - 1);
+  let size =
+    MAGIC.length +
+    Buffer.byteLength(prefix) +
+    Buffer.byteLength(suffix) +
+    Math.max(0, lists.length - 1);
   for (const list of lists) size += list.byteLength;
-  const header = Buffer.allocUnsafe(size);
+  const header = allocate ? allocate(size) : Buffer.allocUnsafe(size);
   let offset = MAGIC.copy(header);
-  offset += opening.copy(header, offset);
+  offset += header.write(prefix, offset, "utf8");
   for (let i = 0; i < lists.length; i++) {
     if (i > 0) header[offset++] = 44;
     const list = lists[i];
@@ -77,7 +80,7 @@ function receiptDictionaryHeader(
       offset += list.bytes.copy(header, offset);
     } else offset += header.write(list.json, offset, "utf8");
   }
-  offset += closing.copy(header, offset);
+  offset += header.write(suffix, offset, "utf8");
   if (offset !== size) throw new Error("Producer receipt dictionary size mismatch");
   return header;
 }
@@ -126,7 +129,8 @@ function encodeBinaryTableSegment(
   trustedRows: boolean,
   rowHint: number,
   checkBudget?: () => void,
-  native = false
+  native = false,
+  allocate?: (size: number) => Buffer
 ): { chunks: Buffer[]; headerId?: string; end: number; segment?: BinaryTableSegment } | null {
   const columns: Column[] = [];
   const columnIds = new Map<string, number>();
@@ -373,7 +377,8 @@ function encodeBinaryTableSegment(
   const first = receiptDictionaryHeader(
     `\0${header},"lists":[`,
     lists,
-    `],"groups":${JSON.stringify(groups)}}`
+    `],"groups":${JSON.stringify(groups)}}`,
+    allocate
   );
   const uintColumns: number[] = [];
   const floatColumns: number[] = [];
@@ -483,7 +488,8 @@ export function* binaryTableParts(
   onChunk?: (chunk: Buffer, id?: string) => void,
   tableName?: string,
   references: TableReferences = { lists: new WeakMap(), groups: new WeakMap(), segment: 0 },
-  native = true
+  native = true,
+  allocate?: (size: number) => Buffer
 ): Generator<BinaryTableSegment, Buffer[] | null> {
   if (rows.length < 129) return null;
   // Dictionary boundaries are part of the content hash.
@@ -504,7 +510,8 @@ export function* binaryTableParts(
       trustedRows,
       rowHint,
       checkBudget,
-      native
+      native,
+      allocate
     );
     if (!encoded) return null;
     if (encoded.segment) yield encoded.segment;
