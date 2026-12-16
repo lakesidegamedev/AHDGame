@@ -514,10 +514,10 @@ impl RegionState {
                 .iter()
                 .map(|&i| {
                     [
-                        market.offer_sold[i],
+                        market.offer_totals[i].sold,
                         market.offer_int_deliv[i],
-                        market.offer_deliv[i],
-                        market.offer_rev[i],
+                        market.offer_totals[i].delivered,
+                        market.offer_totals[i].revenue,
                         market.offer_int_val[i],
                     ]
                 })
@@ -555,10 +555,10 @@ impl RegionState {
         }
         for (&i, &offer) in region.offers.iter().zip(&self.offers) {
             [
-                market.offer_sold[i],
+                market.offer_totals[i].sold,
                 market.offer_int_deliv[i],
-                market.offer_deliv[i],
-                market.offer_rev[i],
+                market.offer_totals[i].delivered,
+                market.offer_totals[i].revenue,
                 market.offer_int_val[i],
             ] = offer;
         }
@@ -881,10 +881,10 @@ fn order_bits(market: &BinMarket, i: usize) -> [u64; 7] {
 
 fn offer_bits(market: &BinMarket, i: usize) -> [u64; 5] {
     bits([
-        market.offer_sold[i],
+        market.offer_totals[i].sold,
         market.offer_int_deliv[i],
-        market.offer_deliv[i],
-        market.offer_rev[i],
+        market.offer_totals[i].delivered,
+        market.offer_totals[i].revenue,
         market.offer_int_val[i],
     ])
 }
@@ -1115,10 +1115,10 @@ impl RoundState {
                 .fair_generations
                 .touch(FairResource::Lane, market.offer_lane[i] as usize);
             [
-                market.offer_sold[i],
+                market.offer_totals[i].sold,
                 market.offer_int_deliv[i],
-                market.offer_deliv[i],
-                market.offer_rev[i],
+                market.offer_totals[i].delivered,
+                market.offer_totals[i].revenue,
                 market.offer_int_val[i],
             ] = apply_delta(offer_bits(market, i), delta).map(f64::from_bits);
         }
