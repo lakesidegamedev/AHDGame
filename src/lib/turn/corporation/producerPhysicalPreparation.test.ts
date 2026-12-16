@@ -149,6 +149,33 @@ describe("physical producer preparation", () => {
     expect(old.inputs).not.toStrictEqual(recent.inputs);
   });
 
+  it("shares neutral quotes across firms without sharing payroll or changed commodity rates", () => {
+    const { input } = fixture();
+    const scratch = createProducerPhysicalScratch();
+    const quote = (tech: typeof NEUTRAL_TECH_EFFECTS) => {
+      const facts = {
+        ...input,
+        corporation: makeCorporation({ countryId: "US" }),
+        resolvedTechEffects: tech,
+      };
+      const cached = prepareProducerPhysicalSector({ ...facts, scratch });
+      expect(cached).toStrictEqual(prepareProducerPhysicalSector(facts));
+      return cached.prepared.plan.inputs;
+    };
+    const first = quote(NEUTRAL_TECH_EFFECTS);
+    const second = quote({
+      ...NEUTRAL_TECH_EFFECTS,
+      laborCostMultiplier: 0.9,
+      inputRateMult: { software: 1, coal: 0.8 },
+      outputRateMult: { financial_services: 1, steel: 1.5 },
+    });
+    expect(second).toBe(first);
+    expect(quote({ ...NEUTRAL_TECH_EFFECTS, inputRateMult: { software: 1.1 } })).not.toBe(first);
+    expect(
+      quote({ ...NEUTRAL_TECH_EFFECTS, outputRateMult: { financial_services: 1.2 } })
+    ).not.toBe(first);
+  });
+
   it("reuses normalized recipes for matching strategy, tech and policy inputs", () => {
     const { input } = fixture();
     const tech = {
