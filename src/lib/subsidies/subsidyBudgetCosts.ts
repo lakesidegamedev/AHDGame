@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types/corporation";
+import { decodeSectorSnapshots, decodeCorporationSnapshots } from "@/lib/db/sectorSnapshot";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { writeGovBudgetLocal } from "@/lib/currency/govBudgetFields";
@@ -10,7 +10,7 @@ import {
 } from "@/lib/subsidies/subsidyEffects";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import {
-  fxRateForCorpFromMap,
+  fxRateForCurrencyFromMap,
   loadFxRatesByCurrency,
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
@@ -82,13 +82,24 @@ async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMa
   const [subsidies, corporations, sectors, fxByCurrency, marketMode] = await Promise.all([
     getActiveSubsidies(db),
     corporationsCollection(db)
-      .find({}, { projection: { headquartersState: 1, countryId: 1, liquidCurrencyCode: 1 } })
-      .toArray(),
-    corporateSectorsCollection(db)
-      .find(
+      .find<Buffer>(
         {},
         {
+          raw: true,
+          batchSize: 4000,
+          projection: { headquartersState: 1, countryId: 1, liquidCurrencyCode: 1 },
+        }
+      )
+      .toArray()
+      .then(decodeCorporationSnapshots),
+    corporateSectorsCollection(db)
+      .find<Buffer>(
+        {},
+        {
+          raw: true,
+          batchSize: 20000,
           projection: {
+            _id: 0,
             corporationId: 1,
             stateId: 1,
             countryId: 1,
@@ -99,22 +110,41 @@ async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMa
           },
         }
       )
-      .toArray(),
+      .toArray()
+      .then(decodeSectorSnapshots),
     loadFxRatesByCurrency(db),
     getMarketSystemModeForDb(db),
   ]);
   // P3.5: under plants, bill the subsidy off the basis its benefit lands on.
   const plantsEnabled = marketAtLeast(marketMode, "plants");
 
-  const corpHqStateById = new Map(corporations.map((c) => [c._id.toString(), c.headquartersState]));
-  const corpCountryById = new Map(corporations.map((c) => [c._id.toString(), c.countryId]));
-  const currencyByCorpId = new Map<string, { code: CurrencyCode | undefined; rate: number }>();
+  const corpById = new Map<
+    string,
+    {
+      hq: string;
+      countryId: (typeof corporations)[number]["countryId"];
+      code: CurrencyCode | undefined;
+      rate: number;
+    }
+  >();
   for (const corp of corporations) {
-    currencyByCorpId.set(corp._id.toString(), {
-      code: resolveCorpLiquidCurrencyCode(corp),
-      rate: fxRateForCorpFromMap(corp, fxByCurrency),
+    const code = resolveCorpLiquidCurrencyCode(corp);
+    corpById.set(corp._id.toString(), {
+      hq: corp.headquartersState ?? "",
+      countryId: corp.countryId,
+      code,
+      rate: fxRateForCurrencyFromMap(code, fxByCurrency),
     });
   }
+
+  // Group in cursor order so each subsidy still sums the same rows in
+  // the same order. The shared eligibility rule checks all restrictions.
+  const byState = subsidies.some((s) => s.scope === "state")
+    ? Map.groupBy(sectors, (s): string | undefined => s.stateId)
+    : undefined;
+  const byCountry = subsidies.some((s) => s.scope !== "state")
+    ? Map.groupBy(sectors, (s) => s.countryId)
+    : undefined;
 
   const nationalCostByBudgetId = new Map<string, number>();
   const stateCostByStateId = new Map<string, number>();
@@ -122,14 +152,17 @@ async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMa
   for (const subsidy of subsidies) {
     let totalSubsidizedRevenue = 0;
 
-    for (const sector of sectors) {
-      const corpKey = sector.corporationId.toString();
+    const candidates =
+      subsidy.scope === "state" ? byState?.get(subsidy.stateId) : byCountry?.get(subsidy.countryId);
+    if (!candidates) continue;
+    for (const sector of candidates) {
+      const corp = corpById.get(sector.corporationId.toString());
       // State-owned corps have an empty headquartersState. Do NOT skip them here:
       // the benefit side (getSubsidyMarginModifier) evaluates them via
       // corpQualifiesForSubsidy with the same empty hqState, so skipping them on
       // the COST side alone let SOE sectors collect subsidy margin for free.
       // Pass the empty string through so cost and benefit stay symmetric.
-      const corpHqState = corpHqStateById.get(corpKey) ?? "";
+      const corpHqState = corp?.hq ?? "";
 
       if (
         corpQualifiesForSubsidy(
@@ -139,15 +172,14 @@ async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMa
           sector.stateId,
           sector.strategyId,
           sector.countryId,
-          corpCountryById.get(corpKey)
+          corp?.countryId
         )
       ) {
-        const fx = currencyByCorpId.get(corpKey);
         // Non-plants: `revenue` verbatim, exactly as before. Plants: the
         // realized basis, via the same shared helper the GDP rollup uses so the
         // two never drift apart.
         const basis = sumRealizedRevenue([sector], plantsEnabled);
-        totalSubsidizedRevenue += readCorpEconomicAnchor(basis, fx?.code, fx?.rate ?? 1);
+        totalSubsidizedRevenue += readCorpEconomicAnchor(basis, corp?.code, corp?.rate ?? 1);
       }
     }
 
