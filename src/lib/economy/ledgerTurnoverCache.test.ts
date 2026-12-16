@@ -94,6 +94,33 @@ describe("loadLedgerTurnover", () => {
     ).toBe(false);
   });
 
+  it("uses the full rows if the missing turns changed during a backfill", async () => {
+    const memory = seed([5, 6, 7, 8]);
+    const old = createInMemoryDb();
+    old.seed(LEDGER_TURNOVER_BY_TURN_COLLECTION, [{ _id: 6, entryCount: 5 }]);
+    const cached = { _id: 5, accounts: [{ account: "cached", turnover: 2 }], entryCount: 9 };
+    memory.seed(LEDGER_TURNOVER_BY_TURN_COLLECTION, [cached]);
+    const cache = memory.collection(LEDGER_TURNOVER_BY_TURN_COLLECTION);
+    vi.spyOn(cache, "find").mockReturnValueOnce(
+      old.collection(LEDGER_TURNOVER_BY_TURN_COLLECTION).find()
+    );
+    const result = await loadLedgerTurnoverAndCount(memory as unknown as Db, 5, 8);
+    expect(result.ledgerEntryCount).toBe(24);
+    expect(asMap(result.ledgerTurnover)).toEqual(direct(memory, 6, 8).set("cached", 2));
+    expect(cache.docs).toEqual([cached, expect.objectContaining({ _id: 6, entryCount: 5 })]);
+  });
+
+  it("still fills missing turns when only the optional projection fails", async () => {
+    const memory = seed([5, 6, 7, 8]);
+    const cache = memory.collection(LEDGER_TURNOVER_BY_TURN_COLLECTION);
+    const cursor = cache.find();
+    vi.spyOn(cursor, "toArray").mockRejectedValueOnce(new Error("projection interrupted"));
+    vi.spyOn(cache, "find").mockReturnValueOnce(cursor);
+    const result = await loadLedgerTurnoverAndCount(memory as unknown as Db, 5, 8);
+    expect(result.ledgerEntryCount).toBe(20);
+    expect(asMap(result.ledgerTurnover)).toEqual(direct(memory, 5, 8));
+  });
+
   it("counts turns with no ledger entries without re-reading them", async () => {
     const memory = seed([3, 6]);
     const db = memory as unknown as Db;
