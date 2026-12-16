@@ -699,6 +699,26 @@ describe("frozen producer turn settlement", () => {
     expect(result.publishedSectors?.[0].buildQueue).toEqual([]);
   });
 
+  it("returns the acceleration timestamp without rewriting a queue already at its target", async () => {
+    const { memory, input, db } = fixture();
+    const acceleratedAt = "2026-03-08T01:00:00.000Z";
+    const previous = new Date("2026-03-08T02:00:00.000Z");
+    const stored = memory.collection("corporateSectors").docs[0];
+    stored.updatedAt = previous;
+    input.sectorTailFields = () => ({
+      [sectorId]: { buildQueue: [], buildAcceleratedAt: acceleratedAt, demandThrottleFactor: 0.75 },
+    });
+    const result = await settleProducerTurn(db, input);
+    expect(stored.updatedAt).toEqual(previous);
+    expect(result.publishedSectors?.[0]).toMatchObject({
+      buildQueue: [],
+      updatedAt: new Date(acceleratedAt),
+      demandThrottleFactor: 0.75,
+      producerSettlement: { turn: 1, revenue: 30 },
+    });
+    expect((await settleProducerTurn(db, input)).publishedSectors).toBeUndefined();
+  });
+
   it("still refuses a dropped stored row that holds stock, naming the sector", async () => {
     const { memory, input, db } = fixture();
     memory.collection("corporateSectors").docs[0].producerInventory = {
