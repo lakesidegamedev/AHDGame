@@ -1158,6 +1158,37 @@ describe("frozen producer turn settlement", () => {
     expect(result.turnWarnings![0]).toContain(newOwnerId);
   });
 
+  it("halts before moving cash if a dissolved owner's plants split between successors", async () => {
+    const { memory, input, db } = fixture();
+    addSecondCorporation(memory, input, newOwnerId);
+    addSecondCorporation(memory, input, thirdOwnerId);
+    const sectors = memory.collection("corporateSectors").docs;
+    const second = new ObjectId();
+    sectors.push({ ...sectors[0], _id: second });
+    input.production.producers = [
+      ...input.production.producers,
+      { ...input.production.producers[0], id: "second" },
+    ];
+    input.targets = [
+      ...input.targets,
+      { ...input.targets[0], producerId: "second", sectorId: second.toHexString() },
+    ];
+    const faulty = withInjectedCrash(memory, {
+      collection: "producerEconomyTurns",
+      op: "insertOne",
+      onCall: 1,
+      afterWrite: true,
+    });
+    await expect(settleProducerTurn(faulty.db, input)).rejects.toThrow("crash");
+    const owners = memory.collection("corporations").docs;
+    owners.splice(owners.indexOf(corporationById(memory, corporationId)!), 1);
+    sectors[0].corporationId = new ObjectId(newOwnerId);
+    sectors[1].corporationId = new ObjectId(thirdOwnerId);
+    await expect(settleProducerTurn(db, input)).rejects.toThrow("no single cash target");
+    expect(memory.collection("ledgerEntries").docs).toHaveLength(0);
+    expect(owners.map((owner) => owner.liquidCapital)).toEqual([0, 0]);
+  });
+
   it("refuses a dissolved frozen owner whose cash has nowhere to go", async () => {
     const { memory, input, db } = fixture();
     const faulty = withInjectedCrash(memory, {
