@@ -106,14 +106,21 @@ export function buildProducerInputOrders({
   // Empty stocks are common. Only populated indexes are written during construction.
   const emptyStock = new Map<string, number>();
   const indexedPlans = plans.map((plan) => {
-    const inputStockByCommodity = plan.inputStock.length ? new Map<string, number>() : emptyStock;
-    for (const stock of plan.inputStock)
+    // A recorded balance of zero still belongs in the receipt. It cannot
+    // change the sum for an input or a quoted output lane.
+    let inputStockByCommodity = emptyStock;
+    for (const stock of plan.inputStock) {
+      if (stock.units === 0) continue;
+      if (inputStockByCommodity === emptyStock) inputStockByCommodity = new Map();
       inputStockByCommodity.set(
         stock.commodity,
         (inputStockByCommodity.get(stock.commodity) ?? 0) + stock.units
       );
-    const outputStockByLane = plan.outputStock.length ? new Map<string, number>() : emptyStock;
+    }
+    let outputStockByLane = emptyStock;
     for (const stock of plan.outputStock) {
+      if (stock.units === 0) continue;
+      if (outputStockByLane === emptyStock) outputStockByLane = new Map();
       const lane = laneFor(stock.commodity, stock.book);
       outputStockByLane.set(lane, (outputStockByLane.get(lane) ?? 0) + stock.units);
     }
@@ -147,15 +154,6 @@ export function buildProducerInputOrders({
       priority.set(commodity, (priority.get(commodity) ?? 0) + reservation.units);
     }
   }
-  const resources = new Map<string, { available: number; entries: ActivityCoefficients }>();
-  const resource = (key: string) => {
-    let row = resources.get(key);
-    if (!row) {
-      row = { available: 0, entries: new ActivityCoefficients() };
-      resources.set(key, row);
-    }
-    return row;
-  };
   // Minor inputs do not limit the plan (makeDoRules.ts): a plant short of one
   // runs anyway and pays a premium for the missing units at settlement.
   const minorByPlan = new Map<string, boolean[]>();
@@ -172,15 +170,41 @@ export function buildProducerInputOrders({
     set.add(offer.countryId);
     wideCountries.set(key, set);
   }
-  const realOnly = new Map<string, { available: number; entries: ActivityCoefficients }>();
-  const realOnlyRow = (key: string) => {
-    if (!wideCountries.has(key)) return undefined;
-    let row = realOnly.get(key);
+  type Resource = { available: number; entries: ActivityCoefficients };
+  type LaneResource = Resource & {
+    countries?: Set<string>;
+    realOnly?: Resource;
+  };
+  const resources = new Map<string, LaneResource>();
+  const realOnly: Resource[] = [];
+  const byCommodity = new Map<string, Map<string, LaneResource>>();
+  const resource = (commodity: string, book: string) => {
+    let books = byCommodity.get(commodity);
+    if (!books) byCommodity.set(commodity, (books = new Map()));
+    let row = books.get(book);
     if (!row) {
-      row = { available: 0, entries: new ActivityCoefficients() };
-      realOnly.set(key, row);
+      const key = `${commodity}\0${book}`;
+      row = resources.get(key);
+      if (!row) {
+        row = {
+          available: 0,
+          entries: new ActivityCoefficients(),
+          countries: wideCountries.get(key),
+        };
+        resources.set(key, row);
+      }
+      books.set(book, row);
     }
     return row;
+  };
+  // Only constrain real supply when a seller or a buyer outside the
+  // fallback country first needs the constraint. Preserve first-use order.
+  const realOnlyRow = (row: LaneResource) => {
+    if (!row.realOnly) {
+      row.realOnly = { available: 0, entries: new ActivityCoefficients() };
+      realOnly.push(row.realOnly);
+    }
+    return row.realOnly;
   };
   // Emit the solver rows in plant and segment order. Keep just the
   // producer and quantity for applying each returned fraction.
@@ -209,7 +233,7 @@ export function buildProducerInputOrders({
       }
     }
     let boundaries: Set<number> | undefined;
-    if (p.inputStock.length) {
+    if (owned.size > 0) {
       for (const r of p.inputs) {
         const required = maximum * r.unitsPerOutput;
         const fraction = required > 0 ? (owned.get(r.commodity) ?? 0) / required : 0;
@@ -243,29 +267,27 @@ export function buildProducerInputOrders({
       for (let k = 0; k < p.inputs.length; k++) {
         if (minor[k]) continue;
         const recipe = p.inputs[k];
-        const key = `${recipe.commodity}\0${recipe.book}`;
+        const row = resource(recipe.commodity, recipe.book);
         const stock = owned.get(recipe.commodity) ?? 0;
         const need =
           Math.max(0, to * recipe.unitsPerOutput - stock) -
           Math.max(0, from * recipe.unitsPerOutput - stock);
-        resource(key).entries.add(j, need);
-        const own = wideCountries.get(key);
-        if (own && !(country && own.has(country))) realOnlyRow(key)!.entries.add(j, need);
+        row.entries.add(j, need);
+        const own = row.countries;
+        if (own && !(country && own.has(country))) realOnlyRow(row).entries.add(j, need);
       }
       for (const output of p.outputs) {
-        const key = `${output.commodity}\0${output.book}`;
+        const row = resource(output.commodity, output.book);
         const made = units * output.unitsPerOutput;
-        resource(key).entries.add(j, -made);
-        const row = realOnlyRow(key);
-        if (row) row.entries.add(j, -made);
+        row.entries.add(j, -made);
+        if (row.countries) realOnlyRow(row).entries.add(j, -made);
       }
     }
   }
   const addAvailable = (commodity: string, book: string, units: number) => {
-    const key = `${commodity}\0${book}`;
-    resource(key).available += units;
-    const row = realOnlyRow(key);
-    if (row) row.available += units;
+    const row = resource(commodity, book);
+    row.available += units;
+    if (row.countries) realOnlyRow(row).available += units;
   };
   for (const { plan, outputStockByLane } of indexedPlans) {
     for (const output of plan.outputs)
@@ -283,11 +305,12 @@ export function buildProducerInputOrders({
     );
   for (const offer of input.residualOffers ?? []) {
     const key = `${offer.commodity}\0${offer.book}`;
-    if (wideCountries.get(key)?.has(offer.countryId!)) resource(key).available += offer.units;
+    if (wideCountries.get(key)?.has(offer.countryId!))
+      resource(offer.commodity, offer.book).available += offer.units;
   }
   const feasible = feasibleProductionSparse({
     activities,
-    constraints: [...resources.values(), ...realOnly.values()],
+    constraints: [...resources.values(), ...realOnly],
   });
   for (const p of plans) plannedById.set(p.id, 0);
   for (let j = 0; j < activities.length; j++) {
