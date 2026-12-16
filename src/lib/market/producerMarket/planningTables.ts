@@ -316,19 +316,24 @@ export function createPlanningSiteCache(tables: ReturnType<typeof buildPlanningT
       pi: number,
       plan: number,
       resale: number | undefined,
-      deliveredOf: (id: string, index: number) => number | undefined
+      deliveredOf: (id: string, index: number) => number | undefined,
+      delivered?: Readonly<Float64Array>
     ) {
       let same = stable[pi] !== 0 && Object.is(previousPlans[pi], plan);
       if (!Object.is(previousResale[pi], resale ?? NaN)) same = false;
       previousPlans[pi] = plan;
       previousResale[pi] = resale ?? NaN;
-      for (const row of tables.planningInputs[pi])
+      const inputs = tables.planningInputs[pi];
+      for (let ri = 0; ri < inputs.length; ri++) {
+        const row = inputs[ri];
         for (let i = 0; i < row.orderIndexLength; i++) {
           const offset = row.orderIndexOffset + i;
-          const value = deliveredOf(row.orderIds[i], row.orderIndexData[offset]) ?? NaN;
+          const index = row.orderIndexData[offset];
+          const value = (delivered ? delivered[index] : deliveredOf(row.orderIds[i], index)) ?? NaN;
           if (!Object.is(deliveries[offset], value)) same = false;
           deliveries[offset] = value;
         }
+      }
       stable[pi] = same ? 1 : 0;
       return same;
     },
@@ -342,7 +347,8 @@ export function planningMakeDoOutput(
   plan: number,
   previous: number,
   inputs: readonly PlanningInputRow[],
-  deliveredOf: (id: string, index: number) => number | undefined
+  deliveredOf: (id: string, index: number) => number | undefined,
+  delivered?: Readonly<Float64Array>
 ): number {
   if (!(plan > 0)) return 0;
   if (inputs.length === 0) return plan;
@@ -351,8 +357,10 @@ export function planningMakeDoOutput(
     const row = inputs[ri];
     if (row.minor) continue;
     let have = row.stock;
-    for (let oi = 0; oi < row.orderIds.length; oi++)
-      have += deliveredOf(row.orderIds[oi], row.orderIndexData[row.orderIndexOffset + oi]) ?? 0;
+    for (let oi = 0; oi < row.orderIds.length; oi++) {
+      const index = row.orderIndexData[row.orderIndexOffset + oi];
+      have += (delivered ? delivered[index] : deliveredOf(row.orderIds[oi], index)) ?? 0;
+    }
     const need = previous * row.unitsPerOutput;
     const fill = need > 0 ? Math.min(1, have / need) : previous > 0 ? 1 : 0;
     const boundedFill = Number.isFinite(fill) ? Math.max(0, Math.min(1, fill)) : 0;
