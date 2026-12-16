@@ -314,9 +314,35 @@ export function buildProducerInputOrders({
   const inputOrderRows: (PlanningInputRow & {
     planId: string;
     commodity: string;
+    lane: string;
     basePublicOrder: PurchaseOrder;
     reserved?: { reservation: ProducerInputReservation; baseReservedOrder: PurchaseOrder }[];
   })[] = [];
+  // Keep the original addition order. Final buyers bid before plants, and
+  // group maxima enter last in order of first appearance.
+  const requestedSpend = new Map<string, number>();
+  const groupedSpend = new Map<string, { accountId: string; maximumSpend: number }>();
+  const recordGroup = (id: string, accountId: string, spend: number) => {
+    const group = groupedSpend.get(id);
+    if (group) {
+      group.accountId = accountId;
+      group.maximumSpend = Math.max(group.maximumSpend, spend);
+    } else groupedSpend.set(id, { accountId, maximumSpend: Math.max(0, spend) });
+  };
+  for (const order of orders) {
+    if (order.quantityGroup)
+      recordGroup(
+        order.quantityGroup.id,
+        order.accountId,
+        order.quantityGroup.maximumUnits * order.maximumUnitPrice
+      );
+    else
+      requestedSpend.set(
+        order.accountId,
+        (requestedSpend.get(order.accountId) ?? 0) +
+          Math.min(order.units * order.maximumUnitPrice, order.maximumSpend ?? Number.MAX_VALUE)
+      );
+  }
   const inputSuffixes = new Map<string, string>();
   for (const indexed of indexedPlans) {
     const recipes: PlanningInputRow[] = [];
@@ -329,6 +355,7 @@ export function buildProducerInputOrders({
     const planned = plannedById.get(p.id)!;
     const routes = input.inputRoutes?.get(p.id);
     const inputPrefix = inputIdPrefix(p.id);
+    let plantSpend = requestedSpend.get(p.accountId) ?? 0;
     for (const recipe of p.inputs) {
       let suffix = inputSuffixes.get(recipe.commodity);
       if (suffix === undefined)
@@ -372,16 +399,22 @@ export function buildProducerInputOrders({
       });
       // Quote against the original orders. Later trials make new objects
       // whenever the plan changes, so opening quantities stay intact.
-      if (!reserved) orders.push(basePublicOrder);
-      else {
+      if (!reserved) {
+        orders.push(basePublicOrder);
+        plantSpend += Math.min(units * recipe.maximumUnitPrice, Number.MAX_VALUE);
+      } else {
+        let maximumSpend = units * recipe.maximumUnitPrice;
         const quantityGroup = { id, maximumUnits: units };
         orders.push({ ...basePublicOrder, quantityGroup });
-        for (const { reservation, baseReservedOrder } of reserved)
+        for (const { reservation, baseReservedOrder } of reserved) {
+          maximumSpend = Math.max(maximumSpend, units * baseReservedOrder.maximumUnitPrice);
           orders.push({
             ...baseReservedOrder,
             units: Math.min(units, reservation.units),
             quantityGroup,
           });
+        }
+        recordGroup(id, p.accountId, maximumSpend);
       }
       // This row also tracks fills during planning. Keep reservation offsets
       // in the original order, before routing or sorting the public book.
@@ -397,6 +430,7 @@ export function buildProducerInputOrders({
         unitsPerOutput: recipe.unitsPerOutput,
         orderIds: ids,
         stock,
+        lane: laneFor(recipe.commodity, recipe.book),
         basePublicOrder,
         reserved,
       };
@@ -404,6 +438,7 @@ export function buildProducerInputOrders({
       inputOrderRows.push(row);
       recipes.push(row);
     }
+    requestedSpend.set(p.accountId, plantSpend);
   }
   // Planning consumes the rows in order. Only build a lookup if another
   // caller requests a recipe by name instead.
@@ -462,26 +497,6 @@ export function buildProducerInputOrders({
   const askBrackets = new Map<string, AskBracket>();
   /** Cost-plus basis of each cost-plus offer, by offer id. */
   const costPlusAsks = new Map<string, CostPlusAskBasis>();
-  const requestedSpend = new Map<string, number>();
-  const groupedSpend = new Map<string, { accountId: string; maximumSpend: number }>();
-  for (const order of orders) {
-    if (order.quantityGroup) {
-      const group = groupedSpend.get(order.quantityGroup.id);
-      groupedSpend.set(order.quantityGroup.id, {
-        accountId: order.accountId,
-        maximumSpend: Math.max(
-          group?.maximumSpend ?? 0,
-          order.quantityGroup.maximumUnits * order.maximumUnitPrice
-        ),
-      });
-      continue;
-    }
-    requestedSpend.set(
-      order.accountId,
-      (requestedSpend.get(order.accountId) ?? 0) +
-        Math.min(order.units * order.maximumUnitPrice, order.maximumSpend ?? Number.MAX_VALUE)
-    );
-  }
   for (const group of groupedSpend.values())
     requestedSpend.set(
       group.accountId,
@@ -589,8 +604,7 @@ export function buildProducerInputOrders({
         const row = inputOrderRows[firstInput + i];
         // Phase 0 skips quantity groups, including the public part of a reservation.
         if (row.reserved || !(row.basePublicOrder.units > 0)) continue;
-        const inp = q.inputs[i];
-        const totals = account.get(laneFor(inp.commodity, inp.book));
+        const totals = account.get(row.lane);
         if (totals) totals.demanded += row.basePublicOrder.units;
       }
     }
@@ -608,7 +622,7 @@ export function buildProducerInputOrders({
     let marketVariablePerOutput = 0;
     for (let i = 0; i < p.inputs.length; i++) {
       const r = p.inputs[i];
-      const inputLane = laneFor(r.commodity, r.book);
+      const inputLane = inputOrderRows[firstInput + i].lane;
       const clearing = input.clearingPriceByLane?.[inputLane];
       const clearingPrice = expectedInputUnitPrice(r.maximumUnitPrice, clearing);
       const marketPrice =
