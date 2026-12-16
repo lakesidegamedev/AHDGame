@@ -284,6 +284,20 @@ describe("processCentralBankChairSelection", () => {
     });
     const { processCentralBankChairSelection } = await import("./centralBankChairSelection");
     const result = await processCentralBankChairSelection(mockDb as any, 11, gameNow);
+    expect(mockFind).toHaveBeenCalledWith(
+      {},
+      {
+        projection: expect.objectContaining({
+          chairNppId: 1,
+          chairSelectionPending: 1,
+          monetaryAuthorityId: 1,
+          vacancyAwaitingAutomaticSelection: 1,
+          fomcBoard: 1,
+          nominations: 1,
+          lobbyingPool: 1,
+        }),
+      }
+    );
     expect(result.politicalPicks).toBe(0);
     expect(mockUpdateOne).toHaveBeenCalledWith(expect.objectContaining({ _id: "US" }), {
       $set: { chairSelectionPending: null, updatedAt: gameNow },

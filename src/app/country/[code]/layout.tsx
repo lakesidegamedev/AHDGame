@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { CountryCrisisVisibility } from "@/components/crises/CountryCrisisVisibility";
 import { CountryCrisisNotice } from "@/components/crises/CountryCrisisNotice";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -122,7 +123,9 @@ export default async function CountryLayout({ params, children }: Props) {
 
   const crisisNotice = (
     <Suspense fallback={null}>
-      <CountryCrisisNotice countryId={countryId} className="mx-4 mt-3 xl:mx-auto xl:max-w-7xl" />
+      <CountryCrisisVisibility countryId={countryId}>
+        <CountryCrisisNotice countryId={countryId} className="mx-4 mt-3 xl:mx-auto xl:max-w-7xl" />
+      </CountryCrisisVisibility>
     </Suspense>
   );
 

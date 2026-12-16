@@ -84,52 +84,19 @@ export interface LongHorizonContext {
   governingByCountry: Map<string, TelemetryGoverningActor>;
 }
 
-/**
- * Resolve the provenance context for one turn: world identity from gameState,
- * run identity from the in-DB `simRuns` manifest when present (sandbox runs),
- * and the governing actor per country from the latest party-bearing elected
- * official and formed government. Four round trips, once per turn — never per
- * country or region.
- */
-export async function resolveLongHorizonContext(
+export type LongHorizonWorld = Omit<LongHorizonContext, "governingByCountry">;
+
+/** World and run identity for panels that do not record government officials. */
+export async function resolveLongHorizonWorld(
   db: Db,
   turn: number
-): Promise<LongHorizonContext | null> {
-  const [gameState, simRun, officials, formations] = await Promise.all([
+): Promise<LongHorizonWorld | null> {
+  const [gameState, simRun] = await Promise.all([
     gameStateCollection(db).findOne({ _id: "current" as never }),
     simRunsCollection<SimRunManifest>(db).findOne(
       { dbName: db.databaseName, status: "running" },
       { sort: { startedAt: -1, _id: -1 } }
     ),
-    electedOfficialsCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            countryId: 1,
-            officeType: 1,
-            party: 1,
-            characterId: 1,
-            nppId: 1,
-            electedAt: 1,
-          },
-        }
-      )
-      .toArray(),
-    governmentFormationsCollection(db)
-      .find(
-        { status: "formed" },
-        {
-          projection: {
-            countryId: 1,
-            governingPartyId: 1,
-            pmCharacterId: 1,
-            pmNppId: 1,
-            presidentNppId: 1,
-          },
-        }
-      )
-      .toArray(),
   ]);
 
   // A durable audit series must not invent a plausible world when bootstrap
@@ -188,7 +155,50 @@ export async function resolveLongHorizonContext(
     }),
     foundingTurn: isFoundingTurn(turn, clock),
     clock,
-    governingByCountry: governingActorByCountry(officials, formations, preset),
+  };
+}
+
+/** Approval and macro points also need the governing actor in each country. */
+export async function resolveLongHorizonContext(
+  db: Db,
+  turn: number
+): Promise<LongHorizonContext | null> {
+  const [world, officials, formations] = await Promise.all([
+    resolveLongHorizonWorld(db, turn),
+    electedOfficialsCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            countryId: 1,
+            officeType: 1,
+            party: 1,
+            characterId: 1,
+            nppId: 1,
+            electedAt: 1,
+          },
+        }
+      )
+      .toArray(),
+    governmentFormationsCollection(db)
+      .find(
+        { status: "formed" },
+        {
+          projection: {
+            countryId: 1,
+            governingPartyId: 1,
+            pmCharacterId: 1,
+            pmNppId: 1,
+            presidentNppId: 1,
+          },
+        }
+      )
+      .toArray(),
+  ]);
+  if (!world) return null;
+  return {
+    ...world,
+    governingByCountry: governingActorByCountry(officials, formations, world.preset),
   };
 }
 
