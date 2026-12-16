@@ -38,6 +38,8 @@ import {
 import type { ProducerMarketResult } from "@/lib/market/producerMarket/rules";
 import type { ProducerCashChanges } from "./cashChangesRules";
 
+import { productionMaintenance } from "./rules/overproductionMaintenance";
+
 /** Fills the operating results for each producer and returns the closing accounts. */
 export function buildProducerOperatingResults({
   market,
@@ -728,6 +730,28 @@ export function buildProducerOperatingResults({
       kind: "operating",
       amount: Math.max(0, minorInputPremium - premiumPaid),
     });
+    const paid = payments.get(p.id)!;
+    const maintenance = p.overproductionMaintenance
+      ? productionMaintenance(
+          p.overproductionMaintenance,
+          produced,
+          p.otherOperatingCost - idleUpkeep(p)
+        )
+      : undefined;
+    const maintenanceCost = maintenance?.cost ?? 0;
+    const maintenancePaid = Math.min(freeCash.get(p.accountId) ?? 0, maintenanceCost);
+    if (maintenancePaid > 0) {
+      cashChanges.transfer(p.accountId, p.operatingRecipientAccountId, maintenancePaid);
+      freeCash.set(p.accountId, freeCash.get(p.accountId)! - maintenancePaid);
+      freeCash.set(
+        p.operatingRecipientAccountId,
+        (freeCash.get(p.operatingRecipientAccountId) ?? 0) + maintenancePaid
+      );
+    }
+    const operatingCost = p.otherOperatingCost + maintenanceCost;
+    const operatingPaid = paid.operating + maintenancePaid;
+    const maintenanceArrears = maintenanceCost - maintenancePaid;
+    const operatingArrears = paid.arrears + maintenanceArrears;
     let inventoryWriteOff = 0;
     for (const stock of stocks.values()) {
       const loss = carryLoss(stock.commodity);
@@ -795,7 +819,7 @@ export function buildProducerOperatingResults({
               finite(
                 ((opening?.value ?? 0) +
                   (made > 0
-                    ? (consumed + minorInputPremium + p.labourCost + p.otherOperatingCost) * weight
+                    ? (consumed + minorInputPremium + p.labourCost + operatingCost) * weight
                     : 0)) /
                   available,
                 "closing stock quote cost"
@@ -860,7 +884,6 @@ export function buildProducerOperatingResults({
         ...(quoteUnitCost != null && kept > 0 ? { quoteUnitCost } : {}),
       };
     });
-    const paid = payments.get(p.id)!;
     const payableKey = `${p.accountId}\0${p.id}`;
     const arrearsPaid = oldBillsPaidByProducer.get(payableKey) ?? 0;
     accrueProducerPayable(closingPayables, {
@@ -875,12 +898,12 @@ export function buildProducerOperatingResults({
       creditorAccountId: p.operatingRecipientAccountId,
       producerId: p.id,
       kind: "operating",
-      amount: Math.max(0, p.otherOperatingCost - paid.operating),
+      amount: Math.max(0, operatingCost - operatingPaid),
     });
-    const closingArrears = (oldBillsRemainingByProducer.get(payableKey) ?? 0) + paid.arrears;
+    const closingArrears = (oldBillsRemainingByProducer.get(payableKey) ?? 0) + operatingArrears;
 
     finite(
-      consumed + minorInputPremium + inventoryWriteOff + p.labourCost + p.otherOperatingCost,
+      consumed + minorInputPremium + inventoryWriteOff + p.labourCost + operatingCost,
       "production expense"
     );
     // A probe that did not pay for itself counts toward its stop; one that
@@ -903,7 +926,7 @@ export function buildProducerOperatingResults({
                 minorInputPremium -
                 inventoryWriteOff -
                 p.labourCost -
-                p.otherOperatingCost,
+                operatingCost,
               internalSupplyIncome,
               internalSupplyCharge,
             },
@@ -947,6 +970,9 @@ export function buildProducerOperatingResults({
       ...(p.idleOperatingCost != null
         ? { idleOperatingCost: Math.min(p.otherOperatingCost, Math.max(0, p.idleOperatingCost)) }
         : {}),
+      ...(maintenance && (maintenance.cost > 0 || maintenance.wear > 0)
+        ? { overproductionMaintenance: maintenance }
+        : {}),
       producedUnits: produced,
       offeredUnits,
       soldUnits,
@@ -957,21 +983,16 @@ export function buildProducerOperatingResults({
       ...(minorInputPremium > 0 ? { minorInputPremium } : {}),
       inventoryWriteOff,
       labourPaid: paid.labour,
-      otherOperatingPaid: paid.operating,
+      otherOperatingPaid: operatingPaid,
       labourArrears: p.labourCost - paid.labour,
-      otherOperatingArrears: p.otherOperatingCost - paid.operating,
-      operatingArrears: paid.arrears,
+      otherOperatingArrears: operatingCost - operatingPaid,
+      operatingArrears,
       arrearsPaid,
       closingArrears,
       profit:
-        revenue -
-        consumed -
-        minorInputPremium -
-        inventoryWriteOff -
-        p.labourCost -
-        p.otherOperatingCost,
+        revenue - consumed - minorInputPremium - inventoryWriteOff - p.labourCost - operatingCost,
       unsoldProductionCost: consumed * Math.min(1, Math.max(0, unsoldShare)),
-      cashFlow: revenue - purchases - paid.labour - paid.operating - premiumPaid - arrearsPaid,
+      cashFlow: revenue - purchases - paid.labour - operatingPaid - premiumPaid - arrearsPaid,
       inputStock: [...stocks.values()],
       // A sold-out retained good (no longer in the recipe) leaves no row: next
       // turn's plan has no output for it, so an empty row would be unrecognized.
