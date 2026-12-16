@@ -16,7 +16,6 @@ import { personalPortfolioNetWorth } from "@/lib/portfolio/rules/netWorth";
 import type { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type {
-  Corporation,
   PortfolioHistory,
   Bond,
   Character,
@@ -41,6 +40,7 @@ import {
 import { computeCorporationLiabilityValueAnchor } from "@/lib/corporations/netWorth";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { decodeBondSnapshots, decodeCorporationSnapshots } from "@/lib/db/sectorSnapshot";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
@@ -54,8 +54,11 @@ import { sumLookThroughStockValueByCharacter } from "@/lib/wealth/computeCharact
 async function readPortfolioMarket(db: Db, includeCompanies: boolean) {
   return Promise.all([
     corporationsCollection(db)
-      .find(includeCompanies ? {} : { "shareholders.0": { $exists: true } })
-      .project<Corporation>({
+      .find(includeCompanies ? {} : { "shareholders.0": { $exists: true } }, {
+        raw: true,
+        batchSize: 4_000,
+      })
+      .project<Buffer>({
         _id: 1,
         totalShares: 1,
         shareholders: 1,
@@ -76,12 +79,14 @@ async function readPortfolioMarket(db: Db, includeCompanies: boolean) {
             }
           : {}),
       })
-      .toArray(),
+      .toArray()
+      .then(decodeCorporationSnapshots),
     bondsCollection(db)
       .find(
-        includeCompanies ? { matured: false } : { matured: false, "holders.0": { $exists: true } }
+        includeCompanies ? { matured: false } : { matured: false, "holders.0": { $exists: true } },
+        { raw: true, batchSize: 8_000 }
       )
-      .project<Bond>({
+      .project<Buffer>({
         holders: 1,
         marketPrice: 1,
         currencyCode: 1,
@@ -94,7 +99,8 @@ async function readPortfolioMarket(db: Db, includeCompanies: boolean) {
             }
           : {}),
       })
-      .toArray(),
+      .toArray()
+      .then(decodeBondSnapshots),
     loadValuationFxRates(db),
   ]);
 }

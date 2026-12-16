@@ -17,7 +17,7 @@
 
 import { calibratedPoolTarget, poolLiquidityAllocation } from "@/lib/moneySupply/rules/poolTarget";
 import type { Db } from "mongodb";
-import type { Bond } from "@/lib/db/types/bond";
+import { decodeBondSnapshots } from "@/lib/db/sectorSnapshot";
 import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
@@ -164,10 +164,12 @@ export async function processBondMarketPoolTurn(
   if (pools.length === 0) return result;
 
   const countriesByPool = pools.map((pool) => countriesForCurrency(pool._id));
-  const activeBondsPromise = bondsCollection<Bond>(db)
-    .find(
+  const activeBondsPromise = bondsCollection(db)
+    .find<Buffer>(
       { issuerType: "sovereign", matured: false, defaulted: false },
       {
+        batchSize: 4_000,
+        raw: true,
         projection: {
           countryId: 1,
           currencyCode: 1,
@@ -178,7 +180,8 @@ export async function processBondMarketPoolTurn(
         },
       }
     )
-    .toArray();
+    .toArray()
+    .then(decodeBondSnapshots);
   const [context, latestByCurrency, activeBonds, snapshotByCountry] = await Promise.all([
     ledgerContext === undefined ? loadBondPoolLedgerContext(db, turn) : ledgerContext,
     latestMoneySupplyByCurrency(

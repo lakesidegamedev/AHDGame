@@ -1,4 +1,8 @@
-import { decodeCorporationSnapshots, decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
+import {
+  decodeBondSnapshots,
+  decodeCorporationSnapshots,
+  decodeSectorSnapshots,
+} from "@/lib/db/sectorSnapshot";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { startExtractionIndependentReads } from "./buildLookupsExtraction";
 import { excludePendingFederationFirms } from "@/lib/world/succession/rules/pendingFirmActivity";
@@ -1021,9 +1025,10 @@ export async function loadCorporationLookupInputs({
     // happens in the bondsByCorpId loop below; holder-side keeps everything so
     // sovereign bonds held by corps contribute to portfolio anchor / share price.
     batched(
-      bondsCollection(db).find(
+      bondsCollection(db).find<Buffer>(
         { matured: false },
         {
+          raw: true,
           projection: {
             _id: 1,
             issuerType: 1,
@@ -1046,8 +1051,10 @@ export async function loadCorporationLookupInputs({
           },
         }
       ),
-      5000
-    ).toArray(),
+      8_000
+    )
+      .toArray()
+      .then(decodeBondSnapshots),
     federalBudgetsRead ?? loadCorporationFederalBudgets(db, options?.politicalMediaMarketEnabled),
     batched(
       stateBudgetsCollection(db).find(
