@@ -36,7 +36,10 @@ import { rescopeRegionToCountry } from "./regionScopedCollections";
 import { convertRegionDoc } from "./convertRegionDoc";
 import { reapportionNationalBudget } from "./reapportionNationalBudget";
 import { convertTransferredResidentsCurrency } from "./convertTransferredResidentsCurrency";
-import { reseedJoinedRegionElections } from "./reseedJoinedRegionElections";
+import {
+  reseedJoinedRegionElections,
+  reseedTreatyRegionElections,
+} from "./reseedJoinedRegionElections";
 import { rescaleRegionDelegations } from "@/lib/country/apportionChamber";
 import {
   transferCededResetV2Region,
@@ -311,7 +314,8 @@ async function transferRegionInTransaction(
       // Seed the joined region's races + grow its new chamber NOW, so the transfer's
       // full effects are visible immediately rather than next turn. Best-effort: the
       // turn's election phase re-runs the same idempotent spawners as a safety net.
-      await reseedJoinedRegionElections(originalDb, toCountryId, new Date()).catch((err) =>
+      const reseed = peaceCession ? reseedTreatyRegionElections : reseedJoinedRegionElections;
+      await reseed(originalDb, toCountryId, new Date()).catch((err) =>
         logger.error(
           "transferRegion",
           `${regionId} election re-seed failed (retries next turn):`,

@@ -25,6 +25,7 @@ export async function loadUsPoliticalStateIds(db: Db): Promise<{
   const preset = gameState?.preset;
   const currentYear = gameState?.currentYear ?? Number.POSITIVE_INFINITY;
   const presetStates = Object.keys(getHouseSeats(preset));
+  const territorialIds = TERRITORY_ADMISSIONS.map((territory) => territory.stateId);
   const changedStates = await statesCollection(db)
     .find<Pick<State, "_id" | "admittedYear" | "countryId">>(
       {
@@ -32,7 +33,7 @@ export async function loadUsPoliticalStateIds(db: Db): Promise<{
           { countryId: "US", admittedYear: { $type: NUMERIC_BSON_TYPE } },
           {
             countryId: { $ne: "US" },
-            _id: { $in: presetStates },
+            _id: { $in: [...new Set([...presetStates, ...territorialIds])] },
             regionalAccession: { $exists: true },
           },
         ],
@@ -47,14 +48,12 @@ export async function loadUsPoliticalStateIds(db: Db): Promise<{
     )
   );
   const politicalIds = new Set<string>([...presetStates, ...admittedIds]);
+  const residentPoliticalIds = new Set<string>([...politicalIds, "DC", ...territorialIds]);
   for (const state of changedStates) {
-    if (state.countryId !== "US") politicalIds.delete(state._id);
+    if (state.countryId === "US") continue;
+    politicalIds.delete(state._id);
+    residentPoliticalIds.delete(state._id);
   }
-  const residentPoliticalIds = new Set<string>([
-    ...politicalIds,
-    "DC",
-    ...TERRITORY_ADMISSIONS.map((territory) => territory.stateId),
-  ]);
   return { preset, currentYear, admittedIds, politicalIds, residentPoliticalIds };
 }
 

@@ -25,18 +25,6 @@ export async function reseedJoinedRegionElections(
   toCountryId: CountryId,
   now: Date
 ): Promise<void> {
-  if (countryHasFeature("usElections", toCountryId)) {
-    const { ensurePerpetualElections } = await import("@/lib/elections/scheduling/engine");
-    await ensurePerpetualElections(now);
-  }
-  if (countryHasFeature("caLib", toCountryId)) {
-    const { ensureCAElections, ensureCAProvincialElections, ensureCAPremierElections } =
-      await import("@/lib/countries/ca/elections/perpetual");
-    await ensureCAElections(now);
-    await ensureCAProvincialElections(now);
-    await ensureCAPremierElections(now);
-    await updateParliamentaryGovernmentSeats(db, toCountryId);
-  }
   if (countryHasFeature("ieLib", toCountryId)) {
     // Dáil, Local Council, and Cathaoirleach (regional executive) for the newcomer.
     await ensureIEElections(now);
@@ -56,4 +44,23 @@ export async function reseedJoinedRegionElections(
     await updateParliamentaryGovernmentSeats(db, toCountryId);
   }
   // Future transfer targets register their region-election spawners here.
+}
+
+export async function reseedTreatyRegionElections(
+  db: Db,
+  toCountryId: CountryId,
+  now: Date
+): Promise<void> {
+  if (countryHasFeature("usElections", toCountryId)) {
+    const { ensurePerpetualElections } = await import("@/lib/elections/scheduling/engine");
+    await ensurePerpetualElections(now);
+  }
+  if (countryHasFeature("caLib", toCountryId)) {
+    const { ensureCAElections, ensureCAProvincialElections, ensureCAPremierElections } =
+      await import("@/lib/countries/ca/elections/perpetual");
+    await ensureCAElections(now);
+    await ensureCAProvincialElections(now);
+    await ensureCAPremierElections(now);
+  }
+  await reseedJoinedRegionElections(db, toCountryId, now);
 }

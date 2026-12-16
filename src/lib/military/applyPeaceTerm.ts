@@ -112,7 +112,7 @@ export async function applyPeaceTerm(
       fromCountryId: term.cedingCountry,
       toCountryId: term.receivingCountry,
       province: neighbor.province,
-      votingSystem: neighbor.votingSystem,
+      votingSystem: neighbor.votingSystem ?? "fptp",
       relocateToRegionId: capitalRegionId,
       currentTurn: ctx.currentTurn,
       peaceCession: { year: currentYear, regionType: neighbor.regionType },
