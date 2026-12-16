@@ -711,15 +711,55 @@ fn improving(reduced: f64, bound: f64) -> bool {
     reduced * direction > SIMPLEX_TOLERANCE
 }
 
+// A dense pivot can touch almost every activity in dozens of rows.
+// Coalesce consecutive logical and physical columns once for the pivot.
+// Slack columns are materialized out of order, so check both coordinates.
+#[derive(Default)]
+struct PivotSpans {
+    values: Vec<f64>,
+    runs: Vec<(usize, usize, usize)>,
+}
+
+impl PivotSpans {
+    fn prepare(&mut self, columns: &[(usize, usize, f64)], pivot: &[f64], row_count: usize) {
+        self.runs.clear();
+        if row_count < 8 || columns.len() < pivot.len() / 2 {
+            return;
+        }
+        self.values.clear();
+        self.values.extend_from_slice(pivot);
+        for run in columns.chunk_by(|a, b| a.0 + 1 == b.0 && a.1 + 1 == b.1) {
+            self.runs.push((run[0].0, run[0].1, run.len()));
+        }
+    }
+}
+
 #[inline]
 fn eliminate_row(
     row: &mut [f64],
     entering: usize,
     pivot_columns: &[(usize, usize, f64)],
+    spans: &PivotSpans,
     mut update_support: impl FnMut(usize, bool),
 ) {
     let factor = row[entering];
     if factor.abs() < 1e-15 {
+        return;
+    }
+    if !spans.runs.is_empty() {
+        for &(column, start, len) in &spans.runs {
+            let values = &spans.values[start..start + len];
+            for (offset, (cell, &value)) in
+                row[start..start + len].iter_mut().zip(values).enumerate()
+            {
+                let was_present = *cell != 0.0;
+                *cell -= factor * value;
+                let present = *cell != 0.0;
+                if was_present != present {
+                    update_support(column + offset, present);
+                }
+            }
+        }
         return;
     }
     for &(column, physical, value) in pivot_columns {
@@ -749,6 +789,7 @@ impl EnteringCandidates {
         }
     }
 
+    #[inline]
     fn update(&mut self, column: usize, present: bool) {
         let word = column / 64;
         // A reduced cost can change even when its support bit stays set.
@@ -820,6 +861,7 @@ fn solve_tableau_from_bounds(
     let upper = |j: usize| if j < n { 1.0 } else { f64::INFINITY };
 
     let mut degenerate_streak = 0usize;
+    let mut spans = PivotSpans::default();
     let mut pivot_columns = Vec::with_capacity(64);
     let mut pivot_rows = Vec::with_capacity(64);
     let mut entering_candidates = EnteringCandidates::new(width);
@@ -937,10 +979,19 @@ fn solve_tableau_from_bounds(
             }
         }
         #[cfg(feature = "parallel")]
-        let parallel_rows = pivot_rows.len() >= 16 && crate::pool().current_num_threads() > 1;
+        // Hand off only when the pivot has enough coefficient updates to
+        // amortize dispatch and gathering the changed support bits.
+        let parallel_rows = pivot_rows.len() >= 16
+            && pivot_rows.len().saturating_mul(pivot_columns.len()) >= 65536
+            && crate::pool().current_num_threads() > 1;
         #[cfg(not(feature = "parallel"))]
         let parallel_rows = false;
 
+        spans.prepare(
+            &pivot_columns,
+            &tableau.coefficients[pivot_row_start..pivot_row_start + col_cap],
+            pivot_rows.len(),
+        );
         if parallel_rows {
             #[cfg(feature = "parallel")]
             {
@@ -965,6 +1016,7 @@ fn solve_tableau_from_bounds(
                                     row,
                                     ent_physical,
                                     &pivot_columns,
+                                    &spans,
                                     |column, present| {
                                         updates.push((*i, column, present));
                                     },
@@ -989,6 +1041,7 @@ fn solve_tableau_from_bounds(
                         &mut tableau.coefficients[i * col_cap..(i + 1) * col_cap],
                         ent_physical,
                         &pivot_columns,
+                        &spans,
                         |column, present| {
                             set_support(by_row, column, present);
                             set_support(&mut by_column[column * column_stride..], i, present);
@@ -1036,6 +1089,29 @@ fn solve_tableau_from_bounds(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pivot_spans_preserve_sparse_updates_with_gaps_and_reordered_slack() {
+        let pivot = [1.0, 0.25, 0.0, 2.0, -0.5, 0.75, -1.0, 3.0];
+        let columns = [(0, 0), (1, 1), (3, 3), (4, 4), (5, 7), (6, 5), (7, 6)]
+            .map(|(column, physical)| (column, physical, pivot[physical]));
+        let apply = |spans: &PivotSpans| {
+            let mut row = [2.0_f64, 0.0, -0.0, 4.0, 0.5, 1.5, 0.0, 6.0];
+            let mut changed = Vec::new();
+            eliminate_row(&mut row, 0, &columns, spans, |column, present| {
+                changed.push((column, present));
+            });
+            (row.map(f64::to_bits), changed)
+        };
+        let mut spans = PivotSpans::default();
+        let sparse = apply(&spans);
+        spans.prepare(&columns, &pivot, 32);
+        assert_eq!(spans.runs, vec![(0, 0, 2), (3, 3, 2), (5, 7, 1), (6, 5, 2)]);
+        assert_eq!(apply(&spans), sparse);
+        spans.prepare(&columns[..1], &pivot, 32);
+        assert!(spans.runs.is_empty());
+        assert_eq!(apply(&spans), sparse);
+    }
 
     #[test]
     fn entering_candidates_match_full_scan_after_cost_changes_flips_and_ties() {
