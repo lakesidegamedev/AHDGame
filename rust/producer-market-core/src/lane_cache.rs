@@ -29,6 +29,7 @@ struct WatchedResource {
 #[derive(Default)]
 struct SectionGeneration {
     patched: u64,
+    previous: u64,
     touched: u64,
 }
 
@@ -67,6 +68,19 @@ impl FairGenerations {
             }
         }
         state
+    }
+
+    // Count affected sections once per pass, even if thousands of
+    // order, budget and supply edits hit the same section.
+    pub(super) fn majority_patched(&mut self) -> bool {
+        let mut changed = 0;
+        for section in &mut self.sections {
+            if section.previous != section.patched {
+                changed += 1;
+                section.previous = section.patched;
+            }
+        }
+        changed > self.sections.len() / 2
     }
 
     pub(super) fn begin(&mut self, active: bool) {
@@ -608,11 +622,7 @@ struct FairEntry {
 }
 
 impl FairCache {
-    fn build_scalar_prefix(
-        fair: &FairSection,
-        market: &BinMarket,
-        out: &mut Vec<u64>,
-    ) {
+    fn build_scalar_prefix(fair: &FairSection, market: &BinMarket, out: &mut Vec<u64>) {
         out.clear();
         for &(account, ref orders) in &fair.buyers {
             let ceiling: f64 = orders
