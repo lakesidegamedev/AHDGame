@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { loadCountrySovereignSnapshot, loadCountrySovereignSnapshots } from "../snapshotLoader";
 
@@ -158,6 +159,23 @@ function countingDb(memory: ReturnType<typeof createInMemoryDb>) {
 
 describe("loadCountrySovereignSnapshots", () => {
   const countries = ["US", "UK", "FR", "DE", "ZZ"];
+
+  it("keeps the auction issuance and budget from the same transaction", async () => {
+    const memory = world();
+    const { db, reads } = countingDb(memory);
+    const budget = await federalBudgetCollection(db).findOne({ _id: "federal" });
+    if (!budget) throw new Error("Missing test budget");
+    const expected = await loadCountrySovereignSnapshot(db, "US", TURN);
+    reads.length = 0;
+    const value = await loadCountrySovereignSnapshot(db, "US", TURN, {
+      budget,
+      requiredIssuance: 123000,
+    });
+    expect(value).toEqual({ ...expected, requiredIssuance: 123000 });
+    expect(reads).not.toContain("federalBudget");
+    expect(reads).not.toContain("bondMarketPools");
+    expect(reads.filter((name) => name === "bonds")).toHaveLength(1);
+  });
 
   it("assembles the same snapshot the single-country loader does, for every country", async () => {
     const memory = world();
