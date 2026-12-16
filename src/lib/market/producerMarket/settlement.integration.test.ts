@@ -210,7 +210,9 @@ describe("frozen producer turn settlement", () => {
     sector.fundedLowSaleTurns = 4;
     sector.mothballed = true;
     sector.strategyId = "sample";
-    input.sectorTailFields = (_result, opening) => {
+    input.sectorTailFields = (result, opening, targets, _capacities, producers) => {
+      expect(producers.size).toBe(targets.length);
+      for (const producer of result.producers) expect(producers.get(producer.id)).toBe(producer);
       const current = opening.get(sectorId)!;
       expect(current.producerZeroSalesTurns).toBe(3);
       expect(current.fundedLowSaleTurns).toBe(4);
