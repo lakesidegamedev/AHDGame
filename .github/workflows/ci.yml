@@ -492,8 +492,8 @@ jobs:
       matrix:
         suite:
           - year: "1953"
-          - year: "1991"
             reset: src/lib/admin/economyReset/economyReset.integration.test.ts
+          - year: "1991"
           - year: "2019"
             reset: src/lib/admin/seed/resetEconomicOpening.integration.test.ts
     steps:
