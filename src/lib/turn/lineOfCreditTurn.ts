@@ -3,7 +3,7 @@ import type { Character, Corporation } from "@/lib/db/types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { FOREX_ACTIVE_CURRENCIES, getCountryIdForCurrency } from "@/lib/constants/currencies";
 import { getBankId } from "@/lib/centralBank/helpers";
-import { isLineOfCreditEnabled } from "@/lib/lineOfCredit/featureFlag";
+import { retirePaidOffPersonalCredit } from "@/lib/lineOfCredit/retirement";
 import {
   computeLocBorrowerComposite,
   incomeScoreFromPerTurnCurrency,
@@ -119,15 +119,13 @@ export async function processLineOfCreditTurn(
   if (!forexEnabled) {
     return { charactersProcessed: 0, paymentsInternal: 0 };
   }
-  if (!(await isLineOfCreditEnabled())) {
+  const bankingPolicy = await loadBankingPolicy(db);
+  if (!bankingPolicy.lineOfCredit) {
     return { charactersProcessed: 0, paymentsInternal: 0 };
   }
 
   await recoverPendingLoc(db, turn);
 
-  // One policy read per turn, like every other banking-aware pass: a flag
-  // flipped mid-turn must not split this pass between two models.
-  const bankingPolicy = await loadBankingPolicy(db);
   const gameState = await getGameState(db);
   const centralBankPricing = await loadCentralBankPricingAdjustment(db, turn);
   const rates = await loadExchangeRatesMap(db);
@@ -153,6 +151,10 @@ export async function processLineOfCreditTurn(
   )
     .find({ lineOfCredit: { $exists: true } })
     .toArray();
+
+  if (bankingPolicy.personalLocClosed && (await retirePaidOffPersonalCredit(db, chars))) {
+    return { charactersProcessed: 0, paymentsInternal: 0 };
+  }
 
   let charactersProcessed = 0;
   let paymentsInternal = 0;

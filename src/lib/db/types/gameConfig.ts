@@ -455,6 +455,8 @@ export interface GameConfig extends ProducerGameConfig {
    * Defaults to **enabled** — absent/undefined means on; only explicit `false` disables.
    */
   lineOfCreditEnabled?: boolean;
+  /** Permanently close personal central bank credit to new borrowing in this world. */
+  personalLocClosed?: boolean;
   /**
    * One-time rollout marker for the central-bank pricing change. The turn
    * engine fills in startedTurn when a fresh world reaches its first economy

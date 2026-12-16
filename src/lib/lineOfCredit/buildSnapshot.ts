@@ -1,13 +1,12 @@
 import type { Db } from "mongodb";
 import type { Character } from "@/lib/db/types/character";
 import type { LoanFundingSource, LocPaymentMode } from "@/lib/db/types/character";
-import type { LocLedgerEntry } from "@/lib/db/types/locLedger";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
-import { isLineOfCreditEnabled } from "@/lib/lineOfCredit/featureFlag";
+import { loadBankingPolicy } from "@/lib/banking/policy";
 import {
   computeLocBorrowerComposite,
   incomeScoreFromPerTurnCurrency,
@@ -47,6 +46,7 @@ const DEFAULT_PRIME = 2.5;
 
 export type LocSnapshot = {
   enabled: true;
+  repaymentOnly?: boolean;
   composite: number;
   spreadPercentPoints: number;
   /** Cash + stocks + bonds before LOC (internal units). */
@@ -143,7 +143,8 @@ export async function buildLocSnapshot(
   character: Character,
   poolCurrency?: CurrencyCode
 ): Promise<LocSnapshot | null> {
-  if (!(await isLineOfCreditEnabled())) return null;
+  const policy = await loadBankingPolicy(db);
+  if (!policy.lineOfCredit) return null;
   const forexEnabled = await isForexEnabled();
   if (!forexEnabled) return null;
 
@@ -307,6 +308,7 @@ export async function buildLocSnapshot(
 
   return {
     enabled: true,
+    repaymentOnly: policy.personalLocClosed === true,
     composite,
     spreadPercentPoints: spread,
     grossAssetsInternal: grossInternal,
@@ -314,9 +316,11 @@ export async function buildLocSnapshot(
     netWorthInternal: netInternal,
     maxDebtInternal: systemCapInternal,
     poolCurrency: pool,
-    availableBorrowFace: fromInternalUnits(availableInternal, poolRate),
+    availableBorrowFace: policy.personalLocClosed
+      ? 0
+      : fromInternalUnits(availableInternal, poolRate),
     outstandingInternal: outstanding,
-    availableBorrowInternal: availableInternal,
+    availableBorrowInternal: policy.personalLocClosed ? 0 : availableInternal,
     balances,
     arrears,
     accountsOpened: loc?.accountsOpened ?? {},
@@ -342,7 +346,7 @@ export async function buildLocSnapshot(
       : {}),
     ...(collateralNote ? { collateralNote } : {}),
     perPlayerLimitInternal,
-    perPlayerAvailableInternal,
+    perPlayerAvailableInternal: policy.personalLocClosed ? 0 : perPlayerAvailableInternal,
     garnishedPerTurnInternal,
     paymentMode,
     paymentModeChangedAtTurn,
