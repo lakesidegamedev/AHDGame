@@ -293,6 +293,7 @@ export interface CorporationLookups {
    * or 0 = strength upkeep off.
    */
   strengthUpkeepStage?: number;
+  supplyGroupMembership?: ReturnType<typeof import("./groupSupplyTurn").supplyGroupSnapshot>;
   formalizedGroupMembership?: import("@/lib/corporations/groups/groupMembership").GroupMembership;
   /**
    * World starting year and `gameConfig.legacyTechMode`, read once per turn.
