@@ -24,6 +24,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import { readOpenCouponBounds } from "@/lib/banking/sovereignCouponPrefetch";
 import { sovereignDebtTerms } from "@/lib/bonds/sovereignPrincipal";
 import {
   SOVEREIGN_COUPON_BOOK_PROJECTION,
@@ -263,6 +264,18 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       )
       .toArray()
   );
+  // The queue is unchanged by fiscal measurement and tax collection. Read
+  // its bounds alongside the bond book. Cash must still come from the
+  // post-tax budget or reset treasury when settlement is prepared below.
+  const openingBounds = Promise.all([configRead, budgetRead]).then(([config, budgets]) =>
+    config?.treasuryCashLedgerEnabled === true
+      ? readOpenCouponBounds(
+          db,
+          budgets.map(({ _id }) => String(_id))
+        )
+      : []
+  );
+  void openingBounds.catch(() => undefined);
   const [reads, seed] = await Promise.allSettled([
     Promise.all([
       configRead,
@@ -474,6 +487,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
         budgets: allBudgets,
         turn: _turn,
         receiptClaimIds,
+        openingBounds,
         resetTreasuryTargets,
       })
     : Promise.resolve(undefined);

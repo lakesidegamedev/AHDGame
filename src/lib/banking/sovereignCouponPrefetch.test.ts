@@ -11,6 +11,7 @@ import {
 import { loadSovereignCouponPass } from "./sovereignCouponPass";
 import {
   couponBatchKey,
+  readOpenCouponBounds,
   loadSovereignCouponSettlementPrefetch,
   type SovereignCouponClaimRecord,
 } from "./sovereignCouponPrefetch";
@@ -231,6 +232,24 @@ describe("settlement prefetch", () => {
     expect(prefetch.firstOpenDueTurnByBudget.get("US")).toBe(
       await firstOpenSovereignCouponDueTurn(db as unknown as Db, "US")
     );
+  });
+
+  it("uses the queue read once and takes the cash bound after tax collection", async () => {
+    const db = settlementWorld(500);
+    const budget = savedBudget(db);
+    const tracked = countCommands(db);
+    const openingBounds = readOpenCouponBounds(tracked.db, [String(budget._id)]);
+    await openingBounds;
+    budget.treasuryCashLocal = 950;
+    const result = await loadSovereignCouponSettlementPrefetch(tracked.db, {
+      budgets: [budget],
+      turn: 12,
+      receiptClaimIds: [],
+      openingBounds,
+    });
+    expect(tracked.counts.get("aggregate sovereignCouponClaims")).toBe(1);
+    expect(result.cashLocalByBudget.get("US")).toBe(950);
+    expect(result.firstOpenDueTurnByBudget.get("US")).toBe(10);
   });
 
   it("prepares pool readiness only for claims admitted to the pass", async () => {
