@@ -16,6 +16,7 @@ import {
   BUYER_TOLERANCE_SLACK,
   shortageResponsiveToleranceSlack,
   fairForeignBudgets,
+  fairForeignBuyerBudget,
 } from "@/lib/logistics/sourcingPrices";
 import type {
   SourcingCommoditySummary,
@@ -51,6 +52,12 @@ import { gridZone } from "@/lib/electricityNetwork/rules/network";
 import { createGridLedger } from "@/lib/electricityNetwork/rules/paths";
 
 export function settleSourcingPass(context: RunSourcingPassStageContext): SourcingResult {
+  // State IDs are unique in the game. Keep ID-based grouping for input
+  // with repeated states, where capping one row also removes its siblings.
+  const distinctStates =
+    new Set(context.sortedStates.map((state) => state.stateId)).size ===
+    context.sortedStates.length;
+  const foreignDemand = new Float64Array(context.sortedStates.length);
   for (const commodity of SHIPPED_COMMODITIES) {
     const freightClass = FREIGHT_CLASS_BY_COMMODITY[commodity]!;
     const teuPerUnitHop = freightTeuPerUnitHop(freightClass, context.eraUnitScale);
@@ -316,14 +323,17 @@ export function settleSourcingPass(context: RunSourcingPassStageContext): Sourci
         if (spare > 0) spareByState.set(stateId, spare * keep);
       }
     };
-    const foreignAllocatedByBuyer = new Map<string, number>();
+    const foreignAllocations = new Map<CountryId, Map<string, number>>();
     const fairForeignBudgetFor = (
       buyer: { stateId: string; countryId: CountryId },
       exporter: CountryId
     ): number => {
       const initialSupply = initialForeignSpareByCountry.get(exporter) ?? 0;
       if (!(initialSupply > 0)) return 0;
-      const demands: FairForeignDemand[] = [];
+      const allocated = foreignAllocations.get(exporter);
+      const grouped: FairForeignDemand[] | undefined = distinctStates ? undefined : [];
+      let count = 0;
+      let targetIndex = -1;
       for (const otherBuyer of context.sortedStates) {
         const remainingDemand = unmetByState.get(otherBuyer.stateId) ?? 0;
         if (!(remainingDemand > 0)) continue;
@@ -334,16 +344,19 @@ export function settleSourcingPass(context: RunSourcingPassStageContext): Sourci
         const deliveryFactor =
           candidate.gridPath?.retention ?? gridDeliveryFactor(candidate.hopCount);
         if (!(deliveryFactor > 0)) continue;
-        const key = (0, context.foreignBudgetKey)(exporter, otherBuyer.stateId);
-        demands.push({
-          buyerStateId: otherBuyer.stateId,
-          demandUnits: remainingDemand / deliveryFactor + (foreignAllocatedByBuyer.get(key) ?? 0),
-        });
+        const demandUnits =
+          remainingDemand / deliveryFactor + (allocated?.get(otherBuyer.stateId) ?? 0);
+        if (!(demandUnits > 0)) continue;
+        if (grouped) grouped.push({ buyerStateId: otherBuyer.stateId, demandUnits });
+        else {
+          if (otherBuyer.stateId === buyer.stateId) targetIndex = count;
+          foreignDemand[count++] = demandUnits;
+        }
       }
-      const target = fairForeignBudgets(initialSupply, demands).get(buyer.stateId) ?? 0;
-      const allocated =
-        foreignAllocatedByBuyer.get((0, context.foreignBudgetKey)(exporter, buyer.stateId)) ?? 0;
-      return Math.max(0, target - allocated);
+      const target = grouped
+        ? (fairForeignBudgets(initialSupply, grouped).get(buyer.stateId) ?? 0)
+        : fairForeignBuyerBudget(initialSupply, foreignDemand, count, targetIndex);
+      return Math.max(0, target - (allocated?.get(buyer.stateId) ?? 0));
     };
 
     const summary: SourcingCommoditySummary = {
@@ -722,8 +735,10 @@ export function settleSourcingPass(context: RunSourcingPassStageContext): Sourci
             drawExportFromStates(cand.originId, dispatch);
             summary.importUnits += take;
             summary.tariffPaid += tariffPaid;
-            const key = (0, context.foreignBudgetKey)(cand.originId as CountryId, buyer.stateId);
-            foreignAllocatedByBuyer.set(key, (foreignAllocatedByBuyer.get(key) ?? 0) + dispatch);
+            const exporterId = cand.originId as CountryId;
+            let allocated = foreignAllocations.get(exporterId);
+            if (!allocated) foreignAllocations.set(exporterId, (allocated = new Map()));
+            allocated.set(buyer.stateId, (allocated.get(buyer.stateId) ?? 0) + dispatch);
           }
           unmet -= take;
           unmetByState.set(buyer.stateId, unmet);
@@ -853,7 +868,7 @@ export function settleSourcingPass(context: RunSourcingPassStageContext): Sourci
     // counted twice.
     if (context.sortedStates.some(({ stateId }) => (unmetByState.get(stateId) ?? 0) > 0)) {
       initialForeignSpareByCountry.clear();
-      foreignAllocatedByBuyer.clear();
+      foreignAllocations.clear();
       let anyOffer = false;
       for (const cid of context.countryIds) {
         let held = 0;
