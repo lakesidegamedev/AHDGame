@@ -507,10 +507,10 @@ export function buildProducerOperatingResults({
           neededUnits: need,
           stockUnits,
           boughtUnits,
-          ...(ownSiteUnits > 0 ? { ownSiteUnits } : {}),
+          ownSiteUnits: ownSiteUnits > 0 ? ownSiteUnits : undefined,
           unsoldWithinLimitUnits,
           unsoldAboveLimitUnits,
-          ...(recorded ? { recorded } : {}),
+          recorded,
         })
       );
     }

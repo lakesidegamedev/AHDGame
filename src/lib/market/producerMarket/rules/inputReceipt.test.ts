@@ -20,6 +20,41 @@ describe("buildInputReceipt", () => {
     });
   });
 
+  it("keeps the receipt field order and omits the blocker for rounding dust", () => {
+    const recorded = { nearestMiss: "buyer_budget" as const, bookHadOffers: true };
+    const full = buildInputReceipt({
+      ...base,
+      boughtUnits: 90 - 1e-10,
+      ownSiteUnits: 0,
+      recorded,
+    });
+    expect(full.missingUnits).toBe(0);
+    expect(full.ownSiteUnits).toBe(0);
+    expect(full).not.toHaveProperty("blocker");
+    const short = buildInputReceipt({ ...base, ownSiteUnits: 10, recorded });
+    expect(short.blocker).toBe("buyer_budget");
+    expect(Object.keys(short)).toEqual([
+      "commodity",
+      "neededUnits",
+      "arrivedUnits",
+      "missingUnits",
+      "ownSiteUnits",
+      "blocker",
+    ]);
+  });
+
+  it("distinguishes a missing book from a freight capacity shortage", () => {
+    const freight = { ...base, commodity: "freight" };
+    const recorded = { nearestMiss: null, bookHadOffers: false };
+    expect(buildInputReceipt({ ...freight, recorded }).blocker).toBe("no_offers");
+    expect(
+      buildInputReceipt({
+        ...freight,
+        recorded: { ...recorded, bookHadOffers: true },
+      }).blocker
+    ).toBe("freight_capacity");
+  });
+
   it("names sold out sellers when nothing was left unsold", () => {
     const r = buildInputReceipt(base);
     expect(r.missingUnits).toBe(40);
