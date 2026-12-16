@@ -28,12 +28,14 @@ export function billHasDeclareWar(provisions: { type?: string }[] | undefined): 
 export function getBillPassRule(
   governmentType: GovernmentType | null | undefined,
   hasNatPriv: boolean,
-  hasDeclareWar = false
+  hasDeclareWar = false,
+  isConstitutionalAmendment = false
 ): { rule: BillPassRule; label: string } {
   // War is war. The one-party-state exemption below exists because a single-party
   // legislature rubber-stamps economic policy; it is deliberately NOT extended to
   // a declaration of war, which needs two-thirds in every government type.
-  if (hasDeclareWar) return { rule: "twoThirds", label: "two-thirds supermajority" };
+  if (hasDeclareWar || isConstitutionalAmendment)
+    return { rule: "twoThirds", label: "two-thirds supermajority" };
   const twoThirds = hasNatPriv && governmentType !== "onePartyState";
   return twoThirds
     ? { rule: "twoThirds", label: "two-thirds supermajority" }
