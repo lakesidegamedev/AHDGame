@@ -128,6 +128,7 @@ export class PreparedRustMarket {
     results: ProducerMarketResult["orders"];
     buyers: ProducerMarketResult["tradeReceipt"]["orders"];
     source: readonly PurchaseOrder[];
+    slotsById?: readonly number[];
     bySlot: (ProducerMarketResult["orders"][number] | undefined)[];
   };
 
@@ -339,9 +340,14 @@ export class PreparedRustMarket {
     // results use ID order. Keep both traversals separate from the solver slots.
     const receiptResults =
       bySlot.length === rows.buyers.length ? bySlot : bySlot.filter((row) => row !== undefined);
-    const sortedBuyers = this.packed.ordersSortedById
-      ? rows.buyers
-      : rows.buyers.slice().sort((a, b) => compareId(a.id, b.id));
+    let sortedBuyers = rows.buyers;
+    if (rows.slotsById) {
+      const active: PurchaseOrder[] = [];
+      for (const slot of rows.slotsById) if (bySlot[slot]) active.push(source[slot]);
+      sortedBuyers = active;
+    } else if (!this.packed.ordersSortedById) {
+      sortedBuyers = rows.buyers.slice().sort((a, b) => compareId(a.id, b.id));
+    }
     return {
       bySlot,
       orderResults: {
@@ -713,6 +719,7 @@ export class PreparedRustMarket {
     const bySlot = omitReceiptFills
       ? undefined
       : new Array<ProducerMarketResult["orders"][number] | undefined>(snapshot.orders.length);
+    const slotsById = this.packed.ordersSortedById ? undefined : this.compactOrder?.orders;
     const result = unpackRustMarket(
       {
         ...this.input,
@@ -724,11 +731,11 @@ export class PreparedRustMarket {
       this.packed,
       bytes,
       this.templateIds.size ? this.activeOrderMask : undefined,
-      bySlot
+      bySlot ? { bySlot, slotsById } : undefined
     );
     const { orders, fills } = result.tradeReceipt;
     this.decodedOrders = bySlot
-      ? { results: result.orders, buyers: orders, source: snapshot.orders, bySlot }
+      ? { results: result.orders, buyers: orders, source: snapshot.orders, bySlot, slotsById }
       : undefined;
     if (orders.length !== snapshot.orders.length && rustBinaryFillViews.has(fills)) {
       const slots = new Uint32Array(snapshot.orders.length).fill(NONE);
