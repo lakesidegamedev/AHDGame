@@ -1,4 +1,4 @@
-import { decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
+import { decodeBondSnapshots, decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
 import {
   settledFinancialDisplay,
   type SettledFinancialRow,
@@ -138,21 +138,24 @@ export async function generateStockExchangeSnapshots(
       type HistoryRow = { _id: ObjectId } & Partial<Record<HistorySlot, RawHistorySlot>>;
       const loadHistoryBranch = (slot: HistorySlot, branch: object[]) =>
         historyCollection
-          .aggregate<HistoryRow>([
-            ...branch,
-            {
-              $project: {
-                _id: "$corporationId",
-                [slot]: {
-                  turn: "$turn",
-                  sharePrice: "$sharePrice",
-                  totalShares: "$totalShares",
-                  createdAt: "$createdAt",
-                  ...(slot === "settled" ? { financial: "$financial" } : {}),
+          .aggregate<HistoryRow>(
+            [
+              ...branch,
+              {
+                $project: {
+                  _id: "$corporationId",
+                  [slot]: {
+                    turn: "$turn",
+                    sharePrice: "$sharePrice",
+                    totalShares: "$totalShares",
+                    createdAt: "$createdAt",
+                    ...(slot === "settled" ? { financial: "$financial" } : {}),
+                  },
                 },
               },
-            },
-          ])
+            ],
+            { batchSize: 4_000 }
+          )
           .toArray();
       const loadSettledHistory = () =>
         loadHistoryBranch("settled", atOrBeforeBranch("settled", currentTurn));
@@ -248,9 +251,11 @@ export async function generateStockExchangeSnapshots(
           .find({}, { projection: { values: 1 } })
           .toArray(),
         bondsCollection(database)
-          .find(
+          .find<Buffer>(
             { matured: false },
             {
+              batchSize: 8_000,
+              raw: true,
               projection: {
                 corporationId: 1,
                 countryId: 1,
@@ -263,7 +268,8 @@ export async function generateStockExchangeSnapshots(
               },
             }
           )
-          .toArray(),
+          .toArray()
+          .then(decodeBondSnapshots),
         gameStateCollection<import("@/lib/db/types").GameState>(database).findOne(
           { _id: "current" },
           {
@@ -307,25 +313,24 @@ export async function generateStockExchangeSnapshots(
               .toArray()
           : Promise.resolve([]),
       ]);
-      const historyRowsById = new Map<string, HistoryRow>();
-      for (const branchRows of historySlotRows) {
-        for (const row of branchRows) {
+      const slotsByCorpId = new Map<string, HistoryRow>();
+      const addHistoryRows = (rows: HistoryRow[]) => {
+        for (const row of rows) {
           const id = row._id.toString();
-          historyRowsById.set(id, { ...historyRowsById.get(id), ...row });
+          const slots = slotsByCorpId.get(id);
+          if (slots) Object.assign(slots, row);
+          else slotsByCorpId.set(id, { ...row });
         }
-      }
+      };
+      for (const rows of historySlotRows) addHistoryRows(rows);
       const fallbackCorpIds = corpIds.filter((id) => {
-        const row = historyRowsById.get(id.toString());
+        const row = slotsByCorpId.get(id.toString());
         return !row?.h1 || !row.h24 || !row.h48;
       });
       if (fallbackCorpIds.length > 0) {
         const earliestRows = await loadHistoryBranch("earliest", earliestBranch(fallbackCorpIds));
-        for (const row of earliestRows) {
-          const id = row._id.toString();
-          historyRowsById.set(id, { ...historyRowsById.get(id), ...row });
-        }
+        addHistoryRows(earliestRows);
       }
-      const historyRows = [...historyRowsById.values()];
 
       // The listing loop below visits every public corporation. Index sectors
       // once so it does not rescan the complete public-sector snapshot for
@@ -345,20 +350,6 @@ export async function generateStockExchangeSnapshots(
         timestamp?: number;
         totalShares?: number;
       }
-      const slotsByCorpId = new Map<
-        string,
-        {
-          h1?: RawHistorySlot;
-          h24?: RawHistorySlot;
-          h48?: RawHistorySlot;
-          earliest?: RawHistorySlot;
-          settled?: RawHistorySlot;
-        }
-      >();
-      for (const entry of historyRows) {
-        slotsByCorpId.set(entry._id.toString(), entry);
-      }
-
       const toPriceHistoryPoint = (point: RawHistorySlot | undefined): PriceHistoryPoint | null => {
         if (!point || !Number.isFinite(point.sharePrice) || point.sharePrice <= 0) return null;
         return {
@@ -880,7 +871,7 @@ export async function generateStockExchangeSnapshots(
           );
         };
 
-        const history = priceHistoryByCorpId.get(corp._id.toString());
+        const history = priceHistoryByCorpId.get(corpKey);
         const priceChange1h = calcSplitAdjustedPriceChange(history?.h1);
         const priceChange24h = calcSplitAdjustedPriceChange(history?.h24);
         const priceChange48h = calcSplitAdjustedPriceChange(history?.h48);
