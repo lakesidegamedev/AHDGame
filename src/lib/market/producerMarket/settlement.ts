@@ -988,7 +988,8 @@ export async function settleProducerTurn(
       result: SettledEconomyResult,
       openingSectors: ReadonlyMap<string, CorporateSector>,
       targets: readonly ProducerSectorTarget[],
-      capacities?: readonly { producerId: string; closing: ClosingCapacity }[]
+      capacities: readonly { producerId: string; closing: ClosingCapacity }[],
+      producers: PhysicalVerification["results"]
     ) => SectorTailFields;
     /** Timing-only sink the caller may read afterwards; never part of the receipt or digest. */
     stageTimingsMs?: StageTimings;
@@ -1152,7 +1153,8 @@ export async function settleProducerTurn(
           payload.result,
           openingSectors,
           payload.targets,
-          payload.capacities
+          payload.capacities,
+          verification.results
         );
         if (!fields?.idleSectorPublication) return fields;
         const { sectorIds, openingTurn, buildFactor } = fields.idleSectorPublication;
