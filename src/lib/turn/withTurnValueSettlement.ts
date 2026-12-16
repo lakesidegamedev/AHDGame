@@ -54,14 +54,13 @@ export async function withTurnValueSettlement<T>(
     (identity ? receipt.sourceKey === identity.sourceKey : receipt.turn === turn) &&
     receipt.worldId === worldId &&
     receipt.status === "applied";
-  const ownsTransaction = !boundSession(db);
   let interrupted: TurnMustStopError | undefined;
   try {
-    return await withSessionDb(db, async (db) => {
+    return await withSessionDb(db, async (tx) => {
       interrupted = undefined;
-      if ((await loadSettlementWorldId(db)) !== worldId)
+      if ((await loadSettlementWorldId(tx)) !== worldId)
         throw new Error("World changed before turn value settlement");
-      const receipts = bankMoneyMovesCollection<PhaseReceipt<T>>(db),
+      const receipts = bankMoneyMovesCollection<PhaseReceipt<T>>(tx),
         previous = await receipts.findOne({ _id: key });
       if (previous) {
         if (!valid(previous))
@@ -73,14 +72,14 @@ export async function withTurnValueSettlement<T>(
       // Keep the stop mandatory if it declines to retry or exhausts its budget.
       let result: T;
       try {
-        result = await work(db);
+        result = await work(tx);
       } catch (error) {
         if (
-          ownsTransaction &&
           error instanceof TurnMustStopError &&
           error.cause instanceof MongoError &&
           error.cause.hasErrorLabel("TransientTransactionError") &&
-          !error.cause.hasErrorLabel("UnknownTransactionCommitResult")
+          !error.cause.hasErrorLabel("UnknownTransactionCommitResult") &&
+          !boundSession(db)
         ) {
           interrupted = error;
           throw error.cause;
@@ -108,7 +107,7 @@ export async function withTurnValueSettlement<T>(
       if (error === interrupted.cause) throw interrupted;
       throw new TurnMustStopError(interrupted.phase, error);
     }
-    if (!ownsTransaction || !isDuplicateKeyError(error)) throw error;
+    if (boundSession(db) || !isDuplicateKeyError(error)) throw error;
     const winner = await bankMoneyMovesCollection<PhaseReceipt<T>>(db).findOne({ _id: key });
     if (!valid(winner)) throw error;
     return winner!.result;
