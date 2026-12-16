@@ -55,6 +55,30 @@ function request() {
   };
 }
 
+describe("internal demand after clearing", () => {
+  it("shares orders by output capacity and excludes each supplier's own request", () => {
+    const input = request();
+    const [factory, power] = input.producers;
+    const small = {
+      ...power,
+      accountId: factory.accountId,
+      inputs: [{ ...factory.inputs[0], unitsPerOutput: 0.25 }],
+    };
+    const large = { ...power, id: "large", accountId: factory.accountId, capacityUnits: 200 };
+    const result = advanceProducerEconomy({
+      ...input,
+      ownSitesFirst: true,
+      producers: [factory, small, large],
+      externalOrders: [],
+    });
+    const product = (id: string) => result.producers.find((p) => p.id === id)!.products[0];
+    // The factory asks for 100 and the smaller supplier asks for 25.
+    expect(product(small.id).ownSiteDemandUnits).toBeCloseTo(100 / 3);
+    expect(product(large.id).ownSiteDemandUnits).toBeCloseTo((125 * 2) / 3);
+    expect(product(factory.id).ownSiteDemandUnits).toBeUndefined();
+  });
+});
+
 describe("production planning execution limits", () => {
   it("checks a whole-operation deadline inside final clearing too", () => {
     const input = request();
