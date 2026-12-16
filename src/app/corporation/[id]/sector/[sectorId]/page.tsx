@@ -127,7 +127,7 @@ export default function SectorDetailPage() {
   // hit one endpoint, so they share one in-flight flag and one error slot.
   // `?build=1` opens the dialog on arrival. Every "build plants" affordance
   // elsewhere in the app (sectors table row menu, CEO build summary, the
-  // ministry CEO panel, the expand-market flow) links here rather than
+  // ministry CEO panel) links here rather than
   // reimplementing the pricing, so the dialog has to be reachable by URL.
   // Built by `sectorBuildUrl` in components/corporation/plantsPresentation.
   const searchParams = useSearchParams();

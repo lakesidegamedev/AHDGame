@@ -49,10 +49,15 @@ vi.mock("@/lib/careerPosts/sync", () => ({ syncCareerPosts: vi.fn() }));
 vi.mock("@/lib/country/background/countryBriefs", () => ({ processCountryBriefs: vi.fn() }));
 vi.mock("@/lib/telemetry/longHorizon/telemetry", () => ({
   resolveLongHorizonContext: vi.fn(async () => ({})),
+  resolveLongHorizonWorld: vi.fn(async () => ({})),
   appendMacroTelemetry: vi.fn(),
+}));
+vi.mock("@/lib/telemetry/research/countryTurn", () => ({
   appendCountryTurnTelemetry: vi.fn(async (_db: unknown, _ctx: unknown, turn: number) => {
     calls.push({ phase: "researchTelemetry", turn });
   }),
+}));
+vi.mock("@/lib/telemetry/research/securities", () => ({
   appendSecurityTelemetry: vi.fn(),
 }));
 vi.mock("@/lib/metricHistory", () => ({

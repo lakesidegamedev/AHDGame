@@ -303,8 +303,9 @@ function useExperimentalNavbarContext({
   }, []);
 
   useEffect(() => {
-    if ((navigationVariant !== "b" && !mobileDock) || (!mobileMenuOpen && !mobileProfileOpen))
-      return;
+    const drawerOpen =
+      (navigationVariant === "b" || mobileDock) && (mobileMenuOpen || mobileProfileOpen);
+    if (!drawerOpen && !(phoneApp && mobileProfileOpen)) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onEscape = (event: KeyboardEvent) => {
@@ -318,7 +319,7 @@ function useExperimentalNavbarContext({
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", onEscape);
     };
-  }, [navigationVariant, mobileDock, mobileMenuOpen, mobileProfileOpen]);
+  }, [navigationVariant, mobileDock, phoneApp, mobileMenuOpen, mobileProfileOpen]);
 
   const toggle = useCallback((key: Exclude<OpenKey, null>) => {
     setExpandedNationSections({});
@@ -1039,6 +1040,7 @@ function useExperimentalNavbarContext({
       characterProfile,
       charterEntry,
       clientShell,
+      phoneApp,
       closeAll,
       countryName,
       currentParty,

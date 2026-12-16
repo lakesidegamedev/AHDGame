@@ -117,7 +117,7 @@ async function settleSavingsInterestTurn(
 
   const banks = await centralBanksCollection(db)
     .find({})
-    .project({ _id: 1, primeRate: 1, nationalSavingsBalance: 1, inflationHistory: 1 })
+    .project({ _id: 1, primeRate: 1, nationalSavingsBalance: 1, inflationHistory: { $slice: -1 } })
     .toArray();
   const primeByCountryId = new Map<string, number>();
   const inflationByCountryId = new Map<string, number>();

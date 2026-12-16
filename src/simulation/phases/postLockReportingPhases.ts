@@ -6,7 +6,10 @@
 // vital signs, which use stock listings. The ledger audit reads closing balances
 // and entries stamped for that turn, then attaches its findings to vital signs.
 import { logger } from "@/lib/observability/logger";
-import { resolveLongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
+import {
+  resolveLongHorizonContext,
+  resolveLongHorizonWorld,
+} from "@/lib/telemetry/longHorizon/telemetry";
 import { appendCountryTurnTelemetry } from "@/lib/telemetry/research/countryTurn";
 import { appendSecurityTelemetry } from "@/lib/telemetry/research/securities";
 import { snapshotPartyHistory } from "@/lib/turn/partyHistorySnapshot";
@@ -273,7 +276,7 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
         runSnapshot("partyHistorySnapshot", () => snapshotPartyHistory(db, newTurn)),
         runSnapshot("careerPostSync", () => syncCareerPosts(db)),
         runSnapshot("researchTelemetry", async () => {
-          const longHorizonCtx = await resolveLongHorizonContext(db, newTurn);
+          const longHorizonCtx = await resolveLongHorizonWorld(db, newTurn);
           if (!longHorizonCtx) return;
           const observedAt = new Date();
           await Promise.all([

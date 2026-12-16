@@ -14,7 +14,7 @@ import { decodeBondSnapshots, decodeCorporationSnapshots } from "@/lib/db/sector
 import { type BondMarketPool } from "@/lib/db/types/bondMarketPool";
 import type { ShareOrder } from "@/lib/db/types/corporation";
 import type { ShareTradeHistory } from "@/lib/db/types/shareTradeHistory";
-import type { LongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
+import type { LongHorizonWorld } from "@/lib/telemetry/longHorizon/telemetry";
 import {
   bondUnitsByHolderClass,
   buildSecurityTelemetryRow,
@@ -39,7 +39,7 @@ const EXECUTION_KINDS = ["market_buy", "market_sell", "limit_fill", "peer_fill",
 
 export async function buildSecurityTelemetryRowForTurn(
   db: Db,
-  ctx: LongHorizonContext,
+  ctx: LongHorizonWorld,
   turn: number,
   observedAt: Date
 ): Promise<SecurityTelemetryRow> {
@@ -281,7 +281,7 @@ export async function buildSecurityTelemetryRowForTurn(
 /** Record the securities row for `turn`. Idempotent per (world, turn). */
 export async function appendSecurityTelemetry(
   db: Db,
-  ctx: LongHorizonContext,
+  ctx: LongHorizonWorld,
   turn: number,
   observedAt: Date = new Date()
 ): Promise<number> {
