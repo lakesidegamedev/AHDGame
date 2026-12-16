@@ -6977,7 +6977,6 @@ impl FairExecution<'_> {
         let group = &topology.orders;
         let first_oi = group[0] as usize;
         let lane = self.order_lane[first_oi] as usize;
-        let next_limit_idx = topology.limit_count;
 
         let members = &mut scratch.members;
         members.clear();
@@ -7182,8 +7181,7 @@ impl FairExecution<'_> {
         }
 
         // Pre-allocated flat buffers for zero-allocation pro-rata & shared-cap rounds
-        let segment_limit_idx = next_limit_idx;
-        let total_limit_slots = next_limit_idx + 1;
+        let total_limit_slots = topology.limit_count;
         let limit_totals = &mut scratch.limit_totals;
         limit_totals.resize(total_limit_slots, 0.0);
         let limit_caps = &mut scratch.limit_caps;
@@ -7345,6 +7343,8 @@ impl FairExecution<'_> {
                         None => active_members.as_slice(),
                     };
                     let mut live_count = 0usize;
+                    // Sum in member order while collecting each round's bidders.
+                    let mut weight = 0.0;
                     for &mi in candidates {
                         let m = &mut members[mi];
                         if !(m.wanted > FAIR_DUST_EPS) {
@@ -7389,6 +7389,7 @@ impl FairExecution<'_> {
                             c
                         };
                         if cap > FAIR_DUST_EPS {
+                            weight += m.wanted;
                             live_buf[live_count] = mi;
                             live_caps[live_count] = cap;
                             open_idx[live_count] = live_count;
@@ -7418,22 +7419,21 @@ impl FairExecution<'_> {
                     let mut left = supply;
                     let mut open_count = live_count;
                     while open_count > 0 && left > 0.0 {
-                        let mut weight = 0.0;
-                        for k in 0..open_count {
-                            weight += members[live_buf[open_idx[k]]].wanted;
-                        }
+                        let mut next_weight = 0.0;
                         let mut next_open = 0usize;
                         let mut any_capped = false;
                         for k in 0..open_count {
                             let idx = open_idx[k];
                             let cap = live_caps[idx];
-                            let share = (left * members[live_buf[idx]].wanted) / weight;
+                            let wanted = members[live_buf[idx]].wanted;
+                            let share = (left * wanted) / weight;
                             if share >= cap {
                                 prop_units[base + idx] = cap;
                                 left = (left - cap).max(0.0);
                                 any_capped = true;
                             } else {
                                 prop_units[base + idx] = share;
+                                next_weight += wanted;
                                 open_idx[next_open] = idx;
                                 next_open += 1;
                             }
@@ -7449,6 +7449,7 @@ impl FairExecution<'_> {
                             }
                             break;
                         }
+                        weight = next_weight;
                         open_count = next_open;
                     }
                 }
@@ -7483,6 +7484,8 @@ impl FairExecution<'_> {
                     // Each level proposes at most once per order and already
                     // caps that proposal. Only separate routes can overlap.
                     let shared_orders = levels.len() > 1;
+                    // All proposals in this round draw on the same segment.
+                    let mut segment_total = 0.0;
                     for i in 0..prop_count {
                         let m = &members[prop_members[i]];
                         let share = prop_units[i];
@@ -7507,13 +7510,13 @@ impl FairExecution<'_> {
                             add_limit!(m.qty_limit_idx, share, self.quantity(m.qty_group));
                         }
                         if has_segment_limit {
-                            add_limit!(segment_limit_idx, share, segment_left);
+                            segment_total += share;
                         }
                     }
                     if price > 0.0 {
                         self.check_shared_caps(price, &prop_members, members, limit_totals);
                     }
-                    let mut fits = true;
+                    let mut fits = !(segment_total > segment_left);
                     for t in 0..touched_count {
                         let idx = touched_limits[t];
                         if limit_totals[idx] > limit_caps[idx] {
@@ -7522,6 +7525,11 @@ impl FairExecution<'_> {
                         }
                     }
                     if !fits {
+                        let segment_scale = if segment_total > 0.0 {
+                            segment_left.max(0.0) / segment_total
+                        } else {
+                            1.0
+                        };
                         prop_shares.resize(prop_count, 0.0);
                         for i in 0..prop_count {
                             let m = &members[prop_members[i]];
@@ -7545,8 +7553,8 @@ impl FairExecution<'_> {
                             if m.qty_limit_idx != usize::MAX {
                                 check(m.qty_limit_idx);
                             }
-                            if has_segment_limit {
-                                check(segment_limit_idx);
+                            if segment_scale < scale {
+                                scale = segment_scale;
                             }
                             prop_shares[i] = prop_units[i] * scale;
                         }

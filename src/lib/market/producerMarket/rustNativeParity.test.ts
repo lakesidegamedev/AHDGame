@@ -583,6 +583,44 @@ describe("producer market native parity", () => {
     }
   );
 
+  it.runIf(addonPresent)("redistributes a capped buyer's share across routes at two prices", () => {
+    const lane = { commodity: "steel", book: "world" };
+    const input: RustMarketInput = {
+      turn: 10,
+      demandCurve: { priceSensitivity: 2, preferenceByAccount: {} },
+      accounts: [
+        { id: "seller", cash: 0 },
+        { id: "limited", cash: 1.75 },
+        { id: "group", cash: 100 },
+        { id: "buyer", cash: 100 },
+      ],
+      offers: [
+        { ...lane, id: "low", accountId: "seller", units: 41, unitPrice: 1 },
+        { ...lane, id: "high", accountId: "seller", units: 19, unitPrice: 2 },
+      ],
+      orders: ["limited", "group", "group", "buyer"].map((accountId, i) => ({
+        ...lane,
+        id: String(i),
+        accountId,
+        units: 30 + i / 3,
+        maximumUnitPrice: 2,
+        fairShare: true,
+        ...(i === 1 ? { eligibleOfferIds: ["low"] } : {}),
+        ...(accountId === "group" ? { spendGroup: { id: "joint", maximumSpend: 13 } } : {}),
+      })),
+    };
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
+    const reference = settleProducerMarket(input);
+    expect(reference.orders[0].cost).toBeCloseTo(1.75);
+    expect(reference.orders[1].cost + reference.orders[2].cost).toBeCloseTo(13);
+    expect(reference.orders[3].deliveredUnits).toBeGreaterThan(20);
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    for (const backend of ["wasm", "napi"] as const) {
+      selectBackend(backend);
+      expect(diffProducerMarketResults(runRustSettleProducerMarket(input)!, reference)).toEqual([]);
+    }
+  });
+
   it.runIf(addonPresent)(
     "prunes floating-point dust and overpriced tail fills with JS/WASM/N-API parity",
     () => {
