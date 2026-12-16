@@ -236,7 +236,7 @@ async function runBankingTurn(
       .project({
         _id: 1,
         primeRate: 1,
-        inflationHistory: 1,
+        inflationHistory: { $slice: -1 },
         externalBroadMoney: 1,
         chairInfamy: 1,
         bankReserveRequirement: 1,

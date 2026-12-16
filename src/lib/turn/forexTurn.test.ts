@@ -193,6 +193,18 @@ describe("processForexTurn", () => {
   it("updates all 3 forex-active countries", async () => {
     const result = await processForexTurn(db as unknown as Db, 50);
     expect(result.countriesUpdated).toBe(3);
+    expect(db.collectionMocks.centralBanks.find).toHaveBeenCalledWith(
+      {},
+      {
+        projection: expect.objectContaining({
+          inflationHistory: { $slice: -1 },
+          gdpGrowthHistory: { $slice: -1 },
+          spreadFeeReserveBalances: 1,
+          fxInterventionSettlement: 1,
+          lastFxInterventionTurn: 1,
+        }),
+      }
+    );
   });
 
   it("updates every newly active 1991 transition currency and leaves absent DDM out", async () => {
