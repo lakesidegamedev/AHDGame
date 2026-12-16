@@ -82,7 +82,7 @@ export function prepareFundedGroupSupplyContext(
     members,
     plans: context.demand.preparedSectors.map((row) => row.plan),
     countryByProducer: context.demand.planCountry,
-    eligibleOffersByOrder: context.demand.eligibleOffersByOrder,
+    inputRoutes: context.demand.inputRoutes,
   });
 
   fundedGroupContextByLookups.set(context.lookups, {

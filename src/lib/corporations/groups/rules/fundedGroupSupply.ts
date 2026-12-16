@@ -79,6 +79,7 @@ export interface BuildFundedGroupSupplyInput {
   >[];
   countryByProducer: ReadonlyMap<string, string>;
   eligibleOffersByOrder?: Readonly<Record<string, readonly string[]>>;
+  inputRoutes?: import("@/lib/market/producerMarket/routeRules").InputRoutes;
   maxGroupSuppliersPerInput?: number;
 }
 
@@ -355,7 +356,9 @@ export function buildFundedGroupSupplyReservations(
       if (!groupOffers || groupOffers.length === 0) continue;
 
       const baseOrderId = inputOrderId(plan.id, recipe.commodity);
-      const rawEligible = input.eligibleOffersByOrder?.[baseOrderId];
+      const rawEligible =
+        input.eligibleOffersByOrder?.[baseOrderId] ??
+        input.inputRoutes?.get(plan.id)?.get(recipe.commodity);
 
       // Eligibility and stock order are shared. Distance, units and price belong to the plant.
       const key = `${laneKey}\0${plan.accountId}`;

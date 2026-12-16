@@ -64,7 +64,7 @@ it("prices a factory using eligible supply from a later site in the same company
   power.accountId = factory.accountId;
   factory.inputs[0].maximumUnitPrice = 2;
   factory.outputs[0].policy = { kind: "automatic", targetMarkup: 0 };
-  const price = (allowed: string[]) => {
+  const price = (allowed: string[], override?: string[]) => {
     const offers: ProducerOffer[] = [];
     buildProducerInputOrders({
       plans: opening.producers,
@@ -73,7 +73,10 @@ it("prices a factory using eligible supply from a later site in the same company
         ...opening,
         ownSitesFirst: true,
         clearingPriceByLane: { "energy|world": 2 },
-        eligibleOffersByOrder: { [inputOrderId(factory.id, "energy")]: allowed },
+        inputRoutes: new Map([[factory.id, new Map([["energy", allowed]])]]),
+        eligibleOffersByOrder: override
+          ? { [inputOrderId(factory.id, "energy")]: override }
+          : undefined,
       },
       cash: new Map(opening.accounts.map((a) => [a.id, a.cash])),
       inputCredit: {},
@@ -85,6 +88,8 @@ it("prices a factory using eligible supply from a later site in the same company
   };
   expect(price([outputOfferId(power.id, "energy")])).toBe(1);
   expect(price([])).toBe(2);
+  expect(price([outputOfferId(power.id, "energy")], [])).toBe(2);
+  expect(price([], [outputOfferId(power.id, "energy")])).toBe(1);
 });
 
 describe("internal demand after clearing", () => {
