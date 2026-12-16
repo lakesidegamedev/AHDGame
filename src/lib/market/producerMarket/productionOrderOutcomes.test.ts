@@ -40,3 +40,34 @@ it("matches cleared IDs across exclusions, public spillover and lower demand ste
   expect(productionOrderOutcomes(orders, results, spill)).toStrictEqual(expected);
   expect(productionOrderOutcomes(indexed, results, spill)).toStrictEqual(expected);
 });
+
+it("omits missing buyers without leaving holes or changing the receipt key order", () => {
+  const base = {
+    accountId: "local",
+    commodity: "food",
+    book: "north",
+    stateId: "s",
+    units: 7,
+    maximumUnitPrice: 1,
+  };
+  const orders = ["public:food", "private"].map((id) => ({ ...base, id }));
+  const results = ["absent", "private", "missing", "public:food"].map((id) => ({
+    id,
+    requestedUnits: 7,
+    deliveredUnits: 4,
+    cost: 4,
+  }));
+  const observations = productionOrderOutcomes(orders, results, new Map([["private", 2]]));
+  expect(observations).toHaveLength(2);
+  const identity = ["commodity", "book", "accountId"];
+  const amounts = ["requestedUnits", "deliveredUnits"];
+  expect(Object.keys(observations[0])).toEqual([
+    ...identity,
+    ...amounts,
+    "spilloverRequestedUnits",
+    "spilloverOrderId",
+  ]);
+  expect(observations[0].spilloverOrderId).toBe("private");
+  expect(Object.keys(observations[1])).toEqual([...identity, "stateId", ...amounts]);
+  expect(observations[1].stateId).toBe("s");
+});
