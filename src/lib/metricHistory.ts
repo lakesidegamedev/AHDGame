@@ -69,9 +69,13 @@ function appendExisting(row: RegionHistory, turn: number): HistoryWrite {
   }));
   const push: Record<string, { $each: HistoryPoint[]; $slice: number }> = {};
   for (const { path, value } of row.readings) {
-    conditions.push({ $isArray: `$${path}` }, { $not: [turnHistoryAlreadyPublished(path, turn)] });
+    conditions.push({ $isArray: `$${path}` });
     push[path] = { $each: [{ turn, value }], $slice: -METRIC_HISTORY_CAP };
   }
+  // The modifier appends to every series or none. A single comparison
+  // against the latest turn suffices. Mixed histories fall back below.
+  const paths = row.readings.map(({ path }) => path);
+  conditions.push({ $not: [turnHistoryAlreadyPublished(paths, turn)] });
   return {
     updateOne: { filter: { _id: row.id, $expr: { $and: conditions } }, update: { $push: push } },
   };

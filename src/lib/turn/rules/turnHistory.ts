@@ -1,6 +1,14 @@
 /** Check every stored turn, including older series whose final element is out of order. */
-export function turnHistoryAlreadyPublished(path: string, turn: number) {
+export function turnHistoryAlreadyPublished(path: string | readonly string[], turn: number) {
   if (!Number.isSafeInteger(turn) || turn < 0) throw new Error("Invalid turn history boundary");
+  if (typeof path !== "string") {
+    // Each inner maximum checks every point of one series. Include the
+    // empty-history sentinel so the outer $max always compares operands.
+    // With just one operand MongoDB would traverse an array-valued legacy
+    // turn again, changing the result compared to the per-series guard.
+    const latest = path.map((name) => ({ $max: `$${name}.turn` }));
+    return { $gte: [{ $max: [-1, ...latest] }, turn] };
+  }
   return { $gte: [{ $ifNull: [{ $max: `$${path}.turn` }, -1] }, turn] };
 }
 
