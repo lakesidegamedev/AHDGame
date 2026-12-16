@@ -65,7 +65,7 @@ export interface CampaignDesk {
   me: DeskViewer;
   currentTurn: number | null;
   wire: string[];
-  /** Full manage surface: manager or nominee, not a running mate, not archived or suspended. */
+  /** Full manage surface for a manager or nominee on a non-archived, unsuspended campaign. */
   canManage: boolean;
   /** Running-mate surrogate actions. */
   canSurrogate: boolean;
@@ -205,14 +205,11 @@ export function useCampaignDesk(campaignId: string | null): CampaignDesk {
     return () => clearInterval(t);
   }, [id, fetchCampaign, fetchTurn]);
 
-  // Archived (primary loser / withdrawn) campaigns are viewable as history but
-  // not manageable. A running mate has owner-level VIEW but not full manage:
-  // their narrower surrogate action set is gated on canSurrogate, and the
-  // server enforces the same split.
+  // Management and surrogate roles can overlap; owner access only describes visibility.
   const isOwner = campaign?.accessLevel === "owner";
   const isRunningMate = campaign?.isRunningMate === true;
   const live = campaign ? !campaign.isArchived && !campaign.campaignSuspended : false;
-  const canManage = isOwner && !isRunningMate && live;
+  const canManage = campaign?.isManagerOrNominee === true && live;
   const canSurrogate = isRunningMate && live;
 
   // The candidate's own hub. Only a candidate gets an answer; anyone else is a 404.
