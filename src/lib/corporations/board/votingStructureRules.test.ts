@@ -67,13 +67,26 @@ describe("weighted voting rights governance rules", () => {
         shareholders,
         targetClass: "weighted",
       })
-    ).toEqual({ yesShares: 0, noShares: 0, totalCast: 0, passed: true });
+    ).toEqual({ yesShares: 0, noShares: 0, totalCast: 0, passed: false });
 
     expect(
       tallyClassConsent({
         votes: {},
         shareholders,
         targetClass: "common",
+      }).passed
+    ).toBe(false);
+  });
+
+  it("consents only when the weighted class has no eligible holders", () => {
+    const input = { votes: {}, targetClass: "weighted" } as const;
+    expect(
+      tallyClassConsent({ ...input, shareholders: [{ characterId: "common", shares: 100 }] }).passed
+    ).toBe(true);
+    expect(
+      tallyClassConsent({
+        ...input,
+        shareholders: [{ characterId: "founder", shares: 100, superShares: 100 }],
       }).passed
     ).toBe(false);
   });

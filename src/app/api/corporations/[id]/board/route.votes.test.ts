@@ -66,6 +66,21 @@ beforeEach(async () => {
 });
 
 describe("board agenda voting", () => {
+  it.each([{ ceoId: null }, { ceoId: holder, ceoVacant: true }])(
+    "refuses to open a confidence vote while the CEO seat is vacant (%j)",
+    async (corp) => {
+      await mockBoard(corp);
+      const response = await post({
+        action: "propose_agenda",
+        type: "ceo_confidence",
+        title: "CEO confidence",
+        description: "Review the CEO",
+      });
+      expect(response.status).toBe(400);
+      expect(db.collectionMocks.corporations!.updateOne).not.toHaveBeenCalled();
+    }
+  );
+
   it("rejects a second vote from the same director", async () => {
     await mockBoard({
       boardAgenda: [

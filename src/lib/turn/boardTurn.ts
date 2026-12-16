@@ -549,6 +549,7 @@ export async function processBoardTurn(
           .boardRecallVoteTargetDirectorName ??
         (corp as { boardRecallTargetDirectorName?: unknown }).boardRecallTargetDirectorName;
       const directorChanged =
+        seatedAfter.get(seat) !== (seatObj.directorCharacterId?.toString() ?? null) ||
         (originalRecallDirectorId != null &&
           String(originalRecallDirectorId) !== String(seatObj.directorCharacterId)) ||
         (originalRecallDirectorName != null &&
@@ -728,6 +729,7 @@ export async function processBoardTurn(
             proposedTurn: number;
             rate?: number;
             superShareMultiplier?: number | null;
+            targetCeoId?: string | null;
           }>;
         }
       ).boardAgenda ?? [];
@@ -741,12 +743,19 @@ export async function processBoardTurn(
 
       // Require a quorum (majority of filled seats voting) and a majority of
       // yes over no votes. A single director cannot pass a change alone.
-      let status = resolveAgendaItem({
-        yesVotes: item.yesVotes,
-        noVotes: item.noVotes,
-        abstentions: item.abstentions,
-        totalEligible: filledSeats > 0 ? filledSeats : board.length,
-      });
+      const invalidConfidenceTarget =
+        item.type === "ceo_confidence" &&
+        (ceoAlreadyOusted ||
+          item.targetCeoId == null ||
+          item.targetCeoId !== corp.ceoId?.toString());
+      let status = invalidConfidenceTarget
+        ? "tabled"
+        : resolveAgendaItem({
+            yesVotes: item.yesVotes,
+            noVotes: item.noVotes,
+            abstentions: item.abstentions,
+            totalEligible: filledSeats > 0 ? filledSeats : board.length,
+          });
       let approved = status === "approved";
 
       const updateFields: Record<string, unknown> = {
@@ -762,7 +771,12 @@ export async function processBoardTurn(
         updateFields.dividendRate = item.rate;
         updateFields.lastDividendChange = new Date();
       }
-      if (item.type === "ceo_confidence" && corp.ceoType === "npp" && corp.ceoPay) {
+      if (
+        item.type === "ceo_confidence" &&
+        !invalidConfidenceTarget &&
+        corp.ceoType === "npp" &&
+        corp.ceoPay
+      ) {
         const eff = boardConfidenceVoteEffect(approved, currentTurn);
         const curAlign = corp.ceoPay.alignment ?? DEFAULT_CEO_ALIGNMENT;
         updateFields["ceoPay.alignment"] = Math.max(
@@ -803,28 +817,11 @@ export async function processBoardTurn(
         }
       }
 
-      const itemTargetCeoId =
-        (
-          item as {
-            targetCeoId?: unknown;
-            ceoId?: unknown;
-            targetCeo?: unknown;
-            originalCeoId?: unknown;
-            boundCeoId?: unknown;
-          }
-        ).targetCeoId ??
-        (item as { ceoId?: unknown }).ceoId ??
-        (item as { targetCeo?: unknown }).targetCeo ??
-        (item as { originalCeoId?: unknown }).originalCeoId ??
-        (item as { boundCeoId?: unknown }).boundCeoId;
-      const ceoBallotBound =
-        itemTargetCeoId == null || String(itemTargetCeoId) === String(corp.ceoId);
       if (
         item.type === "ceo_confidence" &&
         status === "rejected" &&
-        !ceoAlreadyOusted &&
-        corp.ceoId &&
-        ceoBallotBound
+        !invalidConfidenceTarget &&
+        corp.ceoId
       ) {
         const formerCeoId = corp.ceoId;
         const formerCeoCanReturn = (corp.ceoType ?? "character") === "character";
@@ -896,10 +893,12 @@ export async function processBoardTurn(
           type: "board_agenda_resolved",
           title: structureConsentOpened
             ? "Shareholder class consent vote opened"
-            : `Board agenda ${approved ? "approved" : "rejected"}`,
+            : `Board agenda ${status}`,
           message: structureConsentOpened
             ? `The board of ${corp.name} approved a weighted voting rights change to ${structureTarget === null ? "single-class voting" : `${structureTarget}x votes per supershare`}. Holders of the ${structureConsentOpened} class shares must now consent by simple majority of votes cast. The vote stays open for at least 6 turns.`
-            : `Agenda item "${item.title}" was ${approved ? "approved" : "rejected"} by the board of ${corp.name}.`,
+            : invalidConfidenceTarget
+              ? `The confidence vote at ${corp.name} closed without action because it no longer has a sitting CEO as its target.`
+              : `Agenda item "${item.title}" was ${status} by the board of ${corp.name}.`,
           metadata: {
             corporationId: corp._id.toString(),
             agendaId: item.id,

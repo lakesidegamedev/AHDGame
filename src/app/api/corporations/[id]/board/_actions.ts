@@ -517,6 +517,12 @@ export async function handleBoardPost(
         return errorResponse(403, "You must be a shareholder or director to propose agenda items");
       }
 
+      const targetCeoId =
+        corporation.ceoVacant === true ? undefined : corporation.ceoId?.toString();
+      if (body.type === "ceo_confidence" && targetCeoId == null) {
+        return errorResponse(400, "A confidence vote requires a sitting CEO");
+      }
+
       let targetStructureMultiplier: number | null | undefined;
       if (body.type === "voting_structure_change") {
         const normalized = normalizeVotingStructureMultiplier(body.superShareMultiplier);
@@ -562,9 +568,7 @@ export async function handleBoardPost(
         ...(targetStructureMultiplier !== undefined
           ? { superShareMultiplier: targetStructureMultiplier }
           : {}),
-        ...(body.type === "ceo_confidence"
-          ? { targetCeoId: corporation.ceoId?.toString() ?? null }
-          : {}),
+        ...(body.type === "ceo_confidence" ? { targetCeoId } : {}),
       };
 
       await corporationsCollection(db).updateOne(

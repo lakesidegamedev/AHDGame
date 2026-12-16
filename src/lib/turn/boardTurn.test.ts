@@ -71,131 +71,158 @@ describe("board election cycle notification", () => {
     );
   });
 
-  it("ousts a CEO when a confidence vote is rejected, applies penalties and posts news", async () => {
-    const db = createMockDb();
-    const corpId = new ObjectId();
-    const ceoId = new ObjectId();
-    const directorId = new ObjectId();
-    const ceoUserId = new ObjectId();
-    const directorUserId = new ObjectId();
-    db.collection("corporations");
-    db.collection("characters");
-    db.collection("notifications");
-    db.collection("newsPosts");
-    db.collection("corporationCeoVotes");
-    const corp = {
-      _id: corpId,
-      name: "Test Corp",
-      userId: ceoUserId,
-      ceoId,
-      ceoType: "character",
-      ceoVacant: false,
-      ceoSalary: 250,
-      shareholders: [{ characterId: directorId, shares: 100 }],
-      boardOfDirectors: [
-        {
-          seat: 0,
-          directorCharacterId: directorId,
-          directorName: "Director",
-          termStartTurn: 0,
-          termEndTurn: 20,
-        },
-      ],
-      boardAgenda: [
-        {
-          id: "agenda-1",
-          type: "ceo_confidence",
-          title: "CEO confidence",
-          description: "Vote on the CEO",
-          status: "pending",
-          proposedTurn: 0,
-          yesVotes: 1,
-          noVotes: 2,
-          abstentions: 0,
-        },
-      ],
-      boardElectionCandidates: [],
-      boardElectionVotes: {},
-      boardElectionOpposeVotes: {},
-      boardRecallVotes: {},
-      earningsHistory: [500, -1200],
-      sharePrice: 80,
-      fundamentalSharePrice: 100,
-      liquidCapital: 400,
-      dividendRate: 5,
-    };
-    db.collectionMocks.corporations!.find.mockReturnValue({
-      toArray: vi.fn().mockResolvedValue([corp]),
-    });
-    db.collectionMocks.characters!.find.mockReturnValue({
-      toArray: vi.fn().mockResolvedValue([
-        { _id: ceoId, name: "Ousted CEO", userId: ceoUserId },
-        { _id: directorId, name: "Director", userId: directorUserId },
-      ]),
-    });
-    const { getDb } = await import("@/lib/mongodb");
-    vi.mocked(getDb).mockResolvedValue(db as never);
-
-    const { processBoardTurn } = await import("./boardTurn");
-    const result = await processBoardTurn(db as unknown as Db, 6);
-    expect(result.warnings).toEqual([]);
-
-    const ops = db.collectionMocks.corporations!.bulkWrite.mock.calls[0][0] as Array<{
-      updateOne?: {
-        filter?: Record<string, unknown>;
-        update?: { $set?: Record<string, unknown>; $unset?: Record<string, unknown> };
-        arrayFilters?: Array<Record<string, unknown>>;
+  it.each(["incumbent", "vacant at proposal", "previous CEO", "unstamped"] as const)(
+    "resolves a rejected CEO confidence vote targeting: %s",
+    async (target) => {
+      const db = createMockDb();
+      const corpId = new ObjectId();
+      const ceoId = new ObjectId();
+      const directorId = new ObjectId();
+      const ceoUserId = new ObjectId();
+      const directorUserId = new ObjectId();
+      db.collection("corporations");
+      db.collection("characters");
+      db.collection("notifications");
+      db.collection("newsPosts");
+      db.collection("corporationCeoVotes");
+      const corp = {
+        _id: corpId,
+        name: "Test Corp",
+        userId: ceoUserId,
+        ceoId,
+        ceoType: "character",
+        ceoVacant: false,
+        ceoSalary: 250,
+        shareholders: [{ characterId: directorId, shares: 100 }],
+        boardOfDirectors: [
+          {
+            seat: 0,
+            directorCharacterId: directorId,
+            directorName: "Director",
+            termStartTurn: 0,
+            termEndTurn: 20,
+          },
+        ],
+        boardAgenda: [
+          {
+            id: "agenda-1",
+            type: "ceo_confidence",
+            title: "CEO confidence",
+            description: "Vote on the CEO",
+            status: "pending",
+            proposedTurn: 0,
+            yesVotes: 1,
+            noVotes: 2,
+            targetCeoId:
+              target === "incumbent"
+                ? ceoId.toString()
+                : target === "previous CEO"
+                  ? new ObjectId().toString()
+                  : target === "vacant at proposal"
+                    ? null
+                    : undefined,
+            abstentions: 0,
+          },
+        ],
+        boardElectionCandidates: [],
+        boardElectionVotes: {},
+        boardElectionOpposeVotes: {},
+        boardRecallVotes: {},
+        earningsHistory: [500, -1200],
+        sharePrice: 80,
+        fundamentalSharePrice: 100,
+        liquidCapital: 400,
+        dividendRate: 5,
       };
-    }>;
-    const agendaOp = ops.find(
-      (op) => op.updateOne?.update?.$set?.["boardAgenda.$.status"] === "rejected"
-    );
-    expect(agendaOp).toBeTruthy();
-    const set = agendaOp!.updateOne!.update!.$set!;
-    expect(set.ceoVacant).toBe(true);
-    expect(set.ceoVacantSinceTurn).toBe(6);
-    expect(set.ceoOusterPricePenalty).toEqual({ multiplier: 0.95, untilTurn: 26 });
-    expect(set.ceoOusterCooldowns).toEqual({ [ceoId.toString()]: 54 });
-    expect(agendaOp!.updateOne!.update!.$unset).toEqual(
-      expect.objectContaining({
-        ceoId: "",
-        pendingCeoCharacterId: "",
-        ceoInterim: "",
-        caretakerCeo: "",
-      })
-    );
-    expect(
-      ops.some((op) =>
-        op.updateOne?.filter?.ceoHistory === undefined
-          ? false
-          : (op.updateOne.filter as { ceoHistory?: unknown }).ceoHistory !== undefined &&
-            Array.isArray(op.updateOne.arrayFilters) &&
-            String(op.updateOne.arrayFilters[0]?.["t.holderId"]) === ceoId.toString()
-      )
-    ).toBe(true);
+      db.collectionMocks.corporations!.find.mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([corp]),
+      });
+      db.collectionMocks.characters!.find.mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([
+          { _id: ceoId, name: "Ousted CEO", userId: ceoUserId },
+          { _id: directorId, name: "Director", userId: directorUserId },
+        ]),
+      });
+      const { getDb } = await import("@/lib/mongodb");
+      vi.mocked(getDb).mockResolvedValue(db as never);
 
-    const newsPosts = db.collectionMocks.newsPosts!.insertMany.mock.calls[0][0] as Array<{
-      title?: string;
-      content?: string;
-      category?: string;
-    }>;
-    expect(db.collectionMocks.newsPosts!.insertOne).not.toHaveBeenCalled();
-    const news = newsPosts[0]!;
-    expect(news.title).toBe("Test Corp CEO OUSTED BY BOARD OF DIRECTORS");
-    expect(news.category).toBe("general");
-    expect(news.content?.startsWith("Ayes: 1, Nos: 2.")).toBe(true);
-    expect(news.content).toContain("5% penalty for the next 20 turns");
-    expect(news.content).toContain("48 turns");
-    expect(news.content).not.toMatch(/[\u2013\u2014]/);
+      const { processBoardTurn } = await import("./boardTurn");
+      const result = await processBoardTurn(db as unknown as Db, 6);
+      expect(result.warnings).toEqual([]);
 
-    const notifications = db.collectionMocks.notifications!.insertMany.mock.calls[0][0] as Array<{
-      type: string;
-    }>;
-    expect(notifications.some((n) => n.type === "ceo_ousted")).toBe(true);
-    expect(db.collectionMocks.corporationCeoVotes!.deleteMany).toHaveBeenCalledWith({
-      corporationId: { $in: [corpId] },
-    });
-  });
+      const ops = db.collectionMocks.corporations!.bulkWrite.mock.calls[0][0] as Array<{
+        updateOne?: {
+          filter?: Record<string, unknown>;
+          update?: { $set?: Record<string, unknown>; $unset?: Record<string, unknown> };
+          arrayFilters?: Array<Record<string, unknown>>;
+        };
+      }>;
+      if (target !== "incumbent") {
+        const updates = ops.map((op) => op.updateOne?.update);
+        expect(updates.some((update) => update?.$set?.["boardAgenda.$.status"] === "tabled")).toBe(
+          true
+        );
+        expect(
+          updates.some(
+            (update) =>
+              update?.$set?.ceoOusterPricePenalty !== undefined ||
+              update?.$unset?.ceoId !== undefined
+          )
+        ).toBe(false);
+        expect(db.collectionMocks.newsPosts!.insertMany).not.toHaveBeenCalled();
+        expect(db.collectionMocks.corporationCeoVotes!.deleteMany).not.toHaveBeenCalled();
+        return;
+      }
+      const agendaOp = ops.find(
+        (op) => op.updateOne?.update?.$set?.["boardAgenda.$.status"] === "rejected"
+      );
+      expect(agendaOp).toBeTruthy();
+      const set = agendaOp!.updateOne!.update!.$set!;
+      expect(set.ceoVacant).toBe(true);
+      expect(set.ceoVacantSinceTurn).toBe(6);
+      expect(set.ceoOusterPricePenalty).toEqual({ multiplier: 0.95, untilTurn: 26 });
+      expect(set.ceoOusterCooldowns).toEqual({ [ceoId.toString()]: 54 });
+      expect(agendaOp!.updateOne!.update!.$unset).toEqual(
+        expect.objectContaining({
+          ceoId: "",
+          pendingCeoCharacterId: "",
+          ceoInterim: "",
+          caretakerCeo: "",
+        })
+      );
+      expect(
+        ops.some((op) =>
+          op.updateOne?.filter?.ceoHistory === undefined
+            ? false
+            : (op.updateOne.filter as { ceoHistory?: unknown }).ceoHistory !== undefined &&
+              Array.isArray(op.updateOne.arrayFilters) &&
+              String(op.updateOne.arrayFilters[0]?.["t.holderId"]) === ceoId.toString()
+        )
+      ).toBe(true);
+
+      const newsPosts = db.collectionMocks.newsPosts!.insertMany.mock.calls[0][0] as Array<{
+        title?: string;
+        content?: string;
+        category?: string;
+      }>;
+      expect(db.collectionMocks.newsPosts!.insertOne).not.toHaveBeenCalled();
+      const news = newsPosts[0]!;
+      expect(news.title).toBe("Test Corp CEO OUSTED BY BOARD OF DIRECTORS");
+      expect(news.category).toBe("general");
+      expect(news.content?.startsWith("Ayes: 1, Nos: 2.")).toBe(true);
+      expect(news.content).toContain("5% penalty for the next 20 turns");
+      expect(news.content).toContain("48 turns");
+      expect(news.content).not.toMatch(/[\u2013\u2014]/);
+
+      const notifications = db.collectionMocks.notifications!.insertMany.mock.calls[0][0] as Array<{
+        type: string;
+      }>;
+      expect(notifications.some((n) => n.type === "ceo_ousted")).toBe(true);
+      expect(db.collectionMocks.corporationCeoVotes!.deleteMany).toHaveBeenCalledWith({
+        corporationId: { $in: [corpId] },
+      });
+    }
+  );
 
   it("keeps a board seat election open for six turns", async () => {
     const db = createMockDb();
@@ -1166,76 +1193,99 @@ describe("board election cycle notification", () => {
     expect(consentOp?.updateOne?.update?.$set?.shareholders).toBeUndefined();
   });
 
-  it("resolves a share-weighted board removal vote only after six turns", async () => {
-    const db = createMockDb();
-    const corpId = new ObjectId();
-    const directorId = new ObjectId();
-    const voterA = new ObjectId();
-    const voterB = new ObjectId();
-    db.collection("corporations");
-    db.collection("characters");
-    db.collection("notifications");
-    const corp = {
-      _id: corpId,
-      name: "Test Corp",
-      userId: new ObjectId(),
-      shareholders: [
-        { characterId: voterA, shares: 100 },
-        { characterId: voterB, shares: 900 },
-      ],
-      boardOfDirectors: [
-        {
-          seat: 0,
-          directorCharacterId: directorId,
-          directorName: "Director",
-          termStartTurn: 0,
-          termEndTurn: 100,
-        },
-      ],
-      boardAgenda: [],
-      boardElectionCandidates: [],
-      boardElectionVotes: {},
-      boardRecallVotes: { "0": { [voterA.toString()]: "yes" } },
-      boardRecallVoteSeat: 0,
-      boardRecallVoteOpenedTurn: 0,
-      boardRecallCooldownUntilTurn: 24,
-    };
-    db.collectionMocks.corporations!.find.mockReturnValue({
-      toArray: vi.fn().mockResolvedValue([corp]),
-    });
-    db.collectionMocks.characters!.find.mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) });
-    const { getDb } = await import("@/lib/mongodb");
-    vi.mocked(getDb).mockResolvedValue(db as never);
+  it.each([false, true])(
+    "resolves a share-weighted board removal after six turns (replacement elected: %s)",
+    async (replacementElected) => {
+      const db = createMockDb();
+      const corpId = new ObjectId();
+      const directorId = new ObjectId();
+      const voterA = new ObjectId();
+      const voterB = new ObjectId();
+      db.collection("corporations");
+      db.collection("characters");
+      db.collection("notifications");
+      const corp = {
+        _id: corpId,
+        name: "Test Corp",
+        userId: new ObjectId(),
+        shareholders: [
+          { characterId: voterA, shares: 100 },
+          { characterId: voterB, shares: 900 },
+        ],
+        boardOfDirectors: [
+          {
+            seat: 0,
+            directorCharacterId: directorId,
+            directorName: "Director",
+            termStartTurn: 0,
+            termEndTurn: replacementElected ? 6 : 100,
+          },
+        ],
+        boardAgenda: [],
+        boardElectionCandidates: replacementElected
+          ? [{ seat: 0, characterId: voterB.toString(), name: "Replacement", shares: 900 }]
+          : [],
+        boardElectionVotes: replacementElected
+          ? { "0": { [voterB.toString()]: voterB.toString() } }
+          : {},
+        boardElectionVoteOpenedTurn: replacementElected ? { "0": 0 } : {},
+        boardRecallVotes: { "0": { [voterA.toString()]: "yes" } },
+        boardRecallVoteSeat: 0,
+        boardRecallVoteDirectorId: directorId.toString(),
+        boardRecallVoteOpenedTurn: 0,
+        boardRecallCooldownUntilTurn: 24,
+      };
+      db.collectionMocks.corporations!.find.mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([corp]),
+      });
+      db.collectionMocks.characters!.find.mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([]),
+      });
+      const { getDb } = await import("@/lib/mongodb");
+      vi.mocked(getDb).mockResolvedValue(db as never);
 
-    const { processBoardTurn } = await import("./boardTurn");
-    await processBoardTurn(db as unknown as Db, 5);
-    type Op = { updateOne?: { update?: { $set?: Record<string, unknown> } } };
-    const earlyOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
-      []) as Op[];
-    expect(
-      earlyOps.some(
-        (op) => op.updateOne?.update?.$set?.["boardOfDirectors.0.directorName"] === null
-      )
-    ).toBe(false);
+      const { processBoardTurn } = await import("./boardTurn");
+      await processBoardTurn(db as unknown as Db, 5);
+      type Op = { updateOne?: { update?: { $set?: Record<string, unknown> } } };
+      const earlyOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
+        []) as Op[];
+      expect(
+        earlyOps.some(
+          (op) => op.updateOne?.update?.$set?.["boardOfDirectors.0.directorName"] === null
+        )
+      ).toBe(false);
 
-    const result = await processBoardTurn(db as unknown as Db, 6);
-    expect(result.electionsResolved).toBe(1);
-    const laterOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
-      []) as Op[];
-    expect(
-      laterOps.some(
-        (op) => op.updateOne?.update?.$set?.["boardOfDirectors.0.directorName"] === null
-      )
-    ).toBe(true);
-    const clearOp = laterOps.find((op) => op.updateOne?.update?.$set?.boardRecallVoteSeat === null);
-    expect(clearOp?.updateOne?.update?.$set).toMatchObject({
-      boardRecallVotes: {},
-      boardRecallVoteSeat: null,
-      boardRecallVoteOpenedTurn: null,
-    });
-    const notifications = db.collectionMocks.notifications!.insertMany.mock.calls[0][0] as Array<{
-      type: string;
-    }>;
-    expect(notifications.some((n) => n.type === "board_recall_resolved")).toBe(true);
-  });
+      const result = await processBoardTurn(db as unknown as Db, 6);
+      expect(result.electionsResolved).toBe(1);
+      const laterOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
+        []) as Op[];
+      expect(
+        laterOps.some(
+          (op) => op.updateOne?.update?.$set?.["boardOfDirectors.0.directorName"] === null
+        )
+      ).toBe(!replacementElected);
+      if (replacementElected) {
+        expect(
+          laterOps.some(
+            (op) =>
+              op.updateOne?.update?.$set?.["boardOfDirectors.0.directorName"] === "Replacement"
+          )
+        ).toBe(true);
+      }
+      const clearOp = laterOps.find(
+        (op) => op.updateOne?.update?.$set?.boardRecallVoteSeat === null
+      );
+      expect(clearOp?.updateOne?.update?.$set).toMatchObject({
+        boardRecallVotes: {},
+        boardRecallVoteSeat: null,
+        boardRecallVoteOpenedTurn: null,
+      });
+      const notifications = db.collectionMocks.notifications!.insertMany.mock.calls[0][0] as Array<{
+        type: string;
+      }>;
+      expect(notifications.some((n) => n.type === "board_recall_resolved")).toBe(
+        !replacementElected
+      );
+    }
+  );
 });
