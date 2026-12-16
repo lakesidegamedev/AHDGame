@@ -101,20 +101,22 @@ export function acquisitionBlockedAsNewThisTurn(
  * Refuses a player-run deal that would move a company's money to the buyer
  * for less than it holds, or that buys a company founded or floated this turn.
  */
-export function playerTargetDealError(
+export function playerTargetDealFailure(
   target: AcquisitionAgeTargetLike & { name: string },
   valuation: { minimumPriceAnchor: number },
   priceAnchor: number,
   currentTurn: number
-): string | null {
+): { error: string; minimumPriceAnchor?: number } | null {
   if (acquisitionBlockedAsNewThisTurn(target, currentTurn))
-    return "A corporation founded or floated this turn cannot be acquired until next turn.";
+    return {
+      error: "A corporation founded or floated this turn cannot be acquired until next turn.",
+    };
   const minimum = valuation.minimumPriceAnchor;
   if (priceAnchor < minimum)
-    return (
-      `The price must be at least ₳${minimum.toLocaleString("en-US")}, ` +
-      `what ${target.name} holds in cash and assets.`
-    );
+    return {
+      error: `The price must be at least ₳${minimum.toLocaleString("en-US")}, what ${target.name} holds in cash and assets.`,
+      minimumPriceAnchor: minimum,
+    };
   return null;
 }
 

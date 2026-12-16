@@ -27,7 +27,7 @@ import {
   wouldControlEdgeCreateCycle,
   type SubsidiarySaleBlock,
 } from "./rules/subsidiarySale";
-import { ACQUISITION_OFFER_DURATION_TURNS, playerTargetDealError } from "./rules";
+import { ACQUISITION_OFFER_DURATION_TURNS, playerTargetDealFailure } from "./rules";
 
 export type SubsidiarySaleEligibilityResult = { ok: true } | ({ ok: false } & SubsidiarySaleBlock);
 
@@ -203,8 +203,8 @@ export async function proposeSubsidiarySaleOffer(
   const valuation = await referenceValuation(db, freshTarget);
   const valuationAnchor = Math.round(valuation.valuationAnchor);
   const roundedPrice = Math.round(priceAnchor);
-  const dealError = playerTargetDealError(freshTarget, valuation, roundedPrice, currentTurn);
-  if (dealError) return { ok: false, error: dealError, status: 400 };
+  const failure = playerTargetDealFailure(freshTarget, valuation, roundedPrice, currentTurn);
+  if (failure) return { ok: false, status: 400, error: failure.error };
 
   const now = new Date();
   const res = await offers.insertOne({

@@ -136,7 +136,14 @@ export async function POST(request: Request, { params }: RouteParams) {
         currentTurn,
         outcome: body.outcome,
       });
-      if (!result.ok) return errorResponse(result.status, result.error);
+      if (!result.ok) {
+        return errorResponse(result.status, result.error, {
+          details:
+            result.minimumPriceAnchor === undefined
+              ? undefined
+              : { minimumPriceAnchor: result.minimumPriceAnchor },
+        });
+      }
       if (result.autoAccepted) {
         return NextResponse.json({
           ok: true,
