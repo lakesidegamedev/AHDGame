@@ -239,23 +239,25 @@ function makeType(prefix: string, scope: CountryScope, key: MechanicalLawKey): L
   };
 }
 
-/** Every generated mechanical law type, in a stable order. */
-export const mechanicalLegislationTypes: LegislationType[] = BANKING_SEPARATION_SPECS.flatMap(
-  (spec) =>
-    (
-      [
-        "competition",
-        "subsidiaryLimits",
-        "foreignInvestment",
-        "smallBusinessTax",
-        "smallBusinessLending",
-      ] as const
-    )
-      .filter(
-        (key) => !(key === "competition" && NEW_GENERATION_COMPETITION_SCOPES.has(spec.scope))
-      )
-      .map((key) => makeType(spec.prefix, spec.scope, key))
+const charterLaws = BANKING_SEPARATION_SPECS.flatMap((spec) =>
+  (
+    [
+      "competition",
+      "subsidiaryLimits",
+      "foreignInvestment",
+      "smallBusinessTax",
+      "smallBusinessLending",
+    ] as const
+  )
+    .filter((key) => !(key === "competition" && NEW_GENERATION_COMPETITION_SCOPES.has(spec.scope)))
+    .map((key) => makeType(spec.prefix, spec.scope, key))
 );
+
+export const mechanicalLegislationTypes: LegislationType[] = [
+  ...charterLaws,
+  makeType("ca", "ca", "smallBusinessTax"),
+  makeType("ca", "ca", "smallBusinessLending"),
+];
 
 export const MECHANICAL_TYPE_IDS: readonly string[] = mechanicalLegislationTypes.map((t) => t._id);
 
