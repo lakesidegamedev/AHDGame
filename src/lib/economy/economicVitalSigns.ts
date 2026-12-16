@@ -570,32 +570,39 @@ export async function snapshotEconomicVitalSigns(
       escrowBalance: corp.shareEscrowBalance,
     }));
   const commodityParticipants: CommodityParticipant[] = [];
+  const flowContext = {
+    plantsEnabled: true,
+    eraUnitScale,
+    preset: inputReliefWorld?.preset,
+    hardwareInputReliefStartTurn: inputReliefWorld?.hardwareInputReliefStartTurn,
+  };
   for (const sector of sectors) {
     const corporationId = sector.corporationId.toString();
+    const ownershipRootId = groupMembership.rootByCorpId.get(corporationId) ?? corporationId;
     const currencyCode = COUNTRY_CURRENCY_MAP[sector.countryId];
     const fxRate = fxByCurrency.get(currencyCode) ?? 1;
-    const { supply, demand } = computeSectorCommodityUnits(
-      {
-        ...sector,
-        revenueAnchor: fxRate > 0 ? sector.revenue / fxRate : sector.revenue,
-        capacityUnits: sector.operatingCapacityUnits ?? sector.capitalStock,
-      },
-      turn,
-      {
-        plantsEnabled: true,
-        eraUnitScale,
-        preset: inputReliefWorld?.preset,
-        hardwareInputReliefStartTurn: inputReliefWorld?.hardwareInputReliefStartTurn,
-      }
-    );
-    const commodities = new Set([...supply.keys(), ...demand.keys()]);
-    for (const commodity of commodities) {
+    const { supply, demand } = computeSectorCommodityUnits(sector, turn, flowContext, {
+      revenueAnchor: fxRate > 0 ? sector.revenue / fxRate : sector.revenue,
+      capacityUnits: sector.operatingCapacityUnits ?? sector.capitalStock,
+    });
+    // Preserve supply insertion order followed by demand-only commodities.
+    for (const [commodity, sellerUnits] of supply) {
       commodityParticipants.push({
         commodity,
         corporationId,
-        ownershipRootId: groupMembership.rootByCorpId.get(corporationId) ?? corporationId,
-        sellerUnits: supply.get(commodity) ?? 0,
+        ownershipRootId,
+        sellerUnits,
         buyerUnits: demand.get(commodity) ?? 0,
+      });
+    }
+    for (const [commodity, buyerUnits] of demand) {
+      if (supply.has(commodity)) continue;
+      commodityParticipants.push({
+        commodity,
+        corporationId,
+        ownershipRootId,
+        sellerUnits: 0,
+        buyerUnits,
       });
     }
   }
