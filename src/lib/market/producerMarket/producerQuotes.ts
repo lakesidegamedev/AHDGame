@@ -1,4 +1,9 @@
-import { indexReplayOffers, indexPooledFills, type BinaryFillView } from "./replayOfferIndex";
+import {
+  indexReplayContracts,
+  indexReplayOffers,
+  indexPooledFills,
+  type BinaryFillView,
+} from "./replayOfferIndex";
 import { accountPairMayTrade } from "./accountPairRules";
 import type { GridDelivery } from "@/lib/electricityNetwork/rules/types";
 import { ProducerSupplyPool } from "@/lib/market/producerMarket/supplyPoolRules";
@@ -377,39 +382,13 @@ export function forEachProducerTradeFlowIndexed(
     poolWeightArr[pId] = next;
     if (openUnits > 0) poolActiveArr[pId] = poolActiveArr[pId]! + 1;
   }
-  const contractSupplierIndices = new Map<string, Map<string, Set<number>>>();
-  const contractSupplierAccountsByCommodity = new Map<string, Set<string>>();
-  if (contractSuppliersByBuyerCommodity) {
-    for (const [buyer, byCommodity] of contractSuppliersByBuyerCommodity) {
-      const indexed = new Map<string, Set<number>>();
-      for (const [commodity, suppliers] of byCommodity) {
-        const ids = new Set<number>();
-        let supplierAccounts = contractSupplierAccountsByCommodity.get(commodity);
-        if (!supplierAccounts) {
-          supplierAccounts = new Set();
-          contractSupplierAccountsByCommodity.set(commodity, supplierAccounts);
-        }
-        for (const supplier of suppliers) {
-          supplierAccounts.add(supplier);
-          const index = accountIdxById.get(supplier);
-          if (index !== undefined) ids.add(index);
-        }
-        indexed.set(commodity, ids);
-      }
-      contractSupplierIndices.set(buyer, indexed);
-    }
-  }
-  const contractBookIds =
-    buyerAccountIds && accountId === undefined && contractSuppliersByBuyerCommodity
-      ? new Set<number>()
-      : undefined;
-  if (contractBookIds) {
-    for (let i = 0; i < offerCount; i++) {
-      const offer = offers[i]!;
-      if (contractSupplierAccountsByCommodity.get(offer.commodity)?.has(offer.accountId))
-        contractBookIds.add(offerBookId[i]!);
-    }
-  }
+  const { contractSupplierIndices, contractBookIds } = indexReplayContracts(
+    offers,
+    offerBookId,
+    accountIdxById,
+    contractSuppliersByBuyerCommodity,
+    buyerAccountIds !== undefined && accountId === undefined
+  );
 
   const poolCount = poolWeightArr.length;
   const poolWeight = Float64Array.from(poolWeightArr);
