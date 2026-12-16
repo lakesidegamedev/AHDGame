@@ -502,10 +502,8 @@ struct BinMarket {
     offer_internal_price: Vec<f64>,
 
     // Offer results
-    offer_sold: Vec<f64>,
+    offer_totals: Vec<OfferTotals>,
     offer_int_deliv: Vec<f64>,
-    offer_deliv: Vec<f64>,
-    offer_rev: Vec<f64>,
     offer_int_val: Vec<f64>, // NaN if unset
 
     // Offer -> (lane_idx, level_idx, pos_in_pool)
@@ -869,6 +867,15 @@ fn add_contract_pair_units(
             rows[row].units += units;
         }
     }
+}
+
+// A market sale updates these three totals together. Keep the two
+// internal-delivery columns separate for own-site transfers.
+#[derive(Clone, Copy, Debug, Default)]
+struct OfferTotals {
+    sold: f64,
+    delivered: f64,
+    revenue: f64,
 }
 
 struct LocalSeller {
@@ -1911,11 +1918,9 @@ impl BinMarket {
                 level.country_shares = None;
             }
         }
-        self.offer_sold.fill(0.0);
         self.offer_int_deliv.fill(0.0);
-        self.offer_deliv.fill(0.0);
-        self.offer_rev.fill(0.0);
         self.offer_int_val.fill(f64::NAN);
+        self.offer_totals.fill(OfferTotals::default());
         self.order_deliv.fill(0.0);
         self.order_cost.fill(0.0);
         self.order_int_cost.fill(f64::NAN);
@@ -3054,7 +3059,7 @@ impl BinMarket {
             self.offer_int_deliv[f] += units;
             self.record_internal_deliv(fi, order_idx, units);
             add_opt(&mut self.order_int_deliv[oi], units);
-            self.offer_deliv[f] += units;
+            self.offer_totals[f].delivered += units;
             self.trade_count += 1;
         }
         self.order_deliv[oi] += own_take;
@@ -3137,7 +3142,24 @@ impl BinMarket {
         // Preserve the exact replay point for deferred pooled trades.
         // On untracked planning passes local sales emit no summaries.
         if self.tracked || self.flow_summary.is_some() || !self.pooled_trades.is_empty() {
-            self.distribute_local::<true>(
+            self.distribute_local::<true, false>(
+                order_idx,
+                price,
+                rows,
+                take / total,
+                wanted,
+                order_budget,
+            )
+        // Only defer the level bookkeeping when every seller draws
+        // from the same pool. Fallback books can mix pools at one price.
+        } else if rows.len() >= 2
+            && rows[1..].iter().all(|&fi| {
+                let (lane, level, _) = self.offer_loc[rows[0] as usize];
+                let (ln, lv, _) = self.offer_loc[fi as usize];
+                lane == ln && level == lv
+            })
+        {
+            self.distribute_local::<false, true>(
                 order_idx,
                 price,
                 rows,
@@ -3146,7 +3168,7 @@ impl BinMarket {
                 order_budget,
             )
         } else {
-            self.distribute_local::<false>(
+            self.distribute_local::<false, false>(
                 order_idx,
                 price,
                 rows,
@@ -3157,7 +3179,7 @@ impl BinMarket {
         }
     }
 
-    fn distribute_local<const TRACK: bool>(
+    fn distribute_local<const TRACK: bool, const ONE_POOL: bool>(
         &mut self,
         order_idx: u32,
         price: f64,
@@ -3183,9 +3205,21 @@ impl BinMarket {
             .unwrap_or(0.0);
         let mut spent_from_group = false;
 
+        let (lane, level, _) = if ONE_POOL {
+            self.offer_loc[rows[0] as usize]
+        } else {
+            (0, 0, 0)
+        };
         let mut filled = false;
         for &fi in rows {
-            let available = self.offer_remaining(fi);
+            let available = if ONE_POOL {
+                let pos = self.offer_loc[fi as usize].2;
+                self.lane_levels[lane as usize][level as usize]
+                    .pool
+                    .remaining_at(pos as usize)
+            } else {
+                self.offer_remaining(fi)
+            };
             let units = available.min(ratio * available);
             if !(units > 0.0) {
                 continue;
@@ -3202,6 +3236,11 @@ impl BinMarket {
             let remaining = (available - units).max(0.0);
             if TRACK {
                 self.set_offer_remaining(fi, remaining);
+            } else if ONE_POOL {
+                let pos = self.offer_loc[fi as usize].2;
+                let lvl = &mut self.lane_levels[lane as usize][level as usize];
+                lvl.pool
+                    .set_remaining_pos(pos as usize, remaining, &mut lvl.accrued_sold);
             } else {
                 debug_assert!(self.pooled_trades.is_empty());
                 self.update_offer_remaining(fi, remaining);
@@ -3224,9 +3263,19 @@ impl BinMarket {
             let next_cash = self.credited(seller_acct, spent)?;
             self.cash[seller_acct as usize] = next_cash;
             let f = fi as usize;
-            self.offer_sold[f] += units;
-            self.offer_deliv[f] += units;
-            self.offer_rev[f] += spent;
+            self.offer_totals[f].sold += units;
+            self.offer_totals[f].delivered += units;
+            self.offer_totals[f].revenue += spent;
+        }
+
+        // The supplier loop reads individual weights. Nothing consumes
+        // the active-level bit or country shares between these trades.
+        if ONE_POOL && filled {
+            self.fair_generations
+                .touch(FairResource::Lane, lane as usize);
+            let lvl = &mut self.lane_levels[lane as usize][level as usize];
+            lvl.country_shares = None;
+            self.active_levels[lane as usize].set(level as usize, lvl.pool.total > 0.0);
         }
         if spent_from_group {
             self.set_spend_remaining(sg as usize, spending);
@@ -3805,9 +3854,9 @@ impl BinMarket {
             let f = fi as usize;
             let seller = self.offer_acct[f];
             self.cash[seller as usize] = self.credited(seller, amount)?;
-            self.offer_sold[f] += take;
-            self.offer_deliv[f] += take;
-            self.offer_rev[f] += amount;
+            self.offer_totals[f].sold += take;
+            self.offer_totals[f].delivered += take;
+            self.offer_totals[f].revenue += amount;
         } else if let PlainPurchase::Subset(s, pool_total) = purchase {
             for &fi in s {
                 let available = self.offer_remaining(fi);
@@ -3824,10 +3873,10 @@ impl BinMarket {
                 self.record_flow(order_idx, fi, units, price);
                 self.set_offer_remaining(fi, (available - units).max(0.0));
                 let f = fi as usize;
-                self.offer_sold[f] += units;
-                self.offer_deliv[f] += units;
+                self.offer_totals[f].sold += units;
+                self.offer_totals[f].delivered += units;
                 let rev = units * price;
-                self.offer_rev[f] += rev;
+                self.offer_totals[f].revenue += rev;
                 let seller_acct = self.offer_acct[f];
                 let next_cash = self.credited(seller_acct, rev)?;
                 self.cash[seller_acct as usize] = next_cash;
@@ -4578,9 +4627,9 @@ impl BinMarket {
                     self.cash[seller as usize] = self.credited(seller, amount)?;
                     delivered += units;
                     cost += amount;
-                    self.offer_sold[f] += units;
-                    self.offer_deliv[f] += units;
-                    self.offer_rev[f] += amount;
+                    self.offer_totals[f].sold += units;
+                    self.offer_totals[f].delivered += units;
+                    self.offer_totals[f].revenue += amount;
                 }
                 self.cash[buyer] = buyer_cash;
                 self.set_budget(buyer, buyer_budget);
@@ -4767,10 +4816,10 @@ impl BinMarket {
                         self.record_internal_deliv(fi, order_idx, units);
                         add_opt(&mut self.order_int_deliv[oi], units);
                     } else {
-                        self.offer_sold[f] += units;
+                        self.offer_totals[f].sold += units;
                     }
-                    self.offer_deliv[f] += units;
-                    self.offer_rev[f] += amount;
+                    self.offer_totals[f].delivered += units;
+                    self.offer_totals[f].revenue += amount;
                 }
             }
             if !(wanted > 0.0) {
@@ -4841,9 +4890,11 @@ impl BinMarket {
                     let supplier_units = units * share;
                     let refund = amount * share;
                     self.release_flow(oi as u32, fi, supplier_units, fill_price);
-                    self.offer_sold[f] = (self.offer_sold[f] - supplier_units).max(0.0);
-                    self.offer_deliv[f] = (self.offer_deliv[f] - supplier_units).max(0.0);
-                    self.offer_rev[f] = (self.offer_rev[f] - refund).max(0.0);
+                    self.offer_totals[f].sold =
+                        (self.offer_totals[f].sold - supplier_units).max(0.0);
+                    self.offer_totals[f].delivered =
+                        (self.offer_totals[f].delivered - supplier_units).max(0.0);
+                    self.offer_totals[f].revenue = (self.offer_totals[f].revenue - refund).max(0.0);
                     self.debit(self.offer_acct[f], refund);
                     if fill_now_zero {
                         self.trade_count = self.trade_count.saturating_sub(1);
@@ -5164,7 +5215,7 @@ impl BinMarket {
                             self.offer_int_deliv[f] += units;
                             self.record_internal_deliv(fi, order_idx, units);
                             add_opt(&mut self.order_int_deliv[oi], units);
-                            self.offer_deliv[f] += units;
+                            self.offer_totals[f].delivered += units;
                             self.trade_count += 1;
                         }
                         self.order_deliv[oi] += take;
@@ -5806,9 +5857,9 @@ impl BinMarket {
             };
             let units = accrued + lvl.pool.pooled_sold_at(pos_u);
             let amount = units * self.offer_price[fi];
-            self.offer_sold[fi] += units;
-            self.offer_deliv[fi] += units;
-            self.offer_rev[fi] += amount;
+            self.offer_totals[fi].sold += units;
+            self.offer_totals[fi].delivered += units;
+            self.offer_totals[fi].revenue += amount;
             let sa = self.offer_acct[fi];
             let nc = self.credited(sa, amount)?;
             self.cash[sa as usize] = nc;
@@ -5963,10 +6014,10 @@ impl BinMarket {
             append_le!(
                 out,
                 &[
-                    self.offer_sold[i],
+                    self.offer_totals[i].sold,
                     self.offer_int_deliv[i],
-                    self.offer_deliv[i],
-                    self.offer_rev[i],
+                    self.offer_totals[i].delivered,
+                    self.offer_totals[i].revenue,
                     self.offer_int_val[i],
                 ],
                 f64
@@ -6902,9 +6953,9 @@ impl FairExecution<'_> {
                 Self::Live(market) => {
                     market.set_offer_remaining(offer, next);
                     let amount = units * price;
-                    market.offer_sold[fi] += units;
-                    market.offer_deliv[fi] += units;
-                    market.offer_rev[fi] += amount;
+                    market.offer_totals[fi].sold += units;
+                    market.offer_totals[fi].delivered += units;
+                    market.offer_totals[fi].revenue += amount;
                     market.post_sale(market.offer_acct[fi], amount)
                 }
                 #[cfg(feature = "parallel")]
@@ -8117,11 +8168,9 @@ fn parse_market(u32s: &[u32], f64s: &[f64]) -> Result<BinMarket, String> {
         offer_avail_open,
         offer_price,
         offer_internal_price,
-        offer_sold: vec![0.0; num_offers],
         offer_int_deliv: vec![0.0; num_offers],
-        offer_deliv: vec![0.0; num_offers],
-        offer_rev: vec![0.0; num_offers],
         offer_int_val: vec![f64::NAN; num_offers],
+        offer_totals: vec![OfferTotals::default(); num_offers],
         offer_loc,
         lane_levels,
         active_levels,
@@ -9240,6 +9289,8 @@ mod prepared_tests {
         let second = (ratio * 3.25) * 1.1;
         let remaining = 10.0 - first - second;
         assert_ne!(remaining, 10.0 - 2.5 * 1.1);
+        assert_eq!(market.market.offer_loc[0].0, market.market.offer_loc[1].0);
+        assert_eq!(market.market.offer_loc[0].1, market.market.offer_loc[1].1);
         let mut baseline = None;
         let kinds = vec![0; market.market.num_orders];
         market.set_trade_flow_kinds(&kinds, 1).unwrap();
@@ -9264,18 +9315,23 @@ mod prepared_tests {
             } else {
                 market.settle_planning().unwrap();
             }
-            let amounts = [
-                &market.market.offer_sold,
-                &market.market.offer_rev,
-                &market.market.offer_deliv,
-                &market.market.order_deliv,
-                &market.market.order_cost,
-                &market.market.cash,
-            ]
-            .into_iter()
-            .flatten()
-            .map(|value| value.to_bits())
-            .collect::<Vec<_>>();
+            let amounts = market
+                .market
+                .offer_totals
+                .iter()
+                .flat_map(|t| [t.sold, t.revenue, t.delivered])
+                .chain(
+                    [
+                        &market.market.order_deliv,
+                        &market.market.order_cost,
+                        &market.market.cash,
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .copied(),
+                )
+                .map(|value| value.to_bits())
+                .collect::<Vec<_>>();
             assert_eq!(baseline.get_or_insert_with(|| amounts.clone()), &amounts);
             assert_eq!(
                 market.market.qty_group_rem[0].to_bits(),
@@ -9544,7 +9600,15 @@ mod prepared_tests {
         let mut prepared = PreparedBinMarketCore::new(&u32s, &f64s).unwrap();
         let result = prepared.settle_full(flags).unwrap();
         assert_eq!(prepared.market.order_deliv, [1.0, 3.0, 0.0]);
-        assert_eq!(prepared.market.offer_sold, [2.0, 2.0, 0.0]);
+        assert_eq!(
+            prepared
+                .market
+                .offer_totals
+                .iter()
+                .map(|t| t.sold)
+                .collect::<Vec<_>>(),
+            [2.0, 2.0, 0.0]
+        );
         assert_eq!(prepared.market.cash, [6.0, 19.0, 15.0, 20.0]);
         assert_eq!(prepared.settle_full(flags).unwrap(), result);
     }
@@ -9582,7 +9646,14 @@ mod prepared_tests {
             let result = prepared.settle_full(flags).unwrap();
             let market = &prepared.market;
             assert_eq!(market.order_deliv, [2.0, 2.0, 4.0, 1.0, 1.0, 0.0]);
-            assert_eq!(market.offer_sold, [4.0, 6.0]);
+            assert_eq!(
+                market
+                    .offer_totals
+                    .iter()
+                    .map(|t| t.sold)
+                    .collect::<Vec<_>>(),
+                [4.0, 6.0]
+            );
             assert_eq!(market.cash, [8.0, 12.0, 6.0, 14.0]);
             assert_eq!(market.country_books[&(2, 0)].imports, 7.0);
             assert_eq!(market.country_books[&(3, 0)].imports, 3.0);
@@ -9622,7 +9693,15 @@ mod prepared_tests {
         prepared.set_trade_flow_kinds(&[0], 1).unwrap();
         prepared.settle_full(flags).unwrap();
         assert_eq!(prepared.market.cash, [2.5, 17.5]);
-        assert_eq!(prepared.market.offer_sold, [1.25]);
+        assert_eq!(
+            prepared
+                .market
+                .offer_totals
+                .iter()
+                .map(|t| t.sold)
+                .collect::<Vec<_>>(),
+            [1.25]
+        );
         assert_eq!(prepared.market.country_books[&(1, 0)].imports, 1.25);
         assert_eq!(
             prepared.market.trade_flow_summary(&[0], 1).unwrap(),
@@ -9979,7 +10058,7 @@ impl PreparedBinMarketCore {
         let mut out =
             Vec::with_capacity(market.num_accounts + market.num_offers + market.num_orders * 2);
         out.extend_from_slice(&market.cash);
-        out.extend_from_slice(&market.offer_deliv);
+        out.extend(market.offer_totals.iter().map(|t| t.delivered));
         out.extend_from_slice(&market.order_deliv);
         out.extend_from_slice(&market.order_cost);
         Ok(out)
