@@ -509,7 +509,10 @@ export function runShelfTurn(input: RetailTurnInput): RetailTurnResult {
     const legacyUnits = input.transition?.legacyUnitsByStore?.[store.id] ?? 0;
     const legacyUsedCap = input.transition?.legacyUsedCapacityByStore?.[store.id] ?? 0;
     const shelfUsedCap = rules.throughputPerUnit > 0 ? soldTotal / rules.throughputPerUnit : 0;
-    const scope = conglomerateScopeEffect(store.ownerDistinctSectorTypes ?? 2);
+    const scope = conglomerateScopeEffect(
+      store.ownerDistinctSectorTypes ?? 2,
+      store.conglomerateScopeStage
+    );
     const running = storeRunningCosts({
       rules,
       capacityUnits: store.capacityUnits,
@@ -647,7 +650,10 @@ export function receiveRestock(
       const rules = strategyRules(store.strategyId);
       const chain = chainScaleEffect(statesByOwner.get(store.ownerId)?.size ?? 1);
       const assortment = assortmentProfile(store.range.length);
-      const scope = conglomerateScopeEffect(store.ownerDistinctSectorTypes ?? 2);
+      const scope = conglomerateScopeEffect(
+        store.ownerDistinctSectorTypes ?? 2,
+        store.conglomerateScopeStage
+      );
       const deliveredUnits = soldTotal + actualLegacyUnits;
       const usedCap = rules.throughputPerUnit > 0 ? deliveredUnits / rules.throughputPerUnit : 0;
       const running = storeRunningCosts({

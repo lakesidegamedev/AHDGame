@@ -57,7 +57,7 @@ export async function getRetailSiteConfig(_request: Request, { params }: RoutePa
     const db = await getDb();
     const cfg = await gameConfigCollection(db).findOne(
       { _id: "default" },
-      { projection: { retailV2Enabled: 1 } }
+      { projection: { retailV2Enabled: 1, conglomerateScopeStage: 1 } }
     );
     if (cfg?.retailV2Enabled !== true) {
       return errorResponse(403, "Retail V2 is not enabled in this world");
@@ -101,7 +101,7 @@ export async function getRetailSiteConfig(_request: Request, { params }: RoutePa
     );
     const config = resolveRetailSectorConfig(sector.strategyId, sector.retailConfig);
     const assortment = assortmentProfile(config.range.length);
-    const scope = conglomerateScopeEffect(distinctTypes.size);
+    const scope = conglomerateScopeEffect(distinctTypes.size, cfg.conglomerateScopeStage);
     const chain = chainScaleEffect(retailStates.size);
     const stockLedger = sector.retailStockState?.lastLedger
       ? buildStockStoreLedgerView({

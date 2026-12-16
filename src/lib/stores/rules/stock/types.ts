@@ -62,6 +62,7 @@ export interface StockedStore {
   serviceBonus?: number;
   /** Distinct sector types operated inside the owner corporation; 2 is neutral, 1 gets a focus credit, 3+ pays a conglomerate surcharge. */
   ownerDistinctSectorTypes?: number;
+  conglomerateScopeStage?: number;
   shelves: GoodMap<ShelfLine>;
   /** Smoothed units households wanted from this store per turn. */
   expectedSales: GoodMap<number>;
