@@ -84,6 +84,36 @@ export function prepareRustSettleProducerMarket(
     : null;
 }
 
+// Offers, orders and quantity groups have dense slots. Iteration must
+// preserve the first change, even if a later patch overwrites its quantity.
+class ChangedSlots {
+  private readonly marked: Uint8Array;
+  private readonly indices: number[] = [];
+
+  constructor(count: number) {
+    this.marked = new Uint8Array(count);
+  }
+
+  add(index: number) {
+    if (this.marked[index]) return;
+    this.marked[index] = 1;
+    this.indices.push(index);
+  }
+
+  get size() {
+    return this.indices.length;
+  }
+
+  [Symbol.iterator]() {
+    return this.indices.values();
+  }
+
+  clear() {
+    this.marked.fill(0);
+    this.indices.length = 0;
+  }
+}
+
 export class PreparedRustMarket {
   private compactOrder?: { accounts: number[]; offers: number[]; orders: number[] };
   private readonly wholeOrderFlags: number[] = [];
@@ -93,13 +123,10 @@ export class PreparedRustMarket {
   private readonly baseFlags: number;
   private readonly wasmMarket: CompactBinding;
   private disposed = false;
-  private readonly dirtyOffers = new Set<number>();
-  // Order slots are dense. Keep the patch list in first-write order, with
-  // separate flags for this pass and the lifetime of the receipt snapshot.
-  private readonly dirtyOrders: number[] = [];
-  private readonly orderDirty: Uint8Array;
-  private readonly orderChanged: Uint8Array;
-  private readonly dirtyQtyGroups = new Set<number>();
+  // Patch flags last one pass. Snapshot flags last for the entire receipt.
+  private readonly dirtyOffers: ChangedSlots;
+  private readonly dirtyOrders: ChangedSlots;
+  private readonly dirtyQtyGroups: ChangedSlots;
   private readonly dirtySpendGroups = new Set<number>();
   private readonly dirtyCredit = new Set<number>();
   private idxScratch = new Uint32Array(0);
@@ -112,9 +139,9 @@ export class PreparedRustMarket {
   private planningValues: Float64Array = new Float64Array(0);
   private readonly buyerIds: Set<string>;
   private readonly buyerOrders = new Map<string, PurchaseOrder>();
-  private readonly snapshotOfferIndices = new Set<number>();
-  private readonly snapshotOrderIndices: number[] = [];
-  private readonly snapshotQtyGroups = new Set<number>();
+  private readonly snapshotOfferIndices: ChangedSlots;
+  private readonly snapshotOrderIndices: ChangedSlots;
+  private readonly snapshotQtyGroups: ChangedSlots;
   private readonly ordersByQtyGroup = new Map<number, number[]>();
   private tradeFlowKindsSet = false;
   private readonly orderKindIds: Uint32Array;
@@ -147,8 +174,12 @@ export class PreparedRustMarket {
     this.buyerIds = new Set([...buyerOrderIds, ...templateOrderIds]);
     this.templateIds = new Set(templateOrderIds);
     this.templateIndices = templateOrderIds.map((id) => packed.orderIdxById.get(id)!);
-    this.orderDirty = new Uint8Array(input.orders.length);
-    this.orderChanged = new Uint8Array(input.orders.length);
+    this.dirtyOffers = new ChangedSlots(input.offers.length);
+    this.snapshotOfferIndices = new ChangedSlots(input.offers.length);
+    this.dirtyQtyGroups = new ChangedSlots(packed.u32s[9]);
+    this.snapshotQtyGroups = new ChangedSlots(packed.u32s[9]);
+    this.dirtyOrders = new ChangedSlots(input.orders.length);
+    this.snapshotOrderIndices = new ChangedSlots(input.orders.length);
     this.activeOrderMask = new Uint8Array(input.orders.length).fill(1);
     for (const index of this.templateIndices) this.activeOrderMask[index] = 0;
     this.baseFlags = packed.u32s[0] & ~(HF_TRACK_COUNTRY_BOOKS | HF_OMIT_RECEIPT_FILLS);
@@ -233,23 +264,11 @@ export class PreparedRustMarket {
     this.wasmMarket.free();
   }
 
-  private markSnapshotOrder(index: number) {
-    if (this.orderChanged[index]) return;
-    this.orderChanged[index] = 1;
-    this.snapshotOrderIndices.push(index);
-  }
-
-  private markDirtyOrder(index: number) {
-    if (this.orderDirty[index]) return;
-    this.orderDirty[index] = 1;
-    this.dirtyOrders.push(index);
-  }
-
   private flushPatches() {
     if (this.disposed) throw new Error("Prepared market has been disposed");
     const { f64s } = this.packed;
     const patch = (
-      dirty: Set<number>,
+      dirty: Set<number> | ChangedSlots,
       slot: (index: number) => number,
       apply: (idxs: Uint32Array, values: Float64Array) => void
     ) => {
@@ -268,18 +287,17 @@ export class PreparedRustMarket {
       (index) => marketOfferUnitsSlot(this.packed, index),
       (idxs, values) => this.wasmMarket.patch_offers(idxs, values)
     );
-    if (this.dirtyOrders.length > 0) {
-      const { idxs, values, values2 } = this.patchScratch(this.dirtyOrders.length);
+    if (this.dirtyOrders.size > 0) {
+      const { idxs, values, values2 } = this.patchScratch(this.dirtyOrders.size);
       let i = 0;
       for (const index of this.dirtyOrders) {
-        this.orderDirty[index] = 0;
         const slot = marketOrderUnitsSlot(this.packed, index);
         idxs[i] = index;
         values[i] = f64s[slot];
         values2[i++] = f64s[slot + 2];
       }
       this.wasmMarket.patch_orders(idxs, values, values2);
-      this.dirtyOrders.length = 0;
+      this.dirtyOrders.clear();
     }
     patch(
       this.dirtyQtyGroups,
@@ -415,7 +433,7 @@ export class PreparedRustMarket {
       if (this.packed.f64s[slot] !== units || this.packed.f64s[slot + 2] !== spend) {
         this.packed.f64s[slot] = units;
         this.packed.f64s[slot + 2] = spend;
-        this.markDirtyOrder(index);
+        this.dirtyOrders.add(index);
       }
       if (order.spendGroup) {
         const group = marketSpendGroup(this.packed, index);
@@ -427,7 +445,7 @@ export class PreparedRustMarket {
       }
       this.buyerOrders.set(order.id, order);
       this.activeOrderMask[index] = 1;
-      this.markSnapshotOrder(index);
+      this.snapshotOrderIndices.add(index);
     }
     if (!partial)
       for (const id of this.buyerIds) {
@@ -437,11 +455,11 @@ export class PreparedRustMarket {
         if (this.packed.f64s[slot] !== 0 || this.packed.f64s[slot + 2] !== 0) {
           this.packed.f64s[slot] = 0;
           this.packed.f64s[slot + 2] = 0;
-          this.markDirtyOrder(index);
+          this.dirtyOrders.add(index);
         }
         this.buyerOrders.delete(id);
         if (this.templateIds.has(id)) this.activeOrderMask[index] = 0;
-        this.markSnapshotOrder(index);
+        this.snapshotOrderIndices.add(index);
       }
     return true;
   }
@@ -480,8 +498,8 @@ export class PreparedRustMarket {
     if (f64s[slot] !== packedUnits) {
       this.lastCompactOutput = false;
       f64s[slot] = packedUnits;
-      this.markDirtyOrder(index);
-      this.markSnapshotOrder(index);
+      this.dirtyOrders.add(index);
+      this.snapshotOrderIndices.add(index);
     }
     if (groupUnits !== undefined) {
       const group = marketQuantityGroup(this.packed, index);
@@ -796,7 +814,8 @@ export class PreparedRustMarket {
     let orders: PurchaseOrder[] | undefined;
     const groups = new Map<string, NonNullable<PurchaseOrder["quantityGroup"]>>();
     for (const group of this.snapshotQtyGroups)
-      for (const index of this.ordersByQtyGroup.get(group) ?? []) this.markSnapshotOrder(index);
+      for (const index of this.ordersByQtyGroup.get(group) ?? [])
+        this.snapshotOrderIndices.add(index);
     for (const i of this.snapshotOrderIndices) {
       const original = this.input.orders[i];
       const order = this.buyerOrders.get(original.id) ?? original;
@@ -844,7 +863,7 @@ export function bindPreparedProductionMarket(
     cash: ReadonlyMap<string, number>;
     credit: Readonly<Record<string, number>>;
     dirtyCreditIds: Set<string>;
-    dirtyPlanIds: Set<string>;
+    dirtyPlans: Map<number, number>;
     excludedBuyers: ReadonlySet<string>;
     plannedById: ReadonlyMap<string, number>;
     plans: readonly { id: string; accountId: string }[];
@@ -857,7 +876,7 @@ export function bindPreparedProductionMarket(
     cash,
     credit,
     dirtyCreditIds,
-    dirtyPlanIds,
+    dirtyPlans,
     excludedBuyers,
     plannedById,
     plans,
@@ -865,31 +884,21 @@ export function bindPreparedProductionMarket(
     staticOfferCount,
     outputOffers,
   } = input;
-  const byPlanId = new Map<
-    string,
-    {
-      last: number;
-      inputs: readonly PlanningInput[];
-      offers: number[];
-    }
-  >();
-  for (let i = 0; i < plans.length; i++) {
-    const { id, accountId } = plans[i];
-    byPlanId.set(id, {
-      last: plannedById.get(id)!,
-      inputs: excludedBuyers.has(accountId) ? [] : planInputs[i],
-      offers: [],
-    });
-  }
+  const sites = plans.map(({ id, accountId }, i) => ({
+    last: plannedById.get(id)!,
+    inputs: excludedBuyers.has(accountId) ? [] : planInputs[i],
+    offers: [] as number[],
+  }));
+  const offersById = new Map<string, number[]>();
+  for (let i = 0; i < plans.length; i++) offersById.set(plans[i].id, sites[i].offers);
   const creditAccounts = Object.keys(credit).map((id) => ({ id, index: market.accountIndex(id)! }));
   const creditIndexById = new Map(creditAccounts.map(({ id, index }) => [id, index]));
-  outputOffers.forEach((offer, index) => byPlanId.get(offer.planId)!.offers.push(index));
-  dirtyPlanIds.clear();
+  outputOffers.forEach((offer, index) => offersById.get(offer.planId)!.push(index));
+  dirtyPlans.clear();
   dirtyCreditIds.clear();
   const patch = () => {
-    for (const id of dirtyPlanIds) {
-      const current = plannedById.get(id)!;
-      const plan = byPlanId.get(id)!;
+    for (const [pi, current] of dirtyPlans) {
+      const plan = sites[pi];
       if (Object.is(plan.last, current)) continue;
       plan.last = current;
       for (const index of plan.offers) {
@@ -913,7 +922,7 @@ export function bindPreparedProductionMarket(
         }
       }
     }
-    dirtyPlanIds.clear();
+    dirtyPlans.clear();
     for (const id of dirtyCreditIds) {
       const index = creditIndexById.get(id);
       if (index !== undefined) market.setAccountCredit(index, credit[id] ?? 0);
