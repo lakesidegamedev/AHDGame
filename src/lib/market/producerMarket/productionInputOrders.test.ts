@@ -470,6 +470,14 @@ describe("production input order stock indexes", () => {
       offers,
     });
     expect(orders.length).toBe(count + 1);
-    expect(result.inputOrderRows[0]?.orderIds.length).toBe(count + 1);
+    const row = result.inputOrderRows[0];
+    expect(row.orderIds).toHaveLength(count + 1);
+    expect(row.orderIds[0]).toBe(orders[0].id);
+    expect(row.reserved).toHaveLength(count);
+    for (const index of [0, 1, count / 2, count - 1]) {
+      expect(row.orderIds[index + 1]).toBe(orders[index + 1].id);
+      expect(row.reserved![index].reservation).toBe(inputReservations[index]);
+      expect(row.reserved![index].baseReservedOrder).toBe(orders[index + 1]);
+    }
   });
 });
