@@ -1,4 +1,8 @@
-import { appendTurnHistory, uniqueTurnHistory } from "@/lib/turn/rules/turnHistory";
+import {
+  appendTurnHistory,
+  turnHistoryAlreadyPublished,
+  uniqueTurnHistory,
+} from "@/lib/turn/rules/turnHistory";
 import type { Db, AnyBulkWriteOperation } from "mongodb";
 import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { NATIONAL_SCOPE } from "@/lib/constants/nationalScope";
@@ -47,14 +51,42 @@ const METRIC_VALUE_PROJECTION = Object.fromEntries(
   })
 );
 
-// stateMetricHistory documents use string state IDs as _id
-interface MetricHistoryDoc {
-  _id: string;
-  [key: string]: unknown;
+type HistoryPoint = { turn: number; value: number };
+type MetricHistoryDoc = { _id: string } & Partial<
+  Record<MetricCategoryId, Record<string, HistoryPoint[]>>
+>;
+
+type Reading = { path: string; value: number };
+type RegionHistory = { id: string; readings: Reading[]; categories: string[]; simpleKeys: boolean };
+type HistoryWrite = AnyBulkWriteOperation<MetricHistoryDoc>;
+
+// A modifier update avoids rebuilding all the arrays through an aggregation
+// pipeline. Require ordinary objects, existing arrays and the same per-series
+// turn guard in the atomic match. Missing or mixed series use the pipeline.
+function appendExisting(row: RegionHistory, turn: number): HistoryWrite {
+  const conditions: Record<string, unknown>[] = row.categories.map((category) => ({
+    $eq: [{ $type: `$${category}` }, "object"],
+  }));
+  const push: Record<string, { $each: HistoryPoint[]; $slice: number }> = {};
+  for (const { path, value } of row.readings) {
+    conditions.push({ $isArray: `$${path}` }, { $not: [turnHistoryAlreadyPublished(path, turn)] });
+    push[path] = { $each: [{ turn, value }], $slice: -METRIC_HISTORY_CAP };
+  }
+  return {
+    updateOne: { filter: { _id: row.id, $expr: { $and: conditions } }, update: { $push: push } },
+  };
+}
+
+function appendBySeries(row: RegionHistory, turn: number): HistoryWrite {
+  const historySet: Record<string, unknown> = {};
+  for (const { path, value } of row.readings) {
+    historySet[path] = appendTurnHistory(path, { turn, value }, METRIC_HISTORY_CAP);
+  }
+  return { updateOne: { filter: { _id: row.id }, update: [{ $set: historySet }], upsert: true } };
 }
 
 /**
- * Snapshot current metric values for all states into the stateMetricHistory collection.
+ * Snapshot current metric values for all states into the macroMetricsHistory collection.
  * Each state document stores per-metric arrays capped at METRIC_HISTORY_CAP entries.
  * Called each turn after policyEffects are applied.
  *
@@ -79,40 +111,45 @@ export async function snapshotMetricHistory(db: Db, turn: number): Promise<numbe
     )
     .toArray();
 
-  const ops: AnyBulkWriteOperation<MetricHistoryDoc>[] = [];
+  const rows: RegionHistory[] = [];
   for (const metrics of docs) {
-    const historySet: Record<string, unknown> = {};
+    const readings: Reading[] = [];
+    const categories: string[] = [];
+    let simpleKeys = true;
     for (const category of METRIC_CATEGORIES) {
       const values = metrics[category] as Record<string, { value: number }> | undefined;
       if (!values) continue;
+      const before = readings.length;
       for (const [key, metric] of Object.entries(values)) {
         if (typeof metric?.value !== "number" || !Number.isFinite(metric.value)) continue;
-        const path = `${category}.${key}`;
-        historySet[path] = appendTurnHistory(
-          path,
-          { turn, value: metric.value },
-          METRIC_HISTORY_CAP
-        );
+        if (!key || key.startsWith("$") || key.includes(".")) simpleKeys = false;
+        readings.push({ path: `${category}.${key}`, value: metric.value });
       }
+      if (readings.length > before) categories.push(category);
     }
-    if (Object.keys(historySet).length === 0) continue;
-    ops.push({
-      updateOne: {
-        filter: { _id: String(metrics._id) },
-        update: [{ $set: historySet }],
-        upsert: true,
-      },
-    });
+    if (readings.length) rows.push({ id: String(metrics._id), readings, categories, simpleKeys });
   }
   const chunkSize = 50;
-  const batches = Array.from({ length: Math.ceil(ops.length / chunkSize) }, (_, index) =>
-    ops.slice(index * chunkSize, (index + 1) * chunkSize)
+  const batches = Array.from({ length: Math.ceil(rows.length / chunkSize) }, (_, index) =>
+    rows.slice(index * chunkSize, (index + 1) * chunkSize)
   );
   const history = macroMetricsHistoryCollection<MetricHistoryDoc>(db);
   await runInLanes(batches, 2, async (batch) => {
-    await history.bulkWrite(batch, { ordered: false });
+    if (batch.every((row) => row.simpleKeys)) {
+      const result = await history.bulkWrite(
+        batch.map((row) => appendExisting(row, turn)),
+        { ordered: false }
+      );
+      if (result.matchedCount === batch.length) return;
+    }
+    // A bulk result has no list of misses. Points already appended in this
+    // batch are protected by the same first-publication rule on retry.
+    await history.bulkWrite(
+      batch.map((row) => appendBySeries(row, turn)),
+      { ordered: false }
+    );
   });
-  return ops.length;
+  return rows.length;
 }
 
 /**
@@ -135,13 +172,11 @@ export async function getMetricHistory(
     .collection<MetricHistoryDoc>(historyCollection)
     .findOne({ _id: docId }, { projection: { [`${category}.${metricId}`]: 1 } });
 
-  const arr = (doc as Record<string, unknown> | null)?.[category];
+  const arr = doc?.[category];
   if (!arr || typeof arr !== "object") return [];
-  const history = (arr as Record<string, unknown>)[metricId];
+  const history = arr[metricId];
   if (!Array.isArray(history)) return [];
   return uniqueTurnHistory(
-    (history as Array<{ turn: number; value: number }>).filter(
-      (point) => typeof point?.value === "number" && Number.isFinite(point.value)
-    )
+    history.filter((point) => typeof point?.value === "number" && Number.isFinite(point.value))
   );
 }
