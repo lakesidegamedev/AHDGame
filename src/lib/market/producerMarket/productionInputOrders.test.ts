@@ -109,6 +109,36 @@ function setup(plans: ProductionPlan[], maximum: number, priority?: number) {
 }
 
 describe("production input order stock indexes", () => {
+  it("keeps empty stocks independent of repeated balances in the same lane", () => {
+    const steel = output("steel", "world", 1, { kind: "manual", unitPrice: 5 });
+    const empty = { commodity: "iron", units: 0, value: 0 };
+    const unsold = { commodity: "steel", book: "world", units: 0 };
+    const common = { inputs: [recipe("iron", "world", 1)], outputs: [steel] };
+    const maker = plan("maker", { ...common, inputStock: [empty], outputStock: [unsold] });
+    const second = plan("next", {
+      ...common,
+      inputStock: [empty, { ...empty, units: 1 }, empty, { ...empty, units: 2 }],
+      outputStock: [unsold, { ...unsold, units: 4 }, unsold],
+    });
+    const actual = setup([maker, second], 8);
+    const expected = setup(
+      [
+        plan("maker", common),
+        plan("next", {
+          ...common,
+          inputStock: [{ ...empty, units: 3 }],
+          outputStock: [{ ...unsold, units: 4 }],
+        }),
+      ],
+      8
+    );
+    expect(actual.orders).toEqual(expected.orders);
+    expect(actual.offers).toEqual(expected.offers);
+    expect(actual.plannedById).toEqual(expected.plannedById);
+    expect(maker.inputStock).toEqual([empty]);
+    expect(maker.outputStock).toEqual([unsold]);
+  });
+
   it("keeps unique stock and priority breaks in order before the next plant", () => {
     const solve = vi.spyOn(feasibility, "feasibleProductionSparse");
     try {
