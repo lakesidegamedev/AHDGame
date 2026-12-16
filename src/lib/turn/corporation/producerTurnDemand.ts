@@ -334,8 +334,7 @@ export async function buildProducerTurnDemand(
   const legacyRevenueByCountry = new Map<string, number>();
   const ownerKindByCompany = new Map<string, ProfitOwnerKind>();
   const skipReasons: Record<string, number> = {};
-  const oversupplyLast = new Map<string, { offered: number; taken: number }>();
-  const healthyPlantCommodities = new Set<string>();
+  const oversupplyLast = new Map<string, { offered: number; taken: number; healthy: string[] }>();
   const oversupplyPlans: ProductionPlan[] = [];
   const skippedSectors: { sectorId: string; reason: string }[] = [];
   const hostRateByCurrency = legacyBySectorId.size ? new Map<CurrencyCode, number>() : null;
@@ -430,12 +429,14 @@ export async function buildProducerTurnDemand(
             const offered = Math.max(0, line.offeredUnits ?? 0);
             const taken =
               Math.max(0, line.soldUnits ?? 0) + Math.max(0, line.internalDeliveredUnits ?? 0);
-            if (offered > 0 && taken / offered >= 0.8)
-              healthyPlantCommodities.add(`${plan.id}|${line.commodity}`);
-            const t = oversupplyLast.get(line.commodity) ?? { offered: 0, taken: 0 };
+            let t = oversupplyLast.get(line.commodity);
+            if (!t) {
+              t = { offered: 0, taken: 0, healthy: [] };
+              oversupplyLast.set(line.commodity, t);
+            }
+            if (offered > 0 && taken / offered >= 0.8) t.healthy.push(plan.id);
             t.offered += offered;
             t.taken += taken;
-            oversupplyLast.set(line.commodity, t);
           }
         if (plan.outputs.some((o) => o.unitsPerOutput > 0)) oversupplyPlans.push(plan);
         headcountBySectorId.set(sectorId, {
@@ -561,8 +562,7 @@ export async function buildProducerTurnDemand(
     oversupplyPlans,
     oversupplyLast,
     cashByCorp,
-    input.lastBookPressure,
-    healthyPlantCommodities
+    input.lastBookPressure
   );
   input.stage?.("demand.plants");
   const states = await statesRead;
