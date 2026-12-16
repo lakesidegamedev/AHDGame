@@ -19,7 +19,7 @@ import {
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import {
   fxRateForCorpFromMap,
-  fxRateForSectorHostFromMap,
+  fxRateForCurrencyFromMap,
   resolveSectorHostCurrencyCode,
   corpCapitalToAnchor,
 } from "@/lib/currency/corporationCapital";
@@ -56,10 +56,11 @@ export function buildGroupSupplyContext(
     );
     // Protect a full turn of operating commitments in addition to the NPP reserve.
     const costs = (lookups.sectorsByCorp.get(c._id.toString()) ?? []).reduce((sum, sector) => {
+      const sectorCurrencyCode = resolveSectorHostCurrencyCode(sector, c);
       const revenue = readCorpEconomicAnchor(
         sector.realizedRevenue ?? sector.revenue,
-        resolveSectorHostCurrencyCode(sector, c),
-        fxRateForSectorHostFromMap(sector, c, lookups.exchangeRatesByCurrency)
+        sectorCurrencyCode,
+        fxRateForCurrencyFromMap(sectorCurrencyCode, lookups.exchangeRatesByCurrency)
       );
       return sum + Math.max(0, (revenue * (1 - (sector.profitMargin ?? 0) / 100)) / TURNS_PER_DAY);
     }, 0);
@@ -150,10 +151,11 @@ export function buildGroupSupplyContext(
       const countryId =
         lookups.stateCountryMap?.get(sector.stateId) ?? sector.countryId ?? corp.countryId ?? "";
       locationBySector.set(sectorId, { countryId, stateId: sector.stateId });
+      const sectorCurrencyCode = resolveSectorHostCurrencyCode(sector, corp);
       const revenueAnchor = readCorpEconomicAnchor(
         sector.revenue,
-        resolveSectorHostCurrencyCode(sector, corp),
-        fxRateForSectorHostFromMap(sector, corp, lookups.exchangeRatesByCurrency)
+        sectorCurrencyCode,
+        fxRateForCurrencyFromMap(sectorCurrencyCode, lookups.exchangeRatesByCurrency)
       );
       const demand = computeSupplyAgreementSectorDemand({
         preset: lookups.preset,

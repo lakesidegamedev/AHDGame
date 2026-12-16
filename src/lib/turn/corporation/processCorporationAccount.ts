@@ -27,7 +27,7 @@ import { indexFundOwnershipFraction } from "@/lib/corporations/indexOwnership";
 import { sectorConstructionInProgressAnchor } from "@/lib/corporations/sectorProfitBasis";
 import { getLegalStructureForCorp } from "@/lib/corporations/legalStructure";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
-import { isSmallBusinessQualifier } from "@/lib/mechanicalLaws/rules";
+import { isSmallBusinessQualifier, SMALL_BUSINESS_MAX_SECTORS } from "@/lib/mechanicalLaws/rules";
 import { activeParentDividendFloorPct } from "@/lib/corporations/subsidiaries/helpers";
 
 import {
@@ -42,7 +42,7 @@ import {
   fxRateForCorpFromMap,
   resolveCorpLiquidCurrencyCode,
   resolveSectorHostCurrencyCode,
-  fxRateForSectorHostFromMap,
+  fxRateForCurrencyFromMap,
 } from "@/lib/currency/corporationCapital";
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 
@@ -119,8 +119,9 @@ function prepareProcessCorporationAccount(
   let diagTotalGrowthCost = 0;
   // Per-sector records for territorial tax apportionment (fed rate by sector country,
   // state rate by sector state) and for tax-base blending (Tasks 3 and 4).
+  let sectorMaintenanceTotal = 0;
   const sectorResults: Array<{
-    sectorId: typeof corp._id;
+    sectorId: string;
     sectorType: OperatingSectorType;
     operatingMethod: string | null | undefined;
     hourlyRevenue: number;
@@ -141,9 +142,8 @@ function prepareProcessCorporationAccount(
     // not its owner. Resolve per-sector; for domestic sectors this equals the
     // corp currency resolved above.
     const sectorCurrencyCode = resolveSectorHostCurrencyCode(sector, corp);
-    const sectorFxRate = fxRateForSectorHostFromMap(
-      sector,
-      corp,
+    const sectorFxRate = fxRateForCurrencyFromMap(
+      sectorCurrencyCode,
       context.lookups.exchangeRatesByCurrency
     );
     const sectorIdStr = sectorIdHex(sector._id);
@@ -260,8 +260,9 @@ function prepareProcessCorporationAccount(
     diagTotalGrowthCost += r.hourlyGrowthCost;
 
     // Record per-sector metrics for tax apportionment and base blending (Tasks 3/4).
+    sectorMaintenanceTotal += r.hourlyRevenue * (1 - r.effectiveMargin / 100);
     sectorResults.push({
-      sectorId: sector._id,
+      sectorId: sectorIdStr,
       sectorType: sector.sectorType,
       operatingMethod: operatingMethodId(sector, context.currentTurn),
       hourlyRevenue: r.hourlyRevenue,
@@ -458,10 +459,6 @@ function prepareProcessCorporationAccount(
   const incomePreDividends = corpRevenue + corpSubsidyReceived - totalCorpCosts;
 
   // Corporate tax (territorial, per-sector): each sector pays its country's federal rate and its state's rate on its revenue-weighted apportioned share of corp income. Corp-level overhead is allocated across sectors by revenue share. Losing sectors pay 0; profitable sectors pay even if corp total is negative (nexus-based). Loss-making corps with all-negative sectors pay 0 in both tiers.
-  let sectorMaintenanceTotal = 0;
-  for (const s of sectorResults) {
-    sectorMaintenanceTotal += s.hourlyRevenue * (1 - s.effectiveMargin / 100);
-  }
   const corpLevelCosts = totalCorpCosts - sectorMaintenanceTotal;
 
   // Per-turn bond cash flows (matches consolidated `income` on corporation API financials).
@@ -531,10 +528,12 @@ function prepareProcessCorporationAccount(
   const corpIsStateOwned = isStateOwned(corp);
   const hasControllingParent = getControllingCorporateParent(corp) != null;
   let maxCorpNationalSharePct = 0;
-  for (const s of sectorResults) {
-    const share =
-      context.lookups.nationalDominanceShareBySectorId?.get(sectorIdHex(s.sectorId)) ?? 0;
-    if (share > maxCorpNationalSharePct) maxCorpNationalSharePct = share;
+  // Larger firms cannot qualify at any market share.
+  if (!corpIsStateOwned && !hasControllingParent && sectors.length <= SMALL_BUSINESS_MAX_SECTORS) {
+    for (const s of sectorResults) {
+      const share = context.lookups.nationalDominanceShareBySectorId?.get(s.sectorId) ?? 0;
+      if (share > maxCorpNationalSharePct) maxCorpNationalSharePct = share;
+    }
   }
   const qualifiesForSmallBusinessTaxRelief = isSmallBusinessQualifier({
     isStateOwned: corpIsStateOwned,
@@ -776,7 +775,7 @@ function prepareProcessCorporationAccount(
         carbonTier: universal.carbonIntensity.tier,
       };
     }
-    context.sectorTaxAssessmentsById.set(sectorIdHex(s.sectorId), assessment);
+    context.sectorTaxAssessmentsById.set(s.sectorId, assessment);
   }
 
   const corporateTaxOwed = totalFederalTax + totalStateTax;
