@@ -19,8 +19,6 @@ import {
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import type { Character } from "@/lib/db/types/character";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
-import type { ParliamentaryGovernment } from "@/lib/db/types/parliamentaryGovernment";
-import type { PoliticalParty } from "@/lib/db/types/party";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -141,6 +139,7 @@ export async function getEligibleCabinetCharacters(
 ): Promise<CabinetEligibleCharacter[]> {
   const runtime = await getCountryState(db, countryId);
   const isOps = runtime.governmentType === "onePartyState";
+  const allowsNonLegislators = !shadow && !parliamentaryCabinetRequiresSeat(countryId, isOps);
   const eligibleOfficeTypes = getCabinetEligibleOfficeTypes(countryId);
 
   // Chamber records supply constituency details and identify suspended legislators.
@@ -182,7 +181,7 @@ export async function getEligibleCabinetCharacters(
   const partyBySeqId = new Map(parties.map((p) => [String(p.sequentialId), p]));
 
   let characters: Character[];
-  if (!shadow && !parliamentaryCabinetRequiresSeat(countryId, isOps)) {
+  if (allowsNonLegislators) {
     characters = await charactersCollection(db)
       .find({ countryId, userId: { $exists: true } })
       .toArray();
@@ -208,14 +207,13 @@ export async function getEligibleCabinetCharacters(
       .toArray();
   }
 
-  const incompatibleHolders =
-    countryId === "UK" && !shadow
-      ? await getIncompatibleOfficeHolders(
-          db,
-          "cabinet",
-          characters.map((character) => character._id)
-        )
-      : new Set<string>();
+  const incompatibleHolders = allowsNonLegislators
+    ? await getIncompatibleOfficeHolders(
+        db,
+        "cabinet",
+        characters.map((character) => character._id)
+      )
+    : new Set<string>();
 
   return (
     characters

@@ -14,6 +14,7 @@ import {
   HAS_IMPERIAL_ROLE_DEFAULTS_BY_GOVERNMENT_TYPE,
   HEAD_OF_STATE_TITLE_DEFAULTS_BY_GOVERNMENT_TYPE,
   COUNTRY_LOCALE_OVERRIDES,
+  COUNTRIES_ALLOWING_UNELECTED_PARLIAMENTARY_MINISTERS,
   REGIONAL_ADDRESS_NAME,
 } from "@/lib/constants/countriesCoreTables";
 
@@ -147,7 +148,7 @@ export function parliamentaryCabinetRequiresSeat(
   countryId: CountryId,
   isOnePartyState: boolean
 ): boolean {
-  return countryId !== "UK" && !isOnePartyState;
+  return !isOnePartyState && !COUNTRIES_ALLOWING_UNELECTED_PARLIAMENTARY_MINISTERS.has(countryId);
 }
 
 export function isImperialCountry(
