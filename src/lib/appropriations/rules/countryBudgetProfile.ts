@@ -246,9 +246,10 @@ export function nationalBudgetDurationYears(config: CountryConfig): number {
   const layout = resolveCountryOfficeLayout(config);
   const execOffice = config.officeTypes.find((o) => o.key === layout.headOfGovernmentOfficeKey);
   const raw =
-    config.governmentType === "presidential"
+    config.nationalSupplyYears ??
+    (config.governmentType === "presidential"
       ? (execOffice?.termYears ?? config.lowerElectionSystem?.termYears ?? OMNIBUS_YEARS)
-      : (config.lowerElectionSystem?.termYears ?? execOffice?.termYears ?? OMNIBUS_YEARS);
+      : (config.lowerElectionSystem?.termYears ?? execOffice?.termYears ?? OMNIBUS_YEARS));
   if (typeof raw !== "number" || !Number.isFinite(raw)) return OMNIBUS_YEARS;
   return Math.max(MIN_OMNIBUS_YEARS, Math.min(MAX_OMNIBUS_YEARS, Math.round(raw)));
 }

@@ -1161,10 +1161,10 @@ describe("perpetualElections", () => {
       expect(mock.insertCalls.flat()).toHaveLength(0);
     });
 
-    it("spawns the next regular commons active-now with snap.endTurn + 240 end anchor right after snap resolves", async () => {
+    it("spawns the next regular commons active-now with snap.endTurn + 192 end anchor right after snap resolves", async () => {
       // Snap cycle 3 ended at LARP turn 348 (= currentTurn − 1, i.e. it just closed).
-      // Canonical post-snap cycle 4 endTurn = 348 + 240 = 588. The primary opens
-      // immediately (active now) rather than waiting for the canonical startTurn (540).
+      // Canonical post-snap cycle 4 endTurn = 348 + 192 = 540. The primary opens
+      // immediately (active now) rather than waiting for the canonical startTurn (492).
       const currentTurn = 349;
       const now = new Date("2026-04-01T00:00:00Z");
       const snapEnd = new Date(now.getTime() - 1 * MS); // turn 348 wallclock
@@ -1195,10 +1195,10 @@ describe("perpetualElections", () => {
       expect(inserted[0].status).toBe("active");
       expect(inserted[0].startTurn).toBe(currentTurn);
       expect(inserted[0].durationHours).toBe(48);
-      // endTurn = snap.endTurn (348) + 240 = 588 — snap-shift anchor preserved.
-      expect(inserted[0].endTurn).toBe(588);
+      // endTurn = snap.endTurn (348) + 192 = 540 — snap-shift anchor preserved.
+      expect(inserted[0].endTurn).toBe(540);
       expect(new Date(inserted[0].endTime!).getTime()).toBe(
-        now.getTime() + (588 - currentTurn) * MS
+        now.getTime() + (540 - currentTurn) * MS
       );
     });
 
@@ -1227,8 +1227,8 @@ describe("perpetualElections", () => {
       const { ensureUKElections } = await import("@/lib/elections/scheduling");
       await ensureUKElections(now);
       const inserted = mock.insertCalls.flat();
-      expect(inserted[0].endTurn).toBe(1468);
-      expect(inserted[0].electionYear).toBe(1982);
+      expect(inserted[0].endTurn).toBe(1420);
+      expect(inserted[0].electionYear).toBe(1981);
     });
 
     it("repairs an existing post-snap race's label without changing its deadline", async () => {
@@ -1301,12 +1301,11 @@ describe("perpetualElections", () => {
       await mountUKDb(mock);
       const { ensureUKElections } = await import("@/lib/elections/scheduling");
       await ensureUKElections(now);
-      expect(mock.insertCalls.flat()[0].shiftedScheduleEndTurn).toBe(1468);
+      expect(mock.insertCalls.flat()[0].shiftedScheduleEndTurn).toBe(1420);
     });
 
     it("keeps the snap-reset term clock for the Parliament after the post-snap one", async () => {
-      // The 1982 post-snap Parliament resolves. Its successor must land five
-      // years later (1987), not on the canonical 1990 cycle.
+      // Advance four years from the scheduled close of the older Parliament.
       const now = new Date("2026-10-09T14:00:00Z");
       const end = new Date(now.getTime() - MS);
       const resolved = {
@@ -1333,14 +1332,14 @@ describe("perpetualElections", () => {
       await ensureUKElections(now);
       const inserted = mock.insertCalls.flat();
       expect(inserted[0].cycle).toBe(8);
-      expect(inserted[0].endTurn).toBe(1707);
-      expect(inserted[0].electionYear).toBe(1987);
-      expect(inserted[0].shiftedScheduleEndTurn).toBe(1707);
+      expect(inserted[0].endTurn).toBe(1659);
+      expect(inserted[0].electionYear).toBe(1986);
+      expect(inserted[0].shiftedScheduleEndTurn).toBe(1659);
     });
 
     it("does NOT let an admin-accelerated regular commons drag the LARP calendar — cycle formula preserves canonical anchor", async () => {
       // Admin accelerated cycle 1 to resolve early at turn 100 (canonical was 267).
-      // Canonical cycle 2 must still end at 267 + 240 = 507 regardless of the admin edit.
+      // Canonical cycle 2 must still end at 267 + 192 = 459 regardless of the admin edit.
       const currentTurn = 101;
       const now = new Date("2026-04-01T00:00:00Z");
       const acceleratedEnd = new Date(now.getTime() - 1 * MS); // turn 100 wallclock
@@ -1369,10 +1368,10 @@ describe("perpetualElections", () => {
       // Primary opens immediately (active now); the calendar invariant is the endTurn.
       expect(inserted[0].status).toBe("active");
       expect(inserted[0].startTurn).toBe(currentTurn);
-      // Canonical cycle 2 endTurn = 267 + 240 = 507, ignoring admin acceleration
-      expect(inserted[0].endTurn).toBe(507);
+      // Canonical cycle 2 endTurn = 267 + 192 = 459, ignoring admin acceleration
+      expect(inserted[0].endTurn).toBe(459);
       expect(new Date(inserted[0].endTime!).getTime()).toBe(
-        now.getTime() + (507 - currentTurn) * MS
+        now.getTime() + (459 - currentTurn) * MS
       );
       expect(inserted[0].durationHours).toBe(48);
     });

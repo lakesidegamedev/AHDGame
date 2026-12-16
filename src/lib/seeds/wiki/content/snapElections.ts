@@ -47,7 +47,7 @@ The snap button is on the legislature page (in the countries listed above) and s
 | Cooldown after a snap | 336 turns (14 days at one turn per hour) |
 | Vacancy clock before an automatic snap | 96 turns |
 | Snap length | 48 turns: 24 primary, then 24 general |
-| Next regular election after a snap | Snap end turn + 240 (UK, Scotland, Wales, Italy) or + 192 (JP, DE, IE, AT, GR, ES, FI, TR, SE) |
+| Next regular election after a snap | Snap end turn + 240 (Scotland, Wales, Italy) or + 192 (UK, JP, DE, IE, AT, GR, ES, FI, TR, SE) |
 | Upper chambers affected | None |
 
 ### The moment it fires
@@ -65,7 +65,7 @@ In order, all in the same turn:
 
 ![A PM call or the vacancy clock triggers a snap, which cancels lower-chamber elections and vacates the PM seat, runs a 48-turn election, and sets the next regular election.](/wiki-images/diagrams/snap-elections-timeline.svg)
 
-The 48-turn window is **much faster** than a regular Commons cycle (240 turns) or Shūgiin cycle (192 turns). Snap campaigns are sprints: make every action count.
+The 48-turn window is **much faster** than a regular Commons cycle (192 turns) or Shūgiin cycle (192 turns). Snap campaigns are sprints: make every action count.
 
 ## When nobody is PM: the 96-turn clock
 
@@ -79,20 +79,20 @@ If you are in opposition and the government is pending with no PM formation vote
 
 The PM calls a snap at turn 1000. The Commons election and any by-elections are cancelled, Commons bills fail, and the PM is vacated. Snap primaries run turns 1000 to 1024 and the general election ends at turn 1048. The vacancy clock armed at turn 1000, so it expires at turn 1096 if nobody has been seated. That leaves 48 turns after the result to win a PM appointment vote.
 
-The snap counter now reads 1 of 2 and the cooldown runs to turn 1336 (1000 + 336), but both reset the moment any PM is seated. Whoever wins the appointment vote, the old PM included, starts with 2 snaps and no cooldown. The next regular Commons election ends at turn 1288 (1048 + 240).
+The snap counter now reads 1 of 2 and the cooldown runs to turn 1336 (1000 + 336), but both reset the moment any PM is seated. Whoever wins the appointment vote, the old PM included, starts with 2 snaps and no cooldown. The next regular Commons election ends at turn 1240 (1048 + 192).
 
 ## Afterwards: the calendar resets
 
-Snap elections shift the regular cycle forward. The next regular lower-chamber election anchors to the snap's end time, not to the original bootstrap date. A typical regular cycle is 240 turns in the UK and 192 in Japan, Germany and Ireland.
+Snap elections shift the regular cycle forward. The next regular lower-chamber election anchors to the snap's end time, not to the original bootstrap date. Regular cycles in the UK, Japan, Germany and Ireland last 192 turns.
 
 | Country | Regular cycle length | Next regular election's end turn |
 | --- | --- | --- |
-| UK Commons | 240 turns (5 game years) | Snap's end turn + 240 |
+| UK Commons | 192 turns (4 game years) | Snap's end turn + 192 |
 | JP Shūgiin | 192 turns (4 game years) | Snap's end turn + 192 |
 | DE Bundestag | 192 turns (4 game years) | Snap's end turn + 192 |
 | IE Dáil | 192 turns (modeled 4-year cycle) | Snap's end turn + 192 |
 
-The cycle counter increments: a snap that resolves at cycle N is followed by a regular cycle N+1 whose end turn sits 240 (UK) or 192 (JP, DE) turns after the snap's end turn.
+The cycle counter increments: a snap that resolves at cycle N is followed by a regular cycle N+1 whose end turn sits one regular term after the snap's end turn.
 
 What a snap does not touch:
 

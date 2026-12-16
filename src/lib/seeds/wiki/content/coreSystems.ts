@@ -28,7 +28,7 @@ Terms are measured in turns, and [Election Mechanics](/wiki/election-mechanics) 
 | US Senate | 288 | 12 | 6 (three staggered classes) |
 | US President | 192 | 8 | 4 |
 | US Governor, State Senate | 192 | 8 | 4 |
-| UK House of Commons | 240 | 10 | 5 |
+| UK House of Commons | 192 | 8 | 4 |
 | German Bundestag | 192 | 8 | 4 |
 | Japanese House of Councillors | 288 | 12 | 6 |
 | Irish Dáil | 192 | 8 | 4 |
