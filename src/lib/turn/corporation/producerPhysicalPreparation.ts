@@ -1302,6 +1302,24 @@ export function prepareProducerPhysicalSector(input: {
   plan.otherOperatingCost = siteBills.running * scopeMultiplier;
   // Cold upkeep alone: the floor the site bill keeps when short inputs cut the run.
   plan.idleOperatingCost = siteBills.idle;
+  if (!isStore) {
+    const previousWear =
+      priorReceipt?.worldEpoch === input.worldEpoch &&
+      priorReceipt.turn <= openingTurn &&
+      priorReceipt.overproductionMaintenance
+        ? Math.max(
+            0,
+            priorReceipt.overproductionMaintenance.wear - (openingTurn - priorReceipt.turn)
+          )
+        : 0;
+    if (previousWear > 0 || policyOutput > 1) {
+      plan.overproductionMaintenance = {
+        openingWear: previousWear,
+        neutralOutput:
+          (plan.capacityUnits * plan.activeFraction * plan.outputMultiplier) / policyOutput,
+      };
+    }
+  }
   // Value active capacity at current market reference prices so nominal
   // circular-flow income stays aligned with current output prices instead of
   // silently eroding when prices move away from Turn-1 base prices.

@@ -1,5 +1,6 @@
 "use client";
 
+import { MAX_PRODUCTION_WEAR } from "@/lib/market/producerMarket/rules/overproductionMaintenance";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { InfoTooltip } from "@/components/InfoTooltip";
@@ -231,6 +232,16 @@ export default function MarketMoneyPanel({
             value: otherSplit.siteRunningAnchor ?? 0,
             help: "The running bill for the sites themselves (rent, maintenance, upkeep on the running part), excluding idle upkeep above.",
           },
+          ...(otherSplit.productionWear != null
+            ? [
+                {
+                  key: "overproduction-maintenance",
+                  label: "Overproduction maintenance",
+                  value: otherSplit.overproductionMaintenanceAnchor ?? 0,
+                  help: `Wear is ${otherSplit.productionWear.toFixed(1)} of ${MAX_PRODUCTION_WEAR}. Actual output above the normal plan adds wear. Normal or idle turns reduce it.`,
+                },
+              ]
+            : []),
           {
             key: "minor-input-premium",
             label: "Premium for missing minor inputs",
@@ -255,7 +266,9 @@ export default function MarketMoneyPanel({
             value: otherSplit.dominanceCostAnchor ?? 0,
             help: "Extra running cost because your company holds more than half of this sector in the state.",
           },
-        ].filter((line) => Math.round(line.value) !== 0)
+        ].filter(
+          (line) => line.key === "overproduction-maintenance" || Math.round(line.value) !== 0
+        )
       : []),
     ...(!otherSplit || Math.round(otherSplit.remainderAnchor) !== 0
       ? [

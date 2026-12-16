@@ -583,6 +583,7 @@ export function buildSectorPlantsSection(args: {
   const otherBreakdown = funded
     ? (() => {
         const siteRunningAnchor = funded.siteRunningAnchor;
+        const overproductionMaintenanceAnchor = funded.overproductionMaintenanceAnchor ?? 0;
         const minorInputPremiumAnchor = funded.minorInputPremiumAnchor;
         const inventoryWriteOffAnchor = funded.inventoryWriteOffAnchor;
         const managementOverheadAnchor = funded.managementOverheadAnchor ?? 0;
@@ -592,6 +593,9 @@ export function buildSectorPlantsSection(args: {
           inventoryCarryAnchor: 0,
           eventsAnchor: 0,
           siteRunningAnchor,
+          ...(funded.productionWear != null
+            ? { overproductionMaintenanceAnchor, productionWear: funded.productionWear }
+            : {}),
           minorInputPremiumAnchor,
           inventoryWriteOffAnchor,
           managementOverheadAnchor,
@@ -600,6 +604,7 @@ export function buildSectorPlantsSection(args: {
           remainderAnchor:
             otherOperatingAnchor -
             siteRunningAnchor -
+            overproductionMaintenanceAnchor -
             minorInputPremiumAnchor -
             inventoryWriteOffAnchor -
             managementOverheadAnchor -

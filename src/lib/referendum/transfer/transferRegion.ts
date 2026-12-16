@@ -84,7 +84,7 @@ export interface TransferRegionArgs {
 
 export interface TransferRegionResult {
   ok: boolean;
-  skipped?: "already-transferred" | "region-not-found";
+  skipped?: "already-transferred" | "region-not-found" | "source-country-changed";
   report?: {
     evacuated: EvacuateRegionPoliticsResult;
     rescoped: Array<{ collection: string; matched: number }>;
@@ -126,6 +126,9 @@ async function transferRegionInTransaction(
       await transferResetV2RegionToIreland(db, regionId);
     }
     return { ok: true, skipped: "already-transferred" };
+  }
+  if (region.countryId !== fromCountryId) {
+    return { ok: false, skipped: "source-country-changed" };
   }
 
   if (countryHasFeature("ukLib", fromCountryId) && countryHasFeature("ieLib", toCountryId)) {
