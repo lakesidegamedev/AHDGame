@@ -116,6 +116,9 @@ import { sumStateTransportSpending } from "@/lib/market/producerMarket/rules/mob
 import { substepMarkerWithCpu } from "@/lib/observability/phaseSubsteps";
 import type { IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
 import { getMechanicalLawLevelsByCountry } from "@/lib/mechanicalLaws/levels";
+import { authoritativeCurrencyRates } from "@/lib/currency/rules/authoritativeCurrencyRates";
+import { withAuthoredEraRates } from "@/lib/currency/corporationCapital";
+import { rankSbaCompanies } from "@/lib/mechanicalLaws/sbaSize";
 import { smallBusinessTaxReductionPctForLevel } from "@/lib/mechanicalLaws/rules";
 
 export function startCorporationTradeReconciliation(db: Db, embargoTurn: Promise<number>) {
@@ -1388,7 +1391,13 @@ export async function buildCorporationLookups(
     domesticCorpTaxRateByCountry,
     foreignCorpTaxRateByCountry,
     ...(smallBusinessTaxReductionPctByCountry.size > 0
-      ? { smallBusinessTaxReductionPctByCountry }
+      ? {
+          smallBusinessTaxReductionPctByCountry,
+          smallBusinessRanks: rankSbaCompanies(
+            corporations,
+            withAuthoredEraRates(authoritativeCurrencyRates(exchangeRateDocs), worldPreset)
+          ),
+        }
       : {}),
     ...(universalTaxesEnabled()
       ? { universalTaxRatesByCountry: buildUniversalTaxRatesByCountry(federalBudgets) }

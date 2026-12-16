@@ -6,6 +6,10 @@ import {
   stopIsolatedMongod,
   type IsolatedMongod,
 } from "@/lib/test-utils/realMongoFixture";
+import { notifySbaEligibility } from "./sbaNotifications";
+import { loadBorrowerSnapshot } from "./lending";
+import { loadSbaOffer } from "./sbaOffer";
+import { resolveSourceLink } from "@/lib/inbox/sourceLink";
 import { changeSba } from "./sbaLine";
 import { serviceSba } from "./sbaTurn";
 import { perTurnInterestOn } from "./rules/loans";
@@ -21,6 +25,7 @@ vi.mock("./corporateUnderwritingLoader", () => ({
 vi.mock("@/lib/currency/corporationCapital", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/currency/corporationCapital")>()),
   loadFxRatesByCurrency: async () => new Map([["USD", 1]]),
+  loadValuationFxRates: async () => new Map([["USD", 1]]),
 }));
 vi.mock("@/lib/mechanicalLaws/levels", () => ({
   getMechanicalLawLevels: async () => ({ smallBusinessLending: 4 }),
@@ -63,6 +68,13 @@ describe.runIf(REAL_MONGO_ENABLED)("SBA settlement", () => {
       loans = db.collection("bankLoans");
     await firms.insertOne({
       _id: id,
+      name: "Sample",
+      ceoType: "character",
+      ceoId: new ObjectId(),
+      userId: new ObjectId(),
+      sequentialId: 75,
+      sharePrice: 1,
+      totalShares: 1000,
       countryId: "US",
       liquidCurrencyCode: "USD",
       liquidCapital: 50,
@@ -77,6 +89,28 @@ describe.runIf(REAL_MONGO_ENABLED)("SBA settlement", () => {
       reserveBalance?: number;
     }>("centralBanks");
     await cb.insertOne({ _id: authority, primeRate: 5 });
+    const peer = new ObjectId();
+    await firms.insertOne({
+      _id: peer,
+      ceoType: "character",
+      countryId: "US",
+      sharePrice: 2,
+      totalShares: 1000,
+    });
+    const company = await db
+      .collection<import("@/lib/db/types/corporation").Corporation>("corporations")
+      .findOne({ _id: id });
+    expect(await loadSbaOffer(db, company!, "USD", 5)).toMatchObject({ relief: 4, multiplier: 2 });
+    expect(await notifySbaEligibility(db, 5)).toBe(1);
+    const notification = await db
+      .collection("notifications")
+      .findOne({ type: "corp_sba_available" });
+    expect(notification?.metadata.recipientCharacterId).toBe(String(company!.ceoId));
+    expect(resolveSourceLink("corp_sba_available", notification?.metadata)?.href).toBe(
+      "/corporation/75?tab=finance&sub=credit#sba-credit"
+    );
+    await db.collection("notifications").deleteMany({});
+    expect(await notifySbaEligibility(db, 5)).toBe(0);
     const draw = { action: "draw", amount: 300, rate: 4.5, version: 0, turn: 5 } as const;
     const results = await Promise.all([1, 2].map(() => changeSba(db, id, 5, () => true, draw)));
     expect(results.filter((x) => "amount" in x)).toHaveLength(1);
@@ -91,6 +125,16 @@ describe.runIf(REAL_MONGO_ENABLED)("SBA settlement", () => {
         cashReserves: 20,
         lendingOffset: 2.5,
       },
+    });
+    const lender = await db
+      .collection<import("@/lib/db/types/corporation").Corporation>("corporations")
+      .findOne({ _id: bank });
+    const privateQuote = () =>
+      loadBorrowerSnapshot(db, lender!.bankCharter!, "USD", { type: "corporation", id }, 5, {
+        lender: lender!,
+      });
+    expect(await privateQuote()).toMatchObject({
+      snapshot: { smallBusinessRateSubsidyPp: 4, smallBusinessCreditMultiplier: 2 },
     });
     await db
       .collection<{ _id: string; treasuryCashLedgerEnabled: boolean }>("gameConfig")
@@ -126,7 +170,9 @@ describe.runIf(REAL_MONGO_ENABLED)("SBA settlement", () => {
     const interest = perTurnInterestOn(300, 4.5);
     expect((await cb.findOne({ _id: authority }))?.reserveBalance).toBeCloseTo(interest);
     expect((await firms.findOne({ _id: id }))?.liquidCapital).toBeCloseTo(350 - interest);
-    await firms.updateOne({ _id: id }, { $set: { ownershipState: "stateOwned" } });
+    await firms.updateOne({ _id: id }, { $set: { sharePrice: 3 } });
+    expect(await loadSbaOffer(db, company!, "USD", 6)).toBeUndefined();
+    expect(await privateQuote()).not.toHaveProperty("snapshot.sba");
     const next = { ...draw, version: 2, turn: 6 };
     expect(await changeSba(db, id, 6, () => true, next)).toHaveProperty("error");
     expect(await changeSba(db, id, 6, () => true, { ...next, action: "repay" })).toMatchObject({

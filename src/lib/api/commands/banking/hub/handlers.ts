@@ -21,6 +21,7 @@ import { privateHolderSavingsApyPercent } from "@/lib/banking/rules/rates";
 import { cashBackedDeposits } from "@/lib/banking/bankCash";
 import { getLendableHeadroom } from "@/lib/banking/reserves";
 import { namedLoanAvailableCash, namedLoanHeadroom } from "@/lib/banking/rules/loans";
+import { quoteSba } from "@/lib/banking/sbaLine";
 import { loadSbaOffer } from "@/lib/banking/sbaOffer";
 import { relatedSbaLender, SBA_STRESS_TERM } from "@/lib/banking/rules/sba";
 import { namedLoanPaymentDue } from "@/lib/banking/rules/lendingMath";
@@ -451,6 +452,8 @@ async function handleGET() {
         ceoType: 1,
         caretakerCeo: 1,
         ceoVacant: 1,
+        suspended: 1,
+        nppInsolventSinceTurn: 1,
         creditRatingSnapshot: 1,
         shareholders: 1,
         totalShares: 1,
@@ -516,6 +519,10 @@ async function handleGET() {
               {
                 ...metrics,
                 sba,
+                sbaLine:
+                  sba && directCeoCorps.includes(c)
+                    ? await quoteSba(db, c, currentTurn, { offer: sba, income: inc, metrics })
+                    : undefined,
                 linePayment: line
                   ? namedLoanPaymentDue(line.outstanding, line.ratePercent, SBA_STRESS_TERM)
                   : 0,
@@ -534,6 +541,8 @@ async function handleGET() {
           currency: (resolveCorpLiquidCurrencyCode(c) ?? "USD") as CurrencyCode,
           creditRating: c.creditRatingSnapshot ?? null,
           sba: uw?.sba,
+          sbaLine: uw?.sbaLine,
+          pathId: corporationPathIdFromDoc(c),
           otherDebtServicePerTurn: (uw?.otherDebtServicePerTurn ?? 0) + (uw?.linePayment ?? 0),
           equityCap: uw?.equityCap,
           netBookEquity: uw?.netBookEquity,

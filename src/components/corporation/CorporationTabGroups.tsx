@@ -242,6 +242,7 @@ export function buildCorpNavTabs(
     if (members.length === 0) continue;
     nav.push({
       id: group.id,
+      badge: group.id === "finance" ? extras?.badges?.credit : undefined,
       label: group.label,
       icon: group.icon,
       tooltip: group.tooltip,

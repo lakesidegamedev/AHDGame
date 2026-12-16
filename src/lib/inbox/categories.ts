@@ -108,6 +108,7 @@ export const CATEGORY_OF: Record<NotificationType, InboxCategory> = {
   resource_income: "standing",
   // treasury
   wire_received: "treasury",
+  corp_sba_available: "treasury",
   corp_credit_rating_change: "treasury",
   corp_bond_due_soon: "treasury",
   cb_auction_shortfall: "treasury",

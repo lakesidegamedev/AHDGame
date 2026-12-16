@@ -27,7 +27,7 @@ import { indexFundOwnershipFraction } from "@/lib/corporations/indexOwnership";
 import { sectorConstructionInProgressAnchor } from "@/lib/corporations/sectorProfitBasis";
 import { getLegalStructureForCorp } from "@/lib/corporations/legalStructure";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
-import { isSmallBusinessQualifier, SMALL_BUSINESS_MAX_SECTORS } from "@/lib/mechanicalLaws/rules";
+import { isSmallBusinessQualifier } from "@/lib/mechanicalLaws/rules";
 import { activeParentDividendFloorPct } from "@/lib/corporations/subsidiaries/helpers";
 
 import {
@@ -527,19 +527,10 @@ function prepareProcessCorporationAccount(
   const sectorUniversalAssessments: (SectorUniversalTaxAssessment | undefined)[] = [];
   const corpIsStateOwned = isStateOwned(corp);
   const hasControllingParent = getControllingCorporateParent(corp) != null;
-  let maxCorpNationalSharePct = 0;
-  // Larger firms cannot qualify at any market share.
-  if (!corpIsStateOwned && !hasControllingParent && sectors.length <= SMALL_BUSINESS_MAX_SECTORS) {
-    for (const s of sectorResults) {
-      const share = context.lookups.nationalDominanceShareBySectorId?.get(s.sectorId) ?? 0;
-      if (share > maxCorpNationalSharePct) maxCorpNationalSharePct = share;
-    }
-  }
   const qualifiesForSmallBusinessTaxRelief = isSmallBusinessQualifier({
     isStateOwned: corpIsStateOwned,
     hasControllingParent,
-    sectorCount: sectors.length,
-    maxNationalSharePercent: maxCorpNationalSharePct,
+    size: context.lookups.smallBusinessRanks?.get(corp._id.toString()),
   });
 
   for (let index = 0; index < sectorResults.length; index++) {

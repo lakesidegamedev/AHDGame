@@ -4,6 +4,7 @@ import { BANKING_POLICY_ALL_ON } from "@/lib/banking/rules/policy";
 import type { BankingSnapshot, BorrowerSnapshot } from "@/lib/banking/rules/boundary";
 import {
   isSmallBusinessQualifier,
+  smallBusinessRanks,
   smallBusinessCreditMultiplierForLevel,
   smallBusinessLoanSubsidyPpForLevel,
   smallBusinessTaxReductionPctForLevel,
@@ -47,47 +48,28 @@ function makeBankSnapshot(primeRate = 5): BankingSnapshot {
 }
 
 describe("small business eligibility & law schedules", () => {
-  it("qualifies only independent private small firms with <=5 sectors and <10% national share", () => {
-    expect(
+  it("ranks players and NPPs separately, includes boundary ties and preserves ownership guards", () => {
+    const ranks = smallBusinessRanks([
+      ...[15, 10, 20, 15, 100, 0, NaN].map((capAnchor, i) => ({
+        id: String(i),
+        group: "player" as const,
+        capAnchor,
+      })),
+      ...[1, 2, 3].map((capAnchor, i) => ({ id: "n" + i, group: "npp" as const, capAnchor })),
+    ]);
+    const qualifies = (id: string, state = false, parent = false) =>
       isSmallBusinessQualifier({
-        isStateOwned: false,
-        hasControllingParent: false,
-        sectorCount: 3,
-        maxNationalSharePercent: 4.5,
-      })
-    ).toBe(true);
+        isStateOwned: state,
+        hasControllingParent: parent,
+        size: ranks.get(id),
+      });
+    expect(ranks.get("0")).toEqual({ group: "player", rank: 2, count: 5, limit: 2 });
+    expect(ranks.get("n1")).toEqual({ group: "npp", rank: 2, count: 3, limit: 2 });
     expect(
-      isSmallBusinessQualifier({
-        isStateOwned: true,
-        hasControllingParent: false,
-        sectorCount: 2,
-        maxNationalSharePercent: 1,
-      })
-    ).toBe(false);
-    expect(
-      isSmallBusinessQualifier({
-        isStateOwned: false,
-        hasControllingParent: true,
-        sectorCount: 2,
-        maxNationalSharePercent: 1,
-      })
-    ).toBe(false);
-    expect(
-      isSmallBusinessQualifier({
-        isStateOwned: false,
-        hasControllingParent: false,
-        sectorCount: 6,
-        maxNationalSharePercent: 1,
-      })
-    ).toBe(false);
-    expect(
-      isSmallBusinessQualifier({
-        isStateOwned: false,
-        hasControllingParent: false,
-        sectorCount: 2,
-        maxNationalSharePercent: 10,
-      })
-    ).toBe(false);
+      ["1", "0", "3", "2", "4", "5", "6", "n0", "n1", "n2"].map((id) => qualifies(id))
+    ).toEqual([true, true, true, false, false, false, false, true, true, false]);
+    expect(qualifies("1", true)).toBe(false);
+    expect(qualifies("1", false, true)).toBe(false);
   });
 
   it("maps law levels 0..4 to tax relief, rate subsidy, and LOC credit multiplier", () => {

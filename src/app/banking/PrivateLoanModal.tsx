@@ -74,6 +74,7 @@ export interface PrivateLoanModalProps {
   loans: PrivateLoanRecord[];
   hasCharacter: boolean;
   initialBankId?: string;
+  initialCorporationId?: string;
   onClose: () => void;
   onChanged: () => Promise<void>;
   showToast: ShowToast;
@@ -91,6 +92,7 @@ export function PrivateLoanModal({
   loans,
   hasCharacter,
   initialBankId,
+  initialCorporationId,
   onClose,
   onChanged,
   showToast,
@@ -107,10 +109,10 @@ export function PrivateLoanModal({
       initialBankId && banks.some((bank) => bank.corporationId === initialBankId)
         ? banks.find((bank) => bank.corporationId === initialBankId)
         : banks[0];
-    if (initialBank?.charterType === "investment") return "corporation";
+    if (initialCorporationId || initialBank?.charterType === "investment") return "corporation";
     return hasCharacter ? "character" : "corporation";
   });
-  const [corpId, setCorpId] = useState(ceoCorporations[0]?.id ?? "");
+  const [corpId, setCorpId] = useState(initialCorporationId ?? ceoCorporations[0]?.id ?? "");
   const [principal, setPrincipal] = useState("");
   const [termTurns, setTermTurns] = useState("12");
   const [busy, setBusy] = useState(false);

@@ -122,8 +122,7 @@ export const DOMINANT_HORIZONTAL_CROSS_OWNERSHIP_CAP_PERCENT = 10;
 
 /**
  * Small Business Tax Relief Act (all countries): federal corporate tax
- * reduction (%) for qualifying small/challenger firms (<=5 sectors, <10%
- * national industry share). Indexed by law level 0..4.
+ * reduction (%) for qualifying small firms, indexed by law level 0..4.
  */
 export const SMALL_BUSINESS_TAX_REDUCTION_PCT_BY_LEVEL: readonly number[] = [0, 15, 25, 35, 50];
 
@@ -155,23 +154,45 @@ export function smallBusinessCreditMultiplierForLevel(level: MechanicalLawLevel)
   return SMALL_BUSINESS_CREDIT_MULTIPLIER_BY_LEVEL[level] ?? 1;
 }
 
-export const SMALL_BUSINESS_MAX_SECTORS = 5;
-export const SMALL_BUSINESS_MAX_NATIONAL_SHARE_PERCENT = 10;
 export const SMALL_BUSINESS_MIN_LOAN_RATE_PERCENT = 1;
+export const SMALL_BUSINESS_PERCENT = 40;
 
-/**
- * Pure eligibility gate shared by Small Business Tax Relief and the Small
- * Business Credit Program (SBA / SME lending & LOC support). Excludes
- * state-owned firms and subsidiaries controlled (>50%) by another corporation
- * so conglomerates cannot farm small-business incentives via shell entities.
- */
+export type SmallBusinessRank = {
+  group: "player" | "npp";
+  rank: number;
+  count: number;
+  limit: number;
+};
+
+/** Nearest-rank percentile. Equal capitalizations share the lowest rank in the tie. */
+export function smallBusinessRanks(
+  rows: readonly {
+    id: string;
+    group: SmallBusinessRank["group"];
+    capAnchor: number;
+  }[]
+) {
+  const ranks = new Map<string, SmallBusinessRank>();
+  for (const group of ["player", "npp"] as const) {
+    const sorted = rows
+      .filter((r) => r.group === group && Number.isFinite(r.capAnchor) && r.capAnchor > 0)
+      .sort((a, b) => a.capAnchor - b.capAnchor);
+    const count = sorted.length;
+    const limit = Math.ceil((count * SMALL_BUSINESS_PERCENT) / 100);
+    let rank = 0;
+    sorted.forEach((row, i) => {
+      if (row.capAnchor !== sorted[i - 1]?.capAnchor) rank = i + 1;
+      ranks.set(row.id, { group, rank, count, limit });
+    });
+  }
+  return ranks;
+}
+
 export function isSmallBusinessQualifier(input: {
   isStateOwned: boolean;
   hasControllingParent: boolean;
-  sectorCount: number;
-  maxNationalSharePercent: number;
+  size: SmallBusinessRank | undefined;
 }): boolean {
-  if (input.isStateOwned || input.hasControllingParent) return false;
-  if (input.sectorCount > SMALL_BUSINESS_MAX_SECTORS) return false;
-  return input.maxNationalSharePercent < SMALL_BUSINESS_MAX_NATIONAL_SHARE_PERCENT;
+  const { size } = input;
+  return !input.isStateOwned && !input.hasControllingParent && !!size && size.rank <= size.limit;
 }

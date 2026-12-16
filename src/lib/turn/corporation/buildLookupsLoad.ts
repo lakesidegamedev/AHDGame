@@ -57,6 +57,7 @@ type CorporationTurnOmittedField =
   | "logoUrl"
   | "headerImageUrl"
   | "ceoHistory"
+  | "sbaNotifiedCeoIds"
   | "bankLoanInterestCurrencyByTurn"
   | "bankLoanInterestPaidByTurn"
   | "manufacturingProductDevelopmentReceiptV2"

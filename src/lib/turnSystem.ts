@@ -97,6 +97,7 @@ import {
   combinePhasePredicates,
   getSingleplayerPhasePredicate,
 } from "@/simulation/phases/singleplayerPhases";
+import { notifySbaEligibility } from "@/lib/banking/sbaNotifications";
 import { runPostTurnIntegrityScans } from "@/lib/turn/postTurnScans";
 import { runCommittedTurnReporting } from "@/lib/turn/committedTurnReporting";
 import { inProcessTurnRefusal } from "@/lib/turn/turnWorkerHandoff";
@@ -745,6 +746,9 @@ async function processTurnImpl(
     healthSnapshotWritten = reporting.healthWritten;
     lastHealth = reporting.health;
     if (!localSingleplayer) {
+      void notifySbaEligibility(db, context.newTurn).catch((err) =>
+        logger.warn("post-turn", "SBA eligibility notices failed", { error: err })
+      );
       // Anti-abuse scans run after commit so they never hold up the turn;
       // started after reporting because the suspect scan reads this turn's
       // portfolio history. Results land on the turn log under postTurnScans.

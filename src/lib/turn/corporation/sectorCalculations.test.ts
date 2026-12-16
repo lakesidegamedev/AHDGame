@@ -8,6 +8,7 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
+import { rankSbaCompanies } from "@/lib/mechanicalLaws/sbaSize";
 import { processSectors } from "./sectorCalculations";
 import type { CorporationLookups } from "./types";
 import type { LabourContext } from "@/lib/labour/laborCost";
@@ -1168,6 +1169,43 @@ describe("corporate tax deduction", () => {
 
     // Pre-tax income ≈ 1000 × soft-capped margin; net = ×0.8 after 20% tax.
     expect(result.totalIncomeGenerated).toBeCloseTo(1000 * EFF_MARGIN_100 * 0.8, 1);
+  });
+
+  it("applies SBA tax relief on market cap rank even with sixteen domestic sites", () => {
+    const run = (sharePrice: number) => {
+      const corp = makeCorp({ sharePrice, ceoType: "character", liquidCurrencyCode: "USD" });
+      const sectors = Array.from({ length: 16 }, () =>
+        makeSector(corp._id, {
+          countryId: "US",
+          stateId: "US-CA",
+          revenue: 24000,
+          profitMargin: 50,
+          targetGrowthRate: 0,
+          currentGrowthRate: 0,
+        })
+      );
+      const lookups = baseLookups([corp], sectors);
+      lookups.domesticCorpTaxRateByCountry.set("US", 20);
+      lookups.domesticStateCorpTaxRateByState.set("US-CA", 10);
+      lookups.smallBusinessTaxReductionPctByCountry = new Map([["US", 50]]);
+      lookups.smallBusinessRanks = rankSbaCompanies(
+        [
+          corp,
+          makeCorp({ sharePrice: 6, liquidCurrencyCode: "CAD" }),
+          makeCorp({ sharePrice: 0.1, ceoType: "npp", liquidCurrencyCode: "USD" }),
+        ],
+        new Map([
+          ["USD", 1],
+          ["CAD", 2],
+        ])
+      );
+      return processSectors(lookups, 1, new Date()).corpSnapshots[0];
+    };
+    const small = run(2);
+    const large = run(4);
+    expect(large.federalTaxPaid).toBeGreaterThan(0);
+    expect(small.federalTaxPaid).toBeCloseTo(large.federalTaxPaid / 2, 2);
+    expect(small.stateTaxPaid).toBeCloseTo(large.stateTaxPaid, 2);
   });
 
   it("applies both federal and state tax per-sector (single-country baseline)", () => {
