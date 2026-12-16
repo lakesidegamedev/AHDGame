@@ -517,7 +517,7 @@ interface CeoOperationsTableProps {
 /**
  * Every holding on one compact desktop-fit row with inline output, pricing,
  * wage, and build controls. Row checkboxes target both bulk levers and the
- * multi-sector Build capacity dialog.
+ * multi-sector Build plants dialog.
  */
 export default function CeoOperationsTable({
   corporation,
@@ -699,8 +699,8 @@ export default function CeoOperationsTable({
         plantsMode && sectors.length > 0 ? (
           <SmallButton tone="primary" onClick={() => setBulkBuildOpen(true)}>
             {activeSelectedIds.length > 0
-              ? `Build capacity (${activeSelectedIds.length})`
-              : "Build capacity"}
+              ? `Build plants (${activeSelectedIds.length})`
+              : "Build plants"}
           </SmallButton>
         ) : undefined
       }
