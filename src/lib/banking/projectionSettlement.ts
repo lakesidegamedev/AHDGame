@@ -42,6 +42,7 @@ type Outcome = { ok: true; newlyApplied: boolean } | { ok: false; error: string 
 type BatchCollection = "bankLoans" | "bonds";
 type TargetId = string | number | ObjectId;
 type Delivery = {
+  frozenId: unknown;
   id: TargetId;
   receipt: Receipt;
   filter: Filter<Target>;
@@ -242,21 +243,75 @@ export async function flushProjectionBatch(
   if (!delivered.length) return new Set();
 
   const now = new Date();
-  const marks = Object.fromEntries(
-    delivered.flatMap(({ receipt: { index } }) => [
-      [`projections.${index}.applied`, true],
-      [`projections.${index}.appliedAt`, now],
-    ])
-  );
-  const ack = await bankMoneyMovesCollection<Journal>(db).updateOne(
-    {
-      _id: key,
-      status: { $ne: "rejected" },
-      $and: delivered.map(({ id, receipt }) => projectionIdentity(batch.collection, id, receipt)),
-    },
-    { $set: marks }
-  );
-  if (!ack.matchedCount) throw new Error("Projection batch requires journal reconciliation");
+  const journal = bankMoneyMovesCollection<Journal>(db);
+  const scope = { _id: key, status: { $ne: "rejected" } };
+  let acknowledged = false;
+  // A fresh construction book usually starts with a long uninterrupted run
+  // of loans. Match each target in order and mark just that prefix. Leave
+  // any later bank totals or collateral releases for their own receipts.
+  if (
+    batch.collection === "bankLoans" &&
+    delivered.length >= 64 &&
+    delivered.every(({ receipt }, index) => receipt.index === index)
+  ) {
+    const count = delivered.length;
+    const prefix = {
+      $slice: [{ $cond: [{ $isArray: "$projections" }, "$projections", []] }, count],
+    };
+    const ack = await journal.updateOne(
+      {
+        ...scope,
+        $expr: {
+          $eq: [
+            {
+              $map: {
+                input: prefix,
+                as: "row",
+                in: ["$$row.projection.collection", "$$row.projection.filter._id"],
+              },
+            },
+            { $literal: delivered.map(({ frozenId }) => [batch.collection, frozenId]) },
+          ],
+        },
+      },
+      [
+        {
+          $set: {
+            projections: {
+              $concatArrays: [
+                {
+                  $map: {
+                    input: prefix,
+                    as: "row",
+                    in: { $mergeObjects: ["$$row", { applied: true, appliedAt: now }] },
+                  },
+                },
+                { $slice: ["$projections", count, { $size: "$projections" }] },
+              ],
+            },
+          },
+        },
+      ]
+    );
+    acknowledged = ack.matchedCount === 1;
+  }
+  // Keep the individual checks for sparse deliveries and equivalent id encodings.
+  if (!acknowledged) {
+    const marks = Object.fromEntries(
+      delivered.flatMap(({ receipt: { index } }) => [
+        [`projections.${index}.applied`, true],
+        [`projections.${index}.appliedAt`, now],
+      ])
+    );
+    const ack = await journal.updateOne(
+      {
+        ...scope,
+        $and: delivered.map(({ id, receipt }) => projectionIdentity(batch.collection, id, receipt)),
+      },
+      { $set: marks }
+    );
+    if (!ack.matchedCount) throw new Error("Projection batch requires journal reconciliation");
+  }
   await projectionBatchLookupCollection(db, batch.collection).bulkWrite(
     delivered.map(({ id, receipt }) => ({
       updateOne: {
@@ -446,6 +501,7 @@ function planDelivery(
   };
   return {
     id: filter._id,
+    frozenId: projection.filter?._id,
     receipt,
     filter: { $and: [filter, guard] } as Filter<Target>,
     update: pipeline

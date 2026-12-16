@@ -512,6 +512,31 @@ async function splitConflictingProjections(
   return fresh?.projections ?? records;
 }
 
+// A large fresh book can check every slot in one pass. Require the exact
+// length before addressing the whole array. Missing or malformed entries
+// cannot satisfy the strict boolean test. A miss takes the serial claim path.
+function unclaimedConstructionBook(count: number) {
+  return {
+    projections: { $size: count },
+    $expr: {
+      $allElementsTrue: [
+        {
+          $map: {
+            input: { $cond: [{ $isArray: "$projections" }, "$projections", []] },
+            as: "row",
+            in: {
+              $and: [
+                { $eq: ["$$row.applied", false] },
+                { $in: [{ $type: "$$row.claimedAt" }, ["null", "missing"]] },
+              ],
+            },
+          },
+        },
+      ],
+    },
+  };
+}
+
 async function finishProjections(
   db: Db,
   transition: BankingTransition,
@@ -609,22 +634,33 @@ async function finishProjections(
       : undefined;
   if ((ownedRecords && records.length > 1) || (unstartedConstruction && loanBatch)) {
     const claimedAt = new Date();
-    const guard = ownedRecords
-      ? Object.fromEntries(
-          records.flatMap((_, i) => [
-            [`projections.${i}.claimedAt`, null],
-            [`projections.${i}.applied`, false],
-          ])
-        )
-      : {
-          kind: "loan_service_construction_batch",
-          legs: { $not: { $elemMatch: { applied: { $ne: true } } } },
-          projectionsCompletedAt: { $exists: false },
-          projections: { $eq: records },
-        };
+    const claimWholeBook =
+      ownedRecords &&
+      loanBatch &&
+      transition.kind === "loan_service_construction_batch" &&
+      records.length >= 64;
+    const guard = claimWholeBook
+      ? unclaimedConstructionBook(records.length)
+      : ownedRecords
+        ? Object.fromEntries(
+            records.flatMap((_, i) => [
+              [`projections.${i}.claimedAt`, null],
+              [`projections.${i}.applied`, false],
+            ])
+          )
+        : {
+            kind: "loan_service_construction_batch",
+            legs: { $not: { $elemMatch: { applied: { $ne: true } } } },
+            projectionsCompletedAt: { $exists: false },
+            projections: { $eq: records },
+          };
     const claim = await journal.updateOne(
       { _id: transition.key, status: { $ne: "rejected" }, ...guard },
-      { $set: Object.fromEntries(records.map((_, i) => [`projections.${i}.claimedAt`, claimedAt])) }
+      {
+        $set: claimWholeBook
+          ? { "projections.$[].claimedAt": claimedAt }
+          : Object.fromEntries(records.map((_, i) => [`projections.${i}.claimedAt`, claimedAt])),
+      }
     );
     ownsAllProjections = claim.matchedCount === 1;
   }
