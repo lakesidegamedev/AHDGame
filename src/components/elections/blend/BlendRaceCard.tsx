@@ -13,6 +13,7 @@
  */
 
 import Link from "next/link";
+import { Avatar } from "@/components/Avatar";
 import type { EntryAction } from "@/lib/elections/entryEligibility";
 import type {
   BlendCandidateRow,
@@ -63,6 +64,30 @@ function chipBackground(phase: BlendRaceCardModel["phase"]): string {
   }
 }
 
+function CandidateIdentity({ row }: { row: BlendCandidateRow }) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5 align-middle">
+      <span aria-hidden="true">
+        <Avatar url={row.avatarUrl} name={row.name} size="size-6" />
+      </span>
+      <span className="min-w-0 break-words">
+        {row.profileHref ? (
+          <Link href={row.profileHref} className="underline decoration-muted underline-offset-2">
+            {row.name}
+          </Link>
+        ) : (
+          row.name
+        )}
+        {row.isNpp && (
+          <span className="ml-1 rounded bg-card-elevated px-1 text-body-sm font-semibold text-muted">
+            NPP
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
+
 function CandidateRow({
   row,
   showSeats,
@@ -80,8 +105,8 @@ function CandidateRow({
         aria-hidden
       />
       <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-        <span className="min-w-0 truncate text-body-lg text-foreground">
-          {row.name}
+        <span className="min-w-0 text-body text-foreground">
+          <CandidateIdentity row={row} />
           {row.isYou && <span className="text-muted"> (you)</span>}
         </span>
         {row.isWinner && (
@@ -157,7 +182,14 @@ export function BlendRaceCard({
         {/* ── Editorial count: kicker, verdict, standfirst ── */}
         <div className="text-body-sm font-medium text-muted">{card.kicker}</div>
         <h3 className="mt-1.5 text-body-lg font-bold leading-[1.18] tracking-tight text-foreground">
-          {card.verdict}
+          {card.verdictSubject ? (
+            <>
+              <CandidateIdentity row={card.verdictSubject} />
+              {card.verdict.slice(card.verdictSubject.name.length)}
+            </>
+          ) : (
+            card.verdict
+          )}
         </h3>
         <p className="mt-2.5 text-body leading-relaxed text-muted">{card.standfirst}</p>
 
@@ -211,8 +243,8 @@ export function BlendRaceCard({
                       style={{ background: row.color }}
                       aria-hidden
                     />
-                    <span className="min-w-0 flex-1 truncate text-body-lg text-foreground">
-                      {row.name}
+                    <span className="min-w-0 flex-1 text-body text-foreground">
+                      <CandidateIdentity row={row} />
                       {row.isYou && <span className="text-muted"> (you)</span>}
                     </span>
                     {row.votes > 0 && (
@@ -245,15 +277,15 @@ export function BlendRaceCard({
                 {card.slate.map((row) => (
                   <span
                     key={row.candidateId}
-                    className="inline-flex items-center gap-[7px] whitespace-nowrap rounded-lg border border-card-border bg-background px-2.5 py-1.5"
+                    className="inline-flex max-w-full items-center gap-[7px] rounded-lg border border-card-border bg-background px-2.5 py-1.5"
                   >
                     <span
                       className="h-2 w-2 shrink-0 rounded-full"
                       style={{ background: row.color }}
                       aria-hidden
                     />
-                    <span className="text-body font-bold text-foreground">
-                      {row.name}
+                    <span className="min-w-0 text-body font-bold text-foreground">
+                      <CandidateIdentity row={row} />
                       {row.isYou && <span className="text-muted"> (you)</span>}
                     </span>
                     <span className="text-body-sm font-extrabold tracking-wider text-muted">

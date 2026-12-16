@@ -81,6 +81,29 @@ function show(election: ElectionDisplay) {
   return card;
 }
 
+it("links primary candidates to the correct profiles and labels NPPs", () => {
+  const race = threeWayRace();
+  race.inPrimary = true;
+  race.candidates[0] = {
+    ...race.candidates[0],
+    isNPP: true,
+    characterId: "",
+    nppId: "npp-one",
+  };
+  race.primaryVotes = { s1: 300, s2: 200, s3: 50 };
+  show(race);
+
+  expect(
+    screen
+      .getAllByRole("link", { name: "Cleo Vance" })
+      .every((link) => link.getAttribute("href") === "/politicians/npp/npp-one")
+  ).toBe(true);
+  expect(screen.getByRole("link", { name: "Dax Hale" }).getAttribute("href")).toBe(
+    "/character/char-s2"
+  );
+  expect(screen.getAllByText("NPP").length).toBeGreaterThan(0);
+});
+
 describe("BlendRaceCard omitted candidates", () => {
   it("links a three-person race's omitted candidate to the full race exactly once", () => {
     const card = show(threeWayRace());

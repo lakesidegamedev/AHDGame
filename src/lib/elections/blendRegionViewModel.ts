@@ -16,8 +16,9 @@
 import { getElectionMethod, isMultiSeatMethod } from "@/lib/elections/electionMethod";
 import { MULTI_SEAT_TYPES } from "@/lib/utils/electionLabels";
 import type { CountryId, ElectionMethod } from "@/lib/constants/countries";
-import type { ElectionDisplay } from "@/lib/db/types/display";
+import type { CandidateDisplay, ElectionDisplay } from "@/lib/db/types/display";
 import { raceHref } from "@/lib/campaignManager/links";
+import { buildCharacterHref, buildNppHref } from "@/lib/utils/profileUrls";
 
 /** Where a race sits on the ballot. Drives the card kicker. */
 export type BlendTier = "federal" | "presidential" | "regional";
@@ -32,6 +33,9 @@ export type BlendPhase = "upcoming" | "primary" | "general" | "final";
 export interface BlendCandidateRow {
   candidateId: string;
   name: string;
+  profileHref: string | null;
+  avatarUrl?: string;
+  isNpp: boolean;
   /** True when this is the viewing player's own candidacy. */
   isYou: boolean;
   partyAbbr: string;
@@ -54,6 +58,17 @@ export interface BlendCandidateRow {
   deltaPts: number | null;
   deltaStr: string;
   isWinner: boolean;
+}
+
+function candidateIdentity(candidate: CandidateDisplay) {
+  const isNpp = candidate.isNPP === true || Boolean(candidate.nppId);
+  const profileId = isNpp ? candidate.nppId : candidate.characterId;
+  return {
+    name: candidate.characterName,
+    avatarUrl: candidate.avatarUrl,
+    isNpp,
+    profileHref: profileId ? (isNpp ? buildNppHref : buildCharacterHref)({ _id: profileId }) : null,
+  };
 }
 
 export interface BlendSegment {
@@ -92,6 +107,7 @@ export interface BlendRaceCard {
   /** Column heading for the seat cell — "Seats" or "EV". */
   seatLabel: string;
   verdict: string;
+  verdictSubject?: BlendCandidateRow;
   standfirst: string;
   meta: BlendMetaChip[];
   segments: BlendSegment[];
@@ -436,7 +452,7 @@ function buildRows(
 
     return {
       candidateId: candidate.id,
-      name: candidate.characterName,
+      ...candidateIdentity(candidate),
       isYou: !!viewerCharacterId && candidate.characterId === viewerCharacterId,
       partyAbbr: parties.abbr(candidate.party),
       partyName: candidate.partyName || parties.name(candidate.party),
@@ -533,7 +549,7 @@ function buildPrimaryGroups(
                 : 0;
         return {
           candidateId: candidate.id,
-          name: candidate.characterName,
+          ...candidateIdentity(candidate),
           isYou: !!viewerCharacterId && candidate.characterId === viewerCharacterId,
           partyAbbr: parties.abbr(candidate.party),
           partyName: candidate.partyName || parties.name(candidate.party),
@@ -593,8 +609,8 @@ function buildVerdict(
   presidentialEv?: number,
   regionScoped = true,
   viewerPartyId?: string | null
-): string {
-  if (phase === "upcoming") return `${title} opens for filing`;
+): Pick<BlendRaceCard, "verdict" | "verdictSubject"> {
+  if (phase === "upcoming") return { verdict: `${title} opens for filing` };
   if (phase === "primary") {
     // Prefer the viewer's own party field: that is the primary they can vote
     // or stand in, and it is the only party-to-party choice the card can make
@@ -606,22 +622,32 @@ function buildVerdict(
     const own = viewerPartyId ? groups.find((g) => g.partyId === viewerPartyId) : undefined;
     const top = own ?? groups[0];
     const leader = top?.candidates[0];
-    if (!leader) return `${title} primary under way`;
-    return own
-      ? `${leader.name} leads your ${top.label} field`
-      : `${leader.name} leads the ${top.label} field`;
+    if (!leader) return { verdict: `${title} primary under way` };
+    return {
+      verdict: `${leader.name} leads ${own ? "your" : "the"} ${top.label} field`,
+      verdictSubject: leader,
+    };
   }
   const lead = rows[0];
-  if (!lead) return `${title} awaiting a count`;
+  if (!lead) return { verdict: `${title} awaiting a count` };
   // Winner-take-all: the region is carried, not a seat taken. Only claim that
   // when the count on screen is actually this region's.
   if (regionName && presidentialEv && regionScoped) {
-    return `${lead.name} ${phase === "final" ? "carries" : "leads"} ${regionName}`;
+    return {
+      verdict: `${lead.name} ${phase === "final" ? "carries" : "leads"} ${regionName}`,
+      verdictSubject: lead,
+    };
   }
-  if (!multiSeat) return `${lead.name} ${phase === "final" ? "takes" : "leads"} ${title}`;
-  const top = aggregateByParty(rows)[0];
-  if (!top) return `${lead.name} ${phase === "final" ? "takes" : "leads"} ${title}`;
-  return `${top.abbr} ${phase === "final" ? "takes" : "on track for"} ${top.seats} of ${totalSeats}`;
+  const top = multiSeat ? aggregateByParty(rows)[0] : undefined;
+  if (!top) {
+    return {
+      verdict: `${lead.name} ${phase === "final" ? "takes" : "leads"} ${title}`,
+      verdictSubject: lead,
+    };
+  }
+  return {
+    verdict: `${top.abbr} ${phase === "final" ? "takes" : "on track for"} ${top.seats} of ${totalSeats}`,
+  };
 }
 
 function buildStandfirst(
@@ -861,7 +887,7 @@ export function buildBlendRegionCards(input: BlendRegionInput): BlendRaceCard[] 
       callTag: phaseTag(phase),
       seatLine: titleStatesSeats && !presidentialEv ? "" : seatLine,
       seatLabel: presidentialEv ? "EV" : "Seats",
-      verdict: buildVerdict(
+      ...buildVerdict(
         phase,
         title,
         rows,

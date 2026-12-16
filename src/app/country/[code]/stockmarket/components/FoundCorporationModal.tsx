@@ -2,6 +2,9 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { useDialogA11y } from "@/components/ui/useDialogA11y";
+import { useBodyScrollLock } from "@/components/ui/useBodyScrollLock";
 import { getEraFoundingBounds, getEraFounderShares } from "@/lib/constants/sectorSeedEra";
 import {
   CORPORATION_FOUNDING_COST,
@@ -291,23 +294,21 @@ export function FoundCorporationModal({
     }
   }
 
-  if (!open) return null;
+  const dismiss = () => {
+    setFoundError("");
+    onClose();
+  };
+  const { dialogProps, titleId } = useDialogA11y(dismiss, { closeOnEscape: open });
+  useBodyScrollLock(open);
+  if (!open || typeof document === "undefined") return null;
 
   const fmt = (n: number) => `${currencySymbol}${n.toLocaleString("en-US")}`;
 
-  return (
-    // z-[100] sits above the sticky StatusBar (z-50). Extra bottom padding on
-    // mobile keeps the Cancel/Found footer clear of that bar — same class of
-    // bug as IssueOrderModal (ticket #1003: "something is hidden" on Android).
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200 p-4 pb-28 sm:pb-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="found-corporation-title"
-    >
-      <div className="flex w-full max-w-md max-h-[85dvh] flex-col overflow-hidden rounded-xl border border-card-border bg-card shadow-modal animate-in zoom-in-95 duration-200">
-        <div className="min-h-0 flex-1 overflow-y-auto p-6">
-          <h2 id="found-corporation-title" className="text-heading font-bold text-foreground mb-1">
+  return createPortal(
+    <div className="corporation-dialog" {...dialogProps}>
+      <div className="flex w-full max-w-md max-h-full flex-col overflow-hidden rounded-xl border border-card-border bg-card shadow-modal animate-in zoom-in-95 duration-200">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+          <h2 id={titleId} className="text-heading font-bold text-foreground mb-1">
             Found a corporation
           </h2>
           <p className="text-body text-muted mb-4">
@@ -747,13 +748,10 @@ export function FoundCorporationModal({
           </div>
         </div>
 
-        <div className="shrink-0 flex items-center justify-end gap-3 border-t border-card-border px-6 py-4">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-card-border p-3 sm:px-6 sm:py-4">
           <button
             type="button"
-            onClick={() => {
-              onClose();
-              setFoundError("");
-            }}
+            onClick={dismiss}
             className="rounded-lg border border-card-border px-4 py-2 text-body font-medium text-muted hover:text-foreground transition-colors hover:bg-card-elevated"
           >
             Cancel
@@ -768,6 +766,7 @@ export function FoundCorporationModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

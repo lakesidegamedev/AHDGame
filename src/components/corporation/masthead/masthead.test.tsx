@@ -224,10 +224,10 @@ describe("CorporationMasthead ledger", () => {
     expect(container.textContent).toContain("Valuation");
   });
 
-  it("name truncates on narrow screens", () => {
+  it("name can wrap within the masthead on narrow screens", () => {
     renderPrivateOutsider();
     const name = screen.getByRole("heading", { level: 1 });
-    expect(name.className).toContain("truncate");
+    expect(name.className).toContain("break-words");
     expect(name.parentElement!.className).toContain("min-w-0");
   });
 

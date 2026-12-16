@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import type { OverviewViewModel } from "@/lib/states/overview/types";
-import { useToast } from "@/contexts/ToastContext";
 import { regionPartyApiUrl } from "@/lib/urls";
 import { usePsSpendScope } from "@/components/state/politics/orgActions/usePsSpendScope";
 import { useActionPreview } from "@/components/state/politics/orgActions/useActionPreview";
@@ -43,8 +42,12 @@ export function BuildOrgControl({
   const router = useRouter();
   const translate = useTranslations("parties.buildOrganization");
   const format = useFormatter();
-  const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{
+    summary: string;
+    stopReason?: string;
+    error?: boolean;
+  } | null>(null);
   const [count, setCount] = useState(1);
   const [bumpKey, setBumpKey] = useState(0);
   // Authoritative next-click estimate returned by the last successful spend.
@@ -130,6 +133,7 @@ export function BuildOrgControl({
 
   const handleBuildOrg = async (psPool?: "state" | "national") => {
     if (!buildOrgUrl) return;
+    setResult(null);
     setBusy(true);
     try {
       const r = await fetch(buildOrgUrl, {
@@ -139,7 +143,7 @@ export function BuildOrgControl({
       });
       const d = await r.json();
       if (!r.ok) {
-        showToast(apiErrorText(d, "Build Organization failed"), "error");
+        setResult({ summary: apiErrorText(d, "Build Organization failed"), error: true });
         return;
       }
       const cashCost = d.cashCost as number | undefined;
@@ -147,17 +151,17 @@ export function BuildOrgControl({
         cashCost !== undefined
           ? ` and ${CURRENCY_SYMBOLS[buildOrgCurrency as keyof typeof CURRENCY_SYMBOLS] ?? "$"}${Math.round(cashCost).toLocaleString("en-US")}`
           : "";
-      showToast(
-        `${d.completed != null ? `${d.completed} of ${count} builds completed. ` : ""}Organization ${(d.orgGain as number) >= 0 ? "+" : ""}${(d.orgGain as number).toFixed(2)}% for ${(d.psCost as number).toFixed(0)} PS${cash}${d.stopReason ? ` Stopped: ${d.stopReason}` : ""}`,
-        "success"
-      );
+      setResult({
+        summary: `${d.completed != null ? `${d.completed} of ${count} builds completed. ` : ""}Organization ${(d.orgGain as number) >= 0 ? "+" : ""}${(d.orgGain as number).toFixed(2)}% for ${(d.psCost as number).toFixed(0)} PS${cash}.`,
+        stopReason: d.stopReason,
+      });
       // Apply the server's next-click estimate immediately so the line reflects
       // the escalated pressure ladder without waiting on the async refetch.
       setLiveEstimate((d.nextPreview as BuildOrgPreview | undefined) ?? null);
       setBumpKey((k) => k + 1);
       router.refresh();
     } catch {
-      showToast("Network error", "error");
+      setResult({ summary: "Network error", error: true });
     } finally {
       setBusy(false);
     }
@@ -248,6 +252,16 @@ export function BuildOrgControl({
         )}
         {!viewerPartyId && (
           <span className="text-body-sm text-muted">Join a party to build organization here.</span>
+        )}
+      </div>
+
+      <div role="status" aria-atomic="true">
+        {busy && <p className="text-body-sm text-muted">Building organization…</p>}
+        {result && (
+          <div className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body-sm">
+            <p className={result.error ? "text-error" : "text-foreground"}>{result.summary}</p>
+            {result.stopReason && <p className="mt-1 text-warning">{result.stopReason}</p>}
+          </div>
         )}
       </div>
 

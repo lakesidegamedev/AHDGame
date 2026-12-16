@@ -62,7 +62,8 @@ const buildOrgBodySchema = z.object({
 async function buildOnce(
   body: z.infer<typeof buildOrgBodySchema>,
   { params }: RouteParams,
-  skipRateLimit = false
+  skipRateLimit: boolean,
+  includePreview: boolean
 ) {
   const { code, id: regionId, partyId } = await params;
   const countryId = code.toUpperCase() as CountryId;
@@ -358,22 +359,17 @@ async function buildOnce(
       return party ? { ...row, partyName: party.name, abbreviation: party.abbreviation } : row;
     });
 
-    // Authoritative estimate for the NEXT click, computed from the just-committed
-    // state via the same helper the preview GET uses. Returning it lets the client
-    // update its estimate line immediately — no async refetch that could lag the
-    // escalating pressure ladder during rapid building. Re-read the party so the
-    // national PS pool reflects this spend's full debit.
-    const refreshedParty = (await findPartyBySequentialId(db, partyId, countryId)) ?? spenderParty;
-    const nextPreview = await computeBuildOrgPreview(db, {
-      countryId,
-      upperRegionId,
-      spenderParty: refreshedParty,
-      authUser,
-      // Quote the NEXT click against the pool this one actually spent. Without it
-      // a dual-role officer who spent the national pool gets a next-click estimate
-      // priced at the state tier — half the cash, against the wrong treasury.
-      preferredScope: scope,
-    });
+    const quote = includePreview
+      ? {
+          nextPreview: await computeBuildOrgPreview(db, {
+            countryId,
+            upperRegionId,
+            spenderParty: (await findPartyBySequentialId(db, partyId, countryId)) ?? spenderParty,
+            authUser,
+            preferredScope: scope,
+          }),
+        }
+      : { previewScope: scope };
 
     return NextResponse.json({
       ok: true,
@@ -388,7 +384,7 @@ async function buildOnce(
       orgGain: ownResult.delta,
       newOrg: ownResult.organization,
       dilutions,
-      nextPreview,
+      ...quote,
     });
   });
 }
@@ -415,7 +411,7 @@ export async function POST(request: Request, context: RouteParams) {
   let last: Record<string, unknown> = {};
   let stopReason: string | undefined;
   for (let index = 0; index < count; index++) {
-    const response = await buildOnce(parsed.data, context, index > 0);
+    const response = await buildOnce(parsed.data, context, index > 0, index === count - 1);
     if (count === 1) return response;
     const result = await response.json();
     if (!response.ok) {
@@ -435,8 +431,36 @@ export async function POST(request: Request, context: RouteParams) {
     orgGain += result.orgGain;
     contributionUnits += result.contributionUnits;
   }
+  const { previewScope, ...lastBuild } = last;
+  let nextPreview = lastBuild.nextPreview;
+  // A partial batch stopped before the final click could quote the next build.
+  // Read that estimate once, after preserving the charges that already committed.
+  if (previewScope === "state" || previewScope === "national-targeted") {
+    try {
+      const auth = await requireAuthWithCharacter();
+      if (auth.ok) {
+        const { code, id, partyId } = await context.params;
+        const countryId = code.toUpperCase() as CountryId;
+        const db = await getDb();
+        const spenderParty = await findPartyBySequentialId(db, partyId, countryId);
+        if (spenderParty) {
+          nextPreview = await computeBuildOrgPreview(db, {
+            countryId,
+            upperRegionId: id.toUpperCase(),
+            spenderParty,
+            authUser: auth.user,
+            preferredScope: previewScope,
+          });
+        }
+      }
+    } catch (error) {
+      // The client can refetch the estimate. A preview failure cannot undo the batch.
+      console.warn("Could not load the next Organization build estimate", error);
+    }
+  }
   return NextResponse.json({
-    ...last,
+    ...lastBuild,
+    nextPreview,
     requested: count,
     completed,
     stopReason,

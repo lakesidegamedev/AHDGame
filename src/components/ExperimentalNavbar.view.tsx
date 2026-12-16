@@ -55,6 +55,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
     characterProfile,
     charterEntry,
     clientShell,
+    phoneApp,
     closeAll,
     countryName,
     currentParty,
@@ -629,13 +630,15 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                       void captureProductEvent("navigation_profile_opened", {
                         variant: experimentVariant,
                       });
-                      if (navigationVariant === "a")
+                      if (navigationVariant === "a" && !phoneApp)
                         void captureProductEvent("navigation_menu_opened", { variant: "control" });
                       setMobileProfileOpen((value) => !value);
-                      setMobileMenuOpen(navigationVariant !== "b");
+                      setMobileMenuOpen(navigationVariant !== "b" && !phoneApp);
                     }}
                     aria-label={t("common.profile")}
-                    aria-expanded={navigationVariant === "b" ? mobileProfileOpen : mobileMenuOpen}
+                    aria-expanded={
+                      navigationVariant === "b" || phoneApp ? mobileProfileOpen : mobileMenuOpen
+                    }
                     // No clipping or own border: the avatar draws its supporter frame
                     // around itself, and the clip cut it to a sliver (ticket 1386).
                     className="relative flex h-9 w-9 items-center justify-center rounded-lg"
@@ -690,6 +693,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
             <ExperimentalMobileMenu
               navigationVariant={navigationVariant}
               profileOnly={false}
+              dockNavigation={phoneApp}
               navItems={navItems}
               pathname={pathname}
               mobileSubOpen={mobileSubOpen}
@@ -735,9 +739,9 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
           )}
         </div>
       </nav>
-      {(navigationVariant === "b" || mobileDock) &&
-        mobilePortalReady &&
-        (mobileMenuOpen || mobileProfileOpen) &&
+      {mobilePortalReady &&
+        (((navigationVariant === "b" || mobileDock) && (mobileMenuOpen || mobileProfileOpen)) ||
+          (phoneApp && mobileProfileOpen)) &&
         createPortal(
           <div className="fixed inset-0 z-[70] lg:hidden" data-feedback-ignore="true">
             <button
@@ -781,6 +785,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
               <ExperimentalMobileMenu
                 navigationVariant="b"
                 profileOnly={mobileProfileOpen}
+                dockNavigation={phoneApp || mobileDock}
                 navItems={navItems}
                 pathname={pathname}
                 mobileSubOpen={mobileSubOpen}
