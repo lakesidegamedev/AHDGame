@@ -134,6 +134,32 @@ describe("reactToBillDiscussion", () => {
     expect(res.viewerReaction).toBe("agree");
   });
 
+  it("converges on the stored reaction when a concurrent click wins the insert", async () => {
+    db.collectionMocks
+      .billDiscussions!.findOne.mockResolvedValueOnce({
+        _id: did,
+        reactions: { agree: 0, disagree: 0 },
+      })
+      .mockResolvedValueOnce({ _id: did, reactions: { agree: 1, disagree: 0 } });
+    db.collectionMocks
+      .billDiscussionReactions!.findOne.mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ _id: new ObjectId(), reaction: "agree" });
+    db.collectionMocks.billDiscussionReactions!.insertOne.mockRejectedValueOnce({
+      code: 11000,
+    });
+
+    const res = await reactToBillDiscussion(db as never, {
+      discussionId: did.toString(),
+      userId: uid.toString(),
+      reaction: "agree",
+    });
+    expect(db.collectionMocks.billDiscussions!.updateOne).not.toHaveBeenCalled();
+    expect(res).toMatchObject({
+      reactions: { agree: 1, disagree: 0 },
+      viewerReaction: "agree",
+    });
+  });
+
   it("removes the reaction when the same one is sent again", async () => {
     db.collectionMocks
       .billDiscussions!.findOne.mockResolvedValueOnce({

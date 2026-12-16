@@ -144,12 +144,16 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     bondPools,
     equityPools,
     producerAccounts,
+    newHouseholdIncome,
+    spendingPower,
   ] = await Promise.all([
     charactersCollection(db)
       .find(
         {},
         {
+          batchSize: 4000,
           projection: {
+            _id: 0,
             countryId: 1,
             currencyBalances: 1,
             funds: 1,
@@ -163,7 +167,16 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     nppsCollection<Document>(db)
       .find(
         {},
-        { projection: { countryId: 1, funds: 1, currencyBalances: 1, nppInvestmentCashAnchor: 1 } }
+        {
+          batchSize: 10000,
+          projection: {
+            _id: 0,
+            countryId: 1,
+            funds: 1,
+            currencyBalances: 1,
+            nppInvestmentCashAnchor: 1,
+          },
+        }
       )
       .toArray(),
     // Corp-level liquidCapital is the SSOT insolvency keys on and sectorTurn
@@ -172,7 +185,9 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       .find(
         {},
         {
+          batchSize: 4000,
           projection: {
+            _id: 0,
             countryId: 1,
             liquidCurrencyCode: 1,
             liquidCapital: 1,
@@ -214,17 +229,26 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     bondsCollection(db)
       .find(
         { issuerType: "sovereign", matured: false, defaulted: false },
-        { projection: { countryId: 1, currencyCode: 1, totalIssued: 1, centralBankHoldings: 1 } }
+        {
+          batchSize: 8000,
+          projection: {
+            _id: 0,
+            countryId: 1,
+            currencyCode: 1,
+            totalIssued: 1,
+            centralBankHoldings: 1,
+          },
+        }
       )
       .toArray(),
     statesCollection<{ _id: string; countryId?: string; population?: number }>(db)
-      .find({}, { projection: { countryId: 1, population: 1 } })
+      .find({}, { batchSize: 1000, projection: { countryId: 1, population: 1 } })
       .toArray(),
     // State-level + national-scope rows. Restricting to NATIONAL_SCOPE alone
     // left FR/IT/ES/SE/TR (and every other country without a national doc) at
     // householdLiquid = 0 even after the demography derivation landed.
     macroMetricsCollection<{ _id: string; economic?: { medianIncome?: { value?: number } } }>(db)
-      .find({}, { projection: { "economic.medianIncome": 1 } })
+      .find({}, { batchSize: 1000, projection: { "economic.medianIncome": 1 } })
       .toArray(),
     // Fund cash is ₳ (every fund leg is, since the currency SSOT fix), so it
     // converts into a native figure with the same rate table everything else
@@ -248,9 +272,13 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     producerEconomyAccountsCollection(db)
       .find(
         { worldEpoch: gameState?.worldEpochId ?? "" },
-        { projection: { kind: 1, currency: 1, cash: 1 } }
+        { batchSize: 4000, projection: { _id: 0, kind: 1, currency: 1, cash: 1 } }
       )
       .toArray(),
+    // The two mint totals depend on the applied ledger alone. Read them
+    // with the other stocks after central bank baselines are in place.
+    newHouseholdIncomeMinted(db, turn),
+    householdSpendingPowerMinted(db, turn),
   ]);
   const byCurrency = new Map<CurrencyCode, MutableComponents>();
 
@@ -432,12 +460,6 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       (bond.centralBankHoldings ?? 0) * BOND_UNIT_FACE_VALUE
     );
   }
-
-  // New money paid to households, from the money-move ledger itself.
-  const [newHouseholdIncome, spendingPower] = await Promise.all([
-    newHouseholdIncomeMinted(db, turn),
-    householdSpendingPowerMinted(db, turn),
-  ]);
 
   const now = new Date();
   const snapshots = moneySupplySnapshotsCollection<MoneySupplySnapshot>(db);

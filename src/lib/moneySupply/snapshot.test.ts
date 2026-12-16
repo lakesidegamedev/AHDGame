@@ -217,7 +217,7 @@ describe("snapshotMoneySupply", () => {
     expect(doc.estimatedHouseholdLiquid).toBeGreaterThan(0);
     expect(db.collectionMocks.producerEconomyAccounts.find).toHaveBeenCalledWith(
       { worldEpoch: "example" },
-      { projection: { kind: 1, currency: 1, cash: 1 } }
+      { batchSize: 4000, projection: { _id: 0, kind: 1, currency: 1, cash: 1 } }
     );
   });
 
