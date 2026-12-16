@@ -24,8 +24,10 @@ const STATUS_META: Record<string, DispatchStatusMeta> = {
   // in-progress / awaiting
   passed_origin: { label: "Passed Chamber", tone: "info", live: false },
   enrolled: { label: "On Executive's Desk", tone: "info", live: false },
+  ratifying: { label: "State Ratification", tone: "info", live: true },
   // terminal — success
   signed: { label: "Signed into Law", tone: "success", live: false },
+  ratified: { label: "Ratified", tone: "success", live: false },
   // terminal — failure
   floor_denied: { label: "Floor Vote Declined", tone: "muted", live: false },
   failed: { label: "Failed", tone: "error", live: false },

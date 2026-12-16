@@ -8,6 +8,7 @@ import { EmptyState } from "./CongressShared";
 import { STATUS_LABELS } from "./CongressConstants";
 import { PresidentialBillRequests, type PresidentialRequest } from "./PresidentialBillRequests";
 import { ProposeBillModal } from "./ProposeBillModal";
+import { PresidentialAmendmentPanel } from "./PresidentialAmendmentPanel";
 import type { ChamberTab } from "./CongressConstants";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
@@ -230,6 +231,13 @@ export function CongressBillsTab({
       )}
 
       <div className="space-y-4">
+        {countryId === COUNTRY_CLIENT_CONFIGS.US.id && !confirmationsOnly && (
+          <PresidentialAmendmentPanel
+            chamber={activeTab === "senate" ? "senate" : "house"}
+            canPropose={canPropose && myChamber === activeTab}
+            onProposed={() => void fetchAll()}
+          />
+        )}
         {supplyExpiration && <SupplyExpirationBanner expiration={supplyExpiration} />}
         {countryId === COUNTRY_CLIENT_CONFIGS.US.id && (
           <PresidentialBillRequests

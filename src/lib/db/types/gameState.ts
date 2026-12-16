@@ -4,6 +4,7 @@ import type { CountryId, CountryStatus } from "@/lib/constants/countriesCoreTabl
 import type { TurnPhaseTelemetryMap } from "./turnPhaseTelemetry";
 import type { ResetSystem, ResetSystemSeedReceipt } from "../../resetVersions/rules";
 import type { CommonsSpeakerState } from "@/lib/countries/uk/speaker/rules";
+import type { RatifiedUsPresidentialAmendment } from "@/lib/countries/us/elections/presidentialAmendment";
 
 export type NppEntryViabilityMode = "off" | "observe" | "enforce";
 
@@ -252,6 +253,7 @@ export interface GameState {
   presidentialTenureByCountry?: Partial<
     Record<CountryId, { party: string; consecutiveTerms: number; lastElectionId?: string }>
   >;
+  usPresidentialAmendment?: RatifiedUsPresidentialAmendment;
   isActive: boolean;
   lastTurnProcessed: Date;
   nextScheduledTurn: Date | null;

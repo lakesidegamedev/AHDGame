@@ -8,6 +8,10 @@ import { useSignedIn } from "@/contexts/AuthDataContext";
 import { resolveElectionYear } from "@/lib/utils/formatters";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
 import { DEFAULT_CYCLE_ANCHOR_CONTEXT } from "@/lib/elections/cycleAnchorContext";
+import {
+  US_PRESIDENTIAL_METHOD_LABELS,
+  usesNationalUsPresidentialVote,
+} from "@/lib/countries/us/elections/presidentialAmendment";
 import { ElectionNavigation } from "./ElectionNavigation";
 import { ElectionHeader } from "./ElectionHeader";
 import { AdminSection } from "./AdminSection";
@@ -381,10 +385,14 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
   const localIsUpcoming = election.isUpcoming;
   const localInPrimary = election.inPrimary;
   const localIsEnded = election.isEnded;
+  const usPresidentialMethod = election.usPresidentialMethod;
+  const usesNationalVote = usesNationalUsPresidentialVote(usPresidentialMethod);
 
   const amInRace = election.allCandidates.some((c) => c.isYou);
   // Entry is only open during the primary phase (shared rules, raceEntry/entryRules).
-  const { canEnter, canWithdraw } = raceEntry;
+  const { canWithdraw } = raceEntry;
+  const canEnter =
+    raceEntry.canEnter && !(usesNationalVote && election.specialPresidentRound === 2);
 
   // Election year = the year the general election takes place (voting year).
   // Prefers the baked `electionYear` on the doc (set at spawn under the active
@@ -550,13 +558,19 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
   // through to it only if the payload fails to load.
   if (
     election.electionType === "president" &&
+    !usesNationalVote &&
     localIsEnded &&
     !currentResults &&
     resultsFailedId !== election.id
   ) {
     return <ElectionDetailSkeleton />;
   }
-  if (election.electionType === "president" && localIsEnded && currentResults) {
+  if (
+    election.electionType === "president" &&
+    !usesNationalVote &&
+    localIsEnded &&
+    currentResults
+  ) {
     return (
       <RaceModeProvider value={raceMode.slots}>
         <div className="min-h-screen" style={{ background: BLEND.page, color: BLEND.ink }}>
@@ -585,6 +599,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
   if (
     !countryHasFeature("ruUi", election.countryId) &&
     election.electionType === "president" &&
+    !usesNationalVote &&
     isGeneralPhase &&
     !localIsEnded &&
     !localIsUpcoming
@@ -679,6 +694,41 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
           onEnter={handleEnter}
           onWithdraw={handleWithdraw}
         />
+
+        {usesNationalVote && (
+          <div className="mb-4 space-y-1 text-body-sm text-muted">
+            <p>
+              {US_PRESIDENTIAL_METHOD_LABELS[usPresidentialMethod]}
+              {election.specialPresidentRound === 2 && " · Runoff"}
+            </p>
+            {election.generalVotes?.usPresidentialWinnerId && (
+              <p>
+                Elected ticket:{" "}
+                {
+                  election.generalVotes.candidateNames?.[
+                    election.generalVotes.usPresidentialWinnerId
+                  ]
+                }
+              </p>
+            )}
+            {election.usPresidentialFirstRoundId && (
+              <Link
+                className="text-primary underline"
+                href={`/elections/${election.usPresidentialFirstRoundId}`}
+              >
+                View the first round
+              </Link>
+            )}
+            {election.usPresidentialRunoffId && (
+              <Link
+                className="text-primary underline"
+                href={`/elections/${election.usPresidentialRunoffId}`}
+              >
+                View the runoff
+              </Link>
+            )}
+          </div>
+        )}
 
         {/* Two columns from `lg` up. The old single `max-w-4xl` column left the
             right third of a desktop viewport empty on every state race. The
