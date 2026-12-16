@@ -82,6 +82,7 @@ export function settleCorporationAccounts(
 ): SectorCalculationsResult {
   const funded = context.funded;
 
+  const prepassCount = context.sectorOps.length;
   const corpMetadata = context.lookups.corporations.map((corp) =>
     processCorporationAccount(context, corp)
   );
@@ -92,10 +93,14 @@ export function settleCorporationAccounts(
   const fundedSectorOps: typeof context.sectorOps = [];
   const unstampedFundedOps: typeof context.sectorOps = [];
   const stampedIds = new Set<string>();
-  for (const op of context.sectorOps) {
+  const count = legacySectorOps ? context.sectorOps.length : prepassCount;
+  for (let i = 0; i < count; i++) {
+    const op = context.sectorOps[i];
     const sectorId = sectorIdHex(op.updateOne.filter._id);
-    const assessment = context.sectorTaxAssessmentsById.get(sectorId);
-    if (assessment) op.updateOne.update.$set.corporateTaxAssessment = assessment;
+    if (i < prepassCount) {
+      const assessment = context.sectorTaxAssessmentsById.get(sectorId);
+      if (assessment) op.updateOne.update.$set.corporateTaxAssessment = assessment;
+    }
     if (!legacySectorOps) continue;
     if (context.fundedDaily.has(sectorId)) {
       fundedSectorOps.push(op);
