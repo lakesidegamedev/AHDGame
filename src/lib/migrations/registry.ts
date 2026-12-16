@@ -1,3 +1,4 @@
+import { migration as turnHistoryIndexes } from "./entries/2026-12-16-turn-history-indexes";
 import { migration as turnQueueIndexes } from "./entries/2026-12-16-turn-queue-indexes";
 import { migration as turnReportIndexes } from "./entries/2026-12-16-turn-report-indexes";
 import { migration as downsampleRetentionIndexes } from "./entries/2026-12-15-downsample-retention-indexes";
@@ -461,6 +462,7 @@ export const MIGRATIONS: Migration[] = [
   downsampleRetentionIndexes,
   turnReportIndexes,
   turnQueueIndexes,
+  turnHistoryIndexes,
 ];
 
 // D13 rollback drill - registered but deliberately OUTSIDE the normal chain.

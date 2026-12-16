@@ -244,7 +244,7 @@ export function storeRunningCosts(input: {
   complexityCostPerUnit?: number;
   /** Multiplier on fixed running inputs from national chain standardization (1.0 for 1 state, down to 0.85). */
   fixedCostMultiplier?: number;
-  /** Multiplier from conglomerate scope (0.88 for 1-sector specialist, 1.0 for 2, up to 1.45 for 12+). */
+  /** Multiplier from the selected conglomerate scope schedule. */
   scopeCostMultiplier?: number;
 }): RunningCosts {
   const cap = Math.max(0, input.capacityUnits);

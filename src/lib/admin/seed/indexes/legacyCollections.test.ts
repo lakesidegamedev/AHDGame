@@ -7,6 +7,7 @@ import { migration as ratification } from "@/lib/migrations/entries/2026-08-11-r
 import { migration as listings } from "@/lib/migrations/entries/2026-09-17-supply-listing-indexes";
 import { migration as charts } from "@/lib/migrations/entries/2026-09-26-market-chart-indexes";
 import { migration as playerReads } from "@/lib/migrations/entries/2026-10-27-player-read-indexes";
+import { migration as turnHistory } from "@/lib/migrations/entries/2026-12-16-turn-history-indexes";
 import { collectSeedIndexPlan, type SeedIndexPlanEntry } from "./plan";
 
 const REVIEWED_COLLECTIONS = [
@@ -57,7 +58,7 @@ describe("reviewed legacy collection bootstrap indexes", () => {
     }
   });
 
-  it.each([labour, ratification, listings, charts, playerReads])(
+  it.each([labour, ratification, listings, charts, playerReads, turnHistory])(
     "restores the target indexes from $id with their existing names and guards",
     async (migration) => {
       const recorded: SeedIndexPlanEntry[] = [];
