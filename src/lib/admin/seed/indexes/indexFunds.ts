@@ -1,3 +1,4 @@
+import { OPEN_REDEMPTIONS_INDEX } from "./turnQueues";
 import type { Db } from "mongodb";
 import { ensureIndex } from "./helpers";
 
@@ -6,6 +7,13 @@ import { ensureIndex } from "./helpers";
 // src/lib/indexFunds/fundQueries.ts.
 export async function seedIndexFundIndexes(db: Db, log: (msg: string) => void) {
   log("Index fund indexes:");
+  await ensureIndex(
+    db,
+    OPEN_REDEMPTIONS_INDEX.collection,
+    OPEN_REDEMPTIONS_INDEX.keys,
+    OPEN_REDEMPTIONS_INDEX.options,
+    log
+  );
   await ensureIndex(
     db,
     "indexFundCommands",

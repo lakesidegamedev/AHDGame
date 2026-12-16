@@ -1,3 +1,4 @@
+import { COUPON_RECEIPT_INDEXES } from "./turnQueues";
 import { SUPPLY_CASH_PLAN_INDEX } from "@/lib/corporations/supplyExchange/planIndexes";
 import { INCOME_TAX_INDEXES } from "@/lib/budget/incomeTaxIndexes";
 import { BANKING_TURN_READ_INDEXES } from "@/lib/banking/turnReadIndexes";
@@ -142,6 +143,9 @@ export async function seedBankingIndexes(db: Db, log: (msg: string) => void) {
     { name: "bankMoneyMoves_turn_kind_status", background: true },
     log
   );
+
+  for (const index of COUPON_RECEIPT_INDEXES)
+    await ensureIndex(db, index.collection, index.keys, index.options, log);
 
   // Funded sovereign coupon claims: the Treasury phase reads each country's
   // unpaid claims every turn, and unfunded arrears grow by one claim per bond.

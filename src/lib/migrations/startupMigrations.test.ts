@@ -105,6 +105,7 @@ describe("runRequiredStartupMigrations", () => {
     "2026-12-01-cabinet-directives-index",
     "2026-12-01-npp-public-positions-index",
     "2026-12-16-turn-report-indexes",
+    "2026-12-16-turn-queue-indexes",
   ])("recreates %s after resets", async (migrationId) => {
     await runRequiredStartupMigrations(db);
     expect(REQUIRED_STARTUP_INDEX_MIGRATIONS.map((migration) => migration.id)).toContain(
