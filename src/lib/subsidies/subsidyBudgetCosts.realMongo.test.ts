@@ -1,0 +1,55 @@
+import { ObjectId } from "mongodb";
+import { expect, it } from "vitest";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import {
+  REAL_MONGO_ENABLED,
+  startIsolatedMongod,
+  stopIsolatedMongod,
+} from "@/lib/test-utils/realMongoFixture";
+import { loadAnnualSubsidyCostMaps, SUBSIDY_COST_MULTIPLIER } from "./subsidyBudgetCosts";
+
+it.skipIf(!REAL_MONGO_ENABLED)(
+  "preserves overlapping grants, headquarters restrictions and revenue order",
+  async () => {
+    const mongo = await startIsolatedMongod("ahd-subsidy-budget-");
+    try {
+      const { db } = mongo;
+      await db.collection("exchangeRates").insertOne({ currencyCode: "USD", rate: 1 });
+      const us = new ObjectId(),
+        publicOwner = new ObjectId();
+      await db.collection("corporations").insertMany([
+        { _id: us, headquartersState: "CA", countryId: "US" },
+        { _id: publicOwner, headquartersState: "", countryId: "US" },
+      ]);
+      const base = { active: true, countryId: "US", scopeType: "economy_wide" };
+      await db.collection("subsidies").insertMany([
+        { ...base, scope: "state", stateId: "CA", domesticOnly: true },
+        { ...base, scope: "national" },
+        { ...base, scope: "state", stateId: "CA", intensityPercent: 50 },
+        { ...base, scope: "state", stateId: "TX" },
+      ]);
+      const site = {
+        corporationId: us,
+        stateId: "CA",
+        countryId: "US",
+        sectorType: "manufacturing",
+        revenue: 100,
+      };
+      await db.collection("corporateSectors").insertMany([
+        { ...site, realizedRevenue: 0.1 },
+        { ...site, stateId: "NY", realizedRevenue: 0.2 },
+        { ...site, corporationId: publicOwner, realizedRevenue: 0.3 },
+        { ...site, stateId: "ON", countryId: "CA", realizedRevenue: 500 },
+      ]);
+      const maps = await loadAnnualSubsidyCostMaps(db);
+      const cost = (n: number) => n * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER;
+      expect([...maps.stateCostByStateId]).toEqual([["CA", cost(0.1) + cost(0.1 + 0.3) * 0.5]]);
+      expect([...maps.nationalCostByBudgetId]).toEqual([
+        [getNationalBudgetId("US"), cost(0.1 + 0.2 + 0.3)],
+      ]);
+    } finally {
+      await stopIsolatedMongod(mongo);
+    }
+  }
+);
