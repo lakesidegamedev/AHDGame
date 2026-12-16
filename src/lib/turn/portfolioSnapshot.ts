@@ -419,8 +419,9 @@ export async function snapshotCorporationPortfolioValues(turn: number): Promise<
         sharePrice: 1,
         liquidCurrencyCode: 1,
         countryId: 1,
+        // Paid keys drive pruning of both maps. Publication reads this turn's
+        // currency directly from the cash receipt.
         bankLoanInterestPaidByTurn: 1,
-        bankLoanInterestCurrencyByTurn: 1,
         operatingCashArrearsByCurrency: 1,
         federalTaxArrearsAnchorByCountry: 1,
         imfBailoutActive: 1,

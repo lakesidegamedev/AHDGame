@@ -52,6 +52,8 @@ type CorporationTurnOmittedField =
   | "logoUrl"
   | "headerImageUrl"
   | "ceoHistory"
+  | "bankLoanInterestCurrencyByTurn"
+  | "bankLoanInterestPaidByTurn"
   | "manufacturingProductDevelopmentReceiptV2"
   | "manufacturingProductAdvertisingObligationsV2"
   | "manufacturingProductAdvertisingReceiptV2"
@@ -102,7 +104,8 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   boardMeetingsHeld: 1,
   boardMeetingsThisYear: 1,
   boardObservers: 1,
-  boardOfDirectors: 1,
+  // CEO governance counts seats and their occupants. Keep empty seats in the array.
+  "boardOfDirectors.directorCharacterId": 1,
   boardRecallVotes: 1,
   boardNppVoteStats: 1,
   boardReputation: 1,
@@ -127,8 +130,6 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   bankCharter: 1,
   bankCharterTransfer: 1,
   bankConstructionFunding: 1,
-  bankLoanInterestCurrencyByTurn: 1,
-  bankLoanInterestPaidByTurn: 1,
   bankPrimaryFunding: 1,
   bankPropForexFee: 1,
   bankUnderwritingFunding: 1,
@@ -285,10 +286,13 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   updatedAt: 1,
   userId: 1,
 } as const satisfies Record<
-  Exclude<
-    keyof Corporation,
-    CorporationTurnOmittedField | keyof typeof CORPORATION_NON_FUNDED_PROJECTION
-  >,
+  | "boardOfDirectors.directorCharacterId"
+  | Exclude<
+      keyof Corporation,
+      | "boardOfDirectors"
+      | CorporationTurnOmittedField
+      | keyof typeof CORPORATION_NON_FUNDED_PROJECTION
+    >,
   1
 >;
 
@@ -382,7 +386,6 @@ const SECTOR_TURN_BASE_PROJECTION = {
   contractMutationOwner: 1,
   contractMutationRevision: 1,
   contractMutationSequence: 1,
-  corporateTaxAssessment: 1,
   corporationId: 1,
   costPaidAnchor: 1,
   countryId: 1,
