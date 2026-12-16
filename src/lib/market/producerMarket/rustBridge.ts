@@ -382,14 +382,17 @@ export function packRustMarket(
   const offerF64 = f64Scratch.subarray(offerF64Start, orderF64Start);
   const orderF64 = f64Scratch.subarray(orderF64Start, baseF64Length);
 
+  // Each account, offer and order must grow its own ID index by one.
+  // Check the size after insertion to avoid looking up every key twice.
+  // A failed pack discards these local maps.
   // 1. Index accounts & validate
   const acctIdxById = new Map<string, number>();
   let accountsSortedById = true;
   for (let i = 0; i < numAccounts; i++) {
     const a = input.accounts[i];
     if (i > 0 && compareId(input.accounts[i - 1].id, a.id) > 0) accountsSortedById = false;
-    if (!a.id || acctIdxById.has(a.id)) throw new Error("Duplicate or empty account id");
     acctIdxById.set(a.id, i);
+    if (!a.id || acctIdxById.size !== i + 1) throw new Error("Duplicate or empty account id");
     f64Scratch[i] = nonNegative(a.cash, "operating cash");
   }
   if (input.credit) {
@@ -473,7 +476,8 @@ export function packRustMarket(
   const offerIdxById = new Map<string, number>();
   for (let i = 0; i < numOffers; i++) {
     const offer = input.offers[i];
-    if (!offer.id || offerIdxById.has(offer.id)) throw new Error("Duplicate or empty offer id");
+    offerIdxById.set(offer.id, i);
+    if (!offer.id || offerIdxById.size !== i + 1) throw new Error("Duplicate or empty offer id");
     const aIdx = acctIdxById.get(offer.accountId);
     if (aIdx === undefined) throw new Error("Unknown seller account");
     const unitPrice = nonNegative(offer.unitPrice, "offer price");
@@ -488,7 +492,6 @@ export function packRustMarket(
         ? units
         : nonNegative(offer.deliverableUnits, "delivery ceiling")
     );
-    offerIdxById.set(offer.id, i);
     const { lane, ci, bi } = internLane(offer.commodity, offer.book);
     const uBase = i * OFFER_U32_WIDTH;
     offerU32[uBase] = aIdx;
@@ -543,7 +546,7 @@ export function packRustMarket(
   const spendGroupMax: number[] = [];
 
   const eligSetByRef = new Map<readonly string[], number>();
-  const eligSetLists: number[][] = [];
+  const eligSetLists: Uint32Array[] = [];
   let totalEligEntries = 0;
 
   const spillBookIdxs: number[] = [];
@@ -552,8 +555,10 @@ export function packRustMarket(
 
   for (let i = 0; i < numOrders; i++) {
     const order = input.orders[i];
-    if (i > 0 && compareId(input.orders[i - 1].id, order.id) > 0) ordersSortedById = false;
-    if (!order.id || orderIdxById.has(order.id)) throw new Error("Duplicate or empty order id");
+    if (ordersSortedById && i > 0 && compareId(input.orders[i - 1].id, order.id) > 0)
+      ordersSortedById = false;
+    orderIdxById.set(order.id, i);
+    if (!order.id || orderIdxById.size !== i + 1) throw new Error("Duplicate or empty order id");
     const aIdx = acctIdxById.get(order.accountId);
     if (aIdx === undefined) throw new Error("Unknown buyer account");
     const units = nonNegative(order.units, "order units");
@@ -612,20 +617,22 @@ export function packRustMarket(
         sgIdx = existing;
       }
     }
-    orderIdxById.set(order.id, i);
 
     let eligIdx = NONE;
     if (order.eligibleOfferIds) {
       let existing = eligSetByRef.get(order.eligibleOfferIds);
       if (existing === undefined) {
         existing = eligSetLists.length;
-        const resolved: number[] = [];
+        // The same slots feed both the u32 market input and receipt replay.
+        // Keep duplicates in order, and drop unknown suppliers from the tail.
+        const resolved = new Uint32Array(order.eligibleOfferIds.length);
+        let count = 0;
         for (let k = 0; k < order.eligibleOfferIds.length; k++) {
           const fi = offerIdxById.get(order.eligibleOfferIds[k]);
-          if (fi !== undefined) resolved.push(fi);
+          if (fi !== undefined) resolved[count++] = fi;
         }
-        eligSetLists.push(resolved);
-        totalEligEntries += resolved.length;
+        eligSetLists.push(count === resolved.length ? resolved : resolved.slice(0, count));
+        totalEligEntries += count;
         eligSetByRef.set(order.eligibleOfferIds, existing);
       }
       eligIdx = existing;

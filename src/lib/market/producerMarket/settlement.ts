@@ -343,7 +343,7 @@ function coalesceFundedBuilds(
   factor: number | undefined
 ) {
   if (!(typeof factor === "number" && factor > 0 && factor < 1)) return;
-  const pressure = new Map(Object.entries(bookPressure(frozen.result.orderOutcomes ?? [])));
+  let pressure: Map<string, number> | undefined;
   const turn = frozen.request.turn;
   const now = new Date(frozen.createdAt);
   for (const target of frozen.targets) {
@@ -360,6 +360,7 @@ function coalesceFundedBuilds(
       )
     )
       continue;
+    pressure ??= new Map(Object.entries(bookPressure(frozen.result.orderOutcomes ?? [])));
     const opening = openingSectors.get(target.sectorId)!;
     const ops = fundedBuildOps(
       [
@@ -460,18 +461,28 @@ function physicalWrite(
   };
 }
 
-function closingInventoryImages(frozen: FrozenProducerTurn) {
-  return new Map(
-    frozen.result.producers.map((producer) => [
-      producer.id,
-      {
-        worldEpoch: frozen.worldEpoch,
-        turn: frozen.request.turn,
-        inputStock: [...producer.inputStock],
-        outputStock: [...producer.outputStock],
-      },
-    ])
-  );
+function indexClosingProducers(frozen: FrozenProducerTurn) {
+  type Producer = SettledEconomyResult["producers"][number];
+  const results = new Map<string, Producer>();
+  const closingInventories = new Map<
+    string,
+    {
+      worldEpoch: FrozenProducerTurn["worldEpoch"];
+      turn: number;
+      inputStock: Producer["inputStock"][number][];
+      outputStock: Producer["outputStock"][number][];
+    }
+  >();
+  for (const producer of frozen.result.producers) {
+    results.set(producer.id, producer);
+    closingInventories.set(producer.id, {
+      worldEpoch: frozen.worldEpoch,
+      turn: frozen.request.turn,
+      inputStock: [...producer.inputStock],
+      outputStock: [...producer.outputStock],
+    });
+  }
+  return { results, closingInventories };
 }
 
 /** A stock row that holds no units and no value: nothing to carry or settle. */
@@ -565,7 +576,7 @@ interface PhysicalVerification {
   cashRedirect: Map<string, string>;
   capacities: ReadonlyMap<string, ClosingCapacity>;
   results: ReadonlyMap<string, SettledEconomyResult["producers"][number]>;
-  closingInventories: ReturnType<typeof closingInventoryImages>;
+  closingInventories: ReturnType<typeof indexClosingProducers>["closingInventories"];
   openingSectors: Map<string, CorporateSector>;
 }
 
@@ -624,7 +635,7 @@ async function verifyPhysicalTargets(
   ]);
   const byId = new Map(existing.map((sector) => [sector._id.toHexString(), sector]));
   const existingCorporations = new Set(corporations.map((corp) => corp._id.toHexString()));
-  const closingInventories = closingInventoryImages(frozen);
+  const { results, closingInventories } = indexClosingProducers(frozen);
   const turnWarnings: string[] = [];
   const ownersByFrozenOwner = new Map<string, Set<string>>();
   for (const target of frozen.targets) {
@@ -639,9 +650,13 @@ async function verifyPhysicalTargets(
         }`
       );
     const currentOwner = sector.corporationId.toHexString();
-    const owners = ownersByFrozenOwner.get(target.corporationId) ?? new Set<string>();
-    owners.add(currentOwner);
-    ownersByFrozenOwner.set(target.corporationId, owners);
+    // A surviving owner settles its frozen balance directly. Only a
+    // dissolved owner needs all of its successors checked for agreement.
+    if (!existingCorporations.has(target.corporationId)) {
+      const owners = ownersByFrozenOwner.get(target.corporationId);
+      if (owners) owners.add(currentOwner);
+      else ownersByFrozenOwner.set(target.corporationId, new Set([currentOwner]));
+    }
     if (currentOwner !== target.corporationId) {
       // Ownership drift is not a settlement error. The plan froze this turn's cash with the then-owner, and the physical receipt belongs to the sector document keyed by id. The new owner takes over next turn, so spin-offs, sales and takeovers never block the turn.
       turnWarnings.push(
@@ -690,7 +705,6 @@ async function verifyPhysicalTargets(
   }
   const cashRedirect = new Map<string, string>();
   for (const [frozenOwner, currentOwners] of ownersByFrozenOwner) {
-    if (existingCorporations.has(frozenOwner)) continue;
     // A dissolved owner's credit has no account to land in and the producer market
     // has no treasury or write-off fallback, so book it to the corporation that
     // took over its sectors. Only valid when every sector moved to one corporation
@@ -712,7 +726,7 @@ async function verifyPhysicalTargets(
     turnWarnings,
     cashRedirect,
     capacities,
-    results: new Map(frozen.result.producers.map((producer) => [producer.id, producer])),
+    results,
     closingInventories,
     openingSectors: byId,
   };
