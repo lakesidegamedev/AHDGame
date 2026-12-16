@@ -1,4 +1,5 @@
-import type { Db } from "mongodb";
+import { MongoError, type Db } from "mongodb";
+import { TurnMustStopError } from "./turnMustStop";
 import { withSessionDb, boundSession } from "@/lib/db/sessionDb";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -53,8 +54,11 @@ export async function withTurnValueSettlement<T>(
     (identity ? receipt.sourceKey === identity.sourceKey : receipt.turn === turn) &&
     receipt.worldId === worldId &&
     receipt.status === "applied";
+  const ownsTransaction = !boundSession(db);
+  let interrupted: TurnMustStopError | undefined;
   try {
     return await withSessionDb(db, async (db) => {
+      interrupted = undefined;
       if ((await loadSettlementWorldId(db)) !== worldId)
         throw new Error("World changed before turn value settlement");
       const receipts = bankMoneyMovesCollection<PhaseReceipt<T>>(db),
@@ -64,7 +68,25 @@ export async function withTurnValueSettlement<T>(
           throw new Error("Turn value settlement proof requires reconciliation");
         return previous.result;
       }
-      const result = await work(db);
+      // A nested payout marks failures as fatal. The driver needs the original
+      // labelled error to retry the entire transaction, including this receipt.
+      // Keep the stop mandatory if it declines to retry or exhausts its budget.
+      let result: T;
+      try {
+        result = await work(db);
+      } catch (error) {
+        if (
+          ownsTransaction &&
+          error instanceof TurnMustStopError &&
+          error.cause instanceof MongoError &&
+          error.cause.hasErrorLabel("TransientTransactionError") &&
+          !error.cause.hasErrorLabel("UnknownTransactionCommitResult")
+        ) {
+          interrupted = error;
+          throw error.cause;
+        }
+        throw error;
+      }
       await receipts.insertOne({
         _id: key,
         kind: "turn-value-settlement",
@@ -82,7 +104,11 @@ export async function withTurnValueSettlement<T>(
       return result;
     });
   } catch (error) {
-    if (boundSession(db) || !isDuplicateKeyError(error)) throw error;
+    if (interrupted) {
+      if (error === interrupted.cause) throw interrupted;
+      throw new TurnMustStopError(interrupted.phase, error);
+    }
+    if (!ownsTransaction || !isDuplicateKeyError(error)) throw error;
     const winner = await bankMoneyMovesCollection<PhaseReceipt<T>>(db).findOne({ _id: key });
     if (!valid(winner)) throw error;
     return winner!.result;
