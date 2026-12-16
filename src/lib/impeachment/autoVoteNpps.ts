@@ -9,9 +9,13 @@ import { getExecutiveOfficialFilter } from "@/lib/elections/executiveOfficeFilte
 import { governorOfficialFilter } from "@/lib/db/electedOfficialScope";
 import {
   impeachmentChamberOfficialFilter,
+  impeachmentStageChamberKey,
   impeachmentStageChamberOfficeType,
 } from "./impeachmentTally";
 import { resolvePartyTier } from "@/lib/parties/partyTier";
+import { seededRng } from "@/lib/elections/rules/successionFill";
+import { billWhipsCollection } from "@/lib/db/repositories/billWhips";
+import type { BillWhip } from "@/lib/db/types/billWhip";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -178,22 +182,25 @@ export async function loadImpeachmentFallbackContext(
 }
 
 /**
- * Give every unvoted NPP bloc a graded impeachment vote.
+ * Give every NPP bloc a graded impeachment vote and keep it current.
  *
  * The target's party votes nay; opposition Major-party blocs vote aye unless
  * they sit ideologically close to the target (stance distance, then it is a
  * coin flip between aye and abstain); minor-party and unaligned blocs vote aye
- * only on clear ideological distance and abstain otherwise. Existing votes are
- * never overwritten, so a whip or earlier vote remains authoritative. The
- * returned map includes votes successfully written by this pass and can be
- * tallied immediately without another database read.
+ * only on clear ideological distance and abstain otherwise. A ballot the
+ * target's current party or stance no longer implies is re-graded in place,
+ * unless the bloc is voting the direction of a standing party whip: a bloc on
+ * its party's whip line stays on it. Coin flips are seeded per bloc, stage and
+ * target party when no rng is injected, so re-grading is stable. The returned
+ * map includes votes successfully written by this pass and can be tallied
+ * immediately without another database read.
  *
  * `rng` is injectable so resolution outcomes are deterministic under test.
  */
 export async function autoVoteNppsForImpeachmentStage(
   db: Db,
   impeachment: Impeachment,
-  rng: () => number = Math.random
+  rng?: () => number
 ): Promise<Record<string, ImpeachmentVoteValue>> {
   if (impeachment.stage !== "house" && impeachment.stage !== "senate") return {};
 
@@ -265,6 +272,26 @@ export async function autoVoteNppsForImpeachmentStage(
     }
   }
 
+  const whips = await billWhipsCollection(db)
+    .find({
+      targetType: "impeachmentVote",
+      targetId: impeachment._id,
+      chamber: impeachmentStageChamberKey(impeachment) ?? "",
+      audience: { $ne: "character" },
+    })
+    .project<Pick<BillWhip, "direction" | "partyId">>({ partyId: 1, direction: 1 })
+    .toArray();
+  const whipLineByParty = new Map<string, Set<ImpeachmentVoteValue>>();
+  for (const whip of whips) {
+    const value: ImpeachmentVoteValue = whip.direction === "for" ? "aye" : "nay";
+    const line = whipLineByParty.get(whip.partyId) ?? new Set<ImpeachmentVoteValue>();
+    line.add(value);
+    whipLineByParty.set(whip.partyId, line);
+  }
+
+  const tallyOf = (value: ImpeachmentVoteValue) =>
+    value === "aye" ? votesForField : value === "nay" ? votesAgainstField : votesAbstainField;
+
   const seenNppIds = new Set<string>();
   for (const official of officials) {
     if (!official.nppId) continue;
@@ -273,7 +300,8 @@ export async function autoVoteNppsForImpeachmentStage(
     seenNppIds.add(nppId);
 
     const nppKey = `npp_${nppId}`;
-    if (votes[nppKey]) continue;
+    const previousVote = votes[nppKey];
+    if (previousVote && whipLineByParty.get(official.party ?? "")?.has(previousVote)) continue;
 
     const choice = nppImpeachmentVote({
       nppParty: official.party,
@@ -281,21 +309,38 @@ export async function autoVoteNppsForImpeachmentStage(
       targetParty,
       targetStance,
       majorPartyIds,
-      rng,
+      rng:
+        rng ??
+        seededRng(
+          `${impeachment._id.toString()}:${impeachment.stage}:${nppId}:${targetParty ?? ""}`
+        ),
     });
-    const tallyField =
-      choice === "aye" ? votesForField : choice === "nay" ? votesAgainstField : votesAbstainField;
-    const result = await impeachmentsCollection(db).updateOne(
-      {
-        _id: impeachment._id,
-        stage: impeachment.stage,
-        [`${voteField}.${nppKey}`]: { $exists: false },
-      },
-      {
-        $set: { [`${voteField}.${nppKey}`]: choice, updatedAt: new Date() },
-        $inc: { [tallyField]: official.seatsHeld ?? 1 },
-      }
-    );
+    if (previousVote === choice) continue;
+
+    const weight = official.seatsHeld ?? 1;
+    const result = previousVote
+      ? await impeachmentsCollection(db).updateOne(
+          {
+            _id: impeachment._id,
+            stage: impeachment.stage,
+            [`${voteField}.${nppKey}`]: previousVote,
+          },
+          {
+            $set: { [`${voteField}.${nppKey}`]: choice, updatedAt: new Date() },
+            $inc: { [tallyOf(choice)]: weight, [tallyOf(previousVote)]: -weight },
+          }
+        )
+      : await impeachmentsCollection(db).updateOne(
+          {
+            _id: impeachment._id,
+            stage: impeachment.stage,
+            [`${voteField}.${nppKey}`]: { $exists: false },
+          },
+          {
+            $set: { [`${voteField}.${nppKey}`]: choice, updatedAt: new Date() },
+            $inc: { [tallyOf(choice)]: weight },
+          }
+        );
     if (result.modifiedCount > 0) votes[nppKey] = choice;
   }
 
