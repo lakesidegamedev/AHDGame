@@ -113,6 +113,35 @@ function world() {
 }
 
 describe("queued redemption pass context", () => {
+  it("keeps partial payments and FX locks and pays the least recently updated claim first", async () => {
+    const w = world();
+    const first = w.queue[0]!;
+    const second = w.queue[1]!;
+    const updatedAt = new Date(T0.getTime() + 10);
+    const store = w.db.collection("indexFundRedemptionQueue");
+    await store.updateOne(
+      { _id: first._id },
+      {
+        $set: { status: "partial", units: 4, paidAmountAnchor: 600, updatedAt, redeemFxRate: 1.75 },
+      }
+    );
+    await store.updateOne({ _id: second._id }, { $set: { fundId: first.fundId, updatedAt: T0 } });
+    const context = await prepareQueuedRedemptionPass(w.db, w.funds, true);
+    const claims = context.pendingByFundId.get(String(first.fundId))!;
+    expect(claims).toHaveLength(2);
+    expect(claims[0]).toMatchObject({
+      status: "partial",
+      units: 4,
+      paidAmountAnchor: 600,
+      updatedAt,
+      redeemFxRate: 1.75,
+    });
+    await processQueuedRedemptions(w.db, w.funds[0]!, true, TURN, true, { claimsLeft: 1 }, context);
+    const queue = await w.db.collection("indexFundRedemptionQueue").find({}).toArray();
+    expect(queue.find((e) => e._id.equals(first._id))?.status).toBe("partial");
+    expect(queue.find((e) => e._id.equals(second._id))?.status).toBe("paid");
+  });
+
   it("reads the queue, holders and audit context once for every fund it serves", async () => {
     const w = world();
     const trips = countRoundTrips(w.memory);

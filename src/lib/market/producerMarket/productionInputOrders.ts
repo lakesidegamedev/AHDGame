@@ -11,7 +11,7 @@ import {
 import { nativeLaneQuoter } from "./rustBridge";
 import { recipeCostShares } from "./makeDoRules";
 import type { PlanningInputRow } from "./planningTables";
-import { feasibleProductionSparse } from "./productionFeasibilityRules";
+import { ActivityCoefficients, feasibleProductionSparse } from "./productionFeasibilityRules";
 import { laneKeyOf } from "./laneKey";
 import { SHORTAGE_ASK_DEFAULT_MAX_MULTIPLIER, shortageAsk } from "./shortageAskRules";
 import { costPlusAsk } from "@/lib/market/costPlusPricing/rules";
@@ -200,20 +200,14 @@ export function buildProducerInputOrders({
       priorityBacked: priorityCoveredFraction > 0 && to <= priorityCoveredFraction + 1e-9,
     }));
   });
-  const resources = new Map<string, { available: number; entries: Map<number, number> }>();
+  const resources = new Map<string, { available: number; entries: ActivityCoefficients }>();
   const resource = (key: string) => {
     let row = resources.get(key);
     if (!row) {
-      row = { available: 0, entries: new Map() };
+      row = { available: 0, entries: new ActivityCoefficients() };
       resources.set(key, row);
     }
     return row;
-  };
-  const addCoeff = (row: { entries: Map<number, number> }, col: number, delta: number) => {
-    if (delta === 0) return;
-    const next = (row.entries.get(col) ?? 0) + delta;
-    if (next === 0) row.entries.delete(col);
-    else row.entries.set(col, next);
   };
   // Minor inputs do not limit the plan (makeDoRules.ts): a plant short of one
   // runs anyway and pays a premium for the missing units at settlement.
@@ -231,12 +225,12 @@ export function buildProducerInputOrders({
     set.add(offer.countryId);
     wideCountries.set(key, set);
   }
-  const realOnly = new Map<string, { available: number; entries: Map<number, number> }>();
+  const realOnly = new Map<string, { available: number; entries: ActivityCoefficients }>();
   const realOnlyRow = (key: string) => {
     if (!wideCountries.has(key)) return undefined;
     let row = realOnly.get(key);
     if (!row) {
-      row = { available: 0, entries: new Map() };
+      row = { available: 0, entries: new ActivityCoefficients() };
       realOnly.set(key, row);
     }
     return row;
@@ -251,17 +245,17 @@ export function buildProducerInputOrders({
       const need =
         Math.max(0, segment.to * recipe.unitsPerOutput - owned) -
         Math.max(0, segment.from * recipe.unitsPerOutput - owned);
-      addCoeff(resource(key), j, need);
+      resource(key).entries.add(j, need);
       const own = wideCountries.get(key);
       const row = country && own?.has(country) ? undefined : realOnlyRow(key);
-      if (row) addCoeff(row, j, need);
+      if (row) row.entries.add(j, need);
     }
     for (const output of segment.plan.outputs) {
       const key = `${output.commodity}\0${output.book}`;
       const made = segment.units * output.unitsPerOutput;
-      addCoeff(resource(key), j, -made);
+      resource(key).entries.add(j, -made);
       const row = realOnlyRow(key);
-      if (row) addCoeff(row, j, -made);
+      if (row) row.entries.add(j, -made);
     }
   }
   const addAvailable = (commodity: string, book: string, units: number) => {
@@ -333,6 +327,7 @@ export function buildProducerInputOrders({
     const internalAccounting = internalAccountingAccounts.has(p.accountId);
     const planReservations = reservations.get(p.id);
     const planned = plannedById.get(p.id)!;
+    const routes = input.inputRoutes?.get(p.id);
     const inputPrefix = inputIdPrefix(p.id);
     for (const recipe of p.inputs) {
       let suffix = inputSuffixes.get(recipe.commodity);
@@ -340,7 +335,7 @@ export function buildProducerInputOrders({
         inputSuffixes.set(recipe.commodity, (suffix = inputIdSuffix(recipe.commodity)));
       const id = inputPrefix + suffix;
       const ids = [id];
-      const publicEligible = input.eligibleOffersByOrder?.[id];
+      const publicEligible = input.eligibleOffersByOrder?.[id] ?? routes?.get(recipe.commodity);
       const stock = inputStockByCommodity.get(recipe.commodity) ?? 0;
       const units = Math.max(0, planned * recipe.unitsPerOutput - stock);
       const basePublicOrder: PurchaseOrder = {
@@ -549,9 +544,10 @@ export function buildProducerInputOrders({
     offers?: { id: string; units: number }[];
   };
   const supplyByAccount = new Map<string, Map<string, OwnLane>>();
-  const eligibleSetCache = input.eligibleOffersByOrder
-    ? new WeakMap<readonly string[], Set<string>>()
-    : undefined;
+  const eligibleSetCache =
+    input.eligibleOffersByOrder || input.inputRoutes
+      ? new WeakMap<readonly string[], Set<string>>()
+      : undefined;
   const recordOwnSupply = (accountId: string, lane: string, id: string, units: number) => {
     let account = supplyByAccount.get(accountId);
     if (!account) supplyByAccount.set(accountId, (account = new Map()));

@@ -498,3 +498,25 @@ describe("normalizeMarketFormationSnapshot", () => {
     expect(normalizeMarketFormationSnapshot([])).toBeNull();
   });
 });
+
+it("counts a dormant site outside the supplied states without counting its company", () => {
+  const active = sector("NY", "manufacturing");
+  const snapshot = computeMarketFormationSnapshot({
+    sectors: [
+      active,
+      { ...sector("NY", "manufacturing"), corporationId: active.corporationId },
+      { ...sector("PA", "manufacturing"), mothballed: true },
+    ],
+    states: [region("NY")],
+    lanes: MFG,
+    prices: [],
+    eraUnitScale: 1,
+  });
+  expect(snapshot).toMatchObject({ cellsObserved: 2, activeCells: 1, emptyCells: 1 });
+  expect(snapshot.coverageByState).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ stateId: "NY", activeFirms: 2, activeCorps: 1 }),
+      expect.objectContaining({ stateId: "PA", activeFirms: 0, activeCorps: 0 }),
+    ])
+  );
+});

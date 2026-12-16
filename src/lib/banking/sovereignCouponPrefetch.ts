@@ -226,21 +226,17 @@ export async function loadSovereignCouponSettlementPrefetch(
       },
     ];
   });
+  const kind = "sovereign_coupon_funded_batch_payout";
   const batchRows = budgetIds.length
     ? await bankMoneyMovesCollection<CouponBatchRecord>(db)
         .find(
           {
             $or: [
-              {
-                kind: "sovereign_coupon_funded_batch_payout",
-                $or: [
-                  ...windows,
-                  { status: "partial" },
-                  {
-                    projectionsCompletedAt: { $exists: false },
-                  },
-                ],
-              },
+              // Keep recovery outside the per-budget windows. Mongo can
+              // then select an index for each branch of this one read.
+              ...(windows.length ? [{ kind, $or: windows }] : []),
+              { kind, status: "partial" },
+              { kind, projectionsCompletedAt: { $exists: false } },
               // Legacy receipts can lack a kind or a top-level turn.
               {
                 _id: { $gte: "sovereign-coupon-batch:", $lt: "sovereign-coupon-batch;" },

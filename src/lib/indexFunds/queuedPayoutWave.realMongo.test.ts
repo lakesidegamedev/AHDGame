@@ -7,7 +7,12 @@ import {
   stopIsolatedMongod,
 } from "@/lib/test-utils/realMongoFixture";
 import { KeyedQueue } from "@/lib/turn/settlementLanes";
-import { prepareQueuedRedemptionPass, processQueuedRedemptions } from "./processQueuedRedemptions";
+import {
+  prepareQueuedRedemptionPass,
+  processQueuedRedemptions,
+  prepareUpfrontRedemptionLiquidity,
+  lazyRedemptionBondLiquidity,
+} from "./processQueuedRedemptions";
 import { createQueuedPayoutWave } from "./queuedPayoutWave";
 
 it.skipIf(!REAL_MONGO_ENABLED)(
@@ -79,6 +84,23 @@ it.skipIf(!REAL_MONGO_ENABLED)(
         }));
         await queue.insertMany(rows);
         const context = await prepareQueuedRedemptionPass(db, funds, false);
+        context.equityPools = new Map();
+        context.bondLiquidity = lazyRedemptionBondLiquidity(
+          db,
+          funds.map((f) => f._id)
+        );
+        await prepareUpfrontRedemptionLiquidity(
+          db,
+          funds,
+          new Map(funds.map((f) => [String(f._id), 1])),
+          false,
+          12,
+          context
+        );
+        const first = context.orderedByFundId?.get(String(funds[0]._id))?.[0];
+        expect(first?._id).toEqual(rows[0]._id);
+        expect(first).not.toHaveProperty("requestedNavAnchor");
+        expect(first).not.toHaveProperty("requestedAmountAnchor");
         const locks = new KeyedQueue();
         context.holderLocks = locks;
         context.payoutWave = createQueuedPayoutWave(

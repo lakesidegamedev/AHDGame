@@ -14,6 +14,7 @@ import { syncCareerPosts } from "@/lib/careerPosts/sync";
 import {
   snapshotPortfolioValues,
   snapshotCorporationPortfolioValues,
+  type PortfolioSnapshotReads,
 } from "@/lib/turn/portfolioSnapshot";
 import { generateInvestorRankingSnapshot } from "@/lib/turn/stockExchangeSnapshot";
 import { processGameHealthSnapshot } from "@/lib/turn/gameHealthSnapshot";
@@ -260,6 +261,7 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
         await runtime.markPhaseSkipped(phase, "conditional", "Skipped by snapshot cadence.");
         return null;
       }
+      const portfolioReads: PortfolioSnapshotReads = { db };
       const [, , , portfolioSnapshotResult] = await Promise.all([
         runSnapshot("partyHistorySnapshot", () => snapshotPartyHistory(db, newTurn)),
         runSnapshot("careerPostSync", () => syncCareerPosts(db)),
@@ -275,9 +277,15 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
           });
         }),
         runSnapshot("portfolioSnapshot", () =>
-          snapshotPortfolioValues(newTurn, context.gameState.stockHoldingTaxStartTurn)
+          snapshotPortfolioValues(
+            newTurn,
+            context.gameState.stockHoldingTaxStartTurn,
+            portfolioReads
+          )
         ),
-        runSnapshot("corpPortfolioSnapshot", () => snapshotCorporationPortfolioValues(newTurn)),
+        runSnapshot("corpPortfolioSnapshot", () =>
+          snapshotCorporationPortfolioValues(newTurn, portfolioReads)
+        ),
         runSnapshot("investorRankingSnapshot", () => generateInvestorRankingSnapshot(newTurn, db)),
       ]);
       if (portfolioSnapshotResult !== null) {

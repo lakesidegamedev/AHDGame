@@ -119,6 +119,7 @@ type ShadowInput = {
   investmentOrders?: readonly PurchaseOrder[];
   /** Trade-route eligibility for plant input orders (see routeRules.ts). */
   eligibleOffersByOrder?: Readonly<Record<string, readonly string[]>>;
+  inputRoutes?: import("./routeRules").InputRoutes;
   /** Unpaid producer bills carried from the previous shadow turn. */
   payables?: readonly ProducerPayable[];
 };
@@ -145,6 +146,7 @@ export function runProducerShadowDetailed(input: ShadowInput): {
     // 4,609,920 vs 4,610,514 units) in about 21 s instead of minutes.
     maximumPlanningPasses: SHADOW_PLANNING_PASSES,
     eligibleOffersByOrder: input.eligibleOffersByOrder,
+    inputRoutes: input.inputRoutes,
   });
   const receiptById = new Map(result.producers.map((r) => [r.id, r]));
   const byType = new Map<string, ShadowIndustryRow>();

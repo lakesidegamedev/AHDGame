@@ -10,10 +10,47 @@ import {
   rustProducerMarketMode,
 } from "./rustBridge";
 
+/**
+ * Market setup visits activities in column order. Multiple inputs and outputs
+ * for the same resource can only change the most recent coefficient.
+ */
+export class ActivityCoefficients {
+  private readonly columns: number[] = [];
+  private readonly amounts: number[] = [];
+
+  add(column: number, delta: number) {
+    if (delta === 0) return;
+    const last = this.columns.length - 1;
+    if (last < 0 || column > this.columns[last]) {
+      this.columns.push(column);
+      this.amounts.push(delta);
+      return;
+    }
+    if (column !== this.columns[last]) throw new Error("Unordered production activity");
+    const next = this.amounts[last] + delta;
+    if (next === 0) {
+      this.columns.pop();
+      this.amounts.pop();
+    } else this.amounts[last] = next;
+  }
+
+  forEach(visit: (amount: number, column: number) => void) {
+    for (let i = 0; i < this.columns.length; i++) visit(this.amounts[i], this.columns[i]);
+  }
+
+  *[Symbol.iterator](): IterableIterator<[number, number]> {
+    for (let i = 0; i < this.columns.length; i++) yield [this.columns[i], this.amounts[i]];
+  }
+
+  values() {
+    return this.amounts.values();
+  }
+}
+
 export interface SparseProductionConstraint {
   available: number;
   /** Column index -> non-zero coefficient. */
-  entries: ReadonlyMap<number, number>;
+  entries: ReadonlyMap<number, number> | ActivityCoefficients;
 }
 
 /**
@@ -45,11 +82,11 @@ export function feasibleProductionSparse(input: {
       if (!Number.isFinite(constraint.available) || constraint.available < 0)
         throw new Error("Invalid production resource constraint");
       available[i] = constraint.available;
-      for (const [j, value] of constraint.entries) {
+      constraint.entries.forEach((value, j) => {
         if (!Number.isInteger(j) || j < 0 || j >= n || !Number.isFinite(value))
           throw new Error("Invalid production resource constraint");
         if (value !== 0) counts[j]++;
-      }
+      });
     }
     const colPtr = new Uint32Array(n + 1);
     for (let j = 0; j < n; j++) colPtr[j + 1] = colPtr[j] + counts[j];
@@ -57,13 +94,13 @@ export function feasibleProductionSparse(input: {
     const vals = new Float64Array(colPtr[n]);
     const next = colPtr.slice(0, n);
     for (let i = 0; i < m; i++) {
-      for (const [j, value] of input.constraints[i].entries) {
+      input.constraints[i].entries.forEach((value, j) => {
         if (value !== 0) {
           const k = next[j]++;
           rowIdx[k] = i;
           vals[k] = value;
         }
-      }
+      });
     }
     const rust = runRustFeasibleProductionSparse({
       colPtr,

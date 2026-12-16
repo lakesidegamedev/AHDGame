@@ -516,9 +516,8 @@ describe("fundedGroupSupply rules and TS/Rust parity", () => {
       plans,
       maxGroupSuppliersPerInput: 1,
       countryByProducer: new Map(plans.map((p) => [p.id, p.stateId === "c" ? "CA" : "US"])),
-      eligibleOffersByOrder: Object.fromEntries(
-        plants.map((p, i) => [inputOrderId(p.id, "steel"), i === 4 ? [ids[2]] : i === 5 ? [] : ids])
-      ),
+      inputRoutes: new Map(plants.map((p, i) => [p.id, new Map([["steel", i === 5 ? [] : ids]])])),
+      eligibleOffersByOrder: { [inputOrderId(plants[4].id, "steel")]: [ids[2]] },
     };
     const result = buildFundedGroupSupplyReservations(input);
     expect(result.reservations.map((r) => [r.supplierOfferId, r.units, r.unitPrice])).toEqual([
