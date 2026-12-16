@@ -27,7 +27,7 @@ describe("computeFoundingCosts", () => {
 
   it("never mints: founder charge >= corp seed for any rate and capital", () => {
     for (const rate of [0.75, 0.92, 1.0, 5.0, 7.2, 106.0, 1550.0]) {
-      for (const capAnchor of [1_000_000, 5_000_000, 24_000_000, 50_000_000]) {
+      for (const capAnchor of [1_000_000, 5_000_000, 24_000_000, 50_000_000, 200_000_000]) {
         const r = computeFoundingCosts({
           startingCapitalAnchor: capAnchor,
           foundingRate: rate,
