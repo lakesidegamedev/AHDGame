@@ -17,6 +17,7 @@ export const RUNTIME_ACTINGAPPOINTMENTCHARGES: CollectionEntry[] = [
   { name: "fomcNominations", category: "runtime" },
 
   { name: "docketCases", category: "runtime" },
+  { name: "antitrustCourtCases", category: "runtime" },
 
   { name: "committeeProposals", category: "runtime" },
 

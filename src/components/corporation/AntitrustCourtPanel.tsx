@@ -12,6 +12,10 @@ export interface CourtAntitrustPair {
 export interface CourtAntitrustCaseView extends CourtAntitrustPair {
   id: string;
   decideByTurn: number;
+  status: "pending" | "dismissed" | "ordered" | "enforced";
+  votingOpen: boolean;
+  tally?: { order: number; dismiss: number };
+  sharesDivested?: number;
   myVote?: "order" | "dismiss";
 }
 
@@ -84,15 +88,25 @@ export function AntitrustCourtPanel({
           </button>
         </div>
       )}
-      {cases.length === 0 && <p className="text-body-sm text-muted">No pending cases.</p>}
+      {cases.length === 0 && <p className="text-body-sm text-muted">No corporate cases.</p>}
       {cases.map((item) => (
         <div key={item.id} className="rounded border border-card-border bg-card p-3">
           <p className="font-semibold">
             {item.respondentName} / {item.targetName}
           </p>
-          <p className="text-body-sm text-muted">Voting closes on turn {item.decideByTurn}.</p>
+          <p className="text-body-sm text-muted">
+            {item.status === "pending" && `Voting closes on turn ${item.decideByTurn}.`}
+            {item.status === "dismissed" && "Case dismissed."}
+            {item.status === "ordered" && "Divestiture ordered. Sale pending."}
+            {item.status === "enforced" &&
+              (item.sharesDivested
+                ? `${item.sharesDivested.toLocaleString()} shares divested.`
+                : "Order satisfied. No shares remained to sell.")}
+            {item.tally &&
+              ` ${item.tally.order} for divestiture, ${item.tally.dismiss} for dismissal.`}
+          </p>
           {item.myVote && <p className="text-body-sm">Your vote: {item.myVote}</p>}
-          {canVote && (
+          {canVote && item.votingOpen && (
             <div className="mt-2 flex gap-2">
               <button
                 type="button"

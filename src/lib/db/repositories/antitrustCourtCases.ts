@@ -1,5 +1,5 @@
 import type { Collection } from "mongodb";
-import type { AntitrustCourtCase } from "@/lib/corporations/antitrustCourt/types";
+import type { AntitrustCourtCase } from "@/lib/countries/us/antitrustCourt/types";
 import type { CollectionSource } from "./source";
 
 export function antitrustCourtCasesCollection(

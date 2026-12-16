@@ -139,9 +139,7 @@ export async function seedSettlementIndexes(db: Db, log: (msg: string) => void) 
     log
   );
 
-  // Merger reviews have separate corporation, authority queue, and deadline
-  // reads. Their history belongs to the reset world and the review table may
-  // grow over a long iteration.
+  // Court cases have one active filing per named holding and a deadline for rulings.
   await ensureIndex(
     db,
     "antitrustCourtCases",
@@ -160,6 +158,9 @@ export async function seedSettlementIndexes(db: Db, log: (msg: string) => void) 
     { name: "antitrustCourtCases_status_deadline" },
     log
   );
+  // Merger reviews have separate corporation, authority queue, and deadline
+  // reads. Their history belongs to the reset world and the review table may
+  // grow over a long iteration.
   await ensureIndex(
     db,
     "mergerReviews",

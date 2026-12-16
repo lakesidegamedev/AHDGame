@@ -17,7 +17,7 @@ describe("AntitrustCourtPanel", () => {
     render(
       <AntitrustCourtPanel
         eligiblePairs={[pair]}
-        cases={[{ ...pair, id: "case", decideByTurn: 12 }]}
+        cases={[{ ...pair, id: "case", decideByTurn: 12, status: "pending", votingOpen: true }]}
         canFile
         canVote
         onFile={onFile}
@@ -42,7 +42,7 @@ describe("AntitrustCourtPanel", () => {
     render(
       <AntitrustCourtPanel
         eligiblePairs={[pair]}
-        cases={[{ ...pair, id: "case", decideByTurn: 12 }]}
+        cases={[{ ...pair, id: "case", decideByTurn: 12, status: "pending", votingOpen: true }]}
         canFile={false}
         canVote={false}
         onFile={vi.fn()}
