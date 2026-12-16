@@ -335,16 +335,27 @@ export class PreparedRustMarket {
       return undefined;
     const index = this.packed.orderIdxById;
     const { source, bySlot } = rows;
+    // The receipt keeps clearing order without inactive templates. Published
+    // results use ID order. Keep both traversals separate from the solver slots.
+    const receiptResults =
+      bySlot.length === rows.buyers.length ? bySlot : bySlot.filter((row) => row !== undefined);
+    const sortedBuyers = this.packed.ordersSortedById
+      ? rows.buyers
+      : rows.buyers.slice().sort((a, b) => compareId(a.id, b.id));
     return {
       bySlot,
       orderResults: {
-        get(id: string) {
+        get(id: string, receiptIndex?: number) {
+          const result = receiptIndex === undefined ? undefined : receiptResults[receiptIndex];
+          if (result?.id === id) return result;
           const slot = index.get(id);
           return slot === undefined ? undefined : bySlot[slot];
         },
       },
       buyerById: {
-        get(id: string) {
+        get(id: string, resultIndex?: number) {
+          const buyer = resultIndex === undefined ? undefined : sortedBuyers[resultIndex];
+          if (buyer?.id === id) return buyer;
           const slot = index.get(id);
           return slot === undefined || !bySlot[slot] ? undefined : source[slot];
         },

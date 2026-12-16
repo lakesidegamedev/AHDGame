@@ -359,53 +359,54 @@ export function buildProducerInputOrders({
       const publicEligible = input.eligibleOffersByOrder?.[id] ?? routes?.get(recipe.commodity);
       const stock = inputStockByCommodity.get(recipe.commodity) ?? 0;
       const units = Math.max(0, planned * recipe.unitsPerOutput - stock);
-      const basePublicOrder: PurchaseOrder = {
-        id,
-        ...(internalAccounting ? { internalAccountingSiteId: p.id } : {}),
-        accountId: p.accountId,
-        commodity: recipe.commodity,
-        book: recipe.book,
-        units,
-        maximumUnitPrice: recipe.maximumUnitPrice,
-        priority: 1,
-        fairShare: true,
-        eligibleOfferIds: publicEligible,
-      };
-      if (country) basePublicOrder.countryId = country;
-      if (p.stateId) basePublicOrder.stateId = p.stateId;
-      const reserved = planReservations?.get(recipe.commodity)?.map((reservation) => {
-        const reservedId = inputReservationId(id, reservation.id);
-        ids.push(reservedId);
-        const baseReservedOrder: PurchaseOrder = {
-          ...basePublicOrder,
-          id: reservedId,
-          units: 0,
-          maximumUnitPrice: reservation.unitPrice,
-          ...(reservation.useContractPrice !== false
-            ? { contractUnitPrice: reservation.unitPrice }
-            : {}),
-          ...(reservation.priority != null ? { priority: reservation.priority } : {}),
-          supplierOfferId: reservation.supplierOfferId,
-          eligibleOfferIds: input.eligibleOffersByOrder?.[reservedId] ?? publicEligible,
+      // Keep the opening bids as templates. Changed plans build new orders
+      // from the original reservation limits, even when the opening bid was zero.
+      const makeOrder = (
+        orderId: string,
+        reservation?: ProducerInputReservation
+      ): PurchaseOrder => {
+        const order: PurchaseOrder = {
+          id: orderId,
+          ...(internalAccounting ? { internalAccountingSiteId: p.id } : {}),
+          accountId: p.accountId,
+          commodity: recipe.commodity,
+          book: recipe.book,
+          units: reservation ? Math.min(units, reservation.units) : units,
+          maximumUnitPrice: reservation ? reservation.unitPrice : recipe.maximumUnitPrice,
+          priority: reservation?.priority ?? 1,
+          fairShare: true,
+          eligibleOfferIds: reservation
+            ? (input.eligibleOffersByOrder?.[orderId] ?? publicEligible)
+            : publicEligible,
         };
-        return { reservation, baseReservedOrder };
-      });
-      // Quote against the original orders. Later trials make new objects
-      // whenever the plan changes, so opening quantities stay intact.
-      if (!reserved) {
-        orders.push(basePublicOrder);
+        if (country) order.countryId = country;
+        if (p.stateId) order.stateId = p.stateId;
+        if (reservation) {
+          if (reservation.useContractPrice !== false)
+            order.contractUnitPrice = reservation.unitPrice;
+          order.supplierOfferId = reservation.supplierOfferId;
+        }
+        return order;
+      };
+      const basePublicOrder = makeOrder(id);
+      orders.push(basePublicOrder);
+      const agreements = planReservations?.get(recipe.commodity);
+      let reserved: PlanningInputRow["reserved"];
+      if (!agreements) {
         plantSpend += Math.min(units * recipe.maximumUnitPrice, Number.MAX_VALUE);
       } else {
-        let maximumSpend = units * recipe.maximumUnitPrice;
         const quantityGroup = { id, maximumUnits: units };
-        orders.push({ ...basePublicOrder, quantityGroup });
-        for (const { reservation, baseReservedOrder } of reserved) {
-          maximumSpend = Math.max(maximumSpend, units * baseReservedOrder.maximumUnitPrice);
-          orders.push({
-            ...baseReservedOrder,
-            units: Math.min(units, reservation.units),
-            quantityGroup,
-          });
+        basePublicOrder.quantityGroup = quantityGroup;
+        let maximumSpend = units * recipe.maximumUnitPrice;
+        reserved = [];
+        for (const reservation of agreements) {
+          const reservedId = inputReservationId(id, reservation.id);
+          ids.push(reservedId);
+          const baseReservedOrder = makeOrder(reservedId, reservation);
+          baseReservedOrder.quantityGroup = quantityGroup;
+          orders.push(baseReservedOrder);
+          reserved.push({ reservation, baseReservedOrder });
+          maximumSpend = Math.max(maximumSpend, units * reservation.unitPrice);
         }
         recordGroup(id, p.accountId, maximumSpend);
       }

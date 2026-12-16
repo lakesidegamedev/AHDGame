@@ -88,7 +88,7 @@ const add = (target: UnitsByKind, kind: MarketAccountKind, units: number) => {
 export function attributeCountryBooks(input: {
   orders: readonly PurchaseOrder[];
   offers: readonly ProducerOffer[];
-  orderResults: Pick<ReadonlyMap<string, { deliveredUnits: number }>, "get">;
+  orderResults: { get(id: string, receiptIndex?: number): { deliveredUnits: number } | undefined };
   offerResults: ReadonlyMap<string, { deliveredUnits: number }>;
   kindOf: (accountId: string) => MarketAccountKind;
 }): { books: CountryBookAttribution[]; companies: CompanyBookRow[] } {
@@ -163,12 +163,13 @@ export function attributeCountryBooks(input: {
       reservations.set(group.id, { target: group.maximumUnits, asked: o.units, counted: false });
     }
   }
-  for (const o of input.orders) {
+  for (let i = 0; i < input.orders.length; i++) {
+    const o = input.orders[i];
     if (!o.countryId) continue;
     const kind = kindOf(o.accountId);
     const entry = book(o.countryId, o.commodity);
     const b = entry.row;
-    const delivered = positive(input.orderResults.get(o.id)?.deliveredUnits);
+    const delivered = positive(input.orderResults.get(o.id, i)?.deliveredUnits);
     const lowerStep = !!(o.demandStep && o.demandStep > 0);
     let requested = 0;
     if (lowerStep) {
