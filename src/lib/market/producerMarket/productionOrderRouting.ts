@@ -42,16 +42,9 @@ export function createProductionOrderRouter({
     for (const order of orders) {
       // Plant routes are materialized once in preparedSeedInputs. Only
       // the changing buyer orders need a cache across clearing trials.
-      const eligible = (landedGate?.(order) ?? order).eligibleOfferIds;
-      let current =
-        eligible !== order.eligibleOfferIds ? { ...order, eligibleOfferIds: eligible } : order;
+      const current = landedGate?.(order) ?? order;
       if (excludedBuyers.has(current.accountId)) continue;
-      if (hasWideFallback) {
-        const fallback = routePlant(current).fallbackOfferIds;
-        if (fallback && fallback !== current.fallbackOfferIds)
-          current = { ...current, fallbackOfferIds: fallback };
-      }
-      plants.push(current);
+      plants.push(hasWideFallback ? routePlant(current) : current);
     }
     return plants;
   };
