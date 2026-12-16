@@ -24,6 +24,7 @@ import {
 } from "@/lib/db/collections/peaceOffers";
 import {
   validatePeaceOffer,
+  checkRegionCessionWar,
   isOfferLive,
   maxIndemnityForGdp,
   withdrawalGate,
@@ -38,6 +39,15 @@ import { opposedBelligerents } from "@/lib/military/occupation";
 import { PEACE_OFFER_DURATION_TURNS, type PeaceOfferDoc } from "@/lib/db/types/peaceOffer";
 import { moderatedBillText } from "@/lib/api/schemas/congress";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+
+async function regionCessionChoices(
+  db: Awaited<ReturnType<typeof getDb>>,
+  from: CountryId,
+  to: CountryId
+) {
+  const geography = await import("@/lib/military/regionCessionGeography");
+  return geography.regionCessionChoices(db, from, to);
+}
 
 const bodySchema = z.object({
   conflictId: z.string().min(1),
@@ -75,6 +85,7 @@ const bodySchema = z.object({
     // Carries no fields: the crisis names the two Germanies, and the validator
     // checks that this war is the one carrying it.
     z.object({ kind: z.literal("reunification") }),
+    z.object({ kind: z.literal("region_cession"), regionId: z.string().min(1).max(64) }),
   ]),
   // Player-authored text another player reads, so it takes the body-copy policy —
   // not the stricter name filter reserved for public page titles.
@@ -180,70 +191,80 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
 
     return NextResponse.json({
       currentTurn,
-      wars: wars.map((w) => {
-        const onA = (w.sideA.countries as string[]).includes(countryId);
-        return {
-          conflictId: w._id,
-          conflictNumber: w.conflictId,
-          name: w.name,
-          attackerNation: w.sideA.countries[0] ?? null,
-          defenderNation: w.sideB.countries[0] ?? null,
-          declaredByBillId: w.declaredByBillId ?? null,
-          // Only countries that can be offered terms; empty for generated forces.
-          // Carries the withdrawalGate verdict so the form can explain refusals
-          // before composing an offer the POST would reject. Same gate as POST.
-          // reunificationLeaver: which side withdraws under a reunification on
-          // this war, or null if not applicable. Server-decided so the form does
-          // not need to know settlement facts.
-          reunificationLeaver: !challengerByWar.has(w._id)
-            ? null
-            : challengerByWar.get(w._id) === countryId
-              ? ("them" as const)
-              : ("us" as const),
-          enemies: (onA ? w.sideB.countries : w.sideA.countries)
-            .filter((e) => opposedBelligerents(w, countryId, e))
-            .map((e) => {
-              const gate = withdrawalGate(w, countryId, e);
-              return {
-                country: e,
-                // Reunification is settled BETWEEN THE TWO FOUNDERS, so it is offered
-                // only against the opposing principal, and only by ours. The route
-                // enforces the same rule; this keeps the option off a picker where it
-                // would always be refused.
-                canReunify:
-                  challengerByWar.has(w._id) &&
-                  principalOf(w, onA ? "A" : "B") === countryId &&
-                  principalOf(w, onA ? "B" : "A") === e,
-                endsWar: gate.endsWar,
-                endsWarReason: gate.endsWarReason,
-                guestsLeaving: gate.guests,
-                withdrawalBlocked: gate.blocked,
-                // WHAT OUR OWN DEPARTURE WOULD DO, and it has to be asked once PER
-                // ENEMY rather than once per war. Our leaving ends the war outright
-                // when we and the country we settle with both founded it, so the
-                // answer depends on who is across the table and a single war-level
-                // reading has no counterparty to be right about. Asked with the roles
-                // swapped, which is what the gate's own arguments mean: they are the
-                // ones staying, we are the ones leaving.
-                ourDeparture: (() => {
-                  const ours = withdrawalGate(w, e, countryId);
+      wars: await Promise.all(
+        wars.map(async (w) => {
+          const onA = (w.sideA.countries as string[]).includes(countryId);
+          return {
+            conflictId: w._id,
+            conflictNumber: w.conflictId,
+            name: w.name,
+            attackerNation: w.sideA.countries[0] ?? null,
+            defenderNation: w.sideB.countries[0] ?? null,
+            declaredByBillId: w.declaredByBillId ?? null,
+            // Only countries that can be offered terms; empty for generated forces.
+            // Carries the withdrawalGate verdict so the form can explain refusals
+            // before composing an offer the POST would reject. Same gate as POST.
+            // reunificationLeaver: which side withdraws under a reunification on
+            // this war, or null if not applicable. Server-decided so the form does
+            // not need to know settlement facts.
+            reunificationLeaver: !challengerByWar.has(w._id)
+              ? null
+              : challengerByWar.get(w._id) === countryId
+                ? ("them" as const)
+                : ("us" as const),
+            enemies: await Promise.all(
+              (onA ? w.sideB.countries : w.sideA.countries)
+                .filter((e) => opposedBelligerents(w, countryId, e))
+                .map(async (e) => {
+                  const gate = withdrawalGate(w, countryId, e);
                   return {
-                    endsWar: ours.endsWar,
-                    endsWarReason: ours.endsWarReason,
-                    guestsLeaving: ours.guests,
+                    country: e,
+                    cessionToUs: checkRegionCessionWar(w, e, countryId).ok
+                      ? await regionCessionChoices(db, e, countryId)
+                      : [],
+                    cessionToThem: checkRegionCessionWar(w, countryId, e).ok
+                      ? await regionCessionChoices(db, countryId, e)
+                      : [],
+                    // Reunification is settled BETWEEN THE TWO FOUNDERS, so it is offered
+                    // only against the opposing principal, and only by ours. The route
+                    // enforces the same rule; this keeps the option off a picker where it
+                    // would always be refused.
+                    canReunify:
+                      challengerByWar.has(w._id) &&
+                      principalOf(w, onA ? "A" : "B") === countryId &&
+                      principalOf(w, onA ? "B" : "A") === e,
+                    endsWar: gate.endsWar,
+                    endsWarReason: gate.endsWarReason,
+                    guestsLeaving: gate.guests,
+                    withdrawalBlocked: gate.blocked,
+                    // WHAT OUR OWN DEPARTURE WOULD DO, and it has to be asked once PER
+                    // ENEMY rather than once per war. Our leaving ends the war outright
+                    // when we and the country we settle with both founded it, so the
+                    // answer depends on who is across the table and a single war-level
+                    // reading has no counterparty to be right about. Asked with the roles
+                    // swapped, which is what the gate's own arguments mean: they are the
+                    // ones staying, we are the ones leaving.
+                    ourDeparture: (() => {
+                      const ours = withdrawalGate(w, e, countryId);
+                      return {
+                        endsWar: ours.endsWar,
+                        endsWarReason: ours.endsWarReason,
+                        guestsLeaving: ours.guests,
+                      };
+                    })(),
+                    // Whole percents, for copy. The form shows the reader how far off
+                    // they are rather than only that they are.
+                    progressPct: Math.round(gate.progress * 100),
+                    requiredPct: Math.round(gate.required * 100),
+                    // The parties a conversion could install here. Same helper the
+                    // POST validates against, so anything offerable is acceptable.
+                    parties: partiesByCountry.get(e) ?? [],
                   };
-                })(),
-                // Whole percents, for copy. The form shows the reader how far off
-                // they are rather than only that they are.
-                progressPct: Math.round(gate.progress * 100),
-                requiredPct: Math.round(gate.required * 100),
-                // The parties a conversion could install here. Same helper the
-                // POST validates against, so anything offerable is acceptable.
-                parties: partiesByCountry.get(e) ?? [],
-              };
-            }),
-        };
-      }),
+                })
+            ),
+          };
+        })
+      ),
       offers: offers.map((o) => ({
         id: o._id.toString(),
         conflictId: o.conflictId,
@@ -290,20 +311,32 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
       return errorResponse(parsed.status, parsed.error);
     }
     const toCountry = parsed.data.toCountry.toUpperCase() as CountryId;
-    // Country codes arrive in whatever case the client sent. Normalised here so the
-    // validator's payer comparison against `from`/`to` is not case-sensitive.
-    const term: PeaceTerm =
-      parsed.data.term.kind === "indemnity"
-        ? {
-            kind: "indemnity",
-            payer: parsed.data.term.payer.toUpperCase() as CountryId,
-            amount: parsed.data.term.amount,
-          }
-        : parsed.data.term;
-
     const conflict = await getConflict(db, parsed.data.conflictId);
     if (!conflict) {
       return errorResponse(404, "That war does not exist.");
+    }
+
+    const leaver = parsed.data.leaver === "them" ? toCountry : countryId;
+    const requestedTerm = parsed.data.term;
+    let term: PeaceTerm;
+    if (requestedTerm.kind === "region_cession") {
+      const receiving = leaver === countryId ? toCountry : countryId;
+      const gate = checkRegionCessionWar(conflict, leaver, receiving);
+      if (!gate.ok) return errorResponse(400, gate.error);
+      const choices = await regionCessionChoices(db, leaver, receiving);
+      const selected = choices.find((choice) => choice.id === requestedTerm.regionId);
+      if (!selected) return errorResponse(409, "That region is no longer eligible to be ceded.");
+      term = {
+        kind: "region_cession",
+        regionId: selected.id,
+        regionName: selected.name,
+        cedingCountry: leaver,
+        receivingCountry: receiving,
+      };
+    } else if (requestedTerm.kind === "indemnity") {
+      term = { ...requestedTerm, payer: requestedTerm.payer.toUpperCase() as CountryId };
+    } else {
+      term = requestedTerm;
     }
 
     // Cap the indemnity at a multiple of the PAYER's GDP. Without it, `amount` is
@@ -332,10 +365,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
     // The target's live system, so a conversion that would change nothing is
     // refused before it is ever offered.
     const targetState = await getCountryState(db, toCountry);
-
-    // "them" asks the recipient to withdraw while we stay in the war; the default
-    // keeps the original shape, where the sender is the one leaving.
-    const leaver = parsed.data.leaver === "them" ? toCountry : countryId;
 
     // Loaded only for the term that can name a party, so an indemnity or a
     // demilitarisation does not pay for a query it never reads.

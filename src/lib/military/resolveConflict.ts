@@ -34,10 +34,13 @@ export async function resolveConflict(
   // Every host, not just the map anchor: a proxy war can be fought over two
   // countries and both change hands, so naming one of them reads as a partial
   // victory the record does not mean.
+  const term = conflict.settlement?.term;
   const note =
-    winner === "stalemate"
-      ? `Neither side prevailed. ${hosts} stands as it did before the war.`
-      : `${winner === "A" ? conflict.sideA.label : conflict.sideB.label} took full control of ${hosts}.`;
+    term?.kind === "region_cession"
+      ? `${term.regionName} passed to ${term.receivingCountry} in the peace agreement.`
+      : winner === "stalemate"
+        ? `Neither side prevailed. ${hosts} stands as it did before the war.`
+        : `${winner === "A" ? conflict.sideA.label : conflict.sideB.label} took full control of ${hosts}.`;
   await getConflictsCollection(db).updateOne(
     { _id: conflict._id },
     {

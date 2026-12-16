@@ -1,5 +1,7 @@
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
+export class RegionCessionRejected extends Error {}
+
 export interface RegionCessionTerms {
   regionId: string;
   cedingCountry: CountryId;

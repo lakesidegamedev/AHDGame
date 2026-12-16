@@ -17,6 +17,7 @@ import {
   FORCED_VOTE_SHARE_PENALTY,
 } from "@/lib/onePartyState/systemConversion";
 import type { PeaceTerm } from "./peaceTerm";
+import { RegionCessionRejected, validateRegionCessionGeography } from "./rules/regionCession";
 import { reunifyByPeaceTerm } from "@/lib/settlement/reunifyByPeaceTerm";
 import { getPeaceOffersCollection } from "@/lib/db/collections/peaceOffers";
 import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
@@ -84,6 +85,41 @@ export async function applyPeaceTerm(
     return;
   }
 
+  if (term.kind === "region_cession") {
+    if (!ctx.peaceOfferId)
+      throw new RegionCessionRejected("A region cession requires an accepted offer.");
+    const { loadRegionCessionGeography } = await import("./regionCessionGeography");
+    const { regions, borders, capitalRegionId } = await loadRegionCessionGeography(
+      db,
+      term.cedingCountry,
+      term.receivingCountry
+    );
+    const border = borders.get(term.regionId) ?? new Set<string>();
+    const verdict = validateRegionCessionGeography(term, {
+      regions,
+      capitalRegionId,
+      borderingRegionIds: [...border],
+    });
+    if (!verdict.ok) throw new RegionCessionRejected(verdict.error);
+    const neighbor = regions.find(
+      (region) => region.countryId === term.receivingCountry && border.has(region.id)
+    );
+    if (!neighbor || !capitalRegionId)
+      throw new RegionCessionRejected("The region's transfer details could not be verified.");
+    const { transferRegion } = await import("@/lib/referendum/transfer/transferRegion");
+    const result = await transferRegion(db, {
+      regionId: term.regionId,
+      fromCountryId: term.cedingCountry,
+      toCountryId: term.receivingCountry,
+      province: neighbor.province,
+      votingSystem: neighbor.votingSystem,
+      relocateToRegionId: capitalRegionId,
+      currentTurn: ctx.currentTurn,
+    });
+    if (!result.ok)
+      throw new RegionCessionRejected("The region changed before the offer could be accepted.");
+    return;
+  }
   if (term.kind === "reunification") {
     // Everything this term does belongs to the settlement pipeline, so nothing is
     // done here: no money moves, and the TARGET's own system is untouched. The two
