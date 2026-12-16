@@ -9,7 +9,11 @@
  */
 
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import { getCountryConfig, isParliamentarySystem } from "@/lib/constants/countries";
+import {
+  COUNTRY_CONFIGS,
+  getCountryConfig,
+  isParliamentarySystem,
+} from "@/lib/constants/countries";
 import type { CountryConfig, CountryId } from "@/lib/constants/countries";
 import { getFullSimulationCountryIds } from "@/lib/country/countryTier";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
@@ -185,7 +189,7 @@ export async function processExecutiveSuccession(
   const barred: CountryId[] = [];
   for (const countryId of promotable) {
     try {
-      if (await processPresidentialSuccession(db, countryId)) promoted.push(countryId);
+      if (await processPresidentialSuccession(db, countryId, currentTurn)) promoted.push(countryId);
       else barred.push(countryId);
     } catch (err) {
       logger.error("Turn", `Executive succession promotion failed for ${countryId}`, err);
@@ -229,6 +233,6 @@ export async function processExecutiveSuccession(
 
 /** US presidential succession followed by the succession watcher for every other country. */
 export async function processSuccessions(db: Db, currentTurn: number, now: Date): Promise<void> {
-  await processPresidentialSuccession(db);
+  await processPresidentialSuccession(db, COUNTRY_CONFIGS.US.id, currentTurn);
   await processExecutiveSuccession(db, currentTurn, now);
 }

@@ -108,6 +108,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { serviceSba } from "@/lib/banking/sbaTurn";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import type { Document } from "mongodb";
 
@@ -156,7 +157,9 @@ export async function processBankingTurn(
   // turn; batched, one write when the pass ends. Counts are unchanged.
   return withSettlementReadSnapshot(() =>
     withBankingTelemetryBatch(db, turn, async () => {
-      return runBankingTurn(db, turn, options);
+      const result = await runBankingTurn(db, turn, options);
+      await serviceSba(db, turn);
+      return result;
     })
   );
 }

@@ -33,3 +33,15 @@ export const sellBondSchema = z.object({
   /** Number of bond units to sell */
   units: z.number().int().positive("Must sell at least 1 unit"),
 });
+
+export const sbaActionSchema = z
+  .object({
+    action: z.enum(["draw", "repay"]),
+    amount: z.number().positive().finite(),
+    version: z.number().int().nonnegative(),
+    turn: z.number().int().nonnegative(),
+    rate: z.number().finite().nonnegative(),
+  })
+  .strict();
+
+export const corporateCreditSchema = z.union([sbaActionSchema, issueBondSchema]);

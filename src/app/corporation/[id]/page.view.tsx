@@ -633,6 +633,7 @@ export function renderCorporationDetailPageView(
                       const bankLoansPanel = (
                         <div id="corp-bank-loans" className="scroll-mt-24">
                           <CorporateBankLoansPanel
+                            corporationId={corporation._id}
                             bondInfo={bondInfo}
                             bondLoading={!bondInfo && !bondInfoFailed && tab === "credit"}
                             liquidCapital={corporation.liquidCapital}

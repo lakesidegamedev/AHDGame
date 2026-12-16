@@ -83,6 +83,8 @@ export interface QueuedRedemptionClaimBudget {
  */
 export interface QueuedRedemptionPassContext {
   pendingByFundId: Map<string, IndexFundRedemptionQueueEntry[]>;
+  /** A lone claim can join a cross-fund payment only if its holder has no other claim. */
+  claimsPerHolder?: ReadonlyMap<string, number>;
   /** Holder documents keyed `<collection>:<_id>`, as the payout paths expect. */
   holders: Map<string, Document>;
   nppCurrencyById: Map<string, CurrencyCode>;
@@ -123,8 +125,11 @@ export async function prepareQueuedRedemptionPass(
           .find({ fundId: { $in: fundIds }, status: { $in: ["queued", "partial"] } })
           .sort({ createdAt: 1 })
           .toArray());
+  const claimsPerHolder = new Map<string, number>();
   const pendingByFundId = new Map<string, IndexFundRedemptionQueueEntry[]>();
   for (const entry of pending) {
+    const holder = queuedRedemptionHolderKey(entry);
+    claimsPerHolder.set(holder, (claimsPerHolder.get(holder) ?? 0) + 1);
     const key = String(entry.fundId);
     const list = pendingByFundId.get(key) ?? [];
     list.push(entry);
@@ -196,6 +201,7 @@ export async function prepareQueuedRedemptionPass(
 
   return {
     pendingByFundId,
+    claimsPerHolder,
     holders,
     nppCurrencyById,
     fxRateByCurrency,
@@ -613,10 +619,22 @@ export async function processQueuedRedemptions(
       simCash -= paidAmount;
       if (simCash <= 0) break;
     }
-    if (consumed < 2) return 0;
+    // Independent one-claim funds can share the wave's atomic queue
+    // guards, fund debits, holder credits and receipts. If the wave cannot
+    // commit, leave this claim for the original live read and fence below.
+    const single = consumed === 1;
+    if (
+      !consumed ||
+      (single &&
+        (ordered.length !== 1 ||
+          !context.payoutWave ||
+          members.length !== 1 ||
+          context.claimsPerHolder?.get(queuedRedemptionHolderKey(members[0]!.entry)) !== 1))
+    )
+      return 0;
     const input = { fund: fundState, members, turn: currentTurn, audit };
     const paidCount = context.payoutWave
-      ? await context.payoutWave(input)
+      ? await context.payoutWave(input, single)
       : await lockPayout(
           members.map(({ entry }) => entry),
           () => fenceAndSettleQueuedPayoutBatch(db, input)

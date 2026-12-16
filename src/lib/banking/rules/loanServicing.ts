@@ -6,6 +6,7 @@
  * update guarded on the turn stamp, and the event. The journal lands it once.
  */
 
+import { subsidyAccrual } from "./sba";
 import type { BankLoan } from "@/lib/db/types/bank";
 import { ARREARS_DEFAULT_TURNS, namedLoanInstalment } from "@/lib/banking/rules/loans";
 import type {
@@ -47,6 +48,7 @@ export interface LoanServiceInput {
     | "originatedTurn"
     | "termTurns"
     | "arrearsTurns"
+    | "sbaSubsidyRatio"
     | "unpaidInterest"
   >;
   /** Cash the borrower holds in the loan currency right now. */
@@ -206,6 +208,7 @@ export function loanServiceTransition(input: LoanServiceTransitionInput): {
       collection: "bankLoans",
       filter: { _id: oid(loanId), lastProcessedTurn: { $ne: turn } },
       update: {
+        ...subsidyAccrual(loan, decision.interestPaid),
         $set: {
           outstanding: decision.nextOutstanding,
           status: decision.status,
