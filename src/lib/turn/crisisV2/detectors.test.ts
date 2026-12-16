@@ -173,6 +173,43 @@ describe("detector round trips", () => {
     expect(streakFinds).toHaveBeenCalledTimes(2);
   });
 
+  it("shares macro inputs across detectors and keeps regional readings in cursor order", async () => {
+    const reads = vi.fn();
+    const db = {
+      collection(name: string) {
+        return {
+          find() {
+            if (name === "states")
+              return {
+                toArray: async () => [
+                  { _id: "tx", countryId: "US" },
+                  { _id: "oh", countryId: "US" },
+                ],
+              };
+            reads(name);
+            return {
+              toArray: async () => [
+                { _id: "oh", economic: { unemploymentRate: { value: 11 } } },
+                {
+                  _id: "tx",
+                  economic: { gdpGrowth: { value: -1 }, unemploymentRate: { value: 17 } },
+                },
+              ],
+            };
+          },
+        };
+      },
+    } as never;
+    const world = await loadDetectorWorld(db, 23);
+    const recession = DETECTOR_SOURCES.find((s) => s.spec.definitionId === "emergent-recession")!;
+    expect((await recession.read(world)).map((r) => r.value)).toEqual([-1]);
+    expect((await regionalJobs.read(world)).map((r) => [r.key, r.value])).toEqual([
+      ["oh", 11],
+      ["tx", 17],
+    ]);
+    expect(reads.mock.calls).toEqual([["macroMetrics"]]);
+  });
+
   it("shares one states read between the detectors and the crisis turn world", async () => {
     const stateFinds = vi.fn();
     const db = {
