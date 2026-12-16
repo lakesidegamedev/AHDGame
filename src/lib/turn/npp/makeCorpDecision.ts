@@ -34,6 +34,7 @@ import {
 import type { CorporateSector } from "@/lib/db/types";
 import type { MarketCandidate } from "@/lib/turn/npp/marketCandidates";
 import { isAutopilotRun } from "@/lib/corporations/autopilot";
+import { autopilotCapexBudgetLocal } from "@/lib/corporations/rules/autopilotReinvest";
 import {
   AUTOPILOT_BUDGET_SHARES,
   type AutopilotBudgetChanges,
@@ -780,7 +781,13 @@ export function makeNppCorpDecision(
   // the candidate: pre-pricing gates observe explicit zeros, never a
   // fabricated quote.
   const foundingOutcome = createFoundingCapacityOutcome();
+  const autopilotCapexBudget = autopilot
+    ? autopilotCapexBudgetLocal(liquidCapital, effectiveCashFloor)
+    : Number.POSITIVE_INFINITY;
   const foundingResult = decideNppFounding({
+    foundingCapexLimitLocal: ctx.previewAutopilotFounding
+      ? Number.POSITIVE_INFINITY
+      : autopilotCapexBudget,
     foundingBlockEntered,
     plants,
     foundingTarget,
@@ -897,6 +904,7 @@ export function makeNppCorpDecision(
     ctx,
     demandClaims,
     autopilot,
+    autopilotCapexBudgetTurn: Math.max(0, autopilotCapexBudget - (foundingCashLocal ?? 0)),
     cashLocal,
     effectiveCashFloor,
     capacityCohort,
