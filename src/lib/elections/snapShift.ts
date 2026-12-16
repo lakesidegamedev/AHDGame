@@ -1,8 +1,8 @@
 import type { Election } from "@/lib/db/types/election";
 import type { CountryId } from "@/lib/constants/countries";
 import { pickNextCanonicalCycle, type PickedCanonicalCycle } from "@/lib/elections/canonicalCycle";
-import type { CycleAnchorContext } from "@/lib/elections/cycleAnchorContext";
-import { legacyCommonsEndTurn } from "@/lib/countries/uk/rules/commonsTerms";
+import { getCycleAnchors, type CycleAnchorContext } from "@/lib/elections/cycleAnchorContext";
+import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { snapElectionResolutionYear } from "@/lib/turn/rules/snapElection";
 import { electionToLarpYear } from "@/lib/utils/formatters";
 
@@ -117,7 +117,7 @@ export function planNextLowerChamberCycle(params: {
   const priorEndTurn =
     shiftedAnchorTurn(prev, electionType, snapType, endTimeToTurn) ??
     (electionType === "commons" && prev?.electionType === "commons" && prev.cycle > 0
-      ? legacyCommonsEndTurn(prev.cycle, ctx)
+      ? getCycleAnchors(ctx).ukCommons + (prev.cycle - 1) * 5 * TURNS_PER_YEAR
       : null);
   if (priorEndTurn != null) {
     const shifted = pickNextCanonicalCycle({ ...base, priorEndTurn });

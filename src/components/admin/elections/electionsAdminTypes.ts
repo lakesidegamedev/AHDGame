@@ -2,8 +2,7 @@ import {
   UK_COMMONS_CYCLE_PERIOD_HOURS,
   UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS,
 } from "@/lib/constants/turnTime";
-import { publishedCommonsTimers } from "@/lib/countries/uk/rules/commonsTerms";
-import { getUKRegionalCouncilCycle1EndTurn } from "@/lib/countries/uk/elections/regionalCouncilStagger";
+import { publishedCommonsTimers } from "@/lib/elections/rules/publishedCommonsTimers";
 import {
   DEFAULT_CYCLE_ANCHOR_CONTEXT,
   getCycleAnchors,
@@ -166,8 +165,7 @@ export function canonicalEndTurn(
           : anchors.ukCommons + (cycle - 1) * UK_COMMONS_CYCLE_PERIOD_HOURS)
       );
     case "regionalCouncil": {
-      const anchor = getUKRegionalCouncilCycle1EndTurn(e.state, ctx) ?? anchors.ukCommons;
-      return anchor + (cycle - 1) * UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS;
+      return e.endTurn ?? anchors.ukCommons + (cycle - 1) * UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS;
     }
     case "shugiin":
       if (priorEndTurn != null) return priorEndTurn + 192;

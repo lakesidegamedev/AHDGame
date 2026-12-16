@@ -54,7 +54,7 @@ import {
   JP_SANGIIN_CYCLE_PERIOD_HOURS,
 } from "@/lib/constants/turnTime";
 import { canonicalTurnsForCycle } from "@/lib/elections/canonicalCycle";
-import { publishedCommonsTimers } from "@/lib/countries/uk/rules/commonsTerms";
+import { publishedCommonsTimers } from "@/lib/elections/rules/publishedCommonsTimers";
 import {
   DEFAULT_CYCLE_ANCHOR_CONTEXT,
   cycleAnchorContextFromGameState,

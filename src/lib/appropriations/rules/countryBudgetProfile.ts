@@ -243,6 +243,8 @@ export function usesNationalOmnibus(scope: { countryId: string; stateId?: string
 }
 
 export function nationalBudgetDurationYears(config: CountryConfig): number {
+  // The UK Finance Bill covers five fiscal years independently of election timing.
+  if (config.id === "UK") return 5;
   const layout = resolveCountryOfficeLayout(config);
   const execOffice = config.officeTypes.find((o) => o.key === layout.headOfGovernmentOfficeKey);
   const raw =
