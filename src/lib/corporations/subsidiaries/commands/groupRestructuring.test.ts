@@ -24,6 +24,8 @@ vi.mock("@/lib/corporations/commands/acquisitions/referenceValuation", () => ({
       portfolioAnchor: 0,
       bankEquityAnchor: 0,
       debtAnchor: 0,
+      bondDebtAnchor: 0,
+      facilityDebtAnchor: 0,
       bankLoanDebtAnchor: 0,
       minimumPriceAnchor: val,
     };
@@ -929,6 +931,8 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
       portfolioAnchor: 0,
       bankEquityAnchor: 0,
       debtAnchor: 5_000_000,
+      bondDebtAnchor: 5_000_000,
+      facilityDebtAnchor: 0,
       bankLoanDebtAnchor: 0,
       minimumPriceAnchor: 305_000_000,
     });
@@ -939,6 +943,8 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
       portfolioAnchor: 0,
       bankEquityAnchor: 0,
       debtAnchor: 0,
+      bondDebtAnchor: 0,
+      facilityDebtAnchor: 0,
       bankLoanDebtAnchor: 0,
       minimumPriceAnchor: 1_000_000_000,
     });
@@ -968,6 +974,8 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
       portfolioAnchor: 0,
       bankEquityAnchor: 0,
       debtAnchor: 2_000_000,
+      bondDebtAnchor: 0,
+      facilityDebtAnchor: 2_000_000,
       bankLoanDebtAnchor: 0,
       minimumPriceAnchor: 308_000_000,
     });
@@ -978,6 +986,8 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
       portfolioAnchor: 0,
       bankEquityAnchor: 0,
       debtAnchor: 0,
+      bondDebtAnchor: 0,
+      facilityDebtAnchor: 0,
       bankLoanDebtAnchor: 0,
       minimumPriceAnchor: 1_000_000_000,
     });
@@ -1090,6 +1100,8 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
         portfolioAnchor: i % 2 === 0 ? 55_000_000 : 0,
         bankEquityAnchor: 0,
         debtAnchor: 0,
+        bondDebtAnchor: 0,
+        facilityDebtAnchor: 0,
         bankLoanDebtAnchor: 0,
         minimumPriceAnchor: i % 2 === 0 ? 310_000_000 : 1_000_000_000,
       });
