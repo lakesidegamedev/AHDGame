@@ -764,8 +764,8 @@ async function processTurnImpl(
       ? `, NPP actions: ${nppActions.actionsExecuted}/${nppActions.nppsProcessed} (build:${nppActions.buildDonorBase} camp:${nppActions.campaign} adv:${nppActions.advertise} donate:${nppActions.partyDonation} skip:${nppActions.skipped})`
       : "";
     // Per-phase Mongo round-trip profile (AHD_TURN_ROUNDTRIP_PROFILE=1).
-    // Turn cost on production is round-trip bound, so this ranks phases by
-    // the thing that actually costs, not by local wall clock.
+    // Counts expose per-row queries. Compare them with elapsed time below
+    // because phases can overlap and individual commands vary in cost.
     const roundTripProfile = formatRoundTripReport();
     if (roundTripProfile) {
       logger.info("Turn System", roundTripProfile);
