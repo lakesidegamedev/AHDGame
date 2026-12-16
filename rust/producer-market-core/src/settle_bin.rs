@@ -1118,7 +1118,7 @@ struct LocalCurveScratch {
     eligible_by_price: Vec<(f64, usize, usize)>,
     eligible_offers: Vec<u32>,
     members: Vec<u32>,
-    member_ranges: Vec<std::ops::Range<usize>>,
+    member_ends: Vec<usize>,
     preference_groups: Vec<PreferenceGroup>,
     allocation: FairCurveAllocScratch,
 }
@@ -1397,16 +1397,16 @@ fn allocate_fair_curve_into(
     let spend: f64 = scratch
         .units
         .iter()
-        .enumerate()
-        .map(|(index, &units)| units * groups[index].unit_price)
+        .zip(groups)
+        .map(|(&units, g)| units * g.unit_price)
         .sum();
     let fit = if spend > budget {
         (budget / spend) * (1.0 - 1e-12)
     } else {
         1.0
     };
-    for (index, units) in scratch.units.iter_mut().enumerate() {
-        *units = (*units * fit).min(groups[index].remaining);
+    for (units, g) in scratch.units.iter_mut().zip(groups) {
+        *units = (*units * fit).min(g.remaining);
     }
     true
 }
@@ -3253,7 +3253,7 @@ impl BinMarket {
             scratch.preference_groups.clear();
             scratch.allocation.levels.clear();
             scratch.members.clear();
-            scratch.member_ranges.clear();
+            scratch.member_ends.clear();
             let first_group = if start == 0 {
                 0
             } else {
@@ -3277,7 +3277,6 @@ impl BinMarket {
                 if !(pool.total > 0.0) {
                     continue;
                 }
-                let start = scratch.members.len();
                 let mut remaining = 0.0;
                 for seller in &group.sellers {
                     let fi = seller.offer;
@@ -3304,7 +3303,7 @@ impl BinMarket {
                         remaining,
                     });
                     scratch.allocation.levels.push(group.level);
-                    scratch.member_ranges.push(start..scratch.members.len());
+                    scratch.member_ends.push(scratch.members.len());
                 }
             }
             let groups = &scratch.preference_groups;
@@ -3323,6 +3322,7 @@ impl BinMarket {
                         .iter()
                         .take(groups.len())
                         .filter(|&&u| u > 0.0)
+                        .take(2)
                         .count();
                     if non_zero_count > 1 {
                         scratch.eligible_by_price.clear();
@@ -3363,12 +3363,22 @@ impl BinMarket {
                             }
                         }
                         let mut ep_cursor = 0usize;
-                        for (i, g) in groups.iter().enumerate() {
-                            let members = &scratch.members[scratch.member_ranges[i].clone()];
-                            let u = scratch.allocation.units[i];
+                        // Each group owns the sellers since the previous end.
+                        // A zero allocation still advances the boundary.
+                        debug_assert_eq!(groups.len(), scratch.member_ends.len());
+                        debug_assert_eq!(groups.len(), scratch.allocation.units.len());
+                        let mut member_start = 0;
+                        for ((g, &u), &end) in groups
+                            .iter()
+                            .zip(&scratch.allocation.units)
+                            .zip(&scratch.member_ends)
+                        {
+                            let start = member_start;
+                            member_start = end;
                             if !(u > 0.0) {
                                 continue;
                             }
+                            let members = &scratch.members[start..end];
                             // Groups partition sellers by price and preference. Earlier
                             // groups change their own weights, never the pool factor or
                             // another member's stock. Use the same ordered sum as above.
