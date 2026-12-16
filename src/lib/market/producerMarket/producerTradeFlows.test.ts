@@ -84,6 +84,43 @@ describe("named-supplier trade replay", () => {
 });
 
 describe("shared closing trade replay", () => {
+  it("keeps eligible and fallback sellers separate across packed byte boundaries", () => {
+    const offers = Array.from({ length: 18 }, (_, i) => offer(String(i).padStart(2, "0"), 10, 10));
+    const data = receipt(
+      offers,
+      offers.map((o) => o.id)
+    );
+    const eligibleOfferIds = ["00", "07", "08", "16", "07", "absent"];
+    const fallbackOfferIds = ["15", "08"];
+    data.orders = [{ ...order, eligibleOfferIds, fallbackOfferIds }];
+    const seen: string[] = [];
+    const subscriber = {
+      buyers: [order.accountId],
+      visit: (_sale: boolean, idx: number) => seen.push(offers[idx].id),
+    };
+    collectBuyerTrades(data, subscriber, subscriber);
+    expect(seen).toEqual(["00", "07", "08", "15", "16"]);
+    seen.length = 0;
+    const words = new Uint32Array(8).fill(0xffffffff);
+    words[0] = 0;
+    words[1] = 0;
+    words[6] = 0;
+    rustBinaryFillViews.set(data.fills, {
+      fillsU32: words,
+      fillsF64: Float64Array.of(10, 30, NaN),
+      supSetTable: [offers.map((o) => o.id)],
+      books: [],
+      states: [],
+      eligibility: {
+        offerIds: offers.map((o) => o.id),
+        indices: new Map([[eligibleOfferIds, 0]]),
+        lists: [[0, 7, 8, 16, 7, 2 ** 32 + 3, 5.5]],
+      },
+    });
+    collectBuyerTrades(data, subscriber);
+    expect(seen).toEqual(["00", "07", "08", "15", "16"]);
+  });
+
   it("resolves one contracted offer without admitting a different lane, price, owner or route", () => {
     const data: ProducerTradeReceipt = {
       turn: 8,
