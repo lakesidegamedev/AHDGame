@@ -89,7 +89,7 @@ export async function applyPeaceTerm(
     if (!ctx.peaceOfferId)
       throw new RegionCessionRejected("A region cession requires an accepted offer.");
     const { loadRegionCessionGeography } = await import("./regionCessionGeography");
-    const { regions, borders, capitalRegionId } = await loadRegionCessionGeography(
+    const { regions, borders, capitalRegionId, currentYear } = await loadRegionCessionGeography(
       db,
       term.cedingCountry,
       term.receivingCountry
@@ -104,7 +104,7 @@ export async function applyPeaceTerm(
     const neighbor = regions.find(
       (region) => region.countryId === term.receivingCountry && border.has(region.id)
     );
-    if (!neighbor || !capitalRegionId)
+    if (!neighbor || !capitalRegionId || currentYear === undefined)
       throw new RegionCessionRejected("The region's transfer details could not be verified.");
     const { transferRegion } = await import("@/lib/referendum/transfer/transferRegion");
     const result = await transferRegion(db, {
@@ -115,7 +115,7 @@ export async function applyPeaceTerm(
       votingSystem: neighbor.votingSystem,
       relocateToRegionId: capitalRegionId,
       currentTurn: ctx.currentTurn,
-      peaceCession: true,
+      peaceCession: { year: currentYear, regionType: neighbor.regionType },
     });
     if (!result.ok)
       throw new RegionCessionRejected("The region changed before the offer could be accepted.");

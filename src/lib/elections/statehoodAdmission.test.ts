@@ -210,6 +210,14 @@ describe("isUsPoliticalState", () => {
     expect(isUsPoliticalState("HI", "2019-default")).toBe(true);
   });
 
+  it("includes a new region when a treaty admits it as a state", () => {
+    const region = { _id: "CA_BC", admittedYear: 2040 };
+    const prior = new Set(admittedStateIdsAsOf([region], 2039));
+    const admitted = new Set(admittedStateIdsAsOf([region], 2040));
+    expect(isUsPoliticalState(region._id, "2027-default", prior)).toBe(false);
+    expect(isUsPoliticalState(region._id, "2027-default", admitted)).toBe(true);
+  });
+
   it("excludes DC in every era", () => {
     expect(isUsPoliticalState("DC", "1953-default")).toBe(false);
     expect(isUsPoliticalState("DC", "2019-default")).toBe(false);

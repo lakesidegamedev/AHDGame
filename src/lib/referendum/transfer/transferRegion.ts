@@ -74,7 +74,7 @@ export interface TransferRegionArgs {
   relocateToRegionId: string | null;
   currentTurn: number;
   /** Treaty cessions transfer the live books between two continuing governments. */
-  peaceCession?: boolean;
+  peaceCession?: { year: number; regionType?: State["regionType"] };
   /**
    * Skip the two COUNTRY-wide passes at the end, leaving them to the caller.
    *
@@ -119,7 +119,7 @@ async function transferRegionInTransaction(
     votingSystem,
     relocateToRegionId,
     currentTurn,
-    peaceCession = false,
+    peaceCession,
     deferCountryWidePasses = false,
   } = args;
 
@@ -195,7 +195,14 @@ async function transferRegionInTransaction(
   });
   await carryNorthernIrelandMPs(db, carriedMPs, new Date());
   const rescoped = await rescopeRegionToCountry(db, regionId, fromCountryId, toCountryId);
-  await convertRegionDoc(db, { regionId, toCountryId, province, displayName, votingSystem });
+  await convertRegionDoc(db, {
+    regionId,
+    toCountryId,
+    province,
+    displayName,
+    votingSystem,
+    ...(peaceCession ? { accession: { ...peaceCession, fromCountryId, turn: currentTurn } } : {}),
+  });
   // Departing UK regions no longer use the Westminster constituency layer.
   // Population remains on the transferred state and cohort documents.
   if (countryHasFeature("ukLib", fromCountryId) && !countryHasFeature("ukLib", toCountryId))
@@ -280,7 +287,7 @@ async function transferRegionInTransaction(
         })
     );
 
-  if (reunifyingNorthernIreland) {
+  if (reunifyingNorthernIreland || peaceCession) {
     await updateParliamentaryGovernmentSeats(db, fromCountryId);
     await updateParliamentaryGovernmentSeats(db, toCountryId);
   }

@@ -30,6 +30,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
           _id: 1,
           countryId: 1,
           regionType: 1,
+          regionalAccession: 1,
           parentRegionId: 1,
           name: 1,
           population: 1,

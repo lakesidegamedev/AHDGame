@@ -112,11 +112,12 @@ export async function loadRegionCessionGeography(
   // A transaction-bound database performs these two reads sequentially.
   const rows = await statesCollection(db)
     .find({ countryId: { $in: [cedingCountry, receivingCountry] } })
-    .project<Pick<State, "_id" | "countryId" | "name" | "region" | "votingSystem">>({
+    .project<Pick<State, "_id" | "countryId" | "name" | "region" | "regionType" | "votingSystem">>({
       _id: 1,
       countryId: 1,
       name: 1,
       region: 1,
+      regionType: 1,
       votingSystem: 1,
     })
     .sort({ _id: 1 })
@@ -130,6 +131,7 @@ export async function loadRegionCessionGeography(
     countryId: row.countryId,
     name: row.name,
     province: row.region,
+    regionType: row.regionType,
     votingSystem: row.votingSystem,
   }));
   const borders = await regionCessionBorders(regions.map((region) => region.id));
@@ -140,7 +142,7 @@ export async function loadRegionCessionGeography(
     regions.filter((region) => region.countryId === cedingCountry).map((region) => region.id),
     NPP_CAPITAL_STATES[cedingCountry]
   );
-  return { regions, borders, capitalRegionId };
+  return { regions, borders, capitalRegionId, currentYear: world?.currentYear };
 }
 
 export async function regionCessionChoices(

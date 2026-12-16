@@ -11,9 +11,12 @@ import { CURRENT_PRESIDENTIAL_RULESET_VERSION } from "@/lib/elections/presidenti
 import { US_STATE_FILTER } from "@/lib/utils/electionLabels";
 import { MS_PER_TURN, STARTING_YEAR } from "@/lib/constants/turnTime";
 import { SENATE_CLASSES } from "@/lib/constants";
-import { getHouseSeats, isUsElectoralState } from "@/lib/constants/states";
 import { loadApportionment } from "@/lib/elections/apportionment";
-import { admittedStateIdsAsOf, TERRITORY_ADMISSIONS } from "@/lib/elections/statehoodAdmission";
+import {
+  admittedStateIdsAsOf,
+  isUsPoliticalState,
+  TERRITORY_ADMISSIONS,
+} from "@/lib/elections/statehoodAdmission";
 import { buildUsTerritorialGovernorSeat } from "@/lib/admin/seed/seedSeats";
 import { type CountryId } from "@/lib/constants/countries";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
@@ -577,30 +580,11 @@ export async function ensurePerpetualElections(now: Date, currentTurn?: number):
   const stateSenateSeatsById = new Map<string, number | undefined>(
     states.map((s) => [s._id as string, (s as State).stateSenateSeats])
   );
-  // Only full electoral states get perpetual House/Senate/Governor/stateSenate
-  // races, and only those the ACTIVE preset apportions.
-  //
-  // Two exclusions, both required:
-  //  1. `isUsElectoralState`, federal districts like DC live in `states` for
-  //     economy/presidential electoral votes but elect none of these seats.
-  //  2. Absence from the preset's House apportionment map, a pre-statehood
-  //     territory in this era (e.g. Alaska/Hawaii under 1953-default). The
-  //     `isUsElectoralState` set is preset-INDEPENDENT, so on its own it spawns
-  //     perpetual races for regions `seedSeats` correctly gives no seat, and
-  //     those orphan elections regenerate after every reset. `seedSeats.ts`
-  //     applies exactly this gate, covering all four families, not just house.
-  //
-  // The preset map is frozen, so exclusion (2) is permanent on its own. A
-  // territory admitted mid-game carries `admittedYear` and joins the roster
-  // here; this pass already spawns any missing race on the canonical schedule,
-  // so no separate bootstrapping path is needed.
-  const presetHouseSeats = getHouseSeats(ctx.preset);
+  // Only states in the opening roster or admitted since it was set elect all four offices.
   const admittedIds = new Set(admittedStateIdsAsOf(states, currentYear));
   const stateIds = states
     .map((s) => s._id as string)
-    .filter(
-      (id) => isUsElectoralState(id) && (presetHouseSeats[id] != null || admittedIds.has(id))
-    );
+    .filter((id) => isUsPoliticalState(id, ctx.preset, admittedIds));
   const fullStateIds = new Set(stateIds);
   // Alaska and Hawaii are playable territories before statehood. They retain
   // the normal governor race machinery but no federal or state-legislative
@@ -749,7 +733,7 @@ export async function ensurePerpetualElections(now: Date, currentTurn?: number):
         const stateHasSomeSenate =
           completedElections.some((e) => e.electionType === "senate" && e.state === stateId) ||
           liveElections.some((e) => e.electionType === "senate" && e.state === stateId);
-        const stateInRoster = stateId in SENATE_CLASSES;
+        const stateInRoster = stateId in SENATE_CLASSES || admittedIds.has(stateId);
         const isPerStateInit = !isBootstrap && !stateHasSomeSenate && stateInRoster;
         if (!isBootstrap && !stateHasSomeSenate && !isPerStateInit) continue;
         if (!isBootstrap && stateHasSomeSenate) {
@@ -787,7 +771,9 @@ export async function ensurePerpetualElections(now: Date, currentTurn?: number):
     const hadGov = completedElections.some(
       (e) => e.electionType === "governor" && e.state === stateId
     );
-    const needGov = !liveGov.has(stateId) && (hadGov || !anyStateHasCompletedGovernor);
+    const needGov =
+      !liveGov.has(stateId) &&
+      (hadGov || !anyStateHasCompletedGovernor || admittedIds.has(stateId));
     if (needGov) {
       const prev = lastCompleted((e) => e.electionType === "governor" && e.state === stateId);
       const doc = buildCanonicalSpawn({
