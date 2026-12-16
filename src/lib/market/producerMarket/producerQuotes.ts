@@ -313,7 +313,10 @@ export function forEachProducerTradeFlowIndexed(
   const offerAccountIdx = new Int32Array(offerCount);
   const offerPoolId = new Int32Array(offerCount);
   const offerWeight = new Float64Array(offerCount);
-  const offerCountries = new Array<string | undefined>(offerCount);
+  // Match a domestic fill once against the countries in this receipt.
+  // An absent country is a valid key and can match another absent country.
+  const countryIndex = new Map<string | undefined, number>();
+  const offerCountries = new Int32Array(offerCount);
   const offerBookId = new Int32Array(offerCount);
 
   const blockedPairs = new Map<string, Set<string>>();
@@ -348,7 +351,9 @@ export function forEachProducerTradeFlowIndexed(
     if (!Number.isFinite(openUnits) || openUnits < 0)
       throw new Error("Invalid producer supply opening");
     offerWeight[i] = openUnits;
-    offerCountries[i] = offer.countryId;
+    let country = countryIndex.get(offer.countryId);
+    if (country === undefined) countryIndex.set(offer.countryId, (country = countryIndex.size));
+    offerCountries[i] = country;
 
     const bKey = `${offer.commodity}\0${offer.book}`;
     let bId = bookIdByKey.get(bKey);
@@ -459,7 +464,20 @@ export function forEachProducerTradeFlowIndexed(
   const selectedBuyers = buyerAccountIds
     ? Uint8Array.from(accountIdxById.keys(), (id) => Number(buyerAccountIds.has(id)))
     : undefined;
-  const orderRestrictedArr = new Uint8Array(orderCount);
+  // Many orders share one commodity and book. Resolve the original
+  // composite key once per pair, including missing books.
+  const bookIds = new Map<string, Map<string, number>>();
+  const orderBook = (commodity: string, book: string) => {
+    let books = bookIds.get(commodity);
+    if (!books) bookIds.set(commodity, (books = new Map()));
+    let id = books.get(book);
+    if (id === undefined) {
+      id = bookIdByKey.get(`${commodity}\0${book}`) ?? -1;
+      books.set(book, id);
+    }
+    return id;
+  };
+  const orderRestrictedArr = restrictedAccounts.size ? new Uint8Array(orderCount) : undefined;
   const orderEligibleMasks: Array<Uint8Array | null | undefined> = new Array(orderCount);
   const orderFallbackSets: Array<Uint8Array | null> = new Array(orderCount);
 
@@ -504,7 +522,8 @@ export function forEachProducerTradeFlowIndexed(
   };
   for (let i = 0; i < orderCount; i++) {
     const o = ordersArr[i]!;
-    orderBookIdArr[i] = bookIdByKey.get(`${o.commodity}\0${o.book}`) ?? -1;
+    orderBookIdArr[i] = orderBook(o.commodity, o.book);
+    if (!orderRestrictedArr) continue;
     const pairExempt = exemptCommodities ? exemptCommodities.has(o.commodity) : false;
     orderRestrictedArr[i] = !pairExempt && restrictedAccounts.has(o.accountId) ? 1 : 0;
   }
@@ -673,7 +692,7 @@ export function forEachProducerTradeFlowIndexed(
     const fallback = orderFallbackSets[ordIdx]!;
     const orderAcctIdx = orderAccountIdx[ordIdx]!;
     const selected = !selectedBuyers || selectedBuyers[orderAcctIdx] === 1;
-    const orderRestricted = orderRestrictedArr[ordIdx] === 1;
+    const orderRestricted = orderRestrictedArr?.[ordIdx] === 1;
     const atPostedPrice =
       !internal && !spillBook && order.supplierOfferId == null && order.contractUnitPrice == null;
     const canPool =
@@ -833,10 +852,11 @@ export function forEachProducerTradeFlowIndexed(
       !checkOtherPrice
     ) {
       if (homeCountry) {
+        const country = countryIndex.get(orderCountryId);
+        if (country === undefined) continue;
         for (let i = 0; i < candLen; i++) {
           const idx = candIdxs[i]!;
-          if (offerAccountIdx[idx] === orderAcctIdx || offerCountries[idx] !== orderCountryId)
-            continue;
+          if (offerAccountIdx[idx] === orderAcctIdx || offerCountries[idx] !== country) continue;
           if (
             !eligibleMask ||
             includesOffer(eligibleMask, idx) ||
