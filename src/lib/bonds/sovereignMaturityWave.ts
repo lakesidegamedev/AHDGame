@@ -21,6 +21,7 @@ import {
   refusedPublicFloatDisposition,
   sovereignPublicFloatDispositionForWave,
 } from "@/lib/bonds/publicFloatSovereignNovation";
+import type { PrimaryAccountingContext } from "./sovereignPrimarySettlement";
 import { buildSovereignMaturityQuoteFreeze } from "./sovereignMaturity";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { planPublicFloatNovation } from "@/lib/bonds/rules/publicFloatNovation";
@@ -78,6 +79,8 @@ export interface SovereignMaturityWave {
     }
   >;
   centralBankById: Map<string, Pick<CentralBank, "_id" | "primeRate">>;
+  /** Turn-level accounting only. Pool and Treasury cash are read at settlement. */
+  refundingAccounting?: { turn: number; context: Promise<PrimaryAccountingContext> };
   rolloverCouponByCountry: Map<CountryId, Promise<number>>;
   poolByCurrency: Map<CurrencyCode, Pick<BondMarketPool, "appetiteByCountry">>;
   unfinishedReceiptsByClaim: Map<string, Array<{ _id: string; status?: string; createdAt?: Date }>>;

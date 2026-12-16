@@ -19,7 +19,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   db = createMockDb();
   // Pre-initialize collections so collectionMocks entries exist before test setup
-  for (const name of ["electedOfficials", "characters", "npps", "notifications"]) {
+  for (const name of ["electedOfficials", "characters", "npps", "notifications", "elections"]) {
     db.collection(name);
   }
   const { getDb } = await import("@/lib/mongodb");
@@ -290,5 +290,125 @@ describe("processPresidentialSuccession", () => {
 
     expect(result).toBe(false);
     expect(db.collectionMocks["electedOfficials"]!.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("flags a short partial term when half the term or less remains at succession", async () => {
+    const vpCharId = new ObjectId();
+    db.collectionMocks["electedOfficials"]!.findOne.mockResolvedValueOnce({
+      _id: new ObjectId(),
+      officeType: "president",
+      characterId: null,
+      nppId: null,
+      characterName: null,
+    }).mockResolvedValueOnce({
+      _id: new ObjectId(),
+      officeType: "vicePresident",
+      characterId: vpCharId,
+      characterName: "Jane VP",
+      party: "1",
+      isNPP: false,
+      nppId: null,
+    });
+    db.collectionMocks["characters"]!.findOne.mockResolvedValue({
+      _id: vpCharId,
+      userId: new ObjectId(),
+      name: "Jane VP",
+      party: "1",
+    });
+    // Cycle 3 resolved at 528, cycle 4 ends at 720: a 192-turn term. A vacancy
+    // at 703 leaves 17 turns (about four months), well inside the two-year rule.
+    db.collectionMocks["elections"]!.findOne.mockResolvedValueOnce({
+      endTurn: 720,
+    }).mockResolvedValueOnce({ endTurn: 528 });
+
+    const result = await processPresidentialSuccession(db as never, "US", 703);
+
+    expect(result).toBe(true);
+    const charCall = db.collectionMocks["characters"]!.updateOne.mock.calls.find(
+      (c) => (c[0] as { _id?: unknown })?._id === vpCharId
+    );
+    const event = (charCall?.[1] as { $push?: { careerHistory?: { shortPartialTerm?: boolean } } })
+      ?.$push?.careerHistory;
+    expect(event?.shortPartialTerm).toBe(true);
+    // Still recorded as a served term for display; the limit math excludes it.
+    expect(
+      (charCall?.[1] as { $set?: Record<string, unknown> })?.$set?.["executiveTermsServed.US"]
+    ).toBe(1);
+  });
+
+  it("does not flag a partial term when more than half the term remains", async () => {
+    const vpCharId = new ObjectId();
+    db.collectionMocks["electedOfficials"]!.findOne.mockResolvedValueOnce({
+      _id: new ObjectId(),
+      officeType: "president",
+      characterId: null,
+      nppId: null,
+      characterName: null,
+    }).mockResolvedValueOnce({
+      _id: new ObjectId(),
+      officeType: "vicePresident",
+      characterId: vpCharId,
+      characterName: "Jane VP",
+      party: "1",
+      isNPP: false,
+      nppId: null,
+    });
+    db.collectionMocks["characters"]!.findOne.mockResolvedValue({
+      _id: vpCharId,
+      userId: new ObjectId(),
+      name: "Jane VP",
+      party: "1",
+    });
+    db.collectionMocks["elections"]!.findOne.mockResolvedValueOnce({
+      endTurn: 720,
+    }).mockResolvedValueOnce({ endTurn: 528 });
+
+    const result = await processPresidentialSuccession(db as never, "US", 600);
+
+    expect(result).toBe(true);
+    const charCall = db.collectionMocks["characters"]!.updateOne.mock.calls.find(
+      (c) => (c[0] as { _id?: unknown })?._id === vpCharId
+    );
+    const event = (charCall?.[1] as { $push?: { careerHistory?: { shortPartialTerm?: boolean } } })
+      ?.$push?.careerHistory;
+    expect(event?.shortPartialTerm).toBeUndefined();
+  });
+
+  it("treats exactly half a term of service as a short partial term", async () => {
+    const vpCharId = new ObjectId();
+    db.collectionMocks["electedOfficials"]!.findOne.mockResolvedValueOnce({
+      _id: new ObjectId(),
+      officeType: "president",
+      characterId: null,
+      nppId: null,
+      characterName: null,
+    }).mockResolvedValueOnce({
+      _id: new ObjectId(),
+      officeType: "vicePresident",
+      characterId: vpCharId,
+      characterName: "Jane VP",
+      party: "1",
+      isNPP: false,
+      nppId: null,
+    });
+    db.collectionMocks["characters"]!.findOne.mockResolvedValue({
+      _id: vpCharId,
+      userId: new ObjectId(),
+      name: "Jane VP",
+      party: "1",
+    });
+    db.collectionMocks["elections"]!.findOne.mockResolvedValueOnce({
+      endTurn: 720,
+    }).mockResolvedValueOnce({ endTurn: 528 });
+
+    const result = await processPresidentialSuccession(db as never, "US", 624);
+
+    expect(result).toBe(true);
+    const charCall = db.collectionMocks["characters"]!.updateOne.mock.calls.find(
+      (c) => (c[0] as { _id?: unknown })?._id === vpCharId
+    );
+    const event = (charCall?.[1] as { $push?: { careerHistory?: { shortPartialTerm?: boolean } } })
+      ?.$push?.careerHistory;
+    expect(event?.shortPartialTerm).toBe(true);
   });
 });

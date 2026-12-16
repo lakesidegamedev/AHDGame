@@ -236,6 +236,7 @@ export async function repayNamedLoan(
   commandId: string = new ObjectId().toHexString()
 ): Promise<RepayLoanResult> {
   const initialLoan = await bankLoansCollection(db).findOne({ _id: loanId });
+  if (initialLoan?.sbaLine) return { ok: false, error: "Manage the SBA line from company credit." };
   if (!initialLoan) return { ok: false, error: "Loan not found" };
   if (initialLoan.status !== "current" && initialLoan.status !== "arrears") {
     return { ok: false, error: "Only active loans can be repaid." };

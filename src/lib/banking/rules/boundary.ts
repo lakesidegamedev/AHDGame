@@ -104,6 +104,7 @@ export interface BorrowerSnapshot {
   equityCap?: number;
   /** Optional Small Business Credit Program rate subsidy (percentage points, floored at 1%). */
   smallBusinessRateSubsidyPp?: number;
+  sba?: import("./sba").SbaOffer;
   /** Optional Small Business Credit Program LOC/credit-line headroom multiplier (>= 1). */
   smallBusinessCreditMultiplier?: number;
 }

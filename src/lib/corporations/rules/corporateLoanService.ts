@@ -12,6 +12,7 @@ import { namedLoanInstalment } from "@/lib/banking/rules/loans";
 
 export type CorporateLoanServiceRow = Pick<
   BankLoan,
+  | "sbaLine"
   | "borrowerId"
   | "outstanding"
   | "currency"
@@ -47,7 +48,11 @@ export function corporateLoanServiceAnchorByCorpId(
     const rate = fxByCurrency.get(loan.currency) ?? 1;
     const instalment = namedLoanInstalment(loan, turn);
     const interestAnchor = corpCapitalToAnchor(instalment.currentInterestDue, loan.currency, rate);
-    const paymentAnchor = corpCapitalToAnchor(instalment.paymentDue, loan.currency, rate);
+    const paymentAnchor = corpCapitalToAnchor(
+      instalment.paymentDue + (loan.sbaLine ? loan.outstanding : 0),
+      loan.currency,
+      rate
+    );
 
     if (interestAnchor > 0) {
       interestAnchorByCorpId.set(key, (interestAnchorByCorpId.get(key) ?? 0) + interestAnchor);
