@@ -39,7 +39,7 @@ export function SbaOfferCard({
       <div className="my-4 grid gap-3 sm:grid-cols-3">
         <div>
           <p className="text-body-sm text-muted">Available on the SBA line</p>
-          <strong className="text-xl tabular-nums">
+          <strong className="text-heading tabular-nums">
             {formatCount(quote.available)} {quote.currency}
           </strong>
         </div>
