@@ -1290,6 +1290,11 @@ export async function settleProducerTurn(
         : {}),
     };
   };
+  // Prepare the caller's sector images alongside the writes. A replay has
+  // no caller to hydrate. Only expose the images after every batch matches.
+  const publishedSectors = claimedPayload
+    ? new Array<CorporateSector>(frozen.targets.length)
+    : undefined;
   let sectorsPublished: Promise<void> | undefined;
   let sectorsPublishStarted = 0;
   const startSectorsPublish = () => {
@@ -1302,14 +1307,14 @@ export async function settleProducerTurn(
       // concurrent bulk writes to overlap server and network time.
       const targets = frozen.targets;
       const SECTOR_WRITE_BATCH = 250;
-      const batches: (typeof targets)[number][][] = [];
-      for (let i = 0; i < targets.length; i += SECTOR_WRITE_BATCH)
-        batches.push(targets.slice(i, i + SECTOR_WRITE_BATCH));
+      const starts: number[] = [];
+      for (let i = 0; i < targets.length; i += SECTOR_WRITE_BATCH) starts.push(i);
       let matchedCount = 0;
-      await runInLanes(batches, 16, async (batch) => {
-        const ops = batch.map((target) => {
+      await runInLanes(starts, 16, async (start) => {
+        const ops = targets.slice(start, start + SECTOR_WRITE_BATCH).map((target, offset) => {
           const closing = publishedCapacity(frozen, target, capacities.get(target.producerId)!);
-          const liveQueue = verification.openingSectors.get(target.sectorId)?.buildQueue;
+          const sector = verification.openingSectors.get(target.sectorId)!;
+          const liveQueue = sector.buildQueue;
           const includeQueue = !sameBuildQueue(liveQueue, closing.state.buildQueue);
           const settled = {
             "producerSettlement.worldEpoch": frozen.worldEpoch,
@@ -1332,6 +1337,25 @@ export async function settleProducerTurn(
               },
             ],
           };
+          const fields = {
+            ...physicalWrite(target, closing, includeQueue),
+            producerCapacity: { worldEpoch: frozen.worldEpoch, turn },
+            producerInventory: closingInventories.get(target.producerId),
+            ...sectorPublication(target, includeQueue),
+          };
+          if (publishedSectors) {
+            // The caller always receives the closing queue and acceleration
+            // timestamp, even when the persisted queue needed no update.
+            const accelerated = frozen.sectorTailFields?.[target.sectorId]?.buildAcceleratedAt;
+            publishedSectors[start + offset] = {
+              ...sector,
+              ...fields,
+              ...(!includeQueue ? { buildQueue: [...closing.state.buildQueue] } : {}),
+              ...(!includeQueue && typeof accelerated === "string"
+                ? { updatedAt: new Date(accelerated) }
+                : {}),
+            } as CorporateSector;
+          }
           return {
             updateOne: {
               filter: {
@@ -1348,14 +1372,7 @@ export async function settleProducerTurn(
                       ]
                     : [settled, opening],
               },
-              update: {
-                $set: {
-                  ...physicalWrite(target, closing, includeQueue),
-                  producerCapacity: { worldEpoch: frozen.worldEpoch, turn },
-                  producerInventory: closingInventories.get(target.producerId),
-                  ...sectorPublication(target, includeQueue),
-                },
-              },
+              update: { $set: fields },
             },
           };
         });
@@ -1425,19 +1442,6 @@ export async function settleProducerTurn(
       ...producerPlanningWarnings(frozen.result.planning),
     ],
   };
-  const publishedSectors = claimedPayload
-    ? frozen.targets.map((target) => {
-        const opening = verification.openingSectors.get(target.sectorId)!;
-        const closing = publishedCapacity(frozen, target, capacities.get(target.producerId)!);
-        return {
-          ...opening,
-          ...physicalWrite(target, closing),
-          producerCapacity: { worldEpoch: frozen.worldEpoch, turn },
-          producerInventory: closingInventories.get(target.producerId),
-          ...sectorPublication(target),
-        } as CorporateSector;
-      })
-    : undefined;
   await turnPublished;
   phaseSteps.mark("producerMarket.publish");
   return withPublicationMetadata(result, frozen.sectorTailFields, publishedSectors);
