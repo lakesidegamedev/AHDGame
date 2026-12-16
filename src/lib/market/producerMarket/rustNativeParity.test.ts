@@ -427,7 +427,12 @@ describe("producer market native parity", () => {
       }));
       for (const unsupported of [false, true]) {
         if (unsupported) orders[129].extra = { nested: true };
-        const source = { result: { tradeReceipt: { orders } } };
+        // Make direct chunks available for reuse before the table. Include
+        // multibyte text and a shorter final chunk to catch stale trailing data.
+        const targets = unsupported
+          ? []
+          : Array.from({ length: 1025 }, (_, i) => ({ id: i, site: "工".repeat(6100) }));
+        const source = { targets, result: { tradeReceipt: { orders } } };
         selectBackend("wasm");
         const fallback = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
         selectBackend("napi");
@@ -437,6 +442,13 @@ describe("producer market native parity", () => {
           fallback.chunks.map((chunk) => chunk._id)
         );
         expect(native.digest).toBe(fallback.digest);
+        for (const { _id, payload } of native.chunks) {
+          const compressed =
+            typeof payload === "string" ? Buffer.from(payload, "base64") : payload.buffer;
+          expect(createHash("sha256").update(zstdDecompressSync(compressed)).digest("hex")).toBe(
+            _id
+          );
+        }
       }
     }
   );
