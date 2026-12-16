@@ -299,6 +299,33 @@ export async function loadPartySequentialIds(db: Db, countryId: CountryId): Prom
   return (await loadPartyChoices(db, countryId)).map((p) => p.id);
 }
 
+export function checkRegionCessionWar(
+  conflict: Parameters<typeof validatePeaceOffer>[0],
+  ceding: CountryId,
+  receiving: CountryId
+): PeaceOfferCheck {
+  const side = rosterSideOf(conflict, ceding);
+  if (
+    side === null ||
+    isConflictConcluded(conflict.status) ||
+    principalOf(conflict, side) !== ceding ||
+    principalOf(conflict, side === "A" ? "B" : "A") !== receiving ||
+    !opposedBelligerents(conflict, ceding, receiving)
+  ) {
+    return {
+      ok: false,
+      error: "Only the two leaders of an ongoing war can negotiate a regional cession.",
+    };
+  }
+  if (withdrawalGate(conflict, receiving, ceding).blocked) {
+    return {
+      ok: false,
+      error: "The receiving country must reach the threshold for ending the war.",
+    };
+  }
+  return { ok: true };
+}
+
 export function validatePeaceOffer(
   conflict: Pick<
     ConflictDoc,
@@ -364,6 +391,17 @@ export function validatePeaceOffer(
     return { ok: false, error: "Only one of the two parties can leave under a deal." };
   }
 
+  if (term.kind === "region_cession") {
+    if (term.cedingCountry !== leaver) {
+      return {
+        ok: false,
+        error: "The country giving up the region must withdraw under the offer.",
+      };
+    }
+    const gate = checkRegionCessionWar(conflict, term.cedingCountry, term.receivingCountry);
+    if (!gate.ok) return gate;
+  }
+
   // The buy-out gate: asking the other side to withdraw is ordinary
   // politics until the withdrawal would empty their side, which is buying
   // the war. Gated on the front rather than forbidden: once the war is
@@ -380,6 +418,7 @@ export function validatePeaceOffer(
     leaver === to &&
     term.kind !== "white_peace" &&
     term.kind !== "reunification" &&
+    term.kind !== "region_cession" &&
     withdrawalGate(conflict, from, to).blocked
   ) {
     return {
@@ -454,5 +493,6 @@ export function validatePeaceOffer(
     maxIndemnity: maxAmount ?? null,
     targetPartyIds: targetPartyIds ?? null,
     settlement: settlement ?? null,
+    negotiated: true,
   });
 }

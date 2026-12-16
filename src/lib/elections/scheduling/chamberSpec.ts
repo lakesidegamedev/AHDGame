@@ -3,6 +3,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
 import type { CycleAnchorContext, CycleAnchors } from "@/lib/elections/cycleAnchorContext";
 import type { Election } from "@/lib/db/types/election";
+import { populationShareSeats } from "@/lib/country/populationShareSeats";
 
 /** What a region without a seat value gets: one seat, or an error that stops the phase. */
 export type ChamberMissingSeats = "oneSeat" | "throw";
@@ -186,13 +187,22 @@ export function seatsForRegion(
   regionId: string,
   state: { houseDistricts?: number; stateSenateSeats?: number } | undefined,
   preset?: string,
-  chamberClass?: 1 | 2
+  chamberClass?: 1 | 2,
+  accession?: { population: number; peers: ReadonlyMap<string, { population: number }> }
 ): number {
   const source = spec.seats;
   if (source.kind === "single") return 1;
   if (source.kind === "table" || source.kind === "presetTable") {
     const table = source.kind === "table" ? source.table : source.tableFor(preset);
-    const seats = table[regionId];
+    let seats = table[regionId];
+    if (seats === undefined && accession) {
+      seats = populationShareSeats(
+        accession.population,
+        [...accession.peers.entries()].flatMap(([id, peer]) =>
+          typeof table[id] === "number" ? [{ population: peer.population, seats: table[id] }] : []
+        )
+      );
+    }
     if (typeof seats === "number") {
       return source.kind === "presetTable" && source.perClass && chamberClass
         ? source.perClass(seats, chamberClass)

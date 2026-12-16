@@ -47,6 +47,34 @@ describe("Canadian opening provincial races", () => {
     }
     expect(await ensureChamberElections(CA_PROVINCIAL_SPEC, new Date(0), 2)).toHaveLength(0);
   });
+  it("creates a provincial delegation and election for a region added by treaty", async () => {
+    const now = new Date(0);
+    await ensureChamberElections(CA_PROVINCIAL_SPEC, now, 2);
+    await db.collection("states").insertOne({
+      _id: "WA",
+      countryId: "CA",
+      name: "Washington",
+      population: 7_000_000,
+      regionType: "province",
+      regionalAccession: { fromCountryId: "US", turn: 8 },
+    });
+    const races = await ensureChamberElections(CA_PROVINCIAL_SPEC, now, 8);
+    expect(races).toHaveLength(1);
+    expect(races[0]).toMatchObject({
+      state: "WA",
+      countryId: "CA",
+      electionType: "provincialLegislature",
+    });
+    expect(races[0].totalSeats).toBeGreaterThan(1);
+    expect(races[0].endTurn).toBeGreaterThan(8);
+    expect(
+      await db.collection("seats").findOne({ _id: "CA-provincialLegislature-WA" })
+    ).toMatchObject({
+      totalSeats: races[0].totalSeats,
+      state: "WA",
+    });
+    expect(await ensureChamberElections(CA_PROVINCIAL_SPEC, now, 8)).toHaveLength(0);
+  });
   it.each([1, 2])(
     "retains opening-year races at turn %s without changing later-cycle minima",
     (turn) => {
