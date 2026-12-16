@@ -667,7 +667,8 @@ export function advanceProducerEconomy(
   const buildTrialInput = (
     track: boolean,
     preparedBuyers: readonly PurchaseOrder[],
-    omitReceiptFills: boolean
+    omitReceiptFills: boolean,
+    positions?: Int32Array
   ) => {
     const offerCount = staticOffers.length + outputOfferTemplates.length;
     const proposedOffers = new Array<ProducerOffer>(offerCount);
@@ -695,7 +696,12 @@ export function advanceProducerEconomy(
       }
       sortedInputs.push(o);
     }
-    const combinedOrders = mergeTrialOrders(preparedBuyers, sortedInputs, compareTrialOrders);
+    const combinedOrders = mergeTrialOrders(
+      preparedBuyers,
+      sortedInputs,
+      compareTrialOrders,
+      positions ? { original: sortedInputIndices, positions } : undefined
+    );
     const accountList = Array.from(cash, ([id, value]) => ({ id, cash: value }));
     return {
       checkBudget: execution?.checkBudget,
@@ -756,7 +762,9 @@ export function advanceProducerEconomy(
         const routedBuyers = residualTemplates.length
           ? mergeTrialOrders(buyers, prepareBuyerOrders(residualTemplates), compareTrialOrders)
           : buyers;
-        const trialInput = buildTrialInput(true, routedBuyers, false);
+        // The merge knows the final slot of every input unless routing dropped buyers.
+        const positions = hasExcludedBuyers ? undefined : tables.orderIndexData;
+        const trialInput = buildTrialInput(true, routedBuyers, false, positions);
         const base = prepareRustSettleProducerMarket(
           trialInput,
           routedBuyers.map((order) => order.id),
@@ -766,7 +774,10 @@ export function advanceProducerEconomy(
         );
         if (base) {
           try {
-            tables.resolveOrderIndices((id) => base.orderIndex(id));
+            tables.resolveOrderIndices(
+              (id) => base.orderIndex(id),
+              positions ? trialInput.orders : undefined
+            );
             preparedRef.current = bindPreparedProductionMarket(base, {
               cash,
               credit: inputCredit,

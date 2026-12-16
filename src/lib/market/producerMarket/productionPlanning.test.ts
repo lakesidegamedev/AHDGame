@@ -356,6 +356,26 @@ it("joins cached inputs by recipe when rows are reordered or missing", () => {
   ]);
 });
 
+it("tracks the original recipe slots through ties and the tail of a merge", () => {
+  const order = (id: string, units: number) => ({
+    id,
+    units,
+    accountId: "buyer",
+    commodity: "food",
+    book: "world",
+    maximumUnitPrice: 1,
+  });
+  const buyers = [order("a", 1), order("b", 2)];
+  const inputs = [order("c", 1), order("d", 3), order("e", 4)];
+  const positions = new Int32Array(3).fill(-1);
+  const merged = planningTables.mergeTrialOrders(buyers, inputs, (a, b) => a.units - b.units, {
+    original: [2, 0, 1],
+    positions,
+  });
+  expect(merged.map((row) => row.id)).toEqual(["a", "c", "b", "d", "e"]);
+  expect([...positions]).toEqual([3, 4, 1]);
+});
+
 it("rebinds all recipe and reservation indices while ignoring zero requirements in make-do", () => {
   const plan = request().producers[0];
   const inputs = [0, 2].map((unitsPerOutput, i) => ({
@@ -376,6 +396,12 @@ it("rebinds all recipe and reservation indices while ignoring zero requirements 
   expect(recipes).toHaveLength(2);
   expect(tables.planningInputs[0]).toEqual([recipes[1]]);
   expect(recipes[1].inputShare).toBe(1);
+  const merged = ["0", "0-reserved", "1", "1-reserved"].map((id) => ({ id }));
+  tables.orderIndexData.set([0, 1, 3, -1]);
+  const find = vi.fn((id: string) => merged.findIndex((row) => row.id === id));
+  tables.resolveOrderIndices(find, merged);
+  expect(find.mock.calls).toEqual([["1"], ["1-reserved"]]);
+  expect([...tables.orderIndexData]).toEqual([0, 1, 2, 3]);
   tables.resolveOrderIndices((id) => ["0", "0-reserved", "1", "1-reserved"].indexOf(id));
   expect([...tables.orderIndexData]).toEqual([0, 1, 2, 3]);
   tables.resolveOrderIndices((id) =>
