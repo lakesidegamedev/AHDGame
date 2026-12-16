@@ -519,22 +519,22 @@ export function buildProducerInputOrders({
   // rather than phantom bid ceilings on $0 own-site transfers.
   const marketFirstAccounts = new Set(input.marketFirstAccounts ?? []);
   const enforcedElectricity = input.electricityNetwork?.mode === "enforced";
-  const ownSupplyByAccountLane = new Map<string, number>();
-  const ownOfferEntriesByAccountLane = input.eligibleOffersByOrder
-    ? new Map<string, Array<{ id: string; units: number }>>()
-    : undefined;
+  type OwnLane = {
+    supplied: number;
+    demanded: number;
+    offers?: { id: string; units: number }[];
+  };
+  const supplyByAccount = new Map<string, Map<string, OwnLane>>();
   const eligibleSetCache = input.eligibleOffersByOrder
     ? new WeakMap<readonly string[], Set<string>>()
     : undefined;
-  const ownDemandByAccountLane = new Map<string, number>();
   const recordOwnSupply = (accountId: string, lane: string, id: string, units: number) => {
-    const key = `${accountId}\0${lane}`;
-    ownSupplyByAccountLane.set(key, (ownSupplyByAccountLane.get(key) ?? 0) + units);
-    if (ownOfferEntriesByAccountLane) {
-      let list = ownOfferEntriesByAccountLane.get(key);
-      if (!list) ownOfferEntriesByAccountLane.set(key, (list = []));
-      list.push({ id, units });
-    }
+    let account = supplyByAccount.get(accountId);
+    if (!account) supplyByAccount.set(accountId, (account = new Map()));
+    let totals = account.get(lane);
+    if (!totals) account.set(lane, (totals = { supplied: 0, demanded: 0 }));
+    totals.supplied += units;
+    if (eligibleSetCache) (totals.offers ??= []).push({ id, units });
   };
   if (input.ownSitesFirst) {
     for (const offer of offers) {
@@ -548,40 +548,42 @@ export function buildProducerInputOrders({
         offer.units
       );
     }
-    for (const { plan: q, firstInput, outputStockByLane } of indexedPlans) {
-      if (marketFirstAccounts.has(q.accountId)) continue;
+    for (const { plan: q, outputStockByLane } of indexedPlans) {
+      if (q.sellOutsideFirst || marketFirstAccounts.has(q.accountId)) continue;
       const qPlanned = plannedById.get(q.id)!;
-      if (!q.sellOutsideFirst) {
-        for (const out of q.outputs) {
-          if (enforcedElectricity && out.commodity === "energy") continue;
-          const lane = laneKeyOf(out.commodity, out.book);
-          const offered = (outputStockByLane.get(lane) ?? 0) + qPlanned * out.unitsPerOutput;
-          if (offered > 0) {
-            recordOwnSupply(q.accountId, lane, outputOfferId(q.id, out.commodity), offered);
-          }
+      for (const out of q.outputs) {
+        if (enforcedElectricity && out.commodity === "energy") continue;
+        const lane = laneKeyOf(out.commodity, out.book);
+        const offered = (outputStockByLane.get(lane) ?? 0) + qPlanned * out.unitsPerOutput;
+        if (offered > 0) {
+          recordOwnSupply(
+            q.accountId,
+            lane,
+            eligibleSetCache ? outputOfferId(q.id, out.commodity) : "",
+            offered
+          );
         }
       }
-      if (qPlanned > 0) {
-        for (let i = 0; i < q.inputs.length; i++) {
-          const inp = q.inputs[i];
-          if (enforcedElectricity && inp.commodity === "energy") continue;
-          const row = inputOrderRows[firstInput + i];
-          // Orders with reservations carry a quantityGroup, which Phase 0 ownSitesFirst skips.
-          if (row.reserved) continue;
-          const unreserved = row.basePublicOrder.units;
-          if (unreserved > 0) {
-            const key = `${q.accountId}\0${laneKeyOf(inp.commodity, inp.book)}`;
-            ownDemandByAccountLane.set(key, (ownDemandByAccountLane.get(key) ?? 0) + unreserved);
-          }
-        }
+    }
+    // Finish indexing supply before counting demand. A later site can supply
+    // an earlier one, but an account cannot cover inputs it never offers.
+    for (const { plan: q, firstInput } of indexedPlans) {
+      const account = supplyByAccount.get(q.accountId);
+      if (!account || !(plannedById.get(q.id)! > 0)) continue;
+      for (let i = 0; i < q.inputs.length; i++) {
+        const row = inputOrderRows[firstInput + i];
+        // Phase 0 skips quantity groups, including the public part of a reservation.
+        if (row.reserved || !(row.basePublicOrder.units > 0)) continue;
+        const inp = q.inputs[i];
+        const totals = account.get(laneKeyOf(inp.commodity, inp.book));
+        if (totals) totals.demanded += row.basePublicOrder.units;
       }
     }
   }
   for (const { plan: p, firstInput, outputStockByLane } of indexedPlans) {
     const fixed = p.labourCost + p.otherOperatingCost;
     const planned = plannedById.get(p.id)!;
-    const useOwnSiteCoverage =
-      input.ownSitesFirst === true && !marketFirstAccounts.has(p.accountId);
+    const ownLanes = input.ownSitesFirst === true ? supplyByAccount.get(p.accountId) : undefined;
     // Keep full clearing-priced opportunity cost in variablePerOutput so breakEven,
     // below-market postureFloor and quote expectedProfit stay protected, while
     // scoping the pro-rata external-cash discount strictly to costFloorUnitCost
@@ -616,29 +618,23 @@ export function buildProducerInputOrders({
         }
       }
       let externalNeed = remainingNeed;
-      if (
-        useOwnSiteCoverage &&
-        !row.reserved &&
-        externalNeed > 0 &&
-        !(enforcedElectricity && r.commodity === "energy")
-      ) {
-        const key = `${p.accountId}\0${inputLane}`;
+      const totals = !row.reserved && externalNeed > 0 ? ownLanes?.get(inputLane) : undefined;
+      if (totals && totals.demanded > 0) {
         const eligibleIds = row.basePublicOrder.eligibleOfferIds;
-        let ownSupply = ownSupplyByAccountLane.get(key) ?? 0;
-        if (eligibleIds && ownSupply > 0 && ownOfferEntriesByAccountLane && eligibleSetCache) {
+        let ownSupply = totals.supplied;
+        if (eligibleIds && totals.offers && eligibleSetCache) {
           let eligibleSet = eligibleSetCache.get(eligibleIds);
           if (!eligibleSet) {
             eligibleSet = new Set(eligibleIds);
             eligibleSetCache.set(eligibleIds, eligibleSet);
           }
           ownSupply = 0;
-          for (const entry of ownOfferEntriesByAccountLane.get(key) ?? []) {
+          for (const entry of totals.offers) {
             if (eligibleSet.has(entry.id)) ownSupply += entry.units;
           }
         }
-        const ownDemand = ownDemandByAccountLane.get(key) ?? 0;
-        if (ownSupply > 0 && ownDemand > 0) {
-          externalNeed *= Math.max(0, 1 - Math.min(1, ownSupply / ownDemand));
+        if (ownSupply > 0) {
+          externalNeed *= Math.max(0, 1 - Math.min(1, ownSupply / totals.demanded));
         }
       }
       costFloorVariablePerOutput += (reservedCost + externalNeed * clearingPrice) / planned;

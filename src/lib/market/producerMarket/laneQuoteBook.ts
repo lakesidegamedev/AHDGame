@@ -197,7 +197,7 @@ export function quoteProducersOnLaneBooks(
   const candidateOffsets = new Map<CompiledQuoteBook, number>();
   const demandOffsets = new Map<Float64Array, number>();
   const candidates: number[] = [];
-  const demand: number[] = [];
+  let demandSize = 0;
   const jobs: number[] = [];
   const anchors: number[] = [];
   const prepared = requests.map((request) => {
@@ -219,8 +219,8 @@ export function quoteProducersOnLaneBooks(
     }
     let demandStart = demandOffsets.get(demandAfter);
     if (demandStart === undefined) {
-      demandOffsets.set(demandAfter, (demandStart = demand.length));
-      for (let i = 0; i <= book.demandPrices.length; i++) demand.push(demandAfter[i]);
+      demandOffsets.set(demandAfter, (demandStart = demandSize));
+      demandSize += demandAfter.length;
     }
     const anchorStart = anchors.length / 5;
     quote.visitAnchors((...row) => anchors.push(...row));
@@ -239,10 +239,13 @@ export function quoteProducersOnLaneBooks(
     );
     return quote;
   });
+  // Copy each distinct demand curve once into the final native buffer.
+  const demand = new Float64Array(demandSize);
+  for (const [curve, offset] of demandOffsets) demand.set(curve, offset);
   const result = jobs.length
     ? native(
         Float64Array.from(candidates),
-        Float64Array.from(demand),
+        demand,
         Float64Array.from(jobs),
         Float64Array.from(anchors),
         ASK_BUYER_TIE_PROFIT_SHARE
