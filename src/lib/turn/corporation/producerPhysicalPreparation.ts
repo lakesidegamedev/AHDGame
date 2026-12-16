@@ -446,25 +446,69 @@ function resourceSupplySignature(
   return signature;
 }
 
+function prepareStrategyRecipe(
+  env: ProducerPhysicalEnv,
+  sector: CorporateSector,
+  sharedCache: SectorTurnSharedCache | undefined,
+  consumerShare: number,
+  rebalanceShare: number
+) {
+  const { lookups, currentTurn } = env;
+  const strategyRates =
+    sharedCache?.strategyRatesFor(sector, currentTurn, env.advertisingInput === true) ??
+    getEffectiveStrategyRates(
+      sector.sectorType,
+      sector.strategyId ?? "standard",
+      sector.transitionFromStrategyId,
+      sector.transitionStartTurn,
+      currentTurn,
+      lookups.preset,
+      lookups.hardwareInputReliefStartTurn,
+      { advertisingInput: env.advertisingInput === true }
+    );
+  // A store makes nothing; its capacity is sized against a fixed goods mix.
+  const baseRates =
+    sector.sectorType === "retail"
+      ? { ...strategyRates, supply: { ...STORE_THROUGHPUT_BASIS } }
+      : strategyRates;
+  const precursorRecipe =
+    consumerShare > 0
+      ? {
+          ...baseRates,
+          demand: applyPrecursorRecipePull(sector.sectorType, baseRates.demand, consumerShare),
+        }
+      : baseRates;
+  const recipe =
+    rebalanceShare > 0
+      ? {
+          ...precursorRecipe,
+          demand: applyExtractionIntensityRebalance(
+            sector.sectorType,
+            precursorRecipe.demand,
+            rebalanceShare,
+            precursorRecipe.supply
+          ),
+        }
+      : precursorRecipe;
+  const outputRateValueBasis = Object.values(recipe.supply).reduce<number>(
+    (sum, value) => sum + (value ?? 0),
+    0
+  );
+  const recipeInputShare = Object.values(recipe.demand).reduce<number>(
+    (sum, v) => sum + (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0),
+    0
+  );
+  const baseRecipe = producerRecipe({ ...recipe, eraUnitScale: lookups.eraUnitScale });
+  return { recipe, outputRateValueBasis, recipeInputShare, baseRecipe };
+}
+
 /** Recipe and quote caches use one turn's rules and market inputs. */
 export function createProducerPhysicalScratch(
   policyByCountry?: ProducerPhysicalEnv["lookups"]["automationPolicyByCountry"],
   payrollRates?: ReturnType<typeof createSectorPayrollRates>
 ) {
   return {
-    strategyRatesCache: new Map<
-      string,
-      Map<
-        string,
-        {
-          strategyRates: ReturnType<typeof getEffectiveStrategyRates>;
-          recipe: ReturnType<typeof getEffectiveStrategyRates>;
-          outputRateValueBasis: number;
-          recipeInputShare: number;
-          baseRecipe: ReturnType<typeof producerRecipe>;
-        }
-      >
-    >(),
+    strategyRatesCache: new Map<string, Map<string, ReturnType<typeof prepareStrategyRecipe>>>(),
     recipeLocations: new Map<string, RecipeLocation>(),
     payrollRates,
     rateEntriesCache: new WeakMap<object, [string, number][]>(),
@@ -580,25 +624,6 @@ export function prepareProducerPhysicalSector(input: {
     strategyGroup = new Map();
     scratch.strategyRatesCache.set(operatingType, strategyGroup);
   }
-  const cachedStrategy = strategyGroup?.get(strategyId);
-  const strategyRates =
-    cachedStrategy?.strategyRates ??
-    sharedCache?.strategyRatesFor(sector, currentTurn, env.advertisingInput === true) ??
-    getEffectiveStrategyRates(
-      sector.sectorType,
-      sector.strategyId ?? "standard",
-      sector.transitionFromStrategyId,
-      sector.transitionStartTurn,
-      currentTurn,
-      lookups.preset,
-      lookups.hardwareInputReliefStartTurn,
-      { advertisingInput: env.advertisingInput === true }
-    );
-  // A store makes nothing; its capacity is sized against a fixed goods mix.
-  const baseRates =
-    sector.sectorType === "retail"
-      ? { ...strategyRates, supply: { ...STORE_THROUGHPUT_BASIS } }
-      : strategyRates;
   // Consumer-driven economy: add genuine precursor pull-through without
   // cannibalizing existing inputs or eroding gross margins.
   const consumerShare =
@@ -613,46 +638,12 @@ export function prepareProducerPhysicalSector(input: {
           currentTurn
         )
       : 0;
-  const precursorRecipe = cachedStrategy
-    ? cachedStrategy.recipe
-    : consumerShare > 0
-      ? {
-          ...baseRates,
-          demand: applyPrecursorRecipePull(sector.sectorType, baseRates.demand, consumerShare),
-        }
-      : baseRates;
-  const recipe = cachedStrategy
-    ? cachedStrategy.recipe
-    : rebalanceShare > 0
-      ? {
-          ...precursorRecipe,
-          demand: applyExtractionIntensityRebalance(
-            sector.sectorType,
-            precursorRecipe.demand,
-            rebalanceShare,
-            precursorRecipe.supply
-          ),
-        }
-      : precursorRecipe;
-  const outputRateValueBasis =
-    cachedStrategy?.outputRateValueBasis ??
-    Object.values(recipe.supply).reduce<number>((sum, value) => sum + (value ?? 0), 0);
-  const recipeInputShare =
-    cachedStrategy?.recipeInputShare ??
-    Object.values(recipe.demand).reduce<number>(
-      (sum, v) => sum + (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0),
-      0
-    );
-  const baseRecipe =
-    cachedStrategy?.baseRecipe ?? producerRecipe({ ...recipe, eraUnitScale: lookups.eraUnitScale });
-  if (!cachedStrategy)
-    strategyGroup?.set(strategyId, {
-      strategyRates,
-      recipe,
-      outputRateValueBasis,
-      recipeInputShare,
-      baseRecipe,
-    });
+  let strategy = strategyGroup?.get(strategyId);
+  if (!strategy) {
+    strategy = prepareStrategyRecipe(env, sector, sharedCache, consumerShare, rebalanceShare);
+    strategyGroup?.set(strategyId, strategy);
+  }
+  const { recipe, outputRateValueBasis, recipeInputShare, baseRecipe } = strategy;
   if (sector.transitionFromStrategyId && sector.retoolRescaleApplied !== true)
     throw new Error("Retooling requires a reconciled owned-unit basis");
   const resources =
