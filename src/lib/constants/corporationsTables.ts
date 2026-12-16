@@ -47,7 +47,7 @@ export const CORPORATION_STARTING_CAPITAL = 1_000_000;
 export const MIN_CORPORATION_STARTING_CAPITAL = 1_000_000;
 
 /** Maximum starting capital the founder may commit to the corporation's treasury at founding */
-export const MAX_CORPORATION_STARTING_CAPITAL = 50_000_000;
+export const MAX_CORPORATION_STARTING_CAPITAL = 200_000_000;
 
 /**
  * Fraction of a dissolving corp's sector NPV that is recoverable as cash in a
