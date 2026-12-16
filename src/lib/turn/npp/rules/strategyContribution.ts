@@ -57,6 +57,36 @@ export function forecastStrategyContribution(
   recipe: Pick<SectorStrategy, "supply" | "demand">,
   context: StrategyContributionContext
 ): { score: number; outputValue: number; inputCost: number; throughput: number } {
+  return prepareStrategyContribution(recipe, context)(context);
+}
+
+type RampStarts = Pick<StrategyContributionContext, "clearingStartTurn" | "throughputStartTurn">;
+
+type Recipe = Pick<SectorStrategy, "supply"> & Partial<Pick<SectorStrategy, "demand">>;
+
+/** Scoped to one state, host country and turn. The strategy objects belong
+ * to the fixed recipe catalog. Apply each mine's ramps after the lookup. */
+export function createStrategyForecaster(
+  context: Omit<StrategyContributionContext, keyof RampStarts>
+) {
+  const forecasts = new Map<Recipe, ReturnType<typeof prepareStrategyContribution>>();
+  return (recipe: Recipe, starts: RampStarts) => {
+    let forecast = forecasts.get(recipe);
+    if (!forecast) {
+      forecast = prepareStrategyContribution(
+        { supply: recipe.supply, demand: recipe.demand ?? {} },
+        context
+      );
+      forecasts.set(recipe, forecast);
+    }
+    return forecast(starts);
+  };
+}
+
+function prepareStrategyContribution(
+  recipe: Pick<SectorStrategy, "supply" | "demand">,
+  context: Omit<StrategyContributionContext, keyof RampStarts>
+) {
   const clearing = MARKET_MODE_ORDER.indexOf(context.mode) >= MARKET_MODE_ORDER.indexOf("clearing");
   let outputRate = 0;
   let pricedOutput = 0;
@@ -74,14 +104,6 @@ export function forecastStrategyContribution(
   }
 
   const rawOutputFactor = outputRate > 0 ? pricedOutput / outputRate : 1;
-  const outputFactor =
-    clearing && rawOutputFactor < 1
-      ? capacityHaircutFactor(
-          rawOutputFactor,
-          context.clearingStartTurn ?? context.currentTurn,
-          context.currentTurn
-        )
-      : Math.min(PRICE_REALIZATION_MAX, rawOutputFactor);
   const rawThroughput = clearing
     ? computeThroughput(
         recipe.demand,
@@ -92,26 +114,37 @@ export function forecastStrategyContribution(
       ).throughput
     : 1;
   const cap = bounded(context.governorCap, 0.15);
-  const throughput = clearing
-    ? Math.max(
-        1 - cap,
-        capacityHaircutFactor(
-          rawThroughput,
-          context.throughputStartTurn ?? context.currentTurn,
-          context.currentTurn
-        )
-      )
-    : 1;
-  const outputValue = outputRate * outputFactor * throughput;
-  let inputCost = 0;
+  const pricedInputs: number[] = [];
   if (context.mode === "plants") {
     for (const [key, rate] of Object.entries(recipe.demand) as [CommodityType, number][]) {
       if (!Number.isFinite(rate) || rate <= 0) continue;
-      inputCost +=
-        rate *
-        priceRealizationFactor((context.inputPriceRatios ?? context.priceRatios)[key]) *
-        throughput;
+      pricedInputs.push(
+        rate * priceRealizationFactor((context.inputPriceRatios ?? context.priceRatios)[key])
+      );
     }
   }
-  return { score: outputValue - inputCost, outputValue, inputCost, throughput };
+  return (starts: RampStarts) => {
+    const outputFactor =
+      clearing && rawOutputFactor < 1
+        ? capacityHaircutFactor(
+            rawOutputFactor,
+            starts.clearingStartTurn ?? context.currentTurn,
+            context.currentTurn
+          )
+        : Math.min(PRICE_REALIZATION_MAX, rawOutputFactor);
+    const throughput = clearing
+      ? Math.max(
+          1 - cap,
+          capacityHaircutFactor(
+            rawThroughput,
+            starts.throughputStartTurn ?? context.currentTurn,
+            context.currentTurn
+          )
+        )
+      : 1;
+    const outputValue = outputRate * outputFactor * throughput;
+    let inputCost = 0;
+    for (const pricedInput of pricedInputs) inputCost += pricedInput * throughput;
+    return { score: outputValue - inputCost, outputValue, inputCost, throughput };
+  };
 }

@@ -33,7 +33,7 @@ import { capInputPriceRatioAtWorld } from "@/lib/corporations/physicalPnl";
 import { isMarketSystemMode, marketAtLeast } from "@/lib/market/featureFlag";
 import {
   expectedSellableShare,
-  forecastStrategyContribution,
+  createStrategyForecaster,
   type StrategyContributionContext,
 } from "@/lib/turn/npp/rules/strategyContribution";
 import { bookFor, loadReachableBooks } from "@/lib/trade/queries/loadReachableBooks";
@@ -709,6 +709,10 @@ export async function processExtractionAutoStrategy(
       availabilityByState.set(stateId, values);
       return values;
     };
+    // Each price context belongs to a single host country for this turn.
+    // A state may appear under more than one host, so keep both parts of the key.
+    type Forecast = ReturnType<typeof createStrategyForecaster>;
+    const forecasts = new Map<CountryPrices, Map<string, Forecast>>();
     const switches: Switch[] = [];
     for (const s of nppSectors) {
       if (alreadyChosen.has(s._id.toString())) continue;
@@ -725,24 +729,31 @@ export async function processExtractionAutoStrategy(
       const priceRatioOf: LaggedPriceRatioFn = (commodity) =>
         laggedPriceRatioForCountry(priceByCommodity.get(commodity), countryId);
       const headroomOf = headroomForState(s.stateId);
-      const contributionContext: StrategyContributionContext | undefined =
-        marketMode === "off"
-          ? undefined
-          : {
-              ...countryPrices(countryId),
-              mode: marketMode,
-              headroom: Object.fromEntries(
-                EXTRACTABLE_RESOURCES.map((resource) => [resource, headroomOf(resource)])
-              ),
-              currentTurn,
-              clearingStartTurn: s.clearingStartTurn ?? undefined,
-              throughputStartTurn: s.throughputStartTurn ?? undefined,
-              governorCap: config?.marketGovernorCap,
-              localInputAvailability: clearingEnabled
-                ? localInputAvailability(s.stateId)
-                : undefined,
-            };
-      const forecastContext = contributionContext;
+      let scoreOf: Parameters<typeof decideExtractionStrategySwitch>[0]["scoreOf"];
+      if (marketMode !== "off") {
+        const prices = countryPrices(countryId);
+        let byState = forecasts.get(prices);
+        if (!byState) forecasts.set(prices, (byState = new Map()));
+        let forecast = byState.get(s.stateId);
+        if (!forecast) {
+          forecast = createStrategyForecaster({
+            ...prices,
+            mode: marketMode,
+            headroom: Object.fromEntries(
+              EXTRACTABLE_RESOURCES.map((resource) => [resource, headroomOf(resource)])
+            ),
+            currentTurn,
+            governorCap: config?.marketGovernorCap,
+            localInputAvailability: clearingEnabled ? localInputAvailability(s.stateId) : undefined,
+          });
+          byState.set(s.stateId, forecast);
+        }
+        const starts = {
+          clearingStartTurn: s.clearingStartTurn ?? undefined,
+          throughputStartTurn: s.throughputStartTurn ?? undefined,
+        };
+        scoreOf = (strategy) => forecast(strategy, starts).score;
+      }
       const currentStrategy = strategies.find((x) => x.id === (s.strategyId ?? "standard"));
       const stateRes = capByState.get(s.stateId);
       const currentZeroYield =
@@ -755,13 +766,7 @@ export async function processExtractionAutoStrategy(
         priceRatioOf,
         headroomOf,
         soldFraction: nppSoldShare(s, soldShareWorld),
-        scoreOf: forecastContext
-          ? (strategy) =>
-              forecastStrategyContribution(
-                { supply: strategy.supply, demand: strategy.demand ?? {} },
-                forecastContext
-              ).score
-          : undefined,
+        scoreOf,
         currentZeroYield,
       });
       if (decision) {
