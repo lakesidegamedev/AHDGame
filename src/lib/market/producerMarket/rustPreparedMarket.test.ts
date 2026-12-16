@@ -391,6 +391,9 @@ describe("prepared WASM market", () => {
     const first = prepared.settleFullPass();
     expect(first).toStrictEqual(runRustSettleProducerMarket({ ...base, orders: [buyer] }));
     const slots = prepared.orderLookupsFor(first)!;
+    expect(slots.orderResults.get(buyer.id, 0)).toBe(first.orders[0]);
+    expect(slots.buyerById.get(buyer.id, 0)).toBe(first.tradeReceipt.orders[0]);
+    expect(slots.buyerById.get("residual", 0)).toBeUndefined();
     expect(slots.bySlot[0]).toBeUndefined();
     expect(slots.bySlot[1]).toBe(first.orders[0]);
     expect(slots.buyerById.get("residual")).toBeUndefined();
@@ -402,6 +405,12 @@ describe("prepared WASM market", () => {
     expect(prepared.orderLookupsFor(first)).toBeUndefined();
     const next = prepared.orderLookupsFor(second)!;
     expect(next.bySlot[0]).toBe(second.orders[1]);
+    // The result and the receipt now run in opposite directions.
+    expect(next.orderResults.get("residual", 0)).toBe(second.orders[1]);
+    expect(next.buyerById.get("residual", 1)).toBe(second.tradeReceipt.orders[0]);
+    // A stale position must still resolve by ID.
+    expect(next.orderResults.get(buyer.id, 0)).toBe(second.orders[0]);
+    expect(next.buyerById.get(buyer.id, 1)).toBe(second.tradeReceipt.orders[1]);
     expect(next.buyerById.get("residual")).toEqual(active);
     expect(next.orderResults.get("residual")).toBe(second.orders[1]);
     expect(next.orderResults.get("unknown")).toBeUndefined();

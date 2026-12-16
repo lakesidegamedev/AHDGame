@@ -1,11 +1,12 @@
 import { BSON, ObjectId } from "mongodb";
+import type { Bond } from "./types/bond";
 import type { CorporateSector, Corporation } from "./types/corporation";
 
 const unsupported = new Error("Use the MongoDB decoder");
 const Type = BSON.BSONType;
 const CACHE_SIZE = 1 << 16;
 
-// Projected companies and sectors repeat millions of short field names, commodity names
+// Projected bonds, companies and sectors repeat millions of short field names, commodity names
 // and book IDs. The slot is only a hint. Compare every ASCII byte before
 // reusing a string, including when two strings collide.
 function readText(bytes: Buffer, start: number, end: number, names: string[]) {
@@ -100,10 +101,12 @@ function readDocument(
   return result;
 }
 
-/** For the turn's projected company and sector snapshots with default BSON options only.
+/** For the turn's projected bond, company and sector snapshots with default BSON options only.
  * In-memory databases can return decoded documents even when raw was requested.
  */
-function decodeSnapshots<T extends CorporateSector | Corporation>(rows: (Uint8Array | T)[]): T[] {
+function decodeSnapshots<T extends CorporateSector | Corporation | Bond>(
+  rows: (Uint8Array | T)[]
+): T[] {
   const names = new Array<string>(CACHE_SIZE);
   return rows.map((row) => {
     if (!(row instanceof Uint8Array)) return row;
@@ -120,3 +123,4 @@ function decodeSnapshots<T extends CorporateSector | Corporation>(rows: (Uint8Ar
 
 export const decodeSectorSnapshots = decodeSnapshots<CorporateSector>;
 export const decodeCorporationSnapshots = decodeSnapshots<Corporation>;
+export const decodeBondSnapshots = decodeSnapshots<Bond>;

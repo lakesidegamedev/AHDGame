@@ -331,6 +331,11 @@ describe("production input order stock indexes", () => {
     const result = setup([maker], 2);
     const ids = result.orderIdsForInput(maker.id, "iron");
     expect(result.inputOrderRows[0].orderIds).toBe(ids);
+    const opening = result.orders.slice(-2);
+    const group = opening[0].quantityGroup!;
+    const original = group.maximumUnits;
+    expect(opening[1].quantityGroup).toBe(group);
+    expect(opening[1].units).toBe(Math.min(1.5, original));
     for (const units of [0, 0.75, 2]) {
       result.plannedById.set(maker.id, units);
       const orders = result.inputOrders();
@@ -338,6 +343,11 @@ describe("production input order stock indexes", () => {
       const reserved = result.planningRows.rows[0][0].reserved![0];
       expect(reserved.baseReservedOrder.id).toBe(ids[1]);
       expect(reserved.reservation.units).toBe(1.5);
+      expect(orders[0].quantityGroup).toBe(orders[1].quantityGroup);
+      expect(orders[0].quantityGroup).not.toBe(group);
+      expect(opening[0].units).toBe(original);
+      expect(opening[1].units).toBe(Math.min(1.5, original));
+      expect(group.maximumUnits).toBe(original);
     }
   });
 

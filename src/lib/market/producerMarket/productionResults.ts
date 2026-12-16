@@ -107,7 +107,9 @@ export function buildProducerOperatingResults({
   creditAccounts: Set<string>;
   heldForPayables: Map<string, number>;
   originalCash: Map<string, number>;
-  orderResults: Pick<ReadonlyMap<string, ProducerMarketResult["orders"][number]>, "get">;
+  orderResults: {
+    get(id: string, receiptIndex?: number): ProducerMarketResult["orders"][number] | undefined;
+  };
   resultsBySlot?: readonly (ProducerMarketResult["orders"][number] | undefined)[];
   buyerById: Pick<ReadonlyMap<string, PurchaseOrder>, "get">;
   cashChanges: ProducerCashChanges;
@@ -206,8 +208,8 @@ export function buildProducerOperatingResults({
   // account's closing funds, so a buyer that spent its way dry reads as one.
   const closingFunds = new Map<string, number>();
   for (const account of market.accounts) closingFunds.set(account.id, account.cash);
-  const demandOf = (order: PurchaseOrder): UnfilledDemand | null => {
-    const result = ordersById.get(order.id);
+  const demandOf = (order: PurchaseOrder, receiptIndex?: number): UnfilledDemand | null => {
+    const result = ordersById.get(order.id, receiptIndex);
     const missingUnits = result ? result.requestedUnits - result.deliveredUnits : 0;
     if (!(missingUnits > 1e-9 * Math.max(1, order.units))) return null;
     const funds =
@@ -267,7 +269,7 @@ export function buildProducerOperatingResults({
   };
   const sumAtLeast = (sp: SortedPrefix, p: number): number =>
     sp.totalUnits - sumStrictlyBelow(sp, p);
-  let ordersByBook: Map<string, PurchaseOrder[]> | undefined;
+  let ordersByBook: Map<string, number[]> | undefined;
   const demandIndexByBook = new Map<string, BookDemandIndex>();
   const ensureDemandIndex = (key: string): BookDemandIndex => {
     const cached = demandIndexByBook.get(key);
@@ -280,18 +282,19 @@ export function buildProducerOperatingResults({
         if (sold && sold.offeredUnits - sold.deliveredUnits > 1e-9 * Math.max(1, sold.offeredUnits))
           unsoldBooks.add(`${posted.commodity}\0${posted.book}`);
       }
-      for (const order of market.tradeReceipt.orders) {
+      for (let i = 0; i < market.tradeReceipt.orders.length; i++) {
+        const order = market.tradeReceipt.orders[i];
         const book = `${order.commodity}\0${order.book}`;
         if (!unsoldBooks.has(book)) continue;
         const rows = ordersByBook.get(book);
-        if (rows) rows.push(order);
-        else ordersByBook.set(book, [order]);
+        if (rows) rows.push(i);
+        else ordersByBook.set(book, [i]);
       }
     }
     const byElig = new Map<ReadonlySet<string> | null, UnfilledDemand[]>();
     const namedByOffer = new Map<string, UnfilledDemand[]>();
-    for (const order of ordersByBook.get(key) ?? []) {
-      const demand = demandOf(order);
+    for (const i of ordersByBook.get(key) ?? []) {
+      const demand = demandOf(market.tradeReceipt.orders[i], i);
       if (!demand) continue;
       if (demand.supplierOfferId) {
         const list = namedByOffer.get(demand.supplierOfferId);
