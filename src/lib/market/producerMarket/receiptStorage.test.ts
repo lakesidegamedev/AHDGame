@@ -1,3 +1,4 @@
+import { deepStrictEqual } from "node:assert/strict";
 import { describe, expect, it, vi } from "vitest";
 import { createCipheriv, createHash } from "node:crypto";
 import { gunzipSync, gzipSync, zstdDecompressSync } from "node:zlib";
@@ -22,15 +23,24 @@ const decompress = (payload: Binary | string) => {
     ? zstdDecompressSync(bytes)
     : gunzipSync(bytes);
 };
+// Compare complete decompressed chunks without visiting millions of byte
+// offsets as individual object properties in the test runner.
+const sameBytes = (actual: Buffer, expected: Buffer, label: string) => {
+  expect(actual.equals(expected), label).toBe(true);
+};
 const sameContent = (
   left: ReturnType<typeof encodeReceipt>,
   right: ReturnType<typeof encodeReceipt>
 ) => {
   expect(left.digest).toBe(right.digest);
   expect(left.chunks.map((chunk) => chunk._id)).toEqual(right.chunks.map((chunk) => chunk._id));
-  expect(decompress(left.payload)).toEqual(decompress(right.payload));
+  sameBytes(decompress(left.payload), decompress(right.payload), "receipt payload");
   left.chunks.forEach((chunk, index) =>
-    expect(decompress(chunk.payload)).toEqual(decompress(right.chunks[index].payload))
+    sameBytes(
+      decompress(chunk.payload),
+      decompress(right.chunks[index].payload),
+      `receipt chunk ${index}`
+    )
   );
 };
 
@@ -414,12 +424,12 @@ describe("chunked producer receipts", () => {
     const encoded = await encodeReceiptAsync({ result: { tradeReceipt: { fills } } }, undefined, {
       trustedPlain: true,
     });
-    expect(encoded.chunks.map(({ payload }) => decompress(payload))).toStrictEqual(expected);
-    const headers = encoded.chunks
-      .map((chunk) => decompress(chunk.payload))
-      .filter(
-        (bytes) => bytes.subarray(0, 5).equals(Buffer.from([0, 80, 82, 70, 49])) && bytes[5] === 0
-      );
+    const chunks = encoded.chunks.map(({ payload }) => decompress(payload));
+    expect(chunks).toHaveLength(expected.length);
+    chunks.forEach((bytes, i) => sameBytes(bytes, expected[i], `fill chunk ${i}`));
+    const headers = chunks.filter(
+      (bytes) => bytes.subarray(0, 5).equals(Buffer.from([0, 80, 82, 70, 49])) && bytes[5] === 0
+    );
     expect(headers.length).toBeGreaterThan(1);
     expect(headers.reduce((total, header) => total + header.length, 0)).toBeGreaterThan(3_500_000);
     expect(headers.every((header) => header.length <= 3_500_000)).toBe(true);
@@ -435,12 +445,16 @@ describe("chunked producer receipts", () => {
     };
     expect(restored.result.tradeReceipt.fills).toHaveLength(count);
     for (let i = 0; i < count; i++) {
-      expect(restored.result.tradeReceipt.fills[i]).toEqual({
-        orderId: orderIds[i],
-        kind: i % 2 ? "internalTransfer" : "sale",
-        unitPrice: i + 0.25,
-        units: i + 0.5,
-      });
+      deepStrictEqual(
+        restored.result.tradeReceipt.fills[i],
+        {
+          orderId: orderIds[i],
+          kind: i % 2 ? "internalTransfer" : "sale",
+          unitPrice: i + 0.25,
+          units: i + 0.5,
+        },
+        `restored fill ${i}`
+      );
     }
     expect(Object.keys(fills)).toEqual([]);
   });
