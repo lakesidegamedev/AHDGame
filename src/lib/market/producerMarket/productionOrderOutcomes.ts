@@ -7,7 +7,8 @@ import { markTrustedPlainRows } from "./receiptPlainRows";
 
 /** Compact observations for downstream price and shortage views; never mutates a fill. */
 export function productionOrderOutcomes(
-  orders: readonly PurchaseOrder[] | Pick<ReadonlyMap<string, PurchaseOrder>, "get">,
+  orders:
+    readonly PurchaseOrder[] | { get(id: string, resultIndex?: number): PurchaseOrder | undefined },
   results: ProducerMarketResult["orders"],
   spilloverUnits: ReadonlyMap<string, number>
 ) {
@@ -15,8 +16,9 @@ export function productionOrderOutcomes(
   // Settlement has already indexed the receipt for cash transfers.
   const byId = "get" in orders ? orders : new Map(orders.map((order) => [order.id, order]));
   const outcomes = [];
-  for (const o of results) {
-    const source = byId.get(o.id);
+  for (let i = 0; i < results.length; i++) {
+    const o = results[i];
+    const source = byId.get(o.id, i);
     if (!source) continue;
     const lowerStep = (source.demandStep ?? 0) > 0;
     // Lower-price ladder steps count only what they actually bought.
