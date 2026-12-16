@@ -96,7 +96,14 @@ export function fxRateForCorpFromMap(
   corp: CorpCapitalCurrencyInfo | null | undefined,
   fxByCurrency: ReadonlyMap<CurrencyCode, number>
 ): number {
-  const code = resolveCorpLiquidCurrencyCode(corp);
+  return fxRateForCurrencyFromMap(resolveCorpLiquidCurrencyCode(corp), fxByCurrency);
+}
+
+/** Apply the same quote checks when the caller already knows the denomination. */
+export function fxRateForCurrencyFromMap(
+  code: CurrencyCode | undefined,
+  fxByCurrency: ReadonlyMap<CurrencyCode, number>
+): number {
   if (!code) return 1.0;
   return requireCurrencyRate(code, fxByCurrency.get(code));
 }
@@ -148,9 +155,7 @@ export function fxRateForSectorHostFromMap(
   corp: CorpCapitalCurrencyInfo | null | undefined,
   fxByCurrency: ReadonlyMap<CurrencyCode, number>
 ): number {
-  const code = resolveSectorHostCurrencyCode(sector, corp);
-  if (!code) return 1.0;
-  return requireCurrencyRate(code, fxByCurrency.get(code));
+  return fxRateForCurrencyFromMap(resolveSectorHostCurrencyCode(sector, corp), fxByCurrency);
 }
 
 /**
