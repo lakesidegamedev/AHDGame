@@ -30,6 +30,27 @@ const receipt = (over: Partial<PriorReceipt & { products: ReceiptLine[] }> = {})
 });
 
 describe("output follows price", () => {
+  it("keeps the individual unit cost rounding at the loss threshold", () => {
+    const prior = receipt({
+      activeUnits: 6,
+      producedUnits: 3,
+      offeredUnits: 3,
+      soldUnits: 3,
+      revenue: 8,
+      inputsConsumed: 1,
+      labourPaid: 2,
+      otherOperatingArrears: 5,
+    });
+    // 8/3 rounds just below 1/3 + 2/3 + 5/3. Summing costs first changes this decision.
+    expect(planRecoveryRunShare(prior, { lossCutBelowSales: true })).toBe(
+      0.5 * (1 - OUTPUT_CUT_STEP)
+    );
+    expect(
+      planRecoveryRunShare({ ...prior, revenue: 8.000000000000002 }, { lossCutBelowSales: true })
+    ).toBe(0.5 + PLAN_RECOVERY_STEP);
+    expect(planRecoveryRunShare({ ...prior, activeUnits: 0 }, { lossCutBelowSales: true })).toBe(1);
+  });
+
   it("a plant with no history runs fully", () => {
     expect(nextRunShare(null)).toBe(1);
   });
