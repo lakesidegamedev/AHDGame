@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { placeUnsoldBondUnits, settlePlacementProceeds } from "./primaryMarket";
+import { loadBondQuote } from "@/lib/bonds/marketPool";
 import { placePendingShareIssuances } from "@/lib/equities/primaryMarket";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/bonds/marketPool", async (original) => ({
@@ -79,6 +80,37 @@ function fixture(kind: "bond" | "equity") {
   return { ...f, corpId, bondId };
 }
 describe("funded primary placement", () => {
+  it("does not pay a former issuer when the bond moves after the placement snapshot", async () => {
+    const f = fixture("bond");
+    const successor = new ObjectId();
+    f.memory.seed("corporations", [
+      {
+        _id: successor,
+        countryId: "CA",
+        name: "Successor",
+        liquidCurrencyCode: "CAD",
+        liquidCapital: 0,
+      },
+    ]);
+    vi.mocked(loadBondQuote).mockImplementationOnce(async () => {
+      await f.db
+        .collection("bonds")
+        .updateOne({ _id: f.bondId }, { $set: { corporationId: successor } });
+      return { askPerUnit: 1000, bidPerUnit: 980 } as never;
+    });
+    const first = await placeUnsoldBondUnits(f.db, 5, new Date());
+    expect(first.unitsPlaced).toBe(0);
+    expect(f.memory.collection("bondMarketPools").docs[0].cashLocal).toBe(100000);
+    expect((await f.db.collection("corporations").findOne({ _id: f.corpId }))?.liquidCapital).toBe(
+      0
+    );
+    expect((await f.db.collection("bonds").findOne({ _id: f.bondId }))?.unsoldUnits).toBe(1);
+    const retry = await placeUnsoldBondUnits(f.db, 5, new Date());
+    expect(retry.unitsPlaced).toBe(1);
+    expect((await f.db.collection("corporations").findOne({ _id: successor }))?.liquidCapital).toBe(
+      2000
+    );
+  });
   it.each([false, true])(
     "preserves a corporate bond's cash, units and issuer proceeds across interruption, afterWrite=%s",
     async (afterWrite) => {

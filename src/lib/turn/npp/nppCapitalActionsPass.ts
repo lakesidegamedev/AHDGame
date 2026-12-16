@@ -461,7 +461,7 @@ export async function processNppCapitalActions(
     }
 
     // 2. Ordinary corporate bond issuance for expanding, low-leverage firms.
-    if (result.ordinaryBonds < MAX_ORDINARY_BONDS_PER_TURN) {
+    if (!corp.acquisitionSettlementId && result.ordinaryBonds < MAX_ORDINARY_BONDS_PER_TURN) {
       const poolCash = bondPoolCash.get(currencyCode) ?? 0;
       const maxBondCapacityLocal = Math.max(
         0,

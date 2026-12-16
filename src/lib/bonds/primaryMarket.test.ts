@@ -257,6 +257,7 @@ describe("placeUnsoldBondUnits", () => {
     expect(db.collectionMocks.bonds.updateOne).toHaveBeenCalledWith(
       {
         _id: bond._id,
+        corporationId: corpId,
         unsoldUnits: 600,
         matured: false,
         defaulted: false,
