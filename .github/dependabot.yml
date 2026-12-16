@@ -39,6 +39,7 @@ updates:
           - "@types/node"
           - "tsx"
           - "vitest"
+          - "@vitest/coverage-v8"
         update-types:
           - "minor"
           - "patch"
