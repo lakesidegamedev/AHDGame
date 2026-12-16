@@ -25,7 +25,7 @@ import type { State } from "@/lib/db/types/state";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { ConflictDoc } from "@/lib/db/types/conflict";
 import { listActiveConflicts } from "@/lib/db/collections/conflicts";
-import type { LongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
+import type { LongHorizonWorld } from "@/lib/telemetry/longHorizon/telemetry";
 import {
   buildCountryTurnRow,
   sovereignFlowsForTurn,
@@ -66,7 +66,7 @@ function conflictIdsByCountry(conflicts: readonly ConflictDoc[]): Map<string, st
 
 export async function buildCountryTurnRows(
   db: Db,
-  ctx: LongHorizonContext,
+  ctx: LongHorizonWorld,
   turn: number,
   observedAt: Date
 ): Promise<CountryTurnRow[]> {
@@ -287,7 +287,7 @@ export async function buildCountryTurnRows(
  */
 export async function appendCountryTurnTelemetry(
   db: Db,
-  ctx: LongHorizonContext,
+  ctx: LongHorizonWorld,
   turn: number,
   observedAt: Date = new Date()
 ): Promise<number> {
