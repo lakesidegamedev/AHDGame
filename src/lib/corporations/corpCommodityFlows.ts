@@ -236,7 +236,10 @@ export function computeSectorCommodityUnits(
   sector: FlowSector,
   currentTurn: number,
   context: CorpCommodityFlowContext = {},
-  basis: Pick<FlowSector, "revenueAnchor" | "capacityUnits"> = sector
+  prepared?: Pick<FlowSector, "revenueAnchor" | "capacityUnits"> & {
+    /** Opening strategy for this turn, before state resource constraints. */
+    strategyRates?: ReturnType<typeof getEffectiveStrategyRates>;
+  }
 ): {
   supply: Map<CommodityType, number>;
   demand: Map<CommodityType, number>;
@@ -259,15 +262,18 @@ export function computeSectorCommodityUnits(
   // D12: a mothballed plant is cold — it supplies nothing and buys nothing.
   if (plantsEnabled && sector.mothballed === true) return { supply, demand, inMix };
 
-  const rates = getEffectiveStrategyRates(
-    sector.sectorType,
-    sector.strategyId ?? "standard",
-    sector.transitionFromStrategyId,
-    sector.transitionStartTurn,
-    currentTurn,
-    context.preset,
-    context.hardwareInputReliefStartTurn
-  );
+  const basis = prepared ?? sector;
+  const rates =
+    prepared?.strategyRates ??
+    getEffectiveStrategyRates(
+      sector.sectorType,
+      sector.strategyId ?? "standard",
+      sector.transitionFromStrategyId,
+      sector.transitionStartTurn,
+      currentTurn,
+      context.preset,
+      context.hardwareInputReliefStartTurn
+    );
   // The world ledger treats an unmodified `standard` strategy as the legacy
   // SECTOR_SUPPLY table. Several canonical rates have evolved there without
   // corresponding strategy-preset changes. Custom and transitioning strategies

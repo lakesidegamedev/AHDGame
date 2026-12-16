@@ -621,10 +621,22 @@ async function processCorporationTurnWithProducts(
       market.mediaRegulationPolicyOptionIndex
     );
   }
+  const sharedCache =
+    producerPath === "funded"
+      ? createSectorTurnSharedCache({
+          lookups,
+          currentTurn: producerTurn,
+          currentYear,
+          techTreesEnabled: true,
+          labour,
+          plantsEnabled: market.plantsEnabled,
+        })
+      : undefined;
   // Canonical freight billing: apportion last turn's state-scoped shipping money onto sectors once, before the per-corp loop, and thread it through the market context. Flag-gated: with the flag off, lookup maps are empty and no billing is computed or persisted.
   if (canonicalFreightBillingEnabled) {
     const billing = buildFreightBillingBySector({
       lookups,
+      sharedCache,
       currentTurn: turn ?? gameState?.currentTurn ?? 0,
       plantsEnabled: market.plantsEnabled,
       currentYear,
@@ -664,6 +676,7 @@ async function processCorporationTurnWithProducts(
     politicalMediaSettlementPlans: legacyAdPlans,
     settleFundedAds,
   } = runClearingPrePass({
+    sharedCache,
     resetTargets:
       treasuryCashLedgerEnabled && politicalMediaOrders?.length
         ? await loadResetTreasuryCashTargetsFromGameState(db, gameState)
@@ -692,16 +705,6 @@ async function processCorporationTurnWithProducts(
   });
   contractedByCorpCommodity = clearingContractedByCorpCommodity;
   mark("marketContext");
-  if (producerPath === "funded") {
-    createSectorTurnSharedCache({
-      lookups,
-      currentTurn: producerTurn,
-      currentYear,
-      techTreesEnabled: true,
-      labour,
-      plantsEnabled: market.plantsEnabled,
-    });
-  }
   let mediaEditorialTask: Promise<PromiseSettledResult<void>[]> = Promise.resolve([]);
   if (mediaEditorialEnabled && !mediaOperatingModelsEnabled && market.editorialOutletsByState) {
     const outletsByState = market.editorialOutletsByState;
