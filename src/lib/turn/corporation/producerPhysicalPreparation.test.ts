@@ -774,6 +774,39 @@ describe("physical producer preparation", () => {
     expect(prepareProducerPhysicalSector(input).prepared.plan.plannedRunShare).toBeLessThan(1);
   });
 
+  it("keeps a full plant plan when individual lines cannot raise it", () => {
+    const { input, env, sector } = fixture();
+    Object.assign(sector, { sectorType: "chemical_industries", strategyId: "standard" });
+    env.runPlanStage = 1;
+    env.captiveDeliveryStage = 1;
+    Object.assign(sector, {
+      producerSettlement: {
+        turn: env.currentTurn - 1,
+        activeUnits: 100,
+        producedUnits: 100,
+        offeredUnits: 100,
+        soldUnits: 100,
+        plannedRunShare: 1,
+        revenue: 2000,
+        inputsConsumed: 100,
+        products: ["chemicals", "plastics"].map((commodity) => ({
+          commodity,
+          book: "world",
+          producedUnits: 50,
+          offeredUnits: 50,
+          soldUnits: 50,
+          revenue: 1000,
+          ownSiteDemandUnits: 50,
+          internalDeliveredUnits: 0,
+        })),
+      },
+    });
+    for (const stage of [0, 1, 2] as const) {
+      env.jointRunStage = stage;
+      expect(prepareProducerPhysicalSector(input).prepared.plan.plannedRunShare).toBe(1);
+    }
+  });
+
   it("runs a two-product plant at its sold-out dear line, not its glutted cheap one, under the joint run stage", () => {
     const { input, env, sector } = fixture();
     Object.assign(sector, { sectorType: "chemical_industries", strategyId: "standard" });

@@ -13,7 +13,7 @@ import { operatingCrewFactor } from "@/lib/societyPressures/rules/automation";
 import { presetUsesSocietyPressures } from "@/lib/societyPressures/preset";
 import { producerInputBidLimit } from "@/lib/market/producerMarket/inputBidRules";
 import { ownDemandRunShare } from "@/lib/market/producerMarket/captiveDeliveryRules";
-import { producerPlanningReceipt } from "./rules/producerPlanningReceipt";
+import { captivePlanningReceipt } from "./rules/producerPlanningReceipt";
 import { plantPressure, shortageGrowth } from "@/lib/market/producerMarket/shortageGrowthRules";
 import { jointRunShare, lineSlices } from "@/lib/market/producerMarket/jointRunRules";
 import { lossWithUnsoldOutput } from "@/lib/market/producerMarket/oversupplyCutRules";
@@ -1039,8 +1039,9 @@ export function prepareProducerPhysicalSector(input: {
       if (output.unitsPerOutput > 0) liveCommodities.add(output.commodity);
     liveLast = liveLineReceipt(settledLast, liveCommodities);
   }
-  const lastReceipt =
-    liveLast && (env.captiveDeliveryStage ?? 0) >= 1 ? producerPlanningReceipt(liveLast) : liveLast;
+  const captiveReceipt =
+    liveLast && (env.captiveDeliveryStage ?? 0) >= 1 ? captivePlanningReceipt(liveLast) : null;
+  const lastReceipt = captiveReceipt ?? liveLast;
   const runPlan = (env.runPlanStage ?? 0) >= 1;
   const soldOutGrowth = (receipt: typeof lastReceipt) =>
     (env.shortageGrowthStage ?? 0) >= 1
@@ -1070,7 +1071,9 @@ export function prepareProducerPhysicalSector(input: {
   // A multi-product plant runs at the highest line plan that pays, not at the plan its summed lines read.
   // Stage 2 weighs the run against its marginal cost: idle upkeep is owed at any run.
   const jointMarginal = (env.jointRunStage ?? 0) >= 2;
+  // Joint planning only considers line runs above the plant plan, capped at one.
   const unpacedRunShare =
+    summedRunShare !== 1 &&
     (env.jointRunStage ?? 0) >= 1 &&
     lastReceipt &&
     (lastReceipt.products?.length ?? 0) > 1 &&
@@ -1091,8 +1094,8 @@ export function prepareProducerPhysicalSector(input: {
   // A plant that supplies its own company plans at least that company's demand for the good,
   // unless it lost money and left output unsold; then its sister sites buy the shortfall.
   const ownDemandFloor =
-    (env.captiveDeliveryStage ?? 0) >= 1 && !lossWithUnsoldOutput(liveLast)
-      ? ownDemandRunShare(lastReceipt, planBaseRunShare(lastReceipt, runFloor))
+    captiveReceipt && !lossWithUnsoldOutput(liveLast)
+      ? ownDemandRunShare(captiveReceipt, planBaseRunShare(captiveReceipt, runFloor))
       : 0;
   const plannedRunShare = Math.max(unpacedRunShare, ownDemandFloor);
   // A plan that reads a glut sheds at most runPaceDrop of its run a turn; the workforce persists.
