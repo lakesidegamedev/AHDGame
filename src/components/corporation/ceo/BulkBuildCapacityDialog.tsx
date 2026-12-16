@@ -87,10 +87,7 @@ export interface BulkBuildResponse {
   cashAfterLocal?: number;
   builtCount?: number;
   spentLocal?: number;
-  operatingReserveLocal?: number;
-  reserveTurns?: number;
   runCutPercent?: number;
-  reserveHeldBack?: boolean;
   rows: BulkBuildRow[];
 }
 
@@ -213,7 +210,6 @@ export default function BulkBuildCapacityDialog({
   const [preview, setPreview] = useState<BulkBuildResponse | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<BulkBuildResponse | null>(null);
-  const [overrideReserve, setOverrideReserve] = useState(false);
 
   const { formatAmount } = useCurrency();
   const [forecasts, setForecasts] = useState<Record<string, BulkRowForecast>>({});
@@ -385,7 +381,7 @@ export default function BulkBuildCapacityDialog({
       sectorIds: ids,
       rule,
       mode: "preview",
-      ...(overrideReserve ? { overrideOperatingReserve: true } : {}),
+      overrideOperatingReserve: true,
     });
     setBusy(false);
     if (r.ok) setPreview(r.data);
@@ -422,6 +418,7 @@ export default function BulkBuildCapacityDialog({
         sectorIds: ids,
         rule,
         mode: "preview",
+        overrideOperatingReserve: true,
       }).then((r) => {
         if (cancelled) return;
         if (r.ok) setPreview(r.data);
@@ -444,7 +441,7 @@ export default function BulkBuildCapacityDialog({
       rule,
       mode: "apply",
       maxTotalLocal: preview.readyCostLocal,
-      ...(overrideReserve ? { overrideOperatingReserve: true } : {}),
+      overrideOperatingReserve: true,
     });
     setBusy(false);
     setConfirming(false);
@@ -901,42 +898,14 @@ export default function BulkBuildCapacityDialog({
             <p className="mt-1 text-muted">
               Cash {fmt(cash)}, leaving {fmt(preview.cashAfterLocal ?? cash - readyCost)}.
             </p>
-            {preview.runCutPercent !== undefined && readyCount > 0 && (
-              <p
-                className={`mt-2 text-body-sm ${preview.runCutPercent > 0 ? "text-warning" : "text-muted"}`}
-              >
+            {preview.runCutPercent !== undefined && preview.runCutPercent > 0 && readyCount > 0 && (
+              <p className="mt-2 text-body-sm text-warning">
                 {runAfterBuildMessage({
                   cashAfterText: fmt(preview.cashAfterLocal ?? cash - readyCost),
                   cutPercent: preview.runCutPercent,
-                  belowReserve:
-                    (preview.cashAfterLocal ?? cash - readyCost) <
-                    (preview.operatingReserveLocal ?? 0),
+                  belowReserve: false,
                 })}
               </p>
-            )}
-            {(preview.operatingReserveLocal ?? 0) > 0 && (
-              <div className="mt-2 text-body-sm text-muted">
-                <p>
-                  Reserve {fmt(preview.operatingReserveLocal!)} ({preview.reserveTurns} turns of
-                  running costs).{" "}
-                  {overrideReserve
-                    ? "Building past it."
-                    : "Builds stop before cash falls below it."}
-                </p>
-                {(preview.reserveHeldBack || overrideReserve) && (
-                  <label className="mt-1 flex items-center gap-2 text-foreground">
-                    <input
-                      type="checkbox"
-                      checked={overrideReserve}
-                      onChange={(e) => {
-                        setOverrideReserve(e.target.checked);
-                        invalidate();
-                      }}
-                    />
-                    Build past the reserve
-                  </label>
-                )}
-              </div>
             )}
           </div>
         )}
