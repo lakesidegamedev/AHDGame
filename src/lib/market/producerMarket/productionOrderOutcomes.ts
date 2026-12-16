@@ -2,6 +2,7 @@
  * Production order observations feed shortage and price views without changing
  * trades. productionOrderOutcomes counts lower-price steps only when delivered.
  */
+import type { ProducerEconomyResult } from "./productionTypes";
 import type { ProducerMarketResult, PurchaseOrder } from "./rules";
 import { markTrustedPlainRows } from "./receiptPlainRows";
 
@@ -15,7 +16,9 @@ export function productionOrderOutcomes(
   // The receipt can be in clearing order while results are in ID order.
   // Settlement has already indexed the receipt for cash transfers.
   const byId = "get" in orders ? orders : new Map(orders.map((order) => [order.id, order]));
-  const outcomes = [];
+  type Outcome = ProducerEconomyResult["orderOutcomes"][number];
+  const outcomes = new Array<Outcome>(results.length);
+  let count = 0;
   for (let i = 0; i < results.length; i++) {
     const o = results[i];
     const source = byId.get(o.id, i);
@@ -24,15 +27,30 @@ export function productionOrderOutcomes(
     // Lower-price ladder steps count only what they actually bought.
     const requestedUnits = lowerStep ? o.deliveredUnits : o.requestedUnits;
     const spilled = lowerStep ? 0 : Math.min(requestedUnits, spilloverUnits.get(o.id) ?? 0);
-    outcomes.push({
-      commodity: source.commodity,
-      book: source.book,
-      accountId: source.accountId,
-      ...(source.stateId && source.id.startsWith("public:") ? { stateId: source.stateId } : {}),
-      requestedUnits,
-      deliveredUnits: o.deliveredUnits,
-      ...(spilled > 0 ? { spilloverRequestedUnits: spilled, spilloverOrderId: o.id } : {}),
-    });
+    // Keep the receipt field order. Most purchases have neither optional tag.
+    const outcome: Outcome =
+      source.stateId && source.id.startsWith("public:")
+        ? {
+            commodity: source.commodity,
+            book: source.book,
+            accountId: source.accountId,
+            stateId: source.stateId,
+            requestedUnits,
+            deliveredUnits: o.deliveredUnits,
+          }
+        : {
+            commodity: source.commodity,
+            book: source.book,
+            accountId: source.accountId,
+            requestedUnits,
+            deliveredUnits: o.deliveredUnits,
+          };
+    if (spilled > 0) {
+      outcome.spilloverRequestedUnits = spilled;
+      outcome.spilloverOrderId = o.id;
+    }
+    outcomes[count++] = outcome;
   }
+  outcomes.length = count;
   return markTrustedPlainRows(outcomes);
 }
