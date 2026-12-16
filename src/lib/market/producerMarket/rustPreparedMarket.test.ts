@@ -499,6 +499,45 @@ describe("prepared WASM market", () => {
       market.free();
     }
   });
+  it("reuses changed budget and credit slots across dense and sparse passes", () => {
+    const orders = ["a", "b", "c"].map((id) => ({
+      id,
+      accountId: id,
+      commodity: "food",
+      book: "world",
+      units: 10,
+      maximumUnitPrice: 1,
+      spendGroup: { id, maximumSpend: 10 },
+    }));
+    const base = {
+      turn: 8,
+      accounts: ["supplier", "a", "b", "c"].map((id) => ({ id, cash: 0 })),
+      offers: [offer("food", "food", 40, 1)],
+      orders,
+    };
+    const market = preparedMarket.prepareRustSettleProducerMarket(base, ["a", "b", "c"])!;
+    try {
+      const credit: Record<string, number> = {};
+      const current = orders.slice();
+      for (const changes of [[2, 0, 1, 2], [1], [1, 0], []]) {
+        for (const index of changes) {
+          const order = current[index];
+          const maximumSpend = order.spendGroup.maximumSpend - 2;
+          const revised = { ...order, spendGroup: { id: order.id, maximumSpend } };
+          current[index] = revised;
+          expect(market.patchDirtyBuyerOrdersIfCompatible([revised])).toBe(true);
+          credit[order.id] = (credit[order.id] ?? 2) + 2;
+          market.setAccountCredit(index + 1, credit[order.id]);
+        }
+        expect(market.settleFullPass()).toStrictEqual(
+          runRustSettleProducerMarket({ ...base, orders: current, credit })
+        );
+      }
+    } finally {
+      market.dispose();
+    }
+  });
+
   it("patches rebuilt buyer budgets and falls back when identities change", () => {
     vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
     const orders: PurchaseOrder[] = [
