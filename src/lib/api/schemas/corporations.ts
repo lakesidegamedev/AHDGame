@@ -328,6 +328,8 @@ export const bulkSectorOperationsSchema = z
     }
   );
 
+export const bulkSectorCommandSchema = z.union([bulkSiteActionSchema, bulkSectorOperationsSchema]);
+
 export const setSectorDisplayNameSchema = z.object({
   displayName: z
     .string()

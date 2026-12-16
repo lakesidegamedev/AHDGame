@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import { NextResponse } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { bulkSiteAction } from "./bulkSiteAction";
+import { bulkSetSectorOperations } from "./bulkSetSectorOperations";
 
 const mock = vi.hoisted(() => ({
   findSites: vi.fn(),
@@ -82,8 +82,8 @@ const blocked = {
 };
 
 function request(body: object) {
-  return bulkSiteAction(
-    new Request("http://local/site-actions", { method: "POST", body: JSON.stringify(body) }),
+  return bulkSetSectorOperations(
+    new Request("http://local/bulk", { method: "POST", body: JSON.stringify(body) }),
     { params: Promise.resolve({ id: "1" }) }
   );
 }

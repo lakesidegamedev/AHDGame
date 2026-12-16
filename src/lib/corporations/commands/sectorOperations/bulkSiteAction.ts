@@ -3,13 +3,9 @@ import { ObjectId, type Db } from "mongodb";
 import { NextResponse } from "next/server";
 import type { z } from "zod";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
-import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import { requireCeo, type CeoActor } from "@/lib/api/corporations/resolveQuery";
 import { requireSpendableCorporateCash } from "@/lib/api/corporations/requireSpendableCash";
-import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import { requireBasicAuth } from "@/lib/api/requireAuth";
-import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
-import { bulkSiteActionSchema } from "@/lib/api/schemas/corporations";
-import { parseJsonBody } from "@/lib/api/validate";
+import type { bulkSiteActionSchema } from "@/lib/api/schemas/corporations";
 import { bulkAbandonBankImpact } from "@/lib/banking/capacityAllocation";
 import { CAPACITY_BUILD_CANCEL_REFUND } from "@/lib/constants/capacityEconomy";
 import { OPERATING_SECTOR_TYPE_LABELS } from "@/lib/constants/corporations";
@@ -26,7 +22,6 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
-import { getDb } from "@/lib/mongodb";
 import { abandonOwnedSector } from "./abandonSector";
 import { quoteSectorRetool } from "./quoteSectorRetool";
 import { retoolOwnedSector } from "./setSectorStrategy";
@@ -141,30 +136,14 @@ async function reviewSelection(
   return { rows, bankImpact, confirmation };
 }
 
+/** Review or apply site actions for the CEO verified by the bulk endpoint. */
 export async function bulkSiteAction(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  db: Db,
+  corporation: Corporation,
+  actor: CeoActor,
+  body: BulkRequest
 ) {
   try {
-    const auth = await requireBasicAuth();
-    if (!auth.ok) return auth.response;
-    const rateLimit = checkRateLimit(`bulkSiteAction:${auth.user.userId}`, 10, 60000);
-    if (!rateLimit.ok) return rateLimitResponse(rateLimit.retryAfter);
-
-    const parsed = await parseJsonBody(request, bulkSiteActionSchema);
-    if (!parsed.success) return errorResponse(parsed.status, parsed.error);
-    const body = parsed.data;
-    const { id } = await params;
-    const db = await getDb();
-    const guard = await requireCorporationActionsEnabled(db);
-    if (guard) return guard;
-
-    const resolved = await resolveCorporation(db, id);
-    if (!resolved.ok) return resolved.response;
-    const { corporation } = resolved;
-    const ceoCheck = requireCeo(corporation, auth.user);
-    if (ceoCheck) return ceoCheck;
-
     const sectors = await corporateSectorsCollection(db)
       .find({
         _id: { $in: body.sectorIds.map((sectorId) => new ObjectId(sectorId)) },
@@ -211,7 +190,7 @@ export async function bulkSiteAction(
         }
         // Keep the resolver's legacy country fallback for older companies.
         fresh.countryId ??= corporation.countryId;
-        const access = requireCeo(fresh, auth.user);
+        const access = requireCeo(fresh, actor);
         const siteId = new ObjectId(row.id);
         const result =
           access ??

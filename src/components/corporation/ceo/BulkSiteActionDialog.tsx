@@ -38,7 +38,7 @@ export default function BulkSiteActionDialog({
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/corporations/${corpId}/sectors/site-actions`, {
+      const response = await fetch(`/api/corporations/${corpId}/sectors/bulk`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
