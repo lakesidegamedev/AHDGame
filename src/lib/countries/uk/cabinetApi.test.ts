@@ -296,7 +296,50 @@ describe("appointCabinetMemberHandler", () => {
     expect(db.collectionMocks.cabinetMembers.insertOne).not.toHaveBeenCalled();
   });
 
-  it("rejects a non-legislator in a non-OPS country (seat still required)", async () => {
+  it("appoints a British player without a legislative seat", async () => {
+    const pmCharacterId = seedPrimeMinister(db, "UK");
+    const civilianId = new ObjectId();
+    db.collectionMocks.characters.findOne.mockImplementation(
+      async (query: Record<string, unknown>) => {
+        if (query.userId) {
+          return { _id: pmCharacterId, name: "PM", userId: new ObjectId(PM_USER_ID) };
+        }
+        return {
+          _id: civilianId,
+          name: "Civilian",
+          userId: new ObjectId(),
+          countryId: "UK",
+          party: "1",
+        };
+      }
+    );
+    db.collection("electedOfficials");
+    db.collectionMocks.electedOfficials.findOne.mockResolvedValue(null);
+
+    const res = await appointCabinetMemberHandler(
+      makeRequest({ positionId: "chancellor", characterId: civilianId.toString() }),
+      "UK"
+    );
+
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.cabinetMembers.insertOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        countryId: "UK",
+        positionId: "chancellor",
+        characterId: civilianId,
+      })
+    );
+    expect(db.collectionMocks.characters.updateOne).toHaveBeenCalledWith(
+      { _id: civilianId },
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          currentOffice: { type: "ukCabinet", positionId: "chancellor" },
+        }),
+      })
+    );
+  });
+
+  it("requires a legislative seat in Japan", async () => {
     const pmCharacterId = seedPrimeMinister(db, "JP");
     const civilianId = new ObjectId();
     db.collectionMocks.characters.findOne.mockImplementation(

@@ -87,7 +87,7 @@ describe("candidates API position-aware eligibility", () => {
     const calls = vi.mocked(getEligibleCabinetCharacters).mock.calls;
     expect(calls).toHaveLength(1);
     expect(calls[0]![1]).toBe("UK");
-    expect(calls[0]![3]).toBe("chancellor");
+    expect(calls[0]![3]).toEqual({ vacancyPositionId: "chancellor" });
   });
 
   it("falls back to the legacy list for an unknown seat", async () => {
@@ -98,7 +98,9 @@ describe("candidates API position-aware eligibility", () => {
       "UK"
     );
     const { getEligibleCabinetCharacters } = await import("@/lib/countries/uk/cabinetEligibility");
-    expect(vi.mocked(getEligibleCabinetCharacters).mock.calls[0]![3]).toBeNull();
+    expect(vi.mocked(getEligibleCabinetCharacters).mock.calls[0]![3]).toEqual({
+      vacancyPositionId: null,
+    });
   });
 
   it("falls back to the legacy list without a position query", async () => {
@@ -107,7 +109,9 @@ describe("candidates API position-aware eligibility", () => {
       "UK"
     );
     const { getEligibleCabinetCharacters } = await import("@/lib/countries/uk/cabinetEligibility");
-    expect(vi.mocked(getEligibleCabinetCharacters).mock.calls[0]![3]).toBeNull();
+    expect(vi.mocked(getEligibleCabinetCharacters).mock.calls[0]![3]).toEqual({
+      vacancyPositionId: null,
+    });
   });
 });
 

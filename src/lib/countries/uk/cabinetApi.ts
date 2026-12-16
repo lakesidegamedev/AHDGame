@@ -5,6 +5,7 @@ import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { getIncompatibleOfficeHolders } from "@/lib/cabinet/officeCompatibility";
 import { initialMinisterialActionFields } from "@/lib/cabinet/ministerialActionPool";
 import { getCabinetEligibleOfficeTypes } from "@/lib/legislature/chamberOfficeType";
+import { parliamentaryCabinetRequiresSeat } from "@/lib/countryCore/rules/governmentTypeRules";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -140,12 +141,9 @@ export async function getCabinetCharactersHandler(request: Request, countryId: C
 
     return NextResponse.json({
       success: true,
-      characters: await getEligibleCabinetCharacters(
-        db,
-        countryId,
-        pmCharacterId,
-        vacancyPositionId
-      ),
+      characters: await getEligibleCabinetCharacters(db, countryId, pmCharacterId, {
+        vacancyPositionId,
+      }),
     });
   } catch (error) {
     return handleRouteError(error);
@@ -239,8 +237,7 @@ export async function appointCabinetMemberHandler(request: Request, countryId: C
         officeType: { $in: eligibleOfficeTypes },
         countryId,
       });
-      // Non-OPS governments require a legislative seat. One Party States may appoint any non-banned-party player citizen, so the seat check is skipped.
-      if (!isOps && !lowerOfficial) {
+      if (parliamentaryCabinetRequiresSeat(countryId, isOps) && !lowerOfficial) {
         throw forbidden(
           `Cabinet ministers must hold a seat in the ${getCabinetEligibleChamberLabel(countryId)}`
         );
@@ -804,7 +801,7 @@ export async function reshuffleCabinetHandler(request: Request, countryId: Count
           officeType: { $in: eligibleOfficeTypes },
           countryId,
         });
-        if (!isOps && !lowerOfficial) {
+        if (parliamentaryCabinetRequiresSeat(countryId, isOps) && !lowerOfficial) {
           throw forbidden(
             `Cabinet ministers must hold a seat in the ${getCabinetEligibleChamberLabel(countryId)}`
           );
