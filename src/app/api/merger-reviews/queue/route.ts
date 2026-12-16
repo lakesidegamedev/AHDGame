@@ -9,7 +9,9 @@ import type { MergerReview } from "@/lib/db/types/mergerReview";
 import { resolveMergerAuthority } from "@/lib/corporations/mergerReview/authority";
 import { getGameState } from "@/lib/gameState";
 import { getEnactedLevel } from "@/lib/politicalLegislation/enactedLevels";
-import { getMechanicalLawLevel } from "@/lib/mechanicalLaws/levels";
+import { getMechanicalLawLevels } from "@/lib/mechanicalLaws/levels";
+import type { IndustryConcentrationSnapshot } from "@/lib/mechanicalLaws/concentrationHistory";
+import { industryConcentrationHistoryCollection } from "@/lib/db/repositories/industryConcentrationHistory";
 import { carriedLawIdFor } from "@/lib/politicalLegislation/carriedLaw";
 import type { LawCountryId } from "@/lib/politicalLegislation/types";
 import { loadCommandEconomyBlockedCountries } from "@/lib/economy/queries/commandEconomyMarketGate";
@@ -22,6 +24,7 @@ import {
 } from "@/lib/corporations/mergerReview/constants";
 import type { MergerReviewSummary } from "../route";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { mergerReviewsCollection } from "@/lib/db/repositories/mergerReviews";
 
 /**
@@ -94,15 +97,73 @@ async function handleGET() {
     const lawId =
       ownLawId ??
       (await carriedLawIdFor(db, authority.countryId, Object.values(ANTITRUST_LAW_BY_COUNTRY)));
+    const mechLevels = await getMechanicalLawLevels(db, authority.countryId as CountryId);
     const level = !lawId
       ? 0
       : ownLawId
-        ? await getMechanicalLawLevel(db, authority.countryId as CountryId, "competition")
+        ? mechLevels.competition
         : await getEnactedLevel(db, authority.countryId as LawCountryId, lawId);
     const enforcementLive = thresholdForLevel(level) != null;
-    const hasOverturnableBlock = decidedDocs.some((review) => review.status === "blocked");
-    if (!enforcementLive && pendingDocs.length === 0 && !hasOverturnableBlock)
-      return NextResponse.json({ applies: false });
+
+    // Load latest two concentration snapshot turns for this country so the
+    // authority can track HHI / Cross-Own MHHI over time.
+    const histCol = industryConcentrationHistoryCollection<IndustryConcentrationSnapshot>(db);
+    const latestDoc = await histCol.findOne(
+      { countryId: authority.countryId },
+      { sort: { turn: -1 }, projection: { turn: 1 } }
+    );
+    let concentrationWatchlist: Array<{
+      sectorType: string;
+      hhi: number;
+      mhhi: number;
+      mhhiDelta: number | null;
+      top1SharePct: number;
+      topGroupName: string;
+      groupCount: number;
+      turn: number;
+    }> = [];
+    if (latestDoc) {
+      const prevDoc = await histCol.findOne(
+        { countryId: authority.countryId, turn: { $lt: latestDoc.turn } },
+        { sort: { turn: -1 }, projection: { turn: 1 } }
+      );
+      const [latestRows, prevRows] = await Promise.all([
+        histCol.find({ countryId: authority.countryId, turn: latestDoc.turn }).toArray(),
+        prevDoc
+          ? histCol.find({ countryId: authority.countryId, turn: prevDoc.turn }).toArray()
+          : Promise.resolve([] as IndustryConcentrationSnapshot[]),
+      ]);
+      const prevBySector = new Map(prevRows.map((r) => [r.sectorType, r.mhhi]));
+      const rootIds = [...new Set(latestRows.map((r) => r.topGroupRootId).filter(Boolean))].filter(
+        (id) => ObjectId.isValid(id)
+      );
+      const rootDocs =
+        rootIds.length > 0
+          ? await corporationsCollection(db)
+              .find(
+                { _id: { $in: rootIds.map((id) => new ObjectId(id)) } },
+                { projection: { _id: 1, name: 1 } }
+              )
+              .toArray()
+          : [];
+      const nameById = new Map(rootDocs.map((c) => [c._id.toString(), c.name]));
+      concentrationWatchlist = latestRows
+        .filter((r) => r.mhhi >= 1800 || r.top1SharePct >= 30)
+        .sort((a, b) => b.mhhi - a.mhhi)
+        .map((r) => {
+          const prev = prevBySector.get(r.sectorType);
+          return {
+            sectorType: r.sectorType,
+            hhi: r.hhi,
+            mhhi: r.mhhi,
+            mhhiDelta: prev != null ? r.mhhi - prev : null,
+            top1SharePct: r.top1SharePct,
+            topGroupName: nameById.get(r.topGroupRootId) ?? r.topGroupRootId,
+            groupCount: r.groupCount,
+            turn: r.turn,
+          };
+        });
+    }
 
     const toSummary = (review: MergerReview): MergerReviewSummary => ({
       id: review._id.toString(),
@@ -128,6 +189,14 @@ async function handleGET() {
       seatName: authority.seatName,
       countryId: authority.countryId,
       enforcementLive,
+      lawLevels: {
+        competition: level,
+        subsidiaryLimits: mechLevels.subsidiaryLimits,
+        foreignInvestment: mechLevels.foreignInvestment,
+        smallBusinessTax: mechLevels.smallBusinessTax,
+        smallBusinessLending: mechLevels.smallBusinessLending,
+      },
+      concentrationWatchlist,
       pending: pendingDocs.map(toSummary),
       decided: decidedDocs.map(toSummary),
       bands: {

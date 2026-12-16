@@ -13,6 +13,8 @@ export const MECHANICAL_LAW_KEYS = [
   "competition",
   "subsidiaryLimits",
   "foreignInvestment",
+  "smallBusinessTax",
+  "smallBusinessLending",
 ] as const;
 export type MechanicalLawKey = (typeof MECHANICAL_LAW_KEYS)[number];
 export type MechanicalLawLevel = 0 | 1 | 2 | 3 | 4;
@@ -76,3 +78,100 @@ export function foreignInvestmentRuleForLevel(level: MechanicalLawLevel): Foreig
 
 /** Turns a group gets to comply after a law tightens, before a forced sale. */
 export const MECHANICAL_LAW_COMPLIANCE_TURNS = 48;
+
+/**
+ * Minimum corporate cross-shareholding (voting power %) that triggers
+ * look-through attribution for group dominance and Competition Act breakups.
+ * Stakes above 50% already roll up 100% as controlling subsidiaries; stakes
+ * from 20% to 50% attribute proportionally so a parent cannot split a monopoly
+ * across 30–40%-owned affiliates.
+ */
+export const CROSS_OWNERSHIP_ATTRIBUTION_MIN_PERCENT = 20;
+
+/**
+ * Maximum corporate stake (%) in a same-sector competitor in the target's
+ * country, indexed by the Competition Act level (0..4). Null means no cap.
+ * Levels 0–2 leave minority cross-holdings open; levels 3 and 4 cap horizontal
+ * cross-stakes at 25% and 15% respectively.
+ */
+export const HORIZONTAL_CROSS_OWNERSHIP_CAP_BY_LEVEL: readonly (number | null)[] = [
+  null,
+  null,
+  null,
+  25,
+  15,
+];
+
+export function horizontalCrossOwnershipCapForLevel(level: MechanicalLawLevel): number | null {
+  return HORIZONTAL_CROSS_OWNERSHIP_CAP_BY_LEVEL[level] ?? null;
+}
+
+/**
+ * Industry share (%) at or above which a corporate group is considered
+ * over-concentrated in a national sector and subject to the 10% passive
+ * cross-ownership cap in same-sector competitors (at Competition Act >= 1).
+ */
+export const DOMINANT_CROSS_OWNERSHIP_TRIGGER_SHARE_PERCENT = 25;
+
+/**
+ * Maximum corporate stake (%) an already over-concentrated group (>=25%
+ * national industry share) may accumulate in a same-sector competitor on the
+ * open market without formal acquisition review.
+ */
+export const DOMINANT_HORIZONTAL_CROSS_OWNERSHIP_CAP_PERCENT = 10;
+
+/**
+ * Small Business Tax Relief Act (all countries): federal corporate tax
+ * reduction (%) for qualifying small/challenger firms (<=5 sectors, <10%
+ * national industry share). Indexed by law level 0..4.
+ */
+export const SMALL_BUSINESS_TAX_REDUCTION_PCT_BY_LEVEL: readonly number[] = [0, 15, 25, 35, 50];
+
+export function smallBusinessTaxReductionPctForLevel(level: MechanicalLawLevel): number {
+  return SMALL_BUSINESS_TAX_REDUCTION_PCT_BY_LEVEL[level] ?? 0;
+}
+
+/**
+ * Small Business Credit Program Act (SBA / SME lending program, all countries):
+ * interest-rate subsidy (percentage points) on qualifying small-business
+ * commercial bank loans, indexed by law level 0..4.
+ */
+export const SMALL_BUSINESS_LOAN_SUBSIDY_PP_BY_LEVEL: readonly number[] = [0, 1, 2, 3, 4];
+
+export function smallBusinessLoanSubsidyPpForLevel(level: MechanicalLawLevel): number {
+  return SMALL_BUSINESS_LOAN_SUBSIDY_PP_BY_LEVEL[level] ?? 0;
+}
+
+/**
+ * Small Business Credit Program Act: SBA-backed credit-line / LOC headroom
+ * multiplier applied to income and leverage caps for qualifying independent
+ * small businesses, indexed by law level 0..4.
+ */
+export const SMALL_BUSINESS_CREDIT_MULTIPLIER_BY_LEVEL: readonly number[] = [
+  1, 1.25, 1.5, 1.75, 2.0,
+];
+
+export function smallBusinessCreditMultiplierForLevel(level: MechanicalLawLevel): number {
+  return SMALL_BUSINESS_CREDIT_MULTIPLIER_BY_LEVEL[level] ?? 1;
+}
+
+export const SMALL_BUSINESS_MAX_SECTORS = 5;
+export const SMALL_BUSINESS_MAX_NATIONAL_SHARE_PERCENT = 10;
+export const SMALL_BUSINESS_MIN_LOAN_RATE_PERCENT = 1;
+
+/**
+ * Pure eligibility gate shared by Small Business Tax Relief and the Small
+ * Business Credit Program (SBA / SME lending & LOC support). Excludes
+ * state-owned firms and subsidiaries controlled (>50%) by another corporation
+ * so conglomerates cannot farm small-business incentives via shell entities.
+ */
+export function isSmallBusinessQualifier(input: {
+  isStateOwned: boolean;
+  hasControllingParent: boolean;
+  sectorCount: number;
+  maxNationalSharePercent: number;
+}): boolean {
+  if (input.isStateOwned || input.hasControllingParent) return false;
+  if (input.sectorCount > SMALL_BUSINESS_MAX_SECTORS) return false;
+  return input.maxNationalSharePercent < SMALL_BUSINESS_MAX_NATIONAL_SHARE_PERCENT;
+}

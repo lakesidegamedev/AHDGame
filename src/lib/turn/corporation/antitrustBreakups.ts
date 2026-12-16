@@ -20,6 +20,7 @@ import {
   BREAKUP_CASE_TURNS,
   findDominantGroups,
   type ControlRow,
+  type CrossHoldingRow,
   type IndustryRow,
 } from "@/lib/mechanicalLaws/enforcementRules";
 import type { MechanicalLawLevel } from "@/lib/mechanicalLaws/rules";
@@ -40,6 +41,7 @@ export async function processBreakupCases(
     corporations: readonly Corporation[];
     rows: readonly ControlRow[];
     industry: readonly IndustryRow[];
+    crossHoldings?: readonly CrossHoldingRow[];
     competitionLevelByCountry: ReadonlyMap<string, MechanicalLawLevel>;
     turn: number;
     currentYear: number | null;
@@ -51,6 +53,7 @@ export async function processBreakupCases(
   const dominant = findDominantGroups({
     rows: args.rows,
     industry: args.industry,
+    crossHoldings: args.crossHoldings,
     competitionLevelByCountry: args.competitionLevelByCountry,
     thresholdForCompetitionLevel: (level) => thresholdForLevel(level),
   });

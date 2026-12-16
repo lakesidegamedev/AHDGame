@@ -43,6 +43,8 @@ function lawLevels(byCountry: Record<string, LevelSpec>): Map<CountryId, Mechani
       competition: 0,
       subsidiaryLimits: spec.subsidiaryLimits ?? 0,
       foreignInvestment: spec.foreignInvestment ?? 0,
+      smallBusinessTax: 0,
+      smallBusinessLending: 0,
     });
   }
   return out;

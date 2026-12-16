@@ -9,6 +9,7 @@
  */
 import { resolveMembershipRows } from "@/lib/corporations/groups/rules/membership";
 import {
+  CROSS_OWNERSHIP_ATTRIBUTION_MIN_PERCENT,
   foreignInvestmentRuleForLevel,
   subsidiaryCapForLevel,
   type MechanicalLawLevel,
@@ -30,6 +31,14 @@ export interface IndustryRow {
   countryId: string;
   sectorType: string;
   revenue: number;
+}
+
+/** Non-controlling corporate cross-holding (20%–50% voting power) for look-through attribution. */
+export interface CrossHoldingRow {
+  holderCorpId: string;
+  targetCorpId: string;
+  /** Voting power percentage (0..100). */
+  pct: number;
 }
 
 export type ComplianceReason = "subsidiaryCap" | "foreignBan" | "foreignShareCap";
@@ -192,19 +201,54 @@ export interface DominantGroup {
 export function findDominantGroups(input: {
   rows: readonly ControlRow[];
   industry: readonly IndustryRow[];
+  crossHoldings?: readonly CrossHoldingRow[];
   competitionLevelByCountry: ReadonlyMap<string, MechanicalLawLevel>;
   thresholdForCompetitionLevel: (level: MechanicalLawLevel) => number | null;
 }): DominantGroup[] {
   const { rootByCorpId } = controlGroups(input.rows);
   const total = new Map<string, number>();
-  const byRoot = new Map<string, number>();
+  const directByRoot = new Map<string, number>();
+  const cellsByRoot = new Map<string, Set<string>>();
   for (const row of input.industry) {
     if (!(row.revenue > 0)) continue;
     const cell = `${row.countryId}|${row.sectorType}`;
     total.set(cell, (total.get(cell) ?? 0) + row.revenue);
     const rootId = rootByCorpId.get(row.corpId) ?? row.corpId;
     const key = `${rootId}|${cell}`;
-    byRoot.set(key, (byRoot.get(key) ?? 0) + row.revenue);
+    directByRoot.set(key, (directByRoot.get(key) ?? 0) + row.revenue);
+    let rootCells = cellsByRoot.get(rootId);
+    if (!rootCells) {
+      rootCells = new Set<string>();
+      cellsByRoot.set(rootId, rootCells);
+    }
+    rootCells.add(cell);
+  }
+
+  // Attribute proportional revenue from >=20% non-controlling corporate cross-holdings
+  // into the holding group's root (capped at 100% per (holderRoot, targetRoot) pair).
+  const byRoot = new Map<string, number>(directByRoot);
+  if (input.crossHoldings && input.crossHoldings.length > 0) {
+    const stakeByRootPair = new Map<string, number>();
+    for (const ch of input.crossHoldings) {
+      if (!(ch.pct >= CROSS_OWNERSHIP_ATTRIBUTION_MIN_PERCENT) || ch.pct > 50) continue;
+      const holderRoot = rootByCorpId.get(ch.holderCorpId) ?? ch.holderCorpId;
+      const targetRoot = rootByCorpId.get(ch.targetCorpId) ?? ch.targetCorpId;
+      if (holderRoot === targetRoot) continue;
+      const pairKey = `${holderRoot}|${targetRoot}`;
+      stakeByRootPair.set(pairKey, Math.min(100, (stakeByRootPair.get(pairKey) ?? 0) + ch.pct));
+    }
+    for (const [pairKey, pct] of stakeByRootPair) {
+      const [holderRoot, targetRoot] = pairKey.split("|");
+      const targetCells = cellsByRoot.get(targetRoot);
+      if (!targetCells) continue;
+      const weight = pct / 100;
+      for (const cell of targetCells) {
+        const targetRev = directByRoot.get(`${targetRoot}|${cell}`) ?? 0;
+        if (!(targetRev > 0)) continue;
+        const holderKey = `${holderRoot}|${cell}`;
+        byRoot.set(holderKey, (byRoot.get(holderKey) ?? 0) + targetRev * weight);
+      }
+    }
   }
   const strongest = new Map<string, DominantGroup>();
   for (const [key, revenue] of byRoot) {
