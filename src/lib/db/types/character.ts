@@ -177,6 +177,8 @@ export interface CareerEvent {
   electionId?: string;
   /** Executive term won at a founding (pre-iteration, cycle 0) election; excluded from the executive term limit, still a served term for display. */
   foundingTerm?: boolean;
+  /** Executive term succeeded to with half the term or less remaining; excluded from the executive term limit, still a served term for display (the 22nd Amendment rule). */
+  shortPartialTerm?: boolean;
   /** For took_post / left_post events */
   postCategory?: CareerPostCategory;
   postKey?: string;

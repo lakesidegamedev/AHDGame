@@ -35,7 +35,13 @@ export function getExecutiveTermsServed(
   return Math.max(storedTerms, historicalTerms);
 }
 
-function getFoundingExecutiveTerms(
+/**
+ * Served executive terms that do not count toward the cap: a founding (cycle 0)
+ * term, and a short partial term succeeded to with half the term or less
+ * remaining (flagged `shortPartialTerm` on the succession event, the US 22nd
+ * Amendment rule). Both still count as served for display.
+ */
+function getExcludedExecutiveTerms(
   character: CharacterExecutiveTermSnapshot,
   countryId: CountryId
 ): number {
@@ -44,7 +50,7 @@ function getFoundingExecutiveTerms(
   return (
     character.careerHistory?.filter(
       (event) =>
-        event.foundingTerm === true &&
+        (event.foundingTerm === true || event.shortPartialTerm === true) &&
         event.office?.type === officeKey &&
         (event.type === "appointed" || event.type === "elected") &&
         (event.partyCountryId === countryId || event.partyCountryId == null)
@@ -58,7 +64,7 @@ function getExecutiveTermsCountedTowardLimit(
 ): number {
   return Math.max(
     0,
-    getExecutiveTermsServed(character, countryId) - getFoundingExecutiveTerms(character, countryId)
+    getExecutiveTermsServed(character, countryId) - getExcludedExecutiveTerms(character, countryId)
   );
 }
 
