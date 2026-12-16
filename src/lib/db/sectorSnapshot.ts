@@ -1,5 +1,5 @@
 import type { LedgerEntry } from "@/lib/ledger/types";
-import { BSON, ObjectId } from "mongodb";
+import { BSON, ObjectId, type FindCursor } from "mongodb";
 import type { CompletedLedgerTurn } from "./repositories/ledgerTurnoverByTurn";
 import type { Bond } from "./types/bond";
 import type { CorporateSector, Corporation } from "./types/corporation";
@@ -129,3 +129,40 @@ export const decodeCorporationSnapshots = decodeSnapshots<Corporation>;
 export const decodeBondSnapshots = decodeSnapshots<Bond>;
 export const decodeLedgerTurnoverSnapshots = decodeSnapshots<CompletedLedgerTurn>;
 export const decodeLedgerEntries = decodeSnapshots<LedgerEntry>;
+
+/**
+ * For an untransformed raw sector cursor only. Drain each server batch in
+ * order. While its bytes are decoded, let the driver fetch one more batch.
+ * Only one operation owns the cursor at any time, including on failure.
+ */
+export async function readSectorSnapshots(cursor: FindCursor<Buffer>): Promise<CorporateSector[]> {
+  // Test databases can supply only toArray and already-decoded documents.
+  if (typeof cursor.readBufferedDocuments !== "function")
+    return decodeSectorSnapshots(await cursor.toArray());
+
+  const sectors: CorporateSector[] = [];
+  try {
+    let more = await cursor.hasNext();
+    while (more) {
+      const rows = cursor.readBufferedDocuments();
+      if (cursor.closed) {
+        for (const row of decodeSectorSnapshots(rows)) sectors.push(row);
+        break;
+      }
+      const [next, batch] = await Promise.allSettled([
+        cursor.hasNext(),
+        // Give the driver a chance to send getMore before synchronous decoding.
+        new Promise<void>((resolve) => setImmediate(resolve)).then(() =>
+          decodeSectorSnapshots(rows)
+        ),
+      ]);
+      if (next.status === "rejected") throw next.reason;
+      if (batch.status === "rejected") throw batch.reason;
+      for (const row of batch.value) sectors.push(row);
+      more = next.value;
+    }
+  } finally {
+    await cursor.close();
+  }
+  return sectors;
+}

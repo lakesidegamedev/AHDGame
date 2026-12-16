@@ -1,4 +1,4 @@
-import { decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
+import { readSectorSnapshots } from "@/lib/db/sectorSnapshot";
 import { markTrustedPlainRows, MAX_INLINE_RECEIPT_ROWS } from "./receiptPlainRows";
 import { compareElectricity } from "@/lib/electricityNetwork/comparison";
 import type { ElectricityReport } from "@/lib/electricityNetwork/rules/report";
@@ -589,8 +589,8 @@ async function verifyPhysicalTargets(
   // Projected reads verify sectors and frozen owners before any cash lands.
   const sectors = corporateSectorsCollection(db);
   const [existing, corporations] = await Promise.all([
-    sectors
-      .find<Buffer>(
+    readSectorSnapshots(
+      sectors.find<Buffer>(
         { _id: { $in: frozen.targets.map((t) => new ObjectId(t.sectorId)) } },
         {
           raw: true,
@@ -613,8 +613,7 @@ async function verifyPhysicalTargets(
           batchSize: 10000,
         }
       )
-      .toArray()
-      .then(decodeSectorSnapshots),
+    ),
     corporationsCollection(db)
       .find(
         {

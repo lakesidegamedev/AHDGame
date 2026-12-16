@@ -1,7 +1,7 @@
 import {
   decodeBondSnapshots,
   decodeCorporationSnapshots,
-  decodeSectorSnapshots,
+  readSectorSnapshots,
 } from "@/lib/db/sectorSnapshot";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { startExtractionIndependentReads } from "./buildLookupsExtraction";
@@ -802,11 +802,12 @@ export async function loadCorporationLookupInputs({
           )
         : Promise.resolve()
     ).then(() =>
-      batched(
+      readSectorSnapshots(
         corporateSectorsCollection(db).find<Buffer>(
           {},
           {
             raw: true,
+            batchSize: 10000,
             projection: {
               ...SECTOR_TURN_BASE_PROJECTION,
               ...FUNDED_SECTOR_SETTLEMENT_PROJECTION,
@@ -854,11 +855,8 @@ export async function loadCorporationLookupInputs({
                 : {}),
             },
           }
-        ),
-        10000
+        )
       )
-        .toArray()
-        .then(decodeSectorSnapshots)
     );
   const manufacturingRead =
     options?.productLinesV2Enabled === true
