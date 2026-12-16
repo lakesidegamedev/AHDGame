@@ -15,6 +15,7 @@ import {
 } from "./receiptBinaryFills";
 import {
   binaryTableDictionaryId,
+  binaryTableParts,
   decodeBinaryTable,
   decodeBinaryTableDictionary,
   encodeBinaryTable,
@@ -1165,19 +1166,43 @@ export async function encodeReceiptAsync(
             (container === request && name === "externalOrders") ||
             (container === tradeReceipt && name === "orders");
           if (encodeNativeTable) {
-            const segments: BinaryTableSegment[] = [];
-            const tableEncoded = encodeBinaryTable(
+            const parts = binaryTableParts(
               candidate,
               checkBudget,
               undefined,
               name,
-              shared ? orderReferences : undefined,
-              (segment) => segments.push(segment)
+              shared ? orderReferences : undefined
             );
-            if (tableEncoded || segments.length > 0) {
+            const batches: Promise<ReceiptChunkEncoding[]>[] = [];
+            let part = parts.next();
+            while (!part.done) {
+              const segments: BinaryTableSegment[] = [];
+              let bytes = 0;
+              do {
+                const segment = part.value;
+                segments.push(segment);
+                bytes +=
+                  segment.header.length +
+                  segment.cells.byteLength +
+                  segment.rowShapes.byteLength +
+                  segment.rowOffsets.byteLength +
+                  segment.positions.byteLength;
+                part = parts.next();
+              } while (!part.done && bytes < NATIVE_BATCH_BYTES);
+              // The binding copies a batch on submission. Bound outstanding
+              // copies and drain them on errors, including a late budget failure.
+              if (batches.length >= NATIVE_CONCURRENCY)
+                await batches[batches.length - NATIVE_CONCURRENCY];
+              const batch = encodeNativeTable(segments, -3);
+              void batch.catch(() => undefined);
+              batches.push(batch);
+              nativeEncodes.push(batch);
+            }
+            const tableEncoded = part.value;
+            if (tableEncoded || batches.length > 0) {
               queuedNativeTables.add(candidate);
-              const job = encodeNativeTable(segments, -3).then((chunks) => {
-                const ids = stageNativeChunks(chunks);
+              const job = Promise.all(batches).then((chunks) => {
+                const ids = chunks.flatMap(stageNativeChunks);
                 if (tableEncoded) {
                   preencodedTables.set(candidate, {
                     $producerReceiptArray: ids,

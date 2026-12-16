@@ -416,6 +416,31 @@ describe("producer market native parity", () => {
     }
   );
 
+  it.runIf(addonPresent)(
+    "matches the fallback manifest across native batches and a late unsupported row",
+    async () => {
+      // Five rows per dictionary and enough dictionaries to submit multiple batches.
+      const content = "x".repeat(620_000);
+      const orders: Record<string, unknown>[] = Array.from({ length: 130 }, (_, i) => ({
+        id: String(i),
+        description: i < 45 ? content + i : "tail",
+      }));
+      for (const unsupported of [false, true]) {
+        if (unsupported) orders[129].extra = { nested: true };
+        const source = { result: { tradeReceipt: { orders } } };
+        selectBackend("wasm");
+        const fallback = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+        selectBackend("napi");
+        const native = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+        expect(native.chunks.length).toBeGreaterThan(12);
+        expect(native.chunks.map((chunk) => chunk._id)).toEqual(
+          fallback.chunks.map((chunk) => chunk._id)
+        );
+        expect(native.digest).toBe(fallback.digest);
+      }
+    }
+  );
+
   it.runIf(addonPresent)("matches JS lane quotes across profit ties and owner exclusion", () => {
     selectBackend("napi");
     const native = nativeLaneQuoter()!;
