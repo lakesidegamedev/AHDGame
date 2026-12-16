@@ -953,7 +953,8 @@ export function unpackRustMarket(
   input: RustMarketInput,
   packed: PackedRustMarket,
   outBytes: Uint8Array,
-  activeOrderMask?: Uint8Array
+  activeOrderMask?: Uint8Array,
+  resultsBySlot?: (ProducerMarketResult["orders"][number] | undefined)[]
 ): ProducerMarketResult {
   const { f64s, commList, bookList, countryList, stateList } = packed;
   // Decode output directly via aligned typed array views
@@ -1039,6 +1040,8 @@ export function unpackRustMarket(
     };
     if (!Number.isNaN(internalCost)) row.internalCost = internalCost;
     if (!Number.isNaN(internalDeliveredUnits)) row.internalDeliveredUnits = internalDeliveredUnits;
+    // Keep the solver positions for planning inputs before sorting the public rows.
+    if (resultsBySlot) resultsBySlot[i] = row;
     ordersOut.push(row);
     if (activeOrderMask) receiptOrders.push(input.orders[i]);
   }

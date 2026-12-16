@@ -42,6 +42,7 @@ export function seedProducerTradeFlowSummary(
   raw: Float64Array,
   kindLabels: readonly string[],
   sourceOrders: ProducerTradeReceipt["orders"],
+  activeOrderMask: Uint8Array,
   accounts: readonly string[],
   countryCodes: readonly string[],
   commodityCodes: readonly string[]
@@ -94,12 +95,11 @@ export function seedProducerTradeFlowSummary(
     for (const [scope, row] of byScope) prices.set(scope, row.amount / row.units);
     realisedSupplierPrices.set(supplier, prices);
   }
-  const activeOrders = new Set(receipt.orders.map((order) => order.id));
   const saleAmountByOrderId: OrderSaleTotal[] = [];
   for (let i = 0; i < sourceOrders.length; i++) {
     const amount = orderAmount[i]!;
     const order = sourceOrders[i]!;
-    if (amount > 0 && activeOrders.has(order.id))
+    if (amount > 0 && activeOrderMask[i])
       saleAmountByOrderId.push({ orderId: order.id, buyerAccountId: order.accountId, amount });
   }
   const crossBorderSales: CrossBorderSaleBucket[] = [];

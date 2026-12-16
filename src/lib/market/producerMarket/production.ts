@@ -1290,12 +1290,13 @@ export function advanceProducerEconomy(
     market = withWideEconomyFills(market, wideSellers, offerResults);
     const wideSales =
       wideSellers.length > 0 ? wideEconomySales(market, wideSellers, offerResults) : [];
-    const orderResults = indexById(market.orders);
+    const lookups = preparedRef.current?.orderLookupsFor(market);
+    const orderResults = lookups?.orderResults ?? indexById(market.orders);
     const attribution = market.countryBooks
       ? attributeCountryBooks({
           orders: market.tradeReceipt.orders,
           offers: market.tradeReceipt.offers,
-          orderResults: orderResults!,
+          orderResults,
           offerResults,
           kindOf: marketAccountKind,
         })
@@ -1305,7 +1306,7 @@ export function advanceProducerEconomy(
     for (const payment of prior.payments)
       cashChanges.transfer(payment.debtorAccountId, payment.creditorAccountId, payment.amount);
     const sellerById = indexById(market.tradeReceipt.offers);
-    const buyerById = indexById(market.tradeReceipt.orders);
+    const buyerById = lookups?.buyerById ?? indexById(market.tradeReceipt.orders);
     for (const offer of market.offers)
       cashChanges.add(sellerById.get(offer.id)!.accountId, offer.revenue);
     for (const order of market.orders)
@@ -1324,6 +1325,7 @@ export function advanceProducerEconomy(
       physicalMaximum,
       storeResale: storeResaleRunUnits((id) => orderResults.get(id)?.cost),
       orderResults,
+      resultsBySlot: lookups?.bySlot,
       buyerById,
       planPlanningInputs,
       payments,
@@ -1356,7 +1358,7 @@ export function advanceProducerEconomy(
         ? settleStoreSales({
             markup: storeMarkup,
             orders: consumerOrders,
-            results: orderResults!,
+            results: orderResults,
             householdAccountIds: householdIds,
             stores: storeSites,
             coverageByState: storeCoverageByState,
