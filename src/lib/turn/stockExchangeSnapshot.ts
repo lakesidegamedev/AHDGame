@@ -1,3 +1,4 @@
+import { decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
 import {
   settledFinancialDisplay,
   type SettledFinancialRow,
@@ -173,7 +174,7 @@ export async function generateStockExchangeSnapshots(
         bailoutIncomeRows,
       ] = await Promise.all([
         sectorsCollection
-          .find(
+          .find<Buffer>(
             { corporationId: { $in: corpIds } },
             {
               batchSize: 10_000,
@@ -181,6 +182,7 @@ export async function generateStockExchangeSnapshots(
               // selectors below, not plant queues or turn telemetry. Keeping
               // this explicit prevents the exchange refresh from decoding the
               // full sector document for every public listing.
+              raw: true,
               projection: {
                 corporationId: 1,
                 countryId: 1,
@@ -199,7 +201,8 @@ export async function generateStockExchangeSnapshots(
               },
             }
           )
-          .toArray(),
+          .toArray()
+          .then(decodeSectorSnapshots),
         Promise.all([
           loadHistoryBranch("h1", atOrBeforeBranch("h1", turn1Ago)),
           settledHistoryReady ? settledHistoryReady.then(loadSettledHistory) : loadSettledHistory(),

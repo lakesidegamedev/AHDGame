@@ -10,6 +10,7 @@
  * batch into bondTurn + recompute ensures every downstream snapshot consumer
  * sees the post-recompute price.
  */
+import { decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
 import { formalizedSubsidiaryCountByParentId } from "@/lib/corporations/subsidiaries/helpers";
 import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -182,9 +183,10 @@ async function loadSharePriceRecomputeLookups(
         )
         .toArray(),
       corporateSectorsCollection(database)
-        .find(
+        .find<Buffer>(
           {},
           {
+            raw: true,
             projection: {
               corporationId: 1,
               countryId: 1,
@@ -196,7 +198,8 @@ async function loadSharePriceRecomputeLookups(
             },
           }
         )
-        .toArray(),
+        .toArray()
+        .then(decodeSectorSnapshots),
       bondsCollection(database)
         .find(
           { matured: false },
