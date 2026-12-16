@@ -117,6 +117,43 @@ describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
     expect(first.f64s).toEqual(expectedAmounts);
   });
 
+  it("keeps exact supplier slots through interleaved books, skips and repeated IDs", () => {
+    const eligibleOfferIds = ["a", "b", "b", "missing", "c", "e", "a", "island", "d", "c"];
+    const market = {
+      turn: 1,
+      accounts: [
+        { id: "seller", cash: 0 },
+        { id: "buyer", cash: 100 },
+      ],
+      offers: ["a", "island", "b", "c", "d", "e"].map((id) => ({
+        id,
+        accountId: "seller",
+        commodity: "food",
+        book: id === "island" ? "state:2" : "world",
+        units: 10,
+        unitPrice: 1,
+      })),
+      orders: [
+        {
+          id: "buy",
+          accountId: "buyer",
+          commodity: "food",
+          book: "world",
+          units: 1,
+          maximumUnitPrice: 1,
+          eligibleOfferIds,
+        },
+      ],
+    };
+    for (const owned of [false, true]) {
+      const packed = packRustMarket(market, owned);
+      const routes = packed.resolvedEligibility!;
+      expect(routes.lists[routes.indices.get(eligibleOfferIds)!]).toEqual(
+        Uint32Array.of(0, 2, 2, 3, 5, 0, 1, 4, 3)
+      );
+    }
+  });
+
   it("reuses eligibility indices only while the receipt keeps the packed offer order", () => {
     const eligibleOfferIds = ["b", "b", "missing"];
     const market = runRustSettleProducerMarket({
