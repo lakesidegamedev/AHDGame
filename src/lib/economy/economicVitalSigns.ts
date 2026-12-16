@@ -1,4 +1,4 @@
-import { decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
+import { decodeBondSnapshots, decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
 import { loadLedgerTurnoverAndCount, type prefetchLedgerHistory } from "./ledgerTurnoverCache";
 import type { Db } from "mongodb";
 import type { Bond } from "@/lib/db/types/bond";
@@ -213,7 +213,9 @@ export async function snapshotEconomicVitalSigns(
       .find(
         { status: "open" },
         {
+          batchSize: 2_000,
           projection: {
+            _id: 0,
             status: 1,
             corporationId: 1,
             sharesRemaining: 1,
@@ -225,7 +227,10 @@ export async function snapshotEconomicVitalSigns(
       )
       .toArray(),
     shareOrdersCollection(db)
-      .find({ status: "filled" }, { projection: { status: 1, createdAt: 1, updatedAt: 1 } })
+      .find(
+        { status: "filled" },
+        { batchSize: 5_000, projection: { _id: 0, status: 1, createdAt: 1, updatedAt: 1 } }
+      )
       .sort({ updatedAt: -1 })
       .limit(5_000)
       .toArray(),
@@ -281,6 +286,7 @@ export async function snapshotEconomicVitalSigns(
       .find(
         { turn: { $gte: windowStart, $lte: turn } },
         {
+          batchSize: 2_000,
           projection: {
             _id: 0,
             turn: 1,
@@ -333,6 +339,7 @@ export async function snapshotEconomicVitalSigns(
         {},
         {
           raw: true,
+          batchSize: 25_000,
           projection: {
             _id: 0,
             corporationId: 1,
@@ -388,20 +395,26 @@ export async function snapshotEconomicVitalSigns(
       }
     ),
     corporationHistoryCollection<{ corporationId: { toString(): string }; income: number }>(db)
-      .find({ turn }, { projection: { corporationId: 1, income: 1 } })
+      .find({ turn }, { batchSize: 3_000, projection: { _id: 0, corporationId: 1, income: 1 } })
       .toArray(),
     shareTradeHistoryCollection(db)
       .find(
         { turn: { $gte: windowStart, $lte: turn } },
-        { projection: { kind: 1, corporationId: 1, totalAnchor: 1, from: 1, to: 1 } }
+        {
+          batchSize: 15_000,
+          projection: { _id: 0, kind: 1, corporationId: 1, totalAnchor: 1, from: 1, to: 1 },
+        }
       )
       .toArray(),
     shareOrdersPromise,
     bondsCollection(db)
-      .find(
+      .find<Buffer>(
         { matured: false },
         {
+          raw: true,
+          batchSize: 10_000,
           projection: {
+            _id: 0,
             matured: 1,
             issuerType: 1,
             totalIssued: 1,
@@ -415,7 +428,8 @@ export async function snapshotEconomicVitalSigns(
           },
         }
       )
-      .toArray(),
+      .toArray()
+      .then(decodeBondSnapshots),
     wealthListSnapshotsCollection(db).findOne(
       { _id: "global" },
       { projection: { "entries.totalWealth": 1 } }
