@@ -126,8 +126,8 @@ function encodeBinaryTableSegment(
   trustedRows: boolean,
   rowHint: number,
   checkBudget?: () => void,
-  onSegment?: (segment: BinaryTableSegment) => void
-): { chunks: Buffer[]; headerId?: string; end: number } | null {
+  native = false
+): { chunks: Buffer[]; headerId?: string; end: number; segment?: BinaryTableSegment } | null {
   const columns: Column[] = [];
   const columnIds = new Map<string, number>();
   const shapes: number[][] = [];
@@ -387,13 +387,13 @@ function encodeBinaryTableSegment(
   uintColumns.forEach((column, index) => (encodedColumns[column] = index));
   floatColumns.forEach((column, index) => (encodedColumns[column] = uintColumns.length + index));
   const rowCount = end - start;
-  if (onSegment) {
+  if (native) {
     const positions = new Int32Array(shapes.length * columns.length).fill(-1);
     shapes.forEach((shape, shapeIndex) => {
       const offset = shapeIndex * columns.length;
       shape.forEach((column, index) => (positions[offset + encodedColumns[column]] = index));
     });
-    onSegment({
+    const segment: BinaryTableSegment = {
       header: first,
       columnCount: columns.length,
       uintColumns: uintColumns.length,
@@ -402,8 +402,8 @@ function encodeBinaryTableSegment(
       rowOffsets: rowOffsets.subarray(0, rowCount),
       cells: cells.subarray(0, trimmedCells ?? cellCount),
       rowsPerChunk,
-    });
-    return { chunks: [], end };
+    };
+    return { chunks: [], end, segment };
   }
   const shapePositions = shapes.map((shape) => {
     const positions = new Int32Array(columns.length).fill(-1);
@@ -466,6 +466,25 @@ export function encodeBinaryTable(
   references: TableReferences = { lists: new WeakMap(), groups: new WeakMap(), segment: 0 },
   onSegment?: (segment: BinaryTableSegment) => void
 ): Buffer[] | null {
+  const parts = binaryTableParts(rows, checkBudget, onChunk, tableName, references, !!onSegment);
+  let part = parts.next();
+  while (!part.done) {
+    onSegment?.(part.value);
+    part = parts.next();
+  }
+  return part.value;
+}
+
+// The async writer can submit complete dictionaries to Rust while preparing
+// later rows. Keep cursor state and rollback identical to synchronous encoding.
+export function* binaryTableParts(
+  rows: readonly unknown[],
+  checkBudget?: () => void,
+  onChunk?: (chunk: Buffer, id?: string) => void,
+  tableName?: string,
+  references: TableReferences = { lists: new WeakMap(), groups: new WeakMap(), segment: 0 },
+  native = true
+): Generator<BinaryTableSegment, Buffer[] | null> {
   if (rows.length < 129) return null;
   // Dictionary boundaries are part of the content hash.
   const segmentCount = Math.ceil(rows.length / ROWS_PER_DICTIONARY);
@@ -485,9 +504,10 @@ export function encodeBinaryTable(
       trustedRows,
       rowHint,
       checkBudget,
-      onSegment
+      native
     );
     if (!encoded) return null;
+    if (encoded.segment) yield encoded.segment;
     if (onChunk)
       encoded.chunks.forEach((bytes, index) =>
         onChunk(bytes, index === 0 ? encoded.headerId : undefined)
