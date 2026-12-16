@@ -66,7 +66,10 @@ import {
   extractCrossHoldings,
   groupTotalsWithCrossHoldings,
 } from "@/lib/corporations/groups/controlGroups";
-import { conglomerateScopeByCorp } from "@/lib/stores/rules/stock/conglomerateScope";
+import {
+  conglomerateScopeByCorp,
+  isConglomerateScopeEnabled,
+} from "@/lib/stores/rules/stock/conglomerateScope";
 import { INVESTOR_CONFIDENCE_BASELINE } from "@/lib/nationalization/constants";
 import { NATIONAL_SCOPE } from "@/lib/constants/nationalScope";
 import type { EconomicModelState } from "@/lib/constants/economicModels";
@@ -912,10 +915,9 @@ export async function buildCorporationLookups(
       if (pp > 0) managementOverheadPpByCorpId.set(corpId, pp);
     }
   }
-  const conglomerateScopeByCorpId =
-    overheadCfg?.retailV2Enabled === true || (overheadCfg?.conglomerateScopeStage ?? 0) >= 1
-      ? conglomerateScopeByCorp(sectorsByCorp)
-      : undefined;
+  const conglomerateScopeByCorpId = isConglomerateScopeEnabled(overheadCfg)
+    ? conglomerateScopeByCorp(sectorsByCorp)
+    : undefined;
 
   // State-owned corporations: overhead and sprawl on the whole country's
   // holdings (gameConfig.soeSizeCostScale). Empty when off.

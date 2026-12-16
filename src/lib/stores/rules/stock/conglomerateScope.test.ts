@@ -2,8 +2,26 @@ import { describe, expect, it } from "vitest";
 import {
   conglomerateScopeByCorp,
   conglomerateScopeEffect,
+  isConglomerateScopeEnabled,
   MAX_SCOPE_SURCHARGE,
 } from "./conglomerateScope";
+
+describe("isConglomerateScopeEnabled", () => {
+  it("honors the explicit stage independently of stock-holding retail", () => {
+    expect(isConglomerateScopeEnabled({ conglomerateScopeStage: 0, retailV2Enabled: true })).toBe(
+      false
+    );
+    expect(isConglomerateScopeEnabled({ conglomerateScopeStage: 1, retailV2Enabled: false })).toBe(
+      true
+    );
+  });
+
+  it("preserves the retail switch for worlds without a configured stage", () => {
+    expect(isConglomerateScopeEnabled({ retailV2Enabled: true })).toBe(true);
+    expect(isConglomerateScopeEnabled({ retailV2Enabled: false })).toBe(false);
+    expect(isConglomerateScopeEnabled(undefined)).toBe(false);
+  });
+});
 
 describe("conglomerateScopeEffect", () => {
   it("rewards a pure single-sector specialist and leaves a 2-sector focus neutral", () => {

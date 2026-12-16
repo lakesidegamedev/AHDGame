@@ -20,6 +20,14 @@ export const SCOPE_SURCHARGE_PER_SECTOR = 0.045;
 /** Ceiling on the running-cost surcharge (12+ distinct sector types). */
 export const MAX_SCOPE_SURCHARGE = 0.45;
 
+export function isConglomerateScopeEnabled(
+  config: { conglomerateScopeStage?: number; retailV2Enabled?: boolean } | null | undefined
+): boolean {
+  return config?.conglomerateScopeStage !== undefined
+    ? config.conglomerateScopeStage >= 1
+    : config?.retailV2Enabled === true;
+}
+
 export interface ConglomerateScopeEffect {
   distinctSectorTypes: number;
   offFocusSectorTypes: number;

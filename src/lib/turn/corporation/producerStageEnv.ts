@@ -172,7 +172,7 @@ export function producerStageEnv(
     householdSpendingPowerStartTurn: config?.householdSpendingPowerStartTurn,
     storeMarkup: clampStoreMarkup(config?.storeMarkup),
     retailV2Enabled: config?.retailV2Enabled === true,
-    conglomerateScopeStage: config?.conglomerateScopeStage ?? 0,
+    conglomerateScopeStage: config?.conglomerateScopeStage,
     spilloverShare:
       (config?.producerSpilloverStage ?? 0) >= 1
         ? (config?.producerSpilloverShare ?? SPILLOVER_DEFAULT_SHARE)
