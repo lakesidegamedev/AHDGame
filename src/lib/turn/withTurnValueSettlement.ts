@@ -1,4 +1,5 @@
-import type { Db } from "mongodb";
+import { MongoError, type Db } from "mongodb";
+import { TurnMustStopError } from "./turnMustStop";
 import { withSessionDb, boundSession } from "@/lib/db/sessionDb";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -53,18 +54,38 @@ export async function withTurnValueSettlement<T>(
     (identity ? receipt.sourceKey === identity.sourceKey : receipt.turn === turn) &&
     receipt.worldId === worldId &&
     receipt.status === "applied";
+  let interrupted: TurnMustStopError | undefined;
   try {
-    return await withSessionDb(db, async (db) => {
-      if ((await loadSettlementWorldId(db)) !== worldId)
+    return await withSessionDb(db, async (tx) => {
+      interrupted = undefined;
+      if ((await loadSettlementWorldId(tx)) !== worldId)
         throw new Error("World changed before turn value settlement");
-      const receipts = bankMoneyMovesCollection<PhaseReceipt<T>>(db),
+      const receipts = bankMoneyMovesCollection<PhaseReceipt<T>>(tx),
         previous = await receipts.findOne({ _id: key });
       if (previous) {
         if (!valid(previous))
           throw new Error("Turn value settlement proof requires reconciliation");
         return previous.result;
       }
-      const result = await work(db);
+      // A nested payout marks failures as fatal. The driver needs the original
+      // labelled error to retry the entire transaction, including this receipt.
+      // Keep the stop mandatory if it declines to retry or exhausts its budget.
+      let result: T;
+      try {
+        result = await work(tx);
+      } catch (error) {
+        if (
+          error instanceof TurnMustStopError &&
+          error.cause instanceof MongoError &&
+          error.cause.hasErrorLabel("TransientTransactionError") &&
+          !error.cause.hasErrorLabel("UnknownTransactionCommitResult") &&
+          !boundSession(db)
+        ) {
+          interrupted = error;
+          throw error.cause;
+        }
+        throw error;
+      }
       await receipts.insertOne({
         _id: key,
         kind: "turn-value-settlement",
@@ -82,6 +103,10 @@ export async function withTurnValueSettlement<T>(
       return result;
     });
   } catch (error) {
+    if (interrupted) {
+      if (error === interrupted.cause) throw interrupted;
+      throw new TurnMustStopError(interrupted.phase, error);
+    }
     if (boundSession(db) || !isDuplicateKeyError(error)) throw error;
     const winner = await bankMoneyMovesCollection<PhaseReceipt<T>>(db).findOne({ _id: key });
     if (!valid(winner)) throw error;
