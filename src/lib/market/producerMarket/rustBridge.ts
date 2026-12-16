@@ -961,7 +961,10 @@ export function unpackRustMarket(
   packed: PackedRustMarket,
   outBytes: Uint8Array,
   activeOrderMask?: Uint8Array,
-  resultsBySlot?: (ProducerMarketResult["orders"][number] | undefined)[]
+  orderSlots?: {
+    bySlot: (ProducerMarketResult["orders"][number] | undefined)[];
+    slotsById?: readonly number[];
+  }
 ): ProducerMarketResult {
   const { f64s, commList, bookList, countryList, stateList } = packed;
   // Decode output directly via aligned typed array views
@@ -1030,6 +1033,7 @@ export function unpackRustMarket(
   }
 
   const ordersOut: ProducerMarketResult["orders"] = [];
+  const slotsById = orderSlots?.slotsById;
   const receiptOrders: RustMarketInput["orders"][number][] = [];
   const orderIds = new Array<string>(outNumOrders);
   for (let i = 0; i < outNumOrders; i++) {
@@ -1048,9 +1052,18 @@ export function unpackRustMarket(
     if (!Number.isNaN(internalCost)) row.internalCost = internalCost;
     if (!Number.isNaN(internalDeliveredUnits)) row.internalDeliveredUnits = internalDeliveredUnits;
     // Keep the solver positions for planning inputs before sorting the public rows.
-    if (resultsBySlot) resultsBySlot[i] = row;
-    ordersOut.push(row);
+    if (orderSlots) orderSlots.bySlot[i] = row;
+    if (!slotsById) ordersOut.push(row);
     if (activeOrderMask) receiptOrders.push(input.orders[i]);
+  }
+
+  // A prepared preview already sorted the fixed slots. An inactive
+  // template has no result in this pass, even if it appeared earlier.
+  if (orderSlots && slotsById) {
+    for (const slot of slotsById) {
+      const row = orderSlots.bySlot[slot];
+      if (row) ordersOut.push(row);
+    }
   }
 
   let ru = 0;
@@ -1237,7 +1250,9 @@ export function unpackRustMarket(
     accounts: markTrustedPlainRows(sortById(accountsOut, packed.accountsSortedById)),
     tradeReceipt,
     offers: markTrustedPlainRows(sortById(offersOut, packed.offersSortedById)),
-    orders: markTrustedPlainRows(sortById(ordersOut, packed.ordersSortedById)),
+    orders: markTrustedPlainRows(
+      sortById(ordersOut, packed.ordersSortedById || slotsById !== undefined)
+    ),
     ...(internalDeliveries ? { internalDeliveries } : {}),
     prices: markTrustedPlainRows(pricesOut),
     ...(countryBooks ? { countryBooks } : {}),

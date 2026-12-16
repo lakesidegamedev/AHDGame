@@ -355,7 +355,7 @@ describe("prepared WASM market", () => {
     expect(prepared.readLastCompactPreviewPass()).toStrictEqual(compactRows);
     prepared.dispose();
   });
-  it("keeps zero-unit residual buyer slots ready for the after-market pass", () => {
+  it.each([true, false])("keeps residual slots across activation with preview %s", (preview) => {
     const buyer: PurchaseOrder = {
       id: "buyer",
       accountId: "buyer",
@@ -388,6 +388,10 @@ describe("prepared WASM market", () => {
     };
     const prepared = preparedMarket.prepareRustSettleProducerMarket(base, ["buyer"], ["residual"])!;
     expect(prepared.patchBuyerOrdersIfCompatible([buyer])).toBe(true);
+    if (preview)
+      expect(prepared.settleCompactPreviewPass(false).orders.map((row) => row.id)).toEqual([
+        "buyer",
+      ]);
     const first = prepared.settleFullPass();
     expect(first).toStrictEqual(runRustSettleProducerMarket({ ...base, orders: [buyer] }));
     const slots = prepared.orderLookupsFor(first)!;
