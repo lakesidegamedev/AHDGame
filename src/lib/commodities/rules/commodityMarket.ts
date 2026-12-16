@@ -1,5 +1,3 @@
-import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
-import { eraForPreset } from "@/lib/seeds/presetSelector";
 import {
   COMMODITY_LABELS,
   COMMODITY_PRESSURE_SOFT_KNEE,
@@ -11,7 +9,7 @@ import {
 } from "@/lib/constants/commoditiesCore";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";
-import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
+import { createLedgerRecipes } from "./ledgerRecipes";
 import { plantUtilizationForInputs } from "@/lib/corporations/rules/energyProductivityRamp";
 import { plantThroughputMultiplier } from "@/lib/corporations/rules/plantThroughput";
 import { getOutputMultiplier, getInputMultiplier } from "@/lib/utils/productionPolicy";
@@ -20,10 +18,7 @@ import {
   effectiveInputDemandRealPhase,
   inputDemandDeflator,
 } from "@/lib/market/inputDemandRealPhase";
-import {
-  applyExtractionIntensityRebalance,
-  effectiveExtractionOutputScale,
-} from "@/lib/extraction/rules/extractionRebalance";
+import { effectiveExtractionOutputScale } from "@/lib/extraction/rules/extractionRebalance";
 import { effectiveExtractionResourceSupplyScale } from "@/lib/extraction/rules/extractionCapacityRebase";
 import {
   COUNTRY_COMMODITY_DEMAND_MULTIPLIER,
@@ -1094,6 +1089,12 @@ export function computeRawSupplyDemand(
     global.set(c, { supply: stab, demand: stab });
   }
 
+  const recipeFor = createLedgerRecipes(
+    currentTurn ?? 0,
+    preset,
+    hardwareInputReliefStartTurn,
+    extractionRebalanceShare
+  );
   for (const sector of sectors) {
     // Persisted types are strings here; an unknown one simply has no recipe.
     const st = sector.sectorType as OperatingSectorType;
@@ -1115,34 +1116,15 @@ export function computeRawSupplyDemand(
     const outputMultiplier = getOutputMultiplier(sector.productionPolicyLevel ?? 0);
     const inputMultiplier = getInputMultiplier(sector.productionPolicyLevel ?? 0);
 
-    // Use operating strategy rates when available, fall back to hardcoded maps
-    const hasStrategy = sector.strategyId && sector.strategyId !== "standard";
-    const strategyRates =
-      hasStrategy || sector.transitionFromStrategyId
-        ? getEffectiveStrategyRates(
-            st,
-            sector.strategyId ?? "standard",
-            sector.transitionFromStrategyId,
-            sector.transitionStartTurn,
-            currentTurn ?? 0,
-            preset,
-            hardwareInputReliefStartTurn
-          )
-        : null;
-
-    // Planned economies produce state information, not sold airtime. Applied to
-    // BOTH the strategy path and the legacy SECTOR_SUPPLY fallback, and mirrored
-    // on the clearing offer in turn/corporation/index.ts — the ledger and the
-    // offered book must stay in the same commodities.
-    const rawSupplyMix: Partial<Record<CommodityType, number>> = strategyRates
-      ? strategyRates.supply
-      : Object.fromEntries((SECTOR_SUPPLY[st] ?? []).map((f) => [f.commodity, f.rate]));
-    const strategySupplyEntries = Object.entries(rawSupplyMix) as [CommodityType, number][];
-    const supplyEntries = [...strategySupplyEntries];
+    const recipe = recipeFor(st, sector);
+    const { supplyRates, demandEntries } = recipe;
+    let supplyEntries = recipe.supplyEntries;
     if (plantsEnabled && sector.outputUnitsByCommodity) {
-      const existing = new Set(supplyEntries.map(([commodity]) => commodity));
       for (const commodity of Object.keys(sector.outputUnitsByCommodity) as CommodityType[]) {
-        if (!existing.has(commodity)) supplyEntries.push([commodity, 0]);
+        if (Object.hasOwn(supplyRates, commodity)) continue;
+        // Exact outputs belong to this plant alone. Preserve the recipe order.
+        if (supplyEntries === recipe.supplyEntries) supplyEntries = [...supplyEntries];
+        supplyEntries.push([commodity, 0]);
       }
     }
 
@@ -1197,8 +1179,6 @@ export function computeRawSupplyDemand(
             plantThroughputMultiplier(sector, currentTurn, preset)
           )
         : 1;
-    const plantsSupplyRates: Partial<Record<CommodityType, number>> | null =
-      plantsSupplyUnits != null ? Object.fromEntries(supplyEntries) : null;
     const hasExactOutputMap = plantsEnabled && sector.outputUnitsByCommodity != null;
     const exactOutputScale =
       plantsSupplyScaledUnits({
@@ -1222,7 +1202,7 @@ export function computeRawSupplyDemand(
         }
         continue;
       }
-      if (plantsSupplyUnits != null && plantsSupplyRates) {
+      if (plantsSupplyUnits != null) {
         // Canonical plants basis: same chain the clearing offer uses, so the
         // book and the ledger cannot drift into different units.
         const units = canonicalPlantsUnitsForCommodity({
@@ -1230,7 +1210,7 @@ export function computeRawSupplyDemand(
           isNatcorp: sector.isNatcorp === true,
           embargoSupplyFactor: sector.embargoSupplyFactor,
           militaryRetainedFraction: militaryRetained,
-          supplyRates: plantsSupplyRates,
+          supplyRates,
           basePrices: ledgerBasePrices,
           commodity,
         });
@@ -1301,33 +1281,6 @@ export function computeRawSupplyDemand(
       recordSectorUnits(supplyBySector, sector.sectorId, commodity, units);
       recordOutputDemandDelta(sector, st, commodity, units);
     }
-
-    const demandRates =
-      strategyRates ??
-      (eraForPreset(preset ?? DEFAULT_SEED_PRESET) === "1991"
-        ? getEffectiveStrategyRates(
-            st,
-            "standard",
-            null,
-            null,
-            currentTurn ?? 0,
-            preset,
-            hardwareInputReliefStartTurn
-          )
-        : null);
-    const rawDemandRecord: Partial<Record<CommodityType, number>> = demandRates
-      ? demandRates.demand
-      : Object.fromEntries((SECTOR_DEMAND[st] ?? []).map((f) => [f.commodity, f.rate]));
-    const effectiveDemandRecord =
-      extractionRebalanceShare > 0
-        ? applyExtractionIntensityRebalance(
-            st,
-            rawDemandRecord,
-            extractionRebalanceShare,
-            strategyRates?.supply
-          )
-        : rawDemandRecord;
-    const demandEntries = Object.entries(effectiveDemandRecord) as [CommodityType, number][];
 
     // For retail sectors, scale demand by GDP growth multiplier
     let demandMultiplier = 1;

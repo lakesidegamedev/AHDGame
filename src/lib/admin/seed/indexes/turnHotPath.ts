@@ -1,3 +1,4 @@
+import { TURN_REPORT_INDEXES } from "./turnReports";
 import type { CreateIndexesOptions, Db, IndexSpecification } from "mongodb";
 import { ensureIndex } from "./helpers";
 import { SUPPLY_BILL_PERIOD_INDEXES } from "@/lib/appropriations/indexes";
@@ -59,28 +60,17 @@ const TURN_HOT_PATH_INDEXES: ReadonlyArray<{
     name: "bondHistory_bondId_totalInterestPaid",
   },
   { collection: "shareOrders", key: { status: 1 }, name: "shareOrders_status" },
-  {
-    collection: "shareOrders",
-    key: { status: 1, updatedAt: -1 },
-    name: "shareOrders_status_updatedAt",
-  },
+  ...TURN_REPORT_INDEXES.map(({ collection, keys: key, options }) => ({
+    collection,
+    key,
+    name: options.name,
+    partialFilterExpression: options.partialFilterExpression,
+  })),
   // Serves the corporation turn's live-contract load and its expiry sweep.
   {
     collection: "supplyAgreements",
     key: { status: 1, expiresAtTurn: 1 },
     name: "supplyAgreements_status_expiresAtTurn",
-  },
-  {
-    collection: "supplyAgreements",
-    key: { transferPricingPendingAssessment: 1 },
-    name: "supplyAgreements_transferPricingPendingAssessment",
-    partialFilterExpression: { transferPricingPendingAssessment: { $exists: true } },
-  },
-  {
-    collection: "supplyAgreements",
-    key: { transferPricingExposureAnchor: 1 },
-    name: "supplyAgreements_transferPricingExposureAnchor",
-    partialFilterExpression: { transferPricingExposureAnchor: { $gte: 1 } },
   },
   {
     collection: "currencyOrders",

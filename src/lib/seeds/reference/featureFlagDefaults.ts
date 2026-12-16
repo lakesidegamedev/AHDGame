@@ -196,6 +196,8 @@ export const NON_GAMEPLAY_GAME_CONFIG_FIELDS: Readonly<Record<string, string>> =
   simSandbox: "sim harness only, never set on a hosted world",
   simTurnPhaseMode: "sim harness only, never set on a hosted world",
   bankConstructionAdmissionClosing: "runtime state: admission close latch",
+  personalLocClosed:
+    "Permanent closure recorded by the operator for this world. Seeding must preserve it during repayment and after retirement.",
   savingsAccountsMode:
     "storage migration (legacy fields to account rows) driven cohort by cohort from the banking rollout route, not a gameplay feature",
   commandEconomyEnabled:
