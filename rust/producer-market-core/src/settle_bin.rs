@@ -1181,6 +1181,7 @@ struct FairScratch {
     prop_shares: Vec<f64>,
     active_members: Vec<usize>,
     live_cohort_members: Vec<Vec<usize>>,
+    cohort_active_count: Vec<usize>,
     pools: Vec<BinPool>,
     internal_maps: Vec<FxHashMap<u32, Vec<(u32, f64)>>>,
     country_map: IndexMap<u32, f64>,
@@ -6998,6 +6999,9 @@ impl FairExecution<'_> {
         let active_members = &mut scratch.active_members;
         active_members.clear();
         let mut max_member_limit_price = f64::NEG_INFINITY;
+        // Keep the full limit for curve construction, including bids
+        // without budget. Only funded bidders can execute a segment.
+        let mut active_price = f64::NEG_INFINITY;
         let mut initial_wanted = 0.0;
 
         for (i, &order_idx) in group.iter().enumerate() {
@@ -7044,6 +7048,7 @@ impl FairExecution<'_> {
                 initial_wanted += wanted;
                 if order_budget > 0.0 {
                     active_members.push(i);
+                    active_price = active_price.max(max_unit_price);
                 }
                 if max_unit_price > max_member_limit_price {
                     max_member_limit_price = max_unit_price;
@@ -7071,19 +7076,12 @@ impl FairExecution<'_> {
         }
 
         let routed = topology.routed;
-        scratch
-            .live_cohort_members
-            .resize_with(topology.cohort_members.len(), Vec::new);
-        for (live, original) in scratch
-            .live_cohort_members
-            .iter_mut()
-            .zip(&topology.cohort_members)
-        {
-            live.clear();
-            live.extend(original.iter().copied().filter(|&mi| {
-                members[mi].wanted > FAIR_DUST_EPS && members[mi].order_budget > 0.0
-            }));
+        let cohorts = topology.cohort_members.len();
+        if scratch.live_cohort_members.len() < cohorts {
+            scratch.live_cohort_members.resize_with(cohorts, Vec::new);
         }
+        scratch.cohort_active_count.clear();
+        scratch.cohort_active_count.resize(cohorts, usize::MAX);
 
         // Build segments: optional curveSegments first, then regular price levels
         let segments = &mut scratch.segments;
@@ -7185,6 +7183,9 @@ impl FairExecution<'_> {
         }
 
         for li in self.active_levels(lane).indices() {
+            if self.lane_levels[lane][li].price > active_price {
+                break;
+            }
             segments.push(FairSegment {
                 price: self.lane_levels[lane][li].price,
                 level_idx: li,
@@ -7227,18 +7228,14 @@ impl FairExecution<'_> {
             {
                 continue;
             }
-            if seg.curve_units.is_none() && price > max_member_limit_price {
-                break;
-            }
-            // The list contains only members still seeking units with
-            // budget left. Price eligibility needs just one matching bid.
             if active_members.is_empty() {
                 break;
             }
-            if !active_members
-                .iter()
-                .any(|&mi| price <= members[mi].max_unit_price)
-            {
+            // Demand-curve choices precede the ascending ordinary levels.
+            if !(price <= active_price) {
+                if seg.curve_units.is_none() && price > active_price {
+                    break;
+                }
                 continue;
             }
 
@@ -7279,7 +7276,25 @@ impl FairExecution<'_> {
                     &mut static_cohorts
                 };
                 for (cohort_pos, (cid, sups)) in suppliers.enumerate() {
-                    if scratch.live_cohort_members[cid].is_empty() {
+                    // Buyers can only leave this group as levels clear. A
+                    // cohort needs filtering only the next time it can trade.
+                    let live = &mut scratch.live_cohort_members[cid];
+                    let seen = &mut scratch.cohort_active_count[cid];
+                    if *seen != active_members.len() {
+                        let active = |mi: &usize| {
+                            members[*mi].wanted > FAIR_DUST_EPS && members[*mi].order_budget > 0.0
+                        };
+                        if *seen == usize::MAX {
+                            live.clear();
+                            live.extend(
+                                topology.cohort_members[cid].iter().copied().filter(active),
+                            );
+                        } else {
+                            live.retain(active);
+                        }
+                        *seen = active_members.len();
+                    }
+                    if live.is_empty() {
                         continue;
                     }
                     let supplier_kind = if let Some(epoch) = curve_epoch {
@@ -7687,17 +7702,9 @@ impl FairExecution<'_> {
                     members[mi].wanted > FAIR_DUST_EPS && members[mi].order_budget > 0.0
                 });
                 if active_members.len() < prev_len {
-                    max_member_limit_price =
-                        active_members.iter().fold(f64::NEG_INFINITY, |max, &mi| {
-                            max.max(members[mi].max_unit_price)
-                        });
-                    if routed {
-                        for cohort in &mut scratch.live_cohort_members {
-                            cohort.retain(|&mi| {
-                                members[mi].wanted > FAIR_DUST_EPS && members[mi].order_budget > 0.0
-                            });
-                        }
-                    }
+                    active_price = active_members.iter().fold(f64::NEG_INFINITY, |max, &mi| {
+                        max.max(members[mi].max_unit_price)
+                    });
                 }
             }
         }
@@ -9417,6 +9424,56 @@ mod prepared_tests {
                 expected.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
             );
         }
+    }
+
+    #[test]
+    fn routed_buyers_drop_out_at_budget_and_price_limits() {
+        let flags = HF_TRACK_TRADE_FLOWS;
+        let mut u32s = vec![
+            flags, 4, 3, 3, 1, 0, 0, 0, 0, 0, 0, 1, NONE, 0, 0, 3, 0, 0, 0, 0, 0, 0,
+        ];
+        u32s.extend([0, 0]);
+        for offer in 0..3 {
+            u32s.extend([0, 0, 0, 0, 0, NONE, 0, offer]);
+        }
+        for acct in 1..=3 {
+            u32s.extend([
+                acct,
+                0,
+                0,
+                0,
+                0,
+                NONE,
+                NONE,
+                NONE,
+                0,
+                NONE,
+                NONE,
+                0,
+                0,
+                0,
+                0,
+                OF_FAIR_SHARE | OF_HAS_MAX_SPEND,
+            ]);
+        }
+        u32s.extend([0, 1, 2]);
+        u32s.extend([0, 3, 0, 1, 2]);
+        let mut f64s = vec![0.0, 20.0, 20.0, 20.0, 0.0, 0.0, 0.0, 0.0];
+        for price in [1.0, 2.0, 3.0] {
+            f64s.extend([2.0, price, 0.0, 0.0]);
+        }
+        // The first buyer runs out of budget at level one. Only the
+        // second can buy at level two. The third never has a budget.
+        for (limit, budget) in [(3.0, 1.0), (2.0, 20.0), (3.0, 0.0)] {
+            f64s.extend([4.0, limit, budget, 0.0, 1.0]);
+        }
+        f64s.push(0.0);
+        let mut prepared = PreparedBinMarketCore::new(&u32s, &f64s).unwrap();
+        let result = prepared.settle_full(flags).unwrap();
+        assert_eq!(prepared.market.order_deliv, [1.0, 3.0, 0.0]);
+        assert_eq!(prepared.market.offer_sold, [2.0, 2.0, 0.0]);
+        assert_eq!(prepared.market.cash, [6.0, 19.0, 15.0, 20.0]);
+        assert_eq!(prepared.settle_full(flags).unwrap(), result);
     }
 
     #[test]
