@@ -126,6 +126,33 @@ describe("physical producer preparation", () => {
     expect(scratch.recipeLocations.size).toBe(3);
   });
 
+  it("shares base prices across local recipes and keeps their bids separate", () => {
+    const { input, sector } = fixture();
+    const scratch = createProducerPhysicalScratch();
+    const freight: CorporateSector = {
+      ...sector,
+      sectorType: "logistics",
+      strategyId: "freight_only",
+    };
+    const sites: CorporateSector[] = [
+      sector,
+      freight,
+      { ...freight, stateId: "TX" },
+      { ...sector, countryId: "DE" },
+    ];
+    for (const site of sites) {
+      const facts = { ...input, sector: site };
+      expect(prepareProducerPhysicalSector({ ...facts, scratch })).toStrictEqual(
+        prepareProducerPhysicalSector(facts)
+      );
+    }
+    const [finance, logistics, otherState, otherCountry] = scratch.recipeLocations.values();
+    expect(finance.marketBases).toBe(logistics.marketBases);
+    expect(finance.byTech).not.toBe(logistics.byTech);
+    expect(logistics.marketBases).not.toBe(otherState.marketBases);
+    expect(finance.marketBases).not.toBe(otherCountry.marketBases);
+  });
+
   it("shares the output market across plant vintages while keeping the input bid limits", () => {
     const { input, sector } = fixture();
     const scratch = createProducerPhysicalScratch();
