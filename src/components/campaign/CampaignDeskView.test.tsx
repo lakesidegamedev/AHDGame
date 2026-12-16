@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { CampaignData } from "@/lib/campaigns/dto/campaignView";
-import { CampaignDeskView } from "./CampaignWorkspace";
+import { CampaignDeskView, CampaignWorkspace } from "./CampaignWorkspace";
 import type { CampaignDesk } from "./useCampaignDesk";
 
 vi.mock("next/navigation", () => ({
@@ -17,6 +17,9 @@ vi.mock("@/app/campaign/[id]/components/CanvassingPanel", () => ({
 }));
 vi.mock("@/app/campaign/[id]/components/TargetedAdsPanel", () => ({
   TargetedAdsPanel: () => <div>targeted ads</div>,
+}));
+vi.mock("@/app/campaign/[id]/components/RunningMateSurrogatePanel", () => ({
+  RunningMateSurrogatePanel: () => <div>running mate surrogate</div>,
 }));
 vi.mock("@/app/campaign/[id]/components/SuspendEndorsePanel", () => ({
   SuspendEndorsePanel: () => null,
@@ -54,7 +57,10 @@ function desk(canManage = true): CampaignDesk {
   };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("CampaignDeskView canvassing", () => {
   it("shows the desk's canvassing panel to a manager everywhere when the map is not the way in", async () => {
@@ -73,4 +79,28 @@ describe("CampaignDeskView canvassing", () => {
     render(<CampaignDeskView desk={desk(false)} variant="inline" stateActionsOnMap />);
     expect(screen.queryByText("canvassing desk")).toBeNull();
   });
+});
+
+describe("CampaignWorkspace dual roles", () => {
+  it.each([true, false])(
+    "keeps running-mate controls independent of appointment (%s)",
+    async (appointed) => {
+      const campaign = {
+        ...desk().campaign,
+        isManagerOrNominee: appointed,
+        isRunningMate: true,
+        runningMateSurrogate: { actionsRemaining: 3, cap: 5, resetHint: "Resets daily." },
+      };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => ({
+          ok: url === "/api/campaigns/c1",
+          json: async () => ({ campaign }),
+        }))
+      );
+      render(<CampaignWorkspace campaignId="c1" variant="inline" />);
+      expect(await screen.findByText("running mate surrogate", {}, { timeout: 5000 })).toBeTruthy();
+      expect(screen.queryByText("targeted ads") !== null).toBe(appointed);
+    }
+  );
 });
