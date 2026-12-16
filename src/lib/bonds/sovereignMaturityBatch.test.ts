@@ -598,7 +598,88 @@ function entriesOf(settled: Map<string, PartialTxEntry[] | null>) {
     .map(([bondId, entries]) => ({ bondId, entries }));
 }
 
+async function frozenPoolWorld() {
+  const world = seedWorld(
+    [2, 3, 5, 7].map((publicFloat) => ({
+      countryIndex: 0,
+      holders: [{ kind: "character", units: 1 }],
+      publicFloat,
+    }))
+  );
+  await world.db
+    .collection<{ _id: string }>("bondMarketPools")
+    .updateOne({ _id: "USD" }, { $set: { appetiteByCountry: { US: 0 } } });
+  const wave = await loadSovereignMaturityWave(world.db, world.bonds);
+  const claims = await prepareSovereignPublicFloatNovationWave(
+    world.db,
+    world.bonds,
+    world.plans,
+    wave,
+    TURN,
+    NOW
+  );
+  for (const bond of world.bonds) {
+    bond.sovereignMaturityClaim = claims.get(bond._id.toHexString());
+    expect(bond.sovereignMaturityClaim?.publicFloatDisposition).toMatchObject({
+      mode: "cash",
+      status: "refused",
+      acceptedUnits: 0,
+    });
+  }
+  return world;
+}
+
 describe("sovereign maturity wave", () => {
+  it("pays frozen public float in one wave when all claims can be funded", async () => {
+    const individual = await frozenPoolWorld();
+    const grouped = await frozenPoolWorld();
+    const before = await runMaturityPhase(individual, "perBond");
+    const after = await runMaturityPhase(grouped, "wave");
+    expect(entriesOf(after.settled)).toEqual(entriesOf(before.settled));
+    expect(economicState(grouped)).toEqual(economicState(individual));
+    expect(after.trips).toBeLessThan(before.trips);
+    expect(
+      await grouped.memory.collection("bankMoneyMoves").findOne({
+        _id: "sovereign-maturity-wave:US:48:payout:0",
+      })
+    ).toMatchObject({ status: "applied" });
+  });
+
+  it("retains pool credit order when the last bond may need refinancing", async () => {
+    const world = await frozenPoolWorld();
+    const wave = await loadSovereignMaturityWave(world.db, world.bonds);
+    wave.phaseStartTreasuryCash.set("federal", 18 * BOND_UNIT_FACE_VALUE);
+    const plan = planSovereignMaturityCountryWaves(world.bonds, world.plans, wave);
+    expect(plan.waves).toHaveLength(0);
+    expect(plan.perBond).toEqual(world.bonds);
+  });
+
+  it("leaves a shared pool in order if another issuer cannot fund its debt", async () => {
+    const world = await frozenPoolWorld();
+    const wave = await loadSovereignMaturityWave(world.db, world.bonds);
+    const last = world.bonds.at(-1)!;
+    last.countryId = "CA";
+    wave.budgetById.set("CA", { countryId: "CA", currencyCode: "USD" });
+    wave.phaseStartTreasuryCash.set("CA", 0);
+    const plan = planSovereignMaturityCountryWaves(world.bonds, world.plans, wave);
+    expect(plan.waves).toHaveLength(0);
+    expect(plan.perBond).toEqual(world.bonds);
+  });
+
+  it("leaves frozen cash on the individual path during recovery or a currency mismatch", async () => {
+    const world = await frozenPoolWorld();
+    const wave = await loadSovereignMaturityWave(world.db, world.bonds);
+    const plan = () => planSovereignMaturityCountryWaves(world.bonds, world.plans, wave);
+    wave.inFlightMaturityClaimIds.add(world.bonds[0]!.sovereignMaturityClaim!.id);
+    expect(plan().perBond).toEqual(world.bonds);
+    wave.inFlightMaturityClaimIds.clear();
+    wave.budgetsWithBankClaims.add("federal");
+    expect(plan().perBond).toEqual(world.bonds);
+    wave.budgetsWithBankClaims.clear();
+    wave.budgetById.set("federal", { countryId: "US", currencyCode: "EUR" });
+    expect(plan().perBond).toEqual(world.bonds);
+  });
+
   it("counts the per-bond chain for one maturity with three holder kinds", async () => {
     const world = seedWorld([
       {
@@ -879,60 +960,68 @@ describe("sovereign maturity wave", () => {
     expect(waveTripsPerBond, `wave ${wave.trips} trips for 700 bonds`).toBeLessThan(15);
   }, 600_000);
 
-  it("resumes a crash at every journal stop with the same outcome", async () => {
-    const specs = mixedFixture().slice(0, 24);
-    const clean = seedWorld(specs);
-    const reference = await runMaturityPhase(clean, "wave");
-    const referenceState = economicState(clean);
-    const referenceEntries = entriesOf(reference.settled);
-    const referenceByBond = new Map(
-      referenceEntries.map((row) => [row.bondId, row.entries] as const)
-    );
-    // Every write the wave makes, one crash after each. The loop stops when the
-    // phase completes with no write left to interrupt.
-    let stops = 0;
-    let resumeStops = 0;
-    for (let stop = 1; stop <= 1000; stop += 1) {
-      const crashed = seedWorld(specs);
-      let writes = 0;
-      crashed.db = crashingDb(crashed.db, () => {
-        writes += 1;
-        return writes === stop;
-      });
-      try {
-        await runMaturityPhase(crashed, "wave");
-        // Every write landed before the crash stopped mattering: the phase is
-        // complete and there is nothing left to interrupt.
-        expect(stops, "no write was interrupted").toBeGreaterThan(10);
-        expect(resumeStops, "no crash left a half-applied wave receipt").toBeGreaterThan(0);
-        break;
-      } catch {
-        stops += 1;
-      }
-      // The crash has to leave at least some receipts for the resume path to own:
-      // a run that only ever interrupted before the first claim proves nothing.
-      if (
-        crashed.memory
-          .collection("bankMoneyMoves")
-          .docs.some(
-            (doc) =>
-              String(doc._id).startsWith("sovereign-maturity-wave:") && doc.status === "partial"
-          )
-      )
-        resumeStops += 1;
-      const resumed = await runMaturityPhase(crashed, "wave");
-      expect(economicState(crashed), `state after crash at write ${stop}`).toEqual(referenceState);
-      // A crash after the payout receipt completed legitimately returns no rows
-      // (the phase never got to emit them), but any row it does report must be
-      // the row the uninterrupted run reported.
-      for (const [bondId, entries] of resumed.settled) {
-        if (entries === null) continue;
-        expect(entries, `entries for ${bondId} after crash at write ${stop}`).toEqual(
-          referenceByBond.get(bondId)
+  it.each([
+    { kind: "mixed holders", prepare: () => seedWorld(mixedFixture().slice(0, 24)) },
+    { kind: "cash pool payments", prepare: frozenPoolWorld },
+  ])(
+    "resumes a crash at every journal stop with the same outcome for $kind",
+    async ({ prepare }) => {
+      const clean = await prepare();
+      const reference = await runMaturityPhase(clean, "wave");
+      const referenceState = economicState(clean);
+      const referenceEntries = entriesOf(reference.settled);
+      const referenceByBond = new Map(
+        referenceEntries.map((row) => [row.bondId, row.entries] as const)
+      );
+      // Every write the wave makes, one crash after each. The loop stops when the
+      // phase completes with no write left to interrupt.
+      let stops = 0;
+      let resumeStops = 0;
+      for (let stop = 1; stop <= 1000; stop += 1) {
+        const crashed = await prepare();
+        let writes = 0;
+        crashed.db = crashingDb(crashed.db, () => {
+          writes += 1;
+          return writes === stop;
+        });
+        try {
+          await runMaturityPhase(crashed, "wave");
+          // Every write landed before the crash stopped mattering: the phase is
+          // complete and there is nothing left to interrupt.
+          expect(stops, "no write was interrupted").toBeGreaterThan(10);
+          expect(resumeStops, "no crash left a half-applied wave receipt").toBeGreaterThan(0);
+          break;
+        } catch {
+          stops += 1;
+        }
+        // The crash has to leave at least some receipts for the resume path to own:
+        // a run that only ever interrupted before the first claim proves nothing.
+        if (
+          crashed.memory
+            .collection("bankMoneyMoves")
+            .docs.some(
+              (doc) =>
+                String(doc._id).startsWith("sovereign-maturity-wave:") && doc.status === "partial"
+            )
+        )
+          resumeStops += 1;
+        const resumed = await runMaturityPhase(crashed, "wave");
+        expect(economicState(crashed), `state after crash at write ${stop}`).toEqual(
+          referenceState
         );
+        // A crash after the payout receipt completed legitimately returns no rows
+        // (the phase never got to emit them), but any row it does report must be
+        // the row the uninterrupted run reported.
+        for (const [bondId, entries] of resumed.settled) {
+          if (entries === null) continue;
+          expect(entries, `entries for ${bondId} after crash at write ${stop}`).toEqual(
+            referenceByBond.get(bondId)
+          );
+        }
       }
-    }
-  }, 300_000);
+    },
+    300_000
+  );
 });
 
 /**

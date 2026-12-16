@@ -7,6 +7,7 @@ import type { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual
 import type { PartialTxEntry } from "@/lib/turn/bondTurnLedger";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
+import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools";
@@ -586,7 +587,8 @@ export function sovereignMaturityWaveIneligibility(
   plan: SovereignMaturityPlan,
   wave: SovereignMaturityWave,
   budgetId: string,
-  waveTotal?: number
+  waveTotal?: number,
+  allowFrozenPoolCash = false
 ): string | undefined {
   if (!bond.countryId) return "no-country";
   if (!Number.isSafeInteger(bond.maturityTurn)) return "due-turn";
@@ -601,7 +603,23 @@ export function sovereignMaturityWaveIneligibility(
   if (wave.waveOwnedBondIds.has(bond._id.toHexString())) return "wave-receipt-in-flight";
   const claim = bond.sovereignMaturityClaim;
   const novation = appliedNovation(claim);
-  if (bond.publicFloat > 0 && !novation) return "public-float";
+  if (bond.publicFloat > 0 && !novation) {
+    const budget = wave.budgetById.get(budgetId);
+    if (
+      !allowFrozenPoolCash ||
+      budget?.countryId !== bond.countryId ||
+      resolveCountryCurrencyCode(budget) !== plan.currencyCode ||
+      claim?.publicFloatDisposition?.mode !== "cash" ||
+      claim.sourcePublicFloat !== bond.publicFloat ||
+      claim.treasuryLocalPerAnchor !== plan.treasuryValuation.anchorRate ||
+      ![claim.holderLegs, plan.holderLegs].every((legs) =>
+        legs.some(
+          (leg) => leg.collection === "bondMarketPools" && leg.filter._id === plan.currencyCode
+        )
+      )
+    )
+      return "public-float";
+  }
   if (
     novation &&
     (novation.budgetId !== budgetId ||
@@ -653,6 +671,47 @@ export function planSovereignMaturityCountryWaves(
   maturityPlans: ReadonlyMap<string, SovereignMaturityPlan>,
   wave: SovereignMaturityWave
 ): { waves: SovereignMaturityWaveCountry[]; perBond: Bond[] } {
+  // Paying a pool early can change which other issuer it can refinance.
+  // Only include refused exchanges if every due bond using that currency
+  // can settle from opening cash. Keep recovery and shortfalls in their
+  // original order, even when two countries share one pool.
+  const pools = new Set<CurrencyCode>();
+  if (!wave.partialWaveReceipts.size && !wave.waveOwnedBondIds.size) {
+    for (const bond of dueSovereignBonds) {
+      const plan = maturityPlans.get(bond._id.toHexString());
+      if (
+        !plan ||
+        !bond.countryId ||
+        (bond.currencyCode && bond.currencyCode !== plan.currencyCode)
+      ) {
+        pools.clear();
+        break;
+      }
+      if (
+        bond.publicFloat > 0 &&
+        bond.sovereignMaturityClaim?.publicFloatDisposition?.mode === "cash"
+      )
+        pools.add(plan.currencyCode);
+    }
+  }
+  const proposed = groupCountryWaves(dueSovereignBonds, maturityPlans, wave, pools);
+  if (!pools.size) return proposed;
+  const count = pools.size;
+  for (const bond of proposed.perBond)
+    pools.delete(maturityPlans.get(bond._id.toHexString())!.currencyCode);
+  for (const country of proposed.waves)
+    if (wave.budgetsWithBankClaims.has(country.budgetId)) pools.delete(country.currencyCode);
+  return count === pools.size
+    ? proposed
+    : groupCountryWaves(dueSovereignBonds, maturityPlans, wave, pools);
+}
+
+function groupCountryWaves(
+  dueSovereignBonds: readonly Bond[],
+  maturityPlans: ReadonlyMap<string, SovereignMaturityPlan>,
+  wave: SovereignMaturityWave,
+  pools: ReadonlySet<CurrencyCode>
+): { waves: SovereignMaturityWaveCountry[]; perBond: Bond[] } {
   const byCountry = new Map<string, Array<{ bond: Bond; plan: SovereignMaturityPlan }>>();
   for (const bond of dueSovereignBonds) {
     if (!bond.countryId) continue;
@@ -682,7 +741,14 @@ export function planSovereignMaturityCountryWaves(
         ? maturityCashLocal(bond.sovereignMaturityClaim)
         : plan.nonBankRepaymentLocal;
       const next = waveTotal + amount;
-      const reason = sovereignMaturityWaveIneligibility(bond, plan, wave, budgetId, 0);
+      const reason = sovereignMaturityWaveIneligibility(
+        bond,
+        plan,
+        wave,
+        budgetId,
+        0,
+        pools.has(currencyCode)
+      );
       if (reason === "bank-claims" || reason === "treasury-short") reachedCashLimit = true;
       if (
         reachedCashLimit ||
