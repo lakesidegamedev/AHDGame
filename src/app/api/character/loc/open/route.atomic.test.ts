@@ -17,9 +17,7 @@ vi.mock("@/lib/api/rateLimit", () => ({
   SAVINGS_WALLET_LIMITS: { maxRequests: 10, windowMs: 1000 },
 }));
 vi.mock("@/lib/currency/featureFlag", () => ({ isForexEnabled: vi.fn(async () => true) }));
-vi.mock("@/lib/lineOfCredit/featureFlag", () => ({
-  isLineOfCreditEnabled: vi.fn(async () => true),
-}));
+
 vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn(async () => ({ currentTurn: 5 })) }));
 const request = () =>
   new Request("http://localhost/api/character/loc/open", {
@@ -60,6 +58,12 @@ function setup() {
 }
 describe("credit account publication", () => {
   beforeEach(() => vi.clearAllMocks());
+  it("refuses new accounts in repayment-only mode", async () => {
+    const { memory } = setup();
+    memory.seed("gameConfig", [{ _id: "default", personalLocClosed: true }]);
+    expect((await POST(request())).status).toBe(403);
+    expect(memory.collection("locLedger").docs).toHaveLength(0);
+  });
   it("preserves newer debt and freeze fields rather than copying the reader snapshot", async () => {
     const { memory } = setup();
     expect((await POST(request())).status).toBe(200);
