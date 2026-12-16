@@ -13,7 +13,7 @@ import { isCeoActor } from "@/lib/corporations/ceoActor";
 import type { Bond } from "@/lib/db/types/bond";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { getTurnReferenceData } from "@/lib/corporations/turnReferenceData";
-import { withCorpLock } from "@/lib/corporations/corpMoneyLock";
+import { afterCommit, unboundDb, withSessionDb } from "@/lib/db/sessionDb";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { wholeBondUnits } from "@/lib/bonds/rules/issuanceUnits";
 import { bondPoolCurrency } from "@/lib/bonds/marketPool";
@@ -654,6 +654,9 @@ export async function POST(request: Request, { params }: RouteParams) {
       return NextResponse.json(result);
     }
     const { faceValue, maturityTurns } = parsed.data;
+    if (corporation.acquisitionSettlementId) {
+      return errorResponse(409, "Wait for the acquisition to settle before issuing bonds.");
+    }
     if (corporation.imfBailoutActive) {
       return errorResponse(
         400,
@@ -926,155 +929,197 @@ export async function POST(request: Request, { params }: RouteParams) {
     // afford and wants at par. The corp is funded for those units only; the
     // rest places turn by turn as the pool's cash allows. A world with no pool
     // for this currency (seeds, pre-migration) keeps the old full funding.
-    const poolCurrency = bondPoolCurrency({ currencyCode: corpCurrencyCode ?? undefined });
-    const pool = await readPoolForPrimary(db, poolCurrency);
-    const underwritingResolution = corporation.primaryUnderwritingMandate
-      ? await resolvePrimaryUnderwritingOffer(
-          db,
-          await loadBankingPolicy(db),
-          corporation,
-          (corpCurrencyCode ?? "USD") as CurrencyCode,
-          "corporate_bond",
-          currentTurn
-        )
-      : null;
-    const underwritingOffer = underwritingResolution?.offer;
-    let placedUnits = totalUnits;
-    if (pool) {
-      const plan = planCorporateUnderwriting({
-        requestedUnits: totalUnits,
-        poolCashLocal: pool.cashLocal,
-        poolM2Local: pool.m2Local,
-        poolLiquidityTargetLocal: pool.liquidityTargetLocal,
-        rating: creditResult.rating,
-        pricePerUnitLocal: BOND_UNIT_FACE_VALUE,
-      });
-      placedUnits = plan.placedUnits;
-      if (placedUnits > 0 && !underwritingOffer) {
-        const paid = await debitPoolForPrimary(
-          db,
-          poolCurrency,
-          placedUnits,
-          BOND_UNIT_FACE_VALUE,
-          now
-        );
-        if (paid <= 0) placedUnits = 0;
+    return withSessionDb(db, async (db) => {
+      // The merger claims this same corporation row before moving any obligations.
+      const issuer = await corporationsCollection(db).updateOne(
+        { _id: corporation._id, acquisitionSettlementId: { $exists: false } },
+        { $inc: { currencySettlementRevision: 1 } }
+      );
+      if (issuer.matchedCount !== 1) {
+        return errorResponse(409, "Wait for the acquisition to settle before issuing bonds.");
       }
-    }
-    const unsoldUnits = totalUnits - placedUnits;
-    const placedFaceValueLocal = placedUnits * BOND_UNIT_FACE_VALUE;
-    const primaryFillRatio = totalUnits > 0 ? placedUnits / totalUnits : 1;
-    const underwrittenBondId = underwritingOffer ? new ObjectId() : undefined;
-    const frozenUnderwritingOffer =
-      underwritingOffer && underwrittenBondId
-        ? { ...underwritingOffer, instrumentId: underwrittenBondId }
-        : undefined;
-
-    const bondDoc: Omit<Bond, "_id"> = {
-      corporationId: corporation._id,
-      faceValue: BOND_UNIT_FACE_VALUE,
-      couponRate,
-      maturityTurns: maturityTurns as BondMaturityTurns,
-      issuedAtTurn: currentTurn,
-      maturityTurn: currentTurn + maturityTurns,
-      marketPrice: 1.0, // Issued at par
-      totalIssued: placedFaceValueLocal,
-      publicFloat: placedUnits,
-      requestedUnits: totalUnits,
-      unsoldUnits,
-      ...(frozenUnderwritingOffer ? { primaryUnderwriting: frozenUnderwritingOffer } : {}),
-      primaryFillRatio,
-      holders: [],
-      defaulted: false,
-      defaultedAtTurn: null,
-      matured: false,
-      // Corporate bonds denominate in the issuing corp's home currency.
-      currencyCode: corpCurrencyCode,
-      restructureHaircutPercent: null,
-      restructureExtendedMaturityTurn: null,
-      originalMaturityTurn: null,
-      originalTotalIssued: null,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    // Proceeds for the placed units go to liquidCapital, which is itself LOCAL.
-    const faceValueInCorpCapital = placedFaceValueLocal;
-
-    let insertedBondId: ObjectId;
-    let underwritingFill: { gross: number; fee: number; net: number } | null = null;
-    if (underwritingOffer && underwritingResolution && placedUnits > 0 && pool) {
-      insertedBondId = underwrittenBondId!;
-      const frozenOffer = frozenUnderwritingOffer!;
-      const publishedBond = {
-        _id: insertedBondId,
-        ...bondDoc,
-        primaryUnderwriting: frozenOffer,
-      };
-      const settlement = await settlePrimaryUnderwritingFill(db, {
-        bank: underwritingResolution.bank,
-        issuer: corporation,
-        issuerCurrencyCode: (corpCurrencyCode ?? "USD") as CurrencyCode,
-        offer: frozenOffer,
-        instrumentId: insertedBondId,
-        grossPlacedLocal: placedFaceValueLocal,
-        turn: currentTurn,
-        now,
-        poolCollection: "bondMarketPools",
-        instrumentProjection: {
-          collection: "bonds",
-          insert: publishedBond,
-          note: "Publish only the corporate bond units funded by the primary fill",
-        },
-      });
-      if (settlement.status !== "applied" && settlement.status !== "replayed") {
-        return errorResponse(
-          settlement.status === "partial" ? 202 : 409,
-          "The funded bond placement is settling. Retry after its journal completes.",
-          { extra: { settlementStatus: settlement.status } }
-        );
-      }
-      underwritingFill = {
-        gross: placedFaceValueLocal,
-        fee: Math.round(placedFaceValueLocal * underwritingOffer.feeRate * 100) / 100,
-        net:
-          placedFaceValueLocal -
-          Math.round(placedFaceValueLocal * underwritingOffer.feeRate * 100) / 100,
-      };
-    } else {
-      const insertResult = underwrittenBondId
-        ? await bondsCollection(db).insertOne({ _id: underwrittenBondId, ...bondDoc })
-        : await bondsCollection(db).insertOne(bondDoc as Bond);
-      insertedBondId = insertResult.insertedId;
-      // Serialize the treasury credit against other same-corp money ops (e.g.
-      // a hostile takeover firing on this corp at the same instant) so the two
-      // writes can't interleave and drop one.
-      if (faceValueInCorpCapital > 0) {
-        await withCorpLock(corporation._id, () =>
-          corporationsCollection(db).updateOne(
-            { _id: corporation._id },
-            { $inc: { liquidCapital: faceValueInCorpCapital }, $set: { updatedAt: now } }
+      const poolCurrency = bondPoolCurrency({ currencyCode: corpCurrencyCode ?? undefined });
+      const pool = await readPoolForPrimary(db, poolCurrency);
+      const underwritingResolution = corporation.primaryUnderwritingMandate
+        ? await resolvePrimaryUnderwritingOffer(
+            db,
+            await loadBankingPolicy(db),
+            corporation,
+            (corpCurrencyCode ?? "USD") as CurrencyCode,
+            "corporate_bond",
+            currentTurn
           )
-        );
+        : null;
+      const underwritingOffer = underwritingResolution?.offer;
+      let placedUnits = totalUnits;
+      if (pool) {
+        const plan = planCorporateUnderwriting({
+          requestedUnits: totalUnits,
+          poolCashLocal: pool.cashLocal,
+          poolM2Local: pool.m2Local,
+          poolLiquidityTargetLocal: pool.liquidityTargetLocal,
+          rating: creditResult.rating,
+          pricePerUnitLocal: BOND_UNIT_FACE_VALUE,
+        });
+        placedUnits = plan.placedUnits;
+        if (placedUnits > 0 && !underwritingOffer) {
+          const paid = await debitPoolForPrimary(
+            db,
+            poolCurrency,
+            placedUnits,
+            BOND_UNIT_FACE_VALUE,
+            now
+          );
+          if (paid <= 0) placedUnits = 0;
+        }
       }
-    }
+      const unsoldUnits = totalUnits - placedUnits;
+      const placedFaceValueLocal = placedUnits * BOND_UNIT_FACE_VALUE;
+      const primaryFillRatio = totalUnits > 0 ? placedUnits / totalUnits : 1;
+      const underwrittenBondId = underwritingOffer ? new ObjectId() : undefined;
+      const frozenUnderwritingOffer =
+        underwritingOffer && underwrittenBondId
+          ? { ...underwritingOffer, instrumentId: underwrittenBondId }
+          : undefined;
 
-    void emitTx(db, {
-      type: "bond_issuance",
-      turn: currentTurn,
-      createdAt: now,
-      subjectType: "corporation",
-      subjectId: corporation._id,
-      subjectName: corporation.name,
-      amount: underwritingFill?.net ?? faceValueInCorpCapital,
-      currencyCode: (corpCurrencyCode ?? "USD") as CurrencyCode,
-      meta: {
-        bondId: insertedBondId.toString(),
-        units: placedUnits,
+      const bondDoc: Omit<Bond, "_id"> = {
+        corporationId: corporation._id,
+        faceValue: BOND_UNIT_FACE_VALUE,
+        couponRate,
+        maturityTurns: maturityTurns as BondMaturityTurns,
+        issuedAtTurn: currentTurn,
+        maturityTurn: currentTurn + maturityTurns,
+        marketPrice: 1.0, // Issued at par
+        totalIssued: placedFaceValueLocal,
+        publicFloat: placedUnits,
         requestedUnits: totalUnits,
         unsoldUnits,
+        ...(frozenUnderwritingOffer ? { primaryUnderwriting: frozenUnderwritingOffer } : {}),
+        primaryFillRatio,
+        holders: [],
+        defaulted: false,
+        defaultedAtTurn: null,
+        matured: false,
+        // Corporate bonds denominate in the issuing corp's home currency.
+        currencyCode: corpCurrencyCode,
+        restructureHaircutPercent: null,
+        restructureExtendedMaturityTurn: null,
+        originalMaturityTurn: null,
+        originalTotalIssued: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      // Proceeds for the placed units go to liquidCapital, which is itself LOCAL.
+      const faceValueInCorpCapital = placedFaceValueLocal;
+
+      let insertedBondId: ObjectId;
+      let underwritingFill: { gross: number; fee: number; net: number } | null = null;
+      if (underwritingOffer && underwritingResolution && placedUnits > 0 && pool) {
+        insertedBondId = underwrittenBondId!;
+        const frozenOffer = frozenUnderwritingOffer!;
+        const publishedBond = {
+          _id: insertedBondId,
+          ...bondDoc,
+          primaryUnderwriting: frozenOffer,
+        };
+        const settlement = await settlePrimaryUnderwritingFill(db, {
+          bank: underwritingResolution.bank,
+          issuer: corporation,
+          issuerCurrencyCode: (corpCurrencyCode ?? "USD") as CurrencyCode,
+          offer: frozenOffer,
+          instrumentId: insertedBondId,
+          grossPlacedLocal: placedFaceValueLocal,
+          turn: currentTurn,
+          now,
+          poolCollection: "bondMarketPools",
+          instrumentProjection: {
+            collection: "bonds",
+            insert: publishedBond,
+            note: "Publish only the corporate bond units funded by the primary fill",
+          },
+        });
+        if (settlement.status !== "applied" && settlement.status !== "replayed") {
+          return errorResponse(
+            settlement.status === "partial" ? 202 : 409,
+            "The funded bond placement is settling. Retry after its journal completes.",
+            { extra: { settlementStatus: settlement.status } }
+          );
+        }
+        underwritingFill = {
+          gross: placedFaceValueLocal,
+          fee: Math.round(placedFaceValueLocal * underwritingOffer.feeRate * 100) / 100,
+          net:
+            placedFaceValueLocal -
+            Math.round(placedFaceValueLocal * underwritingOffer.feeRate * 100) / 100,
+        };
+      } else {
+        const insertResult = underwrittenBondId
+          ? await bondsCollection(db).insertOne({ _id: underwrittenBondId, ...bondDoc })
+          : await bondsCollection(db).insertOne(bondDoc as Bond);
+        insertedBondId = insertResult.insertedId;
+        if (faceValueInCorpCapital > 0) {
+          await corporationsCollection(db).updateOne(
+            { _id: corporation._id },
+            { $inc: { liquidCapital: faceValueInCorpCapital }, $set: { updatedAt: now } }
+          );
+        }
+      }
+
+      afterCommit(db, () => {
+        void emitTx(unboundDb(db), {
+          type: "bond_issuance",
+          turn: currentTurn,
+          createdAt: now,
+          subjectType: "corporation",
+          subjectId: corporation._id,
+          subjectName: corporation.name,
+          amount: underwritingFill?.net ?? faceValueInCorpCapital,
+          currencyCode: (corpCurrencyCode ?? "USD") as CurrencyCode,
+          meta: {
+            bondId: insertedBondId.toString(),
+            units: placedUnits,
+            requestedUnits: totalUnits,
+            unsoldUnits,
+            couponRate,
+            maturityTurns,
+            ...(underwritingFill
+              ? {
+                  grossPlacedLocal: underwritingFill.gross,
+                  underwritingFeeLocal: underwritingFill.fee,
+                  issuerNetLocal: underwritingFill.net,
+                }
+              : {}),
+          },
+        });
+
+        const matLabel =
+          BOND_MATURITY_LABELS[maturityTurns as BondMaturityTurns] ?? `${maturityTurns}T`;
+        logWireEvent(
+          "bond_issued",
+          wireHeadlineBond(
+            corporation.name,
+            actualFaceValueAnchor,
+            matLabel,
+            couponRate.toFixed(1)
+          ),
+          { href: `/corporation/${corporation.sequentialId ?? corporation._id}` }
+        );
+      });
+
+      return NextResponse.json({
+        success: true,
+        bondId: insertedBondId.toString(),
+        faceValue: actualFaceValueAnchor,
         couponRate,
         maturityTurns,
+        maturityTurn: currentTurn + maturityTurns,
+        creditRating: creditResult.rating,
+        units: totalUnits,
+        unitsPlaced: placedUnits,
+        unitsUnsold: unsoldUnits,
+        fillRatio: Math.round(primaryFillRatio * 10_000) / 10_000,
+        proceeds: underwritingFill?.net ?? placedFaceValueLocal,
         ...(underwritingFill
           ? {
               grossPlacedLocal: underwritingFill.gross,
@@ -1082,37 +1127,7 @@ export async function POST(request: Request, { params }: RouteParams) {
               issuerNetLocal: underwritingFill.net,
             }
           : {}),
-      },
-    });
-
-    const matLabel =
-      BOND_MATURITY_LABELS[maturityTurns as BondMaturityTurns] ?? `${maturityTurns}T`;
-    logWireEvent(
-      "bond_issued",
-      wireHeadlineBond(corporation.name, actualFaceValueAnchor, matLabel, couponRate.toFixed(1)),
-      { href: `/corporation/${corporation.sequentialId ?? corporation._id}` }
-    );
-
-    return NextResponse.json({
-      success: true,
-      bondId: insertedBondId.toString(),
-      faceValue: actualFaceValueAnchor,
-      couponRate,
-      maturityTurns,
-      maturityTurn: currentTurn + maturityTurns,
-      creditRating: creditResult.rating,
-      units: totalUnits,
-      unitsPlaced: placedUnits,
-      unitsUnsold: unsoldUnits,
-      fillRatio: Math.round(primaryFillRatio * 10_000) / 10_000,
-      proceeds: underwritingFill?.net ?? placedFaceValueLocal,
-      ...(underwritingFill
-        ? {
-            grossPlacedLocal: underwritingFill.gross,
-            underwritingFeeLocal: underwritingFill.fee,
-            issuerNetLocal: underwritingFill.net,
-          }
-        : {}),
+      });
     });
   } catch (error) {
     return handleRouteError(error);

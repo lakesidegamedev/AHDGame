@@ -14,6 +14,7 @@ import {
   requireCeo,
 } from "@/lib/api/corporations/resolveQuery";
 import { getGameState } from "@/lib/gameState";
+import { isTurnProcessingNow } from "@/lib/turn/processingLock";
 import type { AcquisitionOffer } from "@/lib/db/types/acquisitionOffer";
 import {
   proposeAcquisitionOffer,
@@ -113,6 +114,9 @@ export async function POST(request: Request, { params }: RouteParams) {
     const body = parsed.data;
     const gameState = await getGameState();
     const currentTurn = gameState?.currentTurn ?? 0;
+    if (gameState && isTurnProcessingNow(gameState)) {
+      return errorResponse(409, "The game is processing this turn. Try again shortly.");
+    }
     // Finish any buyout a dead process left half settled before acting on deals.
     await resumeStrandedAcceptedOffers(db, currentTurn).catch((err) =>
       logger.error("corporationDeals", "stranded acquisition offer recovery failed", err)

@@ -57,7 +57,11 @@ export function planBuyerBondRetirement<T extends Holder>(input: {
     ].filter((owner) => owner != null);
     if (owners.length !== 1) return { ok: false, reason: "Ambiguous holder identity" };
     units += holder.units;
-    if (holder.corporationId?.toString() === input.buyerId) buyerUnitsRetired += holder.units;
+    if (
+      holder.corporationId?.toString() === input.buyerId ||
+      holder.bankId?.toString() === input.buyerId
+    )
+      buyerUnitsRetired += holder.units;
     else remainingHolders.push(holder);
   }
   const totalFace = units * BOND_UNIT_FACE_VALUE;

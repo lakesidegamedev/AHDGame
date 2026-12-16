@@ -128,6 +128,7 @@ export async function publishCorporatePlacementWave(
           updateOne: {
             filter: {
               _id: issuer._id,
+              acquisitionSettlementId: { $exists: false },
               liquidCurrencyCode: issuer.liquidCurrencyCode,
               countryId: issuer.countryId,
             },
