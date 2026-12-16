@@ -50,9 +50,11 @@ import {
   MS_PER_TURN,
   SENATE_STAGGER_TURNS,
   UK_COMMONS_CYCLE_PERIOD_HOURS,
+  UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS,
   JP_SANGIIN_CYCLE_PERIOD_HOURS,
 } from "@/lib/constants/turnTime";
 import { canonicalTurnsForCycle } from "@/lib/elections/canonicalCycle";
+import { publishedCommonsTimers } from "@/lib/countries/uk/rules/commonsTerms";
 import {
   DEFAULT_CYCLE_ANCHOR_CONTEXT,
   cycleAnchorContextFromGameState,
@@ -97,8 +99,8 @@ export function canonicalTurns(
     const frozen = frozenNativeCampaignTurns1991(election);
     if (frozen !== undefined) return frozen;
   }
-  const shifted = canadianShiftedTimerTurns(election);
-  if (shifted) return shifted;
+  const published = publishedCommonsTimers(election) ?? canadianShiftedTimerTurns(election);
+  if (published) return published;
   const { electionType, senateClass, cycle, state } = election;
   if (cycle == null || !electionType) return null;
   const chamberClass = (election as { chamberClass?: number }).chamberClass;
@@ -464,12 +466,11 @@ export const POST = withAdminRoute(async (_auth) => {
     }
     if (electionType === "commons" || electionType === "regionalCouncil") {
       if (currentTurn <= anchors.ukCommons) return 2;
-      return (
-        Math.max(
-          1,
-          Math.ceil((currentTurn - anchors.ukCommons) / UK_COMMONS_CYCLE_PERIOD_HOURS) + 1
-        ) + 1
-      );
+      const period =
+        electionType === "commons"
+          ? UK_COMMONS_CYCLE_PERIOD_HOURS
+          : UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS;
+      return Math.max(1, Math.ceil((currentTurn - anchors.ukCommons) / period) + 1) + 1;
     }
     if (electionType === "president") {
       return Math.max(1, Math.ceil(currentTurn / 192)) + 1;
@@ -550,9 +551,11 @@ export const POST = withAdminRoute(async (_auth) => {
       continue;
     }
 
-    if (ctx.preset === "1991-default" && frozenNativeCampaignTurns1991(election) !== undefined) {
-      // Native owners retain status, cycle and all turn bounds. Only repair
-      // the derived wall-clock dates, including an upcoming filing window.
+    if (
+      publishedCommonsTimers(election) ||
+      (ctx.preset === "1991-default" && frozenNativeCampaignTurns1991(election) !== undefined)
+    ) {
+      // Rebuild wall-clock dates from the published turn bounds.
       ops.push({
         updateOne: {
           filter: { _id: election._id },

@@ -52,7 +52,7 @@ export const UK_CONFIG: CountryConfig = {
     },
   },
   lowerElectionSystem: {
-    termYears: 5,
+    termYears: 4,
     seatsContested: "all",
     singleMemberConstituencies: true,
     snapElectionsAllowed: true,

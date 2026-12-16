@@ -145,12 +145,7 @@ export async function spawnHouseElection(db: Db, fromElection: Election, now: Da
  * Spawn the next Commons election on the canonical LARP schedule. Called
  * from `generalResolution` when a regular or snap Commons cycle resolves.
  *
- * A snap resets the term clock: a resolving `snap_commons` anchors the next
- * regular at its endTurn + one term, and a regular spawned on that shifted
- * clock carries `shiftedScheduleEndTurn` so its own successor keeps counting
- * from it. Regular-to-regular transitions on the canonical calendar stay
- * canonical, so admin-accelerated prior cycles do NOT drag the calendar
- * forward. See `planNextLowerChamberCycle`.
+ * The scheduled deadline anchors the next term. A called snap resets the clock.
  */
 export async function spawnCommonsElection(
   db: Db,
@@ -187,11 +182,7 @@ export async function spawnCommonsElection(
   const { spawn } = plan;
 
   const canonical = DEFAULT_DURATIONS.commons;
-  // Open the primary immediately: Commons' 5-year cycle (240 turns) far exceeds
-  // its 48h `durationHours`, so the canonical `startTurn` would otherwise land a
-  // long "Opens in X turns" dead zone after the prior general ends. Mirror
-  // `spawnBundestagElection` — the primary fills the gap while `primaryEndTurn` /
-  // `endTurn` stay canonical so the general still lands on its real-world year.
+  // Open the primary immediately so players can campaign throughout the term.
   const primaryEndTime = turnToWallClock(spawn.primaryEndTurn, now, currentTurn);
   const endTime = turnToWallClock(spawn.endTurn, now, currentTurn);
   const status: "active" | "upcoming" = "active";
