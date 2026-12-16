@@ -625,6 +625,16 @@ export interface ResourceOpportunity {
  */
 export interface ForSaleInfo {
   viewerCorporationId: string;
+  npcOffer?: {
+    premiumPercent: number;
+    priceAnchor: number;
+    acceptancePercent: number;
+    quotedTurn: number;
+    worldEpoch?: string;
+    sectorValueLocal: number;
+    premiumLocal: number;
+    currencyFeeLocal: number;
+  };
   /** Currency code that priceInViewerCapital is denominated in */
   viewerLiquidCurrencyCode?: string | null;
   /** Asking price converted to viewer corp's home currency */

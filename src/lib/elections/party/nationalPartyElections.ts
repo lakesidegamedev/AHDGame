@@ -1,3 +1,4 @@
+import { isUkLeadershipDurationCountry } from "@/lib/countries/uk/rules/leadershipDuration";
 import { logger } from "@/lib/observability/logger";
 import { committeeBallotClause, leadershipEligibilityFilters } from "./leadershipVoterFilter";
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
@@ -204,7 +205,11 @@ export async function createMissingNationalElections(
   for (const party of parties) {
     const partyCountryId = party.countryId ?? "US";
     const effectiveDurationTurns =
-      party.customElectionDurationTurns ?? cycleDurationFor(partyCountryId);
+      (isUkLeadershipDurationCountry(partyCountryId)
+        ? party.customUkLeadershipDurationTurns
+        : undefined) ??
+      party.customElectionDurationTurns ??
+      cycleDurationFor(partyCountryId);
     for (const position of NATIONAL_ALL_POSITIONS) {
       const key = `${partyCountryId}:${String(party.sequentialId)}_${position}`;
       const firstTermChairIsProtected =

@@ -1718,6 +1718,68 @@ describe("createMissingNationalElections", () => {
     }
   });
 
+  it("keeps future committee elections on the shared duration when UK leadership uses four days", async () => {
+    const ukParty = {
+      ...party,
+      countryId: "UK",
+      _id: new ObjectId(),
+      sequentialId: 2,
+      customUkLeadershipDurationTurns: 96,
+      customElectionDurationTurns: 240,
+    };
+    const insertMany = vi.fn().mockResolvedValue({ insertedCount: 1 });
+    setMockCollection("nationalCommitteeElections", {
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+      insertMany,
+    });
+    setMockCollection("politicalParties", {
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([ukParty]) }),
+      findOne: vi.fn().mockResolvedValue(ukParty),
+    });
+    setMockCollection("characters", {
+      find: vi.fn().mockReturnValue({
+        project: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+      }),
+    });
+    const { createMissingCommitteeElections } = await import("./nationalCommitteeElections");
+    await createMissingCommitteeElections(120, 168, new Date(), undefined);
+    expect(insertMany).toHaveBeenCalledOnce();
+    expect(insertMany.mock.calls[0][0]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ countryId: "UK", durationTurns: 240, endTurn: 360 }),
+      ])
+    );
+  });
+
+  it("uses the UK-only duration for future leadership elections", async () => {
+    const ukParty = {
+      ...party,
+      countryId: "UK",
+      _id: new ObjectId(),
+      sequentialId: 2,
+      customUkLeadershipDurationTurns: 96,
+      customElectionDurationTurns: 240,
+    };
+    const insertMany = vi.fn().mockResolvedValue({ insertedCount: 3 });
+    setMockCollection("nationalPartyElections", { find: electionFind([], []), insertMany });
+    setMockCollection("politicalParties", {
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([ukParty]) }),
+    });
+    setMockCollection("characters", {
+      find: vi.fn().mockReturnValue({
+        project: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+      }),
+    });
+    const { createMissingNationalElections } = await import("./nationalPartyElections");
+    await createMissingNationalElections(120, 72, new Date(), undefined);
+    expect(insertMany).toHaveBeenCalledOnce();
+    expect(insertMany.mock.calls[0][0]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ countryId: "UK", durationTurns: 96, endTurn: 216 }),
+      ])
+    );
+  });
+
   it("does not align parties with a voted custom duration", async () => {
     const customParty = {
       ...party,

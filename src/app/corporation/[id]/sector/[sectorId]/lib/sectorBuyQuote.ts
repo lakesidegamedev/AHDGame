@@ -6,6 +6,7 @@ const STALE_QUOTE_MESSAGES = new Set([
   "The sites changed. Refresh the purchase quote.",
   "Refresh and confirm the current strategy conversion cost.",
   "Site changed. Refresh the quote.",
+  "The sector offer changed. Get a fresh quote.",
 ]);
 
 const QUOTE_REFRESHED_TEXT =
@@ -43,6 +44,16 @@ export async function submitSectorPurchase(args: {
     body: JSON.stringify({
       buyerCorporationId: forSaleInfo.viewerCorporationId,
       expectedPriceAnchor,
+      ...(forSaleInfo.npcOffer
+        ? {
+            npcOffer: {
+              premiumPercent: forSaleInfo.npcOffer.premiumPercent,
+              quotedTurn: forSaleInfo.npcOffer.quotedTurn,
+              worldEpoch: forSaleInfo.npcOffer.worldEpoch,
+              totalLocal: forSaleInfo.priceInViewerCapital,
+            },
+          }
+        : {}),
       expectedConversion: forSaleInfo.conversion
         ? { ...forSaleInfo.conversion.terms, totalLocal: forSaleInfo.priceInViewerCapital }
         : undefined,
@@ -54,7 +65,10 @@ export async function submitSectorPurchase(args: {
   if (res.status !== 409) return { ok: false, errorText, refreshed: null };
   const staleQuote = isStaleQuoteRefusal(res.status, result);
   try {
-    const quoteRes = await doFetch(`/api/corporations/${corpId}/sectors/${sectorId}`, {
+    const query = forSaleInfo.npcOffer
+      ? `?npcPremiumPercent=${forSaleInfo.npcOffer.premiumPercent}`
+      : "";
+    const quoteRes = await doFetch(`/api/corporations/${corpId}/sectors/${sectorId}${query}`, {
       cache: "no-store",
     });
     if (!quoteRes.ok) return { ok: false, errorText, refreshed: null };
