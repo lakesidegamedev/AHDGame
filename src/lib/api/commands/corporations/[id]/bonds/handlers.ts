@@ -60,7 +60,7 @@ import { logWireEvent, wireHeadlineBond } from "@/lib/wireEvent";
 import { shouldRedactCorporation } from "@/lib/corporations/redaction";
 import { isSittingCeoOfControllingParent } from "@/lib/corporations/reservedCorporateHoldings";
 import { canDirectSubsidiaryAsParent } from "@/lib/corporations/subsidiaries/authorization";
-import { changeSba, quoteSba } from "@/lib/banking/sbaLine";
+import { changeSba, sbaCreditDetails } from "@/lib/banking/sbaLine";
 import { namedLoanInstalment } from "@/lib/banking/rules/loans";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import type { BankLoan } from "@/lib/db/types/bank";
@@ -569,7 +569,7 @@ export async function GET(request: Request, { params }: RouteParams) {
         untilTurn: corporation.bondDefaultCreditPenaltyUntilTurn ?? null,
       },
       totalDebt,
-      sbaLine: isCeo ? await quoteSba(db, corporation, currentTurn) : null,
+      ...(isCeo ? await sbaCreditDetails(db, corporation, currentTurn) : { sbaLine: null }),
       bankLoans,
       debtBreakdown: {
         bonds: Math.round(bondDebtAnchor),

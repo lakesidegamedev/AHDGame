@@ -1,5 +1,7 @@
 "use client";
-import { useState } from "react";
+import { formatCount } from "@/lib/ui/numbers";
+import { sbaBankUrl } from "@/lib/banking/sbaLinks";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { SbaQuote } from "@/lib/banking/sbaLine";
 import { formatBankMoney, formatRatePercent } from "@/components/banking/formatBankMoney";
@@ -14,6 +16,13 @@ export function SbaCredit({
   id: string;
   refresh: () => void;
 }) {
+  const amountField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (window.location.hash === "#sba-credit") {
+      document.getElementById("sba-credit")?.scrollIntoView?.({ block: "start" });
+      amountField.current?.focus({ preventScroll: true });
+    }
+  }, [id]);
   const send = useEconomicIntent();
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,7 +74,9 @@ export function SbaCredit({
         ).map(([label, n]) => (
           <div key={label}>
             <div className="text-muted">{label}</div>
-            <strong className="tabular-nums">{money(n)}</strong>
+            <strong className="tabular-nums">
+              {label === "Available" ? formatCount(n) + " " + q.currency : money(n)}
+            </strong>
           </div>
         ))}
       </div>
@@ -79,7 +90,7 @@ export function SbaCredit({
           {q.privateRate !== undefined && (
             <>
               Private SBA reference {formatRatePercent(q.privateRate)}.{" "}
-              <Link className="text-accent underline" href="/banking">
+              <Link className="text-accent underline" href={sbaBankUrl(id)}>
                 Compare bank offers
               </Link>
             </>
@@ -88,11 +99,13 @@ export function SbaCredit({
       )}
       {!q.available && (
         <p className="text-muted">
-          Repayment only. Check eligibility, outstanding debt and available equity.
+          {due > 0 ? "Repayment only." : "No funds available to draw."} Check eligibility, debt and
+          available equity.
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
         <input
+          ref={amountField}
           aria-label="SBA amount"
           placeholder={q.currency}
           className="w-36 rounded border border-card-border bg-transparent px-2 py-1"

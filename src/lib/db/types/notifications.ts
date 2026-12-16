@@ -66,6 +66,7 @@ export const NOTIFICATION_TYPES = [
   "corp_nationalization_risk",
   "corp_privatization_offered",
   "corp_privatization_resolved",
+  "corp_sba_available",
   "corp_credit_rating_change",
   "corp_bond_due_soon",
   "corp_bond_repaid",
