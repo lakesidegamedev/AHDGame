@@ -12,6 +12,7 @@ const createInMemoryDb = () => createTransactionalMemoryDb().memory;
 import { getDb } from "@/lib/mongodb";
 import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types/indexFund";
 import { runIndexFundCron } from "./fundCron";
+import * as payouts from "./queuedPayoutBatch";
 import { orderQueuedRedemptionFunds } from "./rules/queuedRedemptionRotation";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
@@ -132,7 +133,33 @@ describe("index fund cron queued-redemption fairness", () => {
     expect(snapshots).toBe(FUNDS * turns);
   });
 
-  it("starts the next disjoint payout while the first payout is in flight", async () => {
+  it("settles both rotated claims in one transaction when their holders are disjoint", async () => {
+    const w = world();
+    const turn = 25;
+    await queueOnePerFund(w, turn);
+    const expected = orderQueuedRedemptionFunds(
+      w.funds.map((fund) => String(fund._id)),
+      BUDGET,
+      turn
+    ).slice(0, BUDGET);
+    const wave = vi.spyOn(payouts, "settleQueuedPayoutWave");
+    try {
+      const result = await runIndexFundCron(w.db, {
+        currentTurn: turn,
+        queuedRedemptionClaimsPerPass: BUDGET,
+      });
+      expect(result.errors).toEqual([]);
+      expect(result.redemptionsPaid).toBe(BUDGET);
+      expect(wave).toHaveBeenCalledTimes(1);
+      expect(wave.mock.calls[0][1].map(({ fund }) => String(fund._id))).toEqual(expected);
+      expect(await wave.mock.results[0].value).toEqual([1, 1]);
+      expect(await servedFundIds(w.db)).toEqual(new Set(expected));
+    } finally {
+      wave.mockRestore();
+    }
+  });
+
+  it("starts the next disjoint fallback payout while the first payout is in flight", async () => {
     const w = world();
     const turn = 25;
     await queueOnePerFund(w, turn);
@@ -167,6 +194,9 @@ describe("index fund cron queued-redemption fairness", () => {
       return write(ops);
     });
 
+    // A successful combined transaction has no individual payout markers.
+    // Exercise the same concurrency guarantee when its claim guard misses.
+    const wave = vi.spyOn(payouts, "settleQueuedPayoutWave").mockResolvedValueOnce(undefined);
     const run = runIndexFundCron(w.db, {
       currentTurn: turn,
       queuedRedemptionClaimsPerPass: BUDGET,
@@ -180,6 +210,7 @@ describe("index fund cron queued-redemption fairness", () => {
         { timeout: 5000 }
       );
     } finally {
+      wave.mockRestore();
       releaseFirst();
       const result = await run;
       expect(result.errors).toEqual([]);
