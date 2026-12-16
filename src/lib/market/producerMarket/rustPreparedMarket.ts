@@ -124,6 +124,13 @@ export class PreparedRustMarket {
   private readonly templateIds: Set<string>;
   private readonly templateIndices: number[];
   private readonly activeOrderMask: Uint8Array;
+  private decodedOrders?: {
+    results: ProducerMarketResult["orders"];
+    buyers: ProducerMarketResult["tradeReceipt"]["orders"];
+    source: readonly PurchaseOrder[];
+    bySlot: (ProducerMarketResult["orders"][number] | undefined)[];
+  };
+
   private spilloverUnitsByOrder: ReadonlyMap<string, number> | undefined;
 
   constructor(
@@ -219,6 +226,7 @@ export class PreparedRustMarket {
   }
 
   dispose() {
+    this.decodedOrders = undefined;
     if (this.disposed) return;
     this.disposed = true;
     this.wasmMarket.free();
@@ -318,6 +326,30 @@ export class PreparedRustMarket {
 
   orderIndex(id: string) {
     return this.packed.orderIdxById.get(id);
+  }
+
+  /** Only the matching full pass can use these slots. Rebuilds can reorder buyers. */
+  orderLookupsFor(result: ProducerMarketResult) {
+    const rows = this.decodedOrders;
+    if (!rows || rows.results !== result.orders || rows.buyers !== result.tradeReceipt.orders)
+      return undefined;
+    const index = this.packed.orderIdxById;
+    const { source, bySlot } = rows;
+    return {
+      bySlot,
+      orderResults: {
+        get(id: string) {
+          const slot = index.get(id);
+          return slot === undefined ? undefined : bySlot[slot];
+        },
+      },
+      buyerById: {
+        get(id: string) {
+          const slot = index.get(id);
+          return slot === undefined || !bySlot[slot] ? undefined : source[slot];
+        },
+      },
+    };
   }
 
   patchBuyerOrdersIfCompatible(consumerOrders: readonly PurchaseOrder[], partial = false): boolean {
@@ -667,6 +699,9 @@ export class PreparedRustMarket {
     const rawSummary = omitReceiptFills
       ? null
       : this.wasmMarket.trade_flow_summary(this.orderKindIds, Math.max(1, this.kindLabels.length));
+    const bySlot = omitReceiptFills
+      ? undefined
+      : new Array<ProducerMarketResult["orders"][number] | undefined>(snapshot.orders.length);
     const result = unpackRustMarket(
       {
         ...this.input,
@@ -677,9 +712,13 @@ export class PreparedRustMarket {
       },
       this.packed,
       bytes,
-      this.templateIds.size ? this.activeOrderMask : undefined
+      this.templateIds.size ? this.activeOrderMask : undefined,
+      bySlot
     );
     const { orders, fills } = result.tradeReceipt;
+    this.decodedOrders = bySlot
+      ? { results: result.orders, buyers: orders, source: snapshot.orders, bySlot }
+      : undefined;
     if (orders.length !== snapshot.orders.length && rustBinaryFillViews.has(fills)) {
       const slots = new Uint32Array(snapshot.orders.length).fill(NONE);
       let next = 0;
@@ -704,25 +743,13 @@ export class PreparedRustMarket {
       }
       seedFundedSupplySettlementSummary(result.tradeReceipt, flows);
     }
-    if (this.templateIds.size === 0) {
-      if (rawSummary)
-        seedProducerTradeFlowSummary(
-          result.tradeReceipt,
-          rawSummary,
-          this.kindLabels,
-          snapshot.orders,
-          this.accountIds,
-          this.packed.countryList,
-          this.packed.commList
-        );
-      return result;
-    }
     if (rawSummary)
       seedProducerTradeFlowSummary(
         result.tradeReceipt,
         rawSummary,
         this.kindLabels,
         snapshot.orders,
+        this.activeOrderMask,
         this.accountIds,
         this.packed.countryList,
         this.packed.commList
@@ -924,6 +951,7 @@ export function bindPreparedProductionMarket(
       market.patchResidualOrdersOnly(orders),
     patchSpilloverUnits: (units: ReadonlyMap<string, number>) => market.patchSpilloverUnits(units),
     orderIndex: (id: string) => market.orderIndex(id),
+    orderLookupsFor: (result: ProducerMarketResult) => market.orderLookupsFor(result),
     setAccountCredit: (index: number, value: number) => market.setAccountCredit(index, value),
     creditAccounts,
   };

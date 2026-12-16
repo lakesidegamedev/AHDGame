@@ -88,7 +88,7 @@ const add = (target: UnitsByKind, kind: MarketAccountKind, units: number) => {
 export function attributeCountryBooks(input: {
   orders: readonly PurchaseOrder[];
   offers: readonly ProducerOffer[];
-  orderResults: ReadonlyMap<string, { deliveredUnits: number }>;
+  orderResults: Pick<ReadonlyMap<string, { deliveredUnits: number }>, "get">;
   offerResults: ReadonlyMap<string, { deliveredUnits: number }>;
   kindOf: (accountId: string) => MarketAccountKind;
 }): { books: CountryBookAttribution[]; companies: CompanyBookRow[] } {
