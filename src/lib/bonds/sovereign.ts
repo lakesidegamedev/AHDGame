@@ -560,18 +560,16 @@ export async function calculateSovereignRolloverAmount(
   turn: number
 ): Promise<number> {
   const activeBonds = await bondsCollection(db)
-    .find({
-      issuerType: "sovereign",
-      countryId,
-      matured: false,
-      defaulted: false,
-    })
+    .find(
+      { issuerType: "sovereign", countryId, matured: false, defaulted: false },
+      { projection: { maturityTurn: 1, totalIssued: 1, publicFloat: 1 } }
+    )
     .toArray();
   const budget = await federalBudgetCollection<
     Pick<FederalBudget, "_id" | "debt" | "countryId" | "currencyCode">
   >(db).findOne(
     { _id: getNationalBudgetId(countryId) },
-    { projection: { debt: 1, countryId: 1, currencyCode: 1 } }
+    { projection: { "debt.principal": 1, countryId: 1, currencyCode: 1 } }
   );
   // The pool exchanges its maturing float at par for fresh 48-turn paper
   // (publicFloatSovereignNovation.ts), so that share never needs cash. Only
