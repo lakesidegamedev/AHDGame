@@ -298,6 +298,7 @@ export type ProducerPhysicalEnv = Pick<
   wholePlants?: boolean;
   /** gameConfig.retailV2Enabled: true activates Retail V2 stock-holding stores (false = off). */
   retailV2Enabled?: boolean;
+  conglomerateScopeStage?: number;
   /** Last settled funded producer turn when missed turns leave it behind the previous turn. */
   producerOpeningTurn?: number;
   producerOpeningTurnsBySector?: ReadonlyMap<string, number>;
