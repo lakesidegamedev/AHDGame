@@ -388,20 +388,38 @@ export function buildProducerInputOrders({
         orderId: string,
         reservation?: ProducerInputReservation
       ): PurchaseOrder => {
-        const order: PurchaseOrder = {
-          id: orderId,
-          ...(internalAccounting ? { internalAccountingSiteId: p.id } : {}),
-          accountId: p.accountId,
-          commodity: recipe.commodity,
-          book: recipe.book,
-          units: reservation ? Math.min(units, reservation.units) : units,
-          maximumUnitPrice: reservation ? reservation.unitPrice : recipe.maximumUnitPrice,
-          priority: reservation?.priority ?? 1,
-          fairShare: true,
-          eligibleOfferIds: reservation
-            ? (input.eligibleOffersByOrder?.[orderId] ?? publicEligible)
-            : publicEligible,
-        };
+        // A spread in the middle of an order makes the remaining fields
+        // dynamic. Keep both layouts fixed and retain the receipt key order.
+        const requested = reservation ? Math.min(units, reservation.units) : units;
+        const maximumUnitPrice = reservation ? reservation.unitPrice : recipe.maximumUnitPrice;
+        const priority = reservation?.priority ?? 1;
+        const eligibleOfferIds = reservation
+          ? (input.eligibleOffersByOrder?.[orderId] ?? publicEligible)
+          : publicEligible;
+        const order: PurchaseOrder = internalAccounting
+          ? {
+              id: orderId,
+              internalAccountingSiteId: p.id,
+              accountId: p.accountId,
+              commodity: recipe.commodity,
+              book: recipe.book,
+              units: requested,
+              maximumUnitPrice,
+              priority,
+              fairShare: true,
+              eligibleOfferIds,
+            }
+          : {
+              id: orderId,
+              accountId: p.accountId,
+              commodity: recipe.commodity,
+              book: recipe.book,
+              units: requested,
+              maximumUnitPrice,
+              priority,
+              fairShare: true,
+              eligibleOfferIds,
+            };
         if (country) order.countryId = country;
         if (p.stateId) order.stateId = p.stateId;
         if (reservation) {
