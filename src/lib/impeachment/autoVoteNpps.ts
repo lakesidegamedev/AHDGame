@@ -1,6 +1,6 @@
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import type { Db } from "@/lib/mongodb";
-import { ObjectId } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
 import type { NPP } from "@/lib/db/types/npp";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { PoliticalParty } from "@/lib/db/types/party";
@@ -292,6 +292,9 @@ export async function autoVoteNppsForImpeachmentStage(
   const tallyOf = (value: ImpeachmentVoteValue) =>
     value === "aye" ? votesForField : value === "nay" ? votesAgainstField : votesAbstainField;
 
+  const ops: AnyBulkWriteOperation<Impeachment>[] = [];
+  const written: Array<{ nppKey: string; choice: ImpeachmentVoteValue }> = [];
+  const now = new Date();
   const seenNppIds = new Set<string>();
   for (const official of officials) {
     if (!official.nppId) continue;
@@ -318,30 +321,37 @@ export async function autoVoteNppsForImpeachmentStage(
     if (previousVote === choice) continue;
 
     const weight = official.seatsHeld ?? 1;
-    const result = previousVote
-      ? await impeachmentsCollection(db).updateOne(
-          {
-            _id: impeachment._id,
-            stage: impeachment.stage,
-            [`${voteField}.${nppKey}`]: previousVote,
-          },
-          {
-            $set: { [`${voteField}.${nppKey}`]: choice, updatedAt: new Date() },
-            $inc: { [tallyOf(choice)]: weight, [tallyOf(previousVote)]: -weight },
+    ops.push({
+      updateOne: previousVote
+        ? {
+            filter: {
+              _id: impeachment._id,
+              stage: impeachment.stage,
+              [`${voteField}.${nppKey}`]: previousVote,
+            },
+            update: {
+              $set: { [`${voteField}.${nppKey}`]: choice, updatedAt: now },
+              $inc: { [tallyOf(choice)]: weight, [tallyOf(previousVote)]: -weight },
+            },
           }
-        )
-      : await impeachmentsCollection(db).updateOne(
-          {
-            _id: impeachment._id,
-            stage: impeachment.stage,
-            [`${voteField}.${nppKey}`]: { $exists: false },
+        : {
+            filter: {
+              _id: impeachment._id,
+              stage: impeachment.stage,
+              [`${voteField}.${nppKey}`]: { $exists: false },
+            },
+            update: {
+              $set: { [`${voteField}.${nppKey}`]: choice, updatedAt: now },
+              $inc: { [tallyOf(choice)]: weight },
+            },
           },
-          {
-            $set: { [`${voteField}.${nppKey}`]: choice, updatedAt: new Date() },
-            $inc: { [tallyOf(choice)]: weight },
-          }
-        );
-    if (result.modifiedCount > 0) votes[nppKey] = choice;
+    });
+    written.push({ nppKey, choice });
+  }
+
+  if (ops.length > 0) {
+    await impeachmentsCollection(db).bulkWrite(ops);
+    for (const { nppKey, choice } of written) votes[nppKey] = choice;
   }
 
   return votes;
