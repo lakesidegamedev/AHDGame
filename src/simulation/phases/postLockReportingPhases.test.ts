@@ -14,6 +14,7 @@ vi.mock("@/lib/banking/publishLoanInterest", () => ({
 vi.mock("@/lib/telemetry/longHorizon/telemetry", () => ({
   appendMacroTelemetry: vi.fn(),
   resolveLongHorizonContext: vi.fn(),
+  resolveLongHorizonWorld: vi.fn(),
 }));
 vi.mock("@/lib/utils/approvalSnapshotRun", () => ({ snapshotApprovalsForTurn: vi.fn() }));
 vi.mock("@/lib/metricHistory", () => ({ snapshotMetricHistory: vi.fn() }));
