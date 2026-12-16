@@ -1,7 +1,20 @@
 import { decideTwoRoundPresident, type TwoRoundDecision } from "./twoRoundPresident";
 
-export type UsPresidentialAmendmentMethod = "national_plurality" | "national_runoff";
+export const US_PRESIDENTIAL_AMENDMENT_METHODS = ["national_plurality", "national_runoff"] as const;
+export type UsPresidentialAmendmentMethod = (typeof US_PRESIDENTIAL_AMENDMENT_METHODS)[number];
 export type UsPresidentialElectionMethod = "electoral_college" | UsPresidentialAmendmentMethod;
+
+export const US_PRESIDENTIAL_METHOD_LABELS: Record<UsPresidentialElectionMethod, string> = {
+  electoral_college: "Electoral College",
+  national_plurality: "National popular vote",
+  national_runoff: "Two-round national vote",
+};
+
+export const US_PRESIDENTIAL_AMENDMENT_TEXT: Record<UsPresidentialAmendmentMethod, string> = {
+  national_plurality: "The presidential ticket with the most votes nationwide wins.",
+  national_runoff:
+    "A presidential ticket that wins a majority nationwide is elected. Otherwise, the top two tickets meet in a runoff.",
+};
 
 export interface RatifiedUsPresidentialAmendment {
   proposalId: string;

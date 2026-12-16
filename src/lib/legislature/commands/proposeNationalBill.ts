@@ -69,11 +69,17 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { billsCollection } from "@/lib/db/repositories/bills";
+import {
+  US_PRESIDENTIAL_AMENDMENT_TEXT,
+  US_PRESIDENTIAL_METHOD_LABELS,
+  type UsPresidentialAmendmentMethod,
+} from "@/lib/elections/rules/usPresidentialAmendment";
 
 const VOTING_DURATION_HOURS = 24;
 const VOTING_DURATION_MS = VOTING_DURATION_HOURS * 60 * 60 * 1000;
 
 export interface ProposeNationalBillInput {
+  usPresidentialAmendmentMethod?: UsPresidentialAmendmentMethod;
   supplyPlan?: SupplyPlan;
   title: string;
   summary: string;
@@ -161,7 +167,28 @@ async function proposeNationalBillInTransaction(
     fullText,
     provisions: clientProvisions,
     confirmElectionRisk,
+    usPresidentialAmendmentMethod,
   } = input;
+
+  if (usPresidentialAmendmentMethod) {
+    if (
+      !isUsCongress ||
+      category !== "custom" ||
+      clientProvisions.length > 0 ||
+      input.proposeViaPartyNpp
+    ) {
+      return {
+        status: 400,
+        body: { error: "File a presidential amendment separately in the US House or Senate." },
+      };
+    }
+    if (gameState?.usPresidentialAmendment?.method === usPresidentialAmendmentMethod) {
+      return {
+        status: 409,
+        body: { error: "That presidential election method is already in force." },
+      };
+    }
+  }
 
   const isSupply = category === "appropriations";
   if (isSupply) {
@@ -289,7 +316,16 @@ async function proposeNationalBillInTransaction(
   const usingAdminOverride =
     isAdmin && !official && !(isNationalOmnibusSupply && omnibusAuthority?.canDraft);
   const usingSovereignOverride =
-    !isSupply && !input.proposeViaPartyNpp && mayRuleByDecree(character, countryId);
+    !usPresidentialAmendmentMethod &&
+    !isSupply &&
+    !input.proposeViaPartyNpp &&
+    mayRuleByDecree(character, countryId);
+  if (usPresidentialAmendmentMethod && !official) {
+    return {
+      status: 403,
+      body: { error: "A sitting member of Congress must introduce this amendment." },
+    };
+  }
   if (isUsCongress && chamber === "joint" && !usingSovereignOverride) {
     return {
       status: 400,
@@ -858,8 +894,15 @@ async function proposeNationalBillInTransaction(
     _id: billId,
     countryId,
     stateId,
-    title: omnibusTitle,
-    summary: summary.trim(),
+    title: usPresidentialAmendmentMethod
+      ? `${US_PRESIDENTIAL_METHOD_LABELS[usPresidentialAmendmentMethod]} amendment`
+      : omnibusTitle,
+    summary: usPresidentialAmendmentMethod
+      ? US_PRESIDENTIAL_AMENDMENT_TEXT[usPresidentialAmendmentMethod]
+      : summary.trim(),
+    ...(usPresidentialAmendmentMethod && {
+      usPresidentialAmendment: { method: usPresidentialAmendmentMethod },
+    }),
     ...(fullText?.trim() ? { fullText: fullText.trim() } : {}),
     originChamber: chamberKey,
     currentChamber: isUsCongress && chamberKey === "joint" ? "house" : chamberKey,
