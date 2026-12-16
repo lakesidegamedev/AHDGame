@@ -50,6 +50,17 @@ describe("closing telemetry context", () => {
 });
 
 describe("closing money supply", () => {
+  it("does not fetch turnover for an excluded vital signs report", async () => {
+    const db = { collection: vi.fn() };
+    const runtime = {
+      isPhaseEligible: (name: string) => name !== "economicVitalSigns",
+      runPhase: async () => null,
+    };
+    const reports = postLockReportingSteps.find((step) => step.key === "closingReports")!;
+    await reports.execute({ db, newTurn: 50, phaseResults: {} } as never, runtime as never);
+    expect(db.collection).not.toHaveBeenCalled();
+  });
+
   it("runs after the lock and before economic vital signs", async () => {
     const inLock = getLedgerBalanceSnapshotPhases()[0]!;
     const phases: string[] = [];

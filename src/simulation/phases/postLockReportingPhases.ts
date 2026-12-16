@@ -22,6 +22,8 @@ import { processCountryBriefs } from "@/lib/country/background/countryBriefs";
 import { isLedgerShadowEnabledFromConfig } from "@/lib/ledger/featureFlag";
 import { reconcileTurn } from "@/lib/ledger/reconcile";
 import { attachVitalSignsReconciliation } from "@/lib/turn/economicVitalSigns";
+import { vitalSignsWindowStart } from "@/lib/economy/economicVitalSignsHelpers";
+import { prefetchLedgerHistory } from "@/lib/economy/ledgerTurnoverCache";
 import { snapshotEconomicVitalSigns } from "@/lib/economy/economicVitalSigns";
 import {
   generateStockExchangeSnapshots,
@@ -147,9 +149,14 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
             phaseResults.moneySupplySnapshot = { currenciesProcessed };
           }
         });
+      const history = runtime.isPhaseEligible?.("economicVitalSigns")
+        ? prefetchLedgerHistory(db, vitalSignsWindowStart(newTurn), newTurn)
+        : undefined;
       const vitalSignsP = Promise.all([stockExchangeP, wealthListP, moneySupplyP])
         .then(() =>
-          runtime.runPhase("economicVitalSigns", () => snapshotEconomicVitalSigns(db, newTurn))
+          runtime.runPhase("economicVitalSigns", () =>
+            snapshotEconomicVitalSigns(db, newTurn, history)
+          )
         )
         .then((snapshot) => {
           if (snapshot) {
