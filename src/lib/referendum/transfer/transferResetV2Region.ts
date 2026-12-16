@@ -1,19 +1,132 @@
 import type { Db } from "mongodb";
-import type { GameState } from "@/lib/db/types/gameState";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { ResetRegionalOpeningBoard } from "@/lib/resetFinance/rules/regionalOpeningBoard";
 import type { ResetLawOpeningBoard } from "@/lib/resetLegislation/rules/openingBoard";
 import type { ResetMetricSnapshot } from "@/lib/resetMetrics/rules/snapshot";
+import { inheritedCalibrationRegion } from "@/lib/resetMetrics/rules/conversionCalibration";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
-import { resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
+import { isResetV2Country, resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 import {
+  transferResetV2Fiscal,
   transferResetV2FiscalToIreland,
+  transferResetV2Law,
   transferResetV2LawToIreland,
+  transferResetV2Metric,
   transferResetV2MetricToIreland,
 } from "./rules/resetV2Transfer";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { resetMetricSnapshotsCollection } from "@/lib/db/repositories/resetMetricSnapshots";
 import { resetLawOpeningBoardsCollection } from "@/lib/db/repositories/resetLawOpeningBoards";
 import { resetRegionalOpeningBoardsCollection } from "@/lib/db/repositories/resetRegionalOpeningBoards";
+
+const VERSION_PROJECTION = {
+  preset: 1,
+  resetWorldId: 1,
+  metricsSystemVersion: 1,
+  legislationSystemVersion: 1,
+  cabinetSystemVersion: 1,
+  demographicsSystemVersion: 1,
+  resetVersionSeeds: 1,
+} as const;
+
+async function retainCohortCalibration(board: ResetMetricSnapshot, regionId: string) {
+  if (board.modeledOpening) return board;
+  const source = inheritedCalibrationRegion(board.countryId, regionId);
+  const {
+    openingLifeCalibration1991,
+    openingFertilityPolicyInputs1991,
+    openingMigrationPolicyInputs1991,
+  } = await import("@/lib/resetMetrics/openingSeed1991");
+  const cohortLife: Readonly<
+    Record<string, Record<string, { openingYears: number; modeledYears: number }>>
+  > = openingLifeCalibration1991();
+  const fertility: Readonly<Record<string, Record<string, number>>> =
+    openingFertilityPolicyInputs1991();
+  const migration: Readonly<Record<string, Record<string, number>>> =
+    openingMigrationPolicyInputs1991();
+  const life = cohortLife[source.countryId]?.[source.regionId];
+  const birthRateIndex = fertility[source.countryId]?.[source.regionId];
+  const migrationRate = migration[source.countryId]?.[source.regionId];
+  if (!life || birthRateIndex === undefined || migrationRate === undefined) {
+    throw new Error(`Missing cohort calibration for ${board._id}`);
+  }
+  return {
+    ...board,
+    modeledOpening: { preset: "1991-default", year: 1991, life, birthRateIndex, migrationRate },
+  };
+}
+
+/** Move the active regional books in the same transaction as the treaty. */
+export async function transferCededResetV2Region(
+  db: Db,
+  regionId: string,
+  fromCountryId: CountryId,
+  toCountryId: CountryId,
+  scale: number
+): Promise<void> {
+  const gameState = await gameStateCollection(db).findOne(
+    { _id: "current" },
+    { projection: VERSION_PROJECTION }
+  );
+  if (!gameState?.resetWorldId) return;
+  const source = resetSystemVersionsForCountry(gameState, RESET_V2_READY, fromCountryId);
+  const target = resetSystemVersionsForCountry(gameState, RESET_V2_READY, toCountryId);
+  const moveMetrics = target.metrics === "v2";
+  const moveLegislation = target.legislation === "v2";
+  if (!moveMetrics && source.metrics !== "v2" && !moveLegislation && source.legislation !== "v2")
+    return;
+
+  const worldId = gameState.resetWorldId;
+  const sourceKey = { _id: `${fromCountryId}:${regionId}`, worldId };
+  const targetKey = { _id: `${toCountryId}:${regionId}` };
+  const metrics = resetMetricSnapshotsCollection<ResetMetricSnapshot>(db);
+  const laws = resetLawOpeningBoardsCollection<ResetLawOpeningBoard>(db);
+  const finance = resetRegionalOpeningBoardsCollection<ResetRegionalOpeningBoard>(db);
+
+  // MongoDB does not support parallel commands in a transaction. Complete the
+  // source reads before replacing or dropping any of these live records.
+  const metric = source.metrics === "v2" ? await metrics.findOne(sourceKey) : null;
+  const law = source.legislation === "v2" ? await laws.findOne(sourceKey) : null;
+  const fiscal = source.legislation === "v2" ? await finance.findOne(sourceKey) : null;
+  if (moveMetrics && (!metric || !isResetV2Country(toCountryId))) {
+    throw new Error(`Missing transferable metric board for ${sourceKey._id}`);
+  }
+  if (moveLegislation && (!law || !fiscal || !isResetV2Country(toCountryId))) {
+    throw new Error(`Missing transferable law or fiscal board for ${sourceKey._id}`);
+  }
+  if (isResetV2Country(toCountryId)) {
+    if (moveMetrics && metric) {
+      const calibrated =
+        target.demographics === "v2" ? await retainCohortCalibration(metric, regionId) : metric;
+      const moved = transferResetV2Metric(calibrated, toCountryId, regionId, scale);
+      for (const observation of Object.values(moved.observations)) {
+        if (!observation.countryBasis || observation.countryBasis.countryId === toCountryId)
+          continue;
+        observation.status = "proxy";
+        observation.note +=
+          " Inherited from the prior government pending the receiving country's measurement.";
+        delete observation.countryBasis;
+        delete observation.definitionVersion;
+      }
+      await metrics.replaceOne(targetKey, moved, { upsert: true });
+    }
+    if (moveLegislation && law && fiscal) {
+      await laws.replaceOne(targetKey, transferResetV2Law(law, toCountryId, regionId, scale), {
+        upsert: true,
+      });
+      await finance.replaceOne(
+        targetKey,
+        transferResetV2Fiscal(fiscal, toCountryId, regionId, scale),
+        {
+          upsert: true,
+        }
+      );
+    }
+  }
+  if (metric) await metrics.deleteOne(sourceKey);
+  if (law) await laws.deleteOne(sourceKey);
+  if (fiscal) await finance.deleteOne(sourceKey);
+}
 
 /** Move Northern Ireland's world-bound v2 regional boards into Ireland. */
 export async function transferResetV2RegionToIreland(
@@ -25,15 +138,7 @@ export async function transferResetV2RegionToIreland(
   const gameState = await gameStateCollection(db).findOne(
     { _id: "current" },
     {
-      projection: {
-        preset: 1,
-        resetWorldId: 1,
-        metricsSystemVersion: 1,
-        legislationSystemVersion: 1,
-        cabinetSystemVersion: 1,
-        demographicsSystemVersion: 1,
-        resetVersionSeeds: 1,
-      },
+      projection: VERSION_PROJECTION,
     }
   );
   if (!gameState?.resetWorldId) return;

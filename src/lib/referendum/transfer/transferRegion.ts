@@ -38,7 +38,10 @@ import { reapportionNationalBudget } from "./reapportionNationalBudget";
 import { convertTransferredResidentsCurrency } from "./convertTransferredResidentsCurrency";
 import { reseedJoinedRegionElections } from "./reseedJoinedRegionElections";
 import { rescaleRegionDelegations } from "@/lib/country/apportionChamber";
-import { transferResetV2RegionToIreland } from "./transferResetV2Region";
+import {
+  transferCededResetV2Region,
+  transferResetV2RegionToIreland,
+} from "./transferResetV2Region";
 import { ensureIrelandResetV2ForReunification } from "@/lib/countries/ie/resetV2/ensureForReunification";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import type { Document } from "mongodb";
@@ -70,6 +73,8 @@ export interface TransferRegionArgs {
    */
   relocateToRegionId: string | null;
   currentTurn: number;
+  /** Treaty cessions transfer the live books between two continuing governments. */
+  peaceCession?: boolean;
   /**
    * Skip the two COUNTRY-wide passes at the end, leaving them to the caller.
    *
@@ -114,6 +119,7 @@ async function transferRegionInTransaction(
     votingSystem,
     relocateToRegionId,
     currentTurn,
+    peaceCession = false,
     deferCountryWidePasses = false,
   } = args;
 
@@ -148,6 +154,9 @@ async function transferRegionInTransaction(
   if (currencyPair?.kind === "missing-rate")
     throw new Error("Region transfer requires usable exchange rates");
   const currencyScale = currencyPair?.kind === "convert" ? currencyPair.scale : 1;
+  if (peaceCession && !reunifyingNorthernIreland) {
+    await transferCededResetV2Region(db, regionId, fromCountryId, toCountryId, currencyScale);
+  }
   if (reunifyingNorthernIreland) {
     // The carried delegation can include NPPs living elsewhere in the UK.
     // Their corporations follow them after evacuation, so resolve worldwide

@@ -115,6 +115,7 @@ export async function applyPeaceTerm(
       votingSystem: neighbor.votingSystem,
       relocateToRegionId: capitalRegionId,
       currentTurn: ctx.currentTurn,
+      peaceCession: true,
     });
     if (!result.ok)
       throw new RegionCessionRejected("The region changed before the offer could be accepted.");
