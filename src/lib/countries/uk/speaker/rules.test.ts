@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { countCommonsSpeakerElection, type CommonsSpeakerMember } from "./rules";
+import {
+  commonsSpeakerNominations,
+  countCommonsSpeakerElection,
+  newCommonsSpeakerElection,
+  type CommonsSpeakerMember,
+} from "./rules";
 
 const members: CommonsSpeakerMember[] = [
   { id: "alice", party: "party-a", seats: 1, isNpp: false },
@@ -39,5 +44,24 @@ describe("Commons Speaker elections", () => {
         {}
       ).winnerId
     ).toBeNull();
+  });
+
+  it("adds a non-player nominee for an unrepresented party when nominations close", () => {
+    const election = newCommonsSpeakerElection(100);
+    expect(election).toMatchObject({ nominationEndsOnTurn: 112, votingEndsOnTurn: 124 });
+    expect(
+      commonsSpeakerNominations(
+        members,
+        new Set(["carol"]),
+        [
+          { memberId: "alice", nominatedOnTurn: 101 },
+          { memberId: "carol", nominatedOnTurn: 102 },
+        ],
+        election.nominationEndsOnTurn
+      )
+    ).toEqual([
+      { memberId: "alice", nominatedOnTurn: 101 },
+      { memberId: "members-b", nominatedOnTurn: 112 },
+    ]);
   });
 });

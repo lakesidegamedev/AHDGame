@@ -10,6 +10,53 @@ export interface CommonsSpeakerNomination {
   nominatedOnTurn: number;
 }
 
+export interface CommonsSpeakerElection {
+  nominationEndsOnTurn: number;
+  votingEndsOnTurn: number;
+  nominations: CommonsSpeakerNomination[];
+  ballots: Record<string, string>;
+}
+
+export interface CommonsSpeakerState {
+  parliament: string;
+  revision: number;
+  election?: CommonsSpeakerElection;
+  holder?: { memberId: string; electedOnTurn: number };
+  lastResult?: CommonsSpeakerCandidateResult[];
+}
+
+export function newCommonsSpeakerElection(turn: number): CommonsSpeakerElection {
+  return {
+    nominationEndsOnTurn: turn + 12,
+    votingEndsOnTurn: turn + 24,
+    nominations: [],
+    ballots: {},
+  };
+}
+
+export function commonsSpeakerNominations(
+  members: readonly CommonsSpeakerMember[],
+  executiveMembers: ReadonlySet<string>,
+  nominations: readonly CommonsSpeakerNomination[],
+  nominationEndsOnTurn: number
+): CommonsSpeakerNomination[] {
+  const eligible = eligibleCommonsSpeakerMembers(members, executiveMembers);
+  const memberById = new Map(eligible.map((member) => [member.id, member]));
+  const current = nominations.filter((entry) => memberById.has(entry.memberId));
+  const partiesWithNominees = new Set(
+    current.map((entry) => memberById.get(entry.memberId)?.party)
+  );
+  const nonPlayers = eligible
+    .filter((member) => member.isNpp && member.party)
+    .sort((a, b) => b.seats - a.seats || a.id.localeCompare(b.id));
+  for (const member of nonPlayers) {
+    if (partiesWithNominees.has(member.party)) continue;
+    partiesWithNominees.add(member.party);
+    current.push({ memberId: member.id, nominatedOnTurn: nominationEndsOnTurn });
+  }
+  return current;
+}
+
 export interface CommonsSpeakerCandidateResult {
   memberId: string;
   playerVotes: number;

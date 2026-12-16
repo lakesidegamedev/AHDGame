@@ -3,6 +3,7 @@ import type { ObjectId } from "mongodb";
 import type { CountryId, CountryStatus } from "@/lib/constants/countriesCoreTables";
 import type { TurnPhaseTelemetryMap } from "./turnPhaseTelemetry";
 import type { ResetSystem, ResetSystemSeedReceipt } from "../../resetVersions/rules";
+import type { CommonsSpeakerState } from "@/lib/countries/uk/speaker/rules";
 
 export type NppEntryViabilityMode = "off" | "observe" | "enforce";
 
@@ -91,6 +92,7 @@ export interface IterationStampFields {
 }
 
 export interface GameState {
+  ukCommonsSpeaker?: CommonsSpeakerState;
   /** Changed by atomic player actions so turn acquisition cannot overlap their writes. */
   economicCommandRevision?: number;
   /** Set only after the stock holding and capital-gains migration completes. */
