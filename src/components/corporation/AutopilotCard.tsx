@@ -169,13 +169,12 @@ export function AutopilotCard({
           <div className="space-y-2 border-y border-card-border py-2">
             <p className="text-body font-medium">Before you turn autopilot on</p>
             <p className="text-body-sm text-muted">
-              Autopilot may spend part of the corporation&apos;s cash on new plants. It does this
-              gradually: each turn it commits at most {CAPEX_PERCENT}% of the cash above the
-              reserve, and adds at most {STEP_PERCENT}% to any one plant, only where the plant is
-              already making money and the new capacity should pay for itself. New plants take many
-              turns to come online, and that cash is not available while they build. It may also
-              reduce active capacity at eligible loss-making plants, while keeping the plant and its
-              paid capacity.
+              Each turn, new plants and expansion share one limit: {CAPEX_PERCENT}% of cash above
+              the reserve. Expansion adds at most {STEP_PERCENT}% to any one plant, only where the
+              plant is already making money and the new capacity should pay for itself. Replacing
+              worn capacity is separate. New plants take many turns to come online, and that cash is
+              not available while they build. Autopilot may also reduce active capacity at eligible
+              loss-making plants, while keeping the plant and its paid capacity.
             </p>
             <div className="flex gap-2">
               <SmallButton tone="primary" onClick={toggle} disabled={busy}>
@@ -190,9 +189,10 @@ export function AutopilotCard({
         {on && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-y border-card-border py-2">
             <p className="min-w-0 flex-1 text-body-sm text-muted">
-              Autopilot may spend up to {CAPEX_PERCENT}% of the cash above the reserve on new plants
-              each turn, at most {STEP_PERCENT}% of a plant&apos;s capacity at a time, and only
-              where they should pay off. Builds take many turns to come online.
+              New plants and expansion share one limit each turn: {CAPEX_PERCENT}% of cash above the
+              reserve. Expansion adds at most {STEP_PERCENT}% to any one plant at a time and only
+              where it should pay off. Replacing worn capacity is separate. Builds take many turns
+              to come online.
             </p>
             <SmallButton onClick={toggle} disabled={busy}>
               Turn off autopilot

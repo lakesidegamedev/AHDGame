@@ -132,7 +132,9 @@ describe("AutopilotCard", () => {
     expect(screen.getByText(/never borrows/i)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
     // Nothing is sent until the owner has read the spending warning.
-    expect(screen.getByText(/may spend part of the corporation/i)).toBeTruthy();
+    expect(
+      screen.getByText(/new plants and expansion share one limit: 15% of cash above the reserve/i)
+    ).toBeTruthy();
     expect(fetch).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Turn on autopilot" }));
     await waitFor(() => expect(onRefresh).toHaveBeenCalled());
@@ -149,7 +151,11 @@ describe("AutopilotCard", () => {
 
   it("shows what autopilot may spend and a way to turn it off while on", async () => {
     renderCard({ autopilot: { enabledTurn: 100, advisories: [] } });
-    expect(screen.getByText(/may spend up to 15%/i)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /new plants and expansion share one limit each turn: 15% of cash above the reserve/i
+      )
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Turn off autopilot" }));
     await waitFor(() => expect(onRefresh).toHaveBeenCalled());
     expect(fetch).toHaveBeenCalledWith("/api/corporations/446/autopilot", { method: "DELETE" });

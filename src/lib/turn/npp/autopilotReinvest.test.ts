@@ -16,6 +16,9 @@ import {
   AUTOPILOT_PAYBACK_HORIZON_TURNS,
   evaluateAutopilotGrowthGate,
 } from "@/lib/corporations/rules/autopilotReinvest";
+import { decideNppFounding } from "./corpDecisionFounding";
+import { createFoundingCapacityOutcome } from "./capacityDecisionTelemetry";
+import { buildNppMarketEntryDiagnostic } from "./entryDiagnostics";
 import { getNppCashFloorAnchor } from "./nppCashReserve";
 
 const CASH = 36_800_000;
@@ -71,8 +74,9 @@ function fixture(profitPerTurn: number, autopilot: boolean) {
   return { corp, sectors, pools };
 }
 
-function run(profitPerTurn: number, autopilot: boolean) {
+function run(profitPerTurn: number, autopilot: boolean, addFounding = false) {
   const { corp, sectors, pools } = fixture(profitPerTurn, autopilot);
+  if (addFounding) pools.push(candidate({ sectorType: "energy", stateId: "CA" }));
   const decision = makeNppCorpDecision(
     {
       corp,
@@ -115,6 +119,22 @@ describe("autopilot reinvestment", () => {
     expect(spent / CASH).toBeLessThan(0.16);
   });
 
+  it("shares the opening-cash cap between founding and existing growth", () => {
+    const { decision, sectors } = run(5_000_000, true, true);
+    expect(decision.newSectors).toHaveLength(1);
+    const founding = decision.foundingCashLocal ?? 0;
+    const growth = (decision.reinvestments ?? [])
+      .filter((build) => {
+        const sector = sectors.find((s) => s._id.equals(build.sectorId))!;
+        // Unlike growth, replacement in this fixture is just 0.1% of nameplate.
+        return build.units > (sector.capitalStock ?? 0) * 0.002;
+      })
+      .reduce((sum, b) => sum + b.costLocal, 0);
+    const cap = (CASH - decision.cashFloorLocal!) * AUTOPILOT_CAPEX_CASH_SHARE;
+    expect(founding).toBeGreaterThan(cap * 0.9);
+    expect(founding + growth).toBeLessThanOrEqual(cap);
+  });
+
   it("rejects a build that cannot pay back, with the new gate reason", () => {
     const { decision, sectors } = run(1, true);
     expectNoGrowth(decision, sectors);
@@ -138,6 +158,55 @@ describe("autopilot reinvestment", () => {
       [1546.545, 510679],
     ]);
     expect(total).toBeCloseTo(72435.363, 3);
+  });
+});
+
+describe("autopilot founding affordability", () => {
+  it("skips a minimum-sized order if the fee puts it over budget, even with credit", () => {
+    const { corp, sectors } = fixture(5_000_000, true);
+    const target = candidate({ sectorType: "energy" });
+    const diagnostic = buildNppMarketEntryDiagnostic({
+      corporation: corp,
+      sectorCount: sectors.length,
+      logisticsSupportedSectors: 20,
+      profitable: true,
+      marginPct: 30,
+      marginFloorPct: 19.5,
+      cohortEligible: true,
+      strategyAllowsExpansion: true,
+      hasLogisticsCapacity: true,
+      target,
+      frontierStates: new Set(),
+    });
+    const decide = (budget: number) =>
+      decideNppFounding({
+        autopilotCapexBudget: budget,
+        foundingBlockEntered: true,
+        plants: { ...PLANTS, wholePlants: true },
+        foundingTarget: target,
+        nationalShare: () => 0,
+        liquidCapital: CASH,
+        exceptionalShortageEntry: true,
+        borrowAllowed: true,
+        ctx: { corp, sectors, turn: 242, now: new Date(0), modifiers: AUTOPILOT_MODIFIERS },
+        toCorpLocal: (value) => value * 0.9,
+        effectiveCashFloor: 270_000,
+        placementSignals: uniformDemandSignals(1_000_000),
+        foundingStrategyId: undefined,
+        entryDiagnostic: diagnostic,
+        foundingOutcome: createFoundingCapacityOutcome(),
+        corp,
+        cashToAnchor: (value) => value / 0.9,
+        newSectors: [],
+        demandClaims: [],
+        cashLocal: CASH,
+      });
+    const minimum = decide(0).entryDiagnostic!.foundingCostLocal!;
+    expect(minimum).toBeGreaterThan(0);
+    expect(decide(minimum - 1)).toMatchObject({ cashLocal: CASH });
+    expect(decide(minimum - 1).foundingCashLocal).toBeUndefined();
+    expect(decide(minimum - 1).shortageCreditRequest).toBeUndefined();
+    expect(decide(minimum).foundingCashLocal).toBe(minimum);
   });
 });
 

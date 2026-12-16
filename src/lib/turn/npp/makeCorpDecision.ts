@@ -34,6 +34,7 @@ import {
 import type { CorporateSector } from "@/lib/db/types";
 import type { MarketCandidate } from "@/lib/turn/npp/marketCandidates";
 import { isAutopilotRun } from "@/lib/corporations/autopilot";
+import { autopilotCapexBudgetLocal } from "@/lib/corporations/rules/autopilotReinvest";
 import {
   AUTOPILOT_BUDGET_SHARES,
   type AutopilotBudgetChanges,
@@ -780,7 +781,12 @@ export function makeNppCorpDecision(
   // the candidate: pre-pricing gates observe explicit zeros, never a
   // fabricated quote.
   const foundingOutcome = createFoundingCapacityOutcome();
+  // Calculate once from opening cash; a new site and subsequent growth share it.
+  const autopilotCapexBudget = autopilot
+    ? autopilotCapexBudgetLocal(liquidCapital, effectiveCashFloor)
+    : Number.POSITIVE_INFINITY;
   const foundingResult = decideNppFounding({
+    autopilotCapexBudget,
     foundingBlockEntered,
     plants,
     foundingTarget,
@@ -891,6 +897,7 @@ export function makeNppCorpDecision(
   // carry `countryOwnerId` and no `ownershipState`, so the old local check saw
   // them as private.
   ({ cashLocal } = decideNppCapacityReinvestment({
+    autopilotCapexRemaining: autopilotCapexBudget - (foundingCashLocal ?? 0),
     plants,
     corp,
     groupDirection,
