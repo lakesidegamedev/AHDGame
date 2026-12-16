@@ -614,7 +614,28 @@ export async function processCentralBankChairSelection(
     vacanciesRemaining: 0,
   };
 
-  const banks = await centralBanksCollection(db).find({}).toArray();
+  const banks = await centralBanksCollection(db)
+    .find(
+      {},
+      {
+        projection: {
+          _id: 1,
+          countryId: 1,
+          monetaryAuthorityId: 1,
+          chairMode: 1,
+          chairCharacterId: 1,
+          chairNppId: 1,
+          chairAlignment: 1,
+          chairSelectionPending: 1,
+          chairTermExpiresAtTurn: 1,
+          vacancyAwaitingAutomaticSelection: 1,
+          fomcBoard: 1,
+          nominations: 1,
+          lobbyingPool: 1,
+        },
+      }
+    )
+    .toArray();
   if (banks.length === 0) return result;
 
   const rng = makeSeededRng(`cbchair:${currentTurn}${CB_CHAIR_RNG_SALT}`);
