@@ -592,7 +592,7 @@ export function advanceProducerEconomy(
   const {
     inputOrders,
     orderIdsForInput: buildOrderIdsForInput,
-    inputOrderRows,
+    planningRows,
     reservedUnitsById,
     internalAccountingAccounts,
     minorByPlan,
@@ -862,7 +862,7 @@ export function advanceProducerEconomy(
       plannedById,
       physicalMaximum,
       buildOrderIdsForInput,
-      inputOrderRows,
+      planningRows,
       consumerOrders,
       storeSites,
       storeCapacityByState,

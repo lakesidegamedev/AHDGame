@@ -9,7 +9,8 @@ import {
   type CompiledQuoteBook,
 } from "./laneQuoteBook";
 import { nativeLaneQuoter } from "./rustBridge";
-import { minorInputs } from "./makeDoRules";
+import { recipeCostShares } from "./makeDoRules";
+import type { PlanningInputRow } from "./planningTables";
 import { feasibleProductionSparse } from "./productionFeasibilityRules";
 import { laneKeyOf } from "./laneKey";
 import { SHORTAGE_ASK_DEFAULT_MAX_MULTIPLIER, shortageAsk } from "./shortageAskRules";
@@ -104,7 +105,8 @@ export function buildProducerInputOrders({
       const lane = laneKeyOf(stock.commodity, stock.book);
       outputStockByLane.set(lane, (outputStockByLane.get(lane) ?? 0) + stock.units);
     }
-    return { plan, inputStockByCommodity, outputStockByLane, firstInput: 0 };
+    const costs = recipeCostShares(plan.inputs, (recipe) => recipe.maximumUnitPrice);
+    return { plan, inputStockByCommodity, outputStockByLane, firstInput: 0, costs };
   });
   const reservations = new Map<string, Map<string, ProducerInputReservation[]>>();
   const plansById = input.inputReservations?.length
@@ -203,14 +205,8 @@ export function buildProducerInputOrders({
   };
   // Minor inputs do not limit the plan (makeDoRules.ts): a plant short of one
   // runs anyway and pays a premium for the missing units at settlement.
-  const minorByPlan = new Map(
-    plans.map((p) => [
-      p.id,
-      minorInputs(
-        p.inputs.map((r) => ({ unitsPerOutput: r.unitsPerOutput, unitValue: r.maximumUnitPrice }))
-      ),
-    ])
-  );
+  const minorByPlan = new Map<string, boolean[]>();
+  for (const { plan, costs } of indexedPlans) minorByPlan.set(plan.id, costs.minor);
   // The wider economy's seller is a last resort on its lane, for buyers in its
   // own country only (withWideEconomyFallback). Plants there may plan on it;
   // every other plant is held to real supply by a second row without it.
@@ -307,16 +303,17 @@ export function buildProducerInputOrders({
   // turn; pre-build monomorphic base order objects once so every trial's
   // inputOrders() call avoids conditional spreads and repeated map lookups.
   let totalInputOrderCount = 0;
-  const inputOrderRows: {
+  const emptyIndices = new Int32Array(0);
+  const planningRows: PlanningInputRow[][] = [];
+  const inputOrderRows: (PlanningInputRow & {
     planId: string;
     commodity: string;
-    stock: number;
-    orderIds: string[];
-    unitsPerOutput: number;
     basePublicOrder: PurchaseOrder;
     reserved?: { reservation: ProducerInputReservation; baseReservedOrder: PurchaseOrder }[];
-  }[] = [];
+  })[] = [];
   for (const indexed of indexedPlans) {
+    const recipes: PlanningInputRow[] = [];
+    planningRows.push(recipes);
     const { plan: p, inputStockByCommodity } = indexed;
     indexed.firstInput = inputOrderRows.length;
     const country = countryOfProducer?.(p.id);
@@ -374,8 +371,15 @@ export function buildProducerInputOrders({
             quantityGroup,
           });
       }
-      totalInputOrderCount += ids.length;
-      inputOrderRows.push({
+      // This row also tracks fills during planning. Keep reservation offsets
+      // in the original order, before routing or sorting the public book.
+      const row = {
+        maximumUnitPrice: recipe.maximumUnitPrice,
+        orderIndexData: emptyIndices,
+        orderIndexOffset: totalInputOrderCount,
+        orderIndexLength: ids.length,
+        minor: indexed.costs.minor[recipes.length],
+        inputShare: indexed.costs.shares[recipes.length],
         planId: p.id,
         commodity: recipe.commodity,
         unitsPerOutput: recipe.unitsPerOutput,
@@ -383,7 +387,10 @@ export function buildProducerInputOrders({
         stock,
         basePublicOrder,
         reserved,
-      });
+      };
+      totalInputOrderCount += ids.length;
+      inputOrderRows.push(row);
+      recipes.push(row);
     }
   }
   // Planning consumes the rows in order. Only build a lookup if another
@@ -916,6 +923,7 @@ export function buildProducerInputOrders({
     orderIdsForInput,
     reservedUnitsById,
     inputOrderRows,
+    planningRows: { plans, rows: planningRows, orderCount: totalInputOrderCount },
     internalAccountingAccounts,
     minorByPlan,
     proposedById,

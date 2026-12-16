@@ -4,6 +4,7 @@ import {
   makeDoOutput,
   minorInputShortfallCost,
   minorInputs,
+  recipeCostShares,
 } from "./makeDoRules";
 
 describe("plants make do with short inputs", () => {
@@ -38,6 +39,15 @@ describe("plants make do with short inputs", () => {
 });
 
 describe("minor inputs", () => {
+  it("shares an unpriced recipe only among positive inputs and never marks infinite totals minor", () => {
+    const inputs = [0, 2, 4].map((unitsPerOutput) => ({ unitsPerOutput }));
+    expect(recipeCostShares(inputs, () => 0)).toEqual({
+      shares: [0, 0.5, 0.5],
+      minor: [false, false, false],
+    });
+    expect(recipeCostShares(inputs, () => Number.MAX_VALUE).minor).toEqual([false, false, false]);
+  });
+
   it("an input at or under 5% of recipe input cost is minor", () => {
     expect(
       minorInputs([
