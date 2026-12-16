@@ -12,9 +12,13 @@ vi.mock("@/lib/api/rateLimit", () => ({
 vi.mock("@/lib/countries/de/settlement/germanReferendumConsent", () => ({
   consentGermanReferendum: vi.fn(),
 }));
-vi.mock("@/lib/countries/de/settlement/germanReferendumCampaign", () => ({
-  campaignPeacefulGermanReferendum: vi.fn(),
-}));
+vi.mock(
+  import("@/lib/countries/de/settlement/germanReferendumCampaign"),
+  async (importOriginal) => ({
+    ...(await importOriginal()),
+    campaignPeacefulGermanReferendum: vi.fn(),
+  })
+);
 const actor = new ObjectId();
 function request(body: unknown) {
   return new Request("http://localhost/api/world/german-question?view=peaceful-reunification", {
