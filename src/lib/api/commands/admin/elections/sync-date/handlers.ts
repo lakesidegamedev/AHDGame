@@ -360,7 +360,7 @@ export const POST = withAdminRoute(async (_auth) => {
     });
 
     // UK Commons — cycle 1 bootstrap: ends at July 2024 (turn 219).
-    // Cycle 2+ elections recur every 5 game-years; spawning gap handled by ensureUKElections.
+    // Subsequent elections use the regular Commons term.
     if (ukRegionIds.length > 0) {
       const commonsDur = DEFAULT_DURATIONS.commons;
       const commonsEndTimeH = anchors.ukCommons;

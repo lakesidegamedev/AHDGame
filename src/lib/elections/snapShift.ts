@@ -1,7 +1,8 @@
 import type { Election } from "@/lib/db/types/election";
 import type { CountryId } from "@/lib/constants/countries";
 import { pickNextCanonicalCycle, type PickedCanonicalCycle } from "@/lib/elections/canonicalCycle";
-import type { CycleAnchorContext } from "@/lib/elections/cycleAnchorContext";
+import { getCycleAnchors, type CycleAnchorContext } from "@/lib/elections/cycleAnchorContext";
+import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { snapElectionResolutionYear } from "@/lib/turn/rules/snapElection";
 import { electionToLarpYear } from "@/lib/utils/formatters";
 
@@ -74,8 +75,7 @@ export interface NextLowerChamberCycle {
   spawn: PickedCanonicalCycle;
   electionYear: number;
   /**
-   * Present when the race sits on a snap-shifted schedule. Spawn sites stamp it
-   * on the new election so its successor keeps the shifted term clock.
+   * Scheduled deadline carried forward by the next Parliament.
    */
   shiftedScheduleEndTurn?: number;
 }
@@ -113,7 +113,12 @@ export function planNextLowerChamberCycle(params: {
     ctx,
     ...(countryId ? { countryId } : {}),
   };
-  const priorEndTurn = shiftedAnchorTurn(prev, electionType, snapType, endTimeToTurn);
+  // Older Commons terms used a five-year calendar and did not store their scheduled deadline.
+  const priorEndTurn =
+    shiftedAnchorTurn(prev, electionType, snapType, endTimeToTurn) ??
+    (electionType === "commons" && prev?.electionType === "commons" && prev.cycle > 0
+      ? getCycleAnchors(ctx).ukCommons + (prev.cycle - 1) * 5 * TURNS_PER_YEAR
+      : null);
   if (priorEndTurn != null) {
     const shifted = pickNextCanonicalCycle({ ...base, priorEndTurn });
     if (shifted) {
@@ -126,6 +131,13 @@ export function planNextLowerChamberCycle(params: {
   }
   const spawn = pickNextCanonicalCycle({ ...base, priorEndTurn: null });
   if (!spawn) return null;
+  if (electionType === "commons") {
+    return {
+      spawn,
+      electionYear: snapElectionResolutionYear(spawn.endTurn, ctx),
+      shiftedScheduleEndTurn: spawn.endTurn,
+    };
+  }
   return {
     spawn,
     electionYear: electionToLarpYear(electionType, spawn.cycle, undefined, undefined, ctx),

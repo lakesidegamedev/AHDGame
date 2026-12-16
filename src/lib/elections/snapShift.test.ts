@@ -126,9 +126,9 @@ describe("planNextLowerChamberCycle", () => {
       1229
     );
     expect(plan?.spawn.cycle).toBe(7);
-    expect(plan?.spawn.endTurn).toBe(1468);
-    expect(plan?.electionYear).toBe(1982);
-    expect(plan?.shiftedScheduleEndTurn).toBe(1468);
+    expect(plan?.spawn.endTurn).toBe(1420);
+    expect(plan?.electionYear).toBe(1981);
+    expect(plan?.shiftedScheduleEndTurn).toBe(1420);
   });
 
   it("keeps the reset term clock for the Parliament after that, instead of snapping back to the canonical cycle", () => {
@@ -144,19 +144,19 @@ describe("planNextLowerChamberCycle", () => {
       1469
     );
     expect(plan?.spawn.cycle).toBe(8);
-    expect(plan?.spawn.endTurn).toBe(1708);
-    expect(plan?.electionYear).toBe(1987);
-    expect(plan?.shiftedScheduleEndTurn).toBe(1708);
+    expect(plan?.spawn.endTurn).toBe(1660);
+    expect(plan?.electionYear).toBe(1986);
+    expect(plan?.shiftedScheduleEndTurn).toBe(1660);
   });
 
-  it("leaves an unshifted regular on the canonical calendar with no stamp", () => {
+  it("gives the successor to an older term four years from the old scheduled close", () => {
     const plan = planFor(
       { electionType: "commons", cycle: 5, endTime: new Date(NOW.getTime() - MS) },
       1132
     );
     expect(plan?.spawn.cycle).toBe(6);
-    expect(plan?.electionYear).toBe(1980);
-    expect(plan?.shiftedScheduleEndTurn).toBeUndefined();
+    expect(plan?.electionYear).toBe(1979);
+    expect(plan?.shiftedScheduleEndTurn).toBe(plan?.spawn.endTurn);
   });
 
   it("returns an imposed snap's successor to the canonical calendar", () => {
@@ -170,8 +170,8 @@ describe("planNextLowerChamberCycle", () => {
       1229
     );
     expect(plan?.spawn.cycle).toBe(7);
-    expect(plan?.electionYear).toBe(1985);
-    expect(plan?.shiftedScheduleEndTurn).toBeUndefined();
+    expect(plan?.electionYear).toBe(1979);
+    expect(plan?.shiftedScheduleEndTurn).toBe(plan?.spawn.endTurn);
   });
 
   it("falls back to the canonical calendar when the shifted deadline has already passed", () => {
@@ -187,7 +187,7 @@ describe("planNextLowerChamberCycle", () => {
       1700
     );
     expect(plan).not.toBeNull();
-    expect(plan?.shiftedScheduleEndTurn).toBeUndefined();
+    expect(plan?.shiftedScheduleEndTurn).toBe(plan?.spawn.endTurn);
     expect(plan?.spawn.endTurn).toBeGreaterThan(1700);
   });
 });

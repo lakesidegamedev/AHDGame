@@ -30,7 +30,7 @@ describe("UK regional council stagger", () => {
     ]);
   });
 
-  it("closes one cohort per year and aligns cohort 5 with the next Commons election", () => {
+  it("closes one cohort per year on the regional calendar", () => {
     const commons = getCycleAnchors(DEFAULT_CYCLE_ANCHOR_CONTEXT).ukCommons;
     expect(getUKRegionalCouncilCycle1EndTurn("SCO", DEFAULT_CYCLE_ANCHOR_CONTEXT)).toBe(
       commons + 48
@@ -43,7 +43,7 @@ describe("UK regional council stagger", () => {
     expect(getUKRegionalCouncilElectionYear("SCO", 2, DEFAULT_CYCLE_ANCHOR_CONTEXT)).toBe(2030);
   });
 
-  it("treats transition cycle 0 and the Commons-aligned cohort as neutral", () => {
+  it("treats transition cycle 0 and cohort 5 as neutral", () => {
     expect(
       isUKRegionalCouncilMidterm({
         countryId: "UK",
