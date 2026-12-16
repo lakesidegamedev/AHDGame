@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   assessPresidentialRatification,
-  decideNationalUsPresident,
   requiredRatifyingStates,
   usPresidentialMethodAtOpening,
   type RatifiedUsPresidentialAmendment,
 } from "./presidentialAmendment";
+import { decideNationalUsPresident } from "./presidentialAmendmentResult";
 
 describe("US presidential amendments", () => {
   it("uses the Electoral College until the next race opens after ratification", () => {

@@ -20,10 +20,8 @@ import { postSuccessionNews } from "@/lib/elections/resolution/successionNews";
 import { seatPresidentialExecutive } from "@/lib/elections/resolution/presidentExecutiveSeating";
 import { recordPresidentialTenure } from "@/lib/elections/resolution/presidentialTenureLedger";
 import { resolveVpIds, vacatePresidency } from "@/lib/elections/resolution/presidentResolution";
-import {
-  decideNationalUsPresident,
-  usesNationalUsPresidentialVote,
-} from "@/lib/countries/us/elections/presidentialAmendment";
+import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
+import { decideNationalUsPresident } from "@/lib/countries/us/elections/presidentialAmendmentResult";
 import { ensureCampaignForCandidate } from "@/lib/campaigns/createInitialCampaign";
 import {
   decideTwoRoundPresident,
