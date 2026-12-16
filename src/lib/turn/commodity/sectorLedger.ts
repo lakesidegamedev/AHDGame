@@ -139,19 +139,19 @@ export function buildSectorRows(inputs: SectorRowInputs): SectorLedgerRow[] {
     turn,
   } = inputs;
   return allSectors.map((s: CorporateSector) => {
-    const corp = corporationById.get(s.corporationId.toString());
+    const corpId = s.corporationId.toString();
+    const corp = corporationById.get(corpId);
+    const countryId = stateToCountry.get(s.stateId);
+    const plannedEconomy = isPlannedEconomy(
+      countryId,
+      ledgerCurrentYear,
+      ledgerCommandEconomyEnabled
+    );
     const hostCurrencyCode = resolveSectorHostCurrencyCode(s, corp);
     const hostFxRate = fxRateForSectorHostFromMap(s, corp, fxByCurrency);
     const embargoSupplyFactor =
       embargoSupplyFactorFor(s) *
-      plannedEconomyMediaSupplyFactor(
-        s.sectorType as CorporationType,
-        isPlannedEconomy(
-          stateToCountry.get(s.stateId),
-          ledgerCurrentYear,
-          ledgerCommandEconomyEnabled
-        )
-      );
+      plannedEconomyMediaSupplyFactor(s.sectorType as CorporationType, plannedEconomy);
     return {
       sectorType: s.sectorType,
       revenue: readCorpEconomicAnchor(s.revenue, hostCurrencyCode, hostFxRate),
@@ -160,21 +160,17 @@ export function buildSectorRows(inputs: SectorRowInputs): SectorLedgerRow[] {
       stateId: s.stateId,
       sectorId: s._id.toString(),
       corporationId: s.corporationId,
-      isNatcorp: natcorpIds.has(s.corporationId.toString()),
+      isNatcorp: natcorpIds.has(corpId),
       strategyId: s.strategyId,
       transitionFromStrategyId: s.transitionFromStrategyId,
       transitionStartTurn: s.transitionStartTurn,
       productionPolicyLevel: s.productionPolicyLevel,
       // World Events v1 Phase 1: lets computeRawSupplyDemand apply active
       // sectorDemandModifier world-event effects to this sector's demand.
-      countryId: stateToCountry.get(s.stateId),
+      countryId,
       // Command economies have no advertising market: their media output is
       // state information, re-denominated in the shared output remap.
-      plannedEconomy: isPlannedEconomy(
-        stateToCountry.get(s.stateId),
-        ledgerCurrentYear,
-        ledgerCommandEconomyEnabled
-      ),
+      plannedEconomy,
       producedUnits: typeof s.producedUnits === "number" ? s.producedUnits : null,
       outputUnitsByCommodity: s.outputUnitsByCommodity,
       outputAnchorByCommodity: s.outputAnchorByCommodity,
@@ -379,14 +375,6 @@ export function accumulatePlantsUnits(
   for (const sector of sectorData) {
     if (sector.sectorType === "extraction" || sector.mothballed) continue;
     if (typeof sector.producedUnits !== "number") continue;
-    const rates = getEffectiveStrategyRates(
-      sector.sectorType,
-      sector.strategyId ?? "standard",
-      sector.transitionFromStrategyId,
-      sector.transitionStartTurn,
-      turn
-    );
-    const supplyRates = rates.supply ?? {};
     // Same legs the ledger applies on top of producedUnits
     // (natcorpScale x embargoSupplyFactor), via the shared
     // `plantsSupplyScaledUnits` helper. The chain is linear in `producedUnits`,
@@ -415,6 +403,14 @@ export function accumulatePlantsUnits(
       }
       continue;
     }
+    const rates = getEffectiveStrategyRates(
+      sector.sectorType,
+      sector.strategyId ?? "standard",
+      sector.transitionFromStrategyId,
+      sector.transitionStartTurn,
+      turn
+    );
+    const supplyRates = rates.supply ?? {};
     const produced =
       plantsSupplyScaledUnits({ ...scaleArgs, producedUnits: sector.producedUnits }) ?? 0;
     const sold =

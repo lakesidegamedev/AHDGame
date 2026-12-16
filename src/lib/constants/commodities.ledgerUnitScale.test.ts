@@ -235,3 +235,33 @@ describe("computeRawSupplyDemand - ledgerUnitScale (ticket #1027 phase 2)", () =
     expect(fert.demand).toBeGreaterThan(fert.supply * PLANTS_LEDGER_DEMAND_SUPPLY_CAP);
   });
 });
+
+describe("plant recipes within a ledger", () => {
+  it("keeps exact products local to one plant and preserves product order", () => {
+    const first = plant({ corporationId: "a", outputUnitsByCommodity: { food: 7, oil: 3 } });
+    const second = plant({ corporationId: "b", outputUnitsByCommodity: { oil: 4, food: 9 } });
+    const third = plant({ corporationId: "c" });
+    const combined = run([first, second, third], 1).supplyByCorporation;
+    for (const [id, row] of [
+      ["a", first],
+      ["b", second],
+      ["c", third],
+    ] as const) {
+      expect([...combined.get(id)!]).toEqual([...run([row], 1).supplyByCorporation.get(id)!]);
+    }
+  });
+
+  it("uses each plant's own progress toward the same strategy", () => {
+    const switching = {
+      sectorType: "media",
+      strategyId: "cable_tv",
+      transitionFromStrategyId: "standard",
+    };
+    const first = plant({ ...switching, stateId: "A", transitionStartTurn: 0 });
+    const second = plant({ ...switching, stateId: "B", transitionStartTurn: -10 });
+    const both = run([first, second], 1).byState;
+    expect(both.get("A")).toEqual(run([first], 1).byState.get("A"));
+    expect(both.get("B")).toEqual(run([second], 1).byState.get("B"));
+    expect(both.get("A")).not.toEqual(both.get("B"));
+  });
+});

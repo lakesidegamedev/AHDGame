@@ -9,10 +9,6 @@ vi.mock("@/lib/currency/featureFlag", () => ({
   isForexEnabled: vi.fn().mockResolvedValue(true),
 }));
 
-vi.mock("@/lib/lineOfCredit/featureFlag", () => ({
-  isLineOfCreditEnabled: vi.fn().mockResolvedValue(true),
-}));
-
 vi.mock("@/lib/lineOfCredit/netWorth", () => ({
   computePlayerGrossNetLocInternal: vi.fn(),
   computeBankLoanDebtInternal: vi.fn().mockResolvedValue(0),
@@ -89,6 +85,36 @@ describe("buildLocSnapshot", () => {
     expect(snapshot!.perPlayerAvailableInternal).toBeCloseTo(
       snapshot!.perPlayerLimitInternal - 10_000
     );
+  });
+
+  it("keeps the repayment balance visible with zero borrowing capacity after closure", async () => {
+    const { computePlayerGrossNetLocInternal, loadExchangeRatesMap } = await import("./netWorth");
+    const { estimatePerTurnCurrencyIncomeHomeFace } = await import("./currencyIncomeEstimate");
+    db.collection("gameConfig").findOne.mockResolvedValue({ personalLocClosed: true });
+    vi.mocked(loadExchangeRatesMap).mockResolvedValue({ EUR: 1 } as never);
+    vi.mocked(computePlayerGrossNetLocInternal).mockResolvedValue({
+      grossInternal: 50_000,
+      locDebtInternal: 10_000,
+      netInternal: 40_000,
+    });
+    vi.mocked(estimatePerTurnCurrencyIncomeHomeFace).mockResolvedValue(100);
+    const { buildLocSnapshot } = await import("./buildSnapshot");
+    const snapshot = await buildLocSnapshot(
+      db as unknown as Db,
+      {
+        _id: new ObjectId(),
+        countryId: "DE",
+        lineOfCredit: { balances: { EUR: 10_000 }, arrears: {}, accountsOpened: { EUR: true } },
+      } as never
+    );
+    expect(snapshot).toMatchObject({
+      repaymentOnly: true,
+      balances: { EUR: 10_000 },
+      availableBorrowFace: 0,
+      availableBorrowInternal: 0,
+      perPlayerAvailableInternal: 0,
+    });
+    expect(snapshot!.scheduledDebtServiceInternal).toBeGreaterThan(0);
   });
 
   it("caps total LOC exposure by current net worth when income underwriting is higher", async () => {
