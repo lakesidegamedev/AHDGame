@@ -4,6 +4,7 @@ import { BRAZIL_GEO_URL, BR_REGION_CODES } from "@/lib/countries/br/data/brazilG
 import { CHINA_GEO_URL, CN_REGION_CODES } from "@/lib/countries/cn/data/chinaGeometry";
 import { JAPAN_GEO_URL, JP_REGION_CODES } from "./japanGeometry";
 import { USA_GEO_URL, US_REGION_CODES } from "./usaGeometry";
+import { CANADA_GEO_URL, CA_REGION_CODES } from "@/lib/countries/ca/data/canadaGeometry";
 import { RU_GEO_URL, RU_REGION_CODES } from "@/lib/countries/ru/data/ruGeometry";
 import { DD_GEO_URL, DD_SHARD_CODES } from "@/lib/countries/dd/data/ddGeometry";
 import { NIGERIA_GEO_URL, NG_REGION_CODES } from "@/lib/countries/ng/data/nigeriaGeometry";
@@ -228,6 +229,7 @@ export const REGION_SHARDS: readonly RegionShard[] = [
   // `DE` is a country id, not a region code (germany regions are BW/BE/…), so the
   // global-uniqueness guard still holds.
   { area: "usa", url: USA_GEO_URL, codes: US_REGION_CODES, baseCountryIds: ["US"] },
+  { area: "canada", url: CANADA_GEO_URL, codes: CA_REGION_CODES, baseCountryIds: ["CA"] },
   // The USSR (seeded in 1953 and 1979) spans many base features: Russia (the game
   // country RU, which owns the Russian landmass in every era) plus the union
   // republics it still contains, listed by countries-110m feature id so they hide

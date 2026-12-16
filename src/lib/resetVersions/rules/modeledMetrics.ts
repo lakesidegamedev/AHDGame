@@ -22,6 +22,60 @@ export interface ModeledMetricRegion {
   ages: AgeSexVector;
 }
 
+/** Derive regional observations from legacy stocks, cohorts, and modeled proxies. */
+export function modeledRegionalObservations(input: {
+  values: Record<string, number>;
+  ages: AgeSexVector;
+  referenceTestScore: number | null;
+  proxies?: Record<string, OpeningMetricObservation>;
+  source: string;
+  fromTurn: number;
+  label: string;
+  notePrefix: string;
+  regionLabel: string;
+  preserveProxySources?: boolean;
+}) {
+  const value = (path: string) => input.values[path] ?? null;
+  const cohort = openingDependencyCohorts(input.ages);
+  return Object.fromEntries(
+    primaryMetrics
+      .filter((metric) => metric.aggregation !== "national")
+      .map((metric) => {
+        const observation = buildOpeningMetricObservation(metric.id, {
+          legacyValue: value(metric.path),
+          ownerValue:
+            metric.id === "55"
+              ? birthRateIndexToTFR(value("population.birthRate") ?? NaN, 2.06)
+              : null,
+          testedCohortScore: value("education.testPerformance"),
+          testedCohortReference: input.referenceTestScore,
+          legacyTreatmentDelayIndex:
+            value("healthcare.nhsWaitingTime") ?? value("healthcare.hseWaitingListMonths"),
+          totalCrimeRate: value("publicSafety.crimeRate"),
+          violentCrimeRate: value("publicSafety.violentCrimeRate"),
+          offenseUniverseReconciled: true,
+          ...cohort,
+        });
+        const result =
+          observation.value === null ? (input.proxies?.[metric.id] ?? observation) : observation;
+        if (result.value === null || !Number.isFinite(result.value)) {
+          throw new Error(`Missing ${input.label} metric ${input.regionLabel}:${metric.id}`);
+        }
+        return [
+          metric.id,
+          {
+            ...result,
+            status: "proxy" as const,
+            source:
+              input.preserveProxySources && result !== observation ? result.source : input.source,
+            note: `${input.notePrefix} ${result.note.replaceAll("1991", input.label)}`,
+            lastUpdatedTurn: input.fromTurn,
+          },
+        ];
+      })
+  );
+}
+
 export function buildModeledMetricOpening(input: {
   worldId: string;
   turn: number;
@@ -73,47 +127,17 @@ export function buildModeledMetricOpening(input: {
       }),
     ];
     for (const region of regions) {
-      const value = (path: string) => region.values[path] ?? null;
-      const cohort = openingDependencyCohorts(region.ages);
-      const observations = Object.fromEntries(
-        primaryMetrics
-          .filter((m) => m.aggregation !== "national")
-          .map((metric) => {
-            const observation = buildOpeningMetricObservation(metric.id, {
-              legacyValue: value(metric.path),
-              ownerValue:
-                metric.id === "55"
-                  ? birthRateIndexToTFR(value("population.birthRate") ?? NaN, 2.06)
-                  : null,
-              testedCohortScore: value("education.testPerformance"),
-              testedCohortReference: testedReference,
-              legacyTreatmentDelayIndex:
-                value("healthcare.nhsWaitingTime") ?? value("healthcare.hseWaitingListMonths"),
-              totalCrimeRate: value("publicSafety.crimeRate"),
-              violentCrimeRate: value("publicSafety.violentCrimeRate"),
-              offenseUniverseReconciled: true,
-              ...cohort,
-            });
-            const result =
-              observation.value === null
-                ? (proxy.get(region.id)?.[metric.id] ?? observation)
-                : observation;
-            if (result.value === null || !Number.isFinite(result.value))
-              throw new Error(
-                `Missing ${input.preset} metric ${country}:${region.id}:${metric.id}`
-              );
-            return [
-              metric.id,
-              {
-                ...result,
-                status: "proxy" as const,
-                source: `Modeled opening from ${input.preset} game seed`,
-                note: `Game-seed baseline, including inherited inputs. ${result.note.replaceAll("1991", input.preset)}`,
-                lastUpdatedTurn: input.turn,
-              },
-            ];
-          })
-      );
+      const observations = modeledRegionalObservations({
+        values: region.values,
+        ages: region.ages,
+        referenceTestScore: testedReference,
+        proxies: proxy.get(region.id),
+        source: `Modeled opening from ${input.preset} game seed`,
+        fromTurn: input.turn,
+        label: input.preset,
+        notePrefix: "Game-seed baseline, including inherited inputs.",
+        regionLabel: `${country}:${region.id}`,
+      });
       boards.push(
         buildResetMetricSnapshot({
           worldId: input.worldId,

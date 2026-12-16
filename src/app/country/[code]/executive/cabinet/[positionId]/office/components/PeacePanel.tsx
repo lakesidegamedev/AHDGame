@@ -38,6 +38,8 @@ export interface EnemyView {
   endsWarReason?: "roster" | "principals" | null;
   /** True when reunification can be settled with THIS country: both are founders. */
   canReunify?: boolean;
+  cessionToUs?: Array<{ id: string; name: string }>;
+  cessionToThem?: Array<{ id: string; name: string }>;
   /**
    * What OUR leaving would do to the war, settled with THIS country.
    *
@@ -124,6 +126,9 @@ function offerTermText(
   if (term.kind === "demilitarisation") {
     return ` in return for freezing new defence procurement for ${term.turns} turns`;
   }
+  if (term.kind === "region_cession") {
+    return ` with ${term.regionName} passing from ${resolveCountryName(term.cedingCountry)} to ${resolveCountryName(term.receivingCountry)}`;
+  }
   // NOT "in return for": the same term runs both ways, and from the incumbent it is an
   // offer to withdraw AND concede, where "in return for" reads as the price they are
   // being paid for leaving. This phrasing is true from either end of the deal.
@@ -204,9 +209,8 @@ export function PeacePanel({
   const [amount, setAmount] = useState<string>("0");
   /** Who this deal removes: us, or the country we are addressing. */
   const [leaver, setLeaver] = useState<"us" | "them">("us");
-  const [termKind, setTermKind] = useState<
-    "white_peace" | "indemnity" | "regime_change" | "demilitarisation" | "reunification"
-  >("indemnity");
+  const [termKind, setTermKind] = useState<PeaceTerm["kind"]>("indemnity");
+  const [cessionRegionId, setCessionRegionId] = useState("");
   const [targetSystem, setTargetSystem] = useState<string>("parliamentaryRepublic");
   // Empty string means "let the conversion resolve it", which is what the term
   // does when it names no party.
@@ -219,6 +223,10 @@ export function PeacePanel({
 
   const war = wars.find((w) => w.conflictId === warId);
   const selectedEnemy = war?.enemies.find((e) => e.country === enemy) ?? null;
+  const cessionToUs = selectedEnemy?.cessionToUs ?? [];
+  const cessionToThem = selectedEnemy?.cessionToThem ?? [];
+  const cessionChoices = leaver === "them" ? cessionToUs : cessionToThem;
+  const chosenRegion = cessionChoices.find((region) => region.id === cessionRegionId);
   /**
    * Who the offer actually removes.
    *
@@ -252,6 +260,7 @@ export function PeacePanel({
   function chooseEnemy(next: string) {
     setEnemy(next);
     setPayer(countryId);
+    setCessionRegionId("");
   }
 
   // One call carries both the wars and every offer touching them, so selecting a
@@ -304,18 +313,21 @@ export function PeacePanel({
     }
   }
 
-  const offer = () =>
-    send(
+  const offer = () => {
+    const term = buildTerm();
+    if (!term) return;
+    return send(
       `/api/country/${countryCode}/executive/peace`,
       {
         conflictId: warId,
         toCountry: enemy,
-        term: buildTerm(),
+        term,
         leaver: effectiveLeaver,
         ...(justification.trim() ? { justification: justification.trim() } : {}),
       },
       "Offer sent."
     );
+  };
 
   const answer = (id: string, action: "accept" | "reject" | "withdraw") =>
     send(`/api/country/${countryCode}/executive/peace/${id}`, { action }, `Offer ${action}ed.`);
@@ -340,7 +352,7 @@ export function PeacePanel({
   const payerName = resolveCountryName(payer);
 
   /** The one term this offer carries, matching the server's discriminated union. */
-  function buildTerm(): PeaceTerm {
+  function buildTerm(): PeaceTerm | null {
     if (termKind === "white_peace") {
       return { kind: "white_peace" };
     }
@@ -360,6 +372,16 @@ export function PeacePanel({
     }
     if (termKind === "reunification") {
       return { kind: "reunification" };
+    }
+    if (termKind === "region_cession") {
+      if (!chosenRegion || !selectedEnemy) return null;
+      return {
+        kind: "region_cession",
+        regionId: chosenRegion.id,
+        regionName: chosenRegion.name,
+        cedingCountry: leaver === "them" ? selectedEnemy.country : countryId,
+        receivingCountry: leaver === "them" ? countryId : selectedEnemy.country,
+      };
     }
     return { kind: "indemnity", payer, amount: Number(amount) || 0 };
   }
@@ -485,7 +507,10 @@ export function PeacePanel({
               aria-label="Who leaves"
               value={effectiveLeaver}
               disabled={termKind === "reunification"}
-              onChange={(e) => setLeaver(e.target.value as "us" | "them")}
+              onChange={(e) => {
+                setLeaver(e.target.value as "us" | "them");
+                setCessionRegionId("");
+              }}
               className="min-w-[150px] flex-1 rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body-sm"
             >
               <option value="us">We leave the war</option>
@@ -494,13 +519,24 @@ export function PeacePanel({
             <select
               aria-label="Term offered"
               value={termKind}
-              onChange={(e) => setTermKind(e.target.value as typeof termKind)}
+              onChange={(e) => {
+                const next = e.target.value as typeof termKind;
+                setTermKind(next);
+                if (next === "region_cession" && cessionChoices.length === 0) {
+                  setLeaver(cessionToUs.length > 0 ? "them" : "us");
+                }
+              }}
               className="min-w-[150px] flex-1 rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body-sm"
             >
               <option value="white_peace">White peace</option>
               <option value="indemnity">Indemnity</option>
               <option value="regime_change">Regime change</option>
               <option value="demilitarisation">Demilitarisation</option>
+              {(cessionToUs.length > 0 ||
+                cessionToThem.length > 0 ||
+                termKind === "region_cession") && (
+                <option value="region_cession">Cede a region</option>
+              )}
               {/* Only on a war the German Question is riding, and only for the side
                   whose outcome reunification is. The server decides both: the form
                   has no way to know which war carries the crisis. */}
@@ -512,6 +548,28 @@ export function PeacePanel({
 
           {/* Exactly one term travels. The server payload is a discriminated union,
               so the fields below are the branch, not extra options alongside it. */}
+          {termKind === "region_cession" && (
+            <label className="block text-body-sm text-muted">
+              {cessionChoices.length > 0
+                ? `Region to transfer to ${resolveCountryName(leaver === "them" ? countryId : (selectedEnemy?.country ?? countryId))}`
+                : "No region is eligible for this direction of transfer."}
+              <select
+                aria-label="Region to cede"
+                value={cessionRegionId}
+                disabled={cessionChoices.length === 0}
+                onChange={(e) => setCessionRegionId(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body-sm"
+              >
+                <option value="">Select a region…</option>
+                {cessionChoices.map((region) => (
+                  <option key={region.id} value={region.id}>
+                    {region.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
           {termKind === "indemnity" && (
             <>
               <select
@@ -648,7 +706,13 @@ export function PeacePanel({
           <button
             type="button"
             onClick={offer}
-            disabled={busy || !enemy || !warId || withdrawalBarred}
+            disabled={
+              busy ||
+              !enemy ||
+              !warId ||
+              withdrawalBarred ||
+              (termKind === "region_cession" && !chosenRegion)
+            }
             className="w-full rounded-lg bg-[var(--gov)] py-2.5 text-body-sm font-bold text-[#1a1200] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? "Sending…" : "Send peace offer"}

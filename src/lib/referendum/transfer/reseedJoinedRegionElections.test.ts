@@ -17,8 +17,15 @@ vi.mock("@/lib/elections/scheduling", () => ({
 vi.mock("@/lib/turn/parliamentaryGovernment", () => ({
   updateParliamentaryGovernmentSeats: vi.fn(),
 }));
+vi.mock("@/lib/elections/scheduling/engine", () => ({ ensurePerpetualElections: vi.fn() }));
+vi.mock("@/lib/countries/ca/elections/perpetual", () => ({
+  ensureCAElections: vi.fn(),
+  ensureCAProvincialElections: vi.fn(),
+  ensureCAPremierElections: vi.fn(),
+}));
 
-const { reseedJoinedRegionElections } = await import("./reseedJoinedRegionElections");
+const { reseedJoinedRegionElections, reseedTreatyRegionElections } =
+  await import("./reseedJoinedRegionElections");
 const perpetual = await import("@/lib/elections/scheduling");
 const parl = await import("@/lib/turn/parliamentaryGovernment");
 
@@ -48,5 +55,16 @@ describe("reseedJoinedRegionElections", () => {
     expect(perpetual.ensureIEElections).not.toHaveBeenCalled();
     expect(perpetual.ensureDEElections).not.toHaveBeenCalled();
     expect(parl.updateParliamentaryGovernmentSeats).not.toHaveBeenCalled();
+  });
+
+  it("starts the receiving country's regional races after a treaty", async () => {
+    const us = await import("@/lib/elections/scheduling/engine");
+    const ca = await import("@/lib/countries/ca/elections/perpetual");
+    await reseedTreatyRegionElections(db, "US", now);
+    await reseedTreatyRegionElections(db, "CA", now);
+    expect(us.ensurePerpetualElections).toHaveBeenCalledWith(now);
+    expect(ca.ensureCAElections).toHaveBeenCalledWith(now);
+    expect(ca.ensureCAProvincialElections).toHaveBeenCalledWith(now);
+    expect(ca.ensureCAPremierElections).toHaveBeenCalledWith(now);
   });
 });
