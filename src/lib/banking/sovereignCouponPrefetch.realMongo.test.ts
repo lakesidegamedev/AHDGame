@@ -8,6 +8,7 @@ import {
 import {
   claimIndexReady,
   couponBatchKey,
+  readOpenCouponBounds,
   loadSovereignCouponSettlementPrefetch,
 } from "./sovereignCouponPrefetch";
 
@@ -106,6 +107,23 @@ it.skipIf(!REAL_MONGO_ENABLED)(
       expect(data.receiptClaimIdsByBudget.has("clear")).toBe(false);
       process.stdout.write(JSON.stringify({ commands: requests.size, rows, bytes }) + "\n");
       expect(rows).toBeLessThan(10);
+
+      await claims.insertMany([
+        { _id: "first", budgetId: "mixed", claim: { dueTurn: 4, amountLocal: 30 } },
+        { _id: "cheap", budgetId: "mixed", claim: { dueTurn: 9, amountLocal: 20 } },
+        {
+          _id: "null",
+          budgetId: "mixed",
+          settledTurn: null,
+          claim: { dueTurn: 1, amountLocal: 1 },
+        },
+      ]);
+      const expected = [{ _id: "mixed", firstDueTurn: 4, smallestAmountLocal: 20 }];
+      expect(await readOpenCouponBounds(db, ["mixed"])).toEqual(expected);
+      // A malformed row sorts before both minima. Mongo's $min must still
+      // ignore missing and null fields in the original queue.
+      await claims.insertOne({ _id: "missing", budgetId: "mixed", claim: { amountLocal: null } });
+      expect(await readOpenCouponBounds(db, ["mixed"])).toEqual(expected);
     } finally {
       await stopIsolatedMongod(mongo);
     }
