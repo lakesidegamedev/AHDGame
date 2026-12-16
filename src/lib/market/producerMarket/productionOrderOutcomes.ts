@@ -7,7 +7,7 @@ import { markTrustedPlainRows } from "./receiptPlainRows";
 
 /** Compact observations for downstream price and shortage views; never mutates a fill. */
 export function productionOrderOutcomes(
-  orders: readonly PurchaseOrder[] | ReadonlyMap<string, PurchaseOrder>,
+  orders: readonly PurchaseOrder[] | Pick<ReadonlyMap<string, PurchaseOrder>, "get">,
   results: ProducerMarketResult["orders"],
   spilloverUnits: ReadonlyMap<string, number>
 ) {

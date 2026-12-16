@@ -383,19 +383,29 @@ describe("prepared WASM market", () => {
         { id: "wide", cash: 10 },
       ],
       offers: [offer("food", "food", 5, 2)],
-      orders: [buyer, residual],
+      orders: [residual, buyer],
       trackCountryBooks: true,
     };
     const prepared = preparedMarket.prepareRustSettleProducerMarket(base, ["buyer"], ["residual"])!;
     expect(prepared.patchBuyerOrdersIfCompatible([buyer])).toBe(true);
-    expect(prepared.settleFullPass()).toStrictEqual(
-      runRustSettleProducerMarket({ ...base, orders: [buyer] })
-    );
+    const first = prepared.settleFullPass();
+    expect(first).toStrictEqual(runRustSettleProducerMarket({ ...base, orders: [buyer] }));
+    const slots = prepared.orderLookupsFor(first)!;
+    expect(slots.bySlot[0]).toBeUndefined();
+    expect(slots.bySlot[1]).toBe(first.orders[0]);
+    expect(slots.buyerById.get("residual")).toBeUndefined();
+    expect(slots.orderResults.get("residual")).toBeUndefined();
     const active = { ...residual, units: 1 };
     expect(prepared.patchResidualOrdersOnly([active])).toBe(true);
-    expect(prepared.settleFullPass()).toStrictEqual(
-      runRustSettleProducerMarket({ ...base, orders: [buyer, active] })
-    );
+    const second = prepared.settleFullPass();
+    expect(second).toStrictEqual(runRustSettleProducerMarket({ ...base, orders: [active, buyer] }));
+    expect(prepared.orderLookupsFor(first)).toBeUndefined();
+    const next = prepared.orderLookupsFor(second)!;
+    expect(next.bySlot[0]).toBe(second.orders[1]);
+    expect(next.buyerById.get("residual")).toEqual(active);
+    expect(next.orderResults.get("residual")).toBe(second.orders[1]);
+    expect(next.orderResults.get("unknown")).toBeUndefined();
+    expect(slots.buyerById.get("residual")).toBeUndefined();
     expect(prepared.patchResidualOrdersOnly([{ ...active, id: "unknown" }])).toBe(false);
     prepared.dispose();
   });

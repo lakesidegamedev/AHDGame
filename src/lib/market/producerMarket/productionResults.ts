@@ -71,6 +71,7 @@ export function buildProducerOperatingResults({
   heldForPayables,
   originalCash,
   orderResults,
+  resultsBySlot,
   buyerById,
   cashChanges,
 }: {
@@ -106,18 +107,20 @@ export function buildProducerOperatingResults({
   creditAccounts: Set<string>;
   heldForPayables: Map<string, number>;
   originalCash: Map<string, number>;
-  orderResults: Map<string, ProducerMarketResult["orders"][number]>;
-  buyerById: Map<string, PurchaseOrder>;
+  orderResults: Pick<ReadonlyMap<string, ProducerMarketResult["orders"][number]>, "get">;
+  resultsBySlot?: readonly (ProducerMarketResult["orders"][number] | undefined)[];
+  buyerById: Pick<ReadonlyMap<string, PurchaseOrder>, "get">;
   cashChanges: ProducerCashChanges;
 }) {
   const offersById = offerResults ?? new Map(market.offers.map((offer) => [offer.id, offer]));
   const ordersById = orderResults;
-  // Clearing usually returns the orders in planning order. A rebuild or
+  // Packed slots precede sorting and template filtering. A rebuild or
   // spillover can change positions, so confirm the id before using a slot.
+  const slots = resultsBySlot ?? market.orders;
   const inputResult = (row: PlanningInputRow, offset: number) => {
     const id = row.orderIds[offset];
     const index = row.orderIndexData[row.orderIndexOffset + offset];
-    const result = index >= 0 ? market.orders[index] : undefined;
+    const result = index >= 0 ? slots[index] : undefined;
     return result?.id === id ? result : ordersById.get(id);
   };
   // Own-site deliveries at market value, for plans that opt in (never Free or priced companies).
