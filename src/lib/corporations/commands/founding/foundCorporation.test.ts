@@ -51,6 +51,46 @@ describe("foundCorporation", () => {
     ).toBeLessThan(1e9);
     expect(await f.db.collection("corporationCeoVotes").countDocuments({})).toBe(1);
   });
+  it("transfers the full modern maximum from the founder into the treasury", async () => {
+    const f = fixture(200_000_000);
+    const reply = await foundCorporation({
+      ...f.input,
+      request: { ...f.input.request, startingCapital: 200_000_000 },
+    });
+    expect(reply).toMatchObject({ ok: true, status: 201 });
+    expect(
+      await f.db.collection("characters").findOne({ _id: f.input.character._id })
+    ).toMatchObject({
+      cashOnHand: 0,
+    });
+    expect(await f.db.collection("corporations").findOne({ tickerSymbol: "SYNW" })).toMatchObject({
+      liquidCapital: 200_000_000,
+    });
+  });
+  it.each([
+    { cash: 300_000_000, capital: 200_000_001, reason: "Starting capital cannot exceed" },
+    { cash: 199_999_999, capital: 200_000_000, reason: "Insufficient personal funds" },
+  ])(
+    "rejects $capital with $cash available without charging the founder",
+    async ({ cash, capital, reason }) => {
+      const f = fixture(cash);
+      const reply = await foundCorporation({
+        ...f.input,
+        request: { ...f.input.request, startingCapital: capital },
+      });
+      expect(reply).toMatchObject({
+        ok: false,
+        status: 400,
+        error: expect.stringContaining(reason),
+      });
+      expect(
+        await f.db.collection("characters").findOne({ _id: f.input.character._id })
+      ).toMatchObject({
+        cashOnHand: cash,
+      });
+      expect(await f.db.collection("corporations").countDocuments({})).toBe(0);
+    }
+  );
   it("rolls back the debit when a concurrent founder wins the ticker", async () => {
     const f = fixture();
     vi.spyOn(f.memory.collection("corporations"), "insertOne").mockRejectedValueOnce(

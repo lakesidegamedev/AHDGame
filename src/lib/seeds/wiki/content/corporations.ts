@@ -17,7 +17,7 @@ The numbers that matter most, in one place:
 
 | Rule | Value |
 | --- | --- |
-| Founding fee and starting capital | ₳1,000,000 each in modern money (deflated in a 1953 world); starting treasury up to ₳50,000,000, with everything above ₳1,000,000 paid from your own cash |
+| Founding fee and starting capital | The ₳1,000,000 fee funds the default ₳1,000,000 treasury. You can invest more of your cash for a total of up to ₳200,000,000 in modern money. |
 | Wait before founding again | 96 turns after your last corporation ends |
 | Starting shares | 10,000,000 to the CEO (scaled with era money); opening price is treasury divided by shares, ₳0.10 at the ₳1,000,000 baseline |
 | IPO float | 1% to 49% of the company (90% with dual-class stock); 96-turn wait after a privatization |
@@ -49,7 +49,9 @@ Every turn, the game processes each corporation through these phases:
 
 ## Founding a corporation
 
-The headline founding fee is **₳1,000,000** in modern money, and the new corporation starts with **₳1,000,000** in liquid capital. A 1953 world deflates both figures to that era's money (1979, 1991 and modern worlds use the figures above), outside the US the amount is converted into local currency at the world's base exchange rate, and the founding dialog always shows the exact amount before you confirm. Low investor confidence can add up to **25%** to the fee, paid to the country treasury; the corporation's starting capital is never reduced. You can optionally raise the starting treasury as high as **₳50,000,000**; everything above the ₳1,000,000 baseline is deducted from your personal cash on top of the fee.
+In modern money, the **₳1,000,000** founding fee gives your company a **₳1,000,000** starting treasury. You can choose a total starting treasury of up to **₳200,000,000**. You pay everything above the baseline from personal cash. At the maximum, your ₳1,000,000 fee plus ₳199,000,000 funds the full ₳200,000,000 treasury. Low investor confidence can add up to 25% of the fee, paid separately to the country treasury.
+
+The limit and fee scale down in a 1953 world. The founding form shows the amounts in your local currency at the world's base exchange rate before you confirm.
 
 At founding you choose from the **15 corporation types**:
 
