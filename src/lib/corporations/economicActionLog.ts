@@ -29,6 +29,7 @@ export type EconomicActionType =
   | "mothballSector"
   | "reactivateSector"
   | "resizeSectorCapacity"
+  | "retireSectorPlants"
   // Supply priority (own sites first or open market first) changes what inputs cost.
   | "setInternalSupplyPolicy";
 
