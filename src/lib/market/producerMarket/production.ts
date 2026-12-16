@@ -621,9 +621,7 @@ export function advanceProducerEconomy(
   // Plants fall back on the base share. Final buyers can also take a short lane's extra units.
   // Trial orders reuse the landed-price and wide-economy routes for their fixed order ids.
   const seedInputOrders = orders.slice(consumerOrders.length);
-  const inputIds = new Set(seedInputOrders.map((o) => o.id));
   const routeOrders = createProductionOrderRouter({
-    inputIds,
     excludedBuyers,
     landedGate,
     wideOffers,
@@ -648,7 +646,7 @@ export function advanceProducerEconomy(
   const prepareBuyerOrders = (buyerOrders: readonly PurchaseOrder[]): PurchaseOrder[] => {
     let cached = preparedBuyerCache.get(buyerOrders);
     if (!cached) {
-      cached = routeOrders(buyerOrders).sort(compareTrialOrders);
+      cached = routeOrders.finalBuyers(buyerOrders).sort(compareTrialOrders);
       preparedBuyerCache.set(buyerOrders, cached);
     }
     return cached;
@@ -656,7 +654,10 @@ export function advanceProducerEconomy(
   const sortedInputIndices = seedInputOrders
     .map((_, i) => i)
     .sort((a, b) => compareTrialOrders(seedInputOrders[a], seedInputOrders[b]));
-  const preparedSeedInputs = markCompetitiveHomeCountryFirst(routeOrders(seedInputOrders), offers);
+  const preparedSeedInputs = markCompetitiveHomeCountryFirst(
+    routeOrders.plantInputs(seedInputOrders),
+    offers
+  );
   // Routing preserves the sequence of plant inputs unless a buyer was excluded.
   const filteredInputMeta =
     preparedSeedInputs.length === seedInputOrders.length
@@ -669,9 +670,8 @@ export function advanceProducerEconomy(
   let initialInputs = filteredInputMeta ? undefined : preparedSeedInputs;
   const buildTrialInput = (
     track: boolean,
-    buyerOrders: readonly PurchaseOrder[],
-    omitReceiptFills: boolean,
-    residualTemplates?: readonly PurchaseOrder[]
+    preparedBuyers: readonly PurchaseOrder[],
+    omitReceiptFills: boolean
   ) => {
     const offerCount = staticOffers.length + outputOfferTemplates.length;
     const proposedOffers = new Array<ProducerOffer>(offerCount);
@@ -684,10 +684,6 @@ export function advanceProducerEconomy(
         units: t.stock + plannedById.get(t.planId)! * t.unitsPerOutput,
       };
     }
-    const buyers = prepareBuyerOrders(buyerOrders);
-    const preparedBuyers = residualTemplates?.length
-      ? mergeTrialOrders(buyers, prepareBuyerOrders(residualTemplates), compareTrialOrders)
-      : buyers;
     const rawInputs = inputOrders(initialInputs);
     initialInputs = undefined;
     const sortedInputs: PurchaseOrder[] = [];
@@ -758,10 +754,14 @@ export function advanceProducerEconomy(
             ...(order.maximumSpend != null ? { maximumSpend: 0 } : {}),
             afterMarket: true,
           }));
-        const trialInput = buildTrialInput(true, buyerOrders, false, residualTemplates);
+        const buyers = prepareBuyerOrders(buyerOrders);
+        const routedBuyers = residualTemplates.length
+          ? mergeTrialOrders(buyers, prepareBuyerOrders(residualTemplates), compareTrialOrders)
+          : buyers;
+        const trialInput = buildTrialInput(true, routedBuyers, false);
         const base = prepareRustSettleProducerMarket(
           trialInput,
-          trialInput.orders.filter((order) => !inputIds.has(order.id)).map((order) => order.id),
+          routedBuyers.map((order) => order.id),
           residualTemplates.map((order) => order.id),
           householdIds,
           input.contractPairs
@@ -797,7 +797,9 @@ export function advanceProducerEconomy(
       const ready = preparedFor(buyerOrders);
       return ready
         ? ready.settleFullPass({ trackCountryBooks: track, omitReceiptFills })
-        : settleProducerMarketOnHost(buildTrialInput(track, buyerOrders, omitReceiptFills));
+        : settleProducerMarketOnHost(
+            buildTrialInput(track, prepareBuyerOrders(buyerOrders), omitReceiptFills)
+          );
     };
     const cutCredit = planningCreditCutter(inputCredit, dirtyCreditIds);
     const finalCutCredit = planningCreditCutter(inputCredit, dirtyCreditIds, 0);
@@ -872,7 +874,11 @@ export function advanceProducerEconomy(
     setupClock.lap("setupPlanningTablesMs");
     clock.lap("economySetupMs");
     const bindUnpreparedPlanningTrial = () => {
-      const market = buildTrialInput(false, planningBuyers(consumerOrders), true);
+      const market = buildTrialInput(
+        false,
+        prepareBuyerOrders(planningBuyers(consumerOrders)),
+        true
+      );
       const orderById = indexById(market.orders);
       const patchesByPlan = new Map<string, ((units: number) => void)[]>();
       const patchesFor = (id: string) => {
@@ -955,13 +961,9 @@ export function advanceProducerEconomy(
           if (inputCredit[id] != null && cutCredit(id, passResult.accountCash(index)))
             changed = true;
       } else {
-        const bought = new Map<string, number>();
-        for (const o of settled!.orders) if (inputIds.has(o.id)) bought.set(o.id, o.deliveredUnits);
-        deliveredOf = (id) => bought.get(id);
-        if (storeSites.length > 0) {
-          const results = indexById(settled!.orders);
-          costOf = (id) => results.get(id)?.cost;
-        }
+        const results = indexById(settled!.orders);
+        deliveredOf = (id) => results.get(id)?.deliveredUnits;
+        if (storeSites.length > 0) costOf = (id) => results.get(id)?.cost;
         changed = cutShortCreditAccounts(settled!.accounts, cutCredit);
       }
       planningStoreResale(tables, costOf, routedCosts);
