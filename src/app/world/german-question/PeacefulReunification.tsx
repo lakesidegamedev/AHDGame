@@ -105,7 +105,7 @@ export function PeacefulReunification({ countryId }: { countryId: string }) {
       className="mx-auto my-6 max-w-4xl rounded border border-border p-4"
       aria-label="Peaceful German reunification"
     >
-      <h2 className="text-lg font-semibold">Peaceful German reunification</h2>
+      <h2 className="text-heading font-semibold">Peaceful German reunification</h2>
       <p>
         Both governments must approve a shared referendum. Both electorates must vote yes to reunify
         under West Germany&apos;s government and currency.
