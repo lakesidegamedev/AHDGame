@@ -1,11 +1,9 @@
 /**
  * Shell for the research country-turn panel.
  *
- * Runs once per turn from `stateEffectsPhase`, right after the long-horizon
- * context is resolved, so the row for turn N is written with the same state
- * the operational snapshots see. Six batched reads for the whole world, one
- * bulk upsert: never a query per country. Every access goes through the passed
- * `Db` handle, which on sim runs is the isolated sandbox database.
+ * Collect the country rows together after closing reports and ledger
+ * reconciliation. Use the supplied database for every read and the bulk
+ * upsert, including when a simulation supplies an isolated database.
  *
  * Sovereign principal is the authoritative `federalBudget.debt.principal`
  * (resynced from the bond ledger); the flows come from the same ledger, so the
@@ -73,20 +71,78 @@ export async function buildCountryTurnRows(
   observedAt: Date
 ): Promise<CountryTurnRow[]> {
   const [banks, budgets, rates, states, metrics, sovereignBonds, conflicts] = await Promise.all([
-    centralBanksCollection(db).find({}).toArray(),
-    federalBudgetCollection(db)
-      .find({ mergedInto: { $exists: false } })
+    centralBanksCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            _id: 0,
+            countryId: 1,
+            primeRate: 1,
+            primeRateSmoothed: 1,
+            governmentControlled: 1,
+            fomcBoard: 1,
+            chairMode: 1,
+            chairCharacterId: 1,
+            lastRateChangeTurn: 1,
+            // changeThisTurn only observes the final rate decision.
+            rateHistory: { $slice: -1 },
+          },
+        }
+      )
       .toArray(),
-    exchangeRatesCollection(db).find({}).toArray(),
+    federalBudgetCollection(db)
+      .find(
+        { mergedInto: { $exists: false } },
+        {
+          projection: {
+            countryId: 1,
+            "economicFactors.inflationRate": 1,
+            "economicFactors.wageGrowth": 1,
+            "economicFactors.tradeGrowth": 1,
+            gdp: 1,
+            fiscalYear: 1,
+            revenue: 1,
+            spending: 1,
+            surplus: 1,
+            treasuryBalance: 1,
+            "debt.principal": 1,
+            "debt.interestRate": 1,
+            debtToGdpRatio: 1,
+            gdpSmoothed: 1,
+            creditRating: 1,
+          },
+        }
+      )
+      .toArray(),
+    exchangeRatesCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            _id: 0,
+            countryId: 1,
+            currencyCode: 1,
+            fxRegime: 1,
+            monetaryRegime: 1,
+            capitalControls: 1,
+            rate: 1,
+          },
+        }
+      )
+      .toArray(),
     statesCollection(db)
-      .find({}, { projection: { countryId: 1, gdp: 1, outputGap: 1, population: 1 } })
+      .find(
+        {},
+        { batchSize: 1_000, projection: { countryId: 1, gdp: 1, outputGap: 1, population: 1 } }
+      )
       .toArray(),
     macroMetricsCollection(db)
       .find(
         {},
         {
+          batchSize: 1_000,
           projection: {
-            countryId: 1,
             "economic.unemploymentRate.value": 1,
             "economic.gdpGrowth.value": 1,
           },
@@ -105,7 +161,9 @@ export async function buildCountryTurnRows(
           ],
         },
         {
+          batchSize: 5_000,
           projection: {
+            _id: 0,
             countryId: 1,
             matured: 1,
             defaulted: 1,

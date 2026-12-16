@@ -96,6 +96,19 @@ describe("buildCountryTurnRows", () => {
     const db = createMockDb();
     seedCountryWorld(db);
     const rows = await buildCountryTurnRows(db as unknown as Db, ctx, 100, observedAt);
+    expect(db.collectionMocks.centralBanks.find).toHaveBeenCalledWith(
+      {},
+      {
+        projection: expect.objectContaining({
+          rateHistory: { $slice: -1 },
+          governmentControlled: 1,
+        }),
+      }
+    );
+    expect(db.collectionMocks.federalBudget.find).toHaveBeenCalledWith(
+      { mergedInto: { $exists: false } },
+      { projection: expect.objectContaining({ revenue: 1, spending: 1, "debt.principal": 1 }) }
+    );
     expect(rows).toHaveLength(1);
     const [row] = rows;
     expect(row).toMatchObject({
