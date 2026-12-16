@@ -41,7 +41,12 @@ export async function acceptPeace(
   return withSessionDb(db, async (transactionDb) => {
     const live = await getConflict(transactionDb, conflict._id);
     const currentOffer = await getPeaceOffersCollection(transactionDb).findOne({ _id: offer._id });
-    if (!live || !currentOffer || currentOffer.term.kind !== "region_cession") {
+    if (
+      !live ||
+      !currentOffer ||
+      currentOffer.term.kind !== "region_cession" ||
+      (currentOffer.status !== "pending" && currentOffer.status !== "accepted")
+    ) {
       return { applied: false, resolved: false };
     }
     if (currentOffer.application?.phase !== "completed") {
