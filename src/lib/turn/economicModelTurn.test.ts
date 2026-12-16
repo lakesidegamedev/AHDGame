@@ -64,6 +64,30 @@ describe("processEconomicModelTurn", () => {
     } as unknown as Awaited<ReturnType<typeof sectorRevenueTaxProvider>>);
   });
 
+  it("shares the ownership rows with the revenue provider and skips unused taxes", async () => {
+    const { sectorRevenueTaxProvider } = await import("@/lib/metricEngine/providers");
+    const { processEconomicModelTurn } = await import("./economicModelTurn");
+    const states = [{ _id: "us1", countryId: "US", gdp: 100 }];
+    const corporations = [{ _id: "co", countryId: "UK", countryOwnerId: "US" }];
+    const sectors = [{ corporationId: "co", stateId: "us1", countryId: "US", revenue: 25 }];
+    setup("states", states);
+    setup("corporations", corporations);
+    setup("corporateSectors", sectors);
+
+    await processEconomicModelTurn(17);
+
+    const [, turn, inputs] = vi.mocked(sectorRevenueTaxProvider).mock.calls[0]!;
+    expect(turn).toBe(0);
+    expect(inputs?.skipSalesTax).toBe(true);
+    expect(await inputs?.states).toBe(states);
+    const [sectorRows, owners] = (await inputs?.sectorInputs)!;
+    expect(sectorRows).toBe(sectors);
+    expect(owners).toBe(corporations);
+    for (const name of ["states", "corporateSectors", "corporations"]) {
+      expect(db.collectionMocks[name]!.find).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it("advances score drift by the elapsed cadence", async () => {
     const scores = Object.fromEntries(ECONOMIC_MODEL_IDS.map((id) => [id, 0]));
     setup("macroMetrics", [
