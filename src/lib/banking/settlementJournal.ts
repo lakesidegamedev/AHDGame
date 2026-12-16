@@ -573,13 +573,29 @@ async function finishProjections(
     records.length === 1 &&
     !isUpdateProjection(records[0].projection) &&
     RECEIPT_COLLECTIONS.has(records[0].projection.collection);
+  // Recovery may find the cash settled but no projection claimed yet.
+  // Read distinct loan generations first, then reserve the exact stored
+  // plan below. Retain serial target writes so a failed guard still stops
+  // recovery before any later loan or collateral release.
+  const unstartedConstruction =
+    !ownedRecords &&
+    transition.kind === "loan_service_construction_batch" &&
+    records.length > 1 &&
+    records.every(
+      (record) =>
+        record.receiptProtocol === "protected_v1" &&
+        record.claimedAt == null &&
+        record.appliedAt == null &&
+        record.applied === false &&
+        isUpdateProjection(record.projection)
+    );
   const loanBatch =
-    ownedRecords && records.length > 1
+    (ownedRecords || unstartedConstruction) && records.length > 1
       ? await prepareLoanProjectionBatch(
           db,
           transition.key,
           records.map((r) => r.projection),
-          { _id: transition.key, status: "partial", projections: ownedRecords }
+          { _id: transition.key, status: "partial", projections: records }
         )
       : undefined;
   const batches =
@@ -591,19 +607,23 @@ async function finishProjections(
           transition.kind === "loan_service_construction_batch" ? loanBatch : undefined
         )
       : undefined;
-  if (ownedRecords && records.length > 1) {
+  if ((ownedRecords && records.length > 1) || (unstartedConstruction && loanBatch)) {
     const claimedAt = new Date();
-    const claim = await journal.updateOne(
-      {
-        _id: transition.key,
-        status: { $ne: "rejected" },
-        ...Object.fromEntries(
+    const guard = ownedRecords
+      ? Object.fromEntries(
           records.flatMap((_, i) => [
             [`projections.${i}.claimedAt`, null],
             [`projections.${i}.applied`, false],
           ])
-        ),
-      },
+        )
+      : {
+          kind: "loan_service_construction_batch",
+          legs: { $not: { $elemMatch: { applied: { $ne: true } } } },
+          projectionsCompletedAt: { $exists: false },
+          projections: { $eq: records },
+        };
+    const claim = await journal.updateOne(
+      { _id: transition.key, status: { $ne: "rejected" }, ...guard },
       { $set: Object.fromEntries(records.map((_, i) => [`projections.${i}.claimedAt`, claimedAt])) }
     );
     ownsAllProjections = claim.matchedCount === 1;
