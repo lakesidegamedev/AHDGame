@@ -366,10 +366,6 @@ function useCorporationDetailPageContext() {
   useEffect(() => {
     fetchCorporation();
   }, [fetchCorporation]);
-  useGameEvents(() => {
-    void fetchCorporation();
-    if (isCeo) void fetchBondInfo({ force: true });
-  }, ["turn_complete", "market_tick"]);
 
   useEffect(() => {
     let cancelled = false;
@@ -560,6 +556,11 @@ function useCorporationDetailPageContext() {
     },
     [makeCorpApiUrl]
   );
+
+  useGameEvents(() => {
+    void fetchCorporation();
+    if (isCeo) void fetchBondInfo({ force: true });
+  }, ["turn_complete", "market_tick"]);
 
   useEffect(() => {
     if (activeTab === "overview" || activeTab === "credit" || activeTab === "financials") {
