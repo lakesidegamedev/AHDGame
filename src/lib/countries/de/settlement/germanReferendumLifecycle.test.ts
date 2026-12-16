@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { germanPeacefulReferendumsCollection } from "@/lib/db/repositories/germanPeacefulReferendums";
+import { settlementCrisesCollection } from "@/lib/db/repositories/settlementCrises";
+import type { GermanPeacefulReferendum } from "./germanReferendumConsent";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { campaignPeacefulGermanReferendum } from "./germanReferendumCampaign";
 import { closeGermanPeacefulReferendum } from "./closeGermanPeacefulReferendum";
@@ -68,11 +72,13 @@ describe("German peaceful referendum lifecycle", () => {
       actions: 2,
       currencyBalances: { campaign: 60000 },
     });
-    const proposal = await f.db
-      .collection("germanPeacefulReferendums")
-      .findOne({ _id: f.proposalId });
-    expect(proposal?.window.west.modifiers[0].leanMod).toBe(0.5);
-    expect(proposal?.window.east.modifiers).toBeUndefined();
+    const proposal = await germanPeacefulReferendumsCollection(
+      f.db
+    ).findOne<GermanPeacefulReferendum>({
+      _id: f.proposalId,
+    });
+    expect(proposal?.window?.west.modifiers?.[0].leanMod).toBe(0.5);
+    expect(proposal?.window?.east.modifiers).toBeUndefined();
     expect((await campaignPeacefulGermanReferendum(f.db, { ...action, side: "no" })).ok).toBe(
       false
     );
@@ -89,7 +95,7 @@ describe("German peaceful referendum lifecycle", () => {
       requestId: "one",
     };
     expect((await campaignPeacefulGermanReferendum(f.db, action)).ok).toBe(false);
-    await f.db.collection("gameState").updateOne({ _id: "current" }, { $set: { currentTurn: 58 } });
+    await gameStateCollection(f.db).updateOne({ _id: "current" }, { $set: { currentTurn: 58 } });
     expect((await campaignPeacefulGermanReferendum(f.db, { ...action, countryId: "DE" })).ok).toBe(
       false
     );
@@ -99,7 +105,7 @@ describe("German peaceful referendum lifecycle", () => {
   });
   it("queues the shared settlement once after both votes pass", async () => {
     const f = fixture();
-    const referendums = f.db.collection("germanPeacefulReferendums");
+    const referendums = germanPeacefulReferendumsCollection(f.db);
     const ballot = { cohorts: [{ groupId: "voters", share: 1, turnout: 60, yesLean: 99 }] };
     await referendums.updateOne(
       { _id: f.proposalId },
@@ -107,10 +113,10 @@ describe("German peaceful referendum lifecycle", () => {
     );
     expect(await closeGermanPeacefulReferendum(f.db, 57)).toBe(false);
     expect(await closeGermanPeacefulReferendum(f.db, 58)).toBe(true);
-    const proposal = await referendums.findOne({ _id: f.proposalId });
+    const proposal = await referendums.findOne<GermanPeacefulReferendum>({ _id: f.proposalId });
     expect(proposal?.status).toBe("approved_pending_reunification");
-    expect(proposal?.result.passed).toBe(true);
-    const crises = f.db.collection("settlementCrises");
+    expect(proposal?.result?.passed).toBe(true);
+    const crises = settlementCrisesCollection(f.db);
     expect(await crises.findOne({ _id: proposal?.settlementId })).toMatchObject({
       status: "resolved",
       targetEntityId: "DE",
@@ -130,7 +136,7 @@ describe("German peaceful referendum lifecycle", () => {
 
   it("requires approval in both electorates before queuing reunification", async () => {
     const f = fixture();
-    const referendums = f.db.collection("germanPeacefulReferendums");
+    const referendums = germanPeacefulReferendumsCollection(f.db);
     const west = { cohorts: [{ groupId: "voters", share: 1, turnout: 60, yesLean: 99 }] };
     const east = { cohorts: [{ groupId: "voters", share: 1, turnout: 60, yesLean: 1 }] };
     await referendums.updateOne(
@@ -139,7 +145,7 @@ describe("German peaceful referendum lifecycle", () => {
     );
     expect(await closeGermanPeacefulReferendum(f.db, 58)).toBe(true);
     expect(await referendums.findOne({ _id: f.proposalId })).toMatchObject({ status: "rejected" });
-    expect(await f.db.collection("settlementCrises").countDocuments({})).toBe(0);
+    expect(await settlementCrisesCollection(f.db).countDocuments({})).toBe(0);
     expect(await referendums.findOne({ _id: "active" })).toBeNull();
   });
 });

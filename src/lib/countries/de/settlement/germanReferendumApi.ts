@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
+import { germanPeacefulReferendumsCollection } from "@/lib/db/repositories/germanPeacefulReferendums";
 import { z } from "zod";
-import type { Document } from "mongodb";
 import { isHexObjectIdString } from "@/lib/utils/objectIdHex";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter, requireHumanSessionWithCharacter } from "@/lib/api/requireAuth";
@@ -11,14 +11,13 @@ import {
   consentGermanReferendum,
   type GermanPeacefulReferendum,
 } from "@/lib/countries/de/settlement/germanReferendumConsent";
-import { campaignPeacefulGermanReferendum } from "@/lib/countries/de/settlement/germanReferendumCampaign";
+import {
+  campaignPeacefulGermanReferendum,
+  isGermanCampaignRequestId,
+} from "@/lib/countries/de/settlement/germanReferendumCampaign";
 import { aggregateYesShare, leanFromUnits } from "@/lib/referendum/cohortEngine";
 
-interface StoredDocument extends Document {
-  _id: string;
-}
 const proposalIdSchema = z.string().refine(isHexObjectIdString);
-const requestIdCharacters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-";
 const bodySchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("consent"),
@@ -31,11 +30,7 @@ const bodySchema = z.discriminatedUnion("action", [
     proposalId: proposalIdSchema,
     side: z.enum(["yes", "no"]),
     presetId: z.string().min(1).max(64),
-    requestId: z
-      .string()
-      .min(1)
-      .max(64)
-      .refine((value) => [...value].every((character) => requestIdCharacters.includes(character))),
+    requestId: z.string().refine(isGermanCampaignRequestId),
   }),
 ]);
 
@@ -44,7 +39,7 @@ export async function getPeacefulGermanReferendum() {
     const auth = await requireAuthWithCharacter();
     if (!auth.ok) return auth.response;
     const db = await getDb();
-    const rows = db.collection<StoredDocument>("germanPeacefulReferendums");
+    const rows = germanPeacefulReferendumsCollection(db);
     const lock = await rows.findOne<{ _id: string; proposalId: string }>({
       _id: "active",
       kind: "lock",

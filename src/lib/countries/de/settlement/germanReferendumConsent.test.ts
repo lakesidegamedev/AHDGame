@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { germanPeacefulReferendumsCollection } from "@/lib/db/repositories/germanPeacefulReferendums";
+import { governmentFormationsCollection } from "@/lib/db/repositories/governmentFormations";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { consentGermanReferendum } from "./germanReferendumConsent";
 
@@ -64,14 +67,15 @@ describe("German peaceful referendum consent", () => {
     ]);
     expect(results.filter((result) => result.ok)).toHaveLength(1);
     expect(
-      await f.db.collection("germanPeacefulReferendums").countDocuments({ kind: "proposal" })
+      await germanPeacefulReferendumsCollection(f.db).countDocuments({ kind: "proposal" })
     ).toBe(1);
   });
   it("allows the governing party chair to consent for an NPP-led government", async () => {
     const f = fixture();
-    await f.db
-      .collection("governmentFormations")
-      .updateOne({ _id: "DD" }, { $set: { pmCharacterId: null, pmNppId: new ObjectId() } });
+    await governmentFormationsCollection(f.db).updateOne(
+      { _id: "DD" },
+      { $set: { pmCharacterId: null, pmNppId: new ObjectId() } }
+    );
     f.memory.seed("politicalParties", [
       { _id: new ObjectId(), countryId: "DD", sequentialId: 2, chairId: f.east },
     ]);
@@ -94,7 +98,7 @@ describe("German peaceful referendum consent", () => {
       proposal: { status: "campaigning", window: { opensTurn: 10, closesTurn: 58 } },
     });
     expect(
-      (await f.db.collection("germanPeacefulReferendums").findOne({ _id: first.proposal._id }))
+      (await germanPeacefulReferendumsCollection(f.db).findOne({ _id: first.proposal._id }))
         ?.approvals
     ).toHaveProperty("DE");
   });
@@ -103,9 +107,10 @@ describe("German peaceful referendum consent", () => {
     const first = await consentGermanReferendum(f.db, { countryId: "DE", actorId: f.west });
     if (!first.ok) throw new Error(first.error);
     const successor = new ObjectId();
-    await f.db
-      .collection("governmentFormations")
-      .updateOne({ _id: "DE" }, { $set: { cycle: 2, pmCharacterId: successor } });
+    await governmentFormationsCollection(f.db).updateOne(
+      { _id: "DE" },
+      { $set: { cycle: 2, pmCharacterId: successor } }
+    );
     const second = await consentGermanReferendum(f.db, {
       countryId: "DD",
       actorId: f.east,
@@ -141,9 +146,7 @@ describe("German peaceful referendum consent", () => {
         })
       ).ok
     ).toBe(false);
-    await f.db
-      .collection("gameState")
-      .updateOne({ _id: "current" }, { $set: { isProcessing: true } });
+    await gameStateCollection(f.db).updateOne({ _id: "current" }, { $set: { isProcessing: true } });
     expect(
       (
         await consentGermanReferendum(f.db, {
@@ -154,8 +157,7 @@ describe("German peaceful referendum consent", () => {
       ).ok
     ).toBe(false);
     expect(
-      (await f.db.collection("germanPeacefulReferendums").findOne({ _id: first.proposal._id }))
-        ?.status
+      (await germanPeacefulReferendumsCollection(f.db).findOne({ _id: first.proposal._id }))?.status
     ).toBe("consenting");
   });
 });

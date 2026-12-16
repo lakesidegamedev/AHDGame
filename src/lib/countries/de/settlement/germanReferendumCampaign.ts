@@ -1,4 +1,6 @@
-import { ObjectId, type Db, type Document } from "mongodb";
+import type { ObjectId, Db, Document } from "mongodb";
+import { germanPeacefulReferendumsCollection } from "@/lib/db/repositories/germanPeacefulReferendums";
+import { isHexObjectIdString } from "@/lib/utils/objectIdHex";
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -15,9 +17,16 @@ interface CampaignReceipt extends Document {
   actions: number;
   funds: number;
 }
-interface StoredDocument extends Document {
-  _id: string;
+const requestIdCharacters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-";
+
+export function isGermanCampaignRequestId(value: string) {
+  return (
+    value.length > 0 &&
+    value.length <= 64 &&
+    [...value].every((character) => requestIdCharacters.includes(character))
+  );
 }
+
 const fail = (error: string) => ({ ok: false as const, error });
 
 /** A retry returns its original receipt and cannot charge or influence twice. */
@@ -36,8 +45,8 @@ export async function campaignPeacefulGermanReferendum(
   { ok: true; actions: number; funds: number; replayed: boolean } | { ok: false; error: string }
 > {
   if (
-    !ObjectId.isValid(input.proposalId) ||
-    !/^[a-zA-Z0-9_-]{1,64}$/.test(input.requestId) ||
+    !isHexObjectIdString(input.proposalId) ||
+    !isGermanCampaignRequestId(input.requestId) ||
     (input.countryId !== "DE" && input.countryId !== "DD") ||
     (input.side !== "yes" && input.side !== "no")
   )
@@ -45,7 +54,7 @@ export async function campaignPeacefulGermanReferendum(
   const targetKey = input.target === "whole" ? "whole" : `group:${input.target.groupId}`;
   const receiptId = `${input.proposalId}:${input.actorId}:${input.requestId}`;
   return withAtomicResult(db, async (tx) => {
-    const rows = tx.collection<StoredDocument>("germanPeacefulReferendums");
+    const rows = germanPeacefulReferendumsCollection(tx);
     const receipt = await rows.findOne<CampaignReceipt>({ _id: receiptId, kind: "campaign" });
     if (receipt) {
       if (

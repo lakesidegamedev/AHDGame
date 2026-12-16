@@ -9,7 +9,8 @@ import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParti
 import { getRegisteredCountryIds } from "@/lib/country/registeredCountries";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { loadGermanElectorates } from "./loadGermanElectorates";
-import type { GermanReferendumWindow } from "./germanReferendums";
+import type { GermanReferendumResult, GermanReferendumWindow } from "./germanReferendums";
+import { germanPeacefulReferendumsCollection } from "@/lib/db/repositories/germanPeacefulReferendums";
 
 export type Germany = "DE" | "DD";
 interface Consent {
@@ -34,6 +35,7 @@ export interface GermanPeacefulReferendum extends Document {
     | "approved_pending_reunification"
     | "reunified";
   settlementId?: ObjectId;
+  result?: GermanReferendumResult;
   approvals: Partial<Record<Germany, Consent>>;
   createdTurn: number;
   window?: GermanReferendumWindow;
@@ -44,7 +46,7 @@ interface ActiveLock extends Document {
   proposalId: string;
 }
 type StoredRow = GermanPeacefulReferendum | ActiveLock;
-const collection = (db: Db) => db.collection<StoredRow>("germanPeacefulReferendums");
+const germanCountries = ["DE", "DD"] as const;
 const fail = (error: string) => ({ ok: false as const, error });
 
 function sameGovernment(a: Consent, b: Consent): boolean {
@@ -102,15 +104,13 @@ export async function consentGermanReferendum(
       const countries = getCountryStateCollection<
         CountryState & { germanReferendumRevision?: number }
       >(tx);
+      const countryIds = [...germanCountries];
+      const countryRows = await countries.find({ _id: { $in: countryIds } }).toArray();
+      const governmentRows = await governments.find({ _id: { $in: countryIds } }).toArray();
       const current: Partial<Record<Germany, Consent>> = {};
-      for (const countryId of ["DE", "DD"] as const) {
-        const registrationFence = await countryGameStatesCollection(tx).updateOne(
-          { _id: countryId, dissolvedTurn: null, absentInEra: { $ne: true } },
-          { $inc: { germanReferendumRevision: 1 } }
-        );
-        if (!registrationFence.matchedCount) return fail("Country registration changed");
-        const country = await countries.findOne({ _id: countryId });
-        const gov = await governments.findOne({ _id: countryId });
+      for (const countryId of germanCountries) {
+        const country = countryRows.find((row) => row._id === countryId);
+        const gov = governmentRows.find((row) => row._id === countryId);
         if (
           !country ||
           country.governmentType === "presidential" ||
@@ -122,23 +122,6 @@ export async function consentGermanReferendum(
           !!gov.pmCharacterId === !!gov.pmNppId
         )
           return fail("A current government cannot be verified");
-        const countryFence = await countries.updateOne(
-          { _id: countryId, governmentType: country.governmentType },
-          { $inc: { germanReferendumRevision: 1 } }
-        );
-        const govFence = await governments.updateOne(
-          {
-            _id: countryId,
-            status: "formed",
-            cycle: gov.cycle,
-            formedAt: gov.formedAt,
-            pmCharacterId: gov.pmCharacterId ?? null,
-            pmNppId: gov.pmNppId ?? null,
-            governingPartyId: gov.governingPartyId ?? null,
-          },
-          { $inc: { germanReferendumRevision: 1 } }
-        );
-        if (!countryFence.matchedCount || !govFence.matchedCount) return fail("Government changed");
         current[countryId] = {
           countryId,
           governmentType: country.governmentType,
@@ -150,6 +133,41 @@ export async function consentGermanReferendum(
           partyId: gov.governingPartyId ?? null,
         };
       }
+      const registrationFence = await countryGameStatesCollection(tx).updateMany(
+        { _id: { $in: countryIds }, dissolvedTurn: null, absentInEra: { $ne: true } },
+        { $inc: { germanReferendumRevision: 1 } }
+      );
+      if (registrationFence.matchedCount !== countryIds.length)
+        return fail("Country registration changed");
+      const countryFence = await countries.bulkWrite(
+        countryRows.map((country) => ({
+          updateOne: {
+            filter: { _id: country._id, governmentType: country.governmentType },
+            update: { $inc: { germanReferendumRevision: 1 } },
+          },
+        }))
+      );
+      const governmentFence = await governments.bulkWrite(
+        governmentRows.map((gov) => ({
+          updateOne: {
+            filter: {
+              _id: gov._id,
+              status: "formed",
+              cycle: gov.cycle,
+              formedAt: gov.formedAt,
+              pmCharacterId: gov.pmCharacterId ?? null,
+              pmNppId: gov.pmNppId ?? null,
+              governingPartyId: gov.governingPartyId ?? null,
+            },
+            update: { $inc: { germanReferendumRevision: 1 } },
+          },
+        }))
+      );
+      if (
+        countryFence.matchedCount !== countryIds.length ||
+        governmentFence.matchedCount !== countryIds.length
+      )
+        return fail("Government changed");
       const own = current[input.countryId]!;
       if (own.headCharacterId) {
         if (!own.headCharacterId.equals(input.actorId))
@@ -170,7 +188,7 @@ export async function consentGermanReferendum(
         );
         if (!fence.matchedCount) return fail("Government party officer changed");
       }
-      const rows = collection(tx);
+      const rows = germanPeacefulReferendumsCollection<StoredRow>(tx);
       const lock = await rows.findOne<ActiveLock>({ _id: "active", kind: "lock" });
       let proposal: GermanPeacefulReferendum;
       if (!lock) {
@@ -201,7 +219,7 @@ export async function consentGermanReferendum(
         proposal = existing;
       }
       const approvals = { ...proposal.approvals };
-      for (const countryId of ["DE", "DD"] as const)
+      for (const countryId of germanCountries)
         if (approvals[countryId] && !sameGovernment(approvals[countryId]!, current[countryId]!))
           delete approvals[countryId];
       approvals[input.countryId] = own;

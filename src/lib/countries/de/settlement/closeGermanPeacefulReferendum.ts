@@ -1,23 +1,22 @@
-import { ObjectId, type Db, type Document } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
+import { germanPeacefulReferendumsCollection } from "@/lib/db/repositories/germanPeacefulReferendums";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { getSettlementCrisesCollection } from "@/lib/db/collections";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { getRegisteredCountryIds } from "@/lib/country/registeredCountries";
 import { CAMPAIGN_WINDOW_TURNS } from "@/lib/constants/referendum";
-import { closeGermanReferendum } from "./germanReferendums";
+import { closeGermanReferendum, type GermanReferendumResult } from "./germanReferendums";
 import type { GermanPeacefulReferendum } from "./germanReferendumConsent";
 
-interface StoredDocument extends Document {
+interface Lock {
   _id: string;
-}
-interface Lock extends StoredDocument {
   proposalId: string;
 }
 
 /** Close the public ballots and durably hand an approved treaty to the settlement sweep. */
 export async function closeGermanPeacefulReferendum(db: Db, turn: number): Promise<boolean> {
   if (!Number.isSafeInteger(turn) || turn < 0) return false;
-  const rows = db.collection<StoredDocument>("germanPeacefulReferendums");
+  const rows = germanPeacefulReferendumsCollection(db);
   const lock = await rows.findOne<Lock>({ _id: "active", kind: "lock" });
   if (!lock) return false;
   const candidate = await rows.findOne<GermanPeacefulReferendum>({
@@ -31,7 +30,7 @@ export async function closeGermanPeacefulReferendum(db: Db, turn: number): Promi
   });
   if (!candidate) return false;
   return withSessionDb(db, async (tx) => {
-    const journal = tx.collection<StoredDocument>("germanPeacefulReferendums");
+    const journal = germanPeacefulReferendumsCollection(tx);
     const active = await journal.findOne<Lock>({
       _id: "active",
       kind: "lock",
@@ -49,7 +48,10 @@ export async function closeGermanPeacefulReferendum(db: Db, turn: number): Promi
     if (!active || !fresh || !world?.worldEpochId || fresh.worldEpochId !== world.worldEpochId)
       return false;
 
-    const finish = async (status: "reunified" | "rejected" | "expired", result?: unknown) => {
+    const finish = async (
+      status: "reunified" | "rejected" | "expired",
+      result?: GermanReferendumResult
+    ) => {
       const saved = await journal.updateOne(
         { _id: fresh._id, kind: "proposal", status: fresh.status },
         { $set: { status, ...(result !== undefined && { result }) } }
