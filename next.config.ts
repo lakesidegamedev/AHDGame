@@ -77,7 +77,10 @@ if (publicSentryDsn) process.env.NEXT_PUBLIC_SENTRY_DSN = publicSentryDsn;
 
 const parsedBuildCpus = Number.parseInt(process.env.NEXT_BUILD_CPUS || "1", 10);
 const buildCpus = Number.isFinite(parsedBuildCpus) ? Math.max(1, Math.min(4, parsedBuildCpus)) : 1;
-const omitServerSourceMaps = !sentryAuthToken && (isProductionBuild || process.env.CI === "true");
+const omitServerSourceMaps =
+  process.env.NODE_ENV === "production" &&
+  !sentryAuthToken &&
+  (isProductionBuild || process.env.CI === "true");
 
 const nextConfig: NextConfig = {
   // Browser qualification warms real routes without a production build. Keep
