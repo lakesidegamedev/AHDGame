@@ -70,8 +70,8 @@ describe("MECHANICAL_RETAINED_IDS", () => {
       `${scope}_small_business_tax_law`,
       `${scope}_small_business_lending_law`,
     ]);
+    expected.push("ca_small_business_tax_law", "ca_small_business_lending_law");
     expect([...MECHANICAL_RETAINED_IDS].sort()).toEqual(expected.sort());
-    expect(MECHANICAL_RETAINED_IDS).toHaveLength(28);
   });
 });
 
