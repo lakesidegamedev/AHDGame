@@ -566,11 +566,10 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(parsed.status, parsed.error);
     }
     const body = parsed.data;
-    if (
-      body.type === "electionDuration" &&
-      body.durationTurns < nationalLeadershipDurationMinimum(countryId)
-    ) {
-      return errorResponse(400, "Election duration must be at least 168 turns.");
+    if (body.type === "electionDuration") {
+      const minimum = nationalLeadershipDurationMinimum(countryId);
+      if (body.durationTurns < minimum)
+        return errorResponse(400, `Election duration must be at least ${minimum} turns.`);
     }
     if (body.type === "rename" && !canRenameParty(party)) {
       return errorResponse(400, DEFAULT_PARTY_RENAME_ERROR);

@@ -65,7 +65,7 @@ describe("merger proposal geography", () => {
       ],
     });
     const response = await request();
-    expect(response.status).toBe(status);
+    expect(response.status, await response.clone().text()).toBe(status);
     if (status === 400) {
       expect((await response.json()).error).toContain("adjacent region");
       expect(db.collection("committeeProposals").insertOne).not.toHaveBeenCalled();
