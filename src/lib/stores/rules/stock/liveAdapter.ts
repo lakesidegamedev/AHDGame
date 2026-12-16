@@ -64,6 +64,7 @@ export interface LiveRetailSectorInput {
 
 export interface LiveRetailSwitchConfig {
   retailV2Enabled?: boolean;
+  conglomerateScopeStage?: number;
   legacyMarkup?: number;
 }
 

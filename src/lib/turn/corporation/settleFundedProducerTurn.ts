@@ -1308,6 +1308,7 @@ async function completeFundedPublication(
           turn: context.turn,
           config: {
             retailV2Enabled: true,
+            conglomerateScopeStage: context.input.env.conglomerateScopeStage,
             legacyMarkup: context.input.env.storeMarkup,
           },
           storeSales: settled.result.storeSales,
