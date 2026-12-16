@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { Db } from "mongodb";
 import { decodeSectorSnapshots, decodeCorporationSnapshots } from "@/lib/db/sectorSnapshot";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -43,23 +44,15 @@ export interface AnnualSubsidyCostMaps {
   stateCostByStateId: Map<string, number>;
 }
 
-const subsidyCostMapsCache = new WeakMap<Db, () => Promise<AnnualSubsidyCostMaps>>();
+const subsidyCostMapsCache = new AsyncLocalStorage<{
+  db: Db;
+  costs?: Promise<AnnualSubsidyCostMaps>;
+}>();
 
-/**
- * Share one `loadAnnualSubsidyCostMaps` read across sibling regional-budget
- * phases that run concurrently on the same turn snapshot.
- */
-export async function withAnnualSubsidyCostMapsCache<T>(db: Db, fn: () => Promise<T>): Promise<T> {
-  const prev = subsidyCostMapsCache.get(db);
-  let shared: Promise<AnnualSubsidyCostMaps> | undefined;
-  // Lazy: compute on first caller and reuse for all concurrent siblings.
-  subsidyCostMapsCache.set(db, () => (shared ??= computeAnnualSubsidyCostMaps(db)));
-  try {
-    return await fn();
-  } finally {
-    if (prev) subsidyCostMapsCache.set(db, prev);
-    else subsidyCostMapsCache.delete(db);
-  }
+/** Scope the lazy snapshot to work started by this group, even when the
+ * caller returns its individual promises before they have settled. */
+export function withAnnualSubsidyCostMapsCache<T>(db: Db, start: () => T): T {
+  return subsidyCostMapsCache.run({ db }, start);
 }
 
 /**
@@ -73,8 +66,8 @@ export async function withAnnualSubsidyCostMapsCache<T>(db: Db, fn: () => Promis
  * totals directly without a further conversion step.
  */
 export async function loadAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMaps> {
-  const cached = subsidyCostMapsCache.get(db);
-  if (cached) return cached();
+  const cache = subsidyCostMapsCache.getStore();
+  if (cache && cache.db === db) return (cache.costs ??= computeAnnualSubsidyCostMaps(db));
   return computeAnnualSubsidyCostMaps(db);
 }
 
