@@ -1759,3 +1759,62 @@ describe("nationalInflationByCountry", () => {
     });
   });
 });
+
+it("retains earlier companies when a group member first appears on just one side", () => {
+  const snapshot = computeEconomicVitalSigns({
+    ...emptyInput,
+    commodityParticipants: [
+      {
+        commodity: "steel",
+        corporationId: "a",
+        ownershipRootId: "a",
+        sellerUnits: 3,
+        buyerUnits: 4,
+      },
+      {
+        commodity: "steel",
+        corporationId: "b",
+        ownershipRootId: "b",
+        sellerUnits: 5,
+        buyerUnits: 4,
+      },
+      {
+        commodity: "steel",
+        corporationId: "c",
+        ownershipRootId: "a",
+        sellerUnits: 2,
+        buyerUnits: 0,
+      },
+      {
+        commodity: "coal",
+        corporationId: "c",
+        ownershipRootId: "a",
+        sellerUnits: 0,
+        buyerUnits: 0,
+      },
+    ],
+  });
+  expect(snapshot.competition.markets).toMatchObject([
+    {
+      commodity: "coal",
+      sellerCount: 0,
+      buyerCount: 0,
+      sellerHhi: null,
+      largestOwnershipAdjustedSellerShare: null,
+    },
+    {
+      commodity: "steel",
+      sellerCount: 3,
+      buyerCount: 2,
+      sellerHhi: 3800,
+      ownershipAdjustedSellerHhi: 5000,
+      buyerHhi: 5000,
+      ownershipAdjustedBuyerHhi: 5000,
+      largestOwnershipAdjustedSellerShare: 0.5,
+      largestOwnershipAdjustedSellerUnits: 5,
+      supplyUnits: 10,
+      demandUnits: 8,
+      participantSellerUnits: 10,
+    },
+  ]);
+});
