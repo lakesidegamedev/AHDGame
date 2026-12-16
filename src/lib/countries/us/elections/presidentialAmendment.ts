@@ -1,4 +1,8 @@
-import { decideTwoRoundPresident, type TwoRoundDecision } from "./twoRoundPresident";
+import type { Election } from "@/lib/db/types/election";
+import {
+  decideTwoRoundPresident,
+  type TwoRoundDecision,
+} from "@/lib/elections/rules/twoRoundPresident";
 
 export const US_PRESIDENTIAL_AMENDMENT_METHODS = ["national_plurality", "national_runoff"] as const;
 export type UsPresidentialAmendmentMethod = (typeof US_PRESIDENTIAL_AMENDMENT_METHODS)[number];
@@ -26,6 +30,10 @@ export function usesNationalUsPresidentialVote(
   method: UsPresidentialElectionMethod | undefined
 ): method is UsPresidentialAmendmentMethod {
   return method === "national_plurality" || method === "national_runoff";
+}
+
+export function isUsPresidentialElection(election: Pick<Election, "electionType" | "countryId">) {
+  return election.electionType === "president" && (election.countryId ?? "US") === "US";
 }
 
 export function usPresidentialMethodAtOpening(

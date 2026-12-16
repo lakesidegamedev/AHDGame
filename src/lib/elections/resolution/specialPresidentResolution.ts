@@ -23,7 +23,7 @@ import { resolveVpIds, vacatePresidency } from "@/lib/elections/resolution/presi
 import {
   decideNationalUsPresident,
   usesNationalUsPresidentialVote,
-} from "@/lib/elections/rules/usPresidentialAmendment";
+} from "@/lib/countries/us/elections/presidentialAmendment";
 import { ensureCampaignForCandidate } from "@/lib/campaigns/createInitialCampaign";
 import {
   decideTwoRoundPresident,

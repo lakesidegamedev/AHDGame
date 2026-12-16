@@ -11,7 +11,7 @@ import { DEFAULT_CYCLE_ANCHOR_CONTEXT } from "@/lib/elections/cycleAnchorContext
 import {
   US_PRESIDENTIAL_METHOD_LABELS,
   usesNationalUsPresidentialVote,
-} from "@/lib/elections/rules/usPresidentialAmendment";
+} from "@/lib/countries/us/elections/presidentialAmendment";
 import { ElectionNavigation } from "./ElectionNavigation";
 import { ElectionHeader } from "./ElectionHeader";
 import { AdminSection } from "./AdminSection";

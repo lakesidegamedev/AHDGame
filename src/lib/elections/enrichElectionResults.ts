@@ -25,7 +25,7 @@ import {
 import { applyFactorLedgerFogOfWar } from "@/lib/elections/factorLedgerFog";
 
 import { getOrCreateVoteTally } from "@/lib/elections/voteTallyService";
-import { usesNationalUsPresidentialVote } from "@/lib/elections/rules/usPresidentialAmendment";
+import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
 
 import { computeElectoralVotes } from "@/lib/elections/electoralVoteService";
 import { getFundsByPartyForElection } from "@/lib/elections/engine/fundsByParty";

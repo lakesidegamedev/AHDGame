@@ -5,7 +5,7 @@ import {
   requiredRatifyingStates,
   usPresidentialMethodAtOpening,
   type RatifiedUsPresidentialAmendment,
-} from "./usPresidentialAmendment";
+} from "./presidentialAmendment";
 
 describe("US presidential amendments", () => {
   it("uses the Electoral College until the next race opens after ratification", () => {

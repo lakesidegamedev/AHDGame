@@ -1,7 +1,7 @@
 import type { ObjectId } from "mongodb";
 import type { SenateClass } from "./officials";
 import type { CountryId, ElectionMethod } from "@/lib/constants/countriesCoreTables";
-import type { UsPresidentialElectionMethod } from "@/lib/elections/rules/usPresidentialAmendment";
+import type { UsPresidentialElectionMethod } from "@/lib/countries/us/elections/presidentialAmendment";
 
 /**
  * Known US election types. Still valid values for `Election.electionType`.

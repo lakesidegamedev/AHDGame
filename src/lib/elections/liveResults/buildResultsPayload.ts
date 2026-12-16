@@ -15,7 +15,7 @@
 import type { Db } from "mongodb";
 import type { ObjectId } from "mongodb";
 import { loadApportionment } from "@/lib/elections/apportionment";
-import { usesNationalUsPresidentialVote } from "@/lib/elections/rules/usPresidentialAmendment";
+import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
 import { computeSeatEstimates } from "@/lib/elections/buildPollingData";
 import { resolvedSeatsEstimate } from "@/lib/elections/resolvedSeatsEstimate";
 import {

@@ -3,7 +3,7 @@ import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { assessPresidentialRatification } from "@/lib/elections/rules/usPresidentialAmendment";
+import { assessPresidentialRatification } from "@/lib/countries/us/elections/presidentialAmendment";
 
 export async function getPresidentialAmendmentOverview(db: Db) {
   const [game, proposals] = await Promise.all([

@@ -11,7 +11,7 @@ import { notifySponsor } from "@/lib/turn/billLifecycle/lifecycleHelpers";
 import {
   assessPresidentialRatification,
   type StateRatificationVote,
-} from "@/lib/elections/rules/usPresidentialAmendment";
+} from "@/lib/countries/us/elections/presidentialAmendment";
 
 const STATE_RATIFICATION_TURNS = 24;
 

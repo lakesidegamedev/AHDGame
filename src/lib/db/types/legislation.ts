@@ -7,7 +7,7 @@ import type { ObjectId } from "mongodb";
 import type {
   StateRatificationVote,
   UsPresidentialAmendmentMethod,
-} from "@/lib/elections/rules/usPresidentialAmendment";
+} from "@/lib/countries/us/elections/presidentialAmendment";
 import type { SupplyPlan, SupplyLine } from "@/lib/appropriations/rules";
 import type { MetricCategoryId } from "./stateMetrics";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";

@@ -129,7 +129,7 @@ export interface ElectionResponse {
   id: string;
   seatId: string | null;
   electionType: string;
-  usPresidentialMethod?: import("@/lib/elections/rules/usPresidentialAmendment").UsPresidentialElectionMethod;
+  usPresidentialMethod?: import("@/lib/countries/us/elections/presidentialAmendment").UsPresidentialElectionMethod;
   usPresidentialRunoffId?: string;
   usPresidentialFirstRoundId?: string;
   specialPresidentRound?: 1 | 2;

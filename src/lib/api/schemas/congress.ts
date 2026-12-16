@@ -8,7 +8,7 @@ import { COMMODITY_TYPES } from "@/lib/constants/commodities";
 import { schemas } from "../validate";
 import { BILL_CATEGORIES, MAX_PROVISIONS } from "@shared/constants/legislation";
 import { VETO_MESSAGE_MIN_LENGTH, VETO_MESSAGE_MAX_LENGTH } from "@/lib/constants/governorOffice";
-import { US_PRESIDENTIAL_AMENDMENT_METHODS } from "@/lib/elections/rules/usPresidentialAmendment";
+import { US_PRESIDENTIAL_AMENDMENT_METHODS } from "@/lib/countries/us/elections/presidentialAmendment";
 
 export const speakerActionSchema = z
   .object({

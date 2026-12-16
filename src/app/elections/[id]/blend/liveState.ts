@@ -1,6 +1,6 @@
 import type { ElectionDetail } from "../components/ElectionDetailTypes";
 import { FINAL_STRETCH_TURNS } from "./liveWindows";
-import { usesNationalUsPresidentialVote } from "@/lib/elections/rules/usPresidentialAmendment";
+import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
 
 /**
  * Whether a presidential race has results coming in right now, which is the

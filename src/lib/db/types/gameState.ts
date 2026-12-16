@@ -3,7 +3,7 @@ import type { ObjectId } from "mongodb";
 import type { CountryId, CountryStatus } from "@/lib/constants/countriesCoreTables";
 import type { TurnPhaseTelemetryMap } from "./turnPhaseTelemetry";
 import type { ResetSystem, ResetSystemSeedReceipt } from "../../resetVersions/rules";
-import type { RatifiedUsPresidentialAmendment } from "@/lib/elections/rules/usPresidentialAmendment";
+import type { RatifiedUsPresidentialAmendment } from "@/lib/countries/us/elections/presidentialAmendment";
 
 export type NppEntryViabilityMode = "off" | "observe" | "enforce";
 

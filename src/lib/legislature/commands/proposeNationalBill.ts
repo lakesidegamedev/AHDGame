@@ -73,7 +73,7 @@ import {
   US_PRESIDENTIAL_AMENDMENT_TEXT,
   US_PRESIDENTIAL_METHOD_LABELS,
   type UsPresidentialAmendmentMethod,
-} from "@/lib/elections/rules/usPresidentialAmendment";
+} from "@/lib/countries/us/elections/presidentialAmendment";
 
 const VOTING_DURATION_HOURS = 24;
 const VOTING_DURATION_MS = VOTING_DURATION_HOURS * 60 * 60 * 1000;

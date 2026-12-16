@@ -6,7 +6,7 @@ import { RunningMateSelector } from "./RunningMateSelector";
 import { GeneralElectionPanel, GeneralElectionNoTallyPanel } from "./ElectionDetailPanels";
 import { GeneralElectionShellClient } from "./GeneralElectionShellClient";
 import { buildGeneralElectionViewModel } from "@/lib/elections/generalViewModel";
-import { usesNationalUsPresidentialVote } from "@/lib/elections/rules/usPresidentialAmendment";
+import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
 import { countryHasPresidentialRunningMate } from "@/lib/elections/runningMateEligibility";
 import { CampaignSeasonBanner } from "./CampaignSeasonBanner";
 import { persuasionDriverProps } from "@/components/elections/general/persuasionDriverProps";

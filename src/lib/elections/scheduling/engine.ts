@@ -9,9 +9,10 @@ import type { State } from "@/lib/db/types/state";
 import { archiveCampaignsForCandidates } from "@/lib/campaigns/archiveWithdrawnCampaigns";
 import { CURRENT_PRESIDENTIAL_RULESET_VERSION } from "@/lib/elections/presidentialRuleset";
 import {
+  isUsPresidentialElection,
   usPresidentialMethodAtOpening,
   type RatifiedUsPresidentialAmendment,
-} from "@/lib/elections/rules/usPresidentialAmendment";
+} from "@/lib/countries/us/elections/presidentialAmendment";
 import { US_STATE_FILTER } from "@/lib/utils/electionLabels";
 import { MS_PER_TURN, STARTING_YEAR } from "@/lib/constants/turnTime";
 import { SENATE_CLASSES } from "@/lib/constants";
@@ -280,8 +281,7 @@ export async function advanceElectionTimers(
   const openingUsPresident = elections.some(
     (election) =>
       election.status === "upcoming" &&
-      election.electionType === "president" &&
-      (election.countryId ?? "US") === "US" &&
+      isUsPresidentialElection(election) &&
       hasElectionStarted(election, currentTurn, gameTime)
   );
   const amendment = openingUsPresident
@@ -293,7 +293,7 @@ export async function advanceElectionTimers(
 
     if (election.status === "upcoming" && hasElectionStarted(election, currentTurn, gameTime)) {
       updates.status = "active";
-      if (election.electionType === "president" && (election.countryId ?? "US") === "US") {
+      if (isUsPresidentialElection(election)) {
         updates.usPresidentialMethod = usPresidentialMethodAtOpening(
           amendment,
           election.startTurn ?? currentTurn

@@ -12,7 +12,7 @@ import {
   type StateRatificationVote,
   type UsPresidentialAmendmentMethod,
   type UsPresidentialElectionMethod,
-} from "@/lib/elections/rules/usPresidentialAmendment";
+} from "@/lib/countries/us/elections/presidentialAmendment";
 
 interface AmendmentOverview {
   method: UsPresidentialElectionMethod;
