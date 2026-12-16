@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as feasibility from "./productionFeasibilityRules";
 import {
   inputOrderId,
   inputReservationId,
@@ -65,7 +66,7 @@ const outsideBuyer: PurchaseOrder = {
   maximumUnitPrice: 4.5,
 };
 
-function setup(plans: ProductionPlan[], maximum: number) {
+function setup(plans: ProductionPlan[], maximum: number, priority?: number) {
   const externalOffers = [supplier];
   const externalOrders = [outsideBuyer];
   const accounts = ["company", "supplier", "buyer"].map((id) => ({ id, cash: 100 }));
@@ -81,6 +82,7 @@ function setup(plans: ProductionPlan[], maximum: number) {
         producerId: "maker",
         commodity: "iron",
         supplierOfferId: supplier.id,
+        ...(priority !== undefined ? { priority } : {}),
         units: 1.5,
         unitPrice: 3,
       },
@@ -107,6 +109,40 @@ function setup(plans: ProductionPlan[], maximum: number) {
 }
 
 describe("production input order stock indexes", () => {
+  it("keeps unique stock and priority breaks in order before the next plant", () => {
+    const solve = vi.spyOn(feasibility, "feasibleProductionSparse");
+    try {
+      const maker = plan("maker", {
+        inputs: [
+          recipe("iron", "world", 1),
+          recipe("coal", "world", 1),
+          recipe("water", "world", 1),
+        ],
+        inputStock: [
+          { commodity: "iron", units: 2, value: 0 },
+          { commodity: "coal", units: 4, value: 0 },
+          { commodity: "water", units: 4, value: 0 },
+        ],
+        outputs: [output("steel", "world", 1, { kind: "manual", unitPrice: 5 })],
+      });
+      const next = plan("next", {
+        outputs: [output("food", "world", 1, { kind: "manual", unitPrice: 6 })],
+      });
+      const { plannedById } = setup([maker, next], 8, 2);
+      expect(solve.mock.calls[0][0].activities).toEqual([
+        { id: '["maker",0]', value: 16 * 1.0001 },
+        { id: '["maker",1]', value: 12 * 1.0001 },
+        { id: '["maker",2]', value: 4 },
+        { id: '["maker",3]', value: 32 },
+        { id: '["next",0]', value: 64 },
+      ]);
+      expect(plannedById.get("maker")).toBeCloseTo(4);
+      expect(plannedById.get("next")).toBeCloseTo(8);
+    } finally {
+      solve.mockRestore();
+    }
+  });
+
   it("keeps escaped input IDs and book-specific stock separate across sites", () => {
     const commodity = 'steel"\\鋼';
     const maker = plan("maker", { inputs: [recipe("iron", "world", 1)] });
