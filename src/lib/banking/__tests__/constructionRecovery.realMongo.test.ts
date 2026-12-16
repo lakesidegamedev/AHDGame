@@ -5,6 +5,7 @@ import {
   startIsolatedMongod,
   stopIsolatedMongod,
 } from "@/lib/test-utils/realMongoFixture";
+import { applyProtectedProjection } from "../projectionSettlement";
 import { resumeSettlement } from "../settlementJournal";
 
 it.skipIf(!REAL_MONGO_ENABLED)(
@@ -163,4 +164,47 @@ it.skipIf(!REAL_MONGO_ENABLED).each(["guard failure", "write error"])(
     }
   },
   60000
+);
+
+it.skipIf(!REAL_MONGO_ENABLED)(
+  "reads the exact frozen projection and keeps legacy target proof available",
+  async () => {
+    const mongo = await startIsolatedMongod("ahd-projection-slot-");
+    try {
+      const { db } = mongo;
+      const key = "test-slots";
+      const loans = db.collection<Document & { _id: string }>("bankLoans");
+      const journal = db.collection<Document & { _id: string }>("bankMoneyMoves");
+      await loans.insertOne({ _id: "one", paid: 10, settledKeys: [key + "#1"] });
+      const projection = {
+        collection: "bankLoans",
+        note: "loan",
+        filter: { _id: "one" },
+        update: { $inc: { paid: 10 } },
+      };
+      await journal.insertOne({
+        _id: key,
+        status: "partial",
+        projections: [
+          { applied: false, projection: { ...projection, filter: { _id: "other" } } },
+          { applied: false, projection },
+        ],
+      });
+      for (const index of [-1, 0, 2]) {
+        expect((await applyProtectedProjection(db, key, index, projection)).ok).toBe(false);
+      }
+      expect(await applyProtectedProjection(db, key, 1, projection)).toEqual({
+        ok: true,
+        newlyApplied: false,
+      });
+      expect((await loans.findOne({ _id: "one" }))?.paid).toBe(10);
+      const saved = await journal.findOne({ _id: key });
+      expect(saved?.projections.map((row: { applied: boolean }) => row.applied)).toEqual([
+        false,
+        true,
+      ]);
+    } finally {
+      await stopIsolatedMongod(mongo);
+    }
+  }
 );

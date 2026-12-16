@@ -324,7 +324,7 @@ describe("fresh settlement journal reads", () => {
     expect(journalReads.mock.calls.length).toBeLessThanOrEqual(7);
     expect(journalReads).toHaveBeenCalledWith(
       { _id: loanTransition().key },
-      { projection: { projections: 1 } }
+      { projection: { selected: { $arrayElemAt: ["$projections", 1] } } }
     );
     const projectionClaims = journalWrites.mock.calls.filter(
       ([, update]) =>

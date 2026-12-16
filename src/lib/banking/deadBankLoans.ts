@@ -45,6 +45,7 @@ import { emitTxBulk, loadTxThresholds, type TxInput } from "@/lib/financialTxLog
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { SETTLEMENT_HISTORY_EXCLUDED } from "@/lib/banking/settlementHistory";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { bankCharterHistoryCollection } from "@/lib/db/repositories/bankCharterHistory";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -422,11 +423,14 @@ export async function processDeadBankLoans(
   // order, instead of one query per bank. Each bank still services its own
   // loans in the same order.
   const allLoans: BankLoan[] = await bankLoansCollection(db)
-    .find({
-      bankCorporationId: { $in: deadBanks.map((bank) => bank.corporationId) },
-      status: { $in: ["current", "arrears"] },
-      lastProcessedTurn: { $ne: turn },
-    })
+    .find(
+      {
+        bankCorporationId: { $in: deadBanks.map((bank) => bank.corporationId) },
+        status: { $in: ["current", "arrears"] },
+        lastProcessedTurn: { $ne: turn },
+      },
+      { projection: SETTLEMENT_HISTORY_EXCLUDED, batchSize: 4_000 }
+    )
     .toArray();
   const loansByBankKey = new Map<string, BankLoan[]>();
   for (const loan of allLoans) {
@@ -969,7 +973,10 @@ async function serviceConstructionBatch(
     { $set: { constructionSettlementOwner: key } }
   );
   const ownedRows = await bankLoans
-    .find({ _id: { $in: loanIds }, constructionSettlementOwner: key })
+    .find(
+      { _id: { $in: loanIds }, constructionSettlementOwner: key },
+      { projection: SETTLEMENT_HISTORY_EXCLUDED, batchSize: 1_000 }
+    )
     .toArray();
   const ownedById = new Map(ownedRows.map((loan) => [String(loan._id), loan]));
   // The original book order, not the store's: payments draw each borrower's
