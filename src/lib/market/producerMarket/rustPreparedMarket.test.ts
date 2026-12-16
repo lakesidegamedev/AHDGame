@@ -560,6 +560,71 @@ describe("prepared WASM market", () => {
     expect(() => prepared.settleStorePass()).toThrow("Prepared market has been disposed");
   });
 
+  it("keeps the last plan and shared quantity changes across prepared passes", () => {
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    const input = (units: number, limit: number): RustMarketInput => ({
+      turn: 8,
+      accounts: [
+        { id: "supplier", cash: 0 },
+        { id: "buyer", cash: 100 },
+      ],
+      offers: [offer("food", "food", units, 2)],
+      orders: ["a", "b"].map((id) => ({
+        id,
+        accountId: "buyer",
+        commodity: "food",
+        book: "world",
+        units: 10,
+        maximumUnitPrice: 3,
+        quantityGroup: { id: "quantity", maximumUnits: limit },
+      })),
+    });
+    const market = preparedMarket.prepareRustSettleProducerMarket(input(8, 8))!;
+    const dirtyPlans = new Map<number, number>();
+    const plannedById = new Map([
+      ["seller", 8],
+      ["other", 0],
+    ]);
+    const bound = preparedMarket.bindPreparedProductionMarket(market, {
+      cash: new Map([
+        ["supplier", 0],
+        ["buyer", 100],
+      ]),
+      credit: {},
+      dirtyCreditIds: new Set(),
+      dirtyPlans,
+      excludedBuyers: new Set(),
+      plannedById,
+      plans: [
+        { id: "other", accountId: "supplier" },
+        { id: "seller", accountId: "supplier" },
+      ],
+      planInputs: [[], []],
+      staticOfferCount: 0,
+      outputOffers: [{ planId: "seller", stock: 0, unitsPerOutput: 1 }],
+    });
+    try {
+      for (const [units, limit] of [
+        [5, 3],
+        [2, 4],
+        [8, 8],
+      ]) {
+        dirtyPlans.set(1, 1);
+        dirtyPlans.set(1, units);
+        plannedById.set("seller", units);
+        market.setOrderUnits(0, 10, 1);
+        market.setOrderUnits(1, 10, limit);
+        bound.settlePlanningPass();
+        expect(dirtyPlans.size).toBe(0);
+        expect(bound.settleFullPass({})).toStrictEqual(
+          runRustSettleProducerMarket(input(units, limit))
+        );
+      }
+    } finally {
+      bound.dispose();
+    }
+  });
+
   it("patches quantities, ceilings, cash, credit, whole purchases and spillover", () => {
     vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
     const orders: PurchaseOrder[] = [
@@ -846,7 +911,7 @@ describe("prepared WASM market", () => {
         cash,
         credit,
         dirtyCreditIds,
-        dirtyPlanIds: new Set<string>(),
+        dirtyPlans: new Map<number, number>(),
         excludedBuyers: new Set<string>(),
         plannedById: new Map<string, number>(),
         plans: [],
