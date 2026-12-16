@@ -225,6 +225,38 @@ describe("shared closing trade replay", () => {
     expect(replay()).toEqual(expected);
   });
 
+  it("keeps country stock separate and filters reused supplier sets for each buyer", () => {
+    const data: ProducerTradeReceipt = {
+      turn: 8,
+      tradeCount: 3,
+      orders: [order, { ...order, id: "other", accountId: "other", countryId: "CA" }],
+      offers: [offer("us", 10, 4), { ...offer("ca", 10, 6), countryId: "CA" }],
+      fills: [],
+    };
+    const words = new Uint32Array(24).fill(0xffffffff);
+    for (let i = 0; i < 3; i++) {
+      words[i * 8] = i === 1 ? 1 : 0;
+      words[i * 8 + 1] = 2;
+      if (i > 0) words[i * 8 + 6] = 0;
+    }
+    rustBinaryFillViews.set(data.fills, {
+      fillsU32: words,
+      fillsF64: Float64Array.of(10, 2, NaN, 10, 6, NaN, 10, 4, NaN),
+      supSetTable: [["us", "ca", "us"]],
+      books: [],
+      states: [],
+    });
+    const sales: [string, string, number][] = [];
+    forEachProducerTradeFlow(data, (_kind, seller, buyer, units) => {
+      sales.push([seller.id, buyer.accountId, units]);
+    });
+    expect(sales).toEqual([
+      ["us", "buyer", 2],
+      ["ca", "other", 6],
+      ["us", "buyer", 2],
+    ]);
+  });
+
   it("preserves pooled stock across unrelated fills and remapped binary orders", () => {
     const data: ProducerTradeReceipt = {
       turn: 8,
