@@ -95,7 +95,7 @@ export async function pinAcquisitionBondManifest(
   { ok: true; manifest: AcquisitionBondManifest; replayed: boolean } | { ok: false; reason: string }
 > {
   return withSessionDb(db, async (tx) => {
-    const journals = acquisitionSettlementsCollection(tx);
+    const journals = acquisitionSettlementsCollection<AcquisitionSettlement>(tx);
     const journal = await journals.findOne({ _id: quote.offerId });
     const game = await gameStateCollection(tx).findOne(
       { _id: "current" },
