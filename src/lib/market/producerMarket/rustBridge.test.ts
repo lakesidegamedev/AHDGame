@@ -15,6 +15,8 @@ import {
 } from "@/lib/corporations/groups/rules/fundedGroupSupply";
 import {
   diffProducerMarketResults,
+  marketOrderAccountIndex,
+  packRustMarket,
   runRustFeasibleProduction,
   runRustFeasibleProductionSparse,
   runRustSettleProducerMarket,
@@ -25,6 +27,58 @@ import {
 describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  it("keeps owned rows intact across shared packs with large eligibility tails", () => {
+    const input: RustMarketInput = {
+      turn: 1,
+      accounts: [
+        { id: "seller", cash: 0 },
+        { id: "buyer", cash: 20 },
+      ],
+      offers: ["b", "a"].map((id) => ({
+        id,
+        accountId: "seller",
+        commodity: "food",
+        book: "world",
+        units: 10,
+        unitPrice: 1,
+      })),
+      orders: ["z", "x"].map((id) => ({
+        id,
+        accountId: "buyer",
+        commodity: "food",
+        book: "world",
+        units: 3,
+        maximumUnitPrice: 1,
+      })),
+    };
+    // Use the same empty spillover list for prepared and stateless calls.
+    const noHouseholds = new Set<string>();
+    const first = packRustMarket(input, true, noHouseholds);
+    const expectedRows = first.u32s.slice();
+    const expectedAmounts = first.f64s.slice();
+    const wide = {
+      ...input,
+      orders: input.orders.map((order) => ({
+        ...order,
+        eligibleOfferIds: Array<string>(100).fill("a"),
+      })),
+    };
+    const grown = packRustMarket(wide, true, noHouseholds);
+    for (const [market, expected] of [
+      [wide, grown],
+      [input, first],
+      [wide, grown],
+    ] as const) {
+      const current = packRustMarket(market, false);
+      expect(current.u32s).toEqual(expected.u32s);
+      expect(current.f64s).toEqual(expected.f64s);
+      expect(marketOrderAccountIndex(current, 0)).toBe(1);
+      expect(marketOrderAccountIndex(current, 1)).toBe(1);
+    }
+    expect(first.u32s).toEqual(expectedRows);
+    expect(first.f64s).toEqual(expectedAmounts);
   });
 
   it("reuses eligibility indices only while the receipt keeps the packed offer order", () => {
