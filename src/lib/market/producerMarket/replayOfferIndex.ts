@@ -136,3 +136,47 @@ export function indexPooledFills(
     if (id !== undefined) lastPooledFill[id] = i;
   }
 }
+
+/** Limit replay to books carrying a contracted supplier for at least one buyer. */
+export function indexReplayContracts(
+  offers: readonly ProducerOffer[],
+  offerBookId: Int32Array,
+  accountIdxById: ReadonlyMap<string, number>,
+  contractSuppliersByBuyerCommodity:
+    ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>> | undefined,
+  restrictBooks: boolean
+) {
+  const contractSupplierIndices = new Map<string, Map<string, Set<number>>>();
+  const contractSupplierAccountsByCommodity = new Map<string, Set<string>>();
+  if (contractSuppliersByBuyerCommodity) {
+    for (const [buyer, byCommodity] of contractSuppliersByBuyerCommodity) {
+      const indexed = new Map<string, Set<number>>();
+      for (const [commodity, suppliers] of byCommodity) {
+        const ids = new Set<number>();
+        let supplierAccounts = contractSupplierAccountsByCommodity.get(commodity);
+        if (!supplierAccounts) {
+          supplierAccounts = new Set();
+          contractSupplierAccountsByCommodity.set(commodity, supplierAccounts);
+        }
+        for (const supplier of suppliers) {
+          supplierAccounts.add(supplier);
+          const index = accountIdxById.get(supplier);
+          if (index !== undefined) ids.add(index);
+        }
+        indexed.set(commodity, ids);
+      }
+      contractSupplierIndices.set(buyer, indexed);
+    }
+  }
+  const contractBookIds =
+    restrictBooks && contractSuppliersByBuyerCommodity ? new Set<number>() : undefined;
+  if (contractBookIds) {
+    for (let i = 0; i < offers.length; i++) {
+      const offer = offers[i]!;
+      if (contractSupplierAccountsByCommodity.get(offer.commodity)?.has(offer.accountId))
+        contractBookIds.add(offerBookId[i]!);
+    }
+  }
+
+  return { contractSupplierIndices, contractBookIds };
+}
