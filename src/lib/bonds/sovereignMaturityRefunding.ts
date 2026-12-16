@@ -75,6 +75,7 @@ export interface SovereignMaturityRefundingInput {
   currencyCode: CurrencyCode;
   couponRate: number;
   scope: "bank" | "holders";
+  maturityWave?: SovereignMaturityWave;
   /**
    * Cash this scope of the claim owes in total, and what earlier refundings
    * already raised for it. Bounds every refunding ever made for the scope, so
@@ -127,6 +128,23 @@ export async function recoverBankSovereignRefundingReceipts(
   return true;
 }
 
+// Batch and per-claim refunding use the same turn's rates, ledger settings
+// and fiscal scales. Never share settlement receipts or spendable balances.
+function refundingAccounting(
+  db: Db,
+  turn: number,
+  wave?: SovereignMaturityWave
+): Promise<PrimaryAccountingContext> {
+  if (!wave) return loadPrimaryAccounting(db);
+  if (wave.refundingAccounting?.turn === turn) return wave.refundingAccounting.context;
+  const context = loadPrimaryAccounting(db).catch((error: unknown) => {
+    if (wave.refundingAccounting?.context === context) delete wave.refundingAccounting;
+    throw error;
+  });
+  wave.refundingAccounting = { turn, context };
+  return context;
+}
+
 export async function refundSovereignMaturityShortfall(
   db: Db,
   input: SovereignMaturityRefundingInput
@@ -174,7 +192,7 @@ export async function refundSovereignMaturityShortfall(
 
   const [pool, accounting] = await Promise.all([
     readPoolForPrimary(db, input.currencyCode),
-    loadPrimaryAccounting(db),
+    refundingAccounting(db, input.turn, input.maturityWave),
   ]);
   // The funded cash ledger is the only world a maturity claim pays from, and
   // it forbids central-bank minting: the market is the only buyer.
@@ -517,7 +535,7 @@ export async function batchSovereignMaturityRefunding(
   });
   if (!countries.length) return;
   const [accounting, budgets, pools] = await Promise.all([
-    loadPrimaryAccounting(db),
+    refundingAccounting(db, turn, wave),
     federalBudgetCollection(db)
       .find(
         { _id: { $in: countries.map(({ budgetId }) => budgetId) } },
