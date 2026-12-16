@@ -11,6 +11,7 @@ import { useImperialPossessive } from "@/hooks/useImperialPossessive";
 import { executiveApiUrl } from "@/lib/urls";
 import { formatRealTimeCountdown } from "@/lib/utils/formatters";
 import { AppointModal } from "./AppointModal";
+import { parliamentaryCabinetRequiresSeat } from "@/lib/countryCore/rules/governmentTypeRules";
 import { CabinetAdminTab } from "./CabinetAdminTab";
 import { CabinetTabNav, type CabinetTabKey } from "./CabinetTabNav";
 import { ReshufflePanel } from "./ReshufflePanel";
@@ -539,7 +540,10 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
           loading={state.charactersLoading}
           chamberMemberLabel={config.chamberMemberLabel}
           chamberName={config.chamberName}
-          isOnePartyState={state.data?.isOnePartyState ?? false}
+          requiresLegislativeSeat={parliamentaryCabinetRequiresSeat(
+            countryId,
+            state.data?.isOnePartyState ?? false
+          )}
           onAppoint={handleAppoint}
         />
       )}

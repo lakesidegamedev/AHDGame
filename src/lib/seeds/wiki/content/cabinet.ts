@@ -46,7 +46,7 @@ The Chief of Staff is not in the line of succession.
 
 ### Parliamentary countries
 
-In the UK, Japan, Germany and Ireland the Prime Minister, Chancellor or Taoiseach appoints ministers directly after [government formation](/wiki/government-formation), with no confirmation vote. The whole cabinet resets when the government changes. Japan also lets cabinet members propose bills through a cabinet review step before the Diet. UK and German ministers use the ordinary chamber route. Every country's seats and powers are in the [Cabinet Guide](/wiki/cabinet-guide).
+In the UK, Japan, Germany and Ireland the Prime Minister, Chancellor or Taoiseach appoints ministers directly after [government formation](/wiki/government-formation), with no confirmation vote. In the UK, British player characters can serve as ministers even without a seat in Parliament. The whole cabinet resets when the government changes. Japan also lets cabinet members propose bills through a cabinet review step before the Diet. UK and German ministers use the ordinary chamber route. Every country's seats and powers are in the [Cabinet Guide](/wiki/cabinet-guide).
 
 ## When a seat falls vacant
 

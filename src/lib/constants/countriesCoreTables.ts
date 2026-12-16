@@ -295,6 +295,9 @@ export const COUNTRY_LOCALE_OVERRIDES: Partial<Record<CountryId, "en-GB">> = {
   UK: "en-GB",
 };
 
+export const COUNTRIES_ALLOWING_UNELECTED_PARLIAMENTARY_MINISTERS: ReadonlySet<CountryId> =
+  new Set<CountryId>(["UK"]);
+
 export const REGIONAL_ADDRESS_NAME: Partial<Record<CountryId, string>> = {
   DE: "Government Statement",
 };
