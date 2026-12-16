@@ -30,6 +30,43 @@ export function buildOutputOfferTemplates(
   return templates;
 }
 
+function compareTrialKeys(
+  priorityDifference: number,
+  supplierDifference: number,
+  left: string,
+  right: string
+): number {
+  return priorityDifference || supplierDifference || (left < right ? -1 : left > right ? 1 : 0);
+}
+
+export function compareTrialOrders(a: PurchaseOrder, b: PurchaseOrder): number {
+  return compareTrialKeys(
+    (b.priority ?? 0) - (a.priority ?? 0),
+    Number(!!b.supplierOfferId) - Number(!!a.supplierOfferId),
+    a.id,
+    b.id
+  );
+}
+
+/** Read the three sort keys once per input. The sorted positions still
+ * refer to the original recipe and reservation slots throughout planning. */
+export function sortedInputOrderIndices(inputs: readonly PurchaseOrder[]): number[] {
+  const indices: number[] = [];
+  const ids: string[] = [];
+  const priority = new Float64Array(inputs.length);
+  const supplier = new Uint8Array(inputs.length);
+  for (let i = 0; i < inputs.length; i++) {
+    const order = inputs[i];
+    indices.push(i);
+    ids.push(order.id);
+    priority[i] = order.priority ?? 0;
+    supplier[i] = order.supplierOfferId ? 1 : 0;
+  }
+  return indices.sort((a, b) =>
+    compareTrialKeys(priority[b] - priority[a], supplier[b] - supplier[a], ids[a], ids[b])
+  );
+}
+
 export function mergeTrialOrders(
   buyers: readonly PurchaseOrder[],
   inputs: readonly PurchaseOrder[],

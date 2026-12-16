@@ -740,7 +740,8 @@ export function billToDetail(
     passRule: getBillPassRule(
       COUNTRY_CONFIGS[resolvedCountryId]?.governmentType,
       billHasNatPrivProvision(bill.provisions),
-      billHasDeclareWar(bill.provisions)
+      billHasDeclareWar(bill.provisions),
+      Boolean(bill.usPresidentialAmendment)
     ),
     title: bill.title,
     summary: bill.summary,

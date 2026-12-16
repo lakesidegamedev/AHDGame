@@ -8,6 +8,7 @@ import { COMMODITY_TYPES } from "@/lib/constants/commodities";
 import { schemas } from "../validate";
 import { BILL_CATEGORIES, MAX_PROVISIONS } from "@shared/constants/legislation";
 import { VETO_MESSAGE_MIN_LENGTH, VETO_MESSAGE_MAX_LENGTH } from "@/lib/constants/governorOffice";
+import { US_PRESIDENTIAL_AMENDMENT_METHODS } from "@/lib/countries/us/elections/presidentialAmendment";
 
 export const speakerActionSchema = z
   .object({
@@ -342,6 +343,7 @@ export const supplyPlanSchema = z.strictObject({
 
 export const proposeBillSchema = z
   .object({
+    usPresidentialAmendmentMethod: z.enum(US_PRESIDENTIAL_AMENDMENT_METHODS).optional(),
     title: moderatedBillTitle(),
     summary: moderatedBillText(z.string().min(1, "Summary required")),
     // Country legislature chamber keys come from country config. Keep the

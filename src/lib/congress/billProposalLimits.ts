@@ -44,6 +44,7 @@ export const NATIONAL_TERMINAL_STATUSES: Bill["status"][] = [
   "failed",
   "withdrawn",
   "signed",
+  "ratified",
   "override_failed",
 ];
 

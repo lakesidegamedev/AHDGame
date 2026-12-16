@@ -74,6 +74,7 @@ import {
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { billsCollection } from "@/lib/db/repositories/bills";
+import { openPresidentialRatification } from "@/lib/countries/us/elections/presidentialRatification";
 
 export interface BillLifecycleResult {
   billsProcessed: number;
@@ -252,10 +253,11 @@ async function evaluatePassRule(
   const { rule: baseRule } = getBillPassRule(
     governmentType ?? getCountryConfig((bill.countryId ?? "US") as CountryId).governmentType,
     billHasNatPrivProvision(bill.provisions),
-    billHasDeclareWar(bill.provisions)
+    billHasDeclareWar(bill.provisions),
+    Boolean(bill.usPresidentialAmendment)
   );
-  if (baseRule === "twoThirds") return meetsBillPassRule(totals.for, totals.against, "twoThirds");
-  if (rule === "twoThirdsCast") return meetsBillPassRule(totals.for, totals.against, "twoThirds");
+  if (baseRule === "twoThirds" || rule === "twoThirdsCast")
+    return meetsBillPassRule(totals.for, totals.against, "twoThirds");
   if (
     rule === "filibusterCloture" &&
     bill.category !== "appropriations" &&
@@ -865,6 +867,24 @@ async function closeChamberVoteStage(
         return;
       }
 
+      if (bill.usPresidentialAmendment && stage.voteField === "otherChamberVotes") {
+        const opened = await openPresidentialRatification(
+          db,
+          bill,
+          { _id: bill._id, status: bill.status, ...claimRevision },
+          fields,
+          currentTurn,
+          now
+        );
+        if (opened) {
+          await resolveNotifier(config)(db, bill, "ratifying");
+          recordTransition(result, "ratifying", bill, stage.status, currentTurn);
+          result.billsProcessed++;
+          result.billsPassed++;
+        }
+        return;
+      }
+
       // Passed - resolve the target of this transition.
       // Joint bills skip the second chamber and go straight to the executive stage,
       // regardless of this stage's onPassStatus (which points at the second chamber).
@@ -1298,7 +1318,8 @@ async function closeConcurrentVoteStage(
         config.governmentType ??
           getCountryConfig((bill.countryId ?? "US") as CountryId, preset).governmentType,
         billHasNatPrivProvision(bill.provisions),
-        billHasDeclareWar(bill.provisions)
+        billHasDeclareWar(bill.provisions),
+        Boolean(bill.usPresidentialAmendment)
       );
 
       const chamberOfficeTypes = stage.chambersFor(ctx);
@@ -1334,6 +1355,24 @@ async function closeConcurrentVoteStage(
           recordTransition(result, "failed", bill, stage.status, currentTurn);
           result.billsProcessed++;
           result.billsFailed++;
+        }
+        return;
+      }
+
+      if (bill.usPresidentialAmendment) {
+        const opened = await openPresidentialRatification(
+          db,
+          bill,
+          { _id: bill._id, status: bill.status, ...claimRevision },
+          { ...fields, passedOriginAt: now },
+          currentTurn,
+          now
+        );
+        if (opened) {
+          await resolveNotifier(config)(db, bill, "ratifying");
+          recordTransition(result, "ratifying", bill, stage.status, currentTurn);
+          result.billsProcessed++;
+          result.billsPassed++;
         }
         return;
       }

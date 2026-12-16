@@ -8,6 +8,11 @@ import type { Election, ElectionStatus } from "@/lib/db/types/election";
 import type { State } from "@/lib/db/types/state";
 import { archiveCampaignsForCandidates } from "@/lib/campaigns/archiveWithdrawnCampaigns";
 import { CURRENT_PRESIDENTIAL_RULESET_VERSION } from "@/lib/elections/presidentialRuleset";
+import {
+  isUsPresidentialElection,
+  usPresidentialMethodAtOpening,
+  type RatifiedUsPresidentialAmendment,
+} from "@/lib/countries/us/elections/presidentialAmendment";
 import { US_STATE_FILTER } from "@/lib/utils/electionLabels";
 import { MS_PER_TURN, STARTING_YEAR } from "@/lib/constants/turnTime";
 import { SENATE_CLASSES } from "@/lib/constants";
@@ -90,7 +95,12 @@ export function justResolvedInSameTurn(
   return withinWallClockTurn;
 }
 
-export type TurnAndCtx = { currentTurn: number; currentYear: number; ctx: CycleAnchorContext };
+export type TurnAndCtx = {
+  currentTurn: number;
+  currentYear: number;
+  ctx: CycleAnchorContext;
+  usPresidentialAmendment?: RatifiedUsPresidentialAmendment;
+};
 
 type GlobalWithElectionGameStateSnapshot = typeof globalThis & {
   __ahdElectionGameStateSnapshot?: AsyncLocalStorage<TurnAndCtx>;
@@ -137,6 +147,7 @@ export async function readCurrentTurnAndCtx(
     // accidentally admitting on a missing field.
     currentYear: gs?.currentYear ?? ctx.startingYear,
     ctx,
+    ...(gs?.usPresidentialAmendment && { usPresidentialAmendment: gs.usPresidentialAmendment }),
   };
 }
 
@@ -261,20 +272,39 @@ export async function advanceElectionTimers(
   };
 
   const ops: {
-    updateOne: { filter: { _id: ObjectId }; update: { $set: Record<string, unknown> } };
+    updateOne: {
+      filter: { _id: ObjectId; status: ElectionStatus };
+      update: { $set: Record<string, unknown> };
+    };
   }[] = [];
+
+  const openingUsPresident = elections.some(
+    (election) =>
+      election.status === "upcoming" &&
+      isUsPresidentialElection(election) &&
+      hasElectionStarted(election, currentTurn, gameTime)
+  );
+  const amendment = openingUsPresident
+    ? (await getCurrentTurnAndCtx(db)).usPresidentialAmendment
+    : undefined;
 
   for (const election of elections) {
     const updates: Record<string, Date | string> = { updatedAt: now };
 
-    if (election.status === "upcoming") {
-      if (hasElectionStarted(election, currentTurn, gameTime)) updates.status = "active";
+    if (election.status === "upcoming" && hasElectionStarted(election, currentTurn, gameTime)) {
+      updates.status = "active";
+      if (isUsPresidentialElection(election)) {
+        updates.usPresidentialMethod = usPresidentialMethodAtOpening(
+          amendment,
+          election.startTurn ?? currentTurn
+        );
+      }
     }
     if (isElectionEnded(election, currentTurn, gameTime)) updates.status = "completed";
 
     ops.push({
       updateOne: {
-        filter: { _id: election._id },
+        filter: { _id: election._id, status: election.status },
         update: { $set: updates },
       },
     });
@@ -567,7 +597,12 @@ export async function ensurePerpetualElections(now: Date, currentTurn?: number):
 
   // Canonical LARP anchoring requires currentTurn + preset ctx. Explicit
   // param wins for the turn; ctx always comes from gameState.
-  const { currentTurn: gsTurn, currentYear, ctx } = await getCurrentTurnAndCtx(db);
+  const {
+    currentTurn: gsTurn,
+    currentYear,
+    ctx,
+    usPresidentialAmendment,
+  } = await getCurrentTurnAndCtx(db);
   const resolvedTurn = currentTurn ?? gsTurn;
 
   // Scope perpetual elections to US-only regions.
@@ -847,7 +882,15 @@ export async function ensurePerpetualElections(now: Date, currentTurn?: number):
       fallbackTotalSeats: 1,
       ctx,
     });
-    if (doc) toInsert.push(doc);
+    if (doc) {
+      if (doc.status === "active") {
+        doc.usPresidentialMethod = usPresidentialMethodAtOpening(
+          usPresidentialAmendment,
+          doc.startTurn ?? resolvedTurn
+        );
+      }
+      toInsert.push(doc);
+    }
   }
 
   if (toInsert.length === 0) return;

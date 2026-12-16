@@ -1,6 +1,7 @@
 import type { ObjectId } from "mongodb";
 import type { SenateClass } from "./officials";
 import type { CountryId, ElectionMethod } from "@/lib/constants/countriesCoreTables";
+import type { UsPresidentialElectionMethod } from "@/lib/countries/us/elections/presidentialAmendment";
 
 /**
  * Known US election types. Still valid values for `Election.electionType`.
@@ -30,6 +31,9 @@ export type UKElectionType =
 export type ElectionStatus = "upcoming" | "active" | "completed" | "resolved" | "cancelled";
 
 export interface Election {
+  /** Frozen when an American presidential race opens. Absent means Electoral College. */
+  usPresidentialMethod?: UsPresidentialElectionMethod;
+  usPresidentialRunoffId?: ObjectId;
   /** Player forecast-league entries keyed by character id. Absent until the first entry. */
   forecastLeague?: Record<
     string,

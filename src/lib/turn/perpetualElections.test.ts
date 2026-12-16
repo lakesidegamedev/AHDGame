@@ -84,6 +84,7 @@ describe("perpetualElections", () => {
     let mockResolvePrimaries: (now: Date) => Promise<void>;
     let mockBulkWrite: ReturnType<typeof vi.fn>;
     let mockFind: ReturnType<typeof vi.fn>;
+    let mockGameState: ReturnType<typeof vi.fn>;
 
     beforeEach(async () => {
       vi.clearAllMocks();
@@ -94,6 +95,7 @@ describe("perpetualElections", () => {
       mockFind = vi.fn().mockReturnValue({
         toArray: vi.fn().mockResolvedValue([]),
       });
+      mockGameState = vi.fn().mockResolvedValue(null);
 
       const { getDb } = await import("@/lib/mongodb");
       vi.mocked(getDb).mockResolvedValue({
@@ -101,9 +103,44 @@ describe("perpetualElections", () => {
           if (name === "elections") {
             return { find: mockFind, bulkWrite: mockBulkWrite };
           }
+          if (name === "gameState") return { findOne: mockGameState };
           return {};
         }),
       } as never);
+    });
+
+    it("locks the presidential method when an upcoming US race opens", async () => {
+      const now = new Date("2026-02-25T12:00:00Z");
+      const opening = {
+        _id: new ObjectId(),
+        electionType: "president",
+        countryId: "US",
+        status: "upcoming",
+        startTurn: 100,
+        endTurn: 200,
+      };
+      const active = { ...opening, _id: new ObjectId(), status: "active", startTurn: 90 };
+      mockGameState.mockResolvedValue({
+        usPresidentialAmendment: {
+          proposalId: "amendment",
+          method: "national_plurality",
+          ratifiedTurn: 99,
+        },
+      });
+      mockFind.mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([opening, active]),
+      });
+
+      const { advanceElectionTimers } = await import("@/lib/elections/scheduling");
+      await advanceElectionTimers(now, 100, mockResolvePrimaries);
+
+      const [ops] = mockBulkWrite.mock.calls[0];
+      expect(ops[0].updateOne.filter).toEqual({ _id: opening._id, status: "upcoming" });
+      expect(ops[0].updateOne.update.$set).toMatchObject({
+        status: "active",
+        usPresidentialMethod: "national_plurality",
+      });
+      expect(ops[1].updateOne.update.$set).not.toHaveProperty("usPresidentialMethod");
     });
 
     it("does not modify endTime/startTime/primaryEndTime (timers are absolute)", async () => {

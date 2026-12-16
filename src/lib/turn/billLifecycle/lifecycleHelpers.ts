@@ -286,6 +286,16 @@ export async function notifySponsor(
       title: "Bill Signed Into Law",
       message: `"${bill.title}" has been signed into law.`,
     },
+    ratifying: {
+      nType: "bill_passed_chamber",
+      title: "State Ratification Open",
+      message: `"${bill.title}" passed both chambers of Congress. State legislatures are now voting on ratification.`,
+    },
+    ratified: {
+      nType: "bill_signed",
+      title: "Amendment Ratified",
+      message: `"${bill.title}" was ratified and applies to future presidential races.`,
+    },
     vetoed: {
       nType: "bill_vetoed",
       title: "Bill Vetoed",
@@ -299,9 +309,11 @@ export async function notifySponsor(
       // `currentChamber` is the lower house on every one of these bills, whichever
       // chamber actually voted it down.
       message:
-        bill.status === "active_both"
-          ? `"${bill.title}" failed. A bill before both chambers has to clear both, and at least one voted it down.`
-          : `"${bill.title}" failed to pass the ${bill.currentChamber === "house" ? "House" : "Senate"}.`,
+        bill.status === "ratifying"
+          ? `"${bill.title}" did not receive enough state ratifications.`
+          : bill.status === "active_both"
+            ? `"${bill.title}" failed. A bill before both chambers has to clear both, and at least one voted it down.`
+            : `"${bill.title}" failed to pass the ${bill.currentChamber === "house" ? "House" : "Senate"}.`,
     },
     floor_denied: {
       nType: "bill_failed_chamber",

@@ -4,6 +4,10 @@ import type {
   OmnibusAmendmentRecord,
 } from "@/lib/appropriations/rules/amendments";
 import type { ObjectId } from "mongodb";
+import type {
+  StateRatificationVote,
+  UsPresidentialAmendmentMethod,
+} from "@/lib/countries/us/elections/presidentialAmendment";
 import type { SupplyPlan, SupplyLine } from "@/lib/appropriations/rules";
 import type { MetricCategoryId } from "./stateMetrics";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
@@ -66,7 +70,9 @@ export type BillStatus =
   | "withdrawn"
   | "cabinet_review"
   | "override_shugiin"
-  | "filibustered";
+  | "filibustered"
+  | "ratifying"
+  | "ratified";
 
 /**
  * Chamber a bill originates in or is currently being considered by.
@@ -468,6 +474,15 @@ export interface FiledSupplyPlan extends SupplyPlan {
 }
 
 export interface Bill {
+  usPresidentialAmendment?: {
+    method: UsPresidentialAmendmentMethod;
+    ratification?: {
+      stateIds: string[];
+      votingEndsOnTurn: number;
+      votes: Record<string, StateRatificationVote>;
+      decidedTurn?: number;
+    };
+  };
   supplyPlan?: FiledSupplyPlan;
   supplyStatement?: SupplyStatement;
   supplyOutcome?: "enacted" | "ineligible";
