@@ -816,6 +816,30 @@ describe("chunked producer receipts", () => {
     expect(await decodeReceipt(db, trusted)).toEqual(source);
   });
 
+  it("preserves the receipt when recovery shares external order lists", async () => {
+    const eligibleOfferIds = Array.from({ length: 200 }, (_, i) => "supplier:" + i);
+    const orders = Array.from({ length: 360 }, (_, i) => ({
+      id: "order:" + i,
+      eligibleOfferIds,
+      quantityGroup: { id: "group:" + i, maximumUnits: 10 },
+    }));
+    const backgroundOrders = orders.slice(160);
+    const source = (recovery: typeof orders) => ({
+      request: { externalOrders: orders },
+      result: {
+        close: { meta: { fundedHost: { demand: { backgroundOrders: recovery } } } },
+        tradeReceipt: { orders: orders.slice().reverse() },
+      },
+    });
+    const copied = await encodeReceiptAsync(source(structuredClone(backgroundOrders)), undefined, {
+      trustedPlain: true,
+    });
+    const shared = await encodeReceiptAsync(source(backgroundOrders), undefined, {
+      trustedPlain: true,
+    });
+    sameContent(copied, shared);
+  });
+
   it("preserves order, omitted keys, groups and shared lists in binary order tables", async () => {
     const eligibleOfferIds = ["offer:a", "offer:b"];
     const rows = Array.from({ length: 240 }, (_, index) =>
