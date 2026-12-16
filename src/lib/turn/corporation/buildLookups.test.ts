@@ -383,6 +383,31 @@ describe("buildCorporationLookups : bond holdings", () => {
     }
   );
 
+  it("loads the calibrated producer surcharge without requiring stock retail", async () => {
+    db.collectionMocks.corporateSectors.find.mockReturnValue(
+      makeCursor(
+        ["manufacturing", "energy", "logistics"].map((sectorType) => ({
+          _id: new ObjectId(),
+          corporationId: holderCorp._id,
+          countryId: "US",
+          stateId: "CA",
+          sectorType,
+          revenue: 100,
+          capitalStock: 10,
+        }))
+      )
+    );
+
+    const result = await buildCorporationLookups(db as unknown as Db, {
+      funded: true,
+      gameConfig: { _id: "default", conglomerateScopeStage: 2, retailV2Enabled: false },
+    });
+
+    const scope = result.conglomerateScopeByCorpId?.get(holderCorp._id.toHexString());
+    expect(scope?.distinctSectorTypes).toBe(3);
+    expect(scope?.runningCostMultiplier).toBeCloseTo(1.12375, 8);
+  });
+
   it("excludes product output maps from sector reads while the product gate is off", async () => {
     await buildCorporationLookups(db as unknown as Db);
 
