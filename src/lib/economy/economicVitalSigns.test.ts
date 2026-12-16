@@ -127,6 +127,7 @@ describe("snapshotEconomicVitalSigns", () => {
     expect(db.collection("corporateSectors").find).toHaveBeenCalledWith(
       {},
       {
+        raw: true,
         projection: expect.objectContaining({
           embargoSuspended: 1,
           embargoExportExposure: 1,

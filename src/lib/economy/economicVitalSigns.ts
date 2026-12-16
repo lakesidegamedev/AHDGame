@@ -1,3 +1,4 @@
+import { decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
 import { loadLedgerTurnoverAndCount } from "./ledgerTurnoverCache";
 import type { Db } from "mongodb";
 import type { Bond } from "@/lib/db/types/bond";
@@ -327,9 +328,10 @@ export async function snapshotEconomicVitalSigns(
       )
       .toArray(),
     corporateSectorsCollection(db)
-      .find(
+      .find<Buffer>(
         {},
         {
+          raw: true,
           projection: {
             _id: 0,
             corporationId: 1,
@@ -363,7 +365,8 @@ export async function snapshotEconomicVitalSigns(
           },
         }
       )
-      .toArray(),
+      .toArray()
+      .then(decodeSectorSnapshots),
     stockExchangeSnapshotsCollection(db).findOne(
       { _id: "global" },
       {

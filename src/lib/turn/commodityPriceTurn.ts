@@ -1,3 +1,4 @@
+import { decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
 import { loadFinancialCrisisDemand } from "@/lib/livingConflict/financialDemand";
 import { commodityFlowsCollection } from "@/lib/db/repositories/commodityFlows";
 import { producerEconomyTurnsCollection } from "@/lib/db/repositories/producerEconomyTurns";
@@ -237,9 +238,10 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
       const productsEnabled =
         config?.productLinesV2Enabled === true && marketAtLeast(mode, "plants");
       return corporateSectorsCollection(db)
-        .find(
+        .find<Buffer>(
           {},
           {
+            raw: true,
             projection: {
               sectorType: 1,
               revenue: 1,
@@ -275,7 +277,8 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
             },
           }
         )
-        .toArray();
+        .toArray()
+        .then(decodeSectorSnapshots);
     }
   );
   const extractionRead = Promise.allSettled([
