@@ -97,7 +97,7 @@ export async function runProducerMarketShadowPhase(
       const {
         accounts,
         cashByCorp,
-        eligibleOffersByOrder,
+        inputRoutes,
         firstWalletByCorp,
         funding,
         householdForPayee,
@@ -147,7 +147,7 @@ export async function runProducerMarketShadowPhase(
         publicOrders: [...publicBuyerOrders, ...(d.statePublicBuyerOrders ?? [])],
         investmentOrders: investmentBuyerOrders,
         marketingOrders,
-        eligibleOffersByOrder,
+        inputRoutes,
         payables: (carry?.payables ?? []).filter((p) => cashByCorp.has(p.debtorAccountId)),
       });
       stage("market");
@@ -459,7 +459,7 @@ export async function runProducerMarketShadowPhase(
 const SHADOW_DEMAND_FIELDS = [
   "accounts",
   "cashByCorp",
-  "eligibleOffersByOrder",
+  "inputRoutes",
   "firstWalletByCorp",
   "funding",
   "householdForPayee",

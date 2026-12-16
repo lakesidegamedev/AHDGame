@@ -119,6 +119,7 @@ export async function runCorporationProducerMarket(
       | "residualBoostOffers"
       | "inputReservations"
       | "eligibleOffersByOrder"
+      | "inputRoutes"
       | "spilloverShare"
       | "storeMarkup"
       | "ownSitesFirst"
