@@ -25,6 +25,7 @@ import {
   vacateLeadershipForLostSeats,
 } from "@/lib/congress/leadershipElections";
 import { reconcileAllLeadershipPartyEligibility } from "@/lib/congress/leadership/reconcilePartyEligibility";
+import { processCommonsSpeakerElection } from "@/lib/countries/uk/speaker/election";
 import { processAlignmentTurn } from "@/lib/turn/alignmentPhase";
 import { processSettlementTurn } from "@/lib/turn/settlementPhase";
 import { processInternationalOrganizationsTurn } from "@/lib/turn/internationalOrganizationsPhase";
@@ -305,7 +306,10 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
                     ),
                   ]),
               ...countryElections,
-              runtime.runPhase("leadershipElections", () => resolveExpiredLeadershipElections(db)),
+              runtime.runPhase("leadershipElections", async () => {
+                await resolveExpiredLeadershipElections(db);
+                await processCommonsSpeakerElection(db, newTurn);
+              }),
               runNppPhaseWithHourlyFallback(context, runtime, "staleCandidateCleanup", () =>
                 cleanupStaleElectionCandidates(gameNow)
               ),

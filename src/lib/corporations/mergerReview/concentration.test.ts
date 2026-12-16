@@ -179,5 +179,75 @@ describe("computeMergerConcentration", () => {
       expect(result.leadSectorType).toBe("chemical_industries");
       expect(result.combinedSharePercent).toBe(50);
     });
+
+    it("does not refer a merger between two companies of the same group", async () => {
+      // Both sides are held by one root. The group already holds 72.8% of the
+      // industry; merging two of its own subsidiaries changes nothing, so the
+      // group's existing share must not be reported as a combined share.
+      const ROOT = new ObjectId();
+      const GROUP_ACQ = new ObjectId();
+      const GROUP_TGT = new ObjectId();
+      const db: MockDb = createMockDb();
+      db.collection("corporateSectors");
+      db.collectionMocks.corporateSectors.find.mockReturnValue({
+        project: vi.fn().mockReturnThis(),
+        toArray: vi.fn().mockResolvedValue([{ sectorType: "media" }, { sectorType: "extraction" }]),
+      });
+      db.collection("gameConfig");
+      db.collectionMocks.gameConfig.findOne.mockResolvedValue({ groupSizeCostsStage: 5 });
+      db.collection("corporations");
+      db.collectionMocks.corporations.find.mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([
+          { _id: ROOT, totalShares: 100, shareholders: [] },
+          {
+            _id: GROUP_ACQ,
+            totalShares: 100,
+            shareholders: [{ corporationId: ROOT, shares: 60 }],
+          },
+          {
+            _id: GROUP_TGT,
+            totalShares: 100,
+            shareholders: [{ corporationId: ROOT, shares: 60 }],
+          },
+          { _id: SUB, totalShares: 100, shareholders: [{ corporationId: ROOT, shares: 100 }] },
+        ]),
+      });
+      const { loadIndustryBasis } = await import("../corpMarketShare");
+      vi.mocked(loadIndustryBasis).mockResolvedValue(
+        new Map<CorporationType, unknown>([
+          [
+            "media",
+            {
+              basisMarket: 1_000,
+              basisByCorp: new Map<string, number>([
+                [ROOT.toString(), 0],
+                [GROUP_ACQ.toString(), 0],
+                [GROUP_TGT.toString(), 28],
+                [SUB.toString(), 700],
+              ]),
+            },
+          ],
+          [
+            "extraction",
+            {
+              basisMarket: 1_000,
+              basisByCorp: new Map<string, number>([
+                [GROUP_ACQ.toString(), 94],
+                [GROUP_TGT.toString(), 30],
+              ]),
+            },
+          ],
+        ]) as unknown as Awaited<ReturnType<typeof loadIndustryBasis>>
+      );
+      const result = await computeMergerConcentration(
+        db as unknown as Db,
+        { _id: GROUP_ACQ },
+        { _id: GROUP_TGT, countryId: "US" },
+        true
+      );
+      expect(result.overlaps).toEqual([]);
+      expect(result.leadSectorType).toBeNull();
+      expect(result.combinedSharePercent).toBe(0);
+    });
   });
 });

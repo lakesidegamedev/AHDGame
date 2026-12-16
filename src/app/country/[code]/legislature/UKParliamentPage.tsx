@@ -41,6 +41,7 @@ import type {
 } from "@/types/parliamentaryGovernment";
 import { ProposeLegislationModal } from "./ProposeLegislationModal";
 import { CommonsVacancyPanel } from "@/components/uk/CommonsVacancyPanel";
+import { CommonsSpeakerPanel } from "@/components/uk/CommonsSpeakerPanel";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import type { ExecutiveGovernmentResponse } from "@/lib/government/executiveViewerState";
 import { apiErrorText } from "@/lib/errors/catalog";
@@ -297,6 +298,7 @@ function LeadershipTab({
 
   return (
     <div className="space-y-6">
+      <CommonsSpeakerPanel countryId={countryId} />
       {government?.status === "pending" && viewerMayAppoint && (
         <div className="flex items-center justify-between rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
           <div>

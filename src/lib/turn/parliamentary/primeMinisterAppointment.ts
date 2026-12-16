@@ -22,6 +22,7 @@ import { getNppsCollection } from "@/lib/db/collections/npps";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { ukCabinetCooldownsCollection } from "@/lib/db/repositories/ukCabinetCooldowns";
 import { restoreParliamentarySeats } from "@/lib/parliament/restoreParliamentarySeats";
+import { vacateCommonsSpeakerForPrimeMinister } from "@/lib/countries/uk/speaker/election";
 
 /**
  * Appoint a character (player or NPP) as Prime Minister for the given country.
@@ -58,6 +59,7 @@ export async function appointPrimeMinister(
   const offices = await loadRuntimeCountryOffices(db, countryId, activePreset);
   const execKey = offices.headOfGovernmentOfficeKey;
   if (!execKey) throw new Error("The active constitution has no head-of-government office");
+  await vacateCommonsSpeakerForPrimeMinister(db, countryId, characterId ?? nppId);
   // Capture the outgoing head of government BEFORE any clears so we only
   // announce a genuinely new appointment. Re-appointing the sitting holder
   // (e.g. the same PM winning a fresh formation vote each turn) must not fire a
