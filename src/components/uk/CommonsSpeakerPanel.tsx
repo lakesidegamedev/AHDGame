@@ -20,7 +20,7 @@ interface SpeakerDisplay {
 }
 
 export function CommonsSpeakerPanel({ countryId }: { countryId: CountryId }) {
-  const endpoint = `/api/country/${countryId.toLowerCase()}/legislature/commons-speaker`;
+  const endpoint = `/api/country/${countryId.toLowerCase()}/legislature/presiding-officers?view=commons-election`;
   const [data, setData] = useState<SpeakerDisplay>();
   const [error, setError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);

@@ -28,7 +28,7 @@ const actionSchema = z.discriminatedUnion("action", [
   }),
 ]);
 
-export async function GET(_request: Request, { params }: RouteContext) {
+export async function getCommonsSpeakerElection({ params }: RouteContext) {
   try {
     if ((await params).code.toUpperCase() !== COUNTRY_CONFIGS.UK.id)
       return errorResponse(404, "Commons Speaker election not found.");
@@ -93,7 +93,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
   }
 }
 
-export async function POST(request: Request, { params }: RouteContext) {
+export async function postCommonsSpeakerElection(request: Request, { params }: RouteContext) {
   try {
     if ((await params).code.toUpperCase() !== COUNTRY_CONFIGS.UK.id)
       return errorResponse(404, "Commons Speaker election not found.");
