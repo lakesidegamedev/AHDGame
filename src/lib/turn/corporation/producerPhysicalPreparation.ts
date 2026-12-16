@@ -408,6 +408,7 @@ type RecipeLocation = {
   resourceSupply: CommodityRates;
   marketBases: Map<CommodityType, MarketBase>;
   byTech: WeakMap<object, RecipeTechVariant>;
+  neutralRates?: RecipeTechVariant;
 };
 
 type RecipeTechVariant = {
@@ -681,6 +682,24 @@ export function prepareProducerPhysicalSector(input: {
     locations!.set(locationKey, location);
   }
   let techVariant = location?.byTech.get(tech);
+  // Plants can have different research and payroll effects while using the
+  // same recipe. Only the multipliers on this recipe's commodities feed the
+  // rate and quote caches. Keep policy, location and stock checks below.
+  const neutralLocation =
+    !techVariant &&
+    location &&
+    !cachedCommodityEntries(recipe.supply, scratch?.rateEntriesCache).some(
+      ([key]) => (tech.outputRateMult[key] ?? 1) !== 1
+    ) &&
+    !cachedCommodityEntries(recipe.demand, scratch?.rateEntriesCache).some(
+      ([key]) => (tech.inputRateMult[key] ?? 1) !== 1
+    )
+      ? location
+      : undefined;
+  if (neutralLocation?.neutralRates) {
+    techVariant = neutralLocation.neutralRates;
+    neutralLocation.byTech.set(tech, techVariant);
+  }
   if (!techVariant) {
     const resourceSupply =
       location?.resourceSupply ??
@@ -703,6 +722,7 @@ export function prepareProducerPhysicalSector(input: {
       byPolicy: new Map(),
     };
     location?.byTech.set(tech, techVariant);
+    if (neutralLocation) neutralLocation.neutralRates = techVariant;
   }
   const { supply, inputYieldSupply, outputYield } = techVariant;
   const policyLevel = trendProductionPolicy(
