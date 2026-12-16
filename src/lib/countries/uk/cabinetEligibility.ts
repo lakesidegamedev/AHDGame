@@ -1,5 +1,6 @@
 import { getCabinetEligibleOfficeTypes } from "@/lib/legislature/chamberOfficeType";
 import { parliamentaryCabinetRequiresSeat } from "@/lib/countryCore/rules/governmentTypeRules";
+import { commonsSpeakerHolderId } from "@/lib/countries/uk/speaker/election";
 import { ObjectId, type Db } from "mongodb";
 import { forbidden } from "@/lib/api/errors";
 import { getCountryState } from "@/lib/countryState";
@@ -214,11 +215,13 @@ export async function getEligibleCabinetCharacters(
         characters.map((character) => character._id)
       )
     : new Set<string>();
+  const commonsSpeakerId = shadow ? null : await commonsSpeakerHolderId(db, countryId);
 
   return (
     characters
       .filter((character) => Boolean(character.userId))
       .filter((character) => !character._id.equals(pmCharacterId))
+      .filter((character) => character._id.toString() !== commonsSpeakerId)
       .filter((character) => !incompatibleHolders.has(character._id.toString()))
       .filter((character) => {
         const held = heldSlotsByCharacterId.get(character._id.toString());
