@@ -108,21 +108,9 @@ export interface OpenClaimBudgetSummaryRow {
 export const finiteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
-/** Load queue bounds and receipt ownership before the per-budget settlement lanes. */
-export async function loadSovereignCouponSettlementPrefetch(
-  db: Db,
-  input: {
-    budgets: ReadonlyArray<
-      Pick<FederalBudget, "_id" | "treasuryCashLocal" | "sovereignCouponClaims"> &
-        Partial<Pick<FederalBudget, "countryId">>
-    >;
-    turn: number;
-    receiptClaimIds: readonly string[];
-    resetTreasuryTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>;
-  }
-): Promise<SovereignCouponSettlementPrefetch> {
-  const budgetIds = input.budgets.map((budget) => String(budget._id));
-  const summaryRows = budgetIds.length
+/** These bounds depend only on the stored queue, never on this turn's tax receipts. */
+export async function readOpenCouponBounds(db: Db, budgetIds: string[]) {
+  return budgetIds.length
     ? await sovereignCouponClaimStore(db)
         .aggregate<OpenClaimBudgetSummaryRow>([
           { $match: { ...OPEN_CLAIM, budgetId: { $in: budgetIds } } },
@@ -136,6 +124,24 @@ export async function loadSovereignCouponSettlementPrefetch(
         ])
         .toArray()
     : [];
+}
+
+/** Load queue bounds and receipt ownership before the per-budget settlement lanes. */
+export async function loadSovereignCouponSettlementPrefetch(
+  db: Db,
+  input: {
+    budgets: ReadonlyArray<
+      Pick<FederalBudget, "_id" | "treasuryCashLocal" | "sovereignCouponClaims"> &
+        Partial<Pick<FederalBudget, "countryId">>
+    >;
+    turn: number;
+    receiptClaimIds: readonly string[];
+    openingBounds?: Promise<OpenClaimBudgetSummaryRow[]>;
+    resetTreasuryTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>;
+  }
+): Promise<SovereignCouponSettlementPrefetch> {
+  const budgetIds = input.budgets.map((budget) => String(budget._id));
+  const summaryRows = await (input.openingBounds ?? readOpenCouponBounds(db, budgetIds));
 
   const budgetsWithOpenClaims = new Set<string>();
   const cashLocalByBudget = new Map<string, number>();
@@ -171,6 +177,21 @@ export async function loadSovereignCouponSettlementPrefetch(
     (first, dueTurn) => Math.min(first, dueTurn),
     input.turn
   );
+  // A landed batch can only pay a claim on or after its due turn.
+  // One country with old arrears must not pull in every other country's
+  // completed history. Keep interrupted and legacy receipts independent of
+  // the date windows, even for budgets without any stored claims.
+  const windows = budgetIds.flatMap((budgetId) => {
+    const first = firstOpenDueTurnByBudget.get(budgetId);
+    if (first === undefined && !budgetsWithOpenClaims.has(budgetId)) return [];
+    const prefix = `sovereign-coupon-batch:${budgetId}`;
+    return [
+      {
+        _id: { $gte: `${prefix}:`, $lt: `${prefix};` },
+        turn: { $gte: first ?? minFirst, $lte: input.turn },
+      },
+    ];
+  });
   const batchRows = budgetIds.length
     ? await bankMoneyMovesCollection<CouponBatchRecord>(db)
         .find(
@@ -179,7 +200,7 @@ export async function loadSovereignCouponSettlementPrefetch(
               {
                 kind: "sovereign_coupon_funded_batch_payout",
                 $or: [
-                  { turn: { $gte: minFirst, $lte: input.turn } },
+                  ...windows,
                   { status: "partial" },
                   {
                     projectionsCompletedAt: { $exists: false },
@@ -193,7 +214,7 @@ export async function loadSovereignCouponSettlementPrefetch(
               },
             ],
           },
-          { projection: BATCH_PROJECTION }
+          { projection: BATCH_PROJECTION, batchSize: 2048 }
         )
         .toArray()
     : [];
