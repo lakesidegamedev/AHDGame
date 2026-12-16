@@ -58,7 +58,8 @@ interface ProjectionBatch {
   writes: Delivery[];
 }
 const targetKey = (id: unknown) => `${typeof id}:${String(id)}`;
-const targetProjection = { [RECEIPT]: 1, [REVISION]: 1, settledKeys: 1 };
+const protectedTarget = { [RECEIPT]: 1, [REVISION]: 1 };
+const targetProjection = { ...protectedTarget, settledKeys: 1 };
 
 const projectionBatchCollection = (db: Db, collection: BatchCollection) =>
   collection === "bankLoans" ? bankLoansCollection<Target>(db) : bondsCollection<Target>(db);
@@ -81,11 +82,17 @@ export async function prepareLoanProjectionBatch(
     .filter((id): id is string | ObjectId => typeof id === "string" || id instanceof ObjectId);
   if (ids.length !== loans.length) return undefined;
   if (new Set(ids.map(targetKey)).size !== ids.length) return undefined;
+  // Only legacy projections need the bounded stamp list. Protected batches
+  // retain the delivery receipt and generation until journal acknowledgement.
+  const protectedOnly = existingRecord?.projections?.every(
+    (row) => row.receiptProtocol === "protected_v1"
+  );
   const targets = await bankLoansCollection<Target & { _id: string | ObjectId }>(db)
     .find(
       { _id: { $in: ids } },
       {
-        projection: targetProjection,
+        projection: protectedOnly ? protectedTarget : targetProjection,
+        batchSize: 1_000,
       }
     )
     .toArray();
@@ -140,7 +147,7 @@ export async function flushLoanProjectionBatch(
 
 function readBatchTargets(db: Db, collection: BatchCollection, ids: TargetId[]) {
   return projectionBatchLookupCollection(db, collection)
-    .find({ _id: { $in: ids } }, { projection: targetProjection })
+    .find({ _id: { $in: ids } }, { projection: protectedTarget, batchSize: 1_000 })
     .toArray();
 }
 
@@ -475,6 +482,9 @@ export async function applyProtectedProjection(
   batch?: LoanProjectionBatch,
   readSnapshot?: { epoch: number; record: Journal | null }
 ): Promise<Outcome> {
+  // Mongo counts negative array positions from the end. Journal slots are zero-based.
+  if (!Number.isInteger(index) || index < 0 || index > 0x7fffffff)
+    return { ok: false, error: "Projection is missing from its original journal" };
   if (invalidProjectionTarget(projection))
     return {
       ok: false,
@@ -503,8 +513,20 @@ export async function applyProtectedProjection(
       cached?.record ??
       (previous && readSnapshot && previous.epoch <= readSnapshot.epoch
         ? readSnapshot.record
-        : await journal.findOne({ _id: key }, { projection: { projections: 1 } }));
-    const saved = record?.projections?.[index];
+        : undefined);
+    let saved: ProjectionRecord | undefined;
+    if (record !== undefined) {
+      saved = record?.projections?.[index];
+    } else {
+      // The final bank credit can follow hundreds of loans. Read only the
+      // original projection this target must match, still after its generation.
+      const fresh = await journal.findOne<Journal & { selected?: ProjectionRecord }>(
+        { _id: key },
+        { projection: { selected: { $arrayElemAt: ["$projections", index] } } }
+      );
+      // In-memory collections may return the original, unprojected journal.
+      saved = fresh?.selected ?? fresh?.projections?.[index];
+    }
     if (!saved) return { ok: false, error: "Projection is missing from its original journal" };
     const originalFilter = reviveObjectIds(saved.projection.filter) as Document | undefined;
     if (
