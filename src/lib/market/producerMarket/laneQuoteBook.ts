@@ -97,6 +97,35 @@ type LaneDemand = Pick<CompiledQuoteBook, "demandAfter" | "maxPositiveDemandPric
 
 const demandExceptByBook = new WeakMap<CompiledQuoteBook, Map<string, LaneDemand>>();
 
+// A seller usually bids at only a few prices. Subtract those bids from a
+// private copy before accumulating in the same descending price order.
+export function fillDemandExcept(
+  book: CompiledQuoteBook,
+  ownDemand: ReadonlyMap<number, number>,
+  demandAfter: Float64Array
+): number {
+  const prices = book.demandPrices;
+  demandAfter.set(book.demandVolumes);
+  demandAfter[prices.length] = 0;
+  for (const [price, units] of ownDemand) {
+    let lo = 0;
+    let hi = prices.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (prices[mid] < price) lo = mid + 1;
+      else hi = mid;
+    }
+    if (prices[lo] === price) demandAfter[lo] -= units;
+  }
+  let highest = 0;
+  for (let i = prices.length - 1; i >= 0; i--) {
+    const units = Math.max(0, demandAfter[i]);
+    demandAfter[i] = demandAfter[i + 1] + units;
+    if (units > 0 && prices[i] > highest) highest = prices[i];
+  }
+  return highest;
+}
+
 export function laneDemandExcept(book: CompiledQuoteBook, sellerAccountId: string): LaneDemand {
   const ownDemand = book.demandOwners.get(sellerAccountId);
   if (!ownDemand?.size) return book;
@@ -105,13 +134,7 @@ export function laneDemandExcept(book: CompiledQuoteBook, sellerAccountId: strin
   let result = bySeller.get(sellerAccountId);
   if (!result) {
     const demandAfter = new Float64Array(book.demandPrices.length + 1);
-    let maxPositiveDemandPrice = 0;
-    for (let i = book.demandPrices.length - 1; i >= 0; i--) {
-      const price = book.demandPrices[i];
-      const units = Math.max(0, book.demandVolumes[i] - (ownDemand.get(price) ?? 0));
-      demandAfter[i] = demandAfter[i + 1] + units;
-      if (units > 0 && price > maxPositiveDemandPrice) maxPositiveDemandPrice = price;
-    }
+    const maxPositiveDemandPrice = fillDemandExcept(book, ownDemand, demandAfter);
     result = { demandAfter, maxPositiveDemandPrice };
     bySeller.set(sellerAccountId, result);
   }
