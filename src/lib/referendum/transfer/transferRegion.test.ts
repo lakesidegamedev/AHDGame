@@ -109,6 +109,17 @@ describe("transferRegion", () => {
     expect(transferResetV2RegionToIreland).toHaveBeenCalledWith(db, "NIR");
   });
 
+  it("refuses a stale transfer after a third country acquired the region", async () => {
+    db.collection("states").findOne.mockResolvedValue({ _id: "NIR", countryId: "DE" });
+
+    const result = await transferRegion(db as unknown as Db, ARGS);
+
+    expect(result).toEqual({ ok: false, skipped: "source-country-changed" });
+    expect(evacuateRegionPolitics).not.toHaveBeenCalled();
+    expect(convertRegionDoc).not.toHaveBeenCalled();
+    expect(recordCountryEvent).not.toHaveBeenCalled();
+  });
+
   it("returns region-not-found when the region doc is missing", async () => {
     db.collection("states").findOne.mockResolvedValue(null);
     const res = await transferRegion(db as unknown as Db, ARGS);

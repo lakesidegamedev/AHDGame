@@ -10,7 +10,8 @@ import { getDb } from "@/lib/mongodb";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
-import { bulkSectorOperationsSchema } from "@/lib/api/schemas/corporations";
+import { bulkSectorCommandSchema } from "@/lib/api/schemas/corporations";
+import { bulkSiteAction } from "./bulkSiteAction";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
@@ -62,14 +63,11 @@ export async function bulkSetSectorOperations(request: Request, { params }: Rout
     if (!rateLimit.ok) return rateLimitResponse(rateLimit.retryAfter);
 
     const { id } = await params;
-    const parsed = await parseJsonBody(request, bulkSectorOperationsSchema);
+    const parsed = await parseJsonBody(request, bulkSectorCommandSchema);
     if (!parsed.success) {
       return errorResponse(parsed.status, parsed.error);
     }
     const body = parsed.data;
-    const { countryId, sectorType, sectorIds, targetGrowthRate, preview } = body;
-    const productionPolicy = body.productionPolicy; // pragma: allowlist secret
-    const { pricingPosture, wageLevel } = body;
 
     const db = await getDb();
     const corpGuard = await requireCorporationActionsEnabled(db);
@@ -81,6 +79,12 @@ export async function bulkSetSectorOperations(request: Request, { params }: Rout
 
     const ceoCheck = requireCeo(corporation, auth.user);
     if (ceoCheck) return ceoCheck;
+
+    if ("action" in body) return await bulkSiteAction(db, corporation, auth.user, body);
+
+    const { countryId, sectorType, sectorIds, targetGrowthRate, preview } = body;
+    const productionPolicy = body.productionPolicy; // pragma: allowlist secret
+    const { pricingPosture, wageLevel } = body;
 
     if (body.capacity) {
       return bulkSetCapacity(db, corporation, auth.user.userId, body.capacity, {

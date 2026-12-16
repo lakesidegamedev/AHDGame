@@ -896,6 +896,8 @@ export interface PlantsData {
       eventsAnchor: number;
       remainderAnchor: number;
       siteRunningAnchor?: number;
+      overproductionMaintenanceAnchor?: number;
+      productionWear?: number;
       minorInputPremiumAnchor?: number;
       inventoryWriteOffAnchor?: number;
       managementOverheadAnchor?: number;

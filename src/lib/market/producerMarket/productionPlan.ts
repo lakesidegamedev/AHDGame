@@ -5,6 +5,10 @@ import type { ProducerQuotePolicy, PurchaseOrder } from "./rules";
 import { laneKeyOf } from "./laneKey";
 import type { InputReceipt } from "./rules/inputReceipt";
 import type { OfferMissReason } from "./rules/unfilledReasons";
+import type {
+  OverproductionMaintenancePlan,
+  OverproductionMaintenanceReading,
+} from "./rules/overproductionMaintenance";
 
 export interface CostPlusAskBasis {
   markup: number;
@@ -77,6 +81,7 @@ export interface ProductionPlan {
    * down to this floor; absent, the site bill is not trued up.
    */
   idleOperatingCost?: number;
+  overproductionMaintenance?: OverproductionMaintenancePlan;
   labourRecipientAccountId: string;
   operatingRecipientAccountId: string;
   inputStock: readonly PurchasedStock[];
@@ -210,6 +215,8 @@ export interface ProducerOperatingResult {
   inputReceipts?: InputReceipt[];
   /** Cold upkeep inside otherOperatingPaid plus arrears; not a cost of running. */
   idleOperatingCost?: number;
+  /** Closing wear and this turn’s charge, which is included in operating cost. */
+  overproductionMaintenance?: OverproductionMaintenanceReading;
   /**
    * Why the plant made less than it planned: the company's cash could not fund
    * the whole run, or short inputs cut it. Next turn's demand plan reads a cut
