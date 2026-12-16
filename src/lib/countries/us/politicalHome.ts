@@ -43,14 +43,14 @@ export async function loadUsPoliticalStateIds(db: Db): Promise<{
     .toArray();
   const admittedIds = new Set(
     admittedStateIdsAsOf(
-      changedStates.filter((state) => state.countryId === "US"),
+      changedStates.filter((state) => state.countryId == null || state.countryId === "US"),
       currentYear
     )
   );
   const politicalIds = new Set<string>([...presetStates, ...admittedIds]);
   const residentPoliticalIds = new Set<string>([...politicalIds, "DC", ...territorialIds]);
   for (const state of changedStates) {
-    if (state.countryId === "US") continue;
+    if (state.countryId == null || state.countryId === "US") continue;
     politicalIds.delete(state._id);
     residentPoliticalIds.delete(state._id);
   }
