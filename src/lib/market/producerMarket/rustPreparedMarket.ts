@@ -84,33 +84,37 @@ export function prepareRustSettleProducerMarket(
     : null;
 }
 
-// Offers, orders and quantity groups have dense slots. Iteration must
-// preserve the first change, even if a later patch overwrites its quantity.
+// A slot can only be appended once per pass. The native patch methods
+// consume these views synchronously, in order of first change.
 class ChangedSlots {
   private readonly marked: Uint8Array;
-  private readonly indices: number[] = [];
+  private readonly indices: Uint32Array;
+  private count = 0;
 
   constructor(count: number) {
     this.marked = new Uint8Array(count);
+    this.indices = new Uint32Array(count);
   }
 
   add(index: number) {
-    if (this.marked[index]) return;
+    const marked = this.marked[index];
+    if (marked) return;
+    if (marked === undefined) throw new RangeError("Invalid prepared market slot");
     this.marked[index] = 1;
-    this.indices.push(index);
+    this.indices[this.count++] = index;
   }
 
   get size() {
-    return this.indices.length;
+    return this.count;
   }
 
-  [Symbol.iterator]() {
-    return this.indices.values();
+  get slots() {
+    return this.indices.subarray(0, this.count);
   }
 
   clear() {
     this.marked.fill(0);
-    this.indices.length = 0;
+    this.count = 0;
   }
 }
 
@@ -127,9 +131,8 @@ export class PreparedRustMarket {
   private readonly dirtyOffers: ChangedSlots;
   private readonly dirtyOrders: ChangedSlots;
   private readonly dirtyQtyGroups: ChangedSlots;
-  private readonly dirtySpendGroups = new Set<number>();
-  private readonly dirtyCredit = new Set<number>();
-  private idxScratch = new Uint32Array(0);
+  private readonly dirtySpendGroups: ChangedSlots;
+  private readonly dirtyCredit: ChangedSlots;
   private valScratch = new Float64Array(0);
   private val2Scratch = new Float64Array(0);
   private cashDirty = false;
@@ -174,6 +177,8 @@ export class PreparedRustMarket {
     this.buyerIds = new Set([...buyerOrderIds, ...templateOrderIds]);
     this.templateIds = new Set(templateOrderIds);
     this.templateIndices = templateOrderIds.map((id) => packed.orderIdxById.get(id)!);
+    this.dirtySpendGroups = new ChangedSlots(packed.u32s[10]);
+    this.dirtyCredit = new ChangedSlots(input.accounts.length);
     this.dirtyOffers = new ChangedSlots(input.offers.length);
     this.snapshotOfferIndices = new ChangedSlots(input.offers.length);
     this.dirtyQtyGroups = new ChangedSlots(packed.u32s[9]);
@@ -268,17 +273,14 @@ export class PreparedRustMarket {
     if (this.disposed) throw new Error("Prepared market has been disposed");
     const { f64s } = this.packed;
     const patch = (
-      dirty: Set<number> | ChangedSlots,
+      dirty: ChangedSlots,
       slot: (index: number) => number,
       apply: (idxs: Uint32Array, values: Float64Array) => void
     ) => {
       if (dirty.size === 0) return;
-      const { idxs, values } = this.patchScratch(dirty.size);
-      let i = 0;
-      for (const index of dirty) {
-        idxs[i] = index;
-        values[i++] = f64s[slot(index)];
-      }
+      const idxs = dirty.slots;
+      const { values } = this.patchScratch(idxs.length);
+      for (let i = 0; i < idxs.length; i++) values[i] = f64s[slot(idxs[i])];
       apply(idxs, values);
       dirty.clear();
     };
@@ -288,13 +290,12 @@ export class PreparedRustMarket {
       (idxs, values) => this.wasmMarket.patch_offers(idxs, values)
     );
     if (this.dirtyOrders.size > 0) {
-      const { idxs, values, values2 } = this.patchScratch(this.dirtyOrders.size);
-      let i = 0;
-      for (const index of this.dirtyOrders) {
-        const slot = marketOrderUnitsSlot(this.packed, index);
-        idxs[i] = index;
+      const idxs = this.dirtyOrders.slots;
+      const { values, values2 } = this.patchScratch(idxs.length);
+      for (let i = 0; i < idxs.length; i++) {
+        const slot = marketOrderUnitsSlot(this.packed, idxs[i]);
         values[i] = f64s[slot];
-        values2[i++] = f64s[slot + 2];
+        values2[i] = f64s[slot + 2];
       }
       this.wasmMarket.patch_orders(idxs, values, values2);
       this.dirtyOrders.clear();
@@ -330,14 +331,12 @@ export class PreparedRustMarket {
   }
 
   private patchScratch(length: number) {
-    if (this.idxScratch.length < length) {
-      const capacity = Math.max(length, this.idxScratch.length * 2, 1);
-      this.idxScratch = new Uint32Array(capacity);
+    if (this.valScratch.length < length) {
+      const capacity = Math.max(length, this.valScratch.length * 2, 1);
       this.valScratch = new Float64Array(capacity);
       this.val2Scratch = new Float64Array(capacity);
     }
     return {
-      idxs: this.idxScratch.subarray(0, length),
       values: this.valScratch.subarray(0, length),
       values2: this.val2Scratch.subarray(0, length),
     };
@@ -804,7 +803,7 @@ export class PreparedRustMarket {
   private snapshotRows() {
     const { f64s, quantityGroupF64Start } = this.packed;
     let offers: ProducerOffer[] | undefined;
-    for (const i of this.snapshotOfferIndices) {
+    for (const i of this.snapshotOfferIndices.slots) {
       const offer = this.input.offers[i];
       const units = this.offerUnits[i];
       if (!Object.is(units, offer.units)) {
@@ -813,10 +812,10 @@ export class PreparedRustMarket {
     }
     let orders: PurchaseOrder[] | undefined;
     const groups = new Map<string, NonNullable<PurchaseOrder["quantityGroup"]>>();
-    for (const group of this.snapshotQtyGroups)
+    for (const group of this.snapshotQtyGroups.slots)
       for (const index of this.ordersByQtyGroup.get(group) ?? [])
         this.snapshotOrderIndices.add(index);
-    for (const i of this.snapshotOrderIndices) {
+    for (const i of this.snapshotOrderIndices.slots) {
       const original = this.input.orders[i];
       const order = this.buyerOrders.get(original.id) ?? original;
       const slot = marketOrderUnitsSlot(this.packed, i);
