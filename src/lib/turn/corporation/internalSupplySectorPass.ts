@@ -4,7 +4,7 @@
  */
 import { processSector, type SectorTurnEnv, type SectorTurnResult } from "./sectorTurn";
 import {
-  fxRateForSectorHostFromMap,
+  fxRateForCurrencyFromMap,
   resolveSectorHostCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import { settleConsumedInternalDiscounts } from "@/lib/market/internalSupply/rules";
@@ -52,6 +52,7 @@ export function prepareInternalSupplySectorResults(
     for (const sector of sectors) {
       const sectorId = sectorIdHex(sector._id);
       if (ids && !ids.has(sectorId)) continue;
+      const sectorCurrencyCode = resolveSectorHostCurrencyCode(sector, corp);
       results.set(
         sectorId,
         processSector(
@@ -59,8 +60,8 @@ export function prepareInternalSupplySectorResults(
           corp,
           sector,
           sectors.length,
-          resolveSectorHostCurrencyCode(sector, corp),
-          fxRateForSectorHostFromMap(sector, corp, env.lookups.exchangeRatesByCurrency),
+          sectorCurrencyCode,
+          fxRateForCurrencyFromMap(sectorCurrencyCode, env.lookups.exchangeRatesByCurrency),
           false,
           false,
           undefined,
