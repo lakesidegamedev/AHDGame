@@ -128,12 +128,21 @@ describe("snapshotEconomicVitalSigns", () => {
       {},
       {
         raw: true,
+        batchSize: 25_000,
         projection: expect.objectContaining({
           embargoSuspended: 1,
           embargoExportExposure: 1,
           soldByCommodityTurn: 1,
           "producerSettlement.turn": 1,
         }),
+      }
+    );
+    expect(db.collection("bonds").find).toHaveBeenCalledWith(
+      { matured: false },
+      {
+        raw: true,
+        batchSize: 10_000,
+        projection: expect.objectContaining({ _id: 0, "holders.fundId": 1, "holders.units": 1 }),
       }
     );
     expect(db.collection("gameState").findOne).toHaveBeenCalledOnce();
