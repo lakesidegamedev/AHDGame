@@ -15,12 +15,18 @@ import {
   transferResetV2MetricToIreland,
 } from "./rules/resetV2Transfer";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
 import { resetMetricSnapshotsCollection } from "@/lib/db/repositories/resetMetricSnapshots";
 import { resetLawOpeningBoardsCollection } from "@/lib/db/repositories/resetLawOpeningBoards";
 import { resetRegionalOpeningBoardsCollection } from "@/lib/db/repositories/resetRegionalOpeningBoards";
+import { POLITICAL_METRIC_FAMILIES } from "@/lib/politicalMetrics/families";
+import type { PoliticalMetricId } from "@/lib/politicalMetrics/types";
+import { ownedPoliticalValues } from "@/lib/resetMetrics/rules/ownedInputs";
 
 const VERSION_PROJECTION = {
   preset: 1,
+  currentTurn: 1,
+  currentYear: 1,
   resetWorldId: 1,
   metricsSystemVersion: 1,
   legislationSystemVersion: 1,
@@ -56,6 +62,36 @@ async function retainCohortCalibration(board: ResetMetricSnapshot, regionId: str
   };
 }
 
+/** Materialize the last owned observations for the receiving country's legacy engine. */
+async function retainLegacyPoliticalValues(
+  db: Db,
+  metric: ResetMetricSnapshot,
+  regionId: string,
+  toCountryId: CountryId,
+  year: number
+) {
+  const boards = politicalMetricsCollection(db);
+  const current = await boards.findOne({ _id: regionId });
+  const template =
+    current ?? (await boards.findOne({ countryId: toCountryId }, { sort: { _id: 1 } }));
+  const baseline =
+    template?.values ??
+    (Object.fromEntries(POLITICAL_METRIC_FAMILIES.map(({ id }) => [id, 50])) as Record<
+      PoliticalMetricId,
+      number
+    >);
+  await boards.updateOne(
+    { _id: regionId },
+    {
+      $set: {
+        countryId: metric.countryId,
+        values: ownedPoliticalValues(baseline, metric.observations, metric.countryId, year),
+      },
+    },
+    { upsert: true }
+  );
+}
+
 /** Move the active regional books in the same transaction as the treaty. */
 export async function transferCededResetV2Region(
   db: Db,
@@ -85,16 +121,35 @@ export async function transferCededResetV2Region(
 
   // MongoDB does not support parallel commands in a transaction. Complete the
   // source reads before replacing or dropping any of these live records.
-  const metric = source.metrics === "v2" ? await metrics.findOne(sourceKey) : null;
-  const law = source.legislation === "v2" ? await laws.findOne(sourceKey) : null;
-  const fiscal = source.legislation === "v2" ? await finance.findOne(sourceKey) : null;
-  if (moveMetrics && (!metric || !isResetV2Country(toCountryId))) {
+  const sourceMetric = source.metrics === "v2" ? await metrics.findOne(sourceKey) : null;
+  const sourceLaw = source.legislation === "v2" ? await laws.findOne(sourceKey) : null;
+  const sourceFiscal = source.legislation === "v2" ? await finance.findOne(sourceKey) : null;
+  if (moveMetrics && source.metrics === "v2" && !sourceMetric) {
     throw new Error(`Missing transferable metric board for ${sourceKey._id}`);
   }
-  if (moveLegislation && (!law || !fiscal || !isResetV2Country(toCountryId))) {
+  if (moveLegislation && source.legislation === "v2" && (!sourceLaw || !sourceFiscal)) {
     throw new Error(`Missing transferable law or fiscal board for ${sourceKey._id}`);
   }
   if (isResetV2Country(toCountryId)) {
+    let metric = sourceMetric;
+    let law = sourceLaw;
+    let fiscal = sourceFiscal;
+    if ((moveMetrics && !metric) || (moveLegislation && !law)) {
+      const { legacyCessionMetric, legacyCessionLawAndFinance } =
+        await import("./legacyCessionOpening");
+      const legacy = {
+        regionId,
+        fromCountryId,
+        toCountryId,
+        worldId,
+        currentTurn: gameState.currentTurn,
+        currentYear: gameState.currentYear,
+        preset: gameState.preset ?? "1991-default",
+        scale,
+      };
+      if (moveMetrics && !metric) metric = await legacyCessionMetric(db, legacy);
+      if (moveLegislation && !law) ({ law, fiscal } = await legacyCessionLawAndFinance(db, legacy));
+    }
     if (moveMetrics && metric) {
       const calibrated =
         target.demographics === "v2" ? await retainCohortCalibration(metric, regionId) : metric;
@@ -123,9 +178,18 @@ export async function transferCededResetV2Region(
       );
     }
   }
-  if (metric) await metrics.deleteOne(sourceKey);
-  if (law) await laws.deleteOne(sourceKey);
-  if (fiscal) await finance.deleteOne(sourceKey);
+  if (sourceMetric && !moveMetrics) {
+    await retainLegacyPoliticalValues(
+      db,
+      sourceMetric,
+      regionId,
+      toCountryId,
+      gameState.currentYear
+    );
+  }
+  if (sourceMetric) await metrics.deleteOne(sourceKey);
+  if (sourceLaw) await laws.deleteOne(sourceKey);
+  if (sourceFiscal) await finance.deleteOne(sourceKey);
 }
 
 /** Move Northern Ireland's world-bound v2 regional boards into Ireland. */
