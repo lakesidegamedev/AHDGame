@@ -1,8 +1,8 @@
 ---
 date: 2026-12-16
-title: Reuse buyer and sale records during settlement
-summary: The market matches buyers to sales once for cash transfers, country totals and order reports.
-tags: [corporations, economy]
+title: Reuse market order lookups
+summary: The market reuses its order list when calculating factory deliveries and buyer payments, reducing the work needed to finish a turn.
+tags: [economy]
 badges: [patch]
 areas: [backend, engine]
 ---
