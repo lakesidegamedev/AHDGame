@@ -234,6 +234,33 @@ describe("settlement prefetch", () => {
     );
   });
 
+  it("limits both indexed orders per budget, even with repeated ids and settled claims", async () => {
+    const db = createInMemoryDb();
+    const store = db.collection("sovereignCouponClaims");
+    db.seed("sovereignCouponClaims", [
+      { budgetId: "US", claim: { dueTurn: 1, amountLocal: 1 }, settledTurn: 2 },
+      { budgetId: "US", claim: { dueTurn: 20, amountLocal: 70 } },
+      { budgetId: "US", claim: { dueTurn: 5, amountLocal: 100 } },
+      { budgetId: "FR", claim: { dueTurn: 3, amountLocal: 60 } },
+    ]);
+    const aggregate = vi.spyOn(store, "aggregate");
+    const read = (ids: string[]) => readOpenCouponBounds(db as unknown as Db, ids);
+    expect(await read([])).toEqual([]);
+    expect(aggregate).not.toHaveBeenCalled();
+    const expected = [{ _id: "US", firstDueTurn: 5, smallestAmountLocal: 70 }];
+    expect(await read(["US", "US", "clear"])).toEqual(expected);
+    expect(aggregate).toHaveBeenCalledOnce();
+    const stages = aggregate.mock.calls[0][0]!;
+    expect(stages.filter((stage) => stage.$unionWith)).toHaveLength(3);
+    expect(stages).toContainEqual({ $limit: 1 });
+    expect(await read(["US", ...Array.from({ length: 50 }, (_, i) => String(i))])).toEqual(
+      expected
+    );
+    expect(aggregate.mock.calls[1][0]).toContainEqual(
+      expect.objectContaining({ $group: expect.anything() })
+    );
+  });
+
   it("uses the queue read once and takes the cash bound after tax collection", async () => {
     const db = settlementWorld(500);
     const budget = savedBudget(db);
