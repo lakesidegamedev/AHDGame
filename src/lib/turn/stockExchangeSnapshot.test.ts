@@ -672,6 +672,35 @@ describe("stockExchangeSnapshot", () => {
       expect(Object.keys(first)).toEqual(["_id", "h1"]);
     });
 
+    it("reads the earliest price and splits while sectors load and waits to publish", async () => {
+      const sectors = createMockChain([]);
+      let release!: () => void;
+      sectors.toArray.mockReturnValue(
+        new Promise<void[]>((resolve) => {
+          release = () => resolve([]);
+        })
+      );
+      const history = createMockChain([]);
+      const splits = createMockChain([]);
+      mockCollections({
+        corporations: createCorporationChain([createCorporation()]),
+        corporationHistory: history,
+        corporateSectors: sectors,
+        shareTradeHistory: splits,
+      });
+      const snapshot = generateStockExchangeSnapshots(100, mockDb);
+      try {
+        await vi.waitFor(() => expect(splits.find).toHaveBeenCalledOnce());
+        expect(history.aggregate).toHaveBeenCalledTimes(5);
+        expect(sectors.toArray).toHaveBeenCalledOnce();
+        expect(snapshotBulkWrite).not.toHaveBeenCalled();
+      } finally {
+        release();
+        await snapshot;
+      }
+      expect(snapshotBulkWrite).toHaveBeenCalled();
+    });
+
     it("reads settled income after loan interest publishes", async () => {
       const history = createMockChain([]);
       mockCollections({
