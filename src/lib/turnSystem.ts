@@ -47,6 +47,7 @@ import {
 import {
   formatRoundTripReport,
   resetRoundTripCounts,
+  roundTripCountsAvailable,
   totalRoundTrips,
   withPhaseProfiling,
 } from "@/lib/observability/mongoRoundTrips";
@@ -802,7 +803,7 @@ async function processTurnImpl(
     logger.info("Turn", "Completed", {
       turn: context.newTurn,
       durationMs,
-      mongoRoundTrips: totalRoundTrips(),
+      mongoRoundTrips: roundTripCountsAvailable() ? totalRoundTrips() : null,
       characters: context.characters.length,
       warnings: warnings.length,
       fundsGenerated: context.phaseResults.fundGeneration?.totalGenerated ?? 0,
