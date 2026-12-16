@@ -103,7 +103,7 @@ export const CORP_TABS: CorpTab[] = [
   {
     id: "credit",
     label: "Credit & Bonds",
-    tooltip: "Leverage rating, bond issuance, and outstanding debt",
+    tooltip: "Small business credit, bank loans, bond issuance and leverage rating",
     icon: (
       <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path

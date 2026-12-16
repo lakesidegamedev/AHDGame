@@ -102,6 +102,7 @@ export const DELIVERY_OF: Record<NotificationType, NotificationDelivery> = {
   caucus_chair_removed: "push",
   resource_income: "inbox",
   wire_received: "push",
+  corp_sba_available: "inbox",
   corp_credit_rating_change: "inbox",
   corp_bond_due_soon: "inbox",
   cb_auction_shortfall: "inbox",

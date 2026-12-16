@@ -12,7 +12,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { emitTx } from "@/lib/financialTxLog/emit";
-import { loadSbaOffer } from "./sbaOffer";
+import { loadSbaOffer, loadSbaSize, sbaCreditBlock } from "./sbaOffer";
 import { loadCorporateUnderwritingMetrics } from "./corporateUnderwritingLoader";
 import { averageCorpIncomePerTurn, committedNamedLoanPaymentPerTurn } from "./lending";
 import { SBA_MAX_USD, SBA_STRESS_TERM, sbaPayment, sbaRates, sbaRoom } from "./rules/sba";
@@ -20,12 +20,28 @@ import { perTurnInterestOn } from "./rules/loans";
 
 // A reserved lender id keeps this book out of private charter servicing.
 const lender = new ObjectId("000000000000000000005ba0");
-export async function quoteSba(db: Db, corp: Corporation, turn: number) {
+type QuoteInputs = {
+  offer: Awaited<ReturnType<typeof loadSbaOffer>>;
+  income?: number;
+  metrics?: Awaited<ReturnType<typeof loadCorporateUnderwritingMetrics>>;
+};
+export async function sbaCreditDetails(db: Db, corp: Corporation, turn: number) {
+  const size = await loadSbaSize(db, corp);
+  const currency = resolveCorpLiquidCurrencyCode(corp);
+  const offer = currency ? await loadSbaOffer(db, corp, currency, turn, { size }) : undefined;
+  return {
+    sbaSize: size,
+    sbaBlock: sbaCreditBlock(corp, size),
+    sbaLine: await quoteSba(db, corp, turn, { offer }),
+  };
+}
+
+export async function quoteSba(db: Db, corp: Corporation, turn: number, inputs?: QuoteInputs) {
   const currency = resolveCorpLiquidCurrencyCode(corp);
   if (!currency) return null;
   const id = corp._id;
   const row = await bankLoansCollection(db).findOne({ _id: id, sbaLine: true, borrowerId: id });
-  const offer = await loadSbaOffer(db, corp, currency, turn);
+  const offer = inputs ? inputs.offer : await loadSbaOffer(db, corp, currency, turn);
   if (!offer && !row?.outstanding) return null;
   const drawn = row?.outstanding ?? 0;
   const terms = offer ? sbaRates(offer.benchmark, offer.relief) : null;
@@ -39,9 +55,9 @@ export async function quoteSba(db: Db, corp: Corporation, turn: number) {
     (!row || row.status === "current" || row.status === "repaid") &&
     (!row || row.currency === currency)
   ) {
-    const income = await averageCorpIncomePerTurn(db, id, turn);
+    const income = inputs?.income ?? (await averageCorpIncomePerTurn(db, id, turn));
     const [metrics, existing, fx, badDebt] = await Promise.all([
-      loadCorporateUnderwritingMetrics(db, corp, currency, turn, income),
+      inputs?.metrics ?? loadCorporateUnderwritingMetrics(db, corp, currency, turn, income),
       committedNamedLoanPaymentPerTurn(db, { type: "corporation", id }, turn, currency),
       loadFxRatesByCurrency(db),
       bankLoansCollection(db).findOne(

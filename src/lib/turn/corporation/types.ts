@@ -30,6 +30,7 @@ export interface CorporationLookups {
   /** National top personal income tax rate (percent) by country. */
   personalTopIncomeTaxRateByCountry?: Map<string, number>;
   /** Small Business Tax Relief Act federal tax reduction (%) by country (0..50). */
+  smallBusinessRanks?: Map<string, import("@/lib/mechanicalLaws/rules").SmallBusinessRank>;
   smallBusinessTaxReductionPctByCountry?: Map<string, number>;
   /** State top personal income tax rate (percent) by state id. */
   personalTopIncomeTaxRateByState?: Map<string, number>;
