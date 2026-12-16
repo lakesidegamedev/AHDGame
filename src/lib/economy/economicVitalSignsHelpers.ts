@@ -18,6 +18,10 @@ import type {
 
 export const ECONOMIC_VITAL_SIGNS_WINDOW_TURNS = 48 as const;
 
+export function vitalSignsWindowStart(turn: number) {
+  return Math.max(0, turn - ECONOMIC_VITAL_SIGNS_WINDOW_TURNS + 1);
+}
+
 export const finite = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 

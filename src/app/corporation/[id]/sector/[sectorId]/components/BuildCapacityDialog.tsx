@@ -7,11 +7,7 @@ import {
 import { useTranslations } from "next-intl";
 import InvestmentForecast from "./InvestmentForecast";
 import { buildReturnSummary, forecastBlocker, investmentForecastInput } from "../lib/investment";
-import {
-  OPERATING_RESERVE_TURNS,
-  runAfterBuild,
-  runAfterBuildMessage,
-} from "@/lib/corporations/rules/operatingReserve";
+import { runAfterBuild, runAfterBuildMessage } from "@/lib/corporations/rules/operatingReserve";
 import { plannedArrivalTurns } from "@/lib/corporations/buildDelivery";
 import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
 import { recommendSectorExpansion } from "@/lib/corporations/investment/expansion/rules";
@@ -70,9 +66,6 @@ interface BuildCapacityDialogProps {
   errorMessage: string;
   onWithdrawFinancing?: (claimId: string) => void;
   onSubmit: (units: number, financing?: ConstructionFinanceRequest) => void;
-  /** Set when the last build was refused for the operating reserve: confirms it past the reserve. */
-  onOverrideReserve?: () => void;
-  reserveOverrideUnits?: number;
 }
 
 /** Nobody builds this many at once; the cap only stops a stray paste locking the dialog. */
@@ -122,8 +115,6 @@ export default function BuildCapacityDialog({
   submitting,
   errorMessage,
   onSubmit,
-  onOverrideReserve,
-  reserveOverrideUnits,
   onWithdrawFinancing,
 }: BuildCapacityDialogProps) {
   const t = useTranslations("corporations.sectorInvestment");
@@ -354,10 +345,6 @@ export default function BuildCapacityDialog({
     showReadout && plants.buildDemand?.some((row) => row.capHiddenUnmet != null);
   const staffShort = workersDesired > 0 && plants.workers < workersDesired;
   const poolShort = !!stateLabourMarket && poolOversubscribed(stateLabourMarket);
-  const reserveRisk =
-    afterBuild !== null &&
-    (afterBuild.cutPercent > 0 ||
-      afterBuild.cashAfter < OPERATING_RESERVE_TURNS * (q.runningBillsAnchor ?? 0));
   const loanPending = financingChoice !== null && !financingChoice.request;
   const freightStatus = isSourcingFreightState(freightState)
     ? freightLoadStatus(freightState.observedLoad, freightState.capacity)
@@ -648,13 +635,12 @@ export default function BuildCapacityDialog({
               : t("warnLabour", { percent: fmtPct(labourStaffingFactor) })}
           </Warning>
         )}
-        {reserveRisk && afterBuild && (
+        {afterBuild && afterBuild.cutPercent > 0 && (
           <Warning testId="run-after-build">
             {runAfterBuildMessage({
               cashAfterText: money(afterBuild.cashAfter),
               cutPercent: afterBuild.cutPercent,
-              belowReserve:
-                afterBuild.cashAfter < OPERATING_RESERVE_TURNS * (q.runningBillsAnchor ?? 0),
+              belowReserve: false,
             })}
           </Warning>
         )}
@@ -674,17 +660,6 @@ export default function BuildCapacityDialog({
             {errorMessage}
           </p>
         )}
-        {errorMessage && onOverrideReserve && reserveOverrideUnits === preview.safeUnits && (
-          <Button
-            variant="secondary"
-            onClick={onOverrideReserve}
-            disabled={submitting}
-            isLoading={submitting}
-          >
-            {t("buildPastReserve")}
-          </Button>
-        )}
-
         <details
           className="group rounded-lg border border-card-border p-3"
           open={q.financing?.pendingRequest ? true : undefined}

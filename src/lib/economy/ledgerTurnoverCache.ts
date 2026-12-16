@@ -25,18 +25,32 @@ export const LEDGER_TURNOVER_BY_TURN_COLLECTION = "ledgerTurnoverByTurn";
  */
 export const LEDGER_TURNOVER_LIVE_TURNS = 2;
 
+function sealedTurns(windowStart: number, turn: number) {
+  const liveFrom = Math.max(windowStart, turn - LEDGER_TURNOVER_LIVE_TURNS + 1);
+  const completedTurns: number[] = [];
+  for (let t = windowStart; t < liveFrom; t++) completedTurns.push(t);
+  return completedTurns;
+}
+
+/** Start the sealed history only. No live entries, cache writes or cleanup
+ * until the reporting phase actually runs. A failed prefetch retries there. */
+export function prefetchLedgerHistory(db: Db, windowStart: number, turn: number) {
+  const turns = sealedTurns(windowStart, turn);
+  if (!turns.length) return undefined;
+  const read = readCompletedTurns(db, turns).catch(() => undefined);
+  return { db, windowStart, turn, read };
+}
+
 export async function loadLedgerTurnoverAndCount(
   db: Db,
   windowStart: number,
-  turn: number
+  turn: number,
+  history?: ReturnType<typeof prefetchLedgerHistory>
 ): Promise<{
   ledgerTurnover: LedgerTurnoverRow[];
   ledgerEntryCount: number;
 }> {
   const liveFrom = Math.max(windowStart, turn - LEDGER_TURNOVER_LIVE_TURNS + 1);
-  const completedTurns: number[] = [];
-  for (let t = windowStart; t < liveFrom; t++) completedTurns.push(t);
-
   const ledger = ledgerEntriesCollection(db);
   const liveMatch = { turn: { $gte: liveFrom, $lte: turn } };
   const [live, liveCount, completed] = await Promise.all([
@@ -52,7 +66,14 @@ export async function loadLedgerTurnoverAndCount(
       )
       .toArray(),
     ledger.countDocuments(liveMatch),
-    loadCompletedTurns(db, completedTurns, windowStart),
+    loadCompletedTurns(
+      db,
+      sealedTurns(windowStart, turn),
+      windowStart,
+      history?.db === db && history.turn === turn && history.windowStart === windowStart
+        ? history.read
+        : undefined
+    ),
   ]);
 
   const totals = new Map<string, number>();
@@ -106,12 +127,7 @@ function aggregateCompletedTurns(db: Db, missing: number[]) {
     .toArray();
 }
 
-async function loadCompletedTurns(
-  db: Db,
-  turns: number[],
-  windowStart: number
-): Promise<CompletedLedgerTurn[]> {
-  if (turns.length === 0) return [];
+async function readCompletedTurns(db: Db, turns: number[]) {
   const cache = ledgerTurnoverByTurnCollection<LedgerTurnoverByTurnDoc>(db);
   // Only sealed turns can be filled here. Start their aggregation while
   // the account columns are in transit, keeping the live window separate.
@@ -146,7 +162,21 @@ async function loadCompletedTurns(
     )
     .toArray()
     .then(decodeLedgerTurnoverSnapshots);
-  const [cached, early] = await Promise.all([cachedRows, earlyRead]);
+  const [rows, lookup] = await Promise.allSettled([cachedRows, earlyRead]);
+  if (rows.status === "rejected") throw rows.reason;
+  if (lookup.status === "rejected") throw lookup.reason;
+  return { cached: rows.value, early: lookup.value };
+}
+
+async function loadCompletedTurns(
+  db: Db,
+  turns: number[],
+  windowStart: number,
+  pending?: Promise<Awaited<ReturnType<typeof readCompletedTurns>> | undefined>
+): Promise<CompletedLedgerTurn[]> {
+  if (turns.length === 0) return [];
+  const cache = ledgerTurnoverByTurnCollection<LedgerTurnoverByTurnDoc>(db);
+  const { cached, early } = (await pending) ?? (await readCompletedTurns(db, turns));
   for (const doc of cached) {
     // A dotted projection skips absent fields. Never pair shifted values.
     if (
