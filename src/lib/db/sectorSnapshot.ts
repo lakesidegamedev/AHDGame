@@ -1,11 +1,11 @@
 import { BSON, ObjectId } from "mongodb";
-import type { CorporateSector } from "./types/corporation";
+import type { CorporateSector, Corporation } from "./types/corporation";
 
 const unsupported = new Error("Use the MongoDB decoder");
 const Type = BSON.BSONType;
 const CACHE_SIZE = 1 << 16;
 
-// Projected sectors repeat millions of short field names, commodity names
+// Projected companies and sectors repeat millions of short field names, commodity names
 // and book IDs. The slot is only a hint. Compare every ASCII byte before
 // reusing a string, including when two strings collide.
 function readText(bytes: Buffer, start: number, end: number, names: string[]) {
@@ -26,7 +26,7 @@ function readText(bytes: Buffer, start: number, end: number, names: string[]) {
   return key;
 }
 
-// Only the common subset in sector projections. On an unfamiliar value or
+// Only the common subset in company and sector projections. On an unfamiliar value or
 // layout, discard the partial result and decode the entire original document
 // with BSON, including its validation and default type promotion.
 function readDocument(
@@ -100,20 +100,23 @@ function readDocument(
   return result;
 }
 
-/** For the turn's projected sector snapshots with default BSON options only.
+/** For the turn's projected company and sector snapshots with default BSON options only.
  * In-memory databases can return decoded documents even when raw was requested.
  */
-export function decodeSectorSnapshots(rows: (Uint8Array | CorporateSector)[]): CorporateSector[] {
+function decodeSnapshots<T extends CorporateSector | Corporation>(rows: (Uint8Array | T)[]): T[] {
   const names = new Array<string>(CACHE_SIZE);
   return rows.map((row) => {
     if (!(row instanceof Uint8Array)) return row;
     if (Buffer.isBuffer(row) && row.length >= 5 && row.readInt32LE(0) === row.length) {
       try {
-        return readDocument(row, 0, row.length, false, 0, names) as CorporateSector;
+        return readDocument(row, 0, row.length, false, 0, names) as T;
       } catch (error) {
         if (error !== unsupported && !(error instanceof RangeError)) throw error;
       }
     }
-    return BSON.deserialize(row) as CorporateSector;
+    return BSON.deserialize(row) as T;
   });
 }
+
+export const decodeSectorSnapshots = decodeSnapshots<CorporateSector>;
+export const decodeCorporationSnapshots = decodeSnapshots<Corporation>;

@@ -1,4 +1,4 @@
-import { decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
+import { decodeCorporationSnapshots, decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { startExtractionIndependentReads } from "./buildLookupsExtraction";
 import { excludePendingFederationFirms } from "@/lib/world/succession/rules/pendingFirmActivity";
@@ -694,9 +694,10 @@ export async function loadCorporationLookupInputs({
   );
   const reservedPositionsRead = loadReservedCorporatePositionsByTarget(db);
   const corporationsRead = batched(
-    corporationsCollection(db).find(
+    corporationsCollection(db).find<Buffer>(
       {},
       {
+        raw: true,
         projection: {
           ...CORPORATION_TURN_BASE_PROJECTION,
           ...(options?.funded ? {} : CORPORATION_NON_FUNDED_PROJECTION),
@@ -722,6 +723,7 @@ export async function loadCorporationLookupInputs({
     5000
   )
     .toArray()
+    .then(decodeCorporationSnapshots)
     .then(async (corporations) => {
       // Hydrate compact CEO tenure keys ONLY for corps with an active group
       // mandate or receiving preference so `groupOperator` matches without
