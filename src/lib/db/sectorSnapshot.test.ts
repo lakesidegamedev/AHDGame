@@ -34,6 +34,21 @@ describe("projected sector snapshots", () => {
     compare(rows);
   });
 
+  it("returns ordinary objects for wide projections with varying field order", () => {
+    const fields = Array.from({ length: 96 }, (_, i) => [`projectedSectorMetric${i}`, i / 3]);
+    const wide = Object.fromEntries(fields);
+    const rows = [
+      { ...wide, inventory: [{ units: 1 }] },
+      { ...Object.fromEntries(fields.reverse()), constructor: "field", toString: 3 },
+      { ...wide, ["__proto__"]: { value: 1 } },
+      { ...wide, uncommon: BSON.Long.MAX_VALUE },
+    ];
+    compare(rows);
+    const decoded = decodeSectorSnapshots(rows.map((row) => BSON.serialize(row)));
+    for (const row of decoded) expect(Object.getPrototypeOf(row)).toBe(Object.prototype);
+    expect(Object.hasOwn(decoded[2], "__proto__")).toBe(true);
+  });
+
   it("uses the driver for uncommon types, special keys and deep values", () => {
     let nested: BSON.Document = {};
     for (let i = 0; i < 12; i++) nested = { next: nested };
