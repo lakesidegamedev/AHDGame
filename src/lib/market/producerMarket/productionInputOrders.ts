@@ -295,7 +295,6 @@ export function buildProducerInputOrders({
     plannedById.set(id, plannedById.get(id)! + segmentUnits[j] * feasible[j]);
   }
   const proposedById = new Map(plannedById);
-  const reservedUnitsById = new Map<string, number>();
   const internalAccountingAccounts = new Set(
     plans
       .filter((p) => p.internalTransferPricing && p.internalTransferPricing.mode !== "free")
@@ -312,7 +311,6 @@ export function buildProducerInputOrders({
     commodity: string;
     lane: string;
     basePublicOrder: PurchaseOrder;
-    reserved?: { reservation: ProducerInputReservation; baseReservedOrder: PurchaseOrder }[];
   })[] = [];
   // Keep the original addition order. Final buyers bid before plants, and
   // group maxima enter last in order of first appearance.
@@ -378,7 +376,6 @@ export function buildProducerInputOrders({
       const reserved = planReservations?.get(recipe.commodity)?.map((reservation) => {
         const reservedId = inputReservationId(id, reservation.id);
         ids.push(reservedId);
-        reservedUnitsById.set(reservedId, reservation.units);
         const baseReservedOrder: PurchaseOrder = {
           ...basePublicOrder,
           id: reservedId,
@@ -939,7 +936,6 @@ export function buildProducerInputOrders({
   return {
     inputOrders,
     orderIdsForInput,
-    reservedUnitsById,
     inputOrderRows,
     planningRows: { plans, rows: planningRows, orderCount: totalInputOrderCount },
     internalAccountingAccounts,

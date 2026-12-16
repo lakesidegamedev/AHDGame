@@ -1,7 +1,7 @@
 import { recipeCostShares } from "./makeDoRules";
 import { dampProducerPlanningStep, tightenProducerPlanningOscillation } from "./rules/planningStep";
 import { producerPlanningSiteChange, type ProducerPlanningSiteChange } from "./planningRules";
-import type { ProductionPlan } from "./productionPlan";
+import type { ProducerInputReservation, ProductionPlan } from "./productionPlan";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 
 export function buildOutputOfferTemplates(
@@ -101,6 +101,8 @@ export interface PlanningInputRow {
   maximumUnitPrice: number;
   stock: number;
   orderIds: string[];
+  /** The public order is first. Reservation i belongs to orderIds[i + 1], even after sorting the market. */
+  reserved?: { reservation: ProducerInputReservation; baseReservedOrder: PurchaseOrder }[];
   orderIndexData: Int32Array;
   orderIndexOffset: number;
   orderIndexLength: number;
