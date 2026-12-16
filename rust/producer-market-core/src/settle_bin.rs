@@ -2630,6 +2630,11 @@ impl BinMarket {
     #[inline(always)]
     fn set_offer_remaining(&mut self, fi: u32, units: f64) {
         self.flush_pooled_trades();
+        self.update_offer_remaining(fi, units);
+    }
+
+    #[inline(always)]
+    fn update_offer_remaining(&mut self, fi: u32, units: f64) {
         let (lane, li, pos) = self.offer_loc[fi as usize];
         self.fair_generations
             .touch(FairResource::Lane, lane as usize);
@@ -3129,10 +3134,42 @@ impl BinMarket {
         self.record_price(comm, trade_book, take, amount);
         self.order_deliv[oi] += take;
         self.order_cost[oi] += amount;
+        // Preserve the exact replay point for deferred pooled trades.
+        // On untracked planning passes local sales emit no summaries.
+        if self.tracked || self.flow_summary.is_some() || !self.pooled_trades.is_empty() {
+            self.distribute_local::<true>(
+                order_idx,
+                price,
+                rows,
+                take / total,
+                wanted,
+                order_budget,
+            )
+        } else {
+            self.distribute_local::<false>(
+                order_idx,
+                price,
+                rows,
+                take / total,
+                wanted,
+                order_budget,
+            )
+        }
+    }
+
+    fn distribute_local<const TRACK: bool>(
+        &mut self,
+        order_idx: u32,
+        price: f64,
+        rows: &[u32],
+        ratio: f64,
+        wanted: &mut f64,
+        order_budget: &mut f64,
+    ) -> Result<(), String> {
+        let oi = order_idx as usize;
         let qg = self.order_qty_group[oi];
-        // Both local selectors exclude the buyer's own offers. Keep its
-        // debits in seller order (including floors and rounding), but publish
-        // each budget and touch its generation only once for this level.
+        // The local selectors exclude the buyer's own offers. Apply
+        // debits in seller order and publish each budget once per level.
         let buyer = self.order_acct[oi] as usize;
         let mut budget = self.budgets[buyer];
         let mut cash = self.cash[buyer];
@@ -3145,7 +3182,7 @@ impl BinMarket {
             .copied()
             .unwrap_or(0.0);
         let mut spent_from_group = false;
-        let ratio = take / total;
+
         let mut filled = false;
         for &fi in rows {
             let available = self.offer_remaining(fi);
@@ -3157,16 +3194,26 @@ impl BinMarket {
             // internal valuation applies to these deliveries.
             let seller_acct = self.offer_acct[fi as usize];
             debug_assert_ne!(buyer, seller_acct as usize);
-            self.record_cross_country(self.offer_country[fi as usize], order_idx, units);
+            if TRACK {
+                self.record_cross_country(self.offer_country[fi as usize], order_idx, units);
+            }
             filled = true;
             self.trade_count += 1;
-            self.set_offer_remaining(fi, (available - units).max(0.0));
+            let remaining = (available - units).max(0.0);
+            if TRACK {
+                self.set_offer_remaining(fi, remaining);
+            } else {
+                debug_assert!(self.pooled_trades.is_empty());
+                self.update_offer_remaining(fi, remaining);
+            }
             *wanted = (*wanted - units).max(0.0);
             if qg != NONE {
                 quantity = (quantity - units).max(0.0);
             }
             let spent = units * price;
-            self.record_flow(order_idx, fi, units, price);
+            if TRACK {
+                self.record_flow(order_idx, fi, units, price);
+            }
             *order_budget = (*order_budget - spent).max(0.0);
             budget = (budget - spent).max(0.0);
             if sg != NONE && spent > 0.0 {
@@ -9193,17 +9240,43 @@ mod prepared_tests {
         let second = (ratio * 3.25) * 1.1;
         let remaining = 10.0 - first - second;
         assert_ne!(remaining, 10.0 - 2.5 * 1.1);
-        for compact in [true, false] {
-            if compact {
-                market.settle_planning().unwrap();
-            } else {
-                market.settle_full(0).unwrap();
+        let mut baseline = None;
+        let kinds = vec![0; market.market.num_orders];
+        market.set_trade_flow_kinds(&kinds, 1).unwrap();
+        for flags in [
+            None,
+            Some(0),
+            Some(HF_TRACK_COUNTRY_BOOKS),
+            Some(HF_TRACK_TRADE_FLOWS),
+        ] {
+            if let Some(flags) = flags {
+                market.settle_full(flags).unwrap();
+                if flags == HF_TRACK_TRADE_FLOWS {
+                    let actual = market.market.trade_flow_summary(&kinds, 1).unwrap();
+                    let expected = market.market.legacy_trade_flow_summary(&kinds, 1).unwrap();
+                    assert_eq!(actual, expected);
+                }
                 assert!(market
                     .market
                     .fills
                     .iter()
                     .any(|f| f.flags & FL_HOME_COUNTRY != 0));
+            } else {
+                market.settle_planning().unwrap();
             }
+            let amounts = [
+                &market.market.offer_sold,
+                &market.market.offer_rev,
+                &market.market.offer_deliv,
+                &market.market.order_deliv,
+                &market.market.order_cost,
+                &market.market.cash,
+            ]
+            .into_iter()
+            .flatten()
+            .map(|value| value.to_bits())
+            .collect::<Vec<_>>();
+            assert_eq!(baseline.get_or_insert_with(|| amounts.clone()), &amounts);
             assert_eq!(
                 market.market.qty_group_rem[0].to_bits(),
                 (4.0 - ratio * 1.25 - ratio * 3.25).to_bits()
