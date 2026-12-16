@@ -1205,6 +1205,35 @@ describe("corporate tax deduction", () => {
     expect(result.totalIncomeGenerated).toBeCloseTo(350, 1);
   });
 
+  it("keeps the tax rates and profits of several sites aligned through assessment", () => {
+    const corp = makeCorp({ headquartersState: "US-CA", countryId: "US" });
+    const sites = ["US-TX", "US-CA", "US-TX"].map((stateId, index) =>
+      makeSector(corp._id, {
+        stateId,
+        countryId: "US",
+        revenue: 24_000 * (index + 1),
+        profitMargin: 50,
+        targetGrowthRate: 0,
+        currentGrowthRate: 0,
+      })
+    );
+    const lookups = baseLookups([corp], sites);
+    lookups.domesticCorpTaxRateByCountry.set("US", 20);
+    lookups.domesticStateCorpTaxRateByState.set("US-CA", 10);
+    lookups.domesticStateCorpTaxRateByState.set("US-TX", 5);
+    const { sectorOps } = processSectors(lookups, 1, new Date());
+    const taxes = sites.map(
+      (site) =>
+        sectorOps.find((op) => String(op.updateOne.filter._id) === String(site._id))?.updateOne
+          .update.$set?.corporateTaxAssessment
+    );
+    expect(taxes).toMatchObject([
+      { national: 100, regional: 25, taxableProfit: 500 },
+      { national: 200, regional: 100, taxableProfit: 1000 },
+      { national: 300, regional: 75, taxableProfit: 1500 },
+    ]);
+  });
+
   it("exempts a state-owned enterprise from corporate income tax", () => {
     // Same sector/rates as the private-corp case above, but state-owned: no tax is charged,
     // because the SOE returns its profit to the state through the remittance instead.
@@ -4107,6 +4136,51 @@ describe("funded producer turn", () => {
     );
     return { result, id, corpId: corp._id.toString() };
   };
+
+  it("nets only the political advertising still owed outside a funded site receipt", () => {
+    const corp = makeCorp();
+    const site = makeSector(corp._id, { revenue: 24_000, profitMargin: 50 });
+    const id = site._id.toString();
+    const corporationId = corp._id.toString();
+    const cash = (payouts: Map<string, { corporationId: string; local: number }>) => {
+      const lookups = baseLookups([corp], [site]);
+      lookups.fundedValuationStage = 1;
+      const result = processSectors(
+        lookups,
+        1,
+        new Date(),
+        false,
+        undefined,
+        undefined,
+        {
+          ...MARKET_DISABLED,
+          plantsEnabled: true,
+          explicitPlantCostsEnabled: true,
+          politicalAdSellerPayoutLocalBySectorId: payouts,
+        },
+        false,
+        false,
+        new Set(),
+        false,
+        {
+          receiptsBySectorId: new Map([
+            [id, { revenue: 100, profit: 30, producedUnits: 5, soldUnits: 4 }],
+          ]),
+          settledProfitByCorp: new Map([[corporationId, 30]]),
+        }
+      );
+      return (result.corpOps as Op[]).find((o) => String(o.updateOne.filter._id) === corporationId)!
+        .updateOne.update.$inc.liquidCapital as number;
+    };
+    const delta =
+      cash(
+        new Map([
+          [id, { corporationId, local: 17 }],
+          ["other", { corporationId, local: 5 }],
+        ])
+      ) - cash(new Map());
+    expect(delta).toBeCloseTo(-5);
+  });
 
   it("takes revenue from the receipt and never writes settlement-owned sector fields", () => {
     const { result, id } = run(30);
