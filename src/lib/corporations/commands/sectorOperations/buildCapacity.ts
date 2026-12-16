@@ -1,6 +1,7 @@
 import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
 import { ownerRestartFields } from "@/lib/corporations/commands/sectorOperations/ownerRestart";
 import { rejectWhileTurnProcessing } from "./turnGuard";
+import { retireSectorPlants } from "./retireSectorPlants";
 import {
   placeStrategyBuildSite,
   prepareStrategyBuildSite,
@@ -34,6 +35,7 @@ import { ObjectId, type Db } from "mongodb";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
+import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -195,6 +197,11 @@ const buildCapacitySchema = z.discriminatedUnion("action", [
     amountLocal: z.number().finite().positive().max(1e15),
   }),
   z.object({ action: z.literal("withdraw_financing"), claimId: z.string().min(1).max(120) }),
+  z.object({
+    action: z.literal("retire"),
+    plants: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    snapshot: z.string().min(1).max(240),
+  }),
   z.object({ action: z.literal("resize"), activePercent: z.number().int().min(1).max(100) }),
   z.object({ action: z.literal("mothball") }),
   z.object({ action: z.literal("reactivate") }),
@@ -349,6 +356,12 @@ export async function buildCapacity(request: Request, { params }: RouteParams) {
 
     const blocked = capacityChangeBlock(sector, false);
     if (blocked) return errorResponse(blocked.status, blocked.error);
+
+    if (body.action === "retire") {
+      return withAtomicEconomicCommand(db, (tx) =>
+        retireSectorPlants(tx, corporation, sector, body, currentTurn, now, auth.user.userId)
+      );
+    }
 
     // ─── mothball / reactivate / resize ──────────────────────────────────────
     // Capacity settings are command-owned. The turn reads them but never

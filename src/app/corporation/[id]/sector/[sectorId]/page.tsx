@@ -933,6 +933,9 @@ export default function SectorDetailPage() {
                     onResize={(activePercent) =>
                       runCapacityAction({ action: "resize", activePercent })
                     }
+                    onRetire={(count, snapshot) =>
+                      runCapacityAction({ action: "retire", plants: count, snapshot })
+                    }
                   />
                   {sector.sectorType === "retail" && plants.retailV2Enabled === true && (
                     <RetailSiteControlPanel

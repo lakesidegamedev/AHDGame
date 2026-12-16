@@ -23,6 +23,7 @@ import {
 } from "@/lib/corporations/rules/plantAccountTotals";
 import type { PolicyStackRow } from "@/lib/corporations/plantsPnlBasis";
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";
+import { plantRetirementQuote } from "@/lib/corporations/rules/plantRetirement";
 import { settledProductSales } from "@/lib/corporations/rules/settledProductSales";
 import { fundedSaleRecord } from "@/lib/corporations/rules/fundedSaleRecord";
 import { strandedWarning } from "@/lib/corporations/rules/strandedWarning";
@@ -729,6 +730,7 @@ export function buildSectorPlantsSection(args: {
 
   return {
     plantCount,
+    retirement: plantRetirementQuote(sector),
     strategyId: sector.strategyId ?? null,
     capacityUnits,
     producedUnits,

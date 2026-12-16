@@ -31,6 +31,8 @@ import {
   computeBuildCost,
 } from "@/lib/constants/capacityEconomy";
 import { plantSizeUnits } from "@/lib/constants/facilityQuantum";
+import { plantRetirementQuote } from "@/lib/corporations/rules/plantRetirement";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
 import { DOMINANCE_DENSITY_CROWDED_COMPETITORS } from "@/lib/constants/corporations";
 
@@ -907,6 +909,52 @@ describe("capacity recovery route", () => {
       "states",
     ])
       db.collection(name);
+  });
+
+  it("permanently retires part of the installed stock without touching paid builds or cash", async () => {
+    const quantum = plantSizeUnits("manufacturing");
+    const sector = sectorDoc({
+      capitalStock: quantum * 4,
+      plantCount: 4,
+      capacityBookAnchor: 80_000,
+      buildQueue: [{ unitsOrdered: quantum * 2, unitsDelivered: 0 }],
+    });
+    await wireMocks(sector);
+    const quote = plantRetirementQuote(sector as CorporateSector)!;
+    const response = await POST(
+      request({ action: "retire", plants: 2, snapshot: quote.snapshot }),
+      {
+        params,
+      }
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      remainingPlants: 2,
+      removedBookValueAnchor: 40_000,
+    });
+    expect(sectorSet()).toMatchObject({
+      capitalStock: quantum * 2,
+      plantCount: 2,
+      capacityBookAnchor: 40_000,
+    });
+    expect(sectorSet()).not.toHaveProperty("buildQueue");
+    expect(db.collectionMocks.corporations.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("rejects a repeated retirement after the installed stock has changed", async () => {
+    const quantum = plantSizeUnits("manufacturing");
+    const before = sectorDoc({ capitalStock: quantum * 4, plantCount: 4 });
+    await wireMocks(sectorDoc({ capitalStock: quantum * 3, plantCount: 3 }));
+    const quote = plantRetirementQuote(before as CorporateSector)!;
+    const response = await POST(
+      request({ action: "retire", plants: 1, snapshot: quote.snapshot }),
+      {
+        params,
+      }
+    );
+    expect(response.status).toBe(409);
+    expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
   });
 
   it("parks only the requested share, retains plants and paid builds, and moves no cash", async () => {
