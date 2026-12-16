@@ -1,3 +1,4 @@
+import { decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
 import { markTrustedPlainRows, MAX_INLINE_RECEIPT_ROWS } from "./receiptPlainRows";
 import { compareElectricity } from "@/lib/electricityNetwork/comparison";
 import type { ElectricityReport } from "@/lib/electricityNetwork/rules/report";
@@ -578,9 +579,10 @@ async function verifyPhysicalTargets(
   const sectors = corporateSectorsCollection(db);
   const [existing, corporations] = await Promise.all([
     sectors
-      .find(
+      .find<Buffer>(
         { _id: { $in: frozen.targets.map((t) => new ObjectId(t.sectorId)) } },
         {
+          raw: true,
           projection: {
             _id: 1,
             corporationId: 1,
@@ -600,7 +602,8 @@ async function verifyPhysicalTargets(
           batchSize: 10000,
         }
       )
-      .toArray(),
+      .toArray()
+      .then(decodeSectorSnapshots),
     corporationsCollection(db)
       .find(
         {
