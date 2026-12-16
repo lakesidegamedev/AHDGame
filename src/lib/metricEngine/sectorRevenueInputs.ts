@@ -1,29 +1,30 @@
+import { decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
 import type { Db } from "mongodb";
 import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 
-export function loadSectorRevenueRows(db: Db) {
+type SectorRevenueRow = Pick<
+  CorporateSector,
+  | "_id"
+  | "stateId"
+  | "revenue"
+  | "realizedRevenue"
+  | "producedUnits"
+  | "strategyId"
+  | "transitionFromStrategyId"
+  | "transitionStartTurn"
+  | "currentGrowthRate"
+  | "growthRate"
+  | "corporationId"
+  | "sectorType"
+  | "countryId"
+>;
+
+export function loadSectorRevenueRows(db: Db): Promise<SectorRevenueRow[]> {
   return corporateSectorsCollection(db)
-    .find({})
-    .project<
-      Pick<
-        CorporateSector,
-        | "_id"
-        | "stateId"
-        | "revenue"
-        | "realizedRevenue"
-        | "producedUnits"
-        | "strategyId"
-        | "transitionFromStrategyId"
-        | "transitionStartTurn"
-        | "currentGrowthRate"
-        | "growthRate"
-        | "corporationId"
-        | "sectorType"
-        | "countryId"
-      >
-    >({
+    .find({}, { raw: true })
+    .project<Buffer>({
       stateId: 1,
       countryId: 1,
       revenue: 1,
@@ -40,7 +41,8 @@ export function loadSectorRevenueRows(db: Db) {
       growthRate: 1,
       corporationId: 1,
     })
-    .toArray();
+    .toArray()
+    .then(decodeSectorSnapshots);
 }
 
 export function loadSectorRevenueInputs(db: Db) {

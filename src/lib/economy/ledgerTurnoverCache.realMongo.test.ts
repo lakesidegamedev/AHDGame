@@ -1,4 +1,4 @@
-import { type Document } from "mongodb";
+import { Long, type Document } from "mongodb";
 import { expect, it } from "vitest";
 import {
   REAL_MONGO_ENABLED,
@@ -25,7 +25,13 @@ it.skipIf(!REAL_MONGO_ENABLED)(
       await cache.insertMany([
         { _id: 5, computedAt, accounts },
         { _id: 6, computedAt, accounts: [], entryCount: 0 },
-        { _id: 7, computedAt, accounts: [{ account: "b", turnover: 0.2 }], entryCount: 1 },
+        // The uncommon BSON long sends this projected row through the driver fallback.
+        {
+          _id: 7,
+          computedAt,
+          accounts: [{ account: "b", turnover: 0.2 }],
+          entryCount: Long.fromNumber(1),
+        },
       ]);
       const entries = db.collection("ledgerEntries");
       const live = { turn: 8, legs: [{ account: "b", role: "primary", anchorAmount: -0.3 }] };
