@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  assessPresidentialRatification,
   decideNationalUsPresident,
   requiredRatifyingStates,
   usPresidentialMethodAtOpening,
@@ -24,6 +25,28 @@ describe("US presidential amendments", () => {
     expect(requiredRatifyingStates(49)).toBe(37);
     expect(requiredRatifyingStates(50)).toBe(38);
     expect(requiredRatifyingStates(51)).toBe(39);
+  });
+
+  it("counts one vote per eligible state and records ratification once the threshold is met", () => {
+    const states = new Set(["NY", "CA", "PA", "RI"]);
+    expect(assessPresidentialRatification(states, { CA: "approved", DC: "approved" })).toEqual({
+      status: "pending",
+      required: 3,
+      approved: 1,
+      rejected: 0,
+      pending: 3,
+    });
+    expect(
+      assessPresidentialRatification(states, { CA: "approved", RI: "approved", PA: "approved" })
+    ).toMatchObject({ status: "ratified", approved: 3, pending: 1 });
+    expect(
+      assessPresidentialRatification(states, { NY: "rejected", PA: "rejected" })
+    ).toMatchObject({
+      status: "failed",
+      rejected: 2,
+      pending: 2,
+    });
+    expect(assessPresidentialRatification(new Set(), {})).toMatchObject({ status: "failed" });
   });
 
   it("elects a plurality winner or opens a runoff according to the frozen method", () => {
