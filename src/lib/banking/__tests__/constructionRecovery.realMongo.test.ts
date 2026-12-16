@@ -6,7 +6,7 @@ import {
   stopIsolatedMongod,
 } from "@/lib/test-utils/realMongoFixture";
 import { applyProtectedProjection } from "../projectionSettlement";
-import { resumeSettlement } from "../settlementJournal";
+import { resumeSettlement, settleTransition } from "../settlementJournal";
 
 it.skipIf(!REAL_MONGO_ENABLED)(
   "recovers a frozen construction book in order with shared acknowledgements",
@@ -203,6 +203,95 @@ it.skipIf(!REAL_MONGO_ENABLED)(
         false,
         true,
       ]);
+    } finally {
+      await stopIsolatedMongod(mongo);
+    }
+  }
+);
+
+it.skipIf(!REAL_MONGO_ENABLED)(
+  "guards every fresh construction claim and acknowledges only matching loans in order",
+  async () => {
+    const mongo = await startIsolatedMongod("ahd-projection-claim-", { monitorCommands: true });
+    try {
+      const { db, client } = mongo;
+      const key = "fresh-construction-book";
+      const journal = db.collection<Document & { _id: string }>("bankMoneyMoves");
+      const loans = db.collection<{ _id: ObjectId; paid: number }>("bankLoans");
+      const input = Array.from({ length: 64 }, () => ({ _id: new ObjectId(), paid: 0 }));
+      await loans.insertMany(input);
+      const captured: { q: Document; u: Document }[] = [];
+      const prefix: { q: Document; u: Document[] }[] = [];
+      client.on("commandStarted", ({ commandName, command }) => {
+        if (commandName !== "update" || command.update !== "bankMoneyMoves") return;
+        for (const update of command.updates) {
+          if (update.u.$set?.["projections.$[].claimedAt"]) captured.push(update);
+          if (Array.isArray(update.u) && update.q.$expr) prefix.push(update);
+        }
+      });
+      const result = await settleTransition(db, {
+        key,
+        kind: "loan_service_construction_batch",
+        currency: "USD",
+        turn: 8,
+        legs: [],
+        projections: input.map(({ _id }) => ({
+          collection: "bankLoans",
+          filter: { _id: { $oid: _id.toHexString() } },
+          update: { $inc: { paid: 1 } },
+          note: "loan",
+        })),
+        event: { kind: "bank.resolved", command: "loan-book-test" },
+      });
+      expect(result.status).toBe("applied");
+      expect(await loans.countDocuments({ paid: 1 })).toBe(input.length);
+      expect(captured).toHaveLength(1);
+      const { q, u } = captured[0];
+      // Exercise the exact server predicate against a competing claim,
+      // a partially delivered plan and a plan changed since insertion.
+      const rows = input.map(() => ({ claimedAt: null, applied: false }));
+      const check = async (projections: unknown[], status = "partial") => {
+        const _id = new ObjectId().toHexString();
+        await journal.insertOne({ _id, status, projections });
+        return (await journal.updateOne({ ...q, _id }, u)).matchedCount;
+      };
+      expect(await check(rows)).toBe(1);
+      expect(await check(rows, "rejected")).toBe(0);
+      expect(await check(rows.slice(1))).toBe(0);
+      expect(await check([...rows, ...rows])).toBe(0);
+      for (const slot of [null, {}, { applied: true }, { applied: false, claimedAt: new Date() }]) {
+        expect(await check([...rows.slice(0, 57), slot, ...rows.slice(58)])).toBe(0);
+      }
+
+      expect(prefix).toHaveLength(1);
+      const ack = prefix[0];
+      const frozen = input.map(({ _id }) => ({
+        projection: { collection: "bankLoans", filter: { _id: { $oid: _id.toHexString() } } },
+        applied: false,
+      }));
+      const bank = {
+        projection: { collection: "corporations", filter: { _id: "bank" } },
+        applied: false,
+      };
+      const acknowledge = async (projections: unknown[], status = "partial") => {
+        const _id = new ObjectId().toHexString();
+        await journal.insertOne({ _id, status, projections });
+        return journal.findOneAndUpdate({ ...ack.q, _id }, ack.u, { returnDocument: "after" });
+      };
+      const saved = await acknowledge([...frozen, bank]);
+      expect(saved?.projections).toEqual([
+        ...frozen.map((row) => ({ ...row, applied: true, appliedAt: expect.any(Date) })),
+        bank,
+      ]);
+      expect(await acknowledge(frozen, "rejected")).toBeNull();
+      expect(await acknowledge(frozen.slice(0, -1))).toBeNull();
+      expect(await acknowledge([...frozen].reverse())).toBeNull();
+      expect(
+        await acknowledge([
+          { projection: { ...frozen[0].projection, collection: "bonds" } },
+          ...frozen.slice(1),
+        ])
+      ).toBeNull();
     } finally {
       await stopIsolatedMongod(mongo);
     }

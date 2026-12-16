@@ -16,7 +16,7 @@ import {
 it.skipIf(!REAL_MONGO_ENABLED)(
   "preserves overlapping grants, headquarters restrictions and revenue order",
   async () => {
-    const mongo = await startIsolatedMongod("ahd-subsidy-budget-");
+    const mongo = await startIsolatedMongod("ahd-subsidy-budget-", { monitorCommands: true });
     try {
       const { db } = mongo;
       await db.collection("exchangeRates").insertOne({ currencyCode: "USD", rate: 1 });
@@ -46,12 +46,31 @@ it.skipIf(!REAL_MONGO_ENABLED)(
         { ...site, corporationId: publicOwner, realizedRevenue: 0.3 },
         { ...site, stateId: "ON", countryId: "CA", realizedRevenue: 500 },
       ]);
+      const sectors = db.collection("corporateSectors");
+      await sectors.createIndex({ stateId: 1 });
+      await sectors.createIndex({ countryId: 1 });
+      const counts: number[] = [];
+      mongo.client.on("commandSucceeded", ({ commandName, reply }) => {
+        if (commandName !== "find") return;
+        const { cursor } = reply as { cursor?: { ns: string; firstBatch: unknown[] } };
+        if (cursor?.ns === db.databaseName + ".corporateSectors")
+          counts.push(cursor.firstBatch.length);
+      });
       const maps = await loadAnnualSubsidyCostMaps(db);
       const cost = (n: number) => n * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER;
       expect([...maps.stateCostByStateId]).toEqual([["CA", cost(0.1) + cost(0.1 + 0.3) * 0.5]]);
       expect([...maps.nationalCostByBudgetId]).toEqual([
         [getNationalBudgetId("US"), cost(0.1 + 0.2 + 0.3)],
       ]);
+      await db
+        .collection("subsidies")
+        .updateMany({ scope: "national" }, { $set: { active: false } });
+      const stateOnly = await loadAnnualSubsidyCostMaps(db);
+      expect(stateOnly.stateCostByStateId).toEqual(maps.stateCostByStateId);
+      expect(stateOnly.nationalCostByBudgetId.size).toBe(0);
+      await db.collection("subsidies").updateMany({}, { $set: { active: false } });
+      expect((await loadAnnualSubsidyCostMaps(db)).stateCostByStateId.size).toBe(0);
+      expect(counts).toEqual([3, 2]);
     } finally {
       await stopIsolatedMongod(mongo);
     }
