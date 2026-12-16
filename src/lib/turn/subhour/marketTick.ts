@@ -53,7 +53,7 @@ async function priceMarket({
       intraHour: true,
     });
     await assertOwned();
-    const { updated, pulseCount } = await applyPriceMultipliers(db);
+    const { updated, pulseCount } = await applyPriceMultipliers(db, { currentTurn: turn });
     await assertOwned();
     await generateStockExchangeSnapshots(turn, db);
     const stamp = await gameStateCollection(db).updateOne(fence, {

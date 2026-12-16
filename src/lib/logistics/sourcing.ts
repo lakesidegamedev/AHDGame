@@ -79,9 +79,6 @@ import {
 
 export { FREIGHT_TEU_PER_UNIT_HOP } from "./freightClass";
 
-const foreignBudgetKey = (exporter: CountryId, buyerStateId: string) =>
-  `${exporter}\u0000${buyerStateId}`;
-
 export type { SourcingOwnRoute };
 
 // ── Pass ─────────────────────────────────────────────────────────────────────
@@ -334,7 +331,6 @@ function prepareRunSourcingPass(inputs: SourcingInputs) {
       ensurePurchaseExposure,
       eraUnitScale,
       flows,
-      foreignBudgetKey,
       foreignQuotes,
       freightCapacityByState,
       freightChargesByDestState,

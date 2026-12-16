@@ -81,7 +81,6 @@ function renderBudget(
     const [marketing, setMarketing] = useState(String(stored.marketingBudget));
     const [logistics, setLogistics] = useState(String(stored.logisticsBudget));
     const [rd, setRd] = useState(String(stored.rdBudget));
-    const [salary, setSalary] = useState(Number(stored.ceoSalary));
     return (
       <CeoBudgetPanel
         corporation={corporation}
@@ -93,8 +92,6 @@ function renderBudget(
         setEditLogisticsBudget={setLogistics}
         editRdBudget={rd}
         setEditRdBudget={setRd}
-        editCeoSalary={salary}
-        setEditCeoSalary={setSalary}
         saving={false}
         onSaveSettings={overrides.onSaveSettings ?? vi.fn()}
       />
@@ -159,6 +156,14 @@ describe("CeoBudgetPanel: zero-revenue overhead rule (ticket #1237)", () => {
     expect(input.value).toMatch(/^\d+$/);
     expect(input.value).not.toMatch(/e\+/i);
     expect(Number(input.value)).toBeLessThanOrEqual(Number.MAX_SAFE_INTEGER + 1);
+  });
+});
+
+describe("CeoBudgetPanel: board-set CEO salary", () => {
+  it("shows CEO salary as read-only and does not offer a salary input", () => {
+    renderBudget({ corporation: { ceoSalary: 500 }, financials: { totalRevenue: 10_000 } });
+    expect(screen.queryByLabelText(/CEO salary budget/)).toBeNull();
+    expect(screen.getByText(/Set by the board/)).toBeTruthy();
   });
 });
 

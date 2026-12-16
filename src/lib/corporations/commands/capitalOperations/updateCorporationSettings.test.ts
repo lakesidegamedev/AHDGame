@@ -86,21 +86,18 @@ async function callUpdate(
   return updateCorporationSettings(req, { params: Promise.resolve({ id: corpId.toString() }) });
 }
 
-describe("updateCorporationSettings — CEO salary revenue cap (Bug #0728)", () => {
+describe("updateCorporationSettings — board-controlled CEO compensation", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("rejects CEO salary above 1.25x daily gross revenue", async () => {
-    const res = await callUpdate({ ceoSalary: 20_000 }, 10_000); // cap = 12_500
-    expect(res.status).toBe(400);
+  it("rejects CEO salary changes from the CEO settings endpoint", async () => {
+    const res = await callUpdate({ ceoSalary: 20_000 }, 10_000);
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toContain("board of directors");
+    expect(db.collectionMocks.corporations!.updateOne).not.toHaveBeenCalled();
   });
 
-  it("rejects any positive CEO salary when gross revenue is zero", async () => {
-    const res = await callUpdate({ ceoSalary: 1 }, 0); // cap = 0
-    expect(res.status).toBe(400);
-  });
-
-  it("accepts CEO salary at or below 1.25x daily gross revenue", async () => {
-    const res = await callUpdate({ ceoSalary: 12_500 }, 10_000); // cap = 12_500
+  it("still saves other budgets when no salary change is sent", async () => {
+    const res = await callUpdate({ marketingBudget: 100 }, 10_000);
     expect(res.status).toBe(200);
   });
 });

@@ -20,8 +20,11 @@ export async function GET(req: Request) {
     }
 
     const db = await getDb();
-    const result = await withSubhourAdmission("priceUpdate", new Date(start), db, ({ db }) =>
-      applyPriceMultipliers(db)
+    const result = await withSubhourAdmission(
+      "priceUpdate",
+      new Date(start),
+      db,
+      ({ db, currentTurn }) => applyPriceMultipliers(db, { currentTurn })
     );
     if (!result) {
       const state = await gameStateCollection(db).findOne(

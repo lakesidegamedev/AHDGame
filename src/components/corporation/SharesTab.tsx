@@ -227,9 +227,6 @@ export default function SharesTab({
               corpId={corpId}
               onTrade={myCharacterId ? () => setShowPurchaseModal(true) : undefined}
               onIssue={isCeo ? () => setShowIssuanceModal(true) : undefined}
-              onRefresh={onRefresh}
-              setActionError={setActionError}
-              setActionSuccess={setActionSuccess}
             />
 
             {openVotes.length > 0 && (

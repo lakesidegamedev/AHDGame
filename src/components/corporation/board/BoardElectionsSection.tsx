@@ -15,9 +15,13 @@ interface BoardElectionsSectionProps {
   ballots: BoardBallot[];
   holders: BoardElectionHolder[];
   canVote: boolean;
+  myElectionVotes?: Record<string, string>;
+  myElectionOppositions?: Record<string, string>;
   nppVoteStats?: Record<string, number>;
   votingFor: string | null;
   onVote: (seat: number, candidateId: string) => void;
+  onOppose: (seat: number, candidateId: string) => void;
+  onCancelVote: (seat: number) => void;
 }
 
 const HOLDERS_COLLAPSED = 6;
@@ -29,9 +33,13 @@ export default function BoardElectionsSection({
   ballots,
   holders,
   canVote,
+  myElectionVotes,
+  myElectionOppositions,
   nppVoteStats,
   votingFor,
   onVote,
+  onOppose,
+  onCancelVote,
 }: BoardElectionsSectionProps) {
   const t = useTranslations("corporations.board");
   const [showAllHolders, setShowAllHolders] = useState(false);
@@ -73,6 +81,7 @@ export default function BoardElectionsSection({
                 : t("nextTermNote", { turn: nextElectionTurn, turns: turnsUntilExpiry })}
             </p>
           )}
+          <p className="text-body-sm text-muted">{t("electionsHint")}</p>
 
           {activeBallots.length === 0 ? (
             <p className="py-1 text-body-sm text-muted">
@@ -87,13 +96,25 @@ export default function BoardElectionsSection({
                     <Th>{t("colCandidate")}</Th>
                     <Th align="right">{t("colShares")}</Th>
                     <Th align="right">{t("colVotes")}</Th>
+                    <Th align="right">{t("colAgainst")}</Th>
+                    <Th align="right">{t("colNet")}</Th>
+                    <Th align="right">{t("colVoteCloses")}</Th>
                     {canVote && <Th align="right">{t("colActions")}</Th>}
                   </tr>
                 </thead>
                 <tbody>
-                  {activeBallots.flatMap((ballot) =>
-                    ballot.candidates.map((candidate) => {
+                  {activeBallots.flatMap((ballot) => {
+                    const supportedId = myElectionVotes?.[String(ballot.seat)];
+                    const opposedId = myElectionOppositions?.[String(ballot.seat)];
+                    const resolvesTurn = ballot.resolvesTurn ?? null;
+                    const voteTurnsRemaining =
+                      resolvesTurn === null ? null : Math.max(0, resolvesTurn - currentTurn);
+                    return ballot.candidates.map((candidate) => {
                       const voteKey = `${ballot.seat}-${candidate.characterId}`;
+                      const opposeKey = `${voteKey}-oppose`;
+                      const cancelKey = `${ballot.seat}-cancel`;
+                      const supported = supportedId === candidate.characterId;
+                      const opposed = opposedId === candidate.characterId;
                       return (
                         <tr
                           key={voteKey}
@@ -107,21 +128,55 @@ export default function BoardElectionsSection({
                             {formatCount(candidate.shares)}
                           </Td>
                           <Td align="right">{formatCount(candidate.votes ?? 0)}</Td>
+                          <Td align="right" className="text-error">
+                            {formatCount(candidate.opposedVotes ?? 0)}
+                          </Td>
+                          <Td align="right">{formatCount(candidate.netVotes ?? 0)}</Td>
+                          <Td align="right" numeric={false} className="text-body-sm text-muted">
+                            {resolvesTurn === null || voteTurnsRemaining === null
+                              ? ""
+                              : voteTurnsRemaining > 0
+                                ? t("boardVoteClosesIn", { turns: voteTurnsRemaining })
+                                : t("boardVoteClosesAt", { turn: resolvesTurn })}
+                          </Td>
                           {canVote && (
                             <Td align="right" numeric={false}>
-                              <SmallButton
-                                tone="primary"
-                                disabled={votingFor === voteKey}
-                                onClick={() => onVote(ballot.seat, candidate.characterId)}
-                              >
-                                {votingFor === voteKey ? t("voting") : t("vote")}
-                              </SmallButton>
+                              {supported || opposed ? (
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <span className="text-body-sm font-medium text-primary">
+                                    {supported ? t("yourVote") : t("youOppose")}
+                                  </span>
+                                  <SmallButton
+                                    disabled={votingFor === cancelKey}
+                                    onClick={() => onCancelVote(ballot.seat)}
+                                  >
+                                    {votingFor === cancelKey ? t("cancelling") : t("cancelVote")}
+                                  </SmallButton>
+                                </div>
+                              ) : (
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <SmallButton
+                                    tone="primary"
+                                    disabled={votingFor === voteKey}
+                                    onClick={() => onVote(ballot.seat, candidate.characterId)}
+                                  >
+                                    {votingFor === voteKey ? t("voting") : t("vote")}
+                                  </SmallButton>
+                                  <SmallButton
+                                    tone="danger"
+                                    disabled={votingFor === opposeKey}
+                                    onClick={() => onOppose(ballot.seat, candidate.characterId)}
+                                  >
+                                    {votingFor === opposeKey ? t("opposing") : t("oppose")}
+                                  </SmallButton>
+                                </div>
+                              )}
                             </Td>
                           )}
                         </tr>
                       );
-                    })
-                  )}
+                    });
+                  })}
                 </tbody>
               </table>
             </TableScroll>

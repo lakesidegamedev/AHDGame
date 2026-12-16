@@ -21,7 +21,7 @@ interface DiagnosticResult {
 export function HealCeoVotes() {
   const { loading, diagnostic, result, runDiagnostic, runHeal } = useHealPanel<DiagnosticResult>(
     "/api/admin/heal/ceo-votes",
-    "This will clear all CEO votes and pending CEO offers for corporations with vacant CEO positions.\n\nThis allows shareholders to start fresh CEO elections.\n\nContinue?"
+    "This will clear all CEO votes and pending CEO offers for corporations with vacant CEO positions.\n\nThis allows directors to start fresh CEO appointments.\n\nContinue?"
   );
 
   return (

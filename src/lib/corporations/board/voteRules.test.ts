@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  BOARD_REMOVAL_VOTE_COOLDOWN_TURNS,
+  BOARD_REMOVAL_VOTE_PASS_PCT,
+  BOARD_VOTE_MIN_TURNS,
+  boardRemovalCooldownRemaining,
+  boardVoteReady,
+  boardVoteResolvesTurn,
+  boardVoteTurnsRemaining,
+  tallyBoardRemovalVotes,
+} from "./voteRules";
+
+describe("board vote timing rules", () => {
+  it("keeps a vote open for the minimum six turns", () => {
+    expect(BOARD_VOTE_MIN_TURNS).toBe(6);
+    expect(boardVoteReady(10, 15)).toBe(false);
+    expect(boardVoteReady(10, 16)).toBe(true);
+    expect(boardVoteResolvesTurn(10)).toBe(16);
+    expect(boardVoteTurnsRemaining(10, 13)).toBe(3);
+    expect(boardVoteTurnsRemaining(10, 16)).toBe(0);
+  });
+
+  it("lets legacy votes without an open turn resolve", () => {
+    expect(boardVoteReady(null, 20)).toBe(true);
+    expect(boardVoteReady(undefined, 20)).toBe(true);
+    expect(boardVoteResolvesTurn(null)).toBeNull();
+    expect(boardVoteTurnsRemaining(null, 20)).toBe(0);
+  });
+
+  it("shares a 24-turn removal cooldown", () => {
+    expect(BOARD_REMOVAL_VOTE_COOLDOWN_TURNS).toBe(24);
+    expect(boardRemovalCooldownRemaining(30, 10)).toBe(20);
+    expect(boardRemovalCooldownRemaining(30, 30)).toBe(0);
+    expect(boardRemovalCooldownRemaining(null, 10)).toBe(0);
+  });
+
+  it("weights removal votes by shares and requires 60 percent of votes cast", () => {
+    expect(BOARD_REMOVAL_VOTE_PASS_PCT).toBe(60);
+    const shareholders = [
+      { characterId: "a", shares: 700 },
+      { characterId: "b", shares: 300 },
+      { corporationId: "corp1", shares: 100 },
+    ];
+    expect(
+      tallyBoardRemovalVotes({
+        votes: { a: "yes", b: "no", "corp:corp1": "no" },
+        shareholders,
+      })
+    ).toEqual({
+      yesShares: 700,
+      noShares: 400,
+      totalCastShares: 1100,
+      thresholdShares: 660,
+      passed: true,
+    });
+
+    expect(
+      tallyBoardRemovalVotes({
+        votes: { a: "yes", b: "no" },
+        shareholders: [
+          { characterId: "a", shares: 599 },
+          { characterId: "b", shares: 401 },
+        ],
+      })
+    ).toMatchObject({
+      yesShares: 599,
+      totalCastShares: 1000,
+      thresholdShares: 600,
+      passed: false,
+    });
+    expect(
+      tallyBoardRemovalVotes({
+        votes: { a: "no", b: "yes" },
+        shareholders,
+      }).passed
+    ).toBe(false);
+    expect(tallyBoardRemovalVotes({ votes: { a: "yes" }, shareholders: [] })).toEqual({
+      yesShares: 0,
+      noShares: 0,
+      totalCastShares: 0,
+      thresholdShares: 0,
+      passed: false,
+    });
+    expect(
+      tallyBoardRemovalVotes({
+        votes: { ghost: "yes" },
+        shareholders: [{ characterId: "a", shares: 100 }],
+      }).passed
+    ).toBe(false);
+  });
+
+  it("passes a removal vote at exactly 60 percent of votes cast", () => {
+    const shareholders = [
+      { characterId: "a", shares: 60 },
+      { characterId: "b", shares: 40 },
+      { characterId: "c", shares: 900 },
+    ];
+    expect(tallyBoardRemovalVotes({ votes: { a: "yes", b: "no" }, shareholders })).toEqual({
+      yesShares: 60,
+      noShares: 40,
+      totalCastShares: 100,
+      thresholdShares: 60,
+      passed: true,
+    });
+  });
+
+  it("does not count shareholders who do not vote", () => {
+    const shareholders = [
+      { characterId: "a", shares: 100 },
+      { characterId: "b", shares: 900 },
+    ];
+    expect(tallyBoardRemovalVotes({ votes: { a: "yes" }, shareholders })).toEqual({
+      yesShares: 100,
+      noShares: 0,
+      totalCastShares: 100,
+      thresholdShares: 60,
+      passed: true,
+    });
+    expect(tallyBoardRemovalVotes({ votes: { a: "no" }, shareholders }).passed).toBe(false);
+    expect(tallyBoardRemovalVotes({ votes: {}, shareholders })).toMatchObject({
+      totalCastShares: 0,
+      thresholdShares: 0,
+      passed: false,
+    });
+  });
+});

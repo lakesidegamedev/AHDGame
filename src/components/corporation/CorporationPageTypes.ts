@@ -360,6 +360,8 @@ export interface CorporationDetail {
   /** Era-scaled founding share base, for the "founding size" shortcut. */
   foundingTotalShares?: number;
   ceoVacant: boolean;
+  /** True while the board has appointed an interim CEO. */
+  ceoInterim?: boolean;
   /** Character ID of the current CEO (absent for NPC/NPP/imperial CEOs). Used for concentration-penalty tooltip. */
   ceoCharacterId?: string | null;
   /** Underlying owner character while an NPP caretaker runs the corp (absent otherwise). Keeps the CEO tab reachable for reclaim. */
