@@ -1,3 +1,4 @@
+import { TURN_QUEUE_INDEXES } from "./turnQueues";
 import type { Db } from "mongodb";
 import { ensureIndex } from "./helpers";
 
@@ -6,6 +7,10 @@ import { ensureIndex } from "./helpers";
 // src/lib/indexFunds/fundQueries.ts.
 export async function seedIndexFundIndexes(db: Db, log: (msg: string) => void) {
   log("Index fund indexes:");
+  for (const index of TURN_QUEUE_INDEXES) {
+    if (index.collection === "indexFundRedemptionQueue")
+      await ensureIndex(db, index.collection, index.keys, index.options, log);
+  }
   await ensureIndex(
     db,
     "indexFundCommands",

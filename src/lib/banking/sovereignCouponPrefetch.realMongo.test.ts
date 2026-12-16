@@ -1,3 +1,4 @@
+import { migration as queueIndexes } from "@/lib/migrations/entries/2026-12-16-turn-queue-indexes";
 import { BSON, type Document } from "mongodb";
 import { expect, it } from "vitest";
 import {
@@ -71,6 +72,10 @@ it.skipIf(!REAL_MONGO_ENABLED)(
           projections: [{ applied: false }],
         },
       ]);
+      for (let pass = 0; pass < 2; pass++) {
+        const applied = await queueIndexes.execute(db, { dryRun: false });
+        expect(applied.documentsUpdated).toBe(3);
+      }
       const requests = new Set<number>();
       let rows = 0,
         bytes = 0;
