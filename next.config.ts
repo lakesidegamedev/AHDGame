@@ -56,8 +56,7 @@ if (SENTRY_RELEASE === "unknown" && isProductionBuild) {
 }
 const widenSentryClientFileUpload = process.env.SENTRY_WIDEN_CLIENT_FILE_UPLOAD === "true";
 // Source-map upload is optional so a missing observability credential cannot
-// prevent the application from deploying. The Sentry wrapper disables map
-// generation and upload below when the token is absent.
+// prevent the application from deploying.
 const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN?.trim() || undefined;
 if (sentryAuthToken) {
   process.env.SENTRY_AUTH_TOKEN = sentryAuthToken;
@@ -78,6 +77,7 @@ if (publicSentryDsn) process.env.NEXT_PUBLIC_SENTRY_DSN = publicSentryDsn;
 
 const parsedBuildCpus = Number.parseInt(process.env.NEXT_BUILD_CPUS || "1", 10);
 const buildCpus = Number.isFinite(parsedBuildCpus) ? Math.max(1, Math.min(4, parsedBuildCpus)) : 1;
+const omitServerSourceMaps = !sentryAuthToken && (isProductionBuild || process.env.CI === "true");
 
 const nextConfig: NextConfig = {
   // Browser qualification warms real routes without a production build. Keep
@@ -102,7 +102,11 @@ const nextConfig: NextConfig = {
   // for the reasons above.
   // Each static-generation worker holds the server bundle. Use one on every
   // host by default; high-RAM dedicated builders can opt into NEXT_BUILD_CPUS.
-  experimental: { cpus: buildCpus },
+  experimental: {
+    cpus: buildCpus,
+    // CI does not upload maps and the production image discards them after upload.
+    ...(omitServerSourceMaps ? { serverSourceMaps: false } : {}),
+  },
   ...(process.env.SINGLEPLAYER === "1"
     ? {
         output: "standalone" as const,
