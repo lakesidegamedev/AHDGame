@@ -41,6 +41,29 @@ const accounts = [
   { id: "supplier", cash: 0 },
 ];
 
+describe("plant opening checks", () => {
+  it("allows sibling plants to share recipes and rejects duplicates within a plant", () => {
+    const first = plant({ id: "a" });
+    const second = plant({ id: "b" });
+    const run = (other: ProductionPlan) =>
+      advanceProducerEconomy({ turn: 1, accounts, producers: [other, first] });
+    expect(run(second).producers.map((p) => p.id)).toEqual(["a", "b"]);
+    expect(() => run({ ...second, inputs: [...second.inputs, ...second.inputs] })).toThrow(
+      "Duplicate input recipe"
+    );
+    expect(() => run({ ...second, outputs: [...second.outputs, ...second.outputs] })).toThrow(
+      "Duplicate output recipe"
+    );
+    expect(() =>
+      run({
+        ...second,
+        outputs: [],
+        outputStock: [{ commodity: first.outputs[0].commodity, book: "world", units: 1 }],
+      })
+    ).toThrow("Unrecognized produced stock or market book");
+  });
+});
+
 describe("internal supply accounting", () => {
   it("does not allocate site income for a company purchase outside the plant accounts", () => {
     const producer = plant({
