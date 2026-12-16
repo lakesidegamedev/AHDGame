@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import MergerReviewPanel from "@/components/corporation/MergerReviewPanel";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { formatCurrencyCodeAmount } from "@/lib/currency/formatCurrencyCodeAmount";
 import {
   DenseSection,
   InlineStatus,
@@ -194,8 +195,26 @@ export default function DealsTab({
         }),
       });
       const d = await res.json();
-      if (!res.ok) setProposeErr(apiErrorText(d, "Failed to send offer"));
-      else if (d.autoAccepted) {
+      if (!res.ok) {
+        const minimumAnchor = d.details?.minimumPriceAnchor;
+        const minimumLocal =
+          typeof minimumAnchor === "number" ? minimumAnchor / money.toAnchor(1) : NaN;
+        if (money.code && Number.isFinite(minimumLocal) && minimumLocal > 0) {
+          const minimumOffer = Math.ceil(minimumLocal);
+          const minimum = formatCurrencyCodeAmount(minimumOffer, money.code);
+          const shortfall = Math.ceil(minimumOffer - liquidCapital);
+          const message =
+            shortfall > 0
+              ? t("minimumOfferShortfall", {
+                  minimum,
+                  shortfall: formatCurrencyCodeAmount(shortfall, money.code),
+                })
+              : t("minimumOffer", { minimum });
+          setProposeErr(apiErrorText({ ...d, error: message }, "Failed to send offer"));
+        } else {
+          setProposeErr(apiErrorText(d, "Failed to send offer"));
+        }
+      } else if (d.autoAccepted) {
         setProposeMsg(
           d.outcome === "subsidiary"
             ? `Acquired ${d.targetName ?? selectedTarget.name} as a subsidiary.`
@@ -560,7 +579,9 @@ export default function DealsTab({
               targetName={selectedTarget.name}
               offerLocal={price.trim() !== "" && Number(price) > 0 ? Number(price) : null}
               cashLocal={liquidCapital}
-              fmtLocal={money.fmt}
+              fmtLocal={(amount) =>
+                money.code ? formatCurrencyCodeAmount(amount, money.code) : money.fmt(amount)
+              }
             />
           )}
           <InlineStatus message={proposeErr} tone="error" />
