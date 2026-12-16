@@ -30,7 +30,7 @@ export interface TurnPhaseTelemetry {
   updatedAt: Date;
   reason: TurnPhaseSkipReason | null;
   message: string | null;
-  /** Mongo commands the phase issued. Always counted; see turnPhaseBudgets.ts. */
+  /** Mongo commands observed when driver monitoring is active. */
   roundTrips?: number;
   /** The phase's round-trip budget at the time it ran. */
   roundTripBudget?: number;
@@ -61,8 +61,11 @@ export interface TurnPhaseTelemetry {
    * profiled replay.
    */
   topCollections?: Array<{ collection: string; roundTrips: number }>;
-  /** Wall time and round trips per named sequential segment of the phase. */
-  substeps?: Record<string, { ms: number; roundTrips?: number; calls: number }>;
+  /** Thread CPU includes other callbacks on the same thread during the interval. */
+  substeps?: Record<
+    string,
+    { ms: number; threadCpuMs?: number; roundTrips?: number; calls: number }
+  >;
   /**
    * Set on a phase a crash-resumed turn skipped because the dead holder already
    * applied it: how that holder left it. A second crash reads this so the phase
