@@ -25,6 +25,8 @@ import {
   planningMakeDoOutput,
   planningStoreResale,
   planningBuyers,
+  compareTrialOrders,
+  sortedInputOrderIndices,
   mergeTrialOrders,
   updatePlanningPlan,
   storeResaleRunUnits as calculateStoreResaleRunUnits,
@@ -634,10 +636,6 @@ export function advanceProducerEconomy(
     offers,
     input.externalOffers?.length ?? 0
   );
-  const compareTrialOrders = (a: PurchaseOrder, b: PurchaseOrder) =>
-    (b.priority ?? 0) - (a.priority ?? 0) ||
-    Number(!!b.supplierOfferId) - Number(!!a.supplierOfferId) ||
-    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const preparedBuyerCache = new WeakMap<readonly PurchaseOrder[], PurchaseOrder[]>();
   const prepareBuyerOrders = (buyerOrders: readonly PurchaseOrder[]): PurchaseOrder[] => {
     let cached = preparedBuyerCache.get(buyerOrders);
@@ -647,9 +645,7 @@ export function advanceProducerEconomy(
     }
     return cached;
   };
-  const sortedInputIndices = seedInputOrders
-    .map((_, i) => i)
-    .sort((a, b) => compareTrialOrders(seedInputOrders[a], seedInputOrders[b]));
+  const sortedInputIndices = sortedInputOrderIndices(seedInputOrders);
   const preparedSeedInputs = markCompetitiveHomeCountryFirst(
     routeOrders.plantInputs(seedInputOrders),
     offers

@@ -356,6 +356,34 @@ it("joins cached inputs by recipe when rows are reordered or missing", () => {
   ]);
 });
 
+it("orders input slots exactly like buyers, keeping tied slots stable", () => {
+  const order = (id: string, priority?: number, supplierOfferId?: string) => ({
+    id,
+    priority,
+    supplierOfferId,
+    units: 1,
+    accountId: "buyer",
+    commodity: "food",
+    book: "world",
+    maximumUnitPrice: 1,
+  });
+  const rows = [
+    order("b"),
+    order("a", 0),
+    order("b", 0, "supplier"),
+    order("z", 1.5),
+    order("a", 0, "supplier"),
+    order("b", 0),
+    order("a", -1, "supplier"),
+    order("b", 0, ""),
+  ];
+  const indices = planningTables.sortedInputOrderIndices(rows);
+  expect(indices).toEqual([3, 4, 2, 1, 0, 5, 7, 6]);
+  const buyers = [...rows].sort(planningTables.compareTrialOrders);
+  indices.forEach((slot, index) => expect(rows[slot]).toBe(buyers[index]));
+  expect(planningTables.sortedInputOrderIndices([])).toEqual([]);
+});
+
 it("tracks the original recipe slots through ties and the tail of a merge", () => {
   const order = (id: string, units: number) => ({
     id,
