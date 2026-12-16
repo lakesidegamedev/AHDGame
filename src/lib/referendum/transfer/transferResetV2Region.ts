@@ -219,22 +219,15 @@ export async function transferResetV2RegionToIreland(
   const laws = resetLawOpeningBoardsCollection<ResetLawOpeningBoard>(db);
   const regionalFinance = resetRegionalOpeningBoardsCollection<ResetRegionalOpeningBoard>(db);
   const legislationReady = ukVersions.legislation === "v2" && ieVersions.legislation === "v2";
-  const [sourceMetric, sourceLaw, sourceFiscal, targetMetric, targetLaw, targetFiscal] =
-    await Promise.all([
-      metricsReady ? metrics.findOne({ _id: sourceId, worldId }) : Promise.resolve(null),
-      legislationReady ? laws.findOne({ _id: sourceId, worldId }) : Promise.resolve(null),
-      legislationReady
-        ? regionalFinance.findOne({ _id: sourceId, worldId })
-        : Promise.resolve(null),
-      metricsReady ? metrics.findOne({ _id: targetId, worldId }) : Promise.resolve(null),
-      legislationReady ? laws.findOne({ _id: targetId, worldId }) : Promise.resolve(null),
-      legislationReady
-        ? regionalFinance.findOne({ _id: targetId, worldId })
-        : Promise.resolve(null),
-    ]);
-  const metricInput = sourceMetric ?? targetMetric;
-  const lawInput = sourceLaw ?? targetLaw;
-  const fiscalInput = sourceFiscal ?? targetFiscal;
+  const sourceKey = { _id: sourceId, worldId };
+  const targetKey = { _id: targetId, worldId };
+  const sourceMetric = metricsReady ? await metrics.findOne(sourceKey) : null;
+  const sourceLaw = legislationReady ? await laws.findOne(sourceKey) : null;
+  const sourceFiscal = legislationReady ? await regionalFinance.findOne(sourceKey) : null;
+  const metricInput = sourceMetric ?? (metricsReady ? await metrics.findOne(targetKey) : null);
+  const lawInput = sourceLaw ?? (legislationReady ? await laws.findOne(targetKey) : null);
+  const fiscalInput =
+    sourceFiscal ?? (legislationReady ? await regionalFinance.findOne(targetKey) : null);
   if (metricsReady && !metricInput)
     throw new Error(`${regionId} v2 metric board is missing before reunification`);
   if (legislationReady && (!lawInput || !fiscalInput)) {
@@ -249,31 +242,23 @@ export async function transferResetV2RegionToIreland(
     );
 
   if (legislationReady && lawInput && fiscalInput) {
-    await Promise.all([
-      laws.replaceOne(
-        { _id: targetId },
-        transferResetV2LawToIreland(lawInput, regionId, sourceLaw ? scale : 1),
-        {
-          upsert: true,
-        }
-      ),
-      regionalFinance.replaceOne(
-        { _id: targetId },
-        transferResetV2FiscalToIreland(fiscalInput, regionId, sourceFiscal ? scale : 1),
-        { upsert: true }
-      ),
-    ]);
+    await laws.replaceOne(
+      { _id: targetId },
+      transferResetV2LawToIreland(lawInput, regionId, sourceLaw ? scale : 1),
+      { upsert: true }
+    );
+    await regionalFinance.replaceOne(
+      { _id: targetId },
+      transferResetV2FiscalToIreland(fiscalInput, regionId, sourceFiscal ? scale : 1),
+      { upsert: true }
+    );
   }
 
   // Delete sources only after every applicable replacement exists. A retry can
   // use either side, so an interruption between these idempotent deletes is safe.
-  await Promise.all([
-    metrics.deleteOne({ _id: sourceId, worldId }),
-    ...(legislationReady
-      ? [
-          laws.deleteOne({ _id: sourceId, worldId }),
-          regionalFinance.deleteOne({ _id: sourceId, worldId }),
-        ]
-      : []),
-  ]);
+  await metrics.deleteOne(sourceKey);
+  if (legislationReady) {
+    await laws.deleteOne(sourceKey);
+    await regionalFinance.deleteOne(sourceKey);
+  }
 }
