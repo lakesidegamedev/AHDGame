@@ -2,8 +2,8 @@ import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { NATIONAL_SCOPE } from "@/lib/constants/nationalScope";
-import type { Bill } from "@/lib/db/types";
-import type { State } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { State } from "@/lib/db/types/state";
 import { statesCollection } from "@/lib/db/repositories/states";
 
 /**

@@ -76,8 +76,8 @@ describe("canonicalEndTurn (2019-default)", () => {
     expect(canonicalEndTurn(elem({ electionType: "commons", cycle: 1 }), null, ctx2019)).toBe(267);
   });
 
-  it("UK Commons with priorEndTurn (post-snap shift) returns priorEndTurn + 240", () => {
-    expect(canonicalEndTurn(elem({ electionType: "commons", cycle: 3 }), 348, ctx2019)).toBe(588);
+  it("UK Commons with priorEndTurn returns priorEndTurn + 192", () => {
+    expect(canonicalEndTurn(elem({ electionType: "commons", cycle: 3 }), 348, ctx2019)).toBe(540);
   });
 
   it("JP Shugiin cycle 1 = end of 2024 = turn 288", () => {

@@ -120,8 +120,8 @@ export const MERGER_REVIEW_THRESHOLD_PERCENT: readonly (number | null)[] = [
 export const MERGER_REVIEW_REMEDY_MARGIN_PERCENT = 5;
 export const MERGER_REVIEW_BLOCK_MARGIN_PERCENT = 15;
 
-/** Turns an opened review stays pending before the bands above resolve it. */
-export const MERGER_REVIEW_TURNS = 6;
+/** Turns an opened review stays pending before the bands above resolve it (24 hours). */
+export const MERGER_REVIEW_TURNS = 24;
 
 /** Turns after a remedied deal completes before the divestiture is overdue. */
 export const MERGER_REMEDY_TURNS = 12;
@@ -135,6 +135,29 @@ export const MERGER_REMEDY_OVERDUE_FINE_RATE = 0.05;
 
 /** The decision an authority can hand down. */
 export type MergerReviewDecision = "cleared" | "clearedWithRemedy" | "blocked";
+
+/**
+ * Whether a review in `currentStatus` can transition to `decision`.
+ * Pending reviews accept any outcome; blocked reviews can be overturned to a
+ * clearance by a seated authority, never by a deadline sweep.
+ */
+export function canDecideMergerReview(
+  currentStatus: "pending" | MergerReviewDecision,
+  decision: MergerReviewDecision,
+  byAuthority: boolean
+): boolean {
+  if (currentStatus === "pending") return true;
+  if (currentStatus === "blocked") return byAuthority && decision !== "blocked";
+  return false;
+}
+
+/** Timeout auto-blocks can be re-referred on a fresh attempt; explicit authority blocks hold until overturned. */
+export function canRefileBlockedMerger(review: {
+  status: "pending" | MergerReviewDecision;
+  resolvedBy?: "authority" | "deadline";
+}): boolean {
+  return review.status === "blocked" && review.resolvedBy === "deadline";
+}
 
 /**
  * Deterministic fallback when a review reaches its deadline undecided. Pure —

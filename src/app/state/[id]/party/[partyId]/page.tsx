@@ -1,7 +1,7 @@
 import { regionUrl } from "@/lib/urls";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { statesCollection } from "@/lib/db/repositories/states";
 
 export default async function PartyRedirect({

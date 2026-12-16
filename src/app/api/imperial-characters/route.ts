@@ -8,6 +8,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { randomBrandColor } from "@/lib/corporations/brandColor";
+import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rules";
 import {
   getImperialConfig,
   getImperialEligibleCountries,
@@ -129,6 +130,8 @@ export async function POST(request: Request) {
         logisticsStrength: 0,
         ceoSalary: 0,
         totalShares: IMPERIAL_INITIAL_SHARES,
+        boardSeatCount: boardSeatCount(IMPERIAL_INITIAL_SHARES),
+        boardOfDirectors: initialBoardSeats(boardSeatCount(IMPERIAL_INITIAL_SHARES), 0),
         sharePrice: IMPERIAL_SHARE_PRICE,
         shareholders: [{ imperialCharacterId: imperialId, shares: IMPERIAL_INITIAL_SHARES }],
         publicFloat: 0,

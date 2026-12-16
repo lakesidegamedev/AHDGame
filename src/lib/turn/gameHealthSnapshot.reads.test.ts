@@ -113,6 +113,14 @@ describe("gameHealthSnapshot bounded reads (#2166)", () => {
       partyMembers: db.collectionMocks.partyMembers.aggregate.mock.calls[0][0],
       elections: db.collectionMocks.elections.aggregate.mock.calls[0][0],
     };
+    expect(pipelines.electionCandidates).toMatchObject([
+      { $project: { _id: 0, electionId: 1 } },
+      { $group: { _id: "$electionId", candidates: { $sum: 1 } } },
+      { $lookup: { localField: "_id", foreignField: "_id" } },
+      { $match: { election: { $size: 0 } } },
+      { $group: { _id: null, count: { $sum: "$candidates" } } },
+      { $project: { _id: 0, count: 1 } },
+    ]);
     for (const [collection, pipeline] of Object.entries(pipelines)) {
       const lookupIdx = pipeline.findIndex(
         (stage) => typeof stage === "object" && stage !== null && "$lookup" in stage

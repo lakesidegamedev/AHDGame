@@ -100,7 +100,7 @@ describe("group management API", () => {
     { action: "participation", enabled: "yes" },
     { action: "policy", policy: "discount" },
     { action: "discount", discount: -0.01 },
-    { action: "discount", discount: 0.36 },
+    { action: "discount", discount: 1.01 },
     { action: "discount", discount: "0.1" },
     { action: "identity", name: "x" },
     { action: "identity", name: "Group", pricePremium: -0.35 },

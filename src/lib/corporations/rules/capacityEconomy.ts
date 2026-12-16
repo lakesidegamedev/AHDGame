@@ -21,8 +21,10 @@ import {
   type OperatingSectorType,
 } from "@/lib/constants/corporations";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
+import { blendedLiveBomMultiplier } from "./capexBom";
 import { commodityDominanceMultiplier as commodityMultiplier } from "./commodityDominanceRamp";
-import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commodities";
+import type { CommodityType } from "@/lib/constants/commoditiesCore";
+import { COMMODITY_BASE_PRICES } from "@/lib/constants/commoditiesTables";
 import { SECTOR_STRATEGIES, getStrategy } from "@/lib/constants/sectorStrategies";
 import { TECH_BUILD_TIME_PER_GROWTH_REDUCTION } from "@/lib/constants/techTree/effects";
 import { eraLaborMultiplier } from "@/lib/labour/laborCost";
@@ -228,10 +230,9 @@ export function capacityRescaleRatio(
  * strategy without also re-charging the order would assert the corp had paid
  * the rare-earth price when it had not.
  */
-export function rescaleBuildQueueForStrategyChange<T extends { unitsOrdered: number }>(
-  queue: readonly T[] | null | undefined,
-  ratio: number
-): T[] {
+export function rescaleBuildQueueForStrategyChange<
+  T extends { unitsOrdered: number; unitsDelivered?: number; maxUnitsPerTurn?: number },
+>(queue: readonly T[] | null | undefined, ratio: number): T[] {
   if (!Array.isArray(queue) || queue.length === 0) return [];
   if (!Number.isFinite(ratio) || ratio === 1) return [...queue];
   return queue.map((order) => ({
@@ -240,6 +241,12 @@ export function rescaleBuildQueueForStrategyChange<T extends { unitsOrdered: num
       Number.isFinite(order.unitsOrdered) && order.unitsOrdered > 0
         ? order.unitsOrdered * ratio
         : order.unitsOrdered,
+    ...(typeof order.unitsDelivered === "number" && Number.isFinite(order.unitsDelivered)
+      ? { unitsDelivered: order.unitsDelivered * ratio }
+      : {}),
+    ...(typeof order.maxUnitsPerTurn === "number" && Number.isFinite(order.maxUnitsPerTurn)
+      ? { maxUnitsPerTurn: order.maxUnitsPerTurn * ratio }
+      : {}),
   }));
 }
 
@@ -480,6 +487,16 @@ export interface BuildCostInputs {
    * default. Founding builds are never scaled.
    */
   buildPriceScale?: number | null;
+  /** Host-market live-to-base BOM price index for this sector (defaults to 1). */
+  liveBomPriceIndex?: number;
+  /** Active share in `[0, 1]` of the 24-turn live BOM pricing ramp (defaults to 0). */
+  liveBomShare?: number;
+  /**
+   * Market share (%) of the largest incumbent in this (state, sector) cell.
+   * When >=60% and the builder is a non-dominant challenger (<15% local, <25%
+   * national), grants a 20%–35% challenger build-cost discount.
+   */
+  leaderLocalSharePercent?: number;
 }
 
 /** Itemized build cost, so UI/tests/NPPs can show WHY a build costs what it does. */
@@ -500,14 +517,22 @@ export interface BuildCostBreakdown {
   acumenMultiplier: number;
   /** Tech-tree build-cost discount multiplier (1 with no tech / tree off). */
   techMultiplier: number;
-  /** Host-country price-level multiplier (1 at a neutral cost of living). */
+  /** Host-country price-level multiplier (1 at neutral cost of living, fading out as live BOM ramps in). */
   hostPriceMultiplier: number;
+  /** Blended live BOM price multiplier (1 when live BOM ramp is off). */
+  liveBomMultiplier: number;
   /** Founding discount multiplier (1 for an ordinary build). */
   foundingMultiplier: number;
   /** Discount for ordinary expansion; founder pricing is unchanged. */
   expansionMultiplier: number;
   /** Ordinary-build price scale applied (1 for founding and the 1991 basis). */
   buildPriceScaleMultiplier: number;
+  /** Challenger build-cost discount multiplier (0.65 or 0.80 in dominated states, else 1). */
+  challengerDiscountMultiplier: number;
+  /** Physical capital-goods spend budget (excludes dominance and financing surcharges). */
+  materialCostAnchor: number;
+  /** Non-material policy and financing fees (`totalAnchor - materialCostAnchor`). */
+  nonMaterialFeesAnchor: number;
   /** Total ₳ charged for the order. */
   totalAnchor: number;
 }
@@ -522,6 +547,28 @@ export function resolvePlantBuildPriceScale(configured: number | null | undefine
 /** Founding discount on a sector's first facility in a market (1 under 1991 construction). */
 export function foundingBuildMultiplier(year: number, preset?: string): number {
   return uses1991Construction(year, preset) ? 1 : CAPACITY_FOUNDING_DISCOUNT;
+}
+
+/**
+ * Challenger build-cost discount for non-dominant entrants (<15% local share,
+ * <25% national share) building in a state/sector dominated by an incumbent:
+ * - leader >= 75% -> 0.65 (35% discount)
+ * - leader >= 60% -> 0.80 (20% discount)
+ * - otherwise     -> 1 (no discount)
+ */
+export function challengerBuildDiscountMultiplier(input: {
+  localSharePercent: number;
+  nationalSharePercent: number;
+  leaderLocalSharePercent?: number;
+}): number {
+  const leader =
+    typeof input.leaderLocalSharePercent === "number" &&
+    Number.isFinite(input.leaderLocalSharePercent)
+      ? input.leaderLocalSharePercent
+      : 0;
+  if (leader < 60) return 1;
+  if (input.localSharePercent >= 15 || input.nationalSharePercent >= 25) return 1;
+  return leader >= 75 ? 0.65 : 0.8;
 }
 
 /**
@@ -598,6 +645,9 @@ export function computeBuildCost(inputs: BuildCostInputs): BuildCostBreakdown {
     techGrowthCostMultiplier = 1,
     techDominanceShield = 0,
     buildPriceScale = null,
+    liveBomPriceIndex = 1,
+    liveBomShare = 0,
+    leaderLocalSharePercent,
   } = inputs;
   const safeUnits = Number.isFinite(units) && units > 0 ? units : 0;
   // Construction and installed-capacity valuation use separate prices.
@@ -659,7 +709,14 @@ export function computeBuildCost(inputs: BuildCostInputs): BuildCostBreakdown {
     techGrowthCostMultiplier <= 1
       ? techGrowthCostMultiplier
       : 1;
-  const hostPriceMultiplier = hostBuildPriceIndex(hostCostOfLivingIndex);
+  const clampedLiveBomShare = Number.isFinite(liveBomShare)
+    ? Math.min(1, Math.max(0, liveBomShare))
+    : 0;
+  const rawHostMultiplier = hostBuildPriceIndex(hostCostOfLivingIndex);
+  // Live local BOM prices already reflect regional construction costs, so fade
+  // out the rough cost-of-living proxy in lockstep with the 24-turn live BOM ramp.
+  const hostPriceMultiplier = 1 + (1 - clampedLiveBomShare) * (rawHostMultiplier - 1);
+  const liveBomMultiplier = blendedLiveBomMultiplier(liveBomPriceIndex, clampedLiveBomShare);
   const foundingMultiplier = founding ? foundingBuildMultiplier(year, preset) : 1;
   const expansionMultiplier = expansionCostMultiplier(founding);
   // The 1991 basis already prices a plant at one day of output, and founding
@@ -670,6 +727,25 @@ export function computeBuildCost(inputs: BuildCostInputs): BuildCostBreakdown {
     founding || uses1991Construction(year, preset)
       ? 1
       : Math.max(resolvePlantBuildPriceScale(buildPriceScale), Math.min(1, oneDayOfOutputShare));
+  const challengerDiscountMultiplier = challengerBuildDiscountMultiplier({
+    localSharePercent: localShare,
+    nationalSharePercent: nationalShare,
+    leaderLocalSharePercent,
+  });
+  const rawMaterialCostAnchor =
+    safeUnits *
+    unitPriceAnchor *
+    liveBomMultiplier *
+    acumenMultiplier *
+    techMultiplier *
+    hostPriceMultiplier *
+    foundingMultiplier *
+    expansionMultiplier *
+    buildPriceScaleMultiplier *
+    challengerDiscountMultiplier;
+  const totalAnchor = rawMaterialCostAnchor * dominanceMultiplier * rateMultiplier;
+  const materialCostAnchor = Math.min(totalAnchor, rawMaterialCostAnchor);
+  const nonMaterialFeesAnchor = Math.max(0, totalAnchor - materialCostAnchor);
   return {
     unitPriceAnchor,
     dominanceMultiplier,
@@ -678,19 +754,13 @@ export function computeBuildCost(inputs: BuildCostInputs): BuildCostBreakdown {
     acumenMultiplier,
     techMultiplier,
     hostPriceMultiplier,
+    liveBomMultiplier,
     foundingMultiplier,
     expansionMultiplier,
     buildPriceScaleMultiplier,
-    totalAnchor:
-      safeUnits *
-      unitPriceAnchor *
-      dominanceMultiplier *
-      rateMultiplier *
-      acumenMultiplier *
-      techMultiplier *
-      hostPriceMultiplier *
-      foundingMultiplier *
-      expansionMultiplier *
-      buildPriceScaleMultiplier,
+    challengerDiscountMultiplier,
+    materialCostAnchor,
+    nonMaterialFeesAnchor,
+    totalAnchor,
   };
 }

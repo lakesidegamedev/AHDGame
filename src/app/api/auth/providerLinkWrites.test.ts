@@ -28,7 +28,7 @@ const mocks = vi.hoisted(() => {
     verifyAuth: vi.fn(),
     // Login-branch cookie/JWT helpers (link branches never touch these).
     getJwtSecret: vi.fn(() => new TextEncoder().encode("test-only-auth-secret")),
-    getAuthCookieOptions: vi.fn(async () => ({})),
+    getSessionCookieOptions: vi.fn(async () => ({})),
     getTrackingCookieOptions: vi.fn(async () => ({})),
     getOAuthStateCookieOptions: vi.fn(async () => ({})),
     requireBasicAuth: vi.fn(),
@@ -53,7 +53,7 @@ vi.mock("@/lib/auth", () => ({
   getAuthUser: mocks.getAuthUser,
   verifyAuth: mocks.verifyAuth,
   getJwtSecret: mocks.getJwtSecret,
-  getAuthCookieOptions: mocks.getAuthCookieOptions,
+  getSessionCookieOptions: mocks.getSessionCookieOptions,
   getTrackingCookieOptions: mocks.getTrackingCookieOptions,
   getOAuthStateCookieOptions: mocks.getOAuthStateCookieOptions,
 }));

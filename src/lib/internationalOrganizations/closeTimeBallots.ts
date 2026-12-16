@@ -14,7 +14,7 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { ProposalVoteRecord } from "@/lib/db/types/internationalOrganization";
 import { isNppAutonomyActive } from "@/lib/nppAutonomy/featureFlag";

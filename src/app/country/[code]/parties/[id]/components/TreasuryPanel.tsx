@@ -6,7 +6,11 @@ import { getMessageStyle } from "@/lib/utils/formatters";
 import { useToast } from "@/contexts/ToastContext";
 import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 import { partyApiUrl } from "@/lib/urls";
-import type { PartyData, PartyMember, UserData } from "./types";
+import type {
+  PartyData,
+  PartyMember,
+  PartyViewerData as UserData,
+} from "../../../../../../lib/parties/dto/partyView";
 import { treasuryReducer, type TreasuryAction } from "./treasuryReducer";
 import { fmt } from "./helpers";
 import { TreasuryOverview } from "./TreasuryOverview";

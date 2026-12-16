@@ -13,7 +13,7 @@ import {
   listNationalLegislatureBills,
   nationalBillListTallies,
 } from "./nationalBillQueries";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { getCountryConfigForRuntime } from "@/lib/constants/countries";
 import type { ScopedVoteOfficial } from "@/lib/congress/billVoting";
 
@@ -29,6 +29,8 @@ describe("getNationalBillDetail — frozen snapshot for concluded bills (#0982)"
       countryId: "US",
       title: "Signed Act",
       summary: "A concluded bill",
+      category: "appropriations",
+      supplyPlan: { kind: "annual", periodStart: 1, lines: [] },
       status: "signed",
       originChamber: "house",
       currentChamber: "senate",
@@ -73,6 +75,8 @@ describe("getNationalBillDetail — frozen snapshot for concluded bills (#0982)"
 
     expect(detail).not.toBeNull();
     // Frozen origin-chamber result, not the collapsed live scope nor the bad aggregate.
+    expect(detail!.supplyPlan).toEqual(bill.supplyPlan);
+    expect(detail).not.toHaveProperty("supplyStatement");
     expect(detail!.votesFor).toBe(260);
     expect(detail!.votesAgainst).toBe(170);
     expect(detail!.votesAbstain).toBe(5);

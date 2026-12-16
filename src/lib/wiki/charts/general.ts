@@ -20,9 +20,9 @@ import {
   applyNationalInfluenceTurn,
   applyPoliticalInfluenceDecay,
   calculateNationalInfluenceGain,
-  executivePartyInfluenceDecayMultiplier,
   NATIONAL_INFLUENCE_DECAY_RATE,
 } from "@shared/constants/formulas";
+import { executivePartyInfluenceDecayMultiplier } from "@/lib/government/rules/accountability";
 import { resolveOfficeNiBonus } from "@/lib/actions/officeBonusRegistry";
 import {
   RELOCATION_COOLDOWN_TURNS,

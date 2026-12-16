@@ -1,3 +1,4 @@
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
@@ -46,6 +47,27 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
 
     const parties = await politicalPartiesCollection(db)
       .find(partyFilter)
+      .project<PoliticalParty>({
+        _id: 1,
+        sequentialId: 1,
+        countryId: 1,
+        name: 1,
+        abbreviation: 1,
+        color: 1,
+        discordInviteUrl: 1,
+        economicPosition: 1,
+        socialPosition: 1,
+        chairId: 1,
+        viceChairId: 1,
+        treasurerId: 1,
+        leadershipTitles: 1,
+        treasury: 1,
+        isDefault: 1,
+        tier: 1,
+        regimeStatus: 1,
+        createdAt: 1,
+        membershipMode: 1,
+      })
       .sort({ isDefault: -1, name: 1 })
       .toArray();
 

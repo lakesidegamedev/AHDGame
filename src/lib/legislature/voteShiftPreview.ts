@@ -1,4 +1,4 @@
-import type { AxisPositions, PolicyShiftLedgerEntry } from "@/lib/db/types";
+import type { AxisPositions, PolicyShiftLedgerEntry } from "@/lib/db/types/legislation";
 import {
   billPositionTargets,
   personalPreviousVote,

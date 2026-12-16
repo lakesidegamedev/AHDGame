@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { Referendum } from "../types";
+import type { Referendum } from "@/lib/db/types/referendum";
 import type { CollectionSource } from "./source";
 
 /**

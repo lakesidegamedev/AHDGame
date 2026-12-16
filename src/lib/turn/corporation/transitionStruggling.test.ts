@@ -57,6 +57,30 @@ describe("markStrugglingTransitionSectors", () => {
     db = createMockDb();
   });
 
+  it("writes the relief mark before handing notification work to the turn queue", async () => {
+    const corp = corporation({ userId: new ObjectId(), ceoType: "character" });
+    const plant = sector(corp._id);
+    const receipts = new Map([[plant._id.toString(), receipt({ soldUnits: 0 })]]);
+    const defer = vi.fn<(label: string, run: () => Promise<void>) => void>();
+    await expect(
+      markStrugglingTransitionSectors(
+        db as unknown as Db,
+        lookups([corp], [plant]),
+        receipts,
+        105,
+        FIRST_FUNDED_TURN,
+        false,
+        { defer }
+      )
+    ).resolves.toEqual({ marked: 1, owners: 1 });
+    const bulkWrite = db.collectionMocks.corporateSectors.bulkWrite;
+    expect(bulkWrite).toHaveBeenCalledWith(expect.any(Array), { ordered: false });
+    expect(bulkWrite.mock.invocationCallOrder[0]).toBeLessThan(defer.mock.invocationCallOrder[0]);
+    expect(createNotifications).not.toHaveBeenCalled();
+    await defer.mock.calls[0][1]();
+    expect(createNotifications).toHaveBeenCalledTimes(1);
+  });
+
   it("does nothing outside the transition window", async () => {
     const corp = corporation();
     const plant = sector(corp._id);

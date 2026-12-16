@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { Avatar } from "@/components/Avatar";
 import { PartyChip } from "@/app/congress/components/CongressShared";
 import type { CountryId } from "@/lib/constants/countriesCore";

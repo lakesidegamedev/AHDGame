@@ -10,7 +10,7 @@ import { draftCharterSchema } from "@/lib/api/schemas/charters";
 import { draftCharter } from "@/lib/charters/draftCharter";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
-import type { PartyCharter, PartyCharterStatus } from "@/lib/db/types";
+import type { PartyCharter, PartyCharterStatus } from "@/lib/db/types/partyCharter";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { partyChartersCollection } from "@/lib/db/repositories/partyCharters";
 

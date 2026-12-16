@@ -11,16 +11,22 @@ import Link from "next/link";
 import { PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS } from "@/lib/constants/sectorStrategyTypes";
 import { Button, Skeleton } from "@/components/ui";
 import BackButton from "@/components/BackButton";
-import { getExchangeForCountry } from "@/lib/constants/exchangeRegistry";
+import { getExchangeForCountry } from "@/lib/stockExchange/rules/exchangeRegistry";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { regionApiSubUrl, regionUrl } from "@/lib/urls";
-import type { StateResources, ExtractionCapacityRow, ResourceOpportunity } from "./types";
+import type {
+  StateResources,
+  ExtractionCapacityRow,
+  ExtractionProspectingContext,
+  ResourceOpportunity,
+} from "./types";
 import { MAX_GROWTH_RATE, MIN_GROWTH_RATE } from "@/lib/constants/corporationsClient";
 import { useToast } from "@/contexts/ToastContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 import { useSectorPageState } from "./useSectorPageState";
+import { submitSectorPurchase } from "./lib/sectorBuyQuote";
 import HeroCard from "./components/HeroCard";
 import FinancialVisibilityNotice from "./components/FinancialVisibilityNotice";
 import AdminViewLabel from "@/components/corporation/AdminViewLabel";
@@ -31,6 +37,8 @@ import { EditorialStancePanel } from "@/components/corporation/EditorialStancePa
 import PlantPanel from "./sections/PlantPanel";
 import MarketMoneyPanel from "./sections/MarketMoneyPanel";
 import StoreLedgerPanel from "./sections/StoreLedgerPanel";
+import RetailSiteControlPanel from "./sections/RetailSiteControlPanel";
+import StateFreightCard from "./components/StateFreightCard";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
 import { ArrowLeft, Hammer } from "lucide-react";
 import {
@@ -103,6 +111,7 @@ const OrganizeSectorAction = dynamic(
 // corporation catalog, the freight class and the commodity catalog into every
 // sector view.
 const ForSalePanel = dynamic(() => import("./sections/ForSalePanel"));
+const NpcSectorOfferPanel = dynamic(() => import("./sections/NpcSectorOfferPanel"));
 const StrandedPlantBanner = dynamic(() => import("./sections/StrandedPlantBanner"));
 const RetoolHintBanner = dynamic(() => import("./sections/RetoolHintBanner"));
 const MarketRewardBanner = dynamic(() => import("./sections/MarketRewardBanner"));
@@ -116,9 +125,9 @@ export default function SectorDetailPage() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("overview");
   // Plants tier: capacity commands (build / cancel / mothball / reactivate) all
   // hit one endpoint, so they share one in-flight flag and one error slot.
-  // `?build=1` opens the dialog on arrival. Every "build capacity" affordance
+  // `?build=1` opens the dialog on arrival. Every "build plants" affordance
   // elsewhere in the app (sectors table row menu, CEO build summary, the
-  // ministry CEO panel, the expand-market flow) links here rather than
+  // ministry CEO panel) links here rather than
   // reimplementing the pricing, so the dialog has to be reachable by URL.
   // Built by `sectorBuildUrl` in components/corporation/plantsPresentation.
   const searchParams = useSearchParams();
@@ -130,8 +139,6 @@ export default function SectorDetailPage() {
   const [listQuoteError, setListQuoteError] = useState<string | null>(null);
   const [reviewStrategyId, setReviewStrategyId] = useState<string | null>(null);
   const [capacityMessage, setCapacityMessage] = useState("");
-  // The build the operating reserve refused, ready to resend with the override.
-  const [reserveRetry, setReserveRetry] = useState<Record<string, unknown> | null>(null);
 
   const [state, dispatch] = useSectorPageState();
   const { showToast } = useToast();
@@ -177,6 +184,7 @@ export default function SectorDetailPage() {
     nameSaving,
     nameMessage,
     stateResources,
+    extractionProspectingContext,
     extractionCapacity,
     extractionOpportunities,
     forexEnabled,
@@ -222,6 +230,10 @@ export default function SectorDetailPage() {
         dispatch({
           type: "SET_STATE_RESOURCES",
           value: (data.stateResources as StateResources) ?? null,
+        });
+        dispatch({
+          type: "SET_EXTRACTION_PROSPECTING_CONTEXT",
+          value: (data.extractionProspectingContext as ExtractionProspectingContext) ?? null,
         });
         dispatch({
           type: "SET_EXTRACTION_CAPACITY",
@@ -301,12 +313,13 @@ export default function SectorDetailPage() {
     async (body: Record<string, unknown>) => {
       setCapacityBusy(true);
       setCapacityMessage("");
-      setReserveRetry(null);
       try {
         const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/build`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify(
+            body.action === "build" ? { ...body, overrideOperatingReserve: true } : body
+          ),
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok) {
@@ -319,11 +332,6 @@ export default function SectorDetailPage() {
           return true;
         }
         setCapacityMessage((data as { error?: string }).error ?? "That did not work. Try again.");
-        if (
-          (data as { code?: string }).code === "OPERATING_RESERVE_SHORT" &&
-          body.action === "build"
-        )
-          setReserveRetry({ ...body, overrideOperatingReserve: true });
         return false;
       } catch {
         setCapacityMessage(
@@ -350,12 +358,11 @@ export default function SectorDetailPage() {
       }
       return data as StrategySiteQuote;
     },
-    build: (units, newSite, useReserve) =>
+    build: (units, newSite) =>
       runCapacityAction({
         action: "build",
         units,
         newSite,
-        ...(useReserve ? { overrideOperatingReserve: true } : {}),
       }),
   };
 
@@ -394,6 +401,18 @@ export default function SectorDetailPage() {
       ? plants.pnl.labourAnchor / TURNS_PER_DAY
       : financials?.laborCost != null
         ? financials.laborCost / TURNS_PER_DAY
+        : null;
+  const peopleProfitPerTurn =
+    plants?.pnl?.profitAnchor != null
+      ? plants.pnl.profitAnchor / TURNS_PER_DAY
+      : financials?.profit != null
+        ? financials.profit / TURNS_PER_DAY
+        : null;
+  const peopleRevenuePerTurn =
+    plants?.pnl?.revenueAnchor != null
+      ? plants.pnl.revenueAnchor / TURNS_PER_DAY
+      : financials != null
+        ? (financials.realizedRevenue ?? financials.revenue) / TURNS_PER_DAY
         : null;
   const formatWageBill = (perTurn: number) =>
     plants?.pnl?.labourAnchor != null
@@ -677,29 +696,59 @@ export default function SectorDetailPage() {
     }
   };
 
+  const quoteNpcOffer = async (premiumPercent: number) => {
+    dispatch({ type: "SET_FOR_SALE_MESSAGE", value: null });
+    try {
+      const res = await fetch(
+        `/api/corporations/${corpId}/sectors/${sectorId}?npcPremiumPercent=${premiumPercent}`,
+        {
+          cache: "no-store",
+        }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.forSaleInfo?.npcOffer) {
+        dispatch({
+          type: "SET_FOR_SALE_MESSAGE",
+          value: {
+            type: "error",
+            text: apiErrorText(data, "This sector is no longer available for a direct offer."),
+          },
+        });
+        return;
+      }
+      dispatch({ type: "SET_FOR_SALE_INFO", value: data.forSaleInfo });
+    } catch {
+      dispatch({
+        type: "SET_FOR_SALE_MESSAGE",
+        value: { type: "error", text: "Could not get an updated offer quote." },
+      });
+    }
+  };
+
   const handleBuySector = async (expectedPriceAnchor: number) => {
     if (!forSaleInfo) return;
     dispatch({ type: "SET_BUYING_SECTOR", value: true });
     dispatch({ type: "SET_FOR_SALE_MESSAGE", value: null });
     try {
       trackAction("corporation.sector-buy", { corpId, sectorId });
-      const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/buy`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          buyerCorporationId: forSaleInfo.viewerCorporationId,
-          expectedPriceAnchor,
-        }),
+      const outcome = await submitSectorPurchase({
+        corpId,
+        sectorId,
+        forSaleInfo,
+        expectedPriceAnchor,
       });
-      const result = await res.json();
-      if (res.ok) {
+      if (outcome.ok) {
         // Sector ownership changed, redirect to the buyer's corp page so the
         // viewer lands on a page that still exists for them.
         router.push(`/corporation/${forSaleInfo.viewerCorporationId}?tab=sectors`);
       } else {
+        if (outcome.refreshed) {
+          dispatch({ type: "SET_SECTOR", value: outcome.refreshed.sector });
+          dispatch({ type: "SET_FOR_SALE_INFO", value: outcome.refreshed.forSaleInfo });
+        }
         dispatch({
           type: "SET_FOR_SALE_MESSAGE",
-          value: { type: "error", text: apiErrorText(result, "Purchase failed") },
+          value: { type: "error", text: outcome.errorText ?? "Purchase failed" },
         });
       }
     } catch {
@@ -745,6 +794,18 @@ export default function SectorDetailPage() {
   const exchange = exchangeName ? sector.countryId! : "global";
   const exchangeLabel = exchangeName ?? "Global";
   const corpHref = `/corporation/${corporation.sequentialId ?? corporation._id}`;
+  const marketBuildRoom = plants
+    ? {
+        demandGapUnits: plants.demandGapUnits,
+        measuredDemandGapUnits: plants.measuredDemandGapUnits,
+        roomHeldByOwnIdle: plants.roomHeldByOwnIdle,
+        buildDemand: sector.sectorType === "logistics" ? undefined : plants.buildDemand,
+        unitsPerFacility: plantSizeForSector({
+          sectorType: sector.sectorType,
+          strategyId: plants.strategyId,
+        }),
+      }
+    : null;
 
   return (
     <div className="min-h-screen bg-background pb-16">
@@ -849,7 +910,6 @@ export default function SectorDetailPage() {
                   <PlantPanel
                     plants={plants}
                     marketSupplies={commodities?.supplies ?? []}
-                    freightState={commodities?.freightState}
                     productionPolicyLevel={sector.productionPolicyLevel ?? 0}
                     sectorType={sector.sectorType}
                     mediaAdvertisingCampaignFactor={sector.mediaAdvertisingCampaignFactor}
@@ -873,18 +933,37 @@ export default function SectorDetailPage() {
                     onResize={(activePercent) =>
                       runCapacityAction({ action: "resize", activePercent })
                     }
+                    onRetire={(count, snapshot) =>
+                      runCapacityAction({ action: "retire", plants: count, snapshot })
+                    }
                   />
-                  {sector.sectorType === "retail" && plants.storeLedger && (
-                    <StoreLedgerPanel
-                      ledger={plants.storeLedger}
-                      liquidCurrencyCode={corporation.liquidCurrencyCode}
+                  {sector.sectorType === "retail" && plants.retailV2Enabled === true && (
+                    <RetailSiteControlPanel
+                      corpId={corpId}
+                      sectorId={sectorId}
+                      strategyId={plants.strategyId}
+                      isCeo={isCeo}
+                      onSaved={() => void fetchData()}
                     />
                   )}
+                  {sector.sectorType === "retail" &&
+                    (plants.storeLedger ||
+                      (plants.retailV2Enabled === true && plants.stockStoreLedger)) && (
+                      <StoreLedgerPanel
+                        ledger={plants.storeLedger}
+                        stockLedger={
+                          plants.retailV2Enabled === true ? plants.stockStoreLedger : null
+                        }
+                        liquidCurrencyCode={corporation.liquidCurrencyCode}
+                      />
+                    )}
                   <MarketMoneyPanel
                     plants={plants}
                     sectorType={sector.sectorType}
                     financials={financials}
                     corporation={corporation}
+                    margins={margins}
+                    stateName={sector.stateName}
                     outputCount={commodities?.supplies.length}
                     outputs={commodities?.supplies}
                   />
@@ -914,23 +993,17 @@ export default function SectorDetailPage() {
                 supplies={commodities?.supplies ?? []}
                 capitalEnabled={!!capital}
                 clearingEnabled={!!pricing}
-                room={
-                  plants
-                    ? {
-                        demandGapUnits: plants.demandGapUnits,
-                        measuredDemandGapUnits: plants.measuredDemandGapUnits,
-                        roomHeldByOwnIdle: plants.roomHeldByOwnIdle,
-                        buildDemand:
-                          sector.sectorType === "logistics" ? undefined : plants.buildDemand,
-                        unitsPerFacility: plantSizeForSector({
-                          sectorType: sector.sectorType,
-                          strategyId: plants.strategyId,
-                        }),
-                      }
-                    : null
-                }
+                room={marketBuildRoom}
                 compact
               />
+              {plantsEnabled && plants && (
+                <StateFreightCard
+                  freightState={commodities?.freightState}
+                  stateName={sector.stateName}
+                  plants={plants}
+                  marketSupplies={commodities?.supplies ?? []}
+                />
+              )}
               {!isCeo && sector.forSale && forSaleInfo && (
                 <ForSalePanel
                   sector={sector}
@@ -943,6 +1016,15 @@ export default function SectorDetailPage() {
                   message={forSaleMessage}
                   onList={handleListForSale}
                   onUnlist={handleUnlistForSale}
+                  onBuy={handleBuySector}
+                />
+              )}
+              {!isCeo && forSaleInfo?.npcOffer && (
+                <NpcSectorOfferPanel
+                  info={forSaleInfo}
+                  buying={buyingSector}
+                  message={forSaleMessage?.text ?? null}
+                  onQuote={quoteNpcOffer}
                   onBuy={handleBuySector}
                 />
               )}
@@ -1012,10 +1094,11 @@ export default function SectorDetailPage() {
                 stateResources={stateResources}
                 capacityRows={extractionCapacity}
                 opportunities={extractionOpportunities}
+                prospectingContext={extractionProspectingContext}
                 stateId={sector.stateId}
                 countryId={sectorCountryId}
                 isCeo={isCeo}
-                corpId={corpId}
+                corpId={corporation?._id ?? corpId}
                 rdScore={corporation?.rdScore ?? 0}
                 liquidCurrencyCode={corporation?.liquidCurrencyCode}
                 currentTurn={gameTurn?.currentTurn ?? 0}
@@ -1048,7 +1131,7 @@ export default function SectorDetailPage() {
               />
             )}
 
-            {plants?.truth?.inventory && (
+            {!pricing && plants?.truth?.inventory && (
               <InventoryPanel
                 corporationId={corpId}
                 sectorId={sectorId}
@@ -1057,7 +1140,7 @@ export default function SectorDetailPage() {
               />
             )}
 
-            {isCeo && plants?.truth && (
+            {!pricing && isCeo && plants?.truth && (
               <SupplyPriorityPanel
                 corporationId={corpId}
                 sectorId={sectorId}
@@ -1071,6 +1154,13 @@ export default function SectorDetailPage() {
                 sectorId={sectorId}
                 isCeo={isCeo}
                 pricing={pricing}
+                operatingProfit={financials?.profit ?? null}
+                isMothballed={plants?.mothballed === true}
+                sellOutsideFirst={
+                  plants?.truth ? plants.truth.sellOutsideFirst === true : undefined
+                }
+                inventory={plants?.truth?.inventory}
+                sectorLabel={sector.displayName || sector.sectorLabel}
               />
             )}
 
@@ -1096,17 +1186,9 @@ export default function SectorDetailPage() {
               financials={financials}
               capitalEnabled={!!capital}
               clearingEnabled={!!pricing}
-              room={
-                plants
-                  ? {
-                      demandGapUnits: plants.demandGapUnits,
-                      measuredDemandGapUnits: plants.measuredDemandGapUnits,
-                      roomHeldByOwnIdle: plants.roomHeldByOwnIdle,
-                    }
-                  : null
-              }
+              room={marketBuildRoom}
             />
-            {margins && (
+            {!plantsEnabled && margins && (
               <MarginsPanel
                 pnl={plants?.pnl ?? null}
                 margins={margins}
@@ -1161,6 +1243,10 @@ export default function SectorDetailPage() {
                 onSave={handleSaveWage}
                 labourCostPerTurn={wageBillPerTurn}
                 formatCost={formatWageBill}
+                financials={financials}
+                margins={margins}
+                sectorProfitPerTurn={peopleProfitPerTurn}
+                sectorRevenuePerTurn={peopleRevenuePerTurn}
               />
             )}
             {labourFullEnabled && sector.undergroundUnrest && (
@@ -1178,19 +1264,24 @@ export default function SectorDetailPage() {
                 corpId={corpId}
                 sectorId={sectorId}
                 onBusted={fetchData}
-              />
-            )}
-            {labourFullEnabled && (
-              <OrganizeSectorAction
-                countryId={sectorCountryId}
-                sectorType={sector.sectorType}
-                sectorId={sectorId}
-                workers={sector.workers}
-                unionization={sector.unionization}
-                representingUnionId={sector.representingUnionId}
-                representingUnionName={sector.representingUnionName}
-                onOrganized={fetchData}
-              />
+                labourCostPerTurn={wageBillPerTurn}
+                formatCost={formatWageBill}
+                liquidCurrencyCode={corporation.liquidCurrencyCode}
+                margins={margins}
+              >
+                <OrganizeSectorAction
+                  embedded
+                  countryId={sectorCountryId}
+                  sectorType={sector.sectorType}
+                  sectorId={sectorId}
+                  workers={sector.workers}
+                  unionization={sector.unionization}
+                  representingUnionId={sector.representingUnionId}
+                  representingUnionName={sector.representingUnionName}
+                  representingUnionApproval={sector.representingUnionApproval}
+                  onOrganized={fetchData}
+                />
+              </UnionBustingPanel>
             )}
           </div>
         )}
@@ -1278,12 +1369,6 @@ export default function SectorDetailPage() {
             }
             onSubmit={(units, financing) =>
               runCapacityAction({ action: "build", units, ...(financing ? { financing } : {}) })
-            }
-            onOverrideReserve={
-              reserveRetry ? () => void runCapacityAction(reserveRetry) : undefined
-            }
-            reserveOverrideUnits={
-              typeof reserveRetry?.units === "number" ? reserveRetry.units : undefined
             }
           />
         )}

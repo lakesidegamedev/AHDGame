@@ -40,7 +40,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     const character = await charactersCollection(db).findOne(
       parsed.type === "sequential"
         ? { sequentialId: parsed.value }
-        : { _id: new ObjectId(parsed.value) }
+        : { _id: new ObjectId(parsed.value) },
+      { projection: { _id: 1 } }
     );
     if (!character) return errorResponse(404, "Character not found");
 

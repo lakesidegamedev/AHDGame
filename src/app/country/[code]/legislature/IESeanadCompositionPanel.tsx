@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { SeanadComposition } from "@/lib/ireland/seanadComposition";
+import type { SeanadComposition } from "@/lib/countries/ie/data/seanadComposition";
 
 function PartySeatBar({
   total,

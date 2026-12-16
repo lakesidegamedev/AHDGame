@@ -1,6 +1,6 @@
 /** Personal tax statements expose frozen assessments and unpaid liabilities to their owner. */
-import type { Db } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Db, ObjectId } from "mongodb";
+import type { Character } from "@/lib/db/types/character";
 import { incomeTaxDebtAnchor, type IncomeTier } from "./rules/incomeTaxTiers";
 import type { PlayerIncomeTaxAssessment } from "@/lib/db/types/incomeTax";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -143,11 +143,16 @@ export async function loadPlayerIncomeTaxSummary(
 /** One projected read supplies outstanding liabilities to portfolio and wealth snapshots. */
 export async function loadUnpaidIncomeTaxByCharacter(
   db: Db,
-  rates?: Partial<Record<CurrencyCode, number>>
+  rates?: Partial<Record<CurrencyCode, number>>,
+  characterIds?: readonly ObjectId[]
 ): Promise<Map<string, number>> {
   const rows = await playerIncomeTaxAssessmentsCollection<PlayerIncomeTaxAssessment>(db)
     .find(
-      { status: "unpaid", withheldAtSource: { $ne: true } },
+      {
+        status: "unpaid",
+        withheldAtSource: { $ne: true },
+        ...(characterIds ? { characterId: { $in: [...characterIds] } } : {}),
+      },
       {
         projection: {
           characterId: 1,

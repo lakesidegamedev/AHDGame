@@ -190,9 +190,9 @@ export function ResourceCapacityAdminPanel() {
         <div>
           <h2 className="text-heading font-semibold">Resource capacity</h2>
           <p className="text-body-sm text-muted">
-            Per-state extraction ceilings (units/turn) for the 7 extractable commodities. Unseeded
-            or zero values cap extraction at 0, which is what bounds commodity supply and keeps
-            margin math sane.
+            Per-state extraction ceilings (units/day, 24 turns) for the 7 extractable commodities.
+            Unseeded or zero values cap extraction at 0, which is what bounds commodity supply and
+            keeps margin math sane.
           </p>
         </div>
         <Button variant="primary" onClick={handleSeed} isLoading={seeding}>

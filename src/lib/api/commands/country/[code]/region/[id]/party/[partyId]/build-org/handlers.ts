@@ -1,5 +1,6 @@
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { errorResponse } from "@/lib/api/errors";
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ObjectId } from "mongodb";
@@ -9,7 +10,7 @@ import { crossCountryActionGuard } from "@/lib/api/crossCountryGuard";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { isNonPartyOrganizationUsRegion } from "@/lib/constants/states";
-import type { OrgRegLedger } from "@/lib/db/types";
+import type { OrgRegLedger } from "@/lib/db/types/orgRegLedger";
 import { findPartyBySequentialId, findStatePartyOrgRow } from "@/lib/db/partyLookup";
 import { checkPartyPresence } from "@/lib/turn/partyOrg/presence";
 import { ensureStatePartyOrgRow } from "@/lib/turn/partyOrg/ensureStatePartyOrgRow";
@@ -17,13 +18,12 @@ import { getGameState } from "@/lib/gameState";
 import { spendPoliticalStrength } from "@/lib/parties/commands/spendPoliticalStrength";
 import {
   canSpendOnStateParty,
-  resolveSpenderScope,
+  resolveBuildOrgScope,
+  resolveBuildOrgScopeEligibility,
+  canProxyVacantStateBuildOrg,
   resolveSpenderScopeEligibility,
 } from "@/lib/parties/access";
-import {
-  BUILD_ORG_BASE_PS_COST,
-  effectivePsCost,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+import { BUILD_ORG_BASE_PS_COST, effectivePsCost } from "@/lib/politicalStrength/strengthConstants";
 import {
   clampFundedFraction,
   orgBuildCashPrice,
@@ -36,6 +36,8 @@ import { buildOrganizationBucket } from "@/lib/parties/commands/buildOrganizatio
 import { ORG_BUILD_UNITS_PER_CLICK } from "@/lib/constants/partyOrg";
 import { partyStrengthPressureCollection } from "@/lib/db/repositories/partyStrengthPressure";
 import { orgRegLedgerCollection } from "@/lib/db/repositories/orgRegLedger";
+import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { charactersCollection } from "@/lib/db/repositories/characters";
 
 interface RouteParams {
   params: Promise<{ code: string; id: string; partyId: string }>;
@@ -61,7 +63,8 @@ const buildOrgBodySchema = z.object({
 async function buildOnce(
   body: z.infer<typeof buildOrgBodySchema>,
   { params }: RouteParams,
-  skipRateLimit = false
+  skipRateLimit: boolean,
+  includePreview: boolean
 ) {
   const { code, id: regionId, partyId } = await params;
   const countryId = code.toUpperCase() as CountryId;
@@ -162,7 +165,7 @@ async function buildOnce(
     // officer (national + state) may pick a pool via `psPool`. Honor an explicit
     // choice only when the spender is actually eligible for that tier; reject a
     // tampered / ineligible choice rather than silently charging the wrong pool.
-    const eligibility = resolveSpenderScopeEligibility(spenderParty, spenderRow, authUser);
+    const eligibility = resolveBuildOrgScopeEligibility(spenderParty, spenderRow, authUser);
     if (psPool === "national" && !eligibility.national) {
       return errorResponse(
         403,
@@ -177,7 +180,32 @@ async function buildOnce(
     }
     const preferred =
       psPool === "national" ? "national-targeted" : psPool === "state" ? "state" : undefined;
-    const scope = resolveSpenderScope(spenderParty, spenderRow, authUser, preferred);
+    const scope = resolveBuildOrgScope(spenderParty, spenderRow, authUser, preferred);
+    const proxySpend =
+      psPool === "state" &&
+      canProxyVacantStateBuildOrg(spenderParty, spenderRow, authUser) &&
+      !resolveSpenderScopeEligibility(spenderParty, spenderRow, authUser).state;
+    if (proxySpend) {
+      if (
+        spenderRow.countryId !== countryId ||
+        spenderRow.stateId !== upperRegionId ||
+        spenderRow.partyId !== ownId
+      )
+        return errorResponse(409, "The state party record does not match this region and party.");
+      if (!(await checkPartyPresence(db, upperRegionId, ownId, countryId)))
+        return errorResponse(400, "This party has no presence in this region.");
+      const actorId = authUser.character._id;
+      const partyFence = await politicalPartiesCollection(db).updateOne(
+        { _id: spenderParty._id, $or: [{ chairId: actorId }, { viceChairId: actorId }] },
+        { $inc: { stateProxyBuildRevision: 1 } }
+      );
+      const characterFence = await charactersCollection(db).updateOne(
+        { _id: actorId, party: ownId, countryId: authUser.character.countryId ?? null },
+        { $inc: { stateProxyBuildRevision: 1 } }
+      );
+      if (partyFence.matchedCount !== 1 || characterFence.matchedCount !== 1)
+        return errorResponse(409, "Party leadership or membership changed. Refresh and try again.");
+    }
 
     // Cash gate: price the build before spending PS so an unaffordable click is refused free, with no PS debit or pressure escalation. Read the pressure ladder here so the quote matches what spendPoliticalStrength will charge.
     const pressureRow = await partyStrengthPressureCollection(db).findOne({
@@ -207,6 +235,7 @@ async function buildOnce(
         countryId,
         partyId: String(spenderParty.sequentialId),
         scope,
+        requireVacantStateOffices: proxySpend,
         stateId: upperRegionId,
         baseCost: BUILD_ORG_BASE_PS_COST,
         action: "build-org",
@@ -216,6 +245,8 @@ async function buildOnce(
       db
     );
     if (!spendResult.ok) {
+      if (spendResult.reason === "vacancy-changed")
+        return errorResponse(409, "A state party officer has taken office. Refresh and try again.");
       if (spendResult.reason === "insufficient-ps") {
         return errorResponse(
           400,
@@ -312,30 +343,34 @@ async function buildOnce(
         loss: Math.abs(row.delta),
         newOrg: row.organization,
       }));
-    // Name each diluted party, so the panel never falls back to "Party #1".
-    const dilutions = await Promise.all(
-      dilutionRows.map(async (row) => {
-        const party = await findPartyBySequentialId(db, row.partyId, countryId).catch(() => null);
-        return party ? { ...row, partyName: party.name, abbreviation: party.abbreviation } : row;
-      })
-    );
-
-    // Authoritative estimate for the NEXT click, computed from the just-committed
-    // state via the same helper the preview GET uses. Returning it lets the client
-    // update its estimate line immediately — no async refetch that could lag the
-    // escalating pressure ladder during rapid building. Re-read the party so the
-    // national PS pool reflects this spend's full debit.
-    const refreshedParty = (await findPartyBySequentialId(db, partyId, countryId)) ?? spenderParty;
-    const nextPreview = await computeBuildOrgPreview(db, {
-      countryId,
-      upperRegionId,
-      spenderParty: refreshedParty,
-      authUser,
-      // Quote the NEXT click against the pool this one actually spent. Without it
-      // a dual-role officer who spent the national pool gets a next-click estimate
-      // priced at the state tier — half the cash, against the wrong treasury.
-      preferredScope: scope,
+    const dilutedPartyIds = [
+      ...new Set(dilutionRows.map((row) => parseInt(row.partyId, 10)).filter(Number.isInteger)),
+    ];
+    const dilutedParties = dilutedPartyIds.length
+      ? await politicalPartiesCollection(db)
+          .find(
+            { countryId, sequentialId: { $in: dilutedPartyIds } },
+            { projection: { _id: 0, sequentialId: 1, name: 1, abbreviation: 1 } }
+          )
+          .toArray()
+      : [];
+    const dilutedPartyById = new Map(dilutedParties.map((party) => [party.sequentialId, party]));
+    const dilutions = dilutionRows.map((row) => {
+      const party = dilutedPartyById.get(parseInt(row.partyId, 10));
+      return party ? { ...row, partyName: party.name, abbreviation: party.abbreviation } : row;
     });
+
+    const quote = includePreview
+      ? {
+          nextPreview: await computeBuildOrgPreview(db, {
+            countryId,
+            upperRegionId,
+            spenderParty: (await findPartyBySequentialId(db, partyId, countryId)) ?? spenderParty,
+            authUser,
+            preferredScope: scope,
+          }),
+        }
+      : { previewScope: scope };
 
     return NextResponse.json({
       ok: true,
@@ -350,7 +385,7 @@ async function buildOnce(
       orgGain: ownResult.delta,
       newOrg: ownResult.organization,
       dilutions,
-      nextPreview,
+      ...quote,
     });
   });
 }
@@ -377,7 +412,7 @@ export async function POST(request: Request, context: RouteParams) {
   let last: Record<string, unknown> = {};
   let stopReason: string | undefined;
   for (let index = 0; index < count; index++) {
-    const response = await buildOnce(parsed.data, context, index > 0);
+    const response = await buildOnce(parsed.data, context, index > 0, index === count - 1);
     if (count === 1) return response;
     const result = await response.json();
     if (!response.ok) {
@@ -397,8 +432,36 @@ export async function POST(request: Request, context: RouteParams) {
     orgGain += result.orgGain;
     contributionUnits += result.contributionUnits;
   }
+  const { previewScope, ...lastBuild } = last;
+  let nextPreview = lastBuild.nextPreview;
+  // A partial batch stopped before the final click could quote the next build.
+  // Read that estimate once, after preserving the charges that already committed.
+  if (previewScope === "state" || previewScope === "national-targeted") {
+    try {
+      const auth = await requireAuthWithCharacter();
+      if (auth.ok) {
+        const { code, id, partyId } = await context.params;
+        const countryId = code.toUpperCase() as CountryId;
+        const db = await getDb();
+        const spenderParty = await findPartyBySequentialId(db, partyId, countryId);
+        if (spenderParty) {
+          nextPreview = await computeBuildOrgPreview(db, {
+            countryId,
+            upperRegionId: id.toUpperCase(),
+            spenderParty,
+            authUser: auth.user,
+            preferredScope: previewScope,
+          });
+        }
+      }
+    } catch (error) {
+      // The client can refetch the estimate. A preview failure cannot undo the batch.
+      logger.warn("build-org", "Could not load the next Organization build estimate", { error });
+    }
+  }
   return NextResponse.json({
-    ...last,
+    ...lastBuild,
+    nextPreview,
     requested: count,
     completed,
     stopReason,

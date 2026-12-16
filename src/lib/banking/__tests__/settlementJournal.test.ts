@@ -324,7 +324,7 @@ describe("fresh settlement journal reads", () => {
     expect(journalReads.mock.calls.length).toBeLessThanOrEqual(7);
     expect(journalReads).toHaveBeenCalledWith(
       { _id: loanTransition().key },
-      { projection: { projections: 1 } }
+      { projection: { selected: { $arrayElemAt: ["$projections", 1] } } }
     );
     const projectionClaims = journalWrites.mock.calls.filter(
       ([, update]) =>
@@ -351,12 +351,15 @@ describe("batched projection claim recovery", () => {
     "recovers a crash around the combined claim, afterWrite=%s",
     async (afterWrite) => {
       const memory = world();
-      // Two leg stamps and move completion precede the combined claim.
       const faulty = withInjectedCrash(memory, {
         collection: MONEY_MOVE_COLLECTION,
         op: "updateOne",
-        onCall: 4,
+        onCall: 1,
         afterWrite,
+        matches: (args) => {
+          const update = args[1] as { $set?: Record<string, unknown> };
+          return Object.hasOwn(update.$set ?? {}, "projections.1.claimedAt");
+        },
       });
       const transition = loanTransition();
       await expect(settleTransition(faulty.db, transition)).rejects.toBeInstanceOf(InjectedCrash);

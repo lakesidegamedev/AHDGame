@@ -1,3 +1,4 @@
+import type { Character } from "@/lib/db/types/character";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -11,14 +12,14 @@ import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { findCaucusBySlug } from "@/lib/db/caucusLookup";
 import { getBannedCharacterIds } from "@/lib/utils/bannedCharacters";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import type { CaucusMembership } from "@/lib/db/types/caucus";
 import type {
   CaucusChairCandidate,
   CaucusChairElection,
   CaucusChairVote,
-  CaucusMembership,
-  GameState,
-  NationalPartyElection,
-} from "@/lib/db/types";
+} from "@/lib/db/types/caucusChairElection";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { NationalPartyElection } from "@/lib/db/types/nationalPartyElection";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { usersCollection } from "@/lib/db/repositories/users";
@@ -203,6 +204,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
       characterIds.length > 0
         ? await charactersCollection(db)
             .find({ _id: { $in: characterIds } })
+            .project<Character>({ _id: 1, sequentialId: 1 })
             .toArray()
         : [];
     const sequentialIdMap = new Map(

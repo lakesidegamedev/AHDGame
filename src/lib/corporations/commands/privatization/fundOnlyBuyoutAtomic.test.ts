@@ -1,4 +1,5 @@
-import type { Corporation, IndexFund } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { ObjectId } from "mongodb";
 import { describe, expect, it, vi } from "vitest";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";

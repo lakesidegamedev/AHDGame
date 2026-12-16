@@ -7,7 +7,7 @@ import { getDb } from "@/lib/mongodb";
 import { getGameState } from "@/lib/gameState";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getBankId, getMonetaryPolicyScope } from "@/lib/centralBank/helpers";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import {
   DIRECT_ADVANCE_GDP_CAP,
@@ -34,6 +34,7 @@ const schema = z.object({
   amount: z.number().positive().optional(),
   bondId: z.string().optional(),
   units: z.number().int().positive().optional(),
+  maturityBucket: z.enum(["short", "medium", "long", "all"]).optional(),
   reason: z.string().trim().max(240).optional(),
   operationId: z
     .string()
@@ -123,6 +124,7 @@ export async function POST(request: Request, context: { params: Promise<{ code: 
       amount,
       bondId: parsed.data.bondId,
       units: parsed.data.units,
+      maturityBucket: parsed.data.maturityBucket,
     });
     await snapshotMoneySupply(db, turn);
     return NextResponse.json({ success: true, operation });

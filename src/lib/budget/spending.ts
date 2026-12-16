@@ -1,3 +1,5 @@
+import { loadSupplySources, type SupplySources } from "@/lib/appropriations/supplySources";
+import { legacyProgramProtected } from "@/lib/appropriations/rules/programFunding";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 /**
  * Federal / state spending projections derived from enacted laws.
@@ -31,7 +33,7 @@ import { calculateEnactedLawAnnualCost } from "./costs";
 import { COST_INCOME_ANCHORS } from "@/lib/politicalLegislation/costAnchors";
 import { countryFiscalBase, regionFiscalBase } from "@/lib/politicalLegislation/fiscalBase";
 import { getEraContext, type EraContext } from "@/lib/era/context";
-import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import { isLegislationTypeActive } from "@/lib/era/legislationCatalog";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { keepLatestActiveLawPerType } from "./keepLatestActiveLawPerType";
@@ -49,6 +51,8 @@ import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets
 import { annualFormulaGrantPool } from "./rules/formulaGrants";
 import { formulaGrants } from "@/lib/seeds/reference/formulaGrants";
 import { usesCaProvincialFinance } from "@/lib/countries/ca/rules/provincialServices";
+import { loadNationalAppropriationReduction } from "./nationalAppropriationForecast";
+import { applyNationalAppropriationReduction } from "./rules/annualAppropriations";
 
 // Re-exported so existing importers of `./spending` keep working.
 export { keepLatestActiveLawPerType } from "./keepLatestActiveLawPerType";
@@ -130,6 +134,7 @@ export function normalizeFederalSpending(
     byCategory,
     stateGrants,
     debtInterest,
+    ...(safeSpending.supplyPrograms ? { supplyPrograms: safeSpending.supplyPrograms } : {}),
     total: sumSpendingByCategory(byCategory) + stateGrants + debtInterest,
   };
 }
@@ -286,21 +291,30 @@ export async function calculateFederalSpending(
   // per budget. Omitted => resolved here (single-budget callers).
   hoistedEraContext?: EraContext,
   hoistedRefugeeServiceCosts?: Readonly<Record<string, number>>,
-  hoistedCapacityRepairSpending?: Readonly<Record<string, number>>
+  hoistedCapacityRepairSpending?: Readonly<Record<string, number>>,
+  hoistedSupplySources?: SupplySources | null
 ): Promise<FederalBudget["spending"]> {
   const budgetCountryId = (budget.countryId ||
     (budget._id === COUNTRY_CONFIGS.UK.id
       ? COUNTRY_CONFIGS.UK.id
       : COUNTRY_CONFIGS.US.id)) as CountryId;
-  const { items, eraYear, commandEconomyEnabled, preset } = await calculateFederalLawAnnualCosts(
-    db,
-    budget,
-    hoistedEraContext
-  );
+  const [{ items, eraYear, commandEconomyEnabled, preset }, sources, appropriationReduction] =
+    await Promise.all([
+      calculateFederalLawAnnualCosts(db, budget, hoistedEraContext),
+      hoistedSupplySources === undefined
+        ? loadSupplySources(db, "national")
+        : Promise.resolve(hoistedSupplySources),
+      loadNationalAppropriationReduction(db, budgetCountryId, budget.fiscalYear),
+    ]);
+  const currentPrograms = sources?.newPrograms.get(budgetCountryId) ?? [];
+  const superseded = sources?.superseded.get(budgetCountryId);
+  const fundedItems = superseded?.size
+    ? items.filter(({ law }) => !superseded.has(law.legislationTypeId))
+    : items;
   const byCategory: Record<string, number> = {};
   let stateGrants = 0;
 
-  for (const { law, amount: cost } of items) {
+  for (const { law, amount: cost } of fundedItems) {
     if (law.isGrant) {
       stateGrants += cost;
     } else {
@@ -311,7 +325,8 @@ export async function calculateFederalSpending(
 
   // Fallback: if no enacted spending laws exist, use seeded baselines
   // (incompletely-seeded countries like CN, BR, IE).
-  const hasEnactedSpending = Object.keys(byCategory).length > 0 || stateGrants > 0;
+  const hasEnactedSpending =
+    Object.keys(byCategory).length > 0 || stateGrants > 0 || fundedItems.length < items.length;
   if (!hasEnactedSpending) {
     if (budget.baselineSpendingByCategory) {
       for (const [category, amount] of Object.entries(budget.baselineSpendingByCategory)) {
@@ -322,6 +337,9 @@ export async function calculateFederalSpending(
       stateGrants = budget.baselineStateGrants;
     }
   }
+
+  for (const line of currentPrograms)
+    byCategory[line.category] = (byCategory[line.category] ?? 0) + line.annual;
 
   // Formula receipts are appropriated annually, alongside the regional books.
   if (countryHasFeature("usLib", budgetCountryId) && preset === "2027-default")
@@ -408,15 +426,49 @@ export async function calculateFederalSpending(
     (hoistedCapacityRepairSpending ?? (await loadCapacityRepairSpending(db)))[budgetCountryId] ?? 0;
   if (capacityRepair > 0) byCategory[CAPACITY_REPAIR_SPENDING_KEY] = capacityRepair;
 
+  const adjusted = applyCategoryScale(
+    applyAgingCostScale(byCategory, budget.agingCostPressure),
+    budget.fiscalConsolidation?.categoryScale
+  );
+  const supplyPrograms = !sources
+    ? undefined
+    : fundedItems.flatMap(({ law, amount }) => {
+        if (law.isGrant || amount <= 0) return [];
+        const category = law.budgetCategory || "other";
+        const before = byCategory[category] ?? 0;
+        const annual = before !== 0 ? (amount * (adjusted[category] ?? 0)) / before : amount;
+        const owner = sources.owners.get(budgetCountryId)?.get(law.legislationTypeId);
+        const type = sources.types.get(law.legislationTypeId);
+        const semantics =
+          type?.policyOptions?.[law.policyOptionIndex ?? -1]?.implementation?.fundingSemantics ??
+          type?.administration?.fundingSemantics;
+        return [
+          {
+            programId: owner?.programId ?? law.legislationTypeId,
+            category,
+            annual,
+            protected:
+              owner?.protected ??
+              legacyProgramProtected(law.legislationTypeId, category, semantics),
+          },
+        ];
+      });
+  if (supplyPrograms)
+    for (const line of currentPrograms) {
+      const before = byCategory[line.category] ?? 0;
+      supplyPrograms.push({
+        ...line,
+        annual:
+          before !== 0 ? (line.annual * (adjusted[line.category] ?? 0)) / before : line.annual,
+      });
+    }
   return normalizeFederalSpending({
+    ...(supplyPrograms ? { supplyPrograms } : {}),
     // Cuts from an AI government's consolidation package persist as a
     // per-category scale, so they survive this rebuild from enacted laws. In
     // the 2027 world the pension and health lines first follow the age
     // structure (absent elsewhere, so a no-op).
-    byCategory: applyCategoryScale(
-      applyAgingCostScale(byCategory, budget.agingCostPressure),
-      budget.fiscalConsolidation?.categoryScale
-    ),
+    byCategory: applyNationalAppropriationReduction(adjusted, appropriationReduction),
     stateGrants,
     debtInterest,
     total: 0,

@@ -127,7 +127,7 @@ Turning stockpiling off stops new inventory from being added. It does not delete
 
 ## Ordering more capacity
 
-The **Build capacity** dialog on the sector page prices an order, shows how long it takes, and tells you how much room buyers actually have, the smaller of the market revenue you could claim and the unmet demand left in the market. If you order more than that, the dialog warns you: the extra units will arrive with nobody to buy them.
+The **Build plants** dialog on the sector page prices an order, shows how long it takes, and tells you how much room buyers actually have, the smaller of the market revenue you could claim and the unmet demand left in the market. If you order more than that, the dialog warns you: the extra units will arrive with nobody to buy them.
 
 Build times are per industry. Heavy, sited, permit bound industry is slow; asset light business is fast. For scale, 24 turns is one financial day and 48 turns is one game year:
 

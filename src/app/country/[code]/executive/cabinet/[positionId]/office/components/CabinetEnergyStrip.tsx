@@ -1,7 +1,7 @@
 "use client";
 
 import type { EnergySummaryView } from "../useCabinetOffice";
-import { Tile } from "./dossier";
+import { Tile } from "./dossier/Tile";
 import { fmtMoneyM, fmtCapacity } from "./energy/energyUi";
 
 /** Masthead stat strip for an energy seat — replaces the metric strip with grid aggregates. */

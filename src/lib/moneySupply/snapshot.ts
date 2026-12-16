@@ -1,9 +1,22 @@
-import type { Db } from "mongodb";
+import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { ZOD_CURRENCY_ENUM, type CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
-import type { GameConfig, MoneySupplySnapshot } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { MoneySupplySnapshot } from "@/lib/db/types/moneySupply";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
-import { annualizedMoneyGrowthPct, MONEY_ACCOUNTING_VERSION } from "./calculate";
+import {
+  M2_GROWTH_LOOKBACK_TURNS,
+  MIN_MONEY_GROWTH_BASE_TURNS,
+  MONEY_ACCOUNTING_VERSION,
+} from "./rules/calculate";
+import {
+  policyMoneyGrowth,
+  policyMoneyStock,
+  policyStockHistory,
+  POLICY_STOCK_VERSIONS,
+  SMOOTHING_TURNS,
+  type PolicyMoneyObservation,
+} from "./rules/policyGrowth";
 import { seedMoneySupplyBaselines } from "./seed";
 import { isMoneySupplyEnabledFromConfig } from "./featureFlag";
 import {
@@ -20,7 +33,7 @@ import {
   HOUSEHOLD_LIQUID_RATIO,
   HOUSEHOLD_SAVINGS_RATIO,
   type MutableComponents,
-} from "./assemble";
+} from "@/lib/moneySupply/rules/assemble";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
@@ -43,6 +56,7 @@ import { organizationFundsCollection } from "@/lib/db/repositories/organizationF
 import { equityMarketPoolsCollection } from "@/lib/db/repositories/equityMarketPools";
 import { productAdvertisingClearingCollection } from "@/lib/db/repositories/productAdvertisingClearing";
 import { moneySupplySnapshotsCollection } from "@/lib/db/repositories/moneySupplySnapshots";
+import { loadResetTreasuryCashTargetsFromGameState } from "@/lib/resetFinance/treasuryTarget";
 import { householdSpendingPowerMinted, newHouseholdIncomeMinted } from "./newHouseholdIncomeMinted";
 
 export { PERSONS_PER_HOUSEHOLD, HOUSEHOLD_LIQUID_RATIO, HOUSEHOLD_SAVINGS_RATIO };
@@ -55,35 +69,65 @@ type SnapshotMoneySupplyConfig = GameConfig & {
 };
 
 export async function snapshotMoneySupply(db: Db, turn: number): Promise<number> {
-  const config = await gameConfigCollection<SnapshotMoneySupplyConfig>(db).findOne(
-    { _id: "default" },
-    {
-      projection: {
-        moneySupplyEnabled: 1,
-        treasuryCashLedgerEnabled: 1,
-        privateBankingEnabled: 1,
-        bankConstructionFinanceEnabled: 1,
-      },
-    }
-  );
+  const [config, gameState] = await Promise.all([
+    gameConfigCollection<SnapshotMoneySupplyConfig>(db).findOne(
+      { _id: "default" },
+      {
+        projection: {
+          moneySupplyEnabled: 1,
+          treasuryCashLedgerEnabled: 1,
+          privateBankingEnabled: 1,
+          bankConstructionFinanceEnabled: 1,
+        },
+      }
+    ),
+    gameStateCollection<{
+      _id: string;
+      preset?: string;
+      worldEpochId?: string;
+      resetWorldId?: string;
+      metricsSystemVersion?: string;
+      cabinetSystemVersion?: string;
+      resetVersionSeeds?: Record<string, Record<string, string>>;
+    }>(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          preset: 1,
+          worldEpochId: 1,
+          resetWorldId: 1,
+          metricsSystemVersion: 1,
+          cabinetSystemVersion: 1,
+          resetVersionSeeds: 1,
+        },
+      }
+    ),
+  ]);
   if (!isMoneySupplyEnabledFromConfig(config)) return 0;
   const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
+  const resetTreasuryTargets = treasuryCashLedgerEnabled
+    ? await loadResetTreasuryCashTargetsFromGameState(db, gameState)
+    : new Map();
   const constructionCashEnabled =
     treasuryCashLedgerEnabled &&
     config?.privateBankingEnabled === true &&
     config?.bankConstructionFinanceEnabled === true;
 
-  const gameState = await gameStateCollection<{
-    _id: string;
-    preset?: string;
-    worldEpochId?: string;
-  }>(db).findOne({ _id: "current" }, { projection: { preset: 1, worldEpochId: 1 } });
   const preset = gameState?.preset ?? DEFAULT_SEED_PRESET;
   const currencyFor = (countryId: CountryId) => homeCurrency(countryId, preset);
-  let banks = await centralBanksCollection(db).find({}).toArray();
+  const bankProjection = {
+    countryId: 1,
+    externalBroadMoney: 1,
+    reserveBalance: 1,
+    forexRevenue: 1,
+    spreadFeeReserveBalances: 1,
+    netMoneyCreatedLifetime: 1,
+    overnightRepoBalance: 1,
+  };
+  let banks = await centralBanksCollection(db).find({}, { projection: bankProjection }).toArray();
   if (banks.some((bank) => bank.externalBroadMoney == null)) {
     await seedMoneySupplyBaselines(db, preset);
-    banks = await centralBanksCollection(db).find({}).toArray();
+    banks = await centralBanksCollection(db).find({}, { projection: bankProjection }).toArray();
   }
   const [
     characters,
@@ -100,12 +144,16 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     bondPools,
     equityPools,
     producerAccounts,
+    newHouseholdIncome,
+    spendingPower,
   ] = await Promise.all([
     charactersCollection(db)
       .find(
         {},
         {
+          batchSize: 4000,
           projection: {
+            _id: 0,
             countryId: 1,
             currencyBalances: 1,
             funds: 1,
@@ -119,7 +167,16 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     nppsCollection<Document>(db)
       .find(
         {},
-        { projection: { countryId: 1, funds: 1, currencyBalances: 1, nppInvestmentCashAnchor: 1 } }
+        {
+          batchSize: 10000,
+          projection: {
+            _id: 0,
+            countryId: 1,
+            funds: 1,
+            currencyBalances: 1,
+            nppInvestmentCashAnchor: 1,
+          },
+        }
       )
       .toArray(),
     // Corp-level liquidCapital is the SSOT insolvency keys on and sectorTurn
@@ -128,7 +185,9 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       .find(
         {},
         {
+          batchSize: 4000,
           projection: {
+            _id: 0,
             countryId: 1,
             liquidCurrencyCode: 1,
             liquidCapital: 1,
@@ -168,16 +227,28 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       .find({}, { projection: { currencyCountryId: 1, balanceLocal: 1 } })
       .toArray(),
     bondsCollection(db)
-      .find({ issuerType: "sovereign", matured: false, defaulted: false })
+      .find(
+        { issuerType: "sovereign", matured: false, defaulted: false },
+        {
+          batchSize: 8000,
+          projection: {
+            _id: 0,
+            countryId: 1,
+            currencyCode: 1,
+            totalIssued: 1,
+            centralBankHoldings: 1,
+          },
+        }
+      )
       .toArray(),
     statesCollection<{ _id: string; countryId?: string; population?: number }>(db)
-      .find({}, { projection: { countryId: 1, population: 1 } })
+      .find({}, { batchSize: 1000, projection: { countryId: 1, population: 1 } })
       .toArray(),
     // State-level + national-scope rows. Restricting to NATIONAL_SCOPE alone
     // left FR/IT/ES/SE/TR (and every other country without a national doc) at
     // householdLiquid = 0 even after the demography derivation landed.
     macroMetricsCollection<{ _id: string; economic?: { medianIncome?: { value?: number } } }>(db)
-      .find({}, { projection: { "economic.medianIncome": 1 } })
+      .find({}, { batchSize: 1000, projection: { "economic.medianIncome": 1 } })
       .toArray(),
     // Fund cash is ₳ (every fund leg is, since the currency SSOT fix), so it
     // converts into a native figure with the same rate table everything else
@@ -201,9 +272,13 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     producerEconomyAccountsCollection(db)
       .find(
         { worldEpoch: gameState?.worldEpochId ?? "" },
-        { projection: { kind: 1, currency: 1, cash: 1 } }
+        { batchSize: 4000, projection: { _id: 0, kind: 1, currency: 1, cash: 1 } }
       )
       .toArray(),
+    // The two mint totals depend on the applied ledger alone. Read them
+    // with the other stocks after central bank baselines are in place.
+    newHouseholdIncomeMinted(db, turn),
+    householdSpendingPowerMinted(db, turn),
   ]);
   const byCurrency = new Map<CurrencyCode, MutableComponents>();
 
@@ -294,15 +369,20 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       "partyLiquid",
       party.treasury
     );
-  for (const budget of budgets)
+  for (const budget of budgets) {
+    const country = budget.countryId as CountryId;
+    const resetTarget = treasuryCashLedgerEnabled ? resetTreasuryTargets.get(country) : undefined;
     addComponent(
       byCurrency,
-      (budget.currencyCode ?? currencyFor(budget.countryId as CountryId)) as CurrencyCode,
+      (budget.currencyCode ?? currencyFor(country)) as CurrencyCode,
       "governmentLiquid",
       treasuryCashLedgerEnabled
-        ? governmentLiquidFromSpendableCash(budget.treasuryCashLocal)
+        ? governmentLiquidFromSpendableCash(
+            resetTarget ? resetTarget.cashLocal : budget.treasuryCashLocal
+          )
         : governmentLiquidFromTreasury(budget.treasuryBalance)
     );
+  }
   // Fund cash is ₳ and the rate table is local-per-₳, so cashAnchor × rate is
   // the native figure.
   const rateByCurrency = new Map<string, number>(
@@ -381,33 +461,34 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     );
   }
 
-  // New money paid to households, from the money-move ledger itself.
-  const newHouseholdIncome = await newHouseholdIncomeMinted(db, turn);
-  const spendingPower = await householdSpendingPowerMinted(db, turn);
-
   const now = new Date();
-  let written = 0;
-
-  // Writes one moneySupplySnapshot row for a currency, reading whatever this
-  // turn's byCurrency pass already accumulated for it (household/government/
-  // corporate/NPP/party components are keyed by currency and populated above
-  // regardless of central-bank existence — only the write itself was ever
-  // gated on having a bank doc).
-  async function writeSnapshot(
+  const snapshots = moneySupplySnapshotsCollection<MoneySupplySnapshot>(db);
+  const queued: Array<{
+    countryId: CountryId;
+    bankId: string;
+    netMoneyCreatedLifetime: number;
+    overnightRepoBalance: number;
+  }> = [];
+  const queueSnapshot = (
     countryId: CountryId,
     bankId: string,
-    netMoneyCreatedLifetime: number
-  ): Promise<void> {
+    netMoneyCreatedLifetime: number,
+    overnightRepoBalance: number
+  ) => {
+    queued.push({ countryId, bankId, netMoneyCreatedLifetime, overnightRepoBalance });
+  };
+  // Every currency shares one component total, including countries without a central bank.
+  function buildSnapshot(
+    countryId: CountryId,
+    bankId: string,
+    netMoneyCreatedLifetime: number,
+    overnightRepoBalance: number,
+    history: ReadonlyMap<CurrencyCode, PolicyMoneyObservation[]>
+  ): MoneySupplySnapshot {
     const currencyCode = currencyFor(countryId);
     const aggregates = aggregatesForCurrency(byCurrency, currencyCode);
-    const prior = await moneySupplySnapshotsCollection<MoneySupplySnapshot>(db).findOne(
-      {
-        currencyCode,
-        accountingVersion: MONEY_ACCOUNTING_VERSION,
-        turn: { $lte: Math.max(0, turn - 12) },
-      },
-      { sort: { turn: -1 } }
-    );
+    const stocks = policyStockHistory(history.get(currencyCode) ?? []);
+    stocks.set(turn, policyMoneyStock({ ...aggregates, overnightRepoBalance }));
     const doc: MoneySupplySnapshot = {
       _id: `${turn}:${currencyCode}`,
       turn,
@@ -416,31 +497,37 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       bankId,
       currencyCode,
       ...aggregates,
-      // null when no prior or the lookback window is shorter than a game-quarter
-      // (see MIN_MONEY_GROWTH_BASE_TURNS). inflationRecalc's finiteOr then falls
-      // back to gdpGrowth → zero monetary impulse, rather than annualizing a
-      // bootstrap stock jump into 10^8 %+ readings that pin the inflation clamp.
-      annualizedM2GrowthPct: prior
-        ? annualizedMoneyGrowthPct(prior.m2, aggregates.m2, turn - prior.turn)
-        : null,
+      annualizedM2GrowthPct: policyMoneyGrowth(stocks, turn),
       netMoneyCreatedLifetime,
       newHouseholdIncomeTurn: newHouseholdIncome.get(currencyCode)?.turn ?? 0,
       newHouseholdIncomeLifetime: newHouseholdIncome.get(currencyCode)?.lifetime ?? 0,
       householdSpendingPowerTurn: spendingPower.get(currencyCode)?.turn ?? 0,
       householdSpendingPowerLifetime: spendingPower.get(currencyCode)?.lifetime ?? 0,
+      overnightRepoBalance,
       createdAt: now,
     };
-    await moneySupplySnapshotsCollection<MoneySupplySnapshot>(db).replaceOne(
-      { _id: doc._id },
-      doc,
-      { upsert: true }
-    );
-    written++;
+    return doc;
   }
 
+  const repoByCurrency = new Map<CurrencyCode, number>();
   for (const bank of banks) {
-    await writeSnapshot(bank.countryId, bank._id, bank.netMoneyCreatedLifetime ?? 0);
+    const code = currencyFor(bank.countryId);
+    const repo =
+      typeof bank.overnightRepoBalance === "number" &&
+      Number.isFinite(bank.overnightRepoBalance) &&
+      bank.overnightRepoBalance > 0
+        ? bank.overnightRepoBalance
+        : 0;
+    repoByCurrency.set(code, (repoByCurrency.get(code) ?? 0) + repo);
   }
+
+  for (const bank of banks)
+    queueSnapshot(
+      bank.countryId,
+      bank._id,
+      bank.netMoneyCreatedLifetime ?? 0,
+      repoByCurrency.get(currencyFor(bank.countryId)) ?? 0
+    );
 
   // Countries with no central bank still accumulate real money-supply
   // components above, keyed by their own currency. The loop below writes a
@@ -457,10 +544,58 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     const currencyCode = currencyFor(countryId);
     if (writtenCurrencies.has(currencyCode)) continue;
     writtenCurrencies.add(currencyCode);
-    await writeSnapshot(countryId, countryId, 0);
+    queueSnapshot(countryId, countryId, 0, 0);
   }
 
-  return written;
+  if (queued.length === 0) return 0;
+  const turns = [0, MIN_MONEY_GROWTH_BASE_TURNS, M2_GROWTH_LOOKBACK_TURNS]
+    .flatMap((span) => Array.from({ length: SMOOTHING_TURNS }, (_, i) => turn - span - i))
+    .filter((t) => t >= 0 && t < turn);
+  const rows = await snapshots
+    .aggregate<PolicyMoneyObservation & { currencyCode: CurrencyCode }>(
+      [
+        {
+          $match: {
+            currencyCode: { $in: [...new Set(queued.map((row) => currencyFor(row.countryId)))] },
+            accountingVersion: { $in: POLICY_STOCK_VERSIONS },
+            turn: { $in: turns },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            currencyCode: 1,
+            turn: 1,
+            m2: 1,
+            governmentLiquid: 1,
+            organizationLiquid: 1,
+            overnightRepoBalance: 1,
+            accountingVersion: 1,
+          },
+        },
+      ],
+      { batchSize: 512 }
+    )
+    .toArray();
+  const history = new Map<CurrencyCode, PolicyMoneyObservation[]>();
+  for (const row of rows) {
+    const series = history.get(row.currencyCode) ?? [];
+    series.push(row);
+    history.set(row.currencyCode, series);
+  }
+  const ops: AnyBulkWriteOperation<MoneySupplySnapshot>[] = queued.map((row) => {
+    const doc = buildSnapshot(
+      row.countryId,
+      row.bankId,
+      row.netMoneyCreatedLifetime,
+      row.overnightRepoBalance,
+      history
+    );
+    return { replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true } };
+  });
+  // Shared-currency banks replace the same row in bank order.
+  await snapshots.bulkWrite(ops, { ordered: true });
+  return queued.length;
 }
 
 /** @internal test helper — empty component row */

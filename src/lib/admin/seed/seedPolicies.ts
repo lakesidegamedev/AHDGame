@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { logWarning } from "@/lib/utils/errorLog";
-import type { Policy } from "@/lib/db/types";
+import type { Policy } from "@/lib/db/types/policy";
 import { policies } from "@/lib/seeds/reference/policies";
 import { policiesCollection } from "@/lib/db/repositories/policies";
 import type { Document } from "mongodb";

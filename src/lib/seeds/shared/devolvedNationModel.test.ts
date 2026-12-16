@@ -3,7 +3,7 @@ import { getCountryLayer1Model } from "@/lib/seeds/international";
 import { deriveGranularElectorateUnits } from "@/lib/demographics/granularElectorate";
 import { scoRegionCensusData } from "@/lib/seeds/sco/scoRegionCensusData";
 import { walRegionCensusData } from "@/lib/seeds/wal/walRegionCensusData";
-import { getUkModel } from "@/lib/seeds/international/uk";
+import { getUkModel } from "@/lib/countries/uk/layer1Model";
 
 const ERAS = ["1953", "1979", "1991", "1999", "2007", "2019", "2023"] as const;
 const NATIONS = [

@@ -372,7 +372,7 @@ export function renderCreateCharacterClientView(
         <PartyPicker
           countryId={country}
           homeState={formData.homeState}
-          value={formData.party}
+          value={partyTouched ? formData.party : null}
           onChange={(party) => {
             setPartyTouched(true);
             setFormData((prev) => ({ ...prev, party }));

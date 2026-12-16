@@ -28,7 +28,7 @@ vi.mock("./promoteResetV2", () => ({
 
 import { makeStrictInMemoryStore } from "@/lib/test-utils/inMemoryStore";
 import { secedeRegion } from "./secedeRegion";
-import { scoRegions } from "@/lib/seeds/sco/scoRegions";
+import { scoRegions } from "@/lib/countries/sco/data/scoRegions";
 import { promoteResetV2ForIndependence } from "./promoteResetV2";
 
 function seedWorld() {

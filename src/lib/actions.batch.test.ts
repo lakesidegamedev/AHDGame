@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { getActionPointCost, getBatchAffordability, simulateActionBatch } from "./actions";
 import { makeCharacter } from "@/lib/test-utils/factories";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { CharacterStats } from "@/lib/stats/statsConstants";
 
 // Neutral 5.5 in every stat yields exactly a 1.0x multiplier, so these

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { openCeoTenure, closeCeoTenure, wasCeoWithinTurns } from "./ceoHistory";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 let db: MockDb;
 const corpId = new ObjectId();

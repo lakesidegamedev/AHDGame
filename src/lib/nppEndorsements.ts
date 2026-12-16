@@ -1,15 +1,14 @@
 import { clampWithUpperPriority as clamp } from "@/lib/numeric/rules";
 import { ObjectId, type ClientSession, type Db, type Filter } from "mongodb";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
 import type {
-  Character,
-  Election,
-  ElectionCandidate,
-  NPP,
   NPPEndorsement,
   NPPEndorsementPhase,
   NPPEndorsementSource,
   NPPEndorsementWithdrawalReason,
-} from "@/lib/db/types";
+} from "@/lib/db/types/nppInfluence";
 import { nppEndorsementsCollection } from "@/lib/db/repositories/nppEndorsements";
 
 const NPP_ENDORSEMENT_REEVALUATION_TURNS = 4;

@@ -19,7 +19,7 @@ import { NextResponse } from "next/server";
 import { anchorHoldingPosition, positionHoldingTerms } from "@/lib/corporations/rules/holdingTerms";
 import { pendingStockTaxReceipt } from "@/lib/corporations/rules/stockTaxReceipt";
 import { recordCorporationExit } from "@/lib/corporations/exits/recordCorporationExit";
-import type { ObjectId } from "mongodb";
+import type { AnyBulkWriteOperation, ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
@@ -31,7 +31,7 @@ import {
   resolveCorporation,
   requireCeo,
 } from "@/lib/api/corporations/resolveQuery";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
@@ -78,7 +78,7 @@ import { stampSubjectDeleted } from "@/lib/financialTxLog/stampDeleted";
 import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
 import { refundCorpLiquidCapital } from "@/lib/financialTxLog/atomicCashGuard";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
-import { releaseCorporationHeldBondsToFloat } from "@/lib/corporations/releaseHeldBondsToFloat";
+import { transferCorporationInvestmentHoldings } from "@/lib/corporations/transferInvestmentHoldings";
 import { bankTransferConflict, transferBankCharterToAcquirer } from "@/lib/banking/transferCharter";
 import { applyBrandFacilityLoss } from "@/lib/corporations/brandFacilityLoss";
 import { debitSharesFromFund } from "@/lib/corporations/shareholderOps";
@@ -266,7 +266,8 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
         reviewTurn
       );
       if (!clearance.ok) {
-        return errorResponse(clearance.status, clearance.error);
+        const response = errorResponse(clearance.status, clearance.error);
+        return clearance.referred ? { committedConflict: response } : response;
       }
       const foreignRejection = await assertForeignControlAllowed(db, parent, target);
       if (foreignRejection) return errorResponse(foreignRejection.status, foreignRejection.error);
@@ -359,12 +360,6 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
       }
 
       const balanceSheetFloor = await referenceValuation(db, target);
-      if (balanceSheetFloor.portfolioAnchor > 0) {
-        return errorResponse(
-          400,
-          "Sell or transfer the subsidiary's investment holdings before merging so those assets are not discarded."
-        );
-      }
       pricePerShareAnchor = Math.max(
         pricePerShareAnchor,
         (target.totalShares ?? 0) > 0
@@ -818,11 +813,9 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
           // fields and SUMMED `capitalStock`, which capital mode owns and
           // re-derives from revenue every turn (see sectorTurn's capital block).
           const plantsEnabled = marketAtLeast(await getMarketSystemModeForDb(db), "plants");
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const sectorMergeOps: any[] = [];
+          const sectorMergeOps: AnyBulkWriteOperation<CorporateSector>[] = [];
           const sectorDeleteIds: ObjectId[] = [];
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const sectorReassignOps: any[] = [];
+          const sectorReassignOps: AnyBulkWriteOperation<CorporateSector>[] = [];
 
           for (const ts of targetSectors) {
             const existing = parentSectorMap.get(parentSectorKey(ts));
@@ -957,50 +950,14 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
           );
           cashTransferApplied = true;
 
-          // When `target` held equity in other corporations, pulling it from those
-          // corps' shareholders arrays removes shares that the share-invariant
-          // expects to be accounted for. Fold those stripped shares into each
-          // host corp's publicFloat so totalShares stays balanced.
-          const corpsHoldingTarget = await corporationsCollection(db)
-            .find({ "shareholders.corporationId": target._id })
-            .project<{
-              _id: ObjectId;
-              shareholders: { corporationId?: ObjectId; shares: number }[];
-            }>({
-              _id: 1,
-              "shareholders.$": 1,
-            })
-            .toArray();
-
-          const rebalanceOps = corpsHoldingTarget
-            .map((c) => {
-              const entry = c.shareholders?.[0];
-              const stripped = entry?.shares ?? 0;
-              if (stripped <= 0) return null;
-              return {
-                updateOne: {
-                  filter: { _id: c._id },
-                  update: {
-                    $pull: { shareholders: { corporationId: target._id } } as never,
-                    $inc: { publicFloat: stripped },
-                    $set: { updatedAt: now },
-                  },
-                },
-              };
-            })
-            .filter((op): op is NonNullable<typeof op> => op !== null);
-
-          if (rebalanceOps.length > 0) {
-            // bulkWrite op array type doesn't satisfy AnyBulkWriteOperation narrowing — runtime shape is valid
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            await corporationsCollection(db).bulkWrite(rebalanceOps as any);
-          }
-
-          // Return any corporate bonds the absorbed target HELD as a creditor to
-          // their issuers' public float — mirrors the share rebalance above. Pre-fix
-          // these holder entries were left dangling on surviving issuers (orphaned
-          // bond units pointing at a deleted corp).
-          await releaseCorporationHeldBondsToFloat(db, target._id, now);
+          // Transfer the absorbed target's investment holdings (shares in other
+          // corporations, held bonds, index fund positions, and IMF facility
+          // receivables) to the parent corporation instead of discarding them.
+          await transferCorporationInvestmentHoldings(db, {
+            fromId: target._id,
+            toId: parent._id,
+            now,
+          });
 
           // The parent now owes the target's ordinary bank loans. Moved after
           // every step that can fail and just before the delete.

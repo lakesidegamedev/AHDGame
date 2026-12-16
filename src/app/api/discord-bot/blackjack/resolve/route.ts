@@ -76,7 +76,10 @@ export async function POST(request: Request) {
           });
         }
 
-        const character = await charactersCollection(db).findOne({ _id: pending.characterId });
+        const character = await charactersCollection(db).findOne(
+          { _id: pending.characterId },
+          { projection: { _id: 1, name: 1, countryId: 1, cashOnHand: 1, currencyBalances: 1 } }
+        );
         if (!character) return errorResponse(404, "Character not found", { extra: { discordId } });
         const currency = pending.currency ?? ("USD" as CurrencyCode);
         const rate = pending.rate ?? (await getCurrencyFxRate(db, currency));

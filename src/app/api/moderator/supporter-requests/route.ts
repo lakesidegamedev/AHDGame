@@ -5,7 +5,7 @@ import { requireModerator } from "@/lib/api/requireModerator";
 import { handleRouteError } from "@/lib/api/errors";
 import { getSupporterRequestsCollection } from "@/lib/db/collections/supporterRequests";
 import type { SupporterRequest } from "@/lib/db/types/supporterRequests";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { usersCollection } from "@/lib/db/repositories/users";
 
 function serialize(

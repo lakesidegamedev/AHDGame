@@ -10,7 +10,7 @@ import {
 } from "./leadershipStore";
 import { DEFAULT_CON_RULESET, DEFAULT_LAB_RULESET } from "./leadershipRemoval";
 import { createFakeLeadershipDb } from "./leadershipTestDb";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { UKPartyLeadership } from "./leadershipTypes";
 
 function party(overrides: Partial<PoliticalParty> = {}): PoliticalParty {

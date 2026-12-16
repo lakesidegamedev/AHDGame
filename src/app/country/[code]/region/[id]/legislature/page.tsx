@@ -1,10 +1,12 @@
+import { SupplyDocketLink } from "@/components/budget/SupplyDocketLink";
+import { resolveAppropriationsFlagsFromGameState } from "@/lib/appropriations/runtimeScope";
 import { notFound } from "next/navigation";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { resolvePartyNppProposalAccess } from "@/lib/legislature/queries/partyNppProposalAccess";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { canonicalRegionId, type CountryId } from "@/lib/constants/countries";
 import { subNationalChamberSeats } from "@/lib/constants/states";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
@@ -41,6 +43,9 @@ export default async function StateLegislaturePage({
             resetVersionSeeds: 1,
             metricsSystemVersion: 1,
             legislationSystemVersion: 1,
+            appropriationsEnabled: 1,
+            appropriationsStartTurn: 1,
+            currentTurn: 1,
           },
         }
       )
@@ -52,21 +57,27 @@ export default async function StateLegislaturePage({
   }
 
   const partyAccess = await resolvePartyNppProposalAccess(db, countryId, stateId, auth?.character);
+  const appropriationsEnabled =
+    resolveAppropriationsFlagsFromGameState(gameState).startTurn !== null;
 
   return (
-    <StateLegislatureClient
-      legislationVersion={
-        resetSystemVersionsForCountry(gameState, RESET_V2_READY, countryId).legislation
-      }
-      canProposeViaPartyNpp={partyAccess.authorized}
-      partyNppUnavailable={partyAccess.npp === null}
-      stateId={state._id}
-      countryId={code.toUpperCase()}
-      stateName={state.name}
-      totalSeats={subNationalChamberSeats(countryId, state, gameState?.preset)}
-      isLoggedIn={!!auth}
-      characterId={auth?.character?._id.toString()}
-      isAdmin={auth?.isAdmin ?? false}
-    />
+    <>
+      <SupplyDocketLink countryId={countryId} stateId={stateId} enabled={appropriationsEnabled} />
+      <StateLegislatureClient
+        legislationVersion={
+          resetSystemVersionsForCountry(gameState, RESET_V2_READY, countryId).legislation
+        }
+        canProposeViaPartyNpp={partyAccess.authorized}
+        partyNppUnavailable={partyAccess.npp === null}
+        partyNppUsesStateStrength={partyAccess.stateChair === true}
+        stateId={state._id}
+        countryId={code.toUpperCase()}
+        stateName={state.name}
+        totalSeats={subNationalChamberSeats(countryId, state, gameState?.preset)}
+        isLoggedIn={!!auth}
+        characterId={auth?.character?._id.toString()}
+        isAdmin={auth?.isAdmin ?? false}
+      />
+    </>
   );
 }

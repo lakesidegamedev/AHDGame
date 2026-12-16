@@ -1,5 +1,5 @@
 import type { ClientSession, Db, ObjectId } from "mongodb";
-import type { AxisPositions, PolicyShiftLedgerEntry } from "@/lib/db/types";
+import type { AxisPositions, PolicyShiftLedgerEntry } from "@/lib/db/types/legislation";
 import { clamp } from "@/lib/numeric/rules";
 import { snapToPositionGrid } from "@/lib/utils/politics";
 import {

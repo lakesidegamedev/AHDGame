@@ -19,20 +19,20 @@
  * its blocks belong in this file.
  */
 import type { CountryPolicyConfig } from "./basePolicies";
-import { states } from "./states";
-import { ukRegions } from "@/lib/seeds/uk/ukRegions";
-import { deRegions } from "@/lib/seeds/de/deRegions";
+import { states } from "../../countries/us/data/usStates";
+import { ukRegions } from "@/lib/countries/uk/data/ukRegions";
+import { deRegions } from "@/lib/countries/de/data/deRegions";
 import { jpRegions } from "@/lib/countries/jp/data/jpRegions";
-import { cnRegions } from "@/lib/seeds/cn/cnRegions";
-import { ieRegions } from "@/lib/seeds/ie/ieRegions";
-import { frRegions } from "@/lib/seeds/fr/frRegions";
-import { itRegions } from "@/lib/seeds/it/itRegions";
-import { esRegions } from "@/lib/seeds/es/esRegions";
-import { seRegions } from "@/lib/seeds/se/seRegions";
-import { trRegions } from "@/lib/seeds/tr/trRegions";
-import { grRegions } from "@/lib/seeds/gr/grRegions";
-import { atRegions } from "@/lib/seeds/at/atRegions";
-import { fiRegions } from "@/lib/seeds/fi/fiRegions";
+import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
+import { ieRegions } from "@/lib/countries/ie/data/ieRegions";
+import { frRegions } from "@/lib/countries/fr/data/frRegions";
+import { itRegions } from "@/lib/countries/it/data/itRegions";
+import { esRegions } from "@/lib/countries/es/data/esRegions";
+import { seRegions } from "@/lib/countries/se/data/seRegions";
+import { trRegions } from "@/lib/countries/tr/data/trRegions";
+import { grRegions } from "@/lib/countries/gr/data/grRegions";
+import { atRegions } from "@/lib/countries/at/data/atRegions";
+import { fiRegions } from "@/lib/countries/fi/data/fiRegions";
 
 export const COUNTRY_POLICY_CONFIGS_2019: Record<string, CountryPolicyConfig> = {
   us: {

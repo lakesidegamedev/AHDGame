@@ -21,7 +21,7 @@ import {
   type PriorReceipt,
 } from "@/lib/market/producerMarket/outputResponseRules";
 import { outsideSalesUnitEconomics } from "@/lib/corporations/rules/outsideSalesUnitEconomics";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 
 /** Why the plan sits below a full run, in the planner's terms. */
 export type RunPlanReason =

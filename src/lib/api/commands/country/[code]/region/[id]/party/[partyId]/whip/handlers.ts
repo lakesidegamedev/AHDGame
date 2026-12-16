@@ -6,7 +6,9 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
-import type { BillWhip, Bill, CabinetNomination } from "@/lib/db/types";
+import type { BillWhip } from "@/lib/db/types/billWhip";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
+import type { Bill } from "@/lib/db/types/legislation";
 import {
   applyWhipVotesToBill,
   applyWhipVotesToStateBill,

@@ -11,6 +11,8 @@
  */
 
 import { producerTradeFlows, type ProducerTradeReceipt } from "@/lib/market/producerMarket/rules";
+import { forEachProducerTradeFlowIndexed } from "@/lib/market/producerMarket/producerQuotes";
+import { summarizeProducerTradeFlows } from "@/lib/market/producerMarket/tradeFlowSummary";
 
 /** One settled supplier-level trade, as replayed from the funded receipt. */
 export interface FundedContractTrade {
@@ -93,6 +95,25 @@ export interface FundedDeliveryAgreement {
   stateId?: string;
   /** Daily-basis contracted units. */
   volumeCap: number;
+}
+
+const settlementSummaryCache = new WeakMap<
+  ProducerTradeReceipt,
+  WeakMap<
+    readonly FundedDeliveryAgreement[],
+    {
+      pairFlows: Map<string, number>;
+      realisedPrices: Map<string, Map<string, number>>;
+    }
+  >
+>();
+const seededPairFlows = new WeakMap<ProducerTradeReceipt, Map<string, number>>();
+
+export function seedFundedSupplySettlementSummary(
+  receipt: ProducerTradeReceipt,
+  pairFlows: Map<string, number>
+): void {
+  seededPairFlows.set(receipt, pairFlows);
 }
 
 /** The (supplier, buyer, commodity) keys a set of agreements needs from the flows. */
@@ -203,4 +224,94 @@ export function realisedSupplierPrices(
     out.set(supplier, prices);
   }
   return out;
+}
+
+/** Computes active agreement flows and reuses the receipt's supplier prices. */
+export function fundedSupplySettlementSummary(
+  receipt: ProducerTradeReceipt,
+  agreements: readonly FundedDeliveryAgreement[]
+): {
+  pairFlows: Map<string, number>;
+  realisedPrices: Map<string, Map<string, number>>;
+} {
+  const cached = settlementSummaryCache.get(receipt)?.get(agreements);
+  if (cached) return cached;
+  const realisedPrices = summarizeProducerTradeFlows(receipt).realisedSupplierPrices;
+  const pairFlows = new Map<string, number>();
+  const remember = () => {
+    const result = { pairFlows, realisedPrices };
+    let rows = settlementSummaryCache.get(receipt);
+    if (!rows) settlementSummaryCache.set(receipt, (rows = new WeakMap()));
+    rows.set(agreements, result);
+    return result;
+  };
+  const seeded = seededPairFlows.get(receipt);
+  if (seeded) {
+    for (const a of agreements) {
+      const total = fundedPairFlowKey(a.supplierCorpId, a.buyerCorpId, a.commodity);
+      if (seeded.has(total)) pairFlows.set(total, seeded.get(total)!);
+      if (a.stateId) {
+        const local = fundedPairFlowKey(
+          a.supplierCorpId,
+          a.buyerCorpId,
+          `${a.commodity}@${a.stateId}`
+        );
+        if (seeded.has(local)) pairFlows.set(local, seeded.get(local)!);
+      }
+    }
+    return remember();
+  }
+  // Pre-index agreement pairs as supplier -> buyer -> commodity -> canonical key
+  // so non-contract trades skip string allocation completely.
+  const pairIndex = new Map<
+    string,
+    Map<string, Map<string, { total: string; local: Map<string, string> }>>
+  >();
+  const suppliersByBuyerCommodity = new Map<string, Map<string, Set<string>>>();
+  for (const a of agreements) {
+    let byCommodityForBuyer = suppliersByBuyerCommodity.get(a.buyerCorpId);
+    if (!byCommodityForBuyer)
+      suppliersByBuyerCommodity.set(a.buyerCorpId, (byCommodityForBuyer = new Map()));
+    let suppliers = byCommodityForBuyer.get(a.commodity);
+    if (!suppliers) byCommodityForBuyer.set(a.commodity, (suppliers = new Set()));
+    suppliers.add(a.supplierCorpId);
+    let byBuyer = pairIndex.get(a.supplierCorpId);
+    if (!byBuyer) pairIndex.set(a.supplierCorpId, (byBuyer = new Map()));
+    let byCommodity = byBuyer.get(a.buyerCorpId);
+    if (!byCommodity) byBuyer.set(a.buyerCorpId, (byCommodity = new Map()));
+    let keys = byCommodity.get(a.commodity);
+    if (!keys) {
+      keys = {
+        total: fundedPairFlowKey(a.supplierCorpId, a.buyerCorpId, a.commodity),
+        local: new Map(),
+      };
+      byCommodity.set(a.commodity, keys);
+    }
+    if (a.stateId && !keys.local.has(a.stateId))
+      keys.local.set(
+        a.stateId,
+        fundedPairFlowKey(a.supplierCorpId, a.buyerCorpId, `${a.commodity}@${a.stateId}`)
+      );
+  }
+
+  forEachProducerTradeFlowIndexed(
+    receipt,
+    (isSale, offerIdx, orderIdx, units) => {
+      const offer = receipt.offers[offerIdx]!;
+      const order = receipt.orders[orderIdx]!;
+      if (!isSale || offer.accountId === order.accountId) return;
+      if (!(Number.isFinite(units) && units > 0)) return;
+      const keys = pairIndex.get(offer.accountId)?.get(order.accountId)?.get(order.commodity);
+      if (!keys) return;
+      pairFlows.set(keys.total, (pairFlows.get(keys.total) ?? 0) + units);
+      const localKey = offer.stateId ? keys.local.get(offer.stateId) : undefined;
+      if (localKey) {
+        pairFlows.set(localKey, (pairFlows.get(localKey) ?? 0) + units);
+      }
+    },
+    undefined,
+    new Set(agreements.map((a) => a.buyerCorpId)),
+    suppliersByBuyerCommodity
+  );
+  return remember();
 }

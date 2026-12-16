@@ -12,7 +12,7 @@ import {
 } from "./orgForces";
 import type { Org } from "./orgs";
 
-const mono = "'IBM Plex Mono',monospace";
+const mono = "var(--font-cold-war-mono, monospace)";
 const headingFont = "var(--font-geist-sans),system-ui,sans-serif";
 
 export type Reaction = { who: string; color: string; text: string };

@@ -1,4 +1,6 @@
-import type { Bill, NPPVotePrediction, StateBill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { NPPVotePrediction } from "@/lib/db/types/nppVotePrediction";
+import type { StateBill } from "@/lib/db/types/stateBill";
 import type { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { CrossPressureForceBar } from "@/components/CrossPressureForceBar";

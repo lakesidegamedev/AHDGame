@@ -7,7 +7,8 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { setGrowthRateSchema } from "@/lib/api/schemas/corporations";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
-import type { CorporateSector, State } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { fetchSectorMarketSharePercent } from "@/lib/corporations/marketShare";
 import { growthCostFor, resolveCountryPrimeRate } from "@/lib/corporations/sectorGrowthCost";
@@ -61,7 +62,7 @@ export async function setSectorGrowth(request: Request, { params }: RouteParams)
       if (isMarketSystemMode(mode) && marketAtLeast(mode, "plants")) {
         return errorResponse(
           400,
-          "Growth targets are retired on this world. Use Build capacity instead."
+          "Growth targets are retired on this world. Use Build plants instead."
         );
       }
     }

@@ -1,12 +1,9 @@
 /** Brazil's popular or modeled congressional ballot, followed by shared executive seating. */
 import { createHash } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
-import type {
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  ElectedOfficial,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { seatPresidentialExecutive } from "@/lib/elections/resolution/presidentExecutiveSeating";
 import { captureElectionResultSnapshot } from "@/lib/elections/liveResults/captureResultSnapshot";
 import { initElectionVoteTally } from "@/lib/elections/engine/tallyManagement";

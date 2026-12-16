@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Austria's five macro-regions (Wikimedia
  * Commons via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/at/atRegions.ts` /
+ * (= `states._id`, matching `src/lib/countries/at/data/atRegions.ts` /
  * `atRegions1953.ts`).
  */
 const AT_REGION_IMAGES: Record<string, string> = {

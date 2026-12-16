@@ -1,5 +1,17 @@
-import { settleRegionalBudget } from "@/lib/governmentFinance/rules/regionalSettlement";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { regionalFundedCosts } from "@/lib/appropriations/rules/regionalPolicies";
+import { loadSupplySources, type SupplySources } from "@/lib/appropriations/supplySources";
+import {
+  fiscalSupply,
+  legacyProgramProtected,
+  regionalSupplyLine,
+  suppliedCategories,
+  type FiscalSupply,
+} from "@/lib/appropriations/rules/programFunding";
+import { settleSuppliedRegionalBudget } from "@/lib/appropriations/rules/regionalSettlement";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
+import type { MoneyMoveRecordLeg } from "@/lib/banking/moneyMove";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import type { StateBudget } from "@/lib/db/types/budget";
 import type { RegionalBudget } from "@/lib/db/types/regionalBudget";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
@@ -8,24 +20,56 @@ import { loadCountryTiers } from "@/lib/country/countryTier";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { settleRegionalDebt } from "./rules/regionalDebt";
 
-export async function processRegionalDebt(db: Db, turn: number) {
+async function loadPaidRegionalTransport(db: Db, worldEpoch: string, turn: number) {
+  const ranges = ["funding", "return"].map((kind) => {
+    const prefix = `producer-state-public-${kind}:${worldEpoch}:${turn}:`;
+    return { _id: { $gte: prefix, $lt: prefix + "\uFFFF" } };
+  });
+  const rows = await bankMoneyMovesCollection<{ _id: string; legs: MoneyMoveRecordLeg[] }>(db)
+    .find({ $or: ranges, status: "applied" }, { projection: { legs: 1 } })
+    .toArray();
+  const paid = new Map<string, number>();
+  for (const { legs } of rows) {
+    for (const leg of legs) {
+      if (
+        !leg.applied ||
+        (leg.collection !== "stateBudgets" && leg.collection !== "regionalBudgets") ||
+        (leg.kind !== "credit" && leg.kind !== "debit") ||
+        typeof leg.filter?._id !== "string"
+      )
+        continue;
+      const key = `${leg.collection}:${leg.filter._id}`;
+      const amount = leg.kind === "debit" ? leg.amount : -leg.amount;
+      paid.set(key, (paid.get(key) ?? 0) + amount);
+    }
+  }
+  return paid;
+}
+
+export async function processRegionalDebt(db: Db, turn: number, transportWorldEpoch?: string) {
   const countries = (await loadCountryTiers(db)).fullSimulationIds;
   if (!countries.length) return { regionsProcessed: 0 };
+  const supplyStart = appropriationsStartTurn();
+  const supplyProjection = supplyStart === null ? {} : { legislativeSupply: 1 };
   const filter = { countryId: { $in: countries } };
-  const [states, regions] = await Promise.all([
+  const [states, regions, paidTransport, sources] = await Promise.all([
     stateBudgetsCollection(db)
-      .find(filter, {
-        projection: {
-          _id: 1,
-          countryId: 1,
-          revenue: 1,
-          spending: 1,
-          authorizedSpending: 1,
-          regionalProgramSettlements: 1,
-          balance: 1,
-          financing: 1,
-        },
-      })
+      .find(
+        countries.includes("US") ? { $or: [filter, { countryId: { $exists: false } }] } : filter,
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            revenue: 1,
+            spending: 1,
+            authorizedSpending: 1,
+            ...supplyProjection,
+            regionalProgramSettlements: 1,
+            balance: 1,
+            financing: 1,
+          },
+        }
+      )
       .toArray(),
     regionalBudgetsCollection(db)
       .find(filter, {
@@ -34,28 +78,50 @@ export async function processRegionalDebt(db: Db, turn: number) {
           countryId: 1,
           totalBudget: 1,
           enactedBillCosts: 1,
+          ...supplyProjection,
           programSettlements: 1,
           financing: 1,
         },
       })
       .toArray(),
+    transportWorldEpoch ? loadPaidRegionalTransport(db, transportWorldEpoch, turn) : null,
+    loadSupplySources(db, "regional"),
   ]);
   const authoritativeRegions = new Set(regions.map((r) => `${r.countryId}:${r._id}`));
   const stateOps: AnyBulkWriteOperation<StateBudget>[] = [];
   const regionOps: AnyBulkWriteOperation<RegionalBudget>[] = [];
   for (const budget of states) {
+    const countryId = budget.countryId ?? "US";
     if (
-      !budget.countryId ||
-      authoritativeRegions.has(`${budget.countryId}:${budget._id}`) ||
+      authoritativeRegions.has(`${countryId}:${budget._id}`) ||
       (budget.financing?.lastSettledTurn ?? 0) >= turn
     )
       continue;
-    const spending = budget.authorizedSpending ?? budget.spending;
+    const authorized = budget.authorizedSpending ?? budget.spending;
+    const supply = fiscalSupply(countryId, budget.legislativeSupply, turn, supplyStart);
+    const booked = authorized.byCategory ?? {};
+    const programs = regionalFundingSources(
+      budget.regionalProgramSettlements ?? {},
+      sources,
+      countryId,
+      String(budget._id)
+    );
+    const actual = suppliedCategories(
+      booked,
+      Object.values(programs).map(regionalSupplyLine),
+      supply
+    );
+    const delta = Object.entries(actual).reduce(
+      (sum, [key, amount]) => sum + amount - (booked[key] ?? 0),
+      0
+    );
+    const spending = { ...authorized, byCategory: actual, total: authorized.total + delta };
     const financing = settleRegionalDebt({
       previous: budget.financing,
       openingCash: budget.balance ?? 0,
       annualRevenue: budget.revenue.total,
       annualPrimarySpending: spending.total - (spending.interestPayments ?? 0),
+      primarySpendingAlreadyPaid: paidTransport?.get(`stateBudgets:${budget._id}`),
       turn,
       turnsPerYear: TURNS_PER_YEAR,
     });
@@ -64,12 +130,13 @@ export async function processRegionalDebt(db: Db, turn: number) {
       updateOne: {
         filter: {
           _id: budget._id,
-          countryId: budget.countryId,
+          countryId: budget.countryId ?? { $exists: false },
           "financing.lastSettledTurn": budget.financing?.lastSettledTurn ?? { $exists: false },
           balance: budget.balance,
           "revenue.total": budget.revenue.total,
           spending: budget.spending,
           authorizedSpending: budget.authorizedSpending ?? { $exists: false },
+          ...(supply ? { legislativeSupply: budget.legislativeSupply ?? { $exists: false } } : {}),
           regionalProgramSettlements: budget.regionalProgramSettlements ?? { $exists: false },
         },
         update: {
@@ -77,7 +144,8 @@ export async function processRegionalDebt(db: Db, turn: number) {
             financing,
             balance: financing.cash,
             spending: { ...spending, interestPayments: financing.annualInterest, total },
-            regionalProgramSettlements: fundPrograms(budget.regionalProgramSettlements ?? {}, turn),
+            ...(supply && !budget.authorizedSpending ? { authorizedSpending: authorized } : {}),
+            regionalProgramSettlements: fundPrograms(programs, turn, supply),
             surplus: budget.revenue.total - total,
           },
         },
@@ -90,15 +158,28 @@ export async function processRegionalDebt(db: Db, turn: number) {
       (budget.financing?.lastSettledTurn ?? 0) >= turn
     )
       continue;
+    const supply = fiscalSupply(budget.countryId, budget.legislativeSupply, turn, supplyStart);
+    const programs = regionalFundingSources(
+      budget.programSettlements ?? {},
+      sources,
+      budget.countryId,
+      String(budget._id)
+    );
+    const settlements = fundPrograms(programs, turn, supply);
+    const programCosts = Object.values(settlements);
+    const funded = supply
+      ? regionalFundedCosts(budget.enactedBillCosts, programCosts, supply)
+      : budget.enactedBillCosts;
     const financing = settleRegionalDebt({
       previous: budget.financing,
       openingCash: budget.financing?.cash ?? 0,
       annualRevenue: budget.totalBudget,
-      annualPrimarySpending: budget.enactedBillCosts,
+      annualPrimarySpending: funded,
+      primarySpendingAlreadyPaid: paidTransport?.get(`regionalBudgets:${budget._id}`),
       turn,
       turnsPerYear: TURNS_PER_YEAR,
     });
-    const surplus = budget.totalBudget - budget.enactedBillCosts - financing.annualInterest;
+    const surplus = budget.totalBudget - funded - financing.annualInterest;
     regionOps.push({
       updateOne: {
         filter: {
@@ -109,14 +190,15 @@ export async function processRegionalDebt(db: Db, turn: number) {
           enactedBillCosts: budget.enactedBillCosts,
           totalBudget: budget.totalBudget,
           programSettlements: budget.programSettlements ?? { $exists: false },
+          ...(supply ? { legislativeSupply: budget.legislativeSupply ?? { $exists: false } } : {}),
         },
         update: {
           $set: {
             financing,
             interestPayments: financing.annualInterest,
-            fundedBillCosts: budget.enactedBillCosts,
-            unfundedBillCosts: 0,
-            programSettlements: fundPrograms(budget.programSettlements ?? {}, turn),
+            fundedBillCosts: funded,
+            unfundedBillCosts: Math.max(0, budget.enactedBillCosts - funded),
+            programSettlements: settlements,
             surplus,
             isOverBudget: surplus < 0,
           },
@@ -137,23 +219,76 @@ export async function processRegionalDebt(db: Db, turn: number) {
   return { regionsProcessed: stateOps.length + regionOps.length };
 }
 
+function regionalFundingSources(
+  programs: NonNullable<StateBudget["regionalProgramSettlements"]>,
+  sources: SupplySources | null,
+  country: string,
+  region: string
+) {
+  if (!sources) return programs;
+  const owners = sources.owners.get(`${country}:${region}`);
+  return Object.fromEntries(
+    Object.entries(programs).map(([id, p]) => {
+      const owner = owners?.get(p.legislationTypeId);
+      const type = sources.types.get(p.legislationTypeId);
+      const option = type?.policyOptions?.find((option) => option.id === p.policyOptionId);
+      const category = p.budgetCategory ?? type?.budgetCategory;
+      return [
+        id,
+        {
+          ...p,
+          ...(category ? { budgetCategory: category } : {}),
+          ...(owner
+            ? { supplyProgramId: owner.programId, standingSupply: owner.protected }
+            : type
+              ? {
+                  standingSupply: legacyProgramProtected(
+                    p.legislationTypeId,
+                    category,
+                    option?.implementation?.fundingSemantics ??
+                      type.administration?.fundingSemantics
+                  ),
+                }
+              : {}),
+        },
+      ];
+    })
+  );
+}
+
 function fundPrograms(
   programs: NonNullable<StateBudget["regionalProgramSettlements"]>,
-  turn: number
+  turn: number,
+  supply?: FiscalSupply
 ) {
-  const result = settleRegionalBudget({
-    availableBudget: 0,
-    allowBorrowing: true,
-    claims: Object.values(programs).map((p) => ({
-      ...p,
-      fundingSemantics: "appropriation_included",
-      continuing: true,
-    })),
-  });
+  const result = settleSuppliedRegionalBudget(
+    {
+      availableBudget: 0,
+      allowBorrowing: true,
+      claims: Object.values(programs).map((p) => ({
+        ...p,
+        category: p.budgetCategory,
+        fundingSemantics: p.standingSupply ? "standing_mandatory" : "appropriation_included",
+        continuing: true,
+      })),
+    },
+    supply,
+    programs
+  );
   return Object.fromEntries(
     result.programs.map((p) => [
       p.programId,
-      { ...p, lastSettledTurn: turn, validThroughTurn: turn },
+      {
+        ...(programs[p.programId]?.supplyProgramId && {
+          supplyProgramId: programs[p.programId].supplyProgramId,
+        }),
+        ...(programs[p.programId]?.standingSupply !== undefined && {
+          standingSupply: programs[p.programId].standingSupply,
+        }),
+        ...p,
+        lastSettledTurn: turn,
+        validThroughTurn: turn,
+      },
     ])
   );
 }

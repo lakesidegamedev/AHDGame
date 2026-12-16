@@ -1,3 +1,4 @@
+import { censusRecords, convertLayer1Census } from "@/lib/seeds/international/convertLayer1Census";
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { easternBlocEraKey, makeEasternBlocModel } from "@/lib/seeds/shared/easternBlocModel";
@@ -7,8 +8,8 @@ import { roRegionCensusData1953 } from "@/lib/seeds/ro/roRegionCensusData1953";
 type Census = Record<string, Record<string, Record<string, number>>>;
 
 const ERA_CENSUS: Record<"1953" | "1979", Census> = {
-  "1953": roRegionCensusData1953 as unknown as Census,
-  "1979": roRegionCensusData as unknown as Census,
+  "1953": censusRecords(roRegionCensusData1953),
+  "1979": censusRecords(roRegionCensusData),
 };
 
 /**
@@ -154,28 +155,7 @@ const MODERN_POSITIONS: Record<string, Record<string, DemographicPosition>> = {
  * so keys resolve either way.
  */
 function getRoModernModel(): CountryLayer1Model {
-  const census = Object.fromEntries(
-    Object.entries(roRegionCensusData).map(([regionId, layer1]) => [
-      regionId,
-      {
-        ethnicity: (layer1 as { ethnicity: Record<string, number> }).ethnicity as unknown as Record<
-          string,
-          number
-        >,
-        age: (layer1 as { age: Record<string, number> }).age as unknown as Record<string, number>,
-        education: (layer1 as { education: Record<string, number> }).education as unknown as Record<
-          string,
-          number
-        >,
-        income: (layer1 as { income: Record<string, number> }).income as unknown as Record<
-          string,
-          number
-        >,
-        urbanization: (layer1 as { urbanization: Record<string, number> })
-          .urbanization as unknown as Record<string, number>,
-      },
-    ])
-  );
+  const census = convertLayer1Census(roRegionCensusData);
   return {
     countryId: "RO",
     categoryId: "ro_voterGroups",
@@ -183,8 +163,8 @@ function getRoModernModel(): CountryLayer1Model {
     dims: ["ethnicity", "age", "education", "income", "urbanization"],
     turnoutRates: MODERN_TURNOUT,
     positions: MODERN_POSITIONS,
-    composition: MODERN_COMPOSITION as unknown as CountryLayer1Model["composition"],
-    defaultLeans: MODERN_LEANS as unknown as CountryLayer1Model["defaultLeans"],
+    composition: MODERN_COMPOSITION,
+    defaultLeans: MODERN_LEANS,
     census,
   };
 }

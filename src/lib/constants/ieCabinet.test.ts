@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { IE_CABINET_POSITIONS } from "./ieCabinet";
-import { IE_CABINET_MECHANICS } from "./ieCabinetMechanics";
-import { IE_MINISTERIAL_ORDERS } from "./ieCabinetOrders";
+import { IE_CABINET_POSITIONS } from "@/lib/countries/ie/cabinet/ieCabinet";
+import { IE_CABINET_MECHANICS } from "@/lib/countries/ie/cabinet/ieCabinetMechanics";
+import { IE_MINISTERIAL_ORDERS } from "@/lib/countries/ie/cabinet/ieCabinetOrders";
 import { getCabinetMechanics, getCabinetPositions } from "./cabinetMechanics";
 import { getMinisterialOrders } from "./cabinetOrders";
 import { isParliamentaryCabinetCountry } from "@/app/country/[code]/executive/cabinet/parliamentaryCabinetConfig";

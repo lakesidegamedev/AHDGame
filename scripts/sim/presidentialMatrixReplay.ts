@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { MongoClient, ObjectId, type Db, type Document } from "mongodb";
-import type { Election, ElectionCandidate, ElectionVoteTally } from "../../src/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import type { ElectionResultSnapshot } from "../../src/lib/db/types/electionResultSnapshot";
 import { resolveOneGeneralElection } from "@/lib/elections/resolution/generalResolution";
 import { resolvePresidentElection } from "@/lib/elections/resolution/presidentResolution";
@@ -59,7 +60,7 @@ async function main() {
     NODE_ENV: "test",
     MONGODB_URI: uri,
     MONGODB_DB: target,
-    RAILWAY_SERVICE_NAME: "presidential-qualification",
+    AHD_SERVICE_NAME: "presidential-qualification",
   });
   // Qualification never sends requests to external services or player channels.
   globalThis.fetch = async () => {

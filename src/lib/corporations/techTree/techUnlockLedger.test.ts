@@ -8,7 +8,7 @@ import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { isLedgerShadowEnabled } from "@/lib/ledger/featureFlag";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { unlockTechNode } from "@/lib/corporations/commands/techTree/unlockTechNode";
 import {
   buildTechUnlockFlushAudit,
@@ -18,7 +18,7 @@ import {
   type TechUnlockLedgerInput,
 } from "@/lib/corporations/techTree/techUnlockLedger";
 import { maybePushNppTechUnlock } from "@/lib/turn/npp/corpBehaviorConfig";
-import { corpNodeId } from "@/lib/constants/techTree";
+import { corpNodeId } from "@/lib/constants/techTree/nodes";
 
 vi.mock("@/lib/ledger/featureFlag", () => ({
   isLedgerShadowEnabled: vi.fn().mockResolvedValue(false),

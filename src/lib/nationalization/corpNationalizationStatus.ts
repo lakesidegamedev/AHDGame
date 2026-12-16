@@ -1,10 +1,7 @@
 import type { Db, ObjectId } from "mongodb";
-import type {
-  Corporation,
-  CorporateSector,
-  NationalizationAuction,
-  PendingNationalization,
-} from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { NationalizationAuction } from "@/lib/db/types/nationalizationAuction";
+import type { PendingNationalization } from "@/lib/db/types/pendingNationalization";
 import type { NationalizationTrigger } from "./eligibility";
 import { matchActiveNationalizationBills } from "./corpNationalizationThreat";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";

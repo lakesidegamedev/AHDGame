@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { CorporateSector, Corporation } from "@/lib/db/types";
+import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import { explainOwnSupplyReach, type OwnSupplyRow } from "./sectorDetailOwnSupply";
 
 type AgreementRow = {

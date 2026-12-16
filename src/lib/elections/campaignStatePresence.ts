@@ -17,7 +17,8 @@
  */
 
 import type { Db } from "mongodb";
-import type { Character, Election, ElectionCandidate } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import { isPrimaryEnded } from "@/lib/elections/phases";
 import { getGameTime } from "@/lib/time/gameTime";
 import { buildPrimaryViewerCampaign } from "@/lib/elections/primaryPartyDetail";

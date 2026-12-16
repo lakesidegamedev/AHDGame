@@ -3,8 +3,6 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, badRequest, forbidden, notFound, errorResponse } from "@/lib/api/errors";
 import { createNotification } from "@/lib/notifications";
-import type { Coalition } from "@/lib/db/types/coalition";
-import type { PoliticalParty } from "@/lib/db/types/party";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { canActAsChair } from "@/lib/parties/actingChair";
@@ -14,11 +12,10 @@ import { admitPartyToCoalition } from "@/lib/coalitions/admitParty";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { coalitionsCollection } from "@/lib/db/repositories/coalitions";
-import type { Document } from "mongodb";
 
-// POST /api/coalitions/[id]/invite/accept — Accept a coalition invite
+// POST /api/coalitions/[id]/invite/accept - Accept a coalition invite
 export async function POST(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ code: string; id: string }> }
 ) {
   try {
@@ -55,10 +52,23 @@ export async function POST(
     }
 
     // Find the character's party
-    const party = await politicalPartiesCollection(db).findOne({
-      sequentialId: Number(character.party),
-      countryId,
-    });
+    const party = await politicalPartiesCollection(db).findOne(
+      {
+        sequentialId: Number(character.party),
+        countryId,
+      },
+      {
+        projection: {
+          _id: 1,
+          sequentialId: 1,
+          chairId: 1,
+          viceChairId: 1,
+          regimeStatus: 1,
+          coalitionId: 1,
+          name: 1,
+        },
+      }
+    );
     if (!party) {
       throw notFound("Your party could not be found.");
     }
@@ -100,13 +110,13 @@ export async function POST(
     const isAlreadyMember = coalition.members.some((m) => m.partyId.equals(party._id));
     if (isAlreadyMember) {
       // Remove from pendingInvites and return success
-      // $pull with nested object filter hits a TypeScript limitation in MongoDB's UpdateFilter
-      /* eslint-disable @typescript-eslint/no-explicit-any */
-      await coalitionsCollection<Document>(db).updateOne({ _id: coalition._id }, {
-        $pull: { pendingInvites: { partyId: party._id } },
-        $set: { updatedAt: new Date() },
-      } as any);
-      /* eslint-enable @typescript-eslint/no-explicit-any */
+      await coalitionsCollection(db).updateOne(
+        { _id: coalition._id },
+        {
+          $pull: { pendingInvites: { partyId: party._id } },
+          $set: { updatedAt: new Date() },
+        }
+      );
       return NextResponse.json({ success: true, message: `Already a member of ${coalition.name}` });
     }
 

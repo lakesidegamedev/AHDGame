@@ -1,14 +1,11 @@
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 /** Qualify the modeled US 2027 opening beyond simple record presence. */
 import type { Db } from "mongodb";
-import type {
-  State,
-  FederalBudget,
-  ElectedOfficial,
-  CongressionalDistrict,
-  Bond,
-  StateBudget,
-} from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { FederalBudget, StateBudget } from "@/lib/db/types/budget";
+import type { CongressionalDistrict } from "@/lib/db/types/congressionalDistrict";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { State } from "@/lib/db/types/state";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import {
   allocateFormulaGrants,

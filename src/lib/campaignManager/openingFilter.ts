@@ -1,4 +1,4 @@
-import { isFinishedPrimary, type CmRace, type RaceFilter } from "./rules";
+import { isFinishedPrimary, type CmRace, type RaceFilter } from "./rules/raceIndex";
 import type { CmLinkFilter } from "./links";
 
 /**

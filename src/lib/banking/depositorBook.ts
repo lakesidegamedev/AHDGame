@@ -5,7 +5,7 @@
  */
 import { ObjectId, type Db } from "mongodb";
 import { createHash } from "node:crypto";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import type { SavingsAccount } from "@/lib/db/types/savingsAccount";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { BankingPolicySnapshot } from "./rules/policy";

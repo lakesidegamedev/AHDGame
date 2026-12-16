@@ -12,7 +12,7 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
  * cannot cover the stake this turn, nothing moves and the order stands.
  */
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { debitEquityPoolGated, readEquityPool } from "@/lib/equities/marketPool";
 import { debitSharesFromCorp } from "@/lib/corporations/shareholderOps";

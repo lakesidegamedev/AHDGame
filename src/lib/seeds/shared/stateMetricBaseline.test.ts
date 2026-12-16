@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StateMetricValue } from "@/lib/db/types/stateMetrics";
-import { brStateMetrics } from "@/lib/seeds/br/brStateMetrics";
+import { brStateMetrics } from "@/lib/countries/br/data/brStateMetrics";
 import { toStateMetricBaseline } from "./stateMetricBaseline";
 
 describe("toStateMetricBaseline", () => {

@@ -1,9 +1,7 @@
 import type { OperatingSectorType } from "@/lib/constants/corporations";
-import {
-  getSectorTechEffects,
-  type LegacyTechContext,
-  type TechCorpView,
-} from "@/lib/constants/techTree";
+import { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
+import type { LegacyTechContext } from "@/lib/techTree/rules/legacyTech";
+import type { TechCorpView } from "@/lib/constants/techTree/selectorsTables";
 
 /**
  * Resolve the tech-tree growth-cost multiplier for a corp's sector of the given

@@ -3,7 +3,7 @@
  * development slot at launch. Receipt clearing follows the project compare-and-set.
  */
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { TECH_TREE } from "@/lib/constants/techTree/nodes";
 import { sectorCapacityBookAnchor } from "@/lib/corporations/sectorProfitBasis";
 import { efficacyAdjustedAdvertising } from "@/lib/advertising/rules/coverage";

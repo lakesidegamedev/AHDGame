@@ -2,12 +2,12 @@ import type { ObjectId } from "mongodb";
 import { type OperatingSectorType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type {
-  Corporation,
   IndexFundKind,
   IndexFundScope,
   IndexFundTargetConstituent,
-} from "@/lib/db/types";
+} from "@/lib/db/types/indexFund";
 import {
   applyListingRetention,
   applyListingStandards,

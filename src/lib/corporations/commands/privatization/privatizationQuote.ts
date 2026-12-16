@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { PRIVATIZATION_BUYOUT_PREMIUM } from "@/lib/constants/corporations";
 import {
   anchorToCorpCapital,

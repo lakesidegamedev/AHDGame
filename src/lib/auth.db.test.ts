@@ -3,7 +3,8 @@
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Character, User } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { User } from "@/lib/db/types/user";
 
 const mockFindOneUser = vi.fn();
 const mockFindOneCharacter = vi.fn();

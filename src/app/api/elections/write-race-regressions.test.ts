@@ -107,8 +107,15 @@ function mockDbWithCollections(collections: Record<string, unknown>) {
     // abbreviation so the gate no-ops when findOne returns null.
     politicalParties: { findOne: vi.fn().mockResolvedValue(null) },
   };
+  // Endorsement transitions require a transaction-bound Db; shape these runs
+  // through a passthrough session so the real conditional-write path executes.
+  const session = {
+    withTransaction: async <T>(work: (active: unknown) => Promise<T>): Promise<T> => work(session),
+    endSession: async () => {},
+  };
   return {
     collection: vi.fn((name: string) => collections[name] ?? defaults[name] ?? {}),
+    client: { writeConcern: { w: "majority" }, startSession: () => session },
   };
 }
 
@@ -419,6 +426,9 @@ describe("Election write race regressions", () => {
         },
         statePartyElections: {
           findOne: vi.fn().mockResolvedValue(null),
+          find: vi.fn(() => ({
+            toArray: vi.fn().mockResolvedValue([]),
+          })),
         },
         statePartyCandidates,
       }) as never
@@ -484,6 +494,9 @@ describe("Election write race regressions", () => {
     vi.mocked(getDb).mockResolvedValue(
       mockDbWithCollections({
         electionCandidates: {
+          // The endorsement ledger reads the candidate's active rows before it
+          // grants support; this race is about the duplicate insert, not grants.
+          find: vi.fn().mockReturnValue(emptyFindCursor()),
           findOne: vi.fn().mockResolvedValue({
             _id: candidateId,
             electionId,

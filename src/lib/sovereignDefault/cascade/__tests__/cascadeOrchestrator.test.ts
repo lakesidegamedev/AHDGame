@@ -74,13 +74,13 @@ function makeMockDb(
       }
       if (name === "bonds") {
         return {
-          find: vi.fn().mockImplementation((filter: { corporationId?: ObjectId }) => ({
+          find: vi.fn().mockImplementation((filter: { corporationId: { $in: ObjectId[] } }) => ({
             toArray: vi
               .fn()
               .mockResolvedValue(
-                filter.corporationId
-                  ? (corpBondsByCorpId.get(filter.corporationId.toString()) ?? [])
-                  : []
+                filter.corporationId.$in.flatMap(
+                  (id) => corpBondsByCorpId.get(id.toHexString()) ?? []
+                )
               ),
           })),
           bulkWrite: vi.fn().mockImplementation(async (ops) => {

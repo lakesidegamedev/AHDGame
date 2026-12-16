@@ -5,6 +5,7 @@
  * of what each sold and bought. A world without background countries pays the
  * tier read and nothing else.
  */
+import { isDeepStrictEqual } from "node:util";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { loadCountryTiers } from "@/lib/country/countryTier";
@@ -86,11 +87,13 @@ export async function recordBackgroundTrade(
   const ops: AnyBulkWriteOperation<MacroCountryState>[] = traders.flatMap((t) => {
     const outcome = outcomes.get(t.countryId);
     if (!outcome) return [];
+    const fundedTrade = nextFundedTrade(t.fundedTrade, outcome, turn);
+    if (isDeepStrictEqual(fundedTrade, t.fundedTrade)) return [];
     return [
       {
         updateOne: {
           filter: { _id: t.macroId },
-          update: { $set: { fundedTrade: nextFundedTrade(t.fundedTrade, outcome, turn) } },
+          update: { $set: { fundedTrade } },
         },
       },
     ];

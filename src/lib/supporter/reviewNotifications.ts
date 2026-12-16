@@ -1,7 +1,7 @@
 import type { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { createNotification } from "@/lib/notifications";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import type { SupporterRequestKind } from "@/lib/db/types/supporterRequests";
 import { usersCollection } from "@/lib/db/repositories/users";
 

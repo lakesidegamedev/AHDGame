@@ -4,7 +4,9 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { createNotification } from "@/lib/notifications";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
-import type { GameConfig, GameState, PoliticalParty } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -14,6 +16,7 @@ import {
   getPurgeRejoinBlock,
   isFreePartyMoveWindowOpen,
 } from "@/lib/parties/antiAbuseGuards";
+import { isPermanentlyBannedFromParty } from "@/lib/parties/rules/memberExpulsion";
 import { applyCharacterPartyJoin } from "@/lib/parties/applyCharacterPartyJoin";
 import { canCharacterJoinParty } from "@/lib/parties/partyFrontier";
 import { getActingChairId } from "@/lib/parties/actingChair";
@@ -99,8 +102,16 @@ export async function POST(
       return errorResponse(429, switchCooldown.error);
     }
 
-    // Per-party block: a purged member cannot rejoin the party that purged them
-    // until the cooldown elapses. Other parties are unaffected.
+    // Permanent expulsion ban: an expelled member cannot rejoin or request to
+    // rejoin this party until party leadership or the committee lifts the ban.
+    if (!auth.isAdmin && isPermanentlyBannedFromParty(party.expelledMembers, auth.character._id)) {
+      return errorResponse(
+        403,
+        `You were expelled from ${party.name} and are banned from rejoining unless party leadership or the committee lifts the ban.`
+      );
+    }
+
+    // Legacy timed block: retains enforcement for pre-existing 24-turn blocks.
     const purgeBlock = getPurgeRejoinBlock(
       auth.character.purgeRejoinBlocks,
       partyIdStr,
@@ -199,6 +210,7 @@ export async function POST(
       actorRole: "self",
       consumeFreePartyMove,
       skipGeographyCheck: auth.isAdmin === true,
+      skipBanCheck: auth.isAdmin === true,
     });
 
     const message = becameChair

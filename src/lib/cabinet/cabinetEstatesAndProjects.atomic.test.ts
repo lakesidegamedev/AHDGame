@@ -1,8 +1,8 @@
 import { POST as openEstate } from "@/app/api/country/[code]/executive/cabinet/[positionId]/estates/open/route";
 import { POST as startInfra } from "@/app/api/country/[code]/executive/cabinet/[positionId]/infra/start/route";
 import { POST as startDebt } from "@/app/api/country/[code]/executive/cabinet/[positionId]/debt-operation/route";
-import { ESTATE_PORTFOLIO_BY_COUNTRY } from "@/lib/constants/cabinetEstates";
-import { INFRA_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetInfra";
+import { ESTATE_PORTFOLIO_BY_COUNTRY } from "@/lib/constants/cabinetEstatesTables";
+import { INFRA_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetInfraTables";
 import { resolveFinancePosition } from "@/lib/constants/cabinetMonetary";
 import { getCalendarDayInTimezone } from "@/lib/time/dailyReset";
 import { describe, it, expect, vi } from "vitest";

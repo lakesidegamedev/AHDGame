@@ -14,7 +14,7 @@ import { eraForPreset } from "@/lib/seeds/presetSelector";
 import { RecommendationCard } from "../components/RecommendationCard";
 import { SuggestionSettingsModal } from "./SuggestionSettingsModal";
 import type { ActionRecommendation, RecommendationCategory } from "@/lib/actions/recommendations";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import { formatPercent } from "@/lib/ui/numbers";

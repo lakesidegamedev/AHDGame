@@ -8,7 +8,8 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { statePartyTransferSchema } from "@/lib/api/schemas/settings";
 import { getPartyBudgetCollection } from "@/lib/db/collections";
-import type { StatePartyOrg, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { findPartyBySequentialId, getStatePartyOrgDocumentId } from "@/lib/db/partyLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -59,7 +60,10 @@ export async function POST(request: Request, { params }: RouteParams) {
     const db = await getDb();
     return await withAtomicEconomicCommand(db, async (db) => {
       // Verify state exists
-      const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+      const state = await statesCollection(db).findOne(
+        { _id: stateId, countryId },
+        { projection: { _id: 1, name: 1 } }
+      );
       if (!state) {
         return errorResponse(404, "State not found");
       }

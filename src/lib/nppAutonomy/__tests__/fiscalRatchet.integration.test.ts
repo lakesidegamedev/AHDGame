@@ -25,7 +25,8 @@
  * (relativeCost / fiscalRestraintOption) are exercised together each period.
  */
 import { describe, expect, it } from "vitest";
-import type { LegislationPolicyOption, LegislationType, NPP } from "@/lib/db/types";
+import type { LegislationPolicyOption, LegislationType } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
 import type { NPPPersonality } from "@/lib/db/types/npp";
 import type { GoverningAgendaItem } from "../governingAgenda";
 import { computeFiscalStance } from "../fiscalStance";

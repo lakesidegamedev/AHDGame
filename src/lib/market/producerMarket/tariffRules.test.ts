@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildTradeAffinity } from "@/lib/trade/tradeAffinity";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { Tariff } from "@/lib/db/types/tariff";
@@ -184,6 +184,120 @@ describe("landed-price gate", () => {
     expect(b.eligibleOfferIds).toBe(a.eligibleOfferIds);
     const already = { ...order, eligibleOfferIds: ["us-iron"] };
     expect(gate([already])[0]).toBe(already);
+  });
+
+  it("matches a linear scan for shuffled books, tariff boundaries and own offers", () => {
+    let seed = 0x1234abcd;
+    const pick = <T>(values: readonly T[]): T => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return values[Math.floor((seed / 2 ** 32) * values.length)];
+    };
+    const commodities = ["iron", "steel"];
+    const books = ["world", "state:CA", "state:NY"];
+    const countries = ["US", "CA", "FR", undefined];
+    const accounts = ["mill", "mine", "maker", "buyer"];
+    const prices = [0, 0.1, 0.3, 1, 3, 5, 10, Number.MAX_VALUE, Infinity, NaN];
+    const offers: ProducerOffer[] = Array.from({ length: 240 }, (_, i) => ({
+      ...frIron,
+      id: `${i},${i + 1}`,
+      commodity: pick(commodities),
+      book: pick(books),
+      unitPrice: pick(prices),
+      accountId: pick(accounts.slice(0, 3)),
+      countryId: pick(countries),
+    }));
+    const tariffs = table({
+      "iron>FR>US": 1.5,
+      "iron>CA>US": 0.3,
+      "iron>US>CA": Number.MAX_VALUE,
+      "iron>FR>CA": 0.05,
+      "steel>US>FR": 0.1,
+      "steel>FR>US": 0.7,
+      "steel>FR>CA": 0.1,
+    });
+    const gate = landedPriceGate(offers, tariffs);
+    const orders = Array.from({ length: 800 }, (_, i): PurchaseOrder => {
+      const offer = pick(offers);
+      const countryId = pick(countries);
+      const rate = importTariffRate(tariffs, offer.commodity, offer.countryId, countryId);
+      const boundary = (offer.unitPrice * (1 + rate)) / (1 + 1e-12);
+      return {
+        ...order,
+        id: `order-${i}`,
+        commodity: offer.commodity,
+        book: i % 23 === 0 ? "missing" : offer.book,
+        countryId,
+        accountId: pick(accounts),
+        maximumUnitPrice: pick([
+          boundary,
+          boundary * (1 - 2 * Number.EPSILON),
+          boundary * (1 + 2 * Number.EPSILON),
+          pick(prices),
+        ]),
+        ...(i % 5 === 0 ? { eligibleOfferIds: [] } : {}),
+        ...(i % 5 === 1
+          ? { eligibleOfferIds: [pick(offers).id, offer.id, "external", offer.id] }
+          : {}),
+        ...(i % 17 === 0 ? { supplierOfferId: offer.id } : {}),
+        ...(i % 19 === 0 ? { contractUnitPrice: 0 } : {}),
+      };
+    });
+    const actual = gate(orders);
+    for (const [i, row] of orders.entries()) {
+      const lane = offers.filter((o) => o.commodity === row.commodity && o.book === row.book);
+      const excluded = new Set(
+        row.countryId && !row.supplierOfferId && row.contractUnitPrice == null
+          ? lane
+              .filter((o) => {
+                const rate = importTariffRate(tariffs, row.commodity, o.countryId, row.countryId);
+                return (
+                  o.accountId !== row.accountId &&
+                  rate > 0 &&
+                  o.unitPrice * (1 + rate) > row.maximumUnitPrice * (1 + 1e-12)
+                );
+              })
+              .map((o) => o.id)
+          : []
+      );
+      const base = row.eligibleOfferIds ?? lane.map((o) => o.id);
+      if (!base.some((id) => excluded.has(id))) expect(actual[i]).toBe(row);
+      else
+        expect(actual[i]).toStrictEqual({
+          ...row,
+          eligibleOfferIds: base.filter((id) => !excluded.has(id)),
+        });
+    }
+  });
+
+  it("reuses one excluded set across distinct prior lists and subsequent gates", () => {
+    const gate = landedPriceGate([frIron, usIron], table({ "iron>FR>US": 3 }));
+    const rows = Array.from({ length: 12 }, (_, i) => ({
+      ...order,
+      id: `order-${i}`,
+      maximumUnitPrice: 2 + i / 100,
+      eligibleOfferIds: [frIron.id, `other-${i}`, usIron.id],
+    }));
+    let builds = 0;
+    class CountingSet<T> extends Set<T> {
+      constructor(values?: Iterable<T> | null) {
+        super(values);
+        if (Array.isArray(values) && values.length === 1 && values[0] === frIron.id) builds++;
+      }
+    }
+    vi.stubGlobal("Set", CountingSet);
+    let first: PurchaseOrder[];
+    let second: PurchaseOrder[];
+    try {
+      first = gate(rows);
+      second = gate(rows);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(builds).toBe(1);
+    for (const [i, row] of first.entries()) {
+      expect(row.eligibleOfferIds).toEqual([`other-${i}`, usIron.id]);
+      expect(second[i].eligibleOfferIds).toBe(row.eligibleOfferIds);
+    }
   });
 });
 

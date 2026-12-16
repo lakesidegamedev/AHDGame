@@ -10,11 +10,9 @@
 import { electorateFromFixture } from "../../src/lib/demographics/electorateFixture";
 import { demographicCategories } from "../../src/lib/seeds/calibration/groupModelCategories";
 import { stateDemographics } from "../../src/lib/seeds/stateDemographics";
-import {
-  calcStateTurnout,
-  distributeVotesByGroupLevelAllocation,
-} from "../../src/lib/elections/engine";
-import type { EnrichedCandidate } from "../../src/lib/elections/engine";
+import { calcStateTurnout } from "../../src/lib/elections/engine/voteCalculations";
+import { distributeVotesByGroupLevelAllocation } from "../../src/lib/elections/engine/voteDistribution";
+import type { EnrichedCandidate } from "../../src/lib/elections/engine/types";
 import type { CensusGroupView } from "../../src/lib/db/types/demographics";
 
 export { normalizeNPI } from "../../src/lib/utils/normalizeNPI";

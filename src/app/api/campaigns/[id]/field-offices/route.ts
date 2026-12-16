@@ -1,3 +1,4 @@
+import { withNoStore } from "@/lib/api/withNoStore";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -7,7 +8,6 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import { conditionalJson } from "@/lib/api/conditionalJson";
 import { openFieldOffice } from "@/lib/campaigns/fieldOffices/commands";
 import { getFieldOfficeView } from "@/lib/campaigns/fieldOffices/queries";
 
@@ -22,7 +22,7 @@ const REGION_RE = /^[A-Z0-9_]{2,12}$/i;
 // value are only returned to the campaign's managers and nominee.
 // Auth: public
 // Errors: 400, 404
-export async function GET(request: Request, { params }: RouteParams) {
+async function handleGET(request: Request, { params }: RouteParams) {
   try {
     const { id } = await params;
     if (!ObjectId.isValid(id)) return errorResponse(400, "Invalid campaign ID");
@@ -37,11 +37,17 @@ export async function GET(request: Request, { params }: RouteParams) {
     }
     const db = await getDb();
     const view = await getFieldOfficeView(db, new ObjectId(id), user, region);
-    return conditionalJson(request, { fieldOffices: view });
+    return NextResponse.json({ fieldOffices: view });
   } catch (error) {
     return handleRouteError(error);
   }
 }
+
+export const GET = withNoStore(async (request: Request, context: RouteParams) => {
+  const response = await handleGET(request, context);
+  response.headers.set("Cache-Control", "private, no-store, no-transform");
+  return response;
+});
 
 const openSchema = z.object({
   regionId: z.string().regex(REGION_RE),

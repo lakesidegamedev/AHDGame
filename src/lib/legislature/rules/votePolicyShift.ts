@@ -1,5 +1,5 @@
 import { clamp } from "@/lib/numeric/rules";
-import type { AxisPositions, PolicyShiftLedgerEntry } from "@/lib/db/types";
+import type { AxisPositions, PolicyShiftLedgerEntry } from "@/lib/db/types/legislation";
 import { snapToPositionGrid } from "@/lib/utils/politics";
 
 export type { AxisPositions, PolicyShiftLedgerEntry };

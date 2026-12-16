@@ -6,6 +6,7 @@ import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { createNotifications } from "@/lib/notifications";
 import { vacateNonExecutiveOfficesForExecutive } from "@/lib/elections/vacateOfficesForExecutive";
 import {
+  getExecutiveTermLimit,
   hasReachedExecutiveTermLimit,
   incrementExecutiveTermsServedUpdate,
 } from "@/lib/elections/executiveTermLimits";
@@ -14,6 +15,63 @@ import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOffic
 import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { getNppsCollection } from "@/lib/db/collections/npps";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
+import { getElectionsCollection } from "@/lib/db/collections/elections";
+
+/** Current game turn, or null when game state is unreadable. */
+async function readCurrentTurn(db: Db): Promise<number | null> {
+  const gameState = await (
+    await getGameStateCollection(db)
+  )
+    .findOne({ _id: "current" }, { projection: { currentTurn: 1 } })
+    .catch(() => null);
+  return typeof gameState?.currentTurn === "number" ? gameState.currentTurn : null;
+}
+
+/**
+ * Whether a successor taking office on `currentTurn` serves half of the
+ * current presidential term or less. The term window is read from the
+ * election calendar: the previous resolved regular presidential election ended
+ * when this term began, and the next scheduled one ends when it expires.
+ * Unreadable or incomplete calendar data returns false, so the partial term is
+ * counted conservatively.
+ */
+async function successorServesHalfTermOrLess(
+  db: Db,
+  countryId: CountryId,
+  currentTurn: number
+): Promise<boolean> {
+  try {
+    const elections = await getElectionsCollection(db);
+    const [next, previous] = await Promise.all([
+      elections.findOne(
+        {
+          countryId,
+          electionType: "president",
+          status: { $in: ["active", "upcoming"] },
+          endTurn: { $gt: currentTurn },
+        },
+        { sort: { endTurn: 1 }, projection: { endTurn: 1 } }
+      ),
+      elections.findOne(
+        {
+          countryId,
+          electionType: "president",
+          status: "resolved",
+          endTurn: { $lte: currentTurn },
+        },
+        { sort: { endTurn: -1 }, projection: { endTurn: 1 } }
+      ),
+    ]);
+    const termEnd = next?.endTurn;
+    const termStart = previous?.endTurn;
+    if (typeof termEnd !== "number" || typeof termStart !== "number") return false;
+    const termTurns = termEnd - termStart;
+    if (termTurns <= 0) return false;
+    return (termEnd - currentTurn) * 2 <= termTurns;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Checks if a president office is vacant and a VP exists (US by default; other
@@ -23,7 +81,8 @@ import { getGameStateCollection } from "@/lib/db/collections/gameState";
  */
 export async function processPresidentialSuccession(
   db: Db,
-  countryId: CountryId = COUNTRY_CONFIGS.US.id
+  countryId: CountryId = COUNTRY_CONFIGS.US.id,
+  currentTurn?: number
 ): Promise<boolean> {
   const usCountryId = countryId;
   const officeName =
@@ -53,6 +112,7 @@ export async function processPresidentialSuccession(
     Character,
     "_id" | "careerHistory" | "party" | "executiveTermsServed" | "userId" | "name"
   > | null = null;
+  let shortPartialTerm = false;
 
   if (vpRecord.characterId) {
     vpCharacter = await (
@@ -76,6 +136,16 @@ export async function processPresidentialSuccession(
         `[Turn] Presidential succession blocked: VP ${vpRecord.characterId.toString()} has already reached the presidential term limit in ${countryId}`
       );
       return false;
+    }
+    // US 22nd Amendment rule: a vice president who serves two years or less of
+    // the predecessor's term (half the term or less) does not have that partial
+    // term counted toward the two-term cap. Other countries' limits are left
+    // on the full-count rule.
+    if (usCountryId === COUNTRY_CONFIGS.US.id && getExecutiveTermLimit(usCountryId) !== null) {
+      const turnForRule = currentTurn ?? (await readCurrentTurn(db));
+      if (turnForRule !== null) {
+        shortPartialTerm = await successorServesHalfTermOrLess(db, usCountryId, turnForRule);
+      }
     }
   }
 
@@ -110,6 +180,7 @@ export async function processPresidentialSuccession(
       successionCareer.party = vpCharacter.party;
       successionCareer.partyCountryId = usCountryId;
     }
+    if (shortPartialTerm) successionCareer.shortPartialTerm = true;
     await (
       await getCharactersCollection(db)
     ).updateOne(

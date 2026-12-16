@@ -5,13 +5,13 @@ import {
   getStateSectorWeights,
   STATE_SECTOR_WEIGHT_OVERRIDES,
 } from "@/lib/seeds/reference/sectorSeedWeights";
-import { states } from "@/lib/seeds/reference/states";
-import { ukRegions } from "@/lib/seeds/uk/ukRegions";
-import { deRegions } from "@/lib/seeds/de/deRegions";
+import { states } from "@/lib/countries/us/data/usStates";
+import { ukRegions } from "@/lib/countries/uk/data/ukRegions";
+import { deRegions } from "@/lib/countries/de/data/deRegions";
 import { jpRegions } from "@/lib/countries/jp/data/jpRegions";
-import { cnRegions } from "@/lib/seeds/cn/cnRegions";
-import { ieRegions } from "@/lib/seeds/ie/ieRegions";
-import { brRegions } from "@/lib/seeds/br/brRegions";
+import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
+import { ieRegions } from "@/lib/countries/ie/data/ieRegions";
+import { brRegions } from "@/lib/countries/br/data/brRegions";
 
 const auditedRegions: Array<{ countryId: CountryId; stateId: string }> = [
   ...states.map((state) => ({ countryId: "US" as const, stateId: state._id })),

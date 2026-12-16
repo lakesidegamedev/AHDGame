@@ -42,6 +42,7 @@ function campaignFixture(over: Partial<CampaignData> = {}): CampaignData {
     party: "Democratic Party",
     accessLevel: "owner",
     isArchived: false,
+    isManagerOrNominee: true,
     isRunningMate: false,
     currencyCode: "USD",
     fxRate: 1,

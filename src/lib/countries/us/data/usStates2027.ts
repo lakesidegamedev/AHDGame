@@ -6,7 +6,7 @@
  * alter 2027. Same-era imports (states2027 for region IDs) and type-only
  * imports are allowed.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /**
  * US state seed for the 2027-default preset (January 2027 snapshot). Population

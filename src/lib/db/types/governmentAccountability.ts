@@ -1,4 +1,4 @@
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /** Observed continuous responsibility, keyed by country, scope and party. */
 export interface GovernmentAccountability {

@@ -2,7 +2,7 @@ import type {
   HouseLeadershipElectionRole,
   LeadershipRole,
   SenateLeadershipElectionRole,
-} from "@/lib/db/types";
+} from "@/lib/db/types/leadership";
 
 /**
  * Per-chamber election roles (e.g. "majority_leader") map to a canonical

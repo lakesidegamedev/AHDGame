@@ -5,11 +5,10 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseFormData } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import type { User } from "@/lib/db/types";
-import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import { canUploadGifAvatar } from "@/lib/patreon/avatarUpload";
 import { optimizeImage, IMAGE_PRESETS } from "@/lib/imageOptimize";
 import { isR2Enabled, uploadFile, deleteByPrefix } from "@/lib/r2";
+import { assertLocalUploadsAllowed } from "@/lib/config/localUploads";
 import { toAbsoluteUploadUrl } from "@/lib/discord";
 import { getBaseUrl } from "@/lib/utils/network";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -71,7 +70,9 @@ export async function POST(request: Request) {
       const characterQuery = user?.activeCharacterId
         ? { _id: user.activeCharacterId, userId: new ObjectId(authUser.userId) }
         : { userId: new ObjectId(authUser.userId) };
-      const character = await charactersCollection(db).findOne(characterQuery);
+      const character = await charactersCollection(db).findOne(characterQuery, {
+        projection: { _id: 1 },
+      });
       if (!character) {
         return errorResponse(400, "No character found");
       }
@@ -113,6 +114,7 @@ export async function POST(request: Request) {
 
       url = await uploadFile(`avatars/${targetId.toString()}-${timestamp}.${ext}`, optimized);
     } else {
+      assertLocalUploadsAllowed();
       // ── Local storage ────────────────────────────────────────────────────────
       const fs = await import("fs/promises");
       const path = await import("path");

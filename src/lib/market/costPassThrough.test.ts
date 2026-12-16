@@ -7,6 +7,7 @@ import {
 } from "./costPassThrough";
 import { SECTOR_DEMAND } from "@/lib/constants/commodities";
 import type { CommodityType } from "@/lib/constants/commodities";
+import { applyPrecursorRecipePull } from "@/lib/market/producerMarket/consumerEconomyRules";
 import { priceRealizationFactor } from "./priceRealization";
 
 const ratios = (entries: Partial<Record<CommodityType, number>>) =>
@@ -17,16 +18,25 @@ describe("sectorInputCostIndex", () => {
     expect(sectorInputCostIndex("agriculture", ratios({}))).toBe(1);
   });
 
-  it("weights each input by its recipe rate", () => {
-    // Only fertilizers moved; cost pressure uses the billed realization factor.
-    const recipe = SECTOR_DEMAND.agriculture!;
-    const totalRate = recipe.reduce((s, r) => s + r.rate, 0);
-    const fert = recipe.find((r) => r.commodity === "fertilizers")!.rate;
+  it("weights each input by its effective recipe rate including precursor pull", () => {
+    // Only fertilizers moved; cost pressure uses the billed realization factor
+    // over the same effective recipe (base + precursor overlay) the engine bills.
+    const baseMap = Object.fromEntries(
+      SECTOR_DEMAND.agriculture!.map((r) => [r.commodity, r.rate])
+    );
+    const effective = applyPrecursorRecipePull("agriculture", baseMap, 1);
+    const totalRate = Object.values(effective).reduce((s, r) => s + (r ?? 0), 0);
+    const fert = effective.fertilizers!;
     const expected = (fert * priceRealizationFactor(2) + (totalRate - fert)) / totalRate;
     expect(sectorInputCostIndex("agriculture", ratios({ fertilizers: 2 }))).toBeCloseTo(
       expected,
       10
     );
+  });
+
+  it("includes logistics precursor inputs (oil and steel) in freight cost pass-through", () => {
+    expect(sectorInputCostIndex("logistics", ratios({ oil: 6 }))).toBeGreaterThan(1);
+    expect(costPassThroughMultiplier("freight", ratios({ oil: 6 }))).toBeGreaterThan(1);
   });
 });
 
@@ -60,8 +70,12 @@ describe("costPassThroughMultiplier", () => {
   });
 
   it("caps runaway chains", () => {
+    const baseMap = Object.fromEntries(
+      SECTOR_DEMAND.agriculture!.map((r) => [r.commodity, r.rate])
+    );
+    const effective = applyPrecursorRecipePull("agriculture", baseMap, 1);
     const everythingExpensive = ratios(
-      Object.fromEntries(SECTOR_DEMAND.agriculture!.map((r) => [r.commodity, 10]))
+      Object.fromEntries(Object.keys(effective).map((commodity) => [commodity, 10]))
     );
     expect(costPassThroughMultiplier("food", everythingExpensive)).toBe(
       1 + COST_PASS_THROUGH_BETA * (priceRealizationFactor(10) - 1)

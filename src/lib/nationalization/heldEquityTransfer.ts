@@ -5,7 +5,7 @@ import { transferFinancialHoldings } from "./transferFinancialHoldings";
  * their shares to the National Corporation without a second cash payout.
  */
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { corpLiquidCapitalToAnchor } from "@/lib/currency/corporationCapital";
 

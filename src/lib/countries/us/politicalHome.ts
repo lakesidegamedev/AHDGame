@@ -1,5 +1,4 @@
 import type { Db } from "mongodb";
-import type { GameState } from "@/lib/db/types/gameState";
 import type { State } from "@/lib/db/types/state";
 import { getHouseSeats } from "@/lib/constants/states";
 import { admittedStateIdsAsOf, TERRITORY_ADMISSIONS } from "@/lib/elections/statehoodAdmission";
@@ -25,19 +24,36 @@ export async function loadUsPoliticalStateIds(db: Db): Promise<{
   );
   const preset = gameState?.preset;
   const currentYear = gameState?.currentYear ?? Number.POSITIVE_INFINITY;
-  const admissionBearing = await statesCollection(db)
-    .find<{ _id: string; admittedYear?: number }>(
-      { countryId: "US", admittedYear: { $type: NUMERIC_BSON_TYPE } },
-      { projection: { _id: 1, admittedYear: 1 } }
+  const presetStates = Object.keys(getHouseSeats(preset));
+  const territorialIds = TERRITORY_ADMISSIONS.map((territory) => territory.stateId);
+  const changedStates = await statesCollection(db)
+    .find<Pick<State, "_id" | "admittedYear" | "countryId">>(
+      {
+        $or: [
+          { countryId: "US", admittedYear: { $type: NUMERIC_BSON_TYPE } },
+          {
+            countryId: { $ne: "US" },
+            _id: { $in: [...new Set([...presetStates, ...territorialIds])] },
+            regionalAccession: { $exists: true },
+          },
+        ],
+      },
+      { projection: { _id: 1, admittedYear: 1, countryId: 1 } }
     )
     .toArray();
-  const admittedIds = new Set(admittedStateIdsAsOf(admissionBearing, currentYear));
-  const politicalIds = new Set<string>([...Object.keys(getHouseSeats(preset)), ...admittedIds]);
-  const residentPoliticalIds = new Set<string>([
-    ...politicalIds,
-    "DC",
-    ...TERRITORY_ADMISSIONS.map((territory) => territory.stateId),
-  ]);
+  const admittedIds = new Set(
+    admittedStateIdsAsOf(
+      changedStates.filter((state) => state.countryId == null || state.countryId === "US"),
+      currentYear
+    )
+  );
+  const politicalIds = new Set<string>([...presetStates, ...admittedIds]);
+  const residentPoliticalIds = new Set<string>([...politicalIds, "DC", ...territorialIds]);
+  for (const state of changedStates) {
+    if (state.countryId == null || state.countryId === "US") continue;
+    politicalIds.delete(state._id);
+    residentPoliticalIds.delete(state._id);
+  }
   return { preset, currentYear, admittedIds, politicalIds, residentPoliticalIds };
 }
 

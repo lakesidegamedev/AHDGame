@@ -35,7 +35,8 @@ import {
   type CurrencyCode,
 } from "../../src/lib/constants/currencies";
 import type { CountryId } from "../../src/lib/constants/countries";
-import type { Character, ExchangeRate } from "../../src/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 
 const MARKER_ID = "migrate-campaign-funds-to-home-currency";
 const APPLY = process.argv.includes("--apply");

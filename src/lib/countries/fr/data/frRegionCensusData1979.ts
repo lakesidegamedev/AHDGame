@@ -7,7 +7,7 @@
  * Every dimension sums to 100.
  */
 
-import type { FRRegionLayer1 } from "@/lib/seeds/fr/frRegionCensusData";
+import type { FRRegionLayer1 } from "@/lib/countries/fr/data/frRegionCensusData";
 
 export const frRegionCensusData1979: Record<string, FRRegionLayer1> = {
   FR_IDF: {

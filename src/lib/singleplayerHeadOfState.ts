@@ -1,5 +1,7 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Character, ElectedOfficial, NPP, OfficeType } from "@/lib/db/types";
+import type { Character, OfficeType } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import { getCountryConfig, isParliamentarySystem, type CountryId } from "@/lib/constants/countries";
 import { getExecutiveOfficialFilter } from "@/lib/elections/executiveOfficeFilters";

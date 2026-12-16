@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { RU_CABINET_MECHANICS } from "./ruCabinetMechanics";
-import { RU_CABINET_POSITIONS } from "./ruCabinet";
-import { DD_CABINET_POSITIONS } from "./ddCabinet";
-import { RU_MINISTERIAL_ORDERS } from "./ruCabinetOrders";
-import { DD_MINISTERIAL_ORDERS } from "./ddCabinetOrders";
+import { RU_CABINET_MECHANICS } from "@/lib/countries/ru/cabinet/ruCabinetMechanics";
+import { RU_CABINET_POSITIONS } from "@/lib/countries/ru/cabinet/ruCabinet";
+import { DD_CABINET_POSITIONS } from "@/lib/countries/dd/cabinet/ddCabinet";
+import { RU_MINISTERIAL_ORDERS } from "@/lib/countries/ru/cabinet/ruCabinetOrders";
+import { DD_MINISTERIAL_ORDERS } from "@/lib/countries/dd/cabinet/ddCabinetOrders";
 import { getMinisterialOrders } from "./cabinetOrders";
 import { resolveMetricPath } from "@/lib/cabinet/resolveMetricPath";
 import { metricCategories } from "@/lib/constants/metricDefinitions";

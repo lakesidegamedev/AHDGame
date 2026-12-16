@@ -1,4 +1,4 @@
-import type { MetricPresetBundle } from "@/lib/seeds/cn/cnMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/cn/data/cnMetricPresets";
 
 /*
  * 1953 China seed metrics.

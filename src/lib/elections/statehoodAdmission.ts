@@ -215,9 +215,11 @@ export function isUsPoliticalState(
   preset: string | undefined,
   admittedIds: ReadonlySet<string> = new Set()
 ): boolean {
-  if (!isUsElectoralState(stateId)) return false;
-  if (getHouseSeats(preset)[stateId] != null) return true;
-  return admittedIds.has(stateId);
+  if (stateId === "DC") return false;
+  return (
+    admittedIds.has(stateId) ||
+    (isUsElectoralState(stateId) && getHouseSeats(preset)[stateId] != null)
+  );
 }
 
 /**

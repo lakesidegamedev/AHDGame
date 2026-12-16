@@ -20,7 +20,7 @@ import { ObjectId, type Db } from "mongodb";
 import { withAuditedGrant } from "@/lib/audit/grants/recordGrant";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
-import type { ExchangeRate } from "@/lib/db/types";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
 import { runWithLedgerTurn } from "@/lib/ledger/ledgerTurn";
 import type {

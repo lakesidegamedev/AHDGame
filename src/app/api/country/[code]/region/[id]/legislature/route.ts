@@ -8,7 +8,11 @@ import {
 } from "@/lib/constants/countries";
 import { subNationalChamberSeats } from "@/lib/constants/states";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
-import type { State, ElectedOfficial, PoliticalParty, Character, NPP } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -33,7 +37,10 @@ export async function GET(
 
     const db = await getDb();
 
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { _id: 1, name: 1, stateSenateSeats: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "State not found");
     }
@@ -43,7 +50,12 @@ export async function GET(
       .toArray();
 
     // Filter parties by country to avoid cross-country sequential ID collisions
-    const parties = await politicalPartiesCollection(db).find({ countryId }).toArray();
+    const parties = await politicalPartiesCollection(db)
+      .find(
+        { countryId },
+        { projection: { sequentialId: 1, color: 1, name: 1, economicPosition: 1 } }
+      )
+      .toArray();
     const partyMap = new Map(parties.map((p) => [String(p.sequentialId), p]));
 
     const composition: Record<

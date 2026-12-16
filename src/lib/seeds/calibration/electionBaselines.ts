@@ -27,7 +27,7 @@ import { deriveRegionLeans } from "./deriveRegionLeans";
  * `leanToMargin(lean) = -lean*10` projects a derived lean back to a margin.
  *
  * Keep `ELECTION_BASELINES` in sync with `PRESET_MARGINS` in
- * `src/lib/seeds/reference/statePartyOrg.ts`.
+ * `src/lib/countries/us/data/usStatePartyOrg.ts`.
  */
 
 export interface ElectionBaseline {

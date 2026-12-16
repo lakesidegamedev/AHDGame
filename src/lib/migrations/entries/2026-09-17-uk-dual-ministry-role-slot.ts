@@ -1,4 +1,4 @@
-import type { Db } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 import { MINISTERIAL_ACTION_CAP } from "@/lib/constants/cabinetMechanicsTypes";
 import { getCalendarDayInTimezone } from "@/lib/time/dailyReset";
 import {
@@ -18,7 +18,7 @@ const LEGACY_ONE_SEAT_INDEX = "cabinetMembers_countryId_characterId";
 interface UkCabinetRow {
   _id: unknown;
   positionId: string;
-  characterId: { toString(): string } | null;
+  characterId: ObjectId | null;
   ministerialActions?: number;
   lastMinisterialActionResetDay?: string;
   roleSlot?: UkMinisterialRoleSlot;
@@ -134,7 +134,7 @@ async function backfillUkDualMinistry(db: Db, dryRun: boolean): Promise<Migratio
   let poolsInitialized = 0;
   for (const held of rowsByHolder.values()) {
     const holderId = held[0]!.characterId;
-    if (holderId == null || typeof holderId !== "object") continue;
+    if (!(holderId instanceof ObjectId)) continue;
     const shared = sharedPoolFromRows(
       held.map((row) => ({
         remaining: row.ministerialActions ?? MINISTERIAL_ACTION_CAP,
@@ -143,8 +143,7 @@ async function backfillUkDualMinistry(db: Db, dryRun: boolean): Promise<Migratio
       MINISTERIAL_ACTION_CAP
     );
     const result = await charactersCollection(db).updateOne(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      { _id: holderId as any, sharedMinisterialActions: { $exists: false } },
+      { _id: holderId, sharedMinisterialActions: { $exists: false } },
       {
         $set: {
           sharedMinisterialActions: shared.remaining,

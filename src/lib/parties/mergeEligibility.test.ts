@@ -7,7 +7,7 @@ vi.mock("@/lib/db/sessionDb", () => ({
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CommitteeProposal } from "@/lib/db/types/committeeProposal";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { assertMergeEligibility, MergeEligibilityError } from "./mergeEligibility";

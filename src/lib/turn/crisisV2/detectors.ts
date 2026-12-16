@@ -11,12 +11,15 @@ import { DEFAULT_REOPEN_COOLDOWN_TURNS } from "@/lib/crises/v2/types";
 import type { StreakRecord } from "@/lib/crises/v2/streak";
 import {
   bankStressProvider,
+  deflationDepthProvider,
   energyPriceGapProvider,
   gdpGrowthProvider,
+  inflationExcessProvider,
   bondYieldPressureProvider,
-  loadStateMetricValues,
+  loadStateMetrics,
   unrestGapProvider,
 } from "./inputProviders";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import {
   getCrisisDefinition,
   type CrisisInputContext,
@@ -42,6 +45,33 @@ interface DetectorWorld {
 }
 
 const worldCache = new WeakMap<Db, { turn: number; world: Promise<DetectorWorld> }>();
+const expectationsFlagCache = new WeakMap<Db, { turn: number; enabled: Promise<boolean> }>();
+
+function loadConsumerExpectationsFlag(db: Db, turn: number): Promise<boolean> {
+  const cached = expectationsFlagCache.get(db);
+  if (cached?.turn === turn) return cached.enabled;
+  const enabled = (async (): Promise<boolean> => {
+    const col = gameConfigCollection(db) as {
+      findOne?: typeof db.collection extends never
+        ? never
+        : (
+            ...args: unknown[]
+          ) => Promise<{ consumerInflationExpectationsEnabled?: boolean } | null>;
+    };
+    if (typeof col.findOne !== "function") return false;
+    try {
+      const doc = await col.findOne(
+        { _id: "default" },
+        { projection: { consumerInflationExpectationsEnabled: 1 } }
+      );
+      return doc?.consumerInflationExpectationsEnabled === true;
+    } catch {
+      return false;
+    }
+  })();
+  expectationsFlagCache.set(db, { turn, enabled });
+  return enabled;
+}
 
 /** Every country and region, read once per turn and shared by all detectors. */
 export function loadDetectorWorld(db: Db, turn: number): Promise<DetectorWorld> {
@@ -61,10 +91,17 @@ export function loadDetectorWorld(db: Db, turn: number): Promise<DetectorWorld> 
       stateIdsByCountry.set(state.countryId, ids);
       countryByState.set(state._id, state.countryId);
     }
+    const allStateIds = states.map((state) => state._id);
     return {
-      inputs: { db, turn, countryIds: new Set(stateIdsByCountry.keys()), stateIdsByCountry },
+      inputs: {
+        db,
+        turn,
+        countryIds: new Set(stateIdsByCountry.keys()),
+        stateIdsByCountry,
+        stateIds: allStateIds,
+      },
       countryByState,
-      allStateIds: states.map((state) => state._id),
+      allStateIds,
     };
   })();
   worldCache.set(db, { turn, world });
@@ -111,12 +148,17 @@ function countryReadings(provider: CrisisInputProvider) {
   };
 }
 
+function expectationsGatedCountryReadings(provider: CrisisInputProvider) {
+  const reader = countryReadings(provider);
+  return async (world: DetectorWorld): Promise<DetectorReading[]> => {
+    const enabled = await loadConsumerExpectationsFlag(world.inputs.db, world.inputs.turn);
+    if (!enabled) return [];
+    return reader(world);
+  };
+}
+
 async function readRegionalUnemployment(world: DetectorWorld): Promise<DetectorReading[]> {
-  const values = await loadStateMetricValues(
-    world.inputs.db,
-    [...world.countryByState.keys()],
-    "unemploymentRate"
-  );
+  const { unemploymentRate: values } = await loadStateMetrics(world.inputs);
   const readings: DetectorReading[] = [];
   for (const [stateId, value] of values) {
     const countryId = world.countryByState.get(stateId);
@@ -211,6 +253,30 @@ export const DETECTOR_SOURCES: readonly DetectorSource[] = [
       priority: 3,
     },
     read: countryReadings(unrestGapProvider),
+  },
+  {
+    spec: {
+      id: "detector-deflation-trap",
+      definitionId: "emergent-deflation-trap",
+      scope: "national",
+      comparator: "atLeast",
+      threshold: 1.0,
+      sustainedTurns: 8,
+      priority: 6,
+    },
+    read: expectationsGatedCountryReadings(deflationDepthProvider),
+  },
+  {
+    spec: {
+      id: "detector-inflation-crisis",
+      definitionId: "emergent-inflation-crisis",
+      scope: "national",
+      comparator: "atLeast",
+      threshold: 4.5,
+      sustainedTurns: 6,
+      priority: 6,
+    },
+    read: expectationsGatedCountryReadings(inflationExcessProvider),
   },
 ];
 

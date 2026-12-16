@@ -19,7 +19,7 @@
 
 import * as Sentry from "@sentry/nextjs";
 import type { Db, Document, Filter, ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { type MoneyMoveRecordLeg } from "@/lib/banking/moneyMove";
 import { resumeSettlement, unfinishedSettlementFilter } from "@/lib/banking/settlementJournal";
 import { resolveFailedBankDepositors } from "@/lib/banking/insurance";
@@ -97,19 +97,16 @@ async function missingSettlementTargets(
     wanted.set(leg.collection, rows);
   });
 
-  const missing: Array<{ index: number; collection: string; id: unknown }> = [];
-  // This loop walks the target collections (at most five), not the legs: each
-  // read is already one `$in` per collection. Keeping the read in a helper
-  // also keeps the architecture rule's per-row heuristic from reading it as
-  // one query per leg.
-  for (const [collection, rows] of wanted) {
-    if (rows.length > MAX_PREFLIGHT_LEGS) continue;
-    const present = await existingTargetIds(db, collection, rows);
-    for (const row of rows) {
-      if (!present.has(targetIdentity(row.id))) missing.push({ ...row, collection });
-    }
-  }
-  return missing;
+  const checked = await Promise.all(
+    [...wanted].map(async ([collection, rows]) => {
+      if (rows.length > MAX_PREFLIGHT_LEGS) return [];
+      const present = await existingTargetIds(db, collection, rows);
+      return rows
+        .filter((row) => !present.has(targetIdentity(row.id)))
+        .map((row) => ({ ...row, collection }));
+    })
+  );
+  return checked.flat();
 }
 
 async function existingTargetIds(
@@ -226,15 +223,20 @@ export async function recoverBankingSettlements(
     .sort({ createdAt: 1 })
     .limit(MAX_RECORDS_PER_PASS)
     .toArray();
-  for (const record of partial) {
+  const missingTargetsByRecord = await Promise.all(
+    partial.map((record) => {
+      if (estateKeys.has(record._id)) return [];
+      const special =
+        record.atomicDocument ||
+        record.legacyInterestBatch ||
+        record.locSettlement ||
+        record.treasuryReserveTransfer;
+      return !special && record.legs?.length ? missingSettlementTargets(db, record.legs) : [];
+    })
+  );
+  for (const [index, record] of partial.entries()) {
     if (estateKeys.has(record._id)) continue;
-    const special =
-      record.atomicDocument ||
-      record.legacyInterestBatch ||
-      record.locSettlement ||
-      record.treasuryReserveTransfer;
-    const missingTargets =
-      !special && record.legs?.length ? await missingSettlementTargets(db, record.legs) : [];
+    const missingTargets = missingTargetsByRecord[index]!;
     if (missingTargets.length > 0) {
       const first = missingTargets[0];
       summary.stillPartial.push({

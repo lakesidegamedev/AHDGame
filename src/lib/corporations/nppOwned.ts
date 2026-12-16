@@ -8,14 +8,18 @@
  * being minded, not part of the NPP field, and grouping it with NPPs would tell
  * its owner their company was absorbed into the background.
  *
- * The presence of `caretakerCeo` is what separates the two.
+ * A `caretakerCeo` stash naming a real owner is what separates the two. A stash
+ * naming the system sentinel user is not an owner (`caretakerStashHasOwner`):
+ * ownerless corps were once given one by mistake and must still read as NPP.
  *
  * A corp with no `ceoType` is player-owned: the field defaults to `"character"`
  * and predates NPP corps.
  */
+import { caretakerStashHasOwner } from "./ownerIdentity";
+
 export function isNppOwned(
   corp: { ceoType?: string | null; caretakerCeo?: unknown } | null | undefined
 ): boolean {
   if (!corp) return false;
-  return corp.ceoType === "npp" && !corp.caretakerCeo;
+  return corp.ceoType === "npp" && !caretakerStashHasOwner(corp.caretakerCeo);
 }

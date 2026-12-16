@@ -44,24 +44,38 @@ function renderModal(cooldownTurnsRemaining?: number) {
 }
 
 describe("SpinOffModal cooldown", () => {
-  it("warns that a spin-off starts a 168 turn cooldown before the player commits", () => {
+  it("warns that a spin-off starts a 24 turn cooldown before the player commits", () => {
     renderModal();
-    expect(screen.getByText(/168 turn cooldown, about a week/)).toBeTruthy();
+    expect(screen.getByText(/24 turn cooldown \(1 game day\)/)).toBeTruthy();
     const button = screen.getByRole("button", { name: "Spin off" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true); // no name yet, but not because of a cooldown
   });
 
   it("shows the remaining cooldown and blocks the action", () => {
-    renderModal(42);
-    expect(screen.getByText("Spin-off is on cooldown for 42 more turns.")).toBeTruthy();
-    expect(screen.queryByText(/168 turn cooldown/)).toBeNull();
-    const button = screen.getByRole("button", { name: "Cooldown: 42 turns" }) as HTMLButtonElement;
+    renderModal(12);
+    expect(screen.getByText("Spin-off is on cooldown for 12 more turns.")).toBeTruthy();
+    expect(screen.queryByText(/24 turn cooldown/)).toBeNull();
+    const button = screen.getByRole("button", { name: "Cooldown: 12 turns" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
   });
 
   it("says turn, not turns, on the last turn of the cooldown", () => {
     renderModal(1);
     expect(screen.getByText("Spin-off is on cooldown for 1 more turn.")).toBeTruthy();
+  });
+
+  it("submits optional starting working capital when provided", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue({ ok: true, json: async () => ({ newCorporationId: "new" }) } as Response);
+    renderModal();
+    fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "Seeded Sub" } });
+    fireEvent.change(screen.getByLabelText(/Starting working capital/i), {
+      target: { value: "250000" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Spin off" }));
+    expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string).startingCashLocal).toBe(250000);
+    fetchMock.mockRestore();
   });
 });
 

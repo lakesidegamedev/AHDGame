@@ -17,6 +17,7 @@ interface BillDiscussionPanelProps {
   apiBase: string;
   /** Label used in the "only X members may post" hint, e.g. "Congress" / "Dáil". */
   chamberLabel: string;
+  general?: boolean;
 }
 
 const MAX_POST_LENGTH = 1000;
@@ -30,7 +31,11 @@ const EMPTY: BillDiscussionListResult = {
   viewerIsAdmin: false,
 };
 
-export function BillDiscussionPanel({ apiBase, chamberLabel }: BillDiscussionPanelProps) {
+export function BillDiscussionPanel({
+  apiBase,
+  chamberLabel,
+  general = false,
+}: BillDiscussionPanelProps) {
   const { showToast } = useToast();
   const [data, setData] = useState<BillDiscussionListResult>(EMPTY);
   const [page, setPage] = useState(1);
@@ -54,11 +59,14 @@ export function BillDiscussionPanel({ apiBase, chamberLabel }: BillDiscussionPan
       try {
         const res = await fetch(`${apiBase}/discussions?page=${targetPage}`);
         if (res.ok) setData(await res.json());
+        else showToast("Could not load discussions.");
+      } catch {
+        showToast("Could not load discussions.");
       } finally {
         setLoading(false);
       }
     },
-    [apiBase]
+    [apiBase, showToast]
   );
 
   useEffect(() => {
@@ -119,11 +127,15 @@ export function BillDiscussionPanel({ apiBase, chamberLabel }: BillDiscussionPan
     <div className="rounded-xl border border-card-border bg-card p-5 space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-body-lg font-semibold">Floor debate</h3>
+          <h3 className="text-body-lg font-semibold">
+            {general ? "General discussion" : "Floor debate"}
+          </h3>
           <p className="text-body-sm text-muted">
-            {data.total === 0
-              ? "Make the case for or against this bill."
-              : `${data.total} ${data.total === 1 ? "post" : "posts"} so far.`}
+            {general
+              ? "Discuss proposals and negotiate agreements in public. Posts do not change votes."
+              : data.total === 0
+                ? "Make the case for or against this bill."
+                : `${data.total} ${data.total === 1 ? "post" : "posts"} so far.`}
           </p>
         </div>
         <span className="shrink-0 rounded-full border border-card-border bg-background px-2.5 py-0.5 text-body-sm font-medium tabular-nums text-muted">
@@ -153,9 +165,11 @@ export function BillDiscussionPanel({ apiBase, chamberLabel }: BillDiscussionPan
             maxLength={MAX_POST_LENGTH}
             rows={focused || draft ? 3 : 1}
             placeholder={
-              data.total === 0
-                ? "Open the debate. Where do you stand on this bill?"
-                : "Add your voice to the debate..."
+              general
+                ? "Post a public message to the legislature"
+                : data.total === 0
+                  ? "Open the debate. Where do you stand on this bill?"
+                  : "Add your voice to the debate..."
             }
             className="block w-full resize-none rounded-lg bg-transparent px-3 py-2.5 text-body text-foreground placeholder:text-muted/60 focus:outline-none"
           />
@@ -204,7 +218,7 @@ export function BillDiscussionPanel({ apiBase, chamberLabel }: BillDiscussionPan
         </div>
       ) : data.posts.length === 0 ? (
         <p className="py-4 text-center text-body-sm text-muted">
-          No one has spoken on this bill yet.
+          {general ? "No public messages yet." : "No one has spoken on this bill yet."}
         </p>
       ) : (
         <ul className="-mx-2 space-y-1">

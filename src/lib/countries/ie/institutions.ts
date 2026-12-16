@@ -1,7 +1,7 @@
 import type { CountryInstitutions } from "../contract";
-import { IE_CABINET_POSITIONS } from "@/lib/constants/ieCabinet";
-import { IE_MINISTERIAL_ORDERS } from "@/lib/constants/ieCabinetOrders";
-import { IE_CABINET_MECHANICS } from "@/lib/constants/ieCabinetMechanics";
+import { IE_CABINET_POSITIONS } from "@/lib/countries/ie/cabinet/ieCabinet";
+import { IE_MINISTERIAL_ORDERS } from "@/lib/countries/ie/cabinet/ieCabinetOrders";
+import { IE_CABINET_MECHANICS } from "@/lib/countries/ie/cabinet/ieCabinetMechanics";
 import {
   IE_CABINET_GROUPS,
   IE_CABINET_SEAT_IDS,

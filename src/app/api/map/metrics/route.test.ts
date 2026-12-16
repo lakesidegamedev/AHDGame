@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { GET } from "./route";
 import { loadMapMetrics } from "@/lib/map/metricsService";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn().mockResolvedValue({}) }));
-vi.mock("@/lib/elections/usPoliticalHome", () => ({
+vi.mock("@/lib/countries/us/politicalHome", () => ({
   loadUsPoliticalStateIds: vi.fn().mockResolvedValue({ politicalIds: new Set(["CA", "TX"]) }),
 }));
 vi.mock("@/lib/map/metricsService", () => ({

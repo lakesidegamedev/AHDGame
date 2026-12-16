@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { makeCharacter } from "@/lib/test-utils/factories";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { getDb } from "@/lib/mongodb";
 import { requireHumanSession } from "@/lib/api/requireAuth";
 import { getElectionOpponents } from "@/lib/actions/electionOpponents";
@@ -13,6 +13,7 @@ import { getGameState } from "@/lib/gameState";
 import { resolvePresidentApproval } from "@/lib/elections/engine/presidentialCoattail";
 import { loadCampaignActionPrices } from "@/lib/actions/campaignActionPrices";
 import { POST } from "./route";
+import { buildPollOverview } from "@/lib/actions/pollCommission";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({
@@ -52,6 +53,7 @@ describe("commissioning a campaign-aware poll", () => {
   let db: ReturnType<typeof createMockDb>;
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 10, isActive: true } as never);
     db = createMockDb();
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
     const character = makeCharacter({
@@ -91,6 +93,100 @@ describe("commissioning a campaign-aware poll", () => {
       cells: [],
       bonusesByCandidate: {},
     });
+  });
+
+  it.each([true, false])(
+    "uses the current projection for primary=%s, not an old poll",
+    async (inPrimary) => {
+      const rival = {
+        candidateId: "rival",
+        name: "Rival",
+        party: "7",
+        isNPP: true,
+        economicPosition: 0,
+        socialPosition: 0,
+        favorability: 40,
+        politicalInfluence: 40,
+        overallAppeal: 20,
+        totalPotentialVoters: 0,
+        totalEstimatedVoters: 0,
+      };
+      vi.mocked(getElectionOpponents).mockResolvedValue({
+        electionId: new ObjectId().toString(),
+        electionType: "senate",
+        state: "CA",
+        candidateId: "mine",
+        campaignRulesVersion: 1,
+        inPrimary,
+        opponents: [rival],
+      });
+      const character = await db.collection("characters").findOne();
+      character.lastPollLarge = {
+        takenAt: new Date(),
+        granular: {},
+        totalPotentialVoters: 9730000,
+        inRaceVoteShare: { myVotes: 9730000, opponentVotes: { old: 1 } },
+      };
+      const response = await buildPollOverview({
+        userId: character.userId.toString(),
+        pollType: "large",
+      });
+      expect((await response.json()).currentRaceVotes).toEqual({
+        myVotes: 550,
+        opponentVotes: { rival: 450 },
+      });
+      expect(projectCampaignPoll).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.any(String),
+        character,
+        null,
+        expect.any(Array),
+        inPrimary
+      );
+    }
+  );
+
+  it("does not substitute zero when the projection lacks the current opponent", async () => {
+    vi.mocked(projectCampaignPoll).mockResolvedValue({
+      myCandidateId: "mine",
+      totalPool: 1000,
+      votes: { mine: 1000, old: 0 },
+      cells: [],
+      bonusesByCandidate: {},
+    });
+    vi.mocked(getElectionOpponents).mockResolvedValue({
+      electionId: new ObjectId().toString(),
+      electionType: "senate",
+      state: "CA",
+      candidateId: "mine",
+      inPrimary: true,
+      opponents: [
+        {
+          candidateId: "rival",
+          name: "Rival",
+          party: "7",
+          isNPP: true,
+          economicPosition: 0,
+          socialPosition: 0,
+          favorability: 40,
+          politicalInfluence: 40,
+        },
+      ],
+    });
+    const character = await db.collection("characters").findOne();
+    const response = await buildPollOverview({
+      userId: character.userId.toString(),
+      pollType: "large",
+    });
+    expect((await response.json()).currentRaceVotes).toBeNull();
+  });
+
+  it("refuses a paused world before charging or saving the poll", async () => {
+    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 10, isActive: false } as never);
+    const response = await POST(request());
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "game_paused" });
+    expect(db.collection("characters").updateOne).not.toHaveBeenCalled();
   });
 
   it("persists the shared campaign projection when charging for a poll", async () => {

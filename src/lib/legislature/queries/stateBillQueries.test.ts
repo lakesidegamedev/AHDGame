@@ -304,6 +304,15 @@ describe("getStateLegislatureBillDetail — frozen snapshot for concluded bills 
       countryId: "US",
       title: "Too many prisons",
       summary: "State prisons are expensive",
+      category: "appropriations",
+      supplyPlan: { kind: "annual", periodStart: 1, lines: [] },
+      supplyStatement: {
+        asOfTurn: 3,
+        currencyCode: "USD",
+        proposalPeriodStart: 1,
+        proposedTotal: 148,
+        lines: [{ id: "prisons", title: "Correctional services", proposedAnnual: 148 }],
+      },
       sponsorName: "Jo",
       sponsorParty: "1",
       status: "enacted",
@@ -363,7 +372,7 @@ describe("getStateLegislatureBillDetail — frozen snapshot for concluded bills 
   }
 
   it("shows the frozen snapshot tally, not a live-scoped collapse, after chamber turnover", async () => {
-    const { db } = seedDb();
+    const { db, bill } = seedDb();
 
     const detail = await getStateLegislatureBillDetail(db as unknown as Db, {
       countryId: "US",
@@ -374,6 +383,7 @@ describe("getStateLegislatureBillDetail — frozen snapshot for concluded bills 
 
     expect(detail).not.toBeNull();
     // Frozen result — NOT the collapsed 14 / 0 a live re-scope would produce.
+    expect(detail!.supplyStatement).toEqual(bill.supplyStatement);
     expect(detail!.votesFor).toBe(14);
     expect(detail!.votesAgainst).toBe(17);
     expect(detail!.votesAbstain).toBe(0);

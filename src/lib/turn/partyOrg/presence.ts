@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { ElectedOfficial, StatePartyOrg, PartyBudget, NPP } from "@/lib/db/types";
+import { DEFAULT_LEGACY_COUNTRY_ID, type CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { nppsCollection } from "@/lib/db/repositories/npps";
@@ -22,12 +22,25 @@ import { partyBudgetCollection } from "@/lib/db/repositories/partyBudget";
 export async function checkPartyPresence(
   db: Db,
   stateId: string,
-  partyId: string
+  partyId: string,
+  countryId?: CountryId
 ): Promise<boolean> {
+  const country = countryId
+    ? countryId === DEFAULT_LEGACY_COUNTRY_ID
+      ? {
+          $or: [
+            { countryId },
+            { countryId: { $exists: false } },
+            { countryId: { $type: "null" as const } },
+          ],
+        }
+      : { countryId }
+    : {};
   // Check for player characters
   const playerCount = await charactersCollection(db).countDocuments({
     party: partyId,
     homeState: stateId,
+    ...country,
   });
   if (playerCount > 0) return true;
 
@@ -35,6 +48,7 @@ export async function checkPartyPresence(
   const officialCount = await electedOfficialsCollection(db).countDocuments({
     party: partyId,
     state: stateId,
+    ...country,
   });
   if (officialCount > 0) return true;
 
@@ -43,6 +57,7 @@ export async function checkPartyPresence(
     party: partyId,
     homeState: stateId,
     retiredAt: null,
+    ...country,
   });
   if (nppCount > 0) return true;
 

@@ -1,8 +1,11 @@
 import type { Db } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { RU_LAWS } from "@/lib/politicalLegislation/laws/ruLaws";
-import { calculateRuRegionalGrant, processRURegionalBudgets } from "./ruRegionalBudget";
+import { RU_LAWS } from "@/lib/countries/ru/data/ruLaws";
+import {
+  calculateRuRegionalGrant,
+  processRURegionalBudgets,
+} from "../countries/ru/ruRegionalBudget";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 

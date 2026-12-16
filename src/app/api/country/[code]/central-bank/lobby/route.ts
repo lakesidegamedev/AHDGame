@@ -105,7 +105,18 @@ export async function POST(request: Request, context: RouteContext) {
         // bucket we'll deduct from). The old check compared internal-unit total wealth
         // to a home-face amount, a unit mismatch that let savings-heavy players pass
         // and then underflow their liquid balance on deduct.
-        const callerChar = await characters.findOne({ _id: auth.character._id });
+        const callerChar = await characters.findOne(
+          { _id: auth.character._id },
+          {
+            projection: {
+              _id: 1,
+              countryId: 1,
+              cashOnHand: 1,
+              currencyBalances: 1,
+              autoConvertEnabled: 1,
+            },
+          }
+        );
         if (!callerChar) {
           return NextResponse.json(badRequest("Character not found").toJson(), { status: 400 });
         }
@@ -135,7 +146,7 @@ export async function POST(request: Request, context: RouteContext) {
         }
 
         // Get target character name
-        const target = await characters.findOne({ _id: targetId });
+        const target = await characters.findOne({ _id: targetId }, { projection: { name: 1 } });
         if (!target)
           return NextResponse.json(badRequest("Target character not found").toJson(), {
             status: 400,

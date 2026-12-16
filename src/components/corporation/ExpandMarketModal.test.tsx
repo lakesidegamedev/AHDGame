@@ -10,7 +10,6 @@ import {
   within,
 } from "@testing-library/react";
 import type { ComponentProps, ReactElement } from "react";
-import { Profiler } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../../../messages/en/corporations.json";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -110,7 +109,8 @@ describe("ExpandMarketModal plants market finder", () => {
 
     await screen.findAllByText("California");
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("sectorType=agriculture&mode=unowned&ownership=unowned")
+      expect.stringContaining("sectorType=agriculture&mode=unowned&ownership=unowned"),
+      expect.objectContaining({ signal: expect.anything() })
     );
     const sectorTypeSelect = screen.getByLabelText("Sector type") as HTMLSelectElement;
     expect(sectorTypeSelect.value).toBe("agriculture");
@@ -129,7 +129,7 @@ describe("ExpandMarketModal plants market finder", () => {
     expect(screen.getAllByText("Can enter now").length).toBeGreaterThan(0);
     expect(
       screen.getByText(
-        "Some demand is local to each state. Other demand is shared across reachable markets in the same country, so state estimates can overlap. These estimates are not a sales guarantee."
+        "Ranks affordable markets by unmet demand for all outputs, then by lower entry cost. Demand shared across states can overlap."
       )
     ).toBeTruthy();
     expect(screen.getByText(/Room to build: about 9,050 farms/)).toBeTruthy();
@@ -138,7 +138,10 @@ describe("ExpandMarketModal plants market finder", () => {
 
     fireEvent.change(screen.getByLabelText("Sector type"), { target: { value: "retail" } });
     await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("sectorType=retail"))
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("sectorType=retail"),
+        expect.objectContaining({ signal: expect.anything() })
+      )
     );
   });
 
@@ -190,7 +193,7 @@ describe("ExpandMarketModal plants market finder", () => {
       sectorType: "agriculture",
       maximumCostLocal: 1600,
     });
-    expect(router.push).toHaveBeenCalledWith("/corporation/corp-1/sector/sector-9?build=1");
+    expect(router.push).toHaveBeenCalledWith("/corporation/corp-1/sector/sector-9");
   });
 
   it("quotes the selected strategy and submits its price limit", async () => {
@@ -253,7 +256,7 @@ describe("ExpandMarketModal plants market finder", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Build it" }));
     await waitFor(() =>
-      expect(router.push).toHaveBeenCalledWith("/corporation/corp-1/sector/sector-9?build=1")
+      expect(router.push).toHaveBeenCalledWith("/corporation/corp-1/sector/sector-9")
     );
     const finalBody = JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body));
     expect(finalBody).toMatchObject({
@@ -441,71 +444,75 @@ describe("ExpandMarketModal plants market finder", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ["NY", "New York"],
-    ["missing", "California"],
-  ])(
-    "selects deep-linked state %s once and resets for a new sector type",
-    async (stateId, name) => {
-      const renderedSelections: string[] = [];
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            ...marketResponse,
-            suggestions: [
-              marketResponse.suggestions[0],
-              { ...marketResponse.suggestions[0], stateId: "NY", stateName: "New York" },
-            ],
-          }),
-        })
-        .mockImplementation(suggestionReply);
-      vi.stubGlobal("fetch", fetchMock);
+  it("opens a deep-linked market directly without requesting the global ranking", async () => {
+    const fetchMock = vi.fn(async (url: string) => ({
+      ok: true,
+      json: async () =>
+        url.includes("expand-suggestions")
+          ? {
+              ...marketResponse,
+              suggestions: [
+                { ...marketResponse.suggestions[0], stateId: "NY", stateName: "New York" },
+              ],
+            }
+          : { affordable: true },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
 
-      render(
-        <Profiler
-          id="market-selection"
-          onRender={() => {
-            const selected = screen.queryByRole("button", { pressed: true });
-            if (selected) renderedSelections.push(selected.textContent ?? "");
-          }}
-        >
-          <ExpandMarketModal
-            corpId="corp-1"
-            primaryType="agriculture"
-            liquidCapital={25_400}
-            plantsMode
-            initialStateId={stateId}
-            onClose={() => undefined}
-          />
-        </Profiler>
-      );
+    render(
+      <ExpandMarketModal
+        corpId="corp-1"
+        primaryType="agriculture"
+        liquidCapital={25_400}
+        plantsMode
+        initialStateId="NY"
+        onClose={() => undefined}
+      />
+    );
 
-      await screen.findAllByText("New York");
-      // The linked market must already be selected when the fetched rows first
-      // appear, before any passive effect could reset a player's next click.
-      expect(renderedSelections[0]).toContain(name);
-      expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining(`&state=${stateId}`));
-      expect(
-        screen.getAllByRole("button", { name: new RegExp(name) })[0].getAttribute("aria-pressed")
-      ).toBe("true");
-      fireEvent.click(screen.getByRole("button", { name: "Review farm" }));
-      expect(await screen.findByText(`Review ${name}`)).toBeTruthy();
+    expect(await screen.findByText("Review New York")).toBeTruthy();
+    const requests = fetchMock.mock.calls
+      .map(([url]) => url)
+      .filter((url) => url.includes("expand-suggestions"));
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toContain("onlyState=NY");
+  });
 
-      fireEvent.click(screen.getByRole("button", { name: "Back to markets" }));
-      fireEvent.change(screen.getByLabelText("Sector type"), { target: { value: "retail" } });
-      await waitFor(() => expect(screen.queryByText("New York")).toBeNull());
-      expect(
-        screen.getAllByRole("button", { name: /California/ })[0].getAttribute("aria-pressed")
-      ).toBe("true");
-      fireEvent.click(screen.getByRole("button", { name: "Review store" }));
-      expect(await screen.findByText("Review California")).toBeTruthy();
-      expect(
-        fetchMock.mock.calls.filter((call) => String(call[0]).includes("expand-suggestions"))
-      ).toHaveLength(2);
-    }
-  );
+  it("looks up a chosen state while rankings are still loading", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("ownership=unowned")) return new Promise(() => {});
+      return {
+        ok: true,
+        json: async () =>
+          url.includes("/api/game/states")
+            ? [{ _id: "OH", name: "Ohio", countryId: "US" }]
+            : url.includes("onlyState=OH")
+              ? {
+                  ...marketResponse,
+                  suggestions: [
+                    { ...marketResponse.suggestions[0], stateId: "OH", stateName: "Ohio" },
+                  ],
+                }
+              : { affordable: true },
+      };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <ExpandMarketModal
+        corpId="corp-1"
+        primaryType="agriculture"
+        liquidCapital={25_400}
+        plantsMode
+        onClose={() => undefined}
+      />
+    );
+
+    const search = screen.getByRole("searchbox", { name: "Find a state or region" });
+    fireEvent.focus(search);
+    fireEvent.change(search, { target: { value: "Ohio" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Ohio US" }));
+    expect(await screen.findByText("Review Ohio")).toBeTruthy();
+  });
 
   it("shows room to build and no unowned revenue figure", async () => {
     vi.stubGlobal(

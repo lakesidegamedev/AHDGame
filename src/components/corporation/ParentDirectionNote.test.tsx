@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ParentDirectionNote } from "./ParentDirectionNote";
-vi.mock("./ceo/CeoCorporationSettingsModal", () => ({
+vi.mock("./ceo/RenameCorporationSection", () => ({
   RenameCorporationSection: () => <div>Rename confirmation</div>,
 }));
 
@@ -20,7 +20,7 @@ describe("parent direction branding", () => {
       />
     );
     fireEvent.click(screen.getByRole("button", { name: "Rename" }));
-    expect(screen.getByText("Rename confirmation")).toBeTruthy();
+    expect(await screen.findByText("Rename confirmation")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Change banner"), {
       target: { files: [new File(["image"], "banner.png", { type: "image/png" })] },
     });

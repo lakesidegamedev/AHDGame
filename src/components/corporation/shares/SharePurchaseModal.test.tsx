@@ -288,6 +288,17 @@ describe("at-market buy limit notices", () => {
     expect(screen.getByText(noFloat)).toBeTruthy();
     expect(screen.queryByText(ceoFull)).toBeNull();
   });
+  it("uses bank cash for the investment bank balance and affordability", () => {
+    setup({
+      myCorporation: { ...bank, liquidCapital: 10, bankCashReserves: 100, bankCurrency: "USD" },
+    });
+    fireEvent.click(screen.getByText("Investment bank"));
+    expect(screen.getByText("100", { selector: "div" })).toBeTruthy();
+    enterQuantity(50);
+    expect(screen.getByRole("button", { name: "Buy shares" })).toHaveProperty("disabled", false);
+    enterQuantity(101);
+    expect(screen.getByRole("button", { name: "Buy shares" })).toHaveProperty("disabled", true);
+  });
   it("does not show the empty float notice to an investment bank", () => {
     setup({ myCorporation: bank, corporation: corporation({ publicFloat: 0 }) });
     fireEvent.click(screen.getByText("Investment bank"));

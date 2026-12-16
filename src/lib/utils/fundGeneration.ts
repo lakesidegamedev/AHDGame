@@ -4,7 +4,7 @@
  * donor base level, office held, and handles tax calculations for party treasuries
  */
 
-import type { OfficeType } from "@/lib/db/types";
+import type { OfficeType } from "@/lib/db/types/character";
 import { effectiveGdpBaseline } from "@/lib/campaigns/rules/gdpBaseline";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 

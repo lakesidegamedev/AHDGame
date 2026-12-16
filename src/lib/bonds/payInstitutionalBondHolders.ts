@@ -1,6 +1,6 @@
 import { applySettlementPayouts } from "@/lib/corporations/applySettlementPayouts";
 import { ObjectId, type Db } from "mongodb";
-import type { Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import { payNppBondReturns, type NppBondReturns } from "@/lib/turn/nppBondCash";

@@ -18,7 +18,7 @@
  * - Seats: the 2023 federal electoral reform (Bundestag capped at 630, 299
  *   Wahlkreise) stays in force after the 2025 election.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const deRegions2027: State[] = [
   // ── Süden ────────────────────────────────────────────────────────────────

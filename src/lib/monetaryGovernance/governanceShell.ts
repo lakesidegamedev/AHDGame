@@ -89,6 +89,8 @@ export interface StateContext {
   commandEconomy: boolean;
   /** Inflation minus target (pp); see JurisdictionState.inflationGap. */
   inflationGap?: number | null;
+  /** Neutral prime rate (%); see JurisdictionState.neutralRate. */
+  neutralRate?: number | null;
 }
 
 export function bankToJurisdictionState(bank: CentralBank, ctx: StateContext): JurisdictionState {
@@ -116,6 +118,7 @@ export function bankToJurisdictionState(bank: CentralBank, ctx: StateContext): J
     fxCommitment: ctx.fxCommitment,
     commandEconomy: ctx.commandEconomy,
     inflationGap: ctx.inflationGap ?? null,
+    neutralRate: ctx.neutralRate ?? null,
     lastVacancyNoticeAtTurn: bank.lastFomcVacancyNoticeAtTurn ?? null,
   };
 }

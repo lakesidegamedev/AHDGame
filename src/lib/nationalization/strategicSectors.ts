@@ -5,7 +5,7 @@
  * (countryId, sectorType) via upsert.
  */
 import type { Db } from "mongodb";
-import type { StrategicSectorDesignation } from "@/lib/db/types";
+import type { StrategicSectorDesignation } from "@/lib/db/types/strategicSector";
 import type { CountryId } from "@/lib/constants/countries";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import { strategicSectorDesignationsCollection } from "@/lib/db/repositories/strategicSectorDesignations";

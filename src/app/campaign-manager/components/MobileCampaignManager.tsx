@@ -7,11 +7,10 @@ import { BlendSelect } from "@/components/blend/BlendControls";
 import {
   filterRaces,
   finishedYears,
-  raceStanding,
-  sortRaces,
   type CmRace,
   type RaceFilter,
-} from "@/lib/campaignManager/rules";
+} from "@/lib/campaignManager/rules/raceIndex";
+import { raceStanding, sortRaces } from "@/lib/campaignManager/rules/standing";
 import { raceTitle, typeLabel } from "../raceLabels";
 import { MONO_COUNT, chipStyle, segmentStyle } from "../ui";
 

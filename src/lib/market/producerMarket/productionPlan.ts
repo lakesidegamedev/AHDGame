@@ -1,10 +1,14 @@
 /** Producer plan and operating result shapes, with the small helpers shared across the production steps. */
 import type { AskBracket, AskBracketReading } from "./autoAskRules";
 import type { InternalTransferPricing } from "./internalTransferPricingRules";
-import type { ProducerQuotePolicy } from "./rules";
+import type { ProducerQuotePolicy, PurchaseOrder } from "./rules";
 import { laneKeyOf } from "./laneKey";
 import type { InputReceipt } from "./rules/inputReceipt";
 import type { OfferMissReason } from "./rules/unfilledReasons";
+import type {
+  OverproductionMaintenancePlan,
+  OverproductionMaintenanceReading,
+} from "./rules/overproductionMaintenance";
 
 export interface CostPlusAskBasis {
   markup: number;
@@ -77,6 +81,7 @@ export interface ProductionPlan {
    * down to this floor; absent, the site bill is not trued up.
    */
   idleOperatingCost?: number;
+  overproductionMaintenance?: OverproductionMaintenancePlan;
   labourRecipientAccountId: string;
   operatingRecipientAccountId: string;
   inputStock: readonly PurchasedStock[];
@@ -150,9 +155,8 @@ export function producerRunBudget(
     const idle = idleUpkeep(p);
     let spend = p.labourCost + (p.otherOperatingCost - idle);
     for (const recipe of p.inputs) {
-      const stock = p.inputStock
-        .filter((s) => s.commodity === recipe.commodity)
-        .reduce((n, s) => n + s.units, 0);
+      let stock = 0;
+      for (const row of p.inputStock) if (row.commodity === recipe.commodity) stock += row.units;
       spend +=
         Math.max(0, full * recipe.unitsPerOutput - stock) *
         (inputUnitPrice ? inputUnitPrice(recipe) : recipe.maximumUnitPrice);
@@ -173,6 +177,10 @@ export interface ProducerInputReservation {
   supplierOfferId: string;
   units: number;
   unitPrice: number;
+  /** Optional clearing priority (> 1 clears ahead of open-market priority 1). */
+  priority?: number;
+  /** When false, clears at the supplier's posted market ask (bounded by unitPrice) instead of a fixed contract price. */
+  useContractPrice?: boolean;
 }
 
 export interface ProducerOperatingResult {
@@ -207,6 +215,8 @@ export interface ProducerOperatingResult {
   inputReceipts?: InputReceipt[];
   /** Cold upkeep inside otherOperatingPaid plus arrears; not a cost of running. */
   idleOperatingCost?: number;
+  /** Closing wear and this turn’s charge, which is included in operating cost. */
+  overproductionMaintenance?: OverproductionMaintenanceReading;
   /**
    * Why the plant made less than it planned: the company's cash could not fund
    * the whole run, or short inputs cut it. Next turn's demand plan reads a cut
@@ -312,6 +322,7 @@ export type QuoteVolumes = Map<
   {
     levels: Map<number, number>;
     owners: Map<string, Map<number, number>>;
+    sortedPrices: number[];
   }
 >;
 
@@ -327,13 +338,15 @@ export function indexQuoteVolumes(
   const books: QuoteVolumes = new Map();
   for (const row of rows) {
     const key = laneKeyOf(row.commodity, row.book);
-    const book = books.get(key) ?? { levels: new Map(), owners: new Map() };
+    const book = books.get(key) ?? { levels: new Map(), owners: new Map(), sortedPrices: [] };
     book.levels.set(row.unitPrice, (book.levels.get(row.unitPrice) ?? 0) + row.units);
     const owned = book.owners.get(row.ownerId) ?? new Map<number, number>();
     owned.set(row.unitPrice, (owned.get(row.unitPrice) ?? 0) + row.units);
     book.owners.set(row.ownerId, owned);
     books.set(key, book);
   }
+  for (const book of books.values())
+    book.sortedPrices = [...book.levels.keys()].sort((a, b) => a - b);
   return books;
 }
 
@@ -346,10 +359,48 @@ export function quoteVolumesExcept(
   const book = books.get(laneKeyOf(commodity, bookId));
   if (!book) return [];
   const owned = book.owners.get(ownerId);
-  return [...book.levels].map(([unitPrice, total]) => ({
+  return book.sortedPrices.map((unitPrice) => ({
     unitPrice,
-    units: Math.max(0, total - (owned?.get(unitPrice) ?? 0)),
+    units: Math.max(0, book.levels.get(unitPrice)! - (owned?.get(unitPrice) ?? 0)),
   }));
+}
+
+export function patchDirtyConsumerOrders<Household extends { accountId: string }>(
+  orders: PurchaseOrder[],
+  householdsById: ReadonlyMap<string, Household>,
+  orderPositions: ReadonlyMap<string, readonly number[]>,
+  dirtyHouseholds: ReadonlySet<string>,
+  makeOrders: (household: Household) => PurchaseOrder[]
+): PurchaseOrder[] | null {
+  const updated: PurchaseOrder[] = [];
+  for (const id of dirtyHouseholds) {
+    const household = householdsById.get(id);
+    const positions = orderPositions.get(id);
+    if (!household || !positions) return null;
+    const next = makeOrders(household);
+    if (next.length !== positions.length) return null;
+    for (let i = 0; i < next.length; i++) if (orders[positions[i]].id !== next[i].id) return null;
+    for (let i = 0; i < next.length; i++) {
+      orders[positions[i]] = next[i];
+      updated.push(next[i]);
+    }
+  }
+  return updated;
+}
+
+export function indexHouseholdOrderPositions(
+  orders: readonly PurchaseOrder[],
+  householdIds: ReadonlySet<string>
+): Map<string, number[]> {
+  const positionsById = new Map<string, number[]>();
+  for (let i = 0; i < orders.length; i++) {
+    const id = orders[i].accountId;
+    if (!householdIds.has(id)) continue;
+    const positions = positionsById.get(id) ?? [];
+    positions.push(i);
+    positionsById.set(id, positions);
+  }
+  return positionsById;
 }
 
 /**

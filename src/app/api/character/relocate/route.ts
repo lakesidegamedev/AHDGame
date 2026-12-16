@@ -18,7 +18,6 @@ import { NextResponse } from "next/server";
 import { withNoStore } from "@/lib/api/withNoStore";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { getDb } from "@/lib/mongodb";
-import type { State } from "@/lib/db/types";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
@@ -47,7 +46,7 @@ import { isUsResidentPoliticalRegion } from "@/lib/elections/statehoodAdmission"
 import {
   loadUsPoliticalStateIds,
   unplayableTerritoryHomeError,
-} from "@/lib/elections/usPoliticalHome";
+} from "@/lib/countries/us/politicalHome";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { statesCollection } from "@/lib/db/repositories/states";
 
@@ -93,10 +92,13 @@ export async function POST(request: Request) {
       db,
       [{ countryId: auth.character.countryId ?? "US", partyId: auth.character.party }],
       async () => {
-        const targetState = await statesCollection(db).findOne({
-          _id: normalizedTarget,
-          countryId: targetCountryId,
-        });
+        const targetState = await statesCollection(db).findOne(
+          {
+            _id: normalizedTarget,
+            countryId: targetCountryId,
+          },
+          { projection: { _id: 1, name: 1, countryId: 1 } }
+        );
         if (!targetState) {
           return errorResponse(400, "Invalid target state or region");
         }

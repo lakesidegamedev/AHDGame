@@ -30,7 +30,11 @@ describe("resolveShortageGrowthFinanceConfig", () => {
         nppShortageGrowthFinanceMaxPaybackTurns: -5,
         nppShortageGrowthFinanceMaxExposureProfitTurns: 12,
       })
-    ).toEqual({ candidateLimit: 256, maxPaybackTurns: 100, maxExposureProfitTurns: 12 });
+    ).toEqual({
+      candidateLimit: 256,
+      maxPaybackTurns: SHORTAGE_GROWTH_FINANCE_DEFAULTS.maxPaybackTurns,
+      maxExposureProfitTurns: 12,
+    });
   });
 });
 
@@ -53,7 +57,7 @@ describe("evaluateShortageGrowthFinance", () => {
   });
 
   it("refuses a lane that is not short", () => {
-    expect(evaluateShortageGrowthFinance({ ...base, pressure: 1.2 })).toEqual({
+    expect(evaluateShortageGrowthFinance({ ...base, pressure: 1.05 })).toEqual({
       eligible: false,
       reason: "not_short",
     });
@@ -76,8 +80,8 @@ describe("evaluateShortageGrowthFinance", () => {
   });
 
   it("refuses a long payback", () => {
-    // 600 a unit at 5 a turn: 120 turns.
-    expect(evaluateShortageGrowthFinance({ ...base, perUnitBuildCostLocal: 600 })).toMatchObject({
+    // 2,000 a unit at 5 a turn: 400 turns (above the 360-turn default ceiling).
+    expect(evaluateShortageGrowthFinance({ ...base, perUnitBuildCostLocal: 2_000 })).toMatchObject({
       reason: "payback_too_long",
     });
   });

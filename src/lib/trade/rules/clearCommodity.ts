@@ -61,6 +61,7 @@ export function clearCommodity(input: ClearingInput): ClearingResult {
   // Seed with affinity prior (self-pairs excluded).
   const m: Record<string, Record<string, number>> = {};
   const costMultiplier: Record<string, Record<string, number>> = {};
+  const cappedLanes: { exporter: CountryId; importer: CountryId; cap: number }[] = [];
   for (const e of exporters) {
     m[e] = {};
     costMultiplier[e] = {};
@@ -68,16 +69,14 @@ export function clearCommodity(input: ClearingInput): ClearingResult {
       m[e][i] = e === i ? 0 : Math.max(0, affinity(e, i));
       costMultiplier[e][i] =
         m[e][i] > 0 ? normalizeImportCostMultiplier(importCostMultiplier?.(e, i)) : 1;
+      const cap = capUnits?.(e, i);
+      if (cap !== undefined) cappedLanes.push({ exporter: e, importer: i, cap });
     }
   }
 
   const clampCaps = () => {
-    if (!capUnits) return;
-    for (const e of exporters) {
-      for (const i of importers) {
-        const cap = capUnits(e, i);
-        if (cap !== undefined && m[e][i] > cap) m[e][i] = cap;
-      }
+    for (const { exporter, importer, cap } of cappedLanes) {
+      if (m[exporter][importer] > cap) m[exporter][importer] = cap;
     }
   };
 

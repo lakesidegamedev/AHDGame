@@ -7,6 +7,8 @@ import { refreshGameTurnStatus } from "@/hooks/useGameEvents";
 import { useAuthMe } from "@/contexts/AuthDataContext";
 import { apiErrorText } from "@/lib/errors/catalog";
 
+const TIMER_STORAGE_KEY = "ahd.singleplayer.turnTimerMinutes";
+
 /**
  * The one control a singleplayer world needs that multiplayer never shows:
  * turns advance when the player says so, or on a player-selected local timer.
@@ -26,17 +28,37 @@ export function SingleplayerEndTurnButton() {
     fundsDelta: number;
     actionsDelta: number;
   } | null>(null);
-  const [timerMinutes, setTimerMinutes] = useState(5);
+  const [timerPreference, setTimerPreference] = useState<number | null>(null);
   const [timerRunning, setTimerRunning] = useState(false);
+  const timerMinutes = timerPreference ?? 5;
 
   useEffect(() => {
-    const saved = Number(window.localStorage.getItem("ahd.singleplayer.turnTimerMinutes"));
-    if (Number.isInteger(saved) && saved >= 1 && saved <= 1_440) setTimerMinutes(saved);
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      let minutes = 5;
+      try {
+        const saved = Number(window.localStorage.getItem(TIMER_STORAGE_KEY));
+        if (Number.isInteger(saved) && saved >= 1 && saved <= 1_440) minutes = saved;
+      } catch {
+        // The timer works in memory when storage is unavailable.
+      }
+      setTimerPreference(minutes);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  useEffect(() => {
-    window.localStorage.setItem("ahd.singleplayer.turnTimerMinutes", String(timerMinutes));
-  }, [timerMinutes]);
+  function changeTimerMinutes(value: number) {
+    const minutes = Math.min(1_440, Math.max(1, value || 1));
+    setTimerPreference(minutes);
+    try {
+      window.localStorage.setItem(TIMER_STORAGE_KEY, String(minutes));
+    } catch {
+      // Keep using the selected duration for this visit.
+    }
+  }
 
   const endTurn = useCallback(async () => {
     if (busy || !canAdvance) return;
@@ -120,10 +142,8 @@ export function SingleplayerEndTurnButton() {
               min={1}
               max={1440}
               value={timerMinutes}
-              disabled={timerRunning}
-              onChange={(event) =>
-                setTimerMinutes(Math.min(1_440, Math.max(1, event.target.valueAsNumber || 1)))
-              }
+              disabled={timerRunning || timerPreference === null}
+              onChange={(event) => changeTimerMinutes(event.target.valueAsNumber)}
               className="w-16 rounded border border-card-border bg-card px-2 py-1"
             />
             <span>{t("minutes")}</span>

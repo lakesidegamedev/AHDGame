@@ -1,10 +1,29 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { Slider } from "@/components/ui";
+import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
+import { InfoTooltip } from "@/components/InfoTooltip";
 import { WAGE_LEVEL_MIN, WAGE_LEVEL_MAX } from "@/lib/labour/laborCost";
-import { estimateWageChange } from "@/lib/corporations/rules/bulkWagePreview";
-import type { SectorData } from "../types";
+import { buildPeopleWagePreview } from "@/lib/labour/rules/peoplePreview";
+import {
+  MONEY_PERIOD_FACTOR,
+  MONEY_PERIOD_PER_LABEL,
+  MONEY_PERIOD_SUFFIX,
+  type MoneyPeriod,
+} from "@/lib/constants/moneyTimescale";
+import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
+import PeriodToggle from "../components/PeriodToggle";
+import type { Financials, Margins, SectorData } from "../types";
+
+const WAGE_PRESETS = [
+  { val: 0.8, label: "0.80×" },
+  { val: 1.0, label: "1.00× Base" },
+  { val: 1.15, label: "1.15×" },
+  { val: 1.3, label: "1.30×" },
+  { val: 1.5, label: "1.50× Max" },
+] as const;
 
 interface WageLevelPanelProps {
   sector: SectorData;
@@ -12,19 +31,24 @@ interface WageLevelPanelProps {
   wageDraft: number;
   wageSaving: boolean;
   wageMessage: string;
-  /** True when the last save attempt failed — drives the message colour without parsing copy. */
+  /** True when the last save attempt failed. */
   wageError?: boolean;
   onWageChange: (value: number) => void;
   onSave: () => void;
   /** Wage bill per turn at the saved wage level, for the change preview. Null when unknown. */
   labourCostPerTurn?: number | null;
-  /** Formats a per-turn money amount in the viewer's display currency. */
+  /** Formats a money amount in the viewer's display currency. */
   formatCost?: (amount: number) => string;
+  /** Optional sector financials and margins for live profit and drift previews. */
+  financials?: Financials | null;
+  margins?: Margins | null;
+  sectorProfitPerTurn?: number | null;
+  sectorRevenuePerTurn?: number | null;
 }
 
-/** Round a wage level to a clean slider step and avoid float dust (e.g. 1.0500000001). */
+/** Round a wage level to a clean 0.01 slider step matching the API grain. */
 function roundWage(value: number): number {
-  return Math.round(value * 100) / 100; // 0.01 steps, the same grain the API stores
+  return Math.round(value * 100) / 100;
 }
 
 function pctVsBaseline(level: number): string {
@@ -43,73 +67,185 @@ export default function WageLevelPanel({
   onSave,
   labourCostPerTurn,
   formatCost,
+  financials,
+  margins,
+  sectorProfitPerTurn,
+  sectorRevenuePerTurn,
 }: WageLevelPanelProps) {
+  const [period, setPeriod] = useState<MoneyPeriod>("turn");
+  const periodMult = MONEY_PERIOD_FACTOR[period] * TURNS_PER_DAY;
+  const suffix = MONEY_PERIOD_SUFFIX[period];
+  const perLabel = MONEY_PERIOD_PER_LABEL[period];
+
   const activeLevel = sector.wageLevel ?? 1;
   const draft = roundWage(wageDraft);
   const aboveBaseline = draft > 1;
   const baselineVsMedian = sector.payVsMedian;
-  const previewCurrent = labourCostPerTurn ?? null;
-  const hasWorkers = (sector.workers ?? 0) > 0;
-  const preview =
-    hasWorkers && previewCurrent != null && formatCost
-      ? estimateWageChange(previewCurrent, activeLevel, draft, 0)
-      : null;
+  const workers = sector.workers ?? 0;
+  const workersDesired = sector.workersDesired ?? workers;
+  const staffingPct =
+    sector.labourStaffingFactor != null
+      ? Math.round(sector.labourStaffingFactor * 100)
+      : workersDesired > 0
+        ? Math.min(100, Math.round((workers / workersDesired) * 100))
+        : 100;
+  const hasWorkers = workers > 0;
   const floorBinds = sector.minWageUplift != null && sector.minWageUplift > 0;
 
+  const resolvedProfitPerTurn =
+    sectorProfitPerTurn ?? (financials?.profit != null ? financials.profit / TURNS_PER_DAY : null);
+  const resolvedRevenuePerTurn =
+    sectorRevenuePerTurn ??
+    ((financials?.realizedRevenue ?? financials?.revenue) != null
+      ? (financials!.realizedRevenue ?? financials!.revenue) / TURNS_PER_DAY
+      : null);
+
+  const preview = buildPeopleWagePreview({
+    activeWageLevel: activeLevel,
+    draftWageLevel: draft,
+    wageFloor: sector.minWageUplift ?? 0,
+    labourCostPerTurn: hasWorkers ? (labourCostPerTurn ?? null) : null,
+    sectorProfitPerTurn: resolvedProfitPerTurn,
+    costOfLivingIndex: margins?.costOfLiving ?? null,
+    unemploymentRate: margins?.unemploymentRate ?? null,
+    minWageKaitzRatio: sector.minWageKaitzRatio ?? null,
+    unionLawBias: sector.unionLawBias ?? null,
+    representingUnionApproval: sector.representingUnionApproval ?? null,
+    workerExpectationIndex: sector.workerExpectationIndex ?? null,
+    unionWageDemand: sector.unionWageDemand ?? null,
+    poolTightness: sector.stateLabourMarket?.tightness ?? null,
+    stateWageIndex: sector.stateLabourMarket?.stateWageIndex ?? null,
+  });
+
+  const poolTightness = sector.stateLabourMarket?.tightness ?? null;
+  const poolLabel =
+    poolTightness == null
+      ? `${sector.stateName} workforce`
+      : poolTightness > 1.02
+        ? `${sector.stateName} pool: Tight (${Math.round(poolTightness * 100)}% demand)`
+        : poolTightness >= 0.92
+          ? `${sector.stateName} pool: Balanced`
+          : `${sector.stateName} pool: Slack (spare labour)`;
+
+  const wageRevShare =
+    labourCostPerTurn != null && resolvedRevenuePerTurn != null && resolvedRevenuePerTurn > 0
+      ? (labourCostPerTurn / resolvedRevenuePerTurn) * 100
+      : null;
+
+  const perWorkerBill =
+    labourCostPerTurn != null && workers > 0 ? (labourCostPerTurn * periodMult) / workers : null;
+
+  const unionCurrent = sector.unionization ?? 0;
+  const driftDelta = preview.projectedUnionTarget - unionCurrent;
+  const fmtPeriodCost = (perTurnAmount: number) =>
+    formatCost ? `${formatCost(perTurnAmount * periodMult)}${suffix}` : "n/a";
+
   return (
-    <div className="rounded-xl border border-card-border bg-card p-6">
-      <h2 className="mb-1 text-heading font-bold text-foreground">Wage level</h2>
-      <p className="text-body-sm text-muted mb-4">
-        What this sector pays its workers, as a multiple of the market baseline for this industry.
-        {floorBinds
-          ? " A national minimum-wage floor is in force here, so your effective pay is lifted above 1.00× no matter what you set (see the floor tag below)."
-          : " 1.00× is cost-neutral."}{" "}
-        Paying more cuts profit now but eases labour pressure and slows unionization; paying less
-        lifts profit now at the cost of worker goodwill.
-      </p>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-4">
-        <span
-          className="text-body-sm text-muted"
-          title="Your chosen wage lever for this sector, versus the industry baseline. This is the number you control with the slider."
-        >
-          Your setting:{" "}
-          <span className="text-foreground font-medium">
+    <div className="space-y-4 rounded-xl border border-card-border bg-card p-6">
+      {/* Header with active badge, ? tooltip, and compact timescale pill */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-heading font-bold text-foreground">Workforce &amp; wage policy</h2>
+          <span className="rounded-full border border-primary/35 bg-primary/10 px-2.5 py-0.5 text-body-sm font-semibold tabular-nums text-primary">
             {activeLevel.toFixed(2)}× baseline ({pctVsBaseline(activeLevel)})
           </span>
-        </span>
-        {baselineVsMedian != null && (
-          <>
-            <span
-              className="text-body-sm text-muted"
-              title="How this industry's standard pay compares with the median across all industries. It does not include your setting."
-            >
-              Industry baseline:{" "}
-              <span className="text-foreground font-medium">
-                {baselineVsMedian.toFixed(2)}× the median industry
+          <InfoTooltip
+            width={280}
+            trigger={
+              <span className="cursor-help border-b border-dotted border-muted/50 text-body-sm text-muted">
+                ?
               </span>
-            </span>
-            <span
-              className="text-body-sm text-muted"
-              title="Your setting times the industry baseline, against the median across all industries. A minimum-wage floor can lift real pay above this."
-            >
-              Your pay:{" "}
-              <span className="text-foreground font-medium">
-                {(activeLevel * baselineVsMedian).toFixed(2)}× the median industry
-              </span>
-            </span>
-          </>
-        )}
-        {floorBinds && (
-          <span
-            className="rounded-md bg-warning/15 px-2 py-0.5 text-body-sm font-medium text-warning"
-            title="A national minimum-wage law forces labour costs up by this much here, regardless of your wage setting."
+            }
           >
-            Minimum-wage floor: +{Math.round(sector.minWageUplift! * 100)}% labour cost
-          </span>
-        )}
+            <p className="text-body-sm text-muted">
+              What this sector pays its workers relative to the industry baseline. 1.00× is
+              cost-neutral. Paying more eases union pressure and helps win scarce workers; paying
+              less saves cash now at the cost of worker goodwill.
+            </p>
+          </InfoTooltip>
+        </div>
+
+        <PeriodToggle period={period} onChange={setPeriod} />
       </div>
+
+      {/* 3 unique Workforce & Pay summary tiles (shown once, never duplicated) */}
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        <div className="space-y-1.5 rounded-lg border border-card-border bg-background/50 p-3">
+          <div className="flex items-center justify-between text-body-sm">
+            <span className="text-muted">Headcount &amp; staffing</span>
+            <span
+              className={`font-bold tabular-nums ${
+                staffingPct >= 98
+                  ? "text-success"
+                  : staffingPct >= 80
+                    ? "text-warning"
+                    : "text-error"
+              }`}
+            >
+              {staffingPct}%
+            </span>
+          </div>
+          <p className="text-body font-bold tabular-nums text-foreground">
+            {workers.toLocaleString("en-US")} workers
+          </p>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-track">
+            <div
+              className={`h-full rounded-full ${
+                staffingPct >= 98 ? "bg-success" : staffingPct >= 80 ? "bg-warning" : "bg-error"
+              }`}
+              style={{ width: `${Math.max(4, Math.min(100, staffingPct))}%` }}
+            />
+          </div>
+          <p className="text-body-sm text-muted">{poolLabel}</p>
+        </div>
+
+        <div className="space-y-1 rounded-lg border border-card-border bg-background/50 p-3">
+          <div className="flex items-center justify-between text-body-sm">
+            <span className="text-muted">Current wage bill</span>
+            {wageRevShare != null && (
+              <span className="tabular-nums text-muted">{wageRevShare.toFixed(1)}% of rev</span>
+            )}
+          </div>
+          <p className="text-body font-bold tabular-nums text-foreground">
+            {labourCostPerTurn != null && formatCost ? fmtPeriodCost(labourCostPerTurn) : "n/a"}
+          </p>
+          <p className="text-body-sm tabular-nums text-muted">
+            {perWorkerBill != null && formatCost
+              ? `${formatCost(perWorkerBill)} / worker ${perLabel}`
+              : `${activeLevel.toFixed(2)}× industry baseline`}
+          </p>
+        </div>
+
+        <div className="space-y-1 rounded-lg border border-card-border bg-background/50 p-3">
+          <span className="block text-body-sm text-muted">Pay vs median industry</span>
+          <p className="text-body font-bold tabular-nums text-foreground">
+            {baselineVsMedian != null
+              ? `Your pay: ${(activeLevel * baselineVsMedian).toFixed(2)}× the median industry`
+              : `${activeLevel.toFixed(2)}× baseline`}
+          </p>
+          {baselineVsMedian != null && (
+            <p className="text-body-sm tabular-nums text-muted">
+              Industry baseline: {baselineVsMedian.toFixed(2)}× the median industry
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            {floorBinds ? (
+              <span
+                className="rounded-md bg-warning/15 px-2 py-0.5 text-body-sm font-medium text-warning"
+                title="A national minimum-wage law forces labour costs up by this much here."
+              >
+                Minimum-wage floor: +{Math.round(sector.minWageUplift! * 100)}% labour cost
+              </span>
+            ) : (
+              <span className="text-body-sm text-muted">No minimum-wage uplift</span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Union wage-demand notice banner when active */}
       {sector.unionWageDemand != null && (
-        <div className="mb-4 rounded-lg border border-dashed border-info/30 bg-info/10 p-3 text-body-sm">
+        <div className="rounded-lg border border-dashed border-info/35 bg-info/10 p-3 text-body-sm">
           <span className="font-medium text-info">
             {sector.unionId ? (
               <Link href={`/unions/${sector.unionId}`} className="hover:underline">
@@ -127,8 +263,41 @@ export default function WageLevelPanel({
           </span>
         </div>
       )}
-      {isCeo && (
-        <div className="space-y-3">
+
+      {/* CEO interactive controls + live 4-tile impact preview */}
+      {isCeo ? (
+        <div className="space-y-3.5 rounded-lg border border-card-border bg-background/50 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-body-sm text-muted">Presets:</span>
+              <div
+                className={`${PILL_TRACK} border border-card-border`}
+                role="group"
+                aria-label="Wage presets"
+              >
+                {WAGE_PRESETS.map((p) => {
+                  const isSelected = Math.abs(draft - p.val) < 0.005;
+                  return (
+                    <button
+                      key={p.val}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => onWageChange(p.val)}
+                      className={`px-2 py-0.5 text-body-sm tabular-nums ${pillClass(isSelected)}`}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <span className="text-body-sm text-muted">
+              {Math.abs(draft - activeLevel) < 0.005
+                ? "Drag slider to preview cash & labour impact"
+                : `Unsaved change: ${activeLevel.toFixed(2)}× → ${draft.toFixed(2)}×`}
+            </span>
+          </div>
+
           <div className="flex items-center gap-3">
             <Slider
               min={WAGE_LEVEL_MIN}
@@ -152,27 +321,145 @@ export default function WageLevelPanel({
                   )
                 )
               }
-              className="w-20 rounded-lg border border-card-border bg-background px-3 py-2 text-body focus:border-primary/60 focus:outline-none"
+              className="w-20 rounded-lg border border-card-border bg-card px-2.5 py-1.5 text-body font-semibold tabular-nums focus:border-primary/60 focus:outline-none"
             />
             <span className="text-body text-muted">×</span>
             <button
+              type="button"
               onClick={onSave}
               disabled={wageSaving}
-              className="rounded-lg bg-primary px-4 py-2 text-body font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
+              className="rounded-lg bg-primary px-4 py-2 text-body-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:bg-card-border disabled:text-muted"
             >
               {wageSaving ? "Saving..." : "Set wage"}
             </button>
           </div>
-          {preview && formatCost && (
-            <p className="text-body-sm text-muted" role="status">
-              Wage bill at {draft.toFixed(2)}×: about {formatCost(preview.projected)} per turn, now{" "}
-              {formatCost(preview.current)}. An estimate: output and other costs held constant.
-            </p>
-          )}
+
+          {/* Live 4-tile impact preview */}
+          <div
+            className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+            data-testid="wage-impact-preview"
+          >
+            <div className="space-y-0.5 rounded-lg border border-card-border bg-card p-3">
+              <span className="block text-body-sm text-muted">Projected wage bill</span>
+              <p className="text-body font-bold tabular-nums text-foreground">
+                {preview.projectedBillPerTurn != null && formatCost
+                  ? fmtPeriodCost(preview.projectedBillPerTurn)
+                  : "n/a"}
+              </p>
+              <p className="text-body-sm tabular-nums text-muted">
+                {preview.currentBillPerTurn != null && formatCost
+                  ? `Currently ${fmtPeriodCost(preview.currentBillPerTurn)}`
+                  : "Wage data unavailable"}
+              </p>
+            </div>
+
+            <div className="space-y-0.5 rounded-lg border border-card-border bg-card p-3">
+              <span className="block text-body-sm text-muted">Cash change (wages)</span>
+              <p
+                className={`text-body font-bold tabular-nums ${
+                  preview.cashDeltaPerTurn == null || Math.abs(preview.cashDeltaPerTurn) < 0.5
+                    ? "text-muted"
+                    : preview.cashDeltaPerTurn > 0
+                      ? "text-error"
+                      : "text-success"
+                }`}
+              >
+                {preview.cashDeltaPerTurn != null && formatCost
+                  ? Math.abs(preview.cashDeltaPerTurn) < 0.5
+                    ? `${formatCost(0)}${suffix}`
+                    : `${preview.cashDeltaPerTurn > 0 ? "+" : "-"}${formatCost(Math.abs(preview.cashDeltaPerTurn) * periodMult)}${suffix}`
+                  : "n/a"}
+              </p>
+              <p className="text-body-sm tabular-nums text-muted">
+                {preview.projectedProfitPerTurn != null && formatCost
+                  ? `Est. profit: ${fmtPeriodCost(preview.projectedProfitPerTurn)}`
+                  : "Output held constant"}
+              </p>
+            </div>
+
+            <div className="space-y-0.5 rounded-lg border border-card-border bg-card p-3">
+              <span className="block text-body-sm text-muted">Unionization drift target</span>
+              <p
+                className={`text-body font-bold tabular-nums ${
+                  preview.projectedUnionTarget >= 55
+                    ? "text-error"
+                    : preview.projectedUnionTarget >= 35
+                      ? "text-warning"
+                      : "text-success"
+                }`}
+              >
+                {preview.projectedUnionTarget.toFixed(1)}%
+              </p>
+              <p className="text-body-sm tabular-nums text-muted">
+                {preview.tracksRepresentingUnion
+                  ? "Tracks union approval"
+                  : Math.abs(driftDelta) < 0.5
+                    ? `Steady near ${unionCurrent.toFixed(1)}%`
+                    : `${driftDelta < 0 ? "Drifts down" : "Drifts up"} from ${unionCurrent.toFixed(1)}%`}
+              </p>
+            </div>
+
+            <div className="space-y-0.5 rounded-lg border border-card-border bg-card p-3">
+              <span className="block text-body-sm text-muted">Staffing fill target</span>
+              <p
+                className={`text-body font-bold tabular-nums ${
+                  preview.projectedStaffingTarget >= 0.98
+                    ? "text-success"
+                    : preview.projectedStaffingTarget >= 0.8
+                      ? "text-warning"
+                      : "text-error"
+                }`}
+              >
+                {Math.round(preview.projectedStaffingTarget * 100)}%
+              </p>
+              <p className="text-body-sm text-muted">
+                {preview.poolIsTight
+                  ? "Higher pay wins share in tight pool"
+                  : "State pool has spare labour"}
+              </p>
+            </div>
+          </div>
+
+          {preview.currentBillPerTurn != null &&
+            preview.projectedBillPerTurn != null &&
+            formatCost && (
+              <p className="text-body-sm text-muted" role="status">
+                Wage bill at {draft.toFixed(2)}×: about {formatCost(preview.projectedBillPerTurn)}{" "}
+                per turn, now {formatCost(preview.currentBillPerTurn)}. An estimate: output and
+                other costs held constant.
+              </p>
+            )}
           {wageMessage && (
             <p className={`text-body-sm font-medium ${wageError ? "text-error" : "text-success"}`}>
               {wageMessage}
             </p>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-card-border bg-background/40 px-3.5 py-2.5 text-body-sm">
+          <div>
+            <span className="font-semibold text-foreground">
+              Employer pays {activeLevel.toFixed(2)}× baseline
+            </span>
+            {labourCostPerTurn != null && formatCost && (
+              <span className="ml-2 text-muted">
+                ({fmtPeriodCost(labourCostPerTurn)} across {workers.toLocaleString("en-US")}{" "}
+                workers)
+              </span>
+            )}
+          </div>
+          {sector.unionWageDemand != null && (
+            <span
+              className={`rounded-md border px-2 py-0.5 text-body-sm font-semibold ${
+                activeLevel >= sector.unionWageDemand
+                  ? "border-success/40 bg-success/10 text-success"
+                  : "border-warning/40 bg-warning/10 text-warning"
+              }`}
+            >
+              {activeLevel >= sector.unionWageDemand
+                ? "Meets union demand"
+                : `Below ${sector.unionWageDemand.toFixed(2)}× demand`}
+            </span>
           )}
         </div>
       )}

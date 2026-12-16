@@ -108,11 +108,14 @@ describe("GET /api/country/[code]/sovereign-status", () => {
   });
 
   it("includes recovery fields when in recovering state (phase 9a)", async () => {
+    mockGetCurrentTurn.mockResolvedValue(101);
     mockGetDb.mockResolvedValue({
       collection: () => ({
         findOne: () =>
           Promise.resolve({
             sovereignCrisisState: "recovering",
+            lastDefaultTurn: 100,
+            crisisChoice: "repudiate",
             failedAuctionConsecutiveCount: 2,
             recoveryStartedAt: { turn: 100 },
             recoveryFiscalDisciplineStreak: 3,
@@ -157,5 +160,11 @@ describe("GET /api/country/[code]/sovereign-status", () => {
     expect(body.marketAccessLockedUntilTurn).toBe(148);
     expect(body.recoveryGdpPenaltyPercent).toBeCloseTo(0.12);
     expect(body.recoveryGdpPenaltyTurnsRemaining).toBe(2);
+    expect(body.aftermath).toMatchObject({
+      defaultTurn: 100,
+      creditCeiling: "B",
+      gdpTurnsRemaining: 2,
+    });
+    expect(body.creditRating).toBe("CCC");
   });
 });

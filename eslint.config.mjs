@@ -28,6 +28,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Generated, minified landing islands (see scripts/landing/build-landing-islands.mjs)
     "public/landing/js/**",
+    // Generated wasm-pack bindings
+    "rust/producer-market-wasm/pkg/**",
     // Stale git worktrees — not part of the project build
     ".worktrees/**",
     "worktrees/**",
@@ -39,8 +41,6 @@ const eslintConfig = defineConfig([
     ".devin/**",
     ".superpowers/**",
     ".agents-local-backup-*/**",
-    // Playwright e2e tests — not part of the Next.js build, no React rules needed
-    "tests/e2e/**",
     // Ad-hoc debug/test scripts in project root
     "check-min-wage.js",
     "test-uk-filter.js",
@@ -59,6 +59,8 @@ const eslintConfig = defineConfig([
     // Card, etc.) rather than importing — no value in linting them.
     "docs/design-handoffs/**",
     ".design-bundle/**",
+    // Typecheck declaration cache and local lint/prettier caches
+    ".cache/**",
   ]),
   // Project-level rule overrides
   {
@@ -186,6 +188,13 @@ const eslintConfig = defineConfig([
     // otherwise read as character classes and never match their own file.
     files: numbersColourBaseline.map((file) => file.replace(/[[\]()*?{}!]/g, "\\$&")),
     rules: { "local/numbers-colour-contract": "off" },
+  },
+  {
+    files: ["tests/e2e/**/*.spec.ts"],
+    rules: {
+      // Playwright fixture callbacks follow Playwright's lifecycle.
+      "react-hooks/rules-of-hooks": "off",
+    },
   },
   // Test files: any is unavoidable in mock setup and test assertions
   {

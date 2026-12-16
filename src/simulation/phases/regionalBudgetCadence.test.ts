@@ -6,19 +6,19 @@ import {
 } from "./regionalBudgetCadence";
 
 describe("regional budget cadence", () => {
-  it("runs every phase exactly once per two consecutive turns", () => {
+  it("runs every phase exactly once per four consecutive turns", () => {
     for (const phase of Object.keys(REGIONAL_BUDGET_PHASE_SLOTS)) {
-      const runs = [10, 11].filter((turn) => regionalBudgetPhaseDue(phase, turn, 2));
+      const runs = [8, 9, 10, 11].filter((turn) => regionalBudgetPhaseDue(phase, turn, 4));
       expect(runs, phase).toHaveLength(1);
     }
   });
 
   it("splits the phases across both slots so no turn carries all of them", () => {
     const even = Object.keys(REGIONAL_BUDGET_PHASE_SLOTS).filter((p) =>
-      regionalBudgetPhaseDue(p, 10, 2)
+      regionalBudgetPhaseDue(p, 8, 4)
     );
     const odd = Object.keys(REGIONAL_BUDGET_PHASE_SLOTS).filter((p) =>
-      regionalBudgetPhaseDue(p, 11, 2)
+      regionalBudgetPhaseDue(p, 9, 4)
     );
     expect(even.length).toBeGreaterThan(0);
     expect(odd.length).toBeGreaterThan(0);
@@ -32,9 +32,9 @@ describe("regional budget cadence", () => {
   });
 
   it("reads the cadence from the environment, clamped and defaulting on junk", () => {
-    expect(resolveRegionalBudgetCadence({})).toBe(2);
+    expect(resolveRegionalBudgetCadence({})).toBe(4);
     expect(resolveRegionalBudgetCadence({ AHD_REGIONAL_BUDGET_EVERY_TURNS: "1" })).toBe(1);
     expect(resolveRegionalBudgetCadence({ AHD_REGIONAL_BUDGET_EVERY_TURNS: "9" })).toBe(4);
-    expect(resolveRegionalBudgetCadence({ AHD_REGIONAL_BUDGET_EVERY_TURNS: "x" })).toBe(2);
+    expect(resolveRegionalBudgetCadence({ AHD_REGIONAL_BUDGET_EVERY_TURNS: "x" })).toBe(4);
   });
 });

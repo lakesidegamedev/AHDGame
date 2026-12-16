@@ -1,6 +1,6 @@
 import { effectiveInterventionPolicy } from "@/lib/currency/intervention/rules";
 import type { Db } from "mongodb";
-import type { ExchangeRate } from "@/lib/db/types";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 

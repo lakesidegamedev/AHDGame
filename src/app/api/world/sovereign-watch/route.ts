@@ -17,7 +17,7 @@ import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import type { GameState } from "@/lib/db/types/gameState";
 import { loadNationalGdpGrowth } from "@/lib/country/nationalGdpGrowth";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
-import { resolveRatioGdp } from "@/lib/budget/gdpDenominator";
+import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 

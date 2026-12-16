@@ -8,8 +8,34 @@ import {
   SPREAD_FEE_RESERVE_RATIO,
 } from "@/lib/constants/currencies";
 import { getBankId } from "@/lib/centralBank/helpers";
-import { loadLocSettlement, locReceiptId, settleLocPlan } from "@/lib/lineOfCredit/settlement";
+import {
+  loadLocSettlement,
+  locReceiptId,
+  settleLocPlan,
+  type LocPlan,
+} from "@/lib/lineOfCredit/settlement";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+
+import type { MarketMakerTradeResult } from "./marketMaker";
+
+function isTradeResult(
+  value: Record<string, unknown>
+): value is MarketMakerTradeResult & Record<string, unknown> {
+  return (
+    typeof value.success === "boolean" &&
+    typeof value.fromAmount === "number" &&
+    typeof value.toAmount === "number" &&
+    typeof value.effectiveRate === "number" &&
+    typeof value.spreadCharged === "number" &&
+    (value.error === undefined || typeof value.error === "string") &&
+    (value.tradeHistoryId === undefined || value.tradeHistoryId instanceof ObjectId)
+  );
+}
+
+function readTradeResult(value: Record<string, unknown>): MarketMakerTradeResult {
+  if (!isTradeResult(value)) throw new Error("Invalid residual FX receipt result");
+  return value;
+}
 
 export interface ReceiptRequest {
   characterId: ObjectId;
@@ -27,13 +53,16 @@ const request = (p: ReceiptRequest) => ({
   amount: p.amount,
   turn: p.turn,
 });
-const marketReceiptKey = (p: ReceiptRequest) => `loc:fx:${p.characterId}:${p.commandId}`;
-export async function replayMarketMakerReceipt(db: Db, p: ReceiptRequest) {
+export const marketReceiptKey = (p: ReceiptRequest) => `loc:fx:${p.characterId}:${p.commandId}`;
+export async function replayMarketMakerReceipt(
+  db: Db,
+  p: ReceiptRequest
+): Promise<MarketMakerTradeResult | null> {
   const original = await loadLocSettlement(db, marketReceiptKey(p));
   if (!original) return null;
   if (!isDeepStrictEqual(original.locSettlement.request, request(p)))
     throw new Error("Residual FX identity belongs to another request");
-  if (original.status === "rejected") return original.locSettlement.effect.result;
+  if (original.status === "rejected") return readTradeResult(original.locSettlement.effect.result);
   const settled = await settleLocPlan(db, original._id, original.turn, original.locSettlement);
   return settled.error
     ? {
@@ -44,10 +73,9 @@ export async function replayMarketMakerReceipt(db: Db, p: ReceiptRequest) {
         effectiveRate: 0,
         spreadCharged: 0,
       }
-    : settled.result;
+    : readTradeResult(settled.result);
 }
-export async function settleMarketMakerReceipt(
-  db: Db,
+export function marketMakerReceiptPlan(
   p: ReceiptRequest,
   quote: {
     fromCountryId: CountryId;
@@ -57,13 +85,14 @@ export async function settleMarketMakerReceipt(
     rate: number;
     fee: number;
     trade: Document;
-  }
-) {
+  },
+  now = new Date()
+): LocPlan & { effect: { result: MarketMakerTradeResult } } {
   const key = marketReceiptKey(p),
     tradeHistoryId = locReceiptId(key, "trade");
   const revenue = Math.round(quote.fee * SPREAD_FEE_FOREX_REVENUE_RATIO),
     reserve = Math.round(quote.fee * SPREAD_FEE_RESERVE_RATIO);
-  const result = {
+  const result: MarketMakerTradeResult & Record<string, unknown> = {
     success: true,
     fromAmount: quote.spend,
     toAmount: quote.received,
@@ -71,11 +100,11 @@ export async function settleMarketMakerReceipt(
     spreadCharged: quote.fee,
     tradeHistoryId,
   };
-  const settled = await settleLocPlan(db, key, p.turn, {
+  return {
     characterId: p.characterId,
     expectedRevision: null,
     request: request(p),
-    createdAt: new Date(),
+    createdAt: now,
     extraRecords: [
       { collection: "tradeHistory", document: { ...quote.trade, _id: tradeHistoryId } },
     ],
@@ -152,15 +181,24 @@ export async function settleMarketMakerReceipt(
       ].filter((flow) => flow.amount > 0),
       result,
     },
-  });
+  };
+}
+
+export async function settleMarketMakerReceipt(
+  db: Db,
+  p: ReceiptRequest,
+  quote: Parameters<typeof marketMakerReceiptPlan>[1]
+): Promise<MarketMakerTradeResult> {
+  const plan = marketMakerReceiptPlan(p, quote);
+  const settled = await settleLocPlan(db, marketReceiptKey(p), p.turn, plan);
   return settled.error
-    ? { ...result, success: false, error: settled.error, toAmount: 0 }
-    : settled.result;
+    ? { ...plan.effect.result, success: false, error: settled.error, toAmount: 0 }
+    : readTradeResult(settled.result);
 }
 export async function recordMarketMakerRefusal(
   db: Db,
   p: ReceiptRequest,
-  result: Record<string, unknown>
+  result: MarketMakerTradeResult
 ) {
   await bankMoneyMovesCollection<{ _id: string }>(db).updateOne(
     { _id: marketReceiptKey(p) },

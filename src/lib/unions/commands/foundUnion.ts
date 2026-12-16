@@ -14,7 +14,8 @@ import { type OperatingSectorType } from "@/lib/constants/corporations";
 import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Character, Union } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Union } from "@/lib/db/types/union";
 import type { CountryId } from "@/lib/constants/countries";
 
 import { BASE_APPROVAL } from "@/lib/unions/unionDues";

@@ -25,25 +25,23 @@ export function CentralBankSection({
 }) {
   return (
     <section className={`min-w-0 ${className}`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-        <h2
-          className={
-            level === "main"
-              ? "break-words text-heading font-semibold tracking-tight text-foreground"
-              : "break-words text-body-lg font-semibold text-foreground"
-          }
-        >
-          {title}
-        </h2>
-        {action}
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-card-border pb-1.5">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span
+            aria-hidden
+            className="h-3 w-[3px] shrink-0 self-center rounded-full bg-primary/80"
+          />
+          <h2 className="break-words text-body font-semibold text-foreground">{title}</h2>
+        </div>
+        {action != null && <div className="flex flex-wrap items-center gap-1.5">{action}</div>}
       </div>
-      {meta != null && <div className="mt-1 text-body-sm text-muted">{meta}</div>}
-      <div className={level === "main" ? "mt-4" : "mt-3"}>{children}</div>
+      {meta != null && <div className="mt-1.5 text-body-sm text-muted">{meta}</div>}
+      <div className={level === "main" ? "mt-2.5" : "mt-2"}>{children}</div>
     </section>
   );
 }
 
-/** A labelled figure: a small muted label over a larger foreground value. */
+/** A labelled figure: a small muted label over a crisp foreground value. */
 export function CentralBankFigure({
   label,
   value,
@@ -60,10 +58,10 @@ export function CentralBankFigure({
 }) {
   return (
     <div className="min-w-0">
-      <div className="text-body-sm text-muted">{label}</div>
+      <div className="min-h-6 text-body-sm text-muted">{label}</div>
       <div
-        className={`mt-1 break-words font-semibold tabular-nums ${
-          size === "lg" ? "text-heading" : "text-body-lg"
+        className={`mt-0.5 break-words font-mono font-semibold tabular-nums ${
+          size === "lg" ? "text-body-lg" : "text-body"
         } ${valueClassName}`}
       >
         {value}
@@ -73,11 +71,11 @@ export function CentralBankFigure({
   );
 }
 
-/** Table header cell: sentence case, small and muted, no spaced capitals. */
+/** Table header cell: sentence case, dense corp scale, muted. */
 export const CB_TH =
-  "border-b border-card-border pb-2 pr-4 text-left text-body-sm font-medium text-muted";
+  "whitespace-nowrap border-b border-card-border px-2 py-1.5 text-left text-body-sm font-medium text-muted";
 
-/** A muted label-and-value line, for short lists of figures. */
+/** A dense label-and-value line matching the corporation page's KVRow rhythm. */
 export function CentralBankRow({
   label,
   value,
@@ -90,12 +88,16 @@ export function CentralBankRow({
   valueClassName?: string;
 }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-card-border/60 py-2 last:border-b-0">
+    <div className="flex min-h-8 items-baseline justify-between gap-4 border-b border-card-border/60 py-1.5 last:border-b-0">
       <div className="min-w-0">
-        <p className="text-body text-foreground">{label}</p>
+        <p
+          className={`text-body-sm ${note != null ? "font-medium text-foreground" : "text-muted"}`}
+        >
+          {label}
+        </p>
         {note != null && <p className="text-body-sm text-muted">{note}</p>}
       </div>
-      <span className={`shrink-0 text-body font-semibold tabular-nums ${valueClassName}`}>
+      <span className={`shrink-0 text-body-sm font-semibold tabular-nums ${valueClassName}`}>
         {value}
       </span>
     </div>

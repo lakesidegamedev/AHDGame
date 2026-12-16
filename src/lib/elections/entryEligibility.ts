@@ -10,7 +10,7 @@
 
 import { RU_1991_ECONOMIC_REGION_POPULATION } from "@/lib/countries/ru/data/ruPopulation1991";
 import { isRussianDumaNationalList } from "@/lib/countries/ru/rules/assemblyScope";
-import type { CharacterBasic, ElectionDisplay } from "@/lib/db/types";
+import type { CharacterBasic, ElectionDisplay } from "@/lib/db/types/display";
 import {
   isElectionTypeEntryBlocked,
   isNationwideDirectExecutiveElection,

@@ -8,7 +8,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { findBlockingActiveCandidacy } from "@/lib/elections/activeCandidacy";
 import { foundingCooldownTurnsRemaining } from "@/lib/corporations/foundingCooldown";
@@ -124,6 +124,8 @@ export async function GET(request?: Request) {
                   isNationalCorp: !!corporation.countryOwnerId,
                   liquidCapital: corporation.liquidCapital ?? 0,
                   liquidCurrencyCode: corporation.liquidCurrencyCode,
+                  bankCashReserves: corporation.bankCharter?.cashReserves ?? 0,
+                  bankCurrency: corporation.bankCharter?.currency,
                   isInvestmentBank:
                     bankPropTradingEnabled &&
                     charterMay(corporation.bankCharter, "proprietaryTrading"),
@@ -259,6 +261,8 @@ export async function GET(request?: Request) {
               isNationalCorp: !!corporation.countryOwnerId,
               liquidCapital: corporation.liquidCapital ?? 0,
               liquidCurrencyCode: corporation.liquidCurrencyCode,
+              bankCashReserves: corporation.bankCharter?.cashReserves ?? 0,
+              bankCurrency: corporation.bankCharter?.currency,
               isInvestmentBank:
                 bankPropTradingEnabled && charterMay(corporation.bankCharter, "proprietaryTrading"),
             }

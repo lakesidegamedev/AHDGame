@@ -12,6 +12,7 @@ import {
   newRequestRef,
   type ApiErrorBody,
 } from "@/lib/errors/catalog";
+import { logger } from "@/lib/observability/logger";
 
 export class ApiError extends Error {
   constructor(
@@ -141,10 +142,8 @@ export function isDuplicateKeyError(error: unknown): boolean {
  * Log the underlying error server-side; return generic message to client.
  */
 export function internalError(message = "Internal server error", cause?: unknown): ApiError {
-  if (cause && process.env.NODE_ENV === "development") {
-    console.error("[ApiError]", message, cause);
-  } else if (cause) {
-    console.error("[ApiError]", message);
+  if (cause) {
+    logger.error("ApiError", message, process.env.NODE_ENV === "development" ? cause : undefined);
   }
   return new ApiError(500, message, "INTERNAL_ERROR");
 }
@@ -226,14 +225,16 @@ export function handleRouteError(error: unknown, context?: RouteErrorContext): N
   if (isDuplicateKeyError(error)) tags["db.duplicateKey"] = true;
   tags["error.code"] = "INTERNAL_ERROR";
 
-  console.error("[API] Unhandled error:", error);
+  // Capture explicitly so the response can reference the event ID.
+  logger.warn("api", "Unhandled error", { error, tags });
   const eventId = Sentry.captureException(error, { tags, extra: context?.extra });
   alertOps(error, { tags, extra: context?.extra });
-  const apiErr = internalError(
+  const apiErr = new ApiError(
+    500,
     process.env.NODE_ENV === "development" && error instanceof Error
       ? error.message
       : "Internal server error",
-    error
+    "INTERNAL_ERROR"
   );
   const ref = eventId || newRequestRef();
   return NextResponse.json(

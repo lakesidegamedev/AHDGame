@@ -7,7 +7,7 @@ vi.mock("@/lib/mongodb", () => ({
 }));
 
 import { spawnHouseElection, spawnCommonsElection } from "./electionSpawning";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 
 /**
  * Regression guard for the founding-phase re-spawn loop.
@@ -120,9 +120,9 @@ describe("Commons post-snap year", () => {
     } as Election;
     await spawnCommonsElection(db as never, snap, now);
     const inserted = db.collection("elections").insertOne.mock.calls[0][0];
-    expect(inserted.endTurn).toBe(1468);
-    expect(inserted.electionYear).toBe(1982);
-    expect(inserted.shiftedScheduleEndTurn).toBe(1468);
+    expect(inserted.endTurn).toBe(1420);
+    expect(inserted.electionYear).toBe(1981);
+    expect(inserted.shiftedScheduleEndTurn).toBe(1420);
   });
 
   it("keeps the shifted term clock when the post-snap Parliament resolves", async () => {
@@ -145,7 +145,7 @@ describe("Commons post-snap year", () => {
     await spawnCommonsElection(db as never, regular, now);
     const inserted = db.collection("elections").insertOne.mock.calls[0][0];
     expect(inserted.cycle).toBe(8);
-    expect(inserted.endTurn).toBe(1708);
-    expect(inserted.electionYear).toBe(1987);
+    expect(inserted.endTurn).toBe(1660);
+    expect(inserted.electionYear).toBe(1986);
   });
 });

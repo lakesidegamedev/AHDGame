@@ -11,8 +11,9 @@ import { recordApiRequestTimingSafely } from "@/lib/observability/requestTimings
 import {
   PS_INVESTMENT_MAX_TIERS,
   psInvestmentRate,
-} from "@/lib/turn/politicalStrength/strengthConstants";
-import type { State, StatePartyOrg } from "@/lib/db/types";
+} from "@/lib/politicalStrength/strengthConstants";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 
@@ -108,7 +109,10 @@ export async function POST(request: Request, { params }: RouteParams) {
     const db = await getDb();
 
     let stageStartedAt = Date.now();
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { _id: 1 } }
+    );
     timings.stateReadMs += Date.now() - stageStartedAt;
     if (!state) {
       return finish(errorResponse(404, "State not found"));

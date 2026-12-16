@@ -12,7 +12,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { regionUrl } from "@/lib/urls";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 import { OPERATING_SECTOR_TYPE_LABELS } from "@/lib/constants/corporations";
 import { z } from "zod";
@@ -89,7 +89,10 @@ export async function POST(request: Request, { params }: RouteParams) {
       }
       const targetSectorId = new ObjectId(parsed.data.sectorId);
 
-      const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+      const state = await statesCollection(db).findOne(
+        { _id: stateId, countryId },
+        { projection: { name: 1 } }
+      );
       if (!state) return errorResponse(404, "State not found");
 
       const blockedCountries = await loadCommandEconomyBlockedCountries(db, [countryId]);
@@ -108,29 +111,46 @@ export async function POST(request: Request, { params }: RouteParams) {
           userId: new ObjectId(auth.user.userId),
         });
         if (imperial) {
-          attacker = await corporationsCollection(db).findOne({
-            ceoId: imperial._id,
-            ceoType: "imperial",
-            ceoVacant: { $ne: true },
-          });
+          attacker = await corporationsCollection(db).findOne(
+            {
+              ceoId: imperial._id,
+              ceoType: "imperial",
+              ceoVacant: { $ne: true },
+            },
+            { projection: { _id: 1, name: 1, ceoId: 1, countryId: 1, liquidCurrencyCode: 1 } }
+          );
         }
       } else {
         const character = await getCharacterByUserId(db, auth.user.userId);
         if (character) {
-          attacker = await corporationsCollection(db).findOne({
-            ceoId: character._id,
-            ceoVacant: { $ne: true },
-          });
+          attacker = await corporationsCollection(db).findOne(
+            {
+              ceoId: character._id,
+              ceoVacant: { $ne: true },
+            },
+            { projection: { _id: 1, name: 1, ceoId: 1, countryId: 1, liquidCurrencyCode: 1 } }
+          );
         }
       }
       if (!attacker) {
         return errorResponse(400, "You don't own a corporation");
       }
 
-      const targetSector = await corporateSectorsCollection(db).findOne({
-        _id: targetSectorId,
-        stateId,
-      });
+      const targetSector = await corporateSectorsCollection(db).findOne(
+        {
+          _id: targetSectorId,
+          stateId,
+        },
+        {
+          projection: {
+            _id: 1,
+            corporationId: 1,
+            sectorType: 1,
+            plantCount: 1,
+            capacityBookAnchor: 1,
+          },
+        }
+      );
       if (!targetSector) {
         return errorResponse(404, "Sector not found");
       }
@@ -138,9 +158,12 @@ export async function POST(request: Request, { params }: RouteParams) {
         return errorResponse(400, "Cannot attack your own sector");
       }
 
-      const defender = await corporationsCollection(db).findOne({
-        _id: targetSector.corporationId,
-      });
+      const defender = await corporationsCollection(db).findOne(
+        {
+          _id: targetSector.corporationId,
+        },
+        { projection: { _id: 1, countryOwnerId: 1, suspended: 1, userId: 1, ceoVacant: 1 } }
+      );
       if (!defender) {
         await corporateSectorsCollection(db).deleteOne({ _id: targetSector._id });
         return errorResponse(

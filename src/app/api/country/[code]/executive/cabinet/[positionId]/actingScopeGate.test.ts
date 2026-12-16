@@ -5,6 +5,10 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuth: vi.fn() }));
+vi.mock("@/lib/db/sessionDb", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
 vi.mock("@/lib/gameState", () => ({
   getGameState: vi.fn().mockResolvedValue({ currentTurn: 400 }),
 }));
@@ -20,6 +24,7 @@ beforeEach(async () => {
   for (const name of [
     "cabinetMembers",
     "cabinetSettings",
+    "cabinetDirectives",
     "gameState",
     "energyPlants",
     "characterGenerals",

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Skeleton } from "@/components/ui";
 import { countryUrl } from "@/lib/urls";
 import { LocalTime } from "@/components/time/LocalTime";
+import { formatMoneyDelta, formatScore } from "@/lib/ui/numbers";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import {
   DenseSection,
@@ -56,13 +57,8 @@ function entryLabel(e: BondHistoryEntry): string {
 }
 
 function formatAmount(amount: number, currency: string): string {
-  const sign = amount < 0 ? "-" : amount > 0 ? "+" : "";
-  const abs = Math.abs(amount);
-  const formatted = abs.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  return `${sign}${formatted} ${currency}`;
+  const sign = amount >= 0.005 && Number.isFinite(amount) ? "+" : "";
+  return `${sign}${formatScore(amount, 2)} ${currency}`;
 }
 
 function PartyLink({ party }: { party: BondHistoryParty | null }) {
@@ -107,9 +103,7 @@ function BondLink({ bond }: { bond: BondHistoryBondInfo | null }) {
 function TurnRows({ turn, entries }: { turn: number; entries: BondHistoryEntry[] }) {
   const [open, setOpen] = useState(false);
   // The net sums each event's anchor snapshot, shown in the display currency.
-  const { formatAmount: formatDisplay } = useCurrency();
-  const formatNet = (anchor: number) =>
-    `${anchor < 0 ? "-" : anchor > 0 ? "+" : ""}${formatDisplay(Math.abs(anchor))}`;
+  const { resolveDisplayAt } = useCurrency();
   const totals = useMemo(() => {
     const incomes = new Map<string, number>();
     const payments = new Map<string, number>();
@@ -146,6 +140,7 @@ function TurnRows({ turn, entries }: { turn: number; entries: BondHistoryEntry[]
   const incomeText = summaryText(totals.incomes);
   const paymentText = summaryText(totals.payments);
   const net = totals.anchorIncome + totals.anchorPayment;
+  const displayNet = totals.anchorComplete ? resolveDisplayAt(net, undefined) : null;
 
   return (
     <>
@@ -175,7 +170,8 @@ function TurnRows({ turn, entries }: { turn: number; entries: BondHistoryEntry[]
           className={net > 0 ? "text-success" : net < 0 ? "text-error" : "text-muted"}
           title="Net for the turn, summed from each event's value when it happened"
         >
-          {totals.anchorComplete ? formatNet(net) : ""}
+          {displayNet &&
+            formatMoneyDelta(displayNet.value, { compact: true, symbol: displayNet.symbol })}
         </Td>
       </tr>
       {open && (

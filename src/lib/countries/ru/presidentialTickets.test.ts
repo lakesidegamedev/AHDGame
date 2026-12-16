@@ -2,7 +2,7 @@ import { ObjectId, type ClientSession, type Db } from "mongodb";
 import { describe, expect, it } from "vitest";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { materializeRussianPresidentialTickets as prepare } from "./presidentialTickets";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 const session = { inTransaction: () => true } as ClientSession;
 function scenario() {
   const mem = createInMemoryDb();

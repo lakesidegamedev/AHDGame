@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { applyEra1991Adjustments, stateMetrics1991 } from "./stateMetrics1991";
-import { stateMetrics as stateMetrics2020 } from "./stateMetrics";
+import {
+  applyEra1991Adjustments,
+  stateMetrics1991,
+} from "../../countries/us/data/usStateMetrics1991";
+import { stateMetrics as stateMetrics2020 } from "../../countries/us/data/usStateMetrics";
 import { getIncomeAnchor } from "@/lib/era/metricCatalog";
 
 describe("1991 seed income — era income-anchor SSOT (no ×0.4 inference)", () => {

@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { TradeEmbargo } from "../types";
+import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
 import type { CollectionSource } from "./source";
 
 /**

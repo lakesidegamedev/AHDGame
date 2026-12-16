@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
-import type { Bond, Corporation, CorporateSector } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/constants/bonds";

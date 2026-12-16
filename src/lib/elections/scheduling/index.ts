@@ -61,18 +61,18 @@ export {
   ensureBRSenateElections,
   ensureBRGovernorElections,
   ensureBRPresidentialElection,
-} from "./countries/br";
+} from "../../countries/br/elections/perpetual";
 export {
   ensureCNElections,
   ensureCNGovernorElections,
   ensureCNPeoplesCongressElections,
-} from "./countries/cn";
+} from "../../countries/cn/elections/perpetual";
 export {
   ensureDDGovernorElections,
   ensureDDLandAssemblyElections,
   ensureDDVolkskammerElections,
-} from "./countries/dd";
-export { ensureDEElections } from "./countries/de";
+} from "@/lib/countries/dd/elections/perpetual";
+export { ensureDEElections } from "../../countries/de/elections/perpetual";
 export {
   ensureBALElections,
   ensureBLRElections,
@@ -89,13 +89,13 @@ export {
   ensureIEElections,
   ensureIELocalCouncilElections,
   ensureIEUachtaranElections,
-} from "./countries/ie";
+} from "../../countries/ie/elections/perpetual";
 export {
   ensureJPCouncillorElections,
   ensureJPElections,
   ensureJPGovernorElections,
   ensureJPRegionalCouncilElections,
-} from "./countries/jp";
+} from "../../countries/jp/elections/perpetual";
 export {
   ensureNGElections,
   ensureNGGovernorElections,
@@ -103,19 +103,19 @@ export {
   ensureNGRegionalCouncilElections,
   ensureNGSenateElections,
   ensureNGZoneElections,
-} from "./countries/ng";
+} from "@/lib/countries/ng/elections/perpetual";
 export {
   ensureRUGovernorElections,
   ensureRUNationalitiesElections,
   ensureRURepublicSovietElections,
   ensureRUSupremeSovietElections,
   ensureRUUnionCongressElections,
-} from "./countries/ru";
+} from "../../countries/ru/elections/perpetual";
 export {
   ensureUKElections,
   ensureUKGovernorElections,
   ensureUKRegionalCouncilElections,
-} from "./countries/uk";
+} from "../../countries/uk/elections/perpetual";
 export {
   ensureSCOElections,
   ensureSCOGovernorElections,
@@ -123,7 +123,7 @@ export {
   ensureWALElections,
   ensureWALGovernorElections,
   ensureWALRegionalCouncilElections,
-} from "./countries/ukDevolved";
+} from "@/lib/countries/uk/elections/devolved";
 export { SPAWN_ELECTIONS_REGISTRY } from "@/lib/elections/scheduling/registry";
 export type {
   SpawnElectionsHandler,
@@ -135,7 +135,7 @@ export type {
 export {
   ensureDELandtagElections,
   ensureDEMinisterPresidentElections,
-} from "@/lib/elections/resolution/germanyLandtag";
+} from "@/lib/countries/de/elections/germanyLandtag";
 
 // Re-exported so existing consumers (sync-date, snapElection, admin routes)
 // that import DEFAULT_DURATIONS from this module keep working.

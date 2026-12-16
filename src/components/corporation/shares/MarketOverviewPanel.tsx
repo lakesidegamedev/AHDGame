@@ -1,17 +1,15 @@
 "use client";
 
 import { compareHoldersByShares } from "@/lib/corporations/rules/holderOrder";
-import { apiErrorText } from "@/lib/errors/catalog";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import type { CorporationDetail, ShareholderInfo, VoteTally } from "../CorporationPageTypes";
+import type { CorporationDetail, ShareholderInfo } from "../CorporationPageTypes";
 import { holderIdentityTag } from "./holderIdentity";
 import { shareholderVotingPower, totalVotingPower } from "@/lib/corporations/superShares";
 import {
   insiderConcentrationMultiplier,
   INSIDER_CONCENTRATION_THRESHOLD,
 } from "@/lib/corporations/sharePriceFormula";
-import { fetchJson } from "@/lib/observability/fetchJson";
 import { DenseSection, KVList, KVRow, SmallButton, TableScroll, Td, Th } from "../dense/DenseKit";
 import { buildOwnershipSlices } from "../OwnershipDonut";
 import { StackBar } from "../ledger/StackBar";
@@ -24,9 +22,6 @@ interface MarketOverviewPanelProps {
   corpId: string;
   onTrade?: () => void;
   onIssue?: () => void;
-  onRefresh: () => void;
-  setActionError: (v: string) => void;
-  setActionSuccess: (v: string) => void;
 }
 
 /** Ownership share as a number and a thin bar, so a long register scans by size. */
@@ -68,19 +63,15 @@ function holderHref(sh: ShareholderInfo): string | null {
 }
 
 /**
- * The market facts the header does not already show, the shareholder register
- * with its CEO votes, and the running CEO election. The price itself lives in
- * the page header, so it is not repeated here.
+ * The market facts the header does not already show and the shareholder register.
+ * CEO elections live on the Board tab. The price itself lives in the page header,
+ * so it is not repeated here.
  */
 export default function MarketOverviewPanel({
   corporation,
   myCharacterId,
-  corpId,
   onTrade,
   onIssue,
-  onRefresh,
-  setActionError,
-  setActionSuccess,
 }: MarketOverviewPanelProps) {
   const [page, setPage] = useState(0);
 
@@ -96,24 +87,6 @@ export default function MarketOverviewPanel({
   );
   const showConcPenalty =
     !corporation.isPrivate && ceoOwnershipFraction > INSIDER_CONCENTRATION_THRESHOLD;
-
-  const [tallies, setTallies] = useState<VoteTally[]>([]);
-  const [myVote, setMyVote] = useState<string | null>(null);
-  const [votesLoaded, setVotesLoaded] = useState(false);
-  const [voteLoading, setVoteLoading] = useState(false);
-
-  useEffect(() => {
-    fetchJson<{ tallies?: VoteTally[]; myVote?: string | null }>(
-      `/api/corporations/${corpId}/ceo/vote`,
-      { feature: "corp-ceo-vote" }
-    )
-      .then((d) => {
-        if (d.tallies) setTallies(d.tallies);
-        if (d.myVote !== undefined) setMyVote(d.myVote);
-        setVotesLoaded(true);
-      })
-      .catch(() => setVotesLoaded(true));
-  }, [corpId]);
 
   const totalShares = corporation.totalShares ?? 0;
   const sorted = corporation.shareholders.slice().sort(compareHoldersByShares);
@@ -139,95 +112,6 @@ export default function MarketOverviewPanel({
           tvp) *
         100
       : 0;
-
-  const myShares = myCharacterId
-    ? (corporation.shareholders.find((sh) => sh.characterId === myCharacterId)?.shares ?? 0)
-    : 0;
-  const isShareholder = myShares > 0;
-
-  function refreshTallies() {
-    fetchJson<{ tallies?: VoteTally[] }>(`/api/corporations/${corpId}/ceo/vote`, {
-      feature: "corp-ceo-vote",
-    })
-      .then((d) => setTallies(d.tallies ?? []))
-      // fetchJson has reported the failure; the tally keeps its last value.
-      .catch(() => undefined);
-  }
-
-  async function handleVote(candidateCharacterId: string) {
-    setVoteLoading(true);
-    setActionError("");
-    setActionSuccess("");
-    try {
-      const res = await fetch(`/api/corporations/${corpId}/ceo/vote`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ candidateCharacterId }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setMyVote(candidateCharacterId);
-        setActionSuccess("Your vote has been recorded.");
-        refreshTallies();
-        onRefresh();
-      } else {
-        setActionError(apiErrorText(data, "Failed to cast vote"));
-      }
-    } catch {
-      setActionError("Network error");
-    } finally {
-      setVoteLoading(false);
-    }
-  }
-
-  async function handleWithdrawVote() {
-    setVoteLoading(true);
-    setActionError("");
-    setActionSuccess("");
-    try {
-      const res = await fetch(`/api/corporations/${corpId}/ceo/vote`, { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
-        setMyVote(null);
-        setActionSuccess("Your vote has been withdrawn.");
-        refreshTallies();
-        onRefresh();
-      } else {
-        setActionError(apiErrorText(data, "Failed to withdraw vote"));
-      }
-    } catch {
-      setActionError("Network error");
-    } finally {
-      setVoteLoading(false);
-    }
-  }
-
-  /**
-   * Who a shareholder may vote for as CEO. Mirrors the server: player holders
-   * resident in the HQ region of the HQ country, plus the sitting CEO wherever
-   * they live, plus a sole owner reclaiming a vacant private seat.
-   */
-  function voteEligibility(sh: ShareholderInfo) {
-    const isCorporate = sh.corporationId != null && sh.characterId == null;
-    const isSeatedCeo = sh.characterId != null && sh.characterId === corporation.ceoCharacterId;
-    const isSoleOwnerReclaim =
-      corporation.isPrivate === true &&
-      corporation.ceoVacant === true &&
-      sh.characterId === myCharacterId &&
-      totalShares > 0 &&
-      sh.shares / totalShares >= 0.99;
-    const eligible =
-      !isCorporate &&
-      !sh.isImperial &&
-      !sh.isNpp &&
-      (isSeatedCeo ||
-        isSoleOwnerReclaim ||
-        (sh.homeState === corporation.headquartersState && sh.countryId === corporation.countryId));
-    return { eligible, isSoleOwnerReclaim };
-  }
-
-  const tallyFor = (characterId: string | undefined) =>
-    characterId ? tallies.find((t) => t.characterId === characterId)?.votes : undefined;
 
   return (
     <div className="space-y-6">
@@ -353,9 +237,6 @@ export default function MarketOverviewPanel({
                       Votes
                     </Th>
                   )}
-                  <Th align="right" title="Shareholder votes for this holder as CEO.">
-                    CEO votes
-                  </Th>
                   <Th align="right">
                     <span className="sr-only">Actions</span>
                   </Th>
@@ -398,9 +279,6 @@ export default function MarketOverviewPanel({
                 {pageRows.map((sh) => {
                   const pct = totalShares > 0 ? (sh.shares / totalShares) * 100 : 0;
                   const href = holderHref(sh);
-                  const { eligible, isSoleOwnerReclaim } = voteEligibility(sh);
-                  const hasVotedFor = sh.characterId != null && myVote === sh.characterId;
-                  const votes = tallyFor(sh.characterId);
                   const rowKey = sh.fundSlug ?? sh.corporationId ?? sh.characterId ?? sh.name;
                   return (
                     <tr key={rowKey} className="hover:bg-card-elevated/40">
@@ -435,35 +313,7 @@ export default function MarketOverviewPanel({
                           {votingPct(sh).toFixed(2)}%
                         </Td>
                       )}
-                      <Td align="right" className="text-muted">
-                        {votesLoaded && votes !== undefined ? votes.toLocaleString("en-US") : ""}
-                      </Td>
-                      <Td align="right" numeric={false}>
-                        {myCharacterId && isShareholder && sh.characterId != null && eligible && (
-                          <SmallButton
-                            onClick={() =>
-                              hasVotedFor
-                                ? void handleWithdrawVote()
-                                : void handleVote(sh.characterId as string)
-                            }
-                            disabled={voteLoading}
-                            title={
-                              hasVotedFor
-                                ? "Withdraw your vote"
-                                : isSoleOwnerReclaim
-                                  ? "Reclaim the vacant CEO seat"
-                                  : `Vote for ${sh.name} as CEO`
-                            }
-                            className={hasVotedFor ? "border-foreground/60" : ""}
-                          >
-                            {hasVotedFor
-                              ? "Withdraw vote"
-                              : isSoleOwnerReclaim
-                                ? "Reclaim CEO"
-                                : "Vote CEO"}
-                          </SmallButton>
-                        )}
-                      </Td>
+                      <Td />
                     </tr>
                   );
                 })}
@@ -472,59 +322,6 @@ export default function MarketOverviewPanel({
           </TableScroll>
         )}
       </DenseSection>
-
-      {votesLoaded && tallies.length > 0 && (
-        <DenseSection title="CEO election" meta="weighted by voting power">
-          <p className="py-1 text-body-sm text-muted">
-            The leading candidate is offered the seat. To become CEO, a candidate must live in the
-            HQ region. You can change or withdraw your vote at any time.
-          </p>
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                <Th className="w-8">#</Th>
-                <Th>Candidate</Th>
-                <Th align="right">Votes</Th>
-                <Th align="right">
-                  <span className="sr-only">Status</span>
-                </Th>
-              </tr>
-            </thead>
-            <tbody>
-              {tallies.map((t, i) => (
-                <tr key={t.characterId}>
-                  <Td className="text-muted">{i + 1}</Td>
-                  <Td>
-                    <Link
-                      href={`/character/${t.sequentialId ?? t.characterId}`}
-                      className="text-foreground hover:underline"
-                    >
-                      {t.name}
-                    </Link>
-                    {corporation.pendingCeoCharacterId === t.characterId && (
-                      <span className="ml-1.5 text-body-sm text-warning">offered</span>
-                    )}
-                  </Td>
-                  <Td align="right">{t.votes.toLocaleString("en-US")}</Td>
-                  <Td align="right" numeric={false}>
-                    {myVote === t.characterId && (
-                      <span className="inline-flex items-center gap-2">
-                        <span className="text-body-sm text-muted">your vote</span>
-                        <SmallButton
-                          onClick={() => void handleWithdrawVote()}
-                          disabled={voteLoading}
-                        >
-                          Withdraw
-                        </SmallButton>
-                      </span>
-                    )}
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </DenseSection>
-      )}
     </div>
   );
 }

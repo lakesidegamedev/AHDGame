@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
-import { autoGrantedNodeIds } from "@/lib/constants/techTree";
+import { autoGrantedNodeIds } from "@/lib/techTree/rules/selectors";
 import { createAsyncIterableCursor, createMockDb } from "@/lib/test-utils/mockDb";
 import { migration } from "./2026-09-24-backfill-npp-tech-baselines";
 

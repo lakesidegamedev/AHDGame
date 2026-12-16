@@ -21,7 +21,7 @@ export async function declineContractOffer(
   }
   const contractsCol = await getExtractionContractsCollection(db);
   const res = await contractsCol.updateOne(
-    { _id: contract._id, status: "offered" },
+    { _id: contract._id, status: "offered", revokedTurn: { $exists: false } },
     { $set: { status: "declined", revokedTurn: turn, updatedAt: now } }
   );
   if (res.modifiedCount === 0) {

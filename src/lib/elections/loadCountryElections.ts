@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/mongodb";
-import type { Election, ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
+import type { Election } from "@/lib/db/types/election";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { resolveElections } from "@/lib/elections/resolveElection";
 import { toElectionListDisplay } from "./electionDisplay";

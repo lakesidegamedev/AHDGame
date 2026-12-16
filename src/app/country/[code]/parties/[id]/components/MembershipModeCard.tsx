@@ -5,7 +5,7 @@ import Link from "next/link";
 import { getMessageStyle } from "@/lib/utils/formatters";
 import { partyApiUrl } from "@/lib/urls";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
-import type { PartyData } from "./types";
+import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 

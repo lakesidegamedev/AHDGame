@@ -1,7 +1,14 @@
 import type { Db } from "mongodb";
 import type { BankCharter, BankLoan, InterbankLoan } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { LendingProfileId } from "@/lib/banking/creditBands";
+import {
+  type LendingProfileId,
+  LEGACY_BAND,
+  LENDING_PROFILES,
+  bandOriginationTargets,
+  bandRatePercent,
+  getCreditBand,
+} from "@/lib/banking/rules/creditBands";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -18,13 +25,6 @@ import {
   perTurnInterest,
   perTurnInterestOn,
 } from "@/lib/banking/rules/loans";
-import {
-  LEGACY_BAND,
-  LENDING_PROFILES,
-  bandOriginationTargets,
-  bandRatePercent,
-  getCreditBand,
-} from "@/lib/banking/rules/creditBands";
 import { computeInsurancePremium, computeReserveRatioActual } from "@/lib/banking/rules/insurance";
 import {
   discountWindowRatePercent,

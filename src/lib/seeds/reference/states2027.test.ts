@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { states2027 } from "./states2027";
+import { states2027 } from "../../countries/us/data/usStates2027";
 
 describe("states2027", () => {
   it("contains every state plus DC exactly once", () => {

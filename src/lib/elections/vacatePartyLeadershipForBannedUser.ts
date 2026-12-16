@@ -18,7 +18,8 @@
  */
 
 import type { Db, ObjectId } from "mongodb";
-import type { PoliticalParty, StatePartyOrg } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";

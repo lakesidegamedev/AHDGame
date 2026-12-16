@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { User } from "../types";
+import type { User } from "@/lib/db/types/user";
 
 /**
  * Typed `users` collection. Pass `db` when already connected to avoid an extra

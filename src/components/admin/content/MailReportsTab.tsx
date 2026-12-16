@@ -1,6 +1,6 @@
 "use client";
 
-import { useReducer, useEffect, useCallback } from "react";
+import { useReducer, useEffect, useCallback, useId } from "react";
 import Link from "next/link";
 import { LocalTime } from "@/components/time/LocalTime";
 
@@ -66,6 +66,7 @@ const conversationHref = (reportId: string, backHref?: string) => {
 };
 
 export function MailReportsTab({ backHref }: { backHref?: string }) {
+  const disclosureId = useId();
   const [state, dispatch] = useReducer(reducer, initialState);
   const { reports, loading, statusFilter, expandedId } = state;
 
@@ -127,18 +128,21 @@ export function MailReportsTab({ backHref }: { backHref?: string }) {
         reports.map((report) => {
           const isExpanded = expandedId === report._id;
           const viewHref = conversationHref(report._id, backHref);
+          const detailsId = `${disclosureId}-${report._id}`;
           return (
             <div key={report._id} className="rounded-xl border border-card-border bg-card">
               <div className="flex items-start justify-between gap-4 p-4">
-                <button
-                  type="button"
-                  className="min-w-0 flex-1 cursor-pointer text-left"
-                  onClick={() =>
-                    dispatch({ type: "SET_EXPANDED", id: isExpanded ? null : report._id })
-                  }
-                >
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2 flex-wrap">
+                <div className="min-w-0 flex-1 space-y-0.5 text-body-sm text-muted">
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    aria-controls={detailsId}
+                    className="block w-full cursor-pointer text-left"
+                    onClick={() =>
+                      dispatch({ type: "SET_EXPANDED", id: isExpanded ? null : report._id })
+                    }
+                  >
+                    <span className="flex items-center gap-2 flex-wrap">
                       {statusBadge(report.status)}
                       <span className="text-body-sm text-muted">
                         <LocalTime
@@ -152,36 +156,34 @@ export function MailReportsTab({ backHref }: { backHref?: string }) {
                           }}
                         />
                       </span>
-                    </div>
+                    </span>
                     {report.mail ? (
-                      <>
-                        <p className="text-body font-medium text-foreground truncate">
-                          {report.mail.subject}
-                        </p>
-                        <p className="text-body-sm text-muted">
-                          From{" "}
-                          <Link
-                            href={`/character/${report.mail.fromCharacterSequentialId}`}
-                            className="text-primary hover:underline"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {report.mail.fromCharacterName}
-                          </Link>
-                          {" → "}
-                          <Link
-                            href={`/character/${report.mail.toCharacterSequentialId}`}
-                            className="text-primary hover:underline"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {report.mail.toCharacterName}
-                          </Link>
-                        </p>
-                      </>
+                      <span className="block truncate text-body font-medium text-foreground">
+                        {report.mail.subject}
+                      </span>
                     ) : (
-                      <p className="text-body-sm text-muted italic">Mail deleted</p>
+                      <span className="block italic">Mail deleted</span>
                     )}
-                  </div>
-                </button>
+                  </button>
+                  {report.mail && (
+                    <>
+                      From{" "}
+                      <Link
+                        href={`/character/${report.mail.fromCharacterSequentialId}`}
+                        className="text-primary hover:underline"
+                      >
+                        {report.mail.fromCharacterName}
+                      </Link>
+                      {" → "}
+                      <Link
+                        href={`/character/${report.mail.toCharacterSequentialId}`}
+                        className="text-primary hover:underline"
+                      >
+                        {report.mail.toCharacterName}
+                      </Link>
+                    </>
+                  )}
+                </div>
 
                 <Link
                   href={viewHref}
@@ -193,35 +195,37 @@ export function MailReportsTab({ backHref }: { backHref?: string }) {
                 </Link>
               </div>
 
-              {isExpanded && (
-                <div className="border-t border-card-border/50 px-4 pb-4 pt-4 space-y-3">
-                  {report.adminNote && (
-                    <p className="text-body-sm text-muted">
-                      <span className="font-semibold">Staff note:</span> {report.adminNote}
-                    </p>
-                  )}
+              <div
+                id={detailsId}
+                hidden={!isExpanded}
+                className="border-t border-card-border/50 px-4 pb-4 pt-4 space-y-3"
+              >
+                {report.adminNote && (
                   <p className="text-body-sm text-muted">
-                    Open the conversation page to read the full thread and take moderation action.
+                    <span className="font-semibold">Staff note:</span> {report.adminNote}
                   </p>
-                  <Link
-                    href={viewHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex text-body font-medium text-primary hover:underline"
-                  >
-                    Open reported conversation ↗
-                  </Link>
-                  {backHref && (
-                    <p className="text-body-sm text-muted">
-                      Or return to{" "}
-                      <Link href={backHref} className="text-primary hover:underline">
-                        mail reports list
-                      </Link>
-                      .
-                    </p>
-                  )}
-                </div>
-              )}
+                )}
+                <p className="text-body-sm text-muted">
+                  Open the conversation page to read the full thread and take moderation action.
+                </p>
+                <Link
+                  href={viewHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex text-body font-medium text-primary hover:underline"
+                >
+                  Open reported conversation ↗
+                </Link>
+                {backHref && (
+                  <p className="text-body-sm text-muted">
+                    Or return to{" "}
+                    <Link href={backHref} className="text-primary hover:underline">
+                      mail reports list
+                    </Link>
+                    .
+                  </p>
+                )}
+              </div>
             </div>
           );
         })}

@@ -64,7 +64,8 @@ import {
   readLayer1TurnoutOverlay,
   type DurableShiftAccumulators,
 } from "@/lib/demographics/durableRealignment";
-import type { ActivePolicy, LegislationTypeMap } from "./policyEffects";
+import type { ActivePolicy } from "./policyEffects";
+import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import type { ResetLawProgramDocument } from "@/lib/resetLegislation/program";
 import { regionalFamilyLeanPolicies } from "@/lib/resetLegislation/familyLeanEffects";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -176,6 +177,11 @@ const SHIFT_RATE_BY_TARGET: Record<Exclude<DemographicEffectTarget, "population"
   turnout: TURNOUT_SHIFT_RATE_PER_TURN,
 };
 
+type DemographicPolicy = Pick<StatePolicy, "stateId" | "legislationTypeId" | "economic" | "social">;
+type DemographicLegislation = Pick<LegislationType, "_id" | "demographicEffects">;
+type DemographicLegislationMap = ReadonlyMap<string, DemographicLegislation>;
+type DemographicPolicyWithScope = DemographicPolicy & Pick<ActivePolicy, "scopeMultiplier">;
+
 /**
  * Shared per-turn shift-rate computation, filtered by an effect predicate.
  * `calculateDemographicShiftsByTarget` (all effects) and
@@ -183,8 +189,8 @@ const SHIFT_RATE_BY_TARGET: Record<Exclude<DemographicEffectTarget, "population"
  * only) are both thin wrappers over this — same formula, different subset.
  */
 function computeShiftsByTarget(
-  policies: ActivePolicy[],
-  legTypeMap: LegislationTypeMap,
+  policies: DemographicPolicyWithScope[],
+  legTypeMap: DemographicLegislationMap,
   include: (effect: DemographicEffect) => boolean
 ): DemographicShiftSet {
   const shifts: DemographicShiftSet = {
@@ -243,8 +249,8 @@ function computeShiftsByTarget(
  * @param legTypeMap - Pre-fetched map of legislation type IDs to documents
  */
 export function calculateDemographicShiftsByTarget(
-  policies: ActivePolicy[],
-  legTypeMap: LegislationTypeMap
+  policies: DemographicPolicyWithScope[],
+  legTypeMap: DemographicLegislationMap
 ): DemographicShiftSet {
   return computeShiftsByTarget(policies, legTypeMap, () => true);
 }
@@ -261,8 +267,8 @@ export function calculateDemographicShiftsByTarget(
  * `layer1PositionOverrides`.
  */
 export function calculateDurableDemographicShiftsByTarget(
-  policies: ActivePolicy[],
-  legTypeMap: LegislationTypeMap
+  policies: DemographicPolicyWithScope[],
+  legTypeMap: DemographicLegislationMap
 ): DemographicShiftSet {
   return computeShiftsByTarget(
     policies,
@@ -338,6 +344,20 @@ export function applyBaselineDecay(current: number, baseline: number): number {
   return current - distance * LEAN_TURNOUT_DECAY_RATE_PER_TURN;
 }
 
+function scaleDemographicShifts(shifts: DemographicShiftSet, cadence: number): DemographicShiftSet {
+  return {
+    economicLean: Object.fromEntries(
+      Object.entries(shifts.economicLean).map(([key, value]) => [key, value * cadence])
+    ),
+    socialLean: Object.fromEntries(
+      Object.entries(shifts.socialLean).map(([key, value]) => [key, value * cadence])
+    ),
+    turnout: Object.fromEntries(
+      Object.entries(shifts.turnout).map(([key, value]) => [key, value * cadence])
+    ),
+  };
+}
+
 /**
  * Build the `$set` field updates for one state's live demographics doc from a
  * shift set: the Layer-1 overlay drift for bucket-targeted laws, plus the
@@ -347,11 +367,18 @@ export function buildDemographicUpdates(
   demographics: StateDemographics,
   shifts: DemographicShiftSet,
   mediaPull: MediaPull | null = null,
-  pullBuckets: readonly string[] = []
+  pullBuckets: readonly string[] = [],
+  cadence = 1
 ): Record<string, number> {
   const updates: Record<string, number> = {};
-  addBucketDriftUpdates(demographics, shifts, updates);
-  if (mediaPull) addMediaPullUpdates(demographics, mediaPull, pullBuckets, updates);
+  addBucketDriftUpdates(demographics, shifts, updates, cadence);
+  if (mediaPull)
+    addMediaPullUpdates(
+      demographics,
+      { economic: mediaPull.economic * cadence, social: mediaPull.social * cadence },
+      pullBuckets,
+      updates
+    );
   return updates;
 }
 
@@ -403,7 +430,8 @@ function addMediaPullUpdates(
 function addBucketDriftUpdates(
   demographics: StateDemographics,
   shifts: DemographicShiftSet,
-  updates: Record<string, number>
+  updates: Record<string, number>,
+  cadence: number
 ): void {
   const leanAxes = [
     { axis: "economicLean" as const, shifts: shifts.economicLean },
@@ -431,7 +459,7 @@ function addBucketDriftUpdates(
               LEAN_ABS_MIN,
               LEAN_ABS_MAX
             )
-          : applyBaselineDecay(current, 0);
+          : current * Math.pow(1 - LEAN_TURNOUT_DECAY_RATE_PER_TURN, cadence);
       if (Math.abs(next - current) > MIN_CHANGE_THRESHOLD) {
         updates[`layer1PositionOverrides.${parts.dim}.${parts.bucket}.${axis}`] = next;
       }
@@ -460,7 +488,7 @@ function addBucketDriftUpdates(
             -TURNOUT_MAX_DEVIATION_FROM_BASELINE,
             TURNOUT_MAX_DEVIATION_FROM_BASELINE
           )
-        : applyBaselineDecay(current, 0);
+        : current * Math.pow(1 - LEAN_TURNOUT_DECAY_RATE_PER_TURN, cadence);
     if (Math.abs(next - current) > MIN_CHANGE_THRESHOLD) {
       updates[`layer1TurnoutOverrides.${parts.dim}.${parts.bucket}`] = next;
     }
@@ -530,58 +558,124 @@ export async function processAllStateDemographics(
   db: Db,
   knownLegislationTypes?: readonly LegislationType[],
   /** Scheduled calls supply the turn to settle all demographic effects once. Omit only in controlled simulations. */
-  turn?: number
+  turn?: number,
+  cadence = 1
 ): Promise<number> {
+  const inputs = await loadStateDemographicInputs(db, knownLegislationTypes);
   if (turn !== undefined)
     return withTurnValueSettlement(db, "legislative-demographics", turn, (db) =>
-      processAllStateDemographicsWork(db, knownLegislationTypes, turn)
+      processAllStateDemographicsWork(db, inputs, turn, cadence)
     );
-  return processAllStateDemographicsWork(db, knownLegislationTypes);
+  return processAllStateDemographicsWork(db, inputs, turn, cadence);
 }
-async function processAllStateDemographicsWork(
+async function loadStateDemographicInputs(
   db: Db,
-  knownLegislationTypes?: readonly LegislationType[],
-  turn?: number
-): Promise<number> {
-  // Bulk-fetch ALL data upfront in parallel (eliminates per-state queries)
-  const [states, allStatePolicies, allLegTypes, allDemographics, gameState] = await Promise.all([
-    statesCollection(db)
-      .find({}, { projection: { _id: 1, countryId: 1 } })
-      .toArray(),
-    statePoliciesCollection<import("@/lib/db/types/statePolicy").StatePolicy>(db)
-      .find({})
-      .toArray(),
-    knownLegislationTypes
-      ? Promise.resolve(knownLegislationTypes)
-      : legislationTypesCollection(db).find({}).toArray(),
-    stateDemographicsCollection(db).find({}).toArray(),
-    gameStateCollection(db).findOne(
-      { _id: "current" },
-      {
-        projection: {
-          preset: 1,
-          currentYear: 1,
-          startingYear: 1,
-          resetWorldId: 1,
-        },
-      }
-    ),
-  ]);
-
-  // The per-state seeded defaults carry the durable overlays the census reads.
-  const allDefaults = await demographicDefaultsCollection(db).find({}).toArray();
-  const defaultsByState = new Map(allDefaults.map((d) => [String(d._id), d]));
-  // Newsroom slant: two batched reads for every state, only with the media
-  // editorial flag on. Flag-off turns issue nothing extra.
+  knownLegislationTypes?: readonly LegislationType[]
+) {
+  const [states, allStatePolicies, allLegTypes, allDemographics, gameState, allDefaults, config] =
+    await Promise.all([
+      statesCollection(db)
+        .find({}, { projection: { _id: 1, countryId: 1 } })
+        .toArray(),
+      statePoliciesCollection(db)
+        .find<DemographicPolicy>(
+          {},
+          { projection: { _id: 0, stateId: 1, legislationTypeId: 1, economic: 1, social: 1 } }
+        )
+        .toArray(),
+      knownLegislationTypes
+        ? Promise.resolve(knownLegislationTypes)
+        : legislationTypesCollection(db)
+            .find<DemographicLegislation>({}, { projection: { _id: 1, demographicEffects: 1 } })
+            .toArray(),
+      stateDemographicsCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              countryId: 1,
+              categoryWeights: 1,
+              cachedEconomicLean: 1,
+              cachedSocialLean: 1,
+              layer1PositionOverrides: 1,
+              layer1TurnoutOverrides: 1,
+              mediaOpinionPull: 1,
+            },
+          }
+        )
+        .toArray(),
+      gameStateCollection(db).findOne(
+        { _id: "current" },
+        {
+          projection: {
+            preset: 1,
+            currentYear: 1,
+            startingYear: 1,
+            resetWorldId: 1,
+          },
+        }
+      ),
+      demographicDefaultsCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              countryId: 1,
+              categoryWeights: 1,
+              layer1PositionOverrides: 1,
+              layer1TurnoutOverrides: 1,
+            },
+          }
+        )
+        .toArray(),
+      gameConfigCollection(db).findOne(
+        { _id: "default" },
+        { projection: { mediaEditorialEnabled: 1 } }
+      ),
+    ]);
   let slantByState = new Map<string, StateSlant>();
-  const config = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    { projection: { mediaEditorialEnabled: 1 } }
-  );
   if (config?.mediaEditorialEnabled === true) slantByState = await loadAllStateSlants(db);
 
+  const programs = gameState?.resetWorldId
+    ? await resetLawProgramsCollection<ResetLawProgramDocument>(db)
+        .find(
+          { worldId: gameState.resetWorldId, scope: "regional" },
+          { projection: { regionId: 1, familyId: 1, choice: 1, scope: 1 } }
+        )
+        .toArray()
+    : [];
+  return {
+    states,
+    allStatePolicies,
+    allLegTypes,
+    allDemographics,
+    gameState,
+    allDefaults,
+    slantByState,
+    programs,
+  };
+}
+
+async function processAllStateDemographicsWork(
+  db: Db,
+  inputs: Awaited<ReturnType<typeof loadStateDemographicInputs>>,
+  turn?: number,
+  cadence = 1
+): Promise<number> {
+  const {
+    states,
+    allStatePolicies,
+    allLegTypes,
+    allDemographics,
+    gameState,
+    allDefaults,
+    slantByState,
+    programs,
+  } = inputs;
+  const defaultsByState = new Map(allDefaults.map((d) => [String(d._id), d]));
+
   // Build legislation type map for O(1) lookups
-  const legTypeMap: LegislationTypeMap = new Map();
+  const legTypeMap = new Map<string, DemographicLegislation>();
   for (const legType of allLegTypes) {
     legTypeMap.set(legType._id, legType);
   }
@@ -589,20 +683,14 @@ async function processAllStateDemographicsWork(
   // Enacted regional reset-law programs push their region's lean like state
   // policies do. One bulk read, only in a reset world.
   let regionalFamilyPolicies = new Map<string, ActivePolicy[]>();
-  if (gameState?.resetWorldId) {
-    const programs = await resetLawProgramsCollection<ResetLawProgramDocument>(db)
-      .find(
-        { worldId: gameState.resetWorldId, scope: "regional" },
-        { projection: { regionId: 1, familyId: 1, choice: 1, scope: 1 } }
-      )
-      .toArray();
+  if (programs.length) {
     const { policiesByRegion, types } = regionalFamilyLeanPolicies(programs);
     regionalFamilyPolicies = policiesByRegion;
     for (const [id, type] of types) legTypeMap.set(id, type);
   }
 
   // Group policies by stateId
-  const policiesByState = new Map<string, import("@/lib/db/types/statePolicy").StatePolicy[]>();
+  const policiesByState = new Map<string, DemographicPolicy[]>();
   for (const policy of allStatePolicies) {
     const list = policiesByState.get(policy.stateId) ?? [];
     list.push(policy);
@@ -612,7 +700,7 @@ async function processAllStateDemographicsWork(
   const regionCounts = new Map<string, number>();
   for (const state of states)
     regionCounts.set(state.countryId, (regionCounts.get(state.countryId) ?? 0) + 1);
-  const nationalPoliciesByCountry = new Map<string, ActivePolicy[]>();
+  const nationalPoliciesByCountry = new Map<string, DemographicPolicyWithScope[]>();
   for (const [nationalId, countryId] of Object.entries(NATIONAL_SCOPE)) {
     nationalPoliciesByCountry.set(
       countryId,
@@ -652,7 +740,7 @@ async function processAllStateDemographicsWork(
     // Build combined policies for this state
     const nationalPolicies = nationalPoliciesByCountry.get(state.countryId) ?? [];
     const statePoliciesArray = policiesByState.get(state._id) ?? [];
-    const stateWithMultiplier: ActivePolicy[] = statePoliciesArray.map((p) => ({
+    const stateWithMultiplier: DemographicPolicyWithScope[] = statePoliciesArray.map((p) => ({
       ...p,
       scopeMultiplier: 1.0,
     }));
@@ -671,8 +759,14 @@ async function processAllStateDemographicsWork(
     // ("permanent") subset is pulled out here so it stops going through the
     // capped/decaying temporary channel below and instead durably relocates
     // the base value via the shared mechanism (see `durableRealignment.ts`).
-    const shifts = calculateDemographicShiftsByTarget(policies, legTypeMap);
-    const durableShifts = calculateDurableDemographicShiftsByTarget(policies, legTypeMap);
+    const shifts = scaleDemographicShifts(
+      calculateDemographicShiftsByTarget(policies, legTypeMap),
+      cadence
+    );
+    const durableShifts = scaleDemographicShifts(
+      calculateDurableDemographicShiftsByTarget(policies, legTypeMap),
+      cadence
+    );
     const temporaryShifts = subtractDurableShifts(shifts, durableShifts);
 
     const stateDefaults = defaultsByState.get(state._id);
@@ -715,7 +809,8 @@ async function processAllStateDemographicsWork(
       demographics,
       temporaryShifts,
       mediaPull,
-      pullBuckets
+      pullBuckets,
+      cadence
     );
     // Record what the newsrooms are doing so the state page can say so. Only
     // written when it changes or a pull is applied, and only for slanted states

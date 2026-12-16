@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeCorpCommodityFlows } from "./corpCommodityFlows";
+import { computeCorpCommodityFlows, computeSectorCommodityUnits } from "./corpCommodityFlows";
 import {
   COMMODITY_BASE_PRICES,
   SECTOR_SUPPLY,
@@ -29,6 +29,17 @@ const stateInfo = new Map([
   ["CA", { name: "California", region: "West" }],
   ["NY", { name: "New York", region: "Northeast" }],
 ]);
+
+it("uses the reporting revenue and capacity without changing the original sector", () => {
+  const sector = Object.freeze(
+    mkSector({ producedUnits: 25, capacityUnits: 200, revenueAnchor: 70_000 })
+  );
+  const context = { plantsEnabled: true };
+  const basis = { revenueAnchor: 45_000, capacityUnits: 50 };
+  const projected = computeSectorCommodityUnits(sector, 678, context, basis);
+  expect(projected).toEqual(computeSectorCommodityUnits({ ...sector, ...basis }, 678, context));
+  expect(projected.demand).not.toEqual(computeSectorCommodityUnits(sector, 678, context).demand);
+});
 
 describe("computeCorpCommodityFlows", () => {
   it("recomputes output/consumption units from revenue × rate / basePrice", () => {
@@ -535,5 +546,92 @@ describe("computeCorpCommodityFlows — ledger parity legs (ticket #1177 audit)"
 
     const steel = commodities.find((c) => c.commodity === "steel")!;
     expect(steel.outputSectors?.map((s) => s.sectorId).sort()).toEqual(["busy", "idle"]);
+  });
+});
+
+describe("computeCorpCommodityFlows — precursor recipe pull (consumerShare)", () => {
+  it("includes oil and steel for logistics when consumerShare > 0 (nameplate and bought-units paths)", () => {
+    const logistics = mkSector({
+      sectorType: "logistics",
+      strategyId: "standard",
+      revenue: 500_000,
+      inputsBookedPerDay: 200_000,
+    });
+
+    const nameplate = computeCorpCommodityFlows([logistics], 435, new Map(), stateInfo, new Map(), {
+      plantsEnabled: true,
+      consumerShare: 1,
+    });
+    expect(
+      nameplate.commodities.find((c) => c.commodity === "oil")?.consumptionUnits ?? 0
+    ).toBeGreaterThan(0);
+    expect(
+      nameplate.commodities.find((c) => c.commodity === "steel")?.consumptionUnits ?? 0
+    ).toBeGreaterThan(0);
+    expect(
+      nameplate.regions[0]?.rows.some((r) => r.commodity === "oil" && r.consumptionUnits > 0)
+    ).toBe(true);
+    expect(
+      nameplate.regions[0]?.rows.some((r) => r.commodity === "steel" && r.consumptionUnits > 0)
+    ).toBe(true);
+
+    const bought = computeCorpCommodityFlows([logistics], 435, new Map(), stateInfo, new Map(), {
+      plantsEnabled: true,
+      consumerShare: 1,
+      globalPriceOf: (c) => COMMODITY_BASE_PRICES[c],
+    });
+    expect(
+      bought.commodities.find((c) => c.commodity === "oil")?.consumptionUnits ?? 0
+    ).toBeGreaterThan(0);
+    expect(
+      bought.commodities.find((c) => c.commodity === "steel")?.consumptionUnits ?? 0
+    ).toBeGreaterThan(0);
+  });
+
+  it("includes precursor inputs for a representative sibling sector (telecommunications)", () => {
+    const telecom = mkSector({
+      sectorType: "telecommunications",
+      strategyId: "standard",
+      revenue: 500_000,
+    });
+    const { commodities } = computeCorpCommodityFlows(
+      [telecom],
+      435,
+      new Map(),
+      stateInfo,
+      new Map(),
+      {
+        plantsEnabled: true,
+        consumerShare: 1,
+        globalPriceOf: (c) => COMMODITY_BASE_PRICES[c],
+      }
+    );
+    expect(commodities.find((c) => c.commodity === "steel")?.consumptionUnits ?? 0).toBeGreaterThan(
+      0
+    );
+    expect(
+      commodities.find((c) => c.commodity === "rare_earth")?.consumptionUnits ?? 0
+    ).toBeGreaterThan(0);
+  });
+
+  it("omits precursor-only inputs when consumerShare is 0 or absent", () => {
+    const logistics = mkSector({
+      sectorType: "logistics",
+      strategyId: "standard",
+      revenue: 500_000,
+    });
+    const { commodities } = computeCorpCommodityFlows(
+      [logistics],
+      435,
+      new Map(),
+      stateInfo,
+      new Map(),
+      {
+        plantsEnabled: true,
+        consumerShare: 0,
+        globalPriceOf: (c) => COMMODITY_BASE_PRICES[c],
+      }
+    );
+    expect(commodities.find((c) => c.commodity === "steel")).toBeUndefined();
   });
 });

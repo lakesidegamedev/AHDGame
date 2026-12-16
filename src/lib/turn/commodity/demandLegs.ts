@@ -33,7 +33,7 @@ import {
 import { distributeDemandToStates } from "@/lib/market/distributeDemandToStates";
 import { GOVERNMENT_COMMODITY_DEMAND } from "@/lib/market/governmentCommodityDemand";
 import { commodityDemandCalibration } from "@/lib/constants/commodityDemandCalibration";
-import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import { eraForPreset } from "@/lib/seeds/presetSelector";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import type { CountryLedger, GlobalLedger, StateLedger } from "./ledgerTypes";

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { CharacterAchievement, User } from "@/lib/db/types";
+import type { CharacterAchievement } from "@/lib/db/types/achievement";
+import type { User } from "@/lib/db/types/user";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
@@ -33,7 +34,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
         .find({ _id: { $in: userIds } })
         .toArray(),
       charactersCollection(db)
-        .find({ _id: { $in: characterIds } })
+        .find({ _id: { $in: characterIds } }, { projection: { _id: 1, name: 1 } })
         .toArray(),
     ]);
     const userNames = new Map(

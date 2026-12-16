@@ -7,7 +7,8 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError } from "@/lib/api/errors";
-import type { CorporateSector, GameState } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { GameState } from "@/lib/db/types/gameState";
 import {
   corpCapitalToAnchor,
   fxRateForCorpFromMap,

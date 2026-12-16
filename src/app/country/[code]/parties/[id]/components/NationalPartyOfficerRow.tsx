@@ -1,7 +1,7 @@
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import { PARTY_SECTION_HEADING_CLASS } from "@/components/party/partyPageStyles";
 import { getPositionLabels, POSITION_DESC } from "./helpers";
-import type { PartyData } from "./types";
+import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 
 // Chair first: the cards look alike, so a centred chair read as out of order,
 // and on a phone it stacked second.

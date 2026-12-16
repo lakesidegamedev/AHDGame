@@ -6,7 +6,8 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash, InjectedCrash } from "@/lib/test-utils/faultyDb";
 import type { BankCharter, BankLoan } from "@/lib/db/types/bank";
 import { originateLoan } from "@/lib/banking/lending";
@@ -21,7 +22,7 @@ const PRINCIPAL = 9_600;
 const TERM = 8;
 
 async function world() {
-  const db = createInMemoryDb();
+  const { memory: db } = createTransactionalMemoryDb();
   const native = db as unknown as Db;
   const bankId = new ObjectId();
   const borrowers = [new ObjectId(), new ObjectId(), new ObjectId()];

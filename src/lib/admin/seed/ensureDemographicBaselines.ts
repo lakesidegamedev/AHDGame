@@ -1,5 +1,6 @@
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type { StateDemographics, StateDemographicTurnout } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
 import { stateDemographicsCollection } from "@/lib/db/repositories/stateDemographics";
 import { stateDemographicTurnoutCollection } from "@/lib/db/repositories/stateDemographicTurnout";
 import { demographicDefaultsCollection } from "@/lib/db/repositories/demographicDefaults";

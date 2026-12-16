@@ -10,6 +10,7 @@ vi.mock("@/lib/auth", () => ({ getAuthUser: vi.fn() }));
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/contexts/AuthDataContext", () => ({
   useAuthMe: () => ({ user: null, refetch: vi.fn() }),
+  useRefetchNav: () => vi.fn(),
 }));
 // Response-lifecycle writes are outside the profile render being verified.
 vi.mock("next/server", async (importOriginal) => ({

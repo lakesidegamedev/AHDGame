@@ -22,7 +22,7 @@ vi.mock("@/lib/crises/interactionEngine", () => ({
   applyEffectsForCrisis: vi.fn().mockResolvedValue(undefined),
 }));
 
-// Mock applyCrisisEffects — approval-only reversal; don't need real stateMetrics.
+// Mock applyCrisisEffects - approval-only reversal; don't need real stateMetrics.
 vi.mock("@/lib/crises/applyEffects", () => ({
   applyCrisisEffects: vi.fn().mockResolvedValue(undefined),
 }));
@@ -92,9 +92,38 @@ describe("isResolvedBillStatus", () => {
   });
 });
 
-// ── processCrisisAidResolutions — PASSED path ────────────────────────────────
+// ── processCrisisAidResolutions - PASSED path ────────────────────────────────
 
-describe("processCrisisAidResolutions — passed", () => {
+describe("processCrisisAidResolutions - passed", () => {
+  it("looks up all pending bills once and defers the wire until after commit", async () => {
+    const signed = makeCommitment();
+    const missing = makeCommitment();
+    const active = makeCommitment();
+    db.collectionMocks.crisisAidCommitments.find.mockReturnValue({
+      toArray: async () => [signed, missing, active],
+    });
+    db.collectionMocks.bills.find.mockReturnValue({
+      toArray: async () => [
+        { _id: active.billId, status: "active" },
+        { _id: signed.billId, status: "signed" },
+      ],
+    });
+    const jobs: Array<() => Promise<void>> = [];
+    const result = await processCrisisAidResolutions(db as unknown as Db, 100, (_label, job) => {
+      jobs.push(job);
+    });
+    expect(result).toEqual({ passed: 1, failed: 0 });
+    expect(db.collectionMocks.bills.find).toHaveBeenCalledExactlyOnceWith(
+      { _id: { $in: [signed.billId, missing.billId, active.billId] } },
+      { projection: { status: 1 } }
+    );
+    expect(jobs).toHaveLength(1);
+    const { logWireEvent } = await import("@/lib/wireEvent");
+    expect(logWireEvent).not.toHaveBeenCalled();
+    await jobs[0]!();
+    expect(logWireEvent).toHaveBeenCalledTimes(1);
+  });
+
   it("marks a commitment as passed when its bill is signed", async () => {
     const c = makeCommitment();
 
@@ -103,11 +132,8 @@ describe("processCrisisAidResolutions — passed", () => {
       toArray: vi.fn().mockResolvedValue([c]),
     });
 
-    // Drive bills.findOne → signed bill
-    db.collectionMocks["bills"]!.findOne.mockResolvedValue({
-      _id: c.billId,
-      status: "signed",
-      crisisAidId: c._id,
+    db.collectionMocks["bills"]!.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: c.billId, status: "signed" }]),
     });
 
     const res = await processCrisisAidResolutions(db as unknown as Db, 100);
@@ -123,9 +149,9 @@ describe("processCrisisAidResolutions — passed", () => {
   });
 });
 
-// ── processCrisisAidResolutions — FAILED path ────────────────────────────────
+// ── processCrisisAidResolutions - FAILED path ────────────────────────────────
 
-describe("processCrisisAidResolutions — failed", () => {
+describe("processCrisisAidResolutions - failed", () => {
   it("claws back and applies penalty when the bill fails", async () => {
     const c = makeCommitment(); // recoveryEffects:[], senderEffects:[] → no-ops
 
@@ -134,11 +160,8 @@ describe("processCrisisAidResolutions — failed", () => {
       toArray: vi.fn().mockResolvedValue([c]),
     });
 
-    // Drive bills.findOne → failed bill
-    db.collectionMocks["bills"]!.findOne.mockResolvedValue({
-      _id: c.billId,
-      status: "failed",
-      crisisAidId: c._id,
+    db.collectionMocks["bills"]!.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: c.billId, status: "failed" }]),
     });
 
     const res = await processCrisisAidResolutions(db as unknown as Db, 100);
@@ -180,7 +203,9 @@ describe("processCrisisAidResolutions — failed", () => {
       modifiedCount: 0,
       matchedCount: 0,
     });
-    db.collectionMocks["bills"]!.findOne.mockResolvedValue({ _id: c.billId, status: "failed" });
+    db.collectionMocks["bills"]!.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: c.billId, status: "failed" }]),
+    });
     await processCrisisAidResolutions(db as unknown as Db, 100);
     expect(refundTreasurySpend).not.toHaveBeenCalled();
     expect(applyEffectsForCrisis).not.toHaveBeenCalled();

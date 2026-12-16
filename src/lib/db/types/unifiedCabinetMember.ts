@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { IterationStampFields } from "./gameState";
 
 /**
@@ -8,6 +8,7 @@ import type { IterationStampFields } from "./gameState";
  * One document per active cabinet appointment.
  */
 export interface UnifiedCabinetMember extends IterationStampFields {
+  directiveRevision?: number;
   _id: ObjectId;
   countryId: CountryId;
   positionId: string;

@@ -66,13 +66,11 @@ export async function GET(request: Request) {
     const lines: string[] = [CSV_COLUMNS.join(",")];
     let count = 0;
     for await (const row of cursor) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const r = row as unknown as Record<string, any>;
       lines.push(
         CSV_COLUMNS.map((col) => {
-          if (col === "subjectIdHex") return escapeCsv(r.subjectId?.toString());
-          if (col === "counterpartyIdHex") return escapeCsv(r.counterpartyId?.toString());
-          return escapeCsv(r[col]);
+          if (col === "subjectIdHex") return escapeCsv(row.subjectId?.toString());
+          if (col === "counterpartyIdHex") return escapeCsv(row.counterpartyId?.toString());
+          return escapeCsv(row[col]);
         }).join(",")
       );
       count++;

@@ -493,7 +493,7 @@ export function SectorRow({
               className="rounded px-2 py-1 text-left text-body-sm text-foreground hover:bg-card-elevated"
               title={`Order more capacity for these ${facilityPlural(sector.sectorType as CorporationType)}`}
             >
-              Build capacity
+              Build plants
             </Link>
           )}
           {canMothball && (
@@ -533,7 +533,7 @@ export function SectorRow({
 
   const drawerButton =
     "h-7 items-center rounded-[calc(var(--corp-rad,6px)-2px)] border px-2.5 text-body-sm";
-  // The phone row already carries Details, Build capacity and Abandon, so the
+  // The phone row already carries Details, Build plants and Abandon, so the
   // drawer repeats them on desktop only; the rival split is drawer-only.
   const desktopOnly = "hidden lg:inline-flex";
   const drawerActions = (
@@ -543,7 +543,7 @@ export function SectorRow({
           href={sectorBuildUrl(corpId, sector._id)}
           className={`${drawerButton} ${desktopOnly} border-foreground bg-foreground font-medium text-background hover:bg-foreground/90`}
         >
-          Build capacity
+          Build plants
         </Link>
       )}
       {canSplitRivalPlants && !isCeo && (
@@ -919,7 +919,7 @@ export function SectorRow({
               href={sectorBuildUrl(corpId, sector._id)}
               className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad,6px)-2px)] border border-foreground bg-foreground px-2.5 text-body-sm font-medium text-background hover:bg-foreground/90"
             >
-              Build capacity
+              Build plants
             </Link>
           )}
           {canMothball && (

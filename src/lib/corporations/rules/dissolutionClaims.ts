@@ -1,4 +1,4 @@
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 /** A wind-down cannot distribute property that still backs another claim. */
 export function dissolutionClaimBlock(corporation: Corporation): string | null {

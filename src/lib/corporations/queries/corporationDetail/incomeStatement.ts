@@ -1,11 +1,20 @@
 import { consolidatedTaxScale } from "@/lib/corporations/rules/sectorTaxes";
+import { roundStatementRows } from "@/lib/corporations/rules/balanceSheetRounding";
+import { operatingMethodId } from "@/lib/corporations/rules/methodAdoption";
+import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
+import type { OperatingSectorType } from "@/lib/constants/corporationsTables";
+import {
+  assessSectorUniversalTaxes,
+  type CorporateUniversalTaxRates,
+} from "@/lib/budget/rules/corporateUniversalTaxes";
 import type { CountryTax } from "./countryStatements";
 import type { Db } from "mongodb";
 import { applyLossCarryforward } from "@/lib/corporations/rules/lossCarryforward";
-import type { Corporation, FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { TurnReferenceData } from "@/lib/corporations/turnReferenceData";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import type { SectorCurrencyRestatement } from "./currencyRestatement";
 import type { SectorDetailsResult, SectorDetailRow } from "./sectorRows";
 import type { PortfolioHoldings } from "./portfolioHoldings";
@@ -50,6 +59,17 @@ export interface SectorTaxLine {
   stateTaxPaid: number;
   federalTaxRate: number;
   stateTaxRate: number;
+  universalTaxesLocal?: {
+    total: number;
+    excise: number;
+    carbon: number;
+    resourceWindfall: number;
+    digitalServices: number;
+    stampDuty: number;
+    bankLevy: number;
+    carbonFactor: number;
+    carbonTier: string;
+  };
 }
 
 export interface IncomeStatementInputs {
@@ -82,6 +102,16 @@ export interface IncomeStatementResult {
   passThroughOwnerTaxLocal: number;
   /** Home federal tax on bond coupon income, included in displayFederalTax (local, per day). */
   bondCouponFederalTaxLocal: number;
+  /** Itemized universal national levies (excise, carbon, windfall, digital, stamp, bank levy; local, per day). */
+  universalTaxesLocal: {
+    total: number;
+    excise: number;
+    carbon: number;
+    resourceWindfall: number;
+    digitalServices: number;
+    stampDuty: number;
+    bankLevy: number;
+  };
   /** Banked tax losses that will offset future taxable profit (local). */
   taxLossCarryforwardLocal: number;
   /** Player-facing tax label for this corporation's legal form. */
@@ -102,6 +132,7 @@ export interface IncomeStatementResult {
   bankingIncomeTurn: number | undefined;
   dailyInterestLocal: number;
   dailyBankLoanInterestLocal: number;
+  dailyBankLoanPrincipalLocal?: number;
   dailyCouponIncomeLocal: number;
   totalDebtLocal: number;
   totalCostsLocal: number;
@@ -159,7 +190,10 @@ export interface IncomeStatementResult {
       totalDebt: number;
       debtBreakdown?: Record<string, number>;
       dailyInterestCost: number;
+      dailyBankLoanInterestCost?: number;
+      dailyBankLoanPrincipalCost?: number;
       bondCount: number;
+      bankLoanCount?: number;
     };
     equity: {
       totalEquity: number;
@@ -255,12 +289,35 @@ export async function computeIncomeStatement(
 
   const domesticFederalRateByCountry = new Map<string, number>();
   const foreignFederalRateByCountry = new Map<string, number>();
+  const universalRatesByCountry = new Map<string, CorporateUniversalTaxRates>();
   for (const fb of federalBudgets) {
     if (!fb.countryId) continue;
     const dom = fb.taxRates?.domesticCorporateTax;
     if (typeof dom === "number") domesticFederalRateByCountry.set(fb.countryId, dom);
     const fgn = fb.taxRates?.foreignCorporateTax;
     if (typeof fgn === "number") foreignFederalRateByCountry.set(fb.countryId, fgn);
+    if (fb.taxRates) {
+      const rates: CorporateUniversalTaxRates = {
+        exciseDuty: typeof fb.taxRates.exciseDuty === "number" ? fb.taxRates.exciseDuty : 0,
+        carbonTax: typeof fb.taxRates.carbonTax === "number" ? fb.taxRates.carbonTax : 0,
+        resourceWindfallTax:
+          typeof fb.taxRates.resourceWindfallTax === "number" ? fb.taxRates.resourceWindfallTax : 0,
+        digitalServicesTax:
+          typeof fb.taxRates.digitalServicesTax === "number" ? fb.taxRates.digitalServicesTax : 0,
+        stampDuty: typeof fb.taxRates.stampDuty === "number" ? fb.taxRates.stampDuty : 0,
+        bankLevy: typeof fb.taxRates.bankLevy === "number" ? fb.taxRates.bankLevy : 0,
+      };
+      if (
+        rates.exciseDuty > 0 ||
+        rates.carbonTax > 0 ||
+        rates.resourceWindfallTax > 0 ||
+        rates.digitalServicesTax > 0 ||
+        rates.stampDuty > 0 ||
+        rates.bankLevy > 0
+      ) {
+        universalRatesByCountry.set(fb.countryId, rates);
+      }
+    }
   }
   const domesticStateRateByStateId = new Map<string, number>();
   const foreignStateRateByStateId = new Map<string, number>();
@@ -300,11 +357,18 @@ export async function computeIncomeStatement(
     corpCurrency,
     corpFxRate
   );
-  // Interest paid on the corporation's own bonds is deductible, apportioned by
-  // revenue share like other overhead (as the turn charges it). National
-  // enterprises have their issuer interest waived, so they deduct nothing.
+  const dailyBankLoanPrincipalLocal = anchorToCorpCapital(
+    portfolio.dailyBankLoanPrincipalAnchor ?? 0,
+    corpCurrency,
+    corpFxRate
+  );
+  // Interest paid on the corporation's own bonds and bank loans is deductible,
+  // apportioned by revenue share like other overhead (matching the turn engine).
+  // National enterprises have issuer bond interest waived, but still pay and
+  // deduct bank-loan interest when borrowing from private banks.
   const deductibleBondInterestLocal = corporation.countryOwnerId ? 0 : dailyInterestLocal;
-  const corpLevelTaxCosts = corpLevelCosts + deductibleBondInterestLocal;
+  const corpLevelTaxCosts =
+    corpLevelCosts + deductibleBondInterestLocal + dailyBankLoanInterestLocal;
   let consolidatedTaxableNet = 0;
 
   let displayFederalTax = 0;
@@ -321,9 +385,28 @@ export async function computeIncomeStatement(
         (sectorRevenueTotal > 0 ? (sd.financialRevenue ?? sd.revenue ?? 0) / sectorRevenueTotal : 0)
   );
   const lossOffsetScale = consolidatedTaxScale(projectedSectorNet);
+  const corpIsStateOwned = isStateOwned(corporation);
+  const universalTaxSums = {
+    total: 0,
+    excise: 0,
+    carbon: 0,
+    resourceWindfall: 0,
+    digitalServices: 0,
+    stampDuty: 0,
+    bankLevy: 0,
+  };
+  const indirectUniversalBySector = new Map<
+    string,
+    {
+      country: string;
+      indirectTotal: number;
+      detail: NonNullable<SectorTaxLine["universalTaxesLocal"]>;
+    }
+  >();
+
   for (const sd of sectorDetails) {
-    const revenueShare =
-      sectorRevenueTotal > 0 ? (sd.financialRevenue ?? sd.revenue ?? 0) / sectorRevenueTotal : 0;
+    const sectorRev = sd.financialRevenue ?? sd.revenue ?? 0;
+    const revenueShare = sectorRevenueTotal > 0 ? sectorRev / sectorRevenueTotal : 0;
     const sectorNetIncome = (sd.profit ?? 0) - corpLevelTaxCosts * revenueShare;
     consolidatedTaxableNet += sectorNetIncome;
     const sectorTaxable = Math.max(0, sectorNetIncome) * lossOffsetScale;
@@ -339,7 +422,17 @@ export async function computeIncomeStatement(
       (isDomestic
         ? (domesticStateRateByStateId.get(sd.stateId) ?? 0)
         : (foreignStateRateByStateId.get(sd.stateId) ?? 0));
-    const fedTax = Math.round(sectorTaxable * (federalRate / 100));
+    const universal = assessSectorUniversalTaxes({
+      countryId: sectorCountry,
+      sectorType: sd.sectorType as OperatingSectorType,
+      methodId: operatingMethodId(sd, currentTurn),
+      hourlyRevenueAnchor: sectorRev,
+      sectorTaxableProfitAnchor: sectorTaxable,
+      isStateOwned: corpIsStateOwned,
+      rates: universalRatesByCountry.get(sectorCountry),
+    });
+    const windfallTax = Math.round(universal.resourceWindfallTaxAnchor);
+    const fedTax = Math.round(sectorTaxable * (federalRate / 100)) + windfallTax;
     const stTax = Math.round(sectorTaxable * (stateRate / 100));
     displayFederalTax += fedTax;
     displayStateTax += stTax;
@@ -347,6 +440,30 @@ export async function computeIncomeStatement(
     const countryTax = (sectorTaxByCountry[sectorCountry] ??= { federal: 0, state: 0 });
     countryTax.federal += fedTax;
     countryTax.state += stTax;
+    const indirectTotal = Math.round(
+      universal.exciseTaxAnchor +
+        universal.carbonTaxAnchor +
+        universal.digitalServicesTaxAnchor +
+        universal.stampDutyTaxAnchor +
+        universal.bankLevyTaxAnchor
+    );
+    if (universal.items.length > 0) {
+      indirectUniversalBySector.set(sd._id.toString(), {
+        country: sectorCountry,
+        indirectTotal,
+        detail: {
+          total: indirectTotal + windfallTax,
+          excise: Math.round(universal.exciseTaxAnchor),
+          carbon: Math.round(universal.carbonTaxAnchor),
+          resourceWindfall: windfallTax,
+          digitalServices: Math.round(universal.digitalServicesTaxAnchor),
+          stampDuty: Math.round(universal.stampDutyTaxAnchor),
+          bankLevy: Math.round(universal.bankLevyTaxAnchor),
+          carbonFactor: universal.carbonIntensity.factor,
+          carbonTier: universal.carbonIntensity.tier,
+        },
+      });
+    }
     perSectorTax.set(sd._id.toString(), {
       federalTaxPaid: fedTax,
       stateTaxPaid: stTax,
@@ -459,6 +576,36 @@ export async function computeIncomeStatement(
       tax.state = Math.round(tax.state * lossCarry.taxScale);
     }
   }
+  // Indirect universal corporate levies (excise, carbon, digital, stamp, bank levy) are
+  // activity-based and apply after income-tax loss carryforward scaling (matching turn engine).
+  for (const [sectorIdStr, entry] of indirectUniversalBySector) {
+    const scaledWindfall = Math.round(entry.detail.resourceWindfall * lossCarry.taxScale);
+    const totalSectorUniv = entry.indirectTotal + scaledWindfall;
+    const detail = {
+      ...entry.detail,
+      resourceWindfall: scaledWindfall,
+      total: totalSectorUniv,
+    };
+    universalTaxSums.total += detail.total;
+    universalTaxSums.excise += detail.excise;
+    universalTaxSums.carbon += detail.carbon;
+    universalTaxSums.resourceWindfall += detail.resourceWindfall;
+    universalTaxSums.digitalServices += detail.digitalServices;
+    universalTaxSums.stampDuty += detail.stampDuty;
+    universalTaxSums.bankLevy += detail.bankLevy;
+    if (entry.indirectTotal > 0) {
+      displayFederalTax += entry.indirectTotal;
+      federalTaxByCountry[entry.country] =
+        (federalTaxByCountry[entry.country] ?? 0) + entry.indirectTotal;
+      const countryTax = (sectorTaxByCountry[entry.country] ??= { federal: 0, state: 0 });
+      countryTax.federal += entry.indirectTotal;
+    }
+    const line = perSectorTax.get(sectorIdStr);
+    if (line) {
+      line.federalTaxPaid += entry.indirectTotal;
+      line.universalTaxesLocal = detail;
+    }
+  }
   const taxLossCarryforwardLocal = Math.round(lossBankLocal);
   const corporateTax = displayFederalTax + displayStateTax;
   const imfFacilityInterestPaidDailyLocal = anchorToCorpCapital(
@@ -528,95 +675,96 @@ export async function computeIncomeStatement(
     };
   });
   const totalSectorNPV = sectorNPVs.reduce((sum, s) => sum + s.npv, 0);
-  const totalOperatingNPV = totalSectorNPV + bankNpvLocal;
   const currentSharePrice = Math.round((corporation.sharePrice ?? MIN_SHARE_PRICE) * 100) / 100;
-  const totalPortfolioAnchor =
-    totalStockHoldingsValue +
-    totalBondHoldingsValue +
-    (portfolio.totalFundHoldingsValue ?? 0) +
-    imfReceivablesPrincipal;
-  const totalPortfolioValue = anchorToCorpCapital(totalPortfolioAnchor, corpCurrency, corpFxRate);
-  const techAssetValueLocal = anchorToCorpCapital(
-    computeTechAssetValueAnchor(corporation, gameState?.currentYear),
-    corpCurrency,
-    corpFxRate
-  );
-  const totalAssets =
+  const toLocal = (anchor: number) => anchorToCorpCapital(anchor, corpCurrency, corpFxRate);
+  const assetBasis = {
+    bankValuation: bankValuationLocal,
+    bankNPV: bankNpvLocal,
+    bondHoldingsValue: toLocal(totalBondHoldingsValue),
+    stockHoldingsValue: toLocal(totalStockHoldingsValue),
+    fundHoldingsValue: toLocal(portfolio.totalFundHoldingsValue ?? 0),
+    imfFacilityReceivablesValue: toLocal(imfReceivablesPrincipal),
+    techAssetValue: toLocal(computeTechAssetValueAnchor(corporation, gameState?.currentYear)),
+  };
+  const totalAssets = Math.round(
     corporation.liquidCapital +
-    totalOperatingNPV +
-    bankValuationLocal +
-    totalPortfolioValue +
-    techAssetValueLocal;
-  const bookValue = totalAssets - totalDebtLocal;
-  const bondHoldingsValueLocal = anchorToCorpCapital(
-    totalBondHoldingsValue,
-    corpCurrency,
-    corpFxRate
+      totalSectorNPV +
+      Object.values(assetBasis).reduce((sum, value) => sum + value, 0)
   );
-  const stockHoldingsValueLocal = anchorToCorpCapital(
-    totalStockHoldingsValue,
-    corpCurrency,
-    corpFxRate
+  // Cash keeps the same rounding as the live balance in the cash flow bridge.
+  const cashOnHand = Math.round(corporation.liquidCapital);
+  const assets = roundStatementRows(assetBasis, totalAssets - cashOnHand - totalSectorNPV);
+  const totalDebt = Math.round(totalDebtLocal);
+  const localDebtRows = Object.fromEntries(
+    Object.entries(portfolio.debtBreakdownAnchor ?? {}).map(([key, value]) => [key, toLocal(value)])
   );
-  const imfReceivablesPrincipalLocal = anchorToCorpCapital(
-    imfReceivablesPrincipal,
-    corpCurrency,
-    corpFxRate
+  const debtBreakdown =
+    Object.keys(localDebtRows).length > 0
+      ? roundStatementRows(localDebtRows, totalDebt)
+      : undefined;
+  const totalPortfolioValue =
+    assets.bondHoldingsValue +
+    assets.stockHoldingsValue +
+    assets.fundHoldingsValue +
+    assets.imfFacilityReceivablesValue;
+  const imfReceivableAmounts = roundStatementRows(
+    Object.fromEntries(imfReceivableRows.map((row, i) => [i, toLocal(row.principalOutstanding)])),
+    assets.imfFacilityReceivablesValue
+  );
+  const portfolioValueForAlternateEquity = toLocal(
+    totalStockHoldingsValue +
+      totalBondHoldingsValue +
+      (portfolio.totalFundHoldingsValue ?? 0) +
+      imfReceivablesPrincipal
   );
 
   const balanceSheet: IncomeStatementResult["balanceSheet"] = {
     assets: {
-      cashOnHand: Math.round(corporation.liquidCapital),
+      cashOnHand,
       sectorNPVs,
       totalSectorNPV,
-      totalOperatingNPV: Math.round(totalOperatingNPV),
+      totalOperatingNPV: totalSectorNPV + assets.bankNPV,
       ...(activeBankCharter
         ? {
             bankEquity: Math.round(bankBookEquityLocal),
-            bankValuation: Math.round(bankValuationLocal),
-            bankNPV: Math.round(bankNpvLocal),
+            bankValuation: assets.bankValuation,
+            bankNPV: assets.bankNPV,
           }
         : {}),
-      bondHoldingsValue: Math.round(bondHoldingsValueLocal),
-      stockHoldingsValue: Math.round(stockHoldingsValueLocal),
-      fundHoldingsValue: Math.round(
-        anchorToCorpCapital(portfolio.totalFundHoldingsValue ?? 0, corpCurrency, corpFxRate)
-      ),
+      bondHoldingsValue: assets.bondHoldingsValue,
+      stockHoldingsValue: assets.stockHoldingsValue,
+      fundHoldingsValue: assets.fundHoldingsValue,
       heldFunds: portfolio.heldFunds ?? [],
-      imfFacilityReceivablesValue: Math.round(imfReceivablesPrincipalLocal),
-      imfFacilityReceivables: imfReceivableRows.map((r) => ({
+      imfFacilityReceivablesValue: assets.imfFacilityReceivablesValue,
+      imfFacilityReceivables: imfReceivableRows.map((r, i) => ({
         borrowerCorporationId: r.borrowerCorporationId,
         borrowerName: r.borrowerName,
         sequentialId: r.sequentialId,
-        principalOutstanding: Math.round(
-          anchorToCorpCapital(r.principalOutstanding, corpCurrency, corpFxRate)
-        ),
+        principalOutstanding: imfReceivableAmounts[i]!,
       })),
-      totalPortfolioValue: Math.round(totalPortfolioValue),
+      totalPortfolioValue,
       heldBonds: heldBondsSummary,
-      techAssetValue: Math.round(techAssetValueLocal),
-      totalAssets: Math.round(totalAssets),
+      techAssetValue: assets.techAssetValue,
+      totalAssets,
     },
     liabilities: {
       dailyCosts: Math.round(operatingCosts),
-      totalDebt: Math.round(totalDebtLocal),
-      debtBreakdown: Object.fromEntries(
-        Object.entries(portfolio.debtBreakdownAnchor ?? {}).map(([key, value]) => [
-          key,
-          anchorToCorpCapital(value, corpCurrency, corpFxRate),
-        ])
-      ),
+      totalDebt,
+      ...(debtBreakdown ? { debtBreakdown } : {}),
       dailyInterestCost: Math.round(dailyInterestLocal),
+      dailyBankLoanInterestCost: Math.round(dailyBankLoanInterestLocal),
+      dailyBankLoanPrincipalCost: Math.round(dailyBankLoanPrincipalLocal),
       bondCount: outstandingBonds.length,
+      bankLoanCount: portfolio.activeBankLoanCount ?? 0,
     },
     equity: {
       totalEquity:
         corporation.liquidCapital +
         totalSectorNPV +
-        Math.round(totalPortfolioValue) +
-        Math.round(techAssetValueLocal) -
-        (corporation.countryOwnerId ? 0 : Math.round(totalDebtLocal)),
-      bookValue: Math.round(bookValue),
+        Math.round(portfolioValueForAlternateEquity) +
+        Math.round(assetBasis.techAssetValue) -
+        (isNatcorp ? 0 : totalDebt),
+      bookValue: totalAssets - totalDebt,
       marketCapitalization: Math.round(marketCapitalization),
     },
   };
@@ -633,6 +781,7 @@ export async function computeIncomeStatement(
     displayFederalTax,
     passThroughOwnerTaxLocal,
     bondCouponFederalTaxLocal: bondCouponFedTaxLocal,
+    universalTaxesLocal: universalTaxSums,
     taxLossCarryforwardLocal,
     legalStructureTax,
     passThroughPhase,
@@ -649,6 +798,7 @@ export async function computeIncomeStatement(
     bankingIncomeTurn: activeBankCharter?.lastBankingIncomeTurn ?? undefined,
     dailyInterestLocal,
     dailyBankLoanInterestLocal,
+    dailyBankLoanPrincipalLocal,
     dailyCouponIncomeLocal,
     totalDebtLocal,
     totalCostsLocal,

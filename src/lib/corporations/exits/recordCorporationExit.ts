@@ -1,10 +1,7 @@
 import type { Db, ObjectId } from "mongodb";
-import type {
-  CorporationExit,
-  CorporationExitReason,
-  CorporationHistory,
-  User,
-} from "@/lib/db/types";
+import type { CorporationExit, CorporationExitReason } from "@/lib/db/types/corporationExit";
+import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
+import type { User } from "@/lib/db/types/user";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { buildCorporationExit, type CorporationExitSnapshot } from "./rules";
 import { usersCollection } from "@/lib/db/repositories/users";

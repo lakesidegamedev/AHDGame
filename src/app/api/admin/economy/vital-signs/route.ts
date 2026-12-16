@@ -2,7 +2,7 @@ import { withAdminRoute } from "@/lib/api/withAdminAuth";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { errorResponse } from "@/lib/api/errors";
-import type { EconomicVitalSigns } from "@/lib/db/types";
+import type { EconomicVitalSigns } from "@/lib/db/types/economicVitalSigns";
 import { evaluateCorporateNoHolderAlert } from "@/lib/economy/corporateNoHolderAlert/rules";
 import { getDb } from "@/lib/mongodb";
 import { economicVitalSignsCollection } from "@/lib/db/repositories/economicVitalSigns";

@@ -1,5 +1,5 @@
 import type { ElectionResponse } from "@/lib/elections/resolveElection";
-import type { ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
 import { isCommonsGeneralElection } from "@/lib/utils/electionLabels";
 
 /** Shape of GET /api/elections list responses (country/list mode). */

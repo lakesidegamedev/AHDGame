@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PartyCampaignersCard } from "./PartyCampaignersCard";
-import type { PartyData } from "./types";
+import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 
 function makeParty(overrides: Partial<PartyData> = {}): PartyData {
   return {

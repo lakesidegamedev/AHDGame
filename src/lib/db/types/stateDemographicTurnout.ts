@@ -1,4 +1,4 @@
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /**
  * Turnout modifiers keyed by demographic category then group ID, representing

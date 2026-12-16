@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /** Bulgaria 1953 — Chervenkov Stalinist era. Pop ~7.3M; GDP in millions of leva.
  *  Very agricultural; tobacco, wine, and roses the main exports. Valko Chervenkov

@@ -39,6 +39,9 @@ const ACTION_LABEL: Record<CorpOperatorAction, string> = {
   budgets: "Set budgets",
   dividends: "Set dividends",
   research: "Pick research",
+  pricing: "Tune pricing",
+  treasury: "Manage treasury bonds",
+  equity: "Equity and M&A",
 };
 
 const PERMISSION_LABEL: Record<CorpOperatorPermission, string> = {

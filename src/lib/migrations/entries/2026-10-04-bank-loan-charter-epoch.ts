@@ -1,5 +1,5 @@
 import type { BankCharterHistoryEntry, BankLoan } from "@/lib/db/types/bank";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { Migration } from "../types";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";

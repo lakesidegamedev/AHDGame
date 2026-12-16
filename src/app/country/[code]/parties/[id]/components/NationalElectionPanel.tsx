@@ -4,7 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { getMessageStyle } from "@/lib/utils/formatters";
 import { partyApiUrl } from "@/lib/urls";
-import type { NationalElectionEntry, NationalPosition } from "./types";
+import type {
+  NationalElectionEntry,
+  NationalPosition,
+} from "../../../../../../lib/parties/dto/partyView";
 import { getPositionLabels, POSITION_DESC } from "./helpers";
 import { apiErrorText } from "@/lib/errors/catalog";
 import type { PartyLeadershipTitles } from "@/lib/db/types/party";

@@ -2,12 +2,12 @@
  * @vitest-environment happy-dom
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { CommodityData } from "@/app/country/[code]/stockmarket/types";
 import { CommoditiesPanel } from "./CommoditiesPanel";
 
 vi.mock("@/contexts/CurrencyContext", () => ({
-  useCurrency: () => ({ formatPrice: (n: number) => `$${n}` }),
+  useCurrency: () => ({ formatPrice: (n: number) => `$${n}`, inputSymbol: "$" }),
 }));
 
 afterEach(cleanup);
@@ -26,9 +26,14 @@ function row(over: Partial<CommodityData> & Pick<CommodityData, "commodity" | "l
   } as CommodityData;
 }
 
-function renderPanel(commodities: CommodityData[]) {
+function renderPanel(commodities: CommodityData[], supplyEnabled = false) {
   return render(
-    <CommoditiesPanel commodities={commodities} loading={false} error="" supplyEnabled={false} />
+    <CommoditiesPanel
+      commodities={commodities}
+      loading={false}
+      error=""
+      supplyEnabled={supplyEnabled}
+    />
   );
 }
 
@@ -41,8 +46,8 @@ describe("CommoditiesPanel balance", () => {
         stateShortage: { shortStates: 12, tradingStates: 218 },
       }),
     ]);
-    const cell = screen.getByText("Short in 12 of 218 states");
-    expect(cell.getAttribute("title")).toContain("Sold only inside each state");
+    const pill = screen.getByText("Short in 12 of 218 states");
+    expect(pill.getAttribute("title")).toContain("Sold only inside each state");
     expect(screen.queryByText("Short")).toBeNull();
   });
 
@@ -72,12 +77,12 @@ describe("CommoditiesPanel balance", () => {
         carriedStock: 52,
       }),
     ]);
-    const cell = screen.getByText("Old stock left");
-    expect(cell.getAttribute("title")).toContain("unsold stock from earlier turns");
+    const pill = screen.getByText("Old stock left");
+    expect(pill.getAttribute("title")).toContain("unsold stock from earlier turns");
     expect(screen.queryByText("Surplus")).toBeNull();
   });
 
-  it("still calls a surplus when new output alone exceeds orders", () => {
+  it("still calls a surplus when new output alone exceeds orders and reconciles breakdown tooltip", () => {
     renderPanel([
       row({
         commodity: "electronics",
@@ -85,10 +90,126 @@ describe("CommoditiesPanel balance", () => {
         globalSupply: 150,
         globalDemand: 100,
         carriedStock: 10,
+        backgroundEconomy: { sold: 5, bought: 4 },
+        nationalBalanceSource: "funded_book",
       }),
     ]);
     expect(screen.getByText("Surplus")).toBeTruthy();
+    // Breakdown stays off the table row and reconciles inside the interactive tooltip.
+    expect(screen.queryByText(/incl\. 10 old stock/)).toBeNull();
+    fireEvent.click(screen.getByText("150 / 100"));
+    expect(screen.getByText("New producer output")).toBeTruthy();
+    expect(screen.getByText("135")).toBeTruthy();
+    expect(screen.getByText("Old stock carried")).toBeTruthy();
+    expect(screen.getByText("10")).toBeTruthy();
+    expect(screen.getByText("Background economy supply")).toBeTruthy();
+    expect(screen.getByText("World offers")).toBeTruthy();
+    expect(screen.getByText("World first-choice orders")).toBeTruthy();
+    expect(screen.getByText("u per turn")).toBeTruthy();
+    expect(screen.getByText("5")).toBeTruthy();
+    expect(screen.getByText("Active buyers")).toBeTruthy();
+    expect(screen.getByText("96")).toBeTruthy();
   });
+
+  it("does not label a carried-stock glut as Short when new output is below orders", () => {
+    renderPanel([
+      row({
+        commodity: "steel",
+        label: "Steel",
+        globalSupply: 200,
+        globalDemand: 100,
+        carriedStock: 160,
+      }),
+    ]);
+    const pill = screen.getByText("Old stock left");
+    expect(pill.getAttribute("title")).toContain(
+      "New output is below orders, but unsold stock still exceeds demand."
+    );
+    expect(pill.getAttribute("title")).toContain("40");
+    expect(pill.getAttribute("title")).toContain("unsold stock from earlier turns");
+    expect(screen.queryByText("Short")).toBeNull();
+  });
+
+  it("labels total supply matching demand as Balanced even when carried stock fills the gap", () => {
+    renderPanel([
+      row({
+        commodity: "chemicals",
+        label: "Industrial Chemicals",
+        globalSupply: 100,
+        globalDemand: 100,
+        carriedStock: 40,
+      }),
+    ]);
+    const pill = screen.getByText("Balanced");
+    expect(pill.getAttribute("title")).toContain("unsold stock from earlier turns");
+    expect(pill.getAttribute("title")).toContain("60");
+    expect(screen.queryByText("Short")).toBeNull();
+  });
+
+  it("still labels Short when total supply including carried stock is below demand", () => {
+    renderPanel([
+      row({
+        commodity: "copper",
+        label: "Copper",
+        globalSupply: 80,
+        globalDemand: 100,
+        carriedStock: 20,
+      }),
+    ]);
+    expect(screen.getByText("Short")).toBeTruthy();
+  });
+
+  it("uses only red (shortage), green (glut/surplus), and grey (balanced) in Supply/demand bars and Balance pills", () => {
+    const { container } = renderPanel([
+      row({
+        commodity: "iron",
+        label: "Iron Ore",
+        globalSupply: 60,
+        globalDemand: 100,
+      }),
+      row({
+        commodity: "chemicals",
+        label: "Industrial Chemicals",
+        globalSupply: 160,
+        globalDemand: 100,
+        carriedStock: 80,
+      }),
+      row({
+        commodity: "energy",
+        label: "Electricity",
+        globalSupply: 100,
+        globalDemand: 100,
+      }),
+    ]);
+    const tbody = container.querySelector("tbody")!;
+    expect(tbody.querySelector(".bg-error")).toBeTruthy();
+    expect(tbody.querySelector(".bg-success")).toBeTruthy();
+    expect(tbody.querySelector(".bg-muted\\/60")).toBeTruthy();
+    expect(tbody.querySelector(".bg-primary\\/70")).toBeNull();
+    expect(tbody.querySelector(".bg-primary\\/75")).toBeNull();
+    expect(tbody.querySelector(".bg-warning\\/80")).toBeNull();
+  });
+});
+
+it("renders commodity icon and name as the detail link and removes the Detail column link", () => {
+  renderPanel(
+    [
+      row({
+        commodity: "steel",
+        label: "Steel & Metals",
+        icon: "Fe",
+        colors: "bg-slate-500/15 text-slate-400 border-slate-500/30",
+      }),
+    ],
+    true
+  );
+
+  const link = screen.getByRole("link", { name: /Steel & Metals/ });
+  expect(link.getAttribute("href")).toBe("/commodity/steel");
+  expect(link.textContent).toContain("Fe");
+  expect(screen.queryByRole("link", { name: "Detail" })).toBeNull();
+  const offersLink = screen.getByRole("link", { name: "Offers" });
+  expect(offersLink.getAttribute("href")).toBe("/commodity/steel/offers");
 });
 
 it("shows a rising last-turn price alongside a negative annualized change", () => {
@@ -107,7 +228,7 @@ it("shows a rising last-turn price alongside a negative annualized change", () =
     cells[columns.indexOf(screen.getByRole("columnheader", { name: "Last turn" }))]?.textContent
   ).toBe("+1.4%");
   expect(
-    cells[columns.indexOf(screen.getByRole("columnheader", { name: "Yearly rate" }))]?.textContent
+    cells[columns.indexOf(screen.getByRole("columnheader", { name: /Yearly rate/ }))]?.textContent
   ).toBe("-31.3%");
 });
 
@@ -134,7 +255,7 @@ describe("premiumTitle", () => {
 });
 
 describe("CommoditiesPanel price cap basis", () => {
-  it("states what the cap is a multiple of next to the cap label", () => {
+  it("shows a compact At cap badge inline and moves the basis explanation into the tooltip", () => {
     renderPanel([
       row({
         commodity: "steel",
@@ -145,9 +266,12 @@ describe("CommoditiesPanel price cap basis", () => {
         priceCapBasis: { multiplier: 3, nominalIndex: 1.2 },
       }),
     ]);
-    expect(screen.getByText(/at price cap/).textContent).toContain(
-      "3x the inflation-adjusted base (base x 1.20 = +260% vs original base)"
-    );
-    expect(screen.getByText("vs original base")).toBeTruthy();
+    const capBadge = screen.getByText("At cap");
+    expect(screen.queryByText(/inflation-adjusted base/)).toBeNull();
+    fireEvent.click(capBadge);
+    expect(
+      screen.getByText("3x the inflation-adjusted base (base x 1.20 = +260% vs original base)")
+    ).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: /vs original base/ })).toBeTruthy();
   });
 });

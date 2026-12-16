@@ -3,7 +3,7 @@
  * Each parliament's latest bill replaces its previous attempt; campaign support
  * cannot exceed either community's independently negotiated consent.
  */
-import type { Bill, BillStatus } from "@/lib/db/types";
+import type { Bill, BillStatus } from "@/lib/db/types/legislation";
 import type { LivingConflictState } from "../types";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 

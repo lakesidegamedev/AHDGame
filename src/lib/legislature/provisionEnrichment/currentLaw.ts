@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
-import type { LegislationType, StatePolicy } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
+import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import type { EnactedLaw } from "@/lib/db/types/budget";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import {

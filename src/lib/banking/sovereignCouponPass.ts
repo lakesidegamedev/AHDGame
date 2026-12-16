@@ -286,11 +286,17 @@ export async function loadSovereignCouponPass(
         ],
       };
     });
+    // Sorting the find by due turn can make Mongo scan the whole open
+    // backlog in book order to find a handful of affordable claims. Sort
+    // the matched rows on a projected key so the cash and receipt indexes
+    // can narrow the read first. Keep the book position as the tie breaker.
     const rows = await claims
-      .find(branches.length === 1 ? branches[0] : { $or: branches }, {
-        projection: SOVEREIGN_COUPON_CLAIM_PROJECTION,
-      })
-      .sort({ "claim.dueTurn": 1, order: 1 })
+      .aggregate<SovereignCouponClaimRecord>([
+        { $match: branches.length === 1 ? branches[0] : { $or: branches } },
+        { $project: { ...SOVEREIGN_COUPON_CLAIM_PROJECTION, due: "$claim.dueTurn", order: 1 } },
+        { $sort: { due: 1, order: 1 } },
+        { $project: SOVEREIGN_COUPON_CLAIM_PROJECTION },
+      ])
       .toArray();
     for (const row of rows) {
       const list = loadedByBudget.get(String(row.budgetId)) ?? [];
@@ -301,17 +307,15 @@ export async function loadSovereignCouponPass(
 
   // One payee upsert and one existence read per collection for every claim the
   // pass will offer to the payout loop, frozen ones included.
-  const knownPoolCurrencies = new Set<string>();
-  for (const plan of requests)
-    for (const currencyCode of input.prefetch.poolCurrenciesByBudget.get(plan.budgetId) ?? [])
-      knownPoolCurrencies.add(currencyCode);
   const readyClaims = requests.flatMap((plan) => [
     ...(loadedByBudget.get(plan.budgetId) ?? []),
     ...plan.fresh.flatMap((row) =>
-      savedById.get(row._id)?.settledTurn !== undefined ? [] : [row.claim]
+      savedById.get(row._id)?.settledTurn !== undefined
+        ? []
+        : [savedById.get(row._id)?.claim ?? row.claim]
     ),
   ]);
-  const readyClaimIds = await loadCouponTargetReadiness(db, readyClaims, [...knownPoolCurrencies]);
+  const readyClaimIds = await loadCouponTargetReadiness(db, readyClaims);
 
   const result = new Map<string, PreparedSovereignCouponSettlement>();
   for (const plan of prepared.values()) {

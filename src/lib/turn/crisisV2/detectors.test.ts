@@ -134,7 +134,9 @@ describe("detector sources", () => {
     expect(DETECTOR_SOURCES.map((s) => s.spec.definitionId).sort()).toEqual([
       "emergent-banking-panic",
       "emergent-debt-crisis",
+      "emergent-deflation-trap",
       "emergent-energy-shortage",
+      "emergent-inflation-crisis",
       "emergent-recession",
       "emergent-regional-unemployment",
       "emergent-unrest-wave",
@@ -169,6 +171,43 @@ describe("detector round trips", () => {
     expect(stateFinds).toHaveBeenCalledTimes(1);
     await createDetectorProvider(DETECTOR_SOURCES[0]).load({ db, turn: 31 });
     expect(streakFinds).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares macro inputs across detectors and keeps regional readings in cursor order", async () => {
+    const reads = vi.fn();
+    const db = {
+      collection(name: string) {
+        return {
+          find() {
+            if (name === "states")
+              return {
+                toArray: async () => [
+                  { _id: "tx", countryId: "US" },
+                  { _id: "oh", countryId: "US" },
+                ],
+              };
+            reads(name);
+            return {
+              toArray: async () => [
+                { _id: "oh", economic: { unemploymentRate: { value: 11 } } },
+                {
+                  _id: "tx",
+                  economic: { gdpGrowth: { value: -1 }, unemploymentRate: { value: 17 } },
+                },
+              ],
+            };
+          },
+        };
+      },
+    } as never;
+    const world = await loadDetectorWorld(db, 23);
+    const recession = DETECTOR_SOURCES.find((s) => s.spec.definitionId === "emergent-recession")!;
+    expect((await recession.read(world)).map((r) => r.value)).toEqual([-1]);
+    expect((await regionalJobs.read(world)).map((r) => [r.key, r.value])).toEqual([
+      ["oh", 11],
+      ["tx", 17],
+    ]);
+    expect(reads.mock.calls).toEqual([["macroMetrics"]]);
   });
 
   it("shares one states read between the detectors and the crisis turn world", async () => {

@@ -3,7 +3,7 @@ import type { Filter } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError } from "@/lib/api/errors";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 
 // GET /api/admin/officials/list — Returns a filtered list of elected officials by state, office type, or vacancy status.

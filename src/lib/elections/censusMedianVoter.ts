@@ -1,4 +1,4 @@
-import type { StateDemographics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
 import { buildGranularElectorateSubstrate } from "@/lib/demographics/granularElectorate";
 import {
   computeMedianVoter,

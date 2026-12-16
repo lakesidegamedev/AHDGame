@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { cleanupShareMarketActivityForCorporations } from "@/lib/corporations/cleanupShareMarketActivity";
 import { releaseCorporationHeldSharesToFloat } from "@/lib/corporations/releaseHeldSharesToFloat";
 import { isInactiveCeoPenaltyCandidate } from "@/lib/turn/corporation/inactiveCeoSectorShed";

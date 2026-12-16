@@ -8,7 +8,10 @@ import { getVotingUpperChamberKey } from "@/lib/countries/rules/officeLayout";
 import type { Db, ObjectId } from "mongodb";
 import { type CountryId } from "@/lib/constants/countries";
 import { findPartyBySequentialId, getPartyIdString } from "@/lib/db/partyLookup";
-import type { Bill, BillWhip, ElectedOfficial, PoliticalParty } from "@/lib/db/types";
+import type { BillWhip } from "@/lib/db/types/billWhip";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getPartyHex } from "@/lib/utils/politics";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
 import { getChamberLeaderRole } from "@/lib/partyWhips/constraints";
@@ -20,7 +23,12 @@ import { billWhipsCollection } from "@/lib/db/repositories/billWhips";
 export { resolveWhipIssuerRole };
 
 export interface BillWhipSummary {
-  existingWhips: Array<{ direction: string; attemptNumber: number; issuedByRole?: string }>;
+  existingWhips: Array<{
+    direction: string;
+    attemptNumber: number;
+    issuedByRole?: string;
+    amendmentRevision?: number;
+  }>;
   canWhip: boolean;
 }
 
@@ -71,6 +79,9 @@ function buildSummary(
       direction: whip.direction,
       attemptNumber: whip.attemptNumber,
       issuedByRole: resolveWhipIssuerRole(whip, party),
+      ...(whip.amendmentRevision !== undefined
+        ? { amendmentRevision: whip.amendmentRevision }
+        : {}),
     }))
     .sort((left, right) => left.attemptNumber - right.attemptNumber);
 

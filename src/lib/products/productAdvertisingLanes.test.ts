@@ -106,8 +106,10 @@ describe("product advertising settlement lanes", () => {
       "manufacturing"
     );
 
-    expect(inFlight.maxTotal).toBeGreaterThan(1);
-    expect(inFlight.maxPerCurrency).toBe(1);
+    expect(trips.count("bankMoneyMoves", "insertMany")).toBe(1);
+    expect(trips.count("corporations", "bulkWrite")).toBeGreaterThanOrEqual(2);
+    expect(trips.count("productAdvertisingClearing", "updateOne")).toBeLessThanOrEqual(12);
+    expect(inFlight.maxPerCurrency).toBeLessThanOrEqual(1);
     // Every order lands once, and the clearing pays the seller for all of them.
     for (const buyer of buyers) {
       const row = db

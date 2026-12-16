@@ -1,3 +1,5 @@
+import { changeMediaWriter, listMediaBylines } from "@/lib/news/mediaBylines";
+import { loadNewsPostPublic } from "@/lib/news/loadNewsPostPublic";
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
@@ -134,5 +136,84 @@ describe("sponsored publication and active author", () => {
     await db.collection("gameState").updateOne({}, { $set: { isProcessing: true } });
     await expect(run(db)).rejects.toMatchObject({ status: 409 });
     expect((await db.collection("characters").findOne({ _id: active }))?.actions).toBe(20);
+  });
+});
+
+describe("media company bylines", () => {
+  const companyId = new ObjectId();
+  const publisherId = String(companyId);
+  const publisher = { id: publisherId, name: "Northern Gazette" };
+  const article = {
+    userId: String(user),
+    content: "Election results",
+    feedType: "article" as const,
+    publisherId,
+  };
+  const seat = { _id: companyId, type: "media", name: publisher.name, ceoId: active, userId: user };
+  const change = { publisherId, characterId: String(inactive), action: "appoint" as const };
+
+  it("uses the current CEO and the ordinary author cooldown, including for personal posts", async () => {
+    const { memory, db } = fixture();
+    memory.seed("corporations", [seat]);
+    expect(await listMediaBylines(db, article.userId)).toEqual([{ ...publisher, writers: [] }]);
+    await expect(createNewsPost(db, { ...article, feedType: "advertisement" })).rejects.toThrow(
+      "articles only"
+    );
+    const { post } = await createNewsPost(db, article);
+    expect(post).toMatchObject({
+      publisher,
+      authorName: "Active character",
+      authorId: String(active),
+    });
+    await expect(run(db, "article")).rejects.toThrow();
+    expect(await db.collection("newsPosts").countDocuments({})).toBe(1);
+    expect((await db.collection("characters").findOne({ _id: active }))?.actions).toBe(20);
+  });
+
+  it("lets a CEO appoint and remove a writer, preserving credit without further posting or editing rights", async () => {
+    const { memory, db } = fixture();
+    memory.seed("corporations", [seat]);
+    const switchTo = (id: ObjectId) =>
+      db.collection("users").updateOne({ _id: user }, { $set: { activeCharacterId: id } });
+    await switchTo(inactive);
+    await expect(createNewsPost(db, article)).rejects.toThrow("permission");
+    await switchTo(active);
+    await changeMediaWriter(db, article.userId, change);
+    expect(await changeMediaWriter(db, article.userId, change)).toEqual([
+      { ...publisher, writers: [{ id: String(inactive), name: "Inactive character" }] },
+    ]);
+    await switchTo(inactive);
+    expect(await listMediaBylines(db, article.userId)).toEqual([{ ...publisher, writers: null }]);
+    await expect(
+      changeMediaWriter(db, article.userId, { ...change, action: "remove" })
+    ).rejects.toThrow("CEO");
+    const { post } = await createNewsPost(db, article);
+    expect(post).toMatchObject({ publisher, authorId: String(inactive) });
+    await switchTo(active);
+    await changeMediaWriter(db, article.userId, { ...change, action: "remove" });
+    await switchTo(inactive);
+    expect(await listMediaBylines(db, article.userId)).toEqual([]);
+    await expect(createNewsPost(db, article)).rejects.toThrow("permission");
+    await expect(
+      editNewsPost(db, { postId: post._id, userId: article.userId, content: "Updated" })
+    ).rejects.toThrow("permission");
+    expect(await loadNewsPostPublic(post._id)).toMatchObject({
+      publisher,
+      authorName: "Inactive character",
+      content: article.content,
+    });
+  });
+
+  it.each([
+    { type: "manufacturing" },
+    { ceoVacant: true },
+    { ceoType: "npp" },
+    { userId: new ObjectId() },
+  ])("refuses an ineligible CEO %o", async (changes) => {
+    const { memory, db } = fixture();
+    memory.seed("corporations", [{ ...seat, ...changes }]);
+    expect(await listMediaBylines(db, article.userId)).toEqual([]);
+    await expect(createNewsPost(db, article)).rejects.toThrow("permission");
+    await expect(changeMediaWriter(db, article.userId, change)).rejects.toThrow("CEO");
   });
 });

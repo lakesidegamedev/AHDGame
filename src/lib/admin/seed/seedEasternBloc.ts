@@ -1,12 +1,9 @@
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import type { State, PoliticalParty, StateDemographics, StateMetrics } from "@/lib/db/types";
-import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
-import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { resolveSeedPartyTier } from "@/lib/seeds/defaultPartyTiers";
-import type { EnactedLaw, StateBudget } from "@/lib/db/types/budget";
-import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { CountryId } from "@/lib/constants/countries";
 import { upsertCountryOwnedCorpEntries } from "./upsertCountryOwnedCorps";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -21,12 +18,19 @@ import { stateDemographicTurnoutCollection } from "@/lib/db/repositories/stateDe
 import { stateBaselinesCollection } from "@/lib/db/repositories/stateBaselines";
 import { enactedLawsCollection } from "@/lib/db/repositories/enactedLaws";
 
-export interface EasternBlocSeedConfig {
-  countryId: CountryId;
-  regions: State[];
-  parties: PartySeed[];
-  metrics: StateMetrics[];
-  baselines: StateMetricBaseline[];
+export type { EasternBlocSeedConfig } from "@/lib/seeds/shared/easternBlocSeedTypes";
+import type { EasternBlocSeedConfig } from "@/lib/seeds/shared/easternBlocSeedTypes";
+
+export function easternBlocCountryIds(includeRepublicsInUnion: boolean): CountryId[] {
+  return [
+    "HU",
+    "PL",
+    "RO",
+    "YU",
+    "BG",
+    "CS",
+    ...(includeRepublicsInUnion ? [] : (["UKR", "BLR", "BAL"] as const)),
+  ];
 }
 
 /**

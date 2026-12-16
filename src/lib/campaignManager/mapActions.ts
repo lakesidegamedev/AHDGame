@@ -11,7 +11,6 @@ import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 /** The map is the way into a state's campaign actions on US races only. */
 export function campaignMapIsEntry(countryId: string | null | undefined): boolean {
-  // eslint-disable-next-line local/no-country-literals -- the presidential map is the US state map
   return countryHasFeature("usLib", countryId);
 }
 
@@ -22,7 +21,7 @@ export interface StateActionInput {
   hasStatePresence: boolean;
   /** The state operations hub loaded (the server answers it for a candidate only). */
   hasOperations: boolean;
-  /** The viewer may run the campaign (not a running mate, not archived or suspended). */
+  /** The viewer has management authority on a non-archived, unsuspended campaign. */
   canManage: boolean;
   /** The one state canvassing is open in for this viewer, or null. */
   canvassStateId: string | null;
@@ -81,7 +80,7 @@ export type PresenceBuildAccess = { kind: "own" } | { kind: "campaign"; campaign
 
 export function presenceBuildAccess(input: {
   viewerIsCandidate: boolean;
-  /** The viewer may run the campaign (not a running mate, not archived or suspended). */
+  /** The viewer has management authority on a non-archived, unsuspended campaign. */
   canManage: boolean;
   campaignId: string | null | undefined;
 }): PresenceBuildAccess {

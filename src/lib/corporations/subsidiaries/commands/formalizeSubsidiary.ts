@@ -4,7 +4,7 @@ import {
   assertForeignControlAllowed,
   assertSubsidiaryWithinCap,
 } from "@/lib/mechanicalLaws/guards";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { acquirerOwnershipPercent } from "@/lib/corporations/corporateOwnership";
 import {
   corporationWithReservedHoldings,

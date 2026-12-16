@@ -123,6 +123,8 @@ export function SectorCards({
                 capacity={s.capacityUnits}
                 fill={s.fillRate}
                 band={s.fillRateBand}
+                ownSiteShare={s.ownSiteShare}
+                ownTruckHaulTeu={s.ownTruckHaulTeu}
                 plantCount={sectorPlantCount(s)}
               />
             )}

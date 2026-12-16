@@ -1,11 +1,11 @@
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import {
   frontierProgrammeCost,
   frontierPurchaseCount,
   isFrontierOpen,
   type FrontierProgrammeKind,
-} from "@/lib/constants/techTree";
+} from "@/lib/constants/techTree/frontier";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 export type BuyFrontierProgrammeResult =

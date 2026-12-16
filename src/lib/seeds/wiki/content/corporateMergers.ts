@@ -55,7 +55,7 @@ Say you offer ₳40,000,000 for a rival with a reference valuation of ₳36,000,
 | --- | --- |
 | Offer stays open | 24 turns |
 | Asking price of a computer-run target | reference valuation plus 10% |
-| Minister's time to rule | 6 turns |
+| Minister's time to rule | 24 turns |
 | Time to sell down after a conditional clearance | 12 turns |
 | Fine while a sell-down is overdue | 5% of your group's revenue in that industry, every turn |
 | Review trips at (Case-by-Case Review) | 75% combined share |
@@ -69,17 +69,17 @@ Say you offer ₳40,000,000 for a rival with a reference valuation of ₳36,000,
 
 **Who decides.** The cabinet seat that country gives the job. The seat's name depends on the country and era: for example the Attorney General in the United States, the Business Secretary in Britain (the Board of Trade in 1953), and trade, commerce, economy or internal trade ministers elsewhere. Whoever holds the seat now decides, and if it changes hands mid-review the new holder takes over the queue. The same seat rules on index listing petitions (see [Index Funds](/wiki/index-funds)).
 
-**What they can decide.** Clear it, block it, or clear it on condition that you sell down the overlapping industry. If nobody rules within 6 turns, the published bands decide, with no hidden roll.
+**What they can decide.** Clear it, block it, or clear it on condition that you sell down the overlapping industry. If nobody rules within 24 turns, the published bands decide, with no hidden roll.
 
 \`\`\`wiki-chart
 merger-review-timeout-outcomes
 \`\`\`
 
-**Blocked is final.** A blocked pairing cannot be retried. A cleared one does not need a second referral, so a hostile takeover that was referred and then cleared can simply be run again.
+**Overturning blocks and refiling.** A seated minister can overturn a blocked decision later by clearing the merger from their cabinet office. If a merger was blocked automatically at the deadline without a ministerial ruling, the parties can also resubmit the deal to open a fresh 24-turn review. An explicit ministerial block holds until the seated minister clears it. A cleared pairing does not need a second referral, so a hostile takeover that was referred and then cleared can simply be run again.
 
 **A conditional clearance.** You have 12 turns to sell down until your controlled group (you plus every corporation you control more than 50% of) holds less than the trip level in that industry. Moving the business into a subsidiary changes nothing, because the group's share is the same. The order only ends when the group's share really falls.
 
-Suppose the combined firm would hold 68% of an industry in the target's country, which has Active Enforcement (trip level 60%). The deal is referred. If the minister does nothing for 6 turns, the margin is 68 - 60 = 8 points, which is between 5 and 15, so it clears with a sell-down order. You then have 12 turns to bring your group's share of that industry below 60%. If you miss the deadline and your group earns ₳2,000,000 in that industry, you pay 5% = ₳100,000 every turn until you comply, and you cannot open new offers.
+Suppose the combined firm would hold 68% of an industry in the target's country, which has Active Enforcement (trip level 60%). The deal is referred. If the minister does nothing for 24 turns, the margin is 68 - 60 = 8 points, which is between 5 and 15, so it clears with a sell-down order. You then have 12 turns to bring your group's share of that industry below 60%. If you miss the deadline and your group earns ₳2,000,000 in that industry, you pay 5% = ₳100,000 every turn until you comply, and you cannot open new offers.
 
 Acquisition offers work in every world. The Deals tab is shown to the CEO of a corporation that can manage acquisitions. The Keep as subsidiary outcome is offered in every world, subject to the refusal rules above. Merger review exists only in countries with a competition law and a reviewing seat in the current era, and never applies to state-owned corporations or command economies.
 

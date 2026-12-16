@@ -12,7 +12,7 @@ import { listPrimaryUnderwritingBanks } from "@/lib/banking/underwritingOffer";
 import { capturePrimaryUnderwritingCurrencySnapshot } from "@/lib/banking/underwritingTypes";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
 import { getDb } from "@/lib/mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { getGameState } from "@/lib/gameState";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 

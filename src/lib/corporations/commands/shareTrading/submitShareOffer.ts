@@ -4,7 +4,11 @@ import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
  * Share offers reserve purchase funding while awaiting acceptance.
  * submitShareOffer includes the source monetary authority spread in corporate escrow.
  */
-import { assertForeignControlAllowed, wouldGainControl } from "@/lib/mechanicalLaws/guards";
+import {
+  assertForeignControlAllowed,
+  assertHorizontalCrossOwnershipAllowed,
+  wouldGainControl,
+} from "@/lib/mechanicalLaws/guards";
 import {
   checkCorpPurchaseReserve,
   corpPurchaseReserveResponse,
@@ -46,7 +50,8 @@ import { emitTx } from "@/lib/financialTxLog/emit";
 import { CURRENCY_SYMBOLS } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { isPendingShareOfferDuplicateKey } from "@/lib/elections/duplicateKey";
-import type { Notification, ShareOffer } from "@/lib/db/types";
+import type { Notification } from "@/lib/db/types/notifications";
+import type { ShareOffer } from "@/lib/db/types/shareListings";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { assertCeoAcquisitionWithinCap } from "@/lib/corporations/ceoShareAcquisitionCap";
 import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
@@ -273,6 +278,17 @@ export async function submitShareOffer(request: Request, { params }: RouteParams
           });
           if (foreignRejection)
             return errorResponse(foreignRejection.status, foreignRejection.error);
+        }
+        if (listingCorp) {
+          const crossOwnRejection = await assertHorizontalCrossOwnershipAllowed(
+            db,
+            placerCorp,
+            listingCorp,
+            shares
+          );
+          if (crossOwnRejection) {
+            return errorResponse(crossOwnRejection.status, crossOwnRejection.error);
+          }
         }
         const placerCurrency = (resolveCorpLiquidCurrencyCode(placerCorp) ?? "USD") as CurrencyCode;
         const targetCurrency = (resolveCorpLiquidCurrencyCode(listingCorp) ??

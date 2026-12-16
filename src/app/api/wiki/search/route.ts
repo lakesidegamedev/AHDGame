@@ -13,7 +13,7 @@ import {
 import { docsItemsToCandidates, getDocsIndex } from "@/lib/wiki/docsSearch";
 import { extractWikiHeadings, type WikiHeading } from "@/lib/wiki/headings";
 import { getNonPageWikiSearchCandidates } from "@/lib/wiki/wikiSearchSources";
-import type { WikiPage } from "@/lib/db/types";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
 import { wikiPagesCollection } from "@/lib/db/repositories/wikiPages";
 
 /**

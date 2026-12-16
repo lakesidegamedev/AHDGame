@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { buildBrGovernmentFormation } from "./brGovernmentFormation";
+import { buildBrGovernmentFormation } from "@/lib/countries/br/data/brGovernmentFormation";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 

@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import type { Suggestion } from "@/lib/db/types/suggestion";
 import { getDiscordAvatarUrl, toAbsoluteUploadUrl } from "@/lib/discord";
 import { discordSubmitPrimaryLabel } from "@/lib/suggestions/discordSubmitAttribution";

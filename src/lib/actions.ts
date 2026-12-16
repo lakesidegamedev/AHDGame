@@ -1,4 +1,6 @@
-import type { Character, State, ActionType } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ActionType } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
 import { getHomeCurrency, getTotalPersonalLiquidWealth } from "@/lib/currency/characterFunds";
 import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
 import { campaignAnchorToLocal } from "@/lib/campaigns/campaignCurrency";

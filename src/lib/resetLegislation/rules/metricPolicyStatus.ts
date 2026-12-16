@@ -2,7 +2,7 @@ import type { LawFamilyDefinition, LegislativePosition } from "../catalog";
 import type { OpeningLawReference } from "../openingLaw";
 import type { ResetLawProgramDocument } from "../program";
 import type { LawChoice, LawScope } from "./eligibility";
-import type { LawProgramDelivery } from "./programEffects";
+import { lawProgramMetricStrength, type LawProgramDelivery } from "./programEffects";
 import { openingChoice1991 } from "./reviewCatalog";
 import type { ResetCountry } from "../fundingOwner";
 import { getTurnInYear } from "@/lib/countrySystems/fiscalCalendar";
@@ -78,9 +78,7 @@ export function buildMetricLawStatuses(input: {
   nextFundingTurn?: number | null;
 }): Readonly<Record<string, MetricLawStatus[]>> {
   const programsByFamily = new Map(input.programs.map((program) => [program.familyId, program]));
-  const deliveryByFamily = new Map(
-    input.delivery.map((row) => [row.familyId, row.implementationFactor])
-  );
+  const deliveryByFamily = new Map(input.delivery.map((row) => [row.familyId, row]));
   const awaitingFamilies = new Set(
     input.delivery.filter((row) => row.awaitingFirstFunding).map((row) => row.familyId)
   );
@@ -107,27 +105,19 @@ export function buildMetricLawStatuses(input: {
           favorableNormalizedPoints: drift ? net : null,
         });
       } else {
-        const implementationFactor = deliveryByFamily.get(family.id) ?? 0;
-        if (
-          !Number.isFinite(implementationFactor) ||
-          implementationFactor < 0 ||
-          implementationFactor > 1
-        ) {
-          throw new Error(`Invalid implementation factor for ${family.id}`);
-        }
+        const factor = lawProgramMetricStrength(deliveryByFamily.get(family.id));
         const authored = program.primaryMetricEffects.find(
           (effect) => effect.metricId === metricId
         );
         const points =
-          net ??
-          Number(((authored?.favorableNormalizedPoints ?? 0) * implementationFactor).toFixed(4));
-        const awaiting = awaitingFamilies.has(family.id) && implementationFactor === 0;
+          net ?? Number(((authored?.favorableNormalizedPoints ?? 0) * factor).toFixed(4));
+        const awaiting = awaitingFamilies.has(family.id) && factor === 0;
         rows.push({
           familyId: family.id,
           familyTitle: family.title,
           currentLawTitle: program.titleSnapshot,
           policyLevelTitle: levelTitle(family, program.choice),
-          state: enactedState(points, implementationFactor, awaiting),
+          state: enactedState(points, factor, awaiting),
           favorableNormalizedPoints: points,
           ...(awaiting ? { nextFundingTurn: input.nextFundingTurn ?? null } : {}),
         });

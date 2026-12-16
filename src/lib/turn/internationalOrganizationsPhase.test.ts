@@ -10,6 +10,7 @@ vi.mock("@/lib/internationalOrganizations/resolvePendingResolution", () => ({
 }));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { processInternationalOrganizationsTurn } from "./internationalOrganizationsPhase";
 
 /**
@@ -52,6 +53,7 @@ vi.mock("@/lib/country/countryTier", () => ({
 vi.mock("@/lib/internationalOrganizations/service", () => ({
   getMembers: vi.fn(),
   loadOrganizationDef: vi.fn(),
+  loadOrganizationDefsById: vi.fn().mockResolvedValue(new Map()),
   recordOrgHistoryEvent: vi.fn(),
 }));
 
@@ -94,8 +96,14 @@ vi.mock("@/lib/internationalOrganizations/queries/worldOrganizations", async (im
   >()),
   loadUsdGdpByCountry: vi.fn().mockResolvedValue(new Map()),
 }));
-vi.mock("@/lib/internationalOrganizations/tribute", () => ({
+vi.mock("@/lib/internationalOrganizations/tribute", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/internationalOrganizations/tribute")>()),
   chargeOrganizationTribute: vi.fn().mockResolvedValue({ collectedLocal: 0, payers: 0, minted: 0 }),
+}));
+
+vi.mock("@/lib/internationalOrganizations/entityGdp", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/internationalOrganizations/entityGdp")>()),
+  loadGdpUsdMillionsByEntity: vi.fn().mockResolvedValue(new Map()),
 }));
 
 vi.mock("@/lib/internationalOrganizations/aid", () => ({
@@ -401,23 +409,25 @@ describe("internationalOrganizationsPhase", () => {
       find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
     } as never);
     vi.mocked(collections.getOrganizationLegislationCollection).mockResolvedValue({
-      // call 1: pending resolve → none; call 2: sanctions expiry → none;
-      // call 3: directive expiry → one expired directive; call 4: joint-statement
-      // expiry → none.
       find: vi
         .fn()
         .mockReturnValueOnce({ toArray: vi.fn().mockResolvedValue([]) })
-        .mockReturnValueOnce({ toArray: vi.fn().mockResolvedValue([]) })
         .mockReturnValueOnce({
-          toArray: vi
-            .fn()
-            .mockResolvedValue([
-              { _id: new ObjectId("507f1f77bcf86cd799439093"), directiveExpiresOnTurn: 5 },
-            ]),
+          toArray: vi.fn().mockResolvedValue([
+            {
+              _id: new ObjectId("507f1f77bcf86cd799439093"),
+              type: "directive",
+              directiveExpiresOnTurn: 5,
+            },
+          ]),
         })
         .mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
       updateOne: vi.fn(),
-      updateMany: legislationUpdateMany,
+      bulkWrite: vi.fn(async (ops: { updateMany: { filter: object; update: object } }[]) =>
+        Promise.all(
+          ops.map(({ updateMany }) => legislationUpdateMany(updateMany.filter, updateMany.update))
+        )
+      ),
     } as never);
     vi.mocked(collections.getOrganizationLeadershipElectionsCollection).mockResolvedValue({
       find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
@@ -563,7 +573,7 @@ describe("internationalOrganizationsPhase", () => {
       expect.anything(),
       "JO",
       10,
-      "UN aid to JO could not be disbursed — the fund was short.",
+      "UN aid to JO could not be disbursed \u2014 the fund was short.",
       expect.anything()
     );
   });
@@ -795,6 +805,125 @@ describe("internationalOrganizationsPhase", () => {
       expect.objectContaining({ $set: expect.objectContaining({ status: "elected" }) })
     );
   });
+  it("settles affordable cross-organization dues and tribute once and sends tight cash to fallback", async () => {
+    const collections = await import("@/lib/db/collections");
+    const { getAllCountryAccess } = await import("@/lib/countryAccess");
+    const { chargeOrganizationDues } =
+      await import("@/lib/internationalOrganizations/organizationFund");
+    const { loadUsdGdpByCountry } =
+      await import("@/lib/internationalOrganizations/queries/worldOrganizations");
+    const { loadGdpUsdMillionsByEntity } =
+      await import("@/lib/internationalOrganizations/entityGdp");
+    stubQuietCollections(collections);
+    vi.mocked(getAllCountryAccess).mockResolvedValue(accessSilencing("TR") as never);
+    vi.mocked(loadUsdGdpByCountry)
+      .mockResolvedValueOnce(
+        new Map([
+          ["US", 48],
+          ["CA", 48],
+          ["TR", 48],
+        ])
+      )
+      .mockResolvedValueOnce(
+        new Map([
+          ["US", 48],
+          ["CA", 48],
+          ["TR", 48],
+        ])
+      );
+    vi.mocked(loadGdpUsdMillionsByEntity)
+      .mockResolvedValueOnce(new Map([["TR", 0.48]]))
+      .mockResolvedValueOnce(new Map([["TR", 0.48]]));
+    vi.mocked(chargeOrganizationDues).mockResolvedValue(0);
+    const { db, memory } = createTransactionalMemoryDb();
+    memory.seed("gameState", [
+      { _id: "current", currentTurn: 9, worldEpochId: "test", preset: "1953-default" },
+    ]);
+    memory.seed("gameConfig", [
+      { _id: "default", treasuryCashLedgerEnabled: true, ledgerShadow: true },
+    ]);
+    memory.seed(
+      "exchangeRates",
+      ["USD", "CAD", "TRY"].map((currencyCode) => ({ currencyCode, rate: 1 }))
+    );
+    memory.seed("federalBudget", [
+      {
+        _id: "us",
+        countryId: "US",
+        currencyCode: "USD",
+        treasuryCashLocal: 120,
+        treasuryBalance: -100,
+      },
+      {
+        _id: "ca",
+        countryId: "CA",
+        currencyCode: "CAD",
+        treasuryCashLocal: 59,
+        treasuryBalance: 0,
+      },
+      {
+        _id: "tr",
+        countryId: "TR",
+        currencyCode: "TRY",
+        treasuryCashLocal: 1_000,
+        treasuryBalance: 0,
+      },
+    ]);
+    memory.seed(
+      "organizationFunds",
+      ["UN", "NATO"].map((organizationId) => ({
+        _id: new ObjectId(),
+        organizationId,
+        currencyCountryId: "US",
+        duesRateAnnual: 0.00006,
+        balanceLocal: 0,
+      }))
+    );
+    memory.seed("organizationMemberships", [
+      { organizationId: "UN", countryId: "US" },
+      { organizationId: "NATO", countryId: "US" },
+      { organizationId: "UN", countryId: "CA" },
+      { organizationId: "NATO", countryId: "TR" },
+    ]);
+    vi.mocked(collections.getOrganizationMembershipsCollection).mockResolvedValue(
+      db.collection("organizationMemberships") as never
+    );
+
+    const debits = vi.spyOn(memory.collection("federalBudget"), "bulkWrite");
+    const credits = vi.spyOn(memory.collection("organizationFunds"), "bulkWrite");
+    const ledger = vi.spyOn(memory.collection("ledgerEntries"), "insertMany");
+    const receipts = vi.spyOn(memory.collection("bankMoneyMoves"), "insertMany");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(processInternationalOrganizationsTurn(db, 10)).resolves.toMatchObject({
+        duesCharged: 2,
+        tributeCharged: 1,
+      });
+    }
+    for (const write of [debits, credits, ledger, receipts]) expect(write).toHaveBeenCalledTimes(1);
+    const aliases = memory
+      .collection("bankMoneyMoves")
+      .docs.filter((row) =>
+        ["organization_dues", "organization_tribute"].includes(String(row.kind))
+      );
+    expect(aliases.map((row) => row._id)).toEqual([
+      "organization-dues:10:UN:US",
+      "organization-dues:10:NATO:US",
+      "organization-tribute:10:NATO:TR",
+    ]);
+    expect(memory.collection("ledgerEntries").docs).toHaveLength(6);
+    expect(await db.collection("federalBudget").findOne({ countryId: "US" })).toMatchObject({
+      treasuryCashLocal: 0,
+      treasuryBalance: -220,
+    });
+    expect(chargeOrganizationDues).toHaveBeenCalledTimes(2);
+    expect(chargeOrganizationDues).toHaveBeenLastCalledWith(
+      db,
+      "UN",
+      [{ countryId: "CA", gdpUsd: 48_000_000 }],
+      expect.anything()
+    );
+  });
+
   it("bills voting members dues and leaves everyone else to tribute", async () => {
     const collections = await import("@/lib/db/collections");
     const fund = await import("@/lib/internationalOrganizations/organizationFund");
@@ -823,7 +952,7 @@ describe("internationalOrganizationsPhase", () => {
 
     await processInternationalOrganizationsTurn(stubDb("1953-default"), 10);
 
-    // Dues see only the enabled member — TR and JO are never in this list.
+    // Dues see only the enabled member - TR and JO are never in this list.
     expect(fund.chargeOrganizationDues).toHaveBeenCalledWith(
       expect.anything(),
       "NATO",

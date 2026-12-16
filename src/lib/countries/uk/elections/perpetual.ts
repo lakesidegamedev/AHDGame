@@ -4,16 +4,17 @@ import { executiveCycleAnchor } from "../devolution/rules";
 import { withCampaignRules } from "@/lib/campaignTargeting/rules";
 import { type AnyBulkWriteOperation } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { Election, ElectionStatus, State } from "@/lib/db/types";
+import type { Election, ElectionStatus } from "@/lib/db/types/election";
+import type { State } from "@/lib/db/types/state";
 import { UK_REGIONAL_COUNCIL_SEATS } from "@/lib/constants";
 import { getUkCommonsSeats } from "@/lib/constants/states";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
 import { pickNextCanonicalCycle, turnToWallClock } from "@/lib/elections/canonicalCycle";
-import { getSeatIdFromElection } from "@/lib/seats";
+import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import {
   getUKRegionalCouncilCycle1EndTurn,
   getUKRegionalCouncilElectionYear,
-} from "@/lib/elections/ukRegionalCouncilStagger";
+} from "@/lib/countries/uk/elections/regionalCouncilStagger";
 import { snapElectionResolutionYear } from "@/lib/turn/rules/snapElection";
 import { planNextLowerChamberCycle, shiftedAnchorTurn } from "@/lib/elections/snapShift";
 import {
@@ -29,6 +30,7 @@ import {
 } from "@/lib/elections/scheduling/shared";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electionsCollection } from "@/lib/db/repositories/elections";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Ensure every UK region has an active/upcoming Commons election.
@@ -119,7 +121,10 @@ export async function ensureUKElections(now: Date, inFlightTurn?: number): Promi
   }
   if (seatHealOps.length > 0) {
     await electionsCollection(db).bulkWrite(seatHealOps);
-    console.log(`[Turn] ensureUKElections: healed ${seatHealOps.length} Commons field(s)`);
+    logger.info("Turn", "Healed Commons fields", {
+      countryId: "UK",
+      healedCount: seatHealOps.length,
+    });
   }
 
   const dur = DEFAULT_DURATIONS.commons.durationHours;
@@ -146,11 +151,7 @@ export async function ensureUKElections(now: Date, inFlightTurn?: number): Promi
     if (!plan) continue;
     const { spawn } = plan;
 
-    // Open the primary immediately: UK Commons' 5-year cycle (240 turns) far
-    // exceeds its 48h `durationHours`, so the canonical `startTurn` would
-    // otherwise land a long "Opens in X turns" dead zone after the prior
-    // general ends. Mirror DE — the primary fills the gap; `primaryEndTurn` /
-    // `endTurn` stay canonical so the general still lands on its real-world year.
+    // Open the primary immediately so players can campaign throughout the term.
     const startTurn = currentTurn;
     const startTime = now;
     const primaryEndTime = turnToWallClock(spawn.primaryEndTurn, now, currentTurn);
@@ -200,9 +201,10 @@ export async function ensureUKElections(now: Date, inFlightTurn?: number): Promi
 
   if (toActuallyInsert.length > 0) {
     await electionsCollection(db).insertMany(toActuallyInsert.map(withCampaignRules) as Election[]);
-    console.log(
-      `[Turn] ensureUKElections: spawned ${toActuallyInsert.length} missing Commons election(s)`
-    );
+    logger.info("Turn", "Spawned missing Commons elections", {
+      countryId: "UK",
+      electionCount: toActuallyInsert.length,
+    });
 
     // Discord: notify about newly opened UK elections (batched by type)
     sendBatchedElectionAnnouncements(toActuallyInsert, now);
@@ -352,9 +354,10 @@ export async function ensureUKRegionalCouncilElections(
 
   if (toActuallyInsert.length > 0) {
     await electionsCollection(db).insertMany(toActuallyInsert.map(withCampaignRules) as Election[]);
-    console.log(
-      `[Turn] ensureUKRegionalCouncilElections: spawned ${toActuallyInsert.length} missing Regional Council election(s)`
-    );
+    logger.info("Turn", "Spawned missing Regional Council elections", {
+      countryId: "UK",
+      electionCount: toActuallyInsert.length,
+    });
 
     // Discord: notify about newly opened UK elections (batched by type)
     sendBatchedElectionAnnouncements(toActuallyInsert, now);

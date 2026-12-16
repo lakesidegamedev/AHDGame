@@ -1,7 +1,7 @@
 import { withAdminRoute } from "@/lib/api/withAdminAuth";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
-import type { AdminLog, AdminLogCategory } from "@/lib/db/types";
+import type { AdminLog, AdminLogCategory } from "@/lib/db/types/adminLog";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
 
 /**

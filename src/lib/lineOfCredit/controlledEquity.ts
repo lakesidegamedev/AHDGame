@@ -11,7 +11,9 @@
  * 24 turns, counted only when the borrower drew on their line in that window.
  */
 import type { Db } from "mongodb";
-import type { Character, Corporation, ShareTradeHistory, ShareTradeKind } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { ShareTradeHistory, ShareTradeKind } from "@/lib/db/types/shareTradeHistory";
 import type { LocLedgerEntry } from "@/lib/db/types/locLedger";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getPublicShareQuote } from "@/lib/corporations/marketQuote";

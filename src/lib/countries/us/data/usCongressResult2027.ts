@@ -1,4 +1,4 @@
-import type { HistoricalSeat } from "@/lib/constants/historicalSeats";
+import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
 
 /**
  * January 2027 US Congress from the November 3, 2026 elections: party

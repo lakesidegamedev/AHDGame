@@ -2,8 +2,7 @@ import type { ObjectId } from "mongodb";
 import type { GameHealthSummary } from "./gameHealthSnapshot";
 import type { TurnOutcome, TurnPhaseTelemetryMap } from "./turnPhaseTelemetry";
 import type { GameIteration } from "./gameState";
-import type { TurnBuild } from "@/lib/turn/turnBuild";
-import type { TurnMemoryPeak } from "@/lib/turn/turnMemory";
+import type { TurnBuild, TurnMemoryPeak } from "./turnShapeMirrors";
 
 /**
  * Verbose turn processing log stored every hour.

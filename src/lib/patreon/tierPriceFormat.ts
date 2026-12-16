@@ -1,4 +1,4 @@
-import type { PatreonTier } from "@/lib/db/types";
+import type { PatreonTier } from "@/lib/db/types/patreon";
 
 // Client-safe half of tierPrices.ts: the tier keys, the fallback price list
 // (as of 2026-10-27) and how a price is written.

@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { quotePollAction } from "@/lib/actions/rules";
 import {
   campaignLocalRate,

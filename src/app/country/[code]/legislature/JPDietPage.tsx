@@ -132,19 +132,13 @@ export function JPDietPage({ countryId }: Props) {
     pmName: string | null;
     formationType: string | null;
   } | null;
-  type ActiveVoteData = {
-    type: string;
-    _id: string;
-    status: string;
-    closesAt: string;
-    closesOnTurn?: number | null;
-    votesFor: number;
-    votesAgainst: number;
-    [key: string]: unknown;
-  };
   const [government, setGovernment] = useState<GovernmentData>(null);
-  const [activeAppointmentVotes, setActiveAppointmentVotes] = useState<ActiveVoteData[]>([]);
-  const [activeNoConfidenceVote, setActiveNoConfidenceVote] = useState<ActiveVoteData | null>(null);
+  const [activeAppointmentVotes, setActiveAppointmentVotes] = useState<
+    NonNullable<ExecutiveGovernmentResponse["activeAppointmentVotes"]>
+  >([]);
+  const [activeNoConfidenceVote, setActiveNoConfidenceVote] = useState<NonNullable<
+    ExecutiveGovernmentResponse["activeNoConfidenceVote"]
+  > | null>(null);
   const {
     viewerMayAppoint,
     viewerMayProposeNoConfidence,
@@ -635,7 +629,7 @@ export function JPDietPage({ countryId }: Props) {
               {activeAppointmentVotes.map((vote) => (
                 <GovernmentVotePanel
                   key={vote._id}
-                  vote={vote as unknown as Parameters<typeof GovernmentVotePanel>[0]["vote"]}
+                  vote={vote}
                   countryCode={countryId.toLowerCase()}
                   canVote={viewerIsMp}
                   viewerVote={viewerVotes[vote._id] ?? null}
@@ -647,11 +641,7 @@ export function JPDietPage({ countryId }: Props) {
               {/* Active no-confidence vote panel (single) */}
               {activeNoConfidenceVote && (
                 <GovernmentVotePanel
-                  vote={
-                    activeNoConfidenceVote as unknown as Parameters<
-                      typeof GovernmentVotePanel
-                    >[0]["vote"]
-                  }
+                  vote={activeNoConfidenceVote}
                   countryCode={countryId.toLowerCase()}
                   canVote={viewerIsMp}
                   viewerVote={viewerVotes[activeNoConfidenceVote._id] ?? null}

@@ -1,5 +1,5 @@
 import { getEraNominalAmount } from "@/lib/constants/sectorSeedEra";
-import { ceoArchetypeModifiers } from "@/lib/turn/ceoArchetype";
+import { ceoArchetypeModifiers } from "@/lib/npp/ceoArchetype";
 import {
   CASH_FLOOR,
   DEFAULT_ARCHETYPE,

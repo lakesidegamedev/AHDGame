@@ -11,10 +11,6 @@ import { runtimeConfig } from "@/lib/config/runtime";
 import { serverEnv } from "@/lib/config/read";
 import { databaseConfig } from "@/lib/config/database";
 
-declare global {
-  var _mongoClientPromise: Promise<MongoClient> | undefined;
-}
-
 export const DEFAULT_MONGODB_DB_NAME = "a-house-divided";
 
 type MongoDbNameEnv = {
@@ -97,7 +93,9 @@ function getClientPromise(): Promise<MongoClient> {
     // worker would then throw on every subsequent getDb() until cold restart (refresh
     // often gets a fresh isolate, which masked the bug as "first load 500, retry OK").
     const client = new MongoClient(uri, {
-      maxPoolSize: 15, // Raised from 5 — a single page load fires 7+ parallel auth requests
+      // Turn workers fan out disjoint country/currency lanes concurrently; keep
+      // web/serverless isolates at 15 while giving the turn worker headroom.
+      maxPoolSize: isTurnWorkerProcess(serverEnv()) ? 40 : 15,
       minPoolSize: 5, // Keep warm connections alive for Railway proxy (prevents ECONNRESET)
       maxIdleTimeMS: 0, // Never idle-timeout pooled connections; proxy handles its own lifecycle
       serverSelectionTimeoutMS: 10_000, // Fail fast in serverless rather than blocking for 30 s

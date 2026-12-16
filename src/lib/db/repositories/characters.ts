@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { Character } from "../types";
+import type { Character } from "@/lib/db/types/character";
 import type { CollectionSource } from "./source";
 
 /**

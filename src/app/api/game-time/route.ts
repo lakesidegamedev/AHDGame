@@ -1,24 +1,57 @@
 import { NextResponse } from "next/server";
+import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+
+const GAME_TIME_CACHE_TTL_MS = 5_000;
+const GAME_TIME_CACHE_CONTROL = "public, s-maxage=5, stale-while-revalidate=10, no-transform";
+
+type GameTimePayload = {
+  currentTurn: number;
+  currentYear: number;
+  isActive: boolean;
+  iteration: GameState["iteration"] | null;
+};
+
+const gameTimeCache = new WeakMap<Db, { value: GameTimePayload; expiresAt: number }>();
+
+export function clearGameTimeCache(db?: Db): void {
+  if (db) gameTimeCache.delete(db);
+}
 
 // GET /api/game-time — Return current game state (turn, year, iteration)
 // Auth: public
 // Errors: none (returns defaults if no game state exists)
 export async function GET() {
   const db = await getDb();
-  const gameState = await gameStateCollection(db).findOne({ _id: "current" });
+  const now = Date.now();
+  const cached = gameTimeCache.get(db);
+  if (cached && cached.expiresAt > now) {
+    return NextResponse.json(cached.value, {
+      headers: { "Cache-Control": GAME_TIME_CACHE_CONTROL },
+    });
+  }
 
-  return NextResponse.json({
+  const gameState = await gameStateCollection(db).findOne(
+    { _id: "current" },
+    { projection: { currentTurn: 1, currentYear: 1, isActive: 1, iteration: 1 } }
+  );
+
+  const payload: GameTimePayload = {
     currentTurn: gameState?.currentTurn ?? 1,
     currentYear: gameState?.currentYear ?? 2020,
     isActive: gameState?.isActive ?? false,
     iteration: gameState?.iteration ?? null,
+  };
+  gameTimeCache.set(db, { value: payload, expiresAt: now + GAME_TIME_CACHE_TTL_MS });
+
+  return NextResponse.json(payload, {
+    headers: { "Cache-Control": GAME_TIME_CACHE_CONTROL },
   });
 }
 
@@ -53,6 +86,7 @@ export async function PATCH(request: Request) {
       { $set: { iteration: parsed.data.iteration, iterationHistory, updatedAt: new Date() } },
       { upsert: true }
     );
+    clearGameTimeCache(db);
 
     return NextResponse.json({
       success: true,

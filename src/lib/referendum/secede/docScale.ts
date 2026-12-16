@@ -3,7 +3,7 @@
  * dot-path get/set and recursive numeric scaling. Pure, no DB I/O.
  */
 
-export function getPath(obj: Record<string, unknown>, path: string): unknown {
+export function getPath(obj: object, path: string): unknown {
   let current: unknown = obj;
   for (const part of path.split(".")) {
     if (part === "__proto__" || part === "constructor" || part === "prototype") return undefined;

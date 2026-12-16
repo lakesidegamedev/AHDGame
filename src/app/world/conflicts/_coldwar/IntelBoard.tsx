@@ -18,7 +18,7 @@ import {
 } from "./intel";
 import type { Side } from "./proxyWar";
 
-const mono = "'IBM Plex Mono',monospace";
+const mono = "var(--font-cold-war-mono, monospace)";
 const headingFont = "var(--font-geist-sans),system-ui,sans-serif";
 
 type Cable = { c: string; t: string };

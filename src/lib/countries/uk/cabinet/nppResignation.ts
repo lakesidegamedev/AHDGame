@@ -8,8 +8,7 @@
  */
 
 import type { Db, ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
-import type { GovernmentApproval } from "@/lib/db/types";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { GREAT_OFFICE_POSITION_IDS } from "@/lib/countries/uk/confidence/confidenceGauge";
 import { applyConfidenceEventToGov } from "@/lib/countries/uk/confidence/confidenceGaugeStore";
@@ -54,8 +53,7 @@ export async function resignNppCaretakerMinister(
   });
   if (removed.deletedCount === 0) return { resigned: false };
 
-  // eslint-disable-next-line local/no-country-literals -- the confidence gauge and Great Offices are UK-specific structures (ukGovernment singleton)
-  if (countryId === "UK") {
+  if (countryId === COUNTRY_CONFIGS.UK.id) {
     const greatOffice = GREAT_OFFICE_POSITION_IDS.has(positionId);
     await applyConfidenceEventToGov(db, { kind: "ministerResigned", greatOffice }, now);
   }

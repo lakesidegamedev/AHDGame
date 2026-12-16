@@ -1,6 +1,7 @@
 import { corporateCashArrearsAnchor } from "@/lib/bonds/corporateCredit";
 import { corporateLiabilityTotal } from "./rules/liabilities";
-import type { Bond, Corporation } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { corpCapitalToAnchor, fxRateForCorpFromMap } from "@/lib/currency/corporationCapital";

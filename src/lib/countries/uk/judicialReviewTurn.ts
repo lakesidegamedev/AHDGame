@@ -10,7 +10,7 @@ import { getFullSimulationCountryIds } from "@/lib/country/countryTier";
 import { enactRulingBill } from "@/lib/scotus/enactRulingBill";
 import { createSystemNewsPost } from "@/lib/news";
 import type { PolicyProvision } from "@/lib/db/types/legislation";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import { rollUkJrSurpriseSpawn } from "@/lib/countries/uk/judicialReview/surpriseSpawn";
 import {

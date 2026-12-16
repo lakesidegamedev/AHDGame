@@ -12,6 +12,8 @@ import {
   computeInsurancePremium,
   computeReserveRatioActual,
   ensureFund,
+  ensureFunds,
+  getInsuredCaps,
   getInsuredCap,
   resolveFailedBankDepositors,
   sumInsuredPlayerDeposits,
@@ -464,5 +466,45 @@ describe("deposit insurance", () => {
       expect(computeReserveRatioActual(50, 200)).toBe(0.25);
       expect(computeReserveRatioActual(50, 0)).toBe(1);
     });
+  });
+});
+
+describe("batched insurance inputs", () => {
+  it("matches the single-currency caps using a constant number of world reads", async () => {
+    const db = createMockDb();
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      preset: "2019-default",
+    });
+    const caps = await getInsuredCaps(db as unknown as Db, ["USD", "GBP", "JPY"]);
+    expect(db.collection("gameState").findOne).toHaveBeenCalledTimes(2);
+    for (const [currency, cap] of caps)
+      expect(cap).toBe(await getInsuredCap(db as unknown as Db, currency));
+  });
+
+  it("initializes missing currencies once, preserves funded balances and stored caps on replay", async () => {
+    const memory = createInMemoryDb();
+    const db = memory as unknown as Db;
+    await ensureFund(db, "USD");
+    await db
+      .collection("depositInsuranceFunds")
+      .updateOne({ _id: "USD" } as never, { $set: { balance: 321, insuredCap: 123 } });
+    const write = vi.spyOn(memory.collection("depositInsuranceFunds"), "bulkWrite");
+    const caps = new Map([
+      ["USD", 999],
+      ["GBP", 456],
+      ["JPY", 789],
+    ] as const);
+    const first = await ensureFunds(db, caps);
+    expect(first.get("USD")).toMatchObject({ balance: 321, insuredCap: 123 });
+    expect(first.get("GBP")).toMatchObject({ balance: 0, insuredCap: 456, payoutsLifetime: 0 });
+    expect(first.get("JPY")).toMatchObject({
+      balance: 0,
+      insuredCap: 789,
+      measuredPaidClaimsSincePricingStart: 0,
+    });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(await ensureFunds(db, caps)).toEqual(first);
+    expect(write).toHaveBeenCalledTimes(1);
   });
 });

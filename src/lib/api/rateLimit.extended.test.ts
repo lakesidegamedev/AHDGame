@@ -32,14 +32,15 @@ describe("checkRateLimit - extended tests", () => {
       // Should be over limit
       expect(checkRateLimit(id, maxRequests, windowMs).ok).toBe(false);
 
-      // Advance time past window (simulate by waiting or mocking)
-      vi.useFakeTimers();
-      vi.advanceTimersByTime(windowMs + 100);
-
-      // Reset modules to simulate time passage affecting the store
-      vi.resetModules();
-
-      vi.useRealTimers();
+      const time = vi.spyOn(Date, "now").mockReturnValue(Date.now() + windowMs + 100);
+      try {
+        expect(checkRateLimit(id, maxRequests, windowMs)).toMatchObject({
+          ok: true,
+          remaining: maxRequests - 1,
+        });
+      } finally {
+        time.mockRestore();
+      }
     });
 
     it("returns correct retryAfter seconds", () => {
@@ -60,12 +61,40 @@ describe("checkRateLimit - extended tests", () => {
   });
 
   describe("prune behavior", () => {
-    it("prunes old entries when store exceeds 10,000", () => {
-      // This test verifies the prune logic exists
-      // In practice, the store is internal and we test the behavior
-      const id = "prune-test";
-      const result = checkRateLimit(id, 100, 60000);
-      expect(result.ok).toBe(true);
+    it("bounds active entries and preserves the quota of a recently used key", async () => {
+      const { checkRateLimit: check } = await import("./rateLimit");
+      vi.spyOn(Date, "now").mockReturnValue(100);
+      try {
+        check("oldest", 1, 60_000);
+        check("hot", 1, 60_000);
+        for (let index = 0; index < 9_998; index++) check(`entry-${index}`, 1, 60_000);
+
+        expect(check("hot", 1, 60_000).ok).toBe(false);
+        check("new", 1, 60_000);
+
+        expect(check("hot", 1, 60_000).ok).toBe(false);
+        expect(check("oldest", 1, 60_000).ok).toBe(true);
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+
+    it("reclaims expired buckets behind older active buckets", async () => {
+      const { checkRateLimit: check } = await import("./rateLimit");
+      const time = vi.spyOn(Date, "now").mockReturnValue(100);
+      try {
+        check("old-active", 1, 60_000);
+        for (let index = 0; index < 9_998; index++) check(`long-${index}`, 1, 60_000);
+        check("short", 1, 10);
+        time.mockReturnValue(111);
+
+        for (let index = 0; index < 700; index++) check("long-0", 1, 60_000);
+        check("new", 1, 60_000);
+
+        expect(check("old-active", 1, 60_000).ok).toBe(false);
+      } finally {
+        time.mockRestore();
+      }
     });
   });
 

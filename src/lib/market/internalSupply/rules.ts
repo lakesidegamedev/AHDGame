@@ -99,17 +99,48 @@ export function recordedGroupRouteMembers(
   const roots = new Set(
     routeIdentities.map(ownRouteGroupRoot).filter((root): root is string => !!root)
   );
-  for (const root of roots) {
-    const resolved = resolveSupplyPolicies(
-      owners.map((owner) => ({
-        ...owner,
-        policy: owner.id === root ? { priority: "group" as const, discount: 0 } : undefined,
-      }))
-    );
-    const members = new Set<string>();
-    for (const [id, setting] of resolved)
-      if (setting.root === root && setting.policy.priority === "group") members.add(id);
-    result.set(root, members);
+  for (const root of roots) result.set(root, new Set());
+  const byId = new Map(owners.map((owner) => [owner.id, owner]));
+  const parent = new Map<string, string>();
+  for (const owner of owners) {
+    if (!(Number.isFinite(owner.totalShares) && owner.totalShares > 0)) continue;
+    let holderId: string | undefined;
+    let seen = false;
+    let shares = 0;
+    let mixed = false;
+    for (const holder of owner.holders) {
+      if (!(Number.isFinite(holder.shares) && holder.shares > 0)) continue;
+      if (seen && holder.corporationId !== holderId) mixed = true;
+      if (!seen) holderId = holder.corporationId;
+      seen = true;
+      shares += holder.shares;
+    }
+    if (
+      !mixed &&
+      holderId &&
+      holderId !== owner.id &&
+      byId.has(holderId) &&
+      Math.abs(shares - owner.totalShares) < 1e-6
+    )
+      parent.set(owner.id, holderId);
+  }
+  const children = new Map<string, string[]>();
+  for (const [id, parentId] of parent) {
+    const siblings = children.get(parentId) ?? [];
+    siblings.push(id);
+    children.set(parentId, siblings);
+  }
+  const activeRootsById = new Map<string, readonly string[]>();
+  const pending: Array<[string, readonly string[]]> = [];
+  for (const owner of owners) if (!parent.has(owner.id)) pending.push([owner.id, []]);
+  while (pending.length > 0) {
+    const [id, activeRoots] = pending.pop()!;
+    const nextRoots = roots.has(id) ? [...activeRoots, id] : activeRoots;
+    activeRootsById.set(id, nextRoots);
+    for (const child of children.get(id) ?? []) pending.push([child, nextRoots]);
+  }
+  for (const owner of owners) {
+    for (const root of activeRootsById.get(owner.id) ?? []) result.get(root)!.add(owner.id);
   }
   return result;
 }

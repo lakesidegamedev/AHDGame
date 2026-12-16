@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 const { recompute, multipliers, snapshots } = vi.hoisted(() => ({
   recompute: vi.fn(),
@@ -17,12 +19,10 @@ vi.mock("@/lib/turn/stockExchangeSnapshot", () => ({
 
 import { runMarketTick } from "./marketTick";
 
-function fakeDb(state: Record<string, unknown> | null) {
-  const updateOne = vi.fn().mockResolvedValue({ matchedCount: 1 });
-  const db = {
-    collection: () => ({ findOne: vi.fn().mockResolvedValue(state), updateOne }),
-  } as unknown as Db;
-  return { db, updateOne };
+function fakeDb(state: Record<string, unknown>) {
+  const memory = createInMemoryDb();
+  memory.seed("gameState", [{ _id: "current", ...state }]);
+  return memory as unknown as Db;
 }
 
 describe("runMarketTick", () => {
@@ -35,7 +35,7 @@ describe("runMarketTick", () => {
   });
 
   it("re-prices against the last completed turn, then sentiment, then snapshots", async () => {
-    const { db, updateOne } = fakeDb({ currentTurn: 56, isActive: true, isProcessing: false });
+    const db = fakeDb({ currentTurn: 56, isActive: true, isProcessing: false });
     const result = await runMarketTick(now, db);
     expect(result).toMatchObject({ turn: 56, corpsRepriced: 4, corpsSkipped: 1, pricesUpdated: 4 });
     expect(recompute).toHaveBeenCalledWith(56, db, { intraHour: true });
@@ -46,17 +46,45 @@ describe("runMarketTick", () => {
       snapshots.mock.invocationCallOrder[0]
     );
     expect(snapshots).toHaveBeenCalledWith(56, db);
-    expect(updateOne).toHaveBeenCalledWith({ _id: "current" }, { $set: { lastMarketTickAt: now } });
+    expect(await gameStateCollection(db).findOne({ _id: "current" })).toMatchObject({
+      isProcessing: false,
+      lastMarketTickAt: now,
+    });
+  });
+
+  it("deduplicates the slot and admits the next quarter hour", async () => {
+    const db = fakeDb({ currentTurn: 56, isActive: true });
+    const results = await Promise.all([runMarketTick(now, db), runMarketTick(now, db)]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await runMarketTick(new Date(now.getTime() + 1_000), db)).toBeNull();
+    expect(await runMarketTick(new Date(now.getTime() + 15 * 60_000), db)).not.toBeNull();
+    expect(recompute).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves a replacement holder and world untouched after losing the fence", async () => {
+    const db = fakeDb({ currentTurn: 56, isActive: true, resetWorldId: "world-a" });
+    const state = gameStateCollection(db);
+    const replacement = { resetWorldId: "world-b", processingHolderId: "new-holder" };
+    recompute.mockImplementationOnce(async () => {
+      await state.updateOne({ _id: "current" }, { $set: replacement });
+      return { corpsRepriced: 4, corpsSkipped: 1 };
+    });
+
+    await expect(runMarketTick(now, db)).rejects.toThrow("Sub-hour tick lost its processing lock");
+    const current = await state.findOne({ _id: "current" });
+    expect(current).toMatchObject({ ...replacement, isProcessing: true });
+    expect(current).not.toHaveProperty("lastMarketTickAt");
+    expect(multipliers).not.toHaveBeenCalled();
   });
 
   it("skips an inactive world", async () => {
-    const { db } = fakeDb({ currentTurn: 56, isActive: false });
+    const db = fakeDb({ currentTurn: 56, isActive: false });
     expect(await runMarketTick(now, db)).toBeNull();
     expect(recompute).not.toHaveBeenCalled();
   });
 
   it("skips while a live turn holds the lock", async () => {
-    const { db } = fakeDb({
+    const db = fakeDb({
       currentTurn: 56,
       isActive: true,
       isProcessing: true,
@@ -67,7 +95,7 @@ describe("runMarketTick", () => {
   });
 
   it("skips a stale lock until the turn processor resolves it", async () => {
-    const { db } = fakeDb({
+    const db = fakeDb({
       currentTurn: 56,
       isActive: true,
       isProcessing: true,

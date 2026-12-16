@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { SE_GEO_URL, SE_LABEL_OVERRIDES, SE_REGION_CODES, isSwedenRegion } from "./seGeometry";
-import { seRegions } from "@/lib/seeds/se/seRegions";
-import { seRegions1953 } from "@/lib/seeds/se/seRegions1953";
+import {
+  SE_GEO_URL,
+  SE_LABEL_OVERRIDES,
+  SE_REGION_CODES,
+  isSwedenRegion,
+} from "@/lib/countries/se/data/seGeometry";
+import { seRegions } from "@/lib/countries/se/data/seRegions";
+import { seRegions1953 } from "@/lib/countries/se/data/seRegions1953";
 
 describe("seGeometry", () => {
   it("codes exactly match the SE seed roster (both eras)", () => {

@@ -6,7 +6,7 @@ import { withNoStore } from "@/lib/api/withNoStore";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { notificationPreferenceActionSchema } from "@/lib/api/schemas/notifications";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import type { NotificationType, NotificationSnoozedEntry } from "@/lib/db/types/notifications";
 import { ObjectId } from "mongodb";
 import { usersCollection } from "@/lib/db/repositories/users";

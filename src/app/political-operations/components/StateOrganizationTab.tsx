@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useGameClock } from "@/contexts/useGameClock";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
 import { PrimaryElectoralMap, type PrimaryStateData } from "@/components/PrimaryElectoralMap";
-import { US_STATE_ID_NAME_PAIRS } from "@/lib/constants/usStateNames";
+import { US_STATE_ID_NAME_PAIRS } from "@/lib/countries/us/data/usStateNames";
 import {
   MAX_STATE_ORG_BONUS_GENERAL,
   MAX_STATE_ORG_BONUS_PRIMARY,

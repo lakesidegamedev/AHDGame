@@ -22,7 +22,7 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
  */
 import type { Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { reserveSequentialIds, realignPartyCountersToExisting } from "@/lib/db/sequentialId";
 import { resolveMergeFxScale } from "./mergeFxScale";
 import {

@@ -7,7 +7,7 @@
  */
 import type { Db, ObjectId } from "mongodb";
 import { z } from "zod";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { resolveMergerAuthority } from "@/lib/corporations/mergerReview/authority";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 

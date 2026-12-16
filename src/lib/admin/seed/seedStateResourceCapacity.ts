@@ -1,6 +1,7 @@
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import type { CountryId } from "@/lib/constants/countries";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import {
   getStateResourceCapacity,
   lookupStateResourceCapacity,
@@ -50,6 +51,14 @@ export async function seedStateResourceCapacity(
   let emptyDefault = 0;
 
   const capacityMap = getStateResourceCapacity(preset);
+  const republicCapacity =
+    preset === "1953-default" || preset === "1979-default"
+      ? new Map(
+          (await import("@/lib/countries/ru/data/coldWarRepublicPresets"))
+            .buildColdWarRepublicPreset(preset)
+            .map(({ id, resources }) => [id, resources])
+        )
+      : new Map();
   const ops: AnyBulkWriteOperation<StateResourceCapacity>[] = [];
 
   // Create indexes before the upserts: the writes filter on `stateId`,
@@ -68,7 +77,12 @@ export async function seedStateResourceCapacity(
     // live owner's key and falls back to a previous owner's (reunification
     // rescopes the region, not the geology); the doc keeps the live owner.
     const entry = lookupStateResourceCapacity(capacityMap, state.countryId, state._id);
-    const resources = entry?.resources ?? {};
+    const resources =
+      (countryHasFeature("ruAdmin", state.countryId)
+        ? republicCapacity.get(state._id)
+        : undefined) ??
+      entry?.resources ??
+      {};
     const countryId: CountryId = state.countryId;
 
     ops.push({

@@ -1,3 +1,8 @@
+import {
+  loadResetTreasuryCashTargets,
+  debitWithBudgetRecord,
+  type ResetTreasuryCashTarget,
+} from "@/lib/resetFinance/treasuryTarget";
 /** Original treasury/reserve exchanges and their recoverable cash, history and audit delivery. */
 import { ObjectId, type Db, type Document } from "mongodb";
 import { isDeepStrictEqual } from "node:util";
@@ -63,6 +68,7 @@ interface Plan {
   audit?: ActionAuditRecord;
   auditDelivered?: boolean;
   error?: string;
+  resetFilter?: ResetTreasuryCashTarget["filter"];
   sourceRevision?: number;
   treasuryCashLedgerEnabled?: boolean;
   destinationRevision?: number;
@@ -135,8 +141,11 @@ async function prepare(db: Db, command: Command): Promise<void> {
   });
   if (error) throw new TreasuryReserveTransferRejected(error);
   const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
+  const resetTarget = treasuryCashLedgerEnabled
+    ? (await loadResetTreasuryCashTargets(db, [command.countryId])).get(command.countryId)
+    : undefined;
   const availableTreasuryCash = treasuryCashLedgerEnabled
-    ? budget.treasuryCashLocal
+    ? (resetTarget?.cashLocal ?? budget.treasuryCashLocal)
     : budget.treasuryBalance;
   if (!Number.isFinite(availableTreasuryCash))
     throw new TreasuryReserveTransferRejected(
@@ -155,6 +164,7 @@ async function prepare(db: Db, command: Command): Promise<void> {
     budgetId,
     currency,
     state: "planning",
+    ...(resetTarget ? { resetFilter: resetTarget.filter } : {}),
     treasuryCashLedgerEnabled,
     ...(typeof ceiling === "number" ? { debtFloor: command.amount - ceiling } : {}),
     record: {
@@ -317,11 +327,17 @@ async function prepare(db: Db, command: Command): Promise<void> {
       {
         kind: "debit",
         amount: command.amount,
-        collection: "federalBudget",
-        filter: plan.treasuryCashLedgerEnabled
-          ? { _id: budgetId, treasuryCashLocal: { $gte: command.amount } }
-          : { _id: budgetId },
-        path: plan.treasuryCashLedgerEnabled ? "treasuryCashLocal" : "treasuryBalance",
+        collection: resetTarget?.collection ?? "federalBudget",
+        filter: resetTarget
+          ? { ...resetTarget.filter, cash: { $gte: command.amount } }
+          : plan.treasuryCashLedgerEnabled
+            ? { _id: budgetId, treasuryCashLocal: { $gte: command.amount } }
+            : { _id: budgetId },
+        path: resetTarget
+          ? resetTarget.path
+          : plan.treasuryCashLedgerEnabled
+            ? "treasuryCashLocal"
+            : "treasuryBalance",
         note: "Signed native treasury position",
       },
       {
@@ -563,43 +579,52 @@ export async function resumeTreasuryReserveTransfer(
   const debitStamp = legStamp(key, 0),
     creditStamp = legStamp(key, 1);
   if (!receipt.legs[0]?.applied) {
-    const debit = await budgets.updateOne(
-      {
-        _id: plan.budgetId,
-        settledKeys: { $ne: debitStamp },
-        ...revisionGuard(plan.sourceRevision!),
-        ...(plan.treasuryCashLedgerEnabled
-          ? { treasuryCashLocal: { $gte: plan.command.amount } }
-          : { treasuryBalance: { $gte: -Number.MAX_VALUE, $lte: Number.MAX_VALUE } }),
-        ...(plan.debtFloor !== undefined
-          ? {
-              $expr: {
-                $gte: [
-                  {
-                    $subtract: [
-                      { $ifNull: ["$revenue.total", 0] },
-                      { $ifNull: ["$spending.total", 0] },
+    const debit = await debitWithBudgetRecord(
+      db,
+      plan.resetFilter,
+      plan.command.amount,
+      (session) =>
+        budgets.updateOne(
+          {
+            _id: plan.budgetId,
+            settledKeys: { $ne: debitStamp },
+            ...revisionGuard(plan.sourceRevision!),
+            ...(plan.resetFilter
+              ? {}
+              : plan.treasuryCashLedgerEnabled
+                ? { treasuryCashLocal: { $gte: plan.command.amount } }
+                : { treasuryBalance: { $gte: -Number.MAX_VALUE, $lte: Number.MAX_VALUE } }),
+            ...(plan.debtFloor !== undefined
+              ? {
+                  $expr: {
+                    $gte: [
+                      {
+                        $subtract: [
+                          { $ifNull: ["$revenue.total", 0] },
+                          { $ifNull: ["$spending.total", 0] },
+                        ],
+                      },
+                      plan.debtFloor,
                     ],
                   },
-                  plan.debtFloor,
-                ],
-              },
-            }
-          : {}),
-      },
-      {
-        $inc: {
-          ...(plan.treasuryCashLedgerEnabled
-            ? {
-                treasuryCashLocal: -plan.command.amount,
-                treasuryBalance: -plan.command.amount,
-              }
-            : { treasuryBalance: -plan.command.amount }),
-          treasuryReserveRevision: 1,
-        },
-        $set: { updatedAt: new Date() },
-        $push: { settledKeys: { $each: [debitStamp], $slice: -SETTLED_KEYS_CAP } },
-      }
+                }
+              : {}),
+          },
+          {
+            $inc: {
+              ...(plan.treasuryCashLedgerEnabled && !plan.resetFilter
+                ? {
+                    treasuryCashLocal: -plan.command.amount,
+                    treasuryBalance: -plan.command.amount,
+                  }
+                : { treasuryBalance: -plan.command.amount }),
+              treasuryReserveRevision: 1,
+            },
+            $set: { updatedAt: new Date() },
+            $push: { settledKeys: { $each: [debitStamp], $slice: -SETTLED_KEYS_CAP } },
+          },
+          { session }
+        )
     );
     if (
       debit.matchedCount !== 1 &&

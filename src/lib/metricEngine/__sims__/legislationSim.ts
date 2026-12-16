@@ -4,7 +4,7 @@ import { calculateMetricTarget, computeTickRates, type ActivePolicy } from "@/li
 import { applyPolicyDecay } from "@shared/constants/formulas";
 import { getMetricDefinition } from "@/lib/constants/metricDefinitions";
 import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 
 /**

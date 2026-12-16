@@ -1,6 +1,8 @@
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { PoliticalParty, StatePartyOrg, TreasuryTransaction } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { TreasuryTransaction } from "@/lib/db/types/treasuryTransaction";
 import type { CountryId } from "@/lib/constants/countries";
 import { emitTreasuryTransaction } from "@/lib/treasury/emit";
 import type { OrgBuildFundingScope } from "@/lib/politicalStrength/buildOrgFunding";

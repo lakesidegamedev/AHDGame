@@ -12,7 +12,11 @@ import { calculateStateLean } from "@/lib/utils/demographics";
 import { getSocialPositionName } from "@/lib/utils/politics";
 import { calcAppeal } from "@/lib/utils/demographicAppeal";
 import { deriveGranularElectorateUnits } from "@/lib/demographics/granularElectorate";
-import type { Layer1PositionOverlay, CensusGroupView, DemographicCategory } from "@/lib/db/types";
+import type {
+  Layer1PositionOverlay,
+  CensusGroupView,
+  DemographicCategory,
+} from "@/lib/db/types/demographics";
 
 // Frozen pre-fix social inputs. Economic/census/composition/turnout inputs are
 // unchanged by this PR and remain read from the model, never reimplemented.

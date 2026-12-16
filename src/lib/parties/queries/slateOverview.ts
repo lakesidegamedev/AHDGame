@@ -1,6 +1,6 @@
 import type { CountryId } from "@/lib/constants/countries";
 import { listPartySlates, listSlateCandidatesByIds } from "@/lib/db/recruitmentSlateLookup";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import type { PartySlateOverviewResponse } from "@/lib/parties/dto/partyView";
 import type { Db } from "mongodb";
 import { getSlateElectionSortWeight } from "@/lib/parties/slateElectionSortWeight";

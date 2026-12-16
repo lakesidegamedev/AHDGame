@@ -46,6 +46,22 @@ describe("installCrashCapture", () => {
     expect(fakeProc.on).toHaveBeenCalledWith("uncaughtException", expect.any(Function));
   });
 
+  it("only attaches the production listeners once across module reloads", async () => {
+    const on = vi.spyOn(process, "on").mockReturnValue(process);
+    try {
+      (await import("./crashCapture")).installCrashCapture();
+      vi.resetModules();
+      (await import("./crashCapture")).installCrashCapture();
+      expect(on.mock.calls.map(([event]) => event)).toEqual([
+        "unhandledRejection",
+        "uncaughtException",
+      ]);
+    } finally {
+      Reflect.deleteProperty(globalThis, Symbol.for("ahd.crashCapture.installed"));
+      on.mockRestore();
+    }
+  });
+
   it("captures unhandledRejection to Sentry, flushes, then exits 1", async () => {
     const fakeProc = makeFakeProcess();
     const { installCrashCapture } = await import("./crashCapture");

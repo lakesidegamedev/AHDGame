@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/mongodb";
-import { generateLandeslistenForCycle } from "@/lib/elections/germanyLandesliste";
+import { generateLandeslistenForCycle } from "@/lib/countries/de/elections/germanyLandesliste";
 import { ensureChamberElections } from "@/lib/elections/scheduling/chamberSpawner";
 import { DE_BUNDESTAG_SPEC } from "./chamberSpecs";
 

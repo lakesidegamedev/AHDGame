@@ -1,5 +1,5 @@
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { IndexFund, IndexFundHolding } from "@/lib/db/types";
+import type { IndexFund, IndexFundHolding } from "@/lib/db/types/indexFund";
 import { resolveShareExecutionPrice } from "@/lib/corporations/marketExecution";
 import type { MarketPricedCorporation } from "@/lib/corporations/marketExecution";
 

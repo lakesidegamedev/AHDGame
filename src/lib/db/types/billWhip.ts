@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export type WhipTargetType =
   | "bill"
@@ -71,7 +71,9 @@ export interface BillWhip {
    */
   mode?: PlayerWhipMode;
 
-  attemptNumber: 1 | 2;
+  attemptNumber: number;
+  /** Set when triggered automatically by a Majority Leader omnibus spending amendment. */
+  amendmentRevision?: number;
   createdAt: Date;
   updatedAt: Date;
 }

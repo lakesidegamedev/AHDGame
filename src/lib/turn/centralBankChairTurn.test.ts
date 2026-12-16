@@ -724,6 +724,141 @@ describe("processCentralBankChairTurn", () => {
     expect(charMock.bulkWrite).not.toHaveBeenCalled();
     expect(processNppChairAutoRateMock).not.toHaveBeenCalled();
   });
+
+  it("operates the PR #8607 toolkit (guidance, reserves, IORB, ON RRP) for autonomous NPP chairs", async () => {
+    testBanks = [
+      {
+        _id: "CA",
+        countryId: "CA",
+        chairCharacterId: null,
+        chairMode: "npp",
+        chairAlignment: "hawk",
+        primeRate: 12.75,
+        chairInfamy: 15,
+        externalBroadMoney: 4_000_000_000_000,
+        overnightRepoBalance: 0,
+      },
+    ];
+    getCollectionMock("gameState").findOne.mockResolvedValue({
+      currentYear: 2037,
+      startingYear: 2027,
+      preset: "2027-default",
+      nppAutonomyEnabled: true,
+      nppAutonomyLevel: "v6",
+    });
+    getCollectionMock("gameConfig").findOne.mockResolvedValue({
+      consumerInflationExpectationsEnabled: true,
+    });
+    getCollectionMock("federalBudget").find.mockReturnValue({
+      toArray: async () => [
+        {
+          _id: "CA",
+          gdp: 4_500_000_000_000,
+          economicFactors: { inflationRate: 24.22, expectedInflation: 20.28 },
+        },
+      ],
+    });
+    processNppChairAutoRateMock.mockResolvedValue(18.75);
+
+    await processCentralBankChairTurn(mockDb as never, 555);
+
+    const [bankOps] = getCollectionMock("centralBanks").bulkWrite.mock.calls[0] as [
+      Array<{ updateOne: { filter: { _id: string }; update: { $set: Record<string, unknown> } } }>,
+    ];
+    expect(bankOps[0].updateOne.update.$set).toMatchObject({
+      forwardGuidance: "hawkish",
+      bankReserveRequirement: 0.25,
+      iorbRate: 18.75,
+      overnightRepoRate: 18.75,
+      overnightRepoTargetDrain: 1_200_000_000_000,
+    });
+  });
+
+  it("activates autonomous rate + toolkit for unseated background banks and mirrors ECB to EUR members", async () => {
+    testBanks = [
+      {
+        _id: "ECB",
+        countryId: "DE",
+        chairCharacterId: null,
+        chairMode: "npp",
+        chairAlignment: "hawk",
+        primeRate: 12.75,
+        chairInfamy: 10,
+        externalBroadMoney: 5_000_000_000_000,
+      },
+      {
+        _id: "FR",
+        countryId: "FR",
+        chairCharacterId: null,
+        primeRate: 2.0,
+        chairInfamy: 0,
+      },
+      {
+        _id: "BR",
+        countryId: "BR",
+        chairCharacterId: null,
+        primeRate: 8.0,
+        chairInfamy: 0,
+        externalBroadMoney: 2_000_000_000_000,
+      },
+    ];
+    getCollectionMock("gameState").findOne.mockResolvedValue({
+      currentYear: 2037,
+      startingYear: 2027,
+      preset: "2027-default",
+      eurozoneEnabled: true,
+      nppAutonomyEnabled: true,
+      nppAutonomyLevel: "v6",
+    });
+    getCollectionMock("gameConfig").findOne.mockResolvedValue({
+      consumerInflationExpectationsEnabled: true,
+    });
+    getCollectionMock("federalBudget").find.mockReturnValue({
+      toArray: async () => [
+        {
+          _id: "DE",
+          gdp: 6_000_000_000_000,
+          economicFactors: { inflationRate: 13.95, expectedInflation: 10.92 },
+        },
+        {
+          _id: "FR",
+          gdp: 22_000_000_000_000,
+          economicFactors: { inflationRate: 35.43, expectedInflation: 33.24 },
+        },
+        {
+          _id: "BR",
+          gdp: 28_000_000_000_000,
+          economicFactors: { inflationRate: 31.55, expectedInflation: 25.47 },
+        },
+      ],
+    });
+    processNppChairAutoRateMock.mockImplementation(async (_db, bank) =>
+      bank._id === "ECB" ? 24.75 : 20.0
+    );
+
+    await processCentralBankChairTurn(mockDb as never, 555);
+
+    const calledBankIds = processNppChairAutoRateMock.mock.calls.map((c) => c[1]._id);
+    expect(calledBankIds).toEqual(["ECB", "BR"]);
+
+    const [bankOps] = getCollectionMock("centralBanks").bulkWrite.mock.calls[0] as [
+      Array<{ updateOne: { filter: { _id: string }; update: { $set: Record<string, unknown> } } }>,
+    ];
+    const frUpdate = bankOps.find((op) => op.updateOne.filter._id === "FR")?.updateOne.update.$set;
+    const brUpdate = bankOps.find((op) => op.updateOne.filter._id === "BR")?.updateOne.update.$set;
+    expect(frUpdate).toMatchObject({
+      primeRate: 24.75,
+      forwardGuidance: "hawkish",
+      bankReserveRequirement: 0.25,
+      iorbRate: 24.75,
+    });
+    expect(brUpdate).toMatchObject({
+      forwardGuidance: "hawkish",
+      bankReserveRequirement: 0.25,
+      iorbRate: 20.0,
+      overnightRepoRate: 20.0,
+    });
+  });
 });
 
 // Formula/transport fixture; atomic monetary tests exercise the real settlement.

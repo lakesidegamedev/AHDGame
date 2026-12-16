@@ -42,8 +42,8 @@ vi.mock("@/lib/elections/apportionment", () => ({
 vi.mock("@/lib/elections/resolution/loadContingentElectionData", () => ({
   loadContingentElectionData: vi.fn(),
 }));
-vi.mock("@/lib/elections/resolution/contingentElection", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./contingentElection")>();
+vi.mock("@/lib/elections/contingentElection", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../contingentElection")>();
   return {
     ...actual,
     resolveContingentElection: vi.fn(),
@@ -772,7 +772,7 @@ describe("resolvePresidentElection", () => {
       const { allocateElectoralVotes, determinePresidentialWinner } =
         await import("@/lib/turn/electionCalculations");
       const { loadContingentElectionData } = await import("./loadContingentElectionData");
-      const { resolveContingentElection } = await import("./contingentElection");
+      const { resolveContingentElection } = await import("../contingentElection");
 
       vi.mocked(allocateElectoralVotes).mockReturnValue({
         [winnerId.toString()]: winnerEV,

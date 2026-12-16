@@ -135,6 +135,7 @@ export const CUSTOM_BILL_BODY_MAX_LENGTH = 10_000;
 
 /** Flat action point cost to propose any bill (national or state). */
 export const BILL_PROPOSE_ACTION_COST = 10;
+export const STATE_PARTY_NPP_BILL_BASE_PS_COST = 4;
 
 /** Total national influence cost for n provisions (sum of PROVISION_COSTS[0..n-1]). */
 export function getProvisionCostTotal(numProvisions: number): number {

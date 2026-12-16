@@ -1,4 +1,4 @@
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import {
   metricCategories,
   type MetricCountryCode,

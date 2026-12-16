@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { RU_LAWS } from "./laws/ruLaws";
-import { UK_LAWS } from "./laws/ukLaws";
-import { US_LAWS } from "./laws/usLaws";
+import { RU_LAWS } from "../countries/ru/data/ruLaws";
+import { UK_LAWS } from "../countries/uk/data/ukLaws";
+import { US_LAWS } from "../countries/us/data/usLaws";
 import { isNewGenerationType, projectLawToLegislationType } from "./project";
 
 const nhs = UK_LAWS.find((l) => l.id === "uk.health.universalCare.primary")!;

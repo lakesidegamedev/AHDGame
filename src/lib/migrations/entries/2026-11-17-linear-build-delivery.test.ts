@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { migration, reanchoredOrder } from "./2026-11-17-linear-build-delivery";
 import { deliveredFraction } from "@/lib/corporations/buildDelivery";
-import type { SectorBuildOrder } from "@/lib/db/types";
+import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 
 const order = (o: Record<string, unknown>) =>
   ({ unitsOrdered: 100, costPaidAnchor: 1000, startTurn: 0, onlineTurn: 10, ...o }) as never;
@@ -69,4 +69,21 @@ it("does not attach a scanned delivery baseline to a replacement order of the sa
   const result = await migration.execute(memory as never, { dryRun: false });
   expect(result.documentsUpdated).toBe(0);
   expect(sectors.docs[0].buildQueue).toEqual([{ unitsOrdered: 250, startTurn: 4, onlineTurn: 12 }]);
+});
+
+it("skips safely when gameState/current does not exist yet on an unbootstrapped database", async () => {
+  const memory = createInMemoryDb();
+  const result = await migration.execute(memory as never, { dryRun: false });
+  expect(result).toEqual({
+    documentsScanned: 0,
+    notes: ["skipped: gameState/current is not initialized yet"],
+  });
+});
+
+it("still rejects an existing gameState document with a missing or non-numeric currentTurn", async () => {
+  const memory = createInMemoryDb();
+  memory.seed("gameState", [{ _id: "current" }]);
+  await expect(migration.execute(memory as never, { dryRun: false })).rejects.toThrow(
+    "linear-build-delivery: gameState.currentTurn is missing or not a number"
+  );
 });

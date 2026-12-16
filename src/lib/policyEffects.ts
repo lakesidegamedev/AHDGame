@@ -46,7 +46,8 @@ import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { metricCategories, getMetricDefinition } from "@/lib/constants/metricDefinitions";
 import { MIRROR_CONTROLLED_METRIC_IDS } from "@/lib/metricEngine/fiscalMirror";
 import { DRIFT_OWNED_METRICS } from "@/lib/constants/devolution";
-import { isPoliticalApprovalCountry } from "@/lib/politicalLegislation/politicalApprovalProvider";
+import { POLITICAL_METRIC_COUNTRY_IDS } from "@/lib/politicalMetrics/types";
+import { NON_PLAYABLE_BOARD_COUNTRY_IDS } from "@/lib/politicalMetrics/seeds/nonPlayableBoardsSchema";
 import { isMetricActive, getEraBand } from "@/lib/era/metricCatalog";
 import { resolveGameYear } from "@/lib/era/era";
 import { findMergedRegionMetrics, findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
@@ -55,7 +56,8 @@ import {
   loadDepartmentDeliveryMultipliersByCountry,
   loadRegionalDeliveryMultipliersByRegion,
 } from "@/lib/governmentFinance/deliveryMultipliers";
-import { clampRatio } from "@/lib/governmentFinance/rules/implementation";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
+import { clampMetricEffectStrength } from "@/lib/appropriations/rules/effectStrength";
 import { RESET_V2_COUNTRIES } from "@/lib/resetVersions/rules";
 import { incomeTaxEffectOptionId } from "@/lib/budget/rules/incomeTaxPolicy";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -85,7 +87,7 @@ export function resolvePolicyDeliveryMultiplier(
   multipliers: ReadonlyMap<string, number> | undefined
 ): number {
   const delivered = multipliers?.get(policy.legislationTypeId);
-  if (delivered !== undefined) return clampRatio(delivered);
+  if (delivered !== undefined) return clampMetricEffectStrength(delivered);
   const type = legTypeMap.get(policy.legislationTypeId);
   const option =
     type?.policyOptions?.find((candidate) => candidate.id === policy.policyOptionId) ??
@@ -243,7 +245,7 @@ export function calculateMetricTarget(
     // multiplier so their decay effect is uniform across countries; state laws (scope 1)
     // are unchanged. The tick path (computeTickRates) keeps the per-country multiplier.
     const decayScope = nationalDecayScope(policy.scopeMultiplier);
-    const deliveryMultiplier = clampRatio(policy.deliveryMultiplier ?? 1);
+    const deliveryMultiplier = clampMetricEffectStrength(policy.deliveryMultiplier ?? 1);
 
     // Check for weighted effect targets (preferred)
     if (legType.effectTargetsWeighted && legType.effectTargetsWeighted.length > 0) {
@@ -335,7 +337,9 @@ export function computeTickRates(
       if (!rates[category]) rates[category] = {};
       rates[category][metricId] =
         (rates[category][metricId] ?? 0) +
-        ratePerTurn * policy.scopeMultiplier * clampRatio(policy.deliveryMultiplier ?? 1);
+        ratePerTurn *
+          policy.scopeMultiplier *
+          clampMetricEffectStrength(policy.deliveryMultiplier ?? 1);
     }
   }
 
@@ -544,17 +548,27 @@ async function applyStatePolicyEffects(
   // when the flag is off, so every isMetricActive check below returns true.
   const eraYear = gameState ? resolveGameYear(gameState) : null;
 
-  // Bulk-fetch ALL data upfront in parallel (eliminates per-state queries)
+  const legacyCountries = {
+    countryId: { $nin: [...POLITICAL_METRIC_COUNTRY_IDS, ...NON_PLAYABLE_BOARD_COUNTRY_IDS] },
+  };
+  // Legacy regions can inherit policies from the federal fallback scope.
   const [states, allStatePolicies, allLegTypes, allStateMetrics, allStateBaselines] =
     await Promise.all([
-      statesCollection(db).find({}).toArray(),
-      statePoliciesCollection(db).find({}).toArray(),
+      statesCollection(db).find(legacyCountries).toArray(),
+      statePoliciesCollection(db)
+        .find({
+          $or: [
+            legacyCountries,
+            { stateId: { $in: ["federal", "uk_national", "jp_national", "de_national"] } },
+          ],
+        })
+        .toArray(),
       knownLegislationTypes
         ? Promise.resolve(knownLegislationTypes)
         : legislationTypesCollection(db).find({}).toArray(),
       // SP5: merged two-store view — economic/population inputs live on macroMetrics.
-      findMergedRegionMetricsMany(db, {}),
-      stateBaselinesCollection(db).find({}).toArray(),
+      findMergedRegionMetricsMany(db, legacyCountries),
+      stateBaselinesCollection(db).find(legacyCountries).toArray(),
     ]);
 
   // Build legislation type map for O(1) lookups
@@ -563,13 +577,10 @@ async function applyStatePolicyEffects(
     legTypeMap.set(legType._id, legType);
   }
 
-  // The political-board phase owns US and UK outcomes. This legacy policy
-  // pass currently needs migrated delivery only for non-board initial-scope
-  // countries (JP), so avoid decoding unrelated national and regional ledgers.
+  const start = await resolveAppropriationsStartTurn(db);
+  const supplyActive = start !== null && currentTurn >= start;
   const legacyFinanceStates = states.filter(
-    (state) =>
-      !isPoliticalApprovalCountry(state.countryId) &&
-      (RESET_V2_COUNTRIES as readonly string[]).includes(state.countryId)
+    (state) => supplyActive || (RESET_V2_COUNTRIES as readonly string[]).includes(state.countryId)
   );
   const legacyFinanceCountryIds = [...new Set(legacyFinanceStates.map((state) => state.countryId))];
   const [nationalDeliveryByCountry, regionalDeliveryByRegion] = await Promise.all([
@@ -594,43 +605,23 @@ async function applyStatePolicyEffects(
     policiesByState.set(policy.stateId, list);
   }
 
-  // Build federal/UK national policies with country-aware scope multipliers.
-  // US uses 1/50 and UK uses 1/12 so that the sum of per-region effects equals
-  // the intended national total regardless of region count.
-  const federalPolicies: ActivePolicy[] = (policiesByState.get("federal") ?? []).map((p) => ({
-    ...p,
-    scopeMultiplier: getFederalMultiplier("US"),
-    deliveryMultiplier: resolvePolicyDeliveryMultiplier(
-      p,
-      legTypeMap,
-      nationalDeliveryByCountry.get("US")
-    ),
-  }));
-  const ukNationalPolicies: ActivePolicy[] = (policiesByState.get("uk_national") ?? []).map(
-    (p) => ({
-      ...p,
-      scopeMultiplier: getFederalMultiplier("UK"),
-      deliveryMultiplier: resolvePolicyDeliveryMultiplier(
-        p,
-        legTypeMap,
-        nationalDeliveryByCountry.get("UK")
-      ),
-    })
-  );
-  const jpNationalPolicies: ActivePolicy[] = (policiesByState.get("jp_national") ?? []).map(
-    (p) => ({
-      ...p,
-      scopeMultiplier: getFederalMultiplier("JP"),
-      deliveryMultiplier: resolvePolicyDeliveryMultiplier(
-        p,
-        legTypeMap,
-        nationalDeliveryByCountry.get("JP")
-      ),
-    })
-  );
-  const deNationalPolicies: ActivePolicy[] = (policiesByState.get("de_national") ?? []).map(
-    (p) => ({ ...p, scopeMultiplier: getFederalMultiplier("DE") })
-  );
+  const nationalPoliciesByCountry = new Map<string, ActivePolicy[]>();
+  for (const countryId of new Set(states.map((state) => state.countryId ?? "US"))) {
+    const scope = getNationalDocId(countryId);
+    const nationalPolicies = scope ? (policiesByState.get(scope) ?? []) : [];
+    nationalPoliciesByCountry.set(
+      countryId,
+      nationalPolicies.map((policy) => ({
+        ...policy,
+        scopeMultiplier: getFederalMultiplier(countryId),
+        deliveryMultiplier: resolvePolicyDeliveryMultiplier(
+          policy,
+          legTypeMap,
+          nationalDeliveryByCountry.get(countryId)
+        ),
+      }))
+    );
+  }
 
   // Build lookup maps for metrics and baselines
   const metricsMap = new Map(allStateMetrics.map((m) => [String(m._id), m]));
@@ -643,21 +634,7 @@ async function applyStatePolicyEffects(
   const MIN_CHANGE_THRESHOLD = 0.001;
 
   for (const state of states) {
-    // Country gate. Every board country skips this loop: its political metrics
-    // live on the board, whose sole animator is the dynamics phase, and its
-    // economic survivors are animated by the metric engine (spec §4). Running
-    // the legacy decay/policy loop for them would fight both over the same
-    // numbers. Only a country with no board (SCO/WAL) still runs here.
-    if (isPoliticalApprovalCountry(state.countryId)) continue;
-    const nationalPoliciesByScope: Record<string, ActivePolicy[]> = {
-      federal: federalPolicies,
-      uk_national: ukNationalPolicies,
-      jp_national: jpNationalPolicies,
-      de_national: deNationalPolicies,
-    };
-    const nationalScopeId = getNationalDocId(state.countryId);
-    const nationalPolicies =
-      (nationalScopeId ? nationalPoliciesByScope[nationalScopeId] : undefined) ?? federalPolicies;
+    const nationalPolicies = nationalPoliciesByCountry.get(state.countryId ?? "US") ?? [];
     const statePoliciesArray = policiesByState.get(state._id) ?? [];
     const stateWithMultiplier: ActivePolicy[] = statePoliciesArray.map((p) => ({
       ...p,

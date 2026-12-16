@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { runBillLifecycle } from "./engine";
-import { US_NATIONAL_CONFIG } from "./configs/us";
+import { US_NATIONAL_CONFIG } from "../../countries/us/elections/billLifecycle";
 import type { BillLifecycleConfig } from "./types";
 
 vi.mock("@/lib/notifications", () => ({

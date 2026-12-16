@@ -5,7 +5,7 @@ import { RUSSIAN_COUNCIL_SUBJECTS_1993 } from "@/lib/countries/ru/data/councilSu
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { huRegions1991 } from "@/lib/countries/hu/data/huRegions1991";
 import { resolveGeneralElections } from "./electionResolution";
 import { DEFAULT_DURATIONS } from "@/lib/elections/scheduling";
@@ -372,10 +372,8 @@ describe("electionResolution", () => {
     });
 
     it("spawns the next commons cycle active-now (not at the future canonical startTurn)", async () => {
-      // UK commons canonical (2019-default ctx): cycle 1 endTurn = 267,
-      // cycle 2 endTurn = 507, canonical startTurn = 459. Resolving cycle 1 at
-      // turn 300 leaves a 159-turn dead zone before the canonical primary opens;
-      // the fix opens it immediately so candidates can register now.
+      // Cycle 2 closes at turn 459. Opening it on turn 300 lets candidates
+      // register immediately after cycle 1 resolves.
       const MS = 3_600_000;
       const currentTurn = 300;
       const { spawnCommonsElection } = await import("./electionResolution");
@@ -402,8 +400,8 @@ describe("electionResolution", () => {
       expect(inserted.startTurn).toBe(currentTurn);
       expect(new Date(inserted.startTime).getTime()).toBe(now.getTime());
       // General stays anchored to the canonical real-world year.
-      expect(inserted.endTurn).toBe(507);
-      expect(new Date(inserted.endTime).getTime()).toBe(now.getTime() + (507 - currentTurn) * MS);
+      expect(inserted.endTurn).toBe(459);
+      expect(new Date(inserted.endTime).getTime()).toBe(now.getTime() + (459 - currentTurn) * MS);
       expect(inserted.durationHours).toBe(48);
     });
   });

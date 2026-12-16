@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateStatePartyOrg, marginsForPreset } from "./statePartyOrg";
+import { generateStatePartyOrg, marginsForPreset } from "../../countries/us/data/usStatePartyOrg";
 import { ELECTION_1988_MARGIN } from "@/lib/data/1988ElectionResults";
 import { ELECTION_2020_MARGIN } from "@/lib/data/2020ElectionResults";
 import { ELECTION_2024_MARGIN } from "@/lib/data/2024ElectionResults";

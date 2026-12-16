@@ -4,13 +4,13 @@ import { getEligibleVoterSet } from "@/lib/parties/proposals";
 import {
   getUKPartyConferencesCollection,
   getUKPartyPlatformsCollection,
-} from "@/lib/db/collections/ukPartyConferences";
+} from "@/lib/countries/uk/db/ukPartyConferences";
 import {
   getOrSeedPartyLeadership,
   historyEntry,
   pushHistoryEntry,
 } from "@/lib/countries/uk/leadership/leadershipStore";
-import { getUKPartyLeadershipCollection } from "@/lib/db/collections/ukPartyLeadership";
+import { getUKPartyLeadershipCollection } from "@/lib/countries/uk/db/ukPartyLeadership";
 import {
   LEADERSHIP_AMENDMENT_COOLDOWN_TURNS,
   validateRulesetAmendment,
@@ -28,7 +28,7 @@ import type {
   ConferenceRulesMotion,
   UKPartyConference,
 } from "@/lib/countries/uk/conference/types";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   partySeqIdOf,

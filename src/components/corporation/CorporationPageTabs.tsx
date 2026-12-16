@@ -44,6 +44,9 @@ export const SnapshotTab = dynamic(() => import("@/components/corporation/Snapsh
 export const CeoOfficeTab = dynamic(() => import("@/components/corporation/CeoOfficeTab"), {
   loading: TabFallback,
 });
+export const BoardTab = dynamic(() => import("@/components/corporation/BoardTab"), {
+  loading: TabFallback,
+});
 export const OverviewTab = dynamic(() => import("@/components/corporation/OverviewTab"), {
   loading: TabFallback,
 });

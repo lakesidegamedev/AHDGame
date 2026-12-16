@@ -5,7 +5,7 @@ import { useGameEvents } from "@/hooks/useGameEvents";
 import { fetchAllElections } from "@/lib/elections/fetchAllElections";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import type { RaceIndexElection } from "@/lib/campaignManager/raceIndexResponse";
-import { buildRaceIndex, type CmRace } from "@/lib/campaignManager/rules";
+import { buildRaceIndex, type CmRace } from "@/lib/campaignManager/rules/raceIndex";
 
 /**
  * Every race in the player's country, rebuilt from the elections API. Reloads

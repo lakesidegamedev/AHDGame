@@ -14,6 +14,7 @@ import { notifyCbChairResignedDiscord } from "@/lib/centralBankChairEvents";
 import { createSystemNewsPost } from "@/lib/news";
 import { getBankId, vacateFomcChairSeat } from "@/lib/centralBank/helpers";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
+import { logger } from "@/lib/observability/logger";
 
 interface RouteContext {
   params: Promise<{ code: string }>;
@@ -76,13 +77,13 @@ export async function POST(request: Request, context: RouteContext) {
 
       await afterCommit(db, async () => {
         notifyCbChairResignedDiscord(countryId, chairName, myChar.avatarUrl).catch((err) =>
-          console.error("[central-bank/resign] Discord webhook failed:", err)
+          logger.error("central-bank/resign", "Discord webhook failed", err)
         );
 
         createSystemNewsPost(
           `${chairName} resigned as ${config.centralBank.chairTitle} of the ${config.centralBank.name}.`,
           "election"
-        ).catch((err) => console.error("[central-bank/resign] News post failed:", err));
+        ).catch((err) => logger.error("central-bank/resign", "News post failed", err));
       });
 
       return NextResponse.json({ success: true, message: "You have resigned as chair." });

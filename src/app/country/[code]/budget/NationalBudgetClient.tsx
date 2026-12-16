@@ -3,33 +3,23 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import { useGameEvents } from "@/hooks/useGameEvents";
-import { useParams } from "next/navigation";
 import { TreasuryMasthead, type BudgetLens } from "@/components/budget/treasury/TreasuryMasthead";
+import { TreasurySettlement } from "@/components/budget/treasury/TreasurySettlement";
 import { FiscalStatStrip } from "@/components/budget/treasury/FiscalStatStrip";
-import { FiscalFlow } from "@/components/budget/treasury/FiscalFlow";
 import { displayRevenueEntries } from "@/components/budget/treasury/displayRevenue";
-import {
-  BudgetBreakdownPanel,
-  type BreakdownLine,
-} from "@/components/budget/treasury/BudgetBreakdownPanel";
-import { DebtCreditPanel } from "@/components/budget/treasury/DebtCreditPanel";
-import { DebtPathChart } from "@/components/budget/treasury/DebtPathChart";
 import { explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
 import { SovereignRatePanel } from "@/components/budget/treasury/SovereignRatePanel";
-import { MaturityLadderPanel } from "@/components/budget/treasury/MaturityLadderPanel";
-import { EconomicIndicators } from "@/components/budget/treasury/EconomicIndicators";
-import { SovereignHealthPanel } from "@/components/budget/treasury/SovereignHealthPanel";
-import { GrantsPanel } from "@/components/budget/treasury/GrantsPanel";
-import { MinisterCallouts } from "@/components/budget/treasury/MinisterCallouts";
-import { FiscalMechanicsNote } from "@/components/budget/treasury/FiscalMechanicsNote";
-import { DefenseFundingNote } from "@/components/budget/treasury/DefenseFundingNote";
-import { BudgetAuthoringPanel } from "@/components/uk/budget/BudgetAuthoringPanel";
 import { Button, Skeleton, CardSkeleton, StatGridSkeleton, ListRowSkeleton } from "@/components/ui";
 import { type CountryId } from "@/lib/constants/countriesCore";
-import { COUNTRY_DISPLAY_LABELS } from "@/lib/constants/countryDisplayLabels";
+import {
+  ANNUAL_APPROPRIATION_REDUCTION_LABEL,
+  ANNUAL_APPROPRIATION_REDUCTION_LINE,
+  isAnnualAppropriationCountry,
+} from "@/lib/budget/rules/annualAppropriations";
 import { concentrationStatus } from "@/lib/nationalization/concentrationStatus";
-import { getTreasuryIdentity } from "@/lib/constants/treasuryIdentity";
+import type { TreasuryIdentity } from "@/lib/constants/treasuryIdentity";
 import { budgetUsdEquivalentFromRate } from "@/lib/currency/budgetUsdEquivalentFromRate";
 import { currencySymbolSep } from "@/lib/currency/symbolSep";
 import { useWorldFlags } from "@/hooks/useWorldFlags";
@@ -37,7 +27,7 @@ import { budgetApiUrl } from "@/lib/urls";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
-import { resolveRatioGdp } from "@/lib/budget/gdpDenominator";
+import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 import {
   sovereignInputsFromBudget,
   sovereignInputsFromFiscalClose,
@@ -54,14 +44,96 @@ import {
   otherSpendingParts,
 } from "@/lib/budget/rules/otherLineBreakdown";
 import {
+  effectiveCapitalGainsRatePct,
+  isUniversalTaxKey,
+  nettedUniversalTaxRevenue,
+  splitPersonalTaxBases,
+  universalTaxDescription,
+  universalTaxDisplayLabel,
+  universalTaxProxyBase,
+} from "@/lib/budget/rules/universalTaxes";
+import {
   REVENUE_TO_TAX_BASE,
-  COUNTRY_LABELS,
   humanizeKey,
   getNumericField,
   type SnapshotLaw,
   type DisplayEnactedLaw,
   type BudgetData,
 } from "./BudgetPanels";
+
+import type { BreakdownLine } from "@/components/budget/treasury/BudgetBreakdownPanel";
+import type { COUNTRY_LABELS } from "./BudgetLabels";
+
+const BudgetPanelLoading = () => <Skeleton className="h-40 w-full rounded-xl" />;
+
+const FiscalFlow = dynamic(
+  () => import("@/components/budget/treasury/FiscalFlow").then((m) => m.FiscalFlow),
+  { ssr: false, loading: BudgetPanelLoading }
+);
+
+const BudgetBreakdownPanel = dynamic(
+  () =>
+    import("@/components/budget/treasury/BudgetBreakdownPanel").then((m) => m.BudgetBreakdownPanel),
+  { loading: BudgetPanelLoading }
+);
+
+const DebtCreditPanel = dynamic(
+  () => import("@/components/budget/treasury/DebtCreditPanel").then((m) => m.DebtCreditPanel),
+  { loading: BudgetPanelLoading }
+);
+
+const DebtPathChart = dynamic(
+  () => import("@/components/budget/treasury/DebtPathChart").then((m) => m.DebtPathChart),
+  { ssr: false, loading: BudgetPanelLoading }
+);
+
+const EconomicIndicators = dynamic(
+  () => import("@/components/budget/treasury/EconomicIndicators").then((m) => m.EconomicIndicators),
+  { loading: BudgetPanelLoading }
+);
+
+const SovereignHealthPanel = dynamic(
+  () =>
+    import("@/components/budget/treasury/SovereignHealthPanel").then((m) => m.SovereignHealthPanel),
+  { loading: BudgetPanelLoading }
+);
+
+const GrantsPanel = dynamic(
+  () => import("@/components/budget/treasury/GrantsPanel").then((m) => m.GrantsPanel),
+  { loading: BudgetPanelLoading }
+);
+
+const MinisterCallouts = dynamic(
+  () => import("@/components/budget/treasury/MinisterCallouts").then((m) => m.MinisterCallouts),
+  { loading: BudgetPanelLoading }
+);
+
+const FiscalMechanicsNote = dynamic(
+  () =>
+    import("@/components/budget/treasury/FiscalMechanicsNote").then((m) => m.FiscalMechanicsNote),
+  { loading: BudgetPanelLoading }
+);
+
+const DefenseFundingNote = dynamic(
+  () => import("@/components/budget/treasury/DefenseFundingNote").then((m) => m.DefenseFundingNote),
+  { loading: BudgetPanelLoading }
+);
+
+const BudgetAuthoringPanel = dynamic(
+  () => import("@/components/uk/budget/BudgetAuthoringPanel").then((m) => m.BudgetAuthoringPanel),
+  { loading: BudgetPanelLoading }
+);
+
+const AnnualAppropriationsPanel = dynamic(
+  () => import("./AnnualAppropriationsPanel").then((m) => m.AnnualAppropriationsPanel),
+  { loading: BudgetPanelLoading }
+);
+
+const MaturityLadderPanel = dynamic(
+  () =>
+    import("@/components/budget/treasury/MaturityLadderPanel").then((m) => m.MaturityLadderPanel),
+  { loading: BudgetPanelLoading }
+);
 
 // Planned-economy metrics render only for command economies and sit below the
 // fold, so the panel and its commodity/SOE tables load with the section.
@@ -73,14 +145,21 @@ const PlannedEconomyPanel = dynamic(
 const SECTOR_SUBSIDY_DESCRIPTION =
   "Cost of active sector and economy-wide subsidy policies: a share of the annual revenue of the company sectors that qualify, set to match the margin bonus those sectors receive. It prices qualifying company revenue, not the whole economy, so an economy-wide subsidy shows here as a modest line.";
 
-export function NationalBudgetClient() {
-  const { code } = useParams<{ code: string }>();
+export function NationalBudgetClient({
+  countryId,
+  labels,
+  treasuryIdentity,
+  executiveLabel,
+  useVotingDocket = false,
+}: {
+  useVotingDocket?: boolean;
+  countryId: CountryId;
+  labels: (typeof COUNTRY_LABELS)[keyof typeof COUNTRY_LABELS];
+  treasuryIdentity: TreasuryIdentity;
+  executiveLabel: string;
+}) {
+  const tBreakdown = useTranslations("appropriations.budgetBreakdown");
   const { loaded: worldFlagsLoaded } = useWorldFlags();
-  const countryParam = code?.toUpperCase() as CountryId | undefined;
-  const countryId: CountryId =
-    countryParam && countryParam in COUNTRY_DISPLAY_LABELS
-      ? (countryParam as CountryId)
-      : ("US" as CountryId);
 
   const [data, setData] = useState<BudgetData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -115,10 +194,6 @@ export function NationalBudgetClient() {
     };
   }, [countryId, selectedFY, reloadNonce]);
 
-  const budgetCountryKey = (
-    countryId in COUNTRY_LABELS ? countryId : ("US" as CountryId)
-  ) as keyof typeof COUNTRY_LABELS;
-  const labels = COUNTRY_LABELS[budgetCountryKey];
   const moneyPrefix = getCurrencyPrefix(countryId, data?.budget.currencyCode);
   const isStaleCountryBudget =
     data?.budget?.countryId != null && data.budget.countryId !== countryId;
@@ -148,7 +223,7 @@ export function NationalBudgetClient() {
     return (
       <main className="min-h-screen bg-background pb-16">
         <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
-          {/* Treasury masthead — identity band + fiscal stat strip */}
+          {/* Treasury masthead with identity band + fiscal stat strip */}
           <div className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
             <div className="flex flex-wrap items-center justify-between gap-4 p-5">
               <div className="flex items-center gap-3">
@@ -240,7 +315,7 @@ export function NationalBudgetClient() {
   const describeLawCost = (law: DisplayEnactedLaw) => {
     if (law.annualCost != null) return formatMoney(law.annualCost);
     // New-generation catalog laws price through costModelV2 (routed first,
-    // like the cost engine) — without this branch every catalog law fell
+    // like the cost engine). Without this branch every catalog law falls
     // through to the misleading "No direct fiscal delta" fallback.
     if (law.costModelV2) {
       const parts: string[] = [];
@@ -255,7 +330,7 @@ export function NationalBudgetClient() {
       if (law.costModelV2.gdpRevenueFraction) {
         parts.push(`+${(law.costModelV2.gdpRevenueFraction * 100).toFixed(2)}% of GDP revenue`);
       }
-      // Level 0 (repealed) carries an empty model — fall through to the
+      // Level 0 (repealed) carries an empty model, so fall through to the
       // no-delta label, which is accurate there.
       if (parts.length > 0) return parts.join(" · ");
     }
@@ -278,33 +353,107 @@ export function NationalBudgetClient() {
     "costModel" in law ? law.costModel : describeLawCost(law as DisplayEnactedLaw);
 
   // Structured revenue lines for the expandable breakdown panel (rate + base).
-  const revenueLines: BreakdownLine[] = displayRevenueEntries(budget.revenue).map(
-    ([key, value]) => {
-      const taxRate = getNumericField(budget.taxRates, key);
+  const revenueLines: BreakdownLine[] = displayRevenueEntries(budget.revenue)
+    .filter(([, value]) => value > 0)
+    .map(([key, value]) => {
+      const universalKey = isUniversalTaxKey(key) ? key : null;
+      let taxRate = getNumericField(budget.taxRates, key);
+      if (key === "capitalGainsTax" && taxRate === undefined && budget.taxRates) {
+        taxRate = effectiveCapitalGainsRatePct(
+          budget.taxBases?.taxableIncome ?? (budget.gdp ?? 0) * 0.35,
+          budget.taxRates,
+          budget.incomeTaxShares
+        );
+      }
       const taxBaseField = REVENUE_TO_TAX_BASE[key];
       const storedTaxBase =
         taxBaseField && budget.taxBases
           ? (budget.taxBases as unknown as Record<string, number | undefined>)[taxBaseField]
           : undefined;
-      const taxBase = storedTaxBase ?? (taxRate && taxRate > 0 ? value / (taxRate / 100) : 0);
+      let taxBase = storedTaxBase ?? (taxRate && taxRate > 0 ? value / (taxRate / 100) : 0);
+      if (key === "capitalGainsTax" && budget.taxRates?.capitalGainsTax === undefined) {
+        taxBase = splitPersonalTaxBases(
+          budget.taxBases?.taxableIncome ?? (budget.gdp ?? 0) * 0.35,
+          budget.incomeTaxShares
+        ).totalCapitalGainsBase;
+      } else if (universalKey) {
+        taxBase = universalTaxProxyBase(universalKey, budget.gdp ?? 0, countryId, taxRate);
+      }
+
       const hasBase =
-        labels.taxBaseLabels[key as keyof typeof labels.taxBaseLabels] != null &&
+        (labels.taxBaseLabels[key as keyof typeof labels.taxBaseLabels] != null ||
+          key === "capitalGainsTax" ||
+          universalKey !== null) &&
         taxRate !== undefined;
       const label =
-        labels.revenueLabels[key as keyof typeof labels.revenueLabels] ?? humanizeKey(key);
+        labels.revenueLabels[key as keyof typeof labels.revenueLabels] ??
+        (key === "capitalGainsTax"
+          ? tBreakdown("capitalGainsTax")
+          : universalKey
+            ? universalTaxDisplayLabel(countryId, universalKey)
+            : humanizeKey(key));
+      const description =
+        labels.revenueDescriptions[key as keyof typeof labels.revenueDescriptions] ??
+        (key === "capitalGainsTax"
+          ? tBreakdown("capitalGainsDescription")
+          : universalKey
+            ? universalTaxDescription(universalKey)
+            : `${label} receipts.`);
+
+      // Show real corporations/banks vs background economy split on universal taxes.
+      let universalParts: { label: string; amount: number; note?: string }[] | undefined;
+      if (universalKey && taxRate && taxRate > 0) {
+        const corpBucket = budget.universalTaxReceiptsLocal?.[universalKey];
+        const charterBucket =
+          universalKey === "bankLevy" ? budget.bankLevyCharterReceiptsLocal : undefined;
+        const realReceipts =
+          ((corpBucket?.receiptsLocal ?? 0) + (charterBucket?.receiptsLocal ?? 0)) * TURNS_PER_YEAR;
+        const coveredBase =
+          ((corpBucket?.coveredBaseLocal ?? 0) + (charterBucket?.coveredBaseLocal ?? 0)) *
+          TURNS_PER_YEAR;
+        if (realReceipts > 0 || coveredBase > 0) {
+          const netted = nettedUniversalTaxRevenue({
+            proxyBaseLocal: taxBase,
+            ratePct: taxRate,
+            annualizedRealReceiptsLocal: realReceipts,
+            annualizedCoveredBaseLocal: coveredBase,
+          });
+          const scale = netted.totalReceiptsLocal > 0 ? value / netted.totalReceiptsLocal : 1;
+          universalParts = [
+            {
+              label:
+                universalKey === "bankLevy"
+                  ? tBreakdown("banksAndFinancialCorps")
+                  : tBreakdown("activeCorpsRealEconomy"),
+              amount: netted.realReceiptsLocal * scale,
+              note:
+                universalKey === "carbonTax"
+                  ? tBreakdown("carbonMethodAdjustedNote")
+                  : tBreakdown("collectedFromCorpCashNote"),
+            },
+            {
+              label: tBreakdown("backgroundEconomyNetted"),
+              amount: netted.backgroundReceiptsLocal * scale,
+              note: tBreakdown("residualGdpBaseNote"),
+            },
+          ];
+        }
+      }
+
       return {
         id: key,
         label,
-        description:
-          labels.revenueDescriptions[key as keyof typeof labels.revenueDescriptions] ??
-          `${label} receipts.`,
+        description,
         amount: value,
         rate: taxRate ?? null,
         base: hasBase ? taxBase : null,
-        ...(key === "other" ? { parts: otherRevenueParts({ total: value }) } : {}),
+        ...(key === "other"
+          ? { parts: otherRevenueParts({ total: value }) }
+          : universalParts
+            ? { parts: universalParts }
+            : {}),
       };
-    }
-  );
+    });
 
   // Statutory tax laws govern revenue, not spending: the API enriches each with
   // `revenueTaxType` (the FederalTaxRates key it sets). File them under the
@@ -317,7 +466,7 @@ export function NationalBudgetClient() {
   }
 
   // Structured spending lines (laws / grants / debt-service), plus the synthetic
-  // grants + debt-service lines. "tax" is a revenue concept, not an expenditure —
+  // grants + debt-service lines. "tax" is a revenue concept, not an expenditure.
   // skip it (statutory tax laws bucket a ¥0 entry there; they live on revenue).
   // Environment, justice and housing laws book into "other"; lift them into their
   // own lines from their real law costs. Live budgets only: a historical snapshot
@@ -391,6 +540,15 @@ export function NationalBudgetClient() {
     ...Object.entries(budget.spending.byCategory)
       .filter(([key]) => key !== "tax")
       .map(([key, value]) => {
+        if (key === ANNUAL_APPROPRIATION_REDUCTION_LINE) {
+          return {
+            id: key,
+            label: ANNUAL_APPROPRIATION_REDUCTION_LABEL,
+            description: "Annual discretionary requests above the enacted limits.",
+            amount: value,
+            adjustment: true,
+          };
+        }
         const lineValue =
           key === "other" && otherSplit
             ? otherSplit.remainderTotal
@@ -473,7 +631,7 @@ export function NationalBudgetClient() {
     id: "stateEnterprises",
     label: "State enterprises",
     description:
-      "Net per-turn operating result of this country's National Corporations — remitted profit when in surplus, treasury-backed losses when in deficit." +
+      "Net per-turn operating result of this country's National Corporations. Surpluses are remitted as profit and losses are backed by the treasury." +
       soeConcentrationNote,
     amount,
     perTurn: true,
@@ -506,7 +664,6 @@ export function NationalBudgetClient() {
     ...spendingLines,
   ];
 
-  const treasuryIdentity = getTreasuryIdentity(countryId);
   const fyHistory = data.fyHistory ?? [];
   const fyMin = fyHistory.length > 0 ? fyHistory[0].fy : budget.fiscalYear;
   const fyMax = fyHistory.length > 0 ? fyHistory[fyHistory.length - 1].fy : budget.fiscalYear;
@@ -533,7 +690,7 @@ export function NationalBudgetClient() {
         <TreasuryMasthead
           countryId={countryId}
           identity={treasuryIdentity}
-          executiveLabel={COUNTRY_DISPLAY_LABELS[countryId].executiveLabel}
+          executiveLabel={executiveLabel}
           fiscalYear={budget.fiscalYear}
           fyMin={fyMin}
           fyMax={fyMax}
@@ -582,6 +739,14 @@ export function NationalBudgetClient() {
           : fund a 2040s programme for the nation from the treasury.
         </p>
 
+        {isLive && data.lastSettlement && budget.treasuryCashLocal != null && (
+          <TreasurySettlement
+            receipt={data.lastSettlement}
+            cash={budget.treasuryCashLocal}
+            sym={moneyPrefix}
+          />
+        )}
+
         <FiscalMechanicsNote
           sym={moneyPrefix}
           debtPrincipal={budget.debt.principal}
@@ -602,8 +767,17 @@ export function NationalBudgetClient() {
           />
         ) : null}
 
-        {isLive && countryId === ("UK" as CountryId) ? (
+        {isLive && !useVotingDocket && countryId === ("UK" as CountryId) ? (
           <BudgetAuthoringPanel countryCode="uk" />
+        ) : null}
+        {isLive && isAnnualAppropriationCountry(countryId) ? (
+          <AnnualAppropriationsPanel
+            readOnly={useVotingDocket}
+            key={countryId}
+            countryId={countryId}
+            reloadNonce={reloadNonce}
+            formatMoney={formatUnitMoney}
+          />
         ) : null}
 
         {!isLive && (
@@ -694,7 +868,7 @@ export function NationalBudgetClient() {
             trend={fyHistory.map((p) => p.debtToGdp * 100)}
             trendRange={
               fyHistory.length > 1
-                ? `FY${fyHistory[0].fy}–FY${fyHistory[fyHistory.length - 1].fy}`
+                ? `FY${fyHistory[0].fy} to FY${fyHistory[fyHistory.length - 1].fy}`
                 : ""
             }
             compare={compare}

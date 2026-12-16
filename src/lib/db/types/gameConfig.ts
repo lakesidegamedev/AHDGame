@@ -15,6 +15,8 @@ export interface GameConfig extends ProducerGameConfig {
   turnEngineVersion?: "v1" | "v2";
   /** Enables product-project reads and output adapters; absent remains off. */
   productLinesV2Enabled?: boolean;
+  /** Enables Retail V2 (stock-holding stores, format freight, scope surcharge, routed wholesale); absent remains off. */
+  retailV2Enabled?: boolean;
   /** Enables media product project reads and bounded quality/brand overlays; absent remains off. */
   mediaProductSlatesEnabled?: boolean;
   /** Shared nominal commodity price level. Scarcity remains in price/base ratios. */
@@ -162,7 +164,7 @@ export interface GameConfig extends ProducerGameConfig {
    * monobank (no Taylor-rule auto-rate), and soft budget constraints (state
    * firms are exempt from insolvency dissolution). Default OFF — absent means
    * off, so existing worlds are unchanged until an operator opts in.
-   * See `@/lib/constants/commandEconomy`.
+   * See `@/lib/economy/rules/commandEconomy`.
    */
   commandEconomyEnabled?: boolean;
   /**
@@ -453,6 +455,8 @@ export interface GameConfig extends ProducerGameConfig {
    * Defaults to **enabled** — absent/undefined means on; only explicit `false` disables.
    */
   lineOfCreditEnabled?: boolean;
+  /** Permanently close personal central bank credit to new borrowing in this world. */
+  personalLocClosed?: boolean;
   /**
    * One-time rollout marker for the central-bank pricing change. The turn
    * engine fills in startedTurn when a fresh world reaches its first economy
@@ -495,6 +499,19 @@ export interface GameConfig extends ProducerGameConfig {
   savingsAccountsReadCurrencies?: string[];
   /** Per-currency M1/M2 snapshots, monetary transmission, and central-bank operations. */
   moneySupplyEnabled?: boolean;
+  /**
+   * Toggleable Inflation & Hyperinflation V2 regime: adds physical commodity
+   * shortage pressure, unanchoring inflation expectations, convex M2/FX pass-throughs,
+   * and fiscal monetization feedback so sustained shortages or monetary neglect can
+   * trigger high inflation or hyperinflation. Absent/false runs legacy V1 inflation.
+   */
+  inflationRegimeV2Enabled?: boolean;
+  /**
+   * Enables adaptive two-sided consumer inflation/deflation expectations,
+   * intertemporal durable deferral/front-loading, real-rate household spending,
+   * stronger macro price-instability penalties, and emergent inflation/deflation crises.
+   */
+  consumerInflationExpectationsEnabled?: boolean;
   /**
    * Structural market rework rollout mode (audit t806, "Nothing Wants to
    * Sell"). Graduated, each tier a superset of the previous (see
@@ -567,6 +584,7 @@ export interface GameConfig extends ProducerGameConfig {
    * window of turns. See src/lib/market/countryRecession.ts. Cleared on reset.
    */
   countryRecessions?: import("@/lib/market/countryRecession").CountryRecession[];
+  historicalDefaultCatchup?: import("@/lib/sovereignDefault/rules/historicalCatchup").HistoricalDefaultCatchupPlan;
   /**
    * Turn a live world starts moving macro demand onto anchor state GDP over
    * STATE_GDP_ANCHOR_PHASE_TURNS (operator-set; worlds seeded with
@@ -808,6 +826,12 @@ export interface GameConfig extends ProducerGameConfig {
    * See src/lib/market/clearing.ts (qualityPremiumMultiplier).
    */
   qualityPremiumPricingEnabled?: boolean;
+  /**
+   * Defence requirements board rollout stage. Absent or >= 1 has the ministry post
+   * production requirements every turn from each country's arsenal shortfall; 0 posts
+   * nothing and leaves tenders and existing contracts exactly as they were.
+   */
+  defenceBoardStage?: number;
   /** Funded political advertising orders, settled against unsold media output. */
   politicalMediaMarketEnabled?: boolean;
   /** Fresh-world explicit plant overhead. Default off preserves legacy residuals. */

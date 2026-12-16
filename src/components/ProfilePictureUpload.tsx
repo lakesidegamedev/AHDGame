@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useId } from "react";
-import type { PatreonTier, ProfileBorderKey } from "@/lib/db/types";
+import type { PatreonTier, ProfileBorderKey } from "@/lib/db/types/patreon";
 import { canUploadGifAvatar } from "@/lib/patreon/avatarUpload";
 import { useImageUpload } from "@/hooks/useImageUpload";
 import { UPLOAD_IMAGE_HINTS } from "@/lib/constants/uploadImageHints";

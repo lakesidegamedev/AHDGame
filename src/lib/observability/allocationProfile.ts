@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { Session } from "node:inspector/promises";
 
 /*
@@ -300,12 +301,14 @@ export async function captureAllocationProfile(
     const samplingIntervalBytes = opts.samplingIntervalBytes ?? DEFAULT_SAMPLING_INTERVAL_BYTES;
     const sleep = opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
 
-    console.log(
-      `[allocProfile] start durationMs=${durationMs} samplingIntervalBytes=${samplingIntervalBytes}`
+    logger.info(
+      "allocProfile",
+      `start durationMs=${durationMs} samplingIntervalBytes=${samplingIntervalBytes}`,
+      { durationMs, samplingIntervalBytes }
     );
     const session = new Session();
     session.connect();
-    console.log("[allocProfile] session connected");
+    logger.info("allocProfile", "session connected");
     try {
       await withTimeout(
         session.post("HeapProfiler.startSampling", {
@@ -314,26 +317,27 @@ export async function captureAllocationProfile(
         INSPECTOR_CALL_TIMEOUT_MS,
         "HeapProfiler.startSampling"
       );
-      console.log("[allocProfile] startSampling ack");
+      logger.info("allocProfile", "startSampling ack");
       await sleep(durationMs);
-      console.log("[allocProfile] sleep done, calling stopSampling");
+      logger.info("allocProfile", "sleep done, calling stopSampling");
       const result = (await withTimeout(
         session.post("HeapProfiler.stopSampling"),
         INSPECTOR_CALL_TIMEOUT_MS,
         "HeapProfiler.stopSampling"
       )) as { profile: SamplingHeapProfile };
       const profileBytes = JSON.stringify(result.profile).length;
-      console.log(`[allocProfile] stopSampling ack, profileBytes=${profileBytes}`);
+      logger.info("allocProfile", `stopSampling ack, profileBytes=${profileBytes}`, {
+        profileBytes,
+      });
       return result.profile;
     } finally {
       try {
         session.disconnect();
-        console.log("[allocProfile] session disconnected");
+        logger.info("allocProfile", "session disconnected");
       } catch (err) {
-        console.warn(
-          "[allocProfile] session.disconnect threw:",
-          err instanceof Error ? err.message : err
-        );
+        logger.warn("allocProfile", "session.disconnect threw:", {
+          error: err instanceof Error ? err.message : err,
+        });
       }
     }
   } finally {

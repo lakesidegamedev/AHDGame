@@ -10,7 +10,7 @@ import {
   aggregateMix,
   ENERGY_DISCRETIONARY_FRACTION,
 } from "./cabinetEnergy";
-import { ESTATE_PORTFOLIO_BY_COUNTRY } from "./cabinetEstates";
+import { ESTATE_PORTFOLIO_BY_COUNTRY } from "./cabinetEstatesTables";
 import { SCO_CABINET_POSITIONS } from "@/lib/countries/sco/data/scoCabinet";
 import { WAL_CABINET_POSITIONS } from "@/lib/countries/wal/data/walCabinet";
 import type { EnergyPlant } from "@/lib/db/types/energyPlant";

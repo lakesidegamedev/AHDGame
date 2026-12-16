@@ -11,6 +11,9 @@ export interface SovereignCouponCorporationQuote {
   currencyFieldPresent: boolean;
   currencyFieldValue?: string | null;
   currencyUsesCountryFallback: boolean;
+  bankPropCharterActive?: boolean;
+  bankPropCurrencyCode?: CurrencyCode;
+  bankPropLocalPerAnchor?: number;
 }
 
 export interface SovereignCouponBondSnapshot {
@@ -23,6 +26,7 @@ export interface SovereignCouponBondSnapshot {
     kind: "character" | "imperial" | "corporation" | "fund" | "npp" | "bank";
     id?: string;
     units: number;
+    bankPropBook?: boolean;
   }>;
 }
 
@@ -57,18 +61,37 @@ export function freezeSovereignCouponClaim(input: {
     if (holder.kind === "corporation") {
       const quote = corporateQuotes.get(id);
       if (!quote) throw new Error(`Missing corporate FX quote for sovereign coupon ${bond.id}`);
-      holders.push({
-        ...base,
-        kind: "corporation",
-        id,
-        currencyCode,
-        payeeCurrencyCode: quote.currencyCode,
-        payeeLocalPerAnchor: quote.localPerAnchor,
-        payeeCountryId: quote.countryId,
-        payeeCurrencyFieldPresent: quote.currencyFieldPresent,
-        payeeCurrencyFieldValue: quote.currencyFieldValue,
-        payeeCurrencyUsesCountryFallback: quote.currencyUsesCountryFallback,
-      });
+      if (holder.bankPropBook === true && quote.bankPropCharterActive === true) {
+        if (
+          !quote.bankPropCurrencyCode ||
+          !Number.isFinite(quote.bankPropLocalPerAnchor) ||
+          (quote.bankPropLocalPerAnchor ?? 0) <= 0
+        ) {
+          throw new Error(`Missing active bank charter FX quote for sovereign coupon ${bond.id}`);
+        }
+        holders.push({
+          ...base,
+          kind: "corporation",
+          id,
+          currencyCode,
+          payeeCurrencyCode: quote.bankPropCurrencyCode,
+          payeeLocalPerAnchor: quote.bankPropLocalPerAnchor,
+          bankPropBook: true,
+        });
+      } else {
+        holders.push({
+          ...base,
+          kind: "corporation",
+          id,
+          currencyCode,
+          payeeCurrencyCode: quote.currencyCode,
+          payeeLocalPerAnchor: quote.localPerAnchor,
+          payeeCountryId: quote.countryId,
+          payeeCurrencyFieldPresent: quote.currencyFieldPresent,
+          payeeCurrencyFieldValue: quote.currencyFieldValue,
+          payeeCurrencyUsesCountryFallback: quote.currencyUsesCountryFallback,
+        });
+      }
     } else if (holder.kind === "character" || holder.kind === "imperial") {
       holders.push({
         ...base,
@@ -140,6 +163,7 @@ function payeeKey(holder: FundedSovereignCouponClaim["holders"][number]): string
     holder.payeeCurrencyFieldValue === undefined ? "u" : holder.payeeCurrencyFieldValue,
     holder.payeeCurrencyUsesCountryFallback ?? null,
     holder.personalBalancePath ?? null,
+    holder.bankPropBook ?? null,
   ]);
 }
 

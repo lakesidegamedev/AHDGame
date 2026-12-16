@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { YU_GEO_URL, YU_LABEL_OVERRIDES, YU_REGION_CODES, isYugoslaviaRegion } from "./yuGeometry";
-import { yuRegions } from "@/lib/seeds/yu/yuRegions";
-import { yuRegions1953 } from "@/lib/seeds/yu/yuRegions1953";
+import {
+  YU_GEO_URL,
+  YU_LABEL_OVERRIDES,
+  YU_REGION_CODES,
+  isYugoslaviaRegion,
+} from "@/lib/countries/yu/data/yuGeometry";
+import { yuRegions } from "@/lib/countries/yu/data/yuRegions";
+import { yuRegions1953 } from "@/lib/countries/yu/data/yuRegions1953";
 
 describe("yuGeometry", () => {
   it("codes exactly match the YU seed roster (both eras)", () => {

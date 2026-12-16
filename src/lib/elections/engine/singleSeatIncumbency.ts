@@ -6,12 +6,9 @@
  */
 
 import type { Db } from "mongodb";
-import type {
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  ElectedOfficial,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { getElectionSeatKey } from "@/lib/turn/autoReelectionEntry";
 import { getMultiSeatMinShare } from "@/lib/elections/resolution/seatAllocation";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";

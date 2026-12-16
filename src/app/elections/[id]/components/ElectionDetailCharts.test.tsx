@@ -23,7 +23,7 @@ const SNAPSHOTS = [
   { turn: 13, sharesPct: { c1: 58.74, c2: 41.26 }, cumulativeVotes: { c1: 30, c2: 27 } },
 ] as unknown as VoteTurnSnapshot[];
 
-function renderGraph(over: Partial<React.ComponentProps<typeof LineGraph>> = {}) {
+function renderGraph(over: Partial<React.ComponentProps<typeof LineGraph<VoteTurnSnapshot>>> = {}) {
   return render(
     <LineGraph
       snapshots={SNAPSHOTS}

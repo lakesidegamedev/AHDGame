@@ -1,14 +1,18 @@
 import { authConfig } from "@/lib/config/auth";
+import { ApiError } from "@/lib/api/errors";
+import { isSingleplayer } from "@/lib/singleplayer";
 
-/**
- * Cloudflare Turnstile server-side verification.
- *
- * Fails OPEN (skips the check) when `TURNSTILE_SECRET_KEY` isn't configured —
- * matches how Discord/Google OAuth degrade to a "not configured" no-op
- * elsewhere in this codebase, so local dev and any deploy without Turnstile
- * keys set still works. Once the secret is configured, a missing or invalid
- * token fails CLOSED (rejected).
- */
+export function assertRegistrationVerificationAvailable(): void {
+  if (
+    process.env.NODE_ENV === "production" &&
+    !isSingleplayer() &&
+    !authConfig.turnstileSecretKey() &&
+    !authConfig.allowUnprotectedRegistration()
+  ) {
+    throw new ApiError(503, "Registration is temporarily unavailable.");
+  }
+}
+
 export interface TurnstileVerifyResult {
   ok: boolean;
   /** True only when the secret key isn't configured — caller may choose to

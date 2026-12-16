@@ -8,7 +8,7 @@
  * a sink, like other product development spend.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
   anchorToCorpLiquidCapital,
@@ -51,11 +51,13 @@ export async function loadVentureBoostBySectorId(
     turn: number;
     sectorsByCorp: ReadonlyMap<string, readonly CorporateSector[]>;
     enabled: Record<VentureDomain, boolean>;
+    released?: readonly Pick<
+      ProductVenture,
+      "domain" | "lineId" | "corporationId" | "releasedTurn" | "boostFraction"
+    >[];
   }
 ): Promise<Map<string, number>> {
-  const released = await productVenturesCollection<ProductVenture>(db)
-    .find({ stage: "released", boostEndsTurn: { $gte: input.turn } })
-    .toArray();
+  const released = input.released ?? (await loadReleasedVentureBoosts(db, input.turn));
   const boostsBySector = new Map<string, number[]>();
   for (const venture of released) {
     if (!input.enabled[venture.domain]) continue;
@@ -74,6 +76,15 @@ export async function loadVentureBoostBySectorId(
     }
   }
   return new Map([...boostsBySector].map(([id, boosts]) => [id, stackedBoostMultiplier(boosts)]));
+}
+
+export async function loadReleasedVentureBoosts(db: Db, turn: number) {
+  return productVenturesCollection<ProductVenture>(db)
+    .find(
+      { stage: "released", boostEndsTurn: { $gte: turn } },
+      { projection: { domain: 1, lineId: 1, corporationId: 1, releasedTurn: 1, boostFraction: 1 } }
+    )
+    .toArray();
 }
 
 interface FreshCorp {

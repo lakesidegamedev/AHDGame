@@ -1,14 +1,12 @@
 import { NextResponse } from "next/server";
 import { withNoStore } from "@/lib/api/withNoStore";
 import { getDb } from "@/lib/mongodb";
-import type {
-  Election,
-  GameConfig,
-  PoliticalParty,
-  State,
-  StateMetrics,
-  Union,
-} from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+import type { Union } from "@/lib/db/types/union";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError } from "@/lib/api/errors";
 import { getGameState } from "@/lib/gameState";

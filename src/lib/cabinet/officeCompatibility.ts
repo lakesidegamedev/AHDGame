@@ -4,7 +4,7 @@
  * See getIncompatibleOfficeHolders.
  */
 import type { Db, ObjectId } from "mongodb";
-import type { CabinetMember } from "@/lib/db/types";
+import type { CabinetMember } from "@/lib/db/types/cabinet";
 import { incompatibleBankHolders } from "./rules/officeCompatibility";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";

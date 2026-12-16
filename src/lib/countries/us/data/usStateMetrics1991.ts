@@ -1,6 +1,6 @@
 /** 1991-era state metrics: the modern generated pipeline with era adjustments applied. */
 import { clamp } from "@/lib/numeric/rules";
-import type { StateMetrics, StateMetricValue } from "@/lib/db/types";
+import type { StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import { stateMetrics as stateMetrics2020 } from "./usStateMetrics";
 import { getRegionPopulationAnchor } from "@/lib/seeds/populationAnchors";
 import { getIncomeAnchor } from "@/lib/era/metricCatalog";

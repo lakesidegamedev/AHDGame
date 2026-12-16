@@ -368,6 +368,7 @@ interface ProcessStateInput {
   registrationAccessBias?: number | null;
   /** Live local roster presence; cached chapter flags may be stale. */
   catchUpPresence?: ReadonlySet<string>;
+  cadence?: number;
   /**
    * Override for `REG_DECAY_LAPSE_TO_POOL_SHARE`. Production never sets this;
    * it exists so the balance harness in `scripts/sim/` can replay the
@@ -470,8 +471,10 @@ export function planStateRegDriftDecay(input: ProcessStateInput): ProcessStateOu
   // move, the routing does not, so who picks up newly-registered voters is
   // still decided by organization.
   const accessBias = input.registrationAccessBias ?? 0;
-  const driftRate = PASSIVE_REG_DRIFT_RATE * registrationDriftMultiplier(accessBias);
-  const decayRate = PASSIVE_REG_DECAY_RATE * registrationDecayMultiplier(accessBias);
+  const driftRate =
+    PASSIVE_REG_DRIFT_RATE * registrationDriftMultiplier(accessBias) * (input.cadence ?? 1);
+  const decayRate =
+    PASSIVE_REG_DECAY_RATE * registrationDecayMultiplier(accessBias) * (input.cadence ?? 1);
 
   // Clamp negative buckets and scale party Reg down when the visible total
   // (what the legend shows after hiding non-positive slices) exceeds 100.
@@ -514,7 +517,7 @@ export function planStateRegDriftDecay(input: ProcessStateInput): ProcessStateOu
   if (gov) {
     const govDrift = drift.find((d) => d.partyId === gov.partyId);
     if (govDrift) {
-      const nudge = govHomeFieldNudge(govDrift.newReg, gov.sign);
+      const nudge = govHomeFieldNudge(govDrift.newReg, gov.sign * (input.cadence ?? 1));
       if (nudge > 0) {
         govDrift.delta += nudge;
         govDrift.newReg += nudge;
@@ -684,7 +687,8 @@ function makeLedgerRow(
 export async function processRegDriftDecay(
   currentTurn: number,
   now: Date = new Date(),
-  injectedDb?: Db
+  injectedDb?: Db,
+  cadence = 1
 ): Promise<RegDriftDecayResult> {
   const rootDb = injectedDb ?? (await getDb());
   return withTurnValueSettlement(rootDb, "party-registration-drift", currentTurn, async (db) => {
@@ -810,6 +814,7 @@ export async function processRegDriftDecay(
           : null,
         registrationAccessBias: accessBiasFor(pool.countryId),
         catchUpPresence,
+        cadence,
       });
       if (!planned) continue;
 

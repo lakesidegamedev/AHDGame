@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { DebateParticipant, DebateSession } from "@/lib/db/types/debateSession";
 import { getDebateSessionsCollection } from "@/lib/db/collections/debateSessions";
 import { getEventInstancesCollection } from "@/lib/db/collections/eventInstances";

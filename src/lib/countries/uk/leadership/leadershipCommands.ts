@@ -9,7 +9,7 @@ import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import {
   getUKPartyLeadershipCollection,
   getUKLeadershipChallengesCollection,
-} from "@/lib/db/collections/ukPartyLeadership";
+} from "@/lib/countries/uk/db/ukPartyLeadership";
 import {
   canTriggerChallenge,
   resolveLeadershipBallot,
@@ -33,7 +33,8 @@ import type {
   LeadershipChallenge,
   UKPartyLeadership,
 } from "@/lib/countries/uk/leadership/leadershipTypes";
-import type { ElectedOfficial, PoliticalParty } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { Caucus, CaucusMembership } from "@/lib/db/types/caucus";
 import type { CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";

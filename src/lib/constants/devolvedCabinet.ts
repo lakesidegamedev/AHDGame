@@ -8,8 +8,8 @@
  * dropped (meaningless for a sovereign Scotland/Wales); Justice and Home Affairs
  * are merged into one seat.
  */
-import { UK_CABINET_MECHANICS } from "./ukCabinetMechanics";
-import { UK_MINISTERIAL_ORDERS } from "./ukCabinetOrders";
+import { UK_CABINET_MECHANICS } from "../countries/uk/cabinet/mechanics";
+import { UK_MINISTERIAL_ORDERS } from "../countries/uk/cabinet/orders";
 import type { CabinetPositionMechanics, MinisterialOrderConfig } from "./cabinetMechanicsTypes";
 import {
   devolvedCabinetMechanics as mechanicsFrom,

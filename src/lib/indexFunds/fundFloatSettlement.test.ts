@@ -4,7 +4,7 @@ import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { DEFAULT_TX_THRESHOLDS } from "@/lib/db/types/financialTxLog";
 import { openFundFloatBatch, prepareFundFloatTrade } from "./fundFloatTradePlan";
-import type { EquityMarketPool } from "@/lib/db/types";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 import { collectBalances } from "@/lib/ledger/balanceSnapshot";
 import { reconcileLedger } from "@/lib/ledger/reconcile";
 import type { LedgerEntry } from "@/lib/ledger/types";

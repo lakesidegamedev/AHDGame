@@ -10,7 +10,7 @@
  * or "withdrawn") so the card never disagrees with the engine that converts.
  */
 import { getCountryConfig } from "@/lib/constants/countries";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import type { ObjectId } from "mongodb";
 
 export type ConsentOutcome = "passed" | "failed" | "pending";

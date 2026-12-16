@@ -33,12 +33,15 @@ export async function sumQualifyingEntitySovereignHoldings(
   const imfCorpIdStr = imfCorp?._id.toString();
 
   const bonds = await bondsCollection(db)
-    .find({
-      issuerType: "sovereign",
-      countryId: countryCode as CountryId,
-      matured: false,
-      defaulted: false,
-    })
+    .find(
+      {
+        issuerType: "sovereign",
+        countryId: countryCode as CountryId,
+        matured: false,
+        defaulted: false,
+      },
+      { projection: { "holders.corporationId": 1, "holders.units": 1 } }
+    )
     .toArray();
 
   return qualifyingHoldingsFace(bonds, imfCorpIdStr);

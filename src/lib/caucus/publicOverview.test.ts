@@ -42,6 +42,9 @@ describe("public caucus overview", () => {
       caucuses: [summary],
       selected: {
         ...summary,
+        description: "Internal overview",
+        counts: { players: 0, npps: 0, total: 0, alignedTotal: 0 },
+        members: null,
         chairName: "Riley Jones",
         viceChairName: null,
         positions: [{ id: String(positionId), topic: "Trade", stance: "Support" }],
@@ -57,5 +60,111 @@ describe("public caucus overview", () => {
       caucuses: [summary],
       selected: null,
     });
+  });
+  it("counts only current visible memberships and hides member identities from guests", async () => {
+    const db = createInMemoryDb();
+    const selected = new ObjectId(),
+      other = new ObjectId(),
+      player = new ObjectId(),
+      npp = new ObjectId();
+    const blocked = new ObjectId(),
+      retired = new ObjectId(),
+      stale = new ObjectId(),
+      foreign = new ObjectId();
+    const user = new ObjectId(),
+      blockedUser = new ObjectId();
+    db.seed("caucuses", [
+      {
+        _id: selected,
+        countryId: "US",
+        partyId: "7",
+        slug: "a",
+        name: "A",
+        description: "Our aims",
+        disbandedAt: null,
+      },
+      { _id: other, countryId: "US", partyId: "7", slug: "b", name: "B", disbandedAt: null },
+    ]);
+    db.seed("characters", [
+      {
+        _id: player,
+        userId: user,
+        countryId: "US",
+        party: "7",
+        factionId: selected,
+        name: "Player",
+        sequentialId: 1,
+      },
+      {
+        _id: blocked,
+        userId: blockedUser,
+        countryId: "US",
+        party: "7",
+        factionId: selected,
+        name: "Blocked",
+      },
+      { _id: stale, userId: user, countryId: "US", party: "7", factionId: other, name: "Stale" },
+      {
+        _id: foreign,
+        userId: user,
+        countryId: "US",
+        party: "8",
+        factionId: selected,
+        name: "Former member",
+      },
+    ]);
+    db.seed("users", [{ _id: user }, { _id: blockedUser, isBanned: true }]);
+    db.seed("npps", [
+      { _id: npp, countryId: "US", party: "7", factionId: other, retiredAt: null, name: "NPP" },
+      {
+        _id: retired,
+        countryId: "US",
+        party: "7",
+        factionId: selected,
+        retiredAt: new Date(),
+        name: "Retired",
+      },
+    ]);
+    db.seed("caucusMemberships", [
+      ...[player, blocked, stale, foreign].map((id) => ({
+        _id: new ObjectId(),
+        caucusId: selected,
+        countryId: "US",
+        partyId: "7",
+        status: "active",
+        memberType: "character",
+        memberId: id,
+      })),
+      {
+        _id: new ObjectId(),
+        caucusId: selected,
+        countryId: "US",
+        partyId: "7",
+        status: "active",
+        memberType: "npp",
+        memberId: retired,
+      },
+      {
+        _id: new ObjectId(),
+        caucusId: other,
+        countryId: "US",
+        partyId: "7",
+        status: "active",
+        memberType: "npp",
+        memberId: npp,
+      },
+    ]);
+    const guest = await loadPublicCaucusOverview(db as unknown as Db, "US", "7", "a");
+    expect(guest.selected).toMatchObject({
+      description: "Our aims",
+      counts: { players: 1, npps: 0, total: 1, alignedTotal: 2 },
+      members: null,
+    });
+    const signedIn = await loadPublicCaucusOverview(db as unknown as Db, "US", "7", "a", true);
+    expect(signedIn.selected?.members).toEqual([
+      { id: String(player), name: "Player", sequentialId: 1, isNPP: false },
+    ]);
+    expect(JSON.stringify(signedIn)).not.toContain("Blocked");
+    expect(JSON.stringify(signedIn)).not.toContain("Former member");
   });
 });

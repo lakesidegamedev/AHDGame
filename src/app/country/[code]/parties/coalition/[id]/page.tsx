@@ -24,7 +24,7 @@ import {
   PartyStatsRow,
   PartySwatch,
 } from "@/components/party/partyPageStyles";
-import type { CoalitionDetail } from "@/app/country/[code]/parties/coalitionTypes";
+import type { CoalitionDetail } from "@/lib/coalitions/types";
 import { normalizeDiscordInviteUrl } from "@/lib/discord/invite";
 import { apiErrorText } from "@/lib/errors/catalog";
 

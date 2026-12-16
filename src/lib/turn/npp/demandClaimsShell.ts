@@ -9,7 +9,7 @@ import { getStrategy } from "@/lib/constants/sectorStrategies";
 import { bucketKey } from "@/lib/market/marketBuckets";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { deliveredFraction } from "@/lib/corporations/buildDelivery";
-import type { SectorBuildOrder } from "@/lib/db/types";
+import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types";
 import { addDemandClaim, isRegionalBookSupplyMix } from "@/lib/turn/npp/rules/demandClaims";
 
 export interface DemandClaimCell {
@@ -27,6 +27,8 @@ export interface DemandClaimCell {
  */
 export function demandClaimKeyOf(cell: DemandClaimCell): string {
   const lane = cell.sectorType;
+  // Stores serve households within their own state only.
+  if (lane === "retail") return bucketKey(cell.stateId, cell.sectorType);
   // A missing recipe reads as the lane default, the recipe a strategy-less mine runs.
   if (lane === "extraction")
     return `${cell.countryId}|${lane}|${getStrategy(lane, cell.strategyId ?? "").id}`;
@@ -62,27 +64,30 @@ export function undeliveredUnits(
 export async function loadInFlightDemandClaims(
   db: Db,
   countryOfState: ReadonlyMap<string, string>,
-  turn: number
+  turn: number,
+  preloadedSectors?: readonly CorporateSector[]
 ): Promise<Map<string, number>> {
-  const queued = await corporateSectorsCollection(db)
-    .find(
-      { "buildQueue.0": { $exists: true } },
-      {
-        projection: {
-          stateId: 1,
-          countryId: 1,
-          sectorType: 1,
-          strategyId: 1,
-          "buildQueue.unitsOrdered": 1,
-          "buildQueue.startTurn": 1,
-          "buildQueue.onlineTurn": 1,
-          "buildQueue.smooth": 1,
-          "buildQueue.deliveryBaseFraction": 1,
-          "buildQueue.strategyId": 1,
-        },
-      }
-    )
-    .toArray();
+  const queued =
+    preloadedSectors?.filter((sector) => (sector.buildQueue?.length ?? 0) > 0) ??
+    (await corporateSectorsCollection(db)
+      .find(
+        { "buildQueue.0": { $exists: true } },
+        {
+          projection: {
+            stateId: 1,
+            countryId: 1,
+            sectorType: 1,
+            strategyId: 1,
+            "buildQueue.unitsOrdered": 1,
+            "buildQueue.startTurn": 1,
+            "buildQueue.onlineTurn": 1,
+            "buildQueue.smooth": 1,
+            "buildQueue.deliveryBaseFraction": 1,
+            "buildQueue.strategyId": 1,
+          },
+        }
+      )
+      .toArray());
   const claims = new Map<string, number>();
   for (const sector of queued) {
     const countryId = sector.countryId ?? countryOfState.get(sector.stateId);

@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { GameIteration } from "./gameState";
 
 export type OfficeKind = "executive" | "cabinet" | "leadership";

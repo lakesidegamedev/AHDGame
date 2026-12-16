@@ -5,7 +5,6 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
-import type { CorporateSector } from "@/lib/db/types";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { setSectorStockpileSchema } from "@/lib/api/schemas/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -16,11 +15,11 @@ interface RouteParams {
 
 /**
  * POST /api/corporations/[id]/sectors/[sectorId]/stockpile
- * Toggle the sector between sell-all (default) and build-inventory: with the
- * toggle on, the unsold remainder of storable outputs accrues as sector
- * inventory instead of evaporating (design-realization-legs §6). Turning it
- * off stops accrual; an existing pile keeps spoiling, carrying cost, and
- * selling down. CEO only. No cooldown.
+ * Update sector stockpiling toggles:
+ * - `stockpileUnsold`: store unsold storable output instead of evaporating it.
+ * - `runFullToStockpile`: explicit opt-in to run active capacity at 100% even
+ *   through gluts or losses to build warehouse stock.
+ * CEO only. No cooldown.
  */
 export async function setSectorStockpile(request: Request, { params }: RouteParams) {
   try {
@@ -40,7 +39,7 @@ export async function setSectorStockpile(request: Request, { params }: RoutePara
       return errorResponse(parsed.status, parsed.error);
     }
 
-    const { stockpileUnsold } = parsed.data;
+    const { stockpileUnsold: reqStockpile, runFullToStockpile: reqRunFull } = parsed.data;
     const db = await getDb();
 
     const resolved = await resolveCorporation(db, id);
@@ -63,12 +62,30 @@ export async function setSectorStockpile(request: Request, { params }: RoutePara
       return errorResponse(404, "Sector not found");
     }
 
-    await corporateSectorsCollection(db).updateOne(
-      { _id: sector._id },
-      { $set: { stockpileUnsold, updatedAt: new Date() } }
-    );
+    const runFullToStockpile =
+      reqRunFull !== undefined
+        ? reqRunFull
+        : reqStockpile === false
+          ? false
+          : sector.runFullToStockpile === true;
+    const stockpileUnsold =
+      reqStockpile !== undefined
+        ? reqStockpile
+        : reqRunFull === true
+          ? true
+          : sector.stockpileUnsold === true;
 
-    return NextResponse.json({ success: true, stockpileUnsold });
+    const update: Record<string, unknown> = {
+      stockpileUnsold,
+      updatedAt: new Date(),
+    };
+    if (reqRunFull !== undefined || reqStockpile === false) {
+      update.runFullToStockpile = runFullToStockpile;
+    }
+
+    await corporateSectorsCollection(db).updateOne({ _id: sector._id }, { $set: update });
+
+    return NextResponse.json({ success: true, stockpileUnsold, runFullToStockpile });
   } catch (error) {
     return handleRouteError(error);
   }

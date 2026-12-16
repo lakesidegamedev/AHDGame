@@ -14,7 +14,7 @@ import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { scoreMetric, getMetricBadge } from "@/lib/utils/metricScoring";
 import { getMetricDefinition } from "@/lib/constants/metricDefinitions";
 import { isMetricActive, getEraMetricName } from "@/lib/era/metricCatalog";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { regionMetricUrl } from "@/lib/urls";
 import { formatMetricValue } from "./formatMetricValue";
 import { scoreColor } from "./scoreColor";

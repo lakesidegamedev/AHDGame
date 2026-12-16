@@ -9,7 +9,7 @@
  *
  * Pure: plain rows in, plain plan out.
  */
-import { COMMAND_CEILING, DUAL_TRACK_CEILING } from "@/lib/constants/commandEconomy";
+import { COMMAND_CEILING, DUAL_TRACK_CEILING } from "@/lib/constants/commandEconomyTables";
 import type { CorporationType } from "@/lib/constants/corporations";
 import {
   CARVE_FRACTION_MAX,

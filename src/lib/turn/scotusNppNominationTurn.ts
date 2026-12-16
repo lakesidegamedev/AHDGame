@@ -11,13 +11,14 @@ import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getElectedOfficialsCollection } from "@/lib/db/collections";
-import type { ScotusNomination, SupremeCourtSeat } from "@/lib/db/types/scotus";
+import type { SupremeCourtSeat } from "@/lib/db/types/scotus";
 import { createJusticeNomination } from "@/lib/scotus/nominateJustice";
 import {
   chooseNppNominatingParty,
   isRenominationCoolingDown,
   playerNominationGraceElapsed,
   SCOTUS_PLAYER_NOMINATION_GRACE_TURNS,
+  SCOTUS_NPP_RENOMINATION_COOLDOWN_TURNS,
   vacancyReminderDue,
   type ScotusPresidencySnapshot,
 } from "@/lib/scotus/rules/nppNomination";
@@ -99,7 +100,11 @@ export async function processScotusNppNominations(
 
   const recent = await scotusNominationsCollection(database)
     .find(
-      { countryId: "US", seatNumber: { $in: nominatableSeats.map((s) => s.seatNumber) } },
+      {
+        countryId: "US",
+        seatNumber: { $in: nominatableSeats.map((s) => s.seatNumber) },
+        votingEndsOnTurn: { $gt: currentTurn - SCOTUS_NPP_RENOMINATION_COOLDOWN_TURNS },
+      },
       { projection: { seatNumber: 1, votingEndsOnTurn: 1, status: 1 } }
     )
     .toArray();

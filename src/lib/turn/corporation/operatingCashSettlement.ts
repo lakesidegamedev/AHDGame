@@ -1,3 +1,4 @@
+import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 import { settleCorporateTaxPriority } from "./corporateTaxPriority";
 import { createHash } from "node:crypto";
 import type { Db, ObjectId } from "mongodb";
@@ -7,10 +8,17 @@ import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";
 import { snapshotTreasuryCurrency } from "@/lib/ledger/balanceSnapshot";
 import type { CorpSnapshot } from "./types";
-import { loadTreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
+import {
+  loadTreasuryCashContext,
+  type TreasuryCashContext,
+} from "@/lib/nationalization/treasuryLedger";
 import { settleTransition, resumeSettlement } from "@/lib/banking/settlementJournal";
 import { withBankingTelemetryBatch } from "@/lib/banking/telemetry";
-import { oid, type BankingTransition } from "@/lib/banking/rules/boundary";
+import {
+  oid,
+  type BankingTransition,
+  type TransitionProjection,
+} from "@/lib/banking/rules/boundary";
 import { settlePriorCorporateCashArrears } from "./cashArrears";
 import { KeyedQueue, interleaveByKey, runInLanes } from "@/lib/turn/settlementLanes";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -195,24 +203,37 @@ export async function settleCorporateOperatingCash(
   snapshots: readonly CorpSnapshot[],
   turn: number,
   now: Date,
-  lanes: number = OPERATING_CASH_LANES
+  lanes: number = OPERATING_CASH_LANES,
+  preloadedContext?: TreasuryCashContext | null
 ): Promise<void> {
   if (!snapshots.length) return;
   return withBankingTelemetryBatch(db, turn, async () => {
     // Old claimed protocols retain their exact receipts; new turns never expose
     // gross modeled earnings or let prior payables consume current withholding.
-    const legacy = await bankMoneyMovesCollection<{ _id: string }>(db).findOne(
-      {
-        $or: [
-          { _id: { $regex: `^corp-operating-cash:${turn}:` } },
-          { _id: { $regex: `^corp-operating-net-batch:${turn}:` } },
-          { _id: { $regex: `^corp-operating-loss-batch:${turn}:` } },
-        ],
-      },
-      { projection: { _id: 1 } }
-    );
-    if (legacy) return settleCorporateOperatingCashLegacy(db, snapshots, turn, now, lanes);
-    return settleCorporateTaxPriority(db, snapshots, turn, now);
+    const [context, legacy] = await Promise.all([
+      preloadedContext === undefined
+        ? loadTreasuryCashContext(db, turn)
+        : preloadedContext?.treasuryCashLedgerEnabled && !preloadedContext.resetTreasuryTargets
+          ? loadResetTreasuryCashTargets(db).then((resetTreasuryTargets) => ({
+              ...preloadedContext,
+              resetTreasuryTargets,
+            }))
+          : Promise.resolve(preloadedContext),
+      bankMoneyMovesCollection<{ _id: string }>(db).findOne(
+        {
+          $or: [
+            ...["corp-operating-cash", "corp-operating-net-batch", "corp-operating-loss-batch"].map(
+              (kind) => ({
+                _id: { $gte: `${kind}:${turn}:`, $lt: `${kind}:${turn};` },
+              })
+            ),
+          ],
+        },
+        { projection: { _id: 1 } }
+      ),
+    ]);
+    if (legacy) return settleCorporateOperatingCashLegacy(db, snapshots, turn, now, lanes, context);
+    return settleCorporateTaxPriority(db, snapshots, turn, now, "operating", context);
   });
 }
 
@@ -222,10 +243,12 @@ export async function settleCorporateOperatingCashLegacy(
   snapshots: readonly CorpSnapshot[],
   turn: number,
   now: Date,
-  lanes: number = OPERATING_CASH_LANES
+  lanes: number = OPERATING_CASH_LANES,
+  preloadedContext?: TreasuryCashContext | null
 ): Promise<void> {
   if (snapshots.length === 0) return;
-  const context = await loadTreasuryCashContext(db, turn);
+  const context =
+    preloadedContext === undefined ? await loadTreasuryCashContext(db, turn) : preloadedContext;
   if (!context?.treasuryCashLedgerEnabled) {
     throw new Error(
       "Corporate operating cash settlement requires the enabled Treasury cash ledger"
@@ -244,8 +267,12 @@ export async function settleCorporateOperatingCashLegacy(
   const existingRows = await journals
     .find({ _id: { $in: keys } }, { projection: { _id: 1, event: 1 } })
     .toArray();
-  const existingKeys = new Set(existingRows.map((row) => row._id));
-  const journalByKey = new Map(existingRows.map((row) => [row._id, row]));
+  const existingKeys = new Set<string>();
+  const journalByKey = new Map<string, (typeof existingRows)[number]>();
+  for (const row of existingRows) {
+    existingKeys.add(row._id);
+    journalByKey.set(row._id, row);
+  }
 
   // Finish already claimed gross receipts before taking the corporation cash
   // snapshot used for new work. This keeps the read batched while allowing a
@@ -280,10 +307,13 @@ export async function settleCorporateOperatingCashLegacy(
       }
     )
     .toArray();
-  const corporationById = new Map(corporations.map((corp) => [corp._id.toString(), corp]));
-  const cashByCorpId = new Map(
-    corporations.map((corp) => [corp._id.toString(), corp.liquidCapital])
-  );
+  const corporationById = new Map<string, (typeof corporations)[number]>();
+  const cashByCorpId = new Map<string, number>();
+  for (const corp of corporations) {
+    const id = corp._id.toString();
+    corporationById.set(id, corp);
+    cashByCorpId.set(id, corp.liquidCapital);
+  }
 
   // Every Treasury country this call can credit. Legacy receipts and prior
   // tax arrears hold all of them: their destinations are not known up front,
@@ -330,6 +360,27 @@ export async function settleCorporateOperatingCashLegacy(
     const id = treasuryIdByCountry.get(country);
     return id ? { countryId: country, _id: id } : { countryId: country };
   };
+  const treasuryQuoteByCountry = new Map<
+    string,
+    { currencyCode: CurrencyCode; localPerAnchor: number }
+  >();
+  const treasuryQuote = (country: string) => {
+    const cached = treasuryQuoteByCountry.get(country);
+    if (cached) return cached;
+    const currencyCode =
+      context.treasuryCurrencies.get(country) ??
+      COUNTRY_CURRENCY_MAP[country as CountryId] ??
+      snapshotTreasuryCurrency({ countryId: country as CountryId });
+    const localPerAnchor = treasuryAnchorValuation({
+      countryId: country,
+      currencyCode,
+      preset: context.preset,
+      observedRate: context.rates.get(currencyCode),
+    }).anchorRate;
+    const quote = { currencyCode, localPerAnchor };
+    treasuryQuoteByCountry.set(country, quote);
+    return quote;
+  };
 
   // A fresh quote from this turn's snapshot; a resumed receipt uses the quote
   // frozen in its journal instead.
@@ -351,24 +402,7 @@ export async function settleCorporateOperatingCashLegacy(
     const taxAnchor = taxByCountryAnchor.reduce((sum, [, amount]) => sum + amount, 0);
     const taxDestinations = taxByCountryAnchor
       .filter(([, amount]) => amount > 0)
-      .map(([country, amountAnchor]) => {
-        const treasuryCurrency =
-          context.treasuryCurrencies.get(country) ??
-          COUNTRY_CURRENCY_MAP[country as CountryId] ??
-          snapshotTreasuryCurrency({ countryId: country as CountryId });
-        const treasuryRate = treasuryAnchorValuation({
-          countryId: country,
-          currencyCode: treasuryCurrency,
-          preset: context.preset,
-          observedRate: context.rates.get(treasuryCurrency),
-        }).anchorRate;
-        return {
-          country,
-          amountAnchor,
-          currencyCode: treasuryCurrency,
-          localPerAnchor: treasuryRate,
-        };
-      });
+      .map(([country, amountAnchor]) => ({ country, amountAnchor, ...treasuryQuote(country) }));
     return {
       netLocal: netLocal!,
       grossLocal: netLocal! + taxAnchor * sourceRate!,
@@ -482,21 +516,44 @@ export async function settleCorporateOperatingCashLegacy(
           note: "Credit realized operating receipts net of tax withholding",
         });
       }
+      const projections: TransitionProjection[] = [];
       for (const destination of taxDestinations) {
         const treasuryLocal = destination.amountAnchor * destination.localPerAnchor;
-        legs.push({
-          kind: "credit",
-          amount: treasuryLocal,
-          valuation: {
-            currencyCode: destination.currencyCode,
-            localPerAnchor: destination.localPerAnchor,
-          },
-          collection: "federalBudget",
-          filter: treasuryFilter(destination.country),
-          path: "treasuryCashLocal",
-          inc: { treasuryBalance: treasuryLocal },
-          note: "Deliver withheld corporate tax into spendable Treasury cash and fiscal position",
-        });
+        const resetTarget = context.resetTreasuryTargets?.get(destination.country);
+        if (resetTarget) {
+          legs.push({
+            kind: "credit",
+            amount: treasuryLocal,
+            valuation: {
+              currencyCode: destination.currencyCode,
+              localPerAnchor: destination.localPerAnchor,
+            },
+            collection: resetTarget.collection,
+            filter: resetTarget.filter,
+            path: resetTarget.path,
+            note: "Deliver withheld corporate tax into spendable Treasury cash",
+          });
+          projections.push({
+            collection: "federalBudget",
+            filter: treasuryFilter(destination.country),
+            update: { $inc: { treasuryBalance: treasuryLocal }, $set: { updatedAt: now } },
+            note: "Keep signed fiscal position aligned with withheld corporate tax",
+          });
+        } else {
+          legs.push({
+            kind: "credit",
+            amount: treasuryLocal,
+            valuation: {
+              currencyCode: destination.currencyCode,
+              localPerAnchor: destination.localPerAnchor,
+            },
+            collection: "federalBudget",
+            filter: treasuryFilter(destination.country),
+            path: "treasuryCashLocal",
+            inc: { treasuryBalance: treasuryLocal },
+            note: "Deliver withheld corporate tax into spendable Treasury cash and fiscal position",
+          });
+        }
       }
       const transition: BankingTransition = {
         key: netKey,
@@ -504,7 +561,7 @@ export async function settleCorporateOperatingCashLegacy(
         turn,
         currency: sourceCurrency as CurrencyCode,
         legs,
-        projections: [],
+        projections,
         event: {
           kind: "monetary.executed",
           command: "turn.corporation.operatingNetCash",
@@ -750,6 +807,7 @@ export async function settleCorporateOperatingCashLegacy(
         note: "Withhold corporate tax from available realized operating cash",
       },
     ];
+    const taxProjections: TransitionProjection[] = [];
     for (const destination of taxDestinations) {
       const {
         country,
@@ -759,19 +817,38 @@ export async function settleCorporateOperatingCashLegacy(
       } = destination;
       const treasuryLocal = amountAnchor * treasuryRate;
       const treasuryValuation = { currencyCode: treasuryCurrency, localPerAnchor: treasuryRate };
-      taxLegs.push({
-        kind: "credit",
-        amount: treasuryLocal,
-        valuation: treasuryValuation,
-        collection: "federalBudget",
-        filter: treasuryFilter(country),
-        path: "treasuryCashLocal",
-        // The signed fiscal-position total moves in the same write as the cash,
-        // under the leg's own receipt, instead of a second guarded projection
-        // (seven more round trips per tax payment) to the same document.
-        inc: { treasuryBalance: treasuryLocal },
-        note: "Deliver the payer-funded tax into spendable Treasury cash and fiscal position",
-      });
+      const resetTarget = context.resetTreasuryTargets?.get(country);
+      if (resetTarget) {
+        taxLegs.push({
+          kind: "credit",
+          amount: treasuryLocal,
+          valuation: treasuryValuation,
+          collection: resetTarget.collection,
+          filter: resetTarget.filter,
+          path: resetTarget.path,
+          note: "Deliver the payer-funded tax into spendable Treasury cash",
+        });
+        taxProjections.push({
+          collection: "federalBudget",
+          filter: treasuryFilter(country),
+          update: { $inc: { treasuryBalance: treasuryLocal }, $set: { updatedAt: now } },
+          note: "Keep signed fiscal position aligned with withheld corporate tax",
+        });
+      } else {
+        taxLegs.push({
+          kind: "credit",
+          amount: treasuryLocal,
+          valuation: treasuryValuation,
+          collection: "federalBudget",
+          filter: treasuryFilter(country),
+          path: "treasuryCashLocal",
+          // The signed fiscal-position total moves in the same write as the cash,
+          // under the leg's own receipt, instead of a second guarded projection
+          // (seven more round trips per tax payment) to the same document.
+          inc: { treasuryBalance: treasuryLocal },
+          note: "Deliver the payer-funded tax into spendable Treasury cash and fiscal position",
+        });
+      }
     }
     const taxTransition: BankingTransition = {
       key: taxKey,
@@ -779,7 +856,7 @@ export async function settleCorporateOperatingCashLegacy(
       turn,
       currency: sourceCurrency as CurrencyCode,
       legs: taxLegs,
-      projections: [],
+      projections: taxProjections,
       event: {
         kind: "monetary.executed",
         command: "turn.corporation.taxWithholding",
@@ -969,22 +1046,45 @@ export async function settleCorporateOperatingCashLegacy(
         valuation,
         note: "Realized modeled gross operating receipts",
       });
+    const batchProjections: TransitionProjection[] = [];
     for (const destination of members[0].quote.taxDestinations) {
       const amount = treasuryLocal.get(destination.country) ?? 0;
       if (!(amount > 0)) continue;
-      legs.push({
-        kind: "credit",
-        amount,
-        valuation: {
-          currencyCode: destination.currencyCode,
-          localPerAnchor: destination.localPerAnchor,
-        },
-        collection: "federalBudget",
-        filter: treasuryFilter(destination.country),
-        path: "treasuryCashLocal",
-        inc: { treasuryBalance: amount },
-        note: "Deliver withheld corporate tax into spendable Treasury cash and fiscal position",
-      });
+      const resetTarget = context.resetTreasuryTargets?.get(destination.country);
+      if (resetTarget) {
+        legs.push({
+          kind: "credit",
+          amount,
+          valuation: {
+            currencyCode: destination.currencyCode,
+            localPerAnchor: destination.localPerAnchor,
+          },
+          collection: resetTarget.collection,
+          filter: resetTarget.filter,
+          path: resetTarget.path,
+          note: "Deliver withheld corporate tax into spendable Treasury cash",
+        });
+        batchProjections.push({
+          collection: "federalBudget",
+          filter: treasuryFilter(destination.country),
+          update: { $inc: { treasuryBalance: amount }, $set: { updatedAt: now } },
+          note: "Keep signed fiscal position aligned with withheld corporate tax",
+        });
+      } else {
+        legs.push({
+          kind: "credit",
+          amount,
+          valuation: {
+            currencyCode: destination.currencyCode,
+            localPerAnchor: destination.localPerAnchor,
+          },
+          collection: "federalBudget",
+          filter: treasuryFilter(destination.country),
+          path: "treasuryCashLocal",
+          inc: { treasuryBalance: amount },
+          note: "Deliver withheld corporate tax into spendable Treasury cash and fiscal position",
+        });
+      }
     }
     const transition: BankingTransition = {
       key,
@@ -995,7 +1095,7 @@ export async function settleCorporateOperatingCashLegacy(
       // Each member corporation and Treasury appears once, so the debits (a
       // funded turn's usual negative nets) deliver in fixed round trips too.
       batchIndependentDebits: true,
-      projections: [],
+      projections: batchProjections,
       event: {
         kind: "monetary.executed",
         command: "turn.corporation.operatingNetCashBatch",

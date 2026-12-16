@@ -3,7 +3,9 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
-import type { State, StatePartyOrg, NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getStateLean } from "@/lib/utils/demographics";
 import { buildStatePartyRows } from "@/lib/states/buildStatePartyRows";
@@ -47,7 +49,12 @@ export async function GET(
       return errorResponse(403, "Not authorized");
     }
 
-    const states = await statesCollection(db).find({ countryId }).toArray();
+    const states = await statesCollection(db)
+      .find(
+        { countryId },
+        { projection: { _id: 1, name: 1, cachedEconomicLean: 1, cachedSocialLean: 1 } }
+      )
+      .toArray();
     const orgRows = await statePartyOrgCollection(db)
       .find({ partyId: partyIdStr, countryId })
       .toArray();
@@ -66,7 +73,7 @@ export async function GET(
       .filter((c): c is NonNullable<typeof c> => c != null);
     const chairs = chairIds.length
       ? await charactersCollection(db)
-          .find({ _id: { $in: chairIds } })
+          .find({ _id: { $in: chairIds } }, { projection: { _id: 1, name: 1 } })
           .toArray()
       : [];
     const chairNameById: Record<string, string> = {};

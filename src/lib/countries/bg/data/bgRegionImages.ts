@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Bulgaria's five regions (Wikimedia Commons
  * via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/bg/bgRegions.ts` /
+ * (= `states._id`, matching `src/lib/countries/bg/data/bgRegions.ts` /
  * `bgRegions1953.ts`).
  */
 const BG_REGION_IMAGES: Record<string, string> = {

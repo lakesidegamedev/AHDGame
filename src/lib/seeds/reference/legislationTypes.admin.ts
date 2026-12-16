@@ -6,6 +6,6 @@
  *
  * DO NOT EDIT MANUALLY - changes will be overwritten by the admin panel.
  */
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 
 export const adminLegislationTypes: LegislationType[] = [];

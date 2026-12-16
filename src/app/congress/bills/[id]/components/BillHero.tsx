@@ -2,7 +2,7 @@ import Link from "next/link";
 import { WikiHelpLink } from "@/components/wiki/WikiHelpLink";
 import { BillProposalChip } from "@/components/bills/BillProposalChip";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
-import type { BillDetail } from "../types";
+import type { BillDetail } from "../../../../../lib/legislature/dto/billDetail";
 import { chamberLabel } from "../billHelpers";
 import { StatusBadge } from "./StatusBadge";
 import { DeadlineCountdown } from "./DeadlineCountdown";

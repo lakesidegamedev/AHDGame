@@ -5,7 +5,11 @@ import { PositionBadges } from "@/components/PositionBadges";
 import type { BillDisplay } from "@/lib/legislature/dto/billDisplay";
 import { BillVoteIndicator } from "./BillVoteIndicator";
 import { BillProposalChip } from "./BillProposalChip";
-import { KickerLabel, StatusPill, TheCountRail } from "@/components/legislature/dispatch";
+import {
+  KickerLabel,
+  StatusPill,
+  TheCountRail,
+} from "@/components/legislature/dispatch/primitives";
 import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
 import { useGameClock } from "@/contexts/useGameClock";

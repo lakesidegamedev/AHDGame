@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { ShareOffer } from "../types";
+import type { ShareOffer } from "@/lib/db/types/shareListings";
 import type { CollectionSource } from "./source";
 
 /**

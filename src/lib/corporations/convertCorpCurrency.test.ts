@@ -3,7 +3,8 @@ import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { convertCorpCurrency } from "./convertCorpCurrency";
-import type { Corporation, CorporateSector, ShareOrder, ShareListing } from "@/lib/db/types";
+import type { Corporation, CorporateSector, ShareOrder } from "@/lib/db/types/corporation";
+import type { ShareListing } from "@/lib/db/types/shareListings";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));

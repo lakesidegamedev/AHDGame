@@ -1,7 +1,9 @@
 import type { SectorTaxAssessment } from "@/lib/corporations/rules/sectorTaxes";
+import type { UniversalTaxAccumulatorByCountry } from "./universalTaxTurn";
 import type { SettledProfitEntry } from "@/lib/market/producerMarket/rules/recentSettledProfit";
 import { settleCorporationAccounts } from "@/lib/turn/corporation/settleCorporationAccounts";
 import { presetUsesSocietyPressures } from "@/lib/societyPressures/preset";
+import { productAdvertisingDenominationWitness } from "@/lib/products/rules/productAdvertising";
 
 /**
  * The per-turn corporation ledger: why a corp lost money this turn. processSectors
@@ -147,6 +149,9 @@ function prepareProcessSectors(
     commandEconomyEnabled,
     labour,
     market,
+    isFunded: funded != null,
+    fundedReceiptsBySectorId: funded?.receiptsBySectorId,
+    fundedValuationBySectorId: funded ? new Map() : undefined,
     wageIndexByState,
     automationIndexByState,
     labourDemandByState,
@@ -173,6 +178,7 @@ function prepareProcessSectors(
   const corpDividendPaymentsAnchorByCorpId = new Map<string, number>();
   // Same idea for corporate holders: excluded from the dividend-received tax.
   const corpDividendTaxedAtSourceAnchorByCorpId = new Map<string, number>();
+  const corpDividendTaxableInclusionAnchorByCorpId = new Map<string, number>();
   const passThroughPhase = passThroughReformPhase(
     currentTurn,
     lookups.passThroughOwnerTaxStartTurn
@@ -216,6 +222,19 @@ function prepareProcessSectors(
     (sum, [, value]) => sum + value,
     0
   );
+  const advertisingSellerQuotes = advertisingSellerDeliveredValues.flatMap(([sellerId, value]) => {
+    const seller = lookups.corpById.get(sellerId);
+    if (!seller) return [];
+    return [
+      {
+        corporationId: sellerId,
+        deliveredValueAnchor: value,
+        currencyCode: resolveCorpLiquidCurrencyCode(seller) ?? "USD",
+        localPerAnchor: fxRateForCorpFromMap(seller, lookups.exchangeRatesByCurrency),
+        ...productAdvertisingDenominationWitness(seller),
+      },
+    ];
+  });
   const marketingOrderWeightByBuyerId = new Map<string, number>();
   if (market.clearingEnabled && totalAdvertisingDeliveredValueAnchor > 0) {
     for (const corp of lookups.corporations) {
@@ -282,12 +301,14 @@ function prepareProcessSectors(
   const foreignIncomeByOperatingState = new Map<string, number>();
   // O1c (design §5): paid growth cost per operating state → region capital stock.
   const growthInvestmentByOperatingState = new Map<string, number>();
+  const universalTaxByCountry: UniversalTaxAccumulatorByCountry = new Map();
   return {
     kind: "context" as const,
     context: {
       addToPaymentMap,
       advertisingSellerCorpIds,
       advertisingSellerDeliveredValues,
+      advertisingSellerQuotes,
       automationDisplacedByState,
       automationIndexByState,
       capitalDividendPayments,
@@ -295,6 +316,7 @@ function prepareProcessSectors(
       corpDividendPaymentsAnchorByCorpCurrency,
       corpDividendPaymentsAnchorByCorpId,
       corpDividendTaxedAtSourceAnchorByCorpId,
+      corpDividendTaxableInclusionAnchorByCorpId,
       corpGrowthDenomByCorpId,
       corpGrowthNumerByCorpId,
       corpOps,
@@ -342,6 +364,7 @@ function prepareProcessSectors(
       totalMarketingOrderWeight,
       totalRevenueGenerated,
       treasuryCashLedgerEnabled,
+      universalTaxByCountry,
       updatedEarningsHistoryByCorpId,
       wageIndexByState,
       labourDemandByState,

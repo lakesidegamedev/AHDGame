@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
-import type { Tariff } from "@/lib/db/types";
+import type { Tariff } from "@/lib/db/types/tariff";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { tariffsCollection } from "@/lib/db/repositories/tariffs";
 

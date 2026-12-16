@@ -159,9 +159,6 @@ const SIZE_CAP_EXEMPT = [
   // Tech-tree early-fill node tables: declarative NodeSpec entries per sector,
   // zero functions or branches; consumed by buildTreeForSector.
   "src/lib/constants/techTree/earlySectorFill.ts",
-  "src/lib/constants/usCabinetMechanics.ts",
-  "src/lib/constants/ukCabinetMechanics.ts",
-  "src/lib/constants/cnCabinetMechanics.ts",
   "src/lib/constants/metricDefinitionsTables.ts",
   // The world alignment roster: one declarative row per entity (key, name, tier,
   // 1953 status, map feature ids, metropole) and no runtime logic. It grows by a
@@ -172,11 +169,6 @@ const SIZE_CAP_EXEMPT = [
   "src/lib/crises/templates.ts",
   // Pure-data tech-tree node declarations (NodeSpec records, no logic).
   "src/lib/constants/techTree/nodes.ts",
-  // Pure-data political-legislation catalogs (SP3): 109 authored laws per
-  // country transcribed from the approved design docs — declarative
-  // PoliticalLaw records only, validated by validate.ts, no logic.
-  "src/lib/politicalLegislation/laws/ruLaws.ts",
-  "src/lib/politicalLegislation/laws/ddLaws.ts",
 ];
 
 // Files currently over the size threshold whose decomposition is tracked in

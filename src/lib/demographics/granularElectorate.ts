@@ -122,7 +122,7 @@ import type {
   CensusGroupView,
   Layer1TurnoutOverlay,
   StateDemographics,
-} from "@/lib/db/types";
+} from "@/lib/db/types/demographics";
 import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
 import type { EnrichedCandidate } from "@/lib/elections/engine/types";
 import type { CountryId } from "@/lib/constants/countries";
@@ -313,7 +313,7 @@ export function campaignContactByBucket(
 // ─── Cell → unit derivation (memoized) ──────────────────────────────────────
 
 const UNIT_CACHE = new Map<string, GranularElectorateUnit[] | null>();
-const UNIT_CACHE_MAX = 800;
+const UNIT_CACHE_MAX = 4000;
 
 /** Test seam: clear the memoized unit cache. */
 export function clearGranularElectorateCache(): void {

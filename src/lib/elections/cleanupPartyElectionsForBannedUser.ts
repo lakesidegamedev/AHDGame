@@ -12,13 +12,14 @@
 
 import type { Db, ObjectId } from "mongodb";
 import type {
-  StatePartyCandidate,
-  StatePartyVote,
-  NationalPartyCandidate,
-  NationalPartyVote,
   NationalCommitteeCandidate,
   NationalCommitteeVote,
-} from "@/lib/db/types";
+} from "@/lib/db/types/nationalCommitteeElection";
+import type {
+  NationalPartyCandidate,
+  NationalPartyVote,
+} from "@/lib/db/types/nationalPartyElection";
+import type { StatePartyCandidate, StatePartyVote } from "@/lib/db/types/statePartyElection";
 import { cleanupCaucusParticipationForCharacters } from "@/lib/caucus/cleanupCaucusParticipationForCharacters";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statePartyCandidatesCollection } from "@/lib/db/repositories/statePartyCandidates";

@@ -323,6 +323,99 @@ export function newHouseholdIncomeMoves(
 export const NEW_HOUSEHOLD_INCOME_KIND = "producer_household_new_income";
 /** Money-move kind of the spending power top-up: newly created money too. */
 export const HOUSEHOLD_SPENDING_POWER_KIND = "producer_household_spending_power";
+/** Money-move kind of conserved spending-power transfers from externalBroadMoney (delta M2 = 0). */
+export const HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND = "producer_household_spending_power_transfer";
+
+/**
+ * Conserved double-entry spending-power transfers from a country's existing
+ * broad-money pool (`centralBanks.externalBroadMoney`) to its state household
+ * wallets (`producerEconomyAccounts`).
+ *
+ * One atomic move per country (one guarded debit on `externalBroadMoney` plus
+ * matching per-state wallet credits summing to the exact debit) guarantees
+ * zero M2 creation, zero overdraft, and no repeated debit account across states.
+ */
+export function conservedHouseholdSpendingPowerMoves(
+  worldEpoch: string,
+  turn: number,
+  rows: readonly {
+    countryId: string;
+    centralBankId: string;
+    currencyCode: string;
+    localPerAnchor: number;
+    centralBankCashLocal: number;
+    credits: readonly { walletId: string; amountLocal: number }[];
+  }[]
+): MoneyMove[] {
+  return rows
+    .filter((r) => positive(r.localPerAnchor) > 0 && positive(r.centralBankCashLocal) > 0)
+    .flatMap((r) => {
+      const valid = r.credits
+        .filter((c) => positive(c.amountLocal) >= 0.01)
+        .sort((a, b) => (a.walletId < b.walletId ? -1 : 1));
+      if (valid.length === 0) return [];
+      const rawTotal = valid.reduce((sum, c) => sum + c.amountLocal, 0);
+      if (!(rawTotal > 0)) return [];
+      const scale = Math.min(1, r.centralBankCashLocal / rawTotal);
+      const roundedCredits = valid
+        .map((c) => ({
+          walletId: c.walletId,
+          cents: Math.floor(c.amountLocal * scale * 100),
+        }))
+        .filter((c) => c.cents > 0);
+      if (roundedCredits.length === 0) return [];
+      const sumCents = roundedCredits.reduce((sum, c) => sum + c.cents, 0);
+      const debitAmount = cashAmountWithinPrecision(r.centralBankCashLocal, -sumCents / 100);
+      if (
+        !(debitAmount > 0) ||
+        debitAmount > r.centralBankCashLocal ||
+        !cashDeltaIsRepresented(r.centralBankCashLocal, -debitAmount)
+      )
+        return [];
+
+      // Trim exactly the difference from the represented debit. Rounding each
+      // credit again can put their sum outside the bank balance's precision.
+      let centsToTrim = sumCents - Math.round(debitAmount * 100);
+      if (centsToTrim > 0) {
+        const largestFirst = [...roundedCredits].sort((a, b) => b.cents - a.cents);
+        for (const credit of largestFirst) {
+          const trim = Math.min(credit.cents, centsToTrim);
+          credit.cents -= trim;
+          centsToTrim -= trim;
+          if (centsToTrim === 0) break;
+        }
+      }
+      const finalCredits = roundedCredits.filter((credit) => credit.cents > 0);
+      const val = { currencyCode: r.currencyCode, localPerAnchor: r.localPerAnchor };
+      return [
+        {
+          key: `producer-hh-spending-power-transfer:${worldEpoch}:${turn}:${r.countryId}`,
+          kind: HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND,
+          turn,
+          legs: [
+            {
+              kind: "debit" as const,
+              amount: debitAmount,
+              valuation: val,
+              collection: "centralBanks",
+              filter: { _id: r.centralBankId, externalBroadMoney: { $gte: debitAmount } },
+              path: "externalBroadMoney",
+              note: "conserved household spending power transferred from broad-money pool",
+            },
+            ...finalCredits.map((c) => ({
+              kind: "credit" as const,
+              amount: c.cents / 100,
+              valuation: val,
+              collection: PRODUCER_ACCOUNTS,
+              filter: { _id: c.walletId },
+              path: "cash",
+              note: "conserved household spending power transfer",
+            })),
+          ],
+        },
+      ];
+    });
+}
 
 /** Burns what a public buyer did not spend. */
 export function publicReturnMoves(
@@ -356,6 +449,24 @@ export function publicReturnMoves(
     }));
 }
 
+type PublicWallet = WalletAmount & {
+  countryId: string;
+  budgetId: string;
+  resetTarget?: ResetTreasuryCashTarget;
+};
+
+function treasuryLeg(budgetId: string, target?: ResetTreasuryCashTarget, minimum?: number) {
+  const path = target?.path ?? "treasuryCashLocal";
+  return {
+    collection: target?.collection ?? "federalBudget",
+    filter: {
+      ...(target?.filter ?? { _id: budgetId }),
+      ...(minimum === undefined ? {} : { [path]: { $gte: minimum } }),
+    },
+    path,
+  } as const;
+}
+
 /**
  * Fiscal scale stage 2: the public buyer's funding is paid from the Treasury's
  * real cash instead of minted. One move per country (never batched: each has
@@ -364,7 +475,7 @@ export function publicReturnMoves(
 export function treasuryPublicFundingMoves(
   worldEpoch: string,
   turn: number,
-  rows: readonly (WalletAmount & { countryId: string; budgetId: string })[]
+  rows: readonly PublicWallet[]
 ): MoneyMove[] {
   return rows
     .filter((r) => positive(r.amountLocal) > 0)
@@ -377,9 +488,7 @@ export function treasuryPublicFundingMoves(
           kind: "debit",
           amount: r.amountLocal,
           valuation: valuation(r),
-          collection: "federalBudget",
-          filter: { _id: r.budgetId, treasuryCashLocal: { $gte: r.amountLocal } },
-          path: "treasuryCashLocal",
+          ...treasuryLeg(r.budgetId, r.resetTarget, r.amountLocal),
           note: "public purchases paid from Treasury cash",
         },
         {
@@ -399,7 +508,7 @@ export function treasuryPublicFundingMoves(
 export function treasuryPublicReturnMoves(
   worldEpoch: string,
   turn: number,
-  rows: readonly (WalletAmount & { countryId: string; budgetId: string })[]
+  rows: readonly PublicWallet[]
 ): MoneyMove[] {
   return rows
     .filter((r) => positive(r.amountLocal) > 0)
@@ -421,10 +530,107 @@ export function treasuryPublicReturnMoves(
           kind: "credit",
           amount: r.amountLocal,
           valuation: valuation(r),
-          collection: "federalBudget",
-          filter: { _id: r.budgetId },
-          path: "treasuryCashLocal",
+          ...treasuryLeg(r.budgetId, r.resetTarget),
           note: "unspent public funding returns to Treasury cash",
+        },
+      ],
+    }));
+}
+
+/** Canonical cash location of a state/regional budget (`regionalBudgets.financing.cash` or `stateBudgets.balance`). */
+export interface StateBudgetCashSource {
+  collection: "stateBudgets" | "regionalBudgets";
+  budgetId: string;
+  path: "balance" | "financing.cash";
+  countryId: string;
+  stateId: string;
+  cashLocal: number;
+}
+
+/**
+ * Funds each state's public transport buyer strictly from that state's
+ * canonical budget cash (`regionalBudgets.financing.cash` or
+ * `stateBudgets.balance`). Never draws federal Treasury cash and never mints
+ * money on any fiscal stage. One guarded move per state (never batched).
+ */
+export function statePublicFundingMoves(
+  worldEpoch: string,
+  turn: number,
+  rows: readonly (WalletAmount & {
+    countryId: string;
+    stateId: string;
+    collection: "stateBudgets" | "regionalBudgets";
+    budgetId: string;
+    path: "balance" | "financing.cash";
+  })[]
+): MoneyMove[] {
+  return rows
+    .filter((r) => positive(r.amountLocal) > 0)
+    .map((r) => ({
+      key: `producer-state-public-funding:${worldEpoch}:${turn}:${r.countryId}:${r.stateId}`,
+      kind: "producer_state_public_funding",
+      turn,
+      legs: [
+        {
+          kind: "debit",
+          amount: r.amountLocal,
+          valuation: valuation(r),
+          collection: r.collection,
+          filter: { _id: r.budgetId, [r.path]: { $gte: r.amountLocal } },
+          path: r.path,
+          note: "state transport purchases paid from state/regional budget cash",
+        },
+        {
+          kind: "credit",
+          amount: r.amountLocal,
+          valuation: valuation(r),
+          collection: PRODUCER_ACCOUNTS,
+          filter: { _id: r.walletId },
+          path: "cash",
+          note: "state public transport buyer funding",
+        },
+      ],
+    }));
+}
+
+/** Returns unspent state public transport funding directly to the originating state/regional budget. */
+export function statePublicReturnMoves(
+  worldEpoch: string,
+  turn: number,
+  rows: readonly (WalletAmount & {
+    countryId: string;
+    stateId: string;
+    collection: "stateBudgets" | "regionalBudgets";
+    budgetId: string;
+    path: "balance" | "financing.cash";
+  })[]
+): MoneyMove[] {
+  // Keep rounding residue below half a native cent in the buyer wallet so
+  // the next return can include it without claiming a cash move for dust.
+  return rows
+    .filter((r) => positive(r.amountLocal) >= 0.005)
+    .map((r) => ({
+      key: `producer-state-public-return:${worldEpoch}:${turn}:${r.countryId}:${r.stateId}`,
+      kind: "producer_state_public_return",
+      turn,
+      legs: [
+        {
+          kind: "debit",
+          amount: r.amountLocal,
+          valuation: valuation(r),
+          collection: PRODUCER_ACCOUNTS,
+          filter: { _id: r.walletId, cash: { $gte: r.amountLocal } },
+          path: "cash",
+          note: "unspent state public transport funding",
+        },
+        {
+          kind: "credit",
+          amount: r.amountLocal,
+          valuation: valuation(r),
+          collection: r.collection,
+          filter: { _id: r.budgetId },
+          path: r.path,
+          note: "unspent state public transport funding returns to state/regional budget cash",
         },
       ],
     }));
@@ -434,6 +640,8 @@ export function treasuryPublicReturnMoves(
  * Fiscal scale stage 2: one country's tax collected from its household
  * wallets into Treasury cash. Each wallet debit is guarded by its own cash.
  */
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
+
 export function fiscalTaxMove(input: {
   worldEpoch: string;
   turn: number;
@@ -442,6 +650,7 @@ export function fiscalTaxMove(input: {
   currencyCode: string;
   localPerAnchor: number;
   byPayer: readonly { id: string; amount: number }[];
+  resetTarget?: ResetTreasuryCashTarget;
 }): MoneyMove | null {
   const rows = input.byPayer.filter((row) => positive(row.amount) > 0);
   const total = rows.reduce((sum, row) => sum + row.amount, 0);
@@ -465,9 +674,9 @@ export function fiscalTaxMove(input: {
         kind: "credit" as const,
         amount: total,
         valuation: v,
-        collection: "federalBudget",
-        filter: { _id: input.budgetId },
-        path: "treasuryCashLocal",
+        collection: input.resetTarget ? input.resetTarget.collection : "federalBudget",
+        filter: input.resetTarget ? input.resetTarget.filter : { _id: input.budgetId },
+        path: input.resetTarget ? input.resetTarget.path : "treasuryCashLocal",
         note: "household taxes into Treasury cash",
       },
     ],
@@ -539,6 +748,99 @@ export function investmentReturnMoves(
         },
       ],
     }));
+}
+
+export interface CapexEscrowRefundRow {
+  corpId: string;
+  filter: Record<string, unknown>;
+  amountLocal: number;
+  currencyCode: string;
+  localPerAnchor: number;
+}
+
+/**
+ * Returns leftover `material_v1` contingency escrow back to each corporation
+ * upon order completion, drawing from the capex sink where placement stored it.
+ */
+export function capexEscrowRefundMoves(
+  worldEpoch: string,
+  turn: number,
+  rows: readonly CapexEscrowRefundRow[]
+): MoneyMove[] {
+  return rows
+    .filter((r) => positive(r.amountLocal) > 0)
+    .map((r) => {
+      const v = { currencyCode: r.currencyCode, localPerAnchor: r.localPerAnchor };
+      return {
+        key: `producer-capex-escrow-refund:${worldEpoch}:${turn}:${r.corpId}`,
+        kind: "producer_capex_escrow_refund",
+        turn,
+        legs: [
+          {
+            kind: "mint",
+            amount: r.amountLocal,
+            valuation: v,
+            note: "unused capex contingency buffer returned from capex sink",
+          },
+          {
+            kind: "credit",
+            amount: r.amountLocal,
+            valuation: v,
+            collection: "corporations",
+            filter: r.filter,
+            path: "liquidCapital",
+            note: "unused capex escrow refunded on build completion",
+          },
+        ],
+      };
+    });
+}
+
+export interface CapexTreasuryEscrowRefundRow {
+  countryId: string;
+  budgetId: string;
+  amountLocal: number;
+  currencyCode: string;
+  localPerAnchor: number;
+  resetTarget?: ResetTreasuryCashTarget;
+}
+
+/**
+ * Returns leftover `material_v1` contingency escrow from Treasury-funded SOE
+ * growth orders back to the owning country's National Treasury cash.
+ */
+export function capexTreasuryEscrowRefundMoves(
+  worldEpoch: string,
+  turn: number,
+  rows: readonly CapexTreasuryEscrowRefundRow[]
+): MoneyMove[] {
+  return rows
+    .filter((r) => positive(r.amountLocal) > 0)
+    .map((r) => {
+      const v = { currencyCode: r.currencyCode, localPerAnchor: r.localPerAnchor };
+      return {
+        key: `producer-capex-treasury-refund:${worldEpoch}:${turn}:${r.countryId}`,
+        kind: "producer_capex_treasury_refund",
+        turn,
+        legs: [
+          {
+            kind: "mint",
+            amount: r.amountLocal,
+            valuation: v,
+            note: "unused SOE capex contingency buffer returned from capex sink",
+          },
+          {
+            kind: "credit",
+            amount: r.amountLocal,
+            valuation: v,
+            collection: r.resetTarget ? r.resetTarget.collection : "federalBudget",
+            filter: r.resetTarget ? r.resetTarget.filter : { _id: r.budgetId },
+            path: r.resetTarget ? r.resetTarget.path : "treasuryCashLocal",
+            note: "unused SOE capex escrow refunded to Treasury on build completion",
+          },
+        ],
+      };
+    });
 }
 
 /**
@@ -636,7 +938,11 @@ const AUTOMATION_LEVY_FLOW: RevenueFlow = {
   noBudget: "automation levies of a country without a budget",
 };
 
-export type RevenueRow = WalletAmount & { countryId: string; budgetId: string | null };
+export type RevenueRow = WalletAmount & {
+  countryId: string;
+  budgetId: string | null;
+  resetTarget?: ResetTreasuryCashTarget;
+};
 
 function collectedRevenueMoves(
   flow: RevenueFlow,
@@ -665,9 +971,7 @@ function collectedRevenueMoves(
               kind: "credit" as const,
               amount: r.amountLocal,
               valuation: valuation(r),
-              collection: "federalBudget",
-              filter: { _id: r.budgetId },
-              path: "treasuryCashLocal",
+              ...treasuryLeg(r.budgetId, r.resetTarget),
               note: flow.intoTreasury,
             }
           : {
@@ -876,10 +1180,14 @@ export function producerMoveLedgerLegs(move: MoneyMove): LedgerLeg[] | null {
       });
       continue;
     }
-    if (leg.collection === "equityMarketPools") {
-      // `equityMarketPools` is conservation-checked by `poolConservationResidual`
-      // rather than `balanceSnapshot`; represent its debit on the shadow ledger
-      // as a named excluded-pool transfer contra so `economy_wallet` reconciles.
+    if (
+      leg.collection === "equityMarketPools" ||
+      leg.collection === "stateBudgets" ||
+      leg.collection === "regionalBudgets"
+    ) {
+      // `equityMarketPools`, `stateBudgets`, and `regionalBudgets` are outside
+      // `balanceSnapshot`; represent their leg on the shadow ledger as a named
+      // transfer contra so `economy_wallet` reconciles.
       const sign = leg.kind === "debit" ? -1 : 1;
       legs.push({
         account: mintSinkAccount(leg.kind === "debit" ? 1 : -1, move.kind, currency),
@@ -895,7 +1203,7 @@ export function producerMoveLedgerLegs(move: MoneyMove): LedgerLeg[] | null {
         ? "corporation"
         : leg.collection === PRODUCER_ACCOUNTS
           ? "economy_wallet"
-          : leg.collection === "federalBudget"
+          : leg.collection === "federalBudget" || leg.collection === "resetNationalTreasuries"
             ? "government_cash"
             : leg.collection === "bondMarketPools"
               ? "bond_pool"

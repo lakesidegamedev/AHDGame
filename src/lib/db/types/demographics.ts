@@ -1,4 +1,4 @@
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /**
  * Known US demographic category IDs. The type is widened to `string` to allow

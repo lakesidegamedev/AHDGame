@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { EconomicVitalSigns } from "../types";
+import type { EconomicVitalSigns } from "@/lib/db/types/economicVitalSigns";
 import type { CollectionSource } from "./source";
 
 /**

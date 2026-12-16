@@ -137,6 +137,34 @@ describe("POST ceo/accept — seat type reset", () => {
     const [, update] = db.collectionMocks["corporations"]!.updateOne.mock.calls[0];
     expect(update.$unset).toHaveProperty("caretakerCeo");
   });
+
+  it("clears ceoInterim and the vacancy start when a permanent CEO accepts", async () => {
+    const { resolveCorporation } = await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(resolveCorporation).mockResolvedValue({
+      ok: true,
+      corporation: {
+        _id: corpId,
+        name: "Test Corp",
+        pendingCeoCharacterId: charId,
+        headquartersState: "CA",
+        countryId: "US",
+        ceoId: undefined,
+        ceoVacant: true,
+        ceoInterim: true,
+        ceoVacantSinceTurn: 40,
+        userId,
+      },
+    } as never);
+    const { POST } = await import("./route");
+    const res = await POST(req(), { params: Promise.resolve({ id: corpId.toString() }) });
+    expect(res.status).toBe(200);
+    const [, update] = db.collectionMocks["corporations"]!.updateOne.mock.calls[0];
+    expect(update.$unset).toMatchObject({
+      ceoInterim: "",
+      ceoVacantSinceTurn: "",
+      caretakerCeo: "",
+    });
+  });
 });
 
 describe("POST ceo/accept — offer claim", () => {
@@ -152,7 +180,18 @@ describe("POST ceo/accept — offer claim", () => {
     expect(filter).toEqual({ _id: corpId, pendingCeoCharacterId: charId });
   });
 
+  it("clears old CEO votes once the new CEO is seated", async () => {
+    db.collection("corporationCeoVotes");
+    const { POST } = await import("./route");
+    const res = await POST(req(), { params: Promise.resolve({ id: corpId.toString() }) });
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.corporationCeoVotes!.deleteMany).toHaveBeenCalledWith({
+      corporationId: corpId,
+    });
+  });
+
   it("returns 409 and opens no tenure when the offer was withdrawn or already taken", async () => {
+    db.collection("corporationCeoVotes");
     db.collectionMocks["corporations"]!.updateOne.mockResolvedValueOnce({
       matchedCount: 0,
       modifiedCount: 0,
@@ -162,5 +201,28 @@ describe("POST ceo/accept — offer claim", () => {
     expect(res.status).toBe(409);
     const { openCeoTenure } = await import("@/lib/corporations/ceoHistory");
     expect(openCeoTenure).not.toHaveBeenCalled();
+    expect(db.collectionMocks.corporationCeoVotes!.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("rejects acceptance while a board-ousted CEO is still in the 48-turn cooldown", async () => {
+    const { resolveCorporation } = await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(resolveCorporation).mockResolvedValue({
+      ok: true,
+      corporation: {
+        _id: corpId,
+        name: "Test Corp",
+        pendingCeoCharacterId: charId,
+        headquartersState: "CA",
+        countryId: "US",
+        ceoId: undefined,
+        ceoOusterCooldowns: { [charId.toString()]: 100 },
+        userId,
+      },
+    } as never);
+    const { POST } = await import("./route");
+    const res = await POST(req(), { params: Promise.resolve({ id: corpId.toString() }) });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toContain("20 more turns");
+    expect(db.collectionMocks["corporations"]!.updateOne).not.toHaveBeenCalled();
   });
 });

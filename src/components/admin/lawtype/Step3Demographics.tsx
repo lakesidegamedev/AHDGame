@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { DemographicTargeting } from "@/lib/db/types";
+import type { DemographicTargeting } from "@/lib/db/types/legislation";
 
 interface BucketOption {
   id: string;

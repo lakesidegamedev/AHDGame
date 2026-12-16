@@ -8,7 +8,7 @@ import {
 } from "./__fixtures__/marketCandidates";
 import { CAPACITY_ANCHOR_YEAR } from "@/lib/constants/capacityEconomy";
 import { AUTOPILOT_MODIFIERS } from "@/lib/corporations/autopilot";
-import { ceoArchetypeModifiers } from "../ceoArchetype";
+import { ceoArchetypeModifiers } from "../../npp/ceoArchetype";
 import { makeNppCorpDecision } from "./makeCorpDecision";
 import {
   AUTOPILOT_CAPEX_CASH_SHARE,

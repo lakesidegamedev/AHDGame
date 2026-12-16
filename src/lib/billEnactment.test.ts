@@ -126,6 +126,28 @@ describe("onBillEnacted", () => {
     }
   );
 
+  it("refunds influence without modifying actions if no actions were paid", async () => {
+    const chairId = new ObjectId();
+    db.collection("characters").findOne.mockResolvedValue({
+      actions: 200,
+      nationalInfluence: 2,
+      stats: { energy: 1 },
+    });
+    const bill = {
+      ...createBill({ stateId: "SCO", countryId: "UK" }),
+      legislationTypeId: undefined,
+      provisions: [{ type: "end_subsidy" as const, scopeType: "economy_wide" as const }],
+      proposalPayerId: chairId,
+      proposalActionCost: 0,
+      proposalNpiCost: 5,
+    };
+    await onBillEnacted(db as unknown as Db, bill as Parameters<typeof onBillEnacted>[1], 100);
+    expect(db.collection("characters").updateOne).toHaveBeenCalledWith(
+      { _id: chairId },
+      { $set: { updatedAt: expect.any(Date) }, $inc: { nationalInfluence: 5 } }
+    );
+  });
+
   it.each([false, true])(
     "refunds governor-queued bills (explicit payer=%s)",
     async (explicitPayer) => {

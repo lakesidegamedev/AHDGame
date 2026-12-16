@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /** Finland 1953 — the postwar republic. Pop ~4.15M; GDP in millions of OLD
  *  markka (pre-1963 unit; redenominated 100:1 — see INITIAL_RATES_1953).

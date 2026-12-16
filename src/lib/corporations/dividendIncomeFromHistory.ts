@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { CorporationHistory } from "@/lib/db/types";
+import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
 
 export type CorpHistoryDividendRow = Pick<

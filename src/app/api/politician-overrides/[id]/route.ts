@@ -4,7 +4,7 @@ import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
-import type { PoliticianOverride } from "@/lib/db/types";
+import type { PoliticianOverride } from "@/lib/db/types/politicianOverride";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { politicianOverridesCollection } from "@/lib/db/repositories/politicianOverrides";
 

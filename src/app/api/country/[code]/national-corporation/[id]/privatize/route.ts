@@ -91,10 +91,10 @@ export async function POST(request: Request, { params }: RouteParams) {
         );
       }
 
-      const source = await corporationsCollection(db).findOne({
-        ...idQuery,
-        countryOwnerId: countryId,
-      });
+      const source = await corporationsCollection(db).findOne(
+        { ...idQuery, countryOwnerId: countryId },
+        { projection: { _id: 1, countryOwnerId: 1, ownershipState: 1 } }
+      );
       if (!source || !isStateOwned(source)) {
         return errorResponse(404, "National Corporation not found for this country.");
       }

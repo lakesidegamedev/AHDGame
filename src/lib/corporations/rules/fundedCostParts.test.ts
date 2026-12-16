@@ -36,3 +36,23 @@ describe("fundedCostParts", () => {
     expect(parts.growthAnchor).toBeNull();
   });
 });
+
+it("breaks out maintenance from the running bill without counting it twice", () => {
+  const parts = fundedCostParts(
+    {
+      otherOperatingPaid: 10,
+      otherOperatingArrears: 2,
+      idleOperatingCost: 2,
+      overproductionMaintenance: { wear: 8, cost: 1.5 },
+    },
+    null,
+    4,
+    (value) => value
+  );
+  expect(parts).toMatchObject({
+    idleUpkeepAnchor: 8,
+    siteRunningAnchor: 34,
+    overproductionMaintenanceAnchor: 6,
+    productionWear: 8,
+  });
+});

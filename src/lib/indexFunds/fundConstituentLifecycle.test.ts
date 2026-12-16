@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { findRemovedConstituentHoldings } from "./fundConstituentLifecycle";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 
 describe("findRemovedConstituentHoldings", () => {
   const keptId = new ObjectId();

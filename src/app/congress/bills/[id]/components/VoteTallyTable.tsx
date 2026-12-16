@@ -1,4 +1,4 @@
-import type { VoteByParty } from "../types";
+import type { VoteByParty } from "../../../../../lib/legislature/dto/billDetail";
 
 const numericHeadClass = "text-right py-2 px-2 font-medium tabular-nums whitespace-nowrap";
 const numericCellClass = "text-right py-1.5 px-2 tabular-nums whitespace-nowrap";

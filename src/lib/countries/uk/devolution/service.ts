@@ -9,7 +9,9 @@ import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import type { Db, Filter } from "mongodb";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import type { GameState } from "@/lib/db/types/gameState";
-import type { Election, ElectedOfficial, StatePolicy } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { StatePolicy } from "@/lib/db/types/statePolicy";
 
 import {
   applyUKDevolutionPolicy,

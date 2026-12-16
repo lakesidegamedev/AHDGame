@@ -15,7 +15,7 @@
  * to national GDP. House seats: 2nd Bundestag 487 total, proportional by Land
  * population (excl. Saarland; Berlin observers ~22 seats).
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const deRegions1953: State[] = [
   // ── Süden ──────────────────────────────────────────────────────────────────

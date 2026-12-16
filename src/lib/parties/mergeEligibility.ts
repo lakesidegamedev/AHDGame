@@ -4,7 +4,7 @@
  * proposal creation and again before any merger transfers.
  */
 import type { Db } from "mongodb";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getPartyPresenceMap, getCountryRegionIds, getTerritoryAdjacency } from "./partyFrontier";
 import { hasMergeAdjacency } from "./rules/mergeAdjacency";
 import { preservesPartyTerritory } from "./rules/territory";

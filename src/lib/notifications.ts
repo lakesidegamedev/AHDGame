@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { NotificationType, Notification } from "@/lib/db/types";
+import type { NotificationType, Notification } from "@/lib/db/types/notifications";
 import { notificationsCollection } from "@/lib/db/repositories/notifications";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 

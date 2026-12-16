@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { renderWithElectionsMessages } from "@/lib/test-utils/renderWithElectionsMessages";
-import { buildRaceIndex, type RaceFilter } from "@/lib/campaignManager/rules";
+import { buildRaceIndex, type RaceFilter } from "@/lib/campaignManager/rules/raceIndex";
 import { election } from "@/lib/campaignManager/rules/__fixtures__/election";
 import { RaceFinder } from "./RaceFinder";
 

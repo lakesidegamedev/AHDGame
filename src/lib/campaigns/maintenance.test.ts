@@ -4,7 +4,7 @@ import {
   calculateMediaMaintenanceAfterDowngrade,
   calculateMediaMaintenanceCosts,
 } from "./maintenance";
-import type { Campaign } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
 
 describe("calculateMaintenanceCosts", () => {
   it("calculates zero maintenance for level 0", () => {

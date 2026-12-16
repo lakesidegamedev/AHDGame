@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 
 interface ResourceAvailabilityPanelProps {
   unit: string;
@@ -14,8 +15,8 @@ interface ResourceAvailabilityPanelProps {
 
 /**
  * Renders per-state extraction ceilings grouped by country.
- * Capacity = max units/turn a state can produce; actual output is capped
- * to this ceiling by the turn processor.
+ * Capacity = max units/day (24 turns) a state can produce; actual output is
+ * capped to this ceiling by the turn processor.
  */
 export default function ResourceAvailabilityPanel({
   unit,
@@ -54,7 +55,8 @@ export default function ResourceAvailabilityPanel({
     });
   }, [capacityByState, stateCountryMap, stateNames, totalCapacity]);
 
-  const utilization = totalCapacity > 0 ? currentSupply / totalCapacity : 0;
+  const dailySupply = currentSupply * TURNS_PER_DAY;
+  const utilization = totalCapacity > 0 ? dailySupply / totalCapacity : 0;
 
   if (byCountry.length === 0) {
     return (
@@ -75,7 +77,8 @@ export default function ResourceAvailabilityPanel({
         <div>
           <h3 className="text-body-lg font-semibold">Resource availability</h3>
           <p className="text-body-sm text-muted">
-            Per-state extraction ceilings (units/turn). Supply cannot exceed these caps.
+            Per-state extraction ceilings (units/day, 24 turns). Daily supply cannot exceed these
+            caps.
           </p>
         </div>
         <div className="text-right">
@@ -83,7 +86,7 @@ export default function ResourceAvailabilityPanel({
           <div className="text-body-lg font-bold tabular-nums">
             {totalCapacity.toLocaleString("en-US")}
           </div>
-          <div className="text-body-sm text-muted">{unit}/turn</div>
+          <div className="text-body-sm text-muted">{unit}/day</div>
         </div>
       </div>
 

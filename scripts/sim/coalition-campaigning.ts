@@ -18,7 +18,7 @@ import {
 } from "../../src/lib/campaignTargeting/rules";
 import { distributeVotesByGroupLevelAllocation } from "../../src/lib/elections/engine/voteDistribution";
 import type { EnrichedCandidate } from "../../src/lib/elections/engine/types";
-import type { DemographicCategory, CensusGroupView } from "../../src/lib/db/types";
+import type { DemographicCategory, CensusGroupView } from "@/lib/db/types/demographics";
 
 const right = { economicLean: 3, socialLean: 3 };
 const left = { economicLean: -3, socialLean: -3 };

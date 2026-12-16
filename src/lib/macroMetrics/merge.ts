@@ -21,7 +21,7 @@
  * points).
  */
 import type { Db, Filter } from "mongodb";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 
@@ -36,15 +36,33 @@ export async function findMergedRegionMetrics(
   return mergeRegionMetrics(macro);
 }
 
+const MERGED_REGION_METRICS_PROJECTION = {
+  _id: 1,
+  countryId: 1,
+  lastUpdated: 1,
+  labourEmployment: 1,
+  economic: 1,
+  population: 1,
+  economicModel: 1,
+  independenceDesire: 1,
+  governance: 1,
+} as const;
+
 /** find the macro store and project each region to the legacy shape. */
 export async function findMergedRegionMetricsMany(
   db: Db,
-  filter: Record<string, unknown>
+  filter: Record<string, unknown>,
+  options?: { projectFields?: boolean }
 ): Promise<StateMetrics[]> {
-  const macro = await macroMetricsCollection<MacroMetricsDoc>(db)
-    .find(filter as Filter<MacroMetricsDoc>)
-    .toArray();
-  return macro
+  const collection = macroMetricsCollection<MacroMetricsDoc>(db);
+  const macro = options?.projectFields
+    ? await collection.find(filter as Filter<MacroMetricsDoc>, {
+        projection: MERGED_REGION_METRICS_PROJECTION,
+      })
+    : await collection.find(filter as Filter<MacroMetricsDoc>);
+  if (typeof macro.batchSize === "function") macro.batchSize(1000);
+  const rows = await macro.toArray();
+  return rows
     .map((doc) => mergeRegionMetrics(doc))
     .filter((doc): doc is StateMetrics => doc != null);
 }
@@ -52,7 +70,12 @@ export async function findMergedRegionMetricsMany(
 export function mergeRegionMetrics(macro: MacroMetricsDoc | null): StateMetrics | null {
   if (!macro) return null;
 
-  const base: Record<string, unknown> = { _id: macro._id, lastUpdated: macro.lastUpdated };
+  const base: Partial<StateMetrics> &
+    Pick<StateMetrics, "_id" | "lastUpdated"> &
+    Record<string, unknown> = {
+    _id: macro._id,
+    lastUpdated: macro.lastUpdated,
+  };
   if (macro.countryId != null) base.countryId = macro.countryId;
   if (macro.labourEmployment != null) base.labourEmployment = macro.labourEmployment;
 
@@ -62,12 +85,14 @@ export function mergeRegionMetrics(macro: MacroMetricsDoc | null): StateMetrics 
   // Put the macro-side governance fields back where consumers expect them:
   // `independenceDesire` (mechanic state) and the objective fiscal pair, which
   // ride the macro doc but are read off `governance` by every consumer.
-  const hoisted: Record<string, unknown> = {};
+  const hoisted: Partial<NonNullable<StateMetrics["governance"]>> & Record<string, unknown> = {};
   if (macro.independenceDesire != null) hoisted.independenceDesire = macro.independenceDesire;
   for (const [k, v] of Object.entries(macro.governance ?? {})) {
     if (v != null) hoisted[k] = v;
   }
-  if (Object.keys(hoisted).length > 0) base.governance = hoisted;
+  if (Object.keys(hoisted).length > 0) {
+    base.governance = hoisted as NonNullable<StateMetrics["governance"]>;
+  }
 
-  return base as unknown as StateMetrics;
+  return base as StateMetrics;
 }

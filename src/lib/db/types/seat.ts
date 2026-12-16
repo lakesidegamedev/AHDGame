@@ -1,4 +1,4 @@
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export interface Seat {
   _id: string; // The seatId: "US-senate-PA-1"

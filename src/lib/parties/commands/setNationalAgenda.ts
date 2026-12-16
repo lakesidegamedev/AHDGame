@@ -1,6 +1,7 @@
 import type { Db, ObjectId } from "mongodb";
 import { ObjectId as ObjectIdCtor } from "mongodb";
-import type { PartyAgenda, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PartyAgenda } from "@/lib/db/types/partyAgendas";
 import type { CountryId } from "@/lib/constants/countries";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { partyAgendasCollection } from "@/lib/db/repositories/partyAgendas";

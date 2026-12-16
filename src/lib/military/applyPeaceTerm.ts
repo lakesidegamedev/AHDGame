@@ -1,6 +1,6 @@
 import type { ClientSession, Collection, Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";
@@ -17,6 +17,7 @@ import {
   FORCED_VOTE_SHARE_PENALTY,
 } from "@/lib/onePartyState/systemConversion";
 import type { PeaceTerm } from "./peaceTerm";
+import { RegionCessionRejected, validateRegionCessionGeography } from "./rules/regionCession";
 import { reunifyByPeaceTerm } from "@/lib/settlement/reunifyByPeaceTerm";
 import { getPeaceOffersCollection } from "@/lib/db/collections/peaceOffers";
 import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
@@ -26,6 +27,7 @@ import {
   witnessTreasuryCash,
   type TreasuryCashOptions,
 } from "@/lib/nationalization/treasuryLedger";
+import { cashCreditLegTarget, cashDebitLegTarget } from "@/lib/resetFinance/treasuryTarget";
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 
@@ -83,6 +85,42 @@ export async function applyPeaceTerm(
     return;
   }
 
+  if (term.kind === "region_cession") {
+    if (!ctx.peaceOfferId)
+      throw new RegionCessionRejected("A region cession requires an accepted offer.");
+    const { loadRegionCessionGeography } = await import("./regionCessionGeography");
+    const { regions, borders, capitalRegionId, currentYear } = await loadRegionCessionGeography(
+      db,
+      term.cedingCountry,
+      term.receivingCountry
+    );
+    const border = borders.get(term.regionId) ?? new Set<string>();
+    const verdict = validateRegionCessionGeography(term, {
+      regions,
+      capitalRegionId,
+      borderingRegionIds: [...border],
+    });
+    if (!verdict.ok) throw new RegionCessionRejected(verdict.error);
+    const neighbor = regions.find(
+      (region) => region.countryId === term.receivingCountry && border.has(region.id)
+    );
+    if (!neighbor || !capitalRegionId || currentYear === undefined)
+      throw new RegionCessionRejected("The region's transfer details could not be verified.");
+    const { transferRegion } = await import("@/lib/referendum/transfer/transferRegion");
+    const result = await transferRegion(db, {
+      regionId: term.regionId,
+      fromCountryId: term.cedingCountry,
+      toCountryId: term.receivingCountry,
+      province: neighbor.province,
+      votingSystem: neighbor.votingSystem ?? "fptp",
+      relocateToRegionId: capitalRegionId,
+      currentTurn: ctx.currentTurn,
+      peaceCession: { year: currentYear, regionType: neighbor.regionType },
+    });
+    if (!result.ok)
+      throw new RegionCessionRejected("The region changed before the offer could be accepted.");
+    return;
+  }
   if (term.kind === "reunification") {
     // Everything this term does belongs to the settlement pipeline, so nothing is
     // done here: no money moves, and the TARGET's own system is untouched. The two
@@ -221,6 +259,18 @@ async function moveIndemnity(
       observedRate: treasuryCash.rates.get(recipientCurrency),
     }).anchorRate;
     const fundedCredit = (amount / payerRate) * recipientRate;
+    const payerTarget = cashDebitLegTarget(
+      treasuryCash.resetTreasuryTargets,
+      payer,
+      { _id: payerBudget._id },
+      amount
+    );
+    const recipientTarget = cashCreditLegTarget(
+      treasuryCash.resetTreasuryTargets,
+      recipient,
+      { _id: recipientBudget._id },
+      true
+    );
     const transition = await settleTransition(db, {
       key: `peace-indemnity:${ctx.peaceOfferId?.toHexString() ?? ctx.conflictId}:${payer}:${recipient}`,
       kind: "peace_indemnity",
@@ -231,18 +281,18 @@ async function moveIndemnity(
           kind: "debit",
           amount,
           valuation: { currencyCode: payerCurrency, localPerAnchor: payerRate },
-          collection: "federalBudget",
-          filter: { _id: payerBudget._id, treasuryCashLocal: { $gte: amount } },
-          path: "treasuryCashLocal",
+          collection: payerTarget.collection,
+          filter: payerTarget.filter,
+          path: payerTarget.path,
           note: "Fund the indemnity from payer Treasury cash",
         },
         {
           kind: "credit",
           amount: fundedCredit,
           valuation: { currencyCode: recipientCurrency, localPerAnchor: recipientRate },
-          collection: "federalBudget",
-          filter: { _id: recipientBudget._id, treasuryCashLocal: { $exists: true } },
-          path: "treasuryCashLocal",
+          collection: recipientTarget.collection,
+          filter: recipientTarget.filter,
+          path: recipientTarget.path,
           note: "Deliver the indemnity to recipient Treasury cash",
         },
       ],

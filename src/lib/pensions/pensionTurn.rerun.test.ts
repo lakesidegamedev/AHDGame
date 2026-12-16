@@ -13,6 +13,7 @@ import { runPensionTurn } from "./pensionTurn";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/financialTxLog/emit", () => ({
+  loadTxThresholds: vi.fn(async () => ({})),
   emitTx: vi.fn(async (db: Db, row: Record<string, unknown>) => {
     await db.collection("financialTxLog").insertOne({ ...row });
   }),

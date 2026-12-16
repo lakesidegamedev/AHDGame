@@ -1,4 +1,4 @@
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { viewerRunsCorporation } from "@/lib/corporations/ceoActor";
 import { loyaltyLabel } from "@/lib/market/brandLoyalty";
 

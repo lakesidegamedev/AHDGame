@@ -1,6 +1,7 @@
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import type { Db } from "mongodb";
-import type { Bond, BondMaturityTurns, Corporation } from "@/lib/db/types";
+import type { Bond, BondMaturityTurns } from "@/lib/db/types/bond";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE, BOND_MATURITY_LABELS } from "@/lib/db/types/bond";
 import {
   buildPrimeRateMap,
@@ -14,6 +15,7 @@ import {
 } from "@/lib/bonds/corporateBondDefault";
 import { sumCorporateSectorConstructionInProgress } from "@/lib/bonds/corporateCredit";
 import { assertNoBankTreasuryHolders } from "@/lib/bonds/payInstitutionalBondHolders";
+import { loadCountryExpectedInflationForBonds } from "@/lib/bonds/expectedInflationSpread";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
 import { MAX_BOND_DEFAULT_REFINANCES } from "@/lib/constants/bonds";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -198,6 +200,7 @@ async function settleInTransaction(
   const centralBank = centralBanks.find((bank) => bank.countryId === countryId);
   const primeRate =
     centralBank?.primeRate ?? getCountryConfig(countryId).centralBank.defaultPrimeRate;
+  const expectedInflation = await loadCountryExpectedInflationForBonds(db, countryId);
 
   const { couponRate } = previewRefinanceIssuance({
     corporation,
@@ -210,6 +213,7 @@ async function settleInTransaction(
     currentTurn,
     fxByCurrency,
     maturityTurns,
+    expectedInflation,
   });
 
   const bondDoc: Omit<Bond, "_id"> = {

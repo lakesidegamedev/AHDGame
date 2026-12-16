@@ -16,7 +16,7 @@
 // Sources (first that works): geoBoundaries ESP ADM1 (properties.shapeName),
 // Click-that-Hood spain-communities (properties.name).
 // Network: fetches the upstream GeoJSON. Deterministic (sorted by regionCode).
-// Run: node scripts/maps/build-es-geo.mjs
+// Run: node scripts/geo/build-es-geo.mjs
 import { writeFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";

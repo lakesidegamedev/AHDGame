@@ -1,4 +1,4 @@
-import type { IndexFundRedemptionQueueEntry } from "@/lib/db/types";
+import type { IndexFundRedemptionQueueEntry } from "@/lib/db/types/indexFund";
 
 /** Units still owed on a queue entry after prior partial payouts. */
 export function remainingRedemptionUnits(

@@ -2,7 +2,11 @@ export type { PlantIdleCause, PlantBuildOrderView, SectorPlantsSection } from ".
 import { hasProtectedConstructionProperty } from "@/lib/corporations/securedConstructionProperty";
 import { sectorSalePriceRefusal } from "@/lib/corporations/sectorSaleRelatedParty";
 import { buildSecuredLoanInfo } from "./securedSaleLoanInfo";
-import { sectorMergeStrategyRefusal } from "@/lib/corporations/sectorMergeStrategy";
+import { quotePurchaseConversion } from "@/lib/corporations/commands/sectorOperations/purchaseConversion";
+import {
+  securedSaleBuyerCostLocal,
+  settlesThroughSecuredSale,
+} from "@/lib/corporations/sectorSalePurchaseQuote";
 import { securedSaleMergeRefusal } from "@/lib/banking/constructionSaleMerge";
 /**
  * Payload-section builders for the sector detail query: apportioned taxes,
@@ -12,13 +16,9 @@ import { securedSaleMergeRefusal } from "@/lib/banking/constructionSaleMerge";
  */
 import { sectorFxSpreadBetween } from "@/lib/currency/sectorFxSpread";
 import type { Db } from "mongodb";
-import type {
-  CommodityPrice,
-  CorporateSector,
-  Corporation,
-  FederalBudget,
-  StateBudget,
-} from "@/lib/db/types";
+import type { FederalBudget, StateBudget } from "@/lib/db/types/budget";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
+import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import { sectorEconomicRevenue } from "@/lib/corporations/sectorRevenueBasis";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";
@@ -47,8 +47,8 @@ import { applyExtractionResourceCapacityToSupply } from "@/lib/corporations/extr
 import {
   getStrategyAvailability,
   type StrategyAvailabilityWorld,
-  type TechCorpView,
-} from "@/lib/constants/techTree";
+} from "@/lib/constants/techTree/strategyAvailability";
+import type { TechCorpView } from "@/lib/constants/techTree/selectorsTables";
 import { COMMODITY_BASE_PRICES, computeBlendedMarginModifiers } from "@/lib/constants/commodities";
 import type { CommodityType, ExtractableResource } from "@/lib/constants/commodities";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -56,6 +56,7 @@ import { projectStrategyRevenuePerTurn } from "@/lib/corporations/strategyRevenu
 import { calculatePlantSectorSplit } from "@/lib/corporations/plantSectorSplit";
 import { capacityRescaleRatio } from "@/lib/constants/capacityEconomy";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { projectFundedStrategy } from "@/lib/corporations/rules/fundedStrategyProjection";
 export { buildSectorPlantsSection } from "./sectorDetailPlants";
 export { computeSectorMarketPosition, computeSectorMarginSection } from "./sectorDetailMarket";
 
@@ -240,43 +241,59 @@ export async function buildSectorForSaleInfo(
   const { sector, viewerCorporation, isCeo, viewerCorpFxRate, sellerCurrency } = args;
   const listing = sector.forSale;
   if (!listing || !viewerCorporation || isCeo) return null;
+  const priceValid = Number.isFinite(listing.priceAnchor) && listing.priceAnchor > 0;
   // Detect buyers who already operate this sector type in this state; the
   // purchase is still allowed — it becomes a merge rather than a transfer.
-  const conflict = await corporateSectorsCollection(db).findOne(
-    {
-      corporationId: viewerCorporation._id,
-      stateId: sector.stateId,
-      sectorType: sector.sectorType,
-    },
-    {
-      projection: {
-        _id: 1,
-        constructionFinancing: 1,
-        constructionPropertyTransition: 1,
-        corporationId: 1,
-        sectorType: 1,
-        strategyId: 1,
+  const [conflict, relatedPriceError, securedLoan] = await Promise.all([
+    corporateSectorsCollection(db).findOne(
+      {
+        corporationId: viewerCorporation._id,
+        stateId: sector.stateId,
+        sectorType: sector.sectorType,
       },
-    }
-  );
+      {
+        projection: {
+          _id: 1,
+          constructionFinancing: 1,
+          constructionPropertyTransition: 1,
+          corporationId: 1,
+          sectorType: 1,
+          strategyId: 1,
+          transitionFromStrategyId: 1,
+          transitionCooldownUntilTurn: 1,
+        },
+      }
+    ),
+    priceValid && args.seller
+      ? sectorSalePriceRefusal(db, args.seller, viewerCorporation, listing)
+      : Promise.resolve(null),
+    buildSecuredLoanInfo(db, sector, listing, args.sellerFxRate),
+  ]);
   const buyerCurrency = resolveCorpLiquidCurrencyCode(viewerCorporation);
-  const feeLocal =
-    listing.pledged && sector.constructionFinancing
-      ? Math.round(
-          sectorFxSpreadBetween(
-            buyerCurrency,
-            sector.constructionFinancing.currency as CurrencyCode,
-            listing.priceAnchor
-          ).spreadAnchor * viewerCorpFxRate
-        )
-      : Math.round(
-          sectorFxSpreadBetween(buyerCurrency, sellerCurrency ?? buyerCurrency, listing.priceAnchor)
-            .spreadAnchor * viewerCorpFxRate
-        );
-  const priceInViewerCapital =
-    Math.round(
-      anchorToCorpLiquidCapital(listing.priceAnchor, viewerCorporation, viewerCorpFxRate)
-    ) + feeLocal;
+  const securedSale = settlesThroughSecuredSale(sector.constructionFinancing);
+  const spread = sectorFxSpreadBetween(
+    buyerCurrency,
+    securedSale
+      ? (sector.constructionFinancing!.currency as CurrencyCode)
+      : (sellerCurrency ?? buyerCurrency),
+    listing.priceAnchor
+  ).spreadAnchor;
+  const purchaseLocal = securedSale
+    ? securedSaleBuyerCostLocal({
+        priceAnchor: listing.priceAnchor,
+        buyerCurrency,
+        securedCurrency: sector.constructionFinancing!.currency as CurrencyCode,
+        buyerRate: viewerCorpFxRate,
+      })
+    : Math.round(
+        anchorToCorpLiquidCapital(listing.priceAnchor + spread, viewerCorporation, viewerCorpFxRate)
+      );
+  const conversion =
+    priceValid && !relatedPriceError
+      ? await quotePurchaseConversion(db, viewerCorporation, sector, conflict)
+      : null;
+  const strategyMismatch = conversion?.error ?? null;
+  const priceInViewerCapital = purchaseLocal + (conversion?.terms?.costLocal ?? 0);
   const viewerCapitalAnchor = Math.round(
     corpLiquidCapitalToAnchor(
       viewerCorporation.liquidCapital ?? 0,
@@ -285,21 +302,13 @@ export async function buildSectorForSaleInfo(
     )
   );
   const hasFunds = (viewerCorporation.liquidCapital ?? 0) >= priceInViewerCapital;
-  const priceValid = Number.isFinite(listing.priceAnchor) && listing.priceAnchor > 0;
-  const relatedPriceError =
-    priceValid && args.seller
-      ? await sectorSalePriceRefusal(db, args.seller, viewerCorporation, listing)
-      : null;
   // A pledged site folds into the buyer's existing site once the price has paid
   // off the lender; any other listing needs the buyer's site free of secured debt.
   const mergeBlocked =
     !!conflict &&
-    (listing.pledged
+    (securedSale
       ? securedSaleMergeRefusal(conflict) !== null
       : hasProtectedConstructionProperty(conflict));
-  const securedLoan = await buildSecuredLoanInfo(db, sector, listing, args.sellerFxRate);
-  // A merge keeps the buyer's strategy, so a different one is refused up front.
-  const strategyMismatch = conflict ? sectorMergeStrategyRefusal(sector, conflict) : null;
   const constructionBlocked =
     !!sector.constructionPropertyTransition ||
     (hasProtectedConstructionProperty(sector) &&
@@ -326,6 +335,9 @@ export async function buildSectorForSaleInfo(
     viewerCorporationId: viewerCorporation._id.toString(),
     viewerLiquidCurrencyCode: resolveCorpLiquidCurrencyCode(viewerCorporation),
     priceInViewerCapital,
+    ...(conversion?.terms
+      ? { conversion: { terms: conversion.terms, name: conversion.name, purchaseLocal } }
+      : {}),
     viewerCapitalAnchor,
     eligible: blockReason === null,
     blockReason: blockReason as SectorPurchaseBlockReason | null,
@@ -355,7 +367,11 @@ export function buildSectorStrategySection(args: {
   preset?: string;
   sector: CorporateSector;
   sectorType: OperatingSectorType;
-  effectiveRates: { isTransitioning: boolean };
+  effectiveRates: {
+    isTransitioning: boolean;
+    supply?: Partial<Record<CommodityType, number>>;
+    demand?: Partial<Record<CommodityType, number>>;
+  };
   transitionProgress: number;
   strategyTransitionMod: number;
   currentTurn: number;
@@ -391,6 +407,18 @@ export function buildSectorStrategySection(args: {
      * change the engine would not apply is worse than showing nothing.
      */
     currentRealization: number | null;
+  } | null;
+  /**
+   * Funded-world live baseline for projecting candidate strategies from actual
+   * clearing/regional prices and post-retool capacity.
+   */
+  fundedStrategyBaseline?: {
+    currentRevenuePerTurn: number;
+    currentTotalCostPerTurn: number;
+    currentInputCostPerTurn: number;
+    sectorCountryId: string;
+    sectorStateId: string;
+    anchorToDisplay: number;
   } | null;
 }) {
   const {
@@ -483,16 +511,79 @@ export function buildSectorStrategySection(args: {
           ])
       );
 
+      const livePriceByCommodity = new Map<CommodityType, number>();
+      if (args.fundedStrategyBaseline) {
+        const { sectorCountryId: cId, sectorStateId: sId } = args.fundedStrategyBaseline;
+        for (const p of commodityPrices) {
+          const local =
+            p.statePrices?.[sId] ??
+            p.reachablePrices?.[cId] ??
+            p.nationalPrices?.[cId] ??
+            p.globalPrice;
+          if (typeof local === "number" && Number.isFinite(local) && local > 0) {
+            livePriceByCommodity.set(p.commodity, local);
+          }
+        }
+      }
+
       const projectStrategy = (s: SectorStrategy) => {
-        if (!marginProjection || shouldRedact) return { marginDelta: null, realizationDelta: null };
-        // Capacity-clamp the supply exactly as the live sector's is clamped, so
-        // an extraction strategy targeting deposits the state does not have
-        // projects its real (zero) yield rather than its nameplate rate.
+        if (shouldRedact) {
+          return {
+            marginDelta: null,
+            realizationDelta: null,
+            fundedMarginPct: null as number | null,
+            fundedRevenuePerTurn: null as number | null,
+            fundedNetProfitDeltaPerTurn: null as number | null,
+          };
+        }
         const cappedSupply = applyExtractionResourceCapacityToSupply(
           sectorType,
           s.supply,
           stateResources === undefined ? undefined : (stateResources ?? {})
         );
+        if (args.fundedStrategyBaseline) {
+          const curSupply = applyExtractionResourceCapacityToSupply(
+            sectorType,
+            effectiveRates.supply ?? {},
+            stateResources === undefined ? undefined : (stateResources ?? {})
+          );
+          const rescale = capacityRescaleRatio(sectorType, sector.strategyId, s.id);
+          const fundedProj = projectFundedStrategy(
+            {
+              id: s.id,
+              isCurrent: s.id === (sector.strategyId ?? "standard"),
+              supply: cappedSupply,
+              demand: s.demand,
+              capacityRescaleRatio: rescale,
+            },
+            {
+              currentRevenuePerTurn: args.fundedStrategyBaseline.currentRevenuePerTurn,
+              currentTotalCostPerTurn: args.fundedStrategyBaseline.currentTotalCostPerTurn,
+              currentInputCostPerTurn: args.fundedStrategyBaseline.currentInputCostPerTurn,
+              currentSupply: curSupply,
+              currentDemand: effectiveRates.demand ?? {},
+              priceByCommodity: livePriceByCommodity,
+              nominalDailyRevenue: sectorRevenueForPreview,
+              anchorToDisplay: args.fundedStrategyBaseline.anchorToDisplay,
+            }
+          );
+          return {
+            marginDelta: fundedProj.marginDelta,
+            realizationDelta: fundedProj.realizationDelta,
+            fundedMarginPct: fundedProj.projectedMarginPct,
+            fundedRevenuePerTurn: fundedProj.projectedRevenuePerTurn,
+            fundedNetProfitDeltaPerTurn: fundedProj.netProfitDeltaPerTurn,
+          };
+        }
+        if (!marginProjection) {
+          return {
+            marginDelta: null,
+            realizationDelta: null,
+            fundedMarginPct: null as number | null,
+            fundedRevenuePerTurn: null as number | null,
+            fundedNetProfitDeltaPerTurn: null as number | null,
+          };
+        }
         const { inputMod, surplusMod } = computeBlendedMarginModifiers(
           sectorType,
           marginProjection.globalBalances,
@@ -518,6 +609,9 @@ export function buildSectorStrategySection(args: {
                   (projectedRealization / marginProjection.currentRealization - 1) * 1000
                 ) / 1000
               : null,
+          fundedMarginPct: null as number | null,
+          fundedRevenuePerTurn: null as number | null,
+          fundedNetProfitDeltaPerTurn: null as number | null,
         };
       };
 
@@ -543,8 +637,14 @@ export function buildSectorStrategySection(args: {
               ...strategyRetoolPricing(args, strategies, s.id),
               // Margin points this strategy would move, at today's prices. null when redacted.
               projectedMarginDelta: projection.marginDelta,
-              // Fractional change to realized revenue via price realization.
+              // Fractional change to realized revenue via price realization or funded output basket.
               projectedRealizationDelta: projection.realizationDelta,
+              ...(projection.fundedMarginPct != null
+                ? { projectedMarginPct: projection.fundedMarginPct }
+                : {}),
+              ...(projection.fundedNetProfitDeltaPerTurn != null
+                ? { projectedNetProfitDeltaPerTurn: projection.fundedNetProfitDeltaPerTurn }
+                : {}),
               // D9 capacity rescale preview (plants tier): retooling re-denominates
               // capacity into the new output mix at equal value, so the unit count
               // moves though nothing was built or scrapped. Shipped for every mode
@@ -554,23 +654,25 @@ export function buildSectorStrategySection(args: {
                 typeof sector.capitalStock === "number" && Number.isFinite(sector.capitalStock)
                   ? sector.capitalStock * capacityRescaleRatio(sectorType, sector.strategyId, s.id)
                   : null,
-              // ₳/turn preview; null when redacted or not an extraction sector.
+              // ₳/turn preview; null when redacted or not an extraction sector (unless funded projection exists).
               projectedRevenuePerTurn:
-                sectorType === "extraction" && !shouldRedact
-                  ? Math.round(
-                      projectStrategyRevenuePerTurn({
-                        revenueAnchor: sectorRevenueForPreview,
-                        supply: s.supply,
-                        priceRatioByCommodity: previewPriceRatioByCommodity,
-                        capacityMultipliers:
-                          stateResources === undefined
-                            ? undefined // no cap doc, uncapped legacy state
-                            : stateResources === null
-                              ? null // cap doc with no resources, zero capacity
-                              : (strategyCapacityMultipliers?.get(s.id) ?? {}),
-                      })
-                    )
-                  : null,
+                projection.fundedRevenuePerTurn != null
+                  ? projection.fundedRevenuePerTurn
+                  : sectorType === "extraction" && !shouldRedact
+                    ? Math.round(
+                        projectStrategyRevenuePerTurn({
+                          revenueAnchor: sectorRevenueForPreview,
+                          supply: s.supply,
+                          priceRatioByCommodity: previewPriceRatioByCommodity,
+                          capacityMultipliers:
+                            stateResources === undefined
+                              ? undefined // no cap doc, uncapped legacy state
+                              : stateResources === null
+                                ? null // cap doc with no resources, zero capacity
+                                : (strategyCapacityMultipliers?.get(s.id) ?? {}),
+                        })
+                      )
+                    : null,
             };
           }
         ) ?? []

@@ -6,7 +6,7 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { statusBarLayoutSchema } from "@/lib/api/schemas/settings";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { usersCollection } from "@/lib/db/repositories/users";
 
 // PATCH /api/settings/status-bar — Updates the authenticated user's status bar layout preference

@@ -120,6 +120,21 @@ describe("buildVacantCaretakerCeoUpdate", () => {
     );
     expect(set).not.toHaveProperty("caretakerCeo");
   });
+
+  it("ownerless corp (system sentinel user id): pure NPP corp, no caretaker stash", () => {
+    const sentinel = new ObjectId("000000000000000000000000");
+    const { set } = buildVacantCaretakerCeoUpdate(
+      {
+        ceoId: null as unknown as Corporation["ceoId"],
+        userId: sentinel as unknown as Corporation["userId"],
+      },
+      npp,
+      5,
+      now
+    );
+    expect(set).not.toHaveProperty("caretakerCeo");
+    expect(set).toMatchObject({ ceoType: "npp", ceoVacant: false });
+  });
 });
 
 describe("isStrandedCaretaker", () => {

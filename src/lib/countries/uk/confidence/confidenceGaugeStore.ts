@@ -2,7 +2,7 @@ import type { Db } from "mongodb";
 import { isGovernmentConfidenceEnabled } from "@/lib/government/confidence/featureFlag";
 import type { CountryId } from "@/lib/constants/countries";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
-import { getUKGovernmentCollection } from "@/lib/db/collections/ukGovernment";
+import { getUKGovernmentCollection } from "@/lib/countries/uk/db/government";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import type { GovernmentConfidencePoint } from "@/lib/db/types/governmentFormation";
 import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";

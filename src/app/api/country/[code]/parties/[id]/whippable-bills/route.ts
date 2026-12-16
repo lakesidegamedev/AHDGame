@@ -11,7 +11,9 @@ import { resolveWhipIssuerRole } from "@/lib/congress/billWhipPanelData";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
 import { getGameState } from "@/lib/gameState";
 import { getChamberLeaderRole } from "@/lib/partyWhips/constraints";
-import type { Bill, BillWhip, ElectedOfficial } from "@/lib/db/types";
+import type { BillWhip } from "@/lib/db/types/billWhip";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { CountryId } from "@/lib/constants/countries";
 import { isBillWhipInCurrentPhase } from "@/lib/congress/billWhipPhase";
 import {

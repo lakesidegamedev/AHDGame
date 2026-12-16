@@ -165,7 +165,13 @@ function runCluster(count, nextBin) {
   }
 
   const server = http.createServer((req, res) => {
-    const child = pickChild(req.method, children);
+    const readiness = req.url?.split("?")[0] === "/api/health/ready";
+    const child = pickChild(readiness ? "POST" : req.method, children);
+    if (!child && readiness) {
+      res.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify({ status: "unready", reasons: ["primary_unavailable"] }));
+      return;
+    }
     if (!child) {
       res.writeHead(503, { "content-type": "text/plain", "retry-after": "2" });
       res.end("Starting up, try again in a moment.");

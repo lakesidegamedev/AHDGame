@@ -1,6 +1,6 @@
 "use client";
 
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import { getAllowedScope, getEffectTargets } from "@/lib/utils/legislationCompat";
 
 interface LawTypeWithMeta extends LegislationType {

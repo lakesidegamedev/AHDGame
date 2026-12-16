@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { ruRegions1953 } from "./ruRegions1953";
-import { ruRegions } from "./ruRegions";
+import { ruRegions1953 } from "../../countries/ru/data/ruRegions1953";
+import { ruRegions } from "../../countries/ru/data/ruRegions";
 
 /**
  * RU keeps the ten RSFSR macro-regions plus the four union republics that did

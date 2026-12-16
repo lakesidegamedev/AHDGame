@@ -7,7 +7,8 @@ import {
 } from "@/app/elections/[id]/blend/presMap/countyStore";
 import type { CountyApiResponse } from "@/app/elections/[id]/blend/presMap/countyModel";
 import type { MapView } from "@/app/elections/[id]/blend/presMap/mapView";
-import { subunitShares, type CmRace } from "@/lib/campaignManager/rules";
+import { subunitShares } from "@/lib/campaignManager/rules/standing";
+import type { CmRace } from "@/lib/campaignManager/rules/raceIndex";
 import type { CampaignGeoRegion } from "./geoSource";
 
 /**

@@ -11,7 +11,9 @@ import {
 import { getCountryWebhookDescriptors } from "@/lib/discord/countryWebhooks";
 import { getDb } from "@/lib/mongodb";
 import { z } from "zod";
-import type { Character, GameConfig, NPP } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { NPP } from "@/lib/db/types/npp";
 
 /**
  * Either a general integration webhook, or any player-enabled country's game

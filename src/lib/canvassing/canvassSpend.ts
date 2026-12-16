@@ -10,7 +10,8 @@ import {
   type MoneyFlowStepRef,
 } from "@/lib/db/nonAtomicMoneyFlow";
 import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
-import type { Campaign, StateDemographicTurnout } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 import { stateDemographicTurnoutCollection } from "@/lib/db/repositories/stateDemographicTurnout";

@@ -8,7 +8,7 @@ import { campaignStrengthLookupKey } from "@/lib/campaigns/suspendEndorseLifecyc
 import { loadRaceCampaignMultiplier } from "@/lib/campaigns/raceCampaignEffects";
 import { getStateLean } from "@/lib/utils/demographics";
 
-import type { VoteTurnSnapshot } from "@/lib/db/types";
+import type { VoteTurnSnapshot } from "@/lib/db/types/voteTally";
 import { ObjectId } from "mongodb";
 
 import { buildGovModifierByParty } from "@/lib/elections/engine/govCoattail";

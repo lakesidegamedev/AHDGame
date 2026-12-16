@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { allocateViaSainteLague } from "./sainteLagueAllocation";
 import {
   CROSSOVER_RATES_1953,
   CROSSOVER_RATES_MODERN,
@@ -42,7 +43,25 @@ describe("ticket-split crossover (#810)", () => {
     ];
     const out = deriveZweitstimmen(erst, CROSSOVER_RATES_MODERN, SLUGS);
     expect(validateZweitstimmenSum(erst, out)).toBe(true);
-    expect(Math.abs(total(out) - total(erst))).toBeLessThanOrEqual(out.length);
+    expect(total(out)).toBe(total(erst));
+  });
+
+  it("keeps all ballots when fewer than one vote crosses to each partner", () => {
+    const erst = [{ partyId: IDS.cdu, votes: 10 }];
+    const out = deriveZweitstimmen(erst, CROSSOVER_RATES_1953, { ...SLUGS, gbbhe: "8" });
+    expect(total(out)).toBe(10);
+  });
+
+  it("does not exclude a party at exactly five percent by adding an extra ballot", () => {
+    const erst = [
+      { partyId: IDS.cdu, votes: 2_000_081 },
+      { partyId: IDS.spd, votes: 159_579 },
+      { partyId: IDS.fdp, votes: 1_000_000 },
+    ];
+    const out = deriveZweitstimmen(erst, CROSSOVER_RATES_1953, { ...SLUGS, gbbhe: "8" });
+    expect(total(out)).toBe(3_159_660);
+    expect(out.find((row) => row.partyId === IDS.spd)?.votes).toBe(157_983);
+    expect(allocateViaSainteLague(out, 487).partySeats[IDS.spd]).toBe(25);
   });
 
   // Every rule names a party by slug; a world without that party must not

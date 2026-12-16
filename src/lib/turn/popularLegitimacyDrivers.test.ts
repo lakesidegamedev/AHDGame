@@ -11,7 +11,7 @@ import {
   type PurgeEventInput,
   type EnactedBillInput,
 } from "@/lib/turn/popularLegitimacyDrivers";
-import { CN_POPULAR_MOOD_PROFILE } from "@/lib/constants/popularMoodProfiles";
+import { CN_POPULAR_MOOD_PROFILE } from "@/lib/countries/cn/data/popularMoodProfiles";
 
 describe("economicHealthDrift", () => {
   it("returns 0 at neutral signals", () => {

@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CurrencyCode } from "../../constants/currencies";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 
 /**
  * Immutable audit trail for share movements on a corporation. Written by

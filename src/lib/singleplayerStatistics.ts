@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import type { EconomicVitalSigns } from "@/lib/db/types/economicVitalSigns";
 import { ALLOWED_FEATURE_FLAGS, METRIC_DEFINITION_VERSION } from "@/lib/clientStatistics";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -97,7 +97,7 @@ export async function collectLocalStatistics(db: Db): Promise<LocalStatisticsPay
     seats,
     leaders,
   ] = await Promise.all([
-    gameStateCollection(db).findOne(
+    gameStateCollection<GameState & Record<string, unknown>>(db).findOne(
       { _id: "current" },
       {
         projection: {
@@ -177,11 +177,10 @@ export async function collectLocalStatistics(db: Db): Promise<LocalStatisticsPay
   ]);
   if (!state) return null;
 
-  const stateValues = state as unknown as Record<string, unknown>;
   const storedFlags = state.singleplayerConfig?.featureFlags ?? {};
   const featureFlags = Object.fromEntries(
     ALLOWED_FEATURE_FLAGS.map((key) => {
-      const stateValue = stateValues[key];
+      const stateValue = state[key];
       return [key, typeof stateValue === "boolean" ? stateValue : storedFlags[key] === true];
     })
   );

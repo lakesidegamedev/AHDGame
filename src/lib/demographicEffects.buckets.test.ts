@@ -138,6 +138,26 @@ describe("bucket drift on the live demographics doc", () => {
       10
     );
   });
+
+  it("compounds skipped decay turns exactly", () => {
+    const stored = 1;
+    const drifted = demographics({
+      layer1PositionOverrides: {
+        education: { no_college: { economicLean: stored, socialLean: 0 } },
+      },
+    });
+    const updates = buildDemographicUpdates(
+      drifted,
+      { economicLean: {}, socialLean: {}, turnout: {} },
+      null,
+      [],
+      4
+    );
+    expect(updates["layer1PositionOverrides.education.no_college.economicLean"]).toBeCloseTo(
+      stored * Math.pow(1 - LEAN_TURNOUT_DECAY_RATE_PER_TURN, 4),
+      10
+    );
+  });
 });
 
 describe("bucket drift reaches the granular vote path", () => {

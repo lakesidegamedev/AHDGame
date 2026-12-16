@@ -44,8 +44,8 @@
  */
 import { connectDb, closeDb } from "../utils/db";
 import { resolveCorpLiquidCurrencyCode } from "../../src/lib/currency/corporationCapital";
-import type { Corporation, CorporateSector } from "../../src/lib/db/types";
-import type { ExchangeRate } from "../../src/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 
 const MARKER_ID = "heal-sector-revenue-anchor-bug";
 // Only corps whose fx rate is this high show visible corruption. (JPY ~133.)

@@ -17,13 +17,11 @@ import { PartyChip } from "@/app/congress/components/CongressShared";
 import { SectionLabel } from "@/components/ui";
 import { OfficePlaques, type OfficePlaque } from "./components/OfficePlaques";
 import { getExecutiveIdentity } from "@/lib/constants/institutionIdentity";
-import type {
-  Character,
-  NPP,
-  ElectedOfficial,
-  ParliamentaryGovernment,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { ParliamentaryGovernment } from "@/lib/db/types/parliamentaryGovernment";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getExecutiveOrderNamePlural } from "@/lib/constants/countryClientConfig";
 import { getExecutiveTermLimit } from "@/lib/elections/executiveTermLimits";
 import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
@@ -37,10 +35,8 @@ import { ExecutiveTabsClient } from "./ExecutiveTabsClient";
 import { isCaretakerActive } from "@/lib/elections/rules/caretaker";
 import { formationTurnToLarpDate } from "@/lib/government/formationDate";
 import { fetchImperialPossessive } from "@/lib/imperial";
-import {
-  checkAppointmentEligibility,
-  processParliamentaryGovernmentVotes,
-} from "@/lib/parliament/queries";
+import { checkAppointmentEligibility } from "@/lib/turn/parliamentary/appointmentEligibility";
+import { processParliamentaryGovernmentVotes } from "@/lib/turn/parliamentaryGovernment";
 import { resolveOppositionLeaderFromState } from "@/lib/parliament/oppositionLeader";
 import { computeParliamentaryGovernmentTally } from "@/lib/congress/governmentVoteBreakdown";
 import { getGameTime } from "@/lib/time/gameTime";

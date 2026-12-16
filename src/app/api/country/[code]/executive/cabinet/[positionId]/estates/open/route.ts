@@ -28,7 +28,7 @@ import {
   resolveEstatePortfolio,
   getEstateArchetype,
   isAbroadSited,
-} from "@/lib/constants/cabinetEstates";
+} from "@/lib/cabinet/rules/estates";
 import { statesCollection } from "@/lib/db/repositories/states";
 
 const openSchema = z.object({

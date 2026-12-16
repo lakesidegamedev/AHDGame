@@ -23,6 +23,17 @@ import { federationSettlementApplicationsCollection } from "@/lib/db/repositorie
 
 type LiveActivationInput = Omit<SuccessionActivationInput, "sourceRegions" | "custodyAssets">;
 
+interface SettlementTermsPayload {
+  activation: Omit<LiveActivationInput, "now">;
+  valuation: { currentYear: number; eraUnitScale: number };
+  choices: {
+    playableResidences: readonly PlayableResidence[];
+    residenceChoices: Readonly<Record<string, PlayableResidence>>;
+    playableHeadquarters: readonly PlayableResidence[];
+    headquartersChoices: Readonly<Record<string, PlayableResidence>>;
+  };
+}
+
 export interface FederationSettlementIntentRecord {
   _id: string;
   presetId: string;
@@ -172,7 +183,8 @@ export async function buildLiveFederationSettlementSnapshot(input: {
     finances: activation.finances,
     privateFirms: privateFirmPlans,
   });
-  const payload = canonical({
+  const { now: _now, ...persistedActivation } = activation;
+  const proposedPayload = {
     valuation: { currentYear, eraUnitScale },
     choices: {
       playableResidences: input.playableResidences,
@@ -180,7 +192,7 @@ export async function buildLiveFederationSettlementSnapshot(input: {
       playableHeadquarters: input.playableHeadquarters,
       headquartersChoices: input.headquartersChoices,
     },
-    activation: { ...activation, now: undefined },
+    activation: persistedActivation,
     plan: {
       ...plan,
       macroCountries: plan.macroCountries.map(({ createdAt, updatedAt, ...country }) => country),
@@ -191,7 +203,8 @@ export async function buildLiveFederationSettlementSnapshot(input: {
     privateFirmPlans,
     fiscalShares,
     stateTransfers,
-  }) as Record<string, unknown>;
+  } satisfies SettlementTermsPayload & Record<string, unknown>;
+  const payload = canonical(proposedPayload) as Record<string, unknown>;
   return {
     payload,
     payloadHash: hashSettlementPayload(payload),
@@ -215,9 +228,9 @@ export async function verifyLiveFederationSettlementIntent(input: {
   session?: ClientSession;
 }): Promise<{ intent: FederationSettlementIntentRecord; snapshot: LiveSettlementSnapshot }> {
   const { db, intentId, sourceCountryId, appliedOnTurn, session } = input;
-  const intent = await federationSettlementIntentsCollection<FederationSettlementIntentRecord>(
-    db
-  ).findOne({ _id: intentId, status: "staged" }, { session });
+  const intent = await federationSettlementIntentsCollection<
+    FederationSettlementIntentRecord & { payload: SettlementTermsPayload }
+  >(db).findOne({ _id: intentId, status: "staged" }, { session });
   if (
     !intent ||
     intent.presetId !== "1991-default" ||
@@ -246,29 +259,27 @@ export async function verifyLiveFederationSettlementIntent(input: {
     activation.approval.currentYear !== valuation.currentYear
   )
     throw new Error("Federation intent lacks reproducible approved terms");
+  const liveActivation: LiveActivationInput = { ...activation, now: intent.createdAt };
   const ratified = await loadPersistedFederationApproval({
     db,
     sourceEntityId: sourceCountryId,
-    approval: activation.approval as unknown as LiveActivationInput["approval"],
-    termsHash: hashFederationPoliticalTerms({
-      ...activation,
-      now: intent.createdAt,
-    } as unknown as LiveActivationInput),
+    approval: activation.approval,
+    termsHash: hashFederationPoliticalTerms(liveActivation),
     appliedOnTurn,
     session,
   });
-  if (!sameApproval(ratified, activation.approval as unknown as SuccessionApprovalInput))
+  if (!sameApproval(ratified, activation.approval))
     throw new Error("Federation intent approval differs from recorded votes");
   const fresh = await buildLiveFederationSettlementSnapshot({
     db,
     sourceCountryId,
-    activation: { ...activation, now: intent.createdAt } as unknown as LiveActivationInput,
-    currentYear: valuation.currentYear as number,
-    eraUnitScale: valuation.eraUnitScale as number,
-    playableResidences: choices.playableResidences as PlayableResidence[],
-    residenceChoices: choices.residenceChoices as Record<string, PlayableResidence>,
-    playableHeadquarters: choices.playableHeadquarters as PlayableResidence[],
-    headquartersChoices: choices.headquartersChoices as Record<string, PlayableResidence>,
+    activation: liveActivation,
+    currentYear: valuation.currentYear,
+    eraUnitScale: valuation.eraUnitScale,
+    playableResidences: choices.playableResidences,
+    residenceChoices: choices.residenceChoices,
+    playableHeadquarters: choices.playableHeadquarters,
+    headquartersChoices: choices.headquartersChoices,
     session,
   });
   if (fresh.payloadHash !== intent.payloadHash)

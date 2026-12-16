@@ -12,7 +12,10 @@
 import type { AnyBulkWriteOperation } from "mongodb";
 import type { Db } from "@/lib/mongodb";
 import type { NPP } from "@/lib/db/types";
-import { deriveDomainPositions } from "@/lib/npp/domainPositions";
+import {
+  compileDomainPositions,
+  type DomainStanceLegislationType,
+} from "@/lib/npp/domainPositions";
 import { nppStanceTarget } from "@/lib/npp/stanceTarget";
 import { getNppsCollection } from "@/lib/db/collections/npps";
 import { getStatesCollection } from "@/lib/db/collections/states";
@@ -104,7 +107,20 @@ export async function processNppStanceDrift(
     .toArray();
   const partyByKey = new Map(parties.map((p) => [`${p.countryId}:${p.sequentialId}`, p]));
 
-  const legislationTypes = await legislationTypesCollection(db).find({}).toArray();
+  const legislationTypes = await legislationTypesCollection<DomainStanceLegislationType>(db)
+    .find(
+      {},
+      {
+        projection: {
+          _id: 1,
+          "policyOptions.stance": 1,
+          "policyOptions.economic": 1,
+          "policyOptions.social": 1,
+        },
+      }
+    )
+    .toArray();
+  const deriveDomainPositions = compileDomainPositions(legislationTypes);
 
   const now = new Date();
   const ops: AnyBulkWriteOperation<NPP>[] = [];
@@ -143,15 +159,7 @@ export async function processNppStanceDrift(
     const social = driftStanceAxis(curSocial, targetSocial, step);
     if (economic === curEcon && social === curSocial) continue; // already at target
 
-    // Re-derive domain stances deterministically (noise 0) so they track the
-    // drifted axes — the resolver reads these for bills without a policy vector.
-    const domainPositions = deriveDomainPositions(
-      legislationTypes,
-      economic,
-      social,
-      Math.random,
-      0
-    );
+    const domainPositions = deriveDomainPositions(economic, social, Math.random, 0);
     ops.push({
       updateOne: {
         filter: {

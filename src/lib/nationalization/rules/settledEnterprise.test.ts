@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CorporateSector, Corporation } from "@/lib/db/types";
+import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import {
   publicServiceWeight,
   fundedDailyToTurn,

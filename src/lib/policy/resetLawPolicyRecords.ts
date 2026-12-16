@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Bill } from "@/lib/db/types";
-import type { GameState } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { GameState } from "@/lib/db/types/gameState";
 import { yearOfTurn } from "@/lib/utils/gameDate";
 import { resetLawFamilyById } from "@/lib/resetLegislation/catalog";
 import type { ResetLawProgramDocument } from "@/lib/resetLegislation/program";

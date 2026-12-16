@@ -1,4 +1,4 @@
-import type { LegislationPolicyOption, LegislationType } from "@/lib/db/types";
+import type { LegislationPolicyOption, LegislationType } from "@/lib/db/types/legislation";
 
 /** Provision fields this resolver reads. Both bill shapes satisfy it. */
 export interface ResolvableProvision {

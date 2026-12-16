@@ -6,7 +6,7 @@ import Link from "next/link";
 import { getMessageStyle, resolveElectionYear } from "@/lib/utils/formatters";
 import { useElectionActions } from "@/hooks/useElectionActions";
 import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
-import type { ElectionDisplay, CharacterBasic, GameStateDisplay } from "@/lib/db/types";
+import type { ElectionDisplay, CharacterBasic, GameStateDisplay } from "@/lib/db/types/display";
 import { partiesApiUrl, countryElectionsUrl } from "@/lib/urls";
 import { type CountryId, isParliamentarySystem } from "@/lib/constants/countriesCore";
 import { getCountryRegionLabels } from "@/lib/country/countryRegionLabels";

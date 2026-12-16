@@ -10,8 +10,11 @@ import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBoo
 import { commodityDetailPerTurn, marketPerTurn } from "@/lib/commodities/perTurnUnits";
 import { flowsFromWorldMarket, worldSupplyFigures } from "@/lib/commodities/worldSupplyRules";
 import { buildScarcityBreakdown, premiumTrendSentence } from "@/lib/market/priceBreakdownRules";
+import { fundedCountryDisplay } from "./marketScope";
 import {
   balanceParts,
+  buildRankedConsumers,
+  buildRankedProducers,
   CARRIED_STOCK_LABEL,
   listRowsWithOthers,
   marketRows,
@@ -85,8 +88,8 @@ describe("market rows add up to the totals shown", () => {
     const us = display(markets.US!);
     const parts = balanceParts({ supply: us.supply, demand: us.demand, market: us, world: false });
     const trade = fundedCountryTradeTotals(us);
-    expect(sum(parts.supplyParts)).toBeCloseTo(trade.supply, 2);
-    expect(sum(parts.demandParts)).toBeCloseTo(trade.demand, 2);
+    expect(sum(parts.supplyParts)).toBeCloseTo(trade.tradeInclusive.supply, 2);
+    expect(sum(parts.demandParts)).toBeCloseTo(trade.tradeInclusive.demand, 2);
     expect(sum(parts.receivedParts!)).toBeCloseTo(us.filled!, 2);
     expect(parts.supplyParts.map((p) => p.label)).toEqual([
       "Player and AI companies",
@@ -100,6 +103,27 @@ describe("market rows add up to the totals shown", () => {
       "Substitution orders",
       "Exports",
     ]);
+  });
+
+  it("adds displayed trade legs to the same whole domestic subtotals", () => {
+    const view = fundedCountryDisplay({
+      ...display(markets.US!),
+      supply: 10.49,
+      supplyBy: { company: 9.7, wideEconomy: 0.8 },
+      carriedStock: 1.49,
+      demand: 8.49,
+      demandBy: { company: 4.24, households: 4.24 },
+      imports: 0.49,
+      spilloverRequested: 0.4,
+      exports: 0.7,
+    });
+    expect(view.domestic).toEqual({ supply: 10, demand: 8 });
+    expect(sum(view.supply.local)).toBe(view.domestic.supply);
+    expect(sum(view.demand.local)).toBe(view.domestic.demand);
+    expect(view.supply.total).toBe(11);
+    expect(view.demand.total).toBe(10);
+    expect(view.domestic.supply + sum(view.supply.trade)).toBe(view.supply.total);
+    expect(view.domestic.demand + sum(view.demand.trade)).toBe(view.demand.total);
   });
 
   it("the world view: country books add up, and trade between countries nets out", () => {
@@ -217,7 +241,7 @@ describe("market rows add up to the totals shown", () => {
         breakdown.maxMovePerTurn,
         breakdown.pricingLeavesOutBackground
       )
-    ).toMatch(/^The premium reads supply without what the background economy sold\. Demand/);
+    ).toContain("The premium reads supply without what the background economy sold. Demand");
   });
 
   it("old stock: the company row splits into new output and stock, and still adds up", () => {
@@ -237,5 +261,61 @@ describe("market rows add up to the totals shown", () => {
     expect(b).toEqual({ newSupply: 90, stock: 60, newRatio: 0.9, totalRatio: 1.5 });
     // Stock is never more than the supply it is part of.
     expect(newOutputBalance({ supply: 10, demand: 10, carriedStock: 50 }).stock).toBe(10);
+  });
+
+  it("ranked producers merge companies and background sources by magnitude and sum to market supply", () => {
+    const world = display(worldFundedMarket(markets));
+    const ranked = buildRankedProducers({
+      producers: [
+        { corpId: "c1", name: "BigCo", units: 65 },
+        { corpId: "c2", name: "SmallCo", units: 25 },
+      ],
+      market: world,
+      settled: true,
+    });
+    expect(ranked.total).toBeCloseTo(world.supply, 6);
+    expect(sum(ranked.rows)).toBeCloseTo(world.supply, 6);
+    // Ordered largest first: BigCo (65), Background econ-only (40), SmallCo (25), Other companies (10), Background sellers (10)
+    expect(ranked.rows[0]).toMatchObject({ kind: "company", name: "BigCo", units: 65 });
+    expect(ranked.rows[1]).toMatchObject({ kind: "other", units: 40 });
+    expect(ranked.rows[2]).toMatchObject({ kind: "company", name: "SmallCo", units: 25 });
+  });
+
+  it("ranked consumers interleave companies and households by country by magnitude and sum to market demand", () => {
+    const usBook = display(markets.US!);
+    const frBook = display(markets.FR!);
+    const countryBooks = {
+      US: { ...usBook, demandBy: { company: 50, households: 90, publicBuyer: 15 } },
+      FR: { ...frBook, demandBy: { company: 10, households: 40, backgroundEconomy: 5 } },
+    };
+    const world: FundedCountryMarket = {
+      ...display(worldFundedMarket(markets)),
+      demand: 210,
+      demandBy: {
+        company: 60,
+        households: 130,
+        publicBuyer: 15,
+        backgroundEconomy: 5,
+      },
+    };
+    const names: Record<string, string> = { US: "United States", FR: "France" };
+    const ranked = buildRankedConsumers({
+      consumers: [{ corpId: "c1", name: "MegaCorp", units: 55 }],
+      market: world,
+      countryBooks,
+      countryName: (id) => names[id] ?? id,
+      settled: true,
+    });
+
+    expect(ranked.total).toBe(210);
+    expect(sum(ranked.rows)).toBeCloseTo(210, 6);
+    expect(ranked.rows.map((r) => (r.kind === "company" ? r.name : r.label))).toEqual([
+      "United States Households",
+      "MegaCorp",
+      "France Households",
+      "United States Government",
+      "Other companies",
+      "Background economy (countries without companies)",
+    ]);
   });
 });

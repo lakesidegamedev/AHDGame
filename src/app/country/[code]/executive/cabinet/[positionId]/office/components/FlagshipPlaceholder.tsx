@@ -1,4 +1,4 @@
-import { SectionCard } from "./dossier";
+import { SectionCard } from "./dossier/SectionCard";
 
 export function FlagshipPlaceholder({ label }: { label: string }) {
   return (

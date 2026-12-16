@@ -9,24 +9,11 @@
  */
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { statesCollection } from "@/lib/db/repositories/states";
-
-/**
- * Seats for a region at the peers' average people-per-seat ratio, rounded and
- * floored at 1. `peers` are the target country's existing regions (population +
- * their seat count for the chamber being sized).
- */
-export function populationShareSeats(
-  regionPopulation: number,
-  peers: Array<{ population?: number; seats?: number }>
-): number {
-  const totalPop = peers.reduce((s, p) => s + (p.population ?? 0), 0);
-  const totalSeats = peers.reduce((s, p) => s + (p.seats ?? 0), 0);
-  if (totalPop <= 0 || totalSeats <= 0) return 1;
-  const peoplePerSeat = totalPop / totalSeats;
-  return Math.max(1, Math.round(regionPopulation / peoplePerSeat));
-}
+import { seatsCollection } from "@/lib/db/repositories/seats";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { populationShareSeats } from "@/lib/country/populationShareSeats";
 
 export interface ConvertRegionDocArgs {
   regionId: string;
@@ -44,10 +31,14 @@ export interface ConvertRegionDocArgs {
    * neither country uses.
    */
   votingSystem?: State["votingSystem"];
+  accession?: NonNullable<State["regionalAccession"]> & {
+    year: number;
+    regionType?: State["regionType"];
+  };
 }
 
 export async function convertRegionDoc(db: Db, args: ConvertRegionDocArgs): Promise<void> {
-  const { regionId, toCountryId, province, displayName, votingSystem } = args;
+  const { regionId, toCountryId, province, displayName, votingSystem, accession } = args;
   const now = new Date();
 
   const region = await statesCollection(db).findOne({ _id: regionId });
@@ -70,21 +61,39 @@ export async function convertRegionDoc(db: Db, args: ConvertRegionDocArgs): Prom
     population,
     peers.map((p) => ({ population: p.population, seats: p.stateSenateSeats }))
   );
+  const admission = accession && countryHasFeature("usElections", toCountryId);
 
   await statesCollection(db).updateOne(
     { _id: regionId },
     {
       $set: {
         countryId: toCountryId,
-        regionType: "region",
+        regionType: admission ? "state" : (accession?.regionType ?? "region"),
         region: province,
         ...(displayName ? { name: displayName } : {}),
         votingSystem: votingSystem ?? "rcv",
         houseDistricts,
         stateSenateSeats,
+        ...(accession
+          ? { regionalAccession: { fromCountryId: accession.fromCountryId, turn: accession.turn } }
+          : {}),
+        ...(admission ? { admittedYear: accession.year } : {}),
         updatedAt: now,
       },
-      $unset: { parentRegionId: "" },
+      $unset: {
+        parentRegionId: "",
+        ...(accession && !admission ? { admittedYear: "" } : {}),
+        ...(!accession && region?.regionalAccession ? { regionalAccession: "" } : {}),
+      },
     }
   );
+  if (admission) {
+    const { buildUsStateSeats } = await import("@/lib/admin/seed/seedSeats");
+    const seats = buildUsStateSeats(regionId, houseDistricts, now);
+    await seatsCollection(db).bulkWrite(
+      seats.map(({ _id, ...seat }) => ({
+        updateOne: { filter: { _id }, update: { $setOnInsert: seat }, upsert: true },
+      }))
+    );
+  }
 }

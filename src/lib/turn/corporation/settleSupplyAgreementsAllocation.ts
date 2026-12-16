@@ -30,12 +30,14 @@ export interface SettleableSupplyAgreement {
   pricePremium: number;
   /** Absent on a legacy agreement, which settles exactly as it always has. */
   priceMode?: SupplyAgreementPriceMode;
+  lastMarketUnitPrice?: number;
+  lastContractUnitPrice?: number;
   /** Fixed mode: the agreed per-unit price. */
   fixedUnitPrice?: number;
   /**
    * Grandfather gate for the shortfall leg. `false` marks a contract signed
    * before the propose-time validator had any physical basis for `volumeCap`
-   * (pre-plants), so damages must NOT be assessed on it — the supplier never
+   * (pre-plants), so damages must NOT be assessed on it - the supplier never
    * agreed to a number its plants were sized against. Absent/undefined means
    * "assess", which keeps every existing caller and test unchanged.
    */
@@ -60,7 +62,7 @@ export interface SettleCorpInfo {
   ccy: CurrencyCode | undefined;
   fxRate: number;
   /**
-   * The corp's liquid capital, in ₳ — the SOLVENCY FLOOR for damages (C6).
+   * The corp's liquid capital, in ₳ - the SOLVENCY FLOOR for damages (C6).
    *
    * Settlement `$inc`s a corp's balance with no lower bound, so an uncapped
    * damages leg could drive a supplier straight through zero and credit the
@@ -71,6 +73,8 @@ export interface SettleCorpInfo {
    * pre-C6 behaviour (no floor) rather than silently settling everything to 0.
    */
   liquidCapitalAnchor?: number;
+  /** Opening balance in its stored currency for cash planning and write validation. */
+  liquidCapitalLocal?: number;
   /**
    * Cash in ₳ an autonomous NPP buyer keeps for growth. A premium is paid only
    * out of `NPP_PREMIUM_PAYABLE_SHARE` of the balance above this reserve, so a
@@ -149,6 +153,8 @@ export interface SupplyAgreementDelivery {
   marketPriceSource?: "realised" | "published";
   /** Fixed and indexed modes: contract price per unit this turn. */
   contractUnitPrice?: number;
+  previousMarketUnitPrice?: number;
+  previousContractUnitPrice?: number;
   supplierCashDeltaLocal?: number;
   supplierCurrencyCode?: CurrencyCode;
   buyerCashDeltaLocal?: number;
@@ -364,7 +370,7 @@ export function allocateDeliveriesToBuyers(args: {
   const deliveredByAgreement = new Map<number, number>();
   // One flow graph per scope: a state freight book is its own physical market.
   // Bucket the book once. The old shape re-scanned every agreement for every
-  // scope — re-deriving `scopeOf` each time — which is O(scopes × agreements)
+  // scope - re-deriving `scopeOf` each time - which is O(scopes × agreements)
   // on a book that runs to thousands of rows. Each scope's graph is
   // independent, so bucket order cannot change the result.
   const byScope = new Map<string, { agreement: SettleableSupplyAgreement; index: number }[]>();

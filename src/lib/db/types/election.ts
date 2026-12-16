@@ -1,6 +1,7 @@
 import type { ObjectId } from "mongodb";
 import type { SenateClass } from "./officials";
-import type { CountryId, ElectionMethod } from "../../constants/countries";
+import type { CountryId, ElectionMethod } from "@/lib/constants/countriesCoreTables";
+import type { UsPresidentialElectionMethod } from "@/lib/countries/us/elections/presidentialAmendment";
 
 /**
  * Known US election types. Still valid values for `Election.electionType`.
@@ -30,6 +31,19 @@ export type UKElectionType =
 export type ElectionStatus = "upcoming" | "active" | "completed" | "resolved" | "cancelled";
 
 export interface Election {
+  /** Frozen when an American presidential race opens. Absent means Electoral College. */
+  usPresidentialMethod?: UsPresidentialElectionMethod;
+  usPresidentialRunoffId?: ObjectId;
+  /** Player forecast-league entries keyed by character id. Absent until the first entry. */
+  forecastLeague?: Record<
+    string,
+    {
+      probabilities: Record<string, number>;
+      submittedAtTurn: number;
+      submittedAt: Date;
+    }
+  >;
+  partyPositionRevision?: number;
   /** Serializes overlapping primary snapshot and ballot publications. */
   primarySnapshotRevision?: number;
   brazilPresidentialRound?: 1 | 2;
@@ -178,11 +192,8 @@ export interface Election {
     voteSharePenalty?: number;
   };
   /**
-   * Scheduled LARP end turn of a regular lower-chamber race spawned on a
-   * snap-shifted term clock. The next regular anchors to this plus one term, so
-   * a snap resets the calendar for good rather than for a single Parliament.
-   * Absent on races that sit on the canonical calendar. See
-   * `planNextLowerChamberCycle`.
+   * Scheduled LARP end turn inherited by the next regular lower-chamber race.
+   * Set on UK Commons races and on races with a snap-shifted term clock.
    */
   shiftedScheduleEndTurn?: number;
   /**
@@ -200,6 +211,7 @@ export interface Election {
 export type CandidateStatus = "active" | "withdrawn";
 
 export interface ElectionCandidate {
+  partyPositionRevision?: number;
   /** Candidate-owned regional ad flights; effects expire by game turn. */
   targetedAds?: import("@/lib/campaignTargeting/rules").TargetedAd[];
   targetedAdsRevision?: number;

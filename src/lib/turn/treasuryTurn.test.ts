@@ -8,7 +8,9 @@ let db: MockDb;
 beforeEach(async () => {
   vi.clearAllMocks();
   db = createMockDb();
-  db.collection("federalBudget");
+  db.collection("federalBudget").bulkWrite.mockImplementation((ops: unknown[]) =>
+    Promise.resolve({ matchedCount: ops.length, modifiedCount: ops.length })
+  );
   db.collection("exchangeRates")
     .find()
     .toArray.mockResolvedValue([{ currencyCode: "CNY", rate: 1 }]);
@@ -37,6 +39,14 @@ function mockBudgets(docs: Record<string, unknown>[]) {
     sort: vi.fn().mockReturnThis(),
     project: vi.fn().mockReturnThis(),
   });
+}
+
+function accrualWrites() {
+  type AccrualWrite = { filter: { _id: string }; update: { $set: Record<string, unknown> } };
+  return db.collectionMocks.federalBudget.bulkWrite.mock.calls
+    .flatMap(([ops]) => ops as { updateOne: AccrualWrite }[])
+    .map(({ updateOne }) => updateOne)
+    .filter(({ update }) => update.$set.treasuryAccrual);
 }
 
 describe("processTreasuryTurn", () => {
@@ -112,8 +122,8 @@ describe("processTreasuryTurn", () => {
   });
 
   it("does NOT accrue for a country that has been dissolved", async () => {
-    // A dissolved country keeps its budget doc — for history, and so a merge has
-    // somewhere to stamp `mergedInto` — and this phase scans every one of them.
+    // A dissolved country keeps its budget doc - for history, and so a merge has
+    // somewhere to stamp `mergedInto` - and this phase scans every one of them.
     // Without the registry gate an absorbed country goes on earning: a reunified
     // Germany left its predecessor shell with a treasury the merge had zeroed
     // climbing back into the billions, against an economy it no longer had a
@@ -132,9 +142,7 @@ describe("processTreasuryTurn", () => {
     const { processTreasuryTurn } = await import("./treasuryTurn");
     await processTreasuryTurn(10);
 
-    const touched = db.collectionMocks.federalBudget.updateOne.mock.calls.map((c) =>
-      String((c[0] as { _id?: unknown })._id)
-    );
+    const touched = accrualWrites().map(({ filter }) => filter._id);
     expect(touched).toContain("CN");
     expect(touched).not.toContain("DD");
   });
@@ -144,7 +152,7 @@ describe("processTreasuryTurn", () => {
     const { processTreasuryTurn } = await import("./treasuryTurn");
     await processTreasuryTurn(10);
     // revenue 48_000, spending-ex-interest 0 ⇒ primary/turn = 48_000/48 = 1_000
-    const upd = db.collectionMocks.federalBudget.updateOne.mock.calls[0][1].$set;
+    const upd = accrualWrites()[0]!.update.$set;
     expect(upd.treasuryBalance).toBe(1_000);
     // Cash and bond debt are separate positions (refs #1975): the phase moves
     // cash only and never rewrites the bond-owned stock.
@@ -179,7 +187,7 @@ describe("processTreasuryTurn", () => {
     const { processTreasuryTurn } = await import("./treasuryTurn");
     await processTreasuryTurn(10);
 
-    const update = db.collectionMocks.federalBudget.updateOne.mock.calls[0][1].$set;
+    const update = accrualWrites()[0]!.update.$set;
     expect(update.treasuryBalance).toBe(0);
   });
 
@@ -194,11 +202,9 @@ describe("processTreasuryTurn", () => {
     ]);
     const { processTreasuryTurn } = await import("./treasuryTurn");
     await processTreasuryTurn(10);
-    expect(db.collectionMocks.federalBudget.updateOne.mock.calls[0][1].$set.treasuryBalance).toBe(
-      -1_000
-    );
+    expect(accrualWrites()[0]!.update.$set.treasuryBalance).toBe(-1_000);
 
-    db.collectionMocks.federalBudget.updateOne.mockClear();
+    db.collectionMocks.federalBudget.bulkWrite.mockClear();
     mockBudgets([
       budgetDoc({
         gdp: 48_000_000,
@@ -208,9 +214,7 @@ describe("processTreasuryTurn", () => {
       }),
     ]);
     await processTreasuryTurn(11);
-    expect(db.collectionMocks.federalBudget.updateOne.mock.calls[0][1].$set.treasuryBalance).toBe(
-      0
-    );
+    expect(accrualWrites()[0]!.update.$set.treasuryBalance).toBe(0);
   });
 
   it("accrues debt-service on the bond stock while negative (the spiral)", async () => {
@@ -230,7 +234,7 @@ describe("processTreasuryTurn", () => {
     ]);
     const { processTreasuryTurn } = await import("./treasuryTurn");
     await processTreasuryTurn(10);
-    const upd = db.collectionMocks.federalBudget.updateOne.mock.calls[0][1].$set;
+    const upd = accrualWrites()[0]!.update.$set;
     // primary 0; debt-service on the 48_000 stock > 0 ⇒ balance drops below -48_000.
     expect(upd.treasuryBalance).toBeLessThan(-48_000);
     expect(upd).not.toHaveProperty("debt.principal");
@@ -246,7 +250,7 @@ describe("processTreasuryTurn", () => {
     const { processTreasuryTurn } = await import("./treasuryTurn");
     const res = await processTreasuryTurn(10);
     expect(res.countriesProcessed).toBe(1);
-    const upd = db.collectionMocks.federalBudget.updateOne.mock.calls[0][1].$set;
+    const upd = accrualWrites()[0]!.update.$set;
     expect(upd.treasuryBalance).toBe(1_000);
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
@@ -270,7 +274,7 @@ describe("processTreasuryTurn", () => {
     mockBudgets([doc]);
     const { processTreasuryTurn } = await import("./treasuryTurn");
     await processTreasuryTurn(10);
-    const upd = db.collectionMocks.federalBudget.updateOne.mock.calls[0][1].$set;
+    const upd = accrualWrites()[0]!.update.$set;
     expect(upd.treasuryBalance).toBeLessThan(0);
     expect(upd).not.toHaveProperty("debt.principal");
     expect(warn).toHaveBeenCalledOnce();
@@ -287,7 +291,7 @@ describe("processTreasuryTurn", () => {
     ]);
     const { processTreasuryTurn } = await import("./treasuryTurn");
     await processTreasuryTurn(10);
-    const upd = db.collectionMocks.federalBudget.updateOne.mock.calls[0][1].$set;
+    const upd = accrualWrites()[0]!.update.$set;
     expect(upd.treasuryBalance).toBe(10_000); // unchanged: no primary, no interest on savings
   });
 });

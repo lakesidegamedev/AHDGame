@@ -1,5 +1,7 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Election, NPPEndorsement, NPP } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { NPPEndorsement } from "@/lib/db/types/nppInfluence";
 import { buildActiveVisibleNppEndorsementFilter } from "@/lib/nppEndorsements";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electionsCollection } from "@/lib/db/repositories/elections";

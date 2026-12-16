@@ -9,6 +9,7 @@ import {
   readLongHorizonTelemetryReport,
   readMacroSeries,
   resolveLongHorizonContext,
+  resolveLongHorizonWorld,
 } from "./telemetry";
 
 interface MockDbOptions {
@@ -147,6 +148,17 @@ function pipelineValue(update: unknown, field: string): unknown {
   const pipeline = update as Array<{ $set: Record<string, { $ifNull: [string, unknown] }> }>;
   return pipeline[0].$set[field]?.$ifNull[1];
 }
+
+it("keeps world and run provenance without reading officials for research", async () => {
+  const { db } = makeDb({ gameState: GAME_STATE, simRun: SIM_RUN });
+  const world = requireContext(await resolveLongHorizonWorld(db, 10));
+  expect(db.collection).toHaveBeenCalledTimes(2);
+  expect(db.collection).toHaveBeenCalledWith("gameState");
+  expect(db.collection).toHaveBeenCalledWith("simRuns");
+  const full = requireContext(await resolveLongHorizonContext(db, 10));
+  expect({ ...world, governingByCountry: full.governingByCountry }).toEqual(full);
+  expect(await resolveLongHorizonWorld(makeDb({}).db, 10)).toBeNull();
+});
 
 describe("resolveLongHorizonContext", () => {
   it("derives world, run, year, and governing-actor provenance from live docs", async () => {

@@ -1,5 +1,5 @@
 import type { Db, Filter } from "mongodb";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import type { Suggestion } from "@/lib/db/types/suggestion";
 import { getSuggestionsCollection } from "@/lib/db/collections/suggestions";
 import {
@@ -9,6 +9,7 @@ import {
 } from "@/lib/discordWebhooks";
 import { resolveSuggestionReporterIdentity } from "@/lib/suggestions/reporterIdentity";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { runtimeConfig } from "@/lib/config/runtime";
 
 /**
  * Status values that mean a suggestion shipped. The site writes `completed`;
@@ -121,7 +122,7 @@ export function buildSuggestionCompletedEmbed(input: CompletionEmbedInput): Disc
 }
 
 function siteBaseUrl(): string {
-  return (process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com").replace(/\/$/, "");
+  return runtimeConfig.publicBaseUrlOrDefault().replace(/\/$/, "");
 }
 
 export type CompletionAnnouncementResult =

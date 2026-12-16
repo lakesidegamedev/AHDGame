@@ -224,4 +224,14 @@ describe("updateScarcityMultiplierFunded pace", () => {
     expect(updateScarcityMultiplierFunded(2.99, 100, 200, { maxMultiplier: 3 })).toBe(3);
     expect(updateScarcityMultiplierFunded(1, 100, 200, { maxMove: 0 })).toBeCloseTo(1.06, 9);
   });
+
+  it("prefers scarcityMaxMove over maxMove when decoupled pace is configured", async () => {
+    const { updateScarcityMultiplierFunded } = await import("./scarcityDrift");
+    expect(
+      updateScarcityMultiplierFunded(1, 100, 200, { maxMove: 0.04, scarcityMaxMove: 0.025 })
+    ).toBeCloseTo(1.025, 9);
+    expect(
+      updateScarcityMultiplierFunded(2, 300, 100, { maxMove: 0.04, scarcityMaxMove: 0.025 })
+    ).toBeCloseTo(2 * (1 - 0.025), 9);
+  });
 });

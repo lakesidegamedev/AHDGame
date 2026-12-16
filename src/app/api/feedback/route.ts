@@ -13,8 +13,9 @@ import { feedbackSchema } from "@/lib/api/schemas/feedback";
 import { getNextFeedbackNumber } from "@/lib/feedbackCounter";
 import { createGitHubIssue } from "@/lib/github";
 import { createNotification } from "@/lib/notifications";
-import type { Feedback, FeedbackType, BugCategory, SuggestionCategory } from "@/lib/db/types";
-import type { User } from "@/lib/db/types";
+import type { Feedback, FeedbackType, BugCategory } from "@/lib/db/types/feedback";
+import type { SuggestionCategory } from "@/lib/db/types/suggestion";
+import type { User } from "@/lib/db/types/user";
 import { servicesConfig } from "@/lib/config/services";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { feedbackCollection } from "@/lib/db/repositories/feedback";
@@ -33,7 +34,11 @@ export async function POST(request: Request) {
   const path = new URL(request.url).pathname;
   try {
     const clientIp = await getClientIp();
-    const limit = checkRateLimit(clientIp, FEEDBACK_LIMITS.maxRequests, FEEDBACK_LIMITS.windowMs);
+    const limit = checkRateLimit(
+      `feedback:${clientIp}`,
+      FEEDBACK_LIMITS.maxRequests,
+      FEEDBACK_LIMITS.windowMs
+    );
     if (!limit.ok) {
       logRequest("POST", path, 429, Date.now() - start);
       return rateLimitResponse(limit.retryAfter);

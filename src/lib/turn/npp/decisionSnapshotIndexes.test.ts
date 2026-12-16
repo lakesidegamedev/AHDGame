@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
-import { deriveCeoArchetype } from "@/lib/turn/ceoArchetype";
+import { deriveCeoArchetype } from "@/lib/npp/ceoArchetype";
 import {
   buildNppCorporationDecisionIndexes,
   nppDecisionCohortIds,

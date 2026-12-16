@@ -11,7 +11,7 @@ import {
 } from "@/lib/constants/countries";
 import { nationalOfficeTypes, officeLabel } from "@/lib/api/discordBotLabels";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
-import type { LeadershipRole } from "@/lib/db/types";
+import type { LeadershipRole } from "@/lib/db/types/leadership";
 import type { CountryId } from "@/lib/constants/countries";
 import { LEADERSHIP_ROLE_LABEL } from "@/lib/congress/leadership/electionRoleMap";
 import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
@@ -22,8 +22,9 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 const CABINET_POSITION_LABELS: Record<string, string> = {
   secretary_of_state: "Secretary of State",

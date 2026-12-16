@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { getDb } from "@/lib/mongodb";
-import type { State, Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { State } from "@/lib/db/types/state";
 
 // Skip these tests if MongoDB URI is not configured (requires real database)
 const skipIfNoDb = !process.env.MONGODB_URI ? describe.skip : describe;

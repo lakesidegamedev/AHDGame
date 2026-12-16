@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { getGameState } from "@/lib/gameState";
 import { generateStockExchangeSnapshots } from "@/lib/turn/stockExchangeSnapshot";
@@ -20,13 +21,13 @@ export async function GET(req: Request) {
   try {
     if (!requireCron(req)) {
       logRequest("GET", "/api/cron/stock-exchange-refresh", 401, Date.now() - start);
-      console.warn("[cron/stock-exchange-refresh] Unauthorized cron attempt");
+      logger.warn("cron/stock-exchange-refresh", "Unauthorized cron attempt");
       return errorResponse(401, "Unauthorized");
     }
 
     const gameState = await getGameState();
     if (!gameState?.isActive) {
-      console.info("[cron/stock-exchange-refresh] Skipped: turn system is paused");
+      logger.info("cron/stock-exchange-refresh", "Skipped: turn system is paused");
       return NextResponse.json({ skipped: true, message: "Turn system is paused" });
     }
 
@@ -37,22 +38,26 @@ export async function GET(req: Request) {
       // if a turn-cron tick arrives concurrently.
       const lockState = getProcessingLockState(gameState);
       if (!lockState.isStale) {
-        console.info("[cron/stock-exchange-refresh] Skipped: turn in progress");
+        logger.info("cron/stock-exchange-refresh", "Skipped: turn in progress");
         return NextResponse.json({ skipped: true, message: "Turn in progress" });
       }
-      console.warn(
-        `[cron/stock-exchange-refresh] Stale processing lock detected (lastTouch=${
+      logger.warn(
+        "cron/stock-exchange-refresh",
+        `Stale processing lock detected (lastTouch=${
           lockState.lastTouch?.toISOString() ?? "none"
-        }); proceeding with refresh.`
+        }); proceeding with refresh.`,
+        { lastTouch: lockState.lastTouch?.toISOString() ?? null }
       );
     }
 
-    const { updated, pulseCount } = await applyPriceMultipliers();
+    const { updated, pulseCount } = await applyPriceMultipliers(undefined, {
+      currentTurn: gameState.currentTurn,
+    });
     await generateStockExchangeSnapshots(gameState.currentTurn);
 
     const durationMs = Date.now() - start;
     logRequest("GET", "/api/cron/stock-exchange-refresh", 200, durationMs);
-    console.info("[cron/stock-exchange-refresh] Refreshed", {
+    logger.info("cron/stock-exchange-refresh", "Refreshed", {
       turn: gameState.currentTurn,
       pricesUpdated: updated,
       pulseCount,
@@ -64,9 +69,7 @@ export async function GET(req: Request) {
       pricesUpdated: updated,
     });
   } catch (error) {
-    console.error("[cron/stock-exchange-refresh] Failed", {
-      error: error instanceof Error ? error.message : String(error),
-    });
+    logger.error("cron/stock-exchange-refresh", "Failed", error);
     return handleRouteError(error);
   }
 }

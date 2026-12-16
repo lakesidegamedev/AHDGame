@@ -132,6 +132,22 @@ export function isManifestSphereSponsor(presetId: string, entityId: WorldEntityI
   }
   return true;
 }
+
+const COUNTRY_DIPLOMACY_BY_PRESET: Partial<
+  Record<string, Partial<Record<CountryId, Pick<WorldEntityManifestEntry, "recognition" | "un">>>>
+> = {
+  "1953-default": {
+    NG: {
+      recognition: {
+        status: "widely-recognized",
+        notes:
+          "Self-governing Federation of Nigeria under the Macpherson Constitution (1951) with Lyttleton reforms underway; independence window opens 1960.",
+      },
+      un: { state: "eligible", expectedAdmissionYear: COUNTRY_UN_MEMBER_SINCE.NG },
+    },
+  },
+};
+
 function buildCountryEntry(
   presetId: string,
   countryId: CountryId,
@@ -140,9 +156,7 @@ function buildCountryEntry(
   const resolvedAccess =
     legacyAccess === "config-fallback" ? accessFromConfig(countryId) : legacyAccess;
   const unMemberSince = COUNTRY_UN_MEMBER_SINCE[countryId];
-  // Nigeria is a Tier-1 full country in 1953 (self-governing), but was not a UN
-  // member until 1960: keep UN fields era-honest.
-  const nigeria1953 = presetId === "1953-default" && countryId === "NG";
+  const diplomacy = COUNTRY_DIPLOMACY_BY_PRESET[presetId]?.[countryId];
 
   return {
     entityId: countryId,
@@ -158,15 +172,9 @@ function buildCountryEntry(
       relationships: [],
     },
     lifecycle: { transitionRuleIds: [] },
-    recognition: nigeria1953
-      ? {
-          status: "widely-recognized",
-          notes:
-            "Self-governing Federation of Nigeria under the Macpherson Constitution (1951) with Lyttleton reforms underway; independence window opens 1960.",
-        }
-      : { status: "widely-recognized" },
-    un: nigeria1953
-      ? { state: "eligible", expectedAdmissionYear: 1960 }
+    recognition: { status: "widely-recognized", ...diplomacy?.recognition },
+    un: diplomacy?.un
+      ? { ...diplomacy.un }
       : unMemberSince != null
         ? { state: "admitted", memberSinceYear: unMemberSince }
         : { state: "eligible", expectedAdmissionYear: 1955 },
@@ -347,7 +355,7 @@ function europeanSphereMacroEntries(presetId: string): WorldEntityManifestEntry[
       economicArchetype: "market",
       primarySphereId: "US",
       relationships: [
-        // Pact of Madrid, 26 Sep 1953 — US bases-for-aid agreement; Spain
+        // Pact of Madrid, 26 Sep 1953: US bases-for-aid agreement; Spain
         // stays outside NATO and the UN admits it only in 1955.
         { sponsorId: "US", alignment: 0.35, integration: 0.15, treatyIds: ["pact-of-madrid-1953"] },
       ],
@@ -833,7 +841,7 @@ function applyRosterAccess(
       tier === "player" ? "player" : tier === "econ" ? "economy-preview" : "hidden";
     // ONLY `legacyAccess`/`legacyStatus`. Rebuilding `simulationTier` or
     // `readiness` here destroys Spain's 1953 sphere-macro demotion, Japan's
-    // recorded 1953 player blocker, and every tierReclassification record — all
+    // recorded 1953 player blocker, and every tierReclassification record, all
     // of which are authored decisions the roster has no opinion about. The two
     // stay consistent anyway: `player` and `economy-preview` both map to
     // full-autonomous, and `hidden` to historical-presence, which is what the
@@ -851,9 +859,9 @@ function applyRosterAccess(
   }
 
   // Fill the gaps. The hand-written maps simply omitted several registered
-  // countries — the 1991 manifest was `accessMap(POST_COLD_WAR_PLAYER,
+  // countries. The 1991 manifest was `accessMap(POST_COLD_WAR_PLAYER,
   // POST_COLD_WAR_ECONOMY)`, which names neither Russia nor the Warsaw Pact
-  // successors — so `getWorldEntityOrThrow` threw for exactly the countries
+  // successors, so `getWorldEntityOrThrow` threw for exactly the countries
   // most likely to be misconfigured, and the readiness contract could not
   // evaluate them at all. A roster tier is a classification; every registered
   // country now has one.

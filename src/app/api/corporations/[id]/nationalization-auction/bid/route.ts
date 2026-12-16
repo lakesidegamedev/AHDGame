@@ -9,7 +9,7 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, isUnexpectedError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import type { NationalizationAuction } from "@/lib/db/types";
+import type { NationalizationAuction } from "@/lib/db/types/nationalizationAuction";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { placeAuctionBid } from "@/lib/nationalization/privatizationAuction";
 import { auctionBidSchema } from "@/lib/api/schemas/nationalization";

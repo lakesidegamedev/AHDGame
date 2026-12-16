@@ -56,7 +56,19 @@ export async function GET(
     const [state, metrics, budgetDoc] = await Promise.all([
       isNational
         ? Promise.resolve(null)
-        : statesCollection(db).findOne({ _id: stateId, countryId }),
+        : statesCollection(db).findOne(
+            { _id: stateId, countryId },
+            {
+              projection: {
+                countryId: 1,
+                name: 1,
+                gdp: 1,
+                outputGap: 1,
+                capitalStock: 1,
+                population: 1,
+              },
+            }
+          ),
       // SP5: merged two-store view.
       isNational
         ? findMergedRegionMetrics(db, { _id: stateId })

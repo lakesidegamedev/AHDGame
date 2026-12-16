@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { BSON, MongoClient, ObjectId, type Db } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Election, ElectionCandidate } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { russianAssemblySeatingRuntimeScenario } from "./testing/assemblySeatingRuntimeScenario";
 import { materializeRussianAssemblySeating } from "./assemblySeating";

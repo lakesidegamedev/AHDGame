@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { SovereignCrisisDecision } from "../types";
+import type { SovereignCrisisDecision } from "@/lib/db/types/sovereignCrisisDecision";
 import type { CollectionSource } from "./source";
 
 /**

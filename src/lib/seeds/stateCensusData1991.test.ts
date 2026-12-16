@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { stateCensusData } from "./stateDemographics";
-import { stateCensusData1991 } from "./stateCensusData1991";
+import { stateCensusData1991 } from "../countries/us/data/usStateCensusData1991";
 
 const SUM_DIMS = {
   race: ["white", "black", "hispanic", "asian", "other"],

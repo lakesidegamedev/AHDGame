@@ -1,5 +1,6 @@
 import type { Db, ObjectId } from "mongodb";
-import type { CaucusChairCandidate, CaucusMembership } from "@/lib/db/types";
+import type { CaucusMembership } from "@/lib/db/types/caucus";
+import type { CaucusChairCandidate } from "@/lib/db/types/caucusChairElection";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { caucusesCollection } from "@/lib/db/repositories/caucuses";
 import type { Document } from "mongodb";

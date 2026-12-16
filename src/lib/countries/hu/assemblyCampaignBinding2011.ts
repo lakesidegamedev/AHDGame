@@ -4,14 +4,11 @@
  * by-elections, second rounds and certified old counts retain their earlier law.
  */
 import type { ClientSession, Db } from "mongodb";
-import type {
-  CountryGameState,
-  Election,
-  ElectionVoteTally,
-  GameState,
-  State,
-  StateRegistrationPool,
-} from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { CountryGameState, GameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
+import type { StateRegistrationPool } from "@/lib/db/types/stateRegistrationPool";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { scalePoolToRegistered } from "@/lib/elections/rules/registration";
 import { calendarTurn } from "@/lib/utils/gameDate";

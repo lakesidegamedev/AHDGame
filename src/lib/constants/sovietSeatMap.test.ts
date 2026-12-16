@@ -4,29 +4,29 @@ import {
   SU_SUPREME_SOVIET_1979,
   BLOC_CHAMBERS_1953,
   BLOC_CHAMBERS_1979,
-  getPresetSeats,
   type HistoricalSeat,
-} from "@/lib/constants/historicalSeats";
+} from "@/lib/constants/historicalSeatsTables";
+import { getPresetSeats } from "@/lib/seats/rules/historicalSeats";
 import { COUNTRY_CONFIGS, COUNTRY_ORDER } from "@/lib/constants/countries";
-import { RU_NATIONALITIES_SEATS } from "@/lib/constants/ruSeats";
-import { states1953 } from "@/lib/seeds/reference/states1953";
-import { ruRegions1953 } from "@/lib/seeds/ru/ruRegions1953";
-import { ruRegions } from "@/lib/seeds/ru/ruRegions";
-import { ddRegions1953 } from "@/lib/seeds/dd/ddRegions1953";
-import { ddRegions } from "@/lib/seeds/dd/ddRegions";
-import { huRegions1953 } from "@/lib/seeds/hu/huRegions1953";
-import { huRegions } from "@/lib/seeds/hu/huRegions";
-import { plRegions1953 } from "@/lib/seeds/pl/plRegions1953";
-import { plRegions } from "@/lib/seeds/pl/plRegions";
-import { roRegions1953 } from "@/lib/seeds/ro/roRegions1953";
-import { roRegions } from "@/lib/seeds/ro/roRegions";
-import { yuRegions1953 } from "@/lib/seeds/yu/yuRegions1953";
-import { yuRegions } from "@/lib/seeds/yu/yuRegions";
-import { bgRegions1953 } from "@/lib/seeds/bg/bgRegions1953";
-import { bgRegions } from "@/lib/seeds/bg/bgRegions";
-import { csRegions1953 } from "@/lib/seeds/cs/csRegions1953";
-import { csRegions } from "@/lib/seeds/cs/csRegions";
-import { cnRegions1953 } from "@/lib/seeds/cn/cnRegions1953";
+import { RU_NATIONALITIES_SEATS } from "@/lib/countries/ru/data/ruSeats";
+import { states1953 } from "@/lib/countries/us/data/usStates1953";
+import { ruRegions1953 } from "@/lib/countries/ru/data/ruRegions1953";
+import { ruRegions } from "@/lib/countries/ru/data/ruRegions";
+import { ddRegions1953 } from "@/lib/countries/dd/data/ddRegions1953";
+import { ddRegions } from "@/lib/countries/dd/data/ddRegions";
+import { huRegions1953 } from "@/lib/countries/hu/data/huRegions1953";
+import { huRegions } from "@/lib/countries/hu/data/huRegions";
+import { plRegions1953 } from "@/lib/countries/pl/data/plRegions1953";
+import { plRegions } from "@/lib/countries/pl/data/plRegions";
+import { roRegions1953 } from "@/lib/countries/ro/data/roRegions1953";
+import { roRegions } from "@/lib/countries/ro/data/roRegions";
+import { yuRegions1953 } from "@/lib/countries/yu/data/yuRegions1953";
+import { yuRegions } from "@/lib/countries/yu/data/yuRegions";
+import { bgRegions1953 } from "@/lib/countries/bg/data/bgRegions1953";
+import { bgRegions } from "@/lib/countries/bg/data/bgRegions";
+import { csRegions1953 } from "@/lib/countries/cs/data/csRegions1953";
+import { csRegions } from "@/lib/countries/cs/data/csRegions";
+import { cnRegions1953 } from "@/lib/countries/cn/data/cnRegions1953";
 
 /** Sum seatsHeld per state id, for one officeType only. */
 function seatsByStateFor(rows: HistoricalSeat[], officeType: string): Map<string, number> {

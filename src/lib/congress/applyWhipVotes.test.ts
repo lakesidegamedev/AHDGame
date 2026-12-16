@@ -7,14 +7,12 @@ vi.mock("@/lib/resetCabinet/loadDiscipline", async (importOriginal) => ({
   loadCabinetDiscipline: vi.fn().mockResolvedValue([]),
 }));
 import { ObjectId, type Db } from "mongodb";
-import type {
-  Bill,
-  CabinetNomination,
-  ElectedOfficial,
-  NPP,
-  SpeakerNomination,
-  StateBill,
-} from "@/lib/db/types";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
+import type { SpeakerNomination } from "@/lib/db/types/leadership";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { StateBill } from "@/lib/db/types/stateBill";
 
 function makeCursor<T>(docs: T[]) {
   return {

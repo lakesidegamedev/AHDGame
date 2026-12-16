@@ -175,11 +175,11 @@ describe("metric era catalog — authoring validation", () => {
 
   it("era-baseline transforms hold windowed metrics at/below the pre-window value (decay-writer safety)", async () => {
     const { applyEra1953BaselineAdjustments } =
-      await import("@/lib/seeds/reference/stateBaselines1953");
+      await import("@/lib/countries/us/data/usStateBaselines1953");
     const { applyEra1979BaselineAdjustments } =
-      await import("@/lib/seeds/reference/stateBaselines1979");
+      await import("@/lib/countries/us/data/usStateBaselines1979");
     const { applyEra1991BaselineAdjustments } =
-      await import("@/lib/seeds/reference/stateBaselines1991");
+      await import("@/lib/countries/us/data/usStateBaselines1991");
     const synthetic = {
       _id: "US-CA",
       baselines: {

@@ -4,7 +4,7 @@
 import { getIncompatibleOfficeHolders } from "@/lib/cabinet/officeCompatibility";
 
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
+import { ObjectId, type OptionalId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -14,7 +14,7 @@ import { createNotifications, type NotificationInput } from "@/lib/notifications
 import { CONGRESS_LIMITS, checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { isActiveCabinetNominationDuplicateKey } from "@/lib/elections/duplicateKey";
 import { getGameTime } from "@/lib/time/gameTime";
-import type { CabinetNomination, ElectedOfficial, NPP } from "@/lib/db/types";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
 import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { isSeatActive } from "@/lib/cabinet/rosterEra";
 import { getLiveGameYear, getManuallyEnabledSeats } from "@/lib/cabinet/liveGameYear";
@@ -91,9 +91,12 @@ export async function POST(request: Request) {
       return errorResponse(400, "No President in office");
     }
 
-    const myCharacter = await charactersCollection(db).findOne({
-      userId: new ObjectId(authUser.userId),
-    });
+    const myCharacter = await charactersCollection(db).findOne(
+      {
+        userId: new ObjectId(authUser.userId),
+      },
+      { projection: { _id: 1, countryId: 1, name: 1 } }
+    );
     if (!myCharacter || !presidentOfficial.characterId.equals(myCharacter._id)) {
       return errorResponse(403, "Only the President can propose cabinet nominations");
     }
@@ -111,7 +114,10 @@ export async function POST(request: Request) {
       } catch {
         return errorResponse(400, "Invalid nomineeCharacterId");
       }
-      const nominee = await charactersCollection(db).findOne({ _id: nomineeOid });
+      const nominee = await charactersCollection(db).findOne(
+        { _id: nomineeOid },
+        { projection: { countryId: 1, userId: 1, name: 1, party: 1 } }
+      );
       if (!nominee) {
         return errorResponse(404, "Nominee character not found");
       }
@@ -139,7 +145,10 @@ export async function POST(request: Request) {
       } catch {
         return errorResponse(400, "Invalid nomineeNppId");
       }
-      const npp = await nppsCollection(db).findOne({ _id: nomineeNppOid });
+      const npp = await nppsCollection(db).findOne(
+        { _id: nomineeNppOid },
+        { projection: { countryId: 1, name: 1, party: 1 } }
+      );
       if (!npp) {
         return errorResponse(404, "Nominee NPP not found");
       }
@@ -196,9 +205,8 @@ export async function POST(request: Request) {
 
     let result;
     try {
-      result = await cabinetNominationsCollection(db).insertOne(
-        nomination as unknown as CabinetNomination
-      );
+      result =
+        await cabinetNominationsCollection<OptionalId<CabinetNomination>>(db).insertOne(nomination);
     } catch (error) {
       if (isActiveCabinetNominationDuplicateKey(error)) {
         return errorResponse(409, "An active nomination for this cabinet position already exists");

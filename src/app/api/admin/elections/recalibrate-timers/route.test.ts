@@ -14,7 +14,7 @@ import {
   shouldReactivatePrematureElection,
   effectiveStartTurn,
 } from "@/lib/api/commands/admin/elections/recalibrate-timers/handlers";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 
 function e(electionType: string, cycle: number, extras: Partial<Election> = {}): Election {
   return {
@@ -46,8 +46,13 @@ describe("canonicalTurns — bootstrap anchors", () => {
     expect(canonicalTurns(e("commons", 1))?.endTurn).toBe(267);
   });
 
-  it("commons cycle 2 → 267 + 240 = 507", () => {
-    expect(canonicalTurns(e("commons", 2))?.endTurn).toBe(507);
+  it("commons cycle 2 → 267 + 192 = 459", () => {
+    expect(canonicalTurns(e("commons", 2))?.endTurn).toBe(459);
+  });
+
+  it("preserves a Commons race published on the old calendar", () => {
+    const timers = { startTurn: 267, primaryEndTurn: 483, endTurn: 507 };
+    expect(canonicalTurns(e("commons", 2, timers))).toEqual(timers);
   });
 
   it("shugiin cycle 1 → 288 (LARP year 2024)", () => {
@@ -60,8 +65,8 @@ describe("canonicalTurns — bootstrap anchors", () => {
 });
 
 describe("canonicalTurns — snap-shifted anchors", () => {
-  it("commons cycle 4 with priorEndTurn 300 → 300 + 240 = 540", () => {
-    expect(canonicalTurns(e("commons", 4), 300)?.endTurn).toBe(540);
+  it("commons cycle 4 with priorEndTurn 300 → 300 + 192 = 492", () => {
+    expect(canonicalTurns(e("commons", 4), 300)?.endTurn).toBe(492);
   });
 
   it("regionalCouncil cycle 3 ignores priorEndTurn and retains its cohort anchor", () => {

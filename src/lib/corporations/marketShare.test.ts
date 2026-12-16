@@ -7,7 +7,7 @@ import {
 import type { CountryId } from "@/lib/constants/countries";
 import type { CorporationType } from "@/lib/constants/corporations";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 describe("computeMarketSharePercent", () => {
   it("a sole owner reads 100%, not more", () => {
     expect(computeMarketSharePercent(1000, 1000)).toBe(100);

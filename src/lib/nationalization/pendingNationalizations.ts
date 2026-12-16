@@ -6,7 +6,8 @@
  * no-op. Mirrors the `processVoteAutoResolve` sweep; called from the corp turn.
  */
 import type { Db } from "mongodb";
-import type { Corporation, CorporateSector, PendingNationalization } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { PendingNationalization } from "@/lib/db/types/pendingNationalization";
 import { createNotification } from "@/lib/notifications";
 import { isStateOwned } from "./nationalCorporation";
 import { nationalizeSector, nationalizeWholeCorp } from "./ownershipTransition";

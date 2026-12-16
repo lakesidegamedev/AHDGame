@@ -8,7 +8,8 @@
  * Treasury debit, same amount per payee, same bond fields, same ledger rows.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { Bond, FederalBudget } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { PartialTxEntry } from "@/lib/turn/bondTurnLedger";
@@ -31,8 +32,17 @@ import {
 import type { CountryId } from "@/lib/constants/countries";
 import type { BankSovereignClaim } from "@/lib/db/types/budget";
 import type { SovereignMaturityLiveTargets } from "@/lib/bonds/sovereignMaturityPayoutTargets";
-import type { SovereignMaturityPlan } from "@/lib/bonds/sovereignMaturityWave";
+import type {
+  SovereignMaturityPlan,
+  SovereignMaturityWave,
+} from "@/lib/bonds/sovereignMaturityWave";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import {
+  loadResetTreasuryCashTargets,
+  type ResetTreasuryCashTarget,
+} from "@/lib/resetFinance/treasuryTarget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -50,6 +60,8 @@ export interface SovereignBondMaturitySettlementInput {
   budgetsWithBankClaims: Set<string>;
   /** Payee existence for the whole maturity wave, so this bond need not read it. */
   liveTargets?: SovereignMaturityLiveTargets;
+  maturityWave?: SovereignMaturityWave;
+  frozenQuote?: NonNullable<Bond["sovereignMaturityClaim"]>;
   /** `sovereignRolloverConsolidationEnabled` for this turn. */
   consolidateRollover?: boolean;
 }
@@ -67,15 +79,24 @@ export async function settleSovereignBondMaturityBond(
   // Lock the bond-owned due quote before creating or paying bank claims.
   // A short Treasury can leave those claims pending across turns, so the
   // holder snapshot must already be immutable during that interval.
-  await freezeFundedSovereignBondMaturityQuote(db, {
-    bond,
-    dueTurn: bond.maturityTurn,
-    currencyCode: bondCcy,
-    treasuryLocalPerAnchor: treasuryValuation.anchorRate,
-    nonBankRepaymentLocal,
-    holderLegs,
-    now,
-  });
+  const frozenQuote =
+    input.frozenQuote ??
+    (await freezeFundedSovereignBondMaturityQuote(db, {
+      bond,
+      dueTurn: bond.maturityTurn,
+      currencyCode: bondCcy,
+      treasuryLocalPerAnchor: treasuryValuation.anchorRate,
+      nonBankRepaymentLocal,
+      holderLegs,
+      now,
+    }));
+  if (!frozenQuote) return null;
+  if (
+    input.frozenQuote &&
+    (frozenQuote.id !== `sovereign-maturity:${bond._id.toHexString()}:${bond.maturityTurn}` ||
+      frozenQuote.dueTurn !== bond.maturityTurn)
+  )
+    throw new Error("Sovereign maturity quote changed after it was frozen");
 
   const newClaims = await addBankMaturityClaims(db, {
     budgetId,
@@ -88,6 +109,11 @@ export async function settleSovereignBondMaturityBond(
     ledgerShadow: true,
   });
   const bondIdHex = bond._id.toHexString();
+  const resetTarget =
+    input.maturityWave?.resetTreasuryTargets?.get(countryId) ??
+    (input.maturityWave
+      ? undefined
+      : (await loadResetTreasuryCashTargets(db, [countryId])).get(countryId));
   if (newClaims.length > 0 || bankUnits > 0 || budgetsWithBankClaims.has(budgetId)) {
     const claimId = `sovereign-maturity:${bondIdHex}:${bond.maturityTurn}`;
     if (!(await recoverBankSovereignRefundingReceipts(db, claimId))) return null;
@@ -118,8 +144,17 @@ export async function settleSovereignBondMaturityBond(
         turn,
         now,
         consolidateRollover: input.consolidateRollover,
+        maturityWave: input.maturityWave,
+        resetTarget,
       });
-      const paid = await settleBankSovereignClaims(db, refinanced ?? budgetWithClaims!, turn);
+      const paid = await settleBankSovereignClaims(
+        db,
+        refinanced ?? budgetWithClaims!,
+        turn,
+        undefined,
+        undefined,
+        resetTarget
+      );
       const paidIds = new Set(paid?.paidClaimIds ?? []);
       // A claim is only pulled once its payout landed, so the paid ids are
       // the same answer the old per-bond re-read of the whole book gave.
@@ -139,7 +174,9 @@ export async function settleSovereignBondMaturityBond(
     treasuryLocalPerAnchor: treasuryValuation.anchorRate,
     nonBankRepaymentLocal,
     holderLegs,
+    frozenQuote,
     liveTargets: input.liveTargets,
+    maturityWave: input.maturityWave,
     now,
     consolidateRollover: input.consolidateRollover,
   });
@@ -217,6 +254,8 @@ async function fundBankMaturityClaims(
     turn: number;
     now: Date;
     consolidateRollover?: boolean;
+    maturityWave?: SovereignMaturityWave;
+    resetTarget?: ResetTreasuryCashTarget;
   }
 ): Promise<ClaimBudget | null> {
   const { bond, dueClaims, budget, countryId, budgetId, bondCcy, turn, now, consolidateRollover } =
@@ -266,16 +305,24 @@ async function fundBankMaturityClaims(
   for (const claim of unfunded) await ensureClaimEscrowSlot(db, claim);
 
   const needLocal = unfunded.reduce((sum, claim) => sum + claim.amountLocal, 0);
-  const cash = budget.treasuryCashLocal ?? 0;
+  const resetRow = input.resetTarget
+    ? await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(db).findOne(
+        input.resetTarget.filter,
+        { projection: { cash: 1 } }
+      )
+    : null;
+  const cash = input.resetTarget ? (resetRow?.cash ?? 0) : (budget.treasuryCashLocal ?? 0);
   if (cash >= needLocal) {
     for (const claim of unfunded) {
-      const transition = maturityPassEscrowFunding(claim, budgetId, turn);
+      const transition = maturityPassEscrowFunding(claim, budgetId, turn, input.resetTarget);
       const settled = await settleTransition(db, transition);
       if (settled.status === "partial" || (settled.status === "replayed" && settled.error))
         await resumeSettlement(db, transition.key);
     }
   } else {
-    const funding = unfunded.map((claim) => maturityPassEscrowFunding(claim, budgetId, turn));
+    const funding = unfunded.map((claim) =>
+      maturityPassEscrowFunding(claim, budgetId, turn, input.resetTarget)
+    );
     // The bank lots' face is what the bank side of this claim can ever owe.
     const bankFaceLocal = (quote.sourceHolders ?? []).reduce(
       (sum, holder) =>
@@ -294,8 +341,14 @@ async function fundBankMaturityClaims(
       countryId,
       budgetId,
       currencyCode: bondCcy,
-      couponRate: await marketSovereignRolloverCoupon(db, countryId as CountryId),
+      couponRate: await marketSovereignRolloverCoupon(
+        db,
+        countryId as CountryId,
+        input.maturityWave,
+        turn
+      ),
       scope: "bank",
+      maturityWave: input.maturityWave,
       consolidateReplacement: consolidateRollover === true,
       followOn: {
         legs: funding.flatMap((transition) => transition.legs),

@@ -1,11 +1,5 @@
 export type DisplayMode = "focused" | "classic";
 
-declare global {
-  interface Window {
-    __AHD_DISPLAY_MODE?: DisplayMode | null;
-  }
-}
-
 /** Server-side: native Capacitor WebView UA marker. */
 export function isNativeAppUserAgent(userAgent: string): boolean {
   return userAgent.includes("AHD-Android");

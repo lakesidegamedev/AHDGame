@@ -91,6 +91,11 @@ describe("RUSupremeSovietPage", () => {
     expect(useLegislatureDataMock).toHaveBeenLastCalledWith("RU", "sovietOfNationalities");
   });
 
+  it("uses marked-world chamber details instead of the legacy description", () => {
+    render(<RUSupremeSovietPage countryId="RU" ruColdWarSeats={750} />);
+    expect(screen.getByText(/750 deputies elected by population/)).toBeTruthy();
+  });
+
   it("wires Premier / Supreme Soviet Deputy labels into the actions panel", async () => {
     render(<RUSupremeSovietPage countryId="RU" />);
     fireEvent.click(screen.getByRole("button", { name: "Leadership" }));

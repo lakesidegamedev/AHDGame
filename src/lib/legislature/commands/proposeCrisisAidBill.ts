@@ -4,7 +4,7 @@ import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { ObjectId, type Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getGameState } from "@/lib/gameState";
-import type { Bill, BillChamber } from "@/lib/db/types";
+import type { Bill, BillChamber } from "@/lib/db/types/legislation";
 
 const VOTING_DURATION_HOURS = 24;
 const VOTING_DURATION_MS = VOTING_DURATION_HOURS * 60 * 60 * 1000;

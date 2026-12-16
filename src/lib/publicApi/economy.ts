@@ -1,20 +1,21 @@
 import type { Db, Filter } from "mongodb";
-import type { CentralBank } from "@/lib/db/types";
-import type { StockExchangeSnapshot } from "@/lib/db/types";
-import type { ElectedOfficial, PoliticalParty, Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getLiveLowerChamberSeats } from "@/lib/legislature/lowerChamberSeats";
 import { bgAssemblyName, bgAssemblyPartySeats } from "@/lib/countries/bg/rules/assemblyTransition";
 import { getCountryState } from "@/lib/countryState";
-import { getExchangeApiKey } from "@/lib/constants/exchangeRegistry";
+import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { aggregateExchangeTotals } from "@/lib/stockExchange/aggregate";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
-import { liveNationalGdpUnits, resolveRatioGdp } from "@/lib/budget/gdpDenominator";
+import { liveNationalGdpUnits, resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
@@ -25,9 +26,14 @@ import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParti
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { stockExchangeSnapshotsCollection } from "@/lib/db/repositories/stockExchangeSnapshots";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 const HISTORY_CAP = 12;
+
+type ActivityBill = Omit<Bill, "status"> & {
+  status: Bill["status"] | "floor_vote" | "other_chamber" | "enacted" | "passed";
+};
 
 export async function queryCountrySummary(db: Db, country: string) {
   const countryConfig = COUNTRY_CONFIGS[country as CountryId];
@@ -98,8 +104,11 @@ export async function queryCountrySummary(db: Db, country: string) {
     countryId: country,
     name: countryConfig.name,
     governmentType: runtime.governmentType,
-    population: (countryConfig as unknown as Record<string, unknown>).population as
-      number | null | undefined,
+    population:
+      "population" in countryConfig &&
+      (typeof countryConfig.population === "number" || countryConfig.population === null)
+        ? countryConfig.population
+        : undefined,
     currentLeader,
     legislatureComposition,
     lastElectionCycle,
@@ -116,7 +125,7 @@ export async function queryCountryEconomy(db: Db, country: string) {
     centralBanksCollection(db).findOne({ countryId: country } as Filter<CentralBank>),
     exchangeApiKey
       ? stockExchangeSnapshotsCollection(db).findOne({
-          _id: exchangeApiKey as unknown as StockExchangeSnapshot["_id"],
+          _id: exchangeApiKey,
         })
       : Promise.resolve(null),
     federalBudgetCollection(db).findOne(
@@ -230,8 +239,7 @@ export async function queryLegislature(db: Db, country: string) {
   const countryConfig = COUNTRY_CONFIGS[country as CountryId];
   if (!countryConfig) return null;
 
-  const chamberName = (countryConfig as unknown as Record<string, unknown>).legislature as
-    { lowerChamber?: { name?: string } } | undefined;
+  const chamberName = countryConfig.legislature;
   const bgAssembly = countryHasFeature("bgAdmin", country)
     ? await Promise.all([
         getGameStatePreset(db),
@@ -265,19 +273,19 @@ export async function queryLegislature(db: Db, country: string) {
     politicalPartiesCollection(db)
       .find({ countryId: country } as Filter<PoliticalParty>)
       .toArray(),
-    billsCollection(db)
+    billsCollection<ActivityBill>(db)
       .find({
-        countryId: country,
+        countryId: countryConfig.id,
         status: { $in: ["floor_vote", "other_chamber"] },
-      } as unknown as Filter<Bill>)
+      })
       .sort({ proposedAt: -1 })
       .limit(5)
       .toArray(),
-    billsCollection(db)
+    billsCollection<ActivityBill>(db)
       .find({
-        countryId: country,
+        countryId: countryConfig.id,
         status: { $in: ["enacted", "passed"] },
-      } as unknown as Filter<Bill>)
+      })
       .sort({ enactedAt: -1 })
       .limit(5)
       .toArray(),

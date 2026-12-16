@@ -7,13 +7,14 @@
  * Difference: on failure other partitions still run; callers abort the turn.
  */
 
+import { runInLanes } from "@/lib/turn/settlementLanes";
 import { ObjectId, type AnyBulkWriteOperation, type Collection, type Document } from "mongodb";
 
 /** Below this many ops one round of batches is already cheap. */
 const MIN_OPS_TO_PARTITION = 2000;
 const DEFAULT_PARTITIONS = 4;
 
-function idKeyOf(op: AnyBulkWriteOperation<Document>): string | null {
+export function bulkOperationId(op: object): string | null {
   const body =
     "updateOne" in op
       ? op.updateOne
@@ -23,6 +24,7 @@ function idKeyOf(op: AnyBulkWriteOperation<Document>): string | null {
           ? op.deleteOne
           : null;
   if (!body) return null;
+  if (typeof body !== "object" || body === null || !("filter" in body)) return null;
   const filter = body.filter as Record<string, unknown> | undefined;
   if (!filter) return null;
   // Extra predicates can reject this document but cannot select another id.
@@ -42,19 +44,24 @@ export function partitionBulkOpsById<T extends Document>(
   ops: readonly AnyBulkWriteOperation<T>[],
   partitions: number
 ): AnyBulkWriteOperation<T>[][] | null {
-  const keys: string[] = [];
+  const ranks = new Uint32Array(ops.length);
+  let position = 0;
   const firstSeen = new Map<string, number>();
   for (const op of ops) {
-    const key = idKeyOf(op as AnyBulkWriteOperation<Document>);
+    const key = bulkOperationId(op);
     if (key === null) return null;
-    keys.push(key);
-    if (!firstSeen.has(key)) firstSeen.set(key, firstSeen.size);
+    let rank = firstSeen.get(key);
+    if (rank === undefined) {
+      rank = firstSeen.size;
+      firstSeen.set(key, rank);
+    }
+    ranks[position++] = rank;
   }
   const count = Math.max(1, Math.min(partitions, firstSeen.size));
   const groups: AnyBulkWriteOperation<T>[][] = Array.from({ length: count }, () => []);
   for (let index = 0; index < ops.length; index++) {
     // Contiguous ranges of documents, by first appearance.
-    const group = Math.floor((firstSeen.get(keys[index]!)! * count) / firstSeen.size);
+    const group = Math.floor((ranks[index] * count) / firstSeen.size);
     groups[group]!.push(ops[index]!);
   }
   return groups;
@@ -74,9 +81,7 @@ export async function partitionedBulkWrite<T extends Document>(
     await collection.bulkWrite(ops);
     return;
   }
-  // allSettled, so a failure is not reported while sibling writes are still
-  // in flight.
-  const results = await Promise.allSettled(groups.map((group) => collection.bulkWrite(group)));
-  const failed = results.find((result) => result.status === "rejected");
-  if (failed) throw (failed as PromiseRejectedResult).reason;
+  await runInLanes(groups, partitions, async (group) => {
+    await collection.bulkWrite(group);
+  });
 }

@@ -1,5 +1,6 @@
 import type { ElectionDetail } from "../components/ElectionDetailTypes";
 import { FINAL_STRETCH_TURNS } from "./liveWindows";
+import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
 
 /**
  * Whether a presidential race has results coming in right now, which is the
@@ -16,6 +17,7 @@ export function presidentialResultsLive(election: ElectionDetail): boolean {
   if (election.inPrimary) {
     return (election.primaryCalendar ?? []).some((w) => w.status === "live");
   }
+  if (usesNationalUsPresidentialVote(election.usPresidentialMethod)) return false;
   const currentTurn = election.gameState?.currentTurn ?? null;
   if (currentTurn == null || election.endTurn == null) return false;
   return Math.max(0, election.endTurn - currentTurn) <= FINAL_STRETCH_TURNS;

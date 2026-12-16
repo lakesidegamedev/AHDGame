@@ -1,7 +1,7 @@
 "use client";
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { useDebounce } from "@/hooks/useDebounce";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
@@ -37,70 +37,58 @@ export function PlayerSelector({
 }: PlayerSelectorProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
-
-  // Stabilize excludeIds to prevent infinite re-render loop —
-  // the default [] is a new reference each render, so compare by value
-  const excludeKey = JSON.stringify(excludeIds);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const stableExcludeIds = useMemo(() => excludeIds, [excludeKey]);
-
   const debouncedQuery = useDebounce(query, 300);
+  const exclude = excludeIds.join(",");
+  const params = new URLSearchParams({
+    q: debouncedQuery,
+    limit: "3",
+    ...(partyFilter && { party: partyFilter }),
+    ...(countryId && { countryId }),
+    ...(exclude && { exclude }),
+  });
+  const searchUrl = debouncedQuery.length >= 2 ? `/api/characters/search?${params}` : null;
+  const [previousUrl, setPreviousUrl] = useState(searchUrl);
+  const [completedUrl, setCompletedUrl] = useState<string | null>(null);
+  if (previousUrl !== searchUrl) {
+    setPreviousUrl(searchUrl);
+    setCompletedUrl(null);
+    if (!searchUrl) {
+      setResults([]);
+      setIsOpen(false);
+    }
+  }
+  const isLoading = searchUrl !== null && completedUrl !== searchUrl;
 
-  const fetchResults = useCallback(
-    async (searchQuery: string) => {
-      // Cancel previous request if it exists
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
-      abortControllerRef.current = new AbortController();
+  useEffect(() => {
+    if (!searchUrl) return;
+    const controller = new AbortController();
+    const { signal } = controller;
 
-      setIsLoading(true);
+    async function search(url: string) {
       try {
-        const params = new URLSearchParams({
-          q: searchQuery,
-          limit: "3",
-          ...(partyFilter && { party: partyFilter }),
-          ...(countryId && { countryId }),
-          ...(stableExcludeIds.length > 0 && { exclude: stableExcludeIds.join(",") }),
-        });
-
-        const res = await fetch(`/api/characters/search?${params}`, {
-          signal: abortControllerRef.current.signal,
-        });
+        const res = await fetch(url, { signal });
         const data = await res.json();
-
+        if (signal.aborted) return;
         setResults(data.results || []);
         setIsOpen(data.results?.length > 0);
         setSelectedIndex(0);
       } catch (error) {
-        // Don't log AbortError as it's expected when cancelling requests
-        if ((error as Error).name !== "AbortError") {
-          console.error("Failed to search characters:", error);
-          setResults([]);
-        }
+        if (signal.aborted) return;
+        console.error("Failed to search characters:", error);
+        setResults([]);
       } finally {
-        setIsLoading(false);
+        if (!signal.aborted) setCompletedUrl(searchUrl);
       }
-    },
-    [partyFilter, countryId, stableExcludeIds]
-  );
-
-  useEffect(() => {
-    if (debouncedQuery.length < 2) {
-      setResults([]);
-      setIsOpen(false);
-      return;
     }
 
-    fetchResults(debouncedQuery);
-  }, [debouncedQuery, fetchResults]);
+    void search(searchUrl);
+    return () => controller.abort();
+  }, [searchUrl]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {

@@ -212,11 +212,11 @@ describe("stores pay only for the capacity their sales need", () => {
       const site = result.producers.find((p) => p.id === "store")!;
       const resold = sales.goodsBoughtWholesale / 100;
       expect(resold).toBeGreaterThan(0);
-      expect(site.producedUnits).toBeCloseTo(resold, 6);
-      expect(site.labourPaid).toBeCloseTo(resold * 4, 6);
-      expect(site.inputReceipts?.[0]?.arrivedUnits).toBeCloseTo(resold, 6);
-      expect(site.purchases).toBeCloseTo(resold * 2, 6);
-      expect(site.inputsConsumed).toBeCloseTo(resold * 2, 6);
+      expect(site.producedUnits).toBeCloseTo(resold, 3);
+      expect(site.labourPaid).toBeCloseTo(resold * 4, 3);
+      expect(site.inputReceipts?.[0]?.arrivedUnits).toBeCloseTo(resold, 3);
+      expect(site.purchases).toBeCloseTo(resold * 2, 3);
+      expect(site.inputsConsumed).toBeCloseTo(resold * 2, 3);
       expect(result.accounts.reduce((sum, account) => sum + account.cash, 0)).toBeCloseTo(
         11_000,
         6

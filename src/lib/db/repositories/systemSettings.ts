@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { SystemSettings } from "../types";
+import type { SystemSettings } from "@/lib/db/types/systemSettings";
 import type { CollectionSource } from "./source";
 
 /**

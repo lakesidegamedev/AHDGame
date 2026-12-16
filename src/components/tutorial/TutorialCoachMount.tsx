@@ -44,6 +44,7 @@ export function openTutorialChooser(): void {
 }
 
 interface CoachMountState {
+  deferKey: string | null;
   countryId: string;
   homeState: string;
   name?: string | null;
@@ -77,6 +78,7 @@ export function TutorialCoachMount() {
         const data = await res.json();
         const c = data?.character as
           | {
+              _id?: string;
               name?: string | null;
               countryId?: string;
               homeState?: string;
@@ -87,7 +89,14 @@ export function TutorialCoachMount() {
           | undefined;
         if (cancelled || !c?.countryId || !c.homeState) return;
         const createdMs = c.createdAt ? new Date(c.createdAt).getTime() : NaN;
+        const deferKey = c._id ? `tutorial:deferred:${c._id}` : null;
+        try {
+          setDismissedChooser(Boolean(deferKey && sessionStorage.getItem(deferKey)));
+        } catch {
+          // The in-memory dismissal still works when browser storage is unavailable.
+        }
         setState({
+          deferKey,
           countryId: c.countryId,
           homeState: c.homeState,
           name: c.name,
@@ -156,6 +165,11 @@ export function TutorialCoachMount() {
         onDismiss={() => {
           setChoosing(false);
           setDismissedChooser(true);
+          try {
+            if (state.deferKey) sessionStorage.setItem(state.deferKey, "1");
+          } catch {
+            // Keep the in-memory dismissal for this visit.
+          }
         }}
       />
     );

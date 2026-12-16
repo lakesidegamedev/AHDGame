@@ -82,8 +82,12 @@ describe("shortageBuildSpeedupOps", () => {
       now: new Date(0),
     });
 
-  it("is inert when the sector is not deeply short", () => {
-    expect(run(0.2)).toEqual([]);
+  it("is inert when the sector is not short above the 10% threshold", () => {
+    expect(run(0.08)).toEqual([]);
+  });
+
+  it("accelerates when real unmet demand exceeds 10%", () => {
+    expect(run(0.15)).toHaveLength(1);
   });
 
   it("emits one positional update per un-accelerated order, matched by identity", () => {
@@ -91,6 +95,8 @@ describe("shortageBuildSpeedupOps", () => {
     expect(ops).toHaveLength(1);
     expect(ops[0].updateOne.update.$set["buildQueue.$[o].onlineTurn"]).toBe(197);
     expect(ops[0].updateOne.update.$set["buildQueue.$[o].accelerated"]).toBe(true);
+    // The quoted completion turn is kept so the sector page can show what moved.
+    expect(ops[0].updateOne.update.$set["buildQueue.$[o].acceleratedFromTurn"]).toBe(203);
     expect(ops[0].updateOne.arrayFilters[0]).toMatchObject({
       "o.startTurn": 155,
       "o.onlineTurn": 203,

@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { defenceContractsCollection } from "@/lib/db/repositories/defenceContracts";
 import { extractionContractsCollection } from "@/lib/db/repositories/extractionContracts";
 import { activeExtractionContractFilter } from "@/lib/db/collections/extractionContracts";

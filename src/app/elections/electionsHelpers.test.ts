@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
 import { isCompetitiveElection } from "./electionsHelpers";
 
 function race(inPrimary: boolean, sharesPct: Record<string, number>): ElectionDisplay {

@@ -10,7 +10,7 @@ import type {
 } from "@/lib/livingConflict/rules/civilianLoss";
 import type { CapacityDestructionSpec, CapacityDestructionSummary } from "./conflictCapacity";
 import { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type {
   CampaignCapabilitySnapshot,
@@ -484,7 +484,7 @@ export interface Crisis {
   /** Bounded automatic weather-disaster treasury charge, reconciled by crisis ID. */
   autoDisasterFiscalCost?: number;
   autoDisasterFiscalPaidLocal?: number;
-  autoDisasterFiscalCurrency?: import("@/lib/constants/currencies").CurrencyCode;
+  autoDisasterFiscalCurrency?: import("@/lib/constants/currencyCodes").CurrencyCode;
   /** Unpaid local-currency fiscal loss, retained until funded rather than silently waived. */
   autoDisasterFiscalUnfundedCost?: number;
   // NEW: interaction definition

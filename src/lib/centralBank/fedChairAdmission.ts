@@ -34,13 +34,15 @@ export function sameObjectId(a: ObjectId | null | undefined, b: ObjectId | null 
 export function nomineeSeatedOnBoard(
   board: readonly FomcSeat[] | undefined,
   characterId: ObjectId | null,
-  nppId: ObjectId | null
+  nppId: ObjectId | null,
+  ignoreSeatId?: string
 ): boolean {
   return (board ?? []).some(
     (seat) =>
-      (characterId != null &&
+      (ignoreSeatId == null || seat.seatId !== ignoreSeatId) &&
+      ((characterId != null &&
         seat.occupantType === "player" &&
         seat.characterId?.equals(characterId)) ||
-      (nppId != null && seat.occupantType === "npp" && seat.nppId?.equals(nppId))
+        (nppId != null && seat.occupantType === "npp" && seat.nppId?.equals(nppId)))
   );
 }

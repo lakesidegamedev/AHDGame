@@ -15,6 +15,7 @@ import { getConflict } from "@/lib/db/collections/conflicts";
 import { getPeaceOffersCollection } from "@/lib/db/collections/peaceOffers";
 import { isOfferLive, validatePeaceOffer, maxIndemnityForGdp } from "@/lib/military/peaceOffer";
 import { loadTermSettlement } from "@/lib/settlement/queries/termSettlement";
+import { RegionCessionRejected } from "@/lib/military/rules/regionCession";
 import { acceptPeace } from "@/lib/military/acceptPeace";
 import { flushServerPosthog } from "@/lib/analytics/serverPosthog";
 import { getCountryState } from "@/lib/countryState";
@@ -175,6 +176,7 @@ export async function POST(
       warResolved: applied.resolved,
     });
   } catch (error) {
+    if (error instanceof RegionCessionRejected) return errorResponse(409, error.message);
     return handleRouteError(error);
   }
 }

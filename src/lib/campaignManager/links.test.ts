@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRaceIndex } from "./rules";
+import { buildRaceIndex } from "./rules/raceIndex";
 import { election } from "./rules/__fixtures__/election";
 import {
   campaignManagerCountry,

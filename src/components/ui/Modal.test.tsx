@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Modal } from "./Modal";
 
 describe("Modal", () => {
@@ -72,7 +72,7 @@ describe("Modal", () => {
       expect(onClose).not.toHaveBeenCalled();
     });
 
-    it("respects closeOnEscape={false} — Escape does not close", () => {
+    it("respects closeOnEscape={false}", () => {
       const onClose = vi.fn();
       render(
         <Modal open title="Test" onClose={onClose} closeOnEscape={false}>
@@ -184,6 +184,8 @@ describe("Modal", () => {
       );
       const custom = screen.getByTestId("custom-title");
       expect(custom).toBeTruthy();
+      const dialog = screen.getByRole("dialog", { name: "Main title Subtitle line" });
+      expect(dialog.getAttribute("aria-labelledby")).toBe(custom.parentElement?.id);
       expect(screen.getByText("Main title")).toBeTruthy();
       expect(screen.getByText("Subtitle line")).toBeTruthy();
     });
@@ -198,6 +200,126 @@ describe("Modal", () => {
       const h2 = screen.getByText("Plain string");
       expect(h2.tagName).toBe("H2");
     });
+  });
+
+  it("uses the supplied label for an icon-only header", () => {
+    render(
+      <Modal open title={<svg aria-hidden="true" />} ariaLabel="Details" onClose={vi.fn()}>
+        <p>body</p>
+      </Modal>
+    );
+    expect(screen.getByRole("dialog", { name: "Details" })).toBeTruthy();
+  });
+
+  it("focuses the first control, wraps Tab in both directions, and restores the opener", () => {
+    const onClose = vi.fn();
+    const view = render(<button type="button">Open details</button>);
+    const opener = screen.getByRole("button", { name: "Open details" });
+    opener.focus();
+    view.rerender(
+      <>
+        <button type="button">Open details</button>
+        <Modal open title="Details" onClose={onClose}>
+          <button type="button">Save</button>
+          <button type="button" disabled>
+            Disabled
+          </button>
+        </Modal>
+      </>
+    );
+    const first = screen.getByRole("button", { name: "Close" });
+    const last = screen.getByRole("button", { name: "Save" });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(last, { key: "Tab" });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledOnce();
+    view.rerender(<button type="button">Open details</button>);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("only handles keys in the top dialog and restores focus into the underlying dialog", () => {
+    const onClose = vi.fn();
+    const onCloseNested = vi.fn();
+    function dialogs(nested: boolean, closeOnEscape = false) {
+      return (
+        <Modal open title="Details" onClose={onClose}>
+          <button type="button">Open confirmation</button>
+          <Modal
+            open={nested}
+            title="Confirm"
+            onClose={onCloseNested}
+            closeOnEscape={closeOnEscape}
+          >
+            <button type="button">Continue</button>
+          </Modal>
+        </Modal>
+      );
+    }
+
+    const view = render(dialogs(false));
+    const opener = screen.getByRole("button", { name: "Open confirmation" });
+    opener.focus();
+    view.rerender(dialogs(true));
+    const confirmation = within(screen.getByRole("dialog", { name: "Confirm" }));
+    const close = confirmation.getByRole("button", { name: "Close" });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(confirmation.getByRole("button", { name: "Continue" }));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onCloseNested).not.toHaveBeenCalled();
+
+    view.rerender(dialogs(true, true));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(onCloseNested).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+    view.rerender(dialogs(false));
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("restores the opener when a child has autoFocus", () => {
+    function dialog(open: boolean) {
+      return (
+        <>
+          <button type="button">Edit details</button>
+          <Modal open={open} title="Details" onClose={vi.fn()}>
+            <input aria-label="Name" autoFocus />
+          </Modal>
+        </>
+      );
+    }
+
+    const view = render(dialog(false));
+    const opener = screen.getByRole("button", { name: "Edit details" });
+    opener.focus();
+    view.rerender(dialog(true));
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Name" }));
+    view.rerender(dialog(false));
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("focuses the main content if the opener was removed", () => {
+    function dialog(open: boolean, showOpener: boolean) {
+      return (
+        <main>
+          {showOpener && <button type="button">Open details</button>}
+          <Modal open={open} ariaLabel="Details" onClose={vi.fn()}>
+            <p>body</p>
+          </Modal>
+        </main>
+      );
+    }
+
+    const view = render(dialog(false, true));
+    screen.getByRole("button", { name: "Open details" }).focus();
+    view.rerender(dialog(true, true));
+    expect(screen.getByRole("dialog", { name: "Details" })).toBeTruthy();
+    view.rerender(dialog(true, false));
+    view.rerender(dialog(false, false));
+    expect(document.activeElement).toBe(screen.getByRole("main"));
   });
 
   describe("headerActions", () => {

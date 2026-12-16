@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
+import { getSubNationalLegislatureKey } from "@/lib/constants/countries";
 import { createAsyncIterableCursor, createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 const mockCanManageOffice = vi.fn();
@@ -45,20 +46,29 @@ describe("processGovernorLegislationQueue — NPP-office officer authority", () 
     db.collection("governorLegislationQueue").find.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([pendingEntry()]),
     });
-    // NPP still eligible.
-    db.collection("npps").findOne.mockResolvedValue({
-      _id: NPP_ID,
-      party: "3",
-      retiredAt: null,
-      name: "Reform NPP",
-    });
+    // NPP still eligible (batched preload).
+    db.collection("npps").find.mockReturnValue(
+      createAsyncIterableCursor([
+        {
+          _id: NPP_ID,
+          party: "3",
+          retiredAt: null,
+        },
+      ])
+    );
     // electedOfficials: the regional executive seat is held by an NPP (so a
     // by-characterId lookup of the QUEUER returns null), but the NPP holds a
-    // sub-national seat (nppId lookup returns a seat).
-    db.collection("electedOfficials").findOne.mockImplementation((q: Record<string, unknown>) => {
-      if (q.nppId) return Promise.resolve({ nppId: NPP_ID, seatsHeld: 1 });
-      return Promise.resolve(null);
-    });
+    // sub-national seat.
+    db.collection("electedOfficials").find.mockReturnValue(
+      createAsyncIterableCursor([
+        {
+          nppId: NPP_ID,
+          officeType: getSubNationalLegislatureKey("US"),
+          state: "TX",
+          seatsHeld: 1,
+        },
+      ])
+    );
     // No active bill already in flight for this NPP.
     db.collection("stateBills").findOne.mockResolvedValue(null);
   });
@@ -74,9 +84,55 @@ describe("processGovernorLegislationQueue — NPP-office officer authority", () 
     expect(db.collection("stateBills").insertOne).toHaveBeenCalledWith(
       expect.objectContaining({ proposalPayerId: QUEUER })
     );
+    expect(db.collection("npps").find).toHaveBeenCalledWith(
+      { _id: { $in: [NPP_ID] } },
+      { projection: { party: 1, retiredAt: 1 } }
+    );
+    expect(db.collection("electedOfficials").find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        nppId: { $in: [NPP_ID] },
+        state: { $in: ["TX"] },
+      }),
+      { projection: { _id: 0, nppId: 1, officeType: 1, state: 1, seatsHeld: 1 } }
+    );
     expect(mockCancelQueue).not.toHaveBeenCalled();
     // Authorization was resolved via the shared office-access helper.
     expect(mockCanManageOffice).toHaveBeenCalledWith(expect.anything(), "US", "TX", QUEUER);
+  });
+
+  it("refunds a queued bill when a competing proposal takes its NPP sponsor", async () => {
+    mockCanManageOffice.mockResolvedValue(true);
+    const entry = pendingEntry();
+    db.collection("governorLegislationQueue").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([entry]),
+    });
+    db.collection("stateBills").insertOne.mockRejectedValueOnce(
+      Object.assign(
+        new Error("E11000 duplicate key error index: stateBills_active_party_npp dup key: {}"),
+        {
+          code: 11000,
+        }
+      )
+    );
+
+    const { processGovernorLegislationQueue } = await import("./governorLegislationQueue");
+    const result = await processGovernorLegislationQueue(db as unknown as Db, 201);
+
+    expect(result).toEqual({ fired: 0, cancelled: 1 });
+    expect(mockCancelQueue).toHaveBeenCalledWith(db, entry._id, "npp_already_has_active_bill");
+    expect(db.collection("governorLegislationQueue").updateOne).not.toHaveBeenCalled();
+  });
+
+  it("propagates duplicate errors from unrelated indexes", async () => {
+    mockCanManageOffice.mockResolvedValue(true);
+    const error = Object.assign(new Error("E11000 duplicate key error index: _id_ dup key: {}"), {
+      code: 11000,
+    });
+    db.collection("stateBills").insertOne.mockRejectedValueOnce(error);
+
+    const { processGovernorLegislationQueue } = await import("./governorLegislationQueue");
+    await expect(processGovernorLegislationQueue(db as unknown as Db, 201)).rejects.toBe(error);
+    expect(mockCancelQueue).not.toHaveBeenCalled();
   });
 
   it("cancels (refunds) when the queuer can no longer manage the office", async () => {

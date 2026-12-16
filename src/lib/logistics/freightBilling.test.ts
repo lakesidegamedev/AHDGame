@@ -4,7 +4,7 @@ import {
   apportionFreightBilling,
   FREIGHT_BILL_MAX_SHARE_OF_GOODS_VALUE,
   type FreightBillingSectorUnits,
-} from "./freightBilling";
+} from "./rules/freightBilling";
 
 const demand = (entries: Partial<Record<CommodityType, number>>): Map<CommodityType, number> => {
   const m = new Map<CommodityType, number>();

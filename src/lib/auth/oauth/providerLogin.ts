@@ -10,7 +10,7 @@ import {
 } from "@/lib/analytics/acquisition";
 import { OAUTH_NEW_ACCOUNT_COOKIE } from "@/lib/analytics/storageKeys";
 import { recordIdentitySignals } from "@/lib/identityHistory/recordObservation";
-import { getJwtSecret, getAuthCookieOptions, getTrackingCookieOptions } from "@/lib/auth";
+import { getJwtSecret, getSessionCookieOptions, getTrackingCookieOptions } from "@/lib/auth";
 import { needsCharacterHint } from "@/lib/auth/characterGate";
 import { setCharacterGateCookie } from "@/lib/auth/characterGateCookie";
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
@@ -24,7 +24,8 @@ import { assertRegistrationAllowed } from "@/lib/auth/registrationGate";
 import { normalizeIp } from "@/lib/utils/ipNormalize";
 import { classifyDevice } from "@/lib/utils/userAgent";
 import { checkIpFireAndForget } from "@/lib/ip/ipteoh";
-import type { GameConfig, User } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { User } from "@/lib/db/types/user";
 import { normalizeMaintenanceMode } from "@/lib/maintenanceStatus";
 import { lakesideAccountFields } from "@/lib/auth/lakesideAccount";
 import { loginDestination, takeOAuthReturnUrlCookie } from "@/lib/auth/lakesideLoginReturn";
@@ -196,7 +197,7 @@ async function loginExistingUser(
     return adapter.resultRedirect("error", "/login", "session_expired");
   }
 
-  cookieStore.set(AUTH_COOKIE_NAME, token, await getAuthCookieOptions());
+  cookieStore.set(AUTH_COOKIE_NAME, token, await getSessionCookieOptions());
   shadowRecordProviderLogin(
     existingUser._id.toString(),
     adapter.idField.replace(/Id$/, "") as "apple" | "google" | "discord"
@@ -302,7 +303,7 @@ async function registerNewUser(
     });
   } catch (err) {
     // ApiError: surface as a user-facing redirect rather than a 500.
-    if (err instanceof Error && "status" in err && (err as { status: number }).status === 403) {
+    if (err instanceof Error && "status" in err && (err.status === 403 || err.status === 503)) {
       return adapter.resultRedirect("error", "/login", "registration_blocked");
     }
     throw err;
@@ -481,7 +482,7 @@ async function registerNewUser(
     .setExpirationTime("7d")
     .sign(getJwtSecret());
 
-  cookieStore.set(AUTH_COOKIE_NAME, token, await getAuthCookieOptions());
+  cookieStore.set(AUTH_COOKIE_NAME, token, await getSessionCookieOptions());
   // Brand-new OAuth account: no character yet, so gate it into /create-character.
   await setCharacterGateCookie(cookieStore, true);
   // Lets the consented client funnel record account_created for an OAuth

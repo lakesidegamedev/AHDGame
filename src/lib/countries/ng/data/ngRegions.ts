@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /**
  * Nigeria's 6 geopolitical zones as State-compatible documents (aggregated,

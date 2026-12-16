@@ -1,6 +1,6 @@
 import { BSON, MongoClient, ObjectId, type Db } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { bgRegions1991 } from "./data/bgRegions1991";
 import { BG_ORDINARY_ASSEMBLY_SEATS } from "./rules/assemblyTransition";
 import {

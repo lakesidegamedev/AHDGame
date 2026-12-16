@@ -1,5 +1,11 @@
 {
   "elections": {
+    "publicPositions": {
+      "title": "Public NPP statements",
+      "unavailable": "Public statements are unavailable.",
+      "support": "{npp} publicly supported {candidate}.",
+      "oppose": "{npp} publicly opposed {candidate}."
+    },
     "campaignPresence": {
       "loadFailed": "Failed to load campaign presence. Please refresh and try again.",
       "buildFailed": "Could not confirm the build. Refresh to check its result before trying again.",
@@ -301,6 +307,7 @@
       "overview": "Country overview",
       "loading": "Loading map...",
       "loadError": "The map could not load. Please try again.",
+      "geometryLoadError": "The map shapes could not load.",
       "retry": "Try again",
       "remaining": "Other seats",
       "houseNote": "Seated House seats by party. Vacant seats are excluded. Grey states have a tied delegation or no seated members; hover one to see the split.",
@@ -517,10 +524,11 @@
         "seatMajority": "{abbr} wins a majority ({seats}). Projected from the current vote.",
         "seatShort": "{abbr} is the largest party, {short} short of a majority. Projected from the current vote.",
         "tableNote": "Poll is the party's regional share. Seats go down each slate in order, so lifting any slate member lifts the whole party.",
-        "primaryShareNote": "Primary poll share comes from a score built on party and state alignment, favorability and influence. Alignment counts most, so a candidate with lower favorability can still poll ahead, and gaps in score show up larger in the share.",
+        "primaryShareNote": "Primary standings can include votes already counted. Before votes are counted, standings are estimates based on candidate scores. Earlier votes remain in the total when a candidate enters later.",
         "colCandidate": "Candidate",
         "colCandidateSlate": "Candidate · slate",
         "colPoll": "Poll",
+        "colStanding": "Standing",
         "colPartyPoll": "Party poll",
         "colChange": "Change",
         "colFavor": "Favor",
@@ -569,6 +577,7 @@
       },
       "chart": {
         "title": "Polling by turn",
+        "primaryTitle": "Primary standing by turn",
         "empty": "No polling history yet.",
         "loading": "Loading polling history.",
         "turn": "Turn {n}",
@@ -632,6 +641,9 @@
       "map": {
         "aria": "{place} map, {type}",
         "loading": "Loading map",
+        "regionLoading": "Loading local boundaries",
+        "regionLoadError": "Local boundaries could not load.",
+        "retry": "Try again",
         "unavailable": "No map for this country yet.",
         "unsupportedPreset": "Local boundary coverage is unavailable for this starting period.",
         "hintNational": "Click a {noun} to zoom in",

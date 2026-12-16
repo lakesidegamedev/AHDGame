@@ -15,7 +15,7 @@ import {
 const worldId = "metrics-world";
 const boards = buildOpeningMetricSnapshots1991(worldId, 1);
 const state = {
-  currentTurn: 1,
+  currentTurn: 2,
   resetWorldId: worldId,
   metricsSystemVersion: "v2",
   resetVersionSeeds: {
@@ -174,7 +174,7 @@ describe("v2 metric turn persistence shell", () => {
     );
     await refreshResetMetricSnapshotsTurn({
       db: db as unknown as Db,
-      gameState: { ...state, currentTurn: 13 },
+      gameState: { ...state, currentTurn: 14 },
       turn: 14,
       ownerReadings: readings,
       ready,
@@ -291,7 +291,7 @@ describe("v2 metric turn persistence shell", () => {
     await expect(
       refreshResetMetricSnapshotsTurn({
         db: db as unknown as Db,
-        gameState: { ...state, currentTurn: 11 },
+        gameState: { ...state, currentTurn: 12 },
         turn: 12,
         ownerReadings: ownerReader,
         ready,
@@ -356,7 +356,7 @@ describe("v2 metric turn persistence shell", () => {
     db.collection("resetMetricSnapshots").bulkWrite.mockResolvedValue({ matchedCount: 83 });
     await refreshResetMetricSnapshotsTurn({
       db: db as unknown as Db,
-      gameState: { ...state, currentTurn: 12 },
+      gameState: { ...state, currentTurn: 13 },
       turn: 13,
       ownerReadings: ownerReadings(annualBoards, 13),
       ready,
@@ -418,7 +418,7 @@ it("keeps sampled weights immutable across a partial bulk failure and retry", as
   });
   const input = {
     db: db as unknown as Db,
-    gameState: { ...state, currentTurn: 12 },
+    gameState: { ...state, currentTurn: 13 },
     turn: 13,
     ownerReadings: readings,
     ready,

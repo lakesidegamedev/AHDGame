@@ -8,6 +8,12 @@ describe("MIGRATIONS", () => {
     expect(HELD_MIGRATIONS.some((migration) => migration.id === id)).toBe(true);
   });
 
+  it("holds the turn log TTL removal until the updated route is running", () => {
+    const id = "2026-12-08-remove-turn-log-ttl";
+    expect(MIGRATIONS.map((migration) => migration.id)).not.toContain(id);
+    expect(HELD_MIGRATIONS.map((migration) => migration.id)).toContain(id);
+  });
+
   it("includes all index-fund bootstrap migrations in order", () => {
     const ids = MIGRATIONS.map((migration) => migration.id);
 

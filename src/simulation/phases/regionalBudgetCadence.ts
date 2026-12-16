@@ -1,22 +1,22 @@
 import { serverEnv } from "@/lib/config/read";
 
 /**
- * Regional budgets run every other turn.
+ * Regional budgets run every fourth turn.
  *
  * The five regional-budget phases recompute each region's annual budget from
  * enacted laws and drift value bases toward a policy target. Nothing accrues a
- * per-turn flow: run every other turn with the drift scaled to two turns and a
- * region lands in the same place, one turn later. Running every turn costs
+ * per-turn flow: run every fourth turn with the drift scaled to four turns and a
+ * region lands in the same place after a cadence interval. Running every turn costs
  * ~20,000 documents decoded per turn (DE alone reads 9,000 sector rows because
  * nearly every corporation there is state-owned).
  *
- * Slots are balanced by measured cost: DE + RU + UK on even turns, JP + CN on
- * odd. `AHD_REGIONAL_BUDGET_EVERY_TURNS=1` restores every-turn processing
+ * Slots are balanced by measured cost: DE + RU + UK in slot zero, JP + CN in
+ * slot one. `AHD_REGIONAL_BUDGET_EVERY_TURNS=1` restores every-turn processing
  * without a deploy. Skipped phases are marked "skipped: conditional" rather
  * than silently absent.
  */
 
-export const REGIONAL_BUDGET_EVERY_TURNS = 2;
+export const REGIONAL_BUDGET_EVERY_TURNS = 4;
 
 /** Phase key -> slot. A phase runs when `turn % cadence === slot % cadence`. */
 export const REGIONAL_BUDGET_PHASE_SLOTS: Readonly<Record<string, number>> = {

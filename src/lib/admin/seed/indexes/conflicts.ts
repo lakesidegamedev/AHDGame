@@ -42,5 +42,23 @@ export async function seedConflictIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
+  // The defence requirements board reads a country's open postings every turn and expires
+  // stale ones across every country at once. Both paths are covered here so a reset that
+  // drops indexes restores them at bootstrap.
+  await ensureIndex(
+    db,
+    "defenceBoardOffers",
+    { countryId: 1, status: 1 },
+    { name: "defenceBoardOffers_country_status" },
+    log
+  );
+  await ensureIndex(
+    db,
+    "defenceBoardOffers",
+    { status: 1, expiresTurn: 1 },
+    { name: "defenceBoardOffers_status_expiry" },
+    log
+  );
+
   log("Conflict indexes ensured");
 }

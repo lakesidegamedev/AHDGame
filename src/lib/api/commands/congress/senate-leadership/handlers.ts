@@ -53,7 +53,7 @@ export type {
   SenateLeaderElectionState,
   SenateLeadershipResponse,
 } from "@/lib/congress/types";
-import type { SenateLeadershipElectionRole } from "@/lib/db/types";
+import type { SenateLeadershipElectionRole } from "@/lib/db/types/leadership";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { influenceHistoryCollection } from "@/lib/db/repositories/influenceHistory";

@@ -4,7 +4,7 @@ import type {
   LegislationPolicyOption,
   AllowedScope,
   LegislationTypePosition,
-} from "@/lib/db/types";
+} from "@/lib/db/types/legislation";
 
 export interface WizardState {
   _id: string;

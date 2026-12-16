@@ -3,7 +3,8 @@
  * Used for Discord embeds and other server-side image generation.
  */
 import type { Db } from "@/lib/mongodb";
-import type { PoliticalParty, ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getPartyHex } from "@/lib/utils/politics";
 import { MULTI_SEAT_TYPES } from "@/lib/utils/electionLabels";
 import { westminsterParliamentSvgString } from "@/lib/charts/westminsterParliament";
@@ -284,6 +285,8 @@ export async function saveChartAsPNG(svgContent: string, filename: string): Prom
     if (isR2Enabled()) {
       return await uploadFile(`charts/${fullFilename}`, pngBuffer, "image/png");
     } else {
+      const { assertLocalUploadsAllowed } = await import("@/lib/config/localUploads");
+      assertLocalUploadsAllowed();
       const fs = await import("fs/promises");
       const path = await import("path");
 

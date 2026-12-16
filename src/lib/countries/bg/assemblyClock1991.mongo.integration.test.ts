@@ -1,6 +1,6 @@
 import { BSON, MongoClient, ObjectId } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { BG_FOUNDING_COUNTS_COLLECTION } from "./foundingCount1990";
 import { loadBgGrandAssemblyClock } from "./grandAssemblyClock1991";
 import { getDb, getMongoClient } from "@/lib/mongodb";

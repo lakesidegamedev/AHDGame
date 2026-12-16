@@ -77,6 +77,18 @@ function world(type: BankCharterType = "retail", overrides: Partial<BankCharter>
   memory.seed("corporationHistory", [
     { _id: new ObjectId(), corporationId: BORROWER, turn: TURN, income: 100_000 },
   ]);
+  memory.seed("corporateSectors", [
+    {
+      _id: new ObjectId(),
+      corporationId: BORROWER,
+      countryId: "US",
+      stateId: "CA",
+      sectorType: "manufacturing",
+      revenue: 500_000,
+      profit: 100_000,
+      capitalStock: 10,
+    },
+  ]);
   memory.seed("bankLoans", [
     {
       _id: LOAN,

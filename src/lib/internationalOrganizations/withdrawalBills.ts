@@ -6,7 +6,8 @@ import {
   getOrganizationLegislationCollection,
   getOrganizationMembershipsCollection,
 } from "@/lib/db/collections";
-import type { Bill, BillInternationalAction, OrganizationLegislation } from "@/lib/db/types";
+import type { OrganizationLegislation } from "@/lib/db/types/internationalOrganization";
+import type { Bill, BillInternationalAction } from "@/lib/db/types/legislation";
 import { recordOrgHistoryEvent } from "@/lib/internationalOrganizations/service";
 import { recordOrganizationWithdrawal } from "@/lib/internationalOrganizations/withdrawalTombstone";
 import { fireFtaRescissionSentiment } from "@/lib/tariffs/tariffEffects";
@@ -21,11 +22,15 @@ function inferCountryIdFromBill(bill: Pick<Bill, "countryId" | "stateId">): Coun
 }
 
 export function billRequiresExecutiveAction(
-  bill: Pick<Bill, "countryId" | "stateId" | "internationalAction" | "provisions">,
+  bill: Pick<
+    Bill,
+    "countryId" | "stateId" | "internationalAction" | "provisions" | "usPresidentialAmendment"
+  >,
   hasPresidentialExecutive?: boolean
 ): boolean {
   const countryId = inferCountryIdFromBill(bill);
   if (!countryId) return true;
+  if (bill.usPresidentialAmendment) return false;
   // Presidential systems route passed bills to the president's desk;
   // parliamentary/one-party systems enact directly. Keying on country id
   // ("US only") would silently skip the signature stage for other

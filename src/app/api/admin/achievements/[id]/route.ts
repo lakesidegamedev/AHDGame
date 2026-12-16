@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
-import type { Achievement } from "@/lib/db/types";
+import type { Achievement } from "@/lib/db/types/achievement";
 import { invalidateDefinitionsCache } from "@/lib/achievements/cache";
 import { achievementsCollection } from "@/lib/db/repositories/achievements";
 

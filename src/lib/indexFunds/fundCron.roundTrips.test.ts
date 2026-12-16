@@ -108,6 +108,20 @@ function quietTurn(w: ReturnType<typeof world>): number {
   throw new Error("every turn of the day holds a fund's rebalance");
 }
 
+it("keeps the hourly NPP cohort as a fallback for an unstamped subhour turn", async () => {
+  const unstamped = world(1, 0);
+  const unstampedTrips = countRoundTrips(unstamped.memory);
+  await runIndexFundCron(unstamped.db, { currentTurn: 49 });
+  const stamped = world(1, 0);
+  await stamped.memory
+    .collection("gameState")
+    .updateOne({ _id: "current" }, { $set: { "subhourNppTurns.completed.nppFundInvesting": 49 } });
+  const stampedTrips = countRoundTrips(stamped.memory);
+  await runIndexFundCron(stamped.db, { currentTurn: 49 });
+  expect(unstampedTrips.count("npps", "find")).toBeGreaterThan(0);
+  expect(stampedTrips.count("npps", "find")).toBe(0);
+}, 120_000);
+
 describe.each([false, true])(
   "index fund cron round trips (reuse reads: %s)",
   (reuseRebalanceReads) => {

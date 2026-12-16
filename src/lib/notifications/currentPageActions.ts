@@ -3,7 +3,10 @@ import {
   usOfficialCountryFilter,
 } from "@/lib/countries/us/rules/presidentialSponsorship";
 import { ObjectId, type Db } from "mongodb";
-import type { Bill, Character, Notification, StateBill } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { Notification } from "@/lib/db/types/notifications";
+import type { StateBill } from "@/lib/db/types/stateBill";
 import {
   getRegionalExecutiveOfficeKey,
   getSubNationalLegislatureKey,

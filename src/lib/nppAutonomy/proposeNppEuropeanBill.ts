@@ -6,14 +6,10 @@ import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
  */
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type {
-  Bill,
-  BillChamber,
-  BillStatus,
-  ElectedOfficial,
-  NPP,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { Bill, BillChamber, BillStatus } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import {
   getChamberKeyForOfficeType,

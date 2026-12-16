@@ -2,7 +2,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 /** Atomic physical-site transfer and creditor novation, with a stable replay identity. */
 import { createHash } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { runWithDbSession } from "@/lib/db/sessionDb";
 import { moveProducerLiabilities } from "./producerLiabilities";

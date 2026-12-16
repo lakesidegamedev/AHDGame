@@ -14,7 +14,7 @@ import type {
   TariffProvision,
   SubsidyProvision,
   EndSubsidyProvision,
-} from "@/lib/db/types";
+} from "@/lib/db/types/legislation";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import type { CreateDepartmentProvision } from "@/lib/db/types/legislation";
 import type { GameState } from "@/lib/db/types/gameState";

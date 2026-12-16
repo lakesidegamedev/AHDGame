@@ -8,6 +8,7 @@ import {
   settleFundedSovereignBondMaturity,
 } from "./sovereign";
 import { commitSovereignPrimary, loadPrimaryAccounting } from "./sovereignPrimarySettlement";
+import { loadSovereignMaturityWave } from "./sovereignMaturityWave";
 import { settleSovereignBondMaturityBond } from "./sovereignMaturityBond";
 import { planSovereignMaturityRefunding } from "./rules/sovereignMaturityRefunding";
 import * as settlementJournal from "@/lib/banking/settlementJournal";
@@ -168,6 +169,75 @@ describe("sovereign maturity refunding plan", () => {
 });
 
 describe("unfunded sovereign maturity refinances instead of stalling", () => {
+  it("rolls only the unfunded pool float of an overdue claim with refunding in escrow", async () => {
+    const memory = world({ treasuryCash: 0, poolCash: 500 });
+    const db = memory as unknown as Db;
+    const { bond, args } = cashHolderBond(memory);
+    const poolLeg = {
+      collection: "bondMarketPools",
+      filter: { _id: "USD" },
+      path: "cashLocal",
+      amount: 90_000,
+      currencyCode: "USD" as const,
+      localPerAnchor: 1,
+      note: "Repay pool float",
+    };
+    Object.assign(bond, { totalIssued: 100_000, publicFloat: 90 });
+    await memory
+      .collection("bonds")
+      .updateOne(
+        { _id: bond._id },
+        { $set: { totalIssued: bond.totalIssued, publicFloat: bond.publicFloat } }
+      );
+    const budget = memory.collection("federalBudget").docs[0]!;
+    (budget.debt as { principal: number }).principal = 120_000;
+    const input = {
+      ...args,
+      nonBankRepaymentLocal: 100_000,
+      holderLegs: [...args.holderLegs, poolLeg],
+    };
+    const quote = await freezeFundedSovereignBondMaturityQuote(db, input);
+    expect(quote).toBeTruthy();
+    await memory.collection("bonds").updateOne(
+      { _id: bond._id },
+      {
+        $set: {
+          "sovereignMaturityClaim.escrowLocal": 20_000,
+          "sovereignMaturityClaim.refundedFaceLocal": 20_000,
+          "sovereignMaturityClaim.refundedHolderFaceLocal": 20_000,
+        },
+      }
+    );
+
+    const settle = (turn: number) =>
+      settleFundedSovereignBondMaturity(db, {
+        ...input,
+        bond: memory.collection("bonds").docs[0] as unknown as Bond,
+        turn,
+      });
+    const settled = await settle(31);
+    expect(settled).toMatchObject({
+      status: "applied",
+      forcedRolloverFaceLocal: 80_000,
+      cashPaidLocal: 20_000,
+    });
+    expect((await settle(32))?.key).toBe(settled?.key);
+    expect(memory.collection("bonds").docs[0]).toMatchObject({
+      matured: true,
+      sovereignMaturityClaim: { paid: true, escrowLocal: 0 },
+    });
+    expect(memory.collection("bonds").docs[1]).toMatchObject({
+      totalIssued: 80_000,
+      publicFloat: 80,
+    });
+    expect(principal(memory)).toBe(100_000);
+    expect(budget).toMatchObject({ treasuryCashLocal: 0, treasuryBalance: -70_000 });
+    expect(ledgerMovement(memory, "government:US:USD")).toBe(-20_000);
+    expect(memory.collection("bondMarketPools").docs[0]?.cashLocal).toBe(10_500);
+    expect(memory.collection("characters").docs[0]?.cashOnHand).toBe(6_000);
+    expect(memory.collection("npps").docs[0]?.cash).toBe(4_000);
+  });
+
   it("sells a refunding issue to the market and pays every holder principal", async () => {
     const memory = world({ treasuryCash: 500 });
     const { bond, args } = cashHolderBond(memory);
@@ -569,6 +639,31 @@ describe("unfunded sovereign maturity refinances instead of stalling", () => {
       witnessWrite.mockRestore();
     }
   );
+
+  it("shares accounting within a maturity wave but still checks each pool balance", async () => {
+    const memory = world({ treasuryCash: 0, poolCash: 0 });
+    const db = memory as unknown as Db;
+    const { bond, args } = cashHolderBond(memory);
+    const maturityWave = await loadSovereignMaturityWave(db, [bond]);
+    const rates = vi.spyOn(memory.collection("exchangeRates"), "find");
+    const run = (turn: number) =>
+      settleFundedSovereignBondMaturity(db, {
+        ...args,
+        turn,
+        bond: memory.collection("bonds").docs[0] as unknown as Bond,
+        maturityWave,
+      });
+    expect(await run(30)).toBeNull();
+    expect(await run(30)).toBeNull();
+    expect(rates).toHaveBeenCalledTimes(1);
+    expect(await run(31)).toBeNull();
+    expect(rates).toHaveBeenCalledTimes(2);
+    memory.collection("bondMarketPools").docs[0]!.cashLocal = 1_000_000;
+    expect((await run(31))?.status).toBe("applied");
+    expect(memory.collection("characters").docs[0]?.cashOnHand).toBe(6_000);
+    expect(principal(memory)).toBe(10_000);
+    rates.mockRestore();
+  });
 
   it("waits without defaulting when the market has no cash, then refinances later", async () => {
     const memory = world({ treasuryCash: 0, poolCash: 0 });

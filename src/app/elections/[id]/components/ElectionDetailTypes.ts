@@ -1,5 +1,5 @@
 import type { SeatMargin } from "@/lib/elections/seatMargins";
-import type { ElectionVoteTally } from "@/lib/db/types";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import type { CountryId } from "@/lib/constants/countries";
 import type {
   ContingentElectionDisplay,
@@ -147,6 +147,7 @@ export interface ElectoralMapState {
 }
 
 export interface GeneralVotes {
+  usPresidentialWinnerId?: string;
   russianPresidentialResult?: ElectionVoteTally["russianPresidentialResult"];
   totalVotes: Record<string, number>;
   candidateNames: Record<string, string>;
@@ -222,6 +223,10 @@ export interface ElectionDetail {
   id: string;
   seatId: string | null;
   electionType: ElectionType;
+  usPresidentialMethod?: import("@/lib/countries/us/elections/presidentialAmendment").UsPresidentialElectionMethod;
+  usPresidentialRunoffId?: string;
+  usPresidentialFirstRoundId?: string;
+  specialPresidentRound?: 1 | 2;
   state: string;
   countryId: string;
   hungarianModernByElection?: { districtId: string };

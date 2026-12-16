@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { inferStateSectorSpecialization } from "@/lib/admin/seed/seedStateSectorSpecializations";
-import { ukRegions } from "@/lib/seeds/uk/ukRegions";
-import { deRegions } from "@/lib/seeds/de/deRegions";
+import { ukRegions } from "@/lib/countries/uk/data/ukRegions";
+import { deRegions } from "@/lib/countries/de/data/deRegions";
 import { jpRegions } from "@/lib/countries/jp/data/jpRegions";
-import { cnRegions } from "@/lib/seeds/cn/cnRegions";
-import { ieRegions } from "@/lib/seeds/ie/ieRegions";
-import { brRegions } from "@/lib/seeds/br/brRegions";
+import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
+import { ieRegions } from "@/lib/countries/ie/data/ieRegions";
+import { brRegions } from "@/lib/countries/br/data/brRegions";
 
 const auditedRegions = [
   ...ukRegions,

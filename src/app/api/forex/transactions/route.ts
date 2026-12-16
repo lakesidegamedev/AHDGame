@@ -4,7 +4,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError } from "@/lib/api/errors";
-import type { TradeHistoryEntry, TradeSource } from "@/lib/db/types";
+import type { TradeHistoryEntry, TradeSource } from "@/lib/db/types/tradeHistory";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { tradeHistoryCollection } from "@/lib/db/repositories/tradeHistory";
 

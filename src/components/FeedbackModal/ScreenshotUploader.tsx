@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 interface ScreenshotUploaderProps {
   screenshotDataUrl: string | null;
   includeScreenshot: boolean;
@@ -75,11 +77,13 @@ export function ScreenshotUploader({
           {initialScreenshotDataUrl && screenshotDataUrl === initialScreenshotDataUrl && (
             <p className="mt-2 text-body-sm text-muted/70">Auto-captured before modal opened</p>
           )}
-          {/* eslint-disable-next-line @next/next/no-img-element -- data URL not supported by next/image */}
-          <img
+          <Image
             src={screenshotDataUrl}
             alt="Screenshot preview"
-            className="mt-1 w-full rounded border border-card-border object-contain max-h-40"
+            width={640}
+            height={160}
+            unoptimized
+            className="mt-1 h-auto w-full rounded border border-card-border object-contain max-h-40"
           />
           {uploading && <p className="mt-1 text-body-sm text-muted">Uploading screenshot…</p>}
           {error && (

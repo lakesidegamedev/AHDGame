@@ -31,10 +31,13 @@ export function countyPopulationIdentity(
 
 export async function freezeCountyPopulationPlans(
   db: Db,
-  regions: DemographicFlowRegionInput[]
-): Promise<DemographicFlowRegionInput[]> {
+  regions: DemographicFlowRegionInput[],
+  stateSnapshots?: readonly { _id: string; countryId: string; population?: number }[]
+): Promise<{ regions: DemographicFlowRegionInput[]; counties?: County[] }> {
+  const ids = new Set(regions.map((r) => r.regionId));
   const states = (
-    await statesCollection<{ _id: string; countryId: CountyCountryId; population: number }>(db)
+    stateSnapshots ??
+    (await statesCollection<{ _id: string; countryId: CountyCountryId; population: number }>(db)
       .find(
         {
           _id: { $in: regions.map((r) => r.regionId) },
@@ -42,20 +45,48 @@ export async function freezeCountyPopulationPlans(
         },
         { projection: { _id: 1, countryId: 1, population: 1 } }
       )
-      .toArray()
-  ).filter((state) => hasPopulationSubdivisionReference(state._id, state.countryId));
-  if (!states.length) return regions;
-  const counties = await countiesCollection(db)
-    .find(
-      { stateId: { $in: states.map((s) => s._id) }, countryId: { $in: [...COUNTY_COUNTRY_IDS] } },
-      { projection: { _id: 1, countryId: 1, stateId: 1, population: 1, baselinePopulation: 1 } }
-    )
-    .toArray();
+      .toArray())
+  ).flatMap((state) => {
+    const countryId = COUNTY_COUNTRY_IDS.find((id) => id === state.countryId);
+    return countryId &&
+      ids.has(state._id) &&
+      hasPopulationSubdivisionReference(state._id, countryId)
+      ? [{ ...state, countryId }]
+      : [];
+  });
+  if (!states.length) return { regions };
+  const [counties, references] = await Promise.all([
+    countiesCollection(db)
+      .find(
+        { stateId: { $in: states.map((s) => s._id) }, countryId: { $in: [...COUNTY_COUNTRY_IDS] } },
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            stateId: 1,
+            population: 1,
+            baselinePopulation: 1,
+            populationFlowStamp: 1,
+          },
+        }
+      )
+      .toArray(),
+    Promise.all(
+      states.map((state) => loadPopulationSubdivisionReference(state._id, state.countryId))
+    ),
+  ]);
+  const countiesByState = new Map<string, typeof counties>();
+  for (const c of counties) {
+    const list = countiesByState.get(c.stateId);
+    if (list) list.push(c);
+    else countiesByState.set(c.stateId, [c]);
+  }
   const plans = new Map<string, ReturnType<typeof advanceCountyPopulations>>();
   const inputs = new Map(regions.map((r) => [r.regionId, r]));
-  for (const state of states) {
-    const rows = counties.filter((c) => c.stateId === state._id);
-    const reference = await loadPopulationSubdivisionReference(state._id, state.countryId);
+  for (let si = 0; si < states.length; si++) {
+    const state = states[si];
+    const rows = countiesByState.get(state._id) ?? [];
+    const reference = references[si];
     const ids = new Set(rows.map((c) => c._id));
     if (
       rows.length !== reference.length ||
@@ -66,19 +97,26 @@ export async function freezeCountyPopulationPlans(
       rows.reduce((n, c) => n + c.population, 0) !== state.population
     )
       throw new Error(`County populations not initialized or inconsistent for ${state._id}`);
+    const nextPopulation = inputs.get(state._id)!.stateAfter.population;
+    const currentPopulations = rows.map((c) => ({ id: c._id, population: c.population }));
+    if (nextPopulation === state.population) {
+      plans.set(state._id, currentPopulations);
+      continue;
+    }
+    const refPopById = new Map(reference.map((r) => [r.id, r.population]));
     plans.set(
       state._id,
       advanceCountyPopulations(
-        rows.map((c) => ({ id: c._id, population: c.population })),
-        inputs.get(state._id)!.stateAfter.population,
+        currentPopulations,
+        nextPopulation,
         rows.map((c) => ({
           id: c._id,
-          population: c.baselinePopulation ?? reference.find((r) => r.id === c._id)!.population,
+          population: c.baselinePopulation ?? refPopById.get(c._id)!,
         }))
       )
     );
   }
-  return regions.map((region) => {
+  const planned = regions.map((region) => {
     const countyPopulationsAfter = plans.get(region.regionId);
     return countyPopulationsAfter
       ? {
@@ -91,4 +129,5 @@ export async function freezeCountyPopulationPlans(
         }
       : region;
   });
+  return { regions: planned, counties };
 }

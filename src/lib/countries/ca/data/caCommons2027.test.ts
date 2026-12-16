@@ -3,7 +3,7 @@ import { CA_COMMONS_2027 } from "./caCommons2027";
 import { CA_COMMONS_SEATS_PER_REGION } from "./caRegions2027";
 import { CA_PARTY_SLUG_TO_NAME } from "./caParties";
 import { SLUG_TO_NAME, buildOfficeType } from "@/lib/npp/seedHistorical";
-import { seatGroupsFor } from "@/lib/constants/historicalSeats";
+import { seatGroupsFor } from "@/lib/seats/rules/historicalSeats";
 import { tierFor } from "@/lib/world/eraRoster";
 
 function seatsBy(key: (seat: (typeof CA_COMMONS_2027)[number]) => string) {

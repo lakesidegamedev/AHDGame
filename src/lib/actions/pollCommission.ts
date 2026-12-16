@@ -27,7 +27,7 @@ import { computeInRaceVotes, computePollHeadline } from "@/lib/actions/granularP
 import { eraForPreset } from "@/lib/seeds/presetSelector";
 import { clampPercentStat } from "@/lib/numeric/rules";
 import { eraYearContextFromGameState } from "@/lib/era/context";
-import type { ActionLog } from "@/lib/db/types";
+import type { ActionLog } from "@/lib/db/types/gameState";
 import { computeStateDemographicTurnout } from "@/lib/seeds/stateDemographics";
 import { getElectionOpponents } from "@/lib/actions/electionOpponents";
 import { loadPollPartyColors } from "@/lib/actions/pollPartyColors";
@@ -46,6 +46,7 @@ import { usersCollection } from "@/lib/db/repositories/users";
 import { stateDemographicTurnoutCollection } from "@/lib/db/repositories/stateDemographicTurnout";
 import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
 import type { Document } from "mongodb";
+import { logger } from "@/lib/observability/logger";
 
 // Poll pricing lives in the shared rules module: quotePollAction is the single
 // source of truth the effect, validation and the POST debit all call.
@@ -131,6 +132,28 @@ export async function buildPollOverview({
   );
   const worldState = await getGameState(db);
   const electionContext = await getElectionOpponents(character);
+  const projection = electionContext
+    ? await projectCampaignPoll(
+        db,
+        electionContext.electionId,
+        character,
+        turnoutDoc,
+        statePartyOrgs,
+        Boolean(electionContext.inPrimary)
+      )
+    : null;
+  const currentRaceVotes =
+    projection &&
+    electionContext &&
+    projection.myCandidateId === electionContext.candidateId &&
+    electionContext.opponents.every((o) => o.candidateId in projection.votes)
+      ? {
+          myVotes: projection.votes[projection.myCandidateId] ?? 0,
+          opponentVotes: Object.fromEntries(
+            electionContext.opponents.map((o) => [o.candidateId, projection.votes[o.candidateId]])
+          ),
+        }
+      : null;
   const demographicTurnout = computeStateDemographicTurnout(
     character.homeState,
     // Age-aware electorate (P1b-1c): turnout is computed over the voting-age
@@ -198,6 +221,7 @@ export async function buildPollOverview({
         }
       : null,
     electionContext,
+    currentRaceVotes,
     demographicTurnout,
     partyColors,
     myParty: character.party ?? null,
@@ -238,6 +262,9 @@ export async function commissionPoll({ userId, pollType }: { userId: string; pol
   const actionCost = quote.apCost;
 
   const gameState = await getGameState(db);
+  if (gameState?.isActive === false) {
+    return errorResponse(409, "The game is currently paused.", { code: "game_paused" });
+  }
   // Campaign funds are decoupled from live forex: poll costs convert at the
   // frozen world-seeded currency basis, never the live exchangeRates.
   const campaignRate = forexEnabled
@@ -351,7 +378,7 @@ export async function commissionPoll({ userId, pollType }: { userId: string; pol
       useNationalInfluenceForReach: isPresidentialGeneral,
     });
   } catch (err) {
-    console.error("[poll] granular payload failed:", err);
+    logger.error("poll", "Granular payload failed", err);
     return errorResponse(
       400,
       "Polling is not available for your state yet: no electorate data was found."
@@ -443,7 +470,7 @@ export async function commissionPoll({ userId, pollType }: { userId: string; pol
     const { checkActionAchievements } = await import("@/lib/achievements/triggers");
     await checkActionAchievements(new ObjectId(userId), character._id, actionKey);
   } catch (e) {
-    console.error("Achievement check failed:", e);
+    logger.error("poll", "Achievement check failed", e);
   }
 
   const updatedCharacter = await charactersCollection(db).findOne({

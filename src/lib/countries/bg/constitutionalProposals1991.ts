@@ -4,7 +4,10 @@
  * for later campaigns; full constituent membership is required.
  */
 import { ObjectId, type AnyBulkWriteOperation, type ClientSession, type Db } from "mongodb";
-import type { Bill, Character, GameState, Election } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { Bill } from "@/lib/db/types/legislation";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { TALLY_WITH_LATEST_SNAPSHOT_ONLY } from "@/lib/elections/engine/tallyProjections";
 import { calendarTurn, turnToGameMonth } from "@/lib/utils/gameDate";

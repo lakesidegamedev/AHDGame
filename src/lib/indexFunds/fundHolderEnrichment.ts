@@ -1,5 +1,5 @@
 import type { ObjectId, Db } from "mongodb";
-import type { IndexFundPosition } from "@/lib/db/types";
+import type { IndexFundPosition } from "@/lib/db/types/indexFund";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { ApiError } from "@/lib/api/errors";
-import type { Character, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import {
   issueNationalPartyWhip,

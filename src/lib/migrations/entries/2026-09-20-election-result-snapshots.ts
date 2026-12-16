@@ -6,7 +6,8 @@ import {
   snapshotFromPayload,
 } from "@/lib/elections/liveResults/buildResultsPayload";
 import type { ElectionResultSnapshot } from "@/lib/db/types/electionResultSnapshot";
-import type { Election, GameState } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { electionsCollection } from "@/lib/db/repositories/elections";

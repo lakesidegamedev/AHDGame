@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { scoRegions } from "@/lib/seeds/sco/scoRegions";
+import { scoRegions } from "@/lib/countries/sco/data/scoRegions";
 import {
   populationWeights,
   gdpWeights,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { UK_LAWS } from "@/lib/politicalLegislation/laws/ukLaws";
+import { UK_LAWS } from "@/lib/countries/uk/data/ukLaws";
 import { computeLawCost } from "@/lib/politicalLegislation/costEngine";
 import { computeRegionalSpendingByCategory } from "./regionalSpending";
 

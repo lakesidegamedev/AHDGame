@@ -1,4 +1,4 @@
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { fundedSaleRecord } from "@/lib/corporations/rules/fundedSaleRecord";
 import {
   STRANDED_DIVEST_TURNS,

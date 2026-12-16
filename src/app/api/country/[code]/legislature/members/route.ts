@@ -19,7 +19,11 @@ import {
   getLiveLowerChamberSeats,
   getLiveUpperChamberSeats,
 } from "@/lib/legislature/lowerChamberSeats";
-import type { PoliticalParty, ElectedOfficial, State, Character, NPP } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -108,11 +112,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     const partySeqIds = Array.from(partySeats.keys()).map(Number).filter(Boolean);
     const parties = await politicalPartiesCollection(db)
       .find({ sequentialId: { $in: partySeqIds }, countryId })
+      .project<Pick<PoliticalParty, "sequentialId" | "name" | "color" | "economicPosition">>({
+        sequentialId: 1,
+        name: 1,
+        color: 1,
+        economicPosition: 1,
+      })
       .toArray();
 
-    const partyMap = new Map<string, PoliticalParty>(
-      parties.map((p) => [String(p.sequentialId), p])
-    );
+    const partyMap = new Map(parties.map((p) => [String(p.sequentialId), p]));
 
     const composition = Array.from(partySeats.entries())
       .map(([partyId, seats]) => {

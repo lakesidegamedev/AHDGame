@@ -14,15 +14,11 @@ import {
   dissolutionAgeBlockedMessage,
 } from "@/lib/corporations/dissolutionAgeGuard";
 import { notifyVoteEvent } from "@/lib/corporations/votes/voteNotifications";
-import type { CorporationVote, CorporationVoteType } from "@/lib/db/types/corporationVote";
+import type { CorporationVoteType } from "@/lib/db/types/corporationVote";
 import type { LegalStructureId } from "@/lib/constants/legalStructures";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { commandEconomyRelocationBlock } from "@/lib/corporations/relocationCommandEconomyGate";
-import {
-  SUPERSHARE_MIN_MULTIPLIER,
-  SUPERSHARE_MAX_MULTIPLIER,
-} from "@/lib/corporations/superShares";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporationVotesCollection } from "@/lib/db/repositories/corporationVotes";
@@ -40,14 +36,6 @@ const OpenVoteSchema = z.discriminatedUnion("type", [
     newShareCount: z.number().int().positive(),
     issuancePrice: z.number().positive(),
     issuanceCurrencyCode: z.string(),
-  }),
-  z.object({
-    type: z.literal("adopt_supershares"),
-    superShareMultiplier: z
-      .number()
-      .int()
-      .min(SUPERSHARE_MIN_MULTIPLIER, `Multiplier must be at least ${SUPERSHARE_MIN_MULTIPLIER}×`)
-      .max(SUPERSHARE_MAX_MULTIPLIER, `Multiplier cannot exceed ${SUPERSHARE_MAX_MULTIPLIER}×`),
   }),
   z.object({
     type: z.literal("ticker_change"),
@@ -106,7 +94,10 @@ export async function POST(request: Request, { params }: RouteParams) {
     const ceoCheck = requireCeo(corporation, auth.user);
     if (ceoCheck) return ceoCheck;
 
-    const character = await charactersCollection(db).findOne({ _id: corporation.ceoId });
+    const character = await charactersCollection(db).findOne(
+      { _id: corporation.ceoId },
+      { projection: { _id: 1 } }
+    );
     if (!character) return errorResponse(404, "CEO character not found");
 
     const parsed = await parseJsonBody(request, OpenVoteSchema);
@@ -128,10 +119,13 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.type === "ticker_change") {
-      const conflict = await corporationsCollection(db).findOne({
-        tickerSymbol: body.newTicker,
-        _id: { $ne: corporation._id },
-      });
+      const conflict = await corporationsCollection(db).findOne(
+        {
+          tickerSymbol: body.newTicker,
+          _id: { $ne: corporation._id },
+        },
+        { projection: { _id: 1 } }
+      );
       if (conflict) {
         return errorResponse(409, "That ticker is already in use by another corporation");
       }
@@ -175,11 +169,9 @@ export async function POST(request: Request, { params }: RouteParams) {
                 issuancePrice: body.issuancePrice,
                 issuanceCurrencyCode: body.issuanceCurrencyCode as CurrencyCode,
               }
-            : body.type === "adopt_supershares"
-              ? { superShareMultiplier: body.superShareMultiplier }
-              : body.type === "ticker_change"
-                ? { newTicker: body.newTicker }
-                : {};
+            : body.type === "ticker_change"
+              ? { newTicker: body.newTicker }
+              : {};
 
     const result = await openCorporationVote({
       db,

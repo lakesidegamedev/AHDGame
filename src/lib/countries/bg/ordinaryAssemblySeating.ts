@@ -5,7 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { type BgOrdinaryPlanRecord } from "@/lib/elections/resolution/bgOrdinaryEligibility";
 import { calendarTurn } from "@/lib/utils/gameDate";

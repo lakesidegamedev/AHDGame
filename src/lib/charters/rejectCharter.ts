@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { PartyCharter } from "@/lib/db/types";
+import type { PartyCharter } from "@/lib/db/types/partyCharter";
 import { computeCharterDeadline, computeCharterDeadlineTurn } from "./charterDeadlines";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

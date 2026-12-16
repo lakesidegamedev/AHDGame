@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { ACTIONS } from "@/lib/actions";
-import type { Character, State } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { State } from "@/lib/db/types/state";
 import type { CharacterStats } from "@/lib/stats/statsConstants";
 
 const baseStats: CharacterStats = {

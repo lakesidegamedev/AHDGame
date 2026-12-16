@@ -1,10 +1,11 @@
 import type { Db } from "mongodb";
-import type { StatePartyOrg, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import {
   IE_REGION_VOTE_SHARES_2024,
   IE_REGION_VOTE_SHARES_1989,
   IE_REGION_VOTE_SHARES_1953,
-} from "@/lib/seeds/ie/ieRegionVoteShares";
+} from "@/lib/countries/ie/data/ieRegionVoteShares";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { organizationFromVoteShare } from "@/lib/parties/rules/voteShareOrganization";
 

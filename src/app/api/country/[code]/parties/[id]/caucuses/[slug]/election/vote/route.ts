@@ -11,12 +11,12 @@ import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { findCaucusBySlug } from "@/lib/db/caucusLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import type { CaucusMembership } from "@/lib/db/types/caucus";
 import type {
   CaucusChairCandidate,
   CaucusChairElection,
   CaucusChairVote,
-  CaucusMembership,
-} from "@/lib/db/types";
+} from "@/lib/db/types/caucusChairElection";
 import { usersCollection } from "@/lib/db/repositories/users";
 import type { Document } from "mongodb";
 import { caucusChairVotesCollection } from "@/lib/db/repositories/caucusChairVotes";

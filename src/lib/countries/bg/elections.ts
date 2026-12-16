@@ -1,4 +1,4 @@
-import type { CountryGameState } from "@/lib/db/types";
+import type { CountryGameState } from "@/lib/db/types/gameState";
 import { getDb } from "@/lib/mongodb";
 import { getCurrentTurnAndCtx } from "@/lib/elections/scheduling/engine";
 import type { CountryElections } from "../contract";

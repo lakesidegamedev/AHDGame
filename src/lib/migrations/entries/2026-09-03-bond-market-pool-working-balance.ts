@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { BondMarketPool } from "@/lib/db/types";
+import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
 import { sovereignFaceMaturingSoon } from "@/lib/bonds/marketPoolTurn";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { Migration, MigrationContext, MigrationResult } from "../types";

@@ -1,4 +1,4 @@
-import type { ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
 import type { ElectionResponse } from "@/lib/elections/resolveElection";
 
 export function mapElectionResponseToDisplay(election: ElectionResponse): ElectionDisplay {

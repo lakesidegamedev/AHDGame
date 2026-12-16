@@ -2,7 +2,7 @@ import { incomeTierForTaxKey, incomeTaxRate } from "@/lib/budget/rules/incomeTax
 import type { Db } from "mongodb";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import type { CountryId } from "@/lib/constants/countries";
-import type { StateBudget } from "@/lib/db/types/budget";
+import type { FederalBudget, StateBudget } from "@/lib/db/types/budget";
 import type { LegislationType } from "@/lib/db/types/legislation";
 import {
   resolveTaxSliderProvisionFields,
@@ -126,26 +126,23 @@ async function loadCurrentRate(
   if (scope === "regional") {
     const normalizedRegionId = regionId?.trim().toUpperCase();
     if (!normalizedRegionId) return null;
-    const budget = await stateBudgetsCollection(db).findOne(
+    const budget = await stateBudgetsCollection(db).findOne<{
+      taxRates?: StateBudget["taxRates"] & Record<string, unknown>;
+    }>(
       { _id: normalizedRegionId, countryId: countryId as StateBudget["countryId"] },
       { projection: { taxRates: 1 } }
     );
     const tier = incomeTierForTaxKey(taxType);
     const rate =
-      tier && budget?.taxRates
-        ? incomeTaxRate(budget.taxRates, tier)
-        : (budget?.taxRates as unknown as Record<string, unknown> | undefined)?.[taxType];
+      tier && budget?.taxRates ? incomeTaxRate(budget.taxRates, tier) : budget?.taxRates?.[taxType];
     return typeof rate === "number" && Number.isFinite(rate) ? rate : null;
   }
 
-  const budget = await federalBudgetCollection(db).findOne(
-    { _id: getNationalBudgetId(countryId as CountryId) },
-    { projection: { taxRates: 1 } }
-  );
+  const budget = await federalBudgetCollection(db).findOne<{
+    taxRates?: FederalBudget["taxRates"] & Record<string, unknown>;
+  }>({ _id: getNationalBudgetId(countryId as CountryId) }, { projection: { taxRates: 1 } });
   const tier = incomeTierForTaxKey(taxType);
   const rate =
-    tier && budget?.taxRates
-      ? incomeTaxRate(budget.taxRates, tier)
-      : (budget?.taxRates as unknown as Record<string, unknown> | undefined)?.[taxType];
+    tier && budget?.taxRates ? incomeTaxRate(budget.taxRates, tier) : budget?.taxRates?.[taxType];
   return typeof rate === "number" && Number.isFinite(rate) ? rate : null;
 }

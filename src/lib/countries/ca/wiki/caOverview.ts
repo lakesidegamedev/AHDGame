@@ -26,7 +26,7 @@ The world opens with the House seated from the April 2025 result: the Liberal Pa
 
 ## Forming a government
 
-There is no direct vote for Prime Minister. A party or coalition chair proposes a Prime Minister and the Commons votes. A majority is **172 of 343** seats, so the Liberal Party of Canada starts three seats short and must govern as a minority or find partners. A Prime Minister can be removed by a no-confidence vote, and if nobody is seated in time a snap election follows. The rules are the same Westminster rules the UK uses: see [Government Formation](/wiki/government-formation), [No-Confidence Votes](/wiki/no-confidence-votes) and the [Cabinet Guide](/wiki/cabinet-guide) for the 19 cabinet posts.
+There is no direct vote for Prime Minister. A party or coalition chair proposes a Prime Minister and the Commons votes. A majority of all seats is **172 of 343**, so the Liberal Party of Canada starts three seats short and must govern as a minority or find partners. A no-confidence motion removes the Prime Minister if it gets more Aye than Nay and meets quorum. If nobody is seated in time a snap election follows. See [Government Formation](/wiki/government-formation), [No-Confidence Votes](/wiki/no-confidence-votes) and the [Cabinet Guide](/wiki/cabinet-guide) for the 19 cabinet posts.
 
 ## Passing laws
 

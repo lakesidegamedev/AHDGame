@@ -57,4 +57,8 @@ describe("stock holding view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Long Term Holdings" }));
     expect(screen.getByRole("link", { name: "Sample Corp" })).toBeTruthy();
   });
+  it("renders placeholders instead of throwing while FX rates are unavailable", () => {
+    show([{ ...holding, sharePrice: Number.NaN }]);
+    expect(screen.getAllByText("...")).toHaveLength(3);
+  });
 });

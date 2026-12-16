@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { decideAntitrustCase } from "./antitrustCase";
 
 vi.mock("@/lib/corporations/mergerReview/authority", () => ({

@@ -16,14 +16,14 @@ import {
   optionAnsweredByLever,
 } from "./v2/legacyConvert";
 export { canCharacterInteract } from "./rules/authorization";
-import { ObjectId, type Db, type UpdateFilter } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 import type {
   Crisis,
   CrisisEffect,
   CrisisInteraction,
   CrisisDecisionNode,
 } from "@/lib/db/types/crisis";
-import type { FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import {
   getCountryConfig,
   getHeadOfStateOfficeType,
@@ -35,7 +35,6 @@ import { applyCrisisEffects } from "./applyEffects";
 import { runCrisisOptionAction, type CrisisActionResult } from "./optionActions";
 import { spendFromTreasury } from "@/lib/budget/treasurySpend";
 import { resolveTreasuryCashOptions } from "@/lib/nationalization/treasuryLedger";
-import { AID_MAX_PCT_GDP, AID_DEFAULT_PCT_GDP } from "@/lib/constants/crises";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { resolveFinancePosition } from "@/lib/constants/cabinetMonetary";
@@ -59,6 +58,7 @@ import { crisesCollection } from "@/lib/db/repositories/crises";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { crisisInteractionsCollection } from "@/lib/db/repositories/crisisInteractions";
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
+import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 
 /** Read a country's national treasury balance (the unified fiscal cash position). */
 /**
@@ -68,14 +68,22 @@ import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentA
  * with a server error.
  */
 async function getTreasuryBalance(db: Db, countryId: string): Promise<number> {
-  const budget = await federalBudgetCollection(db).findOne({
-    countryId: countryId as FederalBudget["countryId"],
-  });
-  const { context } = await resolveTreasuryCashOptions(db);
+  const [{ context }, resetTargets] = await Promise.all([
+    resolveTreasuryCashOptions(db),
+    loadResetTreasuryCashTargets(db, [countryId]),
+  ]);
   if (context?.treasuryCashLedgerEnabled === true) {
+    const resetTarget = resetTargets.get(countryId);
+    if (resetTarget) return resetTarget.cashLocal;
+    const budget = await federalBudgetCollection(db).findOne({
+      countryId: countryId as FederalBudget["countryId"],
+    });
     const cash = budget?.treasuryCashLocal;
     return typeof cash === "number" && Number.isFinite(cash) ? cash : 0;
   }
+  const budget = await federalBudgetCollection(db).findOne({
+    countryId: countryId as FederalBudget["countryId"],
+  });
   return budget?.treasuryBalance ?? 0;
 }
 
@@ -378,78 +386,6 @@ async function finalizeTerminalNode(
   await logWireEvent("crisis_outcome", terminalNode.outcomeMessage ?? "Crisis resolved.", {
     href: `/world/crises/${interaction.crisisId.toString()}`,
   });
-}
-
-/**
- * Create a CrisisInteraction document when a crisis with interactionDefinition is activated.
- * Called by crisisTurn.ts when a crisis starts and by the admin route at creation time.
- */
-export async function createCrisisInteraction(
-  db: Db,
-  crisis: Crisis
-): Promise<CrisisInteraction | null> {
-  if (!crisis.interactionDefinition) return null;
-
-  // Guard against double-creation (admin inline + turn processor, or re-runs).
-  const existing = await crisisInteractionsCollection(db).findOne({ crisisId: crisis._id });
-  if (existing) return existing;
-
-  // Any choice node with an `aid_contribute` option becomes an `aid` node so
-  // the panel renders the slider flow and the decline path routes through
-  // submitCrisisDecision. The template tree is never mutated: deep-clone first.
-  const workingTree = JSON.parse(
-    JSON.stringify(crisis.interactionDefinition.decisionTree)
-  ) as CrisisDecisionNode[];
-  for (const node of workingTree) {
-    if (node.type === "choice" && node.options?.some((o) => o.optionId === "aid_contribute")) {
-      // Promote to aid node
-      node.type = "aid";
-      node.requiredRoles = ["headOfState"];
-      node.aidMaxPctGdp = AID_MAX_PCT_GDP;
-      node.aidDefaultPctGdp = AID_DEFAULT_PCT_GDP;
-
-      // Reorder options: the no-aid/skip option must be first so the panel's
-      // "Decline" button and auto-resolve both default to it.
-      const skipIdx = node.options!.findIndex((o) => o.optionId === "aid_skip");
-      if (skipIdx > 0) {
-        const [skipOption] = node.options!.splice(skipIdx, 1);
-        node.options!.unshift(skipOption);
-      } else if (skipIdx === -1) {
-        // Fall back: move the non-aid_contribute option (first non-contribute) to front
-        const fallbackIdx = node.options!.findIndex((o) => o.optionId !== "aid_contribute");
-        if (fallbackIdx > 0) {
-          const [fallbackOption] = node.options!.splice(fallbackIdx, 1);
-          node.options!.unshift(fallbackOption);
-        }
-      }
-    }
-  }
-
-  const now = new Date();
-  const firstNode = workingTree[0];
-  const deadline = firstNode?.timeLimitMinutes
-    ? new Date(now.getTime() + firstNode.timeLimitMinutes * 60_000)
-    : null;
-
-  const interaction: CrisisInteraction = {
-    _id: new ObjectId(),
-    crisisId: crisis._id,
-    decisionTree: workingTree,
-    currentNodeId: firstNode?.nodeId ?? null,
-    collectiveTarget: firstNode?.collectiveTarget ?? null,
-    collectiveCurrent: 0,
-    contributors: [],
-    decisionDeadline: deadline,
-    autoResolveOnExpiry: crisis.interactionDefinition.autoResolveOnExpiry,
-    resolvedAt: null,
-    resolutionPath: [],
-    resolutionOutcome: null,
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  await crisisInteractionsCollection(db).insertOne(interaction);
-  return interaction;
 }
 
 /**
@@ -790,11 +726,14 @@ async function answerCollectiveNodeInTransaction(
         },
       });
     } catch (err) {
-      await interactions.updateOne({ _id: interactionId }, {
-        $pull: { contributors: { characterId, contributedAt: now } },
-        $inc: { collectiveCurrent: -contribution },
-        $set: { updatedAt: new Date() },
-      } as unknown as UpdateFilter<CrisisInteraction>);
+      await interactions.updateOne(
+        { _id: interactionId },
+        {
+          $pull: { contributors: { characterId, contributedAt: now } },
+          $inc: { collectiveCurrent: -contribution },
+          $set: { updatedAt: new Date() },
+        }
+      );
       throw err;
     }
 
@@ -831,10 +770,13 @@ async function answerChoiceNodeInTransaction(context: DecisionContext): Promise<
     // Every check runs before any money moves: a rejected choice must not cost
     // the treasury its budget.
     if (option.requiredApproval) {
-      const approvalDoc = await governmentApprovalsCollection<Document>(db).findOne({
-        _id: countryId as unknown as import("mongodb").ObjectId,
+      const approvalDoc = await governmentApprovalsCollection<{
+        _id: string;
+        approvalRating: number;
+      }>(db).findOne({
+        _id: countryId,
       });
-      const approval = (approvalDoc?.approvalRating as number | undefined) ?? 0;
+      const approval = approvalDoc?.approvalRating ?? 0;
       if (approval < option.requiredApproval) {
         throw badRequest(
           `Insufficient approval. Required: ${option.requiredApproval}, Current: ${approval}`

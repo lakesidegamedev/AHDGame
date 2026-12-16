@@ -10,7 +10,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MongoClient, ObjectId, type Db } from "mongodb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { countRoundTrips } from "@/lib/test-utils/roundTripCounter";
 import { getDb } from "@/lib/mongodb";
@@ -398,10 +398,10 @@ describe("batched float buys: concurrency and bounds", () => {
   });
 
   it("splits an oversized list into several recoverable batches", async () => {
-    const f = fixture({ corps: 30, cash: 10_000_000 });
-    expect((await run.batch(f)).buys).toBe(30);
+    const f = fixture({ corps: 60, cash: 10_000_000 });
+    expect((await run.batch(f)).buys).toBe(60);
     expect(await f.db.collection("bankMoneyMoves").countDocuments()).toBe(2);
-    expect((await observe(f)).receipts.fundTx).toBe(30);
+    expect((await observe(f)).receipts.fundTx).toBe(60);
   });
 
   it("uses a small, fixed number of round trips per batch", async () => {

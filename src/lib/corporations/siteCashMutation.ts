@@ -1,7 +1,7 @@
 import { hasUnresolvedAutopilotTurn } from "@/lib/corporations/autopilotTurnGuard";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { Db, Document } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";

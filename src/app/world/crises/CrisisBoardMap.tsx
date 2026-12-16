@@ -1,5 +1,6 @@
 "use client";
 
+import type { GeometryCollection, Topology } from "topojson-specification";
 import { useEffect, useMemo, useState } from "react";
 import { SVG_W, SVG_H, WORLD_GEO_URL } from "@/app/world/worldConstants";
 import { isoNumericToCountryId } from "@/lib/constants/countryIso";
@@ -61,10 +62,10 @@ export function CrisisBoardMap({
         const [d3, topojson] = await Promise.all([import("d3-geo"), import("topojson-client")]);
         const resp = await fetch(WORLD_GEO_URL);
         if (!resp.ok) throw new Error(`geo ${resp.status}`);
-        const topo = await resp.json();
+        const topo: Topology<{ countries: GeometryCollection<{ name?: string }> }> =
+          await resp.json();
         if (cancelled) return;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const geojson = (topojson as any).feature(topo, topo.objects.countries);
+        const geojson = topojson.feature(topo, topo.objects.countries);
         const proj = d3.geoEqualEarth().fitSize([SVG_W, SVG_H], { type: "Sphere" });
         const gen = d3.geoPath(proj);
         const nextPaths: Array<{ key: string; d: string }> = [];

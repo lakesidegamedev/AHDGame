@@ -1,5 +1,8 @@
 "use client";
 
+import { formatMoney } from "@/lib/ui/numbers";
+import { formatCurrencyCompactChip, formatFundsCompact1dp } from "@/lib/utils/formattersCore";
+
 export interface BudgetStatItem {
   label: string;
   value: number;
@@ -8,9 +11,9 @@ export interface BudgetStatItem {
 }
 
 export interface BudgetSummaryPanelProps {
-  /** Title shown above stats — e.g. "State Budget", "Regional Budget" */
+  /** Title shown above stats, such as "State Budget" */
   title: string;
-  /** Currency symbol — "$", "£", "€", etc. */
+  /** Currency symbol for the displayed amounts */
   currencySymbol?: string;
   /** Ordered list of stats to display */
   stats: BudgetStatItem[];
@@ -21,13 +24,12 @@ export interface BudgetSummaryPanelProps {
 }
 
 function formatAmount(amount: number, symbol: string): string {
-  const abs = Math.abs(amount);
-  const sign = amount < 0 ? "-" : "";
-  if (abs >= 1e12) return `${sign}${symbol}${(abs / 1e12).toFixed(2)}T`;
-  if (abs >= 1e9) return `${sign}${symbol}${(abs / 1e9).toFixed(2)}B`;
-  if (abs >= 1e6) return `${sign}${symbol}${(abs / 1e6).toFixed(1)}M`;
-  if (abs >= 1e3) return `${sign}${symbol}${(abs / 1e3).toFixed(0)}K`;
-  return `${sign}${symbol}${abs.toFixed(0)}`;
+  if (!Number.isFinite(amount)) return formatMoney(amount, { symbol });
+  const magnitude = Math.abs(amount);
+  if (magnitude >= 1e9) return formatCurrencyCompactChip(amount, symbol);
+  if (magnitude >= 1e6) return formatFundsCompact1dp(amount, symbol);
+  if (magnitude >= 1e3) return `${formatMoney(amount / 1e3, { symbol })}K`;
+  return formatMoney(amount, { symbol });
 }
 
 export function BudgetSummaryPanel({
@@ -67,7 +69,7 @@ export function BudgetSummaryPanel({
             <span
               className={`text-body font-bold tabular-nums ${stat.colorClass ?? "text-foreground"}`}
             >
-              {stat.colorClass && stat.value >= 0 ? "+" : ""}
+              {stat.colorClass && Number.isFinite(stat.value) && stat.value >= 0.5 ? "+" : ""}
               {formatAmount(stat.value, currencySymbol)}
             </span>
           </div>

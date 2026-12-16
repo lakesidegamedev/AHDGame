@@ -5,7 +5,11 @@ import ImpeachmentPanel from "@/app/whitehouse/ImpeachmentPanel";
 import { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { UK_NATIONS, UK_REGIONS, getUKCouncilName } from "@/lib/constants/uk";
+import {
+  UK_NATIONS,
+  UK_REGIONS,
+  getUKCouncilName,
+} from "@/lib/countries/uk/data/ukRegionDirectory";
 import { regionUrl, regionApiSubUrl } from "@/lib/urls";
 import { type CountryId, isParliamentarySystem } from "@/lib/constants/countriesCore";
 import {
@@ -13,7 +17,10 @@ import {
   getRegionalBillAssentTitleForState,
 } from "@/lib/constants/countryOfficesClient";
 import type { BillChamber } from "@/lib/db/types/legislation";
-import { LegislatureData, StateBillDisplay } from "./legislatureTypes";
+import type {
+  LegislatureData,
+  StateBillDisplay,
+} from "../../../../../../lib/legislature/dto/stateLegislature";
 import { BillsTab } from "./components/BillsTab";
 import { TabFallback } from "@/components/state/TabFallback";
 import { CardSkeleton, ListRowSkeleton, Skeleton } from "@/components/ui";
@@ -83,6 +90,7 @@ export function StateLegislatureClient({
   legislationVersion,
   canProposeViaPartyNpp = false,
   partyNppUnavailable = false,
+  partyNppUsesStateStrength = false,
 }: {
   stateId: string;
   countryId: string;
@@ -94,6 +102,7 @@ export function StateLegislatureClient({
   legislationVersion: "v1" | "v2";
   canProposeViaPartyNpp?: boolean;
   partyNppUnavailable?: boolean;
+  partyNppUsesStateStrength?: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<TabId>("bills");
   const [data, setData] = useState<LegislatureData | null>(null);
@@ -307,6 +316,7 @@ export function StateLegislatureClient({
             legislationVersion={legislationVersion}
             canProposeViaPartyNpp={canProposeViaPartyNpp}
             partyNppUnavailable={partyNppUnavailable}
+            partyNppUsesStateStrength={partyNppUsesStateStrength}
             bills={bills}
             canPropose={canPropose}
             canVote={canPropose}

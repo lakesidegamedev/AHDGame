@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /**
  * Spain regions as State-compatible documents (1979; Spain is 1979-preset-only

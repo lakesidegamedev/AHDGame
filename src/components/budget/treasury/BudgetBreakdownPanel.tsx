@@ -56,6 +56,7 @@ export interface BreakdownLine {
    * share, and excluded from the (annual) stacked bar so the bar stays balanced.
    */
   perTurn?: boolean;
+  adjustment?: boolean;
 }
 
 function priority(pct: number): string {
@@ -138,7 +139,9 @@ export function BudgetBreakdownPanel({
         )}
       </div>
 
-      <StackBar segments={segments} total={total} formatValue={money} onHover={setHover} />
+      {lines.some((line) => line.adjustment) ? null : (
+        <StackBar segments={segments} total={total} formatValue={money} onHover={setHover} />
+      )}
 
       <div className="mt-3 divide-y divide-card-border">
         {colored.map((l) => {
@@ -172,7 +175,7 @@ export function BudgetBreakdownPanel({
                     )}
                   </span>
                   <div className="text-body-sm tabular-nums text-muted">
-                    {l.perTurn ? "—" : `${pct.toFixed(1)}%`}
+                    {l.perTurn || l.adjustment ? "—" : `${pct.toFixed(1)}%`}
                   </div>
                 </div>
                 <svg
@@ -191,7 +194,7 @@ export function BudgetBreakdownPanel({
               {isOpen && (
                 <div className="mb-2 ml-5 rounded-lg border border-card-border bg-card-muted p-3">
                   <p className="text-body-sm leading-snug text-foreground/85">{l.description}</p>
-                  {!l.perTurn && (
+                  {!l.perTurn && !l.adjustment && (
                     <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
                       {isRev ? (
                         <>

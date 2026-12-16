@@ -82,7 +82,9 @@ vi.mock("@/lib/mongodb", () => ({
   })),
 }));
 
-vi.mock("@sentry/nextjs", () => ({
+vi.mock("@sentry/nextjs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@sentry/nextjs")>()),
+  addBreadcrumb: vi.fn(),
   captureMessage: vi.fn(),
   captureException: vi.fn(),
 }));

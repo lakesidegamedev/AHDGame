@@ -3,7 +3,7 @@ import type { CorporationType, OperatingSectorType } from "@/lib/constants/corpo
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { CommodityDominanceSector } from "@/lib/corporations/rules/commodityDominance";
 import type { Corporation, CorporateSector, SectorBuildOrder } from "@/lib/db/types";
-import type { CeoArchetypeModifiers } from "@/lib/turn/ceoArchetype";
+import type { CeoArchetypeModifiers } from "@/lib/npp/ceoArchetype";
 import type { NppStrategyState } from "./corpStrategy";
 import type { NppMarketEntryDiagnostic } from "./entryDiagnostics";
 import type { FrontierEntryTurnState } from "./frontierEntryCandidate";
@@ -37,6 +37,8 @@ export interface NppCorpDecisionContext {
   engineSix?: boolean;
   /** Net per-turn debt service in anchor currency; positive is a drag. */
   debtServiceAnchor?: number;
+  /** Current funded accounts in anchor currency per turn, with overhead already deducted. */
+  settledBudgetBasis?: { revenue: number; incomePreDividends: number };
   /** Persisted strategy memory; absent adopts the legacy expand behavior. */
   strategy?: NppStrategyState;
   strategyEligible?: boolean;
@@ -115,8 +117,21 @@ export interface NppCorpDecisionContext {
    * gate as the best per-product sell-through (rules/productFill). Absent = off.
    */
   productFillStage?: number;
+  /**
+   * gameConfig.producerCaptiveDeliveryStage: >= 1 counts own-site deliveries as
+   * offtake so captive suppliers are not mothballed on stale zero-sales streaks.
+   */
+  captiveDeliveryStage?: number;
   /** Player-appointed caretaker mandate. NPP-owned corporations are always active. */
   caretakerMandate?: "active" | "passive";
+  /** Turn step represented by this cohort wakeup (1 on full runs, modulus on staggered runs). */
+  cohortStepTurns?: number;
+  /** Current NPP CEO level in the company's operating lane (1-10). */
+  ceoLevel?: number;
+  /** Current dynamic CEO alignment (0-100). */
+  ceoAlignment?: number;
+  /** Current executive compensation tier. */
+  compensationTier?: import("@/lib/db/types/corporation").CeoCompensationTier;
   /**
    * Local revenue share lookup shared across the whole cohort, built once per
    * turn from the sector snapshot. Absent reads as no local share.
@@ -235,6 +250,14 @@ export interface NppPlantsContext {
   eraUnitScale: number;
   /** Resolved `gameConfig.plantBuildPriceScale`; absent = shipped default. */
   buildPriceScale?: number;
+  /** Active share in `[0, 1]` of the 24-turn live BOM build pricing ramp. */
+  capexLiveBomShare?: number;
+  /** Host-market live-to-base BOM price index for a sector type in a country. */
+  liveBomPriceIndexOf?: (sectorType: CorporationType, countryId: string) => number;
+  /** Phase 2 material-gated capex active (`gameConfig.materialCapexStage >= 1`). */
+  materialCapexEnabled?: boolean;
+  /** Host-market live BOM price map for a country (used when `materialCapexEnabled` is true). */
+  livePricesOf?: (countryId: string) => Readonly<Partial<Record<CommodityType, number>>>;
   preset: string | undefined;
   primeRateOf: (countryId: string) => number;
   costOfLivingOf: (stateId: string) => number | null;

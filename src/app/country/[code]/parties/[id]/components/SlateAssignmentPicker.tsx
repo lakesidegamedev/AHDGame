@@ -11,7 +11,7 @@ import { useMemo, useState } from "react";
 import { formatSlateCapNote, type SlateAssignmentUsage } from "@/lib/slateAssignmentCap";
 import { getStateMap } from "./slate/stateMapData";
 import { formatSlateLabel } from "./slateFormatting";
-import type { PartyMember as PartyRosterMember } from "./types";
+import type { PartyMember as PartyRosterMember } from "../../../../../../lib/parties/dto/partyView";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 export function AssignmentPicker({

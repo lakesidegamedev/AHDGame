@@ -30,7 +30,7 @@ describe("serializeCorporationCommodityOutput", () => {
 
     expect(ops).toEqual([
       {
-        updateMany: {
+        updateOne: {
           filter: { corporationId: producer, turn: 1214 },
           update: {
             $set: { commodityOutput: { coal: 12.35 }, commodityOutputBasis: "plants-ledger-v1" },
@@ -38,7 +38,7 @@ describe("serializeCorporationCommodityOutput", () => {
         },
       },
       {
-        updateMany: {
+        updateOne: {
           filter: { corporationId: nonProducer, turn: 1214 },
           update: {
             $set: { commodityOutput: {}, commodityOutputBasis: "plants-ledger-v1" },

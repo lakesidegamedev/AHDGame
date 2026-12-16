@@ -6,6 +6,7 @@ import { RunningMateSelector } from "./RunningMateSelector";
 import { GeneralElectionPanel, GeneralElectionNoTallyPanel } from "./ElectionDetailPanels";
 import { GeneralElectionShellClient } from "./GeneralElectionShellClient";
 import { buildGeneralElectionViewModel } from "@/lib/elections/generalViewModel";
+import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
 import { countryHasPresidentialRunningMate } from "@/lib/elections/runningMateEligibility";
 import { CampaignSeasonBanner } from "./CampaignSeasonBanner";
 import { persuasionDriverProps } from "@/components/elections/general/persuasionDriverProps";
@@ -17,7 +18,7 @@ import { RaceDetailTabs, type RaceDetailPane } from "./RaceDetailTabs";
 import { StateOrganizationTab } from "@/app/political-operations/components/StateOrganizationTab";
 import { GeneralVoteCharts, type LineSeries } from "./ElectionDetailCharts";
 import { buildGeneralColors } from "@/lib/utils/politics";
-import { states as referenceStates } from "@/lib/seeds/reference/states";
+import { states as referenceStates } from "@/lib/countries/us/data/usStates";
 import type { ElectionDetail } from "./ElectionDetailTypes";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
@@ -233,21 +234,25 @@ export function GeneralPhaseView({
           at a glance, and it used to sit below the mood gauge, the factor
           ledger and the battleground shell: three analysis cards that only
           make sense once you have seen the map they decompose. */}
-      {!tabbedDetail && isUS && election.electionType === "president" && !localInPrimary && (
-        <PresidentialMapWithStateDetail
-          electionId={electionId}
-          electoralMapData={election.generalVotes?.electoralMapData ?? {}}
-          electoralVotesByCandidate={election.generalVotes?.electoralVotesByCandidate}
-          candidateNames={election.generalVotes?.candidateNames ?? {}}
-          candidateParties={election.generalVotes?.candidateParties ?? {}}
-          candidateColors={election.generalVotes?.candidateColors ?? {}}
-          stateVoteData={election.generalVotes?.stateVoteData}
-          stateVotesOverTime={election.generalVotes?.stateVotesOverTime}
-          candidateTravelStates={Object.fromEntries(
-            election.allCandidates.filter((c) => c.travelState).map((c) => [c.id, c.travelState!])
-          )}
-        />
-      )}
+      {!tabbedDetail &&
+        isUS &&
+        election.electionType === "president" &&
+        !localInPrimary &&
+        !usesNationalUsPresidentialVote(election.usPresidentialMethod) && (
+          <PresidentialMapWithStateDetail
+            electionId={electionId}
+            electoralMapData={election.generalVotes?.electoralMapData ?? {}}
+            electoralVotesByCandidate={election.generalVotes?.electoralVotesByCandidate}
+            candidateNames={election.generalVotes?.candidateNames ?? {}}
+            candidateParties={election.generalVotes?.candidateParties ?? {}}
+            candidateColors={election.generalVotes?.candidateColors ?? {}}
+            stateVoteData={election.generalVotes?.stateVoteData}
+            stateVotesOverTime={election.generalVotes?.stateVotesOverTime}
+            candidateTravelStates={Object.fromEntries(
+              election.allCandidates.filter((c) => c.travelState).map((c) => [c.id, c.travelState!])
+            )}
+          />
+        )}
 
       {/* Naming a running mate belongs to running a campaign, and the campaign
           page carries the same control against the same route. On the folded

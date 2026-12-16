@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { renderWithElectionsMessages } from "@/lib/test-utils/renderWithElectionsMessages";
-import type { SeatCycle } from "@/lib/campaignManager/rules";
+import type { SeatCycle } from "@/lib/campaignManager/rules/seatHistory";
 import { PastRaces } from "./PastRaces";
 
 afterEach(cleanup);

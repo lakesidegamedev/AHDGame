@@ -1,25 +1,12 @@
 /**
- * Checkpoint report generator for the grand world sim.
- *
- * Pulls a checkpoint out of a sim database and emits a self-contained HTML
- * report: a changelog header (what was changed/healed since the last
- * checkpoint and whether it worked), auto-written narrative for the four
- * player countries, and interactive multi-series charts that can be toggled by
- * country group (player / Eastern bloc / market economies) or per country.
- *
- * The output is a single HTML file with the dataset inlined as JSON and the
- * charts drawn client-side in vanilla SVG — no external requests, so it
- * satisfies the ops-dashboard CSP and can be published as-is.
+ * Checkpoint report generator for the world sim. Emits a self-contained HTML
+ * report with an optional changelog, narrative summary, and client-side SVG
+ * multi-series charts (no external requests, satisfying the dashboard CSP).
  *
  * Usage:
  *   npx tsx scripts/sim/checkpointReport.ts \
  *     --db=ahd_sim_grand1953 --turn=150 \
  *     --out=/tmp/cp150.html [--changelog=/path/to/changelog.json]
- *
- * `--turn` selects the checkpoint (defaults to the latest snapshot). The
- * changelog file is an optional JSON array of
- *   { title, detail, status: "worked" | "partial" | "failed" | "pending" }
- * entries rendered at the top of the report.
  */
 import { MongoClient } from "mongodb";
 import { collectElectionTurnoverReport } from "@/lib/sim/electionTurnover";
@@ -76,22 +63,8 @@ const NAMES: Record<string, string> = {
 };
 
 /**
- * Categorical palette — the dataviz reference theme's DARK steps in their FIXED
- * slot order, validated with the skill's `validate_palette.js` against this
- * report's card surface (#161b22):
- *
- *   ALL CHECKS PASS — worst adjacent CVD dE 8.4 (protan) / 24.4 (tritan),
- *   normal-vision floor 19.8, contrast >= 3:1 on every slot.
- *
- * The ORDER is load-bearing. Line charts are validated on the ADJACENT pairlist,
- * so taking slots out of sequence breaks it — an earlier attempt used slots
- * 1,8,4,3 and failed the normal-vision floor at dE 13.0. The player four take
- * slots 1-4 because they are the series this report exists to compare.
- *
- * Past eight series a categorical scale stops discriminating, so there is
- * deliberately NO generated-hue fallback (the previous version cycled four greys
- * across sixteen countries). Every non-player country draws in one recessive
- * neutral and is identified by its end label and the hover readout instead.
+ * Categorical palette in fixed slot order so adjacent line-chart contrasts
+ * hold; non-player countries share a neutral tone with hover/end labels.
  */
 const COLORS: Record<string, string> = {
   US: "#3987e5", // slot 1 blue
@@ -380,15 +353,7 @@ async function main(): Promise<void> {
         .sort((a, b) => a[0] - b[0])
         .map(([turn, parties]) => {
           const total = [...parties.values()].reduce((s, v) => s + v, 0);
-          // Tie-break by party key, not just seat count. An exact tie for the
-          // top spot (found in this world: UK commons opened on a seeded 150-150
-          // Labour/Conservative dead heat) previously left the sort order to
-          // Map iteration order, which is insertion order from however Mongo
-          // happened to return that turn's rows — so an UNCHANGED tie could
-          // report a different "leader" turn to turn, and the control-spell
-          // merge below (which keys off that label) read a static tie as 60+
-          // spurious alternations. Deterministic tie-break makes an unchanged
-          // seat distribution always produce the same leader.
+          // Deterministic party-key tie-break keeps static ties from toggling leader per turn.
           const ranked = [...parties.entries()].sort(
             (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
           );
@@ -463,20 +428,8 @@ async function main(): Promise<void> {
     })
     .filter((c) => c.spells.length > 0);
 
-  // NOTE on the presidency: it might look like electedOfficials-derived data
-  // can't cover it (that collection keeps only the CURRENT officeholder, one
-  // doc, overwritten each term) — but parliamentSeatsHistory already snapshots
-  // EVERY officeType found in electedOfficials once per turn, president and
-  // vicePresident included (with seats pinned to 1). So controlBase above
-  // already carries a genuine, accurate per-turn president timeline — it does
-  // not need to be reconstructed from `elections` here. An earlier version of
-  // this rebuilt it from resolved elections instead, which (a) duplicated the
-  // existing entry and (b) was WRONG: it only starts at the first tracked
-  // election's turn, so it missed the initial seeded officeholder and
-  // undercounted this world's one real alternation (R at the turn-2 seed ->
-  // D at turn 192, the first resolved election) as zero. Trust the snapshot
-  // table; do not rebuild office timelines from a different source when one
-  // already exists.
+  // parliamentSeatsHistory snapshots every officeType once per turn (including president/VP),
+  // so controlBase already has the full timeline from turn 1 without rebuilding from elections.
 
   // Race-level context for the alternation section: were the individual
   // contests actually close, or was the winning side's control a single
@@ -695,19 +648,7 @@ async function main(): Promise<void> {
     aidBills: await count("bills", { legislationTypeId: { $regex: /aid|relief|emergency/i } }),
   };
 
-  // ── Money supply per country ──────────────────────────────────────────────
-  // Gated on moneySupplyEnabled. The inflation model reads moneySupplyGrowthPct
-  // and degrades it to gdpGrowth when absent — which makes the money-supply term
-  // exactly zero, so a missing monetary layer looks like a calm economy rather
-  // than a disabled subsystem. Report M1/M2 and M2 growth per country so the
-  // channel is visibly alive or visibly dead.
-  //
-  // Only the LATEST reading per country is ever rendered (a single table row,
-  // no chart), so pulling every historical turn into the payload was pure
-  // weight with no reader benefit: at this checkpoint it was 685KB of a
-  // 978KB file — by far the single largest contributor, and enough on its own
-  // to push the report over the publish endpoint's ~1MB limit. Aggregate to
-  // the latest row per country in Mongo instead of inlining the whole history.
+  // Aggregate to the latest moneySupplySnapshots row per country in Mongo to avoid payload bloat.
   const msLatestRows = await db
     .collection("moneySupplySnapshots")
     .aggregate<{ _id: string; turn: number; m1: number; m2: number; growth: number }>([
@@ -731,8 +672,7 @@ async function main(): Promise<void> {
   for (const r of msLatestRows) {
     const cid = String(r._id ?? "");
     if (!cid) continue;
-    // Unavailable growth stays null here: it is "no comparable observation",
-    // not zero growth, and the table renders it as n/a (#2021).
+    // Unavailable growth stays null (rendered as n/a rather than 0).
     const growth = r.growth as number | null;
     moneyByCountry[cid] = {
       turn: (r.turn as number) ?? maxTurn,
@@ -1280,8 +1220,7 @@ async function main(): Promise<void> {
     t.turn.push(r._id.t);
     t.m1.push(r.m1 ?? 0);
     t.m2.push(r.m2 ?? 0);
-    // Preserve unavailable growth as null so the chart leaves a gap instead
-    // of drawing a false 0.00% line (#2021).
+    // Preserve unavailable growth as null so the chart leaves a gap instead of drawing 0.00%.
     t.growth.push(typeof r.growth === "number" && Number.isFinite(r.growth) ? r.growth : null);
     (extShareByCountry[cid] ??= []).push(r.m2 > 0 ? (100 * (r.ext ?? 0)) / r.m2 : 0);
   }
@@ -1441,9 +1380,7 @@ async function main(): Promise<void> {
   const clampedInflation = Object.entries(series)
     .filter(([, s]) => s.inflation.length > 0 && s.inflation[s.inflation.length - 1] >= 14.9)
     .map(([cid]) => cid);
-  // Actor coverage (#1993): runWorld stamps the manifest into the sandbox
-  // simRuns doc from live counts. A missing doc predates stamping and must
-  // warn, not pass silently.
+  // Surface missing actor-coverage telemetry as a warning instead of passing silently.
   const simRunDoc = (
     await db.collection("simRuns").find({}).sort({ startedAt: -1 }).limit(1).toArray()
   )[0] as
@@ -1457,10 +1394,7 @@ async function main(): Promise<void> {
     | undefined;
   const { summarizeActorCoverageForVerdict } = await import("@/lib/sim/actorReport");
   const actorCoverageVerdict = summarizeActorCoverageForVerdict(simRunDoc?.actorCoverage ?? null);
-  // Seed provenance (#1992): the fresh-bootstrap conformance report plus the
-  // drift baseline, so the report distinguishes seed defects (pre-turn) from
-  // later mechanical drift. Worlds bootstrapped before #1992 have neither;
-  // drift checks on those worlds compare against a reconstructed baseline.
+  // Seed provenance distinguishes pre-turn bootstrap findings from later turn drift.
   const bootstrapConformanceDoc = (
     await db
       .collection("seedDiagnostics")
@@ -1619,13 +1553,8 @@ export interface SeedAuditResult {
 }
 
 /**
- * Seed provenance for the report header (#1992).
- *
- * Distinguishes bootstrap conformance findings (pre-turn seed defects, from
- * the worldsim-post-bootstrap report) from later mechanical drift (the
- * checkpoint audit findings, after N simulated turns). Worlds bootstrapped
- * before #1992 have no bootstrap report; their drift baseline is
- * reconstructed from seed files and cannot separate the two.
+ * Seed provenance for the report header: compares pre-turn bootstrap
+ * conformance against later checkpoint drift (or reconstructed baseline).
  */
 export interface SeedProvenance {
   hasBootstrapReport: boolean;
@@ -1686,18 +1615,8 @@ interface BudgetSnapshotSeries {
 }
 
 /**
- * Entity classes every full-autonomous country is expected to have a
- * non-empty presence in. Absence of a row is invisible to any check that only
- * inspects existing rows — a $group/$match simply never produces a document
- * for a country with zero of something, which is exactly how nine countries
- * with no corporate sectors at all went unreported for two full runs (the
- * two that happened to have a single stray sector were merely reported as
- * "all sectors have a zero growth target"; the seven with none were reported
- * on not at all). "Regional budgets" and "demographics" read from the
- * STATE-level collections (stateBudgets / stateDemographics) rather than the
- * similarly named regionalBudgets / regionDemographics, which are populated
- * for only a handful of countries by an unrelated subsystem and would
- * misreport as universal absence.
+ * Entity classes every autonomous country should populate (uses state-level
+ * stateBudgets/stateDemographics so sparse regional tables don't false-positive).
  */
 const COVERAGE_CLASSES: ReadonlyArray<{
   id: string;
@@ -2596,8 +2515,7 @@ function drawMultiLine(lines, opts) {
   if (!lines.length) return '<svg class="chart" viewBox="0 0 '+W+' '+H+'"><text x="'+(W/2)+'" y="'+(H/2)+'" class="ax" text-anchor="middle">'+esc(opts.emptyText||"No data")+'</text></svg>';
 
   const vals = [], turns = [];
-  // Unavailable readings are null gaps (#2021), not zeros: keep them out of
-  // the scale and break the line there instead of diving to 0.
+  // Unavailable readings stay null so charts break rather than diving to 0.
   for (const L of lines) {
     L.ys.forEach((v) => {
       if (typeof v === "number" && Number.isFinite(v)) vals.push(v);
@@ -2896,7 +2814,7 @@ function render() {
     }
   }
 
-  // Seed provenance (#1992): bootstrap conformance vs later drift.
+  // Seed provenance: bootstrap conformance vs later drift.
   if (D.seedProvenance) {
     html += '<h3 style="margin:22px 0 8px;font-size:16px">Seed provenance</h3>';
     if (D.seedProvenance.hasBootstrapReport) {

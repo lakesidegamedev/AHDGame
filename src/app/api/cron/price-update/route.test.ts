@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
 vi.mock("@/lib/api/requireCron", () => ({ requireCron: vi.fn() }));
 vi.mock("@/lib/api/requestLog", () => ({ logRequest: vi.fn() }));
 vi.mock("@/lib/corporations/orderFlowEngine", () => ({
@@ -19,10 +19,17 @@ function makeCursor<T>(docs: T[]) {
 
 describe("GET /api/cron/price-update", () => {
   let db: MockDb;
+  let memory: ReturnType<typeof createInMemoryDb>;
 
   beforeEach(async () => {
     vi.clearAllMocks();
     db = createMockDb();
+    memory = createInMemoryDb();
+    memory.seed("gameState", [{ _id: "current", currentTurn: 10, isActive: true }]);
+    const mockCollection = db.collection.getMockImplementation()!;
+    db.collection.mockImplementation((name: string) =>
+      name === "gameState" ? memory.collection(name) : mockCollection(name)
+    );
     db.collection("corporations");
     db.collection("corporateSectors");
     db.collection("sentimentPulses");
@@ -30,9 +37,6 @@ describe("GET /api/cron/price-update", () => {
 
     const { getDb } = await import("@/lib/mongodb");
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
-
-    const { getGameState } = await import("@/lib/gameState");
-    vi.mocked(getGameState).mockResolvedValue({ isActive: true, isProcessing: false } as never);
 
     const { requireCron } = await import("@/lib/api/requireCron");
     vi.mocked(requireCron).mockReturnValue(true);
@@ -114,12 +118,12 @@ describe("GET /api/cron/price-update", () => {
   });
 
   it("skips when a turn is in progress with a fresh heartbeat", async () => {
-    const { getGameState } = await import("@/lib/gameState");
-    vi.mocked(getGameState).mockResolvedValue({
-      isActive: true,
-      isProcessing: true,
-      processingHeartbeatAt: new Date(),
-    } as never);
+    await memory.collection("gameState").updateOne(
+      { _id: "current" },
+      {
+        $set: { isProcessing: true, processingHeartbeatAt: new Date() },
+      }
+    );
 
     const { GET } = await import("./route");
     const response = await GET(new Request("http://localhost/api/cron/price-update"));
@@ -130,27 +134,43 @@ describe("GET /api/cron/price-update", () => {
     expect(db.collectionMocks["corporations"].bulkWrite).not.toHaveBeenCalled();
   });
 
-  it("proceeds when isProcessing is true but the lock heartbeat is stale", async () => {
-    // Mirrors the in-process cron stale-lock takeover. Without this, a stuck
-    // isProcessing flag would also dead-end this HTTP cron path.
+  it("leaves a stale turn lock for the turn processor to recover", async () => {
     const staleHeartbeat = new Date(Date.now() - 25 * 60 * 1000);
-    const { getGameState } = await import("@/lib/gameState");
-    vi.mocked(getGameState).mockResolvedValue({
-      isActive: true,
-      isProcessing: true,
-      processingHeartbeatAt: staleHeartbeat,
-    } as never);
+    await memory.collection("gameState").updateOne(
+      { _id: "current" },
+      {
+        $set: { isProcessing: true, processingKind: "turn", processingHeartbeatAt: staleHeartbeat },
+      }
+    );
+
+    const { GET } = await import("./route");
+    const response = await GET(new Request("http://localhost/api/cron/price-update"));
+
+    expect(await response.json()).toMatchObject({ skipped: true, message: "Turn in progress" });
+    expect(db.collectionMocks["corporations"].find).not.toHaveBeenCalled();
+  });
+
+  it("admits only one manual refresh per slot", async () => {
     db.collectionMocks["corporations"].find.mockReturnValue(makeCursor([]));
     db.collectionMocks["corporateSectors"].find.mockReturnValue(makeCursor([]));
     db.collectionMocks["sentimentPulses"].find.mockReturnValue(makeCursor([]));
 
     const { GET } = await import("./route");
-    const response = await GET(new Request("http://localhost/api/cron/price-update"));
-    const body = await response.json();
-
-    expect(response.status).toBe(200);
-    // Stale lock → proceeded → returns the per-tick stats (no `skipped` flag)
-    expect(body).not.toMatchObject({ skipped: true });
+    const request = new Request("http://localhost/api/cron/price-update");
+    const time = vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 9, 8, 20, 15));
+    try {
+      const responses = await Promise.all([GET(request), GET(request)]);
+      const bodies = await Promise.all(responses.map((response) => response.json()));
+      expect(bodies).toEqual(
+        expect.arrayContaining([
+          { updated: 0, pulseCount: 0 },
+          expect.objectContaining({ skipped: true }),
+        ])
+      );
+      expect(db.collectionMocks["corporations"].find).toHaveBeenCalledOnce();
+    } finally {
+      time.mockRestore();
+    }
   });
 
   it("guards each per-corp update with a CAS on fundamentalSharePrice (race protection, bug #0449)", async () => {

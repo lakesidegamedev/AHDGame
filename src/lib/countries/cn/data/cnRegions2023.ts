@@ -9,7 +9,7 @@
  * population and ~2022 regional GDP (CNY millions). `houseDistricts` (NPC, ~2980)
  * and `stateSenateSeats` (CPPCC) are structural and held constant across eras.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const cnRegions2023: State[] = [
   {

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Db, Document, ObjectId, UpdateFilter } from "mongodb";
 import type { CeoActor } from "@/lib/corporations/ceoActor";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { directingParentCorporationId } from "./authorization";

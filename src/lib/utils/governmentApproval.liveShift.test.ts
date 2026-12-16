@@ -4,7 +4,7 @@ import {
   computeNationalAveragesFromMetrics,
   APPROVAL_AXIS_WEIGHT_K,
 } from "@/lib/utils/governmentApproval";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { StateDemographicGroup } from "@/lib/db/types/demographics";
 
 /**

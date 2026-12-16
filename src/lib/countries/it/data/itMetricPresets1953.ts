@@ -6,7 +6,7 @@
  * medianIncome to ~$400-900 USD (North richer than South), matching the US/DE
  * convention.
  */
-import type { MetricPresetBundle } from "@/lib/seeds/ie/ieMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/ie/data/ieMetricPresets";
 
 const IT_REGIONS = [
   "IT_NW",

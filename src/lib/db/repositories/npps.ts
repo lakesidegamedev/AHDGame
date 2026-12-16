@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { NPP } from "../types";
+import type { NPP } from "@/lib/db/types/npp";
 import type { CollectionSource } from "./source";
 
 /**

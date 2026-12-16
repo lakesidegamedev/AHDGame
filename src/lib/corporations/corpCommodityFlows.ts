@@ -22,7 +22,7 @@
  * market context, not attributed to the corp.
  */
 import { inputBoughtUnitsPerDay } from "@/lib/corporations/rules/inputBoughtUnits";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { CommodityFlow } from "@/lib/db/types/commodityFlow";
 import {
   COMMODITY_BASE_PRICES,
@@ -43,7 +43,7 @@ import {
   getEffectiveStrategyRates,
   plannedEconomyMediaSupplyFactor,
 } from "@/lib/constants/sectorStrategies";
-import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import { freshMilitaryDiversion } from "@/lib/military/arsenal";
 import { applyExtractionResourceCapacityToSupply } from "@/lib/corporations/extractionResourceSupply";
 import { plantUtilizationForInputs } from "@/lib/corporations/rules/energyProductivityRamp";
@@ -53,6 +53,7 @@ import {
   effectiveInputDemandRealPhase,
   inputDemandDeflator,
 } from "@/lib/market/inputDemandRealPhase";
+import { applyPrecursorRecipePull } from "@/lib/market/producerMarket/consumerEconomyRules";
 
 /** Market context for one commodity, from the latest global flow ledger row. */
 export interface CommodityMarketContext {
@@ -205,6 +206,8 @@ export interface CorpCommodityFlowContext {
   currentYear?: number | null;
   /** `gameConfig.commandEconomyEnabled`. */
   commandEconomyEnabled?: boolean | null;
+  /** Producer consumer-economy share (0..1) for precursor recipe pull (e.g. oil/steel for logistics). */
+  consumerShare?: number;
   /**
    * When set, input rows show what the plant bought last turn, the same
    * quantity the sector page shows, instead of the nameplate derivation.
@@ -232,7 +235,11 @@ export interface CorpCommodityFlowContext {
 export function computeSectorCommodityUnits(
   sector: FlowSector,
   currentTurn: number,
-  context: CorpCommodityFlowContext = {}
+  context: CorpCommodityFlowContext = {},
+  prepared?: Pick<FlowSector, "revenueAnchor" | "capacityUnits"> & {
+    /** Opening strategy for this turn, before state resource constraints. */
+    strategyRates?: ReturnType<typeof getEffectiveStrategyRates>;
+  }
 ): {
   supply: Map<CommodityType, number>;
   demand: Map<CommodityType, number>;
@@ -255,15 +262,18 @@ export function computeSectorCommodityUnits(
   // D12: a mothballed plant is cold — it supplies nothing and buys nothing.
   if (plantsEnabled && sector.mothballed === true) return { supply, demand, inMix };
 
-  const rates = getEffectiveStrategyRates(
-    sector.sectorType,
-    sector.strategyId ?? "standard",
-    sector.transitionFromStrategyId,
-    sector.transitionStartTurn,
-    currentTurn,
-    context.preset,
-    context.hardwareInputReliefStartTurn
-  );
+  const basis = prepared ?? sector;
+  const rates =
+    prepared?.strategyRates ??
+    getEffectiveStrategyRates(
+      sector.sectorType,
+      sector.strategyId ?? "standard",
+      sector.transitionFromStrategyId,
+      sector.transitionStartTurn,
+      currentTurn,
+      context.preset,
+      context.hardwareInputReliefStartTurn
+    );
   // The world ledger treats an unmodified `standard` strategy as the legacy
   // SECTOR_SUPPLY table. Several canonical rates have evolved there without
   // corresponding strategy-preset changes. Custom and transitioning strategies
@@ -297,8 +307,8 @@ export function computeSectorCommodityUnits(
 
   const isExtraction = sector.sectorType === "extraction";
   const revenueAnchor =
-    typeof sector.revenueAnchor === "number" && Number.isFinite(sector.revenueAnchor)
-      ? sector.revenueAnchor
+    typeof basis.revenueAnchor === "number" && Number.isFinite(basis.revenueAnchor)
+      ? basis.revenueAnchor
       : sector.revenue;
   const natcorpScale = isNatcorp ? NATCORP_COMMODITY_MULTIPLIER : 1;
   // Output sold to a state arsenal never reaches the market. Read through
@@ -354,11 +364,11 @@ export function computeSectorCommodityUnits(
   const plantsUtilization =
     plantsEnabled &&
     typeof sector.producedUnits === "number" &&
-    typeof sector.capacityUnits === "number" &&
-    sector.capacityUnits > 0
+    typeof basis.capacityUnits === "number" &&
+    basis.capacityUnits > 0
       ? plantUtilizationForInputs(
           sector.producedUnits,
-          sector.capacityUnits,
+          basis.capacityUnits,
           plantThroughputMultiplier(sector, currentTurn, context.preset)
         )
       : 1;
@@ -391,10 +401,14 @@ export function computeSectorCommodityUnits(
       sector.priceLeg,
       effectiveInputDemandRealPhase(context.inputDemandRealPhase, plantsEnabled)
     );
+  const effectiveDemand =
+    (context.consumerShare ?? 0) > 0
+      ? applyPrecursorRecipePull(sector.sectorType, rates.demand, context.consumerShare ?? 0)
+      : rates.demand;
   if (context.globalPriceOf) {
     const bought = inputBoughtUnitsPerDay({
       revenueAnchor,
-      demandRates: rates.demand,
+      demandRates: effectiveDemand,
       bookedInputsPerDay: sector.inputsBookedPerDay,
       globalPriceOf: context.globalPriceOf,
     });
@@ -403,7 +417,7 @@ export function computeSectorCommodityUnits(
     }
     return { supply, demand, inMix };
   }
-  for (const [commodity, rate] of Object.entries(rates.demand) as [CommodityType, number][]) {
+  for (const [commodity, rate] of Object.entries(effectiveDemand) as [CommodityType, number][]) {
     if (!rate || rate <= 0) continue;
     const basePrice = COMMODITY_BASE_PRICES[commodity];
     if (!(basePrice > 0)) continue;

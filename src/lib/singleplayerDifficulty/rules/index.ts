@@ -1,4 +1,4 @@
-import type { SingleplayerDifficulty } from "@/lib/db/types";
+import type { SingleplayerDifficulty } from "@/lib/db/types/gameState";
 
 export interface SingleplayerNppTuning {
   /** Passive NPP action points granted by the existing fund phase. */

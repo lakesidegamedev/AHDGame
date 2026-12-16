@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { carveSectorPlantFields } from "@/lib/corporations/sectorTransferCapex";
 import { fundedSiteSlice, fundedCarveFitsMarketLimit } from "./fundedSiteSlice";
 import { applyTier, sectorCompensationValuationAnchor } from "../compensation";

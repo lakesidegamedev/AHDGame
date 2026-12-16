@@ -19,7 +19,7 @@ import {
   getCentralLoginMode,
   shadowMirrorWrite,
 } from "@/lib/auth/centralLogin";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { recordProviderLinkEvent } from "@/lib/auth/providerLinkHistory";
 

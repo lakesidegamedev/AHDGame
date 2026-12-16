@@ -16,7 +16,7 @@ import { logRequest } from "@/lib/api/requestLog";
 import { billActionSchema } from "@/lib/api/schemas/congress";
 import { getNationalBillDetail } from "@/lib/legislature/queries/nationalBillQueries";
 import { performNationalBillAction } from "@/lib/legislature/commands/nationalBillActions";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { billsCollection } from "@/lib/db/repositories/bills";
 
@@ -72,9 +72,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     const db = await getDb();
-    const character = await charactersCollection(db).findOne({
-      userId: new ObjectId(auth.user.userId),
-    });
+    const character = await charactersCollection(db).findOne(
+      {
+        userId: new ObjectId(auth.user.userId),
+      },
+      {
+        projection: {
+          _id: 1,
+          name: 1,
+          party: 1,
+          policies: 1,
+          actions: 1,
+          politicalInfluence: 1,
+          stats: 1,
+        },
+      }
+    );
     if (!character) {
       logRequest("POST", path, 400, Date.now() - start);
       return errorResponse(400, "No character");

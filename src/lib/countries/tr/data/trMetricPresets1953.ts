@@ -10,7 +10,7 @@
  * Values convert 1979 nominal lira by the real income ratio divided by the
  * 1953-1979 price level, not by the real ratio alone.
  */
-import type { MetricPresetBundle } from "@/lib/seeds/ie/ieMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/ie/data/ieMetricPresets";
 
 const TR_REGIONS = [
   "TR_IST",

@@ -6,7 +6,7 @@
  * more rural (rural ~53% in 1946 Census).
  */
 
-import type { FRRegionLayer1 } from "@/lib/seeds/fr/frRegionCensusData";
+import type { FRRegionLayer1 } from "@/lib/countries/fr/data/frRegionCensusData";
 
 export const frRegionCensusData1953: Record<string, FRRegionLayer1> = {
   FR_IDF: {

@@ -9,7 +9,7 @@
  * `population.birthRate` is the 0 to 100 fertility index (metricDefinitions),
  * not a crude birth rate; TFR ~2.1 maps to the mid-50s of that index.
  */
-import type { MetricPresetBundle } from "@/lib/seeds/ie/ieMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/ie/data/ieMetricPresets";
 
 const AT_REGIONS = ["AT_VIE", "AT_NOE", "AT_OOE", "AT_STK", "AT_TYR"] as const;
 

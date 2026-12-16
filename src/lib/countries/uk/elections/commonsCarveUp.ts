@@ -2,7 +2,7 @@
  * Build Commons carve-up slices from an ElectionDisplay's polling / seat shares.
  * Falls back to equal slices across candidates when tallies are thin.
  */
-import type { ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
 import type { CarveUpSlice } from "@/components/elections/primary/CarveUpPanel";
 
 const UK_DEMOGRAPHIC_HINTS: Record<string, string[]> = {

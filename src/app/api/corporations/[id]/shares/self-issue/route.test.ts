@@ -31,7 +31,10 @@ vi.mock("@/lib/financialTxLog/atomicCashGuard", () => ({
   atomicallyDebitImperialCash: vi.fn().mockResolvedValue({ ok: true, newBalance: 850 }),
   refundImperialCash: vi.fn().mockResolvedValue(undefined),
 }));
+const setSentryTag = vi.hoisted(() => vi.fn());
 vi.mock("@sentry/nextjs", () => ({
+  withScope: (run: (scope: { setTag: typeof setSentryTag }) => unknown) =>
+    run({ setTag: setSentryTag }),
   captureException: vi.fn(),
   captureMessage: vi.fn(),
 }));
@@ -175,7 +178,7 @@ describe("POST /api/corporations/[id]/shares/self-issue", () => {
     );
   });
 
-  it("refuses success when its required financial receipt fails", async () => {
+  it("refuses success and captures the ledger failure once when its receipt fails", async () => {
     const userId = new ObjectId();
     const characterId = new ObjectId();
     const corporationId = new ObjectId();
@@ -253,8 +256,12 @@ describe("POST /api/corporations/[id]/shares/self-issue", () => {
     db.collectionMocks["shareOrders"].find.mockImplementation(orders.find.bind(orders));
 
     const { emitTx } = await import("@/lib/financialTxLog/emit");
-    vi.mocked(emitTx).mockRejectedValueOnce(new Error("ledger offline"));
     const Sentry = await import("@sentry/nextjs");
+    const error = new Error("ledger offline");
+    vi.mocked(emitTx).mockImplementationOnce(async () => {
+      Sentry.captureException(error);
+      throw error;
+    });
 
     const { POST } = await import("./route");
     const req = new Request("http://localhost/api/corporations/abc/shares/self-issue", {
@@ -271,11 +278,7 @@ describe("POST /api/corporations/[id]/shares/self-issue", () => {
       "self-issue share invariant drift",
       expect.anything()
     );
-    expect(vi.mocked(Sentry.captureException)).toHaveBeenCalledWith(
-      expect.any(Error),
-      expect.objectContaining({
-        tags: { module: "corp/self-issue/ledger" },
-      })
-    );
+    expect(Sentry.captureException).toHaveBeenCalledExactlyOnceWith(error);
+    expect(setSentryTag).toHaveBeenCalledWith("module", "corp/self-issue/ledger");
   });
 });

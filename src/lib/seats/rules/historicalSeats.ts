@@ -32,34 +32,29 @@ import {
   type SeatGroups,
 } from "@/lib/constants/historicalSeatsTables";
 
+const HISTORICAL_SEAT_ROSTERS: Partial<Record<CountryId, () => HistoricalSeat[]>> = {
+  US: () => [...US_HOUSE_2020, ...US_SENATE_2020, ...US_STATE_SENATE_2020, ...US_GOVERNORS_2020],
+  UK: () => [...UK_COMMONS_2020, ...UK_REGIONAL_COUNCIL_2020, ...UK_FIRST_MINISTERS_2020],
+  JP: () => [
+    ...JP_SHUGIIN_2020,
+    ...JP_SANGIIN_2020,
+    ...JP_GOVERNORS_2020,
+    ...JP_REGIONAL_COUNCIL_2020,
+  ],
+  DE: () => [...DE_BUNDESTAG_2021, ...DE_MINISTERPRAESIDENTEN_2020],
+  CN: () => [
+    ...splitCNNPCDelegates(CN_NPC_2020),
+    ...splitCNNPCDelegates(CN_PEOPLES_CONGRESS_2020),
+    ...CN_GOVERNORS_2020,
+  ],
+};
+
 /**
  * Get all historical seats for a country as of February 2020
  * @deprecated Use getPresetSeats with a preset ID instead
  */
 export function getHistoricalSeats(countryId: CountryId): HistoricalSeat[] {
-  switch (countryId) {
-    case "US":
-      return [...US_HOUSE_2020, ...US_SENATE_2020, ...US_STATE_SENATE_2020, ...US_GOVERNORS_2020];
-    case "UK":
-      return [...UK_COMMONS_2020, ...UK_REGIONAL_COUNCIL_2020, ...UK_FIRST_MINISTERS_2020];
-    case "JP":
-      return [
-        ...JP_SHUGIIN_2020,
-        ...JP_SANGIIN_2020,
-        ...JP_GOVERNORS_2020,
-        ...JP_REGIONAL_COUNCIL_2020,
-      ];
-    case "DE":
-      return [...DE_BUNDESTAG_2021, ...DE_MINISTERPRAESIDENTEN_2020];
-    case "CN":
-      return [
-        ...splitCNNPCDelegates(CN_NPC_2020),
-        ...splitCNNPCDelegates(CN_PEOPLES_CONGRESS_2020),
-        ...CN_GOVERNORS_2020,
-      ];
-    default:
-      return [];
-  }
+  return HISTORICAL_SEAT_ROSTERS[countryId]?.() ?? [];
 }
 
 /**

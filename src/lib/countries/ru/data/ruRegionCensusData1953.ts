@@ -7,7 +7,7 @@
  * "other" ethnicity bucket.
  */
 
-import type { SURegionLayer1 } from "@/lib/seeds/ru/ruRegionCensusData";
+import type { SURegionLayer1 } from "@/lib/countries/ru/data/ruRegionCensusData";
 
 export const ruRegionCensusData1953: Record<string, SURegionLayer1> = {
   // ── RSFSR (Russia) macro-regions ───────────────────────────────────────────

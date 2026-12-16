@@ -12,14 +12,14 @@
  *   has dismissed the ring containing both.
  */
 import type { Db, ObjectId } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { AltCluster, AltLink } from "@/lib/db/types/altDetection";
 import { getGameStateCollection } from "@/lib/db/collections";
 import { resolveAltScoringConfig } from "@/lib/altDetection/config";
 import {
   getNewCharacterTransferBarrier,
   NEW_CHARACTER_TRANSFER_BARRIER_TURNS,
-} from "@/lib/character/newCharacterTransferBarrier";
+} from "@/lib/character/rules/newCharacterTransferBarrier";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { altClustersCollection } from "@/lib/db/repositories/altClusters";
 import { altLinksCollection } from "@/lib/db/repositories/altLinks";

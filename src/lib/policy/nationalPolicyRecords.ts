@@ -1,7 +1,11 @@
 import { isLegacyIncomeTax } from "@/lib/budget/incomeTaxCatalog";
 import { incomeTierForTaxKey, incomeTaxRate } from "@/lib/budget/rules/incomeTaxTiers";
 import type { Db, ObjectId } from "mongodb";
-import type { StatePolicyRecord, LegislationType, LegislationPolicyOption } from "@/lib/db/types";
+import type {
+  StatePolicyRecord,
+  LegislationType,
+  LegislationPolicyOption,
+} from "@/lib/db/types/legislation";
 import { NATIONAL_POLICY_STATE_IDS } from "@/lib/policy/nationalStateId";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { FederalBudget, FederalTaxRates } from "@/lib/db/types/budget";
@@ -18,7 +22,7 @@ import type {
   WeightedPolicyEffect,
 } from "@/lib/policy/types";
 import { getMetricDefinition } from "@/lib/constants/metricDefinitions";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { taxSliderRateLabel } from "@/lib/politicalLegislation/taxSlider";
 import { readTaxPolicyRate, incomeTaxEffectOptionId } from "@/lib/budget/rules/incomeTaxPolicy";
 import { JP_ECONOMY } from "@/lib/countries/jp/economy";

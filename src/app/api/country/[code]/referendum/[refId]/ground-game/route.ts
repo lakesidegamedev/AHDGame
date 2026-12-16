@@ -10,7 +10,8 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { getDb } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { PoliticalParty, StatePartyOrg } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { getReferendumCollection } from "@/lib/db/collections/referendum";
 import { canSpendOnStateParty } from "@/lib/parties/access";
 import { spendGroundGame } from "@/lib/referendum/groundGame";
@@ -77,7 +78,18 @@ export async function POST(
       const targetMember =
         parsed.data.target === "whole" ? null : cohortMember(parsed.data.target.groupId);
       const [partyDoc, stateParties] = await Promise.all([
-        politicalPartiesCollection(db).findOne({ countryId, sequentialId: Number(partyId) }),
+        politicalPartiesCollection(db).findOne(
+          { countryId, sequentialId: Number(partyId) },
+          {
+            projection: {
+              abbreviation: 1,
+              chairId: 1,
+              viceChairId: 1,
+              treasurerId: 1,
+              campaignerIds: 1,
+            },
+          }
+        ),
         statePartyOrgCollection(db)
           .find({ countryId, stateId: { $in: members }, partyId: String(partyId) })
           .toArray(),

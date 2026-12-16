@@ -1,3 +1,4 @@
+import { withNoStore } from "@/lib/api/withNoStore";
 import { NextResponse } from "next/server";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { handleRouteError, notFound, errorResponse } from "@/lib/api/errors";
@@ -8,7 +9,7 @@ interface RouteContext {
   params: Promise<{ code: string }>;
 }
 
-export async function GET(request: Request, context: RouteContext) {
+export const GET = withNoStore(async function GET(request: Request, context: RouteContext) {
   try {
     const { code } = await context.params;
     const countryId = code.toUpperCase() as CountryId;
@@ -35,4 +36,4 @@ export async function GET(request: Request, context: RouteContext) {
   } catch (error) {
     return handleRouteError(error);
   }
-}
+});

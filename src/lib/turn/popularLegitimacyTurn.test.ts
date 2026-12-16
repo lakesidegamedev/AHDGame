@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { computePopularTurnDrift, type PopularTurnInputs } from "@/lib/turn/popularLegitimacyTurn";
-import { CN_POPULAR_MOOD_PROFILE } from "@/lib/constants/popularMoodProfiles";
+import { CN_POPULAR_MOOD_PROFILE } from "@/lib/countries/cn/data/popularMoodProfiles";
 
 const neutralInputs: PopularTurnInputs = {
   currentLegitimacy: 75,

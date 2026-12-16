@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { gameIterationId } from "./gameEventEnvelope";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { analyticsRecordsCollection } from "@/lib/db/repositories/analyticsRecords";

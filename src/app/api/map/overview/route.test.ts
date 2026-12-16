@@ -34,7 +34,7 @@ vi.mock("@/lib/map/presidentialService", () => ({
   computePresidentialMap: vi.fn().mockResolvedValue({}),
 }));
 
-vi.mock("@/lib/elections/usPoliticalHome", () => ({
+vi.mock("@/lib/countries/us/politicalHome", () => ({
   loadUsPoliticalStateIds: vi.fn().mockResolvedValue({
     politicalIds: new Set(["CA"]),
     preset: "1953-default",

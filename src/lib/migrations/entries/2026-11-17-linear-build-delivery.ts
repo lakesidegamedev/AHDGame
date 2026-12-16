@@ -61,7 +61,13 @@ async function run(db: Db, ctx: MigrationContext): Promise<MigrationResult> {
     { _id: "current" },
     { projection: { currentTurn: 1, buildDeliverySettledTurn: 1 } }
   );
-  const currentTurn = gs?.currentTurn;
+  if (!gs) {
+    return {
+      documentsScanned: 0,
+      notes: ["skipped: gameState/current is not initialized yet"],
+    };
+  }
+  const currentTurn = gs.currentTurn;
   if (typeof currentTurn !== "number" || !Number.isFinite(currentTurn)) {
     throw new Error("linear-build-delivery: gameState.currentTurn is missing or not a number");
   }

@@ -13,7 +13,7 @@
  * - `houseDistricts` (NPC, 2980 total) and `stateSenateSeats` (CPPCC, 2169
  *   total) are structural and held constant across eras.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const cnRegions2027: State[] = [
   {

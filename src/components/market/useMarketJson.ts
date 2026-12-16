@@ -17,25 +17,31 @@ interface Settled<T> {
  * nothing loads until its tab is shown. Results are kept for a minute so
  * moving between tabs does not refetch.
  */
-export function useMarketJson<T>(url: string | null) {
+export function useMarketJson<T>(url: string | null, options?: { keepPreviousData?: boolean }) {
   const [settled, setSettled] = useState<Settled<T> | null>(null);
   const [revision, setRevision] = useState(0);
   const reload = useCallback(() => {
     if (url) cache.delete(url);
+    setSettled((previous) =>
+      previous && previous.url === url && previous.error ? null : previous
+    );
     setRevision((n) => n + 1);
   }, [url]);
 
   useEffect(() => {
     if (!url) return;
+    const controller = new AbortController();
     const hit = cache.get(url);
     if (hit && Date.now() - hit.at < TTL_MS) {
-      void Promise.resolve().then(() => setSettled({ url, data: hit.data as T, error: "" }));
-      return;
+      void Promise.resolve().then(() => {
+        if (!controller.signal.aborted) {
+          setSettled({ url, data: hit.data as T, error: "" });
+        }
+      });
+      return () => controller.abort();
     }
-    const controller = new AbortController();
     void fetch(url, { signal: controller.signal, cache: "no-store" })
       .then(async (res) => {
-        const body: unknown = await res.json().catch(() => null);
         if (controller.signal.aborted) return;
         if (!res.ok) {
           setSettled({
@@ -46,8 +52,11 @@ export function useMarketJson<T>(url: string | null) {
           });
           return;
         }
+        const body: T | null = await res.json();
+        if (controller.signal.aborted) return;
+        if (body === null) throw new Error("Missing market response data");
         cache.set(url, { at: Date.now(), data: body });
-        setSettled({ url, data: body as T, error: "" });
+        setSettled({ url, data: body, error: "" });
       })
       .catch(() => {
         if (!controller.signal.aborted) {
@@ -58,8 +67,11 @@ export function useMarketJson<T>(url: string | null) {
   }, [url, revision]);
 
   const current = settled && settled.url === url ? settled : null;
+  const previous =
+    options?.keepPreviousData && url !== null && settled && !settled.error ? settled : null;
+  const active = current ?? previous;
   return {
-    data: current?.data ?? null,
+    data: active?.data ?? null,
     error: current?.error ?? "",
     signInRequired: current?.signInRequired ?? false,
     loading: url !== null && current === null,

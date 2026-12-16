@@ -2,8 +2,13 @@
 
 import { readJsonResponse } from "@/lib/client/readJsonResponse";
 import { useState, useEffect, useCallback } from "react";
-import { notificationToInboxItem, groupMailIntoThreads, mailThreadToInboxItem } from "@/lib/inbox";
-import type { InboxItem, SerializedNotification, SerializedMail } from "@/lib/inbox";
+import {
+  notificationToInboxItem,
+  mailThreadToInboxItem,
+  type InboxItem,
+  type SerializedNotification,
+} from "@/lib/inbox/inboxItem";
+import { groupMailIntoThreads, type SerializedMail } from "@/lib/inbox/mailThreads";
 
 export const INBOX_NOTIFICATION_LIMIT = 100;
 

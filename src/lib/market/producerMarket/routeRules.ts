@@ -12,6 +12,9 @@
  * Pure: plain data and lookups in, eligibility lists and transfers out.
  */
 
+/** Plant id, then input commodity. An empty list blocks every seller. */
+export type InputRoutes = ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>;
+
 export interface RouteOrder {
   id: string;
   commodity: string;

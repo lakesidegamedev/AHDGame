@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commodities";
 import { computeClearingFactors } from "@/lib/market/clearing";
-import { demandThrottleFactor, soldOutMarketHeadroomUnits } from "../corporation/demandThrottle";
+import {
+  demandThrottleFactor,
+  soldOutMarketHeadroomUnits,
+} from "../corporation/rules/demandThrottle";
 import {
   aggregateByCountry,
   applyGovernmentDemand,

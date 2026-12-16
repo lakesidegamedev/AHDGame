@@ -16,7 +16,7 @@ import {
   ADDRESS_TITLE_MAX_LENGTH,
   ADDRESS_BODY_MAX_LENGTH,
 } from "@/lib/constants/governorOffice";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { governorAddressesCollection } from "@/lib/db/repositories/governorAddresses";
 import type { Document } from "mongodb";

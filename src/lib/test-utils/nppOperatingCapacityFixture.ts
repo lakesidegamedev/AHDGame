@@ -3,7 +3,7 @@
  */
 import { ObjectId } from "mongodb";
 import type { CommodityType } from "@/lib/constants/commodities";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { buildMarketContext } from "@/lib/market/marketContext";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import { processSector, type SectorTurnEnv } from "@/lib/turn/corporation/sectorTurn";

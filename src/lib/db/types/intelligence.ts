@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /** The three domains an operation can work in. Political is deliberately absent. */
 export type IntelligenceDomain = "strategic" | "military" | "economic" | "cyber";

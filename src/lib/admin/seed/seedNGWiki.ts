@@ -7,7 +7,7 @@
 
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { WikiPage } from "@/lib/db/types";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
 import { wikiPagesCollection } from "@/lib/db/repositories/wikiPages";
 
 const NG_WIKI_PAGES: Array<

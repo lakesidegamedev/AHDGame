@@ -3,8 +3,8 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { Corporation, ShareOrder, User } from "@/lib/db/types";
-import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
+import type { Corporation } from "@/lib/db/types/corporation";
+import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 import {
@@ -40,7 +40,7 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
     );
     if (!rateLimit.ok) return rateLimitResponse(rateLimit.retryAfter);
 
-    const { orderId } = await params;
+    const { id, orderId } = await params;
     const db = await getDb();
     // The turn fills open orders from a snapshot of their escrow; a cancel
     // refunding that escrow mid-turn would let the fill spend it again.
@@ -51,7 +51,13 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
       return errorResponse(400, "Invalid order ID");
     }
 
-    const order = await shareOrdersCollection(db).findOne({ _id: new ObjectId(orderId) });
+    const resolved = await resolveCorporation(db, id);
+    if (!resolved.ok) return resolved.response;
+    const corporationId = resolved.corporation._id;
+    const order = await shareOrdersCollection(db).findOne({
+      _id: new ObjectId(orderId),
+      corporationId,
+    });
 
     if (!order) {
       return errorResponse(404, "Order not found");
@@ -81,7 +87,9 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
       const characterQuery = userDoc?.activeCharacterId
         ? { _id: userDoc.activeCharacterId, userId: new ObjectId(auth.user.userId) }
         : { userId: new ObjectId(auth.user.userId) };
-      const character = await charactersCollection(db).findOne(characterQuery);
+      const character = await charactersCollection(db).findOne(characterQuery, {
+        projection: { _id: 1 },
+      });
       if (!character) {
         return errorResponse(404, "Character not found");
       }
@@ -99,8 +107,9 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
       return errorResponse(403, "Not your order");
     }
 
-    const result = await cancelShareOrderAndRefund(db, order);
+    const result = await cancelShareOrderAndRefund(db, order, corporationId);
     if (!result.ok) {
+      if (result.error === "Order not found") return errorResponse(404, result.error);
       const status = result.error.startsWith("Exchange rate") ? 503 : 400;
       return errorResponse(status, result.error);
     }

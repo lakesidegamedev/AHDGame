@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import { creditIncomeAfterTax } from "./incomePayout";
+import { creditIncomeAfterTax, loadIncomePayoutReferenceContext } from "./incomePayout";
 import { processPlayerIncomeTax } from "./playerIncomeTax";
 function clone<T>(value: T): T {
   if (value instanceof ObjectId) return new ObjectId(value.toHexString()) as T;
@@ -103,6 +103,99 @@ function fixture(
   return { memory, db: memory as unknown as Db, characterId, ownerCollection, currency, budgetId };
 }
 describe("source income settlement", () => {
+  it("shares earnings and updates paid arrears across serialized payouts", async () => {
+    const f = fixture();
+    const credit = {
+      characterId: f.characterId,
+      ownerCollection: f.ownerCollection,
+      currency: "USD" as const,
+      gross: 100,
+      income: 100,
+    };
+    const referenceContext = await loadIncomePayoutReferenceContext(f.db, [credit], 2);
+    const earningsRead = vi.spyOn(f.memory.collection("financialTxLog"), "find");
+    const debtsRead = vi.spyOn(f.memory.collection("playerIncomeTaxAssessments"), "find");
+    const first = await creditIncomeAfterTax(f.db, "salary-one", 2, now, [credit], {
+      referenceContext,
+    });
+    const second = await creditIncomeAfterTax(f.db, "salary-two", 2, now, [credit], {
+      referenceContext,
+    });
+    expect(first[0]).toMatchObject({ currentTax: 30, arrearsPaid: 50, net: 20 });
+    expect(second[0]).toMatchObject({ currentTax: 30, arrearsPaid: 0, net: 70 });
+    expect(earningsRead).not.toHaveBeenCalled();
+    expect(debtsRead).not.toHaveBeenCalled();
+  });
+  it("only evaluates the current sellers and leaves shared tax tiers unchanged", async () => {
+    const f = fixture();
+    const credit = {
+      characterId: f.characterId,
+      ownerCollection: f.ownerCollection,
+      currency: "USD" as const,
+      gross: 100,
+      income: 100,
+    };
+    const referenceContext = await loadIncomePayoutReferenceContext(f.db, [credit], 2);
+    const current = referenceContext.contexts!.get(`characters:${f.characterId.toHexString()}`)!;
+    current.tier = "low";
+    referenceContext.contexts!.set(`characters:${new ObjectId().toHexString()}`, {
+      ...current,
+      stateId: "unrelated",
+    });
+
+    await expect(
+      creditIncomeAfterTax(f.db, "one-seller", 2, now, [credit], { referenceContext })
+    ).resolves.toHaveLength(1);
+    expect(current.tier).toBe("low");
+    expect(f.memory.collection("characters").docs[0].incomeTier).toBe("high");
+  });
+
+  it("uses one guarded bank increment and one central bank increment per target", async () => {
+    const f = fixture();
+    const bankId = new ObjectId();
+    f.memory.seed("corporations", [
+      { _id: bankId, bankCharter: { cashReserves: 1000, playerDeposits: 1000 } },
+    ]);
+    f.memory.seed("centralBanks", [{ _id: "US", householdSavingsLiability: 1000 }]);
+    f.memory.seed("savingsAccounts", [
+      {
+        _id: new ObjectId(),
+        ownerType: "character",
+        ownerId: f.characterId,
+        currency: "USD",
+        balance: 1000,
+      },
+    ]);
+    const bankBulk = vi.spyOn(f.memory.collection("corporations"), "bulkWrite");
+    const centralBankBulk = vi.spyOn(f.memory.collection("centralBanks"), "bulkWrite");
+    const credit = {
+      characterId: f.characterId,
+      ownerCollection: f.ownerCollection,
+      currency: "USD" as const,
+      income: 100,
+      gross: 100,
+      interest: { bankId, centralBankId: "US", authoritative: true },
+    };
+    const paid = await creditIncomeAfterTax(f.db, "batched-interest", 2, now, [credit, credit]);
+    expect(paid.map((credit) => credit.net)).toEqual([20, 70]);
+    expect(bankBulk.mock.calls[0][0]).toEqual([
+      {
+        updateOne: {
+          filter: { _id: bankId, "bankCharter.cashReserves": { $gte: 110 } },
+          update: { $inc: { "bankCharter.cashReserves": -110, "bankCharter.playerDeposits": 90 } },
+        },
+      },
+    ]);
+    expect(centralBankBulk.mock.calls[0][0]).toEqual([
+      {
+        updateOne: {
+          filter: { _id: "US" },
+          update: { $inc: { householdSavingsLiability: 90 } },
+        },
+      },
+    ]);
+  });
+
   it.each([
     ["US", "USD", 1],
     ["UK", "GBP", 0.8],
@@ -175,6 +268,36 @@ describe("source income settlement", () => {
     await expect(
       creditIncomeAfterTax(f.db, "coupon", 2, now, [{ ...credit, gross: 200 }])
     ).rejects.toThrow("Accepted income payout changed");
+  });
+  it("coalesces independent currency credits for one character", async () => {
+    const f = fixture();
+    f.memory.seed("exchangeRates", [{ _id: "JPY", currencyCode: "JPY", rate: 150 }]);
+    const collection = f.db.collection("characters");
+    const write = vi.spyOn(collection, "bulkWrite");
+    const credits = await creditIncomeAfterTax(f.db, "multi-currency-income", 2, now, [
+      {
+        characterId: f.characterId,
+        ownerCollection: "characters",
+        currency: "USD",
+        gross: 100,
+        income: 0,
+      },
+      {
+        characterId: f.characterId,
+        ownerCollection: "characters",
+        currency: "JPY",
+        gross: 150,
+        income: 0,
+      },
+    ]);
+    expect(write.mock.calls[0]?.[0]).toHaveLength(1);
+    expect(credits.map((credit) => credit.net)).toEqual([50, 150]);
+    expect(
+      (await collection.findOne({ _id: f.characterId }))?.currencyBalances.personal
+    ).toMatchObject({
+      USD: credits[0].net,
+      JPY: credits[1].net,
+    });
   });
   it("credits only net interest and keeps bank backing and liabilities consistent", async () => {
     const f = fixture();

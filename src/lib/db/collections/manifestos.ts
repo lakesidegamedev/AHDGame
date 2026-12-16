@@ -1,19 +1,24 @@
-import type { Db, ObjectId } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { Manifesto, Pledge } from "@/lib/db/types/manifesto";
+import { boundSession } from "@/lib/db/sessionDb";
 import { MANIFESTO_PLEDGE_COUNT } from "@/lib/db/types/manifesto";
 
 /**
  * Persistence for UK manifestos.
- * Collection: "manifestos" — one document per party per election.
+ * Each party has one document per election.
  *
  * A manifesto is created/edited as a DRAFT (lockedAt: null) by the party leader,
  * then LOCKED at election call. Locking is validated: exactly
  * MANIFESTO_PLEDGE_COUNT pledges, all referencing valid catalog entries, no dupes.
  */
 
+interface ManifestoRevision extends Manifesto {
+  revision?: ObjectId;
+}
+
 export function getManifestosCollection(db: Db) {
-  return db.collection<Manifesto>("manifestos");
+  return db.collection<ManifestoRevision>("manifestos");
 }
 
 export interface ManifestoValidationResult {
@@ -64,35 +69,53 @@ export async function upsertManifestoDraft(
   db: Db,
   input: UpsertManifestoDraftInput
 ): Promise<boolean> {
+  return writeUnlockedManifesto(db, input, null);
+}
+
+export async function saveLockedManifesto(
+  db: Db,
+  input: UpsertManifestoDraftInput,
+  validCatalogIds: Set<string>
+): Promise<ManifestoValidationResult & { conflict?: boolean }> {
+  const validated = validateManifestoPledges(input.pledges, validCatalogIds);
+  if (!validated.ok) return validated;
+  const wrote = await writeUnlockedManifesto(db, input, input.now);
+  return wrote
+    ? { ok: true }
+    : { ok: false, conflict: true, error: "Manifesto is locked and cannot be edited" };
+}
+
+async function writeUnlockedManifesto(
+  db: Db,
+  input: UpsertManifestoDraftInput,
+  lockedAt: Date | null
+): Promise<boolean> {
   const col = getManifestosCollection(db);
-  const filter = {
+  const identity = {
     countryId: input.countryId,
     electionId: input.electionId,
     party: input.party,
   };
-  const existing = await col.findOne(filter);
-  if (existing?.lockedAt) return false;
-
-  await col.updateOne(
-    filter,
-    {
-      $set: {
-        pledges: input.pledges,
-        authorCharacterId: input.authorCharacterId,
-        isNPP: input.isNPP ?? false,
-        updatedAt: input.now,
-      },
-      $setOnInsert: {
-        countryId: input.countryId,
-        electionId: input.electionId,
-        party: input.party,
-        lockedAt: null,
-        createdAt: input.now,
-      },
+  const filter = { ...identity, lockedAt: null };
+  const update = {
+    $set: {
+      pledges: input.pledges,
+      authorCharacterId: input.authorCharacterId,
+      isNPP: input.isNPP ?? false,
+      revision: new ObjectId(),
+      updatedAt: input.now,
+      lockedAt,
     },
-    { upsert: true }
-  );
-  return true;
+    $setOnInsert: { ...identity, createdAt: input.now },
+  };
+  try {
+    const result = await col.updateOne(filter, update, { upsert: true });
+    return result.matchedCount === 1 || result.upsertedCount === 1;
+  } catch (error) {
+    if ((error as { code?: number })?.code !== 11000 || boundSession(db)) throw error;
+    const result = await col.updateOne(filter, update);
+    return result.matchedCount === 1;
+  }
 }
 
 /**
@@ -118,8 +141,19 @@ export async function lockManifesto(
   const validation = validateManifestoPledges(existing.pledges, args.validCatalogIds);
   if (!validation.ok) return validation;
 
-  await col.updateOne(filter, { $set: { lockedAt: args.now, updatedAt: args.now } });
-  return { ok: true };
+  const result = await col.updateOne(
+    {
+      ...filter,
+      _id: existing._id,
+      lockedAt: null,
+      revision: existing.revision ?? { $exists: false },
+      updatedAt: existing.updatedAt,
+      pledges: existing.pledges,
+    },
+    { $set: { lockedAt: args.now, updatedAt: args.now } }
+  );
+  if (result.modifiedCount === 1) return { ok: true };
+  return { ok: false, error: "Manifesto changed before it could be locked" };
 }
 
 export async function getManifesto(

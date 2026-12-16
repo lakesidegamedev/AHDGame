@@ -1,36 +1,10 @@
 /**
- * Sim job-queue worker. Polls the control-plane `simJobs` collection (the SAME
- * production Mongo the live game and the ops-dashboard's worldsim MCP use —
- * orchestration metadata only, alongside the existing `sim_scenarios`
- * collection) for queued runs, and drives each one through child processes:
- * scripts/sim/runWorld.ts (turn engine) then the report collectors
- * (collectMetrics, collectExperimentReport, collectElectionReport), all
- * against an isolated sandbox MongoDB — never the control-plane DB and
- * never production game data. Pinned jobs (#1966, #2083) run every child
- * from the same validated source worktree.
+ * Sim job-queue worker. Polls `simJobs` on the control-plane DB and runs
+ * `runWorld.ts` plus report collectors in child processes against an isolated
+ * sandbox MongoDB, never production game data. Uses a raw `MongoClient` instead
+ * of `getDb()` so the control-plane connection stays separate from child DBs.
  *
- * Deliberately NOT using @/lib/mongodb's getDb() singleton for the
- * control-plane connection: that singleton gets permanently pinned to
- * whichever DB the first import resolves, and each job needs the *child*
- * processes (not this one) pinned to a *different* (sandbox) DB per run. A
- * raw MongoClient here keeps this process's own DB connection independent of
- * whatever the children do in their own processes.
- *
- * Runs a small bounded pool. Each slot is a separate child process and database;
- * admission remains conservative because this shares a production host.
- *
- * Required env:
- *   OPS_MONGODB_URI   — control-plane DB (simJobs collection)
- *   SIM_MONGODB_URI   — sandbox MongoDB for actual world simulation
- *   GAME_REPO_DIR     — absolute path to the a-house-divided checkout to run
- *                        scripts/sim/{runWorld,collectMetrics}.ts from
- *
- * For cloneFromLive jobs:
- *   LIVE_MONGODB_URI  — server holding the restored backup snapshots; the
- *                        database is read from the control-plane liveSnapshot
- *                        document (see liveSnapshot.ts), never production
- *
- * Usage: npx tsx scripts/sim/worker.ts
+ * Env: OPS_MONGODB_URI, SIM_MONGODB_URI, GAME_REPO_DIR, LIVE_MONGODB_URI (clone).
  */
 
 import { dirname, join } from "path";
@@ -96,24 +70,8 @@ if (!SIM_MONGODB_URI) {
   console.error("SIM_MONGODB_URI is required (sandbox MongoDB for sim runs — never production).");
   process.exit(1);
 }
-// The control-plane credential is full-access (same one worldsim-server.js already
-// uses for sim_scenarios) — this process's OWN code is what keeps it scoped to the
-// simJobs collection (see getSimJobsCollection below). This check catches the one
-// catastrophic misconfiguration that would defeat the sandbox/prod split entirely:
-// pointing both URIs at the same database.
-//
-// On the ops box those are genuinely different servers (control-plane vs. the
-// isolated sandbox mongod), and there the check must stay absolute. A LOCAL
-// setup is the one legitimate exception: a laptop runs a single mongod that
-// hosts both the sim_control db and the ahd_sim_* sandbox dbs, and there is no
-// production anywhere near it. That case is opt-in and explicit — a shared URI
-// is never inferred from the URI looking local, because "it looked like
-// localhost" is exactly the reasoning that produces an accident once someone
-// port-forwards production to 127.0.0.1.
-//
-// Note this only ever relaxes the URI comparison. The collision that actually
-// matters — a job whose sandbox db IS the control-plane db — is still refused
-// unconditionally in processJob() below.
+// Refuse shared control/sandbox URIs unless explicitly opted in for a local single-mongod setup;
+// processJob() still rejects a colliding dbName unconditionally.
 const ALLOW_SHARED_MONGO = process.env.SIM_ALLOW_SHARED_MONGO === "1";
 if (OPS_MONGODB_URI === SIM_MONGODB_URI && !ALLOW_SHARED_MONGO) {
   console.error(
@@ -147,14 +105,12 @@ interface SimJob {
   equityLiquidityFacilityEnabled?: boolean;
   nppMarketCoverageEnabled?: boolean;
   nppFragileMarketSupplyEnabled?: boolean;
-  // Frontier-entry experiment gate (issue #991, gameState flag). Explicit
-  // false is a pinned control arm, not an omission: it must reach runWorld.
+  // Explicit false is a pinned control arm and must still reach runWorld.
   frontierEntryExperimentEnabled?: boolean;
   campaignEraPriceLevelEnabled?: boolean;
   allFeatureFlags?: boolean;
   autonomyLevel?: string;
-  /** Simulation actor mode (#1993). Omitted means pure NPP autonomy.
-   * Flows into runWorld via planRunWorldSpawn -> buildRunWorldArgs. */
+  /** Simulation actor mode; omitted means pure NPP autonomy. */
   actors?: "pure-npp" | "synthetic";
   /** Sim turn-phase profile: "elections-only" skips the economy phases. Default full. */
   mode?: "full" | "elections-only" | "full-budgeted-v1";
@@ -165,8 +121,7 @@ interface SimJob {
   cloneFromLive?: boolean;
   /** Snapshot database a cloneFromLive job copied from (live-snapshot-a or -b). */
   liveSnapshotDb?: string;
-  /** Pinned source revision (issue #1966). Both set or both absent; when set,
-   * runWorld executes from the verified worktree at exactly this commit. */
+  /** Pinned source revision; both set or both absent to run from a verified commit. */
   sourceWorktree?: string;
   sourceCommit?: string;
   /** Executed source identity, stamped by the worker after verification. */
@@ -199,10 +154,7 @@ function log(msg: string) {
   console.log(`[sim-worker] ${msg}`);
 }
 
-// Controlled-restart drain switch (#2069). The promotion path signals the
-// outgoing worker while its awaited job is still running; the worker then
-// finishes active jobs and claims nothing new, so no successor is orphaned
-// mid-handoff. Running simulations are never interrupted.
+// Drain active jobs on SIGTERM without interrupting running simulations.
 const handoff = createHandoffController();
 process.once("SIGTERM", () => {
   handoff.requestShutdown();
@@ -325,9 +277,7 @@ function run(
   identity: ChildRunIdentity,
   timeoutMs?: number
 ): Promise<{ code: number | null; timedOut?: boolean }> {
-  // #2071: pipe (never inherit) so every child line is prefixed with the run
-  // identity at ingestion time. Covers the whole child lifetime, not just
-  // startup helpers, so slots sharing one journal stay attributable.
+  // Pipe child stdio so every line carries the run identity in shared logs.
   return spawnWithPrefixedLogs(NPX_PATH, ["tsx", script, ...args], identity, undefined, {
     cwd,
     env,
@@ -351,8 +301,7 @@ async function mirrorSandboxStatus(jobsCol: Collection<SimJob>, job: SimJob) {
         {
           $set: {
             ...mirrored,
-            // #1992: surface the fresh-bootstrap conformance summary on the
-            // job manifest so the queue shows seed provenance, not just turns.
+            // Surface fresh-bootstrap conformance on the job manifest.
             ...(doc.bootstrapConformance ? { bootstrapConformance: doc.bootstrapConformance } : {}),
           },
         }
@@ -425,9 +374,7 @@ async function processJob(
   if (!Number.isInteger(job.turns) || job.turns <= 0 || job.turns > 5000) {
     throw new Error(`Job turns must be a positive integer <= 5000, got ${job.turns}`);
   }
-  // Pinned source (#1966): fail fast on an invalid pin before any clone or
-  // spawn work. Read-only git checks only - the worker never fetches,
-  // checks out, resets, or otherwise mutates the shared worktree.
+  // Fail fast on an invalid pin before any clone or spawn work.
   const verifiedSource = verifySimSource(job, defaultSimSourceDeps());
   if (job.preparedSandbox && (!verifiedSource || job.cloneFromLive)) {
     throw new Error("Prepared sandbox requires a source pin and forbids production cloning");
@@ -445,8 +392,7 @@ async function processJob(
     );
   }
 
-  // #2071: stable identity stamped onto every line of every child this job
-  // spawns (clone, turns, metrics, experiments, elections).
+  // Stable run identity stamped onto child log lines.
   const childIdentity: ChildRunIdentity = {
     runId: job._id,
     seed: job.seed,
@@ -531,12 +477,7 @@ async function processJob(
         `Pinned source moved between validation and spawn for job ${job._id} - refusing to run`
       );
     }
-    // #1001 controlled comparison: both dark gates travel from the simJobs
-    // doc to runWorld CLI args through one shared, tested mapping. Absent
-    // stays absent (scheduler default off); explicit false pins the control
-    // arm; non-boolean values throw and fail the job, like every neighbor.
-    // They ride the spawn-plan base args so the pinned-source planner keeps
-    // owning cwd, experiment args, and provenance flags.
+    // Pass sovereign-demand experiment flags explicitly (absent stays default off).
     const sovereignDemandBaseArgs = sovereignDemandRunWorldArgs(
       pickSovereignDemandExperimentFlags({ ...job })
     );
@@ -606,10 +547,7 @@ async function processJob(
       return;
     }
 
-    // #2083: revalidate the pinned worktree immediately before collection —
-    // the tree is shared, so HEAD may have moved or dirtied during the turn
-    // run. Fail closed, exactly like the pre-spawn check above. Collectors
-    // then execute from this same validated cwd and re-check HEAD themselves.
+    // Revalidate the pinned worktree before collection in case the shared tree moved.
     const collectSource = verifySimSource(job, defaultSimSourceDeps());
     if (verifiedSource && (!collectSource || collectSource.commit !== verifiedSource.commit)) {
       throw new Error(
@@ -796,10 +734,7 @@ async function main() {
       const now = new Date();
       const staleBefore = new Date(now.getTime() - LEASE_STALE_MS);
       await recoverStaleLeases(store, staleBefore, now);
-      // Legacy (pre-lease) orphan sweep (#2069). The probe must positively
-      // show no matching engine process before a row is requeued; when the
-      // process table cannot be listed it returns null and this pass recovers
-      // nothing rather than risk requeueing a live legacy run.
+      // Legacy orphan sweep: only requeue when the process table confirms no live engine matches.
       const cmdlines = listProcessCmdlines();
       if (cmdlines !== null) {
         const recovered = await recoverLegacyOrphans(

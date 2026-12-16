@@ -1,22 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { buildAllRegistrationSeeds, validateSeed } from "./registrationLanes";
 import { build1991RegistrationSeeds } from "./registrationLanes1991";
-import { build2027RegistrationSeeds } from "./registrationLanes2027";
-import { generateStatePartyOrg } from "@/lib/seeds/reference/statePartyOrg";
-import { states as usStates } from "@/lib/seeds/reference/states";
-import { ukRegions } from "@/lib/seeds/uk/ukRegions";
+import { build2027RegistrationSeeds } from "@/lib/countries/us/data/usRegistrationLanes2027";
+import { generateStatePartyOrg } from "@/lib/countries/us/data/usStatePartyOrg";
+import { states as usStates } from "@/lib/countries/us/data/usStates";
+import { ukRegions } from "@/lib/countries/uk/data/ukRegions";
 import { jpRegions } from "@/lib/countries/jp/data/jpRegions";
-import { deRegions } from "@/lib/seeds/de/deRegions";
-import { brRegions } from "@/lib/seeds/br/brRegions";
-import { ieRegions } from "@/lib/seeds/ie/ieRegions";
-import { cnRegions } from "@/lib/seeds/cn/cnRegions";
+import { deRegions } from "@/lib/countries/de/data/deRegions";
+import { brRegions } from "@/lib/countries/br/data/brRegions";
+import { ieRegions } from "@/lib/countries/ie/data/ieRegions";
+import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
 import { politicalParties as usParties } from "@/lib/seeds/reference/politicalParties";
-import { ukParties } from "@/lib/seeds/uk/ukParties";
+import { ukParties } from "@/lib/countries/uk/data/ukParties";
 import { jpParties } from "@/lib/countries/jp/data/jpParties";
-import { deParties } from "@/lib/seeds/de/deParties";
-import { brParties } from "@/lib/seeds/br/brParties";
-import { ieParties } from "@/lib/seeds/ie/ieParties";
-import { cnParties } from "@/lib/seeds/cn/cnParties";
+import { deParties } from "@/lib/countries/de/data/deParties";
+import { brParties } from "@/lib/countries/br/data/brParties";
+import { ieParties } from "@/lib/countries/ie/data/ieParties";
+import { cnParties } from "@/lib/countries/cn/data/cnParties";
 import { isPartyValidForPreset } from "@/lib/seeds/ensureDefaultParties";
 
 const STATES_BY_COUNTRY: Record<string, ReadonlySet<string>> = {

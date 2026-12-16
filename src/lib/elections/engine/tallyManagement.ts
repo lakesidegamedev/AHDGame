@@ -16,16 +16,15 @@ import { buildNationalSubstrate, loadNationalRegionDocs } from "./nationwideElec
 import { turnoutForElection } from "@/lib/campaignTargeting/rules";
 
 import { getDb } from "@/lib/mongodb";
-import type {
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  State,
-  StateDemographics,
-} from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { State } from "@/lib/db/types/state";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
 import { getStateApprovalForElection } from "@/lib/utils/getStateApprovalForElection";
-import type { StatePartyOrg, StateDemographicTurnout, StateRegistrationPool } from "@/lib/db/types";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { StateRegistrationPool } from "@/lib/db/types/stateRegistrationPool";
 import type { CountryId } from "@/lib/constants/countries";
 import { getPartyStrengthWeight, getRegionalExecutiveOfficeKey } from "@/lib/constants/countries";
 import {

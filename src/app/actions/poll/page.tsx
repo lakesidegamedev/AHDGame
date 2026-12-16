@@ -3,7 +3,7 @@
 import { WikiHelpLink } from "@/components/wiki/WikiHelpLink";
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { notifyCharacterStatsUpdated } from "@/lib/characterStatsSync";
 import { getHomeCurrency, getTotalPersonalLiquidWealth } from "@/lib/currency/characterFunds";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
@@ -166,22 +166,22 @@ export default function PollPage() {
           ),
         });
         setPollCommissioned(true);
+        const purchased = data.pollSnapshot;
+        if (purchased) {
+          setPollData((previous) => previous && { ...previous, storedPoll: purchased });
+        }
         pushRecentPoll(data.pollSnapshot, selectedTier, pollData?.stateName ?? "");
         showToast("Poll commissioned successfully", "success");
-        const pollRes = await fetch(`/api/actions/poll?type=${selectedTier}`);
-        if (pollRes.ok) {
-          const freshPollData = await pollRes.json();
-          // Use pollSnapshot from POST if refetch returned null (e.g. schema invalidation race)
-          if (!freshPollData.storedPoll && data.pollSnapshot) {
-            freshPollData.storedPoll = {
-              ...data.pollSnapshot,
-              takenAt:
-                data.pollSnapshot.takenAt instanceof Date
-                  ? data.pollSnapshot.takenAt.toISOString()
-                  : data.pollSnapshot.takenAt,
-            };
+        // Refresh the quote after spending. The purchase response already holds the
+        // paid result, including when a subsequent read fails or lags the write.
+        try {
+          const pollRes = await fetch(`/api/actions/poll?type=${selectedTier}`);
+          if (pollRes.ok) {
+            const fresh: PollData = await pollRes.json();
+            setPollData({ ...fresh, storedPoll: purchased ?? fresh.storedPoll });
           }
-          setPollData(freshPollData);
+        } catch {
+          // The confirmed purchase and its report remain visible.
         }
       } else {
         showToast(apiErrorText(data, "Failed to commission poll"), "error");
@@ -448,10 +448,15 @@ export default function PollPage() {
             />
           ) : (
             <section className="rounded-lg border border-dashed border-card-border p-8 text-center">
-              <h2 className="text-heading font-semibold">No polling data yet</h2>
+              <h2 className="text-heading font-semibold">
+                {recentPolls.length
+                  ? `No detailed ${selectedTier === "large" ? "full" : "quick"} poll available`
+                  : "No polling data yet"}
+              </h2>
               <p className="mx-auto mt-1 max-w-md text-body text-muted">
-                Commission a poll above to see your appeal score, estimated voters, and voter group
-                breakdown for {stateName}.
+                {recentPolls.length
+                  ? "Your saved summaries are in Recent polls below."
+                  : `Commission a poll above to see your appeal score, estimated voters, and voter group breakdown for ${stateName}.`}
               </p>
             </section>
           )}

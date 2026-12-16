@@ -130,6 +130,50 @@ describe("state party election enter route — tenure gate", () => {
     expect(payload.turnsRemaining).toBe(14);
   });
 
+  it("checks only open canonical elections in one candidate query", async () => {
+    await mockAccess(6);
+    const closedViceChair = new ObjectId();
+    const duplicateViceChair = new ObjectId();
+    const treasurer = new ObjectId();
+    const elections = db.collection("statePartyElections");
+    elections.find.mockReturnValue({
+      toArray: async () => [
+        { _id: closedViceChair, position: "viceChair", endTurn: 30 },
+        { _id: treasurer, position: "treasurer", endTurn: 40 },
+        { _id: duplicateViceChair, position: "viceChair", endTurn: 50 },
+      ],
+    });
+    const candidates = db.collection("statePartyCandidates");
+    candidates.find.mockReturnValue({ toArray: async () => [{ electionId: treasurer }] });
+
+    const { POST } = await import("./route");
+    const response = await POST(new Request("http://localhost/api"), {
+      params: Promise.resolve({ code: "us", id: "CA", partyId: "7" }),
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: "You are already running for Treasurer. Withdraw first.",
+    });
+    expect(elections.find).toHaveBeenCalledExactlyOnceWith(
+      {
+        stateId: "CA",
+        partyId: "7",
+        position: { $in: ["viceChair", "treasurer"] },
+        status: "voting",
+      },
+      {
+        sort: { startTurn: 1, createdAt: 1, _id: 1 },
+        projection: { _id: 1, position: 1, endTurn: 1 },
+      }
+    );
+    expect(candidates.find).toHaveBeenCalledExactlyOnceWith(
+      { electionId: { $in: [treasurer] }, characterId, status: "active" },
+      { projection: { electionId: 1 } }
+    );
+    expect(candidates.insertOne).not.toHaveBeenCalled();
+  });
+
   it("waives the tenure gate for founding (pre-iteration) state elections", async () => {
     const { validateStatePartyElectionAccess } =
       await import("@/lib/utils/statePartyElectionValidation");

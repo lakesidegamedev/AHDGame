@@ -1,21 +1,60 @@
 import { withTurnValueSettlement } from "./withTurnValueSettlement";
 /**
- * Turn step: pay commissioned generals their tenure skill points.
- *
- * Battles were the only source of skill points, so an officer in a nation at peace
- * never developed at all. Command experience accrues in garrison too — one point per
- * `TENURE_POINT_TURNS` (one real day) of service, to a lifetime cap.
- *
- * Only COMMISSIONED generals accrue; a dismissed officer keeps their record for
- * re-appointment but is not serving, and must not be paid for the years they sat out.
- *
- * Idempotent within a turn: `accrueTenurePoints` advances the marker by the whole
- * intervals it actually paid, so re-running mid-tick grants nothing further.
+ * Pay commissioned generals for complete service intervals, up to the career
+ * cap. Advance the clock only by intervals paid to keep retries idempotent.
  */
-import type { Db } from "mongodb";
+import type { Db, Filter } from "mongodb";
 import { getCharacterGeneralsCollection } from "@/lib/db/collections/characterGenerals";
-import { isCommissioned } from "@/lib/db/types/characterGeneral";
-import { accrueTenurePoints } from "@/lib/military/generals";
+import { isCommissioned, type CharacterGeneralDoc } from "@/lib/db/types/characterGeneral";
+import { accrueTenurePoints, TENURE_POINT_CAP, TENURE_POINT_TURNS } from "@/lib/military/generals";
+
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+
+async function settlementWorldId(db: Db): Promise<string> {
+  const state = await gameStateCollection(db).findOne(
+    { _id: "current" },
+    { projection: { resetWorldId: 1, worldEpochId: 1 } }
+  );
+  return state?.resetWorldId ?? state?.worldEpochId ?? "legacy";
+}
+
+/** Keep the phase-wide receipt key while checking the caller's world snapshot. */
+export async function assertPreloadedSettlementWorld(db: Db, expectedWorldId?: string) {
+  if (expectedWorldId !== undefined && (await settlementWorldId(db)) !== expectedWorldId) {
+    throw new Error("World changed before turn value settlement");
+  }
+}
+
+/** Return a committed result on retry without starting an empty transaction. */
+export async function readIdleTurnSettlement<T>(
+  db: Db,
+  phase: string,
+  turn: number,
+  expectedWorldId?: string
+): Promise<T | undefined> {
+  const worldId = expectedWorldId ?? (await settlementWorldId(db));
+  const receipt = await bankMoneyMovesCollection<{
+    _id: string;
+    kind: string;
+    phase: string;
+    turn: number;
+    worldId: string;
+    status: string;
+    result: T;
+  }>(db).findOne({ _id: `turn-value:${worldId}:${phase}:${turn}` });
+  if (!receipt) return undefined;
+  if (
+    receipt.kind !== "turn-value-settlement" ||
+    receipt.phase !== phase ||
+    receipt.turn !== turn ||
+    receipt.worldId !== worldId ||
+    receipt.status !== "applied"
+  ) {
+    throw new Error("Turn value settlement proof requires reconciliation");
+  }
+  return receipt.result;
+}
 
 export interface GeneralTenureResult {
   /** Generals whose profile was written (points paid, or clock started). */
@@ -26,11 +65,38 @@ export interface GeneralTenureResult {
 
 export async function processGeneralTenure(
   db: Db,
-  currentTurn: number
+  currentTurn: number,
+  expectedWorldId?: string
 ): Promise<GeneralTenureResult> {
-  return withTurnValueSettlement(db, "general-tenure", currentTurn, async (db) => {
+  const phase = "general-tenure";
+  const due: Filter<CharacterGeneralDoc> = {
+    commissioned: { $ne: false },
+    general: { $ne: null },
+    $or: [
+      { "general.lastTenurePointTurn": null },
+      {
+        "general.lastTenurePointTurn": { $lte: currentTurn - TENURE_POINT_TURNS },
+        $or: [
+          { "general.tenurePointsEarned": null },
+          { "general.tenurePointsEarned": { $lt: TENURE_POINT_CAP } },
+        ],
+      },
+    ],
+  };
+  if (!(await getCharacterGeneralsCollection(db).findOne(due, { projection: { _id: 1 } }))) {
+    return (
+      (await readIdleTurnSettlement<GeneralTenureResult>(
+        db,
+        phase,
+        currentTurn,
+        expectedWorldId
+      )) ?? { updated: 0, pointsGranted: 0 }
+    );
+  }
+  return withTurnValueSettlement(db, phase, currentTurn, async (db) => {
+    await assertPreloadedSettlementWorld(db, expectedWorldId);
     const col = getCharacterGeneralsCollection(db);
-    const docs = await col.find({}).toArray();
+    const docs = await col.find(due).toArray();
 
     const ops = [];
     let pointsGranted = 0;

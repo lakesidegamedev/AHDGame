@@ -28,6 +28,8 @@ const pricing = {
 
 const terms = {
   volumeCap: z.number().finite().positive(),
+  volumeMode: z.enum(["fixed_units", "output_share"]).optional(),
+  outputShare: z.number().finite().min(0.05).max(1).optional(),
   ...pricing,
   exclusive: z.boolean().optional().default(false),
   durationTurns,
@@ -51,7 +53,7 @@ export const supplyAgreementProposalSchema = z
 
 /** PATCH /api/corporations/[id]/supply-agreements/[agreementId]. */
 export const supplyAgreementUpdateSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("accept") }),
+  z.object({ action: z.literal("accept"), reviewedRevision: z.number().int().positive() }),
   z.object({ action: z.literal("cancel") }),
   z.object({
     action: z.literal("counter"),

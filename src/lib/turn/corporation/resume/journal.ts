@@ -4,6 +4,8 @@
  * plan is stored in chunks before the first write and each chunk is marked applied,
  * so an interrupted turn applies the stored plan instead of recomputing it.
  */
+import { runInLanes } from "@/lib/turn/settlementLanes";
+import { bulkOperationId } from "../partitionedBulkWrite";
 import { workerConfig } from "@/lib/config/worker";
 import { BSON, type Db, type Document } from "mongodb";
 
@@ -72,13 +74,74 @@ function rows(db: Db) {
   return corporationTurnJournalCollection<JournalRow>(db);
 }
 
-async function markChunkApplied(
+interface PendingChunk<Op> {
+  index: number;
+  ops: Op[];
+}
+
+async function applyPendingChunks<Op extends object>(
+  ctx: JournalContext,
   journal: ReturnType<typeof rows>,
   key: string,
   step: CorporationTurnStep,
-  index: number
+  chunks: PendingChunk<Op>[],
+  apply: (chunk: Op[]) => Promise<void>,
+  parallelById: boolean
 ): Promise<void> {
-  await journal.updateOne({ _id: key }, { $addToSet: { [`steps.${step}.applied`]: index } });
+  const waves = parallelById && !workerConfig.corpTurnFault() ? disjointChunkWaves(chunks) : null;
+  if (waves) {
+    for (const wave of waves) {
+      await runInLanes(wave, 4, ({ ops }) => apply(ops));
+      await markAppliedChunks(
+        journal,
+        key,
+        step,
+        wave.map(({ index }) => index)
+      );
+    }
+    return;
+  }
+  for (const { index, ops } of chunks) {
+    await apply(ops);
+    faultAt(ctx, `${step}@${index}`);
+    await markAppliedChunks(journal, key, step, [index]);
+  }
+}
+
+function disjointChunkWaves<Op extends object>(
+  chunks: readonly PendingChunk<Op>[]
+): PendingChunk<Op>[][] | null {
+  const waves: PendingChunk<Op>[][] = [];
+  const lastWaveById = new Map<string, number>();
+  for (const chunk of chunks) {
+    let waveIndex = 0;
+    const ids = new Set<string>();
+    for (const op of chunk.ops) {
+      const id = bulkOperationId(op);
+      if (id === null) return null;
+      ids.add(id);
+      waveIndex = Math.max(waveIndex, (lastWaveById.get(id) ?? -1) + 1);
+    }
+    (waves[waveIndex] ??= []).push(chunk);
+    for (const id of ids) lastWaveById.set(id, waveIndex);
+  }
+  return waves;
+}
+
+async function markAppliedChunks(
+  journal: ReturnType<typeof rows>,
+  key: string,
+  step: CorporationTurnStep,
+  indexes: number[]
+): Promise<void> {
+  await journal.updateOne(
+    { _id: key },
+    {
+      $addToSet: {
+        [`steps.${step}.applied`]: indexes.length === 1 ? indexes[0] : { $each: indexes },
+      },
+    }
+  );
 }
 
 export function journalKey(ctx: Pick<JournalContext, "turn" | "worldEpoch">): string {
@@ -109,7 +172,7 @@ export async function applyJournaledOps<Op extends object>(
   step: CorporationTurnStep,
   ops: readonly Op[],
   apply: (chunk: Op[]) => Promise<void>,
-  options: { stamp: boolean } = { stamp: true }
+  options: { stamp?: boolean; parallelById?: boolean } = {}
 ): Promise<JournaledApplyResult> {
   if (ctx.stage < 2) {
     if (ops.length > 0) await apply([...ops]);
@@ -122,23 +185,27 @@ export async function applyJournaledOps<Op extends object>(
   if (stored) {
     if (stored.replayable === false) return "unreplayable";
     const pending = remainingChunks(existing!, step);
-    const stored_chunks = await journal
-      .find({ _id: { $in: pending.map((index) => chunkId(key, step, index)) } })
+    if (pending.length === 0) return "replayed";
+    const storedChunks = await journal
+      .find(
+        { _id: { $in: pending.map((index) => chunkId(key, step, index)) } },
+        { projection: { payload: 1 } }
+      )
       .toArray();
-    const payloadById = new Map(stored_chunks.map((doc) => [doc._id, String(doc.payload)]));
-    for (const index of pending) {
+    const payloadById = new Map(storedChunks.map((doc) => [doc._id, String(doc.payload)]));
+    const chunks = pending.map((index) => {
       const payload = payloadById.get(chunkId(key, step, index));
       if (payload === undefined)
         throw new Error(`corporation turn plan chunk ${step}:${index} is missing`);
-      await apply(EJSON.parse(payload, { relaxed: true }) as Op[]);
-      faultAt(ctx, `${step}@${index}`);
-      await markChunkApplied(journal, key, step, index);
-    }
+      return { index, ops: EJSON.parse(payload, { relaxed: true }) as Op[] };
+    });
+    await applyPendingChunks(ctx, journal, key, step, chunks, apply, options.parallelById === true);
     return "replayed";
   }
   if (ops.length === 0) return "direct";
 
-  const stamped = options.stamp ? stampPlan(ops, step, ctx.turn) : { ops: [...ops], unstamped: 0 };
+  const stamped =
+    options.stamp === false ? { ops: [...ops], unstamped: 0 } : stampPlan(ops, step, ctx.turn);
   const encoded = stamped.ops.map((op) => EJSON.stringify(op, { relaxed: false }));
   const indexed = stamped.ops.map((op, i) => ({ op, size: encoded[i]!.length, text: encoded[i]! }));
   const chunks = chunkBySize(indexed, (x) => x.size, MAX_OPS_PER_CHUNK, MAX_BYTES_PER_CHUNK);
@@ -159,7 +226,7 @@ export async function applyJournaledOps<Op extends object>(
     payload: `[${chunk.map((x) => x.text).join(",")}]`,
   }));
   // Chunk documents first, header entry last: a header entry proves every chunk exists.
-  await journal.deleteMany({ turn: ctx.turn, step, kind: "chunk" });
+  if (existing) await journal.deleteMany({ turn: ctx.turn, step, kind: "chunk" });
   if (docs.length > 0) await journal.insertMany(docs);
   await journal.updateOne(
     { _id: key },
@@ -174,11 +241,15 @@ export async function applyJournaledOps<Op extends object>(
     }
   );
 
-  for (const [index, chunk] of chunks.entries()) {
-    await apply(chunk.map((x) => x.op));
-    faultAt(ctx, `${step}@${index}`);
-    await markChunkApplied(journal, key, step, index);
-  }
+  await applyPendingChunks(
+    ctx,
+    journal,
+    key,
+    step,
+    chunks.map((chunk, index) => ({ index, ops: chunk.map(({ op }) => op) })),
+    apply,
+    options.parallelById === true && stamped.unstamped === 0
+  );
   return "planned";
 }
 
@@ -246,14 +317,21 @@ export async function runJournaledStep(
 export async function runJournaledStepWithOutput<T>(
   ctx: JournalContext,
   name: string,
-  onStarted: StartedPolicy,
+  onStarted: StartedPolicy | (() => Promise<StartedPolicy>),
   fn: () => Promise<T>
 ): Promise<T> {
   if (ctx.stage < 2) return fn();
   const journal = rows(ctx.db);
   const key = journalKey(ctx);
   const existing = await readJournal(ctx);
-  const action = stepAction(existing?.phases?.[name], onStarted);
+  const status = existing?.phases?.[name];
+  const policy =
+    typeof onStarted === "function"
+      ? status === "started"
+        ? await onStarted()
+        : "refuse"
+      : onStarted;
+  const action = stepAction(status, policy);
   if (action === "skip") {
     const row = await journal.findOne({ _id: outputId(key, name) });
     if (!row || typeof row.payload !== "string")

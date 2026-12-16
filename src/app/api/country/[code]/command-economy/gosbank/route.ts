@@ -10,7 +10,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { forbidden, handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
-import { commandEconomySoeSectors } from "@/lib/constants/commandEconomy";
+import { commandEconomySoeSectors } from "@/lib/economy/rules/commandEconomy";
 import {
   CREDIT_AGGRESSIVENESS_RANGE,
   BUDGET_SOFTNESS_RANGE,

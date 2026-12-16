@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/mongodb";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { resolvePollBannerSnapshot, type PollBannerSnapshot } from "@/lib/pollBanner";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 

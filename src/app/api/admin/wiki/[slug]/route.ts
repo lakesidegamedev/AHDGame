@@ -5,7 +5,7 @@ import { requireModerator } from "@/lib/api/requireModerator";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, notFound, errorResponse } from "@/lib/api/errors";
 import { updateWikiPageSchema } from "@/lib/api/schemas/wiki";
-import type { WikiPage } from "@/lib/db/types";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
 import { ObjectId } from "mongodb";
 import { wikiPagesCollection } from "@/lib/db/repositories/wikiPages";
 import { ensureBaselineRevision, pageFieldsOf, recordWikiRevision } from "@/lib/wiki/revisions";

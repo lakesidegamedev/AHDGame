@@ -4,7 +4,7 @@ import { getHomeCurrency, loadCharacterFxRate } from "@/lib/currency/characterFu
 import { CURRENCY_SYMBOLS } from "@/lib/constants/currencies";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 
-import type { CapitalActionLog } from "@/lib/db/types";
+import type { CapitalActionLog } from "@/lib/db/types/politicalCapital";
 import {
   buildCapitalActionPlan,
   validateCapitalAction,

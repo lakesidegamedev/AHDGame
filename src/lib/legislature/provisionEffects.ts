@@ -1,7 +1,7 @@
 import { getMetricDefinition } from "@/lib/constants/metricDefinitions";
 import { effectTargetLabelFromMetricId } from "@/lib/legislature/metricLabels";
 import { pushesValueUp } from "@/lib/utils/policyDirection";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 
 export interface ProvisionEffectChip {
   metric: string;

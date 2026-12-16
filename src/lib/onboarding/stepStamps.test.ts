@@ -71,9 +71,7 @@ describe("recordOnboardingProgress", () => {
   it("stamps the first Campaign at its real time and counts it anonymously", async () => {
     const firstCampaign = new Date("2026-10-14T10:30:00Z");
     const actionLogs = db.collection("actionLogs");
-    actionLogs.find.mockReturnValue({
-      sort: () => ({ limit: () => ({ next: async () => ({ createdAt: firstCampaign }) }) }),
-    });
+    actionLogs.aggregate.mockReturnValue({ toArray: async () => [{ createdAt: firstCampaign }] });
     const c = character();
     const stamped = await recordOnboardingProgress(db as unknown as Db, c, {
       signals: { ...NONE, hasCampaignActed: true },

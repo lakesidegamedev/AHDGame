@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
 import { SectionLabel } from "@/components/ui";
-import type { ProfileBorderKey } from "@/lib/db/types";
+import type { ProfileBorderKey } from "@/lib/db/types/patreon";
 import { fetchJson } from "@/lib/observability/fetchJson";
 
 interface LeaderboardEntry {

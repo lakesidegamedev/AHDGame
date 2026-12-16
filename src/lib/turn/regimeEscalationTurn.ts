@@ -18,7 +18,6 @@ import type { CountryId } from "@/lib/constants/countries";
 import { getRegimeEscalationCollection } from "@/lib/db/collections/regimeEscalation";
 import type {
   DecisionKind,
-  EscalationState,
   RegimeStage,
   StageTransitionEvent,
 } from "@/lib/db/types/regimeEscalation";
@@ -28,6 +27,10 @@ import { recordCountryEvent } from "@/lib/turn/history/recordCountryEvent";
 import { fireFactionSplit } from "@/lib/onePartyState/factionSplit";
 import { checkForcedConversion } from "@/lib/onePartyState/systemConversion";
 import { tickConventionPhase } from "@/lib/onePartyState/constitutionalConvention";
+
+import { ensureInitialEscalationState } from "./regimeEscalationState";
+
+export { ensureInitialEscalationState } from "./regimeEscalationState";
 
 const MAX_TRANSITION_HISTORY = 50;
 
@@ -153,7 +156,7 @@ async function settleRegimeEscalation(
 
     // 6. Publish the transition to the country-history feed so players
     //    see "Regime enters Discontent stage" etc. on the country page.
-    //    Fire-and-forget — non-critical, mirrors the pattern used by
+    //    Fire-and-forget - non-critical, mirrors the pattern used by
     //    other turn-system history writers.
     await recordCountryEvent(inp.db, {
       countryId: inp.countryId,
@@ -184,43 +187,6 @@ async function settleRegimeEscalation(
   await checkForcedConversion(inp.db, inp.countryId, inp.currentTurn);
 
   return { fromStage, toStage, decisionOffered: changed && toStage !== "stable" };
-}
-
-/**
- * Self-heal the per-country regime escalation doc when it doesn't
- * exist yet. The per-turn driver normally creates the row on first
- * tick, but player-initiated actions (announceConvention) can fire
- * before the driver has run for a fresh game — those paths call this
- * helper directly so they don't have to error out on "no state".
- */
-export async function ensureInitialEscalationState(
-  db: Db,
-  countryId: CountryId,
-  currentTurn: number
-): Promise<EscalationState> {
-  const coll = getRegimeEscalationCollection(db);
-  const seed: EscalationState = {
-    _id: countryId,
-    countryId,
-    currentStage: "stable",
-    stageEnteredAtTurn: currentTurn,
-    dwellCounters: {
-      stage1: 0,
-      stage2: { sustained: 0, cumulativeIn168: 0 },
-      stage3: 0,
-      stage4: 0,
-    },
-    conventionInProgress: false,
-    activeDecision: null,
-    decisionQueue: [],
-    transitionHistory: [],
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  };
-  await coll.updateOne({ _id: countryId }, { $setOnInsert: seed }, { upsert: true });
-  const existing = await coll.findOne({ _id: countryId });
-  if (!existing) throw new Error("Regime escalation initialization did not persist");
-  return existing;
 }
 
 function decisionKindForStage(stage: RegimeStage): DecisionKind {

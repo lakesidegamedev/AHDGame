@@ -1,4 +1,4 @@
-import type { MetricPresetBundle } from "@/lib/seeds/cn/cnMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/cn/data/cnMetricPresets";
 
 /**
  * 1979 China — Deng Xiaoping (paramount leader from Dec 1978; Hua Guofeng nominal chairman).

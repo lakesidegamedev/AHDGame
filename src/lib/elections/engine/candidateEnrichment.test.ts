@@ -14,7 +14,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Election, ElectionCandidate } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import { DEFAULT_OPS_VOTE_MULTIPLIERS } from "@/lib/constants/countries";
 import { loadEnrichmentCountryConfigsByElection } from "@/lib/turn/electionEnrichmentPreload";
 

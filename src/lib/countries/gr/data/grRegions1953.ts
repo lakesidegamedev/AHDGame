@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /** Greece 1953 — post-civil-war kingdom under Papagos. Pop ~7.6M (1951
  *  census); GDP in millions of drachmae (pre-1954 revaluation scale kept

@@ -9,9 +9,13 @@ const mocks = vi.hoisted(() => ({
   getDb: vi.fn(),
   userFind: vi.fn(),
   characterFind: vi.fn(),
+  findOneAndUpdate: vi.fn(),
+  updateOne: vi.fn(),
   deleteOne: vi.fn(),
   deleteMany: vi.fn(),
   updateMany: vi.fn(),
+  centralWriteFirst: vi.fn(),
+  revokeAppleRefreshToken: vi.fn(),
   audit: vi.fn(),
   cascade: vi.fn(),
   stamp: vi.fn(),
@@ -34,6 +38,20 @@ vi.mock("@/lib/caucus/cleanupCaucusParticipationForCharacters", () => ({
   cleanupCaucusParticipationForCharacters: mocks.caucus,
 }));
 vi.mock("@/lib/db/collections/activityLog", () => ({ logCharacterDeleted: mocks.activity }));
+vi.mock("@/lib/auth/centralLogin", () => ({
+  CENTRAL_WRITE_UNAVAILABLE_MESSAGE: "Central account service unavailable",
+  centralWriteFirst: mocks.centralWriteFirst,
+  shadowMirrorWrite: vi.fn(),
+}));
+vi.mock("@/lib/auth/apple", () => ({
+  getAppleSignInConfig: () => null,
+  openAppleRefreshToken: () => undefined,
+  revokeAppleRefreshToken: mocks.revokeAppleRefreshToken,
+}));
+vi.mock("@/lib/db/sessionDb", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: async (db: unknown, work: (txDb: unknown) => Promise<unknown>) => work(db),
+}));
 vi.mock("@/lib/api/rateLimit", () => ({
   checkRateLimit: () => ({ ok: true }),
   rateLimitResponse: () => new Response(null, { status: 429 }),
@@ -65,15 +83,18 @@ const request = () =>
 
 function expectNoDeletion() {
   for (const fn of [
+    mocks.findOneAndUpdate,
+    mocks.updateOne,
     mocks.deleteOne,
     mocks.deleteMany,
     mocks.updateMany,
+    mocks.centralWriteFirst,
+    mocks.revokeAppleRefreshToken,
     mocks.audit,
     mocks.cascade,
     mocks.stamp,
     mocks.caucus,
     mocks.activity,
-    mocks.clearAuthCookie,
   ]) {
     expect(fn).not.toHaveBeenCalled();
   }
@@ -93,11 +114,22 @@ beforeEach(() => {
   mocks.verifyAuth.mockResolvedValue({ userId: userId.toHexString(), role: "user", iat: issuedAt });
   mocks.userFind.mockResolvedValue(account());
   mocks.characterFind.mockResolvedValue(null);
+  mocks.centralWriteFirst.mockResolvedValue(true);
+  mocks.revokeAppleRefreshToken.mockResolvedValue(true);
+  mocks.findOneAndUpdate.mockResolvedValue(account());
+  mocks.updateOne.mockResolvedValue({ acknowledged: true, matchedCount: 1, modifiedCount: 1 });
   mocks.deleteOne.mockResolvedValue({ acknowledged: true, deletedCount: 1 });
   mocks.deleteMany.mockResolvedValue({ acknowledged: true, deletedCount: 0 });
   mocks.getDb.mockResolvedValue({
     collection: (name: string) => ({
-      findOne: name === "users" ? mocks.userFind : mocks.characterFind,
+      findOne:
+        name === "users"
+          ? mocks.userFind
+          : name === "characters"
+            ? mocks.characterFind
+            : vi.fn().mockResolvedValue(null),
+      findOneAndUpdate: mocks.findOneAndUpdate,
+      updateOne: mocks.updateOne,
       deleteOne: mocks.deleteOne,
       deleteMany: mocks.deleteMany,
       updateMany: mocks.updateMany,
@@ -109,18 +141,28 @@ describe("deletion authorization before the legacy cascade", () => {
   it.each([
     null,
     { userId: userId.toHexString() },
-    { userId: "000000000000000000000003", iat: issuedAt },
     { userId: userId.toHexString(), iat: cutoff.getTime() / 1000 },
-  ])(
-    "rejects a missing, changed or revoked verified session despite a cached principal",
-    async (payload) => {
-      mocks.verifyAuth.mockResolvedValue(payload);
-      const response = await selfDelete();
-      expect(response.status).toBe(401);
-      expect(response.headers.get("cache-control")).toContain("no-store");
-      expectNoDeletion();
-    }
-  );
+  ])("rejects a missing, incomplete or revoked verified session", async (payload) => {
+    mocks.verifyAuth.mockResolvedValue(payload);
+    const response = await selfDelete();
+    expect(response.status).toBe(401);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expectNoDeletion();
+  });
+
+  it("queries the verified session user rather than falling back to a cached principal", async () => {
+    const verifiedUserId = "000000000000000000000003";
+    mocks.verifyAuth.mockResolvedValue({ userId: verifiedUserId, iat: issuedAt });
+    mocks.userFind.mockResolvedValueOnce(null);
+    const response = await selfDelete();
+    expect(response.status).toBe(404);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(mocks.userFind).toHaveBeenCalledWith(
+      { _id: new ObjectId(verifiedUserId) },
+      { readPreference: "primary" }
+    );
+    expectNoDeletion();
+  });
 
   it.each(["invalid", 0, new Date("invalid")])(
     "rejects malformed fresh revocation state",
@@ -174,7 +216,8 @@ describe("deletion authorization before the legacy cascade", () => {
       expect(response.status).toBe(200);
       expect(response.headers.get("cache-control")).toContain("no-store");
       expect(await response.json()).toMatchObject({ success: true });
-      expect(mocks.deleteOne).toHaveBeenCalledWith({ _id: userId });
+      expect(mocks.deleteOne).toHaveBeenCalledTimes(1);
+      expect(mocks.deleteOne.mock.calls[0]?.[0]).toMatchObject({ _id: userId });
     });
   }
 });

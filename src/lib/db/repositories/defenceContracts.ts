@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { DefenceContract } from "../types";
+import type { DefenceContract } from "@/lib/db/types/defenceContract";
 import type { CollectionSource } from "./source";
 
 /**

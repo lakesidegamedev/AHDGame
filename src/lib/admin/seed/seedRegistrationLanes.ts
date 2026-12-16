@@ -15,14 +15,16 @@ import {
   type StateRegistrationSeed,
 } from "@/lib/seeds/registration/registrationLanes";
 import { build1953RegistrationSeeds } from "@/lib/seeds/registration/registrationLanes1953";
-import { build1979RegistrationSeeds } from "@/lib/seeds/registration/registrationLanes1979";
+import { build1979RegistrationSeeds } from "@/lib/countries/us/data/usRegistrationLanes1979";
 import { build1991RegistrationSeeds } from "@/lib/seeds/registration/registrationLanes1991";
-import { build1999RegistrationSeeds } from "@/lib/seeds/registration/registrationLanes1999";
-import { build2007RegistrationSeeds } from "@/lib/seeds/registration/registrationLanes2007";
-import { build2023RegistrationSeeds } from "@/lib/seeds/registration/registrationLanes2023";
-import { build2027RegistrationSeeds } from "@/lib/seeds/registration/registrationLanes2027";
+import { build1999RegistrationSeeds } from "@/lib/countries/us/data/usRegistrationLanes1999";
+import { build2007RegistrationSeeds } from "@/lib/countries/us/data/usRegistrationLanes2007";
+import { build2023RegistrationSeeds } from "@/lib/countries/us/data/usRegistrationLanes2023";
+import { build2027RegistrationSeeds } from "@/lib/countries/us/data/usRegistrationLanes2027";
 import type { CountryId } from "@/lib/constants/countries";
-import type { PoliticalParty, StatePartyOrg, StateRegistrationPool } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { StateRegistrationPool } from "@/lib/db/types/stateRegistrationPool";
 import { NUMERIC_BSON_TYPE } from "@/lib/db/queryHelpers";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

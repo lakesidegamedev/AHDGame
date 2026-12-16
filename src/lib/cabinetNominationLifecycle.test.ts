@@ -57,9 +57,23 @@ function mockParticipantRead(db: MockDb) {
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
 vi.mock("@/lib/notifications", () => ({ createNotifications: vi.fn() }));
-vi.mock("@/lib/congress/governmentVoteBreakdown", () => ({
-  computeCabinetNominationTally: vi.fn(),
-}));
+vi.mock("@/lib/congress/governmentVoteBreakdown", () => {
+  const computeCabinetNominationTally = vi.fn();
+  return {
+    computeCabinetNominationTally,
+    computeCabinetNominationTallies: vi.fn(
+      async (_db, _country, nominations) =>
+        new Map(
+          await Promise.all(
+            nominations.map(async (nom: { _id: ObjectId }) => [
+              nom._id.toString(),
+              await computeCabinetNominationTally(),
+            ])
+          )
+        )
+    ),
+  };
+});
 vi.mock("@/lib/achievements/triggers", () => ({
   checkOfficeHeldAchievements: vi.fn().mockResolvedValue(undefined),
 }));
@@ -466,9 +480,6 @@ describe("processCabinetNominationLifecycle — holder seating", () => {
   });
 
   it("scopes NPP catch-up votes to the nomination's own country, not the US preload (#2889)", async () => {
-    // A non-US (NG) active nomination must resolve its own country-scoped NPP
-    // officials inside castNPPCabinetVotes, rather than reusing the US preload —
-    // otherwise US NPP senators' votes leak into the foreign nomination (ticket #923).
     const ngNomination = {
       _id: new ObjectId(),
       status: "active",
@@ -494,8 +505,6 @@ describe("processCabinetNominationLifecycle — holder seating", () => {
       }
     );
 
-    // No NPP officials anywhere — castNPPCabinetVotes early-returns after its
-    // country-scoped find, which is all we need to assert the scoping.
     db.collectionMocks.electedOfficials.find.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([]),
     } as never);
@@ -504,12 +513,10 @@ describe("processCabinetNominationLifecycle — holder seating", () => {
     const { processCabinetNominationLifecycle } = await import("./cabinetNominationLifecycle");
     await processCabinetNominationLifecycle(new Date(0));
 
-    // The catch-up path queried NG NPP officials directly — which only happens
-    // because the US preload was correctly withheld for the non-US nomination.
-    // (If the preload leaked in, castNPPCabinetVotes would reuse it and never
-    // issue this NG-scoped find.)
+    expect(db.collectionMocks.electedOfficials.find).toHaveBeenCalledTimes(1);
     expect(db.collectionMocks.electedOfficials.find).toHaveBeenCalledWith(
-      expect.objectContaining({ countryId: "NG", isNPP: true })
+      expect.objectContaining({ countryId: { $in: ["NG"] } }),
+      expect.objectContaining({ projection: expect.objectContaining({ party: 1 }) })
     );
   });
 

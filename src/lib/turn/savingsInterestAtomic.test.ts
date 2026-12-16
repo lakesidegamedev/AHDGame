@@ -10,6 +10,7 @@ vi.mock("@/lib/financialTxLog/emit", () => ({
   loadTxThresholds: vi.fn().mockResolvedValue({}),
 }));
 beforeEach(() => vi.clearAllMocks());
+const fullAccrual = (2500 * 0.05) / 48;
 function setup() {
   const f = createTransactionalMemoryDb(),
     owner = new ObjectId();
@@ -71,10 +72,12 @@ it.each([false, true])("accrues once regardless of the outer rerun flag %s", asy
     processSavingsInterestTurn(f.db, 10, flag),
     processSavingsInterestTurn(f.db, 10, flag),
   ]);
-  expect(f.memory.collection("characters").docs[0].currencyBalances).toMatchObject({
-    pendingSavingsInterest: { USD: 2.6 },
-  });
-  expect(f.memory.collection("savingsAccounts").docs[0].accruedInterest).toBe(2.6);
+  const character = await f.db.collection("characters").findOne({ _id: f.owner });
+  expect(character?.currencyBalances.pendingSavingsInterest.USD).toBeCloseTo(fullAccrual, 12);
+  expect(f.memory.collection("savingsAccounts").docs[0].accruedInterest).toBeCloseTo(
+    fullAccrual,
+    12
+  );
   expect(
     f.memory.collection("bankMoneyMoves").docs.filter((r) => r.kind === "turn-value-settlement")
   ).toHaveLength(1);
@@ -96,7 +99,7 @@ it("rolls back character accrual and account accrual together after an unacknowl
   expect(accounts.docs[0].accruedInterest).toBe(0);
   expect(f.memory.collection("bankMoneyMoves").docs).toHaveLength(0);
   await processSavingsInterestTurn(f.db, 10, false);
-  expect(accounts.docs[0].accruedInterest).toBe(2.6);
+  expect(accounts.docs[0].accruedInterest).toBeCloseTo(fullAccrual, 12);
 });
 it("commits quarterly income tax, account credit, displayed receipt and phase completion together", async () => {
   const f = setup(),
@@ -120,16 +123,46 @@ it("commits quarterly income tax, account credit, displayed receipt and phase co
   expect(f.memory.collection("playerIncomeTaxBatches").docs).toHaveLength(0);
   await processSavingsInterestTurn(f.db, 12, false);
   await processSavingsInterestTurn(f.db, 12, false);
-  expect(f.memory.collection("characters").docs[0].currencyBalances).toMatchObject({
-    savings: { USD: 10002.6 },
-    pendingSavingsInterest: { USD: 0 },
-  });
+  const character = await f.db.collection("characters").findOne({ _id: f.owner });
+  expect(character?.currencyBalances.savings.USD).toBe(10002.6);
+  expect(character?.currencyBalances.pendingSavingsInterest.USD).toBeCloseTo(fullAccrual - 2.6, 12);
   expect(f.memory.collection("savingsAccounts").docs[0]).toMatchObject({
     balance: 10002.6,
-    accruedInterest: 0,
   });
+  expect(f.memory.collection("savingsAccounts").docs[0].accruedInterest).toBeCloseTo(
+    fullAccrual - 2.6,
+    12
+  );
   expect(ledger.docs).toHaveLength(1);
   expect(f.memory.collection("centralBanks").docs[0].savingsInterestPaidLifetime).toBe(2.6);
+});
+
+it("credits the accumulated cents once and retains the fractional carry in both records", async () => {
+  const f = setup();
+  const pending = (11 * 50 * 0.0025) / 48;
+  await f.memory.collection("characters").updateOne(
+    { _id: f.owner },
+    {
+      $set: {
+        "currencyBalances.savings.USD": 50,
+        "currencyBalances.pendingSavingsInterest.USD": pending,
+      },
+    }
+  );
+  await f.memory
+    .collection("savingsAccounts")
+    .updateOne({ ownerId: f.owner }, { $set: { balance: 50, accruedInterest: pending } });
+  await f.memory.collection("centralBanks").updateOne({ _id: "US" }, { $set: { primeRate: 0.5 } });
+
+  await processSavingsInterestTurn(f.db, 12);
+  await processSavingsInterestTurn(f.db, 12);
+  const character = await f.db.collection("characters").findOne({ _id: f.owner });
+  const account = f.memory.collection("savingsAccounts").docs[0];
+  expect(character?.currencyBalances.savings.USD).toBe(50.03);
+  expect(character?.currencyBalances.pendingSavingsInterest.USD).toBeCloseTo(0.00125, 12);
+  expect(account.balance).toBe(50.03);
+  expect(account.accruedInterest).toBeCloseTo(0.00125, 12);
+  expect(f.memory.collection("savingsLedger").docs).toHaveLength(1);
 });
 
 it("finishes a partial currency rollout without requiring unmigrated account mirrors", async () => {

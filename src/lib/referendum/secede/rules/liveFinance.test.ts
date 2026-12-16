@@ -86,6 +86,30 @@ describe("live independence finance", () => {
     expect(accounts.moved[0].unpaidAuthority).toBe(split.moved.claimArrears?.["SCO:health"]);
     expect(split.moved.settledThroughTurn).toBe(299);
   });
+  it("preserves the funded metric strength for the two shares of a department's delivery", () => {
+    const source = account("UK");
+    source.lastProgramDelivery.L01 = {
+      requested: 20,
+      outlaid: 20,
+      implementationFactor: 1,
+      metricEffectMultiplier: 4 / 3,
+    };
+    const { kept, moved } = splitLiveDepartmentAccounts(
+      [source],
+      [account("SCO")],
+      DEPARTMENT_DEFINITIONS,
+      0.3,
+      299
+    );
+    expect(kept[0].lastProgramDelivery.L01).toMatchObject({
+      requested: 14,
+      outlaid: 14,
+      metricEffectMultiplier: 4 / 3,
+    });
+    expect(moved[0].lastProgramDelivery.L01?.metricEffectMultiplier).toBeCloseTo(4 / 3);
+    expect(moved[0].lastProgramDelivery.L01?.outlaid).toBe(6);
+  });
+
   it("keeps claim categories aligned when a mandatory source maps to an ordinary account", () => {
     const source = treasury("UK");
     source.arrears = { interest: 0, mandatory: 33, grants: 0, existing: 0, new: 0 };

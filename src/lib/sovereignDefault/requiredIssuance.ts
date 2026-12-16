@@ -30,7 +30,10 @@ export async function computeRequiredIssuance(
   if (!COUNTRY_CONFIGS[countryCode as CountryId]) return 0;
 
   const budgetId = getNationalBudgetId(countryCode as CountryId);
-  const budget = await federalBudgetCollection(db).findOne({ _id: budgetId });
+  const budget = await federalBudgetCollection(db).findOne(
+    { _id: budgetId },
+    { projection: { surplus: 1 } }
+  );
   if (!budget) return 0;
 
   const rolloverAmount = await calculateSovereignRolloverAmount(db, countryCode as CountryId, turn);

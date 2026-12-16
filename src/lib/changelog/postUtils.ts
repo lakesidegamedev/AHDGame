@@ -22,10 +22,10 @@ export function formatMonthLabel(monthKey: string): string {
   return d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
 }
 
-export function groupPostsByMonth(
-  posts: ChangelogPost[]
-): { month: string; posts: ChangelogPost[] }[] {
-  const map = new Map<string, ChangelogPost[]>();
+export function groupPostsByMonth<T extends { date: string }>(
+  posts: T[]
+): { month: string; posts: T[] }[] {
+  const map = new Map<string, T[]>();
   for (const post of posts) {
     const key = monthKey(post.date);
     const group = map.get(key) ?? [];
@@ -35,6 +35,39 @@ export function groupPostsByMonth(
   return Array.from(map.entries())
     .sort(([a], [b]) => b.localeCompare(a))
     .map(([month, monthPosts]) => ({ month, posts: monthPosts }));
+}
+
+interface ReleaseGroup {
+  post: ChangelogPost;
+  patches: ChangelogPost[];
+  date: string;
+}
+
+export function groupPatchPosts(
+  posts: ChangelogPost[],
+  matchingPosts: ChangelogPost[]
+): ReleaseGroup[] {
+  const postsByVersion = new Map(posts.map((post) => [post.version, post]));
+  const groups = new Map<string, ReleaseGroup>();
+
+  for (const post of matchingPosts) {
+    const [major, minor, patch, extra] = post.version.split(".");
+    const patchNumber = Number(patch);
+    const parent =
+      extra === undefined &&
+      Number.isInteger(patchNumber) &&
+      patchNumber > 0 &&
+      String(patchNumber) === patch
+        ? postsByVersion.get(`${major}.${minor}.0`)
+        : undefined;
+    const release = parent ?? post;
+    const group = groups.get(release.slug) ?? { post: release, patches: [], date: post.date };
+    if (parent) group.patches.push(post);
+    if (post.date > group.date) group.date = post.date;
+    groups.set(release.slug, group);
+  }
+
+  return [...groups.values()];
 }
 
 export function postMatchesFilters(

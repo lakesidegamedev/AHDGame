@@ -8,7 +8,8 @@
  * reinvention," per the design doc).
  */
 
-import type { CorporateSector, Union } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { Union } from "@/lib/db/types/union";
 
 /** Action points one organize drive costs the character who runs it. */
 export const ORGANIZE_ACTION_COST = 5;

@@ -1,4 +1,5 @@
 import { loadFxRatesByCurrency, requireCurrencyRate } from "@/lib/currency/corporationCapital";
+import { runInLanes } from "@/lib/turn/settlementLanes";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 /**
  * A8 phase 2, part A: benefits in payment.
@@ -17,7 +18,8 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 
 import type { Db } from "mongodb";
 import type { PensionScheme } from "@/lib/db/types/pensionScheme";
-import { emitTx } from "@/lib/financialTxLog/emit";
+import { emitTx, loadTxThresholds } from "@/lib/financialTxLog/emit";
+import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 import {
   pensionBenefitPayment,
   pensionBenefitsDueForTurn,
@@ -59,15 +61,27 @@ export async function runPensionBenefitsTurn(
   };
 
   const schemes = await pensionSchemesCollection<PensionScheme>(db)
-    .find({
-      liabilitiesAnchor: { $gt: 0 },
-      $or: [{ lastBenefitTurn: { $lt: currentTurn } }, { lastBenefitTurn: { $exists: false } }],
-    })
+    .find(
+      {
+        liabilitiesAnchor: { $gt: 0 },
+        $or: [{ lastBenefitTurn: { $lt: currentTurn } }, { lastBenefitTurn: { $exists: false } }],
+      },
+      { projection: { _id: 1 } }
+    )
     .toArray();
   if (schemes.length === 0) return result;
-  const receiptRate = (await loadFxRatesByCurrency(db)).get("USD");
+  const [receiptRate, txThresholds, turnLengthMinutes] = await Promise.all([
+    loadFxRatesByCurrency(db).then((rates) => rates.get("USD")),
+    loadTxThresholds(db),
+    loadTurnLengthMinutes(db),
+  ]);
 
-  for (const candidate of schemes) {
+  const outcomes = new Map<
+    string,
+    { retirements: number; paid: number; unpaid: number; cutting: boolean } | string | null
+  >();
+  await runInLanes(schemes, 8, async (candidate) => {
+    const id = String(candidate._id);
     try {
       const accepted = await withTurnValueSettlement(
         db,
@@ -142,7 +156,9 @@ export async function runPensionBenefitsTurn(
               now,
               payment.paidAnchor,
               payment.cutFraction,
-              requireCurrencyRate("USD", receiptRate)
+              requireCurrencyRate("USD", receiptRate),
+              txThresholds,
+              turnLengthMinutes
             );
           }
           return {
@@ -154,17 +170,24 @@ export async function runPensionBenefitsTurn(
         },
         { sourceKey: `${candidate._id}:${currentTurn}` }
       );
-      if (accepted) {
-        result.schemesPaying += 1;
-        result.retirementsAnchor += accepted.retirements;
-        result.benefitsPaidAnchor += accepted.paid;
-        result.benefitsUnpaidAnchor += accepted.unpaid;
-        if (accepted.cutting) result.schemesCutting += 1;
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      result.errors.push(`Scheme ${candidate._id.toString()}: ${message}`);
+      outcomes.set(id, accepted);
+    } catch (error) {
+      outcomes.set(id, `Scheme ${id}: ${error instanceof Error ? error.message : String(error)}`);
     }
+  });
+
+  for (const candidate of schemes) {
+    const accepted = outcomes.get(String(candidate._id));
+    if (typeof accepted === "string") {
+      result.errors.push(accepted);
+      continue;
+    }
+    if (!accepted) continue;
+    result.schemesPaying += 1;
+    result.retirementsAnchor += accepted.retirements;
+    result.benefitsPaidAnchor += accepted.paid;
+    result.benefitsUnpaidAnchor += accepted.unpaid;
+    if (accepted.cutting) result.schemesCutting += 1;
   }
 
   return result;
@@ -177,29 +200,36 @@ async function emitBenefitTx(
   now: Date,
   paidAnchor: number,
   cutFraction: number,
-  receiptRate: number
+  receiptRate: number,
+  txThresholds: Awaited<ReturnType<typeof loadTxThresholds>>,
+  turnLengthMinutes: number
 ): Promise<void> {
-  await emitTx(db, {
-    type: "pension_benefit",
-    turn,
-    createdAt: now,
-    subjectType: "pension_scheme",
-    subjectId: scheme._id,
-    subjectName: `${scheme.unionName} pension scheme`,
-    amount: -paidAnchor * receiptRate,
-    anchorAmount: -paidAnchor,
-    currencyCode: "USD",
-    // Pensioners are modelled workforce, not documents. The other leg leaves
-    // the instrumented perimeter, so it derives to a sink rather than to an
-    // account that does not exist.
-    counterpartyType: "system",
-    counterpartyName: "Pensioners",
-    meta: {
-      schemeId: scheme._id.toString(),
-      unionId: scheme.unionId.toString(),
-      cutFraction,
-      receiptValuationRate: receiptRate,
-      bookCurrency: "anchor",
+  await emitTx(
+    db,
+    {
+      type: "pension_benefit",
+      turn,
+      createdAt: now,
+      subjectType: "pension_scheme",
+      subjectId: scheme._id,
+      subjectName: `${scheme.unionName} pension scheme`,
+      amount: -paidAnchor * receiptRate,
+      anchorAmount: -paidAnchor,
+      currencyCode: "USD",
+      // Pensioners are modelled workforce, not documents. The other leg leaves
+      // the instrumented perimeter, so it derives to a sink rather than to an
+      // account that does not exist.
+      counterpartyType: "system",
+      counterpartyName: "Pensioners",
+      meta: {
+        schemeId: scheme._id.toString(),
+        unionId: scheme.unionId.toString(),
+        cutFraction,
+        receiptValuationRate: receiptRate,
+        bookCurrency: "anchor",
+      },
     },
-  });
+    txThresholds,
+    { turnLengthMinutes }
+  );
 }

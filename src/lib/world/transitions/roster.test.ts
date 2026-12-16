@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { getWorldEntityOrThrow } from "@/lib/world/worldEntityManifest";
-import { assertValidSphereMembership, resolvePrimarySponsor } from "@/lib/world/spheres";
+import {
+  assertValidSphereMembership,
+  resolvePrimarySponsor,
+} from "@/lib/world/spheres/relationships";
 import {
   ADEN_PROTECTORATE_ENTITY_ID,
   ADEN_TO_SOUTH_YEMEN_RULE,

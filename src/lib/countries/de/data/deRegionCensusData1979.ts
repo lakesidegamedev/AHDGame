@@ -13,7 +13,7 @@
  * age structure. Values authored independently, not scaled from another era.
  */
 
-import type { DERegionLayer1 } from "@/lib/seeds/de/deRegionCensusData";
+import type { DERegionLayer1 } from "@/lib/countries/de/data/deRegionCensusData";
 
 export const deRegionCensusData1979: Record<string, DERegionLayer1> = {
   // ── Süden (Bundesrepublik) ─────────────────────────────────────────────────

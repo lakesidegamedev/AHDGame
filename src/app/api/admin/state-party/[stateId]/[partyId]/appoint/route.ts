@@ -22,7 +22,9 @@ import {
   notifyLeadershipAppointed,
   notifyLeadershipRemovedByAdmin,
 } from "@/lib/elections/party/statePartyElections";
-import type { StatePartyElectionPosition, StatePartyOrg, AdminLog } from "@/lib/db/types";
+import type { AdminLog } from "@/lib/db/types/adminLog";
+import type { StatePartyElectionPosition } from "@/lib/db/types/statePartyElection";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
@@ -87,7 +89,7 @@ export const POST = withAdminRoute(async (auth, request: Request, { params }: Ro
 
   // Get current holder so we can notify removal
   const org = await statePartyOrgCollection(db).findOne({
-    _id: `${stateId}_${partyId}` as unknown as string,
+    _id: `${stateId}_${partyId}`,
   });
 
   const previousHolderId: ObjectId | null = org?.[field] ?? null;
@@ -106,7 +108,7 @@ export const POST = withAdminRoute(async (auth, request: Request, { params }: Ro
 
   // Update statePartyOrg (elections continue running - winner will take position when election completes)
   await statePartyOrgCollection(db).updateOne(
-    { _id: `${stateId}_${partyId}` as unknown as string },
+    { _id: `${stateId}_${partyId}` },
     { $set: { ...leadershipReset, [field]: newHolderId, updatedAt: now } }
   );
 

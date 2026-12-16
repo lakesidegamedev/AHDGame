@@ -1,4 +1,4 @@
-import type { StateMetrics, StateMetricValue } from "@/lib/db/types";
+import type { StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 
 type StateMetricCategoryId = Exclude<keyof StateMetrics, "_id" | "countryId" | "lastUpdated">;

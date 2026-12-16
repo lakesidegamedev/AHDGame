@@ -1,10 +1,7 @@
 vi.mock("@/lib/turn/withTurnValueSettlement", () => ({
-  withTurnValueSettlement: async (
-    db: unknown,
-    _phase: string,
-    _turn: number,
-    work: (db: unknown) => unknown
-  ) => work(db),
+  withTurnValueSettlement: vi.fn(
+    async (db: unknown, _phase: string, _turn: number, work: (db: unknown) => unknown) => work(db)
+  ),
 }));
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Db } from "mongodb";
@@ -14,12 +11,14 @@ const { resolveConflict } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/military/resolveConflict", () => ({ resolveConflict }));
 
+import { withTurnValueSettlement } from "./withTurnValueSettlement";
 import { resolvePeaceWindows } from "./peaceWindows";
 
 function mockDb(opts: { lapsed?: Array<Record<string, unknown>>; claimModified?: number }) {
   const updates: Array<{ filter: unknown; update: unknown }> = [];
   const db = {
-    collection: () => ({
+    collection: (name: string) => ({
+      findOne: async () => (name === "conflicts" ? (opts.lapsed?.[0] ?? null) : null),
       find: () => ({ toArray: async () => opts.lapsed ?? [] }),
       bulkWrite: async (ops: { updateOne: { filter: unknown; update: unknown } }[]) => {
         updates.push(...ops.map((op) => op.updateOne));
@@ -35,7 +34,7 @@ const lapsedWar = {
   termsWindow: { victor: "B", imposer: "UK", target: "TR", closesTurn: 100 },
 };
 
-beforeEach(() => resolveConflict.mockClear());
+beforeEach(() => vi.clearAllMocks());
 
 describe("resolvePeaceWindows", () => {
   it("white-peaces a lapsed window for the side that won the ground", async () => {
@@ -80,5 +79,6 @@ describe("resolvePeaceWindows", () => {
   it("resolves nothing when no window has lapsed", async () => {
     const { db } = mockDb({ lapsed: [] });
     expect(await resolvePeaceWindows(db, 100)).toEqual({ resolved: 0 });
+    expect(withTurnValueSettlement).not.toHaveBeenCalled();
   });
 });

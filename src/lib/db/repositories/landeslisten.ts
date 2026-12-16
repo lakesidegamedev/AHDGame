@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { Landesliste } from "../types";
+import type { Landesliste } from "@/lib/db/types/landesliste";
 import type { CollectionSource } from "./source";
 
 /**

@@ -1,6 +1,6 @@
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { INFLUENCE_ACTIONS, INFLUENCE_LIMITS } from "./constants";
-import type { InfluenceType, InfluenceOutcome } from "@/lib/db/types";
+import type { InfluenceType, InfluenceOutcome } from "@/lib/db/types/nppInfluence";
 import { computeSlateAssignmentScore } from "@/lib/slateAssignments";
 
 export interface PartyInfluenceCalculation {

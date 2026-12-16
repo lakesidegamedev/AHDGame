@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /**
  * Ireland NUTS III planning regions, 1991 Census + 1991 nominal regional GDP

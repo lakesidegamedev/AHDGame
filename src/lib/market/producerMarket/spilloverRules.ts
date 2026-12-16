@@ -41,22 +41,36 @@ export function spilloverOrders(input: {
     Math.min(o.units * o.maximumUnitPrice, o.maximumSpend ?? Number.MAX_VALUE);
   const byAccount = new Map<string, PurchaseOrder[]>();
   for (const o of input.orders) {
-    if (!input.accounts.has(o.accountId) || o.supplierOfferId || o.quantityGroup) continue;
+    if (
+      !input.accounts.has(o.accountId) ||
+      o.supplierOfferId ||
+      o.quantityGroup ||
+      (o.demandStep && o.demandStep > 0)
+    )
+      continue;
     const rows = byAccount.get(o.accountId) ?? [];
     rows.push(o);
     byAccount.set(o.accountId, rows);
   }
-  const extraById = new Map<string, number>();
+  const remUnsold = new Map<string, number>();
+  for (const [lane, u] of input.unsoldUnits) {
+    if (Number.isFinite(u) && u > 1e-9) remUnsold.set(lane, u);
+  }
+  interface OpenTarget {
+    order: PurchaseOrder;
+    lane: string;
+    weight: number;
+  }
+  const activeAccounts: { pool: number; open: OpenTarget[] }[] = [];
   let stranded = 0;
-  let requested = 0;
   for (const rows of byAccount.values()) {
     let accountStranded = 0;
-    const open: { order: PurchaseOrder; weight: number }[] = [];
+    const open: OpenTarget[] = [];
     for (const o of rows) {
       const want = wanted(o);
       if (!(want > 0) || !Number.isFinite(want)) continue;
-      const unsold = input.unsoldUnits.get(input.laneKey(o.commodity, o.book)) ?? 0;
-      if (unsold > 1e-9) open.push({ order: o, weight: want });
+      const lane = input.laneKey(o.commodity, o.book);
+      if ((remUnsold.get(lane) ?? 0) > 1e-9) open.push({ order: o, lane, weight: want });
       else {
         // Stranded is demand the lane could not serve: units that did not arrive,
         // valued at the buyer's ceiling. A lane that sold out but still delivered
@@ -67,25 +81,85 @@ export function spilloverOrders(input: {
     }
     stranded += accountStranded;
     const pool = accountStranded * share;
-    const total = open.reduce((s, r) => s + r.weight, 0);
-    if (!(pool > 0) || !(total > 0) || open.length === 0) continue;
-    for (const { order, weight } of open) {
-      const extra = (pool * weight) / total;
-      extraById.set(order.id, extra);
-      requested += extra;
+    if (pool > 0 && open.length > 0) activeAccounts.push({ pool, open });
+  }
+  const extraById = new Map<string, number>();
+  let requested = 0;
+  // Cap total spillover per lane to its unsold stock; re-spread overflow to remaining open lanes.
+  while (activeAccounts.length > 0) {
+    const proposals: {
+      acct: { pool: number; open: OpenTarget[] };
+      order: PurchaseOrder;
+      lane: string;
+      spend: number;
+      units: number;
+    }[] = [];
+    const laneDemand = new Map<string, number>();
+    for (const acct of activeAccounts) {
+      if (!(acct.pool > 1e-12)) continue;
+      const live = acct.open.filter((t) => (remUnsold.get(t.lane) ?? 0) > 1e-9);
+      const total = live.reduce((s, r) => s + r.weight, 0);
+      if (!(total > 0)) continue;
+      for (const t of live) {
+        const spend = (acct.pool * t.weight) / total;
+        const units = t.order.maximumUnitPrice > 0 ? spend / t.order.maximumUnitPrice : 0;
+        if (!(units > 0)) continue;
+        proposals.push({ acct, order: t.order, lane: t.lane, spend, units });
+        laneDemand.set(t.lane, (laneDemand.get(t.lane) ?? 0) + units);
+      }
+    }
+    if (proposals.length === 0) break;
+    const saturated = new Map<string, number>();
+    for (const [lane, demand] of laneDemand) {
+      const cap = remUnsold.get(lane) ?? 0;
+      if (demand > cap * (1 + 1e-12)) saturated.set(lane, cap / demand);
+    }
+    if (saturated.size === 0) {
+      for (const p of proposals) {
+        extraById.set(p.order.id, (extraById.get(p.order.id) ?? 0) + p.spend);
+        requested += p.spend;
+      }
+      break;
+    }
+    for (const p of proposals) {
+      const scale = saturated.get(p.lane);
+      if (scale == null) continue;
+      const take = p.spend * scale;
+      extraById.set(p.order.id, (extraById.get(p.order.id) ?? 0) + take);
+      requested += take;
+      p.acct.pool = Math.max(0, p.acct.pool - take);
+    }
+    for (const lane of saturated.keys()) remUnsold.set(lane, 0);
+  }
+  const spendGroupExtra = new Map<string, number>();
+  for (const o of input.orders) {
+    const extra = extraById.get(o.id);
+    if (extra && o.spendGroup) {
+      spendGroupExtra.set(o.spendGroup.id, (spendGroupExtra.get(o.spendGroup.id) ?? 0) + extra);
     }
   }
   const extraUnits = new Map<string, number>();
   const orders = input.orders.map((o) => {
     const extra = extraById.get(o.id);
-    if (!extra) return o;
-    const spend = wanted(o) + extra;
-    const units = spend / o.maximumUnitPrice;
+    const groupExtra = o.spendGroup ? spendGroupExtra.get(o.spendGroup.id) : undefined;
+    if (!extra && !groupExtra) return o;
+    const spendGroup =
+      o.spendGroup && groupExtra
+        ? { ...o.spendGroup, maximumSpend: o.spendGroup.maximumSpend + groupExtra }
+        : o.spendGroup;
+    if (!extra) return { ...o, ...(spendGroup ? { spendGroup } : {}) };
+    const baseSpend = wanted(o);
+    const spend = baseSpend + extra;
+    const raisedCeiling = o.units * o.maximumUnitPrice > baseSpend * (1 + 1e-12);
+    const units = raisedCeiling
+      ? o.units + (o.maximumUnitPrice > 0 ? extra / o.maximumUnitPrice : 0)
+      : spend / o.maximumUnitPrice;
     if (units > o.units) extraUnits.set(o.id, units - o.units);
     return {
       ...o,
       units,
       maximumSpend: spend,
+      ...(spendGroup ? { spendGroup } : {}),
     };
   });
   return { orders, stats: { strandedSpend: stranded, extraRequested: requested }, extraUnits };

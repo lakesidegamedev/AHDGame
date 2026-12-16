@@ -276,3 +276,316 @@ export function wholeUnitRows(
     rows: parts.map((p, i) => ({ label: p.label, value: formatWholeUnits(whole.parts[i]!, unit) })),
   };
 }
+
+export interface CorpParticipantInput {
+  corpId: string;
+  name: string;
+  typeLabel?: string;
+  sequentialId?: number;
+  logoUrl?: string;
+  units: number;
+}
+
+export interface SyntheticConsumerInput {
+  name: string;
+  units: number;
+  receivedUnits?: number;
+  description?: string;
+}
+
+export type RankedProducerRow =
+  | {
+      kind: "company";
+      key: string;
+      corpId: string;
+      sequentialId?: number;
+      logoUrl?: string;
+      name: string;
+      typeLabel?: string;
+      units: number;
+    }
+  | {
+      kind: "other";
+      key: string;
+      label: string;
+      badge: string;
+      units: number;
+    };
+
+export type RankedConsumerRow =
+  | {
+      kind: "company";
+      key: string;
+      corpId: string;
+      sequentialId?: number;
+      logoUrl?: string;
+      name: string;
+      typeLabel?: string;
+      units: number;
+    }
+  | {
+      kind: "households";
+      key: string;
+      countryId?: string;
+      label: string;
+      units: number;
+    }
+  | {
+      kind: "other";
+      key: string;
+      countryId?: string;
+      label: string;
+      badge: string;
+      units: number;
+    };
+
+const SHORT_KIND_BADGES: Record<MarketAccountKind, string> = {
+  company: "Companies",
+  households: "Households",
+  publicBuyer: "Government",
+  investmentBuyer: "Construction",
+  backgroundEconomy: "Background",
+  wideEconomy: "Background",
+  other: "Other",
+};
+
+/**
+ * Producers ranked largest first by volume. When settled with a funded split,
+ * non-company supply sources and unlisted companies join the same list so all
+ * rows add up to `market.supply`.
+ */
+export function buildRankedProducers(input: {
+  producers: readonly CorpParticipantInput[];
+  market?: FundedCountryMarket | null;
+  settled: boolean;
+}): { rows: RankedProducerRow[]; total: number } {
+  const rows: RankedProducerRow[] = input.producers
+    .filter((c) => c.units > 0)
+    .map((c) => ({
+      kind: "company" as const,
+      key: `corp-${c.corpId}`,
+      corpId: c.corpId,
+      sequentialId: c.sequentialId,
+      logoUrl: c.logoUrl,
+      name: c.name,
+      typeLabel: c.typeLabel,
+      units: c.units,
+    }));
+
+  if (input.settled && input.market?.supplyBy) {
+    const extra = listRowsWithOthers(input.producers, input.market.supplyBy, "sellers") ?? [];
+    for (const r of extra) {
+      if (!(r.units > 0)) continue;
+      rows.push({
+        kind: "other",
+        key: `src-${r.key}`,
+        label: r.label,
+        badge:
+          r.key === "otherCompanies"
+            ? "Companies"
+            : (SHORT_KIND_BADGES[r.key as MarketAccountKind] ?? "Market"),
+        units: r.units,
+      });
+    }
+    rows.sort((a, b) => b.units - a.units);
+    return { rows, total: input.market.supply };
+  }
+
+  rows.sort((a, b) => b.units - a.units);
+  const total = rows.reduce((sum, r) => sum + r.units, 0);
+  return { rows, total };
+}
+
+/**
+ * Consumers ranked largest first by volume: companies, households by country,
+ * governments by country, construction buyers, and background economy in one
+ * order-of-magnitude list. With a settled split, all rows add up to `market.demand`.
+ */
+export function buildRankedConsumers(input: {
+  consumers: readonly CorpParticipantInput[];
+  market?: FundedCountryMarket | null;
+  countryBooks?: Readonly<Record<string, FundedCountryMarket>> | null;
+  activeCountry?: string | null;
+  countryName?: (countryId: string) => string;
+  syntheticDemandSources?: readonly SyntheticConsumerInput[];
+  marketDemand?: number;
+  settled: boolean;
+}): { rows: RankedConsumerRow[]; total: number } {
+  const labelCountry = input.countryName ?? ((id: string) => id);
+  const rows: RankedConsumerRow[] = input.consumers
+    .filter((c) => c.units > 0)
+    .map((c) => ({
+      kind: "company" as const,
+      key: `corp-${c.corpId}`,
+      corpId: c.corpId,
+      sequentialId: c.sequentialId,
+      logoUrl: c.logoUrl,
+      name: c.name,
+      typeLabel: c.typeLabel,
+      units: c.units,
+    }));
+
+  if (input.settled && input.market?.demandBy) {
+    const extra = listRowsWithOthers(input.consumers, input.market.demandBy, "buyers") ?? [];
+
+    const pushCountryAccount = (
+      kind: "households" | "publicBuyer",
+      totalForKind: number,
+      suffix: string,
+      fallbackLabel: string,
+      residualLabel: string
+    ) => {
+      if (!(totalForKind > 0)) return;
+      if (input.activeCountry) {
+        if (kind === "households") {
+          rows.push({
+            kind: "households",
+            key: `hh-${input.activeCountry}`,
+            countryId: input.activeCountry,
+            label: `${labelCountry(input.activeCountry)} ${suffix}`,
+            units: totalForKind,
+          });
+        } else {
+          rows.push({
+            kind: "other",
+            key: `gov-${input.activeCountry}`,
+            countryId: input.activeCountry,
+            label: `${labelCountry(input.activeCountry)} ${suffix}`,
+            badge: "Government",
+            units: totalForKind,
+          });
+        }
+        return;
+      }
+      if (input.countryBooks) {
+        let accounted = 0;
+        for (const [countryId, book] of Object.entries(input.countryBooks)) {
+          const units = book.demandBy?.[kind] ?? 0;
+          if (!(units > 0)) continue;
+          accounted += units;
+          if (kind === "households") {
+            rows.push({
+              kind: "households",
+              key: `hh-${countryId}`,
+              countryId,
+              label: `${labelCountry(countryId)} ${suffix}`,
+              units,
+            });
+          } else {
+            rows.push({
+              kind: "other",
+              key: `gov-${countryId}`,
+              countryId,
+              label: `${labelCountry(countryId)} ${suffix}`,
+              badge: "Government",
+              units,
+            });
+          }
+        }
+        const residual = totalForKind - accounted;
+        if (residual > 1e-6 * Math.max(1, totalForKind)) {
+          if (kind === "households") {
+            rows.push({
+              kind: "households",
+              key: "hh-other",
+              label: residualLabel,
+              units: residual,
+            });
+          } else {
+            rows.push({
+              kind: "other",
+              key: "gov-other",
+              label: residualLabel,
+              badge: "Government",
+              units: residual,
+            });
+          }
+        }
+        return;
+      }
+      if (kind === "households") {
+        rows.push({ kind: "households", key: "hh-all", label: fallbackLabel, units: totalForKind });
+      } else {
+        rows.push({
+          kind: "other",
+          key: "gov-all",
+          label: fallbackLabel,
+          badge: "Government",
+          units: totalForKind,
+        });
+      }
+    };
+
+    for (const r of extra) {
+      if (!(r.units > 0)) continue;
+      if (r.key === "households") {
+        pushCountryAccount("households", r.units, "Households", r.label, "Other households");
+      } else if (r.key === "publicBuyer") {
+        pushCountryAccount("publicBuyer", r.units, "Government", r.label, "Other governments");
+      } else {
+        rows.push({
+          kind: "other",
+          key: `src-${r.key}`,
+          label: r.label,
+          badge:
+            r.key === "otherCompanies"
+              ? "Companies"
+              : (SHORT_KIND_BADGES[r.key as MarketAccountKind] ?? "Market"),
+          units: r.units,
+        });
+      }
+    }
+
+    rows.sort((a, b) => b.units - a.units);
+    return { rows, total: input.market.demand };
+  }
+
+  for (const s of input.syntheticDemandSources ?? []) {
+    if (!(s.units > 0)) continue;
+    const isHouseholds = s.name.toLowerCase().includes("household");
+    if (isHouseholds) {
+      rows.push({
+        kind: "households",
+        key: `syn-${s.name}`,
+        label: s.name,
+        units: s.units,
+      });
+    } else {
+      rows.push({
+        kind: "other",
+        key: `syn-${s.name}`,
+        label: s.name,
+        badge: s.receivedUnits != null ? "Buyer" : "System",
+        units: s.units,
+      });
+    }
+  }
+
+  if (
+    input.marketDemand != null &&
+    input.marketDemand > 0 &&
+    (input.syntheticDemandSources ?? []).some((s) => s.receivedUnits != null)
+  ) {
+    const listed = rows.reduce((sum, r) => sum + r.units, 0);
+    const unlisted = Math.round((input.marketDemand - listed) * 100) / 100;
+    if (unlisted > 0) {
+      rows.push({
+        kind: "other",
+        key: "syn-unlisted",
+        label: "Other buyers",
+        badge: "Unlisted",
+        units: unlisted,
+      });
+    }
+  }
+
+  rows.sort((a, b) => b.units - a.units);
+  const total =
+    input.marketDemand != null && input.marketDemand > 0
+      ? Math.max(
+          input.marketDemand,
+          rows.reduce((sum, r) => sum + r.units, 0)
+        )
+      : rows.reduce((sum, r) => sum + r.units, 0);
+  return { rows, total };
+}

@@ -1,12 +1,10 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type {
-  CongressionalDistrict,
-  PoliticalParty,
-  State,
-  StatePartyOrg,
-  StateRegistrationPool,
-} from "@/lib/db/types";
+import type { CongressionalDistrict } from "@/lib/db/types/congressionalDistrict";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { StateRegistrationPool } from "@/lib/db/types/stateRegistrationPool";
 import {
   aggregatePoolPercents,
   derivePoolPercentsFromPvi,

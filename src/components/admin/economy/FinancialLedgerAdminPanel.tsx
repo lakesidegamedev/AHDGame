@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { ALL_TX_TYPES, TX_TYPE_LABELS } from "@/lib/financialTxLog/types-extended";
 import { LocalTime } from "@/components/time/LocalTime";
+import { formatCount, formatScore } from "@/lib/ui/numbers";
 import type { FinancialTxType } from "@/lib/db/types/financialTxLog";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -94,9 +95,9 @@ const FLAG_TYPE_LABEL: Record<string, string> = {
 const INPUT_CLS =
   "min-h-[36px] rounded border border-card-border bg-background px-3 py-1.5 text-body focus:outline-none focus:ring-1 focus:ring-primary";
 
-function fmtAmount(amount: number, currency: string) {
-  const sign = amount >= 0 ? "+" : "";
-  return `${sign}${amount.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ${currency}`;
+function fmtAmount(amount: number) {
+  const sign = amount >= 0.005 && Number.isFinite(amount) ? "+" : "";
+  return `${sign}${formatScore(amount, 2).replace(/\.00$|(\.\d)0$/, "$1")}`;
 }
 
 const LEDGER_TIME_OPTS: Intl.DateTimeFormatOptions = {
@@ -159,9 +160,7 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
     turnMax: "",
   });
   // Default window: 168 turns. Resolved against current turn at apply time.
-  // The /financial-logs endpoint embeds currentTurn in its response so we
-  // never need a separate fetch — see route.ts. Initial value is null until
-  // the first list-fetch returns.
+  // The first list response supplies the current turn for the window filter.
   const [windowTurns, setWindowTurns] = useState<number>(168);
   const [currentTurn, setCurrentTurn] = useState<number | null>(null);
   const [entries, setEntries] = useState<TxEntry[]>([]);
@@ -208,10 +207,7 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
         }
         setNextCursor(data.nextCursor);
         setHasMore(data.hasMore);
-        // currentTurn is embedded in the response (Phase 5) so the window
-        // preset dropdown can resolve "Last 168 turns" → turnMin without an
-        // extra fetch. We only set it once — turn ticks during a session
-        // are fine to ignore for filter purposes.
+        // Keep the relative filter window stable as turns advance.
         if (typeof data.currentTurn === "number" && currentTurn === null) {
           setCurrentTurn(data.currentTurn);
         }
@@ -292,7 +288,7 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
           className={INPUT_CLS}
           value={String(windowTurns)}
           onChange={(e) => setWindowTurns(parseInt(e.target.value, 10))}
-          title="Quick window — overrides Turn ≥ when set"
+          title="Quick window (overrides Turn ≥ when set)"
         >
           {WINDOW_PRESETS.map((p) => (
             <option key={p.label} value={p.turns}>
@@ -432,7 +428,7 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
                         entry.amount >= 0 ? "text-green-400" : "text-red-400"
                       }`}
                     >
-                      {fmtAmount(entry.amount, "")}
+                      {fmtAmount(entry.amount)}
                     </td>
                     <td className="px-3 py-2 text-body-sm">{entry.currencyCode}</td>
                     <td className="px-3 py-2 text-body-sm text-muted">
@@ -546,9 +542,7 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
                             <div className="text-body-sm">
                               <span className="text-muted">Balance after: </span>
                               <span className="font-mono">
-                                {entry.balanceAfter.toLocaleString("en-US", {
-                                  minimumFractionDigits: 2,
-                                })}{" "}
+                                {formatScore(entry.balanceAfter, 3).replace(/(\.\d{2})0$/, "$1")}{" "}
                                 {entry.currencyCode}
                               </span>
                             </div>
@@ -745,16 +739,11 @@ function SuspectAlerts({ apiBase, onDrillIn }: AlertsProps) {
                         <span className="text-muted">Tx logged:</span>
                         <span>{reconciled.txCount}</span>
                         <span className="text-muted">Logged net (₳):</span>
-                        <span className="font-mono">
-                          {reconciled.loggedNetAnchor.toLocaleString("en-US", {
-                            maximumFractionDigits: 0,
-                          })}
-                        </span>
+                        <span className="font-mono">{formatCount(reconciled.loggedNetAnchor)}</span>
                         <span className="text-muted">Actual cash Δ (₳):</span>
                         <span className="font-mono">
-                          {reconciled.actualCashDeltaAnchor?.toLocaleString("en-US", {
-                            maximumFractionDigits: 0,
-                          })}
+                          {reconciled.actualCashDeltaAnchor != null &&
+                            formatCount(reconciled.actualCashDeltaAnchor)}
                         </span>
                         <span className="text-muted font-semibold">Unaccounted:</span>
                         <span
@@ -764,9 +753,7 @@ function SuspectAlerts({ apiBase, onDrillIn }: AlertsProps) {
                               : "text-foreground"
                           }`}
                         >
-                          {(reconciled.unaccountedAnchor ?? 0).toLocaleString("en-US", {
-                            maximumFractionDigits: 0,
-                          })}
+                          {formatCount(reconciled.unaccountedAnchor ?? 0)}
                         </span>
                       </div>
                       {Math.abs(reconciled.unaccountedAnchor ?? 0) > 1_000_000 && (
@@ -820,7 +807,7 @@ export function FinancialLedgerAdminPanel({
       <div>
         <h2 className="text-body-lg font-semibold">Financial ledger</h2>
         <p className="mt-0.5 text-body-sm text-muted">
-          96-hour rolling audit log — all financial transactions across characters, corporations,
+          96-hour rolling audit log of financial transactions across characters, corporations,
           parties, and government.
         </p>
       </div>

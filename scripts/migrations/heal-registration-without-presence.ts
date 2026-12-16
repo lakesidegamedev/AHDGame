@@ -6,16 +6,14 @@
  */
 import dotenv from "dotenv";
 import { MongoClient, ObjectId, type ClientSession, type Db } from "mongodb";
-import type {
-  Character,
-  ElectedOfficial,
-  GameConfig,
-  GameState,
-  NPP,
-  OrgRegLedger,
-  State,
-} from "../../src/lib/db/types";
-import { POOL_SENTINEL_PARTY_ID } from "../../src/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { OrgRegLedger } from "@/lib/db/types/orgRegLedger";
+import type { State } from "@/lib/db/types/state";
+import { POOL_SENTINEL_PARTY_ID } from "@/lib/db/types/orgRegLedger";
 import type { AdminLog } from "../../src/lib/db/types/adminLog";
 import type { CountryId } from "../../src/lib/constants/countries";
 import { buildRegistrationPresence } from "../../src/lib/parties/rules/registrationPresence";

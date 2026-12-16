@@ -11,7 +11,10 @@
 
 import { ObjectId } from "mongodb";
 import { connectDb, closeDb } from "../utils/db";
-import type { NPP, PoliticalParty, StatePartyOrg, State } from "../../src/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { getNextSequentialId } from "../../src/lib/db/sequentialId";
 import { generateUniqueNPPNameAndGender } from "../../src/lib/npp/nameGenerator";
 

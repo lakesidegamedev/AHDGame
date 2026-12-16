@@ -6,7 +6,9 @@ import { approvalRegionId, regionalApprovalId } from "./rules/regionalIdentity";
 /** Called inside the snapshot transaction so interrupted rekeys cannot lose receipts or history. */
 export async function prepareRegionalApprovalHistory(db: Db, countryId: CountryId) {
   const collection = stateApprovalHistoryCollection(db);
-  const rows = await collection.find({ countryId }).toArray();
+  const rows = await collection
+    .find({ countryId }, { projection: { stateId: 1, approvalAdjustment: 1 } })
+    .toArray();
   const byRegion = new Map(rows.map((row) => [approvalRegionId(row), row]));
   const legacy = rows.filter(
     (row) => row._id !== regionalApprovalId(countryId, approvalRegionId(row))
@@ -17,8 +19,11 @@ export async function prepareRegionalApprovalHistory(db: Db, countryId: CountryI
       .map(approvalRegionId)
   );
   if (legacy.length) {
+    const fullRows = await collection
+      .find({ _id: { $in: legacy.map((row) => row._id) }, countryId })
+      .toArray();
     await collection.bulkWrite(
-      legacy.flatMap((row) => {
+      fullRows.flatMap((row) => {
         const stateId = approvalRegionId(row);
         // Two independent histories cannot be silently discarded or added together.
         if (canonical.has(stateId))

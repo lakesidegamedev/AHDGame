@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { getDb } from "@/lib/mongodb";
-import type { PoliticianOverride } from "@/lib/db/types";
+import type { PoliticianOverride } from "@/lib/db/types/politicianOverride";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { politicianOverridesCollection } from "@/lib/db/repositories/politicianOverrides";
 

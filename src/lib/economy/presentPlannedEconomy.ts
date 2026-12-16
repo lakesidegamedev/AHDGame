@@ -3,12 +3,8 @@
  * Pure — safe for client and server.
  */
 
-import {
-  COMMAND_CEILING,
-  DUAL_TRACK_CEILING,
-  isPlannedEconomy,
-  marketizationLevel,
-} from "@/lib/constants/commandEconomy";
+import { COMMAND_CEILING, DUAL_TRACK_CEILING } from "@/lib/constants/commandEconomyTables";
+import { isPlannedEconomy, marketizationLevel } from "@/lib/economy/rules/commandEconomy";
 
 export type PlannedEconomyRegime = "command" | "dual-track";
 
@@ -18,7 +14,7 @@ export interface PlannedEconomyFactors {
   blackMarketPremium?: number | null;
   secondEconomyShare?: number | null;
   /** The persisted, endogenous marketization level. The stored-level registry in
-   *  `@/lib/constants/commandEconomy` is PROCESS-LOCAL — only the turn engine
+   *  `@/lib/economy/rules/commandEconomy` is process-local. Only the turn engine
    *  hydrates it — so read paths in other processes (API routes, SSR) must supply
    *  the persisted `economicFactors.marketizationLevel` here to render the dial
    *  consistently. Absent → the accessor falls back to the era schedule. */

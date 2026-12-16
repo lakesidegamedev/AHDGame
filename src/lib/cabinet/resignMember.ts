@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { CabinetMember } from "@/lib/db/types";
+import type { CabinetMember } from "@/lib/db/types/cabinet";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";

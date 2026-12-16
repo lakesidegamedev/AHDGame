@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 
 vi.mock("@/lib/db/sessionDb", () => {
@@ -28,6 +27,7 @@ vi.mock("@/lib/db/sessionDb", () => {
       return next;
     },
     afterCommit: vi.fn(),
+    boundSession: () => undefined,
     unboundDb: (db: unknown) => db,
   };
 });
@@ -88,7 +88,8 @@ vi.mock("@/lib/api/headOfGovernmentReference", () => ({
   getHeadOfGovernmentReference: async () => null,
 }));
 
-import { snapshotApprovalHistory } from "./governmentApproval";
+import { snapshotApprovalHistory, type ApprovalSnapshotWorldReads } from "./governmentApproval";
+import type { StateMetrics } from "@/lib/db/types";
 import { approvalDeltaUpdate } from "@/lib/approval/rules/adjustment";
 
 function fixture() {
@@ -133,9 +134,9 @@ describe("atomic approval snapshots", () => {
   beforeEach(() => vi.clearAllMocks());
   it("does not repeat damping, history or exhaustion on the same turn", async () => {
     const db = fixture();
-    await snapshotApprovalHistory(db as unknown as Db, "US", 11);
+    await snapshotApprovalHistory(db as never, "US", 11);
     const before = structuredClone([...db.collections].map(([name, col]) => [name, col.docs]));
-    await snapshotApprovalHistory(db as unknown as Db, "US", 11);
+    await snapshotApprovalHistory(db as never, "US", 11);
     expect([...db.collections].map(([name, col]) => [name, col.docs])).toEqual(before);
     expect(
       db.collection("stateApprovalHistory").docs.every((doc) => doc.approvalRating === 42)
@@ -147,25 +148,69 @@ describe("atomic approval snapshots", () => {
     const regions = db.collection("stateApprovalHistory");
     const original = regions.bulkWrite.bind(regions);
     const fail = vi.spyOn(regions, "bulkWrite").mockRejectedValueOnce(new Error("interrupted"));
-    await expect(snapshotApprovalHistory(db as unknown as Db, "US", 11)).rejects.toThrow(
-      "interrupted"
-    );
+    await expect(snapshotApprovalHistory(db as never, "US", 11)).rejects.toThrow("interrupted");
     expect(db.collection("governmentApprovals").docs[0].approvalRating).toBe(40);
     expect(db.collection("governmentApprovals").docs[0].lastSnapshotTurn).toBeUndefined();
     fail.mockImplementation(original);
-    await snapshotApprovalHistory(db as unknown as Db, "US", 11);
+    await snapshotApprovalHistory(db as never, "US", 11);
     expect(db.collection("governmentApprovals").docs[0].lastSnapshotTurn).toBe(11);
     expect(regions.docs.every((doc) => doc.lastSnapshotTurn === 11)).toBe(true);
   });
   it("serializes competing country snapshots behind the same receipt", async () => {
     const db = fixture();
     await Promise.all([
-      snapshotApprovalHistory(db as unknown as Db, "US", 11),
-      snapshotApprovalHistory(db as unknown as Db, "US", 11),
+      snapshotApprovalHistory(db as never, "US", 11),
+      snapshotApprovalHistory(db as never, "US", 11),
     ]);
     expect(db.collection("governmentApprovals").docs[0].history).toHaveLength(1);
     for (const row of db.collection("stateApprovalHistory").docs)
       expect(row.history).toHaveLength(1);
+  });
+  it("excludes national metrics and retries stale preloaded snapshots idempotently", async () => {
+    const db = fixture();
+    const national = db.collection("governmentApprovals");
+    const regions = db.collection("stateApprovalHistory");
+    for (const row of regions.docs) row._id = `US:${row.stateId}`;
+    const world: ApprovalSnapshotWorldReads = {
+      gameStateDoc: null,
+      statesByCountry: new Map([
+        [
+          "US",
+          [
+            { _id: "TX", population: 100 },
+            { _id: "CT", population: 100 },
+          ],
+        ],
+      ]),
+      metricsByCountry: new Map([
+        [
+          "US",
+          ["TX", "CT", "federal"].map(
+            (_id) => ({ _id, countryId: "US", economic: {} }) as StateMetrics
+          ),
+        ],
+      ]),
+      groupsByState: new Map(),
+      addressesByCountry: new Map(),
+      formationsByCountry: new Map(),
+      approvalsByCountry: new Map([["US", { ...national.docs[0] } as never]]),
+      regionalHistoryByCountry: new Map([["US", regions.docs.map((row) => ({ ...row }) as never)]]),
+      cabinetsByCountry: new Map(),
+      unionBudgetsByCountry: new Map(),
+      orgStatementModifiersByCountry: new Map(),
+    };
+    await regions.updateOne({ _id: "US:TX" }, approvalDeltaUpdate(-7));
+    const run = () => snapshotApprovalHistory(db as never, "US", 11, undefined, [], [], world);
+    await Promise.all([run(), run()]);
+
+    expect(national.docs[0]).toMatchObject({ lastSnapshotTurn: 11, warExhaustion: -1.1 });
+    expect(national.docs[0].history).toHaveLength(1);
+    expect(regions.docs.map((row) => row.stateId).sort()).toEqual(["CT", "TX"]);
+    expect(regions.docs.find((doc) => doc.stateId === "TX")).toMatchObject({
+      lastSnapshotTurn: 11,
+      approvalAdjustment: -7,
+      history: [expect.objectContaining({ turn: 11 })],
+    });
   });
   it("does not let TX debt alter CT or national performance", async () => {
     const db = fixture();
@@ -173,7 +218,7 @@ describe("atomic approval snapshots", () => {
       row.approvalRating = 70;
     });
     db.collection("governmentApprovals").docs[0].stateAverage = 70;
-    await snapshotApprovalHistory(db as unknown as Db, "US", 11);
+    await snapshotApprovalHistory(db as never, "US", 11);
     expect(db.collection("governmentApprovals").docs[0].stateAverage).toBe(70);
     expect(
       db.collection("stateApprovalHistory").docs.find((row) => row.stateId === "TX")!.approvalRating
@@ -211,7 +256,7 @@ describe("atomic approval snapshots", () => {
       disapprovalRating: 67,
       netApproval: -34,
     });
-    await snapshotApprovalHistory(db as unknown as Db, "US", 11);
+    await snapshotApprovalHistory(db as never, "US", 11);
     expect(db.collection("governmentApprovals").docs[0].approvalAdjustment).toBe(-7);
     expect(db.collection("governmentApprovals").docs[0].activeNationalModifiers).toContainEqual(
       expect.objectContaining({ id: "approval_events", effect: -7 })
@@ -234,14 +279,14 @@ describe("atomic approval snapshots", () => {
       await original(operations.slice(0, 1));
       throw new Error("interrupted rekey");
     });
-    await expect(snapshotApprovalHistory(db as unknown as Db, "US", 11)).rejects.toThrow(
+    await expect(snapshotApprovalHistory(db as never, "US", 11)).rejects.toThrow(
       "interrupted rekey"
     );
     expect(rows.docs.find((row) => row._id === "TX")?.appliedCrisisEffects).toEqual([
       "original-receipt",
     ]);
     failure.mockRestore();
-    await snapshotApprovalHistory(db as unknown as Db, "US", 11);
+    await snapshotApprovalHistory(db as never, "US", 11);
     expect(rows.docs.find((row) => row._id === "US:TX")).toMatchObject({
       approvalAdjustment: -3,
       appliedCrisisEffects: ["original-receipt"],
@@ -252,7 +297,7 @@ describe("atomic approval snapshots", () => {
       history: [{ turn: 1 }],
     });
     const before = structuredClone(rows.docs);
-    await snapshotApprovalHistory(db as unknown as Db, "US", 11);
+    await snapshotApprovalHistory(db as never, "US", 11);
     expect(rows.docs).toEqual(before);
   });
   it("creates a country's own record without inheriting another country's legacy record", async () => {
@@ -265,7 +310,7 @@ describe("atomic approval snapshots", () => {
       appliedCrisisEffects: ["foreign"],
     });
     const before = structuredClone(foreign);
-    await snapshotApprovalHistory(db as unknown as Db, "US", 11);
+    await snapshotApprovalHistory(db as never, "US", 11);
     expect(rows.docs.find((row) => row._id === "TX")).toEqual(before);
     const own = rows.docs.find((row) => row._id === "US:TX")!;
     expect(own.countryId).toBe("US");

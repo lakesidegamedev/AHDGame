@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Election, ElectionVoteTally } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import {
   decideNGPresidentOutcome,

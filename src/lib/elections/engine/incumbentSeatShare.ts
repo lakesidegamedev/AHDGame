@@ -12,7 +12,8 @@
  */
 
 import type { Db } from "mongodb";
-import type { Election, ElectionVoteTally } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { getElectionSeatKey } from "@/lib/turn/autoReelectionEntry";
 import { SINGLE_WINNER_EXECUTIVE_ELECTION_TYPES } from "@/lib/constants/countries";
 import { isSingleSeatLegislativeRace } from "./singleSeatIncumbency";

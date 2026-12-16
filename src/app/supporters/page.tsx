@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getDb } from "@/lib/mongodb";
 import { publicPageMetadata } from "@/lib/siteMetadata";
-import type { PatreonTier, User } from "@/lib/db/types";
-import { isPatreonActive } from "@/lib/db/types";
+import type { PatreonTier } from "@/lib/db/types/patreon";
+import type { User } from "@/lib/db/types/user";
+import { isPatreonActive } from "@/lib/db/types/patreon";
 import { usersCollection } from "@/lib/db/repositories/users";
 
 export const metadata: Metadata = publicPageMetadata({

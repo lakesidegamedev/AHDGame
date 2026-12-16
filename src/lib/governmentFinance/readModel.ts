@@ -1,3 +1,4 @@
+import { readMetricEffectMultiplier } from "@/lib/appropriations/rules/effectStrength";
 import type { DepartmentAccount } from "@/lib/db/types/budget";
 import type { DeliveryMultiplierResolution } from "./deliveryMultiplier";
 import type { LegislationType } from "@/lib/db/types/legislation";
@@ -156,7 +157,10 @@ export function buildDepartmentFinanceReadModel(input: {
           ? {
               outcome: {
                 label: metricLabel(outcome.metricId),
-                deliveredShare: program.implementationFactor,
+                deliveredShare: readMetricEffectMultiplier(
+                  program.implementationFactor,
+                  program.metricEffectMultiplier
+                ),
               },
             }
           : {}),

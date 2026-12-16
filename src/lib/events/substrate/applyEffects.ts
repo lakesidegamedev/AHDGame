@@ -1,3 +1,4 @@
+import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
 import { ensureGovernmentApproval } from "@/lib/approval/ensureGovernmentApproval";
 import type { AnyBulkWriteOperation } from "mongodb";
 import { approvalDeltaUpdate } from "@/lib/approval/rules/adjustment";
@@ -26,6 +27,7 @@ import { creditTreasury, spendFromTreasury } from "@/lib/budget/treasurySpend";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";
 import { loadTreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
+import { cashDebitLegTarget } from "@/lib/resetFinance/treasuryTarget";
 import {
   resumeSettlement,
   settleTransition,
@@ -128,7 +130,7 @@ async function applyCountryEffects(
     );
   }
 
-  const approvalOps: AnyBulkWriteOperation<Document>[] = [];
+  const approvalOps: AnyBulkWriteOperation<GovernmentApproval>[] = [];
   for (const [effectIndex, effect] of effects.entries()) {
     const effectKey = `${ctx.instance._id.toHexString()}:${effectIndex}`;
     switch (effect.type) {
@@ -180,7 +182,7 @@ async function applyCountryEffects(
         approvalOps.push({
           updateOne: {
             filter: {
-              _id: countryId as unknown as ObjectId,
+              _id: countryId,
               ...(ctx.treasuryCashLedgerEnabled ? { appliedEventEffects: { $ne: effectKey } } : {}),
             },
             update: approvalDeltaUpdate(
@@ -290,7 +292,7 @@ async function applyCountryEffects(
   }
   if (approvalOps.length) {
     await ensureGovernmentApproval(ctx.db, [countryId]);
-    await governmentApprovalsCollection<Document>(ctx.db).bulkWrite(approvalOps, { ordered: true });
+    await governmentApprovalsCollection(ctx.db).bulkWrite(approvalOps, { ordered: true });
   }
 }
 
@@ -398,15 +400,18 @@ async function applyFundedCountryTreasuryDelta(
   const amountLocal = Math.abs(deltaAnchor) * localPerAnchor;
   const isSpend = deltaAnchor < 0;
   const valuation = { currencyCode, localPerAnchor };
-  const legs: BankingTransition["legs"] = isSpend
+  const debitTarget = isSpend
+    ? cashDebitLegTarget(context.resetTreasuryTargets, countryId, { countryId }, amountLocal)
+    : undefined;
+  const legs: BankingTransition["legs"] = debitTarget
     ? [
         {
           kind: "debit",
           amount: amountLocal,
           valuation,
-          collection: "federalBudget",
-          filter: { countryId, treasuryCashLocal: { $gte: amountLocal } },
-          path: "treasuryCashLocal",
+          collection: debitTarget.collection,
+          filter: debitTarget.filter,
+          path: debitTarget.path,
           note: "Fund an active national event cost from actual Treasury cash",
         },
         {
@@ -524,10 +529,7 @@ export async function applyCountryApprovalDelta(
   delta: number
 ): Promise<void> {
   if (delta === 0) return;
-  await governmentApprovalsCollection<Document>(db).updateOne(
-    { _id: countryId as unknown as ObjectId },
-    approvalDeltaUpdate(delta)
-  );
+  await governmentApprovalsCollection(db).updateOne({ _id: countryId }, approvalDeltaUpdate(delta));
 }
 
 export async function applyDeclarativeEffects(

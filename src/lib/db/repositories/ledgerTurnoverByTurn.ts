@@ -1,6 +1,21 @@
 import type { Collection, Document } from "mongodb";
 import type { CollectionSource } from "./source";
 
+export type LedgerTurnoverByTurnDoc = {
+  _id: number;
+  accounts: { account: string; turnover: number }[];
+  entryCount?: number;
+  computedAt: Date;
+};
+
+type TurnoverColumns = Omit<LedgerTurnoverByTurnDoc, "accounts"> & {
+  names: string[];
+  amounts: number[];
+  accountCount: number;
+};
+
+export type CompletedLedgerTurn = LedgerTurnoverByTurnDoc | TurnoverColumns;
+
 /**
  * Typed handle on the `ledgerTurnoverByTurn` collection. Every read and write of this
  * collection goes through a handle from here; the data access ratchet rejects

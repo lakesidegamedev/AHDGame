@@ -1,4 +1,4 @@
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { COMMODITY_BASE_PRICES } from "@/lib/constants/commodities";
 import { defaultSupplyRates } from "@/lib/constants/capacityEconomy";
 import { impliedOutputUnits } from "@/lib/market/capital";

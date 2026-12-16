@@ -2,7 +2,7 @@ import { ensureGovernmentApproval } from "@/lib/approval/ensureGovernmentApprova
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import { approvalDeltaUpdate } from "@/lib/approval/rules/adjustment";
 import { type Db } from "mongodb";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import type { CrisisAidCommitment } from "@/lib/db/types/crisisAid";
 import { AID_FAILED_PENALTY, AID_PENALTY_TURNS } from "@/lib/constants/crises";
 import { refundTreasurySpend } from "@/lib/budget/treasurySpend";
@@ -13,19 +13,10 @@ import type { CrisisEffect } from "@/lib/db/types/crisis";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 import type { Document } from "mongodb";
+import type { DeferConflictSideEffect } from "@/lib/livingConflict/processTurn";
 import { crisisAidCommitmentsCollection } from "@/lib/db/repositories/crisisAidCommitments";
 
-/**
- * Classify a bill status as a resolved aid outcome, or null if still in flight.
- *
- * Returning null for non-terminal statuses (incl. `vetoed`/`veto_override`/
- * `enrolled`/`cabinet_review`/`filibustered`) leaves the commitment `pending`.
- * This is safe ONLY because the federal bill engine never *terminates* at
- * `vetoed`: a veto becomes `veto_override`, the override window force-resolves to
- * `signed`/`override_failed`, and unattended `enrolled` bills pocket-sign. If a
- * country is ever added whose bills can permanently rest at `vetoed`, add it to
- * the failed set below — otherwise its aid commitment would never clawback.
- */
+/** Vetoed bills proceed to override handling and keep their commitment pending. */
 export function isResolvedBillStatus(status: Bill["status"]): "passed" | "failed" | null {
   if (status === "signed") return "passed";
   if (status === "failed" || status === "withdrawn" || status === "override_failed")
@@ -50,7 +41,8 @@ async function finalizeCrisisAid(
   db: Db,
   commitment: CrisisAidCommitment,
   passed: boolean,
-  currentTurn: number
+  currentTurn: number,
+  deferSideEffect?: DeferConflictSideEffect
 ): Promise<void> {
   const now = new Date();
   if (passed) {
@@ -59,7 +51,7 @@ async function finalizeCrisisAid(
       { $set: { status: "passed", resolvedAt: now, updatedAt: now } }
     );
     if (claimed.matchedCount === 0) return;
-    await afterCommit(db, () =>
+    await announceAidOutcome(db, deferSideEffect, () =>
       logWireEvent(
         "crisis_aid_passed",
         `Emergency aid from ${commitment.senderCountryId} was approved.`,
@@ -95,7 +87,7 @@ async function finalizeCrisisAid(
   await applyEffectsForCrisis(db, commitment.crisisId, negate(commitment.recoveryEffects));
   await applyCrisisEffects(db, negate(commitment.senderEffects), [], [commitment.senderCountryId]);
   await incApproval(db, commitment.senderCountryId, -AID_FAILED_PENALTY);
-  await afterCommit(db, () =>
+  await announceAidOutcome(db, deferSideEffect, () =>
     logWireEvent(
       "crisis_aid_failed",
       `${commitment.senderCountryId}'s aid bill failed; the pledge was clawed back.`,
@@ -106,20 +98,41 @@ async function finalizeCrisisAid(
   );
 }
 
+async function announceAidOutcome(
+  db: Db,
+  defer: DeferConflictSideEffect | undefined,
+  announce: () => Promise<void>
+): Promise<void> {
+  await afterCommit(db, async () => {
+    if (defer) defer("crisisTurn.aidResolution", announce);
+    else await announce();
+  });
+}
+
 /** Sweep pending commitments whose bills have resolved; finalize each. */
 export async function processCrisisAidResolutions(
   db: Db,
-  currentTurn: number
+  currentTurn: number,
+  deferSideEffect?: DeferConflictSideEffect
 ): Promise<{ passed: number; failed: number }> {
   const pending = await crisisAidCommitmentsCollection(db).find({ status: "pending" }).toArray();
+  if (!pending.length) return { passed: 0, failed: 0 };
+  const billIds = [...new Map(pending.map(({ billId }) => [String(billId), billId])).values()];
+  const bills = await billsCollection(db)
+    .find({ _id: { $in: billIds } }, { projection: { status: 1 } })
+    .toArray();
+  const billsById = new Map(bills.map((bill) => [String(bill._id), bill]));
+
   let passed = 0;
   let failed = 0;
   for (const c of pending) {
-    const bill = await billsCollection(db).findOne({ _id: c.billId });
+    const bill = billsById.get(String(c.billId));
     if (!bill) continue;
     const outcome = isResolvedBillStatus(bill.status);
     if (!outcome) continue;
-    await withSessionDb(db, (tx) => finalizeCrisisAid(tx, c, outcome === "passed", currentTurn));
+    await withSessionDb(db, (tx) =>
+      finalizeCrisisAid(tx, c, outcome === "passed", currentTurn, deferSideEffect)
+    );
     if (outcome === "passed") passed++;
     else failed++;
   }

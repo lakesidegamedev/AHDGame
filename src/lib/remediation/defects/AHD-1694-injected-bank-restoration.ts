@@ -5,7 +5,8 @@ import {
 } from "@/lib/currency/corporationCapital";
 import { restitutionQuote } from "@/lib/currency/rules/restitutionQuote";
 import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
-import type { BankCharterType, Corporation } from "@/lib/db/types";
+import type { BankCharterType } from "@/lib/db/types/bank";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";

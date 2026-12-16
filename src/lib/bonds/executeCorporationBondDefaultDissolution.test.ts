@@ -74,7 +74,8 @@ import { emitTxBulk } from "@/lib/financialTxLog/emit";
 import { payNppBondReturns } from "@/lib/turn/nppBondCash";
 import { executeCorporationBondDefaultDissolution } from "./executeCorporationBondDefaultDissolution";
 import { retireDissolvedCorporationCash } from "./dissolutionCash";
-import type { Corporation, Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 
 function mkCursor(docs: unknown[]) {

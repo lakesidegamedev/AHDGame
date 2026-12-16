@@ -19,6 +19,7 @@ import {
   totalEquityForBonds,
 } from "@/lib/bonds/corporateBondDefault";
 import { previewRestructure } from "@/lib/bonds/restructure";
+import { loadCountryExpectedInflationForBonds } from "@/lib/bonds/expectedInflationSpread";
 import { sectorExitValueByIdAnchor } from "@/lib/bonds/sectorExitBasis";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
 import { sumSectorBookValueAnchor } from "@/lib/corporations/sectorProfitBasis";
@@ -205,6 +206,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const centralBank = centralBanks.find((bank) => bank.countryId === countryId);
     const primeRate =
       centralBank?.primeRate ?? getCountryConfig(countryId).centralBank.defaultPrimeRate;
+    const expectedInflation = await loadCountryExpectedInflationForBonds(db, countryId);
 
     const refiPreview =
       refi.requiredFace > 0
@@ -218,6 +220,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
             primeRate,
             currentTurn,
             fxByCurrency,
+            expectedInflation,
           })
         : null;
 

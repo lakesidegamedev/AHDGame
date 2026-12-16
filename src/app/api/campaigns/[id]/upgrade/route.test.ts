@@ -11,6 +11,9 @@ vi.mock("@/lib/time/gameTime", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   getGameTime: vi.fn().mockResolvedValue({ currentTurn: 13 }),
 }));
+import { POST } from "./route";
+import { getDb } from "@/lib/mongodb";
+import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 
 let db: MockDb;
 
@@ -67,10 +70,8 @@ function makeRequest(body: Record<string, unknown>) {
 }
 
 async function setupRoute() {
-  const { getDb } = await import("@/lib/mongodb");
   vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
 
-  const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
   vi.mocked(requireAuthWithCharacter).mockResolvedValue({ ok: true, user: makeMockUser() } as any);
 
   // Pre-initialize collections so collectionMocks entries exist
@@ -88,8 +89,7 @@ async function setupRoute() {
   db.collectionMocks["campaigns"]!.updateOne.mockResolvedValue({ modifiedCount: 1 });
 }
 
-beforeEach(async () => {
-  vi.resetModules();
+beforeEach(() => {
   vi.clearAllMocks();
   db = createMockDb();
 });
@@ -110,7 +110,6 @@ describe("POST /api/campaigns/[id]/upgrade — primary phase (no multiplier)", (
       endTurn: 40,
     });
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ category: "fundraising" }), { params });
 
@@ -150,7 +149,6 @@ describe("POST /api/campaigns/[id]/upgrade — general phase (1.5x multiplier)",
       endTurn: 40,
     });
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ category: "fundraising" }), { params });
 
@@ -205,7 +203,6 @@ describe("POST /api/campaigns/[id]/upgrade — general phase (1.5x multiplier)",
       ]),
     } as never);
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const targetId = targetOid.toString();
     const res = await POST(makeRequest({ category: "oppositionResearch", targetId }), { params });
@@ -227,7 +224,6 @@ describe("POST /api/campaigns/[id]/upgrade — no election found", () => {
 
     db.collectionMocks["elections"]!.findOne.mockResolvedValue(null);
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ category: "fundraising" }), { params });
 
@@ -260,7 +256,6 @@ it.each(["1953", "1991", "2019", "2027"] as const)(
       primaryEndTurn: 20,
       endTurn: 40,
     });
-    const { POST } = await import("./route");
     const response = await POST(makeRequest({ category: "fundraising" }), {
       params: Promise.resolve({ id: mockCampaignId.toString() }),
     });

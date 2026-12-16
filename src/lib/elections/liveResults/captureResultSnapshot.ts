@@ -1,5 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Election, GameState } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
 import type { ElectionResultSnapshot } from "@/lib/db/types/electionResultSnapshot";
 import { logger } from "@/lib/observability/logger";
 import { buildResultsPayload, snapshotFromPayload } from "./buildResultsPayload";

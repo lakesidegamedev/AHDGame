@@ -9,7 +9,7 @@ import {
   PARTY_SMALL_VALUE_CLASS,
   PartySwatch,
 } from "@/components/party/partyPageStyles";
-import type { CoalitionListItem } from "../coalitionTypes";
+import type { CoalitionListItem } from "../../../../../lib/coalitions/types";
 
 interface CoalitionCardProps {
   coalition: CoalitionListItem;

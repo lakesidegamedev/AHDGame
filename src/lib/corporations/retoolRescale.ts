@@ -17,7 +17,7 @@ import {
 } from "@/lib/constants/capacityEconomy";
 import { rescaleOtherOpexAnchorForRetool } from "@/lib/corporations/physicalPnl";
 import { needsRetoolStockCatchup } from "@/lib/corporations/retooling/rules";
-import type { SectorBuildOrder } from "@/lib/db/types";
+import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";
 
 export interface RetoolRescaleInput {

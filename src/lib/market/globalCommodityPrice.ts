@@ -19,6 +19,8 @@ export function computeGlobalCommodityPrice(args: {
   previousPrice?: number;
   hardPeg?: number;
   nudge?: number;
+  /** Optional dynamic per-turn drift share (funded turns); omitted keeps COMMODITY_PRICE_DRIFT_RATE. */
+  resolveDriftRate?: (previousPrice: number, marketTargetPrice: number) => number;
 }): GlobalCommodityPriceResult {
   const nominalBasePrice = args.realBasePrice * args.nominalIndex;
   const scarcityAdjustedBasePrice = nominalBasePrice * args.scarcityMultiplier;
@@ -31,10 +33,11 @@ export function computeGlobalCommodityPrice(args: {
     args.priceKnee
   );
   const previousPrice = args.previousPrice ?? marketTargetPrice;
+  const driftRate = args.resolveDriftRate
+    ? args.resolveDriftRate(previousPrice, marketTargetPrice)
+    : COMMODITY_PRICE_DRIFT_RATE;
   const driftedPrice =
-    Math.round(
-      (previousPrice + COMMODITY_PRICE_DRIFT_RATE * (marketTargetPrice - previousPrice)) * 100
-    ) / 100;
+    Math.round((previousPrice + driftRate * (marketTargetPrice - previousPrice)) * 100) / 100;
   const appliedPrice = args.hardPeg ?? args.nudge ?? driftedPrice;
 
   return {

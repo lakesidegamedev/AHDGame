@@ -137,11 +137,12 @@ export const UK_COMMONS_CYCLE1_END_TURN = (2024 - STARTING_YEAR) * TURNS_PER_YEA
 
 /**
  * UK parliamentary cycle period in hours (= turns).
- * 5 game-years × 48 turns/year = 240 turns.
- * Each election lasts 48h (24h primary + 24h general); the remaining 192h
- * is a gap before the next election spawns.
+ * Four game years of 48 turns each.
  */
-export const UK_COMMONS_CYCLE_PERIOD_HOURS = TURNS_PER_YEAR * 5; // 240
+export const UK_COMMONS_CYCLE_PERIOD_HOURS = TURNS_PER_YEAR * 4;
+
+/** Each of the five annual council cohorts elects once every five game years. */
+export const UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS = TURNS_PER_YEAR * 5;
 
 /**
  * Senate class stagger in turns from game start (2020).

@@ -10,7 +10,8 @@ import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import { getEnabledCountryIdsFromDb } from "@/lib/countryAccess";
-import type { GameConfig, GameState } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { GameState } from "@/lib/db/types/gameState";
 import {
   DEFAULT_SEED_YEAR,
   GAME_VERSION,

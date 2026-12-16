@@ -309,7 +309,7 @@ export function BondsTable({
                   Maturity
                 </th>
                 <th className="px-4 py-3 text-muted text-body-sm font-medium text-right">Value</th>
-                <th className="px-4 py-3 text-muted text-body-sm font-medium text-right">
+                <th className="relative px-4 py-3 text-muted text-body-sm font-medium text-right">
                   <span className="sr-only">Actions</span>
                 </th>
               </tr>

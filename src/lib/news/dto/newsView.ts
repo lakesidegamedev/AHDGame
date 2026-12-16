@@ -1,4 +1,5 @@
-import type { NewsFeedType, NewsPost, ProfileBorderKey } from "@/lib/db/types";
+import type { NewsFeedType, NewsPost } from "@/lib/db/types/newsPost";
+import type { ProfileBorderKey } from "@/lib/db/types/patreon";
 
 export interface NewsAuthorPresentation {
   authorSequentialId: number | null;
@@ -11,6 +12,7 @@ export interface NewsPostView {
   authorId: string;
   authorSequentialId: number | null;
   authorName: string;
+  publisher?: NewsPost["publisher"];
   authorAvatarUrl: string | null;
   authorParty: string | null;
   authorBorderKey: ProfileBorderKey | null;
@@ -53,6 +55,7 @@ export function serializeNewsPost(
     authorId: post.authorId.toString(),
     authorSequentialId: author.authorSequentialId,
     authorName: post.authorName,
+    ...(post.publisher ? { publisher: post.publisher } : {}),
     authorAvatarUrl: post.authorAvatarUrl ?? null,
     authorParty: post.authorParty ?? null,
     authorBorderKey: author.authorBorderKey,

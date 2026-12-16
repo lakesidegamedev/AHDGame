@@ -9,7 +9,15 @@
  * `currencyCodes.test.ts` pins the map and the forex lists to the economy
  * modules and `currencies.ts`, so the two cannot drift.
  */
-import type { CountryId } from "./countriesCore";
+import type { CountryId } from "./countriesCoreTables";
+
+export type CurrencyCyclePressureRegime =
+  "moderate_strengthen" | "slight_strengthen" | "neutral" | "slight_weaken" | "moderate_weaken";
+
+export interface MonetaryBaseline {
+  targetInflation: number;
+  neutralPrimeRate: number;
+}
 
 /**
  * Currency codes for all countries — active and future.

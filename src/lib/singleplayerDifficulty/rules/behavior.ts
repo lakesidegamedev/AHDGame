@@ -16,7 +16,7 @@
  * behavior wherever a pre-V5 equivalent exists.
  */
 
-import type { SingleplayerDifficulty } from "@/lib/db/types";
+import type { SingleplayerDifficulty } from "@/lib/db/types/gameState";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 
 /** Hard ceiling on concurrently tracked governing goals, at any difficulty. */

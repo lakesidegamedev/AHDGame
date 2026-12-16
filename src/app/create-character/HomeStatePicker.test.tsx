@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { HomeStatePicker } from "./HomeStatePicker";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 function ukRegion(id: string, name: string, economic: number, social: number): State {
   return {

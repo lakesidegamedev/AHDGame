@@ -28,7 +28,7 @@ import {
   setProposalCooldown,
   withdrawVote,
 } from "./proposals";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { POSITION_SHIFT_COOLDOWN_TURNS, PROPOSAL_COOLDOWN_TURNS } from "./proposalConstants";
 import type { CommitteeProposal } from "@/lib/db/types/committeeProposal";
 import * as gameTimeModule from "@/lib/time/gameTime";
@@ -745,6 +745,52 @@ describe("applyElectionDurationEffect (retroactive in-flight extension)", () => 
       ...overrides,
     };
   }
+
+  it.each([96, 167, 168, 420])(
+    "sets UK leadership-only duration %i without touching active ballots or committee settings",
+    async (durationTurns) => {
+      const partyId = makePartyId();
+      const { db, updates, bulkOps } = makeDbStub({
+        party: { _id: partyId, sequentialId: 1, countryId: "UK" },
+        officerElections: [makeOfficerRow()],
+        committeeElections: [makeCommitteeRow()],
+      });
+      await applyElectionDurationEffect(db, {
+        type: "electionDuration",
+        partyId,
+        electionDuration: { durationTurns, leadershipOnly: true },
+      } as unknown as CommitteeProposal);
+      expect(updates).toEqual([
+        expect.objectContaining({
+          collection: "politicalParties",
+          update: {
+            $set: expect.objectContaining({ customUkLeadershipDurationTurns: durationTurns }),
+          },
+        }),
+      ]);
+      expect(bulkOps.nationalPartyElections).toHaveLength(0);
+      expect(bulkOps.nationalCommitteeElections).toHaveLength(0);
+    }
+  );
+
+  it("clears the UK short override when a later standard duration passes", async () => {
+    mockGameTime(120, turnHours(20));
+    const partyId = makePartyId();
+    const { db, updates } = makeDbStub({
+      party: { _id: partyId, sequentialId: 1, countryId: "UK" },
+    });
+    await applyElectionDurationEffect(db, {
+      type: "electionDuration",
+      partyId,
+      electionDuration: { durationTurns: 168 },
+    } as unknown as CommitteeProposal);
+    expect(updates.find((item) => item.collection === "politicalParties")?.update).toEqual(
+      expect.objectContaining({
+        $set: expect.objectContaining({ customElectionDurationTurns: 168 }),
+        $unset: { customUkLeadershipDurationTurns: "" },
+      })
+    );
+  });
 
   it("writes customElectionDurationTurns on the party doc (existing behavior preserved)", async () => {
     mockGameTime(120, turnHours(20));

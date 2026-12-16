@@ -5,7 +5,7 @@ import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { resumeSettlement, settleTransition } from "../settlementJournal";
 import { oid } from "../rules/boundary";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { BankCharter } from "@/lib/db/types/bank";
 import { CORPORATION_FOUNDING_COST } from "@/lib/constants/corporations";
 import { MONEY_MOVE_COLLECTION } from "../moneyMove";

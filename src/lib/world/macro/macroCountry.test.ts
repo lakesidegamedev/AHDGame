@@ -119,7 +119,15 @@ describe("Austria Tier-2 sphere-macro economy", () => {
       db.collection("macroCountries");
       const austria = getAustria1953MacroCountry();
       const findCursor = {
-        toArray: vi.fn().mockResolvedValue([austria]),
+        toArray: vi
+          .fn()
+          .mockResolvedValue([
+            Object.fromEntries(
+              Object.entries(austria).filter(
+                ([key]) => !["contribution", "briefMemory"].includes(key)
+              )
+            ),
+          ]),
         sort: vi.fn().mockReturnThis(),
         limit: vi.fn().mockReturnThis(),
         skip: vi.fn().mockReturnThis(),
@@ -155,6 +163,10 @@ describe("Austria Tier-2 sphere-macro economy", () => {
         db.collectionMocks.macroCountries!.bulkWrite.mock.calls[0]![0][0].updateOne.update.$set;
       expect(setDoc.lastMacroTickTurn).toBe(tickTurn);
       expect(setDoc.contribution.computedOnTurn).toBe(tickTurn);
+      expect(setDoc.contribution).toEqual(computeMacroContribution(austria, tickTurn));
+      expect(db.collectionMocks.macroCountries!.find).toHaveBeenLastCalledWith(expect.any(Object), {
+        projection: { contribution: 0, briefMemory: 0 },
+      });
     });
   });
 

@@ -1,8 +1,9 @@
 import type { Db } from "mongodb";
-import type { StatePartyOrg, PoliticalParty } from "@/lib/db/types";
-import { DE_LAND_VOTE_SHARES_1990 } from "@/lib/seeds/de/deLandVoteShares1990";
-import { DE_LAND_VOTE_SHARES_1953 } from "@/lib/seeds/de/deLandVoteShares1953";
-import { DE_LAND_VOTE_SHARES_2025 } from "@/lib/seeds/de/deLandVoteShares2025";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import { DE_LAND_VOTE_SHARES_1990 } from "@/lib/countries/de/data/deLandVoteShares1990";
+import { DE_LAND_VOTE_SHARES_1953 } from "@/lib/countries/de/data/deLandVoteShares1953";
+import { DE_LAND_VOTE_SHARES_2025 } from "@/lib/countries/de/data/deLandVoteShares2025";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 
 /**

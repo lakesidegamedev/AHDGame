@@ -12,7 +12,7 @@
  * `stateSenateSeats` holds the devolved/regional-council seat count (the Scottish
  * Parliament / Welsh Assembly were created in 1999; the NI Assembly in 1998).
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const ukRegions1999: State[] = [
   // ── England (529 Westminster seats) ──────────────────────────────────────

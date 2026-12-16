@@ -3,15 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { processColdWarTensionTurn } from "./coldWarTensionTurn";
 import { runTensionTurn } from "@/lib/coldwar/tension";
-import {
-  readStandingPressureSnapshot,
-  syncLimitedWarPressureClocks,
-} from "@/lib/coldwar/standingPressure";
+import { livingVietnamAsLegacyState } from "@/lib/livingConflict/vietnamCompat";
+import { listNuclearPrograms } from "@/lib/db/collections/nuclearPrograms";
 
-vi.mock("@/lib/coldwar/standingPressure", () => ({
-  readStandingPressureSnapshot: vi.fn(),
-  syncLimitedWarPressureClocks: vi.fn(),
-}));
+vi.mock("@/lib/livingConflict/vietnamCompat", () => ({ livingVietnamAsLegacyState: vi.fn() }));
+vi.mock("@/lib/db/collections/nuclearPrograms", () => ({ listNuclearPrograms: vi.fn() }));
 vi.mock("@/lib/coldwar/tension", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/coldwar/tension")>();
   return { ...actual, runTensionTurn: vi.fn() };
@@ -20,38 +16,39 @@ vi.mock("@/lib/coldwar/tension", async (importOriginal) => {
 describe("processColdWarTensionTurn", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(readStandingPressureSnapshot).mockResolvedValue({
-      wars: [{ sideACountries: ["US"], sideBCountries: ["CN"], intensity: 70 }],
-      nuclearCountries: new Set(["US", "CN"]),
-      totalWarheads: 1214,
-      warSummary: {
-        nuclearWarIntensity: 70,
-        otherWarIntensity: 0,
-        activeWarCount: 1,
-        nuclearWarCount: 1,
-        nuclearWarMinimumPressure: 48,
-      },
-      pressures: {
-        escalationLevel: 1,
-        activeCrises: 6,
-        totalWarheads: 1214,
-        nuclearWarIntensity: 70,
-        nuclearWarCount: 1,
-        nuclearWarMinimumPressure: 48,
-        otherWarIntensity: 0,
-      },
-    });
+    vi.mocked(livingVietnamAsLegacyState).mockResolvedValue({ level: 1 } as never);
+    vi.mocked(listNuclearPrograms).mockResolvedValue([
+      { _id: "US", warheads: 600 },
+      { _id: "CN", warheads: 614 },
+    ] as never);
     vi.mocked(runTensionTurn).mockResolvedValue({ value: 68.5 } as never);
   });
 
-  it("runs the turn from the shared live standing-pressure snapshot", async () => {
+  function worldDb() {
     const db = createMockDb();
+    db.collection("crises").countDocuments.mockResolvedValue(6);
+    db.collection("conflicts").find.mockReturnValue({
+      toArray: async () => [
+        {
+          _id: "war",
+          sideA: { countries: ["US"] },
+          sideB: { countries: ["CN"] },
+          intensity: 70,
+          limitedWarSinceTurn: 436,
+        },
+      ],
+    } as never);
+    return db;
+  }
+
+  it("runs the turn from the shared live standing-pressure snapshot", async () => {
+    const db = worldDb();
     const gameState = {};
 
     await processColdWarTensionTurn(db as unknown as Db, 436, gameState);
 
-    expect(syncLimitedWarPressureClocks).toHaveBeenCalledWith(db, 436);
-    expect(readStandingPressureSnapshot).toHaveBeenCalledWith(db, 436);
+    expect(db.collection("conflicts").bulkWrite).not.toHaveBeenCalled();
+    expect(db.collection("crises").countDocuments).toHaveBeenCalledWith({ status: "active" });
     expect(runTensionTurn).toHaveBeenCalledWith(db, 436, {
       escalationLevel: 1,
       activeCrises: 6,
@@ -64,7 +61,7 @@ describe("processColdWarTensionTurn", () => {
   });
 
   it("adds bloc-pair floors from 2027, read from alignments and embargoes", async () => {
-    const db = createMockDb();
+    const db = worldDb();
     db.collection("countryAlignments");
     db.collection("tradeEmbargoes");
     db.collectionMocks.countryAlignments!.find.mockReturnValue({

@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";

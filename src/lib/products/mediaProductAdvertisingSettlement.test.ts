@@ -7,10 +7,138 @@ import {
   mediaProductAdvertisingTransition,
   productAdvertisingSettlementKey,
   productAdvertisingTransition,
+  settleProductAdvertisingObligations,
 } from "./mediaProductAdvertisingSettlement";
 import { productAdvertisingDenominationWitness } from "./rules/productAdvertising";
 
 describe("media product advertising denomination recovery", () => {
+  it("keeps independent journal claims when one batched buyer loses its cash guard", async () => {
+    const buyers = [new ObjectId(), new ObjectId()];
+    const sellerId = new ObjectId();
+    const witness = productAdvertisingDenominationWitness({
+      liquidCurrencyCode: "USD",
+      countryId: "US",
+    });
+    const orders = buyers.map((buyerId, index) =>
+      createMediaProductAdvertisingObligation({
+        buyerCorporationId: buyerId.toHexString(),
+        projectId: `batch-${index}`,
+        turn: 8,
+        amountAnchor: 10,
+        buyerCurrencyCode: "USD",
+        buyerLocalPerAnchor: 1,
+        buyerDenomination: witness,
+        sellers: [
+          {
+            corporationId: sellerId.toHexString(),
+            deliveredValueAnchor: 10,
+            currencyCode: "USD",
+            localPerAnchor: 1,
+            ...witness,
+          },
+        ],
+      })!
+    );
+    const db = createInMemoryDb();
+    db.seed("corporations", [
+      ...buyers.map((buyerId, index) => ({
+        _id: buyerId,
+        countryId: "US",
+        liquidCurrencyCode: "USD",
+        liquidCapital: 20,
+        mediaProductAdvertisingObligationsV1: [orders[index]],
+      })),
+      { _id: sellerId, countryId: "US", liquidCurrencyCode: "USD", liquidCapital: 0 },
+    ]);
+    const journal = db.collection("bankMoneyMoves");
+    const insertMany = journal.insertMany.bind(journal);
+    let claims = 0;
+    journal.insertMany = async (documents) => {
+      claims += 1;
+      return insertMany(documents);
+    };
+    const corporations = db.collection("corporations");
+    const bulkWrite = corporations.bulkWrite.bind(corporations);
+    let raced = false;
+    corporations.bulkWrite = async (ops) => {
+      if (
+        !raced &&
+        ops.some(
+          (op) =>
+            (op as { updateOne?: { update?: { $set?: { pendingMoneyMoveReceipt?: unknown } } } })
+              .updateOne?.update?.$set?.pendingMoneyMoveReceipt
+        )
+      ) {
+        raced = true;
+        await corporations.updateOne({ _id: buyers[1] }, { $set: { liquidCapital: 0 } });
+      }
+      return bulkWrite(ops);
+    };
+
+    await settleProductAdvertisingObligations(db as never, buyers, 8, "media", {
+      skipClearing: true,
+    });
+
+    expect(claims).toBe(1);
+    expect(await journal.countDocuments({ kind: "media.product.advertising" })).toBe(2);
+    expect((await corporations.findOne({ _id: buyers[0] }))?.liquidCapital).toBe(10);
+    expect((await corporations.findOne({ _id: buyers[1] }))?.liquidCapital).toBe(0);
+    expect(
+      (await corporations.findOne({ _id: buyers[1] }))?.mediaProductAdvertisingObligationsV1
+    ).toEqual([]);
+    expect(
+      (await db.collection("productAdvertisingClearing").findOne({ _id: "media:USD" }))?.cashLocal
+    ).toBe(10);
+  });
+
+  it("drops a new order that the buyer cannot fund before writing allocations or a journal", async () => {
+    const buyerId = new ObjectId();
+    const sellerId = new ObjectId();
+    const witness = productAdvertisingDenominationWitness({
+      liquidCurrencyCode: "USD",
+      countryId: "US",
+    });
+    const obligation = createMediaProductAdvertisingObligation({
+      buyerCorporationId: buyerId.toHexString(),
+      projectId: "unfunded",
+      turn: 8,
+      amountAnchor: 10,
+      buyerCurrencyCode: "USD",
+      buyerLocalPerAnchor: 1,
+      buyerDenomination: witness,
+      sellers: [
+        {
+          corporationId: sellerId.toHexString(),
+          deliveredValueAnchor: 10,
+          currencyCode: "USD",
+          localPerAnchor: 1,
+          ...witness,
+        },
+      ],
+    });
+    expect(obligation).not.toBeNull();
+    const db = createInMemoryDb();
+    db.seed("corporations", [
+      {
+        _id: buyerId,
+        countryId: "US",
+        liquidCurrencyCode: "USD",
+        liquidCapital: 5,
+        mediaProductAdvertisingObligationsV1: [obligation],
+      },
+      { _id: sellerId, countryId: "US", liquidCurrencyCode: "USD", liquidCapital: 0 },
+    ]);
+
+    await settleMediaProductAdvertisingObligations(db as never, [buyerId], 8);
+
+    expect(
+      (await db.collection("corporations").findOne({ _id: buyerId }))
+        ?.mediaProductAdvertisingObligationsV1
+    ).toEqual([]);
+    expect(await db.collection("productAdvertisingAllocations").find({}).toArray()).toEqual([]);
+    expect(await db.collection("bankMoneyMoves").find({}).toArray()).toEqual([]);
+  });
+
   it("keeps media journal identity and selects manufacturing receipt fields by family", () => {
     const buyerId = new ObjectId();
     const sellerId = new ObjectId();
@@ -232,10 +360,7 @@ describe("media product advertising denomination recovery", () => {
     expect(buyer?.mediaProductAdvertisingObligationsV1).toEqual([]);
     expect(buyer?.mediaProductAdvertisingReceiptV1).toBeUndefined();
     expect(seller?.liquidCapital).toBe(50);
-    const move = (await db.collection("bankMoneyMoves").find({}).toArray())[0] as
-      { status?: string; legs?: Array<{ applied?: boolean }> } | undefined;
-    expect(move?.status).toBe("rejected");
-    expect(move?.legs?.some((leg) => leg.applied)).toBe(false);
+    expect(await db.collection("bankMoneyMoves").find({}).toArray()).toEqual([]);
   });
 
   it("funds the order into the pool and defers a seller whose denomination changed", async () => {

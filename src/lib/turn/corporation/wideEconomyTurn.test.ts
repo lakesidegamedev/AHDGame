@@ -4,6 +4,8 @@ import { makeCorporation } from "@/lib/test-utils/factories";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { CAPITAL_DEPRECIATION_PER_TURN } from "@/lib/market/capital";
+import * as wideEconomyRules from "@/lib/market/producerMarket/wideEconomyRules";
+import { buildProductionTurnWorld } from "./__fixtures__/productionTurnWorld";
 import { prepareProducerSector } from "./producerSectorPlan";
 import { producerWalletId, type ProducerWalletScope } from "./producerMarketPhase";
 import { runFundedProducerTurn } from "./fundedProducerTurn";
@@ -61,6 +63,67 @@ const buildWith = (
     ...extra,
   });
 
+it("keeps a single wallet pair per location and counts wages at every plant", async () => {
+  const { lookups, labour, sectors, turn } = buildProductionTurnWorld({
+    corporations: 2,
+    sectorsPerCorp: 2,
+    liveDocumentShape: true,
+  });
+  lookups.eraUnitScale = 1;
+  for (const [i, sector] of sectors.entries()) {
+    sector.countryId = "US";
+    sector.sectorType = "financial";
+    sector.strategyId = "standard";
+    sector.capitalStock = 240;
+    sector.capacityBookAnchor = 100;
+    sector.buildQueue = [];
+    sector.stateId = i % 2 === 1 ? "US_NY" : "US_CA";
+    sector.producerCapacity = { worldEpoch: "world", turn: turn - 1 };
+    sector.producerInventory = {
+      worldEpoch: "world",
+      turn: turn - 1,
+      inputStock: [],
+      outputStock: [],
+    };
+  }
+  const demand = await buildProducerTurnDemand(demandDb(), {
+    turn,
+    worldEpoch: "world",
+    lookups,
+    sectorOps: [],
+    carry: null,
+    env: {
+      lookups,
+      labour,
+      currentTurn: turn,
+      currentYear: 2019,
+      techTreesEnabled: true,
+      wageIndexByState: new Map(),
+      automationIndexByState: new Map(),
+      labourDemandByState: new Map(),
+      pendingStrikeEvents: [],
+    },
+  });
+  expect(demand.skippedSectors).toEqual([]);
+  const plans = demand.preparedSectors.map(({ plan }) => plan);
+  expect(plans).toHaveLength(4);
+  const [first, second, third] = plans;
+  expect(third.labourRecipientAccountId).toBe(first.labourRecipientAccountId);
+  expect(demand.walletScopes.map((scope) => producerWalletId("world", scope))).toEqual([
+    first.labourRecipientAccountId,
+    first.operatingRecipientAccountId,
+    second.labourRecipientAccountId,
+    second.operatingRecipientAccountId,
+  ]);
+  expect(demand.wageBillByWallet.get(first.labourRecipientAccountId)).toBe(
+    first.labourCost + third.labourCost
+  );
+  expect([...demand.householdForPayee]).toEqual([
+    [first.operatingRecipientAccountId, first.labourRecipientAccountId],
+    [second.operatingRecipientAccountId, second.labourRecipientAccountId],
+  ]);
+});
+
 describe("wider-economy demand", () => {
   it("builds no wider-economy lines at stage 0 or when the turn passes no stage", async () => {
     expect((await buildWith(0, { wideEconomyBaselineTurns: turns })).wideEconomyOrders).toEqual([]);
@@ -87,6 +150,40 @@ describe("wider-economy demand", () => {
     expect(offers).toHaveLength(1);
     expect(offers[0]).toMatchObject({ accountId: "wide:US", countryId: "US", book: "world" });
     expect(offers[0].units).toBeCloseTo(8, 9);
+  });
+
+  it("shares the filtered world offer list across wider-economy buyers on the same route", async () => {
+    const buildOrders = wideEconomyRules.wideEconomyOrders;
+    const spy = vi
+      .spyOn(wideEconomyRules, "wideEconomyOrders")
+      .mockImplementation((input) =>
+        buildOrders(input).flatMap((order) => [order, { ...order, id: `${order.id}:second` }])
+      );
+    try {
+      const currentLookups = lookupsWithIndex(100);
+      const result = await buildWith(1, {
+        wideEconomyBaselineTurns: turns,
+        lookups: {
+          ...currentLookups,
+          tradeRoutes: {
+            affinityFor: (_commodity, seller) => (seller === "CA" ? 1 : 0),
+            importCostMultiplierFor: () => 1,
+          },
+        },
+        backgroundEconomies: ["CA", "JP"].map((countryId) => ({
+          countryId,
+          accountId: `background:${countryId}`,
+          byCommodity: { steel: { supply: 10, demand: 0 } },
+        })),
+      });
+      const steel = result.wideEconomyOrders.filter((order) => order.commodity === "steel");
+      expect(result.backgroundOffers).toHaveLength(2);
+      expect(steel).toHaveLength(2);
+      expect(steel[0].eligibleOfferIds).toEqual([]);
+      expect(steel[1].eligibleOfferIds).toBe(steel[0].eligibleOfferIds);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("gives a lane short in each recent turn a bigger seller, and leaves the buyer as it was", async () => {

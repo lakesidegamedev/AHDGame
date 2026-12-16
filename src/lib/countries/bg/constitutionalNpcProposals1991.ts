@@ -1,7 +1,9 @@
 /** A formed NPC Bulgarian government can introduce a draft for the constituent vote. */
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { Db } from "mongodb";
-import type { ElectedOfficial, GameState, NPP } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import {
   Bg1991ConstitutionalConflict,
   loadBg1991ConstitutionalDecision,

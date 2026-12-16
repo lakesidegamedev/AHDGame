@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { accountAgeBand, captureIntakeEvent } from "@/lib/analytics/intakeEvents";
 import {
   ONBOARDING_STEP_IDS,
@@ -11,7 +11,7 @@ import {
   type OnboardingStepId,
 } from "./checklist";
 import { charactersCollection } from "@/lib/db/repositories/characters";
-import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
+import { readActionHistory } from "@/lib/db/repositories/actionHistory";
 
 /**
  * Persist when each onboarding step was first completed.
@@ -63,11 +63,11 @@ export function newlyCompletedSteps(
 }
 
 async function firstCampaignAt(db: Db, character: StampableCharacter): Promise<Date | null> {
-  const first = await actionLogsCollection<{ createdAt?: Date }>(db)
-    .find({ characterId: character._id, actionType: "campaign" }, { projection: { createdAt: 1 } })
-    .sort({ createdAt: 1 })
-    .limit(1)
-    .next();
+  const [first] = await readActionHistory<{ createdAt?: Date }>(
+    db,
+    { characterId: character._id, actionType: "campaign" },
+    [{ $sort: { createdAt: 1 } }, { $limit: 1 }, { $project: { createdAt: 1 } }]
+  );
   return first?.createdAt instanceof Date ? first.createdAt : null;
 }
 

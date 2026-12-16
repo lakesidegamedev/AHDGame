@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 
 import { MARKET_MODE_ORDER, type MarketSystemMode } from "@/lib/market/modes";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";

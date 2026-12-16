@@ -6,12 +6,12 @@ import {
 } from "./marketPoolQuotes";
 
 describe("quoteEquityPrices", () => {
-  it("quotes a one-percent dealer half spread at target cash", () => {
+  it("quotes a half-percent dealer half spread at target cash", () => {
     expect(quoteEquityPrices({ marketPrice: 10, cashLocal: 100, targetCashLocal: 100 })).toEqual({
       mid: 10,
-      bid: 9.9,
-      ask: 10.1,
-      halfSpread: 0.01,
+      bid: 9.95,
+      ask: 10.05,
+      halfSpread: 0.005,
       cashSkew: 0,
     });
   });
@@ -19,8 +19,8 @@ describe("quoteEquityPrices", () => {
   it("shifts both sides down when cash is scarce without crossing", () => {
     const quote = quoteEquityPrices({ marketPrice: 10, cashLocal: 0, targetCashLocal: 100 });
     expect(quote.cashSkew).toBe(EQUITY_POOL_CASH_SKEW_CAP);
-    expect(quote.bid).toBe(9.6);
-    expect(quote.ask).toBe(9.8);
+    expect(quote.bid).toBe(9.65);
+    expect(quote.ask).toBe(9.75);
     expect(quote.ask).toBeGreaterThanOrEqual(quote.bid);
   });
 
@@ -31,7 +31,7 @@ describe("quoteEquityPrices", () => {
     }
   });
 
-  it("holds the half spread at one percent so a round trip costs about two percent", () => {
-    expect(EQUITY_POOL_HALF_SPREAD).toBe(0.01);
+  it("holds the half spread at half a percent so a round trip costs about one percent", () => {
+    expect(EQUITY_POOL_HALF_SPREAD).toBe(0.005);
   });
 });

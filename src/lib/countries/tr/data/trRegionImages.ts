@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Turkey's eight macro-regions (Wikimedia
  * Commons via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/tr/trRegions.ts` /
+ * (= `states._id`, matching `src/lib/countries/tr/data/trRegions.ts` /
  * `trRegions1953.ts`).
  */
 const TR_REGION_IMAGES: Record<string, string> = {

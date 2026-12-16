@@ -4,7 +4,10 @@
  * and binds one election to that mandate without activating a presidential office.
  */
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type { CountryGameState, Election, State, StateRegistrationPool } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { CountryGameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
+import type { StateRegistrationPool } from "@/lib/db/types/stateRegistrationPool";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
 import { russianPresidentialRegisteredVoters } from "./rules/presidentialElectorate";
 import { calendarTurn, turnToGameMonth } from "@/lib/utils/gameDate";

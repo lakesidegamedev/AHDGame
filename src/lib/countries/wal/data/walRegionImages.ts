@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Wales's six post-independence sub-regions
  * (Wikimedia Commons via the stable Special:FilePath redirect), keyed by
- * region id (= `states._id`, matching `src/lib/seeds/wal/walRegions.ts`).
+ * region id (= `states._id`, matching `src/lib/countries/wal/data/walRegions.ts`).
  */
 const WAL_REGION_IMAGES: Record<string, string> = {
   // Cardiff & South East — Cardiff Castle.

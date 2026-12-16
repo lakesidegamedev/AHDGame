@@ -8,7 +8,8 @@ import {
 } from "@/lib/campaignWireHeadlines";
 import { CAMPAIGN_CATEGORIES } from "@/lib/campaigns/dto/campaignView";
 import type { UpgradeCategory } from "@/lib/campaigns/upgradeCosts";
-import type { Election, PrimaryStateActionKind } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { PrimaryStateActionKind } from "@/lib/db/types/primaryStateAction";
 import { campaignPageHref } from "@/lib/campaignManager/links";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";

@@ -68,6 +68,17 @@ export async function setBankRates(
       error: `Deposit offset ${depositOffset} is outside corridor [${corridors.deposit.minOffset}, ${corridors.deposit.maxOffset}]`,
     };
   }
+  const supMaxDeposit = charter.supervisoryOrder?.maxDepositOffset;
+  if (
+    typeof supMaxDeposit === "number" &&
+    Number.isFinite(supMaxDeposit) &&
+    depositOffset > supMaxDeposit
+  ) {
+    return {
+      ok: false,
+      error: `Deposit offset ${depositOffset} exceeds central bank supervisory cap (${supMaxDeposit} pp)`,
+    };
+  }
   if (!isOffsetInCorridor(lendingOffset, corridors.lending)) {
     return {
       ok: false,

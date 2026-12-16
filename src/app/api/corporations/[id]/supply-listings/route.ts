@@ -13,7 +13,9 @@ import {
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { supplyAgreementRequiresState } from "@/lib/market/commodityMarketScope";
 import { COMMODITY_LABELS, COMMODITY_TYPES } from "@/lib/constants/commodities";
-import type { CorporateSector, GameConfig, State } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { State } from "@/lib/db/types/state";
 import type { SupplyListing, SupplyListingView } from "@/lib/db/types/supplyListing";
 import {
   PUBLISHER_PROJECTION,
@@ -30,6 +32,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { consumerEconomyShare } from "@/lib/market/producerMarket/consumerEconomyRules";
 import { supplyListingsCollection } from "@/lib/db/repositories/supplyListings";
 
 type Context = { params: Promise<{ id: string }> };
@@ -44,14 +47,20 @@ async function access(context: Context) {
   if (denied) return { ok: false as const, response: denied };
   const config = await gameConfigCollection(db).findOne(
     { _id: "default" },
-    { projection: { supplyAgreementsEnabled: 1 } }
+    {
+      projection: {
+        supplyAgreementsEnabled: 1,
+        producerConsumerEconomyStage: 1,
+        producerConsumerEconomyStartTurn: 1,
+      },
+    }
   );
   if (!config?.supplyAgreementsEnabled)
     return {
       ok: false as const,
       response: errorResponse(403, "Supply agreements are not enabled."),
     };
-  return { ok: true as const, db, corp: resolved.corporation, userId: auth.user.userId };
+  return { ok: true as const, db, corp: resolved.corporation, userId: auth.user.userId, config };
 }
 
 /** Read only public advertisements, never private supply agreements. */
@@ -98,7 +107,16 @@ export async function GET(request: Request, context: Context) {
       const problem = supplyAgreementReachProblem({
         commodity: row.commodity,
         stateId: row.stateId,
-        buyerUse: buyerCommodityUse(viewerSectors, row.commodity, turn),
+        buyerUse: buyerCommodityUse(
+          viewerSectors,
+          row.commodity,
+          turn,
+          consumerEconomyShare(
+            a.config?.producerConsumerEconomyStage,
+            a.config?.producerConsumerEconomyStartTurn,
+            turn
+          )
+        ),
       });
       return problem
         ? supplyReachMessage(problem, {

@@ -9,11 +9,8 @@ import {
   OPERATING_SECTOR_TYPE_LABELS,
   type OperatingSectorType,
 } from "@/lib/constants/corporations";
-import {
-  COMMAND_CEILING,
-  computePolicyStance,
-  NPP_DEFAULT_REFORMISM,
-} from "@/lib/constants/commandEconomy";
+import { COMMAND_CEILING, NPP_DEFAULT_REFORMISM } from "@/lib/constants/commandEconomyTables";
+import { computePolicyStance } from "@/lib/economy/rules/commandEconomy";
 import { blackMarketPressure } from "@/lib/economy/commandEconomyState";
 import { aggregateCapacityUtilisation, planFulfillment } from "@/lib/economy/soe";
 

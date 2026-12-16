@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { countRoundTrips } from "@/lib/test-utils/roundTripCounter";
-import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types";
+import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types/indexFund";
 import { MONEY_MOVE_COLLECTION } from "@/lib/banking/moneyMove";
 import { processQueuedRedemptions } from "./fundCron";
 import { isBatchablePayout } from "./queuedPayoutBatch";

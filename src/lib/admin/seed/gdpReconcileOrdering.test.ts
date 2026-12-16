@@ -33,6 +33,15 @@ function read(rel: string): string {
 }
 
 describe("state-GDP reconcile ordering", () => {
+  it("captures the unified Soviet opening after law sync and before the budget snapshot", () => {
+    const source = read("bootstrapGameWorld.ts");
+    const laws = source.indexOf("await seedPoliticalLegislationBaseline(");
+    const opening = source.indexOf("await seedColdWarOpeningFiscalSnapshot(");
+    const snapshot = source.indexOf('guarded("seedInitialBudgetSnapshots"');
+    expect(laws).toBeGreaterThan(-1);
+    expect(opening).toBeGreaterThan(laws);
+    expect(snapshot).toBeGreaterThan(opening);
+  });
   it("runs exactly once, from seedAllCountryData", () => {
     const source = read("bootstrapGameWorld.ts") + "\n" + read("seedCountryData.ts");
     const calls = source.match(/await reconcileStateGdpWithNationalSeeds\(/g) ?? [];

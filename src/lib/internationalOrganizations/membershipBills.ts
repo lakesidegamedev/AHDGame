@@ -10,7 +10,7 @@ import {
 import { ObjectId, type Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import type { InternationalOrganizationProvision } from "@/lib/db/types/legislation";
 import { isMember, recordOrgHistoryEvent } from "@/lib/internationalOrganizations/service";
@@ -27,6 +27,7 @@ import {
 import { removeOrganizationMembership } from "./withdrawalBills";
 import { resolveJoinApplication } from "./joinApplication";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { cashDebitLegTarget } from "@/lib/resetFinance/treasuryTarget";
 
 /**
  * Enactment effects for the `international_organization` bill provision. Each
@@ -102,13 +103,19 @@ async function applyOrgFundProvisionWork(
           },
           { upsert: true }
         );
+        const sourceTarget = cashDebitLegTarget(
+          batch.resetTreasuryTargets,
+          countryId,
+          { countryId },
+          amountLocal
+        );
         const result = await settleOrganizationFundedCashMove(db, batch, {
           key: `organization-capitalization:${billId}:${provisionIndex}`,
           kind: "organization_capitalization",
           source: {
-            collection: "federalBudget",
-            filter: { countryId, treasuryCashLocal: { $gte: amountLocal } },
-            path: "treasuryCashLocal",
+            collection: sourceTarget.collection,
+            filter: sourceTarget.filter,
+            path: sourceTarget.path,
             amount: amountLocal,
             currencyCode: batch.budgetCurrencies.get(countryId) ?? "USD",
             localPerAnchor: treasuryRate,

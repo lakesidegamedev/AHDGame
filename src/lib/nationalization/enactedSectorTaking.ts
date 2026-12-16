@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
-import type { Bill, NationalizeProvision } from "@/lib/db/types";
+import type { Bill, NationalizeProvision } from "@/lib/db/types/legislation";
 import type { CountryId } from "@/lib/constants/countries";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { SectorScope } from "./sectorScope";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { billsCollection } from "@/lib/db/repositories/bills";

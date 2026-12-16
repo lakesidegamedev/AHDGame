@@ -4,7 +4,7 @@ import type {
   ProducerEconomyInput,
   ProducerEconomyResult,
 } from "@/lib/market/producerMarket/productionTypes";
-import { electricityReport } from "./rules/report";
+import { electricityReport, unavailableElectricityReport } from "./rules/report";
 /** A bounded, read-only counterfactual cannot alter authoritative settlement on failure. */
 export function compareElectricity(
   input: ProducerEconomyInput,
@@ -14,6 +14,15 @@ export function compareElectricity(
 ) {
   const network = input.electricityNetwork;
   if (!network || network.mode === "off") return undefined;
+  // On mature worlds (shadow or enforced), the counterfactual always exceeds its
+  // 10 s compute budget and falls back to the unavailable report below.
+  if (input.producers.length > 200) {
+    return unavailableElectricityReport(
+      network,
+      actual,
+      "Comparison skipped on mature world to stay within turn budget. Actual settlement is unchanged."
+    );
+  }
   const start = performance.now();
   try {
     const other = advanceProducerEconomy(
@@ -37,21 +46,10 @@ export function compareElectricity(
   } catch {
     // Only comparison telemetry is lost; authoritative cash and inventory keep
     // the successful actual result and can be retried from its frozen receipt.
-    const report = electricityReport(
+    return unavailableElectricityReport(
       network,
       actual,
-      null,
-      targets,
       "Comparison was not completed within its bounded compute budget or failed validation. Actual settlement is unchanged."
     );
-    return {
-      ...report,
-      off: network.mode === "enforced" ? null : report.off,
-      grid: network.mode === "enforced" ? report.off : null,
-      companies: [],
-      sites: [],
-      routes: [],
-      lines: actual.electricity,
-    };
   }
 }

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 
 const mockLatest = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/turn/turnLogQueries", () => ({ getLatestCompletedTurnRealTime: mockLatest }));

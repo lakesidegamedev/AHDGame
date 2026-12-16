@@ -1,3 +1,4 @@
+import type { NationalCrisisApprovalEffect } from "@/lib/approval/nationalCrisisApproval";
 import { ensureGovernmentApproval } from "@/lib/approval/ensureGovernmentApproval";
 import { loadAccountabilityAttributions } from "./attribution";
 import { regionalApprovalFilter } from "@/lib/approval/rules/regionalIdentity";
@@ -56,15 +57,13 @@ const WITNESS_CAP = 200;
  * Approval is additive, so the effect and its witness land in one document
  * update: the filter refuses a write whose witness is already on the document.
  */
-function witnessedApproval(delta: number, witness: string) {
-  return approvalDeltaUpdate(delta, {
-    appliedCrisisEffects: {
-      $slice: [
-        { $concatArrays: [{ $ifNull: ["$appliedCrisisEffects", []] }, [witness]] },
-        -WITNESS_CAP,
-      ],
-    },
-  });
+function approvalWitness(witness: string) {
+  return {
+    $slice: [
+      { $concatArrays: [{ $ifNull: ["$appliedCrisisEffects", []] }, [witness]] },
+      -WITNESS_CAP,
+    ],
+  };
 }
 
 function shiftId(crisisId: ObjectId, countryId: string, partyId: string, region: string): ObjectId {
@@ -138,7 +137,16 @@ export async function settleCrisisConsequences(
     holderIds.map((id) => id.toString())
   );
 
-  const nationalApproval = new Map<string, number>();
+  const lastHeadAction = new Map<string, number>();
+  for (const entry of instance.ledger) {
+    if (entry.role === "headOfState") {
+      lastHeadAction.set(
+        entry.holderId,
+        Math.max(entry.turn, lastHeadAction.get(entry.holderId) ?? 0)
+      );
+    }
+  }
+  const nationalApproval = new Map<string, NationalCrisisApprovalEffect[]>();
   const stateApproval = new Map<string, { countryId: string; stateId: string; delta: number }>();
   const partyShift = new Map<string, { countryId: string; partyId: string; pct: number }>();
 
@@ -149,10 +157,15 @@ export async function settleCrisisConsequences(
     const countryId = actor.countryId;
 
     if (verdict.role === "headOfState") {
-      nationalApproval.set(
-        countryId,
-        (nationalApproval.get(countryId) ?? 0) + verdict.approvalDelta
-      );
+      const effects = nationalApproval.get(countryId) ?? [];
+      effects.push({
+        holderId: verdict.holderId,
+        holderTurn: lastHeadAction.get(verdict.holderId)!,
+        delta: verdict.approvalDelta,
+        startsAtTurn: turn,
+        expiresAtTurn: turn + ELECTION_SHIFT_TURNS,
+      });
+      nationalApproval.set(countryId, effects);
     } else if (verdict.role === "stateGovernor") {
       const state = actor.stateId;
       if (state) {
@@ -173,9 +186,9 @@ export async function settleCrisisConsequences(
   }
 
   const nationalOps: { key: string; op: AnyBulkWriteOperation<GovernmentApproval> }[] = [];
-  for (const [countryId, delta] of nationalApproval) {
+  for (const [countryId, effects] of nationalApproval) {
     const key = `national:${countryId}`;
-    if (Math.abs(delta) < 0.01 || receipts?.done.has(key)) continue;
+    if (receipts?.done.has(key)) continue;
     const witness = `${targets.crisisId.toHexString()}:${key}`;
     nationalOps.push({
       key,
@@ -185,7 +198,14 @@ export async function settleCrisisConsequences(
             _id: countryId as GovernmentApproval["_id"],
             appliedCrisisEffects: { $ne: witness },
           },
-          update: witnessedApproval(delta, witness),
+          update: [
+            {
+              $set: {
+                [`nationalCrisisApproval.settlement_${targets.crisisId.toHexString()}`]: effects,
+                appliedCrisisEffects: approvalWitness(witness),
+              },
+            },
+          ],
         },
       },
     });
@@ -206,7 +226,7 @@ export async function settleCrisisConsequences(
               $nin: [witness, `${targets.crisisId.toHexString()}:state:${stateId}`],
             },
           },
-          update: witnessedApproval(delta, witness),
+          update: approvalDeltaUpdate(delta, { appliedCrisisEffects: approvalWitness(witness) }),
         },
       },
     });

@@ -1,8 +1,8 @@
+import { logger } from "@/lib/observability/logger";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
 import { ApiError } from "@/lib/api/errors";
-import { logger } from "@/lib/observability/logger";
 import { type Db } from "mongodb";
 import {
   withdrawFromMismatchedPrimaries,
@@ -11,9 +11,11 @@ import {
 } from "@/lib/utils/electionCandidacy";
 import { updatePartyPresence } from "@/lib/turn/partyOrg/presence";
 import { cleanupCaucusParticipationForCharacters } from "@/lib/caucus/cleanupCaucusParticipationForCharacters";
-import type { Character, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { prunePurgeRejoinBlocks } from "@/lib/parties/antiAbuseGuards";
+import { isPermanentlyBannedFromParty } from "@/lib/parties/rules/memberExpulsion";
 import { emitPartyMembershipEvent, buildPartyEventSnapshots } from "@/lib/parties/membershipEvents";
 import { withPartyTerritoryMutation } from "./territoryMutation";
 import { canCharacterJoinParty } from "./partyFrontier";
@@ -52,6 +54,8 @@ export interface ApplyCharacterPartyJoinArgs {
   consumeFreePartyMove?: boolean;
   /** Preserve the explicit staff geography override of the caller. */
   skipGeographyCheck?: boolean;
+  /** Preserve the explicit staff ban override of the caller. */
+  skipBanCheck?: boolean;
 }
 
 /**
@@ -89,6 +93,15 @@ async function applyCharacterPartyJoinInTransaction(
       { countryId, partyId: String(party.sequentialId) },
     ],
     async () => {
+      if (
+        !args.skipBanCheck &&
+        isPermanentlyBannedFromParty(party.expelledMembers, character._id)
+      ) {
+        throw new ApiError(
+          403,
+          `You were expelled from ${party.name} and are banned from rejoining unless party leadership or the committee lifts the ban.`
+        );
+      }
       if (!args.skipGeographyCheck) {
         const eligibility = await canCharacterJoinParty(db, character, party, countryId);
         if (!eligibility.ok) throw new PartyTerritoryError(eligibility.error);
@@ -137,8 +150,9 @@ async function applyCharacterPartyJoinInTransaction(
           now
         );
         if (transferredCount > 0) {
-          console.log(
-            `[Party Join] ${character.name} transferred ${transferredCount} active candidacy(ies) to party ${partyIdStr}`
+          logger.info(
+            "Party Join",
+            `${character.name} transferred ${transferredCount} active candidacy(ies) to party ${partyIdStr}`
           );
         }
       } else {
@@ -150,8 +164,9 @@ async function applyCharacterPartyJoinInTransaction(
           db
         );
         if (withdrawnCount > 0) {
-          console.log(
-            `[Party Join] ${character.name} withdrew from ${withdrawnCount} primary(ies) due to party switch`
+          logger.info(
+            "Party Join",
+            `${character.name} withdrew from ${withdrawnCount} primary(ies) due to party switch`
           );
         }
       }
@@ -166,36 +181,42 @@ async function applyCharacterPartyJoinInTransaction(
           db
         );
         if (cleanup.clearedNationalLeadership.length > 0) {
-          console.log(
-            `[Party Join] ${character.name} vacated national party positions: ${cleanup.clearedNationalLeadership.join(", ")}`
+          logger.info(
+            "Party Join",
+            `${character.name} vacated national party positions: ${cleanup.clearedNationalLeadership.join(", ")}`
           );
         }
         if (cleanup.clearedStateLeadership.length > 0) {
-          console.log(
-            `[Party Join] ${character.name} vacated state party positions: ${cleanup.clearedStateLeadership.join("; ")}`
+          logger.info(
+            "Party Join",
+            `${character.name} vacated state party positions: ${cleanup.clearedStateLeadership.join("; ")}`
           );
         }
         if (cleanup.withdrawnStateElections > 0) {
-          console.log(
-            `[Party Join] ${character.name} withdrew from ${cleanup.withdrawnStateElections} state party election(s)`
+          logger.info(
+            "Party Join",
+            `${character.name} withdrew from ${cleanup.withdrawnStateElections} state party election(s)`
           );
         }
         if (cleanup.withdrawnNationalElections > 0) {
-          console.log(
-            `[Party Join] ${character.name} withdrew from ${cleanup.withdrawnNationalElections} national party election(s)`
+          logger.info(
+            "Party Join",
+            `${character.name} withdrew from ${cleanup.withdrawnNationalElections} national party election(s)`
           );
         }
         if (cleanup.removedFromCommittee) {
-          console.log(`[Party Join] ${character.name} removed from national committee`);
+          logger.info("Party Join", `${character.name} removed from national committee`);
         }
         if (cleanup.withdrawnCommitteeElections > 0) {
-          console.log(
-            `[Party Join] ${character.name} withdrew from ${cleanup.withdrawnCommitteeElections} national committee election(s)`
+          logger.info(
+            "Party Join",
+            `${character.name} withdrew from ${cleanup.withdrawnCommitteeElections} national committee election(s)`
           );
         }
         if (cleanup.withdrawnEndorsements > 0) {
-          console.log(
-            `[Party Join] ${character.name} withdrew ${cleanup.withdrawnEndorsements} player endorsement(s) due to party switch`
+          logger.info(
+            "Party Join",
+            `${character.name} withdrew ${cleanup.withdrawnEndorsements} player endorsement(s) due to party switch`
           );
         }
 
@@ -209,8 +230,9 @@ async function applyCharacterPartyJoinInTransaction(
           now,
         });
         if (caucusCleanup.membershipsClosed > 0) {
-          console.log(
-            `[Party Join] ${character.name} left ${caucusCleanup.membershipsClosed} caucus(es) from former party`
+          logger.info(
+            "Party Join",
+            `${character.name} left ${caucusCleanup.membershipsClosed} caucus(es) from former party`
           );
         }
       }

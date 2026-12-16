@@ -202,6 +202,9 @@ describe("rally is shared between running mate and nominee (augment not double)"
       support: 50,
       campaignSuspended: false,
     });
+    // The guarded atomic update is what returns the new Support and stamps the
+    // shared throttle; there is no second read to rely on.
+    db.collection("electionCandidates").findOneAndUpdate.mockResolvedValue({ support: 60 });
 
     const result = await fireRallyOneShot({
       db: db as unknown as Db,
@@ -210,9 +213,18 @@ describe("rally is shared between running mate and nominee (augment not double)"
     });
 
     expect(result.nextSupport).toBeGreaterThan(50);
-    // The throttle is written on the shared candidate row.
-    const candUpdate = db.collectionMocks.electionCandidates.updateOne.mock.calls[0];
-    expect((candUpdate[1] as { $set?: { lastRallyTurn?: number } }).$set?.lastRallyTurn).toBe(100);
+    // The throttle is written on the shared candidate row by the guarded
+    // pipeline, not by a follow-up update.
+    const candUpdate = db.collectionMocks.electionCandidates.findOneAndUpdate.mock.calls[0];
+    expect(candUpdate[0]).toMatchObject({
+      _id: candidateRowId,
+      status: "active",
+      campaignSuspended: { $ne: true },
+      $or: [{ lastRallyTurn: null }, { lastRallyTurn: { $lt: 100 } }],
+    });
+    const pipeline = candUpdate[1] as { $set?: { lastRallyTurn?: number } }[];
+    expect(pipeline[0]?.$set?.lastRallyTurn).toBe(100);
+    expect(db.collectionMocks.electionCandidates.updateOne).not.toHaveBeenCalled();
   });
 
   it("blocks a same-turn rally once the shared lastRallyTurn is set", async () => {

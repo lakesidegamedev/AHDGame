@@ -20,7 +20,6 @@ import {
 } from "@/lib/politicalLegislation/conditionsSignal";
 import { METRIC_TO_DOMAIN } from "./selectNppBill";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
-import type { Document } from "mongodb";
 
 /**
  * Reduce a national stateMetrics doc to `domain → health` (0–100, higher =
@@ -62,15 +61,13 @@ export async function loadDomainHealth(
   // nothing.
   const [board, doc] = await Promise.all([
     loadNationalPoliticalBoard(db, countryId),
-    (
-      macroMetricsCollection<Document>(db) as import("mongodb").Collection<Record<string, unknown>>
-    ).findOne(
-      { _id: nationalDocId } as unknown as import("mongodb").Filter<Record<string, unknown>>,
+    macroMetricsCollection<{ _id: string; economic?: Record<string, unknown> }>(db).findOne(
+      { _id: nationalDocId },
       { projection: { economic: 1 } }
     ),
   ]);
   return {
-    ...domainHealthFromMetrics(doc as Record<string, unknown> | null),
+    ...domainHealthFromMetrics(doc),
     ...(board ? politicalDomainHealth(board) : {}),
   };
 }

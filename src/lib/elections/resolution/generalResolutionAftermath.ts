@@ -1,16 +1,12 @@
 import type { CanadianRidingResult } from "@/lib/countries/ca/rules/ridingResults";
 /** Follow-on effects once a general election's winners are seated. */
 import { type Db, ObjectId } from "mongodb";
-import type {
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  ElectionStatus,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate, ElectionStatus } from "@/lib/db/types/election";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { getElectionMethod } from "@/lib/elections/electionMethod";
 import { maybeReconcileBundestag } from "@/lib/elections/resolution/germanyAMS";
 import { districtedHouseResolution } from "@/lib/redistricting/districtedHouseResolution";
-import { updatePartyPresence } from "@/lib/turn/partyOrg";
+import { updatePartyPresence } from "@/lib/turn/partyOrg/presence";
 import { updatePoliticianPagesAfterElection } from "@/lib/wiki/updatePoliticianPageOnElection";
 import { logger } from "@/lib/observability/logger";
 import {
@@ -445,7 +441,7 @@ export async function applyGeneralElectionAftermath({
         _id: { $ne: election._id },
       });
       if (remaining === 0) {
-        const { handleRuConvocationReset } = await import("@/lib/turn/ruConvocation");
+        const { handleRuConvocationReset } = await import("@/lib/countries/ru/ruConvocation");
         await handleRuConvocationReset(db, election.cycle ?? 1, now, election.electionType);
       }
     } catch (err) {

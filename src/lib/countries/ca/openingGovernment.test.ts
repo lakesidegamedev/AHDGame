@@ -139,7 +139,7 @@ describe("Canadian opening government and confidence lifecycle", () => {
     const { db } = world(mode);
     expect(await seedCaOpeningGovernment(db, "2027-default")).toBe(false);
   });
-  it("accepts a real MP's motion against an NPC PM, removes the PM and restores their Commons seat", async () => {
+  it("passes a quorate majority of votes cast and restores the former PM's Commons seat", async () => {
     const { mem, db, ids } = world();
     await seedCaOpeningGovernment(db, "2027-default");
     const proposer = new ObjectId();
@@ -159,9 +159,9 @@ describe("Canadian opening government and confidence lifecycle", () => {
       seatsHeld: 1,
       isNPP: false,
     });
-    await mem
-      .collection("electedOfficials")
-      .updateOne({ nppId: ids[1] }, { $set: { seatsHeld: 143 } });
+    const officials = mem.collection("electedOfficials");
+    await officials.updateOne({ nppId: ids[0] }, { $set: { seatsHeld: 121 } });
+    await officials.updateOne({ nppId: ids[1] }, { $set: { seatsHeld: 133 } });
     const { voteId } = await proposeNoConfidence(db, "CA", "test-user", {
       _id: proposer,
       name: "Test MP",
@@ -174,14 +174,14 @@ describe("Canadian opening government and confidence lifecycle", () => {
       await mem.collection("noConfidenceVotes").findOne({ _id: new ObjectId(voteId) })
     ).toMatchObject({
       status: "passed",
-      votesFor: 174,
-      votesAgainst: 169,
+      votesFor: 164,
+      votesAgainst: 121,
       targetPmNppId: ids[0],
       targetPmCharacterId: null,
     });
     expect(await isLegislationFrozen(db, "CA")).toBe(true);
     expect(await mem.collection("npps").findOne({ _id: ids[0] })).toMatchObject({
-      currentOffice: { type: "caCommons", seatsHeld: 169 },
+      currentOffice: { type: "caCommons", seatsHeld: 121 },
     });
     await mem
       .collection("politicalParties")

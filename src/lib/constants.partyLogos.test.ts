@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { PARTY_LOGOS } from "./constants";
 import { politicalParties as usParties } from "./seeds/reference/politicalParties";
-import { ukParties } from "./seeds/uk/ukParties";
-import { deParties } from "./seeds/de/deParties";
+import { ukParties } from "./countries/uk/data/ukParties";
+import { deParties } from "./countries/de/data/deParties";
 import { jpParties } from "@/lib/countries/jp/data/jpParties";
-import { brParties } from "./seeds/br/brParties";
-import { ieParties } from "./seeds/ie/ieParties";
-import { cnParties } from "./seeds/cn/cnParties";
-import { ruParties } from "./seeds/ru/ruParties";
-import { ddParties } from "./seeds/dd/ddParties";
+import { brParties } from "./countries/br/data/brParties";
+import { ieParties } from "./countries/ie/data/ieParties";
+import { cnParties } from "./countries/cn/data/cnParties";
+import { ruParties } from "./countries/ru/data/ruParties";
+import { ddParties } from "./countries/dd/data/ddParties";
 import { caParties } from "./countries/ca/data/caParties";
 
 const ALL_SEEDS = [

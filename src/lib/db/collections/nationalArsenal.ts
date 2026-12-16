@@ -5,7 +5,7 @@ import type { UnitDomain } from "@/lib/db/types/militaryUnit";
 import { type NationalArsenal, EMPTY_ARSENAL_STOCK } from "@/lib/db/types/nationalArsenal";
 import { blendGrade } from "@/lib/military/arsenal";
 
-function arsenals(db: Db) {
+export function nationalArsenalsCollection(db: Db) {
   return db.collection<NationalArsenal>("nationalArsenal");
 }
 
@@ -26,7 +26,7 @@ function emptyArsenal(countryId: string): NationalArsenal {
  * and no reason to write on a read.
  */
 export async function getNationalArsenal(db: Db, countryId: string): Promise<NationalArsenal> {
-  const doc = await arsenals(db).findOne({ countryId: countryId as CountryId });
+  const doc = await nationalArsenalsCollection(db).findOne({ countryId: countryId as CountryId });
   if (!doc) return emptyArsenal(countryId);
   // Back-fill any domain missing from a document written before a domain existed, so callers
   // can index all six without undefined leaking into arithmetic.
@@ -59,7 +59,7 @@ export async function depositLots(
     const current = await getNationalArsenal(db, countryId);
     const blended = blendGrade(current.stock[domain], current.grade[domain], amount, grade);
 
-    await arsenals(db).updateOne(
+    await nationalArsenalsCollection(db).updateOne(
       { countryId: countryId as CountryId },
       {
         $inc: { [`stock.${domain}`]: amount },
@@ -96,7 +96,7 @@ export async function drawLots(
   // Try the full amount first; on failure fall back to whatever the store currently holds.
   // Both attempts are guarded, so a concurrent draw makes this return less rather than
   // driving the stock negative.
-  const full = await arsenals(db).updateOne(
+  const full = await nationalArsenalsCollection(db).updateOne(
     { countryId: countryId as CountryId, [`stock.${domain}`]: { $gte: wanted } },
     { $inc: { [`stock.${domain}`]: -wanted }, $set: { updatedAt: new Date() } }
   );
@@ -106,7 +106,7 @@ export async function drawLots(
   const available = Math.max(0, Math.floor(current.stock[domain]));
   if (available <= 0) return 0;
 
-  const partial = await arsenals(db).updateOne(
+  const partial = await nationalArsenalsCollection(db).updateOne(
     { countryId: countryId as CountryId, [`stock.${domain}`]: { $gte: available } },
     { $inc: { [`stock.${domain}`]: -available }, $set: { updatedAt: new Date() } }
   );
@@ -122,7 +122,7 @@ export async function returnLots(
 ): Promise<void> {
   const amount = Math.max(0, Math.round(lots));
   if (amount <= 0) return;
-  await arsenals(db).updateOne(
+  await nationalArsenalsCollection(db).updateOne(
     { countryId: countryId as CountryId },
     { $inc: { [`stock.${domain}`]: amount }, $set: { updatedAt: new Date() } },
     { upsert: true }

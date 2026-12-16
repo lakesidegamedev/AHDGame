@@ -13,7 +13,7 @@
  * and `transitionHistory`. Phases 4 / 6 populate the rest.
  */
 import type { ObjectId } from "mongodb";
-import type { CountryId, GovernmentType } from "@/lib/constants/countries";
+import type { CountryId, GovernmentType } from "@/lib/constants/countriesCoreTables";
 
 export type RegimeStage = "stable" | "discontent" | "crisis" | "internalChallenge" | "collapse";
 

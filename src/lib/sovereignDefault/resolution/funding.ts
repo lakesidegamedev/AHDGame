@@ -1,9 +1,14 @@
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import {
+  cashCreditLegTarget,
+  loadResetTreasuryCashTargets,
+} from "@/lib/resetFinance/treasuryTarget";
 import type { MoneyMoveRecordLeg } from "@/lib/banking/moneyMove";
 import type { Db } from "mongodb";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
-import type { Corporation, FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CountryId } from "@/lib/constants/countries";
 import { withSessionDb } from "@/lib/db/sessionDb";
 
@@ -59,7 +64,7 @@ export async function fundSovereignResolution(
     }>(db).findOne({ _id: key });
     if (previous) {
       const credit = previous.legs?.find(
-        (leg) => leg.kind === "credit" && leg.path === "treasuryCashLocal"
+        (leg) => leg.kind === "credit" && (leg.path === "treasuryCashLocal" || leg.path === "cash")
       );
       if (
         previous.status !== "applied" ||
@@ -75,6 +80,11 @@ export async function fundSovereignResolution(
       rate = requireCurrencyRate(currency, fx.get(currency));
     const anchor = amount / rate;
     const valuation = { currencyCode: currency, localPerAnchor: rate };
+    const resetTargets = await loadResetTreasuryCashTargets(db, [input.countryId]);
+    const creditTarget = cashCreditLegTarget(resetTargets, input.countryId, {
+      _id: input.budget._id,
+      countryId: input.countryId,
+    });
     const txType =
       input.kind === "bailout" ? "sovereign_bailout_disbursement" : "sovereign_monetization";
     const legs: TransitionLeg[] = [
@@ -82,9 +92,9 @@ export async function fundSovereignResolution(
         kind: "credit",
         amount,
         valuation,
-        collection: "federalBudget",
-        filter: { _id: input.budget._id, countryId: input.countryId },
-        path: "treasuryCashLocal",
+        collection: creditTarget.collection,
+        filter: creditTarget.filter,
+        path: creditTarget.path,
         note: "Deliver spendable sovereign support",
       },
     ];

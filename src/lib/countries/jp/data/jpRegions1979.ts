@@ -11,7 +11,7 @@
  * the **511-seat** Shugiin distribution of the medium-constituency (SNTV) era in
  * force 1976–1993. `stateSenateSeats` is structural.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const jpRegions1979: State[] = [
   {

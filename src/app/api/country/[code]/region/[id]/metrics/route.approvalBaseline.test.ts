@@ -11,7 +11,7 @@ import {
   computeNationalAveragesFromMetrics,
   buildFlatMetrics,
 } from "@/lib/utils/governmentApproval";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 

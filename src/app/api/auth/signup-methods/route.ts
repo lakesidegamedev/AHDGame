@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { isAppleSignInConfigured } from "@/lib/auth/apple";
 import { computeIntakeStatus, type IntakeStatus } from "@/lib/auth/intakeStatus";
 import { authConfig } from "@/lib/config/auth";

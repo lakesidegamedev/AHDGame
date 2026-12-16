@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { generateNPP, type NPPGenerationContext } from "@/lib/npp/generator";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";

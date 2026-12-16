@@ -12,7 +12,7 @@
  * at the 2005 election after devolution). `stateSenateSeats` holds the
  * devolved/regional-council seat count.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const ukRegions2007: State[] = [
   // ── England (529 Westminster seats) ──────────────────────────────────────

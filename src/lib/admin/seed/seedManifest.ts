@@ -364,6 +364,11 @@ export const KNOWN_INCONSISTENCIES: ReadonlyArray<{ collection: string; issue: s
 // ─── The manifest ────────────────────────────────────────────────────────────
 
 export const SEED_MANIFEST: ReadonlyArray<CollectionEntry> = [
+  {
+    name: "actionArchiveReceipts",
+    category: "preserved",
+    notes: "Pending private uploads remain tracked across world resets so cleanup can retry.",
+  },
   ...REFERENCE,
   ...RUNTIME,
   ...PRESERVED,

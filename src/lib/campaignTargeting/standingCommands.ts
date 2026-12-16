@@ -8,7 +8,7 @@ import { withSessionDb } from "@/lib/db/sessionDb";
  * their bonuses persist across races while decaying through the shared rules.
  */
 import { ObjectId, type Db, type ClientSession } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { randomUUID } from "node:crypto";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/api/errors";
 import { runWithDbSession } from "@/lib/db/sessionDb";

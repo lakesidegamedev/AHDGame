@@ -1,7 +1,7 @@
 import { alignSeedIncomeTaxTierRecords } from "@/lib/budget/incomeTaxSeedPolicies";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { logWarning } from "@/lib/utils/errorLog";
-import type { StatePolicyRecord } from "@/lib/db/types";
+import type { StatePolicyRecord } from "@/lib/db/types/legislation";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import type { Document } from "mongodb";
 

@@ -11,7 +11,7 @@
  * so a replayed turn converges instead of doubling.
  */
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { TURNS_PER_DAY } from "@/lib/constants/corporations";
 import {

@@ -6,7 +6,7 @@
 
 import { resolveCampaignPriceLevel } from "./rules/priceLevel";
 import type { Db } from "mongodb";
-import type { ExchangeRate } from "@/lib/db/types";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 
 export { campaignAnchorToLocal, campaignLocalRate, getCampaignCurrency } from "./rules/currency";
 import type { CampaignCurrencyRates } from "./rules/currency";

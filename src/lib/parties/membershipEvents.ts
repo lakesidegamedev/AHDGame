@@ -1,5 +1,8 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Character, GameState, PartyMembershipEvent, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PartyMembershipEvent } from "@/lib/db/types/partyMembershipEvent";
 import type { CountryId } from "@/lib/constants/countries";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

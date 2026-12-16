@@ -87,6 +87,7 @@ describe("legacy documents and v2 documents in the crisis turn", () => {
   it("leaves a v2 document's effects and expiry to the v2 phase", async () => {
     const v2 = createCrisisInstance(legacyDefinitionFor("banking_crisis"), 5);
     await run(crisis({ v2 }), 8);
+    expect(db.collectionMocks.states.find).not.toHaveBeenCalled();
     expect(db.collectionMocks.macroMetrics.updateMany).not.toHaveBeenCalled();
     expect(db.collectionMocks.crises.updateMany).not.toHaveBeenCalled();
   });

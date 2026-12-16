@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { ExtractionContract } from "../types";
+import type { ExtractionContract } from "@/lib/db/types/extractionContract";
 import type { CollectionSource } from "./source";
 
 /**

@@ -1,3 +1,4 @@
+import { withNoStore } from "@/lib/api/withNoStore";
 // GET /api/country/[code]/central-bank/loc - Prime, currency, and LOC snapshot for a central-bank loan page.
 // Auth: requireBasicAuth
 // Errors: 401, 404
@@ -8,7 +9,10 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getDb } from "@/lib/mongodb";
 import { loadCountryCentralBankLoc } from "@/lib/monetaryPolicy/queries/countryCentralBankLoc";
 
-export async function GET(_request: Request, { params }: { params: Promise<{ code: string }> }) {
+export const GET = withNoStore(async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ code: string }> }
+) {
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
@@ -34,4 +38,4 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
   } catch (error) {
     return handleRouteError(error);
   }
-}
+});

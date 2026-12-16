@@ -20,7 +20,7 @@
 import {
   sovereignBondOutstanding,
   type SovereignPrincipalBond,
-} from "@/lib/bonds/sovereignPrincipal";
+} from "@/lib/bonds/sovereignBondPrincipal";
 import { IMF_SOVEREIGN_DEFAULT_RATE } from "@/lib/sovereignDefault/constants";
 
 /** A sovereign bond as read for coupon service: outstanding face plus its fixed coupon (percent). */

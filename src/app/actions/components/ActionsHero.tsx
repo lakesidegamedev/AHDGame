@@ -1,6 +1,6 @@
 "use client";
 
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
@@ -299,7 +299,7 @@ export default function ActionsHero({
             <Meter value={favorability} fillClass="bg-warning" />
             {favDecayDisplay && (
               <div className="mt-1 text-right text-body-sm text-muted">
-                Decay: -{favDecayDisplay}% per turn
+                Natural decay: -{favDecayDisplay} points per turn
               </div>
             )}
           </div>

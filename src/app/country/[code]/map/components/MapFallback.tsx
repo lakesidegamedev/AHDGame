@@ -1,6 +1,5 @@
+import styles from "./atlas.module.css";
+
 export const MapFallback = () => (
-  <div
-    className="w-full animate-pulse rounded-lg bg-card-elevated"
-    style={{ aspectRatio: "960/600", minHeight: 280 }}
-  />
+  <div aria-hidden className={`${styles.mapFallback} w-full animate-pulse bg-card-elevated`} />
 );

@@ -35,19 +35,18 @@ describe("POST /api/webhooks/ask-notification", () => {
   it("resolves users by userId and discordId, creates notifications, reports unknowns positionally", async () => {
     const webUserId = new ObjectId();
     const discordUserId = new ObjectId();
-    db.collectionMocks.users = db.collection("users");
-    db.collectionMocks.users.findOne.mockImplementation(async (query: Record<string, unknown>) => {
-      if (query._id && String(query._id) === String(webUserId)) return { _id: webUserId };
-      if (query.discordId === "555") return { _id: discordUserId };
-      return null;
-    });
+    const users = db.collection("users");
+    users.find
+      .mockReturnValueOnce({ toArray: async () => [{ _id: webUserId }] })
+      .mockReturnValueOnce({ toArray: async () => [{ _id: discordUserId, discordId: "555" }] });
+    const unknownId = new ObjectId();
 
     const { POST } = await import("./route");
     const response = await POST(
       makeRequest({
         events: [
           {
-            userId: webUserId.toHexString(),
+            userId: webUserId.toHexString().toUpperCase(),
             kind: "ask_refund",
             title: "Ask credited a question back",
             body: "b1",
@@ -55,17 +54,41 @@ describe("POST /api/webhooks/ask-notification", () => {
           },
           { discordId: "555", kind: "ask_watch", title: "Your Ask watch fired", body: "b2" },
           { discordId: "never-linked", kind: "ask_correction", title: "t3", body: "b3" },
+          { discordId: "555", kind: "ask_watch", title: "Repeat watch", body: "b4" },
+          {
+            userId: unknownId.toHexString(),
+            discordId: "555",
+            kind: "ask_watch",
+            title: "Explicit user ID wins",
+            body: "b5",
+          },
         ],
       })
     );
     const json = await response.json();
 
     expect(response.status).toBe(200);
-    expect(json.results).toEqual([{ ok: true }, { ok: true }, { error: "unknown_user" }]);
+    expect(json.results).toEqual([
+      { ok: true },
+      { ok: true },
+      { error: "unknown_user" },
+      { ok: true },
+      { error: "unknown_user" },
+    ]);
+    expect(users.find).toHaveBeenCalledTimes(2);
+    expect(users.find).toHaveBeenCalledWith(
+      { _id: { $in: [webUserId, unknownId] } },
+      { projection: { _id: 1 } }
+    );
+    expect(users.find).toHaveBeenCalledWith(
+      { discordId: { $in: ["555", "never-linked"] } },
+      { projection: { _id: 1, discordId: 1 } }
+    );
+    expect(users.findOne).not.toHaveBeenCalled();
 
     const { createNotifications } = await import("@/lib/notifications");
     const inputs = vi.mocked(createNotifications).mock.calls[0][0];
-    expect(inputs).toHaveLength(2);
+    expect(inputs).toHaveLength(3);
     expect(inputs[0]).toMatchObject({
       userId: webUserId,
       type: "ask_refund",
@@ -73,14 +96,14 @@ describe("POST /api/webhooks/ask-notification", () => {
       metadata: { href: "https://ask.lakesidegames.net/", source: "ask" },
     });
     expect(inputs[1]).toMatchObject({ userId: discordUserId, type: "ask_watch" });
+    expect(inputs[2]).toMatchObject({ userId: discordUserId, title: "Repeat watch" });
     // A missing or foreign url falls back to the Ask origin.
     expect(inputs[1].metadata).toMatchObject({ href: "https://ask.lakesidegames.net" });
   });
 
   it("rejects a foreign link target back to the Ask origin", async () => {
     const userId = new ObjectId();
-    db.collectionMocks.users = db.collection("users");
-    db.collectionMocks.users.findOne.mockResolvedValue({ _id: userId });
+    db.collection("users").find.mockReturnValue({ toArray: async () => [{ _id: userId }] });
 
     const { POST } = await import("./route");
     await POST(
@@ -112,7 +135,7 @@ describe("POST /api/webhooks/ask-notification", () => {
     "not a URL",
   ])("falls back for an untrusted notification URL: %s", async (url) => {
     const userId = new ObjectId();
-    db.collection("users").findOne.mockResolvedValue({ _id: userId });
+    db.collection("users").find.mockReturnValue({ toArray: async () => [{ _id: userId }] });
     const { POST } = await import("./route");
     const response = await POST(
       makeRequest({
@@ -136,7 +159,7 @@ describe("POST /api/webhooks/ask-notification", () => {
 
   it("preserves trusted paths, query strings and fragments", async () => {
     const userId = new ObjectId();
-    db.collection("users").findOne.mockResolvedValue({ _id: userId });
+    db.collection("users").find.mockReturnValue({ toArray: async () => [{ _id: userId }] });
     const { POST } = await import("./route");
     const url = "https://ask.lakesidegames.net/question/123?watch=1#answer";
     await POST(

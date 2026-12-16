@@ -9,7 +9,7 @@ import {
 import { referenceValuation } from "./referenceValuation";
 import { executeAgreedAcquisition } from "./executeAgreedAcquisition";
 import { controllerTransferBarrierError } from "./controllerTransferBarrier";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 vi.mock("@/lib/currency/featureFlag", () => ({ isForexEnabled: vi.fn().mockResolvedValue(false) }));
 vi.mock("@/lib/currency/corporationCapital", async (original) => ({

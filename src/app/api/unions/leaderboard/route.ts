@@ -11,7 +11,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
-import type { CorporateSector, Union } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { Union } from "@/lib/db/types/union";
 import { OPERATING_SECTOR_TYPE_LABELS } from "@/lib/constants/corporations";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";

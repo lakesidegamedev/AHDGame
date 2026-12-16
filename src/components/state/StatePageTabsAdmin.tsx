@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import {
   getCountryOfficeType,

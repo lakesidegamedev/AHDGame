@@ -78,7 +78,10 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
       // Refund escrow. offer.escrowAmount is in the LISTING corp's liquidCurrencyCode
       // (Option B); normalize to ₳ via the listing corp's FX, then hop to whatever
       // party the refund lands in.
-      const listingCorp = await corporationsCollection(db).findOne({ _id: offer.corporationId });
+      const listingCorp = await corporationsCollection(db).findOne(
+        { _id: offer.corporationId },
+        { projection: { countryId: 1, liquidCurrencyCode: 1 } }
+      );
       const listingCorpFxRate = await getCorpFxRate(db, listingCorp ?? {});
       const refundAnchor = corpLiquidCapitalToAnchor(
         offer.escrowAmount,
@@ -88,9 +91,12 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
       const currentTurn = await getCurrentTurn(db);
 
       if (offer.buyerCorporationId) {
-        const buyerCorp = await corporationsCollection(db).findOne({
-          _id: offer.buyerCorporationId,
-        });
+        const buyerCorp = await corporationsCollection(db).findOne(
+          {
+            _id: offer.buyerCorporationId,
+          },
+          { projection: { name: 1, countryId: 1, liquidCurrencyCode: 1 } }
+        );
         const buyerFxRate = await getCorpFxRate(db, buyerCorp ?? {});
         const refundInBuyerCapital = anchorToCorpLiquidCapital(
           refundAnchor,

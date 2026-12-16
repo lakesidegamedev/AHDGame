@@ -12,7 +12,7 @@ import { directableFundsFor } from "@/lib/corporations/votes/fundStewardship";
 import { getGameState } from "@/lib/gameState";
 import { totalVotingPower } from "@/lib/corporations/superShares";
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 import { corporationVotesCollection } from "@/lib/db/repositories/corporationVotes";
 

@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { freezeCanadianRidingResult } from "@/lib/countries/ca/ridingResult";
 /**
  * Ordinary completed elections assign winners and advance their next cycle.
@@ -9,14 +10,10 @@ import { isBgFoundingCampaign } from "@/lib/countries/bg/rules/foundingCampaign1
 import { isNativeRussianAssemblyElection } from "@/lib/countries/ru/rules/assemblyElection";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type {
-  Election,
-  ElectedOfficial,
-  ElectionStatus,
-  ElectionVoteTally,
-  OfficeType,
-  CareerEvent,
-} from "@/lib/db/types";
+import type { OfficeType, CareerEvent } from "@/lib/db/types/character";
+import type { Election, ElectionStatus } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import {
   ELECTION_TYPE_SHORT_LABEL,
@@ -27,6 +24,7 @@ import {
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { resolvePresidentElection } from "@/lib/elections/resolution/presidentResolution";
 import { usesTwoRoundSpecialPresident } from "@/lib/elections/rules/twoRoundPresident";
+import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
 import { resolveNGPresidentElection } from "@/lib/elections/resolution/ngPresidentResolution";
 import { COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS } from "@/lib/constants/countries";
 import {
@@ -102,8 +100,10 @@ export async function resolveOneGeneralElection(
     }
   );
   if (claimed.modifiedCount === 0) {
-    console.log(
-      `[Turn] Election ${election._id} (${election.electionType}/${election.state ?? "?"}) already being resolved by another process — skipping`
+    logger.info(
+      "Turn",
+      `Election ${election._id} (${election.electionType}/${election.state ?? "?"}) already being resolved by another process — skipping`,
+      { electionId: election._id, electionType: election.electionType, state: election.state }
     );
     return { resolved: true, newsOutcomes: [] };
   }
@@ -174,7 +174,8 @@ export async function resolveOneGeneralElection(
     // method — `pr_sainteLague` is unique to the DE Landtag — before any other
     // logic runs.
     if (electionMethod === "pr_sainteLague") {
-      const { resolveDELandtagElection } = await import("./germanyLandtag");
+      const { resolveDELandtagElection } =
+        await import("../../countries/de/elections/germanyLandtag");
       if (!tally?.finalized) {
         await resolveDELandtagElection(db, election, now, currentTurn);
       }
@@ -216,8 +217,9 @@ export async function resolveOneGeneralElection(
     }
 
     if (
-      election.electionType === "special_president" &&
-      usesTwoRoundSpecialPresident(election.countryId)
+      (election.electionType === "special_president" &&
+        usesTwoRoundSpecialPresident(election.countryId)) ||
+      usesNationalUsPresidentialVote(election.usPresidentialMethod)
     ) {
       const { resolveSpecialPresidentElection } =
         await import("@/lib/elections/resolution/specialPresidentResolution");
@@ -253,8 +255,10 @@ export async function resolveOneGeneralElection(
       );
       await voidDebateSessionsForElection(db, election._id, now);
       await reconcileGermanElection(db, election, now);
-      console.log(
-        `[Turn] Election ${election._id} (${election.electionType}/${election.state}) recovered — tally was already finalized`
+      logger.info(
+        "Turn",
+        `Election ${election._id} (${election.electionType}/${election.state}) recovered — tally was already finalized`,
+        { electionId: election._id, electionType: election.electionType, state: election.state }
       );
       return { resolved: true, newsOutcomes: [] };
     }
@@ -311,9 +315,11 @@ export async function resolveOneGeneralElection(
       const lastSnapshot = tally.turnSnapshots[tally.turnSnapshots.length - 1];
       if (lastSnapshot.cumulativeVotes && Object.keys(lastSnapshot.cumulativeVotes).length > 0) {
         effectiveVotes = lastSnapshot.cumulativeVotes;
-        console.warn(
-          `[Turn] Election ${election._id} (${election.electionType}/${election.state}): ` +
-            `totalVotes was empty — recovered ${Object.keys(effectiveVotes).length} candidates from last snapshot (turn ${lastSnapshot.turn})`
+        logger.warn(
+          "Turn",
+          `Election ${election._id} (${election.electionType}/${election.state}): ` +
+            `totalVotes was empty — recovered ${Object.keys(effectiveVotes).length} candidates from last snapshot (turn ${lastSnapshot.turn})`,
+          { electionId: election._id, electionType: election.electionType, state: election.state }
         );
       }
     }
@@ -482,9 +488,15 @@ export async function resolveOneGeneralElection(
               careerStage: 0,
               nationId: election.countryId ?? "US",
             });
-            console.log(
-              `[Turn] Cleared currentOffice for character ${incumbent.characterName} ` +
-                `(${election.electionType}/${election.state}${election.senateClass ? ` Class ${election.senateClass}` : ""}) — did not win re-election`
+            logger.info(
+              "Turn",
+              `Cleared currentOffice for character ${incumbent.characterName} ` +
+                `(${election.electionType}/${election.state}${election.senateClass ? ` Class ${election.senateClass}` : ""}) — did not win re-election`,
+              {
+                electionId: election._id,
+                electionType: election.electionType,
+                state: election.state,
+              }
             );
           }
           if (incumbent.nppId) {
@@ -492,9 +504,15 @@ export async function resolveOneGeneralElection(
               { _id: incumbent.nppId, ...officeFilter },
               { $set: { currentOffice: null, updatedAt: now } }
             );
-            console.log(
-              `[Turn] Cleared currentOffice for NPP ${incumbent.characterName} ` +
-                `(${election.electionType}/${election.state}${election.senateClass ? ` Class ${election.senateClass}` : ""}) — did not win re-election`
+            logger.info(
+              "Turn",
+              `Cleared currentOffice for NPP ${incumbent.characterName} ` +
+                `(${election.electionType}/${election.state}${election.senateClass ? ` Class ${election.senateClass}` : ""}) — did not win re-election`,
+              {
+                electionId: election._id,
+                electionType: election.electionType,
+                state: election.state,
+              }
             );
           }
         }
@@ -685,8 +703,14 @@ export async function resolveOneGeneralElection(
             ) {
               await notifyGovernorOfSenateVacancy(db, currentState, currentSenateClass);
             }
-            console.log(
-              `[Turn] NPP ${candidate.characterName} vacated ${currentOffice.type}${currentSenateClass ? ` Class ${currentSenateClass}` : ""} (${currentState}) for new ${officeType.type}${election.senateClass ? ` Class ${election.senateClass}` : ""} (${newState})`
+            logger.info(
+              "Turn",
+              `NPP ${candidate.characterName} vacated ${currentOffice.type}${currentSenateClass ? ` Class ${currentSenateClass}` : ""} (${currentState}) for new ${officeType.type}${election.senateClass ? ` Class ${election.senateClass}` : ""} (${newState})`,
+              {
+                electionId: election._id,
+                electionType: election.electionType,
+                state: election.state,
+              }
             );
           }
         }
@@ -749,8 +773,14 @@ export async function resolveOneGeneralElection(
                 nationId: election.countryId ?? "US",
               });
             }
-            console.log(
-              `[Turn] ${candidate.characterName} vacated ${currentOffice.type}${currentSenateClass ? ` Class ${currentSenateClass}` : ""} (${currentState}) for new ${officeType.type}${election.senateClass ? ` Class ${election.senateClass}` : ""} (${newState})`
+            logger.info(
+              "Turn",
+              `${candidate.characterName} vacated ${currentOffice.type}${currentSenateClass ? ` Class ${currentSenateClass}` : ""} (${currentState}) for new ${officeType.type}${election.senateClass ? ` Class ${election.senateClass}` : ""} (${newState})`,
+              {
+                electionId: election._id,
+                electionType: election.electionType,
+                state: election.state,
+              }
             );
           }
         }
@@ -913,7 +943,11 @@ export async function resolveOneGeneralElection(
               );
             }
           } catch (e) {
-            console.error("Achievement check failed:", e);
+            logger.error("Turn", "Achievement check failed:", e, {
+              electionId: election._id,
+              electionType: election.electionType,
+              state: election.state,
+            });
           }
         }
       }

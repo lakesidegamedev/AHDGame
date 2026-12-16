@@ -20,6 +20,7 @@ describe("profile articles", () => {
     const titled = post(4, {
       feedType: "article",
       title: "A headline",
+      publisher: { id: "company", name: "Northern Gazette" },
       moderation: { status: "visible" },
     });
     db.seed("newsPosts", [
@@ -38,6 +39,8 @@ describe("profile articles", () => {
     expect(result.map((row) => row.id)).toEqual(
       [titled, untitled, legacy].map((row) => row._id.toHexString())
     );
+    expect(result[0].publisher?.name).toBe("Northern Gazette");
+    expect(result[1].publisher).toBeUndefined();
     expect(result[0].title).toBe("A headline");
     expect(result[1].title).toBeNull();
   });

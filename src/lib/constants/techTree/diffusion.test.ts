@@ -10,7 +10,7 @@ import {
 } from "./diffusion";
 import { getStrategyAvailability } from "./strategyAvailability";
 import { TECH_TREE } from "./nodes";
-import type { TechCorpView } from "./selectors";
+import type { TechCorpView } from "./selectorsTables";
 
 const corp: TechCorpView = { type: "energy", unlockedTechNodeIds: [] };
 /** A 2029-tier method with no tech unlock, so only the calendar and diffusion gate it. */

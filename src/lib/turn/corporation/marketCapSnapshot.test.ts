@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import {
   loadPriorCreditRatings,
@@ -6,9 +6,113 @@ import {
   resolveSnapshotDenomination,
   foldDividendTaxIntoTaxMaps,
   isStockMarketCorporation,
+  snapshotMarketCap,
 } from "./marketCapSnapshot";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import type { Corporation } from "@/lib/db/types";
+import type { CorpSnapshot } from "./types";
+
+describe("snapshotMarketCap deferred publication", () => {
+  it("publishes corporation history before queueing the market index and ratings", async () => {
+    const memory = createInMemoryDb();
+    const corpId = new ObjectId();
+    const corp = {
+      _id: corpId,
+      name: "Company",
+      countryId: "US",
+      type: "manufacturing",
+      userId: new ObjectId(),
+      sharePrice: 1,
+      totalShares: 100,
+    } as Corporation;
+    const snapshot = {
+      corpId,
+      actualSharePrice: 2,
+      totalShares: 100,
+      revenue: 10,
+      totalCosts: 5,
+      liquidCapital: 20,
+      income: 5,
+      incomePreDividends: 5,
+      sectorNPV: 100,
+      perTurnBondCouponIncome: 0,
+      perTurnBondInterestExpense: 0,
+      perTurnBondDragOnNetIncome: 0,
+      dividendPaidPerTurn: 0,
+      federalTaxPaid: 0,
+      stateTaxPaid: 0,
+      taxPaidByCountry: new Map(),
+      taxPaidByCountryDomestic: new Map(),
+      taxPaidByCountryForeign: new Map(),
+      taxPaidByState: new Map(),
+      taxPaidByStateDomestic: new Map(),
+      taxPaidByStateForeign: new Map(),
+      marketingStrength: 0,
+      logisticsStrength: 0,
+      rdScore: 0,
+      dividendRate: 0,
+      creditComposite: 0,
+      creditRating: "AA",
+      escrowBalanceAfter: 0,
+    } as CorpSnapshot;
+    memory.seed("corporationHistory", [
+      {
+        _id: new ObjectId(),
+        corporationId: corpId,
+        turn: 3,
+        marketCap: 100,
+        creditRating: "AA",
+      },
+    ]);
+    memory.seed("marketCapHistory", [
+      { _id: new ObjectId(), turn: 3, globalMarketCap: 1000, globalMarketIndex: 1000 },
+    ]);
+    const jobs: Array<() => Promise<void>> = [];
+    await snapshotMarketCap(
+      memory as typeof memory & Db,
+      5,
+      [corp],
+      [snapshot],
+      new Map([[corpId.toString(), corp]]),
+      new Map(),
+      new Date(0),
+      () => 0.5,
+      undefined,
+      undefined,
+      (_label, job) => jobs.push(job)
+    );
+    expect(memory.collection("corporationHistory").docs).toHaveLength(2);
+    expect(memory.collection("marketCapHistory").docs).toHaveLength(1);
+    expect(jobs).toHaveLength(1);
+    await jobs[0]!();
+    expect(memory.collection("marketCapHistory").docs.find((row) => row.turn === 5)).toMatchObject({
+      turn: 5,
+      globalMarketCap: 200,
+      globalMarketIndex: 2000,
+    });
+    const inline = createInMemoryDb();
+    inline.seed("corporationHistory", [
+      { _id: new ObjectId(), corporationId: corpId, turn: 3, marketCap: 100, creditRating: "AA" },
+    ]);
+    inline.seed("marketCapHistory", [
+      { _id: new ObjectId(), turn: 3, globalMarketCap: 1000, globalMarketIndex: 1000 },
+    ]);
+    await snapshotMarketCap(
+      inline as typeof inline & Db,
+      5,
+      [corp],
+      [snapshot],
+      new Map([[corpId.toString(), corp]]),
+      new Map(),
+      new Date(0),
+      () => 0.5
+    );
+    const deferredRow = memory.collection("marketCapHistory").docs.find((row) => row.turn === 5)!;
+    const inlineRow = inline.collection("marketCapHistory").docs.find((row) => row.turn === 5)!;
+    expect({ ...deferredRow, _id: undefined }).toEqual({ ...inlineRow, _id: undefined });
+  });
+});
 
 describe("isStockMarketCorporation", () => {
   it("excludes private and hidden corporations from stock-market capitalization", () => {
@@ -133,6 +237,44 @@ describe("foldDividendTaxIntoTaxMaps (#3115)", () => {
 });
 
 describe("loadPriorCreditRatings", () => {
+  it("uses immediate ratings and queries only missing or unrated corporations", async () => {
+    const memory = createInMemoryDb();
+    const rated = new ObjectId();
+    const unrated = new ObjectId();
+    const gap = new ObjectId();
+    const history = memory.seed("corporationHistory", [
+      { corporationId: unrated, turn: 8, creditRating: "A" },
+      { corporationId: unrated, turn: 9 },
+      { corporationId: gap, turn: 7, creditRating: "BBB" },
+    ]);
+    const aggregate = vi.spyOn(history, "aggregate");
+
+    const ratings = await loadPriorCreditRatings(
+      memory as typeof memory & Db,
+      [rated, unrated, gap],
+      10,
+      [{ corporationId: rated, creditRating: "AA" }, { corporationId: unrated }]
+    );
+
+    expect(ratings).toEqual(
+      new Map([
+        [rated.toHexString(), "AA"],
+        [gap.toHexString(), "BBB"],
+        [unrated.toHexString(), "A"],
+      ])
+    );
+    expect(aggregate.mock.calls.map(([pipeline]) => pipeline?.[0])).toEqual([
+      { $match: { corporationId: { $in: [gap] }, turn: { $lt: 10 } } },
+      {
+        $match: {
+          corporationId: { $in: [unrated] },
+          turn: { $lt: 10 },
+          creditRating: { $exists: true, $type: "string" },
+        },
+      },
+    ]);
+  });
+
   it("returns each corporation's most recent string rating, looking past unrated rows", async () => {
     const memory = createInMemoryDb();
     const rated = new ObjectId();
@@ -149,7 +291,7 @@ describe("loadPriorCreditRatings", () => {
       { _id: new ObjectId(), corporationId: untracked, turn: 10, creditRating: "C" },
     ]);
 
-    const ratings = await loadPriorCreditRatings(memory as unknown as Db, [
+    const ratings = await loadPriorCreditRatings(memory as typeof memory & Db, [
       rated,
       unratedLatest,
       neverRated,
@@ -157,6 +299,14 @@ describe("loadPriorCreditRatings", () => {
 
     expect(Object.fromEntries(ratings)).toEqual({
       [rated.toString()]: "AA",
+      [unratedLatest.toString()]: "BBB",
+    });
+    expect(
+      Object.fromEntries(
+        await loadPriorCreditRatings(memory as typeof memory & Db, [rated, unratedLatest], 10)
+      )
+    ).toEqual({
+      [rated.toString()]: "A",
       [unratedLatest.toString()]: "BBB",
     });
   });

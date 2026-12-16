@@ -30,8 +30,14 @@ import {
   maxPrincipalFromIncome,
   namedLoanPrincipalCap,
 } from "@/lib/banking/rules/lendingMath";
-import { namedLoanHeadroom } from "@/lib/banking/rules/loans";
+import { namedLoanAvailableCash, namedLoanHeadroom } from "@/lib/banking/rules/loans";
+import { sbaRates } from "./sba";
+import { corporateLoanSpreadPp } from "@/lib/banking/rules/corporateUnderwriting";
 import { lifecycleRefusal, type LifecycleAction } from "@/lib/banking/rules/lifecycle";
+import {
+  applySupervisoryLendingCap,
+  isDividendFrozenBySupervisor,
+} from "@/lib/banking/rules/supervision";
 import type { BalanceSheetOptions } from "@/lib/banking/rules/balanceSheet";
 
 /** The balance-sheet reading the snapshot's policy calls for. */
@@ -254,6 +260,12 @@ export function decideBankCommand(
           "The bank failed its stress test, so it may not pay out until it clears."
         );
       }
+      if (isDividendFrozenBySupervisor(active!)) {
+        return refuse(
+          { code: "state", detail: "supervisory_freeze" },
+          "Distributions are frozen under a central bank supervisory order."
+        );
+      }
       const staged = requireStage(charter, "distribute");
       if (staged) return staged;
       // Floor, never round: distributable is bounded by the cash in the vault,
@@ -317,7 +329,13 @@ export function decideBankCommand(
       if (staged) return staged;
       const amount = positiveAmount(command.amount);
       if (amount === null) return refuse({ code: "invalid_amount" }, INVALID_AMOUNT);
-      const allowed = canDraw(active!, amount, snapshot.primeRate, sheetOptions(snapshot));
+      const allowed = canDraw(
+        active!,
+        amount,
+        snapshot.primeRate,
+        sheetOptions(snapshot),
+        snapshot.discountWindowSpreadPp
+      );
       if (!allowed.ok) {
         if (allowed.reason === "no_deposits") {
           return refuse(
@@ -325,14 +343,19 @@ export function decideBankCommand(
             "The window is sized against the deposit base, and this bank has none."
           );
         }
-        const quote = quoteDiscountWindow(active!, snapshot.primeRate, sheetOptions(snapshot));
+        const quote = quoteDiscountWindow(
+          active!,
+          snapshot.primeRate,
+          sheetOptions(snapshot),
+          snapshot.discountWindowSpreadPp
+        );
         return refuse(
           { code: "cap", cap: "discountWindow", max: quote.headroomAnchor },
           "This draw would take the bank past its window limit. A bank needing more than that is not illiquid, it is insolvent."
         );
       }
       const draw = Math.round(amount);
-      const rate = discountWindowRatePercent(snapshot.primeRate);
+      const rate = discountWindowRatePercent(snapshot.primeRate, snapshot.discountWindowSpreadPp);
       return {
         allowed: true,
         derived: { ratePercent: rate, capAnchor: allowed.quote.capAnchor },
@@ -590,19 +613,54 @@ export function decideBankCommand(
         );
       }
       const rates = effectiveBankRatesFromPrime(active!, snapshot.primeRate);
+      const rawCorporateRate =
+        rates.lendingRatePercent + corporateLoanSpreadPp(command.borrower.creditRating);
+      const sbSubsidyPp = Math.max(0, command.borrower.smallBusinessRateSubsidyPp ?? 0);
+      const terms = sbaRates(
+        command.borrower.sba?.benchmark ?? rawCorporateRate,
+        sbSubsidyPp,
+        rawCorporateRate
+      );
       const ratePercent =
         command.borrower.type === "character"
           ? rates.lendingRatePercent + CHARACTER_LOAN_SPREAD_PP
-          : rates.lendingRatePercent;
-      const cashReserves = getCashReserves(active!);
-      const headroom = namedLoanHeadroom(active!, snapshot.reserveRatio, sheetOptions(snapshot));
-      const incomeCap = maxPrincipalFromIncome({
+          : sbSubsidyPp > 0
+            ? terms.borrower
+            : rawCorporateRate;
+      const cashReserves = namedLoanAvailableCash(
+        active!,
+        snapshot.reserveRatio,
+        sheetOptions(snapshot)
+      );
+      if (active!.supervisoryOrder?.lendingCapFraction === 0) {
+        return refuse(
+          { code: "state", detail: "supervisory_lending_freeze" },
+          "New lending is frozen under a central bank supervisory order."
+        );
+      }
+      const headroom = applySupervisoryLendingCap(
+        namedLoanHeadroom(active!, snapshot.reserveRatio, sheetOptions(snapshot)),
+        active!.supervisoryOrder
+      );
+      const rawIncomeCap = maxPrincipalFromIncome({
         incomePerTurn: command.borrower.incomePerTurn,
         ratePercent,
         termTurns: command.termTurns,
         committedPaymentPerTurn: command.borrower.committedPaymentPerTurn,
       });
-      const capInput = { bankCashReserves: cashReserves, lendableHeadroom: headroom, incomeCap };
+      const sbCreditMultiplier =
+        command.borrower.type === "corporation"
+          ? Math.max(1, command.borrower.smallBusinessCreditMultiplier ?? 1)
+          : 1;
+      const incomeCap = rawIncomeCap * sbCreditMultiplier;
+      const capInput = {
+        bankCashReserves: cashReserves,
+        lendableHeadroom: headroom,
+        incomeCap,
+        ...(command.borrower.equityCap !== undefined
+          ? { equityCap: command.borrower.equityCap * sbCreditMultiplier }
+          : {}),
+      };
       const maxPrincipal = namedLoanPrincipalCap(capInput);
       if (principal > maxPrincipal) {
         const bind = bindingNamedLoanCap(capInput);
@@ -613,11 +671,17 @@ export function decideBankCommand(
             ? `Principal exceeds the bank's cash reserves (max ${max})`
             : bind === "headroom"
               ? `Principal exceeds lendable headroom (max ${max})`
-              : `Principal exceeds borrower income limit (max ${max})`
+              : bind === "equity"
+                ? `Principal exceeds corporate leverage limit (max ${max})`
+                : `Principal exceeds borrower income limit (max ${max})`
         );
       }
 
-      const quote = quoteLoanOrigination(principal, snapshot.currency);
+      const quote = quoteLoanOrigination(
+        principal,
+        snapshot.currency,
+        command.borrower.sba?.relief ? 0 : undefined
+      );
       const pending = active!.requireApproval === true;
       const loanDoc = {
         _id: oid(command.loanId),
@@ -630,6 +694,15 @@ export function decideBankCommand(
         originationFee: quote.originationFee,
         outstanding: principal,
         ratePercent,
+        ...(command.borrower.type === "corporation" &&
+        command.borrower.sba &&
+        terms.subsidy > 0 &&
+        ratePercent > 0
+          ? {
+              sbaCountry: command.borrower.sba.country,
+              sbaSubsidyRatio: terms.subsidy / ratePercent,
+            }
+          : {}),
         originatedTurn: snapshot.turn,
         termTurns: command.termTurns,
         status: pending ? "pending" : "current",
@@ -689,7 +762,11 @@ export function decideBankCommand(
                       $inc: {
                         "bankCharter.totalLoans": principal,
                         ...(quote.originationFee > 0
-                          ? { "bankCharter.loanOriginationFeesLifetime": quote.originationFee }
+                          ? {
+                              "bankCharter.loanOriginationFeesLifetime": quote.originationFee,
+                              "bankCharter.namedLoanOriginationFeesPaidLifetime":
+                                quote.originationFee,
+                            }
                           : {}),
                       },
                     },
@@ -742,29 +819,58 @@ export function decideBankCommand(
           `Loan currency ${snapshot.currency} does not match the borrower's treasury currency`
         );
       }
-      const headroom = namedLoanHeadroom(active!, snapshot.reserveRatio, sheetOptions(snapshot));
+      if (active!.supervisoryOrder?.lendingCapFraction === 0) {
+        return refuse(
+          { code: "state", detail: "supervisory_lending_freeze" },
+          "New lending is frozen under a central bank supervisory order."
+        );
+      }
+      const headroom = applySupervisoryLendingCap(
+        namedLoanHeadroom(active!, snapshot.reserveRatio, sheetOptions(snapshot)),
+        active!.supervisoryOrder
+      );
       if (principal > headroom) {
         return refuse(
           { code: "cap", cap: "headroom", max: headroom },
           "Insufficient lendable headroom to fund this loan now"
         );
       }
-      if (principal > getCashReserves(active!)) {
+      const availableCash = namedLoanAvailableCash(
+        active!,
+        snapshot.reserveRatio,
+        sheetOptions(snapshot)
+      );
+      if (principal > availableCash) {
         return refuse(
-          { code: "cap", cap: "cashReserves", max: getCashReserves(active!) },
+          { code: "cap", cap: "cashReserves", max: availableCash },
           "Insufficient cash reserves to fund this loan now"
         );
       }
-      const incomeCap = maxPrincipalFromIncome({
-        incomePerTurn: command.borrower.incomePerTurn,
-        committedPaymentPerTurn: command.borrower.committedPaymentPerTurn,
-        ratePercent: command.ratePercent,
-        termTurns: command.termTurns,
-      });
+      const multiplier =
+        command.borrower.type === "corporation"
+          ? Math.max(1, command.borrower.smallBusinessCreditMultiplier ?? 1)
+          : 1;
+      const incomeCap =
+        multiplier *
+        maxPrincipalFromIncome({
+          incomePerTurn: command.borrower.incomePerTurn,
+          committedPaymentPerTurn: command.borrower.committedPaymentPerTurn,
+          ratePercent: command.ratePercent,
+          termTurns: command.termTurns,
+        });
       if (principal > incomeCap) {
         return refuse(
           { code: "cap", cap: "income", max: incomeCap },
           `Principal exceeds borrower income limit (max ${Math.floor(incomeCap)})`
+        );
+      }
+      if (
+        command.borrower.equityCap !== undefined &&
+        principal > Math.max(0, command.borrower.equityCap * multiplier)
+      ) {
+        return refuse(
+          { code: "cap", cap: "equity", max: Math.max(0, command.borrower.equityCap * multiplier) },
+          `Principal exceeds corporate leverage limit (max ${Math.floor(Math.max(0, command.borrower.equityCap * multiplier))})`
         );
       }
       const quote = quoteLoanOrigination(principal, snapshot.currency, command.originationFee ?? 0);
@@ -822,7 +928,10 @@ export function decideBankCommand(
                 $inc: {
                   "bankCharter.totalLoans": principal,
                   ...(quote.originationFee > 0
-                    ? { "bankCharter.loanOriginationFeesLifetime": quote.originationFee }
+                    ? {
+                        "bankCharter.loanOriginationFeesLifetime": quote.originationFee,
+                        "bankCharter.namedLoanOriginationFeesPaidLifetime": quote.originationFee,
+                      }
                     : {}),
                 },
               },

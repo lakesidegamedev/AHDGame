@@ -1,4 +1,4 @@
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 
 /** Share a buyout over sectors by revenue (evenly when none has revenue); the parts sum to the total. */
 export function splitCompensationBySector(

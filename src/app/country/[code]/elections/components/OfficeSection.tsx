@@ -11,7 +11,7 @@
 import { useMemo } from "react";
 import { useGameClock } from "@/contexts/useGameClock";
 import { ResponsiveTable, type ResponsiveTableColumn } from "@/components/ui";
-import type { CharacterBasic, ElectionDisplay } from "@/lib/db/types";
+import type { CharacterBasic, ElectionDisplay } from "@/lib/db/types/display";
 import { buildElectionHref } from "@/app/elections/electionsHelpers";
 import { resolveEntryAction } from "@/lib/elections/entryEligibility";
 import type { OfficeSection as OfficeSectionModel } from "../electionsSelectors";

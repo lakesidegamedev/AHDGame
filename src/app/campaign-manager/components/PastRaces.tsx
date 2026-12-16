@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { BLEND, FONT } from "@/components/blend/tokens";
 import { readableInk } from "@/lib/elections/marginTierShade";
-import type { SeatCycle } from "@/lib/campaignManager/rules";
+import type { SeatCycle } from "@/lib/campaignManager/rules/seatHistory";
 import { EYEBROW } from "../ui";
 
 const ROW = {

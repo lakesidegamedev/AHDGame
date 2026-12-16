@@ -14,6 +14,7 @@
  *   2023: SOUTH-WEST competitive (Tinubu); SOUTH-EAST LEFT (LP/Obi)
  */
 
+import { censusRecords } from "@/lib/seeds/international/convertLayer1Census";
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import { ngRegionCensusData } from "@/lib/seeds/ng/ngRegionCensusData";
 import type { NGRegionLayer1 } from "@/lib/seeds/ng/ngRegionCensusData";
@@ -294,15 +295,15 @@ function convertCensus(
   raw: Record<string, NGRegionLayer1>
 ): Record<string, Record<string, Record<string, number>>> {
   return Object.fromEntries(
-    Object.entries(raw).map(([regionId, layer1]) => [
+    Object.entries(censusRecords(raw)).map(([regionId, layer1]) => [
       regionId,
       {
-        religion: layer1.religion as unknown as Record<string, number>,
-        ethnicity: layer1.ethnicity as unknown as Record<string, number>,
-        age: layer1.age as unknown as Record<string, number>,
-        education: layer1.education as unknown as Record<string, number>,
-        income: layer1.income as unknown as Record<string, number>,
-        urbanization: layer1.urbanization as unknown as Record<string, number>,
+        religion: layer1.religion,
+        ethnicity: layer1.ethnicity,
+        age: layer1.age,
+        education: layer1.education,
+        income: layer1.income,
+        urbanization: layer1.urbanization,
       },
     ])
   );

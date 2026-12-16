@@ -18,7 +18,7 @@ import { NextResponse, NextRequest } from "next/server";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { AuthUser } from "@/lib/auth";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 
 const mockGetDb = vi.fn();
 vi.mock("@/lib/mongodb", () => ({ getDb: mockGetDb }));

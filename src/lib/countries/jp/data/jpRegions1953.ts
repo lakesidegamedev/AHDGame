@@ -8,7 +8,7 @@
  * Shugiin distribution of the 1953 election. Okinawa was under US occupation
  * until 1972 but is included for structural model integrity.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const jpRegions1953: State[] = [
   {

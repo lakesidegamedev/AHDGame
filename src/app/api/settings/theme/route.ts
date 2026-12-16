@@ -7,7 +7,7 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { themeSchema } from "@/lib/api/schemas/settings";
 import { emit } from "@/lib/events";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { usersCollection } from "@/lib/db/repositories/users";
 
 // PATCH /api/settings/theme — Updates the authenticated user's UI theme preference

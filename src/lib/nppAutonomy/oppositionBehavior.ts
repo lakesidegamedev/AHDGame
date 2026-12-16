@@ -12,7 +12,7 @@
  * sign and gated on the bill being a government bill.
  */
 
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { complianceMultiplier } from "@/lib/turn/npp/crossPressure";
 
 /**

@@ -26,17 +26,15 @@ import dotenv from "dotenv";
 import { MongoClient, ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "../../src/lib/constants/currencies";
 import type { CountryId } from "../../src/lib/constants/countries";
-import type {
-  Bond,
-  Character,
-  PartyBudget,
-  PoliticalParty,
-  State,
-  StateDemographicTurnout,
-  StatePartyOrg,
-  BillWhip,
-  Corporation,
-} from "../../src/lib/db/types";
+import type { BillWhip } from "@/lib/db/types/billWhip";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PartyBudget } from "@/lib/db/types/partyBudget";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 
 type StoredPartyBudget = PartyBudget & { countryId?: CountryId };
 type StoredTurnout = StateDemographicTurnout & { countryId?: CountryId };

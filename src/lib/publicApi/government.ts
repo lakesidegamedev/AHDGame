@@ -1,6 +1,9 @@
 import type { Db, Filter } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { ElectedOfficial, PoliticalParty, Character } from "@/lib/db/types";
+import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS, isParliamentarySystemForGovernmentType } from "@/lib/constants/countries";
 import { getCountryState } from "@/lib/countryState";
@@ -12,8 +15,9 @@ import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParti
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import type { Document } from "mongodb";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 export async function queryGovernment(db: Db, country: string) {
   const countryConfig = COUNTRY_CONFIGS[country as CountryId];
@@ -182,7 +186,12 @@ export async function queryGovernment(db: Db, country: string) {
 
   // Government formation
   const gfCollection = getGovernmentFormationsCollection(db);
-  const gfDoc = await gfCollection.findOne({ countryId: country as CountryId });
+  const gfDoc = await gfCollection.findOne<
+    GovernmentFormation & {
+      governingPartyName?: string | null;
+      coalitionPartyNames?: string[] | null;
+    }
+  >({ countryId: country as CountryId });
 
   let governmentFormation: Record<string, unknown>;
 
@@ -220,12 +229,9 @@ export async function queryGovernment(db: Db, country: string) {
       pmCharacterId: gfDoc.pmCharacterId?.toString() ?? null,
       pmName: gfDoc.pmName ?? null,
       governingPartyId: gfDoc.governingPartyId ?? null,
-      governingPartyName:
-        ((gfDoc as unknown as Record<string, unknown>).governingPartyName as string | null) ?? null,
+      governingPartyName: gfDoc.governingPartyName ?? null,
       coalitionPartyIds: gfDoc.coalitionPartyIds ?? null,
-      coalitionPartyNames:
-        ((gfDoc as unknown as Record<string, unknown>).coalitionPartyNames as string[] | null) ??
-        null,
+      coalitionPartyNames: gfDoc.coalitionPartyNames ?? null,
       totalSeatsSupporting: gfDoc.totalSeatsSupporting ?? 0,
       majorityThreshold: gfDoc.majorityThreshold ?? 0,
       totalSeats: gfDoc.totalSeats ?? 0,

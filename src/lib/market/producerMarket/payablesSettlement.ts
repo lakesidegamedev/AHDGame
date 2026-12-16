@@ -157,6 +157,5 @@ export async function publishProducerPayables(
         throw new Error("Producer payable publication lost its generation guard");
     }
   };
-  await publish("corporation");
-  await publish("economyAccount");
+  await Promise.all([publish("corporation"), publish("economyAccount")]);
 }

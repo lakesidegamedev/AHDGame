@@ -7,7 +7,7 @@ import {
   PARTY_SUBHEADING_CLASS,
   PARTY_VALUE_CLASS,
 } from "@/components/party/partyPageStyles";
-import type { CommitteeData, PartyData } from "./types";
+import type { CommitteeData, PartyData } from "../../../../../../lib/parties/dto/partyView";
 import { NationalPartyCommitteeRoster } from "./NationalPartyCommitteeRoster";
 import { NationalPartyOfficerRow } from "./NationalPartyOfficerRow";
 

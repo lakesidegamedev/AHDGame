@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { restoreFundCashBuffer } from "./fundCron";
 import { sellFundBondHoldingsForCash } from "@/lib/bonds/sellFundBondUnits";
 import { sumFundBondHoldingsValueAnchor } from "@/lib/bonds/fundBondHoldings";
 import { getFundById, updateFundNav } from "./fundQueries";
-import { cancelFundShareOrder } from "./fundShareOrders";
+import { cancelFundShareOrdersBatch } from "./fundShareOrders";
 import { loadQueuedRedemptionUnitsByFundId } from "./fundValuation";
 
 vi.mock("@/lib/bonds/sellFundBondUnits", () => ({ sellFundBondHoldingsForCash: vi.fn() }));
 vi.mock("@/lib/bonds/fundBondHoldings", () => ({ sumFundBondHoldingsValueAnchor: vi.fn() }));
-vi.mock("./fundShareOrders", () => ({ cancelFundShareOrder: vi.fn() }));
+vi.mock("./fundShareOrders", () => ({
+  cancelFundShareOrdersBatch: vi.fn().mockResolvedValue(true),
+}));
 vi.mock("./fundQueries", () => ({ getFundById: vi.fn(), updateFundNav: vi.fn() }));
 vi.mock("./fundValuation", () => ({
   loadOpenOrdersEscrowByFundId: vi.fn().mockResolvedValue(new Map()),
@@ -87,11 +89,13 @@ describe("fund cash buffer restoration", () => {
     const restored = { ...fund, cashAnchor: 600 };
     vi.mocked(getFundById).mockResolvedValue(restored);
     const result = await restoreFundCashBuffer(db, fund, 9600, { USD: 1 }, 74);
-    expect(cancelFundShareOrder).toHaveBeenCalledWith(db, bidId, 74, { fund });
+    expect(cancelFundShareOrdersBatch).toHaveBeenCalledWith(db, fund, [bidId], 74, {
+      ledgerSink: [],
+    });
     expect(sellFundBondHoldingsForCash).not.toHaveBeenCalled();
     expect(result.fund.cashAnchor).toBe(600);
     await restoreFundCashBuffer(db, result.fund, 9600, { USD: 1 }, 75);
-    expect(cancelFundShareOrder).toHaveBeenCalledTimes(1);
+    expect(cancelFundShareOrdersBatch).toHaveBeenCalledTimes(1);
   });
 
   it("leaves a funded buffer and a book without bonds alone", async () => {
