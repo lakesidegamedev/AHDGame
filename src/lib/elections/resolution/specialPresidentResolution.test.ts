@@ -4,6 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   seat: vi.fn(),
   initTally: vi.fn(),
+  initUsTally: vi.fn(),
+  ensureCampaign: vi.fn(),
+  recordTenure: vi.fn(),
+  resolveVp: vi.fn().mockResolvedValue({}),
+  vacate: vi.fn(),
   snapshot: vi.fn(),
   candidateFind: vi.fn(),
   candidateBulk: vi.fn(),
@@ -18,6 +23,19 @@ vi.mock("@/lib/elections/resolution/presidentExecutiveSeating", () => ({
   seatPresidentialExecutive: m.seat,
 }));
 vi.mock("@/lib/elections/engine/tallyManagement", () => ({ initElectionVoteTally: m.initTally }));
+vi.mock("@/lib/elections/presidential/presidentTallyInitialization", () => ({
+  initPresidentVoteTally: m.initUsTally,
+}));
+vi.mock("@/lib/campaigns/createInitialCampaign", () => ({
+  ensureCampaignForCandidate: m.ensureCampaign,
+}));
+vi.mock("@/lib/elections/resolution/presidentialTenureLedger", () => ({
+  recordPresidentialTenure: m.recordTenure,
+}));
+vi.mock("@/lib/elections/resolution/presidentResolution", () => ({
+  resolveVpIds: m.resolveVp,
+  vacatePresidency: m.vacate,
+}));
 vi.mock("@/lib/elections/liveResults/captureResultSnapshot", () => ({
   captureElectionResultSnapshot: m.snapshot,
 }));
@@ -142,6 +160,55 @@ describe("two-round special presidential election", () => {
       348
     );
     expect(result).toBe(true);
+    expect(m.seat).not.toHaveBeenCalled();
+  });
+});
+
+describe("amended US presidential elections", () => {
+  it("certifies the national plurality and seats its ticket without a runoff", async () => {
+    const race = election({
+      electionType: "president",
+      countryId: "US",
+      state: "US",
+      usPresidentialMethod: "national_plurality",
+    });
+    await expect(
+      resolveSpecialPresidentElection(db, race, tally([40, 35, 25]), now, 348)
+    ).resolves.toBe(true);
+
+    expect(m.tallyUpdate.mock.calls[0]![1].$set.usPresidentialResult).toEqual({
+      outcome: "won",
+      winnerId: ids[0]!.toString(),
+    });
+    expect(m.seat).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({ winnerCandidate: expect.objectContaining({ _id: ids[0] }) })
+    );
+    expect(m.recordTenure).toHaveBeenCalledWith(db, "US", "0", expect.any(String));
+    expect(m.candidateBulk).not.toHaveBeenCalled();
+  });
+
+  it("releases first-round filings before opening a runoff under the same method", async () => {
+    const race = election({
+      electionType: "president",
+      countryId: "US",
+      state: "US",
+      usPresidentialMethod: "national_runoff",
+    });
+    await resolveSpecialPresidentElection(db, race, tally([40, 35, 25]), now, 348);
+
+    expect(m.candidateUpdateMany.mock.invocationCallOrder[0]).toBeLessThan(
+      m.candidateBulk.mock.invocationCallOrder[0]!
+    );
+    expect(m.candidateBulk.mock.calls[0]![0]).toHaveLength(2);
+    expect(m.initUsTally).toHaveBeenCalledTimes(1);
+    expect(m.ensureCampaign).toHaveBeenCalledTimes(2);
+    expect(m.electionUpdate.mock.calls[0]![1].$setOnInsert).toMatchObject({
+      status: "active",
+      usPresidentialMethod: "national_runoff",
+      specialPresidentRound: 2,
+      endTurn: 372,
+    });
     expect(m.seat).not.toHaveBeenCalled();
   });
 });

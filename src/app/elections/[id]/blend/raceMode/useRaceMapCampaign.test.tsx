@@ -127,28 +127,31 @@ describe("useRaceMapCampaign", () => {
     expect(screen.getByText("Your campaign here")).toBeTruthy();
   });
 
-  it("offers a manager the build button for the ticket, naming the campaign", async () => {
-    fetchJson.mockResolvedValue({
-      canBuild: true,
-      fxRate: 1,
-      states: [{ stateId: "OH", level: 3, nextCost: 100, builtThisTurn: false }],
-      racePresence: [],
-    });
-    const { result } = renderHook(() => useRaceMapCampaign(election()), {
-      wrapper: wrap(slots(deskFor("owner", true))),
-    });
-    await waitFor(() => expect(result.current.presence?.levels).toEqual({ OH: 3 }));
-    expect(fetchJson.mock.calls[0][0]).toBe(
-      "/api/political-operations/state-org/list?campaignId=c1"
-    );
-    render(<>{result.current.panelExtra?.("OH")}</>);
-    expect(screen.getByRole("button", { name: /Build presence to level 4/ })).toBeTruthy();
-  });
+  it.each([false, true])(
+    "offers the manager the build button even as running mate (%s)",
+    async (canSurrogate) => {
+      fetchJson.mockResolvedValue({
+        canBuild: true,
+        fxRate: 1,
+        states: [{ stateId: "OH", level: 3, nextCost: 100, builtThisTurn: false }],
+        racePresence: [],
+      });
+      const { result } = renderHook(() => useRaceMapCampaign(election()), {
+        wrapper: wrap(slots({ ...deskFor("owner", true), canSurrogate })),
+      });
+      await waitFor(() => expect(result.current.presence?.levels).toEqual({ OH: 3 }));
+      expect(fetchJson.mock.calls[0][0]).toBe(
+        "/api/political-operations/state-org/list?campaignId=c1"
+      );
+      render(<>{result.current.panelExtra?.("OH")}</>);
+      expect(screen.getByRole("button", { name: /Build presence to level 4/ })).toBeTruthy();
+    }
+  );
 
   it("offers the running mate the ticket's level and no build button", async () => {
     // Owner-level view without manage access: the running mate.
     const { result } = renderHook(() => useRaceMapCampaign(election()), {
-      wrapper: wrap(slots(deskFor("owner", false))),
+      wrapper: wrap(slots({ ...deskFor("owner", false), canSurrogate: true })),
     });
     await waitFor(() => expect(result.current.presence?.levels).toEqual({ OH: 3 }));
     expect(fetchJson.mock.calls[0][0]).toBe("/api/political-operations/state-org/list");

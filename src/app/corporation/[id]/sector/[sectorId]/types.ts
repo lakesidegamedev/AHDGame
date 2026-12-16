@@ -743,6 +743,7 @@ export interface PlantsData {
   runReport?: import("@/lib/corporations/queries/sectorRunReport").RunReport | null;
   /** Persisted whole facilities owned by this sector. */
   plantCount?: number;
+  retirement?: import("@/lib/corporations/rules/plantRetirement").PlantRetirementQuote | null;
   /** The strategy the sector runs; with the lane it decides plant size. */
   strategyId?: string | null;
   capacityUnits: number | null;

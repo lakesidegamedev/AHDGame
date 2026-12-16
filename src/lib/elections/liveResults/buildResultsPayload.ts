@@ -15,6 +15,7 @@
 import type { Db } from "mongodb";
 import type { ObjectId } from "mongodb";
 import { loadApportionment } from "@/lib/elections/apportionment";
+import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
 import { computeSeatEstimates } from "@/lib/elections/buildPollingData";
 import { resolvedSeatsEstimate } from "@/lib/elections/resolvedSeatsEstimate";
 import {
@@ -193,15 +194,18 @@ export async function buildResultsPayload(
         opts.apportionmentYear ?? gameState?.currentYear,
         opts.houseSeatsByState
       );
-      for (const u of apportionment.electoralVoteUnits) evByUnit.set(u.unitId, u.ev);
+      const usesElectoralCollege = !usesNationalUsPresidentialVote(election.usPresidentialMethod);
+      if (usesElectoralCollege) {
+        for (const u of apportionment.electoralVoteUnits) evByUnit.set(u.unitId, u.ev);
+        totalEv = apportionment.electoralVoteUnits.reduce((s, u) => s + u.ev, 0);
+        evNeeded = electoralMajorityFor(totalEv);
+      }
       unitIds = [
         ...new Set([
           ...apportionment.electoralVoteUnits.map((u) => u.unitId),
           ...Object.keys(unitVotes).filter(hasVotes),
         ]),
       ];
-      totalEv = apportionment.electoralVoteUnits.reduce((s, u) => s + u.ev, 0);
-      evNeeded = electoralMajorityFor(totalEv);
     } else {
       // Non-US presidents: popular vote per region. The tally may carry
       // vestigial all-zero US unit keys from init — scope to the country's

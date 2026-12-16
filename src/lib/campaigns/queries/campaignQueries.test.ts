@@ -314,10 +314,45 @@ async function setUpOwnedCampaign() {
   });
   db.collectionMocks["politicalParties"]!.findOne.mockResolvedValue(null);
 
-  return { db, campaignId, user };
+  return { db, campaign, campaignId, user };
 }
 
 describe("getCampaignDetail", () => {
+  it.each([false, true])(
+    "reports running-mate and management roles independently (appointed: %s)",
+    async (appointed) => {
+      const { db, campaign, campaignId, user } = await setUpOwnedCampaign();
+      const runningMateId = user.character!._id;
+      // Use a different account so the fixture's inactive nominee is not owned by the viewer.
+      const viewer = { ...user, userId: new ObjectId().toString() };
+      if (appointed) {
+        campaign.managers = [
+          {
+            userId: new ObjectId(viewer.userId),
+            characterId: runningMateId,
+            appointedAt: new Date(),
+          },
+        ];
+      }
+      db.collection("electionCandidates").findOne.mockResolvedValue({ runningMateId });
+
+      const result = await getCampaignDetail(db as never, campaignId, viewer);
+      expect(result).toMatchObject({
+        accessLevel: "owner",
+        isRunningMate: true,
+        isManagerOrNominee: appointed,
+        canAppointManagers: false,
+      });
+      expect(result.runningMateSurrogate).toBeDefined();
+    }
+  );
+
+  it("reports management permission for the nominee on an inactive owned profile", async () => {
+    const { db, campaignId, user } = await setUpOwnedCampaign();
+    const result = await getCampaignDetail(db as never, campaignId, user);
+    expect(result).toMatchObject({ isManagerOrNominee: true, isRunningMate: false });
+  });
+
   it("shows the latest settled media order in treasury currency to the campaign owner", async () => {
     const { db, campaignId, user } = await setUpOwnedCampaign();
     db.collection("bankMoneyMoves");

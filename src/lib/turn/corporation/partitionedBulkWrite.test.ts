@@ -69,6 +69,24 @@ describe("partitionBulkOpsById", () => {
     }
   });
 
+  it("assigns contiguous ranks by first sight and keeps string and ObjectId keys distinct", () => {
+    const id = new ObjectId();
+    const update = (_id: ObjectId | string): Op => ({
+      updateOne: { filter: { _id } as Document, update: { $set: { done: true } } },
+    });
+    const first = update(id);
+    const second = update(id.toHexString());
+    const third = update("another");
+    const repeat = update(new ObjectId(id));
+    const fourth = update(new ObjectId());
+    const ops = [first, second, third, repeat, fourth];
+    expect(partitionBulkOpsById(ops, 2)).toEqual([
+      [first, second, repeat],
+      [third, fourth],
+    ]);
+    expect(partitionBulkOpsById(ops, 8)).toEqual([[first, repeat], [second], [third], [fourth]]);
+  });
+
   it("refuses to split ops that are not keyed by a plain _id", () => {
     const _id = new ObjectId();
     const keyed: Op = { updateOne: { filter: { _id }, update: { $set: { a: 1 } } } };

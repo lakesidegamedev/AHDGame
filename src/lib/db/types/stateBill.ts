@@ -75,6 +75,7 @@ export type StateBillProvision =
   | ResetLawProvision;
 
 export interface StateBill {
+  usPresidentialAmendmentId?: ObjectId;
   supplyPlan?: FiledSupplyPlan;
   supplyStatement?: SupplyStatement;
   supplyOutcome?: "enacted" | "ineligible";

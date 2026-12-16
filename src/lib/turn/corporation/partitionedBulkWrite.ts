@@ -44,19 +44,24 @@ export function partitionBulkOpsById<T extends Document>(
   ops: readonly AnyBulkWriteOperation<T>[],
   partitions: number
 ): AnyBulkWriteOperation<T>[][] | null {
-  const keys: string[] = [];
+  const ranks = new Uint32Array(ops.length);
+  let position = 0;
   const firstSeen = new Map<string, number>();
   for (const op of ops) {
     const key = bulkOperationId(op);
     if (key === null) return null;
-    keys.push(key);
-    if (!firstSeen.has(key)) firstSeen.set(key, firstSeen.size);
+    let rank = firstSeen.get(key);
+    if (rank === undefined) {
+      rank = firstSeen.size;
+      firstSeen.set(key, rank);
+    }
+    ranks[position++] = rank;
   }
   const count = Math.max(1, Math.min(partitions, firstSeen.size));
   const groups: AnyBulkWriteOperation<T>[][] = Array.from({ length: count }, () => []);
   for (let index = 0; index < ops.length; index++) {
     // Contiguous ranges of documents, by first appearance.
-    const group = Math.floor((firstSeen.get(keys[index]!)! * count) / firstSeen.size);
+    const group = Math.floor((ranks[index] * count) / firstSeen.size);
     groups[group]!.push(ops[index]!);
   }
   return groups;

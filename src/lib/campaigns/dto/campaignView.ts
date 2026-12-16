@@ -56,12 +56,9 @@ export interface CampaignData {
    */
   isArchived: boolean;
 
-  /**
-   * True when the viewer owns the ticket's running mate. A running mate gets an
-   * owner-level VIEW of the ticket campaign, but a narrower set of ACTIONS:
-   * rally, the fundraising ops lane, and the surrogate panel only. Every other
-   * manage control stays manager/nominee-only, client-side and server-side.
-   */
+  /** Management role, independent of visibility, running-mate role and campaign status. */
+  isManagerOrNominee: boolean;
+  /** Running-mate role; alone, it only enables surrogate actions. */
   isRunningMate: boolean;
   /**
    * Running-mate surrogate pool snapshot, present only for a running-mate viewer

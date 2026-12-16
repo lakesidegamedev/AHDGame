@@ -170,9 +170,8 @@ export async function getCampaignDetail(
       : Promise.resolve(false),
     getPartyTreasuryAccess(db, campaign, election, user, detailPreset),
   ]);
-  // Running mate gets owner-level view (canSeeExact) but a narrower action
-  // set, enforced by client and server route gates, not here.
-  const canSeeExact = isManager || isNominee || isAdmin || isRunningMate;
+  const isManagerOrNominee = isManager || isNominee;
+  const canSeeExact = isManagerOrNominee || isAdmin || isRunningMate;
   const isSameParty =
     user?.character?.party === campaign.party &&
     (user?.character?.countryId ?? "US") === electionCountryId;
@@ -251,6 +250,7 @@ export async function getCampaignDetail(
     accessLevel,
     countryId: electionCountryId,
     isArchived: campaign.status === "archived",
+    isManagerOrNominee,
     isRunningMate,
     ...(runningMateSurrogate ? { runningMateSurrogate } : {}),
     currencyCode: campaignCurrencyCode,

@@ -126,11 +126,14 @@ export async function resolveElection(
       const query: Record<string, unknown> = { seatId: id, status: { $ne: "cancelled" } };
       if (cycle != null) {
         query.cycle = cycle;
-        election = await electionsCollection(db).findOne(query);
+        election =
+          id === "US-president"
+            ? await electionsCollection(db).findOne(query, { sort: { specialPresidentRound: -1 } })
+            : await electionsCollection(db).findOne(query);
       } else {
         const candidates = await electionsCollection(db)
           .find(query)
-          .sort({ cycle: -1 })
+          .sort(id === "US-president" ? { cycle: -1, specialPresidentRound: -1 } : { cycle: -1 })
           .limit(10)
           .toArray();
         // Priority: active > upcoming > most recent completed
