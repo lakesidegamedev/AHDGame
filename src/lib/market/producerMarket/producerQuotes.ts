@@ -492,17 +492,23 @@ export function forEachProducerTradeFlowIndexed(
       ? eligibility
       : undefined;
   const masks = new Map<readonly string[], Uint8Array>();
+  const includesOffer = (mask: Uint8Array, idx: number) =>
+    (mask[idx >>> 3]! & (1 << (idx & 7))) !== 0;
   const maskOf = (ids: readonly string[]) => {
     let mask = masks.get(ids);
     if (!mask) {
-      mask = new Uint8Array(offerCount);
+      mask = new Uint8Array(Math.ceil(offerCount / 8));
       const route = routes?.indices.get(ids);
       if (route !== undefined) {
-        for (const idx of routes!.lists[route]) mask[idx] = 1;
+        for (const idx of routes!.lists[route]) {
+          // A malformed index must not wrap into an eligible seller during bit conversion.
+          if (Number.isInteger(idx) && idx >= 0 && idx < offerCount)
+            mask[idx >>> 3]! |= 1 << (idx & 7);
+        }
       } else {
         for (const id of ids) {
           const idx = offerIdxById.get(id);
-          if (idx !== undefined) mask[idx] = 1;
+          if (idx !== undefined) mask[idx >>> 3]! |= 1 << (idx & 7);
         }
       }
       masks.set(ids, mask);
@@ -640,7 +646,7 @@ export function forEachProducerTradeFlowIndexed(
         (fill.kind === "internalTransfer") !== (order.accountId === offer.accountId) ||
         (fill.kind === "internalTransfer" && fill.unitPrice !== 0) ||
         (order.supplierOfferId != null && order.supplierOfferId !== offer.id) ||
-        (orderEligibleMasks[ordIdx!] != null && orderEligibleMasks[ordIdx!]![oIdx!] === 0)
+        (orderEligibleMasks[ordIdx!] != null && !includesOffer(orderEligibleMasks[ordIdx!]!, oIdx!))
       )
         throw Error("Invalid electricity receipt");
       const available = offerWeight[oIdx!]! * poolFactor[offerPoolId[oIdx!]!]!;
@@ -860,7 +866,7 @@ export function forEachProducerTradeFlowIndexed(
       } else if (!fallback) {
         for (let i = 0; i < candLen; i++) {
           const idx = candIdxs[i]!;
-          if (offerAccountIdx[idx] !== orderAcctIdx && eligibleMask[idx] === 1) {
+          if (offerAccountIdx[idx] !== orderAcctIdx && includesOffer(eligibleMask, idx)) {
             groupIdxScratch[groupLen++] = idx;
           }
         }
@@ -869,7 +875,7 @@ export function forEachProducerTradeFlowIndexed(
           const idx = candIdxs[i]!;
           if (
             offerAccountIdx[idx] !== orderAcctIdx &&
-            (eligibleMask[idx] === 1 || fallback[idx] === 1)
+            (includesOffer(eligibleMask, idx) || includesOffer(fallback, idx))
           ) {
             groupIdxScratch[groupLen++] = idx;
           }
@@ -891,10 +897,19 @@ export function forEachProducerTradeFlowIndexed(
         )
           continue;
         if (supplierOfferId && offer.id !== supplierOfferId) continue;
-        if (eligibleMask && eligibleMask[idx] === 0 && !(fallback && fallback[idx] === 1)) continue;
+        if (
+          eligibleMask &&
+          !includesOffer(eligibleMask, idx) &&
+          !(fallback && includesOffer(fallback, idx))
+        )
+          continue;
         if (sellerState && offer.stateId !== sellerState) continue;
         if (homeCountry && offer.countryId !== orderCountryId) continue;
-        if (spillBook && offer.countryId !== orderCountryId && !(fallback && fallback[idx] === 1))
+        if (
+          spillBook &&
+          offer.countryId !== orderCountryId &&
+          !(fallback && includesOffer(fallback, idx))
+        )
           continue;
         if (ownTier != null && ownTierOf(order, offer) !== ownTier) continue;
         if (skipOutsideFirst && offer.sellOutsideFirst) continue;
