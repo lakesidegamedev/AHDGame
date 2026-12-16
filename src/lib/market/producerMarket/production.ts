@@ -768,6 +768,7 @@ export function advanceProducerEconomy(
         );
         if (base) {
           try {
+            tables.resolveOrderIndices((id) => base.orderIndex(id));
             preparedRef.current = bindPreparedProductionMarket(base, {
               cash,
               credit: inputCredit,
@@ -948,7 +949,6 @@ export function advanceProducerEconomy(
       let costOf: ((id: string, index: number) => number | undefined) | undefined;
       let changed = false;
       if (ready && passResult) {
-        tables.resolveOrderIndices((id) => ready.orderIndex(id));
         deliveredOf = (_id, index) => (index < 0 ? undefined : passResult.deliveredUnits(index));
         costOf = (_id, index) => (index < 0 ? undefined : passResult.cost(index));
         for (const { id, index } of ready.creditAccounts)

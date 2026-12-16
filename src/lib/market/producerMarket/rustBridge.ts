@@ -899,6 +899,11 @@ export function packRustMarket(
     f64s,
     acctIdxById,
     orderIdxById,
+    // Preserve the already resolved, immutable route lists for buyer replay.
+    // These are independent of both the packed buffer and shared scratch.
+    resolvedEligibility: eligSetByRef.size
+      ? { indices: eligSetByRef, lists: eligSetLists }
+      : undefined,
     accountsSortedById,
     offersSortedById,
     ordersSortedById,
@@ -1117,6 +1122,7 @@ export function unpackRustMarket(
     fillsU32,
     fillsF64,
     supSetTable,
+    eligibility: packed.resolvedEligibility && { ...packed.resolvedEligibility, offerIds },
     books: bookList,
     states: stateList,
   });
