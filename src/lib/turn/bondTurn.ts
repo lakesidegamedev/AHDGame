@@ -969,6 +969,7 @@ async function processBondTurnInScope(
 
   steps.mark("defaultsAndRollback");
 
+  const maturitySteps = substepMarker();
   const { maturityWave, maturityPlans, liveTargets } = await preparedMaturities;
   const { budgetsWithBankClaims } = maturityWave;
   const lock = new KeyedQueue();
@@ -1023,6 +1024,7 @@ async function processBondTurnInScope(
       })
     );
   };
+  maturitySteps.mark("maturitySettlement.prepare");
   const waveSettlement = await settleSovereignMaturityWaves(db, {
     turn,
     now,
@@ -1033,6 +1035,7 @@ async function processBondTurnInScope(
     lock,
     lanes: SOVEREIGN_MATURITY_LANES,
   });
+  maturitySteps.mark("maturitySettlement.waves");
   const settledSovereign = waveSettlement.settled;
   const adjustedMaturedBonds = applyNovatedWaveResidualsAndMaturedFace(
     waveBonds,
@@ -1045,6 +1048,7 @@ async function processBondTurnInScope(
   const perBond = waveBonds.filter(({ _id }) => perBondIds.has(String(_id)));
   if (config?.sovereignRolloverConsolidationEnabled !== false)
     await batchSovereignMaturityRefunding(db, perBond, maturityPlans, maturityWave, turn, now);
+  maturitySteps.mark("maturitySettlement.refunding");
   const fundedPerBond = await settleFundedSovereignMaturityWaves(db, {
     turn,
     now,
@@ -1055,6 +1059,7 @@ async function processBondTurnInScope(
     lock,
     lanes: SOVEREIGN_MATURITY_LANES,
   });
+  maturitySteps.mark("maturitySettlement.fundedWaves");
   for (const [bondId, entries] of fundedPerBond.settled) settledSovereign.set(bondId, entries);
   await runInLanes(
     interleaveByKey(fundedPerBond.remaining, (bond) => bond.countryId ?? ""),
@@ -1067,6 +1072,7 @@ async function processBondTurnInScope(
     }
   );
 
+  maturitySteps.mark("maturitySettlement.remainingBonds");
   ({ bondsMatured } = await payMaturedBonds({
     maturedBonds: adjustedMaturedBonds,
     config,
@@ -1094,6 +1100,7 @@ async function processBondTurnInScope(
     sovereignDebtFaceRetiredByCountry,
   }));
 
+  maturitySteps.mark("maturitySettlement.payment");
   steps.mark("maturitySettlement");
 
   const fundPaymentOps = [...fundPaymentsAnchor]
