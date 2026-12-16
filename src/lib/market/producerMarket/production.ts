@@ -1308,8 +1308,10 @@ export function advanceProducerEconomy(
     const buyerById = lookups?.buyerById ?? indexById(market.tradeReceipt.orders);
     for (const offer of market.offers)
       cashChanges.add(sellerById.get(offer.id)!.accountId, offer.revenue);
-    for (const order of market.orders)
-      cashChanges.add(buyerById.get(order.id)!.accountId, -order.cost);
+    for (let i = 0; i < market.orders.length; i++) {
+      const order = market.orders[i];
+      cashChanges.add(buyerById.get(order.id, i)!.accountId, -order.cost);
+    }
     clock.lap("attributionMs");
     const { closingAccounts, resultById } = buildProducerOperatingResults({
       market,
