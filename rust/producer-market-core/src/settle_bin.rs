@@ -195,6 +195,7 @@ impl BinPool {
     }
 
     /// Match TS `ProducerSupplyPool.setRemaining(id, units)` bit-for-bit.
+    #[inline]
     fn set_remaining_pos(&mut self, pos: usize, units: f64, accrued: &mut Vec<f64>) {
         self.dirty = true;
         self.vec_dirty = true;
@@ -872,9 +873,23 @@ fn add_contract_pair_units(
     }
 }
 
+struct LocalSeller {
+    offer: u32,
+    account: u32,
+    position: u32,
+}
+
+struct LocalCurveGroup {
+    price: f64,
+    factor: f64,
+    lane: u32,
+    level: u32,
+    sellers: Vec<LocalSeller>,
+}
+
 struct LocalBook {
     levels: Vec<(f64, Vec<u32>)>,
-    curve_groups: Vec<(f64, f64, Vec<u32>)>,
+    curve_groups: Vec<LocalCurveGroup>,
     one_group_per_price: bool,
 }
 
@@ -1965,7 +1980,7 @@ impl BinMarket {
     }
 
     fn compile_local_book(&self, levels: Vec<(f64, Vec<u32>)>) -> LocalBook {
-        let mut curve_groups: Vec<(f64, f64, Vec<u32>)> = Vec::new();
+        let mut curve_groups: Vec<LocalCurveGroup> = Vec::new();
         if self.has_demand_curve {
             let mut flat: Vec<u32> = levels
                 .iter()
@@ -1980,25 +1995,50 @@ impl BinMarket {
                 } else {
                     1.0
                 };
+                let (lane, level, position) = self.offer_loc[fi as usize];
                 let group = *group_index
                     .entry((price.to_bits(), factor.to_bits()))
                     .or_insert_with(|| {
                         let index = curve_groups.len();
-                        curve_groups.push((price, factor, Vec::new()));
+                        curve_groups.push(LocalCurveGroup {
+                            price,
+                            factor,
+                            lane,
+                            level,
+                            sellers: Vec::new(),
+                        });
                         index
                     });
-                curve_groups[group].2.push(fi);
+                let group = &mut curve_groups[group];
+                // A fallback book may contain a seller from another level.
+                // Cache only stable locations, never the changing stock.
+                group.sellers.push(LocalSeller {
+                    offer: fi,
+                    account: self.offer_acct[fi as usize],
+                    position: if group.lane == lane && group.level == level {
+                        position
+                    } else {
+                        NONE
+                    },
+                });
             }
         }
         curve_groups.sort_by(|a, b| {
-            a.0.partial_cmp(&b.0)
+            a.price
+                .partial_cmp(&b.price)
                 .unwrap_or(std::cmp::Ordering::Equal)
-                .then_with(|| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+                .then_with(|| {
+                    a.factor
+                        .partial_cmp(&b.factor)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
         });
         // Each group partitions a level by preference factor. If prices are
         // strictly increasing, each group already covers its entire level.
         // Keep the general path for ties (including signed zero).
-        let one_group_per_price = curve_groups.windows(2).all(|pair| pair[0].0 < pair[1].0);
+        let one_group_per_price = curve_groups
+            .windows(2)
+            .all(|pair| pair[0].price < pair[1].price);
         LocalBook {
             levels,
             curve_groups,
@@ -3104,6 +3144,14 @@ impl BinMarket {
         let mut budget = self.budgets[buyer];
         let mut cash = self.cash[buyer];
         let floor = self.floors[buyer];
+        let sg = self.order_spend_group[oi];
+        let mut quantity = self.qty_group_rem.get(qg as usize).copied().unwrap_or(0.0);
+        let mut spending = self
+            .spend_group_rem
+            .get(sg as usize)
+            .copied()
+            .unwrap_or(0.0);
+        let mut spent_from_group = false;
         let ratio = take / total;
         let mut filled = false;
         for &fi in rows {
@@ -3112,25 +3160,27 @@ impl BinMarket {
             if !(units > 0.0) {
                 continue;
             }
-            self.record_delivery(fi, order_idx, units)?;
+            // Local selectors exclude the buyer's own sites, so no
+            // internal valuation applies to these deliveries.
+            let seller_acct = self.offer_acct[fi as usize];
+            debug_assert_ne!(buyer, seller_acct as usize);
+            self.record_cross_country(self.offer_country[fi as usize], order_idx, units);
             filled = true;
             self.trade_count += 1;
             self.set_offer_remaining(fi, (available - units).max(0.0));
             *wanted = (*wanted - units).max(0.0);
             if qg != NONE {
-                self.set_quantity_remaining(
-                    qg as usize,
-                    (self.qty_group_rem[qg as usize] - units).max(0.0),
-                );
+                quantity = (quantity - units).max(0.0);
             }
             let spent = units * price;
             self.record_flow(order_idx, fi, units, price);
             *order_budget = (*order_budget - spent).max(0.0);
             budget = (budget - spent).max(0.0);
-            self.spend_from_group(order_idx, spent);
+            if sg != NONE && spent > 0.0 {
+                spending = (spending - spent).max(0.0);
+                spent_from_group = true;
+            }
             cash = (cash - spent).max(floor);
-            let seller_acct = self.offer_acct[fi as usize];
-            debug_assert_ne!(buyer, seller_acct as usize);
             let next_cash = self.credited(seller_acct, spent)?;
             self.cash[seller_acct as usize] = next_cash;
             let f = fi as usize;
@@ -3138,7 +3188,13 @@ impl BinMarket {
             self.offer_deliv[f] += units;
             self.offer_rev[f] += spent;
         }
+        if spent_from_group {
+            self.set_spend_remaining(sg as usize, spending);
+        }
         if filled {
+            if qg != NONE {
+                self.set_quantity_remaining(qg as usize, quantity);
+            }
             self.set_budget(buyer, budget);
             self.cash[buyer] = cash;
         }
@@ -3200,34 +3256,41 @@ impl BinMarket {
             let first_group = if start == 0 {
                 0
             } else {
-                book.curve_groups.partition_point(|g| g.0 < levels[0].0)
+                book.curve_groups.partition_point(|g| g.price < levels[0].0)
             };
             // A curve needs at least two affordable groups. With fewer,
             // use the ordinary level walk below in its original offer order.
             let groups = &book.curve_groups[first_group..];
-            let candidates = if groups.len() >= 2 && groups[1].0 <= max_price {
+            let candidates = if groups.len() >= 2 && groups[1].price <= max_price {
                 groups
             } else {
                 &[]
             };
-            for (price, factor, static_offers) in candidates {
-                if *price > max_price {
+            let check_pairs = self.has_blocked && !self.blocked_adj[buyer_acct as usize].is_empty();
+            let check_eligibility = elig != NONE && !elig_covers_all;
+            for group in candidates {
+                if group.price > max_price {
                     break;
                 }
-                let (lane, li, _) = self.offer_loc[static_offers[0] as usize];
-                if !(self.lane_levels[lane as usize][li as usize].pool.total > 0.0) {
+                let pool = &self.lane_levels[group.lane as usize][group.level as usize].pool;
+                if !(pool.total > 0.0) {
                     continue;
                 }
                 let start = scratch.members.len();
                 let mut remaining = 0.0;
-                for &fi in static_offers {
-                    if self.offer_acct[fi as usize] == buyer_acct
-                        || !self.may_trade(order_idx, fi)
-                        || (elig != NONE && !elig_covers_all && !self.elig_contains(elig, fi))
+                for seller in &group.sellers {
+                    let fi = seller.offer;
+                    if seller.account == buyer_acct
+                        || (check_pairs && !self.may_trade(order_idx, fi))
+                        || (check_eligibility && !self.elig_contains(elig, fi))
                     {
                         continue;
                     }
-                    let rem = self.offer_remaining(fi);
+                    let rem = if seller.position == NONE {
+                        self.offer_remaining(fi)
+                    } else {
+                        pool.remaining_at(seller.position as usize)
+                    };
                     if rem > 0.0 {
                         remaining += rem;
                         scratch.members.push(fi);
@@ -3235,8 +3298,8 @@ impl BinMarket {
                 }
                 if remaining > 0.0 {
                     scratch.preference_groups.push(PreferenceGroup {
-                        unit_price: *price,
-                        factor: *factor,
+                        unit_price: group.price,
+                        factor: group.factor,
                         remaining,
                     });
                     scratch.member_ranges.push(start..scratch.members.len());
@@ -8926,6 +8989,9 @@ mod prepared_tests {
         indices[second + 3] = 0;
         indices[second + 4] = 0;
         amounts[25] = amounts[21];
+        let order = 22 + 4 * 2 + 5 * 8;
+        indices[order + 9] = 0;
+        indices[order + 10] = 0;
         let mut market = PreparedBinMarketCore::new(&indices, &amounts).unwrap();
         let state = &mut market.market;
         state.order_units.fill(0.0);
@@ -8954,6 +9020,14 @@ mod prepared_tests {
                     .iter()
                     .any(|f| f.flags & FL_HOME_COUNTRY != 0));
             }
+            assert_eq!(
+                market.market.qty_group_rem[0].to_bits(),
+                (4.0 - ratio * 1.25 - ratio * 3.25).to_bits()
+            );
+            assert_eq!(
+                market.market.spend_group_rem[0].to_bits(),
+                (4.35 - first - second).to_bits()
+            );
             assert_eq!(market.market.cash[2].to_bits(), remaining.to_bits());
             assert_eq!(market.market.budgets[2].to_bits(), remaining.to_bits());
             assert_eq!(market.market.cash[0].to_bits(), (10.0 + first).to_bits());
@@ -8991,6 +9065,15 @@ mod prepared_tests {
                 market.whole_order_flags.clone_from(&state.order_flags);
                 market.topology = state.build_topology();
                 market.topology.lane_regions = Some(LaneRegions::new(state, &market.topology));
+            }
+            // Force the reference through individual seller lookups on
+            // every patch instead of using positions in the shared level.
+            for book in uncached.topology.home_by_country.values_mut() {
+                for group in &mut book.curve_groups {
+                    for seller in &mut group.sellers {
+                        seller.position = NONE;
+                    }
+                }
             }
             for cheap in [0.0, 1.0] {
                 for market in [&mut cached, &mut uncached] {
