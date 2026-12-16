@@ -6,6 +6,7 @@ import { getIncompatibleOfficeHolders } from "@/lib/cabinet/officeCompatibility"
 import { initialMinisterialActionFields } from "@/lib/cabinet/ministerialActionPool";
 import { getCabinetEligibleOfficeTypes } from "@/lib/legislature/chamberOfficeType";
 import { parliamentaryCabinetRequiresSeat } from "@/lib/countryCore/rules/governmentTypeRules";
+import { assertSpeakerCanJoinCabinet } from "@/lib/countries/uk/speaker/election";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -203,6 +204,7 @@ export async function appointCabinetMemberHandler(request: Request, countryId: C
       if (!targetChar) {
         throw notFound("Character");
       }
+      await assertSpeakerCanJoinCabinet(db, countryId, [characterId]);
 
       if (
         (await getIncompatibleOfficeHolders(db, "cabinet", [characterId])).has(
@@ -746,6 +748,11 @@ export async function reshuffleCabinetHandler(request: Request, countryId: Count
       const bankHolders = await getIncompatibleOfficeHolders(
         db,
         "cabinet",
+        parsed.data.appointments.map((a) => new ObjectId(a.characterId))
+      );
+      await assertSpeakerCanJoinCabinet(
+        db,
+        countryId,
         parsed.data.appointments.map((a) => new ObjectId(a.characterId))
       );
 
