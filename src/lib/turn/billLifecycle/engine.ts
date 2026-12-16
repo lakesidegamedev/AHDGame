@@ -871,12 +871,13 @@ async function closeChamberVoteStage(
         const opened = await openPresidentialRatification(
           db,
           bill,
-          { _id: bill._id, status: stage.status, ...claimRevision },
+          { _id: bill._id, status: bill.status, ...claimRevision },
           fields,
           currentTurn,
           now
         );
         if (opened) {
+          await resolveNotifier(config)(db, bill, "ratifying");
           recordTransition(result, "ratifying", bill, stage.status, currentTurn);
           result.billsProcessed++;
           result.billsPassed++;
@@ -1362,12 +1363,13 @@ async function closeConcurrentVoteStage(
         const opened = await openPresidentialRatification(
           db,
           bill,
-          { _id: bill._id, status: stage.status, ...claimRevision },
+          { _id: bill._id, status: bill.status, ...claimRevision },
           { ...fields, passedOriginAt: now },
           currentTurn,
           now
         );
         if (opened) {
+          await resolveNotifier(config)(db, bill, "ratifying");
           recordTransition(result, "ratifying", bill, stage.status, currentTurn);
           result.billsProcessed++;
           result.billsPassed++;

@@ -7,6 +7,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 import type { Bill } from "@/lib/db/types/legislation";
 import type { StateBill } from "@/lib/db/types/stateBill";
+import { notifySponsor } from "@/lib/turn/billLifecycle/lifecycleHelpers";
 import {
   assessPresidentialRatification,
   type StateRatificationVote,
@@ -118,4 +119,5 @@ export async function recordPresidentialRatificationVote(
       }
     );
   }
+  await notifySponsor(db, proposal, decision.status);
 }
