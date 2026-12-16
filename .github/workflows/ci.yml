@@ -296,8 +296,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The sequencer distributes the discovered files by measured duration.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        # Keep slots available for build and qualification when workflows overlap.
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -322,7 +322,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci --no-audit --no-fund
+      - name: Start dependency installation
+        run: |
+          (
+            status=0
+            npm ci --no-audit --no-fund > "$RUNNER_TEMP/build-npm.log" 2>&1 || status=$?
+            printf '%s\n' "$status" > "$RUNNER_TEMP/build-npm.status.tmp"
+            mv "$RUNNER_TEMP/build-npm.status.tmp" "$RUNNER_TEMP/build-npm.status"
+          ) &
       # Persist compiler work only. The full build still runs on every job;
       # runtime fetch caches and generated application outputs stay ephemeral.
       # The cache is about 2.2 GB. Only development pushes save it (below):
@@ -364,6 +371,11 @@ jobs:
           sudo mkswap /mnt/build.swap
           sudo swapon /mnt/build.swap
           free -m
+      - name: Finish dependency installation
+        run: |
+          while [ ! -f "$RUNNER_TEMP/build-npm.status" ]; do sleep 1; done
+          cat "$RUNNER_TEMP/build-npm.log"
+          exit "$(cat "$RUNNER_TEMP/build-npm.status")"
       - name: Next build
         # env.ts validates lazily, so the build compiles without secrets; the
         # Sentry sourcemap upload is skipped when SENTRY_AUTH_TOKEN is absent.
