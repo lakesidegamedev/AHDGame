@@ -21,6 +21,10 @@ type MaturityClaim = NonNullable<Bond["sovereignMaturityClaim"]>;
 
 export const FORCED_ROLLOVER_MATURITY: BondMaturityTurns = 48;
 
+export function hasRolloverHaircut(bond: Pick<Bond, "restructureHaircutPercent">): boolean {
+  return bond.restructureHaircutPercent != null && bond.restructureHaircutPercent !== 0;
+}
+
 /**
  * Returns true when this call or an earlier attempt landed the exchange.
  * Replays are safe: the claim carries a one-shot receipt and the replacement
@@ -55,7 +59,7 @@ export async function rollOverUnfundedSovereignPoolFloat(
     (claim.escrowLocal !== 0 && claim.escrowLocal !== claim.refundedHolderFaceLocal) ||
     claim.fundingAttemptTurn !== undefined ||
     claim.paid ||
-    (bond.restructureHaircutPercent != null && bond.restructureHaircutPercent !== 0) ||
+    hasRolloverHaircut(bond) ||
     (disposition?.mode === "novation" && disposition.status !== "applied")
   )
     return false;
