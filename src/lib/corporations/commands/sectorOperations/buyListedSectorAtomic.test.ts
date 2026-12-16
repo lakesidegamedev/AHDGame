@@ -9,6 +9,12 @@ import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemor
 import { buyListedSector } from "./buyListedSector";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { getDb } from "@/lib/mongodb";
+import { npcSectorSellerAccepts, quoteNpcSectorOffer } from "./npcSectorOfferQuote";
+vi.mock("./npcSectorOfferQuote", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./npcSectorOfferQuote")>()),
+  quoteNpcSectorOffer: vi.fn(),
+  npcSectorSellerAccepts: vi.fn(),
+}));
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/banking/constructionSale", () => ({ buySecuredConstructionProperty: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({
@@ -123,7 +129,7 @@ function fixture(merge: boolean) {
       : []),
   ]);
   memory.seed("states", [{ _id: "TX", countryId: "US", name: "Texas" }]);
-  const buy = (expectedPriceAnchor?: number, expectedConversion?: unknown) =>
+  const buy = (expectedPriceAnchor?: number, expectedConversion?: unknown, npcOffer?: unknown) =>
     buyListedSector(
       new Request("http://localhost/sector/buy", {
         method: "POST",
@@ -132,6 +138,7 @@ function fixture(merge: boolean) {
           buyerCorporationId: String(buyerId),
           expectedPriceAnchor,
           expectedConversion,
+          npcOffer,
         }),
       }),
       { params: Promise.resolve({ id: String(sellerId), sectorId: String(sourceId) }) }
@@ -404,5 +411,70 @@ describe("atomic acquisition of settled property", () => {
     expect(f.memory.collection("corporations").docs.map((row) => row.liquidCapital)).toEqual([
       5000, 1000,
     ]);
+  });
+});
+
+describe("direct offers for an unlisted non-player site", () => {
+  const quote = {
+    basePriceAnchor: 1_000,
+    priceAnchor: 1_200,
+    premiumPercent: 20,
+    acceptancePercent: 65,
+    quotedTurn: 10,
+    worldEpoch: "test",
+    listing: {
+      listedAt: new Date(),
+      priceAnchor: 1_200,
+      npvAnchor: 1_000,
+      suggestedPriceAnchor: 1_000,
+    },
+  };
+  const confirmation = {
+    premiumPercent: 20,
+    quotedTurn: 10,
+    worldEpoch: "test",
+    totalLocal: 1_200,
+  };
+
+  async function unlistedSite() {
+    const f = fixture(false);
+    await f.memory
+      .collection("corporateSectors")
+      .updateOne({ _id: f.sourceId }, { $unset: { forSale: "" } });
+    return f;
+  }
+
+  it("settles an accepted offer at the quoted premium without creating a listing", async () => {
+    const f = await unlistedSite();
+    vi.mocked(quoteNpcSectorOffer).mockResolvedValueOnce(quote);
+    vi.mocked(npcSectorSellerAccepts).mockReturnValueOnce(true);
+
+    const response = await f.buy(quote.priceAnchor, undefined, confirmation);
+
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(f.memory.collection("corporations").docs.map((corp) => corp.liquidCapital)).toEqual([
+      3_800, 2_200,
+    ]);
+    expect(f.memory.collection("corporateSectors").docs[0].corporationId).toEqual(f.buyerId);
+    expect(f.memory.collection("corporateSectors").docs[0].forSale).toBeUndefined();
+  });
+
+  it("charges nothing for a declined offer or a stale quote", async () => {
+    const f = await unlistedSite();
+    vi.mocked(quoteNpcSectorOffer).mockResolvedValueOnce(quote).mockResolvedValueOnce(quote);
+    vi.mocked(npcSectorSellerAccepts).mockReturnValueOnce(false);
+
+    const declined = await f.buy(quote.priceAnchor, undefined, confirmation);
+    const stale = await f.buy(quote.priceAnchor, undefined, { ...confirmation, quotedTurn: 9 });
+
+    await expect(declined.json()).resolves.toMatchObject({
+      error: "The company declined your offer. Your company was not charged.",
+    });
+    expect(stale.status).toBe(409);
+    expect(f.memory.collection("corporations").docs.map((corp) => corp.liquidCapital)).toEqual([
+      5_000, 1_000,
+    ]);
+    expect(f.memory.collection("corporateSectors").docs[0].corporationId).toEqual(f.sellerId);
+    expect(f.memory.collection("corporateSectors").docs[0].forSale).toBeUndefined();
   });
 });
