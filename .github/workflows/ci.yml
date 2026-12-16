@@ -41,6 +41,7 @@ jobs:
     outputs:
       full_suite: ${{ steps.scope.outputs.full_suite }}
       tree: ${{ steps.checkout.outputs.tree }}
+      dependency_cache_key: ${{ steps.checkout.outputs.dependency_cache_key }}
       reuse: ${{ steps.reuse.outputs.reuse }}
       qualification_run: ${{ steps.reuse.outputs.qualification_run }}
     steps:
@@ -56,6 +57,8 @@ jobs:
           test "${#checked_tree}" -eq 40
           case "$checked_tree" in *[!a-f0-9]*) exit 1 ;; esac
           printf 'tree=%s\n' "$checked_tree" >> "$GITHUB_OUTPUT"
+          dependency_cache_key=$(node scripts/ci/dependency-cache-key.mjs)
+          printf 'dependency_cache_key=%s\n' "$dependency_cache_key" >> "$GITHUB_OUTPUT"
       - name: Validate a game version bump
         if: >-
           github.event_name == 'pull_request' &&
@@ -184,8 +187,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
-      # The audit is read-only and single threaded, so it runs beside lint,
-      # format and typecheck instead of before them. It is collected below.
+      # Collect the read-only audit after the other static checks.
       - name: Start architecture audit
         run: |
           (
@@ -196,57 +198,73 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .cache/eslint
-          key: eslint-${{ runner.os }}-${{ hashFiles('package-lock.json', '.eslintignore', '.eslintrc*', 'eslint.config.*', 'eslint-rules/**') }}-${{ github.sha }}
+          key: eslint-${{ runner.os }}-${{ needs.changes.outputs.dependency_cache_key }}-${{ hashFiles('.npmrc', '.eslintignore', '.eslintrc*', 'eslint.config.*', 'eslint-rules/**', 'vendor/**', 'scripts/install/**') }}-${{ github.sha }}
           restore-keys: |
-            eslint-${{ runner.os }}-${{ hashFiles('package-lock.json', '.eslintignore', '.eslintrc*', 'eslint.config.*', 'eslint-rules/**') }}-
-      - name: Lint
+            eslint-${{ runner.os }}-${{ needs.changes.outputs.dependency_cache_key }}-${{ hashFiles('.npmrc', '.eslintignore', '.eslintrc*', 'eslint.config.*', 'eslint-rules/**', 'vendor/**', 'scripts/install/**') }}-
+      - uses: actions/cache@v4
+        with:
+          path: .cache/prettier
+          key: prettier-${{ runner.os }}-${{ needs.changes.outputs.dependency_cache_key }}-${{ hashFiles('.npmrc', '.editorconfig', '.prettierignore', '.prettierrc*', 'prettier.config.*', 'vendor/**', 'scripts/install/**') }}-${{ github.sha }}
+          restore-keys: |
+            prettier-${{ runner.os }}-${{ needs.changes.outputs.dependency_cache_key }}-${{ hashFiles('.npmrc', '.editorconfig', '.prettierignore', '.prettierrc*', 'prettier.config.*', 'vendor/**', 'scripts/install/**') }}-
+      - name: Lint and format
         shell: bash
         run: |
-          changed_file_list="$RUNNER_TEMP/lint-changed-files"
+          changed_file_list="$RUNNER_TEMP/static-changes"
+          present_file_list="$RUNNER_TEMP/static-present"
           git diff --no-renames --name-only -z --diff-filter=ACDMRT \
             HEAD^1 HEAD > "$changed_file_list"
+          git diff --name-only -z --diff-filter=ACMRT HEAD^1 HEAD > "$present_file_list"
 
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]] &&
-             [[ "$(node scripts/ci/needs-full-static.mjs lint < "$changed_file_list")" == "false" ]]; then
-            lint_file_list="$RUNNER_TEMP/lint-files"
-            git diff --name-only -z --diff-filter=ACMRT \
-              HEAD^1 HEAD > "$lint_file_list"
-            mapfile -d '' lint_files < <(
-              grep -zE '\.(cjs|cts|js|jsx|mjs|mts|ts|tsx)$' \
-                "$lint_file_list" || true
-            )
-            if (( ${#lint_files[@]} > 0 )); then
-              npx eslint --cache --cache-strategy content \
-                --cache-location .cache/eslint/.eslintcache -- "${lint_files[@]}"
+          lint() {
+            if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]] &&
+               [[ "$(node scripts/ci/needs-full-static.mjs lint < "$changed_file_list")" == "false" ]]; then
+              local path
+              local -a lint_files=()
+              while IFS= read -r -d '' path; do
+                case "$path" in
+                  *.cjs|*.cts|*.js|*.jsx|*.mjs|*.mts|*.ts|*.tsx) lint_files+=("$path") ;;
+                esac
+              done < "$present_file_list"
+              if (( ${#lint_files[@]} > 0 )); then
+                npx eslint --cache --cache-strategy content \
+                  --cache-location .cache/eslint/.eslintcache -- "${lint_files[@]}"
+              fi
+            else
+              npm run lint -- --concurrency 2
             fi
-          else
-            npm run lint
-          fi
+          }
+
+          format() {
+            if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]] &&
+               [[ "$(node scripts/ci/needs-full-static.mjs format < "$changed_file_list")" == "false" ]]; then
+              xargs -0 --no-run-if-empty npx prettier --check --ignore-unknown \
+                --cache --cache-strategy content \
+                --cache-location .cache/prettier/.prettier-cache -- < "$present_file_list"
+            else
+              npm run format:check
+            fi
+          }
+
+          lint > "$RUNNER_TEMP/lint.log" 2>&1 &
+          lint_pid=$!
+          format > "$RUNNER_TEMP/format.log" 2>&1 &
+          format_pid=$!
+          lint_status=0
+          format_status=0
+          wait "$lint_pid" || lint_status=$?
+          wait "$format_pid" || format_status=$?
+          echo "::group::Lint ($lint_status)"
+          cat "$RUNNER_TEMP/lint.log"
+          echo "::endgroup::"
+          echo "::group::Format ($format_status)"
+          cat "$RUNNER_TEMP/format.log"
+          echo "::endgroup::"
+          [[ "$lint_status" == 0 && "$format_status" == 0 ]]
       - name: Build recovery and promotion qualification tests
         run: node --test scripts/ci/change-scope.test.mjs scripts/ci/staging-qualification.test.mjs scripts/build-with-cache-recovery.test.mjs scripts/ci/check-client-bundle-budget.test.mjs scripts/ci/needs-full-static.test.mjs
       - name: PR governance tests
         run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
-
-      - uses: actions/cache@v4
-        with:
-          path: .cache/prettier
-          key: prettier-${{ runner.os }}-${{ hashFiles('package-lock.json', '.editorconfig', '.prettierignore', '.prettierrc*', 'prettier.config.*') }}-${{ github.sha }}
-          restore-keys: |
-            prettier-${{ runner.os }}-${{ hashFiles('package-lock.json', '.editorconfig', '.prettierignore', '.prettierrc*', 'prettier.config.*') }}-
-      - name: Format check
-        shell: bash
-        run: |
-          changed_format_list="$RUNNER_TEMP/format-changed-files"
-          git diff --no-renames --name-only -z --diff-filter=ACDMRT HEAD^1 HEAD > "$changed_format_list"
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]] &&
-             [[ "$(node scripts/ci/needs-full-static.mjs format < "$changed_format_list")" == "false" ]]; then
-            git diff --name-only -z --diff-filter=ACMRT HEAD^1 HEAD \
-              | xargs -0 --no-run-if-empty npx prettier --check --ignore-unknown \
-                  --cache --cache-strategy content \
-                  --cache-location .cache/prettier/.prettier-cache --
-          else
-            npm run format:check
-          fi
 
       - uses: actions/cache@v4
         with:
@@ -278,8 +296,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The sequencer distributes the discovered files by measured duration.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        # Keep slots available for build and qualification when workflows overlap.
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -289,8 +307,8 @@ jobs:
       # Use job-total rather than a fixed divisor, so adding or removing a shard in
       # the matrix above cannot silently desync the divisor and drop test files.
       - name: Unit tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
-        # The three long bootstrap/opening fixtures run in their own job instead.
-        run: npm run test:ci -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --exclude=src/lib/admin/seed/presetBootstrap.integration.test.ts --exclude=src/lib/admin/economyReset/economyReset.integration.test.ts --exclude=src/lib/admin/seed/resetEconomicOpening.integration.test.ts
+        # These fixtures run in the bootstrap matrix.
+        run: npm run test:ci -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} '--exclude=src/lib/admin/seed/presetBootstrap.*.integration.test.ts' --exclude=src/lib/admin/economyReset/economyReset.integration.test.ts --exclude=src/lib/admin/seed/resetEconomicOpening.integration.test.ts
         env:
           NODE_OPTIONS: --max-old-space-size=6144
 
@@ -304,7 +322,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci --no-audit --no-fund
+      - name: Start dependency installation
+        run: |
+          (
+            status=0
+            npm ci --no-audit --no-fund > "$RUNNER_TEMP/build-npm.log" 2>&1 || status=$?
+            printf '%s\n' "$status" > "$RUNNER_TEMP/build-npm.status.tmp"
+            mv "$RUNNER_TEMP/build-npm.status.tmp" "$RUNNER_TEMP/build-npm.status"
+          ) &
       # Persist compiler work only. The full build still runs on every job;
       # runtime fetch caches and generated application outputs stay ephemeral.
       # The cache is about 2.2 GB. Only development pushes save it (below):
@@ -318,8 +343,9 @@ jobs:
         timeout-minutes: 2
         with:
           path: .next/cache/turbopack
-          key: ${{ runner.os }}-${{ runner.arch }}-node22-turbopack-v1-${{ hashFiles('package-lock.json', 'package.json', 'next.config.ts', 'tsconfig*.json', 'postcss.config.*') }}-${{ hashFiles('src/**', 'content/**', 'messages/**', 'public/**', 'sentry.*.config.ts') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-node22-turbopack-v2-${{ needs.changes.outputs.dependency_cache_key }}-${{ hashFiles('.npmrc', 'next.config.ts', 'tsconfig*.json', 'postcss.config.*', 'vendor/**', 'scripts/install/**') }}-${{ hashFiles('src/**', 'content/**', 'messages/**', 'public/**', 'sentry.*.config.ts') }}
           restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-node22-turbopack-v2-${{ needs.changes.outputs.dependency_cache_key }}-${{ hashFiles('.npmrc', 'next.config.ts', 'tsconfig*.json', 'postcss.config.*', 'vendor/**', 'scripts/install/**') }}-
             ${{ runner.os }}-${{ runner.arch }}-node22-turbopack-v1-${{ hashFiles('package-lock.json', 'package.json', 'next.config.ts', 'tsconfig*.json', 'postcss.config.*') }}-
       # A timed-out restore can leave its tar still extracting into the
       # directory, and a plain rm then races it ("Directory not empty").
@@ -345,6 +371,11 @@ jobs:
           sudo mkswap /mnt/build.swap
           sudo swapon /mnt/build.swap
           free -m
+      - name: Finish dependency installation
+        run: |
+          while [ ! -f "$RUNNER_TEMP/build-npm.status" ]; do sleep 1; done
+          cat "$RUNNER_TEMP/build-npm.log"
+          exit "$(cat "$RUNNER_TEMP/build-npm.status")"
       - name: Next build
         # env.ts validates lazily, so the build compiles without secrets; the
         # Sentry sourcemap upload is skipped when SENTRY_AUTH_TOKEN is absent.
@@ -463,7 +494,7 @@ jobs:
   # length of whichever test shard drew them. They use no database, so this job
   # needs no Mongo.
   bootstrap:
-    name: Qualify bootstrap (${{ matrix.suite.label }})
+    name: Qualify bootstrap (${{ matrix.suite.year }})
     needs: changes
     if: needs.changes.outputs.full_suite == 'true'
     runs-on: ubuntu-latest
@@ -472,21 +503,25 @@ jobs:
       fail-fast: false
       matrix:
         suite:
-          - label: preset-bootstrap
-            file: src/lib/admin/seed/presetBootstrap.integration.test.ts
-          - label: economy-reset
-            file: src/lib/admin/economyReset/economyReset.integration.test.ts
-          - label: reset-economic-opening
-            file: src/lib/admin/seed/resetEconomicOpening.integration.test.ts
+          - year: "1953"
+            reset: src/lib/admin/economyReset/economyReset.integration.test.ts
+          - year: "1991"
+          - year: "2019"
+            reset: src/lib/admin/seed/resetEconomicOpening.integration.test.ts
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
-      - name: Qualify ${{ matrix.suite.label }}
-        run: npx vitest run ${{ matrix.suite.file }} --maxWorkers=1
+      - name: Run bootstrap fixtures
+        run: |
+          files=("src/lib/admin/seed/presetBootstrap.$PRESET_YEAR.integration.test.ts")
+          if [[ -n "$RESET_FIXTURE" ]]; then files+=("$RESET_FIXTURE"); fi
+          npx vitest run "${files[@]}" --maxWorkers=2
         env:
+          PRESET_YEAR: ${{ matrix.suite.year }}
+          RESET_FIXTURE: ${{ matrix.suite.reset }}
           NODE_OPTIONS: --max-old-space-size=6144
 
   # The operator recognizes this job only after independently checking native

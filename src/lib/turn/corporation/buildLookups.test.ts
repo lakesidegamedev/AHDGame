@@ -175,6 +175,9 @@ describe("buildCorporationLookups : bond holdings", () => {
       )
     );
     expect(db.collectionMocks.resetMetricSnapshots!.find).toHaveBeenCalledOnce();
+    const projection = db.collectionMocks.resetMetricSnapshots!.find.mock.calls[0][1].projection;
+    expect(projection).not.toHaveProperty("openingValues");
+    expect(projection).not.toHaveProperty("gameplayReferences");
   });
 
   it("loads the working-age population with the shared state projection", async () => {

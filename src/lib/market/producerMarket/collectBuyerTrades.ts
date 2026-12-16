@@ -14,20 +14,26 @@ export function collectBuyerTrades(
   receipt: ProducerTradeReceipt,
   ...collectors: (BuyerTradeCollector | undefined)[]
 ) {
-  const routes = new Map<string, Set<ProducerTradeFlowIndexedVisitor>>();
+  const routes = new Map<string, ProducerTradeFlowIndexedVisitor[]>();
   for (const collector of collectors) {
     if (!collector) continue;
     for (const buyer of collector.buyers) {
       let visitors = routes.get(buyer);
-      if (!visitors) routes.set(buyer, (visitors = new Set()));
-      visitors.add(collector.visit);
+      if (!visitors) routes.set(buyer, (visitors = []));
+      if (!visitors.includes(collector.visit)) visitors.push(collector.visit);
     }
   }
   if (!routes.size) return;
+  // A fill can expand into many supplier transfers for the same order.
+  let previousOrder: number | undefined;
+  let visitors: ProducerTradeFlowIndexedVisitor[] | undefined;
   forEachProducerTradeFlowIndexed(
     receipt,
     (sale, offer, order, units, price, amount) => {
-      const visitors = routes.get(receipt.orders[order].accountId);
+      if (order !== previousOrder) {
+        previousOrder = order;
+        visitors = routes.get(receipt.orders[order].accountId);
+      }
       if (!visitors) return;
       for (const visit of visitors) visit(sale, offer, order, units, price, amount);
     },

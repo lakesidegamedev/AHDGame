@@ -113,6 +113,7 @@ import { fiscalSupply, suppliedCategories } from "@/lib/appropriations/rules/pro
 import { annualFundingOwners } from "@/lib/appropriations/nationalFunding";
 import { sumStateWelfareSpending } from "@/lib/market/producerMarket/welfareTransferRules";
 import { sumStateTransportSpending } from "@/lib/market/producerMarket/rules/mobilityDemand";
+import { substepMarkerWithCpu } from "@/lib/observability/phaseSubsteps";
 import type { IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
 import { getMechanicalLawLevelsByCountry } from "@/lib/mechanicalLaws/levels";
 import { smallBusinessTaxReductionPctForLevel } from "@/lib/mechanicalLaws/rules";
@@ -179,6 +180,8 @@ export async function buildCorporationLookups(
     onCorporations?: (corporations: Corporation[]) => void;
   }
 ): Promise<CorporationLookups> {
+  const opening = substepMarkerWithCpu();
+  const supplyStart = appropriationsStartTurn();
   const embargoTurnRead =
     options?.embargoTurnRead ??
     Promise.resolve(options?.gameState?.currentTurn ?? getCurrentTurn(db));
@@ -293,6 +296,7 @@ export async function buildCorporationLookups(
     networkDoc,
     earlyAutomationPolicies,
     earlyBlockadeClosure,
+    regionalBudgets,
   ] = await Promise.all([
     embargoTurnRead,
     loadCorporationLookupInputs({
@@ -335,9 +339,11 @@ export async function buildCorporationLookups(
     ),
     earlyAutomationPoliciesRead ?? Promise.resolve(undefined),
     earlyBlockadeClosureRead ?? Promise.resolve(undefined),
+    embargoTurnRead.then((turn) =>
+      loadRegionalSupplyBudgets(db, options?.productionTurn ?? turn, supplyStart)
+    ),
   ]);
-
-  const supplyStart = appropriationsStartTurn();
+  opening.mark("buildLookups.inputs");
   const supplyTurn = options?.productionTurn ?? embargoTurn;
   const annualOwners = await annualFundingOwners(
     db,
@@ -650,7 +656,6 @@ export async function buildCorporationLookups(
       stateIncomeSharesByState.set(stateKey, shares);
     }
   }
-  const regionalBudgets = await loadRegionalSupplyBudgets(db, supplyTurn, supplyStart);
   const regionalSpending = fundedRegionalSpending(
     stateBudgets,
     regionalBudgets,
@@ -954,6 +959,7 @@ export async function buildCorporationLookups(
   // an embargo belongs, and it is not era-specific, so a modern world with an
   // active block embargo now builds the affinity graph too. A modern world without
   // one still builds nothing, which keeps this a no-op there.
+  opening.mark("buildLookups.companiesAndMarkets");
   const tradeScope = tradeEligibilityScope({
     eraUnitScale,
     activeBlockEmbargoCount: countBlockEmbargoes(activeEmbargoDocs),
@@ -1109,6 +1115,7 @@ export async function buildCorporationLookups(
   // the identical clamp for market supply) runs AFTER sector income is
   // calculated : the capacity revenue haircut needs these while processing
   // sectors. Mirrors the revenueBasedOutput construction in commodityPriceTurn.
+  opening.mark("buildLookups.trade");
   const [extractionLookups, corporateLoanLookups, automationPolicyByCountry] = await Promise.all([
     buildExtractionAndPortfolioLookups({
       allSectors,
@@ -1133,6 +1140,7 @@ export async function buildCorporationLookups(
     corporateLoanLookupsRead,
     automationPoliciesRead,
   ]);
+  opening.mark("buildLookups.extractionAndLoans");
   const corporateLoanDebtByCorpId = corporateLoanLookups.debt;
   const corporateLoanInterestAnchorByCorpId = corporateLoanLookups.interest;
   const corporateLoanPaymentAnchorByCorpId = corporateLoanLookups.payment;
@@ -1450,6 +1458,7 @@ export async function buildCorporationLookups(
     },
   });
   cachedStatesByLookups.set(lookups, states);
+  opening.mark("buildLookups.finish");
   return lookups;
 }
 
