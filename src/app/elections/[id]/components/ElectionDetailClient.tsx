@@ -711,6 +711,14 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
                 }
               </p>
             )}
+            {election.usPresidentialFirstRoundId && (
+              <Link
+                className="text-primary underline"
+                href={`/elections/${election.usPresidentialFirstRoundId}`}
+              >
+                View the first round
+              </Link>
+            )}
             {election.usPresidentialRunoffId && (
               <Link
                 className="text-primary underline"

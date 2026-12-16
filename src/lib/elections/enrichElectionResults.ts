@@ -678,6 +678,11 @@ export async function enrichElectionResults(
     seatId: context.election.seatId ?? null,
     usPresidentialMethod: context.election.usPresidentialMethod,
     usPresidentialRunoffId: context.election.usPresidentialRunoffId?.toString(),
+    usPresidentialFirstRoundId: usesNationalUsPresidentialVote(
+      context.election.usPresidentialMethod
+    )
+      ? context.election.specialPresidentPredecessorId?.toString()
+      : undefined,
     specialPresidentRound: context.election.specialPresidentRound,
     electionType: context.election.electionType,
     allocationMethod: context.election.allocationMethod,

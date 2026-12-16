@@ -131,6 +131,7 @@ export interface ElectionResponse {
   electionType: string;
   usPresidentialMethod?: import("@/lib/elections/rules/usPresidentialAmendment").UsPresidentialElectionMethod;
   usPresidentialRunoffId?: string;
+  usPresidentialFirstRoundId?: string;
   specialPresidentRound?: 1 | 2;
   allocationMethod?: import("@/lib/constants/countries").ElectionMethod;
   state: string;

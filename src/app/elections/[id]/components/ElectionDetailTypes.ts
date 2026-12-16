@@ -225,6 +225,7 @@ export interface ElectionDetail {
   electionType: ElectionType;
   usPresidentialMethod?: import("@/lib/elections/rules/usPresidentialAmendment").UsPresidentialElectionMethod;
   usPresidentialRunoffId?: string;
+  usPresidentialFirstRoundId?: string;
   specialPresidentRound?: 1 | 2;
   state: string;
   countryId: string;

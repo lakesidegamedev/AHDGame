@@ -50,6 +50,18 @@ describe("resolveElection snap navigation", () => {
     });
   });
 
+  it("prefers the decisive round when selecting a US presidential cycle", async () => {
+    const db = createMockDb();
+    db.collection("elections").findOne.mockResolvedValue(null);
+
+    await resolveElection(db as unknown as Db, "US-president", { view: "full", userId: null }, 6);
+
+    expect(db.collection("elections").findOne).toHaveBeenCalledWith(
+      { seatId: "US-president", status: { $ne: "cancelled" }, cycle: 6 },
+      { sort: { specialPresidentRound: -1 } }
+    );
+  });
+
   it("excludes cancelled races from Previous and Next", async () => {
     const db = createMockDb();
     const election = makeElection({
