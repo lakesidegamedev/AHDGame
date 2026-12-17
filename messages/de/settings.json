@@ -564,7 +564,8 @@
     "notifications": {
       "types": {
         "party_unbanned": "Parteisperre aufgehoben",
-        "party_expel_vote_opened": "Abstimmung über deinen Parteiausschluss"
+        "party_expel_vote_opened": "Abstimmung über deinen Parteiausschluss",
+        "player_survey": "Spielerumfrage"
       }
     }
   }

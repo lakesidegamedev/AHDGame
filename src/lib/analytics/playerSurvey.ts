@@ -5,6 +5,7 @@ import type { Survey } from "posthog-js";
 import { CONSENT_EVENT, CONSENT_RESET_EVENT, getStoredConsent } from "@/components/CookieConsent";
 import { COOKIE_CONSENT_KEY } from "./storageKeys";
 import { useOptionalAuthMe } from "@/contexts/AuthDataContext";
+import { markSurveyPromptNotificationSeen } from "@/lib/notifications/surveyPrompt";
 import { getPostHogClient } from "./posthogClient";
 import {
   answeredQuestionCount,
@@ -223,6 +224,7 @@ export async function submitPlayerSurvey(
     });
   }
   markSurveySeenInStore(survey);
+  markSurveyPromptNotificationSeen(survey.id, survey.current_iteration);
 }
 
 export async function dismissPlayerSurvey(
@@ -244,4 +246,5 @@ export async function dismissPlayerSurvey(
     });
   }
   markSurveySeenInStore(survey);
+  markSurveyPromptNotificationSeen(survey.id, survey.current_iteration);
 }
