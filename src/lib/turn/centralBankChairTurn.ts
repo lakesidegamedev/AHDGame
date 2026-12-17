@@ -121,6 +121,9 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
         | "primeRate"
         | "lastRateChangeTurn"
         | "lastStandingAdviceTurn"
+        | "rateChangesThisTerm"
+        | "fomcTermStartedAtTurn"
+        | "chairTermExpiresAtTurn"
         | "fomcBoard"
         | "governmentControlled"
         | "chairNppId"
@@ -147,6 +150,9 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
       primeRate: 1,
       lastRateChangeTurn: 1,
       lastStandingAdviceTurn: 1,
+      rateChangesThisTerm: 1,
+      fomcTermStartedAtTurn: 1,
+      chairTermExpiresAtTurn: 1,
       fomcBoard: 1,
       governmentControlled: 1,
       chairNppId: 1,
@@ -615,12 +621,7 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
       if (delegated || (bank.monetaryAuthorityId && bank.monetaryAuthorityId !== bank._id))
         continue;
       if (sharedPolicyInputsMissing) continue;
-      // A functional FOMC committee (one that can still carry a motion) owns
-      // the rate. Skip the single-chair autonomous setter to avoid two systems
-      // moving primeRate on the same turn. When the board has decayed below the
-      // carry-a-motion threshold no motion can ever pass, so the autonomous
-      // chair holds the rate directly until nominations restore the board
-      // (ticket #1238 follow-up).
+      // A functioning committee and an autonomous chair must not both set rates.
       if (
         fomcEnabled &&
         bank.fomcBoard &&
@@ -638,6 +639,7 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
         chairName: chairNameById.get(String(bank.chairNppId)),
         consumerExpectationsEnabled,
         allowAutonomousUnseated: isAutonomousUnseated,
+        enforceFomcRateBudget: !fomcEnabled && bank._id === "US" && !!bank.fomcBoard?.length,
         bankUpdates: rateUpdates,
         exchangeRateUpdates,
       };

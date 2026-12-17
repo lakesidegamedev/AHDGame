@@ -571,10 +571,11 @@ function handleTurnStart(
     return { allowed: true, next, transition };
   }
 
-  // A disabled FOMC (or any non-committee institution) opens and resolves no
-  // rate meetings. Seat expiry and chair mirroring above still run so the
-  // Federal Chair can be nominated and seated.
   if (!next.committeeBank) {
+    if (next.activeMeeting) {
+      next.activeMeeting = null;
+      transition.set.activeFomcMeeting = null;
+    }
     return { allowed: true, next, transition };
   }
 

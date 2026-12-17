@@ -1,3 +1,4 @@
+import type { Db } from "mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { withAdminRoute } from "@/lib/api/withAdminAuth";
 import { NextResponse } from "next/server";
@@ -15,6 +16,8 @@ import {
 } from "@/lib/economy/interventionGovernance";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
+import { withSessionDb } from "@/lib/db/sessionDb";
 
 // The economy runs at the plants tier only; a request naming any other tier is
 // refused rather than ignored, so a stale client cannot believe it changed it.
@@ -519,7 +522,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
       commandEconomyEnabled:
         commandEconomyEnabled ?? existingConfig?.commandEconomyEnabled === true,
     });
-    const configUpdate = () => {
+    const writeConfig = async (targetDb: Db) => {
       const guard: Record<string, unknown> = { _id: "default" };
       if (effectiveMediaProductSlatesEnabled) {
         if (mediaOperatingModelsEnabled !== true) guard.mediaOperatingModelsEnabled = true;
@@ -535,10 +538,22 @@ export async function changeMarketSettings(request: Request, operator: string) {
       if (Object.keys(governorUnset).length > 0) {
         updateDoc.$unset = governorUnset;
       }
-      return gameConfig.updateOne(guard, updateDoc, {
+      const result = await gameConfigCollection(targetDb).updateOne(guard, updateDoc, {
         upsert: !effectiveMediaProductSlatesEnabled,
       });
+      if (
+        fomcEnabled === false &&
+        (!effectiveMediaProductSlatesEnabled || result.matchedCount === 1)
+      ) {
+        await centralBanksCollection(targetDb).updateOne(
+          { _id: "US" },
+          { $set: { activeFomcMeeting: null, updatedAt: new Date() } }
+        );
+      }
+      return result;
     };
+    const configUpdate = () =>
+      fomcEnabled === false ? withSessionDb(db, writeConfig) : writeConfig(db);
     const snapshotUpdate = (enabled: boolean) =>
       gameState.updateOne(
         { _id: "current" },

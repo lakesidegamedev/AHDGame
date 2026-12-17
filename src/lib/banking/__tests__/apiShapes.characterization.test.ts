@@ -668,6 +668,7 @@ describe("GET /api/country/[code]/fomc and POST /vote", () => {
       "board",
       "canNominate",
       "currentTurn",
+      "fomcEnabled",
       "governance",
       "hasCommittee",
       "majorityNeeded",
@@ -682,6 +683,7 @@ describe("GET /api/country/[code]/fomc and POST /vote", () => {
       "viewerIsSenator",
       "viewerSeatId",
     ]);
+    expect(body.fomcEnabled).toBe(true);
     expect(sortedKeys(body.governance)).toEqual([
       "allowedActions",
       "currency",

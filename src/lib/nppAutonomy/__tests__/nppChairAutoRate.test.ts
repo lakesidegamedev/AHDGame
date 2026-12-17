@@ -203,6 +203,53 @@ function pushedRecord(updateOne: ReturnType<typeof vi.fn>) {
 }
 
 describe("processNppChairAutoRate", () => {
+  it("counts NPP Fed rate changes, stops at the cap, and rolls it over on time", async () => {
+    const { db } = mockRateDb({}, {});
+    const inputs: NppChairTurnInputs = {
+      budget: { economicFactors: { inflationRate: 6 } } as NppChairTurnInputs["budget"],
+      nationalMetrics: null,
+      regions: [],
+      exchangeRate: undefined,
+      autonomyLevel: 0 as NppChairTurnInputs["autonomyLevel"],
+      chairName: undefined,
+      enforceFomcRateBudget: true,
+      bankUpdates: [],
+      exchangeRateUpdates: [],
+    };
+    const bank = {
+      _id: "US",
+      chairMode: "npp" as const,
+      primeRate: 4,
+      fomcTermStartedAtTurn: 100,
+      rateChangesThisTerm: 15,
+    };
+    const run = (turn: number, moves: number) =>
+      processNppChairAutoRate(
+        db,
+        { ...bank, rateChangesThisTerm: moves },
+        "US",
+        turn,
+        2019,
+        false,
+        2019,
+        undefined,
+        inputs
+      );
+
+    expect(await run(130, 15)).toBeGreaterThan(4);
+    expect(inputs.bankUpdates[0]?.filter).toMatchObject({
+      rateChangesThisTerm: 15,
+      fomcTermStartedAtTurn: 100,
+    });
+    expect(inputs.bankUpdates[0]?.update).toMatchObject({ $set: { rateChangesThisTerm: 16 } });
+    expect(await run(136, 16)).toBeUndefined();
+    expect(inputs.bankUpdates).toHaveLength(1);
+    expect(await run(292, 16)).toBeGreaterThan(4);
+    expect(inputs.bankUpdates[1]?.update).toMatchObject({
+      $set: { fomcTermStartedAtTurn: 292, rateChangesThisTerm: 1 },
+    });
+  });
+
   it("an AI chair cuts in a slump with 12% unemployment even when GDP growth reads high", async () => {
     const { db, updateOne } = mockRateDb(
       { economicFactors: { inflationRate: 2.0 } },
