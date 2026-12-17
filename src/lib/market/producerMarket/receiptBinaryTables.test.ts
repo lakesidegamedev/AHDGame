@@ -49,6 +49,19 @@ describe("binary receipt tables", () => {
     expect(roundTrip(encodeBinaryTable(rows)!)).toStrictEqual(rows);
   });
 
+  it("keeps unchanged columns after a reordered prefix and a shorter row", () => {
+    const layouts = [
+      { a: 1, b: 2, c: 3, d: 4 },
+      { b: 5, a: 6, c: 7, d: 8 },
+      { b: 9, a: 10 },
+      { b: 11, a: 12, d: 13, c: 14 },
+      { b: 15, a: 16, c: 17, d: 18 },
+    ];
+    const rows = Array.from({ length: 150 }, (_, i) => layouts[i % layouts.length]);
+    const decoded = roundTrip(encodeBinaryTable(rows)!);
+    expect(JSON.stringify(decoded)).toEqual(JSON.stringify(rows));
+  });
+
   it("reuses string list and group metadata across segments", () => {
     const values = Array.from({ length: 64 }, (_, index) => `offer-${index}`);
     let validations = 0;

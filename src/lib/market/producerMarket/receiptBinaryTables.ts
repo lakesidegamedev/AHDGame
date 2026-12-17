@@ -30,12 +30,6 @@ const listNames = new Set([
 
 type ShapeNode = { next: Map<number, ShapeNode>; id?: number };
 
-function sameShape(left: readonly number[], right: readonly number[], length: number): boolean {
-  if (length !== right.length) return false;
-  for (let i = 0; i < length; i++) if (left[i] !== right[i]) return false;
-  return true;
-}
-
 type SegmentReference = { segment: number; index: number };
 type EncodedList = SegmentReference & { json: string; byteLength: number };
 
@@ -164,6 +158,7 @@ function encodeBinaryTableSegment(
     // Reuse the backing array across rows. Only the current prefix belongs
     // to this row, including when every optional value is omitted.
     let shapeLength = 0;
+    let shapeChanged = false;
     rowOffsets[rowIndex - start] = cellCount;
     const keys = rowIndex === start && trustedRows ? firstKeys : Object.keys(row);
     const previous = previousShape < 0 ? undefined : shapes[previousShape];
@@ -171,7 +166,8 @@ function encodeBinaryTableSegment(
       const name = keys[i];
       // The serialized layout follows the defined fields, even when the
       // source objects have different optional keys in between.
-      let column: number | undefined = previous?.[shapeLength];
+      const expected = previous?.[shapeLength];
+      let column: number | undefined = expected;
       if (column === undefined || columns[column].name !== name) {
         column = columnIds.get(name);
         if (column === undefined && (name === "__proto__" || name.startsWith("$producerReceipt")))
@@ -290,7 +286,13 @@ function encodeBinaryTableSegment(
           headerEstimate += kind.length - "null".length;
         } else if (kind !== "null" && definition.kind !== kind) return null;
       }
-      shapeScratch[shapeLength++] = column;
+      // Each position still holds the preceding row's column until we visit it.
+      // Fields omitted above do not consume a position.
+      if (column !== expected) {
+        shapeChanged = true;
+        shapeScratch[shapeLength] = column;
+      }
+      shapeLength++;
       if (cellCount === cells.length) {
         const grown = new Float64Array(Math.max(estimatedRows, cells.length * 2));
         grown.set(cells);
@@ -299,7 +301,7 @@ function encodeBinaryTableSegment(
       cells[cellCount++] = encoded ?? NaN;
     }
     let shapeId = previousShape;
-    if (shapeId < 0 || !sameShape(shapeScratch, shapes[shapeId], shapeLength)) {
+    if (shapeChanged || previous?.length !== shapeLength) {
       let node = shapeIds;
       for (let i = 0; i < shapeLength; i++) {
         const column = shapeScratch[i];
