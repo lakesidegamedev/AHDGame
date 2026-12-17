@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Skeleton } from "@/components/ui";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { AntitrustCourtDocket } from "./AntitrustCourtDocket";
 
 interface DocketCaseRow {
   caseKey: string;
@@ -39,13 +41,9 @@ export function DocketExplainer() {
         policy, national and state metrics, and regional lean.
       </p>
       <p>
-        Cases resolve automatically using the seated justices&apos; recorded positions. Player
-        justices do not cast votes on individual cases. Some landmark outcomes are fixed to history.
-      </p>
-      <p>
-        Players cannot file cases. Historical scenarios may schedule landmark cases. Unscripted
-        cases can appear during play. You shape rulings through who sits on the bench: the President
-        nominates and the Senate confirms.
+        Historical and unscripted cases resolve automatically from the seated justices&apos;
+        recorded positions. Some landmark outcomes are fixed to history. The Attorney General may
+        file a corporate antitrust case, and seated justices vote on its outcome.
       </p>
     </div>
   );
@@ -92,6 +90,9 @@ export function DocketHistoryTab({ countryCode }: { countryCode: string }) {
 
   return (
     <div className="space-y-6">
+      {countryHasFeature("supremeCourtDocket", countryCode.toUpperCase()) && (
+        <AntitrustCourtDocket />
+      )}
       <section className="space-y-3">
         <h2 className="text-body-lg font-semibold text-foreground">Upcoming cases</h2>
         {upcomingCases.length === 0 && (

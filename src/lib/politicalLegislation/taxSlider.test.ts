@@ -50,6 +50,15 @@ describe("taxSliderNpcEconomic (§5.1b delta force)", () => {
     // 35 → 48 on [0,60]: scale 6 → (35−48)/6 = −2.17
     expect(taxSliderNpcEconomic(SLIDER, 35, 48)).toBeCloseTo(-13 / 6, 5);
   });
+  it.each(["incomeTaxLow", "capitalGainsTaxLow"])(
+    "low-income cuts and high-income hikes both read leftward for %s",
+    (taxType) => {
+      expect(taxSliderNpcEconomic({ ...SLIDER, taxType }, 35, 29)).toBe(-1);
+      expect(taxSliderNpcEconomic({ ...SLIDER, taxType }, 35, 41)).toBe(1);
+      expect(taxSliderNpcEconomic({ ...SLIDER, taxType: "incomeTaxHigh" }, 35, 41)).toBe(-1);
+    }
+  );
+
   it("cuts read rightward and clamp at ±5", () => {
     expect(taxSliderNpcEconomic(SLIDER, 60, 0)).toBe(5);
     expect(taxSliderNpcEconomic(SLIDER, 0, 60)).toBe(-5);
@@ -91,6 +100,18 @@ describe("resolveTaxSliderProvisionFields", () => {
         policyOptionNameSnapshot: taxSliderRateLabel(38),
         currentPolicyOptionNameSnapshot: taxSliderRateLabel(35),
       },
+    });
+  });
+
+  it("stamps a low-income capital gains cut against the active fallback rate", async () => {
+    wireBudget({ incomeTax: 35, incomeTaxLow: 20 });
+    const slider = { taxSlider: { ...SLIDER, taxType: "capitalGainsTaxLow" } } as never;
+
+    expect(
+      await resolveTaxSliderProvisionFields(db as unknown as Db, slider, 14, undefined, "US")
+    ).toMatchObject({
+      ok: true,
+      fields: { economic: -1, effectDirection: -1, currentPolicyOptionNameSnapshot: "Rate: 20%" },
     });
   });
 

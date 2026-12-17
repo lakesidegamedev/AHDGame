@@ -11,7 +11,7 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
  * treasury never funds its group's exit. The pool debit is gated: if the pool
  * cannot cover the stake this turn, nothing moves and the order stands.
  */
-import type { Db } from "mongodb";
+import type { Db, ObjectId } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { debitEquityPoolGated, readEquityPool } from "@/lib/equities/marketPool";
@@ -52,12 +52,15 @@ export async function executeForcedDivestiture(
     exchangeRatesByCurrency: ReadonlyMap<CurrencyCode, number>;
     turn: number;
     now: Date;
+    courtCaseId?: ObjectId;
   }
 ): Promise<ForcedSaleOutcome> {
   const result = await withAtomicResult(db, async (db) => {
     const outcome = await withTurnValueSettlement(
       db,
-      `forced-divestiture-${args.target._id}-${args.parent._id}`,
+      args.courtCaseId
+        ? "court-divestiture"
+        : `forced-divestiture-${args.target._id}-${args.parent._id}`,
       args.turn,
       async (db) => {
         const [target, parent] = await Promise.all([
@@ -82,7 +85,8 @@ export async function executeForcedDivestiture(
         if (!target || !parent)
           return { status: "deferred", why: "sharesMoved" } as ForcedSaleOutcome;
         return executeForcedDivestitureWork(db, { ...args, target, parent });
-      }
+      },
+      args.courtCaseId ? { sourceKey: args.courtCaseId.toHexString() } : undefined
     );
     return { ok: outcome.status === "sold" || outcome.status === "noControl", outcome };
   });
@@ -94,7 +98,11 @@ async function executeForcedDivestitureWork(
 ): Promise<ForcedSaleOutcome> {
   const { target, parent, exchangeRatesByCurrency, turn, now } = args;
   const holding = target.shareholders?.find((s) => s.corporationId?.equals(parent._id));
-  const shares = holding ? sharesToDropControl(target.totalShares ?? 0, holding.shares) : 0;
+  const shares = args.courtCaseId
+    ? (holding?.shares ?? 0)
+    : holding
+      ? sharesToDropControl(target.totalShares ?? 0, holding.shares)
+      : 0;
   if (!holding || shares <= 0) return { status: "noControl" };
 
   const targetFx = fxRateForCorpFromMap(
@@ -152,6 +160,7 @@ async function executeForcedDivestitureWork(
       shares,
       pricePerShareAnchor: perShareAnchor,
       forcedDivestiture: true,
+      ...(args.courtCaseId && { courtCaseId: args.courtCaseId.toHexString() }),
     },
   });
   return { status: "sold", shares, proceedsAnchor };
