@@ -3,7 +3,11 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { SHELL_LOGO_URL } from "@/lib/images/cdnStaticUrls";
-import { useHolidaySeason } from "@/lib/ui/holidaySeason";
+import {
+  newYearCelebrationYear,
+  useHolidayEffectsActive,
+  useNewYearHolidayWindow,
+} from "@/lib/ui/holidaySeason";
 
 /** Initial delay before the first seasonal flip after page load. */
 const FIRST_FLIP_DELAY_MS = 8_000;
@@ -82,26 +86,69 @@ function HolidayWreathSvg() {
   );
 }
 
+function NewYearMedallionSvg({ year }: { year: number }) {
+  return (
+    <svg viewBox="0 0 100 100" className="h-full w-full" aria-hidden="true">
+      <circle cx="50" cy="50" r="46" fill="#0f172a" stroke="#e6b84c" strokeWidth="4" />
+      <circle cx="50" cy="50" r="39" fill="none" stroke="#fef08a" strokeWidth="1.2" opacity="0.6" />
+      <g stroke="#fbbf24" strokeWidth="2.2" strokeLinecap="round" opacity="0.9">
+        <line x1="50" y1="12" x2="50" y2="21" />
+        <line x1="50" y1="79" x2="50" y2="88" />
+        <line x1="12" y1="50" x2="21" y2="50" />
+        <line x1="79" y1="50" x2="88" y2="50" />
+        <line x1="23" y1="23" x2="29" y2="29" />
+        <line x1="71" y1="71" x2="77" y2="77" />
+        <line x1="77" y1="23" x2="71" y2="29" />
+        <line x1="29" y1="71" x2="23" y2="77" />
+      </g>
+      <g fill="#fef08a">
+        <circle cx="35" cy="24" r="2.1" />
+        <circle cx="65" cy="24" r="2.1" />
+        <circle cx="35" cy="76" r="2.1" />
+        <circle cx="65" cy="76" r="2.1" />
+      </g>
+      <text
+        x="50"
+        y="57"
+        textAnchor="middle"
+        fill="#fef08a"
+        fontSize="24"
+        fontWeight="800"
+        fontFamily="ui-sans-serif, system-ui, sans-serif"
+        letterSpacing="-0.5"
+      >
+        {year}
+      </text>
+    </svg>
+  );
+}
+
 export interface HolidayBrandLogoProps {
   size: number;
   alt?: string;
   className?: string;
-  /** Optional override for tests or previews. Defaults to the seasonal window. */
+  /** Optional override for tests or previews. Defaults to the seasonal window + preference. */
   holidayActive?: boolean;
+  /** Optional override for the Dec 31 to Jan 2 New Year medallion. */
+  newYearActive?: boolean;
 }
 
 /**
  * Circular AHD navbar medallion that occasionally spins 180 degrees during the
- * winter holiday window to show a matching evergreen wreath on the reverse side.
+ * winter holiday window to show an evergreen wreath (or a gold New Year
+ * medallion from Dec 31 through Jan 2) on the reverse side.
  */
 export function HolidayBrandLogo({
   size,
   alt = "",
   className = "",
   holidayActive,
+  newYearActive,
 }: HolidayBrandLogoProps) {
-  const seasonalActive = useHolidaySeason();
+  const seasonalActive = useHolidayEffectsActive();
+  const isNewYearWindow = useNewYearHolidayWindow();
   const isHoliday = holidayActive ?? seasonalActive;
+  const showNewYear = newYearActive ?? isNewYearWindow;
   const [flipped, setFlipped] = useState(false);
 
   useEffect(() => {
@@ -179,7 +226,11 @@ export function HolidayBrandLogo({
           className="ahd-coin-face ahd-coin-back rounded-full p-[1px] ring-1 ring-white/15"
           aria-hidden="true"
         >
-          <HolidayWreathSvg />
+          {showNewYear ? (
+            <NewYearMedallionSvg year={newYearCelebrationYear()} />
+          ) : (
+            <HolidayWreathSvg />
+          )}
         </span>
       </span>
     </span>

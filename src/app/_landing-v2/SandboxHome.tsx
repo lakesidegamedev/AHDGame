@@ -34,6 +34,7 @@ import {
 import { resolveEraCopy } from "@/lib/marketing/eraCopy";
 import type { MarketedWorld } from "@/lib/marketing/marketedWorld";
 import { CookieSettingsLink } from "@/components/CookieSettingsLink";
+import { HolidaySnowfall } from "@/components/landing/HolidaySnowfall";
 import { HolidayLightsStrip } from "@/components/navbar/HolidayLightsStrip";
 import { CrtCountdown, useCrtCountdown } from "./CrtCountdown";
 import { BroadcastBackdrop, BroadcastHeadline, BroadcastTierKey } from "./BroadcastHero";
@@ -436,6 +437,7 @@ export function SandboxHome({
         <div className="pointer-events-none absolute inset-y-0 left-0 w-full bg-gradient-to-r from-background via-background/70 to-transparent sm:w-3/4 lg:w-3/5" />
         {/* Bottom fade blends into the drawer's rounded top. */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-background" />
+        <HolidaySnowfall />
       </div>
 
       {/* ── First-viewport hero — transparent, globe shows through ─────────── */}

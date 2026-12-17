@@ -151,3 +151,27 @@
       var(--ahd-twinkle-delay, 0s) infinite;
   }
 }
+
+@keyframes ahd-snow-fall {
+  0% {
+    transform: translate3d(0, -12px, 0);
+  }
+  50% {
+    transform: translate3d(var(--ahd-snow-drift, 14px), 52vh, 0);
+  }
+  100% {
+    transform: translate3d(0, 108vh, 0);
+  }
+}
+
+.ahd-snow-flake {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ahd-snow-flake {
+    display: block;
+    will-change: transform;
+    animation: ahd-snow-fall var(--ahd-snow-dur, 18s) linear var(--ahd-snow-delay, 0s) infinite;
+  }
+}
