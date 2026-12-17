@@ -24,6 +24,15 @@ describe("projected sector snapshots", () => {
     compare(rows);
   });
 
+  it("checks the terminator when a field shares a prefix with a longer name", () => {
+    const rows: BSON.Document[] = [];
+    for (let length = 0; length <= 64; length++) {
+      const field = "a".repeat(length);
+      rows.push({ [field]: 0 }, { [field + "a"]: 1 }, { [field]: 2 });
+    }
+    compare(rows);
+  });
+
   it("reads nested numbers within each offset row of a larger buffer", () => {
     const rows = [
       { capitalStock: -2, detail: { unitCost: 0.125, items: [1, 2.75, -3] } },
