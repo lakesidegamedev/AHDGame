@@ -135,8 +135,7 @@ export async function getLiveLowerChamberSeats(db: Db, countryId: CountryId): Pr
     return config.legislature.lowerChamber.seats;
   }
   const regions = await statesCollection(db)
-    .find({ countryId })
-    .project<{ houseDistricts?: number }>({ houseDistricts: 1 })
+    .find({ countryId }, { projection: { houseDistricts: 1 } })
     .toArray();
   const sum = regions.reduce((acc, r) => acc + (r.houseDistricts ?? 0), 0);
   return liveSingleTierChamber(countryId, sum, config.legislature.lowerChamber.seats);
