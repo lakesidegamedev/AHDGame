@@ -264,6 +264,19 @@ export async function cleanupShareMarketActivityForCorporations(
   return { ordersCancelled, listingsCancelled, offersCancelled };
 }
 
+/** Release escrow on the named issuer and owner pair before a court divestiture. */
+export async function cleanupShareMarketActivityForHolding(
+  db: Db,
+  ownerId: ObjectId,
+  corporationId: ObjectId,
+  now: Date,
+  forexEnabled: boolean
+): Promise<void> {
+  await cancelOpenOrders(db, { corporationId, placerCorporationId: ownerId });
+  await cancelOpenListings(db, { corporationId, sellerCorporationId: ownerId }, now, forexEnabled);
+  await cancelPendingOffers(db, { corporationId, buyerCorporationId: ownerId }, now, forexEnabled);
+}
+
 export async function cleanupShareMarketActivityForCorporationTargets(
   db: Db,
   corporationIds: ObjectId[],
