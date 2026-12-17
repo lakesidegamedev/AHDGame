@@ -32,6 +32,7 @@ export type NationDetailItemId =
   | "policy"
   | "scotus"
   | "parties"
+  | "pacs"
   | "politicians"
   | "elections"
   | "presidentialElection"
@@ -102,6 +103,11 @@ export function buildNationalDetailsSections(
       label: "Political Parties",
       labelKey: "menus.nation.parties",
       href: partiesUrl(countryId),
+    },
+    {
+      id: "pacs",
+      label: "PACs & Lobbies",
+      href: "/pacs",
     },
     {
       id: "politicians",

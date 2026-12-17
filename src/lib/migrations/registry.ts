@@ -1,3 +1,4 @@
+import { migration as politicalGroupIndexes } from "./entries/2026-12-17-political-group-indexes";
 import { migration as loanQuoteIndexes } from "./entries/2026-12-17-loan-quote-indexes";
 import { migration as houseApportionmentLaw } from "./entries/2026-12-17-house-apportionment-law";
 import { migration as primeMinisterSuccessionLaws } from "./entries/2026-12-17-prime-minister-succession-laws";
@@ -472,6 +473,7 @@ export const MIGRATIONS: Migration[] = [
   foundingLimitWiki,
   houseApportionmentLaw,
   primeMinisterSuccessionLaws,
+  politicalGroupIndexes,
   loanQuoteIndexes,
 ];
 

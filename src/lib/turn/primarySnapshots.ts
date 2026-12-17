@@ -612,7 +612,7 @@ export async function recordPrimarySnapshots(
             stateSocialLean: raceStateSocialLean,
           });
       const adBonus = regionalAdBonuses[c._id.toString()] ?? 0;
-      if (adBonus > 0)
+      if (adBonus !== 0)
         primaryScore = campaignPrimaryScore(
           primaryScore,
           adBonus,
