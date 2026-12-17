@@ -571,6 +571,14 @@ function handleTurnStart(
     return { allowed: true, next, transition };
   }
 
+  if (!next.committeeBank) {
+    if (next.activeMeeting) {
+      next.activeMeeting = null;
+      transition.set.activeFomcMeeting = null;
+    }
+    return { allowed: true, next, transition };
+  }
+
   // Only open when no meeting was active at turn start: a meeting that just
   // resolved this turn does not immediately re-open in the same turn.
   const hadActiveMeeting = next.activeMeeting != null;
@@ -864,7 +872,7 @@ function setRateAuthority(
       message: "A command economy does not set an independent policy rate.",
     };
   }
-  if (state.board.length > 0 && boardCanCarry(state.board)) {
+  if (state.committeeBank && state.board.length > 0 && boardCanCarry(state.board)) {
     return {
       ok: false,
       reason: "committee-decides",
@@ -1108,6 +1116,7 @@ export function decideGovernance(
 
 /** Next cadence turn: when a fresh meeting may open (null while one is active). */
 export function nextCadenceTurn(state: JurisdictionState): number | null {
+  if (!state.committeeBank) return null;
   if (state.activeMeeting && state.activeMeeting.status === "voting") return null;
   if (typeof state.lastMeetingTurn !== "number") return null;
   return (

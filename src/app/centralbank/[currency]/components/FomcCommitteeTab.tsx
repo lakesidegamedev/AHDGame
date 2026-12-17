@@ -86,6 +86,7 @@ interface GovernanceState {
 
 interface CommitteeState {
   hasCommittee: boolean;
+  fomcEnabled?: boolean;
   governance?: GovernanceState | null;
   primeRate: number;
   rateChangesThisTerm: number;
@@ -269,6 +270,7 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
       </p>
     );
 
+  const fomcEnabled = state.fomcEnabled !== false;
   const { board, meeting } = state;
   const allNominations = state.nominations ?? [];
   const activeNominations = allNominations.filter((n) => !n.status || n.status === "active");
@@ -346,26 +348,40 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
       <CentralBankSection
         title="Federal Open Market Committee"
         meta={
-          <span className="block max-w-3xl">
-            Motions pass on a majority of votes cast. Abstentions do not block a motion and the
-            Chair breaks ties. {majorityNeeded} vote{majorityNeeded === 1 ? "" : "s"} clinches
-            early. {budgetLeft} of {state.rateChangesPerTerm} rate changes remain this term.
-            {budgetLeft <= 0 &&
-              (turnsToTermEnd != null
-                ? ` The budget resets when the term ends in ${turnsToTermEnd} turn${turnsToTermEnd === 1 ? "" : "s"}.`
-                : " The budget resets when the term ends.")}
-            {state.governance?.rateLimits && (
-              <span className="mt-1 block">
-                Allowed range per motion: hike up to +
-                {state.governance.rateLimits.maxHike.toFixed(2)}pp, cut up to -
-                {state.governance.rateLimits.maxCut.toFixed(2)}pp.{" "}
-                {widenedCapSentence(state.governance.rateLimits)}
-              </span>
-            )}
-          </span>
+          !fomcEnabled ? (
+            <span className="block max-w-3xl">
+              FOMC rate meetings are disabled. The Federal Chair sets the prime rate directly, and
+              the usual cooldown between rate changes still applies.
+            </span>
+          ) : (
+            <span className="block max-w-3xl">
+              Motions pass on a majority of votes cast. Abstentions do not block a motion and the
+              Chair breaks ties. {majorityNeeded} vote{majorityNeeded === 1 ? "" : "s"} clinches
+              early. {budgetLeft} of {state.rateChangesPerTerm} rate changes remain this term.
+              {budgetLeft <= 0 &&
+                (turnsToTermEnd != null
+                  ? ` The budget resets when the term ends in ${turnsToTermEnd} turn${turnsToTermEnd === 1 ? "" : "s"}.`
+                  : " The budget resets when the term ends.")}
+              {state.governance?.rateLimits && (
+                <span className="mt-1 block">
+                  Allowed range per motion: hike up to +
+                  {state.governance.rateLimits.maxHike.toFixed(2)}pp, cut up to -
+                  {state.governance.rateLimits.maxCut.toFixed(2)}pp.{" "}
+                  {widenedCapSentence(state.governance.rateLimits)}
+                </span>
+              )}
+            </span>
+          )
         }
       >
-        {meeting ? (
+        {!fomcEnabled ? (
+          <div>
+            <p className="text-body text-muted">
+              Rate changes are set directly by the Federal Chair with the usual cooldown. The board
+              remains available for nominations and Senate confirmations.
+            </p>
+          </div>
+        ) : meeting ? (
           <div>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="text-body-lg font-semibold text-foreground">

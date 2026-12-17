@@ -20,6 +20,7 @@ import {
 import { decideGovernance } from "@/lib/monetaryGovernance/rules/machine";
 import type { GovernanceActor } from "@/lib/monetaryGovernance/rules/types";
 import { isBankGovernmentControlledLive } from "@/lib/centralBank/governance";
+import { isFomcEnabled } from "@/lib/centralBank/rules/fomcSystem";
 import { isNationalIssuer } from "@/lib/extraction/contractIssuerAuth";
 import type { FxRegime } from "@/lib/currency/exchangeRateRegime";
 import { emitBankingAuditEvent } from "@/lib/banking/auditEvents";
@@ -159,7 +160,7 @@ async function updatePrimeRateInner(params: {
   const bankHomeCountryId = jurisdiction.anchorCountryId;
   const gameConfig = await gameConfigCollection(db).findOne(
     { _id: "default" },
-    { projection: { commandEconomyEnabled: 1 } }
+    { projection: { commandEconomyEnabled: 1, fomcEnabled: 1 } }
   );
   const commandEconomyEnabled = gameConfig?.commandEconomyEnabled === true;
   // API processes do not hydrate the turn engine's marketization registry.
@@ -225,6 +226,7 @@ async function updatePrimeRateInner(params: {
       commandEconomy,
       inflationGap: inflationVsTarget?.gap ?? null,
       neutralRate: inflationVsTarget?.neutralRate ?? null,
+      fomcEnabled: isFomcEnabled(gameConfig),
     }),
     { type: "set_rate", rate, countryId },
     machineActor,

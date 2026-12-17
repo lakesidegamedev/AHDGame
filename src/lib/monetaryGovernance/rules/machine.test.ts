@@ -751,6 +751,39 @@ describe("term rollover and caps", () => {
 });
 
 describe("authority", () => {
+  it("lets the chair set the rate directly and opens no meetings when the FOMC is disabled", () => {
+    const state = baseState({ committeeBank: false, lastMeetingTurn: 100 });
+    const rate = decideGovernance(
+      state,
+      { type: "set_rate", rate: 5.25, countryId: "US" },
+      CHAIR,
+      clock(108)
+    );
+    expect(rate.allowed).toBe(true);
+    if (rate.allowed) {
+      expect(rate.next.primeRate).toBe(5.25);
+      expect(rate.next.rateChangesThisTerm).toBe(1);
+    }
+
+    const turn = turnStart(state, 108);
+    expect(turn.allowed).toBe(true);
+    if (turn.allowed) {
+      expect(turn.next.activeMeeting).toBeNull();
+      expect(turn.transition.set.lastFomcMeetingTurn).toBeUndefined();
+    }
+  });
+
+  it("keeps the rate cooldown when the FOMC is disabled", () => {
+    const decision = decideGovernance(
+      baseState({ committeeBank: false, lastRateChangeTurn: 105 }),
+      { type: "set_rate", rate: 5.25, countryId: "US" },
+      CHAIR,
+      clock(108)
+    );
+    expect(decision.allowed).toBe(false);
+    if (!decision.allowed) expect(decision.reason).toBe("cooldown");
+  });
+
   it("refuses a chair direct set while a functional committee sits", () => {
     const decision = decideGovernance(
       baseState(),

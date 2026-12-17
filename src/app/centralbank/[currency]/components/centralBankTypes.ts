@@ -259,6 +259,8 @@ export interface BankData {
   committeeSeated?: boolean;
   /** True when no committee governors are seated and the chair sets the rate directly. */
   committeeDead?: boolean;
+  /** False when FOMC rate meetings are disabled; the chair sets the rate directly. */
+  fomcEnabled?: boolean;
   /** True when the government, not the bank, sets the policy rate (pre-1997 BoE). */
   governmentControlled?: boolean;
   /** True when the signed-in viewer may set the rate under government control. */

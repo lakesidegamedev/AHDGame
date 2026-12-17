@@ -20,6 +20,8 @@ import {
   RATE_CHANGE_COOLDOWN_TURNS,
   rateChangeCooldownFor,
   RATE_HISTORY_MAX,
+  RATE_CHANGES_PER_TERM,
+  FOMC_TERM_TURNS,
   snapToPrimeRateGrid,
 } from "@/lib/db/types/centralBank";
 import { chairAlignmentPolicy, type ChairAlignment } from "@/lib/centralBank/chairAlignment";
@@ -82,6 +84,7 @@ export interface NppChairTurnInputs {
   consumerExpectationsEnabled?: boolean;
   /** True when an unseated background/non-committee bank is delegated to autonomous policy. */
   allowAutonomousUnseated?: boolean;
+  enforceFomcRateBudget?: boolean;
   bankUpdates: UpdateOneModel<CentralBank>[];
   exchangeRateUpdates: UpdateOneModel<ExchangeRate>[];
 }
@@ -142,6 +145,9 @@ export async function processNppChairAutoRate(
     | "primeRate"
     | "lastRateChangeTurn"
     | "lastStandingAdviceTurn"
+    | "rateChangesThisTerm"
+    | "fomcTermStartedAtTurn"
+    | "chairTermExpiresAtTurn"
     | "chairAlignment"
     | "governmentControlled"
     | "chairNppId"
@@ -163,6 +169,17 @@ export async function processNppChairAutoRate(
   if (!isAutonomous) return undefined;
   const governmentControlled = isBankGovernmentControlled(bank, countryId, startingYear);
   if (isCommandEconomy(countryId, currentYear, commandEconomyEnabled)) return undefined;
+  const enforceTermBudget = !governmentControlled && inputs?.enforceFomcRateBudget === true;
+  const termStart = bank.fomcTermStartedAtTurn;
+  const termRolled = typeof termStart === "number" && currentTurn - termStart >= FOMC_TERM_TURNS;
+  const movesUsed = termRolled ? 0 : (bank.rateChangesThisTerm ?? 0);
+  if (
+    enforceTermBudget &&
+    (movesUsed >= RATE_CHANGES_PER_TERM ||
+      (typeof bank.chairTermExpiresAtTurn === "number" &&
+        currentTurn >= bank.chairTermExpiresAtTurn))
+  )
+    return undefined;
 
   const baseTargetInflation =
     commonIndicators?.targetInflation ?? getInflationTarget(countryId, currentYear);
@@ -351,10 +368,23 @@ export async function processNppChairAutoRate(
     lastRateChangeTurn: bank.lastRateChangeTurn ?? null,
     lastStandingAdviceTurn: bank.lastStandingAdviceTurn ?? null,
   };
+  if (enforceTermBudget) {
+    unchangedBank.rateChangesThisTerm = bank.rateChangesThisTerm ?? null;
+    unchangedBank.fomcTermStartedAtTurn = termStart ?? null;
+    unchangedBank.chairTermExpiresAtTurn = bank.chairTermExpiresAtTurn ?? null;
+  }
   const update: UpdateFilter<CentralBank> = {
     $set: governmentControlled
       ? { primeRate: newRate, lastStandingAdviceTurn: currentTurn, updatedAt: now }
-      : { primeRate: newRate, lastRateChangeTurn: currentTurn, updatedAt: now },
+      : {
+          primeRate: newRate,
+          lastRateChangeTurn: currentTurn,
+          updatedAt: now,
+          ...(enforceTermBudget && {
+            rateChangesThisTerm: movesUsed + 1,
+            ...(termRolled || termStart == null ? { fomcTermStartedAtTurn: currentTurn } : {}),
+          }),
+        },
     $push: { rateHistory: { $each: [record], $slice: -RATE_HISTORY_MAX } },
   };
   if (inputs) inputs.bankUpdates.push({ filter: unchangedBank, update });

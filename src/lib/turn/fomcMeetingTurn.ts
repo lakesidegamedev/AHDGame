@@ -20,6 +20,7 @@ import { createSystemNewsPost } from "@/lib/news";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { NPP_CHAIR_TARGET_GROWTH, COC_SMOOTHING_TURNS } from "@/lib/db/types/centralBank";
 import { boardCanCarryMotions, type FomcMacroContext } from "@/lib/centralBank/fomc";
+import { isFomcEnabled } from "@/lib/centralBank/rules/fomcSystem";
 import { logger } from "../observability/logger";
 import { emitBankingAuditEvent } from "@/lib/banking/auditEvents";
 import { sendMultiCountryGameEvent } from "@/lib/discordWebhooks";
@@ -221,6 +222,25 @@ async function notifyRateChangeCountryChannel(
   }
 }
 
+/** Compare the bank snapshot before a meeting write so cancellation cannot be overwritten. */
+async function writeMeetingTransition(
+  db: Db,
+  bank: CentralBank,
+  set: Record<string, unknown>,
+  now: Date
+) {
+  const result = await centralBanksCollection(db).updateOne(
+    { _id: bank._id, updatedAt: bank.updatedAt ?? null },
+    {
+      $set: {
+        ...set,
+        updatedAt: new Date(Math.max(now.getTime(), (bank.updatedAt?.getTime() ?? 0) + 1)),
+      },
+    }
+  );
+  return result.matchedCount !== 0;
+}
+
 /**
  * Record a live player board member's ballot on the active meeting and, per the
  * "auto-pass before the timer" rule, resolve immediately once the outcome is
@@ -261,9 +281,11 @@ export async function castFomcBallot(
   const seat = board.find((s) => s.occupantType === "player" && s.characterId?.equals(characterId));
   const clockMs = now.getTime();
   const jurisdiction = await resolveJurisdiction(db, bank.countryId);
-  const config = await gameConfigCollection<{ _id: string; commandEconomyEnabled?: boolean }>(
-    db
-  ).findOne({ _id: "default" }, { projection: { commandEconomyEnabled: 1 } });
+  const config = await gameConfigCollection<{
+    _id: string;
+    commandEconomyEnabled?: boolean;
+    fomcEnabled?: boolean;
+  }>(db).findOne({ _id: "default" }, { projection: { commandEconomyEnabled: 1, fomcEnabled: 1 } });
   const [policies, inflationVsTarget] = await Promise.all([
     loadExecutionPolicies(
       db,
@@ -276,6 +298,7 @@ export async function castFomcBallot(
   const state = bankToJurisdictionState(bank, {
     jurisdiction,
     governmentControlled: await isBankGovernmentControlledLive(bank, bank.countryId),
+    fomcEnabled: isFomcEnabled(config),
     ...policies.get(jurisdiction.anchorCountryId)!,
     inflationGap: inflationVsTarget?.gap ?? null,
     neutralRate: inflationVsTarget?.neutralRate ?? null,
@@ -302,8 +325,7 @@ export async function castFomcBallot(
   }
 
   const set = materializeTransitionSet(bank, decision.transition, now);
-  set.updatedAt = now;
-  await centralBanksCollection(db).updateOne({ _id: bankId }, { $set: set });
+  if (!(await writeMeetingTransition(db, bank, set, now))) return refuse("no-meeting");
   for (const event of decision.transition.events) emitBankingAuditEvent(event, db);
   await notifyRateChangeCountryChannel(bank, decision.transition.events);
   const resolved = decision.next.activeMeeting == null;
@@ -338,9 +360,11 @@ export async function setFomcMotion(
     return { ok: false, reason: "no-meeting", message: "No meeting is currently taking votes." };
   }
   const jurisdiction = await resolveJurisdiction(db, bank.countryId);
-  const config = await gameConfigCollection<{ _id: string; commandEconomyEnabled?: boolean }>(
-    db
-  ).findOne({ _id: "default" }, { projection: { commandEconomyEnabled: 1 } });
+  const config = await gameConfigCollection<{
+    _id: string;
+    commandEconomyEnabled?: boolean;
+    fomcEnabled?: boolean;
+  }>(db).findOne({ _id: "default" }, { projection: { commandEconomyEnabled: 1, fomcEnabled: 1 } });
   const [policies, inflationVsTarget] = await Promise.all([
     loadExecutionPolicies(
       db,
@@ -353,6 +377,7 @@ export async function setFomcMotion(
   const state = bankToJurisdictionState(bank, {
     jurisdiction,
     governmentControlled: await isBankGovernmentControlledLive(bank, bank.countryId),
+    fomcEnabled: isFomcEnabled(config),
     ...policies.get(jurisdiction.anchorCountryId)!,
     inflationGap: inflationVsTarget?.gap ?? null,
     neutralRate: inflationVsTarget?.neutralRate ?? null,
@@ -443,11 +468,6 @@ export async function processFomcMeetings(
     seatsReplaced: 0,
   };
 
-  const gameConfig = await gameConfigCollection<{ _id: string; commandEconomyEnabled?: boolean }>(
-    db
-  ).findOne({ _id: "default" }, { projection: { commandEconomyEnabled: 1 } });
-  const commandEconomyEnabled = gameConfig?.commandEconomyEnabled === true;
-
   // Advance the cost-of-capital EMA for EVERY bank, every turn — including
   // dormant/government-controlled ones the meeting loop below skips. The
   // share-price formula reads primeRateSmoothed; leaving a bank out would pin
@@ -479,6 +499,14 @@ export async function processFomcMeetings(
   const candidates = await centralBanksCollection(db)
     .find({ fomcBoard: { $exists: true, $ne: [] } })
     .toArray();
+
+  const gameConfig = await gameConfigCollection<{
+    _id: string;
+    commandEconomyEnabled?: boolean;
+    fomcEnabled?: boolean;
+  }>(db).findOne({ _id: "default" }, { projection: { commandEconomyEnabled: 1, fomcEnabled: 1 } });
+  const commandEconomyEnabled = gameConfig?.commandEconomyEnabled === true;
+  const fomcEnabled = isFomcEnabled(gameConfig);
 
   const banks: CentralBank[] = [];
   for (const bank of candidates) {
@@ -519,6 +547,7 @@ export async function processFomcMeetings(
     const state = bankToJurisdictionState(bank, {
       jurisdiction,
       governmentControlled: false,
+      fomcEnabled,
       ...policies.get(jurisdiction.anchorCountryId)!,
       inflationGap: effectiveMacroInfl - macro.targetInflation,
       neutralRate: macro.neutralRate,
@@ -553,6 +582,8 @@ export async function processFomcMeetings(
     // names the nominating executive only goes out for committee institutions.
     const exposed = jurisdiction.committeeBank;
     if (!exposed) delete set.lastFomcVacancyNoticeAtTurn;
+    if (!fomcEnabled && Object.keys(set).length === 0) continue;
+    if (!(await writeMeetingTransition(db, bank, set, now))) continue;
     const wasVacant = new Set(
       board.filter((s) => s.occupantType === "vacant").map((s) => s.seatId)
     );
@@ -569,13 +600,9 @@ export async function processFomcMeetings(
     }
     for (const notification of decision.transition.notifications) {
       if (notification.kind === "vacancy_notice" && exposed) {
-        set.lastFomcVacancyNoticeAtTurn = notification.stampNoticeTurn;
         await notifyFomcVacancy(db, bank, decision.next.board.map(stateToSeat), now);
       }
     }
-    set.updatedAt = now;
-
-    await centralBanksCollection(db).updateOne({ _id: bank._id }, { $set: set });
     await notifyRateChangeCountryChannel(bank, decision.transition.events);
   }
 
