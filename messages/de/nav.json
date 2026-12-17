@@ -190,7 +190,8 @@
       "resources": "Ressourcen",
       "community": "Community",
       "helpResources": "Hilfe / Ressourcen",
-      "helpInformation": "Hilfe/Informationen"
+      "helpInformation": "Hilfe/Informationen",
+      "playerSurvey": "Spielerumfrage"
     },
     "characterSwitch": {
       "message": "Dein Charakter wurde in einer anderen Sitzung gewechselt. Diese Seite zeigt noch den alten.",
