@@ -4149,18 +4149,22 @@ describe("turn-independent revenue and valuation", () => {
 
 describe("funded producer turn", () => {
   type Op = { updateOne: { filter: Record<string, unknown>; update: Record<string, any> } };
-  const run = (profitPaid: number) => {
+  const run = (profitPaid: number, mode?: { stage: number; explicit: boolean }) => {
     const corp = makeCorp();
     const sector = makeSector(corp._id, { revenue: 24_000, profitMargin: 50 });
     const id = sector._id.toString();
+    const lookups = baseLookups([corp], [sector]);
+    if (mode) lookups.fundedValuationStage = mode.stage;
     const result = processSectors(
-      baseLookups([corp], [sector]),
+      lookups,
       1,
       new Date(),
       false,
       undefined,
       undefined,
-      undefined,
+      mode
+        ? { ...MARKET_DISABLED, plantsEnabled: true, explicitPlantCostsEnabled: mode.explicit }
+        : undefined,
       false,
       false,
       new Set(),
@@ -4305,6 +4309,27 @@ describe("funded producer turn", () => {
     expect(set.realizedRevenue).toBeCloseTo(100 * TURNS_PER_DAY);
     expect(set.soldUnits).toBe(4 * TURNS_PER_DAY);
     expect(result.totalRevenueGenerated).toBeCloseTo(100);
+  });
+
+  it.each([
+    { stage: 0, explicit: false },
+    { stage: 0, explicit: true },
+    { stage: 1, explicit: false },
+    { stage: 1, explicit: true },
+  ])("applies a single receipt at valuation stage $stage with explicit costs $explicit", (mode) => {
+    const { result, id } = run(30, mode);
+    const writes = result.sectorOps.filter((op) => String(op.updateOne.filter._id) === id);
+    const priced = writes.filter((op) => op.updateOne.update.$set?.plantsPnl != null);
+    expect(priced).toHaveLength(1);
+    expect(priced[0].updateOne.update.$set).toMatchObject({
+      realizedRevenue: 100 * TURNS_PER_DAY,
+      producedUnits: 5 * TURNS_PER_DAY,
+      soldUnits: 4 * TURNS_PER_DAY,
+    });
+    for (const op of writes) {
+      expect(op.updateOne.update.$set).not.toHaveProperty("producerSettlement");
+      expect(op.updateOne.update.$set).not.toHaveProperty("inventoryUnits");
+    }
   });
 
   it("does not credit the producer profit the settlement already paid", () => {
