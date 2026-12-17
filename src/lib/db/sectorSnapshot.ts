@@ -1,3 +1,4 @@
+import type { NPP } from "./types/npp";
 import type { ResetMetricSnapshot } from "@/lib/resetMetrics/rules/snapshot";
 import type { LedgerEntry } from "@/lib/ledger/types";
 import { BSON, ObjectId, type FindCursor } from "mongodb";
@@ -7,12 +8,14 @@ import type { Bond } from "./types/bond";
 import type { CorporateSector, Corporation } from "./types/corporation";
 import type { IndexFundRedemptionQueueEntry } from "./types/indexFund";
 
+type NppCashSnapshot = Pick<NPP, "_id" | "countryId" | "nppInvestmentCashAnchor">;
 type CouponSnapshot = { budgetId: string; claim: FundedSovereignCouponClaim };
 
 type ProjectedSnapshot =
   | CorporateSector
   | Bond
   | CompletedLedgerTurn
+  | NppCashSnapshot
   | LedgerEntry
   | ResetMetricSnapshot
   | CouponSnapshot
@@ -247,6 +250,7 @@ export const decodeSectorSnapshots = decodeSnapshots<CorporateSector>;
 export function decodeCorporationSnapshots(rows: (Uint8Array | Corporation)[]) {
   return decodeBatch<Corporation>(rows, new Map());
 }
+export const decodeNppCashSnapshots = decodeSnapshots<NppCashSnapshot>;
 export const decodeRedemptionSnapshots = decodeSnapshots<IndexFundRedemptionQueueEntry>;
 export const decodeCouponSnapshots = decodeSnapshots<CouponSnapshot>;
 export const decodeBondSnapshots = decodeSnapshots<Bond>;
