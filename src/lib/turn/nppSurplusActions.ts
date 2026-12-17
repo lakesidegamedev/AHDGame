@@ -56,6 +56,7 @@ import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import { getCorporateSectorsCollection } from "@/lib/db/collections/corporateSectors";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
+import { organizationOpeningRefusal } from "@/lib/parties/rules/organizationOpening";
 
 // v3 party-org building: counteracts processPartyOrgTurn's unconditional
 // per-turn Org decay, which nothing has ever offset autonomously (growth was
@@ -125,6 +126,11 @@ export async function buildNppPartyOrgSurplus(
   currentTurn: number,
   countryScope: CountryId[] | null = null
 ): Promise<void> {
+  if (organizationOpeningRefusal(currentTurn)) return;
+  const world = await (
+    await getGameStateCollection(db)
+  ).findOne({ _id: "current" }, { projection: { preIteration: 1 } });
+  if (organizationOpeningRefusal(currentTurn, world?.preIteration?.active)) return;
   const rows = await statePartyOrgCollection(db)
     .find(
       { hasPresence: true, ...countryScopeFilter(countryScope) },
