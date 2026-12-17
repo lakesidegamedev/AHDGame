@@ -24,6 +24,7 @@ import {
 } from "@/lib/constants/corporations";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
 import { controlGroups, type ControlRow } from "@/lib/mechanicalLaws/enforcementRules";
+import { ensurePrimaryNationalCorporation } from "@/lib/nationalization/nationalCorporation";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { getGameState } from "@/lib/gameState";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
@@ -309,7 +310,8 @@ export async function complyWithAntitrustOrder(
   const year = resolveGameYear(gameState ?? {}) ?? STARTING_YEAR;
   const totalShares = getEraFounderShares(CEO_INITIAL_SHARES, preset);
   const govShares = Math.round(totalShares * (ANTITRUST_SPINOFF_LOCAL_GOV_STAKE_PCT / 100));
-  const publicFloat = Math.max(1, totalShares - govShares);
+  const publicFloat = totalShares - govShares;
+  const governmentHolder = await ensurePrimaryNationalCorporation(db, hostCountry);
 
   const sectorLabel = order.sectorType.split("_").join(" ");
   const spunOffName = `${corporation.name} ${hostCountry} ${sectorLabel}`.slice(0, 60);
@@ -358,7 +360,7 @@ export async function complyWithAntitrustOrder(
     ceoId: nppCeoId,
     ceoVacant: false,
     userId: new ObjectId("000000000000000000000000"),
-    shareholders: [{ nppId: nppCeoId, shares: govShares }],
+    shareholders: [{ corporationId: governmentHolder._id, shares: govShares }],
     boardSeatCount: seatCount,
     boardOfDirectors: initialBoardSeats(seatCount, turn),
     isSpinOff: true,

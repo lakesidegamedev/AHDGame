@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { makeCorporation } from "@/lib/test-utils/factories";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { complyWithAntitrustOrder, selectExcessSectorsForOrder } from "./antitrustComply";
+import { pickOrCreateNppCeoForNewCorp } from "@/lib/corporations/subsidiaries/nppCeoSelection";
+
+vi.mock("@/lib/corporations/subsidiaries/nppCeoSelection", () => ({
+  pickOrCreateNppCeoForNewCorp: vi.fn(),
+}));
 
 describe("selectExcessSectorsForOrder", () => {
   it("picks the minimum smallest sectors to drop below threshold when listing or spinning off", () => {
@@ -111,6 +116,45 @@ describe("complyWithAntitrustOrder", () => {
       expect(db.collection("corporateSectors").docs).toContainEqual(childSite);
     }
   );
+
+  it("gives the host country's National Corporation the 20% spin-off stake, not the CEO", async () => {
+    const { db, parent, childSite, ownZeroRevenueSite, run } = setup(0);
+    const nationalCorp = makeCorporation({
+      countryId: "JP",
+      countryOwnerId: "JP",
+      isPrimaryNationalCorporation: true,
+    });
+    const ceoId = new ObjectId();
+    vi.mocked(pickOrCreateNppCeoForNewCorp).mockResolvedValueOnce(ceoId);
+    await db.collection("corporations").insertOne({ ...nationalCorp });
+    db.seed("gameState", [{ _id: "current", currentTurn: 714 }]);
+    await db
+      .collection("corporateSectors")
+      .updateOne({ _id: ownZeroRevenueSite._id }, { $set: { revenue: 200 } });
+
+    const result = await run("spin_off_local_gov");
+    expect(result).toMatchObject({ ok: true, affectedCount: 1, cleared: true });
+    if (!result.ok || !result.spunOffCorporationId) throw new Error("Missing spin-off ID");
+    const newId = new ObjectId(result.spunOffCorporationId);
+    const spinOff = await db.collection("corporations").findOne({ _id: newId });
+    const totalShares = Number(spinOff?.totalShares);
+    expect(totalShares).toBeGreaterThan(0);
+    expect(spinOff).toMatchObject({ countryId: "JP", ceoId, ceoType: "npp" });
+    expect(spinOff?.shareholders).toEqual([
+      { corporationId: nationalCorp._id, shares: Math.round(totalShares * 0.2) },
+    ]);
+    expect(spinOff?.publicFloat).toBe(totalShares - Math.round(totalShares * 0.2));
+    expect(spinOff).not.toHaveProperty("countryOwnerId");
+    expect(
+      await db.collection("corporateSectors").findOne({ _id: ownZeroRevenueSite._id })
+    ).toMatchObject({ corporationId: newId });
+    expect(await db.collection("corporateSectors").findOne({ _id: childSite._id })).toMatchObject({
+      corporationId: childSite.corporationId,
+    });
+    expect(await db.collection("corporations").findOne({ _id: parent._id })).not.toHaveProperty(
+      "pendingDivestiture"
+    );
+  });
 
   it("keeps a zero-revenue site when closing it cannot help satisfy the order", async () => {
     const { db, ownZeroRevenueSite, run } = setup(96);
