@@ -71,8 +71,13 @@ function fixture(profitPerTurn: number, autopilot: boolean) {
   return { corp, sectors, pools };
 }
 
-function run(profitPerTurn: number, autopilot: boolean) {
+function run(
+  profitPerTurn: number,
+  autopilot: boolean,
+  options: { demand?: number; steelPrice?: number; previewAutopilotFounding?: boolean } = {}
+) {
   const { corp, sectors, pools } = fixture(profitPerTurn, autopilot);
+  if (options.demand !== undefined) pools.push(candidate({ sectorType: "energy", stateId: "AK" }));
   const decision = makeNppCorpDecision(
     {
       corp,
@@ -81,12 +86,18 @@ function run(profitPerTurn: number, autopilot: boolean) {
       now: new Date("2026-01-01"),
       modifiers: autopilot ? AUTOPILOT_MODIFIERS : ceoArchetypeModifiers("cautious"),
       strategyLoopEnabled: false,
+      previewAutopilotFounding: options.previewAutopilotFounding,
     },
     candidatesByCountry(pools),
     new Set(),
     () => 2,
-    PLANTS,
-    uniformDemandSignals(1_000_000)
+    {
+      ...PLANTS,
+      wholePlants: options.demand !== undefined,
+      materialCapexEnabled: options.steelPrice !== undefined,
+      livePricesOf: () => ({ steel: options.steelPrice }),
+    },
+    uniformDemandSignals(options.demand ?? 1_000_000)
   );
   return { decision, sectors, corp };
 }
@@ -113,6 +124,27 @@ describe("autopilot reinvestment", () => {
     const floor = getNppCashFloorAnchor("2019-default", AUTOPILOT_MODIFIERS.cashFloorMult);
     expect(spent).toBeLessThanOrEqual((CASH - floor) * AUTOPILOT_CAPEX_CASH_SHARE + 1);
     expect(spent / CASH).toBeLessThan(0.16);
+  });
+
+  it("shares the opening-cash budget between a new site and expansion orders", () => {
+    const { decision } = run(5_000_000, true, { demand: 345_000 });
+    const cap = (CASH - decision.cashFloorLocal) * AUTOPILOT_CAPEX_CASH_SHARE;
+    expect(decision.newSectors).toHaveLength(1);
+    expect(decision.foundingCashLocal).toBeGreaterThan(0);
+    expect(decision.reinvestments?.length ?? 0).toBeGreaterThan(0);
+    expect(-decision.liquidCapitalDelta).toBeLessThanOrEqual(cap);
+  });
+
+  it("does not open a site when even one plant plus the fee exceeds the cap", () => {
+    const options = { demand: 500, steelPrice: 8_000_000 };
+    const preview = run(5_000_000, true, { ...options, previewAutopilotFounding: true }).decision;
+    const automatic = run(5_000_000, true, options).decision;
+    expect(preview.newSectors?.[0]?.starterOrder?.unitsOrdered).toBe(250);
+    expect(preview.foundingCashLocal).toBeGreaterThan(
+      (CASH - automatic.cashFloorLocal) * AUTOPILOT_CAPEX_CASH_SHARE
+    );
+    expect(automatic.newSectors).toBeUndefined();
+    expect(automatic.foundingCashLocal).toBeUndefined();
   });
 
   it("rejects a build that cannot pay back, with the new gate reason", () => {

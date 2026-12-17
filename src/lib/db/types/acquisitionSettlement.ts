@@ -1,6 +1,32 @@
 import type { ObjectId } from "mongodb";
 import type { FinancialTxType } from "./financialTxLog";
 import type { AcquisitionOutcome } from "./acquisitionOffer";
+import type { Bond, BondHolder } from "./bond";
+
+export interface AcquisitionBondManifest {
+  version: 1;
+  worldEpochId: string;
+  capturedTurn: number;
+  offerId: ObjectId;
+  targetCorporationId: ObjectId;
+  acquirerCorporationId: ObjectId;
+  priceAnchor: number;
+  priceInAcquirerCapital: number;
+  acquirerCurrency: string;
+  targetCurrency: string;
+  issuerCountry: string | null;
+  issuerLiquidCurrency: string | null;
+  issuerCountryPresent: boolean;
+  issuerLiquidCurrencyPresent: boolean;
+  bonds: Array<{
+    original: Bond;
+    buyerUnitsRetired: number;
+    faceRetired: number;
+    remainingTotalIssued: number;
+    remainingHolders: BondHolder[];
+    cashToBuyer: 0;
+  }>;
+}
 
 /** Lifecycle of one agreed-acquisition money settlement (one row per offer). */
 export type AcquisitionSettlementStatus = "in_progress" | "applied" | "compensated";
@@ -121,6 +147,8 @@ export interface AcquisitionSettlement {
   shellDeleted: boolean;
   /** Absent on settlements written before subsidiary mode existed (merge). */
   outcome?: AcquisitionOutcome;
+  /** Frozen evidence only. Bond transfers remain gated by the executor. */
+  bondManifest?: AcquisitionBondManifest;
   /** Subsidiary mode: set once the acquirer holds the target's whole cap table. */
   equityTransferred?: boolean;
   completedResult?: AcquisitionSettlementResult;

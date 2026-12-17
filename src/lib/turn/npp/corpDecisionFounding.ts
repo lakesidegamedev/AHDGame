@@ -39,6 +39,7 @@ import type { Corporation } from "@/lib/db/types";
 
 /** Prices and, when affordable, founds a new sector; returns the updated cash and entry state. */
 export function decideNppFounding({
+  foundingCapexLimitLocal,
   foundingBlockEntered,
   plants,
   foundingTarget,
@@ -59,6 +60,7 @@ export function decideNppFounding({
   demandClaims,
   cashLocal,
 }: {
+  foundingCapexLimitLocal: number;
   foundingBlockEntered: boolean;
   plants: NppPlantsContext | undefined;
   foundingTarget: MarketCandidate | null;
@@ -159,7 +161,10 @@ export function decideNppFounding({
       const entryFeeLocal = toCorpLocal(entryFeeAnchor);
       const deployBudgetLocal = Math.max(
         0,
-        (entryCapital - effectiveCashFloor - entryFeeLocal) * NPP_FOUNDING_DEPLOY_FRACTION
+        Math.min(
+          foundingCapexLimitLocal - entryFeeLocal,
+          (entryCapital - effectiveCashFloor - entryFeeLocal) * NPP_FOUNDING_DEPLOY_FRACTION
+        )
       );
       const affordableUnits =
         perUnitFoundingLocal > 0 ? Math.floor(deployBudgetLocal / perUnitFoundingLocal) : 0;
@@ -221,6 +226,7 @@ export function decideNppFounding({
           : sizedUnits;
       const buildAnchor = perUnitFoundingAnchor * buildUnits;
       const foundingCost = toCorpLocal(entryFeeAnchor + buildAnchor);
+      const withinCap = foundingCost <= foundingCapexLimitLocal;
       entryDiagnostic = {
         ...entryDiagnostic,
         targetUnmetDemandUnits: unmetUnits ?? undefined,
@@ -239,8 +245,12 @@ export function decideNppFounding({
       // first-rejecting-gate outcome the branch takes.
       noteFoundingCapacityOutcome(foundingOutcome, {
         affordable:
-          buildUnits > 0 && !unmetBlocksEntry && entryCapital - foundingCost >= effectiveCashFloor,
+          buildUnits > 0 &&
+          !unmetBlocksEntry &&
+          withinCap &&
+          entryCapital - foundingCost >= effectiveCashFloor,
         creditPath:
+          withinCap &&
           exceptionalShortageEntry &&
           starterUnits > 0 &&
           !unmetBlocksEntry &&
@@ -349,11 +359,15 @@ export function decideNppFounding({
       const entryCapital =
         liquidCapital +
         (exceptionalShortageEntry && borrowAllowed ? (ctx.shortageEntryCreditLocal ?? 0) : 0);
+      const withinCap = foundingCost <= foundingCapexLimitLocal;
       // Legacy (non-plants) founding has no per-unit quote; the observation
       // records the affordability facts with an explicit zero price.
       noteFoundingCapacityOutcome(foundingOutcome, {
-        affordable: entryCapital - foundingCost >= effectiveCashFloor,
-        creditPath: exceptionalShortageEntry && !isStateOwned(corp) && !corp.imfBailoutActive,
+        affordable:
+          foundingCost <= foundingCapexLimitLocal &&
+          entryCapital - foundingCost >= effectiveCashFloor,
+        creditPath:
+          withinCap && exceptionalShortageEntry && !isStateOwned(corp) && !corp.imfBailoutActive,
         sizeBlocked: false,
         quote: {
           unitPriceAnchor: 0,

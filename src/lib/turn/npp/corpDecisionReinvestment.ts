@@ -20,7 +20,6 @@ import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { pacedCandidate, type ReinvestCandidate } from "@/lib/turn/npp/reinvestCandidatePool";
 import {
-  autopilotCapexBudgetLocal,
   AUTOPILOT_CAPEX_SIZING_SLACK,
   AUTOPILOT_GROWTH_STEP_OF_RUN,
   AUTOPILOT_MAX_INFLIGHT_GROWTH_STEPS,
@@ -90,6 +89,7 @@ export function decideNppCapacityReinvestment({
   ctx,
   demandClaims,
   autopilot,
+  autopilotCapexBudgetTurn,
   cashLocal,
   effectiveCashFloor,
   capacityCohort,
@@ -124,6 +124,7 @@ export function decideNppCapacityReinvestment({
   ctx: NppCorpDecisionContext;
   demandClaims: NonNullable<NppCorpDecision["demandClaims"]>;
   autopilot: boolean;
+  autopilotCapexBudgetTurn: number;
   cashLocal: number;
   effectiveCashFloor: number;
   capacityCohort: CorporationManagementCohort;
@@ -169,12 +170,7 @@ export function decideNppCapacityReinvestment({
 }) {
   if (plants?.enabled && !isStateOwned(corp) && groupDirection?.allowInvestment !== false) {
     const candidates: ReinvestCandidate[] = [];
-    // Autopilot commits at most a fixed share of cash above the floor to new
-    // capacity per turn, spread over candidates in ranking order. NPP corps
-    // are unbounded here (their own rails apply).
-    const autopilotCapexBudgetTurn = autopilot
-      ? autopilotCapexBudgetLocal(cashLocal, effectiveCashFloor)
-      : Number.POSITIVE_INFINITY;
+    // New sites have already used their share of this turn's growth budget.
     let autopilotCapexSpent = 0;
     // Unmet demand in a sector's bucket, net of capacity claimed against it. No
     // reading is no evidence of room.
@@ -749,7 +745,11 @@ export function decideNppCapacityReinvestment({
               ? fitMaterialInit.costPaidAnchor
               : fitPrice.totalAnchor;
             const fitCostLocal = toCorpLocal(fitCostAnchor);
-            if (fitCostLocal > 0 && cashLocal - fitCostLocal >= effectiveCashFloor) {
+            if (
+              fitCostLocal > 0 &&
+              cashLocal - fitCostLocal >= effectiveCashFloor &&
+              (!autopilot || autopilotCapexSpent + fitCostLocal <= autopilotCapexBudgetTurn)
+            ) {
               effectiveUnits = fitUnits;
               effectivePrice = fitPrice;
               effectiveCostAnchor = fitCostAnchor;
@@ -787,7 +787,12 @@ export function decideNppCapacityReinvestment({
         };
         const financedCostLocal = toCorpLocal(effectivePrice.totalAnchor);
         // An operator barred from borrowing never queues a financing request.
-        if (borrowAllowed) {
+        const cappedGrowth = autopilot && candidate.growthUnits > 0;
+        if (
+          borrowAllowed &&
+          (!cappedGrowth || autopilotCapexSpent + financedCostLocal <= autopilotCapexBudgetTurn)
+        ) {
+          if (cappedGrowth) autopilotCapexSpent += financedCostLocal;
           constructionFinanceIntents.push({
             sector,
             order: financedOrder,

@@ -47,8 +47,9 @@ vi.mock("@/lib/financialTxLog/emit", () => ({
   emitTxBulk: vi.fn().mockResolvedValue(undefined),
   loadTxThresholds: vi.fn().mockResolvedValue({}),
 }));
-vi.mock("@/lib/corporations/corpMoneyLock", () => ({
-  withCorpLock: vi.fn(async (_id: unknown, fn: () => Promise<unknown>) => fn()),
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
 }));
 vi.mock("@/lib/corporations/redaction", () => ({
   shouldRedactCorporation: vi.fn().mockReturnValue(false),
