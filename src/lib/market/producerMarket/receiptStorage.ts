@@ -1224,7 +1224,8 @@ export async function encodeReceiptAsync(
               // copies and drain them on errors, including a late budget failure.
               if (batches.length >= NATIVE_CONCURRENCY)
                 await batches[batches.length - NATIVE_CONCURRENCY];
-              const batch = encodeNativeTable(segments, -3).then((output) => {
+              // Repeated supplier lists compress better at -1 without changing table hashes.
+              const batch = encodeNativeTable(segments, -1).then((output) => {
                 for (const segment of segments) release(segment.header);
                 return output;
               });
