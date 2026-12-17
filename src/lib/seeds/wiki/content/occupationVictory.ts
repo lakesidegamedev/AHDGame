@@ -140,7 +140,7 @@ Standing down works by removing the **posting**, not by clearing unit locations.
 
 The war goal recorded at declaration is only a record of what the war was declared for. Reaching a pole decides the war on territorial grounds regardless of what was declared; the victor may name any allowed term, and the goal is not consulted.
 
-**Conquest is not currently selectable** precisely because nothing transfers territory between countries yet: a war fought for conquest could not be won on its own terms. Occupation is a wartime position, not a permanent annexation.
+Occupation measures wartime control. To transfer a region permanently, the countries leading the war must agree on a [region cession](/wiki/peace-and-truces#region-cession) while the war is still active.
 
 ## Wars that end without a pole
 
@@ -172,7 +172,7 @@ That is often the realistic outcome. Twenty unanswered decisive wins is a very l
 - **Read the meter** on the conflict record and the war room. If you are side A, your progress is the number going down.
 - **Name or accept terms** once the war is decided; see [Peace, Indemnities & Truces](/wiki/peace-and-truces).
 
-**Questions that come up.** *Which way does the meter go if I am side A?* Down. *Why did the war not end when I reached 100%?* The pole must be reached by the front moving there, the war must be at least 24 turns old, and a defender who simply starts at their own pole has not won anything. *Did I win if I take everything?* Yes, at a pole, and then the victor names a settlement. *Why can I not annex territory?* Nothing transfers territory between countries yet, so occupation is a wartime position and not a permanent change.
+**Questions that come up.** *Which way does the meter go if I am side A?* Down. *Why did the war not end when I reached 100%?* The pole must be reached by the front moving there, the war must be at least 24 turns old, and a defender who simply starts at their own pole has not won anything. *Did I win if I take everything?* Yes, at a pole, and then the victor names a settlement. *How can a region change countries?* The countries leading an ongoing war can agree on one bordering region as a [peace term](/wiki/peace-and-truces#region-cession).
 
 ## See also
 
