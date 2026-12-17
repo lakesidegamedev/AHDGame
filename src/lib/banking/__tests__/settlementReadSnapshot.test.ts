@@ -31,6 +31,60 @@ function fixture() {
 }
 
 describe("settlement phase read snapshots", () => {
+  it("uses the pre-claim cash generation without a phase snapshot", async () => {
+    const f = fixture();
+    const accounts = f.memory.collection("accounts");
+    const precision = vi.spyOn(accounts, "find");
+    const target = vi.spyOn(accounts, "findOne");
+    const journal = vi.spyOn(f.memory.collection("bankMoneyMoves"), "findOne");
+
+    expect((await applyMoneyMove(f.db, f.move("fresh"))).status).toBe("applied");
+
+    expect(precision).toHaveBeenCalledTimes(1);
+    expect(target).not.toHaveBeenCalled();
+    expect(journal).not.toHaveBeenCalled();
+    expect(accounts.docs[0]).toMatchObject({ balance: 10, moneyMoveRevision: 1 });
+  });
+
+  it("reloads proof when recovery wins after precision checks outside a phase", async () => {
+    const f = fixture();
+    const journal = f.memory.collection("bankMoneyMoves");
+    const insert = journal.insertOne.bind(journal);
+    vi.spyOn(journal, "insertOne").mockImplementation(async (doc) => {
+      const result = await insert(doc);
+      expect((await resumeMoneyMove(f.db, "race")).status).toBe("applied");
+      return result;
+    });
+
+    expect((await applyMoneyMove(f.db, f.move("race"))).status).toBe("applied");
+    expect(f.memory.collection("accounts").docs[0]).toMatchObject({
+      balance: 10,
+      moneyMoveRevision: 1,
+    });
+  });
+
+  it("reads a pending receipt again if its owner released it during the claim", async () => {
+    const f = fixture();
+    const accounts = f.memory.collection("accounts");
+    accounts.docs[0].pendingMoneyMoveReceipt = {
+      key: "prior",
+      index: 0,
+      generation: 1,
+      outcome: "applied",
+    };
+    accounts.docs[0].moneyMoveRevision = 1;
+    const journal = f.memory.collection("bankMoneyMoves");
+    const insert = journal.insertOne.bind(journal);
+    vi.spyOn(journal, "insertOne").mockImplementation(async (doc) => {
+      const result = await insert(doc);
+      delete accounts.docs[0].pendingMoneyMoveReceipt;
+      return result;
+    });
+
+    expect((await applyMoneyMove(f.db, f.move("next"))).status).toBe("applied");
+    expect(accounts.docs[0]).toMatchObject({ balance: 10, moneyMoveRevision: 2 });
+  });
+
   it("refreshes a cached generation after a different worker changes the target", async () => {
     const f = fixture();
     await withSettlementReadSnapshot(async () => {
