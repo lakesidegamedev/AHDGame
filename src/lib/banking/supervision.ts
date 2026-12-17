@@ -9,7 +9,7 @@
  * mean either failing solvent-but-thin banks outright or never catching them.
  */
 
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { BankLoan } from "@/lib/db/types/bank";
 import { createNotification } from "@/lib/notifications";
@@ -105,6 +105,9 @@ export async function processBankSupervision(db: Db, turn: number): Promise<Supe
     corps.map((corp) => corp._id)
   );
 
+  // Each health write targets a distinct bank charter, so they land in one
+  // bulkWrite instead of one round trip per assessed bank.
+  const supervisionWrites: AnyBulkWriteOperation<Corporation>[] = [];
   for (const corp of corps) {
     const charter = corp.bankCharter;
     if (!charter || charter.status !== "active") continue;
@@ -140,27 +143,29 @@ export async function processBankSupervision(db: Db, turn: number): Promise<Supe
         continue;
       }
 
-      await corporationsCollection(db).updateOne(
-        { _id: corp._id, "bankCharter.status": "active" },
-        {
-          $set: {
-            "bankCharter.capitalStanding": standing,
-            "bankCharter.capitalRatio": Math.round(position.capitalRatio * 10_000) / 10_000,
-            "bankCharter.stressedCapitalRatio":
-              Math.round(position.stressedCapitalRatio * 10_000) / 10_000,
-            // Published so the console can show the shock the bank was actually
-            // measured against, rather than the flat number it used to be.
-            "bankCharter.appliedStressLossFraction":
-              Math.round(position.appliedStressLossFraction * 10_000) / 10_000,
-            "bankCharter.lastSupervisionTurn": turn,
-            ...(since !== undefined ? { "bankCharter.undercapitalizedSinceTurn": since } : {}),
-            updatedAt: new Date(),
+      supervisionWrites.push({
+        updateOne: {
+          filter: { _id: corp._id, "bankCharter.status": "active" },
+          update: {
+            $set: {
+              "bankCharter.capitalStanding": standing,
+              "bankCharter.capitalRatio": Math.round(position.capitalRatio * 10_000) / 10_000,
+              "bankCharter.stressedCapitalRatio":
+                Math.round(position.stressedCapitalRatio * 10_000) / 10_000,
+              // Published so the console can show the shock the bank was actually
+              // measured against, rather than the flat number it used to be.
+              "bankCharter.appliedStressLossFraction":
+                Math.round(position.appliedStressLossFraction * 10_000) / 10_000,
+              "bankCharter.lastSupervisionTurn": turn,
+              ...(since !== undefined ? { "bankCharter.undercapitalizedSinceTurn": since } : {}),
+              updatedAt: new Date(),
+            },
+            ...(since === undefined
+              ? { $unset: { "bankCharter.undercapitalizedSinceTurn": "" } }
+              : {}),
           },
-          ...(since === undefined
-            ? { $unset: { "bankCharter.undercapitalizedSinceTurn": "" } }
-            : {}),
-        }
-      );
+        },
+      });
 
       // Notify only on a CHANGE of standing. A bank that has been stressed for
       // thirty turns does not need thirty notifications, and the one that just
@@ -181,6 +186,14 @@ export async function processBankSupervision(db: Db, turn: number): Promise<Supe
       }
     } catch (err) {
       summary.errors.push(`${corp.name}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  if (supervisionWrites.length > 0) {
+    try {
+      await corporationsCollection(db).bulkWrite(supervisionWrites, { ordered: false });
+    } catch (err) {
+      summary.errors.push(err instanceof Error ? err.message : String(err));
     }
   }
 

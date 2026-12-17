@@ -134,8 +134,8 @@ export async function processBankSolvencyTurn(
         "bankCharter.status": "active",
         "bankCharter.type": { $in: ["retail", "universal", "investment"] },
       },
-      // Candidate filtering needs only the charter; evaluateOneBank re-reads
-      // the live projected doc itself.
+      // Candidate filtering needs only the charter; the cohort's full docs are
+      // loaded together once the candidates are known.
       { projection: { bankCharter: 1 } }
     )
     .toArray();
@@ -158,14 +158,35 @@ export async function processBankSolvencyTurn(
     const currencies = [
       ...new Set(candidates.map((corp) => corp.bankCharter!.currency as CurrencyCode)),
     ];
-    const [reservePairs, loanExposureByBank] = await Promise.all([
+    const candidateIds = candidates.map((corp) => corp._id);
+    // The per-bank live read below used one findOne per candidate. Load the
+    // full documents once up front; no bank's evaluation writes another bank's
+    // document, so the cohort snapshot is the same one each findOne returned.
+    const [reservePairs, loanExposureByBank, liveCorps] = await Promise.all([
       Promise.all(
         currencies.map(
           async (currency) => [currency, await getReserveRequirement(db, currency)] as const
         )
       ),
       loadLoanExposureByBank(db, candidates, turn),
+      (await getCorporationsCollection(db))
+        .find(
+          { _id: { $in: candidateIds } },
+          {
+            projection: {
+              name: 1,
+              userId: 1,
+              countryId: 1,
+              liquidCapital: 1,
+              bankCharter: 1,
+              bankPropBookRevision: 1,
+              bankUnderwritingFunding: 1,
+            },
+          }
+        )
+        .toArray(),
     ]);
+    const liveById = new Map(liveCorps.map((corp) => [corp._id.toString(), corp]));
     const reserveByCurrency = new Map<CurrencyCode, number>(reservePairs);
     const evals: EvalResult[] = [];
     const evaluated = new Map<string, NonNullable<Awaited<ReturnType<typeof evaluateOneBank>>>>();
@@ -178,6 +199,7 @@ export async function processBankSolvencyTurn(
           db,
           turn,
           corp,
+          liveById.get(corp._id.toString()),
           reserveByCurrency,
           loanExposureByBank,
           policy
@@ -346,27 +368,12 @@ async function evaluateOneBank(
   db: Db,
   turn: number,
   corp: Corporation,
+  live: Corporation | undefined,
   reserveByCurrency: Map<CurrencyCode, number>,
   loanExposureByBank: Map<string, LoanExposure>,
   policy: BankingPolicySnapshot
 ): Promise<{ row: EvalResult; forcedLiquidation: boolean } | null> {
   const propEnabled = policy.propTrading;
-  const live = await (
-    await getCorporationsCollection(db)
-  ).findOne(
-    { _id: corp._id },
-    {
-      projection: {
-        name: 1,
-        userId: 1,
-        countryId: 1,
-        liquidCapital: 1,
-        bankCharter: 1,
-        bankPropBookRevision: 1,
-        bankUnderwritingFunding: 1,
-      },
-    }
-  );
   if (
     !live?.bankCharter ||
     live.bankUnderwritingFunding ||
