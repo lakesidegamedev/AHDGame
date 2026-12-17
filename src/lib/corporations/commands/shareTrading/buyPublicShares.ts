@@ -1,3 +1,4 @@
+import { reviewMarketStake } from "@/lib/corporations/mergerReview/crossOwnership";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 /**
@@ -106,7 +107,16 @@ export async function buyPublicShares(request: Request, { params }: RouteParams)
       return errorResponse(parsed.status, parsed.error);
     }
 
-    const { shares, buyAsCorporation, payCurrency, overrideOperatingReserve } = parsed.data;
+    const {
+      shares,
+      buyAsCorporation,
+      payCurrency,
+      overrideOperatingReserve,
+      requestCompetitionReview,
+    } = parsed.data;
+    if (requestCompetitionReview && !buyAsCorporation) {
+      return errorResponse(400, "Only corporate purchases can be referred for competition review.");
+    }
 
     if (buyAsCorporation) {
       // ── Corp buy path ─────────────────────────────────────────────
@@ -201,7 +211,36 @@ export async function buyPublicShares(request: Request, { params }: RouteParams)
           shares
         );
         if (crossOwnRejection) {
-          return errorResponse(crossOwnRejection.status, crossOwnRejection.error);
+          const verdict = crossOwnRejection.horizontal
+            ? await reviewMarketStake(db, {
+                buyer: buyingCorp,
+                target: corporation,
+                addedShares: shares,
+                basis: crossOwnRejection.horizontal,
+                file: requestCompetitionReview === true,
+                turn: requestCompetitionReview ? await getCurrentTurn(db) : 0,
+              })
+            : "unavailable";
+          if (verdict === "filed" || (verdict === "pending" && requestCompetitionReview)) {
+            return NextResponse.json({ reviewStatus: "pending" });
+          }
+          if (verdict === "changed")
+            return errorResponse(409, "The review changed. Refresh and try again.");
+          if (verdict === "blocked")
+            return errorResponse(400, "The Attorney General blocked this stake.");
+          if (verdict === "pending" || verdict === "required") {
+            return errorResponse(
+              409,
+              verdict === "pending"
+                ? "This stake is awaiting a decision from the Attorney General."
+                : "This stake needs competition review. Use Request AG review to file it."
+            );
+          }
+          if (verdict === "unavailable")
+            return errorResponse(crossOwnRejection.status, crossOwnRejection.error);
+          if (requestCompetitionReview) return NextResponse.json({ reviewStatus: "cleared" });
+        } else if (requestCompetitionReview) {
+          return NextResponse.json({ reviewStatus: "notRequired" });
         }
 
         // sharePrice is stored in the target corp's liquidCurrencyCode (v0.2.6).

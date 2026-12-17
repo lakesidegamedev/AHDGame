@@ -119,7 +119,8 @@ const metricBoard = {
 function stubCatalog(
   response: unknown = catalog,
   legislationTypes: unknown[] = [],
-  metricsResponse: unknown = metricBoard
+  metricsResponse: unknown = metricBoard,
+  corporationSearch: unknown = { results: [] }
 ) {
   vi.stubGlobal(
     "fetch",
@@ -132,7 +133,9 @@ function stubCatalog(
             ? response
             : url.includes("reset-metrics")
               ? metricsResponse
-              : legislationTypes,
+              : url.startsWith("/api/corporations/search")
+                ? corporationSearch
+                : legislationTypes,
       };
     })
   );
@@ -349,6 +352,40 @@ describe("GuidedLegislationModal", () => {
       screen.getByLabelText("Target country").getAttribute("value") ??
         (screen.getByLabelText("Target country") as HTMLSelectElement).value
     ).toBe("JP");
+  });
+
+  it("files one national operating limit for a selected foreign company and industry", async () => {
+    const targetCorporationId = "650000000000000000000001";
+    stubCatalog(catalog, [], metricBoard, {
+      results: [
+        { id: targetCorporationId, name: "Example Industries", countryId: "JP", ticker: "EJ" },
+        { id: "650000000000000000000002", name: "Example Domestic", countryId: "US", ticker: null },
+      ],
+    });
+    mocks.postBill.mockResolvedValue({ response: { ok: true }, data: {}, cancelled: false });
+    renderModal();
+    fireEvent.change(await screen.findByLabelText("Policy domain"), { target: { value: "Trade" } });
+    fireEvent.click(screen.getByRole("button", { name: "Corporate operating limit" }));
+    fireEvent.change(screen.getByLabelText("Foreign company"), { target: { value: "Example" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Example Industries/ }));
+    expect(screen.queryByRole("button", { name: /Example Domestic/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Industry"), { target: { value: "energy" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to draft bill" }));
+    expect(screen.getByText("Limit Example Industries")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Bill title"), {
+      target: { value: "Operating Limits" },
+    });
+    fireEvent.change(screen.getByLabelText("Summary"), {
+      target: { value: "Limit domestic sites." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Propose bill" }));
+    await waitFor(() => expect(mocks.postBill).toHaveBeenCalledOnce());
+    expect(mocks.postBill.mock.calls[0][0].body).toMatchObject({
+      category: "trade",
+      provisions: [
+        { type: "corporate_operating_limit", targetCorporationId, sectorType: "energy" },
+      ],
+    });
   });
 
   it.each([{ scope: "regional" as const }, { scope: "national" as const, offerTrade: false }])(

@@ -20,6 +20,7 @@ export interface MergerReviewSummary {
   combinedSharePercent: number;
   thresholdPercent: number;
   reason?: "concentration" | "foreignScreening";
+  crossOwnership?: { maxShares: number; totalShares: number };
   status: MergerReview["status"];
   resolvedBy?: MergerReview["resolvedBy"];
   openedAtTurn: number;
@@ -90,11 +91,21 @@ export async function GET() {
       combinedSharePercent: review.combinedSharePercent,
       thresholdPercent: review.thresholdPercent,
       ...(review.reason ? { reason: review.reason } : {}),
+      ...(review.crossOwnership
+        ? {
+            crossOwnership: {
+              maxShares: review.crossOwnership.maxShares,
+              totalShares: review.crossOwnership.totalShares,
+            },
+          }
+        : {}),
       status: review.status,
       ...(review.resolvedBy ? { resolvedBy: review.resolvedBy } : {}),
       openedAtTurn: review.openedAtTurn,
       decideByTurn: review.decideByTurn,
-      defaultDecision: autoResolveDecision(review.combinedSharePercent, review.thresholdPercent),
+      defaultDecision: review.crossOwnership
+        ? "pending"
+        : autoResolveDecision(review.combinedSharePercent, review.thresholdPercent),
       ...(review.remedySectorType ? { remedySectorType: review.remedySectorType } : {}),
       ...(review.decisionNote ? { decisionNote: review.decisionNote } : {}),
     }));

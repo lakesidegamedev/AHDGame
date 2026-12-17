@@ -1,3 +1,4 @@
+import { isMarketStakeReviewEligibleTarget } from "@/lib/countries/us/rules/marketStakeReview";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { withNoStore } from "@/lib/api/withNoStore";
@@ -63,6 +64,7 @@ async function handleGET(_request: Request, { params }: RouteParams) {
     return NextResponse.json({
       capped: true,
       message: rejection.error,
+      reviewAvailable: isMarketStakeReviewEligibleTarget(target),
     });
   } catch (error) {
     return handleRouteError(error);

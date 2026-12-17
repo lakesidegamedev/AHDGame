@@ -106,6 +106,13 @@ number.
   (shipped in 6.14.1). Running worlds never change level on their own. The
   live multiplayer world moved to v6 with game 1.16.
 
+## 6.21.0 (2026-12-17)
+
+In US presidential and Canadian federal campaigns, parties with no player chair
+choose three published pledges based on their ideology when the primary ends.
+These pledges use the same voter response and governing-party delivery rules
+as pledges written by players.
+
 ## 6.20.0 (game 1.16.0, 2026-10-18)
 
 Stage 3 (corporations).

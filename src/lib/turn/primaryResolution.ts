@@ -93,6 +93,16 @@ import { buildNationwideElectoratePreload } from "@/lib/elections/engine/nationw
 import { resolveGoverningPartyIds } from "@/lib/government/governingPartyIds";
 import { isMidtermOppositionBoostEligible } from "@/lib/elections/engine/midtermOppositionBoost";
 import { finaliseManifestosAtElectionCall } from "@/lib/countries/uk/manifesto/manifestoLifecycle";
+import {
+  loadNationalManifestoLeads,
+  manifestoCampaignId,
+} from "@/lib/elections/manifestos/campaignId";
+import {
+  usesNationalManifesto,
+  usesPublicCampaignManifestos,
+} from "@/lib/elections/manifestos/campaigns";
+import { nppAutonomyAtLeast } from "@/lib/nppAutonomy/featureFlag";
+import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import { getStandingPlatformsForCountry } from "@/lib/countries/uk/conference/conferenceCommands";
 import { hydrateVoteTurnMemo } from "@/lib/turn/voteAccumulationPreload";
 import { capturePrimaryOutcome } from "@/lib/analytics/electionAnalytics";
@@ -263,9 +273,44 @@ export async function resolvePrimariesIfNeeded(
         counts.set(candidate.party, (counts.get(candidate.party) ?? 0) + 1);
     }
   };
+  const nationalManifestoLeads = await loadNationalManifestoLeads(db, pastPrimary);
+  const finalizedManifestoIds: ObjectId[] = [];
   for (const election of pastPrimary) {
     const eid = (election._id as ObjectId).toString();
     const candidates = candidatesByElection.get(eid) ?? [];
+    const manifestoCountry = election.countryId ?? COUNTRY_CONFIGS.US.id;
+    const manifestoId = manifestoCampaignId(manifestoCountry, election);
+    const tally = tallyByElection.get(eid);
+    if (
+      manifestoId &&
+      usesPublicCampaignManifestos(manifestoCountry) &&
+      !election.manifestosFinalizedAt &&
+      !tally?.primaryResults &&
+      (!usesNationalManifesto(manifestoCountry) ||
+        nationalManifestoLeads.get(String(manifestoId)) === eid)
+    ) {
+      const eligibleParties = parties.filter(
+        (party) => (party.countryId ?? COUNTRY_CONFIGS.US.id) === manifestoCountry
+      );
+      const allowNppManifestos =
+        eligibleParties.some((party) => !party.chairId) &&
+        (await nppAutonomyAtLeast(db, manifestoCountry, NPP_ENGINE_LEVEL));
+      const manifestoParties = eligibleParties
+        .filter((party) => party.chairId || allowNppManifestos)
+        .map((party) => ({
+          party: String(party.sequentialId),
+          isNpp: !party.chairId,
+          economic: party.economicPosition ?? 0,
+          social: party.socialPosition ?? 0,
+        }));
+      await finaliseManifestosAtElectionCall(db, {
+        countryId: manifestoCountry,
+        electionId: manifestoId,
+        parties: manifestoParties,
+        now,
+      });
+      finalizedManifestoIds.push(election._id);
+    }
     if (candidates.length === 0) {
       const boundary =
         typeof election.primaryEndTurn === "number"
@@ -290,7 +335,6 @@ export async function resolvePrimariesIfNeeded(
         (election.countryId ?? "US") as CountryId,
         election.electionType
       );
-    const tally = tallyByElection.get(eid);
     // Already stamped — never re-init (would wipe general-phase vote accumulation).
     if (tally?.primaryResults) continue;
     const needsElimination = [...partyCounts.values()].some((v) => v > maxAdvancing);
@@ -354,6 +398,12 @@ export async function resolvePrimariesIfNeeded(
       continue;
     }
     resolvingElections.push({ election, candidates, partyCounts, maxAdvancing });
+  }
+
+  if (finalizedManifestoIds.length > 0) {
+    await (
+      await getElectionsCollection(db)
+    ).updateMany({ _id: { $in: finalizedManifestoIds } }, { $set: { manifestosFinalizedAt: now } });
   }
 
   const allResolvingCandidates = resolvingElections.flatMap((r) => r.candidates);
@@ -424,29 +474,24 @@ export async function resolvePrimariesIfNeeded(
         db,
       });
 
-      // UK manifestos finalise at the primary to general transition: lock
-      // player party drafts and auto-generate NPP manifestos. Only writes to
-      // `manifestos`; vote-share effect gated by UK_MANIFESTO_VOTE_EFFECT.
-      if (
-        countryHasFeature("ukTurn", election.countryId) &&
-        (election.electionType === "commons" || election.electionType === "snap_commons")
-      ) {
+      const manifestoCountry = election.countryId;
+      const manifestoId = manifestoCampaignId(manifestoCountry, election);
+      if (manifestoCountry === COUNTRY_CONFIGS.UK.id && manifestoId) {
         const manifestoParties = [...partyCounts.keys()].map((partyId) => {
-          const party = partyMap.get(`UK:${partyId}`);
+          const party = partyMap.get(`${manifestoCountry}:${partyId}`);
           return {
-            party: String(partyId),
+            party: partyId,
             isNpp: !party?.chairId,
             economic: party?.economicPosition ?? 0,
             social: party?.socialPosition ?? 0,
           };
         });
-        const standingPlatformByParty = await getStandingPlatformsForCountry(db, "UK");
         await finaliseManifestosAtElectionCall(db, {
-          countryId: "UK",
-          electionId,
+          countryId: manifestoCountry,
+          electionId: manifestoId,
           parties: manifestoParties,
           now,
-          standingPlatformByParty,
+          standingPlatformByParty: await getStandingPlatformsForCountry(db, manifestoCountry),
         });
       }
 

@@ -109,6 +109,7 @@ export async function assertMergerClearance(
   const existing = await reviews.findOne({
     acquirerCorporationId: acquirer._id,
     targetCorporationId: target._id,
+    crossOwnership: { $exists: false },
     status: { $in: ["pending", "blocked", "cleared", "clearedWithRemedy"] },
   });
   let deadlineBlockedReview: MergerReview | null = null;

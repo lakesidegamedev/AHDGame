@@ -193,7 +193,14 @@ describe("resolvePrimariesIfNeeded", () => {
       const { finalizeUsPresidentialNominees } =
         await import("@/lib/countries/us/usPresidentialNomination");
       expect(finalizeUsPresidentialNominees).toHaveBeenCalledOnce();
-      expect(db.collectionMocks.elections.updateMany).toHaveBeenCalledTimes(1);
+      expect(db.collectionMocks.elections.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ usDualNominationPending: true }),
+        { $unset: { usDualNominationPending: "" } }
+      );
+      expect(db.collectionMocks.elections.updateMany).toHaveBeenCalledWith(
+        { _id: { $in: [electionId] } },
+        { $set: { manifestosFinalizedAt: NOW } }
+      );
       const [, , nomineeIds, winnerIds, , resolutions] = vi.mocked(finalizeUsPresidentialNominees)
         .mock.calls[0];
       expect(nomineeIds.map((id) => id.toString())).toEqual(winnerIds);
