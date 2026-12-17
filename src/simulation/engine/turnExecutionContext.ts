@@ -128,6 +128,7 @@ function createInitialTurnLogPhases(): TurnLog["phases"] {
     cabinetNominations: null,
     voteAccumulation: null,
     campaignTurn: null,
+    politicalGroupsTurn: null,
     playerRandomEvents: null,
     worldEventsMaintenance: null,
     worldEventsScheduler: null,

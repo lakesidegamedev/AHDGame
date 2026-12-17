@@ -125,6 +125,7 @@ const TX_TYPE_TO_AUDIT_ACTION: Partial<Record<FinancialTxType, string>> = {
   wire_transfer_out: "wire.send",
   campaign_donation: "party.donate",
   union_contribution: "union.contribute",
+  pac_contribution: "pac.contribute",
 
   // Bonds
   bond_purchase: "bond.buy",
