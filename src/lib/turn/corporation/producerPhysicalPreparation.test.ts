@@ -6,6 +6,7 @@ import type { CorporateSector } from "@/lib/db/types";
 import { eraScaledBasePrices, type CommodityType } from "@/lib/constants/commodities";
 import { makeCorporation } from "@/lib/test-utils/factories";
 import { NEUTRAL_TECH_EFFECTS } from "@/lib/constants/techTree/effects";
+import { advanceProducerEconomy } from "@/lib/market/producerMarket/production";
 import { producerRunBudget, recentSoldOf } from "@/lib/market/producerMarket/productionPlan";
 import { newEntrantProducerBooks } from "@/lib/market/producerMarket/openingState";
 import { shadowCountryBooks } from "@/lib/market/producerMarket/shadowCarryRules";
@@ -605,6 +606,46 @@ describe("physical producer preparation", () => {
     expect(after.otherOperatingCost).toBeCloseTo(before.otherOperatingCost - 0.1 * runningCosts);
     expect(after.idleOperatingCost).toBe(before.idleOperatingCost);
     expect(after.labourCost).toBe(before.labourCost);
+  });
+
+  it("settles discounted upkeep for a producer with protected operating reserves", () => {
+    const { input, env, sector } = fixture();
+    input.corporation.operatingReserveBalance = 1_000_000;
+    env.lookups.smallMarketRunningCostDiscountByState = new Map([[sector.stateId, 0.1]]);
+    const { plan } = prepareProducerPhysicalSector(input).prepared;
+    const result = advanceProducerEconomy({
+      turn: env.currentTurn,
+      producers: [{ ...plan, inputs: [] }],
+      accounts: [
+        { id: plan.accountId, cash: 0 },
+        { id: plan.labourRecipientAccountId, cash: 0 },
+        { id: plan.operatingRecipientAccountId, cash: 0 },
+        { id: "reserve", cash: input.corporation.operatingReserveBalance },
+      ],
+      protectedOperatingReserves: [
+        { corporationAccountId: plan.accountId, reserveAccountId: "reserve" },
+      ],
+    });
+    expect(plan.reserveEligibleUpkeep).toBe(plan.otherOperatingCost);
+    expect(result.producers[0]?.reserveEligibleUpkeepPaid).toBeCloseTo(plan.otherOperatingCost);
+  });
+
+  it("keeps discounted disaster charges separate from reserve-eligible upkeep", () => {
+    const { input, env, sector } = fixture();
+    input.corporation.operatingReserveBalance = 1_000_000;
+    env.lookups.activeDisasterEffectsByState.set(sector.stateId, [
+      { value: -2, startTurn: 1, durationTurns: 10, sectorType: null, strategyId: null },
+    ]);
+    const before = prepareProducerPhysicalSector(input).prepared.plan;
+    env.lookups.smallMarketRunningCostDiscountByState = new Map([[sector.stateId, 0.1]]);
+    const after = prepareProducerPhysicalSector(input).prepared.plan;
+    const upkeep = before.reserveEligibleUpkeep!;
+    expect(after.reserveEligibleUpkeep).toBeCloseTo(
+      0.9 * upkeep + 0.1 * (before.idleOperatingCost ?? 0)
+    );
+    expect(after.otherOperatingCost - after.reserveEligibleUpkeep!).toBeCloseTo(
+      0.9 * (before.otherOperatingCost - upkeep)
+    );
   });
 
   it("prices work on the base value of actual owned output, independently of market quotes", () => {
