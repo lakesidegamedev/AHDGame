@@ -1325,7 +1325,15 @@ export function prepareProducerPhysicalSector(input: {
     ? (lookups.conglomerateScopeByCorpId?.get(input.corpId ?? corp._id.toString())
         ?.runningCostMultiplier ?? 1)
     : 1;
-  plan.otherOperatingCost = siteBills.running * scopeMultiplier;
+  const smallMarketDiscount =
+    !stateOwned && runningFraction > 0
+      ? (lookups.smallMarketRunningCostDiscountByState?.get(sector.stateId) ?? 0)
+      : 0;
+  // Apply the regional saving to base running costs. Keep idle upkeep and the
+  // separate industry-scope adjustment on their original basis.
+  plan.otherOperatingCost =
+    siteBills.running * scopeMultiplier -
+    Math.max(0, siteBills.running - siteBills.idle) * smallMarketDiscount;
   // Cold upkeep alone: the floor the site bill keeps when short inputs cut the run.
   plan.idleOperatingCost = siteBills.idle;
   if ((corp.operatingReserveBalance ?? 0) > 0) {
