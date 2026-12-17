@@ -122,17 +122,18 @@ describe("GET /api/mobile-dock", () => {
     }
   });
 
-  it("puts the player's own links first in More, with the unread count on notifications", async () => {
+  it("keeps extras, world and help in More without duplicating top-bar account links or tabs", async () => {
     const body = await (await GET(request())).json();
     const more = body.sheets.more;
-    expect(more.sections[0].title).toBe("You");
-    const links = more.sections.flatMap((s: { links: { id: string; label: string }[] }) => s.links);
-    expect(links.find((l: { id: string }) => l.id === "notifications").label).toBe(
-      "Notifications (9+)"
-    );
+    expect(more.sections[0].title).toBe("More");
+    const links = more.sections.flatMap((s: { links: { id: string; href: string }[] }) => s.links);
     expect(links.map((l: { id: string }) => l.id)).toEqual(
-      expect.arrayContaining(["profile", "settings", "guides"])
+      expect.arrayContaining(["contests", "whatsNew", "guides"])
     );
+    for (const id of ["notifications", "profile", "portfolio", "wallet", "settings"]) {
+      expect(links.some((l: { id: string }) => l.id === id)).toBe(false);
+    }
+    expect(links.some((l: { href: string }) => l.href === "/api/corporations/mine")).toBe(false);
     // No staff section for a regular player.
     expect(more.sections.some((s: { id: string }) => s.id.startsWith("staff"))).toBe(false);
   });
@@ -152,10 +153,6 @@ describe("GET /api/mobile-dock", () => {
     );
     expect(body.tabs[0].label).toBe("Company (1)");
     expect(body.tabs[3].label).toBe("Campaign (2)");
-    const moreRows = body.sheets.more.sections.flatMap((s: { links: unknown[] }) => s.links);
-    expect(moreRows).toContainEqual(
-      expect.objectContaining({ href: "/api/corporations/mine", badge: 1 })
-    );
     const rows = body.sheets.campaign.sections.flatMap((s: { links: unknown[] }) => s.links);
     expect(rows).toContainEqual(
       expect.objectContaining({ href: "/actions", label: expect.stringMatching(/\(2\)$/) })
