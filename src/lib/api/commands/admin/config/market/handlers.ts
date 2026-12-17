@@ -1,3 +1,4 @@
+import type { Db } from "mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { withAdminRoute } from "@/lib/api/withAdminAuth";
 import { NextResponse } from "next/server";
@@ -15,6 +16,8 @@ import {
 } from "@/lib/economy/interventionGovernance";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
+import { withSessionDb } from "@/lib/db/sessionDb";
 
 // The economy runs at the plants tier only; a request naming any other tier is
 // refused rather than ignored, so a stale client cannot believe it changed it.
@@ -74,6 +77,8 @@ export const marketSettingsSchema = z.object({
   // Command-economy regime (P0 / command-lite). Default off; stamps audit
   // fields when toggled. Tolerance lever is 0 (full repression) → 1 (tolerated).
   commandEconomyEnabled: z.boolean().optional(),
+  /** US FOMC committee meetings. Off lets the Federal Chair set the rate directly. */
+  fomcEnabled: z.boolean().optional(),
   /** Media regulation defaults off; mirrored into gameState for zero-read law gates. */
   mediaRegulationEnabled: z.boolean().optional(),
   commandEconomySecondEconomyTolerance: z.number().min(0).max(1).optional(),
@@ -114,6 +119,7 @@ export async function readMarketSettings() {
         materialCapexStage: 1,
         materialCapexStartTurn: 1,
         commandEconomyEnabled: 1,
+        fomcEnabled: 1,
         mediaRegulationEnabled: 1,
         commandEconomySecondEconomyTolerance: 1,
       },
@@ -152,6 +158,7 @@ export async function readMarketSettings() {
     materialCapexStartTurn:
       typeof config?.materialCapexStartTurn === "number" ? config.materialCapexStartTurn : null,
     commandEconomyEnabled: config?.commandEconomyEnabled === true,
+    fomcEnabled: config?.fomcEnabled !== false,
     mediaRegulationEnabled: config?.mediaRegulationEnabled === true,
     commandEconomySecondEconomyTolerance:
       typeof config?.commandEconomySecondEconomyTolerance === "number"
@@ -216,6 +223,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
       capexLiveBomEnabled,
       materialCapexEnabled,
       commandEconomyEnabled,
+      fomcEnabled,
       commandEconomySecondEconomyTolerance,
       mediaRegulationEnabled,
     } = parsed.data as {
@@ -251,6 +259,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
       capexLiveBomEnabled?: boolean;
       materialCapexEnabled?: boolean;
       commandEconomyEnabled?: boolean;
+      fomcEnabled?: boolean;
       commandEconomySecondEconomyTolerance?: number;
       mediaRegulationEnabled?: boolean;
     };
@@ -495,6 +504,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
         governorUnset.materialCapexStartTurn = "";
       }
     }
+    if (typeof fomcEnabled === "boolean") governorSet.fomcEnabled = fomcEnabled;
     if (typeof commandEconomyEnabled === "boolean") {
       governorSet.commandEconomyEnabled = commandEconomyEnabled;
       governorSet.commandEconomyEnabledBy = operator;
@@ -512,7 +522,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
       commandEconomyEnabled:
         commandEconomyEnabled ?? existingConfig?.commandEconomyEnabled === true,
     });
-    const configUpdate = () => {
+    const writeConfig = async (targetDb: Db) => {
       const guard: Record<string, unknown> = { _id: "default" };
       if (effectiveMediaProductSlatesEnabled) {
         if (mediaOperatingModelsEnabled !== true) guard.mediaOperatingModelsEnabled = true;
@@ -528,10 +538,22 @@ export async function changeMarketSettings(request: Request, operator: string) {
       if (Object.keys(governorUnset).length > 0) {
         updateDoc.$unset = governorUnset;
       }
-      return gameConfig.updateOne(guard, updateDoc, {
+      const result = await gameConfigCollection(targetDb).updateOne(guard, updateDoc, {
         upsert: !effectiveMediaProductSlatesEnabled,
       });
+      if (
+        fomcEnabled === false &&
+        (!effectiveMediaProductSlatesEnabled || result.matchedCount === 1)
+      ) {
+        await centralBanksCollection(targetDb).updateOne(
+          { _id: "US" },
+          { $set: { activeFomcMeeting: null, updatedAt: new Date() } }
+        );
+      }
+      return result;
     };
+    const configUpdate = () =>
+      fomcEnabled === false ? withSessionDb(db, writeConfig) : writeConfig(db);
     const snapshotUpdate = (enabled: boolean) =>
       gameState.updateOne(
         { _id: "current" },

@@ -331,6 +331,80 @@ describe("rate shell", () => {
     expect(set.rateChangesThisTerm).toBe(1);
   });
 
+  it("lets the chair set the rate directly when the FOMC is disabled", async () => {
+    const bank = bankFixture({
+      chairCharacterId: CHAIR_ID,
+      chairCharacterName: "Chair",
+    });
+    rateSetup(bank);
+    db.collection("gameConfig");
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({
+      _id: "default",
+      fomcEnabled: false,
+    });
+
+    const result = await updatePrimeRate({
+      db: db as unknown as Db,
+      countryId: "US",
+      actor: {
+        userId: new ObjectId().toString(),
+        username: "chair",
+        character: { _id: CHAIR_ID, name: "Chair" },
+      },
+      rate: 4.75,
+      currentTurn: 108,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.primeRate).toBe(4.75);
+  });
+
+  it("expires seats, resets the budget and cancels open votes with meetings disabled", async () => {
+    setupTurnDb(
+      bankFixture({
+        fomcTermStartedAtTurn: 100,
+        rateChangesThisTerm: 16,
+        fomcBoard: [seat("seat-1", { isChair: true }), seat("seat-2", { termExpiresAtTurn: 292 })],
+        activeFomcMeeting: {
+          meetingId: "US-m268",
+          openedAtTurn: 268,
+          openedAt: new Date(),
+          motion: "hike",
+          proposedDelta: 0.5,
+          status: "voting",
+          ballots: [],
+          resolvesOnTurn: 292,
+          playerVoteDeadline: new Date(),
+        },
+      })
+    );
+    db.collection("gameConfig");
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({ fomcEnabled: false });
+
+    const result = await processFomcMeetings(db as unknown as Db, 292, 1956, new Date());
+
+    expect(result).toMatchObject({
+      banksProcessed: 1,
+      meetingsOpened: 0,
+      meetingsResolved: 0,
+      ratesChanged: 0,
+      seatsReplaced: 1,
+    });
+    const set = setOf();
+    expect(set).toMatchObject({
+      fomcTermStartedAtTurn: 292,
+      rateChangesThisTerm: 0,
+      activeFomcMeeting: null,
+    });
+    expect(set.fomcBoard).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ seatId: "seat-2", occupantType: "vacant" }),
+      ])
+    );
+    expect(set).not.toHaveProperty("primeRate");
+  });
+
   it("refuses a replayed rate and persists nothing new", async () => {
     rateSetup(deadBoardBank());
 

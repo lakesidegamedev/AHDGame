@@ -80,12 +80,16 @@ function bankFixture(overrides: Record<string, unknown> = {}): Record<string, un
   };
 }
 
-function dbWith(bank: Record<string, unknown> | null) {
+function dbWith(
+  bank: Record<string, unknown> | null,
+  gameConfig: Record<string, unknown> | null = null
+) {
   return {
     collection: (name: string) => ({
       findOne: async (filter: Record<string, unknown>) => {
         if (name === "centralBanks") return bank;
         if (name === "gameState") return { _id: "current", currentTurn: 381 };
+        if (name === "gameConfig") return gameConfig;
         if (name === "npps") return null;
         void filter;
         return null;
@@ -186,6 +190,32 @@ describe("GET /api/country/[code]/fomc", () => {
     expect(body.meetingHistory).toHaveLength(10);
     // 24 meetings at turns 100..284; the last 10 survive, newest last.
     expect(body.meetingHistory[9].openedAtTurn).toBe(284);
+  });
+
+  it("hides meetings while keeping the committee page when the FOMC is off", async () => {
+    const bank = bankFixture({
+      activeFomcMeeting: {
+        meetingId: new ObjectId().toHexString(),
+        openedAtTurn: 381,
+        openedAt: new Date(),
+        motion: "hold",
+        proposedDelta: 0,
+        status: "voting",
+        ballots: [],
+        playerVoteDeadline: new Date(Date.now() + 3600_000),
+        resolvesOnTurn: 405,
+      },
+    });
+    mockGetDb.mockResolvedValue(dbWith(bank, { _id: "default", fomcEnabled: false }));
+    const { req, ctx } = routeContext();
+    const res = await GET(req, ctx);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.hasCommittee).toBe(true);
+    expect(body.fomcEnabled).toBe(false);
+    expect(body.meeting).toBeNull();
+    expect(body.nextMeetingAtTurn).toBeNull();
+    expect(body.board).toHaveLength(7);
   });
 
   it("returns 404 for an unknown country code", async () => {

@@ -234,6 +234,7 @@ function DefaultBadge() {
 export function FeatureGatesPanel() {
   const [state, setState] = useState<GatesState | null>(null);
   const [commandEconomyEnabled, setCommandEconomyEnabled] = useState(false);
+  const [fomcEnabled, setFomcEnabled] = useState(true);
   const [commandEconomyTolerance, setCommandEconomyTolerance] = useState(
     COMMAND_ECONOMY_DEFAULT_TOLERANCE
   );
@@ -254,10 +255,12 @@ export function FeatureGatesPanel() {
       if (marketRes.ok) {
         const data = (await marketRes.json()) as {
           commandEconomyEnabled?: boolean;
+          fomcEnabled?: boolean;
           commandEconomySecondEconomyTolerance?: number;
           retailV2Enabled?: boolean;
         };
         setCommandEconomyEnabled(data.commandEconomyEnabled === true);
+        setFomcEnabled(data.fomcEnabled !== false);
         setCommandEconomyTolerance(
           typeof data.commandEconomySecondEconomyTolerance === "number"
             ? data.commandEconomySecondEconomyTolerance
@@ -341,6 +344,9 @@ export function FeatureGatesPanel() {
       }
       if (typeof body.retailV2Enabled === "boolean") {
         setRetailV2Enabled(body.retailV2Enabled);
+      }
+      if (typeof body.fomcEnabled === "boolean") {
+        setFomcEnabled(body.fomcEnabled);
       }
     } catch {
       setError("Network error");
@@ -760,6 +766,40 @@ export function FeatureGatesPanel() {
             Stock-holding retail stores with 1-turn restock lag, format-specific inputs and freight
             pull, specialist vs generalist trade-offs, single-industry discount, and routed consumer
             wholesale pool. Defaults off on every world; enable in sandbox for testing.
+          </p>
+        </div>
+
+        {/* US FOMC committee */}
+        <div className="rounded-lg border border-card-border bg-background/40 p-4">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-body font-semibold">US FOMC rate committee</span>
+              <span
+                className="shrink-0 rounded-full px-2 py-0.5 text-body-sm font-semibold uppercase tracking-wider"
+                style={{
+                  background: fomcEnabled ? "rgba(34,197,94,0.15)" : "rgba(148,163,184,0.15)",
+                  color: fomcEnabled ? "var(--success)" : "var(--muted)",
+                }}
+              >
+                {fomcEnabled ? "On" : "Off"}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={savingKey === "fomcEnabled"}
+              onClick={() => void patchMarketFlags({ fomcEnabled: !fomcEnabled }, "fomcEnabled")}
+              className={`shrink-0 rounded-md border px-3 py-1.5 text-body-sm font-medium transition-colors disabled:opacity-50 ${
+                fomcEnabled
+                  ? "border-destructive/40 bg-destructive/5 text-destructive hover:bg-destructive/10"
+                  : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
+              }`}
+            >
+              {savingKey === "fomcEnabled" ? "…" : fomcEnabled ? "Disable" : "Enable"}
+            </button>
+          </div>
+          <p className="text-body-sm text-muted">
+            When off, the Federal Chair sets the prime rate directly under the same cooldown, delta
+            limits and per-term budget. Board seats and nominations remain for chair confirmation.
           </p>
         </div>
       </div>
