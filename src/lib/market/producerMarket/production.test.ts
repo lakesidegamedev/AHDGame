@@ -1051,6 +1051,50 @@ describe("receipt-backed production", () => {
     });
     expect(result.producers.find((p) => p.id === "steel")!.purchases).toBe(0);
   });
+  it("records arrivals in recipe order before consuming merged stock and new purchases", () => {
+    const result = advanceProducerEconomy({
+      turn: 1,
+      accounts,
+      producers: [
+        plant({
+          inputs: [
+            ...plant().inputs,
+            { commodity: "steel", unitsPerOutput: 1, book: "world", maximumUnitPrice: 2 },
+          ],
+          inputStock: [
+            { commodity: "steel", units: 200, value: 120 },
+            { commodity: "energy", units: 40, value: 10 },
+            { commodity: "energy", units: 10, value: 5 },
+          ],
+        }),
+      ],
+      externalOffers: [
+        {
+          id: "fuel",
+          accountId: "supplier",
+          commodity: "energy",
+          book: "world",
+          units: 150,
+          unitPrice: 1,
+        },
+      ],
+      carryLossByCommodity: { steel: 0 },
+    });
+    expect(result.producers[0]).toMatchObject({
+      producedUnits: 100,
+      purchases: 150,
+      inputsConsumed: 225,
+      inputReceipts: [
+        { commodity: "energy", neededUnits: 200, arrivedUnits: 200, missingUnits: 0 },
+        { commodity: "steel", neededUnits: 100, arrivedUnits: 200, missingUnits: 0 },
+      ],
+      inputStock: [
+        { commodity: "steel", units: 100, value: 60 },
+        { commodity: "energy", units: 0, value: 0 },
+      ],
+    });
+  });
+
   it("can run a partial batch entirely from this site's purchased inputs", () => {
     const result = advanceProducerEconomy({
       turn: 1,
