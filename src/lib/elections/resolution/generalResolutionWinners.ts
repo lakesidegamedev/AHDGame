@@ -50,6 +50,7 @@ export async function selectGeneralElectionWinners({
   survivingParty,
   candidates,
   totalVotesCast,
+  abstainingCandidates,
 }: {
   election: Election;
   db: Db;
@@ -67,6 +68,7 @@ export async function selectGeneralElectionWinners({
   survivingParty: SurvivingPartyResolver;
   candidates: WithId<ElectionCandidate>[];
   totalVotesCast: number;
+  abstainingCandidates?: ReadonlySet<string>;
 }) {
   const totalSeats = election.totalSeats ?? 1;
   // House seat counts are preset-dependent (1990 vs 2020 census). Fetch the
@@ -143,6 +145,7 @@ export async function selectGeneralElectionWinners({
       candidateParty,
       candidateCharacterId,
       candidateNppId,
+      abstainingCandidates,
       primaryShares,
       districtBoosts: (
         election as {
@@ -420,6 +423,7 @@ export async function selectGeneralElectionWinners({
               ...(election.countryId ? { countryId: election.countryId } : {}),
               characterId: null,
               nppId: null,
+              legislativeAbstention: { $exists: false },
             },
             { projection: { _id: 1 }, sort: { _id: 1 }, limit: seatsFilled }
           )

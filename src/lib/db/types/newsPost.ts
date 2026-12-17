@@ -25,14 +25,24 @@ export interface NewsModeration {
   reason?: string;
 }
 
+export interface PartyNewsPublisher {
+  kind: "party";
+  id: string;
+  name: string;
+  countryId: string;
+  sequentialId: number;
+}
+
+export type NewsPublisher = { kind?: "company"; id: string; name: string } | PartyNewsPublisher;
+
 export interface NewsPost {
   _id: ObjectId;
   stateId?: string;
   parentId?: ObjectId;
   authorId: ObjectId;
   authorName: string;
-  /** Publication-time identity. Renaming a company does not rewrite old articles. */
-  publisher?: { id: string; name: string };
+  /** Publication-time identity of a company or political party. */
+  publisher?: NewsPublisher;
   authorAvatarUrl?: string;
   authorParty?: string;
   title?: string;

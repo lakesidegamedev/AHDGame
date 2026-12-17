@@ -291,6 +291,10 @@ describe("physical producer preparation", () => {
     };
     const baseline = prepareProducerPhysicalSector(input).prepared.plan;
     const mapped = prepareProducerPhysicalSector({ ...input, countryBook: true }).prepared.plan;
+    expect(mapped.recentAskByOutput).toEqual({ "freight|state:CA": 8 });
+    expect(mapped.askBracketByOutput).toEqual({
+      "freight|country:US": { ask: 8, soldUnits: 3, offeredUnits: 5 },
+    });
     expect(mapped).toEqual(shadowCountryBooks(baseline, "US"));
   });
 
@@ -590,6 +594,17 @@ describe("physical producer preparation", () => {
       second.prepared.plan.outputs.find((output) => output.commodity === "financial_services")
         ?.policy
     ).toEqual({ kind: "manual", unitPrice: 9999 });
+  });
+
+  it("discounts only the active part of a producer's small-market facility bill", () => {
+    const { input, env, sector } = fixture();
+    const before = prepareProducerPhysicalSector(input).prepared.plan;
+    env.lookups.smallMarketRunningCostDiscountByState = new Map([[sector.stateId, 0.1]]);
+    const after = prepareProducerPhysicalSector(input).prepared.plan;
+    const runningCosts = before.otherOperatingCost - (before.idleOperatingCost ?? 0);
+    expect(after.otherOperatingCost).toBeCloseTo(before.otherOperatingCost - 0.1 * runningCosts);
+    expect(after.idleOperatingCost).toBe(before.idleOperatingCost);
+    expect(after.labourCost).toBe(before.labourCost);
   });
 
   it("prices work on the base value of actual owned output, independently of market quotes", () => {

@@ -88,6 +88,7 @@ describe("runRequiredStartupMigrations", () => {
       "2026-12-14-unify-reset-treasury-cash",
       "2026-12-14-recover-treasury-receipts",
       "2026-12-16-founding-limit-wiki",
+      "2026-12-17-house-apportionment-law",
     ]);
     expect(REQUIRED_STARTUP_MIGRATIONS.every((migration) => migration.idempotent)).toBe(true);
     expect(runMigrationsMock).toHaveBeenNthCalledWith(1, db, {
@@ -110,6 +111,7 @@ describe("runRequiredStartupMigrations", () => {
     "2026-12-16-turn-report-indexes",
     "2026-12-16-turn-queue-indexes",
     "2026-12-16-turn-history-indexes",
+    "2026-12-17-loan-quote-indexes",
   ])("recreates %s after resets", async (migrationId) => {
     await runRequiredStartupMigrations(db);
     expect(REQUIRED_STARTUP_INDEX_MIGRATIONS.map((migration) => migration.id)).toContain(

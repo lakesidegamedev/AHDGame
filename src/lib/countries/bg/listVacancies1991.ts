@@ -94,8 +94,11 @@ export async function advanceBg1991ListVacancies(
     officeType: "assemblyDeputy",
     "bulgarianFoundingMandate.receiptId": ready.parent._id,
     "bulgarianFoundingMandate.tier": "list",
-    seatsHeld: 1,
-    $or: [{ nppId: { $type: "objectId" } }, { characterId: { $type: "objectId" } }],
+    $or: [
+      { seatsHeld: 1, nppId: { $type: "objectId" } },
+      { seatsHeld: 1, characterId: { $type: "objectId" } },
+      { "legislativeAbstention.seats": 1 },
+    ],
   });
   if (heldList === 200) return 0;
   if (heldList > 200) throw new Error("Bulgarian list mandates exceed original capacity");
@@ -106,7 +109,9 @@ export async function advanceBg1991ListVacancies(
     const rows = await officials
       .find({ countryId: "BG", officeType: "assemblyDeputy" }, { session })
       .toArray();
-    const occupied = rows.filter((row) => row.seatsHeld === 1 && (row.characterId || row.nppId));
+    const occupied = rows.filter(
+      (row) => row.legislativeAbstention || (row.seatsHeld === 1 && (row.characterId || row.nppId))
+    );
     // Preserve alternate settlements rather than adding native mandates to them.
     if (occupied.some((row) => row.bulgarianFoundingMandate?.receiptId !== parent._id)) return 0;
     const history = await bg1991ListReplacementsCollection<ReplacementReceipt>(db)

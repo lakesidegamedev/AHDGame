@@ -332,7 +332,10 @@ export type ProducerPhysicalEnv = Pick<
     Partial<
       Pick<
         CorporationLookups,
-        "exchangeRatesByCurrency" | "econWorkerScaleByCountry" | "conglomerateScopeByCorpId"
+        | "exchangeRatesByCurrency"
+        | "econWorkerScaleByCountry"
+        | "conglomerateScopeByCorpId"
+        | "smallMarketRunningCostDiscountByState"
       >
     >;
 };
@@ -983,14 +986,15 @@ export function prepareProducerPhysicalSector(input: {
     const book = input.countryBook
       ? shadowBook(product.book, product.commodity, countryId)
       : product.book;
-    const key =
-      recentSoldByOutput || recentAskByOutput ? `${product.commodity}|${product.book}` : "";
+    // Stock history uses the original market. A bracket can reuse its
+    // key unless the shadow market moved that product to a country book.
+    const key = `${product.commodity}|${product.book}`;
     const soldUnits = product.deliveredUnits ?? product.soldUnits ?? 0;
     if (recentSoldByOutput) recentSoldByOutput[key] = soldUnits;
     if (typeof product.askingUnitPrice === "number" && product.askingUnitPrice > 0) {
       if (recentAskByOutput) recentAskByOutput[key] = product.askingUnitPrice;
       if (askBracketByOutput)
-        askBracketByOutput[`${product.commodity}|${book}`] = {
+        askBracketByOutput[book === product.book ? key : `${product.commodity}|${book}`] = {
           ask: product.askingUnitPrice,
           soldUnits,
           offeredUnits: product.offeredUnits ?? 0,
@@ -1325,7 +1329,15 @@ export function prepareProducerPhysicalSector(input: {
     ? (lookups.conglomerateScopeByCorpId?.get(input.corpId ?? corp._id.toString())
         ?.runningCostMultiplier ?? 1)
     : 1;
-  plan.otherOperatingCost = siteBills.running * scopeMultiplier;
+  const smallMarketDiscount =
+    !stateOwned && runningFraction > 0
+      ? (lookups.smallMarketRunningCostDiscountByState?.get(sector.stateId) ?? 0)
+      : 0;
+  // Apply the regional saving to base running costs. Keep idle upkeep and the
+  // separate industry-scope adjustment on their original basis.
+  plan.otherOperatingCost =
+    siteBills.running * scopeMultiplier -
+    Math.max(0, siteBills.running - siteBills.idle) * smallMarketDiscount;
   // Cold upkeep alone: the floor the site bill keeps when short inputs cut the run.
   plan.idleOperatingCost = siteBills.idle;
   if ((corp.operatingReserveBalance ?? 0) > 0) {

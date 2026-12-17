@@ -9,7 +9,7 @@ import { type RussianDumaResultRecord } from "./dumaElectionResult";
 import { type RussianCouncilResultRecord } from "./councilElectionResult";
 import { russianAssemblyOfficialId } from "./assemblyOfficialIdentity";
 import { loadRussianAssemblySeatingInputs } from "./assemblySeatingInputs";
-import type { RussianAssemblySeat } from "./rules/assemblySeating";
+import { summarizeServingRussianMandates, type RussianAssemblySeat } from "./rules/assemblySeating";
 import type { RussianAssemblyVacancyReason } from "./rules/assemblyOwnerEligibility";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -23,6 +23,9 @@ import { russianDumaElectionResultsCollection } from "@/lib/db/repositories/russ
 import { russianAssemblyOfficeArchivesCollection } from "@/lib/db/repositories/russianAssemblyOfficeArchives";
 export const RUSSIAN_ASSEMBLY_SEATINGS_COLLECTION = "russianAssemblySeatings";
 export const RUSSIAN_ASSEMBLY_ARCHIVES_COLLECTION = "russianAssemblyOfficeArchives";
+import { declineLegislativeMandate } from "@/lib/elections/rules/legislativeAbstention";
+import { loadLegislativeAbstention } from "@/lib/elections/legislativeAbstention";
+
 export interface RussianAssemblySeatingRecord {
   _id: string;
   revision?: number;
@@ -95,6 +98,9 @@ export async function materializeRussianAssemblySeating(input: {
     )
   )
     throw new Error("Assembly seating receipt exists without its activation marker");
+  const abstainingParties = (await loadLegislativeAbstention(db, ["RU"], session)).get("RU");
+  const isDeclined = (seat: RussianAssemblySeat) => abstainingParties?.has(seat.party) === true;
+  const serving = summarizeServingRussianMandates(plan.seats, isDeclined);
   const rows: ElectedOfficial[] = plan.seats.map((row) => ({
     _id: russianAssemblyOfficialId(seatingId, row.candidateId),
     countryId: "RU",
@@ -147,7 +153,12 @@ export async function materializeRussianAssemblySeating(input: {
     { $set: { currentOffice: null, updatedAt: now }, $unset: { seatsHeld: "" } },
     { session }
   );
-  await electedOfficialsCollection(db).insertMany(rows, { session });
+  const occupants = rows.map((row, index) =>
+    isDeclined(plan.seats[index])
+      ? declineLegislativeMandate(row, plan.seats[index].candidateId)
+      : row
+  );
+  await electedOfficialsCollection(db).insertMany(occupants, { session });
   const owners = new Map<
     string,
     {
@@ -162,6 +173,7 @@ export async function materializeRussianAssemblySeating(input: {
     }
   >();
   for (const row of plan.seats) {
+    if (isDeclined(row)) continue;
     const key = `${row.isNpc ? "npc" : "player"}:${row.ownerId}`;
     const old = owners.get(key);
     owners.set(key, {
@@ -241,7 +253,7 @@ export async function materializeRussianAssemblySeating(input: {
           ? [formation.governingPartyId]
           : []
     );
-    const totalSeatsSupporting = Object.entries(plan.seatsByParty).reduce(
+    const totalSeatsSupporting = Object.entries(serving.seatsByParty).reduce(
       (sum, [party, count]) => sum + (supporting.has(party) ? count : 0),
       0
     );
@@ -251,7 +263,7 @@ export async function materializeRussianAssemblySeating(input: {
         $set: {
           totalSeats: 450,
           majorityThreshold: 226,
-          seatsByParty: plan.seatsByParty,
+          seatsByParty: serving.seatsByParty,
           totalSeatsSupporting,
           lostMajority: totalSeatsSupporting < 226,
           updatedAt: now,
@@ -309,10 +321,10 @@ export async function materializeRussianAssemblySeating(input: {
       councilTermEndTurn,
       createdAt: now,
       officialIds: rows.map((row) => row._id),
-      dumaSeats: plan.dumaSeats,
-      councilSeats: plan.councilSeats,
-      dumaVacancies: plan.dumaVacancies,
-      councilVacancies: plan.councilVacancies,
+      dumaSeats: plan.dumaSeats - serving.declinedDumaSeats,
+      councilSeats: plan.councilSeats - serving.declinedCouncilSeats,
+      dumaVacancies: plan.dumaVacancies + serving.declinedDumaSeats,
+      councilVacancies: plan.councilVacancies + serving.declinedCouncilSeats,
       unavailableWinners: plan.vacancies,
     },
     { session }

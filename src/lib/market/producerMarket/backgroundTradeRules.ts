@@ -126,6 +126,10 @@ export function backgroundOrderEligibility(
     rows.push(o);
     byCommodity.set(o.commodity, rows);
   }
+  // Every buyer needs offer IDs in the same lexical order. Sort each
+  // commodity once, keeping the caller's offer order intact.
+  for (const rows of byCommodity.values())
+    rows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const cache = new Map<string, readonly string[]>();
   const out = new Map<string, readonly string[]>();
   for (const order of orders) {
@@ -133,14 +137,21 @@ export function backgroundOrderEligibility(
     const key = `${order.commodity}|${buyer}`;
     let list = cache.get(key);
     if (!list) {
-      list = (byCommodity.get(order.commodity) ?? [])
-        .filter(
-          (o) =>
-            o.sellerCountry !== buyer &&
-            (open == null || open(order.commodity, o.sellerCountry, buyer))
-        )
-        .map((o) => o.id)
-        .sort();
+      const ids: string[] = [];
+      const routes = new Map<string, boolean>();
+      for (const { id, sellerCountry } of byCommodity.get(order.commodity) ?? []) {
+        if (sellerCountry === buyer) continue;
+        if (open) {
+          let allowed = routes.get(sellerCountry);
+          if (allowed === undefined) {
+            allowed = open(order.commodity, sellerCountry, buyer);
+            routes.set(sellerCountry, allowed);
+          }
+          if (!allowed) continue;
+        }
+        ids.push(id);
+      }
+      list = ids;
       cache.set(key, list);
     }
     out.set(order.id, list);

@@ -106,6 +106,17 @@ number.
   (shipped in 6.14.1). Running worlds never change level on their own. The
   live multiplayer world moved to v6 with game 1.16.
 
+## 6.23.0 (2026-12-17)
+
+- Autonomous parties wait until turn 49 and the end of any founding elections
+  before spending on organization, following the shared opening rule.
+
+## 6.22.0 (2026-12-17)
+
+NPP regional legislators can accept or decline a request from an independent
+governor on one bill. More loyal and stubborn legislators are harder to
+persuade. An accepted request can set or change the legislator's vote.
+
 ## 6.21.0 (2026-12-17)
 
 In US presidential and Canadian federal campaigns, parties with no player chair

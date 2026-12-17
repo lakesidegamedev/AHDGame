@@ -61,6 +61,7 @@ export interface ConflictRecordView {
   /** Side B's share of the host, 0–100, and where it opened. */
   control: number;
   controlStart: number;
+  partisanResistancePct?: number;
   /** Every entity the war is fought over, anchor first — the conflict zone.
    *  Absent means "just the anchor", as it does on the document. */
   hostEntities?: string[];
@@ -666,6 +667,12 @@ export function ConflictRecord({ conflict: c }: { conflict: ConflictRecordView }
               <span style={{ color: "#8a8a9c", textAlign: "center" }}>{c.opening}</span>
               <span className="cw-front-track-end">{c.sideBLabel.toUpperCase()}</span>
             </div>
+            {(c.partisanResistancePct ?? 0) >= 0.1 && (
+              <p className="mt-2 text-body-sm text-muted">
+                Partisan resistance reduces the occupier’s advances by{" "}
+                {c.partisanResistancePct?.toFixed(1)}%.
+              </p>
+            )}
           </div>
         </div>
 

@@ -167,9 +167,9 @@ export function aggregateDirectMandates(officials: ElectedOfficial[]): DirectMan
   let totalDirect = 0;
 
   for (const o of officials) {
-    const party = o.party;
+    const party = o.party ?? o.legislativeAbstention?.partyId;
     const land = o.state;
-    const seats = o.seatsHeld ?? 0;
+    const seats = o.seatsHeld ?? o.legislativeAbstention?.seats ?? 0;
     if (!party || !land || seats <= 0) continue;
 
     byParty[party] = (byParty[party] ?? 0) + seats;
@@ -461,7 +461,8 @@ export function assignListSeats(
 export async function persistBundestagResult(
   db: Db,
   result: BundestagElectionResult,
-  now: Date = new Date()
+  now: Date = new Date(),
+  abstainingParties?: ReadonlySet<string>
 ): Promise<void> {
   await electedOfficialsCollection(db).deleteMany({
     countryId: "DE",
@@ -469,8 +470,11 @@ export async function persistBundestagResult(
     seatSource: "list",
   });
 
-  if (result.listOfficials.length > 0) {
-    const docs = result.listOfficials.map((o) => ({
+  const servingOfficials = result.listOfficials.filter(
+    (official) => !official.party || !abstainingParties?.has(official.party)
+  );
+  if (servingOfficials.length > 0) {
+    const docs = servingOfficials.map((o) => ({
       ...o,
       _id: new ObjectId(),
       createdAt: now,
@@ -519,15 +523,6 @@ export async function maybeReconcileBundestag(
   const lastReconciled = gs?.lastBundestagReconciledCycle ?? -1;
   if (lastReconciled >= cycle) return null;
 
-  const result = await allocateBundestag(db, cycle);
-  await persistBundestagResult(db, result, now);
-  const telemetryActors = new Map<string, Pick<Character, "userId" | "currentOffice">>();
-  const holders = await reconcileBundestagHolderOffices(
-    db,
-    now,
-    gs?.currentTurn ?? 0,
-    telemetryActors
-  );
   const elections = await electionsCollection(db)
     .find(
       {
@@ -536,9 +531,21 @@ export async function maybeReconcileBundestag(
         cycle,
         status: "resolved",
       },
-      { projection: { _id: 1, state: 1, electionType: 1 } }
+      { projection: { _id: 1, state: 1, electionType: 1, legislativeAbstentionPartyIds: 1 } }
     )
     .toArray();
+  const abstainingParties = new Set(
+    elections.flatMap((election) => election.legislativeAbstentionPartyIds ?? [])
+  );
+  const result = await allocateBundestag(db, cycle);
+  await persistBundestagResult(db, result, now, abstainingParties);
+  const telemetryActors = new Map<string, Pick<Character, "userId" | "currentOffice">>();
+  const holders = await reconcileBundestagHolderOffices(
+    db,
+    now,
+    gs?.currentTurn ?? 0,
+    telemetryActors
+  );
   if (elections.length)
     await electionVoteTalliesCollection(db).bulkWrite(
       elections.map((election) => {

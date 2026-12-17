@@ -3,37 +3,25 @@
  * Offices, financial-owner mirrors, all campaign results and the receipt commit
  * in one required transaction; withdrawals cannot reassign personal district wins.
  */
-import { createHash } from "node:crypto";
+import {
+  type HungarianAssemblyArchive,
+  hungarianAssemblyStableId,
+  installHungarianAssembly,
+} from "./assemblySeatingShared";
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
-import { MS_PER_TURN } from "@/lib/constants/turnTime";
 import { type Hu1991AssemblyRecord } from "./assemblyCount1991";
 import { settleHu1991Mandates } from "./rules/mandates1991";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { statesCollection } from "@/lib/db/repositories/states";
-import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
-import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 import { governmentFormationsCollection } from "@/lib/db/repositories/governmentFormations";
 import { notificationsCollection } from "@/lib/db/repositories/notifications";
 import type { Document } from "mongodb";
 import { hu1991AssemblyOfficeArchivesCollection } from "@/lib/db/repositories/hu1991AssemblyOfficeArchives";
 import { hu1991AssemblyCountsCollection } from "@/lib/db/repositories/hu1991AssemblyCounts";
-
-interface Hu1991AssemblyArchive {
-  _id: string;
-  countryId: "HU";
-  receiptId: string;
-  turn: number;
-  official: ElectedOfficial;
-}
-function stableId(key: string): ObjectId {
-  return new ObjectId(createHash("sha256").update(key).digest("hex").slice(0, 24));
-}
 
 async function materializeHu1991AssemblySeating(input: {
   db: Db;
@@ -165,210 +153,19 @@ async function materializeHu1991AssemblySeating(input: {
     if (!acceptable) unavailable.add(person.id);
   }
   const settled = settleHu1991Mandates(receipt.count, receipt.nominations, unavailable);
-  const names = new Map(receipt.nominees.map((row) => [row.id, row.name]));
-  const officials: ElectedOfficial[] = settled.mandates.map((row) => ({
-    _id: stableId(`${receipt._id}:person:${row.personId}`),
-    countryId: "HU",
-    officeType: "assemblyDelegate",
-    state: row.regionId,
-    characterId: row.isNpc ? null : new ObjectId(row.ownerId),
-    nppId: row.isNpc ? new ObjectId(row.ownerId) : null,
-    isNPP: row.isNpc,
-    characterName: names.get(row.candidateId),
-    party: row.partyId,
-    seatsHeld: 1,
-    constituencyId: row.districtId,
-    seatSource: row.tier === "constituency" ? "direct" : "list",
-    electedAt: now,
-    termEnds: new Date(now.getTime() + 192 * MS_PER_TURN),
-    createdAt: now,
-    updatedAt: now,
-    hungarianAssemblyMandate: {
-      receiptId: receipt._id,
-      personId: row.personId,
-      tier: row.tier,
-      districtId: row.districtId,
-      rootCandidateId: row.candidateId,
-    },
-  }));
-  const incumbents = await electedOfficialsCollection(db)
-    .find(
-      { countryId: "HU", officeType: { $in: ["assemblyDelegate", "assemblyDeputy"] } },
-      { session }
-    )
-    .toArray();
-  if (incumbents.length)
-    await hu1991AssemblyOfficeArchivesCollection<Hu1991AssemblyArchive>(db).insertMany(
-      incumbents.map((official) => ({
-        _id: `${receipt._id}:${official._id.toHexString()}`,
-        countryId: "HU" as const,
-        receiptId: receipt._id,
-        turn,
-        official,
-      })),
-      { session }
-    );
-  for (const isNpc of [false, true]) {
-    const collection = isNpc ? nppsCollection(db) : charactersCollection(db);
-    await collection.updateMany(
-      { countryId: "HU", "currentOffice.type": { $in: ["assemblyDelegate", "assemblyDeputy"] } },
-      {
-        $set: { currentOffice: null, updatedAt: now },
-        ...(isNpc ? { $unset: { seatsHeld: "" as const } } : {}),
-      },
-      { session }
-    );
-  }
-  await electedOfficialsCollection(db).deleteMany(
-    { countryId: "HU", officeType: { $in: ["assemblyDelegate", "assemblyDeputy"] } },
-    { session }
-  );
-  if (officials.length) await electedOfficialsCollection(db).insertMany(officials, { session });
-  const owners = new Map<
-    string,
-    { ownerId: string; isNpc: boolean; state: string; party: string; seats: number }
-  >();
-  for (const row of settled.mandates) {
-    const key = `${row.isNpc ? "npc" : "player"}:${row.ownerId}`;
-    const old = owners.get(key);
-    owners.set(key, {
-      ownerId: row.ownerId,
-      isNpc: row.isNpc,
-      state: row.regionId,
-      party: row.partyId,
-      seats: (old?.seats ?? 0) + 1,
-    });
-  }
-  for (const isNpc of [false, true]) {
-    const selected = [...owners.values()].filter((row) => row.isNpc === isNpc);
-    if (!selected.length) continue;
-    const collection = isNpc ? nppsCollection(db) : charactersCollection(db);
-    await collection.bulkWrite(
-      selected.map((row) => {
-        const originalOffice = (isNpc ? npcMap : playerMap).get(row.ownerId)?.currentOffice;
-        const legacyOffice: unknown = originalOffice;
-        const isPrimeMinister =
-          legacyOffice === "primeMinister" ||
-          (originalOffice &&
-            typeof originalOffice === "object" &&
-            originalOffice.type === "primeMinister");
-        return {
-          updateOne: {
-            filter: { _id: new ObjectId(row.ownerId), countryId: "HU" as const },
-            update: {
-              $set: {
-                currentOffice: isPrimeMinister
-                  ? typeof originalOffice === "object" && originalOffice
-                    ? originalOffice
-                    : { type: "primeMinister" as const }
-                  : { type: "assemblyDelegate", state: row.state, seatsHeld: row.seats },
-                updatedAt: now,
-                ...(isNpc ? { seatsHeld: row.seats } : {}),
-              },
-              ...(!isNpc
-                ? {
-                    $push: {
-                      careerHistory: {
-                        type: "elected" as const,
-                        office: { type: "assemblyDelegate", state: row.state, seatsHeld: 1 },
-                        officeLabel: "National Assembly Deputy",
-                        party: row.party,
-                        partyCountryId: "HU",
-                        date: now,
-                      },
-                    },
-                  }
-                : {}),
-            },
-          },
-        };
-      }),
-      { session }
-    );
-  }
-  const finalizedTallies = await electionVoteTalliesCollection(db).bulkWrite(
-    elections.map((election) => ({
-      updateOne: {
-        filter: {
-          electionId: election._id,
-          ...(receipt.legacyResolvedElectionIds.includes(election._id.toHexString())
-            ? {}
-            : { finalized: false }),
-        },
-        update: {
-          $set: {
-            finalized: true,
-            hungarianAssemblyBallot: true as const,
-            resolutionPath: "hu_statutory_mixed" as const,
-            resolvedAtTurn: turn,
-            updatedAt: now,
-            resolvedTotalSeats: settled.regionCapacity[election.state],
-            seatsEstimate: Object.fromEntries(
-              receipt.nominees
-                .filter((row) => row.regionId === election.state)
-                .map((row) => [
-                  candidates
-                    .find(
-                      (candidate) =>
-                        candidate.electionId.equals(election._id) &&
-                        (candidate._id.toHexString() === row.id ||
-                          candidate.hungarianAssemblyNomination?.rootCandidateId === row.id)
-                    )
-                    ?._id.toHexString() ?? row.id,
-                  settled.candidateSeats[row.id] ?? 0,
-                ])
-            ),
-            resolvedSeatHolders: officials
-              .filter((row) => row.state === election.state)
-              .map((row) => ({
-                identity: `${row.isNPP ? "npp" : "player"}:${row.isNPP ? row.nppId : row.characterId}`,
-                party: row.party!,
-                seats: 1,
-                seatSource: row.seatSource!,
-              })),
-          },
-        },
-      },
-    })),
-    { session }
-  );
-  if (finalizedTallies.matchedCount !== ids.length)
-    throw new Error("Hungarian handover lost tally custody");
-  await electionCandidatesCollection(db).updateMany(
-    { electionId: { $in: ids }, status: "active" },
-    {
-      $set: { status: "withdrawn", withdrawnAt: now },
-    },
-    { session }
-  );
-  const finalizedElections = await electionsCollection(db).bulkWrite(
-    elections.map((row) => ({
-      updateOne: {
-        filter: { _id: row._id, status: { $in: ["completed", "resolved"] } },
-        update: {
-          $set: {
-            status: "resolved" as const,
-            resolving: false,
-            totalSeats: settled.regionCapacity[row.state],
-            updatedAt: now,
-          },
-        },
-      },
-    })),
-    { session }
-  );
-  if (finalizedElections.matchedCount !== ids.length)
-    throw new Error("Hungarian handover lost election custody");
-  const resized = await statesCollection(db).bulkWrite(
-    Object.entries(settled.regionCapacity).map(([id, seats]) => ({
-      updateOne: {
-        filter: { _id: id, countryId: "HU" },
-        update: { $set: { houseDistricts: seats } },
-      },
-    })),
-    { session }
-  );
-  if (resized.matchedCount !== 6) throw new Error("Hungarian handover requires all six regions");
+  const { officials, owners } = await installHungarianAssembly({
+    archives: hu1991AssemblyOfficeArchivesCollection<HungarianAssemblyArchive>(db),
+    db,
+    session,
+    receipt,
+    settled,
+    elections,
+    candidates,
+    npcMap,
+    playerMap,
+    turn,
+    now,
+  });
   const formation = await governmentFormationsCollection(db).updateOne(
     { _id: "HU" },
     {
@@ -382,7 +179,7 @@ async function materializeHu1991AssemblySeating(input: {
   if (notices.length)
     await notificationsCollection<Document>(db).insertMany(
       notices.map((player) => ({
-        _id: stableId(`${receipt._id}:notice:${player._id.toHexString()}`),
+        _id: hungarianAssemblyStableId(`${receipt._id}:notice:${player._id.toHexString()}`),
         userId: player.userId,
         type: "general_win",
         title: "National Assembly Election Won",

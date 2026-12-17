@@ -1,3 +1,4 @@
+import { loadSovereignCouponPass } from "./sovereignCouponPass";
 import { migration as queueIndexes } from "@/lib/migrations/entries/2026-12-16-turn-queue-indexes";
 import { BSON, type Document } from "mongodb";
 import { expect, it } from "vitest";
@@ -129,6 +130,56 @@ it.skipIf(!REAL_MONGO_ENABLED)(
       // ignore missing and null fields in the original queue.
       await claims.insertOne({ _id: "missing", budgetId: "mixed", claim: { amountLocal: null } });
       expect(await readOpenCouponBounds(db, ["mixed"])).toEqual(expected);
+    } finally {
+      await stopIsolatedMongod(mongo);
+    }
+  },
+  60000
+);
+
+it.skipIf(!REAL_MONGO_ENABLED)(
+  "retains coupon amounts, nested holders and book order across cursor batches",
+  async () => {
+    const mongo = await startIsolatedMongod("ahd-coupon-pass-");
+    try {
+      const { db } = mongo;
+      const budget = { _id: "US", countryId: "US", treasuryCashLocal: 50 } as const;
+      const rows = Array.from({ length: 133 }, (_, order) => ({
+        _id: "claim-" + order,
+        budgetId: budget._id,
+        order,
+        claim: {
+          id: "claim-" + order,
+          bondId: "bond-" + order,
+          dueTurn: 10,
+          currencyCode: "USD",
+          countryId: "US",
+          amountLocal: 1.75,
+          anchorRate: 1,
+          holders: [
+            { kind: "publicFloat", amountLocal: 1.25, amountAnchor: 1.25 },
+            { kind: "publicFloat", amountLocal: 0.5, amountAnchor: 0.5 },
+          ],
+        },
+      }));
+      await db
+        .collection<Document & { _id: string }>("sovereignCouponClaims")
+        .insertMany([...rows].reverse());
+      const prefetch = await loadSovereignCouponSettlementPrefetch(db, {
+        budgets: [budget],
+        turn: 11,
+        receiptClaimIds: [],
+      });
+      const pass = await loadSovereignCouponPass(db, {
+        turn: 11,
+        forexEnabled: false,
+        corporateQuotes: new Map(),
+        prefetch,
+        cashBounds: new Map([[budget._id, 50]]),
+        budgets: [{ budget, bonds: [], anchorRate: 1 }],
+      });
+      expect(pass.get("US")?.claims).toEqual(rows.map((row) => row.claim));
+      expect(pass.get("US")?.readyClaimIds.size).toBe(rows.length);
     } finally {
       await stopIsolatedMongod(mongo);
     }

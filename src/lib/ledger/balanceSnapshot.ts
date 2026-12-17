@@ -1,3 +1,4 @@
+import { decodeCorporationSnapshots, decodeNppCashSnapshots } from "@/lib/db/sectorSnapshot";
 import { loadResetTreasuryCashTargetsFromGameState } from "@/lib/resetFinance/treasuryTarget";
 import type { ResetVersionState } from "@/lib/resetVersions/rules";
 import { organizationFundCountry } from "@/lib/internationalOrganizations/cashLedger";
@@ -32,6 +33,8 @@ import { organizationFundsCollection } from "@/lib/db/repositories/organizationF
 import { customInternationalOrganizationsCollection } from "@/lib/db/repositories/customInternationalOrganizations";
 import { balanceSnapshotCheckpointsCollection } from "@/lib/db/repositories/balanceSnapshotCheckpoints";
 import { balanceSnapshotsCollection } from "@/lib/db/repositories/balanceSnapshots";
+
+const BALANCE_BATCH_SIZE = 4096;
 
 export const BALANCE_SNAPSHOTS_COLLECTION = "balanceSnapshots";
 export const BALANCE_CHECKPOINTS_COLLECTION = "balanceSnapshotCheckpoints";
@@ -136,9 +139,12 @@ async function collectBalanceState(
       campaign?: number;
     };
   }>(db);
+  // Drain the large, narrow projections one collection at a time. Keep
+  // account insertion order without yielding for each wallet in a batch.
   const charCursor = characters.find(
     {},
     {
+      batchSize: BALANCE_BATCH_SIZE,
       projection: {
         countryId: 1,
         cashOnHand: 1,
@@ -148,7 +154,7 @@ async function collectBalanceState(
       },
     }
   );
-  for await (const c of charCursor) {
+  for (const c of await charCursor.toArray()) {
     const id = c._id.toString();
     const personal = c.currencyBalances?.personal;
     if (personal) {
@@ -225,9 +231,11 @@ async function collectBalanceState(
     operatingReserveBalance?: number;
     liquidCurrencyCode?: CurrencyCode;
   }>(db);
-  const corpCursor = corps.find(
+  const corpCursor = corps.find<Buffer>(
     {},
     {
+      raw: true,
+      batchSize: BALANCE_BATCH_SIZE,
       projection: {
         liquidCapital: 1,
         pendingOperatingCash: 1,
@@ -236,7 +244,7 @@ async function collectBalanceState(
       },
     }
   );
-  for await (const corp of corpCursor) {
+  for (const corp of decodeCorporationSnapshots(await corpCursor.toArray())) {
     if (typeof corp.liquidCapital !== "number") continue;
     const cur = snapshotCorporationCurrency(corp);
     add(
@@ -288,13 +296,13 @@ async function collectBalanceState(
   );
   const producerWalletCursor = producerEconomyAccountsCollection(db).find(
     { worldEpoch: gameState?.worldEpochId ?? "" },
-    { projection: { currency: 1, cash: 1 } }
+    { batchSize: BALANCE_BATCH_SIZE, projection: { currency: 1, cash: 1 } }
   );
   // A wallet in a currency with no live rate is valued at the authored era rate
   // its settlement legs use, and at 1:1 only when none exists, so one legacy
   // wallet cannot abort the whole snapshot. A wallet whose currency is not a
   // ledger currency has no legs to reconcile and is skipped rather than thrown.
-  for await (const wallet of producerWalletCursor) {
+  for (const wallet of await producerWalletCursor.toArray()) {
     const currency = ZOD_CURRENCY_ENUM.find((code) => code === wallet.currency);
     if (!currency || !Number.isFinite(wallet.cash)) continue;
     add(
@@ -365,8 +373,15 @@ async function collectBalanceState(
     countryId?: string;
     nppInvestmentCashAnchor?: number;
   }>(db);
-  const nppCursor = npps.find({}, { projection: { countryId: 1, nppInvestmentCashAnchor: 1 } });
-  for await (const npp of nppCursor) {
+  const nppCursor = npps.find<Buffer>(
+    {},
+    {
+      raw: true,
+      batchSize: BALANCE_BATCH_SIZE,
+      projection: { countryId: 1, nppInvestmentCashAnchor: 1 },
+    }
+  );
+  for (const npp of decodeNppCashSnapshots(await nppCursor.toArray())) {
     if (typeof npp.nppInvestmentCashAnchor !== "number") continue;
     add(
       balances,
@@ -443,8 +458,11 @@ async function collectBalanceState(
     countryId?: string;
     treasury?: number;
   }>(db);
-  const statePartyCursor = stateParties.find({}, { projection: { countryId: 1, treasury: 1 } });
-  for await (const sp of statePartyCursor) {
+  const statePartyCursor = stateParties.find(
+    {},
+    { batchSize: BALANCE_BATCH_SIZE, projection: { countryId: 1, treasury: 1 } }
+  );
+  for (const sp of await statePartyCursor.toArray()) {
     if (typeof sp.treasury !== "number") continue;
     const cur = mapCurrency(sp.countryId);
     add(balances, accountId("state_party", String(sp._id), cur), toAnchor(sp.treasury, cur, rates));

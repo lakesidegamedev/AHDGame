@@ -11,7 +11,7 @@ export const CHAMBER_HERO = {
   house: {
     image: "/heroes/us-house-chamber.webp",
     title: "House of Representatives",
-    tagline: "435 reps, two-year terms. All money bills start here.",
+    tagline: "Representatives serve two-year terms. Money bills start here.",
     alt: "House of Representatives chamber interior, United States Capitol.",
   },
 } as const;

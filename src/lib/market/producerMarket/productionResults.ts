@@ -675,6 +675,11 @@ export function buildProducerOperatingResults({
       const recipe = p.inputs.find((row) => row.commodity === binding);
       if (recipe) markShort(p.accountId, recipe.commodity, recipe.maximumUnitPrice);
     }
+    let consumed = 0;
+    // A minor input the plant ran without is improvised at a premium, paid to
+    // the site's operating payee (makeDoRules.ts). Unpaid premium is owed.
+    let minorInputPremium = 0;
+    const minor = minorByPlan.get(p.id)!;
     let purchases = 0;
     let internalSupplyCharge = 0;
     let valuationCharge = 0;
@@ -721,24 +726,18 @@ export function buildProducerOperatingResults({
       internalSupplyCharge += boughtInternalCost;
       if (valuationValue)
         for (const id of ids) valuationCharge += valuationValue.chargeByOrder.get(id) ?? 0;
+      // Plan validation rejects duplicate input commodities. Once all orders
+      // for this recipe have settled, no later recipe can add to this stock.
       stocks.set(recipe.commodity, stock);
-    }
-    let consumed = 0;
-    // A minor input the plant ran without is improvised at a premium, paid to
-    // the site's operating payee (makeDoRules.ts). Unpaid premium is owed.
-    let minorInputPremium = 0;
-    const minor = minorByPlan.get(p.id)!;
-    for (const [k, recipe] of p.inputs.entries()) {
-      const stock = stocks.get(recipe.commodity)!;
       if (minor[k] && p.operatingRecipientAccountId !== p.accountId)
         minorInputPremium += minorInputShortfallCost({
           produced,
           unitsPerOutput: recipe.unitsPerOutput,
           available: stock.units,
           maximumUnitPrice: recipe.maximumUnitPrice,
-          ...(input.resilientProfitability
-            ? { shortfallPremium: RESILIENT_MINOR_SHORTFALL_PREMIUM }
-            : {}),
+          shortfallPremium: input.resilientProfitability
+            ? RESILIENT_MINOR_SHORTFALL_PREMIUM
+            : undefined,
         });
       const used = Math.min(stock.units, produced * recipe.unitsPerOutput);
       const exhausted = used >= stock.units * (1 - 1e-12);

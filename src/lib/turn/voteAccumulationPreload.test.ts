@@ -44,6 +44,7 @@ describe("vote accumulation party preload", () => {
           socialPosition: 1,
           chairId: 1,
           regimeStatus: 1,
+          ideologyShiftBaseline: 1,
         },
       }
     );

@@ -23,8 +23,8 @@ import { BILL_PROPOSE_ACTION_COST } from "@shared/constants/legislation";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuthWithCharacter: vi.fn() }));
-vi.mock("@/lib/countryAccess", () => ({
-  isCountryEnabledForPlayers: vi.fn().mockResolvedValue(true),
+vi.mock("@/lib/military/warDeclarationTargets", () => ({
+  listWarDeclarationTargets: vi.fn(),
 }));
 
 const hogSpy = vi.fn().mockResolvedValue(null);
@@ -121,8 +121,15 @@ beforeEach(async () => {
   vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
   // clearAllMocks resets calls but NOT implementations set with mockResolvedValue,
   // so a test that disables a country would otherwise leak into the next one.
-  const { isCountryEnabledForPlayers } = await import("@/lib/countryAccess");
-  vi.mocked(isCountryEnabledForPlayers).mockResolvedValue(true);
+  const { listWarDeclarationTargets } = await import("@/lib/military/warDeclarationTargets");
+  vi.mocked(listWarDeclarationTargets).mockResolvedValue([
+    { countryId: "CN", economyOnly: false },
+    { countryId: "UK", economyOnly: false },
+    { countryId: "JP", economyOnly: false },
+    { countryId: "DE", economyOnly: false },
+    { countryId: "US", economyOnly: false },
+    { countryId: "RU", economyOnly: false },
+  ]);
   // clearAllMocks resets calls but NOT implementations, so this must be re-armed
   // or a test that seats a leader would leak into the next one.
   hogSpy.mockResolvedValue(null);
@@ -250,15 +257,32 @@ describe("POST declare-war", () => {
 });
 
 describe("POST declare-war — targeting and cooldown", () => {
-  it("refuses a country that is not open to players", async () => {
+  it("refuses a country without active territory", async () => {
     seat("hog");
     await authAs(HOG);
-    const { isCountryEnabledForPlayers } = await import("@/lib/countryAccess");
-    vi.mocked(isCountryEnabledForPlayers).mockResolvedValue(false);
+    const { listWarDeclarationTargets } = await import("@/lib/military/warDeclarationTargets");
+    vi.mocked(listWarDeclarationTargets).mockResolvedValue([]);
     const { POST } = await import("./route");
     const res = await POST(req(good), params);
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toMatch(/not open to players/i);
+    expect((await res.json()).error).toMatch(/no active territory/i);
+  });
+
+  it("files an ordinary declaration against an economy-only country", async () => {
+    seat("hog");
+    await authAs(HOG);
+    const { listWarDeclarationTargets } = await import("@/lib/military/warDeclarationTargets");
+    vi.mocked(listWarDeclarationTargets).mockResolvedValue([
+      { countryId: "FR", economyOnly: true },
+    ]);
+    const { POST } = await import("./route");
+    const res = await POST(req({ ...good, targetCountry: "FR" }), params);
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.bills.insertOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provisions: [expect.objectContaining({ type: "declare_war", targetCountry: "FR" })],
+      })
+    );
   });
 
   it("refuses a second declaration inside the cooldown", async () => {

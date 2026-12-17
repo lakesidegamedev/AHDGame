@@ -28,6 +28,7 @@ export interface DistrictedArgs {
   /** NPP holder id per candidate; set for isNPP candidates (id in `npps`).
    *  Mutually exclusive with candidateCharacterId for a given candidate. */
   candidateNppId?: Record<string, string | null>;
+  abstainingCandidates?: ReadonlySet<string>;
   primaryShares: Record<string, number> | null;
   districtBoosts?: Record<string, Record<string, number>>;
   now: Date;
@@ -201,10 +202,12 @@ export async function districtedHouseResolution(
   for (const [index, candidateId] of args.persist ? projection.assignment : []) {
     const d = docByIndex.get(index);
     if (!d) continue;
-    const nppIdRaw = args.candidateNppId?.[candidateId] ?? null;
+    const abstaining = args.abstainingCandidates?.has(candidateId) ?? false;
+    const nppIdRaw = abstaining ? null : (args.candidateNppId?.[candidateId] ?? null);
     // NPP winners resolve against the `npps` collection, not `characters`, so
     // stamp holderNppId and leave holderCharacterId null (and vice versa).
-    const charIdRaw = nppIdRaw ? null : (args.candidateCharacterId[candidateId] ?? null);
+    const charIdRaw =
+      abstaining || nppIdRaw ? null : (args.candidateCharacterId[candidateId] ?? null);
     holderUpdates.push({
       updateOne: {
         filter: { _id: d._id },
@@ -212,7 +215,9 @@ export async function districtedHouseResolution(
           $set: {
             holderCharacterId: charIdRaw ? new ObjectId(charIdRaw) : null,
             holderNppId: nppIdRaw ? new ObjectId(nppIdRaw) : null,
-            holderParty: partyLabels[args.candidateParty[candidateId]] ?? null,
+            holderParty: abstaining
+              ? null
+              : (partyLabels[args.candidateParty[candidateId]] ?? null),
             updatedAt: args.now,
           },
         },

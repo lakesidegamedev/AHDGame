@@ -1,3 +1,4 @@
+import { recordIdeologyShift } from "@/lib/parties/rules/ideologyReaction";
 import { isUkLeadershipDurationCountry } from "@/lib/countries/uk/rules/leadershipDuration";
 import { loadBannedCharacterIds } from "@/lib/parties/bannedOfficers";
 import { hasActiveInterimChair, isEligibleInterimChair } from "@/lib/parties/interimChair";
@@ -126,7 +127,11 @@ function isLiveAxis(axis: string): axis is PositionShiftAxis {
   return axis === "economic" || axis === "social";
 }
 
-export async function applyPositionShiftEffect(db: Db, proposal: CommitteeProposal): Promise<void> {
+export async function applyPositionShiftEffect(
+  db: Db,
+  proposal: CommitteeProposal,
+  currentTurn?: number
+): Promise<void> {
   if (!proposal.positionShift) throw new Error("Not a positionShift proposal");
   const { axis, direction } = proposal.positionShift;
   // Retired axes can no longer be proposed, but a proposal created before
@@ -141,6 +146,7 @@ export async function applyPositionShiftEffect(db: Db, proposal: CommitteePropos
       projection: {
         economicPosition: 1,
         socialPosition: 1,
+        ideologyShiftBaseline: 1,
       },
     }
   );
@@ -155,9 +161,26 @@ export async function applyPositionShiftEffect(db: Db, proposal: CommitteePropos
   const currentRaw = party[field];
   const current = typeof currentRaw === "number" && Number.isFinite(currentRaw) ? currentRaw : 0;
   const newValue = clampPosition(current, direction);
+  const baseline =
+    currentTurn !== undefined && newValue !== current
+      ? recordIdeologyShift(
+          {
+            economicPosition: Number.isFinite(party.economicPosition) ? party.economicPosition : 0,
+            socialPosition: Number.isFinite(party.socialPosition) ? party.socialPosition : 0,
+          },
+          party.ideologyShiftBaseline,
+          currentTurn
+        )
+      : undefined;
   await politicalPartiesCollection(db).updateOne(
     { _id: proposal.partyId },
-    { $set: { [field]: newValue, updatedAt: new Date() } }
+    {
+      $set: {
+        [field]: newValue,
+        updatedAt: new Date(),
+        ...(baseline ? { ideologyShiftBaseline: baseline } : {}),
+      },
+    }
   );
 }
 
@@ -1043,7 +1066,8 @@ async function attemptResolutionInTransaction(
           await markResolved(db, proposal._id, "rejected", currentTurn);
           return;
         }
-        if (proposal.type === "positionShift") await applyPositionShiftEffect(db, proposal);
+        if (proposal.type === "positionShift")
+          await applyPositionShiftEffect(db, proposal, currentTurn);
         if (proposal.type === "electionMethod") await applyElectionMethodEffect(db, proposal);
         if (proposal.type === "electionDuration") await applyElectionDurationEffect(db, proposal);
         if (proposal.type === "removeOfficeHolder")

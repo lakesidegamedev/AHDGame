@@ -9,6 +9,7 @@ import {
   smallBusinessLoanSubsidyPpForLevel,
 } from "@/lib/mechanicalLaws/rules";
 
+import type { BankLoan } from "@/lib/db/types/bank";
 import type { Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { getCountryIdForCurrency, type CurrencyCode } from "@/lib/constants/currencies";
@@ -22,15 +23,17 @@ import { effectiveBankRatesFromPrime } from "./rules/rates";
 
 export async function sbaMarkets(db: Db, turn: number, currencies: CurrencyCode[]) {
   const [loans, banks, authorities] = await Promise.all([
-    bankLoansCollection(db)
+    bankLoansCollection<Pick<BankLoan, "principal" | "ratePercent" | "currency">>(db)
       .find(
         {
           currency: { $in: currencies },
           borrowerType: "corporation",
           status: { $in: ["current", "arrears", "defaulted", "repaid"] },
           originatedTurn: { $gte: turn - 24, $lt: turn },
-          constructionCollateral: { $exists: false },
-          sbaCountry: { $exists: false },
+          // Null equality makes the partial index eligible. The existence
+          // checks still exclude explicit nulls from both fields.
+          constructionCollateral: { $eq: null, $exists: false },
+          sbaCountry: { $eq: null, $exists: false },
         },
         { projection: { principal: 1, ratePercent: 1, currency: 1 } }
       )

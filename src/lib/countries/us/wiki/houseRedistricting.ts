@@ -26,7 +26,7 @@ redistricting-tier-limits
 
 ## When redistricting happens
 
-- **The census** fires in the first week of every year ending in 0. It reapportions the 435 House seats between states and rebuilds the district maps of every state whose seat count changed. While redistricting is switched on, states under an independent commission are also rebuilt neutrally at every census.
+- **The census** fires in the first week of every year ending in 0. It apportions House seats among the states and rebuilds the district maps of every state whose seat count changed. Congress can set the total to 435 or to the rounded cube root of the represented states’ population through the House Apportionment Act. While redistricting is switched on, states under an independent commission are also rebuilt neutrally at every census.
 - **The governor can submit a map in the census year.** The state legislature has 24 turns to vote, and the state can adopt one map per census.
 - A redraw applies when the state's next House race resolves, even a race that is already running, because resolution reads the live map.
 

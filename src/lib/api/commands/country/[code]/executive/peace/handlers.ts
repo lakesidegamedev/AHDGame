@@ -39,6 +39,9 @@ import { opposedBelligerents } from "@/lib/military/occupation";
 import { PEACE_OFFER_DURATION_TURNS, type PeaceOfferDoc } from "@/lib/db/types/peaceOffer";
 import { moderatedBillText } from "@/lib/api/schemas/congress";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { getAllCountryAccess, getCountryAccessFromDb } from "@/lib/countryAccess";
+import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
+import { acceptPeace } from "@/lib/military/acceptPeace";
 
 async function regionCessionChoices(
   db: Awaited<ReturnType<typeof getDb>>,
@@ -170,7 +173,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
 
     // ONE query for every country involved, not one per country: a nation on
     // several fronts would otherwise turn a single page load into ten round trips.
-    const partiesByCountry = await loadPartyChoicesFor(db, [...enemyCountries]);
+    const [partiesByCountry, countryAccess] = await Promise.all([
+      loadPartyChoicesFor(db, [...enemyCountries]),
+      enemyCountries.size > 0 ? getAllCountryAccess(db) : null,
+    ]);
 
     // Which of these wars is carrying a settlement crisis, and who its challenger is.
     // ONE query for every war on the page. The challenger's identity is what decides
@@ -219,6 +225,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
                   const gate = withdrawalGate(w, countryId, e);
                   return {
                     country: e,
+                    economyOnly: countryAccess?.[e]?.econOnly === true,
                     cessionToUs: checkRegionCessionWar(w, e, countryId).ok
                       ? await regionCessionChoices(db, e, countryId)
                       : [],
@@ -311,13 +318,23 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
       return errorResponse(parsed.status, parsed.error);
     }
     const toCountry = parsed.data.toCountry.toUpperCase() as CountryId;
+    if (!Object.hasOwn(COUNTRY_CONFIGS, toCountry)) {
+      return errorResponse(400, "That country does not exist.");
+    }
     const conflict = await getConflict(db, parsed.data.conflictId);
     if (!conflict) {
       return errorResponse(404, "That war does not exist.");
     }
+    const targetAccess = await getCountryAccessFromDb(db, toCountry);
+    const requestedTerm = parsed.data.term;
+    if (targetAccess.econOnly && requestedTerm.kind !== "white_peace") {
+      return errorResponse(
+        400,
+        "Economy-only governments accept white peace. Use the victory terms window for concessions."
+      );
+    }
 
     const leaver = parsed.data.leaver === "them" ? toCountry : countryId;
-    const requestedTerm = parsed.data.term;
     let term: PeaceTerm;
     if (requestedTerm.kind === "region_cession") {
       const receiving = leaver === countryId ? toCountry : countryId;
@@ -415,6 +432,49 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
       expiresTurn: currentTurn + PEACE_OFFER_DURATION_TURNS,
       offeredBy: character._id.toString(),
     };
+    if (targetAccess.econOnly) {
+      return await withAtomicEconomicCommand(db, async (db) => {
+        const [liveConflict, liveAccess, clock] = await Promise.all([
+          getConflict(db, conflict._id),
+          getCountryAccessFromDb(db, toCountry),
+          getGameStateCollection(db).then((states) =>
+            states.findOne({ _id: "current" }, { projection: { currentTurn: 1 } })
+          ),
+        ]);
+        if (!liveConflict || !liveAccess.econOnly || !clock) {
+          return errorResponse(
+            409,
+            "The war or receiving government changed. Refresh and try again."
+          );
+        }
+        const liveCheck = validatePeaceOffer(liveConflict, countryId, toCountry, term, leaver);
+        if (!liveCheck.ok) return errorResponse(409, liveCheck.error);
+        if (await findLiveOffer(db, conflict._id, countryId, toCountry, clock.currentTurn)) {
+          return errorResponse(409, "You already have an offer open with that country.");
+        }
+        const offer = {
+          ...doc,
+          offeredTurn: clock.currentTurn,
+          expiresTurn: clock.currentTurn + PEACE_OFFER_DURATION_TURNS,
+        };
+        const { insertedId } =
+          await getPeaceOffersCollection<OptionalId<PeaceOfferDoc>>(db).insertOne(offer);
+        const accepted = await acceptPeace(
+          db,
+          { ...offer, _id: insertedId },
+          liveConflict,
+          clock.currentTurn,
+          `economy-only:${toCountry}`
+        );
+        if (!accepted.applied) return errorResponse(409, "That offer could not be accepted.");
+        return NextResponse.json({
+          success: true,
+          offerId: insertedId.toString(),
+          status: "accepted",
+          warResolved: accepted.resolved,
+        });
+      });
+    }
     const result = await getPeaceOffersCollection<OptionalId<PeaceOfferDoc>>(db).insertOne(doc);
 
     return NextResponse.json({

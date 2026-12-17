@@ -71,6 +71,8 @@ A settlement carries **exactly one** term. Not two, not none: you choose what th
 
 Status quo ante. Neither side is recorded as having won, no money moves, no government falls, and no army is barred from re-arming. Everybody goes home and the truce runs.
 
+An economy-only government accepts a valid white-peace offer automatically. Concessions from an economy-only government are handled in the victory terms window after a decisive victory.
+
 **It is not the same as an indemnity of zero.** That is a settlement one side imposed and chose to take nothing from, and the war record still names a winner. A white peace names none. If you are choosing between them, ask whether you want the history to say you won.
 
 **It is available even to a side that has won outright.** Running your front to the end of the track and then signing a white peace is a real choice: you take nothing and the record shows nothing was settled.

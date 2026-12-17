@@ -666,70 +666,71 @@ function summaryCollector(
     const order = orders[orderIdx];
     if (!offer || !order) return;
 
-    const buyerId = order.accountId;
-    const sellerId = offer.accountId;
     if (orderIdx !== lastOrder) {
       lastOrder = orderIdx;
-      buyerRoot = input.rootByCorpId.get(buyerId);
+      buyerRoot = input.rootByCorpId.get(order.accountId);
       byMember = buyerRoot ? memberMaps.get(buyerRoot) : undefined;
-      buyerRow = byMember?.get(buyerId);
+      buyerRow = byMember?.get(order.accountId);
     }
     if (!buyerRoot) return;
-    // The rebate planner only considers sales within one group. Reuse
-    // the replay's membership lookup even when a group has no summary.
-    const groupSale = isSale && sellerId !== buyerId && sellerRoots[offerIdx] === buyerRoot;
-    if (groupSale) onGroupSale?.(isSale, offerIdx, orderIdx, units, _unitPrice, amount);
-    if (!byMember || !buyerRow) return;
-
-    const safeAmount = Number.isFinite(amount) && amount > 0 ? amount : 0;
-
+    // Membership is fixed during replay. Different roots also rule out
+    // own-site sales, so external fills only need the buyer totals.
+    if (isSale && sellerRoots[offerIdx] !== buyerRoot) {
+      if (buyerRow) {
+        buyerRow.externalMarketUnits += units;
+        buyerRow.totalInputUnits += units;
+      }
+      return;
+    }
+    const buyerId = order.accountId;
+    const sellerId = offer.accountId;
     if (!isSale || sellerId === buyerId) {
-      buyerRow.ownTransferUnits += units;
-      buyerRow.totalInputUnits += units;
-      return;
-    }
-
-    if (groupSale) {
-      const meta = input.reservationMetaByOrderId.get(order.id);
-      const isGroupPriority = meta?.channel === "group" && meta.rootId === buyerRoot;
-      if (isGroupPriority) {
-        buyerRow.groupPriorityUnits += units;
-        buyerRow.groupPriorityValueAnchor += safeAmount;
-      } else {
-        buyerRow.groupOpenMarketUnits += units;
-      }
-      buyerRow.totalInputUnits += units;
-
-      const sellerRow = byMember.get(sellerId);
-      if (sellerRow) {
-        sellerRow.groupSuppliedUnits += units;
-        sellerRow.groupSuppliedValueAnchor += safeAmount;
-      }
-
-      const flows = flowMaps.get(buyerRoot)!;
-      const channel: GroupFundedSupplyFlow["channel"] = isGroupPriority
-        ? "group_priority"
-        : "open_market";
-      const flowKey = `${sellerId}|${buyerId}|${order.commodity}|${channel}`;
-      const existing = flows.get(flowKey);
-      if (existing) {
-        existing.units += units;
-        existing.valueAnchor += safeAmount;
-      } else {
-        flows.set(flowKey, {
-          supplierId: sellerId,
-          buyerId,
-          commodity: order.commodity,
-          units,
-          valueAnchor: safeAmount,
-          channel,
-        });
+      if (buyerRow) {
+        buyerRow.ownTransferUnits += units;
+        buyerRow.totalInputUnits += units;
       }
       return;
     }
 
-    buyerRow.externalMarketUnits += units;
+    // A group sale can earn a rebate even without a summary row.
+    onGroupSale?.(isSale, offerIdx, orderIdx, units, _unitPrice, amount);
+    if (!byMember || !buyerRow) return;
+    const safeAmount = Number.isFinite(amount) && amount > 0 ? amount : 0;
+    const meta = input.reservationMetaByOrderId.get(order.id);
+    const isGroupPriority = meta?.channel === "group" && meta.rootId === buyerRoot;
+    if (isGroupPriority) {
+      buyerRow.groupPriorityUnits += units;
+      buyerRow.groupPriorityValueAnchor += safeAmount;
+    } else {
+      buyerRow.groupOpenMarketUnits += units;
+    }
     buyerRow.totalInputUnits += units;
+
+    const sellerRow = byMember.get(sellerId);
+    if (sellerRow) {
+      sellerRow.groupSuppliedUnits += units;
+      sellerRow.groupSuppliedValueAnchor += safeAmount;
+    }
+
+    const flows = flowMaps.get(buyerRoot)!;
+    const channel: GroupFundedSupplyFlow["channel"] = isGroupPriority
+      ? "group_priority"
+      : "open_market";
+    const flowKey = `${sellerId}|${buyerId}|${order.commodity}|${channel}`;
+    const existing = flows.get(flowKey);
+    if (existing) {
+      existing.units += units;
+      existing.valueAnchor += safeAmount;
+    } else {
+      flows.set(flowKey, {
+        supplierId: sellerId,
+        buyerId,
+        commodity: order.commodity,
+        units,
+        valueAnchor: safeAmount,
+        channel,
+      });
+    }
   };
   const finish = (rebates?: ReadonlyMap<string, number>) => {
     for (const [rootId, byMember] of memberMaps) {

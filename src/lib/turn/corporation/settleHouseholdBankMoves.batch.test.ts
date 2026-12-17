@@ -135,3 +135,62 @@ it("coalesces a country's withdrawals into one guarded bank debit", async () => 
   ]);
   expect(memory.collection("bankMoneyMoves").docs).toHaveLength(1);
 });
+
+it("records one ledger batch per transaction and reports only the committed deposits after retry", async () => {
+  const { db, memory } = createTransactionalMemoryDb();
+  memory.seed("centralBanks", [
+    { _id: "US", externalBroadMoney: 100 },
+    { _id: "CA", externalBroadMoney: 100 },
+  ]);
+  const ids = ["a", "b", "c"];
+  memory.seed(
+    "producerEconomyAccounts",
+    ids.map((_id) => ({ _id, cash: 20 }))
+  );
+  const insert = vi.spyOn(memory.collection("ledgerEntries"), "insertMany");
+  const session = db.client.startSession();
+  const transact = session.withTransaction.bind(session);
+  const retry = new Error("abort the first attempt");
+  vi.spyOn(session, "withTransaction").mockImplementationOnce(async (work) => {
+    await expect(
+      transact(async (active) => {
+        await work(active);
+        throw retry;
+      })
+    ).rejects.toBe(retry);
+    expect(memory.collection("ledgerEntries").docs).toHaveLength(0);
+    return transact(work);
+  });
+  vi.spyOn(db.client, "startSession").mockReturnValueOnce(session);
+  const planned = householdBankDepositMoves(
+    "world",
+    3,
+    ids.map((walletId) => ({
+      walletId,
+      stateId: walletId,
+      centralBankId: walletId === "c" ? "CA" : "US",
+      currencyCode: "USD" as const,
+      localPerAnchor: 1,
+      centralBankCashLocal: 100,
+      netDepositLocal: 10,
+    }))
+  );
+  const closing = await settleHouseholdBankMoves(db, {
+    worldEpoch: "world",
+    turn: 3,
+    planned,
+    opening: {},
+    stateForWallet: (wallet) => wallet,
+    apply: producerMoveApplier(db, 3),
+  });
+  expect(closing).toEqual({ a: 10, b: 10, c: 10 });
+  expect(memory.collection("centralBanks").docs.map((row) => row.externalBroadMoney)).toEqual([
+    120, 110,
+  ]);
+  expect(memory.collection("producerEconomyAccounts").docs.map((row) => row.cash)).toEqual([
+    10, 10, 10,
+  ]);
+  expect(memory.collection("bankMoneyMoves").docs).toHaveLength(2);
+  expect(memory.collection("ledgerEntries").docs).toHaveLength(2);
+  expect(insert).toHaveBeenCalledTimes(2);
+});

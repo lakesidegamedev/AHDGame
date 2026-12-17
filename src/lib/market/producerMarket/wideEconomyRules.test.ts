@@ -335,6 +335,26 @@ describe("short-lane boost", () => {
 });
 
 describe("real lane shortage", () => {
+  it("adds aliased books in order and leaves the last matching order responsible for seeded fills", () => {
+    const order = { id: "same", commodity: "food", book: "world" };
+    const outcome = { accountId: "farm", commodity: "food", requestedUnits: 10, deliveredUnits: 8 };
+    const shortage = wideEconomyLaneShortage(
+      {
+        orders: [{ ...order, commodity: "oil" }, order],
+        outcomes: [
+          { ...outcome, book: "north" },
+          { ...outcome, book: "south" },
+          { ...outcome, book: "north" },
+        ],
+        fills: [],
+        isWideAccount: () => false,
+        laneKey: (commodity) => commodity,
+      },
+      new Map([["same", 3]])
+    );
+    expect(shortage).toEqual({ food: 0.3 });
+  });
+
   it("matches object fills with sparse order slots, spillover and missing books", () => {
     const orders = [
       { id: "real", commodity: "food", book: "world" },

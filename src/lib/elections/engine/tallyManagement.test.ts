@@ -885,9 +885,10 @@ describe("accumulateVoteTurn — vote accumulation", () => {
     await setupHappyPath({ electionId, candidates: [candidate], election });
     await accumulateVoteTurn(electionId, 7, new Date("2024-01-01T12:00:00Z"));
 
-    expect(fetchEnrichedCandidates).toHaveBeenCalledWith(expect.any(Array), {
-      countryId: "RU",
-    });
+    expect(fetchEnrichedCandidates).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.objectContaining({ countryId: "RU", ideologyReactionTurn: 7 })
+    );
   });
 
   it("turn-first: a final-4-turn surges the vote pool even when the game clock has drifted", async () => {

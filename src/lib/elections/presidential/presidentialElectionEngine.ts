@@ -386,6 +386,7 @@ export async function accumulatePresidentVoteTurn(
   // Scope the party lookup by countryId so sequentialId collisions across
   // countries cannot invert candidate party positions.
   const enriched = await fetchEnrichedCandidates(candidates, {
+    ideologyReactionTurn: turnNumber,
     includePartyPositions: true,
     countryId: (election.countryId ?? "US") as CountryId,
     ...(options?.db ? { db } : {}),

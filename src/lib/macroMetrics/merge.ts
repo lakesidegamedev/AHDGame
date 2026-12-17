@@ -20,6 +20,7 @@
  * already take the board through `baseOverride` (measured at +4 to +5 approval
  * points).
  */
+import { decodeMacroMetricSnapshots } from "@/lib/db/sectorSnapshot";
 import type { Db, Filter } from "mongodb";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
@@ -56,12 +57,13 @@ export async function findMergedRegionMetricsMany(
 ): Promise<StateMetrics[]> {
   const collection = macroMetricsCollection<MacroMetricsDoc>(db);
   const macro = options?.projectFields
-    ? await collection.find(filter as Filter<MacroMetricsDoc>, {
+    ? await collection.find<Buffer>(filter as Filter<MacroMetricsDoc>, {
+        raw: true,
         projection: MERGED_REGION_METRICS_PROJECTION,
       })
     : await collection.find(filter as Filter<MacroMetricsDoc>);
   if (typeof macro.batchSize === "function") macro.batchSize(1000);
-  const rows = await macro.toArray();
+  const rows = decodeMacroMetricSnapshots(await macro.toArray());
   return rows
     .map((doc) => mergeRegionMetrics(doc))
     .filter((doc): doc is StateMetrics => doc != null);

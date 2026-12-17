@@ -49,6 +49,19 @@ describe("binary receipt tables", () => {
     expect(roundTrip(encodeBinaryTable(rows)!)).toStrictEqual(rows);
   });
 
+  it("keeps unchanged columns after a reordered prefix and a shorter row", () => {
+    const layouts = [
+      { a: 1, b: 2, c: 3, d: 4 },
+      { b: 5, a: 6, c: 7, d: 8 },
+      { b: 9, a: 10 },
+      { b: 11, a: 12, d: 13, c: 14 },
+      { b: 15, a: 16, c: 17, d: 18 },
+    ];
+    const rows = Array.from({ length: 150 }, (_, i) => layouts[i % layouts.length]);
+    const decoded = roundTrip(encodeBinaryTable(rows)!);
+    expect(JSON.stringify(decoded)).toEqual(JSON.stringify(rows));
+  });
+
   it("reuses string list and group metadata across segments", () => {
     const values = Array.from({ length: 64 }, (_, index) => `offer-${index}`);
     let validations = 0;
@@ -136,6 +149,49 @@ describe("binary receipt tables", () => {
     const fixed = encodeBinaryTable(rows, undefined, undefined, "cashChanges");
     expect(fixed).toStrictEqual(encodeBinaryTable(rows));
     expect(roundTrip(fixed!)).toStrictEqual(JSON.parse(JSON.stringify(rows)));
+  });
+
+  it("aligns defined columns across omitted keys and rejects reserved names before reading", () => {
+    let reads = 0;
+    const rows = Array.from({ length: 180 }, (_, i) => ({
+      ...(i % 3 ? { before: undefined } : {}),
+      get id() {
+        reads++;
+        return i;
+      },
+      ...(i % 2 ? { middle: undefined } : {}),
+      units: i + 0.25,
+    }));
+    const chunks = encodeBinaryTable(rows, undefined, undefined, "orders")!;
+    expect(reads).toBe(rows.length);
+    expect(roundTrip(chunks)).toStrictEqual(rows.map((_, i) => ({ id: i, units: i + 0.25 })));
+    Object.defineProperty(rows[1], "$producerReceiptArray", {
+      enumerable: true,
+      get() {
+        throw new Error("reserved column was read");
+      },
+    });
+    expect(encodeBinaryTable(rows, undefined, undefined, "orders")).toBeNull();
+  });
+
+  it("keeps no columns from a wider row when every optional value disappears", () => {
+    const rows = Array.from({ length: 240 }, (_, i) => {
+      switch (i % 5) {
+        case 0:
+          return { id: "a", units: i, active: true };
+        case 1:
+          return { id: "b", units: undefined, active: false };
+        case 2:
+          return { id: undefined, units: undefined, active: undefined };
+        case 3:
+          return { active: true };
+        default:
+          return { units: i, id: "c" };
+      }
+    });
+    const chunks = encodeBinaryTable(rows, undefined, undefined, "orders")!;
+    expect(roundTrip(chunks)).toStrictEqual(JSON.parse(JSON.stringify(rows)));
+    expect(chunks).toStrictEqual(encodeBinaryTable(rows));
   });
 
   it("starts a new dictionary before a single large list crosses the header budget", () => {

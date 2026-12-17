@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { types } from "node:util";
 import { hasTrustedPlainRows } from "./receiptPlainRows";
 
 const MAGIC = Buffer.from([0, 0x50, 0x52, 0x42, 0x32]);
@@ -29,28 +28,7 @@ const listNames = new Set([
   "supplierOfferIds",
 ]);
 
-const fixedTableNames = new Set([
-  "orders",
-  "offers",
-  "orderOutcomes",
-  "cashChanges",
-  "transfers",
-  "externalOrders",
-  "externalOffers",
-  "accounts",
-  "prices",
-  "countryBooks",
-  "regionalBooks",
-  "internalDeliveries",
-]);
-
 type ShapeNode = { next: Map<number, ShapeNode>; id?: number };
-
-function sameShape<T>(left: readonly T[], right: readonly T[]): boolean {
-  if (left.length !== right.length) return false;
-  for (let i = 0; i < left.length; i++) if (left[i] !== right[i]) return false;
-  return true;
-}
 
 type SegmentReference = { segment: number; index: number };
 type EncodedList = SegmentReference & { json: string; byteLength: number };
@@ -122,7 +100,6 @@ function encodeBinaryTableSegment(
   end: number,
   references: TableReferences,
   segment: number,
-  fixedTable: boolean,
   trustedRows: boolean,
   rowHint: number,
   checkBudget?: () => void,
@@ -154,8 +131,6 @@ function encodeBinaryTableSegment(
 
   let headerEstimate = 6 + '{"columns":[],"shapes":[],"strings":[],"lists":[],"groups":[]}'.length;
   let previousShape = -1;
-  let expectedKeys: string[] = [];
-  let previousColumns: number[] = [];
   const changedColumns: { index: number; kind: Kind; nullable?: true }[] = [];
   const intern = (value: string, values: string[], ids: Map<string, number>) => {
     let id = ids.get(value);
@@ -179,26 +154,27 @@ function encodeBinaryTableSegment(
     const stringCount = strings.length;
     const listCount = lists.length;
     const groupCount = groups.length;
-    changedColumns.length = 0;
-    shapeScratch.length = 0;
+    if (changedColumns.length) changedColumns.length = 0;
+    // Reuse the backing array across rows. Only the current prefix belongs
+    // to this row, including when every optional value is omitted.
+    let shapeLength = 0;
+    let shapeChanged = false;
     rowOffsets[rowIndex - start] = cellCount;
     const keys = rowIndex === start && trustedRows ? firstKeys : Object.keys(row);
-    let knownShape =
-      fixedTable &&
-      expectedKeys.length > 0 &&
-      (trustedRows || !types.isProxy(row)) &&
-      sameShape(keys, expectedKeys);
+    const previous = previousShape < 0 ? undefined : shapes[previousShape];
     for (let i = 0; i < keys.length; i++) {
       const name = keys[i];
-      if (!knownShape && (name === "__proto__" || name.startsWith("$producerReceipt"))) return null;
-      const value = row[name];
-      if (value === undefined) {
-        if (knownShape) {
-          knownShape = false;
-          for (let j = 0; j < i; j++) shapeScratch.push(previousColumns[j]);
-        }
-        continue;
+      // The serialized layout follows the defined fields, even when the
+      // source objects have different optional keys in between.
+      const expected = previous?.[shapeLength];
+      let column: number | undefined = expected;
+      if (column === undefined || columns[column].name !== name) {
+        column = columnIds.get(name);
+        if (column === undefined && (name === "__proto__" || name.startsWith("$producerReceipt")))
+          return null;
       }
+      const value = row[name];
+      if (value === undefined) continue;
       let kind: Kind;
       let encoded: number | null;
       if (value === null) {
@@ -288,7 +264,6 @@ function encodeBinaryTableSegment(
         }
         encoded = cached.index;
       } else return null;
-      let column = knownShape ? previousColumns[i] : columnIds.get(name);
       if (column === undefined) {
         column = columns.length;
         columnIds.set(name, column);
@@ -311,7 +286,13 @@ function encodeBinaryTableSegment(
           headerEstimate += kind.length - "null".length;
         } else if (kind !== "null" && definition.kind !== kind) return null;
       }
-      if (!knownShape) shapeScratch.push(column);
+      // Each position still holds the preceding row's column until we visit it.
+      // Fields omitted above do not consume a position.
+      if (column !== expected) {
+        shapeChanged = true;
+        shapeScratch[shapeLength] = column;
+      }
+      shapeLength++;
       if (cellCount === cells.length) {
         const grown = new Float64Array(Math.max(estimatedRows, cells.length * 2));
         grown.set(cells);
@@ -320,31 +301,25 @@ function encodeBinaryTableSegment(
       cells[cellCount++] = encoded ?? NaN;
     }
     let shapeId = previousShape;
-    if (!knownShape && (shapeId < 0 || !sameShape(shapeScratch, shapes[shapeId]))) {
+    if (shapeChanged || previous?.length !== shapeLength) {
       let node = shapeIds;
-      let shapeBytes = 3;
-      for (const column of shapeScratch) {
+      for (let i = 0; i < shapeLength; i++) {
+        const column = shapeScratch[i];
         let next = node.next.get(column);
         if (!next) {
           next = { next: new Map() };
           node.next.set(column, next);
         }
         node = next;
-        shapeBytes += String(column).length + 1;
       }
       if (node.id === undefined) {
         node.id = shapes.length;
-        shapes.push(shapeScratch.slice());
-        headerEstimate += shapeBytes;
+        const shape = shapeScratch.slice(0, shapeLength);
+        shapes.push(shape);
+        headerEstimate += 3;
+        for (const column of shape) headerEstimate += String(column).length + 1;
       }
       shapeId = node.id;
-    }
-    if (!knownShape && fixedTable && keys.length > 0 && keys.length === shapeScratch.length) {
-      expectedKeys = keys;
-      previousColumns = shapes[shapeId];
-    } else if (!knownShape) {
-      expectedKeys = [];
-      previousColumns = [];
     }
     previousShape = shapeId;
     rowShapes[rowIndex - start] = shapeId;
@@ -483,7 +458,7 @@ export function* binaryTableParts(
   rows: readonly unknown[],
   checkBudget?: () => void,
   onChunk?: (chunk: Buffer, id?: string) => void,
-  tableName?: string,
+  _tableName?: string,
   references: TableReferences = { lists: new WeakMap(), groups: new WeakMap(), segment: 0 },
   native = true,
   allocate?: (size: number) => Buffer
@@ -494,7 +469,6 @@ export function* binaryTableParts(
   const segmentSize = Math.ceil(rows.length / segmentCount);
   const chunks: Buffer[] = [];
   const trustedRows = hasTrustedPlainRows(rows);
-  const fixedTable = trustedRows || (tableName !== undefined && fixedTableNames.has(tableName));
   let rowHint = segmentSize;
   for (let start = 0; start < rows.length;) {
     const encoded = encodeBinaryTableSegment(
@@ -503,7 +477,6 @@ export function* binaryTableParts(
       Math.min(start + segmentSize, rows.length),
       references,
       ++references.segment,
-      fixedTable,
       trustedRows,
       rowHint,
       checkBudget,

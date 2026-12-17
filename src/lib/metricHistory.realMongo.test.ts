@@ -79,3 +79,40 @@ it.skipIf(!REAL_MONGO_ENABLED)(
   },
   30_000
 );
+
+it.skipIf(!REAL_MONGO_ENABLED)(
+  "checks the actual metric names before reusing a regional turn guard",
+  async () => {
+    const mongo = await startIsolatedMongod("ahd-macro-keys-");
+    try {
+      const { db } = mongo;
+      const metrics = db.collection<{ _id: string; economic: Record<string, { value: number }> }>(
+        "macroMetrics"
+      );
+      type Point = { turn: number; value: number };
+      const history = db.collection<{ _id: string; economic: Record<string, Point[]> }>(
+        "macroMetricsHistory"
+      );
+      const future = [{ turn: 16, value: 80 }];
+      await metrics.insertMany([
+        { _id: "A", economic: { output: { value: 1 } } },
+        { _id: "B", economic: { output: { value: 2 } } },
+        { _id: "C", economic: { prices: { value: 3 } } },
+      ]);
+      await history.insertMany([
+        { _id: "A", economic: { output: [] } },
+        { _id: "B", economic: { output: [] } },
+        { _id: "C", economic: { output: [], prices: future } },
+      ]);
+      expect(await snapshotMetricHistory(db, 15)).toBe(3);
+      expect(await history.find().sort({ _id: 1 }).toArray()).toEqual([
+        { _id: "A", economic: { output: [{ turn: 15, value: 1 }] } },
+        { _id: "B", economic: { output: [{ turn: 15, value: 2 }] } },
+        { _id: "C", economic: { output: [], prices: future } },
+      ]);
+    } finally {
+      await stopIsolatedMongod(mongo);
+    }
+  },
+  30_000
+);

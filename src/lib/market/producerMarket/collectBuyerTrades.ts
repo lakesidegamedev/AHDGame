@@ -35,6 +35,11 @@ export function collectBuyerTrades(
         visitors = routes.get(receipt.orders[order].accountId);
       }
       if (!visitors) return;
+      if (visitors.length === 1) {
+        const visit = visitors[0]!;
+        visit(sale, offer, order, units, price, amount);
+        return;
+      }
       for (const visit of visitors) visit(sale, offer, order, units, price, amount);
     },
     undefined,

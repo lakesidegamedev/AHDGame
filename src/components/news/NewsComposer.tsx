@@ -104,7 +104,11 @@ export function NewsComposer({
           title: title.trim() || undefined,
           content: content.trim(),
           feedType,
-          ...(!isAd && publisherId ? { publisherId } : {}),
+          ...(!isAd && publisherId.startsWith("party:")
+            ? { partyPublisherId: publisherId.slice("party:".length) }
+            : !isAd && publisherId
+              ? { publisherId }
+              : {}),
           ...(imageUrl ? { imageUrl } : {}),
         }),
       });
