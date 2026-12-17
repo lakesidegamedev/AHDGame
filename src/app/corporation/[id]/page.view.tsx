@@ -1,5 +1,6 @@
 "use client";
 
+import { ShareGamePage } from "@/components/ShareGamePage";
 import { SbaOfferCard } from "@/components/banking/SbaOfferCard";
 import { resolveCreditStanding } from "@/lib/corporations/creditStanding";
 import type { ReactNode } from "react";
@@ -204,7 +205,7 @@ export function renderCorporationDetailPageView(
         >
           {/* Breadcrumb */}
           <nav
-            className="flex items-center gap-1.5 text-body-sm text-muted"
+            className="flex flex-wrap items-center gap-1.5 text-body-sm text-muted"
             aria-label="Breadcrumb"
           >
             {corporation.isPrivate ? (
@@ -228,6 +229,13 @@ export function renderCorporationDetailPageView(
             )}
             <span aria-hidden>/</span>
             <span className="text-foreground font-medium truncate">{corporation.name}</span>
+            {!corporation.isPrivate && (
+              <div className="ml-auto">
+                <ShareGamePage
+                  href={`/corporation/${corporation.sequentialId ?? corporation._id}`}
+                />
+              </div>
+            )}
           </nav>
 
           <CorporationMasthead
