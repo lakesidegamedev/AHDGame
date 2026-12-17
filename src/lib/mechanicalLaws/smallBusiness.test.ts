@@ -48,6 +48,29 @@ function makeBankSnapshot(primeRate = 5): BankingSnapshot {
 }
 
 describe("small business eligibility & law schedules", () => {
+  it("returns just the requested rank with the same ties, exclusions and group order", () => {
+    const rows = [
+      ...[11, 0, 7, NaN, 7, 1, 21, -1, Infinity].map((capAnchor, i) => ({
+        id: "p" + i,
+        group: "player" as const,
+        capAnchor,
+      })),
+      ...[100, 1, 1, 50].map((capAnchor, i) => ({
+        id: "n" + i,
+        group: "npp" as const,
+        capAnchor,
+      })),
+      // Legacy string keys can collide with an ObjectId's text form.
+      { id: "p6", group: "player" as const, capAnchor: 3 },
+      { id: "p0", group: "npp" as const, capAnchor: 12 },
+    ];
+    const all = smallBusinessRanks(rows);
+    for (const id of [...rows.map((row) => row.id), "absent"]) {
+      const only = smallBusinessRanks(rows, id);
+      expect([...only]).toEqual(all.has(id) ? [[id, all.get(id)]] : []);
+    }
+  });
+
   it("ranks players and NPPs separately, includes boundary ties and preserves ownership guards", () => {
     const ranks = smallBusinessRanks([
       ...[15, 10, 20, 15, 100, 0, NaN].map((capAnchor, i) => ({

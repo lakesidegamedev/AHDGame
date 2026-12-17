@@ -170,15 +170,29 @@ export function smallBusinessRanks(
     id: string;
     group: SmallBusinessRank["group"];
     capAnchor: number;
-  }[]
+  }[],
+  onlyId?: string
 ) {
   const ranks = new Map<string, SmallBusinessRank>();
   for (const group of ["player", "npp"] as const) {
-    const sorted = rows
-      .filter((r) => r.group === group && Number.isFinite(r.capAnchor) && r.capAnchor > 0)
-      .sort((a, b) => a.capAnchor - b.capAnchor);
-    const count = sorted.length;
+    const eligible = rows.filter(
+      (r) => r.group === group && Number.isFinite(r.capAnchor) && r.capAnchor > 0
+    );
+    const count = eligible.length;
     const limit = Math.ceil((count * SMALL_BUSINESS_PERCENT) / 100);
+    if (onlyId !== undefined) {
+      // A single quote only needs the number strictly below the applicant.
+      // Keep the last sorted value if two ids stringify to the same key.
+      let cap = 0;
+      for (const row of eligible) if (row.id === onlyId && row.capAnchor > cap) cap = row.capAnchor;
+      if (cap > 0) {
+        let rank = 1;
+        for (const row of eligible) if (row.capAnchor < cap) rank++;
+        ranks.set(onlyId, { group, rank, count, limit });
+      }
+      continue;
+    }
+    const sorted = eligible.sort((a, b) => a.capAnchor - b.capAnchor);
     let rank = 0;
     sorted.forEach((row, i) => {
       if (row.capAnchor !== sorted[i - 1]?.capAnchor) rank = i + 1;
