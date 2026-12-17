@@ -356,11 +356,7 @@ function StateBillDetailContent() {
             options={bill.governorOutreachOptions}
             busy={voting}
             onSubmit={(nppId, direction) => {
-              void postJson(
-                `${apiBase}/${billId}/governor-outreach`,
-                { nppId, direction },
-                "Outreach recorded"
-              );
+              void postJson(`${apiBase}/${billId}`, { nppId, direction }, "Outreach recorded");
             }}
           />
         )}
