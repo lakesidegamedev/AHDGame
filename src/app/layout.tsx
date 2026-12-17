@@ -408,7 +408,7 @@ export default async function RootLayout({
                             id="main-content"
                             className={
                               nativeStatusDock
-                                ? "min-h-svh min-w-0 overflow-x-clip pb-4"
+                                ? "min-h-svh min-w-0 overflow-x-clip pb-[calc(1rem+var(--native-dock-height,0px))]"
                                 : "min-h-svh min-w-0 overflow-x-clip pb-[max(3.5rem,var(--status-bar-height,0px),var(--mobile-dock-height,0px))]"
                             }
                             tabIndex={-1}

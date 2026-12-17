@@ -318,6 +318,19 @@ export function NavbarWrapper({
   const [navigationVariant, setNavigationVariant] = useState<"a" | "b">("a");
 
   useEffect(() => {
+    const target = window as Window & { __ahdNavigate?: (href: string) => boolean };
+    const navigate = (href: string) => {
+      if (typeof href !== "string" || !href.startsWith("/") || href.startsWith("//")) return false;
+      router.push(href);
+      return true;
+    };
+    target.__ahdNavigate = navigate;
+    return () => {
+      if (target.__ahdNavigate === navigate) delete target.__ahdNavigate;
+    };
+  }, [router]);
+
+  useEffect(() => {
     if (!experimentUserId || !experimentEligible) return;
     let cancelled = false;
     let unsubscribe: (() => void) | undefined;
@@ -673,7 +686,7 @@ export function NavbarWrapper({
 
   return (
     <PageAlerts key={alertIdentity} {...alertProps}>
-      <NavbarTopFlair bootLoading={navBootLoading} />
+      <NavbarTopFlair bootLoading={navBootLoading} showLabel={!phoneApp && !clientShell} />
       {state.isLoading && !useLightweightNav ? (
         navPlaceholder
       ) : (

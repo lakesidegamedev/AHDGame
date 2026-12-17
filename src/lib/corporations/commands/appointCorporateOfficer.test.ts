@@ -37,6 +37,7 @@ async function setup() {
     corporationId,
     ceoId,
     officerId,
+    officerUser,
     ceo: { userId: ceoUser.toHexString(), activeCharacterId: ceoId.toHexString() },
     officer: { userId: officerUser.toHexString(), activeCharacterId: officerId.toHexString() },
     corporation: async () => (await corporationsCollection(db).findOne({ _id: corporationId }))!,
@@ -107,5 +108,42 @@ describe("delegated corporate officers", () => {
       ).status
     ).toBe(403);
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("lets an officer also run another corporation as its CEO", async () => {
+    const company = await setup();
+    const { db, memory, ceo, officer, officerId, officerUser, corporationId } = company;
+    const otherCorpId = new ObjectId();
+    memory.seed("corporations", [
+      {
+        _id: otherCorpId,
+        name: "Other Operator",
+        liquidCapital: 10_000,
+        ceoId: officerId,
+        userId: officerUser,
+        ceoType: "character",
+        countryId: "US",
+        ceoHistory: [{ holderId: officerId, ceoType: "character", startTurn: 1 }],
+      },
+    ]);
+
+    const id = corporationId.toHexString();
+    expect(
+      (await appointCorporateOfficer(db, id, ceo, "finance", officerId.toHexString())).status
+    ).toBe(200);
+    const execute = vi.fn(async () => new Response(null, { status: 204 }));
+    expect(
+      (
+        await withCorporateOfficerOrCeo(
+          db,
+          await company.corporation(),
+          officer,
+          "finance",
+          execute
+        )
+      ).status
+    ).toBe(204);
+    const other = await corporationsCollection(db).findOne({ _id: otherCorpId });
+    expect(other?.ceoId?.toString()).toBe(officerId.toHexString());
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 
 type FlairMode = "indeterminate" | "fill" | "fill-fadeout" | "idle";
 
@@ -27,13 +27,21 @@ function shouldStartSpaBar(anchor: HTMLAnchorElement): boolean {
  * Page-load indicator: a thin solid bar along the top edge. Nothing shows at rest. It
  * sweeps while the client boots or a navigation is in flight, then fills and fades out.
  */
-export function NavbarTopFlair({ bootLoading }: { bootLoading: boolean }) {
+export function NavbarTopFlair({
+  bootLoading,
+  showLabel = true,
+}: {
+  bootLoading: boolean;
+  showLabel?: boolean;
+}) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const routeKey = `${pathname}?${searchParams.toString()}`;
 
   const [mode, setMode] = useState<FlairMode>(() => (bootLoading ? "indeterminate" : "idle"));
   const [fillId, setFillId] = useState(0);
 
-  const pathnamePrev = useRef<string | null>(null);
+  const routeKeyPrev = useRef<string | null>(null);
   const spaAwaitingRoute = useRef(false);
   const prevBootLoading = useRef(bootLoading);
 
@@ -52,18 +60,18 @@ export function NavbarTopFlair({ bootLoading }: { bootLoading: boolean }) {
   }, [bootLoading, startFill]);
 
   useEffect(() => {
-    if (pathnamePrev.current === null) {
-      pathnamePrev.current = pathname;
+    if (routeKeyPrev.current === null) {
+      routeKeyPrev.current = routeKey;
       return;
     }
-    if (pathnamePrev.current === pathname) return;
-    pathnamePrev.current = pathname;
+    if (routeKeyPrev.current === routeKey) return;
+    routeKeyPrev.current = routeKey;
 
     if (spaAwaitingRoute.current) {
       spaAwaitingRoute.current = false;
       requestAnimationFrame(() => startFill());
     }
-  }, [pathname, startFill]);
+  }, [routeKey, startFill]);
 
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
@@ -97,12 +105,12 @@ export function NavbarTopFlair({ bootLoading }: { bootLoading: boolean }) {
       setMode("idle");
     }, 14_000);
     return () => window.clearTimeout(t);
-  }, [mode, pathname]);
+  }, [mode, routeKey]);
 
   return (
     <>
-      {/* While a page loads, say so in words as well as with the bar. */}
-      {mode === "indeterminate" && (
+      {/* The word is only for the initial boot; in-app page changes keep the bar alone. */}
+      {bootLoading && showLabel && mode === "indeterminate" && (
         <div
           role="status"
           className="pointer-events-none fixed left-1/2 top-2 z-[100] -translate-x-1/2 rounded-full border border-card-border bg-card/95 px-2.5 py-0.5 font-mono text-body-sm uppercase tracking-[0.12em] text-muted shadow-card"

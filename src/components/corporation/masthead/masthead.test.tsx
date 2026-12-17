@@ -239,4 +239,37 @@ describe("CorporationMasthead ledger", () => {
     expect(tile.className).toContain("text-primary-foreground");
     expect(tile.className).not.toContain("text-white");
   });
+
+  it("lists appointed officers beside the CEO", () => {
+    render(
+      <CorporationMasthead
+        corporation={
+          {
+            ...privateCorp,
+            officers: [
+              { role: "finance", name: "Rosa Park", characterId: "c2" },
+              { role: "operations", name: "Lee Chen", characterId: "c3" },
+            ],
+          } as never
+        }
+        ceo={{ name: "Avery Lane", sequentialId: 1, profilePath: "/character/1" } as never}
+        isCeo={false}
+        corpId="7"
+        exchangeLabel="NYSE"
+        creditRating="AA"
+        retainedDaily={null}
+        netIncomeDaily={null}
+        revenueGrowth={{ pct: 3.2, realized: true }}
+        effectiveDividendRate={5}
+        periodView="turn"
+        financialFogOfWar={null}
+        ceoIsInactive={false}
+        onRefresh={vi.fn()}
+      />
+    );
+    expect(screen.getByText("Finance officer")).toBeTruthy();
+    expect(screen.getByText("Rosa Park")).toBeTruthy();
+    expect(screen.getByText("Operations officer")).toBeTruthy();
+    expect(screen.getByText("Lee Chen")).toBeTruthy();
+  });
 });
