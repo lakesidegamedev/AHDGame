@@ -1,9 +1,10 @@
+import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 /**
  * A finalized result still needs candidate and campaign cleanup after a retry.
  * The stored seat allocation identifies winners without allocating seats again.
  */
 import type { Db } from "mongodb";
-import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { Election } from "@/lib/db/types/election";
 import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { MULTI_SEAT_TYPES, isSpecialCommonsElection } from "@/lib/utils/electionLabels";
 import { getChamberClass, sweepStaleOffice } from "./generalResolutionHelpers";
@@ -31,10 +32,14 @@ export async function finishFinalizedElectionCleanup(
   const characterIds = winners.flatMap((c) => (!c.isNPP && c.characterId ? [c.characterId] : []));
   const nppIds = winners.flatMap((c) => (c.isNPP && c.nppId ? [c.nppId] : []));
   if (characterIds.length || nppIds.length)
-    await electionCandidatesCollection(db).updateMany(
+    await electionCandidatesCollection<Document>(db).updateMany(
       {
         electionId: { $ne: election._id },
         status: "active",
+        ...((election.countryId ?? COUNTRY_CONFIGS.US.id) === COUNTRY_CONFIGS.US.id &&
+        election.electionType === "senate"
+          ? { candidacyException: { $ne: "us_presidential_primary" } }
+          : {}),
         $or: [{ characterId: { $in: characterIds } }, { nppId: { $in: nppIds } }],
       },
       { $set: { status: "withdrawn", withdrawnAt: now } }
