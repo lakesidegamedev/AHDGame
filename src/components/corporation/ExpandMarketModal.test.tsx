@@ -266,7 +266,7 @@ describe("ExpandMarketModal plants market finder", () => {
     });
   });
 
-  it("says do not build here for sales on a zero-room market and never calls it best fit", async () => {
+  it("leaves a zero-room market unselected and offers manual review", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(() =>
@@ -291,8 +291,37 @@ describe("ExpandMarketModal plants market finder", () => {
       />
     );
 
-    expect(await screen.findByText(/Do not build here for sales/i)).toBeTruthy();
+    await screen.findByText("Other locations");
+    expect(screen.queryByRole("button", { name: "Review farm" })).toBeNull();
+    expect(screen.getByText("California").closest("button")?.getAttribute("aria-pressed")).toBe(
+      "false"
+    );
     expect(screen.queryByText("Best fit")).toBeNull();
+  });
+
+  it.each([null, 59])("does not preselect incomplete demand of %s units", async (room) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          ...marketResponse,
+          suggestions: [{ ...marketResponse.suggestions[0], roomToBuildUnits: room }],
+        }),
+      }))
+    );
+    render(
+      <ExpandMarketModal
+        corpId="corp-1"
+        primaryType="agriculture"
+        liquidCapital={25_400}
+        plantsMode
+        onClose={() => undefined}
+      />
+    );
+    await screen.findByText("Other locations");
+    expect(screen.queryByText("Best fit")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Review farm" })).toBeNull();
   });
 
   it("does not add the no-room note when the market has room", async () => {
@@ -538,6 +567,7 @@ describe("ExpandMarketModal plants market finder", () => {
       />
     );
 
+    fireEvent.click(await screen.findByText("California"));
     await screen.findByText(/Room to build: none right now/);
     expect(screen.queryByText("Best fit")).toBeNull();
     // Company cash is the company's own figure, not an anchor round trip.

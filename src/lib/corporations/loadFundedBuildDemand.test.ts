@@ -55,4 +55,45 @@ describe("funded build advice queries", () => {
     expect(supplyMixSharesCountryDemand({ healthcare_services: 1 }, context.funded)).toBe(true);
     expect(supplyMixSharesCountryDemand({ construction_services: 1 })).toBe(false);
   });
+  it("counts idle capacity outside the chosen state for national demand and excludes other countries", async () => {
+    const mock = createMockDb();
+    const world = { currentTurn: 50, worldEpochId: "world" };
+    mock.collection("gameState").findOne.mockResolvedValue(world);
+    mock.collection("producerMarketOutcomes").findOne.mockResolvedValue({
+      turn: 50,
+      books: [{ countryId: "US", commodity: "network_services", funded: 100, filled: 0 }],
+      regionalBuildBooks: [],
+    });
+    const markets = [{ _id: "CA", countryId: "US" as const }];
+    mock.collection("states").find.mockReturnValue({
+      toArray: async () => [
+        ...markets,
+        { _id: "NY", countryId: "US" },
+        { _id: "ENG", countryId: "UK" },
+      ],
+    });
+    const sector = {
+      corporationId: "other",
+      sectorType: "telecommunications",
+      producedUnits: 0,
+      operatingCapacityUnits: 2000,
+    };
+    mock.collection("corporateSectors").find.mockReturnValue({
+      toArray: async () => [
+        { ...sector, stateId: "NY" },
+        { ...sector, stateId: "ENG", producedUnits: undefined },
+      ],
+    });
+    const supply = { network_services: 1 };
+    const context = await loadBuildRoomContext(mock as unknown as Db, { world, supply, markets });
+    expect(context.demandRows?.(supply, "CA", "US")?.at(-1)).toMatchObject({
+      unmet: 100,
+      capacityUnits: 0,
+    });
+    expect(mock.collection("corporateSectors").find).toHaveBeenCalledWith(
+      { sectorType: { $in: expect.arrayContaining(["telecommunications"]) } },
+      expect.anything()
+    );
+    expect(mock.collection("producerMarketOutcomes").findOne).toHaveBeenCalledTimes(1);
+  });
 });
