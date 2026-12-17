@@ -7,8 +7,7 @@ import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationAc
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { operatingReserveTransfer } from "@/lib/corporations/rules/protectedOperatingFunds";
 
-type ReserveCommand =
-  { kind: "fund" | "release"; amount: number } | { kind: "recurring"; amount: number };
+type ReserveCommand = { kind: "fund" | "release" | "recurring"; amount: number };
 
 export function updateProtectedOperatingFunds(
   db: Db,

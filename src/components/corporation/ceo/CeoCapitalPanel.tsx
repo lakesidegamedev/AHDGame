@@ -18,6 +18,7 @@ import {
 } from "../dense/DenseKit";
 import { CapitalInjectionPanel } from "./CapitalInjectionPanel";
 import { ShareBuybackEscrowPanel } from "./ShareBuybackEscrowPanel";
+import { OperatingReservePanel } from "./OperatingReservePanel";
 
 const ISSUANCE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
@@ -191,6 +192,15 @@ export default function CeoCapitalPanel({
           </Link>
         </div>
       </DenseSection>
+
+      {corporation.operatingReserveBalance !== undefined && (
+        <OperatingReservePanel
+          key={corpId}
+          corpId={corpId}
+          corporation={corporation}
+          onRefresh={onRefresh}
+        />
+      )}
 
       {isPublic && (
         <ShareBuybackEscrowPanel
