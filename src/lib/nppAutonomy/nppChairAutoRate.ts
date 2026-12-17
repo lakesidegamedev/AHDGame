@@ -368,19 +368,25 @@ export async function processNppChairAutoRate(
     lastRateChangeTurn: bank.lastRateChangeTurn ?? null,
     lastStandingAdviceTurn: bank.lastStandingAdviceTurn ?? null,
   };
-  const update: UpdateFilter<CentralBank> = {
-    $set: governmentControlled
-      ? { primeRate: newRate, lastStandingAdviceTurn: currentTurn, updatedAt: now }
-      : { primeRate: newRate, lastRateChangeTurn: currentTurn, updatedAt: now },
-    $push: { rateHistory: { $each: [record], $slice: -RATE_HISTORY_MAX } },
-  };
   if (enforceTermBudget) {
     unchangedBank.rateChangesThisTerm = bank.rateChangesThisTerm ?? null;
     unchangedBank.fomcTermStartedAtTurn = termStart ?? null;
     unchangedBank.chairTermExpiresAtTurn = bank.chairTermExpiresAtTurn ?? null;
-    update.$set!.rateChangesThisTerm = movesUsed + 1;
-    if (termRolled || termStart == null) update.$set!.fomcTermStartedAtTurn = currentTurn;
   }
+  const update: UpdateFilter<CentralBank> = {
+    $set: governmentControlled
+      ? { primeRate: newRate, lastStandingAdviceTurn: currentTurn, updatedAt: now }
+      : {
+          primeRate: newRate,
+          lastRateChangeTurn: currentTurn,
+          updatedAt: now,
+          ...(enforceTermBudget && {
+            rateChangesThisTerm: movesUsed + 1,
+            ...(termRolled || termStart == null ? { fomcTermStartedAtTurn: currentTurn } : {}),
+          }),
+        },
+    $push: { rateHistory: { $each: [record], $slice: -RATE_HISTORY_MAX } },
+  };
   if (inputs) inputs.bankUpdates.push({ filter: unchangedBank, update });
   else await centralBanksCollection(db).updateOne(unchangedBank, update);
   return newRate;

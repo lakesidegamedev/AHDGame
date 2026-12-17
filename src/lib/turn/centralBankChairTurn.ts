@@ -15,7 +15,7 @@ import { getEraMonetaryBaseline } from "@/lib/constants/monetaryEra";
 import { syncEuroMonetaryPolicy } from "@/lib/currency/euro/service";
 import type { Db, UpdateOneModel } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { CentralBank } from "@/lib/db/types/centralBank";
+import { FOMC_COMMITTEE_COUNTRY_IDS, type CentralBank } from "@/lib/db/types/centralBank";
 
 import type { State } from "@/lib/db/types/state";
 import { nationalOutputGap } from "@/lib/metricEngine/outputTrend";
@@ -639,7 +639,8 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
         chairName: chairNameById.get(String(bank.chairNppId)),
         consumerExpectationsEnabled,
         allowAutonomousUnseated: isAutonomousUnseated,
-        enforceFomcRateBudget: !fomcEnabled && bank._id === "US" && !!bank.fomcBoard?.length,
+        enforceFomcRateBudget:
+          !fomcEnabled && FOMC_COMMITTEE_COUNTRY_IDS.has(bank._id) && !!bank.fomcBoard?.length,
         bankUpdates: rateUpdates,
         exchangeRateUpdates,
       };
