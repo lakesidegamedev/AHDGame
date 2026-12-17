@@ -1,4 +1,5 @@
 import { SharedGameLink } from "@/components/SharedGameLink";
+import { MobileDockTheme } from "@/components/MobileDockTheme";
 import { MobileLinkHandler } from "@/components/MobileLinkHandler";
 import type { Metadata, Viewport } from "next";
 import {
@@ -373,6 +374,7 @@ export default async function RootLayout({
         </a>
         <NextIntlClientProvider locale={locale} messages={clientMessages}>
           {isStoreApp && <MobileLinkHandler />}
+          {isStoreApp && <MobileDockTheme />}
           <RegisteredCountriesProvider
             value={{
               registered: registeredCountries,
