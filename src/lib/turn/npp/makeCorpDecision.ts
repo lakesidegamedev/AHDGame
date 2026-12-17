@@ -114,7 +114,10 @@ export function makeNppCorpDecision(
   const operator = ctx.operator ?? operatorPermissionsFor(corp);
   const foundAllowed = operatorMay(operator, "found");
   const borrowAllowed = operatorMay(operator, "borrow");
-  const budgetsAllowed = operatorMay(operator, "budgets");
+  // Transferred sites carry the parent's results until the spin-off settles its own.
+  const awaitingFirstResults =
+    corp.isSpinOff === true && !ctx.settledBudgetBasis && !corp.earningsHistory?.length;
+  const budgetsAllowed = operatorMay(operator, "budgets") && !awaitingFirstResults;
   const dividendsAllowed = operatorMay(operator, "dividends");
   const isCoreSector = (sector: CorporateSector) => sector.sectorType === corp.type;
   const operatingCorpType = corp.type;
