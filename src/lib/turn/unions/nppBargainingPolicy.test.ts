@@ -91,6 +91,15 @@ describe("NPP bargaining policy", () => {
     expect(decision.terms.noStrikeTurns).toBe(24);
   });
 
+  it.each([0, 0.045])("carries a pension contribution of %s into the counter", (rate) => {
+    const opening = { ...offer(1, "union", 1.2, 100), pensionContributionRate: rate };
+
+    expect(decideNppBargainingAction(input({ offers: [opening] }))).toMatchObject({
+      action: "counter",
+      terms: { pensionContributionRate: rate },
+    });
+  });
+
   it("makes monotonic counters and never bargains backward across alternating rounds", () => {
     const first = decideNppBargainingAction(input());
     if (first.action !== "counter") throw new Error("expected first employer counter");

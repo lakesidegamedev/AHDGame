@@ -66,6 +66,7 @@ interface Agreement {
 }
 
 interface Draft {
+  offerRevision: number;
   wageLevel: string;
   agreementDurationTurns: string;
   noStrikeTurns: string;
@@ -77,7 +78,7 @@ function fmtWage(wage: number): string {
 }
 
 function fmtPension(rate: number | undefined): string {
-  return rate && rate > 0 ? formatPercent(rate * 100, 1) : "None";
+  return rate && rate > 0 ? formatPercent(rate * 100, 2) : "None";
 }
 
 export default function IndustrialRelationsSection({ corpId }: { corpId: string }) {
@@ -118,13 +119,14 @@ export default function IndustrialRelationsSection({ corpId }: { corpId: string 
       setDrafts((current) => {
         const next = { ...current };
         for (const campaign of data.campaigns) {
-          next[campaign.campaignId] ??= {
-            wageLevel: String(Math.round(campaign.currentOffer.wageLevel * 100) / 100),
-            agreementDurationTurns: String(campaign.currentOffer.agreementDurationTurns),
-            noStrikeTurns: String(campaign.currentOffer.noStrikeTurns),
-            pensionPercent: String(
-              Math.round((campaign.currentOffer.pensionContributionRate ?? 0) * 1000) / 10
-            ),
+          const offer = campaign.currentOffer;
+          if (current[campaign.campaignId]?.offerRevision === offer.revision) continue;
+          next[campaign.campaignId] = {
+            offerRevision: offer.revision,
+            wageLevel: String(Math.round(offer.wageLevel * 100) / 100),
+            agreementDurationTurns: String(offer.agreementDurationTurns),
+            noStrikeTurns: String(offer.noStrikeTurns),
+            pensionPercent: String(Math.round((offer.pensionContributionRate ?? 0) * 10_000) / 100),
           };
         }
         return next;
@@ -369,7 +371,8 @@ export default function IndustrialRelationsSection({ corpId }: { corpId: string 
                         <li key={pastOffer.revision}>
                           #{pastOffer.revision} {pastOffer.proposedBy}:{" "}
                           {fmtWage(pastOffer.wageLevel)}, {pastOffer.agreementDurationTurns}T,{" "}
-                          {pastOffer.noStrikeTurns}T no-strike
+                          {pastOffer.noStrikeTurns}T no-strike · Pension{" "}
+                          {fmtPension(pastOffer.pensionContributionRate)}
                         </li>
                       ))}
                     </ol>
@@ -383,7 +386,7 @@ export default function IndustrialRelationsSection({ corpId }: { corpId: string 
                             <span className="font-medium text-foreground">
                               Mediation: {fmtWage(mediation.wageLevel)},{" "}
                               {mediation.agreementDurationTurns}T, {mediation.noStrikeTurns}T
-                              no-strike
+                              no-strike · Pension {fmtPension(mediation.pensionContributionRate)}
                             </span>
                             <span className="ml-2 text-muted">
                               {mediation.status === "pending"

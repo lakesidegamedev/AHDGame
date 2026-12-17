@@ -175,6 +175,9 @@ export function decideNppBargainingAction(input: NppBargainingPolicyInput): NppB
     wageLevel: campaign.currentOffer.wageLevel,
     agreementDurationTurns: campaign.currentOffer.agreementDurationTurns,
     noStrikeTurns: campaign.currentOffer.noStrikeTurns,
+    ...(campaign.currentOffer.pensionContributionRate !== undefined && {
+      pensionContributionRate: campaign.currentOffer.pensionContributionRate,
+    }),
   };
   if (!validateBargainingTerms(currentTerms).ok) {
     return { action: "none", reason: "invalid-offer" };
