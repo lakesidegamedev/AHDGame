@@ -9,6 +9,10 @@ const { getDbMock, requireHumanSessionMock, upsertManifestoDraftMock, saveLocked
     saveLockedManifestoMock: vi.fn(),
   }));
 
+vi.mock("@/lib/time/gameTime", () => ({
+  getGameTime: async () => ({ currentTurn: 10, effectiveNow: new Date("2026-01-02T00:00:00Z") }),
+  hasGameTimePassed: (date: Date, clock: { effectiveNow: Date }) => date <= clock.effectiveNow,
+}));
 vi.mock("@/lib/mongodb", () => ({ getDb: getDbMock }));
 vi.mock("@/lib/api/requireAuth", () => ({
   requireHumanSessionWithCharacter: requireHumanSessionMock,
@@ -27,6 +31,7 @@ vi.mock("@/lib/db/collections/manifestos", async (importOriginal) => {
 });
 
 import * as route from "./route";
+import { manifestoCampaignId } from "@/lib/elections/manifestos/campaignId";
 import { pledgeCatalogFor } from "@/lib/countries/uk/manifesto/pledgeCatalog";
 
 const ELECTION_ID = new ObjectId();
@@ -35,11 +40,22 @@ const PLEDGES = pledgeCatalogFor("UK")
   .slice(0, 3)
   .map((e) => e.id);
 
-function fakeDb(party: { sequentialId: number; name: string } | null) {
+function fakeDb(
+  party: { sequentialId: number; name: string } | null,
+  election: {
+    _id: ObjectId;
+    countryId: string;
+    electionType?: string;
+    status?: string;
+    endTurn?: number;
+    primaryEndTurn?: number;
+    primaryEndTime?: Date;
+  } = { _id: ELECTION_ID, countryId: "UK" }
+) {
   return {
     collection: vi.fn((name: string) => {
       if (name === "elections") {
-        return { findOne: vi.fn().mockResolvedValue({ _id: ELECTION_ID, countryId: "UK" }) };
+        return { findOne: vi.fn().mockResolvedValue(election) };
       }
       if (name === "politicalParties") return { findOne: vi.fn().mockResolvedValue(party) };
       throw new Error(`unexpected collection ${name}`);
@@ -129,6 +145,49 @@ describe("/api/country/[code]/elections/[electionId]/manifesto", () => {
     const res = await postManifesto({ pledges: ["not.a.pledge"], action: "save" });
 
     expect(res.status).toBe(400);
+    expect(upsertManifestoDraftMock).not.toHaveBeenCalled();
+  });
+
+  it("files a single Canadian federal manifesto across regional races", async () => {
+    const election = {
+      _id: ELECTION_ID,
+      countryId: "CA",
+      electionType: "caCommons",
+      status: "active",
+      endTurn: 40,
+      primaryEndTurn: 20,
+    };
+    getDbMock.mockResolvedValue(fakeDb({ sequentialId: 2, name: "Liberals" }, election));
+    const pledges = pledgeCatalogFor("CA")
+      .slice(0, 3)
+      .map(({ id }) => id);
+    const res = await route.POST(post({ pledges }), {
+      params: Promise.resolve({ code: "ca", electionId: String(ELECTION_ID) }),
+    });
+    expect(res?.status).toBe(200);
+    expect(upsertManifestoDraftMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ countryId: "CA", electionId: manifestoCampaignId("CA", election) })
+    );
+  });
+
+  it("closes filings at the legacy date-based presidential deadline", async () => {
+    getDbMock.mockResolvedValue(
+      fakeDb(
+        { sequentialId: 1, name: "Republicans" },
+        {
+          _id: ELECTION_ID,
+          countryId: "US",
+          electionType: "president",
+          status: "active",
+          primaryEndTime: new Date("2026-01-01T00:00:00Z"),
+        }
+      )
+    );
+    const res = await route.POST(post({ pledges: [] }), {
+      params: Promise.resolve({ code: "us", electionId: String(ELECTION_ID) }),
+    });
+    expect(res?.status).toBe(409);
     expect(upsertManifestoDraftMock).not.toHaveBeenCalled();
   });
 });

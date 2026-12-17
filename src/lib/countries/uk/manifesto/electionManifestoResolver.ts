@@ -9,6 +9,12 @@ import {
 } from "@/lib/countries/uk/manifesto/manifestoPopularity";
 import { runtimeConfig } from "@/lib/config/runtime";
 import type { ElectorateUnit } from "@/lib/demographics/electorateUnit";
+import type { Election } from "@/lib/db/types/election";
+import { manifestoCampaignId } from "@/lib/elections/manifestos/campaignId";
+import {
+  supportsManifestos,
+  usesPublicCampaignManifestos,
+} from "@/lib/elections/manifestos/campaigns";
 
 /**
  * Election-time bridge from locked manifestos to the vote engine's
@@ -43,20 +49,28 @@ export async function resolveElectionManifestoMultipliers(
   args: {
     countryId: CountryId;
     electionId: ObjectId;
+    election?: Pick<Election, "_id" | "electionType" | "endTime" | "endTurn">;
     isGeneralElection: boolean;
     groups: GroupLeanWithId[];
   }
 ): Promise<Record<string, Record<string, number>> | undefined> {
-  if (!isManifestoVoteEffectEnabled()) return undefined;
-  if (args.countryId !== "UK" || !args.isGeneralElection) return undefined;
+  if (!args.isGeneralElection || !supportsManifestos(args.countryId)) return undefined;
+  const nationalCampaign = usesPublicCampaignManifestos(args.countryId);
+  if (!nationalCampaign && !isManifestoVoteEffectEnabled()) return undefined;
+  const campaignId = args.election
+    ? manifestoCampaignId(args.countryId, args.election)
+    : nationalCampaign
+      ? null
+      : args.electionId;
+  if (!campaignId) return undefined;
 
-  const manifestos = await listManifestosForElection(db, args.countryId, args.electionId);
+  const manifestos = await listManifestosForElection(db, args.countryId, campaignId);
   const pledgesByParty: Record<string, ReturnType<typeof getPledgeCatalogEntry>[]> = {};
   for (const m of manifestos) {
     if (!m.lockedAt) continue; // only locked manifestos count
     const entries = m.pledges
       .map((p) => getPledgeCatalogEntry(p.catalogEntryId))
-      .filter((e): e is NonNullable<typeof e> => Boolean(e));
+      .filter((e): e is NonNullable<typeof e> => e?.countryId === args.countryId);
     if (entries.length > 0) pledgesByParty[m.party] = entries;
   }
   if (Object.keys(pledgesByParty).length === 0) return undefined;
