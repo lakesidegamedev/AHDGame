@@ -528,6 +528,7 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     partyPurgeEnabled: resolvePartyPurgeEnabled(purgeGateState),
     currentTurn,
     membershipMode: party.membershipMode ?? "open",
+    legislativeAbstention: party.legislativeAbstention === true,
     pendingJoinRequests: (party.pendingJoinRequests ?? []).map((r) => ({
       characterId: r.characterId.toString(),
       characterName: r.characterName,

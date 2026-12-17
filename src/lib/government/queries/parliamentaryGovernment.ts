@@ -23,7 +23,7 @@ import type {
   PmAppointmentVoteView,
   VacancyView,
 } from "@/lib/government/dto/governmentView";
-import { isFilledOfficial } from "@/lib/governors/senateVacancy";
+import { canAppointToSenateSeat, isFilledOfficial } from "@/lib/governors/senateVacancy";
 import { US_SENATE_2020 } from "@/lib/constants/historicalSeatsTables";
 import type { CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -404,7 +404,7 @@ export async function getEligibleSenateAppointees(
     state: governorOfficial.state,
     senateClass,
   });
-  if (isFilledOfficial(senateSeat)) {
+  if (!canAppointToSenateSeat(senateSeat)) {
     throw badRequest("No vacancy exists for this Senate seat");
   }
 
@@ -462,7 +462,7 @@ export async function getPublicVacancies(
 
   const filledSeats = new Set<string>();
   for (const official of senateOfficials) {
-    if (official.state && official.senateClass && isFilledOfficial(official)) {
+    if (official.state && official.senateClass && !canAppointToSenateSeat(official)) {
       filledSeats.add(`${official.state}-${official.senateClass}`);
     }
   }

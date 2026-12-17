@@ -144,6 +144,7 @@ export async function applyGeneralElectionAftermath({
   isPrStv,
   winnerAnalytics,
   officeAnalytics,
+  abstainingCandidates,
 }: {
   canadianRidingResult?: CanadianRidingResult;
   db: Db;
@@ -168,6 +169,7 @@ export async function applyGeneralElectionAftermath({
   candidateIds: string[];
   tally: ElectionVoteTally;
   isPrStv: boolean;
+  abstainingCandidates: ReadonlySet<string>;
   winnerAnalytics: Array<{
     accountId?: string;
     electionId: string;
@@ -201,15 +203,17 @@ export async function applyGeneralElectionAftermath({
         finalized: true,
         updatedAt: now,
         resolvedAtTurn: currentTurn,
-        resolvedSeatHolders: winners.map(([candidateId, seats]) => {
-          const candidate = candidateMap.get(candidateId)!;
-          return {
-            identity: `${candidate.isNPP ? "npp" : "player"}:${candidate.isNPP ? candidate.nppId : candidate.characterId}`,
-            party: candidate.party,
-            seats,
-            seatSource: "direct" as const,
-          };
-        }),
+        resolvedSeatHolders: winners
+          .filter(([candidateId]) => !abstainingCandidates.has(candidateId))
+          .map(([candidateId, seats]) => {
+            const candidate = candidateMap.get(candidateId)!;
+            return {
+              identity: `${candidate.isNPP ? "npp" : "player"}:${candidate.isNPP ? candidate.nppId : candidate.characterId}`,
+              party: candidate.party,
+              seats,
+              seatSource: "direct" as const,
+            };
+          }),
         resolvedTotalSeats: winners.reduce((sum, [, seats]) => sum + seats, 0),
         ...(prStvResult ? { prStvResult } : {}),
         resolutionPath: prStvResult

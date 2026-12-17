@@ -272,6 +272,8 @@ export interface PoliticalParty {
    * join-request flow.
    */
   membershipMode?: "open" | "approval";
+  /** Decline national legislative seats won while this party policy is active. */
+  legislativeAbstention?: boolean;
   /**
    * Pending character join requests, populated only while `membershipMode` is
    * "approval". A leader's accept sets the requesting character's `party` and

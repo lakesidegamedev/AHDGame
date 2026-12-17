@@ -51,6 +51,7 @@ export function ChairOfficeTab({
   const [discordInviteUrl, setDiscordInviteUrl] = useState(party.discordInviteUrl ?? "");
   const [savingColor, setSavingColor] = useState(false);
   const [savingDiscordLink, setSavingDiscordLink] = useState(false);
+  const [savingAbstention, setSavingAbstention] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [msg, setMsg] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -62,6 +63,24 @@ export function ChairOfficeTab({
   const [purgeMsg, setPurgeMsg] = useState("");
   const [unbanningId, setUnbanningId] = useState<string | null>(null);
   const [banMsg, setBanMsg] = useState("");
+
+  async function changeLegislativeAbstention() {
+    setSavingAbstention(true);
+    setMsg("");
+    try {
+      const response = await fetch(`${partyApiUrl(countryId, party.id)}/settings`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ legislativeAbstention: !party.legislativeAbstention }),
+      });
+      if (response.ok) onUpdate();
+      else setMsg(apiErrorText(await response.json(), "Could not update legislative abstention."));
+    } catch {
+      setMsg("Could not update legislative abstention.");
+    } finally {
+      setSavingAbstention(false);
+    }
+  }
 
   useEffect(() => {
     setColor(party.color);
@@ -488,6 +507,24 @@ export function ChairOfficeTab({
         <PartyCampaignersCard party={party} countryCode={countryId} onUpdate={onUpdate} />
 
         <MembershipModeCard party={party} countryCode={countryId} onUpdate={onUpdate} />
+        <section className="space-y-2 rounded-lg border border-card-border p-4">
+          <h3 className="font-semibold">Legislative abstention</h3>
+          <p className="text-body-sm text-muted">
+            Leave newly won national legislative seats vacant. Current members serve out their
+            terms.
+          </p>
+          <button
+            type="button"
+            className="rounded border border-card-border px-3 py-2 text-body-sm"
+            aria-pressed={party.legislativeAbstention ?? false}
+            disabled={savingAbstention}
+            onClick={() => void changeLegislativeAbstention()}
+          >
+            {party.legislativeAbstention
+              ? "End legislative abstention"
+              : "Adopt legislative abstention"}
+          </button>
+        </section>
 
         {/* Banned Members */}
         <div className="rounded-xl border border-card-border bg-card p-6">

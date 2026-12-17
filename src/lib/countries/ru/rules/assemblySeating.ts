@@ -207,3 +207,21 @@ export function planRussianDumaSeating(input: {
     throw new Error("Duma seating cannot duplicate a player's or nominee's mandate");
   return { seats, result: duma };
 }
+
+export function summarizeServingRussianMandates(
+  seats: readonly RussianAssemblySeat[],
+  isDeclined: (seat: RussianAssemblySeat) => boolean
+) {
+  const seatsByParty: Record<string, number> = {};
+  let declinedDumaSeats = 0;
+  let declinedCouncilSeats = 0;
+  for (const seat of seats) {
+    if (seat.officeType === "dumaDeputy") {
+      if (isDeclined(seat)) declinedDumaSeats += seat.seatsHeld;
+      else seatsByParty[seat.party] = (seatsByParty[seat.party] ?? 0) + seat.seatsHeld;
+    } else if (isDeclined(seat)) {
+      declinedCouncilSeats += seat.seatsHeld;
+    }
+  }
+  return { seatsByParty, declinedDumaSeats, declinedCouncilSeats };
+}

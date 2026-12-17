@@ -42,6 +42,29 @@ describe("Joint Russian Assembly handover", () => {
     expect(await seat(input)).toBe(false);
     expect(JSON.stringify(mem.collection("electedOfficials").docs)).toBe(before);
   });
+  it("keeps a party's elected mandates vacant and excludes them from its governing majority", async () => {
+    const { mem, input } = scenario();
+    mem.seed("politicalParties", [
+      { _id: new ObjectId(), countryId: "RU", sequentialId: 1, legislativeAbstention: true },
+    ]);
+    expect(await seat(input)).toBe(true);
+    expect(mem.collection("russianAssemblySeatings").docs[0]).toMatchObject({
+      dumaSeats: 150,
+      dumaVacancies: 300,
+    });
+    const partySeats = mem
+      .collection("electedOfficials")
+      .docs.filter((row) => row.officeType === "dumaDeputy" && row.legislativeAbstention != null);
+    expect(partySeats.length).toBeGreaterThan(0);
+    expect(partySeats.every((row) => row.characterId === null && !row.nppId && !row.party)).toBe(
+      true
+    );
+    expect(mem.collection("governmentFormations").docs[0]).toMatchObject({
+      totalSeats: 450,
+      totalSeatsSupporting: 0,
+      lostMajority: true,
+    });
+  });
   it("records an unavailable Council profile as vacancies while preserving its protected status", async () => {
     const { mem, input, owners } = scenario();
     // One profile has 89 Council mandates; losing all of them leaves only89,

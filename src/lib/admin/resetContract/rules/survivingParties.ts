@@ -96,6 +96,7 @@ export const PARTY_FIELD_CONTRACT: PartyFieldContract = Object.freeze({
   psCapEarnedRegions: clear(WORLD),
   majorDemotionWarning: clear("Old-world turn stamp; the turn counter restarts."),
   membershipMode: clear(WORLD),
+  legislativeAbstention: clear(WORLD),
   pendingJoinRequests: clear(WORLD),
   expelledMembers: clear(WORLD),
   shadowCabinet: clear(WORLD),
