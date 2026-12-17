@@ -118,6 +118,8 @@ function openingInputOrder(
 /** Finds a physically feasible run mix and builds the input orders for it. */
 export function buildProducerInputOrders({
   plans,
+  openingInputs,
+  plansById: validatedPlans,
   plannedById,
   input,
   countryOfProducer,
@@ -127,6 +129,9 @@ export function buildProducerInputOrders({
   offers,
 }: {
   plans: ProductionPlan[];
+  // The funding pass scales costs only. Recipes and opening stock stay fixed.
+  plansById?: ReadonlyMap<string, ProductionPlan>;
+  openingInputs?: ReadonlyMap<string, Map<string, number>>;
   plannedById: Map<string, number>;
   input: ProducerEconomyInput;
   countryOfProducer: ((producerId: string) => string | undefined) | undefined;
@@ -150,14 +155,16 @@ export function buildProducerInputOrders({
   const indexedPlans = plans.map((plan) => {
     // A recorded balance of zero still belongs in the receipt. It cannot
     // change the sum for an input or a quoted output lane.
-    let inputStockByCommodity = emptyStock;
-    for (const stock of plan.inputStock) {
-      if (stock.units === 0) continue;
-      if (inputStockByCommodity === emptyStock) inputStockByCommodity = new Map();
-      inputStockByCommodity.set(
-        stock.commodity,
-        (inputStockByCommodity.get(stock.commodity) ?? 0) + stock.units
-      );
+    let inputStockByCommodity = openingInputs?.get(plan.id) ?? emptyStock;
+    if (!openingInputs) {
+      for (const stock of plan.inputStock) {
+        if (stock.units === 0) continue;
+        if (inputStockByCommodity === emptyStock) inputStockByCommodity = new Map();
+        inputStockByCommodity.set(
+          stock.commodity,
+          (inputStockByCommodity.get(stock.commodity) ?? 0) + stock.units
+        );
+      }
     }
     let outputStockByLane = emptyStock;
     for (const stock of plan.outputStock) {
@@ -171,7 +178,7 @@ export function buildProducerInputOrders({
   });
   const reservations = new Map<string, Map<string, ProducerInputReservation[]>>();
   const plansById = input.inputReservations?.length
-    ? new Map(plans.map((plan) => [plan.id, plan]))
+    ? (validatedPlans ?? new Map(plans.map((plan) => [plan.id, plan])))
     : undefined;
   const reservationIds = new Set<string>();
   const priorityReservedUnitsByPlanCommodity = new Map<string, Map<string, number>>();

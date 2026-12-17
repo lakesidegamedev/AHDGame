@@ -141,7 +141,10 @@ export function advanceProducerEconomy(
       (oldBillsRemainingByProducer.get(key) ?? 0) + claim.amount
     );
   }
-  const producerIds = new Set<string>();
+  const validatedPlans = new Map<string, ProductionPlan>();
+  // Opening stock stays in the receipt. Collect spendable units in validation
+  // order. Key by ID because a cash limit can replace the plan before bidding.
+  const openingInputs = new Map<string, Map<string, number>>();
   const cash = new Map(prior.accounts.map((a) => [a.id, finite(a.cash, "opening operating cash")]));
   const pendingDueByAccount = new Map<string, number>();
   for (const claim of prior.payables)
@@ -173,8 +176,8 @@ export function advanceProducerEconomy(
   const inputPlan = new Map<string, ProductionPlan>();
   const outputPlan = new Map<string, ProductionPlan>();
   for (const p of plans) {
-    if (!p.id || producerIds.has(p.id)) throw new Error("Duplicate producer");
-    producerIds.add(p.id);
+    if (!p.id || validatedPlans.has(p.id)) throw new Error("Duplicate producer");
+    validatedPlans.set(p.id, p);
     for (const id of [p.accountId, p.labourRecipientAccountId, p.operatingRecipientAccountId])
       if (!cash.has(id)) throw new Error("Missing operating account");
     finite(p.capacityUnits, "capacity");
@@ -209,10 +212,15 @@ export function advanceProducerEconomy(
       finite(recipe.unitsPerOutput, "input recipe");
       finite(recipe.maximumUnitPrice, "input limit");
     }
+    let stockUnits: Map<string, number> | undefined;
     for (const stock of p.inputStock) {
       finite(stock.units, "input stock");
       finite(stock.value, "stock value");
       if (stock.units === 0 && stock.value !== 0) throw new Error("Value without purchased units");
+      if (stock.units !== 0) {
+        if (!stockUnits) openingInputs.set(p.id, (stockUnits = new Map()));
+        stockUnits.set(stock.commodity, (stockUnits.get(stock.commodity) ?? 0) + stock.units);
+      }
     }
     for (const output of p.outputs) {
       if (outputPlan.get(output.commodity) === p) throw new Error("Duplicate output recipe");
@@ -242,7 +250,7 @@ export function advanceProducerEconomy(
         );
     }
   }
-  const { fixedBills, variableNeed } = producerRunBudget(plans);
+  const { fixedBills, variableNeed } = producerRunBudget(plans, undefined, openingInputs);
   // Old arrears and cash held for them have already been calculated from liquid cash.
   const protectedAdvances = grantOperatingCash(input, cash, { fixedBills, variableNeed });
   const expectedInputPrice = (recipe: ProductionPlan["inputs"][number]) =>
@@ -254,9 +262,9 @@ export function advanceProducerEconomy(
     const full = p.capacityUnits * p.activeFraction * p.outputMultiplier;
     let need = p.labourCost + (p.otherOperatingCost - idleUpkeep(p));
     let expectedNeed = need;
+    const owned = openingInputs.get(p.id);
     for (const recipe of p.inputs) {
-      let stock = 0;
-      for (const item of p.inputStock) if (item.commodity === recipe.commodity) stock += item.units;
+      const stock = owned?.get(recipe.commodity) ?? 0;
       const units = Math.max(0, full * recipe.unitsPerOutput - stock);
       need += units * recipe.maximumUnitPrice;
       if (input.salesAdvanceAtClearing) expectedNeed += units * expectedInputPrice(recipe);
@@ -401,9 +409,7 @@ export function advanceProducerEconomy(
               unitsPerOutput: recipe.unitsPerOutput,
               maximumUnitPrice: recipe.maximumUnitPrice,
               ...(clearingUnitPrice != null ? { clearingUnitPrice } : {}),
-              stockUnits: p.inputStock
-                .filter((s) => s.commodity === recipe.commodity)
-                .reduce((n, s) => n + s.units, 0),
+              stockUnits: openingInputs.get(p.id)?.get(recipe.commodity) ?? 0,
             };
           }),
           outputs,
@@ -637,6 +643,8 @@ export function advanceProducerEconomy(
     askBrackets,
     costPlusAsks,
   } = buildProducerInputOrders({
+    openingInputs,
+    plansById: validatedPlans,
     plans,
     plannedById,
     input,
