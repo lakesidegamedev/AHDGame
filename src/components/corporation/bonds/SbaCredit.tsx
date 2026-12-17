@@ -81,8 +81,9 @@ export function SbaCredit({
         ))}
       </div>
       <p>
-        Draw immediately. Interest varies each turn and applies only to the amount used. Repay
-        interest first, then principal. No fees.
+        Your offer depends on market value, earnings, credit rating, equity and debt. Interest
+        varies each turn and applies only to the amount used. Repay interest first, then principal.
+        No fees.
       </p>
       {q.benchmark !== undefined && (
         <p>
