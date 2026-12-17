@@ -170,6 +170,31 @@ describe("nationalizeSectorWide", () => {
     expect(inserted.nationalizedAtTurn).toBe(5);
   });
 
+  it("leaves foreign sites in the active zone out of a legislative sweep", async () => {
+    seedCorpSectors();
+    db.collection("cabinetSettings");
+    db.collectionMocks.cabinetSettings.findOne.mockResolvedValue({ targetRegionId: "DB" });
+    db.collectionMocks.corporations.findOne.mockResolvedValueOnce({
+      _id: playerCorpId,
+      name: "Foreign operator",
+      countryId: "US",
+      liquidCurrencyCode: "USD",
+    });
+    const { nationalizeSectorWide } = await import("./nationalizeSectorWide");
+    const { debitTreasuryCompensation } = await import("./treasury");
+    const result = await nationalizeSectorWide(db as unknown as Db, {
+      countryId: "CN",
+      sectorType: "technology",
+      carveFraction: 1,
+      scope: "corporations",
+      tier: "fair",
+      consequence,
+    });
+    expect(result).toEqual({ affectedCorps: 0, sectorsCarved: 0, totalCompensationAnchor: 0 });
+    expect(db.collectionMocks.corporateSectors.deleteOne).not.toHaveBeenCalled();
+    expect(debitTreasuryCompensation).not.toHaveBeenCalled();
+  });
+
   it("does not read funded receipts for a zero-value sweep while Treasury cash is off", async () => {
     seedCorpSectors();
     const { computeSectorNpvSum } = await import("@/lib/bonds/corporateBondDefault");

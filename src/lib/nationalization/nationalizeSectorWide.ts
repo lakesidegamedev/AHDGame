@@ -54,6 +54,7 @@ import { seedPlantLedger, splitWholePlantCount } from "@/lib/corporations/plantL
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { activeSpecialEconomicZone, isProtectedZoneSite } from "./specialEconomicZone";
 export { SECTOR_SCOPE_LABELS, type SectorScope };
 
 export interface NationalizeSectorWideParams {
@@ -320,6 +321,7 @@ export async function nationalizeSectorWide(
 
   // ── Corp-held plants (scope: all | corporations | npp_unowned) ──
   if (params.scope !== "unowned") {
+    const zone = await activeSpecialEconomicZone(db, params.countryId);
     const corpSectors = await sectors
       .find({ countryId: params.countryId, ...sectorLane })
       .toArray();
@@ -339,6 +341,7 @@ export async function nationalizeSectorWide(
         donorById.set(donorKey, donor);
       }
       if (!donor || isStateOwned(donor)) continue; // skip state-owned / vanished
+      if (isProtectedZoneSite(zone, donor, sec)) continue;
       // #89 npp_unowned scope: carve only NPP-run corps, leaving player-run
       // (ceoType "character") corporations untouched in the sector.
       if (params.scope === "npp_unowned" && donor.ceoType !== "npp") continue;

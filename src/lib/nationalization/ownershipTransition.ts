@@ -1,5 +1,6 @@
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { consolidateStateCash } from "./consolidateStateCash";
+import { hasProtectedZoneSite, SpecialEconomicZoneProtectionError } from "./specialEconomicZone";
 import { transferFinancialHoldings } from "./transferFinancialHoldings";
 import { transferCorporateArrears } from "./transferCorporateArrears";
 import { combineLiabilityBooks } from "./rules/financialHoldings";
@@ -236,6 +237,8 @@ export async function nationalizeSector(
 
   const donor = await corps.findOne({ _id: sector.corporationId });
   if (!donor) throw new Error("Donor corporation not found");
+  if (await hasProtectedZoneSite(db, donor, [sector]))
+    throw new SpecialEconomicZoneProtectionError();
 
   // Route to the NatCorp that owns this sector type (split-off if one claims it,
   // else the primary). Future takings of a split-off type land in the right corp.
@@ -570,6 +573,9 @@ async function nationalizeWholeCorp(
   }
 
   const targetSectors = await sectors.find({ corporationId: target._id }).toArray();
+  if (!hasFundedNationalizationMarker && (await hasProtectedZoneSite(db, target, targetSectors))) {
+    throw new SpecialEconomicZoneProtectionError();
+  }
   const foreignFunded = targetSectors.filter(
     (site) => site.producerInventory && site.countryId && site.countryId !== params.countryId
   );

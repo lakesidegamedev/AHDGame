@@ -18,6 +18,10 @@ import { MONOPOLY_SHARE_THRESHOLD } from "./constants";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { pendingNationalizationsCollection } from "@/lib/db/repositories/pendingNationalizations";
+import {
+  SpecialEconomicZoneProtectionError,
+  ZONE_NATIONALIZATION_ERROR,
+} from "./specialEconomicZone";
 
 export async function processPendingNationalizations(
   db: Db,
@@ -58,7 +62,11 @@ async function resolveOne(
 ): Promise<"completed" | "cancelled"> {
   const coll = pendingNationalizationsCollection(db);
 
-  const cancel = async (notify: boolean, corp?: Corporation | null): Promise<"cancelled"> => {
+  const cancel = async (
+    notify: boolean,
+    corp?: Corporation | null,
+    message?: string
+  ): Promise<"cancelled"> => {
     await coll.updateOne(
       { _id: pending._id },
       { $set: { status: "cancelled", resolvedAtTurn: currentTurn } }
@@ -68,7 +76,8 @@ async function resolveOne(
         userId: corp.userId,
         type: "corp_nationalization_cancelled",
         title: "Nationalization averted",
-        message: `${corp.name} is no longer being nationalized — the conditions were cleared.`,
+        message:
+          message ?? `${corp.name} is no longer being nationalized — the conditions were cleared.`,
         metadata: { corporationId: corp._id.toString() },
       });
     }
@@ -123,20 +132,25 @@ async function resolveOne(
     turn: currentTurn,
     governingPartyId: pending.governingPartyId,
   };
-  if (pending.targetSectorId && sector) {
-    await nationalizeSector(db, {
-      countryId: pending.countryId,
-      sectorId: sector._id,
-      tier: pending.tier,
-      consequence,
-    });
-  } else {
-    await nationalizeWholeCorp(db, {
-      countryId: pending.countryId,
-      corporationId: corp._id,
-      tier: pending.tier,
-      consequence,
-    });
+  try {
+    if (pending.targetSectorId && sector) {
+      await nationalizeSector(db, {
+        countryId: pending.countryId,
+        sectorId: sector._id,
+        tier: pending.tier,
+        consequence,
+      });
+    } else {
+      await nationalizeWholeCorp(db, {
+        countryId: pending.countryId,
+        corporationId: corp._id,
+        tier: pending.tier,
+        consequence,
+      });
+    }
+  } catch (error) {
+    if (!(error instanceof SpecialEconomicZoneProtectionError)) throw error;
+    return cancel(true, corp, ZONE_NATIONALIZATION_ERROR);
   }
   await coll.updateOne(
     { _id: pending._id },
