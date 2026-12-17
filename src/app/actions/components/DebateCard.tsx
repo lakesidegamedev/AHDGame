@@ -4,6 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { Countdown, EventItem, EventOutcomeRow } from "./EventsPanel";
+import PresidentialPolicyDebateCard, {
+  type PolicyDebateView,
+} from "./PresidentialPolicyDebateCard";
 
 interface StrategyOption {
   id: string;
@@ -57,30 +60,56 @@ const STAT_LABEL: Record<string, string> = {
  * player commit to a single risk/reward strategy before the deadline.
  */
 export default function DebateCard({ imageUrl }: { imageUrl?: string | null } = {}) {
-  const [debate, setDebate] = useState<ActiveDebate | null>(null);
-  const [lastResolved, setLastResolved] = useState<LastResolvedDebate | null>(null);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<DebateOutcome | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  type DebateViews = {
+    active?: ActiveDebate;
+    lastResolved?: LastResolvedDebate;
+    policyDebates?: PolicyDebateView[];
+  };
+  const [views, setViews] = useState<DebateViews>();
 
   useEffect(() => {
     let cancelled = false;
-    fetchJson<{
-      active?: ActiveDebate;
-      lastResolved?: LastResolvedDebate;
-    } | null>("/api/debates/active", { feature: "debate-active" })
+    fetchJson<DebateViews | null>("/api/debates/active", { feature: "debate-active" })
       .then((data) => {
         if (cancelled || !data) return;
-        if (data.active) setDebate(data.active);
-        else if (data.lastResolved) setLastResolved(data.lastResolved);
+        setViews(data);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, []);
+
+  if (!views) return null;
+  return (
+    <>
+      {views.policyDebates?.map((row) => (
+        <PresidentialPolicyDebateCard key={`${row.electionId}:${row.phase}`} view={row} />
+      ))}
+      <ChallengeDebateCard
+        initialDebate={views.active}
+        lastResolved={views.active ? undefined : views.lastResolved}
+        imageUrl={imageUrl}
+      />
+    </>
+  );
+}
+
+function ChallengeDebateCard({
+  initialDebate,
+  lastResolved,
+  imageUrl,
+}: {
+  initialDebate?: ActiveDebate;
+  lastResolved?: LastResolvedDebate;
+  imageUrl?: string | null;
+}) {
+  const [debate, setDebate] = useState<ActiveDebate | null>(initialDebate ?? null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<DebateOutcome | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     if (!debate || outcome) return;
