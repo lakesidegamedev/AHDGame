@@ -189,6 +189,12 @@ export function advanceProducerEconomy(
     if (p.expectedUnitRevenue != null) finite(p.expectedUnitRevenue, "expected unit revenue");
     const labour = finite(p.labourCost, "labour cost");
     const operating = finite(p.otherOperatingCost, "operating cost");
+    if (
+      p.reserveEligibleUpkeep !== undefined &&
+      finite(p.reserveEligibleUpkeep, "eligible upkeep") > operating
+    ) {
+      throw new Error("Eligible upkeep exceeds the operating bill");
+    }
     const list = plansByAccount.get(p.accountId);
     if (list) list.push(p);
     else plansByAccount.set(p.accountId, [p]);
@@ -420,6 +426,11 @@ export function advanceProducerEconomy(
         ...p,
         labourCost: p.labourCost * share,
         otherOperatingCost: idle + (p.otherOperatingCost - idle) * share,
+        ...(p.reserveEligibleUpkeep !== undefined && {
+          reserveEligibleUpkeep:
+            Math.min(idle, p.reserveEligibleUpkeep) +
+            Math.max(0, p.reserveEligibleUpkeep - idle) * share,
+        }),
       };
       plans[i] = p;
     }
@@ -1101,6 +1112,12 @@ export function advanceProducerEconomy(
         ...p,
         labourCost: labour + labourArrears * labourRatio,
         otherOperatingCost: operating + operatingArrears * operatingRatio,
+        ...(p.reserveEligibleUpkeep !== undefined &&
+          idle !== null && {
+            reserveEligibleUpkeep:
+              Math.min(idle, p.reserveEligibleUpkeep) +
+              Math.max(0, p.reserveEligibleUpkeep - idle) * labourRatio,
+          }),
       };
     };
     for (const [i, p] of plans.entries()) billRun(i, p);

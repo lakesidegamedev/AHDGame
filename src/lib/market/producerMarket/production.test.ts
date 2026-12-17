@@ -67,7 +67,7 @@ describe("plant opening checks", () => {
 
 describe("reserve payment evidence", () => {
   it("excludes a company order outside the plant input book", () => {
-    const producer = plant({ inputs: [] });
+    const producer = plant({ inputs: [], otherOperatingCost: 10, reserveEligibleUpkeep: 7 });
     const request = {
       turn: 1,
       accounts,
@@ -107,6 +107,7 @@ describe("reserve payment evidence", () => {
       accountId: "corp",
       wagesPaid: 20,
       inputPurchasesPaid: 0,
+      upkeepPaid: 7,
     });
   });
 });

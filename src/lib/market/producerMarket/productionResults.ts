@@ -984,6 +984,12 @@ export function buildProducerOperatingResults({
       inventoryWriteOff,
       labourPaid: paid.labour,
       otherOperatingPaid: operatingPaid,
+      ...(p.reserveEligibleUpkeep !== undefined && {
+        reserveEligibleUpkeepPaid:
+          (p.otherOperatingCost > 0
+            ? (paid.operating * p.reserveEligibleUpkeep) / p.otherOperatingCost
+            : 0) + maintenancePaid,
+      }),
       labourArrears: p.labourCost - paid.labour,
       otherOperatingArrears: operatingCost - operatingPaid,
       operatingArrears,

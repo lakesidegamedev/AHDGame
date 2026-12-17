@@ -41,6 +41,8 @@ const PRIVATE_REDACTED_CORP_FIELDS = [
   "marketCapitalization",
   "shareEscrowBalance",
   "escrowFundingPerTurn",
+  "operatingReserveBalance",
+  "operatingReserveFundingPerTurn",
   "lastEscrowWithdrawalTurn",
   /**
    * C2: the plants-tier corp-level physical aggregate (capacity, produced,

@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { operatingReserveEvidence } from "./operatingReserveEvidence";
 
 describe("operating reserve evidence", () => {
-  it("takes only current paid wages and plant input purchases", () => {
+  it("takes current wages, plant input purchases, and classified upkeep", () => {
     const result = {
       id: "site",
       labourPaid: 12,
       purchases: 7,
       otherOperatingPaid: 40,
+      reserveEligibleUpkeepPaid: 28,
       labourArrears: 5,
       arrearsPaid: 11,
       inputsConsumed: 80,
@@ -24,7 +25,15 @@ describe("operating reserve evidence", () => {
     ).toEqual({
       worldEpoch: "world",
       turn: 8,
-      sites: [{ producerId: "site", accountId: "company", wagesPaid: 12, inputPurchasesPaid: 7 }],
+      sites: [
+        {
+          producerId: "site",
+          accountId: "company",
+          wagesPaid: 12,
+          inputPurchasesPaid: 7,
+          upkeepPaid: 28,
+        },
+      ],
     });
   });
 

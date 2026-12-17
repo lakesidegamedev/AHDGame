@@ -9,15 +9,19 @@ export interface OperatingReserveEvidence {
     accountId: string;
     wagesPaid: number;
     inputPurchasesPaid: number;
+    upkeepPaid: number;
   }[];
 }
 
 type Site = Pick<ProductionPlan, "id" | "accountId">;
-type Result = Pick<ProducerOperatingResult, "id" | "labourPaid" | "purchases">;
+type Result = Pick<
+  ProducerOperatingResult,
+  "id" | "labourPaid" | "purchases" | "reserveEligibleUpkeepPaid"
+>;
 
 /**
  * Derive a stable witness from a frozen producer request and its final result.
- * Site bills are excluded because their current total also includes regulation.
+ * Count only the classified upkeep portion of any mixed site bill.
  */
 export function operatingReserveEvidence(input: {
   worldEpoch: string;
@@ -31,7 +35,7 @@ export function operatingReserveEvidence(input: {
   for (const result of input.results) {
     if (!result.id || results.has(result.id)) throw new Error("Duplicate producer result");
     if (
-      ![result.labourPaid, result.purchases].every(
+      ![result.labourPaid, result.purchases, result.reserveEligibleUpkeepPaid ?? 0].every(
         (amount) => Number.isFinite(amount) && amount >= 0
       )
     )
@@ -49,6 +53,7 @@ export function operatingReserveEvidence(input: {
       accountId: site.accountId,
       wagesPaid: result.labourPaid,
       inputPurchasesPaid: result.purchases,
+      upkeepPaid: result.reserveEligibleUpkeepPaid ?? 0,
     };
   });
   if (seen.size !== results.size) throw new Error("Unexpected producer result");
