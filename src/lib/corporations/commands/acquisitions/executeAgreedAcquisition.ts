@@ -382,7 +382,7 @@ async function runAgreedAcquisition(
         const refusal = await fenceEconomicTurn(db);
         if (refusal) return refusal;
         const activeRestriction = await foreignOperationsRestrictionsCollection(db).findOne(
-          { $or: [{ expiresTurn: null }, { expiresTurn: { $gt: currentTurn } }] },
+          { $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gt: currentTurn } }] },
           { projection: { _id: 1 } }
         );
         if (!activeRestriction) return claimTarget(db, target, offer._id, subsidiary);

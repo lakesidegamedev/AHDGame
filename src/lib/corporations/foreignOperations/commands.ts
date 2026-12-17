@@ -63,7 +63,6 @@ export async function setForeignOperationPolicy(
   await policies.replaceOne(
     { _id: id },
     {
-      _id: id,
       hostCountryId: input.hostCountryId,
       corporationId: input.corporationId,
       sectorType: input.sectorType,

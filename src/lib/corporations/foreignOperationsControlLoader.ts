@@ -1,55 +1,53 @@
+import type { Db, ObjectId } from "mongodb";
+import type { Corporation } from "@/lib/db/types/corporation";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { loadReservedCorporatePositionsByTarget } from "./reservedCorporateHoldings";
 import {
   foreignOperationsControlGraph,
   foreignOperationsControllers,
 } from "./foreignOperationsControl";
 
-/** Resolve several chains together without loading unrelated corporations. */
+/** Resolve controlling relationships from one batched ownership snapshot. */
+export async function loadForeignOperationsControlSnapshot(
+  db: Db,
+  preloaded?: readonly Corporation[]
+) {
+  const corporations =
+    preloaded ??
+    (await corporationsCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            _id: 1,
+            shareholders: 1,
+            totalShares: 1,
+            superShareMultiplier: 1,
+            publicFloat: 1,
+            pendingShareIssuance: 1,
+            pendingIpoShares: 1,
+          },
+        }
+      )
+      .toArray());
+  const ids = corporations.map((corporation) => corporation._id);
+  const reserved = await loadReservedCorporatePositionsByTarget(db, ids);
+  return {
+    graph: foreignOperationsControlGraph(corporations, reserved),
+    known: new Set(ids.map((id) => id.toString())),
+  };
+}
+
 export async function loadForeignOperationsControllers(
-  db: import("mongodb").Db,
-  corporationIds: readonly import("mongodb").ObjectId[]
+  db: Db,
+  corporationIds: readonly ObjectId[]
 ): Promise<Map<string, string[]>> {
-  const { corporationsCollection } = await import("@/lib/db/repositories/corporations");
-  const { loadReservedCorporatePositionsByTarget } = await import("./reservedCorporateHoldings");
-  const { ObjectId } = await import("mongodb");
-  const pending = new Set(corporationIds.map((id) => id.toString()));
-  const known = new Set<string>();
-  const parentOf = new Map<string, string>();
-  while (pending.size > 0) {
-    const ids = [...pending].filter((id) => !known.has(id));
-    pending.clear();
-    if (!ids.length) break;
-    const objectIds = ids.map((id) => new ObjectId(id));
-    const [rows, reserved] = await Promise.all([
-      corporationsCollection(db)
-        .find(
-          { _id: { $in: objectIds } },
-          {
-            projection: {
-              _id: 1,
-              shareholders: 1,
-              totalShares: 1,
-              superShareMultiplier: 1,
-              publicFloat: 1,
-              pendingShareIssuance: 1,
-              pendingIpoShares: 1,
-            },
-          }
-        )
-        .toArray(),
-      loadReservedCorporatePositionsByTarget(db, objectIds),
-    ]);
-    if (rows.length !== ids.length) throw new Error("Incomplete corporate control snapshot");
-    const batch = foreignOperationsControlGraph(rows, reserved);
-    for (const id of ids) known.add(id);
-    for (const [id, parent] of batch) {
-      parentOf.set(id, parent);
-      if (!known.has(parent)) pending.add(parent);
-    }
-  }
+  if (!corporationIds.length) return new Map();
+  const { graph, known } = await loadForeignOperationsControlSnapshot(db);
   return new Map(
-    corporationIds.map((id) => [
-      id.toString(),
-      foreignOperationsControllers(id.toString(), parentOf, known),
-    ])
+    corporationIds.map((id) => {
+      const key = id.toString();
+      return [key, foreignOperationsControllers(key, graph, known)];
+    })
   );
 }

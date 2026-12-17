@@ -12,8 +12,6 @@ import { foreignOperationBlocked } from "@/lib/corporations/foreignOperations/ad
 import { statesCollection } from "@/lib/db/repositories/states";
 import { convertSectorIndustrySchema } from "@/lib/api/schemas/corporations";
 import type { CorporateSector } from "@/lib/db/types/corporation";
-import type { GameState } from "@/lib/db/types/gameState";
-import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import { type OperatingSectorType } from "@/lib/constants/corporations";
 import { SECTOR_STRATEGIES, STRATEGY_COOLDOWN_TURNS } from "@/lib/constants/sectorStrategies";
 import { isExtractionStrategyZeroYield } from "@/lib/corporations/extractionStrategyAvailability";

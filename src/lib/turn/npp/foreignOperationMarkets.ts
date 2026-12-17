@@ -1,12 +1,8 @@
 import type { Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
 import { foreignOperationsRestrictionsCollection } from "@/lib/db/repositories/foreignOperationsRestrictions";
-import { corporationsCollection } from "@/lib/db/repositories/corporations";
-import { loadReservedCorporatePositionsByTarget } from "@/lib/corporations/reservedCorporateHoldings";
-import {
-  foreignOperationsControlGraph,
-  foreignOperationsControllers,
-} from "@/lib/corporations/foreignOperationsControl";
+import { loadForeignOperationsControlSnapshot } from "@/lib/corporations/foreignOperationsControlLoader";
+import { foreignOperationsControllers } from "@/lib/corporations/foreignOperationsControl";
 
 /** Resolve all NPP restrictions from the turn's shared snapshot. */
 export async function loadNppForeignOperationMarkets(
@@ -17,35 +13,12 @@ export async function loadNppForeignOperationMarkets(
 ): Promise<Map<string, Set<string>>> {
   const policies = await foreignOperationsRestrictionsCollection(db)
     .find({
-      $or: [{ expiresTurn: null }, { expiresTurn: { $gt: turn } }],
+      $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gt: turn } }],
     })
     .toArray();
   const result = new Map<string, Set<string>>();
   if (!policies.length) return result;
-  const corps =
-    preloaded ??
-    (await corporationsCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            _id: 1,
-            shareholders: 1,
-            totalShares: 1,
-            superShareMultiplier: 1,
-            publicFloat: 1,
-            pendingShareIssuance: 1,
-            pendingIpoShares: 1,
-          },
-        }
-      )
-      .toArray());
-  const reserved = await loadReservedCorporatePositionsByTarget(
-    db,
-    corps.map((corp) => corp._id)
-  );
-  const graph = foreignOperationsControlGraph(corps, reserved);
-  const known = new Set(corps.map((corp) => corp._id.toString()));
+  const { graph, known } = await loadForeignOperationsControlSnapshot(db, preloaded);
   const byController = new Map<string, Set<string>>();
   for (const policy of policies) {
     const id = policy.corporationId.toString();
