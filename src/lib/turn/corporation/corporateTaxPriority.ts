@@ -40,10 +40,11 @@ export async function settleCorporateTaxPriority(
   const unique = new Set(snapshots.map((row) => row.corpId.toHexString()));
   if (unique.size !== snapshots.length)
     throw new Error("Duplicate corporate tax settlement target");
-  const updateSnapshot = (row: CorpSnapshot, cash: number) => {
+  const updateSnapshot = (row: CorpSnapshot, cash: number, operatingReserve: number) => {
     row.operatingCashLedgerOwnedBySettlement = true;
     row.liquidCapital = cash;
     row.liquidCapitalAnchorAfterIncome = cash / row.operatingCashLocalPerAnchor!;
+    row.operatingReserveBalanceLocal = operatingReserve;
   };
   const noCurrentTax = (row: CorpSnapshot) => {
     for (const amount of row.federalTaxByCountryAnchor?.values() ?? [])
@@ -89,7 +90,7 @@ export async function settleCorporateTaxPriority(
       const id = corp._id.toHexString();
       const row = inactive.get(id);
       if (!row) continue;
-      updateSnapshot(row, corp.liquidCapital);
+      updateSnapshot(row, corp.liquidCapital, corp.operatingReserveBalance ?? 0);
       skipped.add(id);
     }
     if (skipped.size) snapshots = snapshots.filter((row) => !skipped.has(row.corpId.toHexString()));
@@ -127,8 +128,8 @@ export async function settleCorporateTaxPriority(
       settleCorporateTaxPriorityBatch(db, rows, turn, now, context, source)
     );
     for (const row of rows) {
-      const cash = closing.get(row.corpId.toHexString());
-      if (cash !== undefined) updateSnapshot(row, cash);
+      const balances = closing.get(row.corpId.toHexString());
+      if (balances) updateSnapshot(row, balances.cash, balances.operatingReserve);
     }
   });
 }
@@ -169,11 +170,14 @@ async function settleCorporateTaxPriorityBatch(
         )
         .toArray();
       const byId = new Map<string, (typeof corporations)[number]>();
-      const closing = new Map<string, number>();
+      const closing = new Map<string, { cash: number; operatingReserve: number }>();
       for (const corp of corporations) {
         const id = corp._id.toHexString();
         byId.set(id, corp);
-        closing.set(id, corp.liquidCapital);
+        closing.set(id, {
+          cash: corp.liquidCapital,
+          operatingReserve: corp.operatingReserveBalance ?? 0,
+        });
       }
       const corpOps: AnyBulkWriteOperation<Corporation>[] = [];
       const treasury = new Map<string, number>();
@@ -230,7 +234,10 @@ async function settleCorporateTaxPriorityBatch(
           ),
           ...(row.distributionAfterTax ? { distributionAfterTax: true } : {}),
         });
-        closing.set(corp._id.toHexString(), plan.cash);
+        closing.set(corp._id.toHexString(), {
+          cash: plan.cash,
+          operatingReserve: (corp.operatingReserveBalance ?? 0) - plan.protectedOperatingPaid,
+        });
         const hasTax = (amounts: Readonly<Record<string, number | undefined>>) =>
           Object.values(amounts).some((amount) => (amount ?? 0) > 0);
         if (

@@ -8,6 +8,10 @@ export type OperatingReserveAccount = {
   reserveAccountId: string;
 };
 
+export function operatingReserveAccountId(corporationAccountId: string): string {
+  return `operating-reserve:${corporationAccountId}`;
+}
+
 export class ProtectedOperatingCashError extends Error {
   constructor(readonly accounts: readonly string[]) {
     super(`No eligible payment supports the protected reserve draw for ${accounts.join(", ")}`);

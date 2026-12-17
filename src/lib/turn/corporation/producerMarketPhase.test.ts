@@ -98,6 +98,26 @@ function fixture() {
 }
 
 describe("corporation producer market phase", () => {
+  it("publishes and recovers a native reserve draw alongside ordinary operating cash", async () => {
+    const { db, memory, corp, input } = fixture();
+    await db
+      .collection("corporations")
+      .updateOne({ _id: corp._id }, { $set: { liquidCapital: 5, operatingReserveBalance: 100 } });
+    const prepared = input.prepare();
+    prepared[0].plan.reserveEligibleUpkeep = 5;
+    input.prepare = () => prepared;
+    input.demand = undefined;
+    const first = await runCorporationProducerMarket(db, input);
+    const replay = await runCorporationProducerMarket(db, input);
+    expect(first.operatingByCorporation.get(corp._id.toHexString())?.cashFlow).toBe(-15);
+    expect(replay.operatingByCorporation).toEqual(first.operatingByCorporation);
+    expect(memory.collection("corporations").docs[0]).toMatchObject({
+      liquidCapital: 0,
+      operatingReserveBalance: 75,
+    });
+    expect(memory.collection("ledgerEntries").docs).toHaveLength(1);
+  });
+
   it("writes only wallets missing from the projected id read", async () => {
     const { db, memory, input } = fixture();
     const accounts = memory.collection("producerEconomyAccounts");

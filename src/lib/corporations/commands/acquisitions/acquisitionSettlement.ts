@@ -629,8 +629,10 @@ export async function compensateAcquisitionSettlement(
 
   let shellCashReversed = false;
   const shellLeg = settlement.legs.find((leg) => leg.kind === "shell_cash_credit");
-  const shellAmount = shellLeg && shellLeg.applied ? shellLeg.inc.liquidCapital : 0;
-  if (shellAmount > 0 && opts.targetHex) {
+  const shellAmount = shellLeg?.applied ? (shellLeg.inc.liquidCapital ?? 0) : 0;
+  const reserveAmount = shellLeg?.applied ? (shellLeg.inc.operatingReserveBalance ?? 0) : 0;
+  const landedCash = shellAmount > 0 || reserveAmount > 0;
+  if (landedCash && opts.targetHex) {
     // The shell credit created money on the acquirer without debiting the
     // target (which still holds its own cash), so the take-back is an
     // acquirer-side debit only. Crediting the target as well would double its
@@ -640,7 +642,10 @@ export async function compensateAcquisitionSettlement(
       kind: "shell_cash_reversal",
       collection: "corporations",
       filter: { _id: settlement.acquirerCorporationId },
-      inc: { liquidCapital: -shellAmount },
+      inc: {
+        ...(shellAmount > 0 && { liquidCapital: -shellAmount }),
+        ...(reserveAmount > 0 && { operatingReserveBalance: -reserveAmount }),
+      },
       payoutAnchor: 0,
       costInAcquirerCapital: 0,
       currencyCode: settlement.acquirerCurrency,
@@ -652,7 +657,7 @@ export async function compensateAcquisitionSettlement(
     const outcome = await applyAcquisitionLeg(db, settlement, debitBack, opts.now);
     shellCashReversed = outcome !== "unpayable";
     if (!shellCashReversed) notes.push("landed shell cash could not be taken back");
-  } else if (shellAmount > 0) {
+  } else if (landedCash) {
     notes.push("landed shell cash stays with the acquirer; the target shell is gone");
   }
 

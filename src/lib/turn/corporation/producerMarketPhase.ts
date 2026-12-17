@@ -3,7 +3,10 @@ import { ObjectId, type Db } from "mongodb";
 import { ZOD_CURRENCY_ENUM, type CurrencyCode } from "@/lib/constants/currencies";
 import type { Corporation } from "@/lib/db/types";
 import type { ProducerCashBinding } from "@/lib/market/producerMarket/cashSettlementRules";
-import type { OperatingReserveAccount } from "@/lib/market/producerMarket/protectedCashRules";
+import {
+  operatingReserveAccountId,
+  type OperatingReserveAccount,
+} from "@/lib/market/producerMarket/protectedCashRules";
 import {
   assertProducerTurnFence,
   resumeProducerTurn,
@@ -206,7 +209,7 @@ export async function runCorporationProducerMarket(
       const reserve = corp.operatingReserveBalance ?? 0;
       if (!(reserve > 0) || !Number.isFinite(reserve) || !producingCompanies.has(id))
         return [binding];
-      const reserveAccountId = `operating-reserve:${id}`;
+      const reserveAccountId = operatingReserveAccountId(id);
       protectedOperatingReserves.push({ corporationAccountId: id, reserveAccountId });
       return [
         binding,
@@ -296,7 +299,14 @@ export async function publishHostState(
     corporationsCollection(db)
       .find(
         { _id: { $in: [...corporationIds].map((id) => new ObjectId(id)) } },
-        { projection: { liquidCapital: 1, pendingOperatingCash: 1, producerPayables: 1 } }
+        {
+          projection: {
+            liquidCapital: 1,
+            pendingOperatingCash: 1,
+            producerPayables: 1,
+            operatingReserveBalance: 1,
+          },
+        }
       )
       .toArray(),
     settled.result.publishedSectors ??
@@ -334,6 +344,7 @@ export async function publishHostState(
     if (!closing) continue;
     corp.pendingOperatingCash = closing.pendingOperatingCash ?? 0;
     corp.liquidCapital = closing.liquidCapital + (closing.pendingOperatingCash ?? 0);
+    corp.operatingReserveBalance = closing.operatingReserveBalance;
     corp.producerPayables = closing.producerPayables;
   }
   const operatingByCorporation = new Map<
@@ -342,13 +353,18 @@ export async function publishHostState(
   >();
   const opening = new Map(settled.openingAccounts.map((account) => [account.id, account.cash]));
   const closing = new Map(settled.result.accounts.map((account) => [account.id, account.cash]));
-  for (const id of corporationIds)
+  for (const id of corporationIds) {
+    const reserveId = operatingReserveAccountId(id);
     operatingByCorporation.set(id, {
       revenue: 0,
       expenses: 0,
       profit: 0,
-      cashFlow: closing.get(id)! - opening.get(id)!,
+      cashFlow:
+        closing.get(id)! -
+        opening.get(id)! +
+        ((closing.get(reserveId) ?? 0) - (opening.get(reserveId) ?? 0)),
     });
+  }
   const ownerByProducer = new Map(
     settled.targets.map((target) => [target.producerId, target.corporationId])
   );

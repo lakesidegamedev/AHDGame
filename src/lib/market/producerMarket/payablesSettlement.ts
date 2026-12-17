@@ -104,7 +104,8 @@ export async function publishProducerPayables(
     closing.set(claim.debtorAccountId, rows);
   }
   const bindings = input.bindings.filter(
-    (binding) => binding.kind !== "operatingReserve" && debtors.has(binding.accountId)
+    (binding): binding is Exclude<ProducerCashBinding, { kind: "operatingReserve" }> =>
+      binding.kind !== "operatingReserve" && debtors.has(binding.accountId)
   );
   if (bindings.length !== debtors.size)
     throw new Error("Missing producer payable publication target");

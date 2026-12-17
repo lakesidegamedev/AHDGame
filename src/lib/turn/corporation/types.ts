@@ -560,6 +560,7 @@ export interface CorpSnapshot {
   operatingCashIncomeLocal?: number;
   /** Maximum native-currency protected reserve draw for current eligible operating loss. */
   protectedOperatingLossLimitLocal?: number;
+  operatingReserveBalanceLocal?: number;
   operatingCashLedgerOwnedBySettlement?: boolean;
   /** Net advertising adjustment already applied by the corporate cash bulk write. */
   operatingCashAdjustmentLocal?: number;

@@ -480,6 +480,7 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
     incomePreDividends: context.incomePreDividends,
     income,
     operatingCashIncomeLocal: incomeForBalance,
+    ...(nativeReserve > 0 && { operatingReserveBalanceLocal: nativeReserve - reserveDraw }),
     ...(protectedOperatingLossLimitLocal > 0 &&
       context.context.treasuryCashLedgerEnabled && {
         protectedOperatingLossLimitLocal,

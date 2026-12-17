@@ -1022,6 +1022,7 @@ export interface HeldBondSummary {
 export interface BalanceSheet {
   assets: {
     cashOnHand: number;
+    operatingReserveBalance?: number;
     sectorNPVs: Array<{
       sectorId: string;
       stateId: string;

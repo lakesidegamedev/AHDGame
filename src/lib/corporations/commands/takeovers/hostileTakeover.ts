@@ -414,6 +414,15 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
         corpLiquidCapitalToAnchor(targetNetLiquidLocal, target, targetFxPre)
       );
       const cashToParentLocal = anchorToCorpLiquidCapital(targetCashAnchor, parent, parentFxPre);
+      const reserveToParentLocal = anchorToCorpLiquidCapital(
+        corpLiquidCapitalToAnchor(
+          Math.max(0, target.operatingReserveBalance ?? 0),
+          target,
+          targetFxPre
+        ),
+        parent,
+        parentFxPre
+      );
 
       if ((parent.liquidCapital ?? 0) + 1e-9 < totalInParentCapital) {
         return errorResponse(
@@ -944,7 +953,10 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
           await corporationsCollection(db).updateOne(
             { _id: parent._id },
             {
-              $inc: { liquidCapital: cashToParentLocal },
+              $inc: {
+                liquidCapital: cashToParentLocal,
+                ...(reserveToParentLocal > 0 && { operatingReserveBalance: reserveToParentLocal }),
+              },
               $set: { updatedAt: now },
             }
           );
@@ -1095,11 +1107,16 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
             });
           try {
             await refundCorpLiquidCapital(db, parent._id, totalInParentCapital);
-            if (cashTransferApplied && cashToParentLocal > 0) {
+            if (cashTransferApplied && (cashToParentLocal > 0 || reserveToParentLocal > 0)) {
               await corporationsCollection(db).updateOne(
                 { _id: parent._id },
                 {
-                  $inc: { liquidCapital: -cashToParentLocal },
+                  $inc: {
+                    liquidCapital: -cashToParentLocal,
+                    ...(reserveToParentLocal > 0 && {
+                      operatingReserveBalance: -reserveToParentLocal,
+                    }),
+                  },
                   $set: { updatedAt: new Date() },
                 }
               );

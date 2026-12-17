@@ -185,6 +185,9 @@ export function applyFogToBalanceSheet(balanceSheet: BalanceSheet, factor: numbe
   const assets = roundStatementRows(
     {
       totalSectorNPV: a.totalSectorNPV * factor,
+      ...(a.operatingReserveBalance !== undefined && {
+        operatingReserveBalance: a.operatingReserveBalance * factor,
+      }),
       bondHoldingsValue: a.bondHoldingsValue * factor,
       stockHoldingsValue: a.stockHoldingsValue * factor,
       fundHoldingsValue: (a.fundHoldingsValue ?? 0) * factor,

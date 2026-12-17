@@ -534,6 +534,8 @@ async function runAgreedAcquisition(
     targetCashAnchor > 0
       ? Math.round(anchorToCorpLiquidCapital(targetCashAnchor, acquirer, acquirerFxRate))
       : 0;
+  const reserveTargetLocal = subsidiary ? 0 : (target.operatingReserveBalance ?? 0);
+  const reserveAnchor = corpLiquidCapitalToAnchor(reserveTargetLocal, target, targetFxRate);
   const plan = buildAcquisitionPayoutPlan({
     ...(stockTaxState?.stockHoldingTaxStartTurn !== undefined &&
     currentTurn >= stockTaxState.stockHoldingTaxStartTurn
@@ -596,6 +598,13 @@ async function runAgreedAcquisition(
     forexEnabled,
     shellCashAnchor: targetCashAnchor,
     shellCashInAcquirerCapital,
+    ...(reserveAnchor > 0 && {
+      protectedReserve: {
+        anchor: reserveAnchor,
+        targetLocal: reserveTargetLocal,
+        acquirerLocal: anchorToCorpLiquidCapital(reserveAnchor, acquirer, acquirerFxRate),
+      },
+    }),
     shellCashTargetLocal: subsidiary
       ? 0
       : Math.round((target.liquidCapital ?? 0) + Math.max(0, target.shareEscrowBalance ?? 0)),
