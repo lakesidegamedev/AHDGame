@@ -126,6 +126,20 @@ describe("physical producer preparation", () => {
     expect(scratch.recipeLocations.size).toBe(3);
   });
 
+  it("rebuilds the bid and input rows when price headroom changes", () => {
+    const { input } = fixture();
+    const scratch = createProducerPhysicalScratch();
+    const prepare = (inputPriceHeadroom: number) => {
+      const facts = { ...input, inputPriceHeadroom, resolvedTechEffects: NEUTRAL_TECH_EFFECTS };
+      const cached = prepareProducerPhysicalSector({ ...facts, scratch });
+      expect(cached).toStrictEqual(prepareProducerPhysicalSector(facts));
+      return cached.prepared.plan.inputs;
+    };
+    const original = prepare(1.25);
+    expect(prepare(0.75)).not.toBe(original);
+    expect(prepare(1.25)).toStrictEqual(original);
+  });
+
   it("shares base prices across local recipes and keeps their bids separate", () => {
     const { input, sector } = fixture();
     const scratch = createProducerPhysicalScratch();
@@ -148,7 +162,11 @@ describe("physical producer preparation", () => {
     }
     const [finance, logistics, otherState, otherCountry] = scratch.recipeLocations.values();
     expect(finance.marketBases).toBe(logistics.marketBases);
-    expect(finance.byTech).not.toBe(logistics.byTech);
+    expect(finance.rates).not.toBe(logistics.rates);
+    expect(logistics.rates).toBe(otherState.rates);
+    expect(finance.rates).toBe(otherCountry.rates);
+    expect(finance.quotes).not.toBe(otherCountry.quotes);
+    expect(logistics.quotes).not.toBe(otherState.quotes);
     expect(logistics.marketBases).not.toBe(otherState.marketBases);
     expect(finance.marketBases).not.toBe(otherCountry.marketBases);
   });
@@ -223,7 +241,7 @@ describe("physical producer preparation", () => {
     }).prepared.plan;
     expect(second.inputs).toEqual(first.inputs);
     expect(second.outputs).toEqual(first.outputs);
-    expect([...scratch.recipeLocations.values()][0].byTech.get(tech)?.byPolicy.size).toBe(1);
+    expect([...scratch.recipeLocations.values()][0].rates.byTech.get(tech)?.byPolicy.size).toBe(1);
   });
   it("reuses strategy rates after a retained transition timestamp has expired", () => {
     const { input, env, sector } = fixture();
@@ -1336,7 +1354,7 @@ describe("physical producer preparation", () => {
 
     const full = prepare(1000, 1000);
     expect(prepare(700, 1500)).toStrictEqual(full);
-    expect([...scratch.recipeLocations.values()][0].byTech.get(tech)?.byPolicy.size).toBe(1);
+    expect([...scratch.recipeLocations.values()][0].rates.byTech.get(tech)?.byPolicy.size).toBe(1);
 
     const gasOnly = prepare(0, 1500);
     expect(gasOnly.outputs.map(({ commodity }) => commodity)).toEqual(["natural_gas"]);
@@ -1345,9 +1363,19 @@ describe("physical producer preparation", () => {
     expect(noResources.outputMultiplier).toBe(0);
     expect(scratch.recipeLocations.size).toBe(3);
     const policyVariants = [...scratch.recipeLocations.values()].map(
-      (location) => location.byTech.get(tech)?.byPolicy.size
+      (location) => location.rates.byTech.get(tech)?.byPolicy.size
     );
     expect(policyVariants).toEqual([1, 2, 1]);
+
+    // Same recipe and resource mix. Local prices must still be read in TX.
+    const tx = { ...sector, stateId: "TX" };
+    env.lookups.stateResourceCapacityByState.set(tx.stateId, { oil: 0, natural_gas: 900 });
+    const facts = { ...input, sector: tx, resolvedTechEffects: tech };
+    const second = prepareProducerPhysicalSector({ ...facts, scratch });
+    expect(second).toStrictEqual(prepareProducerPhysicalSector(facts));
+    const [, original, , additional] = scratch.recipeLocations.values();
+    expect(additional.rates).toBe(original.rates);
+    expect(additional.quotes).not.toBe(original.quotes);
   });
 
   it("requires actual resource and unit-basis reconciliation instead of granting output", () => {

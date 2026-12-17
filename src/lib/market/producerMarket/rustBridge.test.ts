@@ -16,6 +16,7 @@ import {
 import {
   diffProducerMarketResults,
   marketOrderAccountIndex,
+  marketQuantityGroup,
   packRustMarket,
   runRustFeasibleProduction,
   runRustFeasibleProductionSparse,
@@ -63,6 +64,50 @@ describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
           true
         )
       ).toThrow("Duplicate or empty order id");
+  });
+
+  it("checks every quantity group against its first order across intervening lanes", () => {
+    const order = {
+      id: "first",
+      accountId: "buyer",
+      commodity: "food",
+      book: "world",
+      countryId: "US",
+      units: 2,
+      maximumUnitPrice: 1,
+      quantityGroup: { id: "a", maximumUnits: 3 },
+    };
+    const middle = {
+      ...order,
+      id: "middle",
+      book: "state:TX",
+      quantityGroup: { id: "b", maximumUnits: 5 },
+    };
+    const pack = (change: Partial<typeof order>, owned: boolean) =>
+      packRustMarket(
+        {
+          turn: 1,
+          accounts: [
+            { id: "buyer", cash: 20 },
+            { id: "other", cash: 10 },
+          ],
+          offers: [],
+          orders: [order, middle, { ...order, id: "last", ...change }],
+        },
+        owned
+      );
+    for (const owned of [false, true]) {
+      const packed = pack({}, owned);
+      expect([0, 1, 2].map((i) => marketQuantityGroup(packed, i))).toEqual([0, 1, 0]);
+      for (const change of [
+        { accountId: "other" },
+        { countryId: "DE" },
+        { commodity: "steel" },
+        { book: "state:TX" },
+        { quantityGroup: { id: "a", maximumUnits: 5 } },
+      ])
+        expect(() => pack(change, owned)).toThrow("Inconsistent purchase group");
+    }
   });
 
   it("keeps owned rows intact across shared packs with large eligibility tails", () => {

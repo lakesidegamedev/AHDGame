@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/nextjs";
 import type { Db } from "mongodb";
 import { checkPersistedSectorTypes } from "@/lib/corporations/checkPersistedSectorTypes";
 import {
+  createStrategyRatesLookup,
   getEffectiveStrategyRates,
   getMediaOperatingModelStrategies,
   getSectorStrategies,
@@ -378,4 +379,30 @@ describe("building materials manufacturing", () => {
       );
     }
   );
+});
+
+describe("per-pass strategy rates", () => {
+  it("shares only stable recipes and preserves each transition and turn", () => {
+    const sector = { sectorType: "media", strategyId: "cable_tv" };
+    const ratesFor = createStrategyRatesLookup(500);
+    const target = ratesFor(sector);
+    expect(target).toEqual(getEffectiveStrategyRates("media", "cable_tv", null, null, 500));
+    expect(ratesFor({ ...sector })).toBe(target);
+    for (const start of [498, 493]) {
+      const changing = {
+        ...sector,
+        transitionFromStrategyId: "standard",
+        transitionStartTurn: start,
+      };
+      expect(ratesFor(changing)).toEqual(
+        getEffectiveStrategyRates("media", "cable_tv", "standard", start, 500)
+      );
+    }
+    expect(ratesFor(sector)).toBe(target);
+    expect(createStrategyRatesLookup(501)(sector)).not.toBe(target);
+    expect(ratesFor({ sectorType: "energy" })).not.toBe(ratesFor({ sectorType: "media" }));
+    expect(ratesFor({ sectorType: "media", strategyId: "standard" })).toBe(
+      ratesFor({ sectorType: "media" })
+    );
+  });
 });
