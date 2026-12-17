@@ -8,7 +8,6 @@ import { computeRawFacilityWear } from "@/lib/corporations/rules/sectorMoneySumm
 import { useTranslations } from "next-intl";
 import { COLD_CAPACITY_UPKEEP_FRACTION } from "@/lib/corporations/investment/rules";
 import CapacityRecovery from "../components/CapacityRecovery";
-import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import RetirePlantsDialog from "../components/RetirePlantsDialog";
 import Link from "next/link";
