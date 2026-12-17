@@ -2,7 +2,7 @@ import { withCampaignRules } from "@/lib/campaignTargeting/rules";
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
 import type { Election } from "@/lib/db/types";
-import type { CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 import { getCountryAccessFromDb } from "@/lib/countryAccess";
 import { getSeatIdFromElection } from "@/lib/seats/seatId";
@@ -151,7 +151,7 @@ export async function processByElectionWatcher(
     const vacancies = govRows.filter(
       (row) => row.state && (row.isActing || (row.characterId == null && row.nppId == null))
     );
-    if (countryId === "US") {
+    if (countryId === COUNTRY_CONFIGS.US.id) {
       await Promise.all(
         vacancies
           .filter((row) => row.lieutenantGovernor && !row.isActing)

@@ -56,6 +56,7 @@ export function OverviewTab(props: Props) {
       </Card>
       {props.lieutenantGovernor && (
         <LieutenantGovernorPanel
+          countryId={props.countryId}
           stateId={props.stateId}
           initialName={props.lieutenantGovernor.name}
           canAppoint={props.lieutenantGovernor.canAppoint}

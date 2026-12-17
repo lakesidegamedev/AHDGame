@@ -546,12 +546,12 @@ export default async function GovernorOfficePage({ params }: Props) {
           resolveRegionOfficeBannerImage(countryId, stateId, state.bannerImage ?? null) ?? null
         }
         regionalTitle={
-          countryId === "US" && officeHolder?.isActing
+          countryId === COUNTRY_CONFIGS.US.id && officeHolder?.isActing
             ? "Acting Governor"
             : getRegionalBillAssentTitleForState(countryId, stateId)
         }
         lieutenantGovernor={
-          countryId === "US"
+          countryId === COUNTRY_CONFIGS.US.id
             ? {
                 name: officeHolder?.lieutenantGovernor?.name ?? null,
                 canAppoint: viewerIsHolder && !officeHolder?.isActing,

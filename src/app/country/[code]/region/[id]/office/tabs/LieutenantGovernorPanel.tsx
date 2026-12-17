@@ -7,10 +7,12 @@ import { regionApiUrl } from "@/lib/urls";
 type Option = { id: string; name: string; kind: "character" | "npp" };
 
 export function LieutenantGovernorPanel({
+  countryId,
   stateId,
   initialName,
   canAppoint,
 }: {
+  countryId: string;
   stateId: string;
   initialName: string | null;
   canAppoint: boolean;
@@ -20,7 +22,7 @@ export function LieutenantGovernorPanel({
   const [selectedId, setSelectedId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const endpoint = `${regionApiUrl("US", stateId)}/office/lieutenant-governor`;
+  const endpoint = `${regionApiUrl(countryId, stateId)}/officials?view=lieutenant-governor`;
 
   async function loadOptions() {
     setBusy(true);
