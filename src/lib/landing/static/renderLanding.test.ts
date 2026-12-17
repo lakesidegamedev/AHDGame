@@ -75,6 +75,12 @@ function input(overrides: Partial<StaticLandingInput> = {}): StaticLandingInput 
 describe("renderLandingHtml", () => {
   const html = renderLandingHtml(input());
 
+  it("offers the published Android APK and identifies the download", () => {
+    expect(html).toContain('href="https://github.com/lakesidegamedev/AHDClient/releases/download/');
+    expect(html).toContain('_universal.apk" target="_blank" rel="noopener noreferrer"');
+    expect(html).toContain("Download Android beta (APK)");
+  });
+
   it("gives the era cards their own heading and links to the live crisis list", () => {
     expect(html).toContain("What shapes this era");
     expect(html).toContain('href="/world/crises"');
