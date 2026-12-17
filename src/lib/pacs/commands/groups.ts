@@ -1,0 +1,540 @@
+import { ObjectId, type ClientSession, type Db } from "mongodb";
+import { badRequest, conflict, forbidden, notFound } from "@/lib/api/errors";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalGroup } from "@/lib/db/types/politicalGroup";
+import {
+  politicalGroupContributionsCollection,
+  politicalGroupHeadVotesCollection,
+  politicalGroupLedgerCollection,
+  politicalGroupMembershipsCollection,
+  politicalGroupsCollection,
+} from "@/lib/db/repositories/politicalGroups";
+import { charactersCollection } from "@/lib/db/repositories/characters";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { isForexEnabled } from "@/lib/currency/featureFlag";
+import { localCampaignBalance } from "@/lib/currency/campaignBalance";
+import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
+import { getGameTime } from "@/lib/time/gameTime";
+import { campaignFundsField, findPoliticalGroup, isPoliticalGroupHead } from "../access";
+import { makePoliticalLedgerEntry } from "../ledger";
+import { loadPacPriceContext, pacLocalPerAnchor } from "../pricing";
+import { anchorToLocalAmount, pacRulesForCountry } from "../rules/config";
+import {
+  clampDisbursementPct,
+  distributeProRata,
+  eligiblePlayerContributions,
+  votingPowerShares,
+  type ContributionWeight,
+} from "../rules/contributions";
+import { headVoteTally, totalVotingPower, winningHeadCandidate } from "../rules/governance";
+
+export interface CreatePoliticalGroupInput {
+  name: string;
+  policyArea: string;
+  description?: string;
+  idempotencyKey?: string;
+}
+
+export interface ContributeInput {
+  contributor: "character" | "corporation";
+  corporationId?: string;
+  amount: number;
+  idempotencyKey?: string;
+}
+
+export interface HeadVoteInput {
+  voter: "character" | "corporation";
+  corporationId?: string;
+  candidateCharacterId: string;
+}
+
+async function requireOwnCharacter(
+  db: Db,
+  characterId: ObjectId,
+  session?: ClientSession
+): Promise<Character> {
+  const character = await charactersCollection(db).findOne({ _id: characterId }, { session });
+  if (!character) throw notFound("Character not found");
+  return character;
+}
+
+export async function createPoliticalGroup(
+  db: Db,
+  character: Character,
+  input: CreatePoliticalGroupInput
+): Promise<{ group: PoliticalGroup; duplicate: boolean }> {
+  const now = new Date();
+  const time = await getGameTime();
+  const countryId = character.countryId ?? "US";
+  const rules = pacRulesForCountry(countryId);
+  if (!rules.enabled) throw forbidden("Political groups are not enabled in this country.");
+  const pricing = await loadPacPriceContext(db);
+  const localPerAnchor = pacLocalPerAnchor(pricing, countryId);
+  const costLocal = anchorToLocalAmount(rules.charterCostAnchor, localPerAnchor);
+  const costActions = rules.charterActionCost;
+  const name = input.name.trim();
+  const policyArea = input.policyArea.trim();
+  if (name.length < 2 || name.length > 60)
+    throw badRequest("Group name must be 2 to 60 characters.");
+  if (policyArea.length < 2 || policyArea.length > 40) {
+    throw badRequest("Policy area must be 2 to 40 characters.");
+  }
+  if (input.description && input.description.length > 240) {
+    throw badRequest("Description must be 240 characters or fewer.");
+  }
+  const sourceKey = input.idempotencyKey
+    ? `player:${character._id.toHexString()}:${input.idempotencyKey}`
+    : `player:${character._id.toHexString()}:${new ObjectId().toHexString()}`;
+  const existing = await politicalGroupsCollection(db).findOne({ sourceKey });
+  if (existing) return { group: existing, duplicate: true };
+
+  const forex = await isForexEnabled();
+  const fundsField = campaignFundsField(forex);
+
+  const run = async (session?: ClientSession) => {
+    const fresh = await requireOwnCharacter(db, character._id, session);
+    if (Math.floor(fresh.actions ?? 0) < costActions) {
+      throw conflict(
+        `Founding a political group needs ${costActions} action${costActions === 1 ? "" : "s"}.`
+      );
+    }
+    if (localCampaignBalance(fresh, forex) < costLocal) {
+      throw conflict("You need more campaign funds to pay the charter fee.");
+    }
+    const debit = await charactersCollection(db).updateOne(
+      {
+        _id: character._id,
+        actions: { $gte: costActions },
+        ...(forex
+          ? { "currencyBalances.campaign": { $gte: costLocal } }
+          : { funds: { $gte: costLocal } }),
+      },
+      { $inc: { actions: -costActions, [fundsField]: -costLocal }, $set: { updatedAt: now } },
+      session ? { session } : undefined
+    );
+    if (debit.modifiedCount === 0)
+      throw conflict("Your character changed before the group could be founded.");
+    const group: PoliticalGroup = {
+      _id: new ObjectId(),
+      sourceKey,
+      name,
+      countryId,
+      kind: "player",
+      policyArea,
+      description: input.description?.trim() || undefined,
+      createdByCharacterId: character._id,
+      headCharacterId: character._id,
+      treasury: 0,
+      actionBudget: rules.defaultActionBudget,
+      disbursementPct: 0,
+      scrutiny: 0,
+      restrictedUntilTurn: null,
+      unallocatedReceipts: 0,
+      raceSpend: {},
+      createdAt: now,
+      updatedAt: now,
+    };
+    await politicalGroupsCollection(db).insertOne(group, session ? { session } : undefined);
+    await politicalGroupMembershipsCollection(db).insertOne(
+      {
+        _id: new ObjectId(),
+        groupId: group._id,
+        countryId,
+        characterId: character._id,
+        characterName: fresh.name,
+        joinedTurn: time.currentTurn,
+        joinedAt: now,
+      },
+      session ? { session } : undefined
+    );
+    return group;
+  };
+
+  const group = await runWithOptionalTransaction(run, () => run());
+  return { group, duplicate: false };
+}
+
+export async function joinPoliticalGroup(
+  db: Db,
+  character: Character,
+  groupId: ObjectId
+): Promise<{ joined: boolean }> {
+  const now = new Date();
+  const time = await getGameTime();
+  const group = await findPoliticalGroup(db, groupId);
+  if (!pacRulesForCountry(group.countryId).enabled) {
+    throw forbidden("Political groups are not enabled in this country.");
+  }
+  if ((character.countryId ?? "US") !== group.countryId) {
+    throw forbidden("You can only join a political group in your own country.");
+  }
+  const memberships = politicalGroupMembershipsCollection(db);
+  const existing = await memberships.findOne({ characterId: character._id });
+  if (existing) {
+    if (existing.groupId.equals(group._id)) return { joined: false };
+    throw conflict("You may only belong to one political group at a time.");
+  }
+  await memberships.insertOne({
+    _id: new ObjectId(),
+    groupId: group._id,
+    countryId: group.countryId,
+    characterId: character._id,
+    characterName: character.name,
+    joinedTurn: time.currentTurn,
+    joinedAt: now,
+  });
+  return { joined: true };
+}
+
+export async function leavePoliticalGroup(
+  db: Db,
+  character: Character,
+  groupId: ObjectId
+): Promise<{ left: boolean }> {
+  const group = await findPoliticalGroup(db, groupId);
+  const memberships = politicalGroupMembershipsCollection(db);
+  const existing = await memberships.findOne({ groupId: group._id, characterId: character._id });
+  if (!existing) return { left: false };
+  await memberships.deleteOne({ _id: existing._id });
+  await politicalGroupContributionsCollection(db).deleteMany({
+    groupId: group._id,
+    contributorKind: "character",
+    contributorId: character._id,
+  });
+  await politicalGroupHeadVotesCollection(db).deleteMany({
+    groupId: group._id,
+    voterKind: "character",
+    voterId: character._id,
+  });
+  if (group.headCharacterId && group.headCharacterId.equals(character._id)) {
+    await politicalGroupsCollection(db).updateOne(
+      { _id: group._id },
+      { $set: { headCharacterId: null, updatedAt: new Date() } }
+    );
+  }
+  return { left: true };
+}
+
+export async function setPoliticalGroupDisbursement(
+  db: Db,
+  character: Character,
+  groupId: ObjectId,
+  pct: number
+): Promise<{ group: PoliticalGroup; disbursementPct: number }> {
+  const group = await findPoliticalGroup(db, groupId);
+  const rules = pacRulesForCountry(group.countryId);
+  if (!rules.enabled) throw forbidden("Political groups are not enabled in this country.");
+  if (!isPoliticalGroupHead(group, character._id)) {
+    throw forbidden("Only the lobby head can set the disbursement slider.");
+  }
+  if (!Number.isFinite(pct)) throw badRequest("disbursementPct must be a finite number.");
+  const disbursementPct = clampDisbursementPct(pct, rules.maxDisbursementPct);
+  await politicalGroupsCollection(db).updateOne(
+    { _id: group._id },
+    { $set: { disbursementPct, updatedAt: new Date() } }
+  );
+  return { group: { ...group, disbursementPct }, disbursementPct };
+}
+
+export async function contributeToPoliticalGroup(
+  db: Db,
+  character: Character,
+  groupId: ObjectId,
+  input: ContributeInput
+): Promise<{ group: PoliticalGroup; duplicate: boolean; amount: number }> {
+  const now = new Date();
+  const time = await getGameTime();
+  const group = await findPoliticalGroup(db, groupId);
+  const rules = pacRulesForCountry(group.countryId);
+  if (!rules.enabled) throw forbidden("Political groups are not enabled in this country.");
+  const pricing = await loadPacPriceContext(db);
+  const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
+  const minLocal = anchorToLocalAmount(rules.minContributionAnchor, localPerAnchor);
+  const maxLocal = anchorToLocalAmount(rules.maxContributionAnchor, localPerAnchor);
+  if (!Number.isInteger(input.amount) || input.amount <= 0) {
+    throw badRequest("Contribution amount must be a whole positive number.");
+  }
+  if (input.amount < minLocal || input.amount > maxLocal) {
+    throw badRequest(
+      `Contributions must be between ${minLocal} and ${maxLocal} in local currency.`
+    );
+  }
+  if (input.idempotencyKey) {
+    const existing = await politicalGroupLedgerCollection(db).findOne({
+      idempotencyKey: input.idempotencyKey,
+    });
+    if (existing) {
+      return {
+        group: await findPoliticalGroup(db, group._id),
+        duplicate: true,
+        amount: input.amount,
+      };
+    }
+  }
+  const forex = await isForexEnabled();
+  const fundsField = campaignFundsField(forex);
+  const memberships = politicalGroupMembershipsCollection(db);
+  const contributions = politicalGroupContributionsCollection(db);
+  const ledger = politicalGroupLedgerCollection(db);
+
+  const run = async (session?: ClientSession) => {
+    const opts = session ? { session } : undefined;
+    let contributorName = character.name;
+    const contributorKind: "character" | "corporation" = input.contributor;
+    let contributorId = character._id;
+    if (input.contributor === "character") {
+      if ((character.countryId ?? "US") !== group.countryId) {
+        throw forbidden("You can only contribute to a political group in your own country.");
+      }
+      const member = await memberships.findOne(
+        { groupId: group._id, characterId: character._id },
+        opts
+      );
+      if (!member) throw forbidden("Join this political group before contributing as a player.");
+      const fresh = await requireOwnCharacter(db, character._id, session);
+      if (localCampaignBalance(fresh, forex) < input.amount) {
+        throw conflict("You do not have enough campaign funds.");
+      }
+      const debit = await charactersCollection(db).updateOne(
+        {
+          _id: character._id,
+          ...(forex
+            ? { "currencyBalances.campaign": { $gte: input.amount } }
+            : { funds: { $gte: input.amount } }),
+        },
+        { $inc: { [fundsField]: -input.amount }, $set: { updatedAt: now } },
+        opts
+      );
+      if (debit.modifiedCount === 0)
+        throw conflict("Your campaign funds changed before the contribution.");
+    } else {
+      if (!input.corporationId || !ObjectId.isValid(input.corporationId)) {
+        throw badRequest("corporationId is required for a corporate contribution.");
+      }
+      const corp = await corporationsCollection(db).findOne(
+        { _id: new ObjectId(input.corporationId) },
+        opts
+      );
+      if (!corp) throw notFound("Corporation not found");
+      if ((corp.ceoType ?? "character") !== "character" || !corp.ceoId.equals(character._id)) {
+        throw forbidden("Only the corporation's player CEO can contribute on its behalf.");
+      }
+      if (corp.countryId !== group.countryId) {
+        throw forbidden("Only domestic corporations may contribute to this group.");
+      }
+      if ((corp.liquidCapital ?? 0) < input.amount) {
+        throw conflict("The corporation does not have enough liquid capital.");
+      }
+      const debit = await corporationsCollection(db).updateOne(
+        { _id: corp._id, liquidCapital: { $gte: input.amount } },
+        { $inc: { liquidCapital: -input.amount }, $set: { updatedAt: now } },
+        opts
+      );
+      if (debit.modifiedCount === 0)
+        throw conflict("Corporation cash changed before the contribution.");
+      contributorName = corp.name;
+      contributorId = corp._id;
+    }
+
+    await contributions.updateOne(
+      { groupId: group._id, contributorKind, contributorId },
+      {
+        $inc: { totalContributed: input.amount },
+        $set: {
+          contributorName,
+          countryId: group.countryId,
+          lastContributionTurn: time.currentTurn,
+          lastContributionAt: now,
+          updatedAt: now,
+        },
+        $setOnInsert: { _id: new ObjectId(), createdAt: now },
+      },
+      { ...opts, upsert: true }
+    );
+    await politicalGroupsCollection(db).updateOne(
+      { _id: group._id },
+      {
+        $inc: { treasury: input.amount, unallocatedReceipts: input.amount },
+        $set: { updatedAt: now },
+      },
+      opts
+    );
+    await ledger.insertOne(
+      makePoliticalLedgerEntry({
+        groupId: group._id,
+        countryId: group.countryId,
+        turn: time.currentTurn,
+        createdAt: now,
+        type: "contribution",
+        direction: "credit",
+        amount: input.amount,
+        actorKind: contributorKind,
+        actorId: contributorId,
+        actorName: contributorName,
+        idempotencyKey: input.idempotencyKey,
+        memo:
+          input.contributor === "character"
+            ? "Player lobby contribution"
+            : "Corporate lobby contribution",
+      }),
+      opts
+    );
+    return { contributorKind, contributorId };
+  };
+
+  try {
+    await runWithOptionalTransaction(run, () => run());
+  } catch (error) {
+    const code = (error as { code?: number } | undefined)?.code;
+    if (input.idempotencyKey && code === 11000) {
+      return {
+        group: await findPoliticalGroup(db, group._id),
+        duplicate: true,
+        amount: input.amount,
+      };
+    }
+    throw error;
+  }
+  return { group: await findPoliticalGroup(db, group._id), duplicate: false, amount: input.amount };
+}
+
+export async function castPoliticalGroupHeadVote(
+  db: Db,
+  character: Character,
+  groupId: ObjectId,
+  input: HeadVoteInput
+): Promise<{
+  group: PoliticalGroup;
+  headChanged: boolean;
+  winnerCharacterId: string | null;
+}> {
+  const now = new Date();
+  const time = await getGameTime();
+  const group = await findPoliticalGroup(db, groupId);
+  const rules = pacRulesForCountry(group.countryId);
+  if (!rules.enabled) throw forbidden("Political groups are not enabled in this country.");
+  if (!ObjectId.isValid(input.candidateCharacterId)) {
+    throw badRequest("candidateCharacterId must be a valid character id.");
+  }
+  const candidateCharacterId = new ObjectId(input.candidateCharacterId);
+  const memberships = politicalGroupMembershipsCollection(db);
+  const candidateMember = await memberships.findOne({
+    groupId: group._id,
+    characterId: candidateCharacterId,
+  });
+  if (!candidateMember) throw badRequest("The candidate must be a player member of this group.");
+
+  let voterKind: "character" | "corporation" = input.voter;
+  let voterId = character._id;
+  if (input.voter === "character") {
+    const member = await memberships.findOne({ groupId: group._id, characterId: character._id });
+    if (!member) throw forbidden("Only group members may vote for the lobby head.");
+  } else {
+    if (!input.corporationId || !ObjectId.isValid(input.corporationId)) {
+      throw badRequest("corporationId is required for a corporate vote.");
+    }
+    const corp = await corporationsCollection(db).findOne({
+      _id: new ObjectId(input.corporationId),
+    });
+    if (!corp) throw notFound("Corporation not found");
+    if ((corp.ceoType ?? "character") !== "character" || !corp.ceoId.equals(character._id)) {
+      throw forbidden("Only the corporation's player CEO can vote on its behalf.");
+    }
+    if (corp.countryId !== group.countryId) {
+      throw forbidden("Only domestic corporations may vote in this group.");
+    }
+    const contribution = await politicalGroupContributionsCollection(db).findOne({
+      groupId: group._id,
+      contributorKind: "corporation",
+      contributorId: corp._id,
+    });
+    if (!contribution || contribution.totalContributed <= 0) {
+      throw forbidden("Only contributors may vote for the lobby head.");
+    }
+    voterKind = "corporation";
+    voterId = corp._id;
+  }
+
+  await politicalGroupHeadVotesCollection(db).updateOne(
+    { groupId: group._id, voterKind, voterId },
+    {
+      $set: {
+        countryId: group.countryId,
+        candidateCharacterId,
+        updatedTurn: time.currentTurn,
+        updatedAt: now,
+      },
+      $setOnInsert: { _id: new ObjectId(), groupId: group._id, voterKind, voterId },
+    },
+    { upsert: true }
+  );
+
+  const [contributions, votes, members] = await Promise.all([
+    politicalGroupContributionsCollection(db).find({ groupId: group._id }).toArray(),
+    politicalGroupHeadVotesCollection(db).find({ groupId: group._id }).toArray(),
+    memberships.find({ groupId: group._id }, { projection: { characterId: 1 } }).toArray(),
+  ]);
+  const contributionWeights: ContributionWeight[] = contributions.map((entry) => ({
+    contributorKind: entry.contributorKind,
+    contributorId: entry.contributorId.toString(),
+    totalContributed: entry.totalContributed,
+  }));
+  const eligibleCandidates = new Set(members.map((member) => member.characterId.toString()));
+  const tally = headVoteTally(
+    votes.map((vote) => ({
+      voterKind: vote.voterKind,
+      voterId: vote.voterId.toString(),
+      candidateCharacterId: vote.candidateCharacterId.toString(),
+    })),
+    contributionWeights,
+    eligibleCandidates
+  );
+  const total = totalVotingPower(contributionWeights);
+  const winner = winningHeadCandidate(tally, total, rules.headChangeThreshold);
+  let headChanged = false;
+  if (winner && (!group.headCharacterId || group.headCharacterId.toString() !== winner)) {
+    await politicalGroupsCollection(db).updateOne(
+      { _id: group._id },
+      { $set: { headCharacterId: new ObjectId(winner), updatedAt: now } }
+    );
+    headChanged = true;
+  }
+  const updated = await findPoliticalGroup(db, group._id);
+  return { group: updated, headChanged, winnerCharacterId: winner };
+}
+
+export function contributionWeightsForGroup(
+  entries: readonly {
+    contributorKind: "character" | "corporation";
+    contributorId: ObjectId;
+    totalContributed: number;
+  }[]
+): ContributionWeight[] {
+  return entries.map((entry) => ({
+    contributorKind: entry.contributorKind,
+    contributorId: entry.contributorId.toString(),
+    totalContributed: entry.totalContributed,
+  }));
+}
+
+export function previewDisbursement(
+  group: PoliticalGroup,
+  contributions: readonly ContributionWeight[]
+): { pool: number; payouts: ReturnType<typeof distributeProRata> } {
+  const rules = pacRulesForCountry(group.countryId);
+  const eligible = eligiblePlayerContributions(contributions).map((entry) => ({
+    id: entry.contributorId,
+    weight: entry.totalContributed,
+  }));
+  const pool = Math.round(
+    Math.max(0, group.unallocatedReceipts) *
+      clampDisbursementPct(group.disbursementPct, rules.maxDisbursementPct)
+  );
+  return { pool, payouts: distributeProRata(pool, eligible) };
+}
+
+export function votingSharesForContributions(
+  entries: Parameters<typeof contributionWeightsForGroup>[0]
+) {
+  return votingPowerShares(contributionWeightsForGroup(entries));
+}

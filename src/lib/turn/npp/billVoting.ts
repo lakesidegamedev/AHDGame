@@ -79,6 +79,9 @@ import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { referendumsCollection } from "@/lib/db/repositories/referendums";
 import { governorAddressesCollection } from "@/lib/db/repositories/governorAddresses";
+import { loadSwayOffersForVoting } from "@/lib/pacs/commands/sway";
+import { consolidateSwayForce } from "@/lib/pacs/rules/sway";
+import { pacRulesForCountry } from "@/lib/pacs/rules/config";
 
 export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0): Promise<number> {
   const {
@@ -306,6 +309,7 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
 
   // Engine 6.14 (v6): NPPs whose own business interest decided a vote this pass.
   const publications: NppBillVotePublication[] = [];
+  const swayOffersByBill = await loadSwayOffersForVoting(db, activeBills);
 
   for (const bill of activeBills) {
     const votesBeforeBill = votescast;
@@ -416,7 +420,13 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
     // Predictions to persist for this bill — written in a single bulk op below.
     const predictionOps: Array<{
       nppId: ObjectId;
-      forces: { ideology: number; whip: number; district: number; donors: number };
+      forces: {
+        ideology: number;
+        whip: number;
+        district: number;
+        donors: number;
+        lobbying?: number;
+      };
       donorsLabel: string;
       verdict: CrossPressureVerdict;
       resolvedVote: "for" | "against" | "abstain";
@@ -604,6 +614,16 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
             forces.ideology = Math.max(-100, Math.min(100, forces.ideology + oppForce));
           }
         }
+      }
+
+      const offersForNpp = swayOffersByBill.get(bill._id.toString())?.get(nppIdStr);
+      if (offersForNpp?.length) {
+        const lobbyingForce = consolidateSwayForce(
+          offersForNpp,
+          forces.whip,
+          pacRulesForCountry(billCountry).maxSwayForce
+        );
+        if (lobbyingForce !== 0) forces.lobbying = lobbyingForce;
       }
 
       const rawVerdict = verdictFromForces(forces);

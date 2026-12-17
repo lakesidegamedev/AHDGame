@@ -352,6 +352,112 @@ const LEGACY_COLLECTION_INDEXES: readonly {
     key: { issuedBy: 1, countryId: 1, partyId: 1, createdAt: -1 },
     options: { name: "billWhips_issuedBy_countryId_partyId_createdAt" },
   },
+  // PACs and interest groups: one source key per group, contributor totals, and public ledger.
+  {
+    collection: "politicalGroups",
+    key: { sourceKey: 1 },
+    options: { name: "politicalGroups_sourceKey", unique: true },
+  },
+  {
+    collection: "politicalGroups",
+    key: { countryId: 1, kind: 1 },
+    options: { name: "politicalGroups_countryId_kind" },
+  },
+  {
+    collection: "politicalGroupContributions",
+    key: { groupId: 1, contributorKind: 1, contributorId: 1 },
+    options: { name: "politicalGroupContributions_group_contributor", unique: true },
+  },
+  {
+    collection: "politicalGroupContributions",
+    key: { groupId: 1, totalContributed: -1 },
+    options: { name: "politicalGroupContributions_group_total" },
+  },
+  {
+    collection: "politicalGroupContributions",
+    key: { contributorKind: 1, contributorId: 1 },
+    options: { name: "politicalGroupContributions_contributor" },
+  },
+  {
+    collection: "politicalGroupMemberships",
+    key: { characterId: 1 },
+    options: { name: "politicalGroupMemberships_characterId", unique: true },
+  },
+  {
+    collection: "politicalGroupMemberships",
+    key: { groupId: 1, joinedAt: 1 },
+    options: { name: "politicalGroupMemberships_group_joinedAt" },
+  },
+  {
+    collection: "politicalGroupLedger",
+    key: { groupId: 1, createdAt: -1 },
+    options: { name: "politicalGroupLedger_group_createdAt" },
+  },
+  {
+    collection: "politicalGroupLedger",
+    key: { groupId: 1, turn: 1 },
+    options: { name: "politicalGroupLedger_group_turn" },
+  },
+  {
+    collection: "politicalGroupLedger",
+    key: { idempotencyKey: 1 },
+    options: { name: "politicalGroupLedger_idempotencyKey", unique: true, sparse: true },
+  },
+  {
+    collection: "politicalGroupLedger",
+    key: { billId: 1 },
+    options: { name: "politicalGroupLedger_billId", sparse: true },
+  },
+  {
+    collection: "politicalGroupLedger",
+    key: { electionId: 1 },
+    options: { name: "politicalGroupLedger_electionId", sparse: true },
+  },
+  {
+    collection: "politicalGroupHeadVotes",
+    key: { groupId: 1, voterKind: 1, voterId: 1 },
+    options: { name: "politicalGroupHeadVotes_group_voter", unique: true },
+  },
+  {
+    collection: "politicalGroupHeadVotes",
+    key: { groupId: 1, candidateCharacterId: 1 },
+    options: { name: "politicalGroupHeadVotes_group_candidate" },
+  },
+  {
+    collection: "politicalCorporationTargets",
+    key: { corporationId: 1 },
+    options: { name: "politicalCorporationTargets_corporationId", unique: true },
+  },
+  {
+    collection: "politicalCorporationTargets",
+    key: { groupId: 1 },
+    options: { name: "politicalCorporationTargets_groupId" },
+  },
+  {
+    collection: "politicalGroupRelationships",
+    key: { groupId: 1, targetKind: 1, targetId: 1 },
+    options: { name: "politicalGroupRelationships_group_target", unique: true },
+  },
+  {
+    collection: "billSwayOffers",
+    key: { billId: 1, status: 1 },
+    options: { name: "billSwayOffers_bill_status" },
+  },
+  {
+    collection: "billSwayOffers",
+    key: { groupId: 1, createdAt: -1 },
+    options: { name: "billSwayOffers_group_createdAt" },
+  },
+  {
+    collection: "billSwayOffers",
+    key: { idempotencyKey: 1 },
+    options: { name: "billSwayOffers_idempotencyKey", unique: true, sparse: true },
+  },
+  {
+    collection: "billSwayOffers",
+    key: { targetKind: 1, targetId: 1, status: 1 },
+    options: { name: "billSwayOffers_target_status" },
+  },
   // The district identity guard also serves country and state reads.
   {
     collection: "congressionalDistricts",

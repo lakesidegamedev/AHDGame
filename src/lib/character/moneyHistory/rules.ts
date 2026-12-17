@@ -54,6 +54,7 @@ const KIND_BY_TYPE: Partial<Record<FinancialTxType, MoneyHistoryKind>> = {
   fundraise_credit: "fundraise",
   campaign_donation: "campaign_donation",
   union_contribution: "union_contribution",
+  pac_contribution: "campaign_donation",
   corp_salary: "ceo_salary",
   corp_dividend: "dividend",
   bond_purchase: "bond_purchase",
@@ -121,6 +122,7 @@ const CAMPAIGN_TYPES: ReadonlySet<FinancialTxType> = new Set([
   "fundraise_credit",
   "campaign_donation",
   "union_contribution",
+  "pac_contribution",
   "caucus_tax_debit",
 ]);
 

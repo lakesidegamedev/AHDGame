@@ -1,0 +1,843 @@
+import { ObjectId, type AnyBulkWriteOperation, type Db, type Document } from "mongodb";
+import type {
+  BillSwayOffer,
+  PoliticalGroup,
+  PoliticalGroupContribution,
+  PoliticalCorporationTarget,
+  PoliticalGroupHeadVote,
+  PoliticalGroupLedgerEntry,
+} from "@/lib/db/types/politicalGroup";
+import {
+  billSwayOffersCollection,
+  politicalCorporationTargetsCollection,
+  politicalGroupContributionsCollection,
+  politicalGroupHeadVotesCollection,
+  politicalGroupLedgerCollection,
+  politicalGroupMembershipsCollection,
+  politicalGroupRelationshipsCollection,
+  politicalGroupsCollection,
+} from "@/lib/db/repositories/politicalGroups";
+import { charactersCollection } from "@/lib/db/repositories/characters";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { nppsCollection } from "@/lib/db/repositories/npps";
+import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { billsCollection } from "@/lib/db/repositories/bills";
+import { isForexEnabled } from "@/lib/currency/featureFlag";
+import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
+import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
+import { getGameStateCore } from "@/lib/gameState";
+import { syncCountryPoliticalGroups } from "./sync";
+import { loadPacPriceContext, pacLocalPerAnchor } from "./pricing";
+import { campaignFundsField } from "./access";
+import { makePoliticalLedgerEntry } from "./ledger";
+import { makePacContributionTx } from "./financialTx";
+import { anchorToLocalAmount, pacRulesForCountry } from "./rules/config";
+import {
+  clampDisbursementPct,
+  disbursementPayouts,
+  type ContributionWeight,
+} from "./rules/contributions";
+import { headVoteTally, totalVotingPower, winningHeadCandidate } from "./rules/governance";
+import { decayScrutiny } from "./rules/scrutiny";
+import { corporateTargetDonation, nextActionBudget } from "./rules/spending";
+import { classifySwayOutcome, isBillOpenForSway } from "./rules/sway";
+import { billSwayVoteForTarget } from "./commands/sway";
+
+export interface PoliticalGroupsTurnResult {
+  groupsProcessed: number;
+  autoContributions: number;
+  alignedNppIncome: number;
+  disbursed: number;
+  payoutCount: number;
+  offersResolved: number;
+  refunded: number;
+}
+
+interface ContributionState {
+  groupId: ObjectId;
+  contributorKind: "character" | "corporation";
+  contributorId: ObjectId;
+  contributorName: string;
+  totalContributed: number;
+  delta: number;
+  touched: boolean;
+}
+
+interface GroupState {
+  group: PoliticalGroup;
+  treasury: number;
+  actionBudget: number;
+  scrutiny: number;
+  restrictedUntilTurn: number | null;
+  unallocatedReceipts: number;
+  disbursementPct: number;
+  headCharacterId: ObjectId | null;
+}
+
+interface RelationshipState {
+  groupId: ObjectId;
+  countryId: string;
+  targetKind: "character" | "npp";
+  targetId: ObjectId;
+  score: number;
+  dirty: boolean;
+}
+
+function contributionKey(
+  groupId: ObjectId,
+  kind: "character" | "corporation",
+  id: ObjectId
+): string {
+  return `${groupId.toHexString()}:${kind}:${id.toHexString()}`;
+}
+
+function relationshipKey(groupId: ObjectId, kind: "character" | "npp", id: ObjectId): string {
+  return `${groupId.toHexString()}:${kind}:${id.toHexString()}`;
+}
+
+export async function processPoliticalGroupsTurn(
+  db: Db,
+  currentTurn: number,
+  now: Date
+): Promise<PoliticalGroupsTurnResult> {
+  const state = await getGameStateCore(db);
+  await syncCountryPoliticalGroups(db, "US", now, { includeSponsored: false });
+  const groups = await politicalGroupsCollection(db).find({}).toArray();
+  if (groups.length === 0) {
+    return {
+      groupsProcessed: 0,
+      autoContributions: 0,
+      alignedNppIncome: 0,
+      disbursed: 0,
+      payoutCount: 0,
+      offersResolved: 0,
+      refunded: 0,
+    };
+  }
+  const groupIds = groups.map((group) => group._id);
+  const groupStates = new Map<string, GroupState>(
+    groups.map((group) => [
+      group._id.toString(),
+      {
+        group,
+        treasury: group.treasury,
+        actionBudget: group.actionBudget,
+        scrutiny: group.scrutiny,
+        restrictedUntilTurn: group.restrictedUntilTurn ?? null,
+        unallocatedReceipts: group.unallocatedReceipts,
+        disbursementPct: group.disbursementPct,
+        headCharacterId: group.headCharacterId ?? null,
+      },
+    ])
+  );
+
+  const [contributions, memberships, corporationTargets, headVotes, offers, relationships] =
+    await Promise.all([
+      politicalGroupContributionsCollection(db)
+        .find({ groupId: { $in: groupIds } })
+        .toArray(),
+      politicalGroupMembershipsCollection(db)
+        .find({ groupId: { $in: groupIds } }, { projection: { groupId: 1, characterId: 1 } })
+        .toArray(),
+      politicalCorporationTargetsCollection(db)
+        .find({ groupId: { $in: groupIds } })
+        .toArray(),
+      politicalGroupHeadVotesCollection(db)
+        .find({ groupId: { $in: groupIds } })
+        .toArray(),
+      billSwayOffersCollection(db)
+        .find({ groupId: { $in: groupIds }, status: { $in: ["pending", "active"] } })
+        .toArray(),
+      politicalGroupRelationshipsCollection(db)
+        .find({ groupId: { $in: groupIds } })
+        .toArray(),
+    ]);
+
+  const pricing = await loadPacPriceContext(db);
+  const preset = state?.preset;
+  const forex = await isForexEnabled();
+  const fundsField = campaignFundsField(forex);
+
+  const contributionStates = new Map<string, ContributionState>();
+  for (const entry of contributions as PoliticalGroupContribution[]) {
+    const key = contributionKey(entry.groupId, entry.contributorKind, entry.contributorId);
+    contributionStates.set(key, {
+      groupId: entry.groupId,
+      contributorKind: entry.contributorKind,
+      contributorId: entry.contributorId,
+      contributorName: entry.contributorName,
+      totalContributed: entry.totalContributed,
+      delta: 0,
+      touched: false,
+    });
+  }
+
+  const relationshipStates = new Map<string, RelationshipState>();
+  for (const entry of relationships) {
+    relationshipStates.set(relationshipKey(entry.groupId, entry.targetKind, entry.targetId), {
+      groupId: entry.groupId,
+      countryId: entry.countryId,
+      targetKind: entry.targetKind,
+      targetId: entry.targetId,
+      score: entry.score,
+      dirty: false,
+    });
+  }
+
+  const establishmentGroups = groups.filter(
+    (group) => group.kind === "established" && (group.alignedSectorTypes?.length ?? 0) > 0
+  );
+  const nppCountries = [...new Set(establishmentGroups.map((group) => group.countryId))];
+  const targetCorpIds = [
+    ...new Set(corporationTargets.map((target) => target.corporationId.toHexString())),
+  ].map((id) => new ObjectId(id));
+  const corporationQuery: Record<string, unknown> = {
+    $or: [
+      ...(targetCorpIds.length > 0 ? [{ _id: { $in: targetCorpIds } }] : []),
+      ...(nppCountries.length > 0 ? [{ ceoType: "npp", countryId: { $in: nppCountries } }] : []),
+    ],
+  };
+  const corporations =
+    targetCorpIds.length > 0 || nppCountries.length > 0
+      ? await corporationsCollection(db)
+          .find(corporationQuery, {
+            projection: {
+              _id: 1,
+              name: 1,
+              liquidCapital: 1,
+              countryId: 1,
+              ceoId: 1,
+              ceoType: 1,
+            },
+          })
+          .toArray()
+      : [];
+  const corporationsById = new Map(corporations.map((corp) => [corp._id.toString(), corp]));
+  const nppCorpIds = corporations.filter((corp) => corp.ceoType === "npp").map((corp) => corp._id);
+  const sectors =
+    nppCorpIds.length > 0
+      ? await corporateSectorsCollection(db)
+          .find(
+            { corporationId: { $in: nppCorpIds } },
+            { projection: { corporationId: 1, sectorType: 1 } }
+          )
+          .toArray()
+      : [];
+  const sectorsByCorp = new Map<string, Set<string>>();
+  for (const sector of sectors) {
+    const key = sector.corporationId.toString();
+    const set = sectorsByCorp.get(key) ?? new Set<string>();
+    set.add(sector.sectorType);
+    sectorsByCorp.set(key, set);
+  }
+
+  const billIds = [...new Set(offers.map((offer) => offer.billId.toHexString()))].map(
+    (id) => new ObjectId(id)
+  );
+  const bills = billIds.length
+    ? await billsCollection(db)
+        .find(
+          { _id: { $in: billIds } },
+          {
+            projection: {
+              _id: 1,
+              title: 1,
+              status: 1,
+              countryId: 1,
+              stateId: 1,
+              currentChamber: 1,
+              votes: 1,
+              otherChamberVotes: 1,
+              vetoOverrideVotes: 1,
+            },
+          }
+        )
+        .toArray()
+    : [];
+  const billById = new Map(bills.map((bill) => [bill._id.toString(), bill]));
+
+  const membersByGroup = new Map<string, Set<string>>();
+  for (const membership of memberships) {
+    const key = membership.groupId.toString();
+    const set = membersByGroup.get(key) ?? new Set<string>();
+    set.add(membership.characterId.toString());
+    membersByGroup.set(key, set);
+  }
+  const headVotesByGroup = new Map<string, PoliticalGroupHeadVote[]>();
+  for (const vote of headVotes) {
+    const key = vote.groupId.toString();
+    const list = headVotesByGroup.get(key) ?? [];
+    list.push(vote);
+    headVotesByGroup.set(key, list);
+  }
+
+  let autoContributions = 0;
+  let alignedNppIncomeCount = 0;
+  let disbursed = 0;
+  let payoutCount = 0;
+  let offersResolved = 0;
+  let refunded = 0;
+  const ledgerEntries: PoliticalGroupLedgerEntry[] = [];
+  const contributionTx: Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged">[] = [];
+  const corpDeltas = new Map<string, { id: ObjectId; delta: number }>();
+  const characterCredits = new Map<string, { id: ObjectId; amount: number }>();
+  const nppCredits = new Map<string, { id: ObjectId; amount: number }>();
+  const offerUpdates: Array<{ offer: BillSwayOffer; set: Record<string, unknown> }> = [];
+  const touchedContributions = new Set<string>();
+
+  const addContribution = (
+    groupId: ObjectId,
+    kind: "character" | "corporation",
+    id: ObjectId,
+    name: string,
+    amount: number
+  ) => {
+    const key = contributionKey(groupId, kind, id);
+    const existing = contributionStates.get(key);
+    if (existing) {
+      existing.totalContributed += amount;
+      existing.delta += amount;
+      existing.contributorName = name;
+      existing.touched = true;
+    } else {
+      contributionStates.set(key, {
+        groupId,
+        contributorKind: kind,
+        contributorId: id,
+        contributorName: name,
+        totalContributed: amount,
+        delta: amount,
+        touched: true,
+      });
+    }
+    touchedContributions.add(key);
+  };
+
+  const addCorpDelta = (corpId: ObjectId, delta: number) => {
+    const key = corpId.toString();
+    const existing = corpDeltas.get(key);
+    if (existing) existing.delta += delta;
+    else corpDeltas.set(key, { id: corpId, delta });
+  };
+
+  const addCharacterCredit = (id: ObjectId, amount: number) => {
+    const key = id.toString();
+    const existing = characterCredits.get(key);
+    if (existing) existing.amount += amount;
+    else characterCredits.set(key, { id, amount });
+  };
+
+  const addNppCredit = (id: ObjectId, amount: number) => {
+    const key = id.toString();
+    const existing = nppCredits.get(key);
+    if (existing) existing.amount += amount;
+    else nppCredits.set(key, { id, amount });
+  };
+
+  const updateRelationship = (
+    groupId: ObjectId,
+    countryId: string,
+    kind: "character" | "npp",
+    targetId: ObjectId,
+    delta: number,
+    defaultScore: number
+  ) => {
+    const key = relationshipKey(groupId, kind, targetId);
+    const existing = relationshipStates.get(key);
+    if (existing) {
+      existing.score = Math.max(0, Math.min(100, existing.score + delta));
+      existing.dirty = true;
+    } else {
+      relationshipStates.set(key, {
+        groupId,
+        countryId,
+        targetKind: kind,
+        targetId,
+        score: Math.max(0, Math.min(100, defaultScore + delta)),
+        dirty: true,
+      });
+    }
+  };
+
+  for (const target of corporationTargets as PoliticalCorporationTarget[]) {
+    const groupState = groupStates.get(target.groupId.toString());
+    const corp = corporationsById.get(target.corporationId.toString());
+    if (!groupState || !corp) continue;
+    const rules = pacRulesForCountry(groupState.group.countryId);
+    const localPerAnchor = pacLocalPerAnchor(
+      { rates: pricing.rates, preset, priceLevel: pricing.priceLevel },
+      groupState.group.countryId
+    );
+    const remainingCash = Math.max(0, corp.liquidCapital ?? 0);
+    const amount = corporateTargetDonation({
+      liquidCapital: remainingCash,
+      mode: target.mode,
+      amount: target.amount,
+      percent: target.percent,
+      percentCap: rules.corpTargetPercentCap,
+      maxLocal: anchorToLocalAmount(rules.corpTargetMaxAnchor, localPerAnchor),
+    });
+    if (amount <= 0) continue;
+    addCorpDelta(corp._id, -amount);
+    corp.liquidCapital = remainingCash - amount;
+    groupState.treasury += amount;
+    groupState.unallocatedReceipts += amount;
+    addContribution(groupState.group._id, "corporation", corp._id, corp.name, amount);
+    ledgerEntries.push(
+      makePoliticalLedgerEntry({
+        groupId: groupState.group._id,
+        countryId: groupState.group.countryId,
+        turn: currentTurn,
+        createdAt: now,
+        type: "contribution",
+        direction: "credit",
+        amount,
+        actorKind: "corporation",
+        actorId: corp._id,
+        actorName: corp.name,
+        memo: "Recurring corporate lobby contribution",
+      })
+    );
+    autoContributions++;
+  }
+
+  if (establishmentGroups.length > 0 && nppCountries.length > 0) {
+    for (const corp of corporations) {
+      if (corp.ceoType !== "npp") continue;
+      const corpSectors = sectorsByCorp.get(corp._id.toString());
+      if (!corpSectors || corpSectors.size === 0) continue;
+      const countryId = corp.countryId ?? "US";
+      let remainingCash = Math.max(0, corp.liquidCapital ?? 0);
+      const matchingGroups = establishmentGroups
+        .filter(
+          (group) =>
+            group.countryId === countryId &&
+            (group.alignedSectorTypes ?? []).some((sector) => corpSectors.has(sector))
+        )
+        .sort((a, b) => a._id.toString().localeCompare(b._id.toString()));
+      for (const group of matchingGroups) {
+        if (remainingCash <= 0) break;
+        const groupState = groupStates.get(group._id.toString());
+        if (!groupState) continue;
+        const rules = pacRulesForCountry(group.countryId);
+        const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
+        const requested = anchorToLocalAmount(rules.alignedNppIncomeAnchor, localPerAnchor);
+        const amount = Math.max(0, Math.min(requested, Math.floor(remainingCash)));
+        if (amount <= 0) continue;
+        remainingCash -= amount;
+        addCorpDelta(corp._id, -amount);
+        groupState.treasury += amount;
+        groupState.unallocatedReceipts += amount;
+        ledgerEntries.push(
+          makePoliticalLedgerEntry({
+            groupId: group._id,
+            countryId: group.countryId,
+            turn: currentTurn,
+            createdAt: now,
+            type: "npp_affiliate_income",
+            direction: "credit",
+            amount,
+            actorKind: "npp",
+            actorId: corp.ceoId,
+            actorName: corp.name,
+            memo: `Aligned NPP corporation income from ${corp.name}`,
+          })
+        );
+        alignedNppIncomeCount++;
+      }
+      corp.liquidCapital = remainingCash;
+    }
+  }
+
+  const contributionWeightsByGroup = new Map<string, ContributionWeight[]>();
+  for (const entry of contributionStates.values()) {
+    const key = entry.groupId.toString();
+    const list = contributionWeightsByGroup.get(key) ?? [];
+    list.push({
+      contributorKind: entry.contributorKind,
+      contributorId: entry.contributorId.toString(),
+      totalContributed: entry.totalContributed,
+    });
+    contributionWeightsByGroup.set(key, list);
+  }
+  const contributionNameById = new Map<string, string>();
+  for (const entry of contributionStates.values()) {
+    contributionNameById.set(entry.contributorId.toString(), entry.contributorName);
+  }
+
+  for (const groupState of groupStates.values()) {
+    const groupId = groupState.group._id.toString();
+    const rules = pacRulesForCountry(groupState.group.countryId);
+    groupState.actionBudget = nextActionBudget(
+      groupState.actionBudget,
+      rules.actionBudgetRegenPerTurn,
+      rules.actionBudgetCap
+    );
+    groupState.scrutiny = decayScrutiny(groupState.scrutiny, rules.scrutinyDecayPerTurn);
+    if (groupState.restrictedUntilTurn != null && currentTurn >= groupState.restrictedUntilTurn) {
+      groupState.restrictedUntilTurn = null;
+    }
+    const receipts = groupState.unallocatedReceipts;
+    if (receipts > 0) {
+      const pct = clampDisbursementPct(groupState.disbursementPct, rules.maxDisbursementPct);
+      if (pct > 0) {
+        const weights = contributionWeightsByGroup.get(groupId) ?? [];
+        const { payouts } = disbursementPayouts(receipts, pct, rules.maxDisbursementPct, weights);
+        let paid = 0;
+        for (const payout of payouts) {
+          const characterId = new ObjectId(payout.characterId);
+          const characterName = contributionNameById.get(payout.characterId) ?? "Player donor";
+          addCharacterCredit(characterId, payout.amount);
+          paid += payout.amount;
+          contributionTx.push(
+            makePacContributionTx({
+              characterId,
+              characterName,
+              amount: payout.amount,
+              countryId: groupState.group.countryId,
+              turn: currentTurn,
+              createdAt: now,
+              groupId: groupState.group._id,
+              groupName: groupState.group.name,
+              memo: "Lobby campaign fund disbursement",
+            })
+          );
+          ledgerEntries.push(
+            makePoliticalLedgerEntry({
+              groupId: groupState.group._id,
+              countryId: groupState.group.countryId,
+              turn: currentTurn,
+              createdAt: now,
+              type: "disbursement",
+              direction: "debit",
+              amount: payout.amount,
+              targetKind: "character",
+              targetId: characterId,
+              targetName: characterName,
+              memo: "Lobby campaign fund disbursement",
+            })
+          );
+          payoutCount++;
+        }
+        if (paid > 0) {
+          groupState.treasury -= paid;
+          disbursed += paid;
+        }
+      }
+      groupState.unallocatedReceipts = 0;
+    }
+  }
+
+  for (const [groupId, votes] of headVotesByGroup.entries()) {
+    const groupState = groupStates.get(groupId);
+    if (!groupState) continue;
+    const rules = pacRulesForCountry(groupState.group.countryId);
+    const eligibleCandidates = membersByGroup.get(groupId) ?? new Set<string>();
+    const weights = contributionWeightsByGroup.get(groupId) ?? [];
+    const tally = headVoteTally(
+      votes.map((vote) => ({
+        voterKind: vote.voterKind,
+        voterId: vote.voterId.toString(),
+        candidateCharacterId: vote.candidateCharacterId.toString(),
+      })),
+      weights,
+      eligibleCandidates
+    );
+    const total = totalVotingPower(weights);
+    const winner = winningHeadCandidate(tally, total, rules.headChangeThreshold);
+    if (
+      winner &&
+      (!groupState.headCharacterId || groupState.headCharacterId.toString() !== winner)
+    ) {
+      groupState.headCharacterId = new ObjectId(winner);
+    }
+  }
+
+  for (const offer of offers as BillSwayOffer[]) {
+    const bill = billById.get(offer.billId.toString());
+    const groupState = groupStates.get(offer.groupId.toString());
+    if (!bill || !groupState) continue;
+    const vote = billSwayVoteForTarget(bill, offer);
+    const billClosed = !isBillOpenForSway(bill.status);
+    const outcome = classifySwayOutcome({
+      mode: offer.mode,
+      direction: offer.direction,
+      status: offer.status,
+      vote,
+      billClosed,
+    });
+    if (outcome === "pending") continue;
+    const rules = pacRulesForCountry(offer.countryId);
+    if (outcome === "expired_unaccepted") {
+      offerUpdates.push({
+        offer,
+        set: {
+          status: "expired",
+          resolvedTurn: currentTurn,
+          updatedAt: now,
+          resolutionNote: "bill closed before acceptance",
+        },
+      });
+      offersResolved++;
+      continue;
+    }
+    if (outcome === "completed") {
+      if (offer.mode === "conditional") {
+        if (offer.targetKind === "character") {
+          addCharacterCredit(offer.targetId, offer.amount);
+          contributionTx.push(
+            makePacContributionTx({
+              characterId: offer.targetId,
+              characterName: offer.targetName,
+              amount: offer.amount,
+              countryId: offer.countryId,
+              turn: currentTurn,
+              createdAt: now,
+              groupId: offer.groupId,
+              groupName: groupState.group.name,
+              memo: "Conditional sway payment",
+            })
+          );
+        } else {
+          addNppCredit(offer.targetId, offer.amount);
+        }
+      }
+      offerUpdates.push({
+        offer,
+        set: {
+          status: "completed",
+          resolvedTurn: currentTurn,
+          updatedAt: now,
+          resolutionNote: vote ? "voted as offered" : "bill closed",
+        },
+      });
+      if (vote) {
+        updateRelationship(
+          offer.groupId,
+          offer.countryId,
+          offer.targetKind,
+          offer.targetId,
+          rules.relationshipCompleteBonus,
+          rules.relationshipDefault
+        );
+      }
+      offersResolved++;
+      continue;
+    }
+    if (outcome === "refunded_broken" || outcome === "refunded_expired") {
+      if (offer.mode === "conditional") {
+        groupState.treasury += offer.amount;
+        refunded += offer.amount;
+        ledgerEntries.push(
+          makePoliticalLedgerEntry({
+            groupId: offer.groupId,
+            countryId: offer.countryId,
+            turn: currentTurn,
+            createdAt: now,
+            type: "sway_refund",
+            direction: "credit",
+            amount: offer.amount,
+            targetKind: offer.targetKind,
+            targetId: offer.targetId,
+            targetName: offer.targetName,
+            billId: offer.billId,
+            memo:
+              outcome === "refunded_broken"
+                ? "Conditional sway refund (pledge broken)"
+                : "Conditional sway refund (bill closed)",
+          })
+        );
+      }
+      if (outcome === "refunded_broken") {
+        updateRelationship(
+          offer.groupId,
+          offer.countryId,
+          offer.targetKind,
+          offer.targetId,
+          -rules.relationshipConditionalFailPenalty,
+          rules.relationshipDefault
+        );
+      }
+      offerUpdates.push({
+        offer,
+        set: {
+          status: "refunded",
+          resolvedTurn: currentTurn,
+          updatedAt: now,
+          resolutionNote: outcome === "refunded_broken" ? "pledge broken" : "bill closed",
+        },
+      });
+      offersResolved++;
+      continue;
+    }
+    if (outcome === "broken") {
+      updateRelationship(
+        offer.groupId,
+        offer.countryId,
+        offer.targetKind,
+        offer.targetId,
+        -rules.relationshipBreakPenalty,
+        rules.relationshipDefault
+      );
+      offerUpdates.push({
+        offer,
+        set: {
+          status: "broken",
+          resolvedTurn: currentTurn,
+          updatedAt: now,
+          resolutionNote: "voted against the offer after upfront payment",
+        },
+      });
+      offersResolved++;
+    }
+  }
+
+  const groupOps: AnyBulkWriteOperation<Document>[] = [];
+  for (const groupState of groupStates.values()) {
+    const original = groupState.group;
+    const delta = groupState.treasury - original.treasury;
+    const set: Record<string, unknown> = {
+      actionBudget: groupState.actionBudget,
+      scrutiny: groupState.scrutiny,
+      restrictedUntilTurn: groupState.restrictedUntilTurn,
+      unallocatedReceipts: groupState.unallocatedReceipts,
+      updatedAt: now,
+    };
+    if (
+      (groupState.headCharacterId?.toString() ?? null) !==
+      (original.headCharacterId?.toString() ?? null)
+    ) {
+      set.headCharacterId = groupState.headCharacterId;
+    }
+    const update: Record<string, unknown> = { $set: set };
+    if (delta !== 0) update.$inc = { treasury: delta };
+    groupOps.push({
+      updateOne: {
+        filter: { _id: original._id },
+        update,
+      },
+    } as AnyBulkWriteOperation<Document>);
+  }
+
+  const contributionOps: AnyBulkWriteOperation<Document>[] = [];
+  for (const key of touchedContributions) {
+    const entry = contributionStates.get(key);
+    if (!entry || entry.delta === 0) continue;
+    contributionOps.push({
+      updateOne: {
+        filter: {
+          groupId: entry.groupId,
+          contributorKind: entry.contributorKind,
+          contributorId: entry.contributorId,
+        },
+        update: {
+          $inc: { totalContributed: entry.delta },
+          $set: {
+            contributorName: entry.contributorName,
+            lastContributionTurn: currentTurn,
+            lastContributionAt: now,
+            updatedAt: now,
+          },
+          $setOnInsert: {
+            _id: new ObjectId(),
+            createdAt: now,
+          },
+        },
+        upsert: true,
+      },
+    } as AnyBulkWriteOperation<Document>);
+  }
+
+  const corpOps: AnyBulkWriteOperation<Document>[] = [];
+  for (const entry of corpDeltas.values()) {
+    if (entry.delta === 0) continue;
+    corpOps.push({
+      updateOne: {
+        filter: { _id: entry.id },
+        update: { $inc: { liquidCapital: entry.delta }, $set: { updatedAt: now } },
+      },
+    } as AnyBulkWriteOperation<Document>);
+  }
+
+  const characterOps: AnyBulkWriteOperation<Document>[] = [];
+  for (const entry of characterCredits.values()) {
+    if (entry.amount === 0) continue;
+    characterOps.push({
+      updateOne: {
+        filter: { _id: entry.id },
+        update: { $inc: { [fundsField]: entry.amount }, $set: { updatedAt: now } },
+      },
+    } as AnyBulkWriteOperation<Document>);
+  }
+
+  const nppOps: AnyBulkWriteOperation<Document>[] = [];
+  for (const entry of nppCredits.values()) {
+    if (entry.amount === 0) continue;
+    nppOps.push({
+      updateOne: {
+        filter: { _id: entry.id },
+        update: { $inc: { funds: entry.amount }, $set: { updatedAt: now } },
+      },
+    } as AnyBulkWriteOperation<Document>);
+  }
+
+  const offerOps: AnyBulkWriteOperation<Document>[] = offerUpdates.map(({ offer, set }) => ({
+    updateOne: {
+      filter: { _id: offer._id, status: { $in: ["pending", "active"] } },
+      update: { $set: set },
+    },
+  })) as AnyBulkWriteOperation<Document>[];
+
+  const relationshipOps: AnyBulkWriteOperation<Document>[] = [];
+  for (const entry of relationshipStates.values()) {
+    if (!entry.dirty) continue;
+    relationshipOps.push({
+      updateOne: {
+        filter: { groupId: entry.groupId, targetKind: entry.targetKind, targetId: entry.targetId },
+        update: {
+          $set: { score: entry.score, countryId: entry.countryId, updatedAt: now },
+          $setOnInsert: { _id: new ObjectId() },
+        },
+        upsert: true,
+      },
+    } as AnyBulkWriteOperation<Document>);
+  }
+
+  await Promise.all([
+    groupOps.length
+      ? politicalGroupsCollection<Document>(db).bulkWrite(groupOps)
+      : Promise.resolve(null),
+    contributionOps.length
+      ? politicalGroupContributionsCollection<Document>(db).bulkWrite(contributionOps)
+      : Promise.resolve(null),
+    corpOps.length
+      ? corporationsCollection<Document>(db).bulkWrite(corpOps)
+      : Promise.resolve(null),
+    characterOps.length
+      ? charactersCollection<Document>(db).bulkWrite(characterOps)
+      : Promise.resolve(null),
+    nppOps.length ? nppsCollection<Document>(db).bulkWrite(nppOps) : Promise.resolve(null),
+    offerOps.length
+      ? billSwayOffersCollection<Document>(db).bulkWrite(offerOps)
+      : Promise.resolve(null),
+    relationshipOps.length
+      ? politicalGroupRelationshipsCollection<Document>(db).bulkWrite(relationshipOps)
+      : Promise.resolve(null),
+    ledgerEntries.length
+      ? politicalGroupLedgerCollection(db).insertMany(ledgerEntries)
+      : Promise.resolve(null),
+    contributionTx.length
+      ? loadTxThresholds(db).then((thresholds) => emitTxBulk(db, contributionTx, thresholds))
+      : Promise.resolve(null),
+  ]);
+
+  return {
+    groupsProcessed: groupStates.size,
+    autoContributions,
+    alignedNppIncome: alignedNppIncomeCount,
+    disbursed,
+    payoutCount,
+    offersResolved,
+    refunded,
+  };
+}

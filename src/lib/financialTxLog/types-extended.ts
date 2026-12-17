@@ -46,6 +46,7 @@ export const ALL_TX_TYPES: readonly FinancialTxType[] = [
   "wire_transfer_out",
   "campaign_donation",
   "union_contribution",
+  "pac_contribution",
 
   // ── Bonds ──────────────────────────────────────────────────────────────
   "bond_purchase",
@@ -214,6 +215,7 @@ export const TX_TYPE_LABELS: Record<FinancialTxType, string> = {
   wire_transfer_out: "Wire Out",
   campaign_donation: "Campaign Donation",
   union_contribution: "Union Contribution",
+  pac_contribution: "PAC Contribution",
 
   bond_purchase: "Bond Purchase",
   bond_sell: "Bond Sell",

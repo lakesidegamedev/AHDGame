@@ -35,8 +35,12 @@ export interface CampaignTarget {
   bucket: string;
 }
 
+export type AdDirection = "support" | "oppose";
+
 export interface TargetedAd extends CampaignTarget {
   stateId: string;
+  /** Absent for historic ads, which are always support ads. */
+  direction?: AdDirection;
   /** Immediate nominal bonus; absent on historical prepaid records. */
   bonus?: number;
   /** Exposure on lastPurchaseTurn. Later scheduled buys arrive once per turn. */
@@ -207,6 +211,7 @@ export function targetedAdBonuses(
     .filter((ad) => ad.stateId === stateId || regions.has(ad.stateId))
     .map((ad) => ({
       ad,
+      direction: ad.direction ?? ("support" as AdDirection),
       audience: targetAudience(
         regions.size ? cells.filter((cell) => cell.stateId === ad.stateId) : cells,
         ad
@@ -215,12 +220,16 @@ export function targetedAdBonuses(
     }));
   return Object.fromEntries(
     cells.map((cell) => {
-      let remaining = 1;
-      for (const { ad, audience, coverage } of active) {
+      let supportRemaining = 1;
+      let opposeRemaining = 1;
+      for (const { ad, direction, audience, coverage } of active) {
         if (cell.stateId && cell.stateId !== ad.stateId) continue;
-        if (audience) remaining *= 1 - coverage * campaignResponse(candidate, cell, ad, audience);
+        if (!audience) continue;
+        const factor = 1 - coverage * campaignResponse(candidate, cell, ad, audience);
+        if (direction === "oppose") opposeRemaining *= factor;
+        else supportRemaining *= factor;
       }
-      return [cell.id, AD_BONUS_CAP * (1 - remaining)];
+      return [cell.id, AD_BONUS_CAP * (opposeRemaining - supportRemaining)];
     })
   );
 }
@@ -229,13 +238,15 @@ export function targetedAdBonuses(
 export function currentAdBonus(
   ads: TargetedAd[],
   target: CampaignTarget & { stateId: string },
-  turn: number
+  turn: number,
+  direction: AdDirection = "support"
 ): number {
   const previous = ads.find(
     (ad) =>
       ad.stateId === target.stateId &&
       ad.dimension === target.dimension &&
-      ad.bucket === target.bucket
+      ad.bucket === target.bucket &&
+      (ad.direction ?? "support") === direction
   );
   return previous ? adExposure(previous, turn) : 0;
 }
@@ -244,14 +255,16 @@ export function planAdPurchase(
   ads: TargetedAd[],
   target: CampaignTarget & { stateId: string },
   turn: number,
-  count: number
+  count: number,
+  direction: AdDirection = "support"
 ): TargetedAd[] | null {
   const same = (ad: TargetedAd) =>
     ad.stateId === target.stateId &&
     ad.dimension === target.dimension &&
-    ad.bucket === target.bucket;
+    ad.bucket === target.bucket &&
+    (ad.direction ?? "support") === direction;
   if (!Number.isInteger(count) || count < 1 || count > AD_MAX_ACTIONS) return null;
-  const current = currentAdBonus(ads, target, turn);
+  const current = currentAdBonus(ads, target, turn, direction);
   if (current >= AD_BONUS_CAP - 1e-10) return null;
   return [
     ...ads.filter((ad) => !same(ad) && adExposure(ad, turn) >= 0.00001),
@@ -259,6 +272,7 @@ export function planAdPurchase(
       stateId: target.stateId,
       dimension: target.dimension,
       bucket: target.bucket,
+      ...(direction === "oppose" ? { direction } : {}),
       bonus: Math.min(AD_BONUS_CAP, current + AD_BOOST_PER_ACTION * count),
       lastPurchaseTurn: turn,
     },
@@ -287,7 +301,8 @@ export function meanAdBonus(cells: CampaignCell[], bonuses: Record<string, numbe
 
 /** Express a weight bonus in a score-softmax system without changing its base weights. */
 export function campaignPrimaryScore(score: number, bonus: number, temperature: number): number {
-  return score + temperature * Math.log1p(Math.max(0, Math.min(AD_BONUS_CAP, bonus)));
+  const magnitude = Math.max(0, Math.min(AD_BONUS_CAP, Math.abs(bonus)));
+  return score + Math.sign(bonus) * temperature * Math.log1p(magnitude);
 }
 
 /** Nigeria's organization-based presidential lane uses the same bounded ad bonus. */

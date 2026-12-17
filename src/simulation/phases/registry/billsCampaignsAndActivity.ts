@@ -34,6 +34,7 @@ import { processNppActions } from "@/lib/turn/nppActionProcessing";
 import { runNppPhaseWithHourlyFallback } from "@/lib/turn/subhour/nppSubhourTick";
 
 import { processActivityLogging } from "@/lib/turn/activityLogging";
+import { processPoliticalGroupsTurn } from "@/lib/pacs/turn";
 
 import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
 import type { TurnExecutionContext, TurnPhaseAdapter } from "@/simulation/engine/types";
@@ -137,6 +138,10 @@ export function getBillsCampaignsAndActivityPhases(
             processSocialAxisDrift(db, gameState.currentTurn)
           );
           if (result) phaseResults.socialAxisDrift = result;
+          const pacResult = await runtime.runPhase("politicalGroupsTurn", () =>
+            processPoliticalGroupsTurn(db, newTurn, realNow)
+          );
+          if (pacResult) phaseResultsRecord.politicalGroupsTurn = pacResult;
         })();
         void legislation.catch(() => undefined);
         const pending: Promise<unknown>[] = [legislation, billCountriesRead];
