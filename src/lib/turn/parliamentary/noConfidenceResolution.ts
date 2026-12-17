@@ -22,7 +22,11 @@ import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { tallySeatsByParty } from "./seats";
 import { getLargestParty } from "./rules/seats";
-import { noConfidenceMotionCarries, noConfidenceThreshold } from "./rules/votes";
+import {
+  noConfidenceMotionCarries,
+  noConfidenceQuorum,
+  noConfidenceThreshold,
+} from "./rules/votes";
 import { unformGovernmentAndVacatePM } from "./primeMinisterVacancy";
 import type { AutoVoteNpps } from "./nppVoting";
 
@@ -84,6 +88,7 @@ export async function resolveParliamentaryNoConfidenceVoteInTransaction(
   }
 
   const passed = noConfidenceMotionCarries({
+    countryId,
     votesFor: vote.votesFor,
     votesAgainst: vote.votesAgainst,
     majorityThreshold: govFormationForTally?.majorityThreshold,
@@ -157,12 +162,6 @@ export async function resolveParliamentaryNoConfidenceVoteInTransaction(
   } else {
     await govColl.updateOne({ _id: countryId }, { $set: { activeVoteId: null, updatedAt: now } });
 
-    const noConfidenceThresholdSeats = noConfidenceThreshold(govFormationForTally ?? {});
-    const noConfidenceThresholdText =
-      noConfidenceThresholdSeats != null
-        ? `${noConfidenceThresholdSeats} seats`
-        : "a majority of the chamber";
-
     // The PM remains in office, so parallel appointment votes are moot.
     // Cancel them and notify each nominee.
     const activeAppointments = await getPMAppointmentVotesCollection(db)
@@ -203,10 +202,16 @@ export async function resolveParliamentaryNoConfidenceVoteInTransaction(
       ? await (await getCharactersCollection(db)).findOne({ _id: vote.targetPmCharacterId })
       : null;
     if (pmChar?.userId) {
+      const quorum = noConfidenceQuorum(countryId);
+      const threshold = noConfidenceThreshold(govFormationForTally ?? {});
+      const requirement =
+        quorum !== null
+          ? `A motion needs more Aye than Nay, with at least ${quorum} seats voting.`
+          : `A motion needs ${threshold === null ? "a majority of the chamber" : `${threshold} seats`} to carry.`;
       notificationInputs.push({
         userId: pmChar.userId,
         title: "Survived No-Confidence Vote",
-        message: `You survived the vote of no confidence (${vote.votesAgainst} confidence, ${vote.votesFor} no confidence). A motion needs ${noConfidenceThresholdText} to carry.`,
+        message: `You survived the vote of no confidence (${vote.votesAgainst} confidence, ${vote.votesFor} no confidence). ${requirement}`,
         type: "system",
         metadata: { recipientCharacterId: vote.targetPmCharacterId!.toString() },
       });

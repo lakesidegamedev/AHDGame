@@ -69,3 +69,40 @@ describe("settlementMove", () => {
     expect(debit.amount).toBe(requestedAnchor);
   });
 });
+
+it("keeps no-outlet receipts on the world treasury selected at clearing", () => {
+  const built = settlementMove(
+    {
+      orderId: identity.orderId,
+      identity,
+      settlementPlan: {
+        plannedTurn: 195,
+        deliveredAnchor: 0,
+        unfilledAnchor: requestedAnchor,
+        deliveredUnits: 0,
+        sellers: [],
+        fallbackSpend: {
+          countryId: "US",
+          budgetId: "federal",
+          amountAnchor: requestedAnchor,
+          amountLocal: requestedAnchor,
+          currencyCode: "USD",
+          currencyCodePresent: true,
+          rawCurrencyCode: "USD",
+          localPerAnchor: 1,
+          balancePath: "cash",
+          resetWorldId: "world",
+        },
+      },
+    },
+    195,
+    new Set()
+  );
+  expect(built.move.legs).toContainEqual(
+    expect.objectContaining({
+      collection: "resetNationalTreasuries",
+      filter: { _id: "US", worldId: "world" },
+      path: "cash",
+    })
+  );
+});

@@ -22,6 +22,8 @@ import {
 } from "@/lib/corporations/commands/acquisitions/acquisitionSettlement";
 import { cleanupShareMarketActivityForCorporations } from "@/lib/corporations/cleanupShareMarketActivity";
 import { assertMergerClearance } from "@/lib/corporations/mergerReview/gate";
+import { corporateCashEncumbered } from "@/lib/corporations/rules/discretionaryCash";
+import { wouldHoldingsTransferCreateControlCycle } from "@/lib/corporations/rules/investmentHoldingsTransfer";
 import {
   corporationWithReservedHoldings,
   loadReservedCorporatePositions,
@@ -31,6 +33,10 @@ import { acquirerOwnershipPercent } from "@/lib/corporations/corporateOwnership"
 import { migrateUnlockedTechOnPrimaryTypeSwitch } from "@/lib/corporations/techTree/migrateUnlocksOnTypeSwitch";
 import { allocateShareholderPool } from "@/lib/bonds/corporateBondDefault";
 import { bankConsolidationConflict } from "@/lib/banking/rules/bankCharterConsolidation";
+import { corporateLoanAssumptionCheck } from "@/lib/banking/corporateLoanAssumption";
+import { securedSiteMergeRefusal } from "@/lib/banking/constructionBorrowerTransfer";
+import { hasProtectedConstructionClaim } from "@/lib/banking/rules/constructionProperty";
+import { constructionBorrowerTransferRefusal } from "@/lib/banking/rules/constructionBorrowerTransfer";
 import {
   anchorToCorpLiquidCapital,
   corpLiquidCapitalToAnchor,
@@ -49,6 +55,7 @@ import { emitTx } from "@/lib/financialTxLog/emit";
 import { creditTreasuryProceedsPaired } from "@/lib/nationalization/treasury";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
@@ -60,6 +67,8 @@ import { fail, type SubsidiaryCommandResult } from "../commandTypes";
 import { isEligibleAsSubsidiaryParent } from "../helpers";
 import { whollyOwnedBy } from "../sectorTransferSelection";
 import { sectorTransferObligationRefusal } from "../sectorTransferObligations";
+import { groupMergeDebtBlockMessage } from "../rules/bondPayoff";
+import { executeParentBondPayoff, quoteSubsidiaryBondPayoff } from "./payoffSubsidiaryBonds";
 import {
   GROUP_TRANSFER_COOLDOWN_TURNS,
   checkGroupMergeCooldown,
@@ -76,6 +85,114 @@ function hasActiveTransitionOn(parent: Corporation, corpId: string): boolean {
   return (parent.pendingGroupTransitions ?? []).some(
     (t) => t.fromCorpId === corpId || t.toCorpId === corpId
   );
+}
+
+async function checkHoldingsTransferCycle(
+  db: Db,
+  fromId: ObjectId,
+  toId: ObjectId
+): Promise<string | null> {
+  const corps = corporationsCollection(db);
+  const holdsOtherCorp = await corps.findOne(
+    {
+      "shareholders.corporationId": fromId,
+      _id: { $nin: [fromId, toId] },
+    },
+    { projection: { _id: 1 } }
+  );
+  if (!holdsOtherCorp) return null;
+
+  const allCorps = await corps
+    .find({}, { projection: { _id: 1, totalShares: 1, superShareMultiplier: 1, shareholders: 1 } })
+    .toArray();
+
+  const createsCycle = wouldHoldingsTransferCreateControlCycle({
+    fromCorpId: fromId.toString(),
+    toCorpId: toId.toString(),
+    corporations: allCorps.map((c) => ({
+      id: c._id.toString(),
+      totalShares: c.totalShares ?? 0,
+      superShareMultiplier: c.superShareMultiplier,
+      shareholders: (c.shareholders ?? []).map((sh) => ({
+        corporationId: sh.corporationId?.toString(),
+        shares: sh.shares ?? 0,
+        superShares: sh.superShares,
+      })),
+    })),
+  });
+
+  return createsCycle
+    ? "Merging these corporations would create a circular ownership loop through their shareholdings."
+    : null;
+}
+
+async function checkUpfrontLoanAndSiteTransfer(
+  db: Db,
+  fromCorp: Corporation,
+  toCorp: Corporation
+): Promise<string | null> {
+  const toCurrency = resolveCorpLiquidCurrencyCode(toCorp) ?? undefined;
+  const loanRefusal = await corporateLoanAssumptionCheck(db, {
+    fromId: fromCorp._id,
+    toCurrency,
+  });
+  if (loanRefusal) return loanRefusal;
+
+  const fromSectors = await corporateSectorsCollection(db)
+    .find(
+      { corporationId: fromCorp._id },
+      {
+        projection: {
+          _id: 1,
+          corporationId: 1,
+          stateId: 1,
+          sectorType: 1,
+          constructionFinancing: 1,
+          constructionPropertyTransition: 1,
+        },
+      }
+    )
+    .toArray();
+  if (fromSectors.length === 0) return null;
+
+  for (const sector of fromSectors) {
+    if (sector.constructionPropertyTransition) {
+      return "A site in this merger is in the middle of another ownership change. Try again shortly.";
+    }
+  }
+
+  const mergeRefusal = await securedSiteMergeRefusal(db, fromSectors, toCorp._id);
+  if (mergeRefusal) return mergeRefusal;
+
+  const claimed = fromSectors.filter((sector) => hasProtectedConstructionClaim(sector));
+  if (claimed.length === 0) return null;
+
+  const loanIds = claimed.flatMap((sector) => {
+    const loanId = sector.constructionFinancing?.loanId;
+    return loanId && ObjectId.isValid(loanId) ? [new ObjectId(loanId)] : [];
+  });
+  const loans =
+    loanIds.length > 0
+      ? await bankLoansCollection(db)
+          .find({ _id: { $in: loanIds } })
+          .toArray()
+      : [];
+  const loanById = new Map(loans.map((loan) => [String(loan._id), loan]));
+
+  for (const sector of claimed) {
+    const claim = sector.constructionFinancing!;
+    const refusal = constructionBorrowerTransferRefusal({
+      claim,
+      loan: loanById.get(claim.loanId) ?? null,
+      sectorId: sector._id.toHexString(),
+      fromId: fromCorp._id.toHexString(),
+      toId: toCorp._id.toHexString(),
+      toCurrency,
+    });
+    if (refusal) return refusal;
+  }
+
+  return null;
 }
 
 /**
@@ -528,7 +645,14 @@ export interface StartGroupMergeInput {
 export async function startGroupMerge(
   db: Db,
   input: StartGroupMergeInput
-): Promise<SubsidiaryCommandResult<{ transitionId: string; endsTurn: number }>> {
+): Promise<
+  SubsidiaryCommandResult<{
+    transitionId: string;
+    endsTurn: number;
+    bondPayoffAnchor?: number;
+    bondsMatured?: number;
+  }>
+> {
   const { parent, actor, turn, now } = input;
   if (!isCeoActor(parent, actor) || !isEligibleAsSubsidiaryParent(parent)) {
     return fail("Only the parent corporation CEO can initiate a group merger.", 403);
@@ -605,21 +729,56 @@ export async function startGroupMerge(
   const bankConflict = bankConsolidationConflict(fromCorp, toCorp);
   if (bankConflict) return fail(bankConflict, 409);
 
-  const clearance = await assertMergerClearance(db, toCorp, fromCorp, "agreedAcquisition", turn);
-  if (!clearance.ok) return fail(clearance.error, clearance.status);
+  const cycleErr = await checkHoldingsTransferCycle(db, fromCorp._id, toCorp._id);
+  if (cycleErr) return fail(cycleErr, 409);
 
-  const [fromVal, toVal] = await Promise.all([
+  const loanSiteErr = await checkUpfrontLoanAndSiteTransfer(db, fromCorp, toCorp);
+  if (loanSiteErr) return fail(loanSiteErr, 409);
+
+  const [fromVal, toVal, bondQuote] = await Promise.all([
     referenceValuation(db, fromCorp),
     referenceValuation(db, toCorp),
+    quoteSubsidiaryBondPayoff(db, fromCorp),
   ]);
-  if (fromVal.debtAnchor > 0 || (fromCorp.liquidCapital ?? 0) < 0) {
-    return fail(
-      `${fromCorp.name} has outstanding bonds or negative cash. Settle them before merging.`
-    );
+
+  const imfDebtLocal = Math.max(0, fromCorp.imfFacilityPrincipalOutstanding ?? 0);
+  const imfDebtAnchor =
+    imfDebtLocal > 0
+      ? corpLiquidCapitalToAnchor(imfDebtLocal, fromCorp, await getCorpFxRate(db, fromCorp))
+      : 0;
+  if (imfDebtAnchor > 0 || (fromCorp.liquidCapital ?? 0) < 0) {
+    const debtBlock = groupMergeDebtBlockMessage({
+      corpName: fromCorp.name,
+      bondCount: 0,
+      bondDebtAnchor: 0,
+      imfDebtAnchor,
+      liquidCapital: fromCorp.liquidCapital ?? 0,
+    });
+    if (debtBlock) {
+      return fail(debtBlock);
+    }
   }
-  if (fromVal.portfolioAnchor > 0) {
-    return fail(`Sell or transfer ${fromCorp.name}'s investment holdings before merging.`);
+  if (bondQuote.blockedReason) {
+    return fail(bondQuote.blockedReason);
   }
+  // If valuation reports bond debt with no live bond records to retire, refuse
+  // rather than silently dropping an unretirable liability.
+  const rawBondDebt = fromVal.debtAnchor - imfDebtAnchor;
+  if (bondQuote.bondCount === 0 && rawBondDebt > 1e-6) {
+    const debtBlock = groupMergeDebtBlockMessage({
+      corpName: fromCorp.name,
+      bondCount: 1,
+      bondDebtAnchor: rawBondDebt,
+      imfDebtAnchor: 0,
+      liquidCapital: fromCorp.liquidCapital ?? 0,
+    });
+    if (debtBlock) {
+      return fail(debtBlock);
+    }
+  }
+
+  const clearance = await assertMergerClearance(db, toCorp, fromCorp, "agreedAcquisition", turn);
+  if (!clearance.ok) return fail(clearance.error, clearance.status);
 
   const design = !toIsParent && input.design ? input.design : undefined;
   const takePrivate = toIsParent ? toCorp.isPrivate === true : design?.isPrivate === true;
@@ -665,6 +824,7 @@ export async function startGroupMerge(
     fromBankCurrency: fromCorp.bankCharter?.currency ?? null,
     toBankCurrency: toCorp.bankCharter?.currency ?? null,
     targetTurns: input.targetTurns,
+    fromBondPayoffAnchor: bondQuote.netPayoffAnchor,
   });
 
   if (quote.currencyConflict) {
@@ -687,7 +847,7 @@ export async function startGroupMerge(
 
   const transitionId = randomUUID();
 
-  // Verify parent can afford total upfront (integration fee + buyout) before moving any money.
+  // Verify parent can afford total upfront (integration fee + buyout + bond payoff) before moving any money.
   const parentFx = await getCorpFxRate(db, parent);
   const totalUpfrontLocal = Math.round(
     anchorToCorpLiquidCapital(quote.totalUpfrontAnchor, parent, parentFx)
@@ -695,36 +855,11 @@ export async function startGroupMerge(
   if ((parent.liquidCapital ?? 0) < totalUpfrontLocal) {
     return fail("The parent corporation does not have enough cash for this merger.");
   }
-
-  let buyoutPaidAnchor = 0;
-  if (quote.effectiveMode === "cash") {
-    if (quote.fromBuyoutAnchor > 0) {
-      const boughtFrom = await executeMinorityFreezeOutBuyout(
-        db,
-        parent,
-        fromCorp,
-        quote.fromBuyoutAnchor,
-        turn,
-        now,
-        `${transitionId}:from`
-      );
-      if (!boughtFrom.ok) return boughtFrom;
-      buyoutPaidAnchor += boughtFrom.paidAnchor;
-    }
-    if (!toIsParent && quote.toBuyoutAnchor > 0) {
-      const freshParent = (await corps.findOne({ _id: parent._id })) ?? parent;
-      const boughtTo = await executeMinorityFreezeOutBuyout(
-        db,
-        freshParent,
-        toCorp,
-        quote.toBuyoutAnchor,
-        turn,
-        now,
-        `${transitionId}:to`
-      );
-      if (!boughtTo.ok) return boughtTo;
-      buyoutPaidAnchor += boughtTo.paidAnchor;
-    }
+  if (totalUpfrontLocal > 0 && corporateCashEncumbered(parent)) {
+    return fail(
+      "The parent corporation has unpaid operating or tax arrears that must settle before starting a merger.",
+      409
+    );
   }
 
   const endsTurn = turn + quote.turns;
@@ -747,7 +882,7 @@ export async function startGroupMerge(
     speedupFeeAnchor: quote.speedupFeeAnchor,
     marginPenaltyPts: quote.marginPenaltyPts,
     upfrontFeeAnchor: quote.advisory.totalFeeAnchor,
-    buyoutPaidAnchor,
+    buyoutPaidAnchor: 0,
     advisoryPerTurnAnchor: quote.advisory.advisoryPerTurnAnchor,
     ...(design
       ? {
@@ -761,6 +896,92 @@ export async function startGroupMerge(
         }
       : {}),
   };
+
+  // Reserve the overlap lock before irreversible bond payoff or minority buyouts.
+  const claimMergeSlot = await corps.updateOne(
+    {
+      _id: parent._id,
+      pendingGroupTransitions: {
+        $not: {
+          $elemMatch: {
+            $or: [
+              { fromCorpId: { $in: [fromIdHex, toIdHex] } },
+              { toCorpId: { $in: [fromIdHex, toIdHex] } },
+            ],
+          },
+        },
+      },
+    },
+    { $push: { pendingGroupTransitions: transition }, $set: { updatedAt: now } }
+  );
+  if (claimMergeSlot.matchedCount === 0) {
+    return fail(
+      "One of these corporations already has a merger or sector transfer in progress.",
+      409
+    );
+  }
+  const releaseMergeSlot = () =>
+    corps.updateOne(
+      { _id: parent._id },
+      { $pull: { pendingGroupTransitions: { id: transitionId } }, $set: { updatedAt: now } }
+    );
+
+  let bondPayoffPaidAnchor = 0;
+  let bondsMatured = 0;
+  if (bondQuote.bondCount > 0) {
+    const bondPayoff = await executeParentBondPayoff(db, {
+      parent,
+      target: fromCorp,
+      fundingSource: "parent",
+      turn,
+      now,
+    });
+    if (!bondPayoff.ok) {
+      await releaseMergeSlot();
+      return bondPayoff;
+    }
+    bondPayoffPaidAnchor = bondPayoff.paidByParent;
+    bondsMatured = bondPayoff.bondsMatured;
+  }
+
+  let buyoutPaidAnchor = 0;
+  if (quote.effectiveMode === "cash") {
+    const parentForBuyout =
+      bondsMatured > 0 ? ((await corps.findOne({ _id: parent._id })) ?? parent) : parent;
+    if (quote.fromBuyoutAnchor > 0) {
+      const boughtFrom = await executeMinorityFreezeOutBuyout(
+        db,
+        parentForBuyout,
+        fromCorp,
+        quote.fromBuyoutAnchor,
+        turn,
+        now,
+        `${transitionId}:from`
+      );
+      if (!boughtFrom.ok) {
+        if (bondsMatured === 0) await releaseMergeSlot();
+        return boughtFrom;
+      }
+      buyoutPaidAnchor += boughtFrom.paidAnchor;
+    }
+    if (!toIsParent && quote.toBuyoutAnchor > 0) {
+      const freshParent = (await corps.findOne({ _id: parent._id })) ?? parentForBuyout;
+      const boughtTo = await executeMinorityFreezeOutBuyout(
+        db,
+        freshParent,
+        toCorp,
+        quote.toBuyoutAnchor,
+        turn,
+        now,
+        `${transitionId}:to`
+      );
+      if (!boughtTo.ok) {
+        if (bondsMatured === 0 && buyoutPaidAnchor === 0) await releaseMergeSlot();
+        return boughtTo;
+      }
+      buyoutPaidAnchor += boughtTo.paidAnchor;
+    }
+  }
 
   const freshParentForFee = (await corps.findOne({ _id: parent._id })) ?? parent;
   const feeRes = await chargeRestructuringFee(db, {
@@ -778,19 +999,30 @@ export async function startGroupMerge(
       targetTurns: quote.turns,
       speedupFeeAnchor: quote.speedupFeeAnchor,
     },
-    guardedTransition: {
-      transition,
-      involvedCorpIds: [fromIdHex, toIdHex],
-    },
   });
-  if (!feeRes.ok) return feeRes;
+  if (!feeRes.ok) {
+    if (bondsMatured === 0 && buyoutPaidAnchor === 0) await releaseMergeSlot();
+    return feeRes;
+  }
+
+  if (buyoutPaidAnchor > 0) {
+    await corps.updateOne(
+      { _id: parent._id, "pendingGroupTransitions.id": transitionId },
+      { $set: { "pendingGroupTransitions.$.buyoutPaidAnchor": buyoutPaidAnchor, updatedAt: now } }
+    );
+  }
 
   await corps.updateMany(
     { _id: { $in: [fromCorp._id, toCorp._id] } },
     { $set: { "groupRestructuringPenalty.mergeUntilTurn": endsTurn, updatedAt: now } }
   );
 
-  return { ok: true, transitionId, endsTurn };
+  return {
+    ok: true,
+    transitionId,
+    endsTurn,
+    ...(bondsMatured > 0 ? { bondPayoffAnchor: bondPayoffPaidAnchor, bondsMatured } : {}),
+  };
 }
 
 export interface StartGroupSectorTransferInput {
@@ -905,28 +1137,14 @@ export async function startGroupSectorTransfer(
 
   const quote = quoteGroupSectorTransfer(sectors.length);
   const transitionId = randomUUID();
-  const feeRes = await chargeRestructuringFee(db, {
-    parent,
-    split: quote.advisory,
-    startTurn: turn,
-    durationTurns: quote.turns,
-    source: "transfer",
-    scheduleId: transitionId,
-    now,
-    meta: {
-      fromCorpId: fromCorp._id.toString(),
-      toCorpId: toCorp._id.toString(),
-      sectorCount: sectors.length,
-    },
-  });
-  if (!feeRes.ok) return feeRes;
-
   const endsTurn = turn + quote.turns;
+  const fromIdHex = fromCorp._id.toString();
+  const toIdHex = toCorp._id.toString();
   const transition = {
     id: transitionId,
     kind: "transfer" as const,
-    fromCorpId: fromCorp._id.toString(),
-    toCorpId: toCorp._id.toString(),
+    fromCorpId: fromIdHex,
+    toCorpId: toIdHex,
     fromName: fromCorp.name,
     toName: toCorp.name,
     sectorIds: uniqueIds,
@@ -938,16 +1156,30 @@ export async function startGroupSectorTransfer(
     advisoryPerTurnAnchor: quote.advisory.advisoryPerTurnAnchor,
   };
 
-  await Promise.all([
-    corps.updateOne(
-      { _id: parent._id },
-      { $push: { pendingGroupTransitions: transition }, $set: { updatedAt: now } }
-    ),
-    corps.updateMany(
-      { _id: { $in: [fromCorp._id, toCorp._id] } },
-      { $set: { "groupRestructuringPenalty.transferUntilTurn": endsTurn, updatedAt: now } }
-    ),
-  ]);
+  const feeRes = await chargeRestructuringFee(db, {
+    parent,
+    split: quote.advisory,
+    startTurn: turn,
+    durationTurns: quote.turns,
+    source: "transfer",
+    scheduleId: transitionId,
+    now,
+    meta: {
+      fromCorpId: fromIdHex,
+      toCorpId: toIdHex,
+      sectorCount: sectors.length,
+    },
+    guardedTransition: {
+      transition,
+      involvedCorpIds: [fromIdHex, toIdHex],
+    },
+  });
+  if (!feeRes.ok) return feeRes;
+
+  await corps.updateMany(
+    { _id: { $in: [fromCorp._id, toCorp._id] } },
+    { $set: { "groupRestructuringPenalty.transferUntilTurn": endsTurn, updatedAt: now } }
+  );
 
   return { ok: true, transitionId, endsTurn };
 }

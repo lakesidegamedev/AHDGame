@@ -487,4 +487,5 @@ export const RUNTIME_ACTINGAPPOINTMENTCHARGES: CollectionEntry[] = [
   { name: "casinoRounds", category: "runtime" },
 
   { name: "actionLogs", category: "runtime" },
+  { name: "actionLogArchives", category: "runtime" },
 ];

@@ -60,7 +60,7 @@ async function main() {
     NODE_ENV: "test",
     MONGODB_URI: uri,
     MONGODB_DB: target,
-    RAILWAY_SERVICE_NAME: "presidential-qualification",
+    AHD_SERVICE_NAME: "presidential-qualification",
   });
   // Qualification never sends requests to external services or player channels.
   globalThis.fetch = async () => {

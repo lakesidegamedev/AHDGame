@@ -1,3 +1,7 @@
+import { SupplyExpirationBanner } from "@/components/budget/SupplyExpirationBanner";
+import { getDb } from "@/lib/mongodb";
+import { loadNationalSupplyExpirationSummary } from "@/lib/appropriations/expiration";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import type { Metadata } from "next";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { COUNTRY_DISPLAY_LABELS } from "@/lib/constants/countryDisplayLabels";
@@ -5,6 +9,8 @@ import { getTreasuryIdentity } from "@/lib/constants/treasuryIdentity";
 import { publicPageMetadata } from "@/lib/siteMetadata";
 import { COUNTRY_LABELS } from "./BudgetLabels";
 import { NationalBudgetClient } from "./NationalBudgetClient";
+
+export const dynamic = "force-dynamic";
 
 interface PageProps {
   params: Promise<{ code: string }>;
@@ -33,12 +39,24 @@ export default async function NationalBudgetPage({ params }: PageProps) {
   const labelsKey = Object.hasOwn(COUNTRY_LABELS, countryId)
     ? (countryId as keyof typeof COUNTRY_LABELS)
     : "US";
+  const expiration =
+    (await resolveAppropriationsStartTurn()) !== null
+      ? await loadNationalSupplyExpirationSummary(await getDb(), countryId)
+      : null;
   return (
-    <NationalBudgetClient
-      countryId={countryId}
-      labels={COUNTRY_LABELS[labelsKey]}
-      treasuryIdentity={getTreasuryIdentity(countryId)}
-      executiveLabel={COUNTRY_DISPLAY_LABELS[countryId].executiveLabel}
-    />
+    <>
+      {expiration && (
+        <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6">
+          <SupplyExpirationBanner expiration={expiration} />
+        </div>
+      )}
+      <NationalBudgetClient
+        useVotingDocket={expiration != null}
+        countryId={countryId}
+        labels={COUNTRY_LABELS[labelsKey]}
+        treasuryIdentity={getTreasuryIdentity(countryId)}
+        executiveLabel={COUNTRY_DISPLAY_LABELS[countryId].executiveLabel}
+      />
+    </>
   );
 }

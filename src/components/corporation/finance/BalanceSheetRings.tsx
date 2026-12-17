@@ -22,6 +22,7 @@ export function balanceSheetSegments(
     ["fund", "Index fund holdings", a.fundHoldingsValue],
     ["imf", "IMF facility loans", a.imfFacilityReceivablesValue],
     ["tech", "Technology", a.techAssetValue],
+    ["other", "Other estimated assets", a.otherAssetValue],
   ];
   const assets = assetLines
     .filter((line): line is [string, string, number] => isPositive(line[2]))

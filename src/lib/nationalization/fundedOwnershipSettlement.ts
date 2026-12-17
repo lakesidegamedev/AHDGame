@@ -150,14 +150,17 @@ export async function settleFundedWholeCorpShareholderPool(
     treasuryFilter.currencyCode =
       budget.currencyCode === null ? { $type: 10 } : budget.currencyCode;
   else treasuryFilter.currencyCode = { $exists: false };
+  const resetTarget = context.resetTreasuryTargets?.get(input.countryId);
   const legs: TransitionLeg[] = [
     {
       kind: "debit",
       amount: treasuryLocal,
       valuation: { currencyCode: treasuryCurrency, localPerAnchor: treasuryLocal / totalAnchor },
-      collection: "federalBudget",
-      filter: { ...treasuryFilter, treasuryCashLocal: { $gte: treasuryLocal } },
-      path: "treasuryCashLocal",
+      collection: resetTarget ? resetTarget.collection : "federalBudget",
+      filter: resetTarget
+        ? { ...resetTarget.filter, cash: { $gte: treasuryLocal } }
+        : { ...treasuryFilter, treasuryCashLocal: { $gte: treasuryLocal } },
+      path: resetTarget ? resetTarget.path : "treasuryCashLocal",
       note: "Fund whole-corporation nationalization shareholder pool",
     },
   ];
@@ -167,9 +170,9 @@ export async function settleFundedWholeCorpShareholderPool(
       kind: "credit",
       amount,
       valuation: { currencyCode: treasuryCurrency, localPerAnchor: amount / floatPayout },
-      collection: "federalBudget",
-      filter: treasuryFilter,
-      path: "treasuryCashLocal",
+      collection: resetTarget ? resetTarget.collection : "federalBudget",
+      filter: resetTarget ? resetTarget.filter : treasuryFilter,
+      path: resetTarget ? resetTarget.path : "treasuryCashLocal",
       note: "Return the public-float shareholder allocation to Treasury",
     });
   }
@@ -402,6 +405,7 @@ export async function settleFundedWholeCorpLiquidation(
       treasuryFilter.currencyCode =
         budget.currencyCode === null ? { $type: 10 } : budget.currencyCode;
     else treasuryFilter.currencyCode = { $exists: false };
+    const resetTarget = context.resetTreasuryTargets?.get(input.countryId);
     legs.push({
       kind: "credit",
       amount: treasuryLocal,
@@ -409,9 +413,9 @@ export async function settleFundedWholeCorpLiquidation(
         currencyCode: treasuryCurrency,
         localPerAnchor: treasuryLocal / input.treasuryCashAnchor,
       },
-      collection: "federalBudget",
-      filter: treasuryFilter,
-      path: "treasuryCashLocal",
+      collection: resetTarget ? resetTarget.collection : "federalBudget",
+      filter: resetTarget ? resetTarget.filter : treasuryFilter,
+      path: resetTarget ? resetTarget.path : "treasuryCashLocal",
       note: "Return the frozen residual liquidation cash to Treasury",
     });
   }

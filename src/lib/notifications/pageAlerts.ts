@@ -16,6 +16,7 @@ export const PAGE_ALERT_TYPES = new Set<NotificationType>([
   "crisis",
   "world_event_offered",
   "party_join_request",
+  "party_expel_vote_opened",
   "office_removal_vote_opened",
   "coalition_disband_vote_started",
   "corp_bond_due_soon",
@@ -90,6 +91,7 @@ export function pageAlertDestination(
     case "running_mate_invite":
     case "election_opened":
       return target("/campaign-manager");
+    case "party_expel_vote_opened":
     case "office_removal_vote_opened":
       return target(context.party ? partyUrl(country, context.party) : partiesUrl(country));
     case "coalition_join_request":
@@ -100,6 +102,7 @@ export function pageAlertDestination(
     case "national_leadership_election_opened":
     case "leadership_election_opened":
     case "committee_election_opened":
+    case "committee_leadership_vote_eligible":
     case "party_join_request": {
       const party = segment(m.partyId) ?? context.party;
       const page = source ?? (party ? partyUrl(country, party) : partiesUrl(country));

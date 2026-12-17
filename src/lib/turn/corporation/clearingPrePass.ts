@@ -1,3 +1,4 @@
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 import { sectorDeliveryLimited } from "./deliveryLimited";
 import { outputPlacementRatios, revenuePlacementRatios } from "@/lib/market/rules/outputPlacement";
 import {
@@ -107,6 +108,7 @@ import { clearingFillMeasured } from "./sectorTelemetry";
  * place, and returns the breach texts, loyalty updates, and contract maps.
  */
 export interface ClearingPrePassInput {
+  sharedCache?: Pick<import("./sectorTurnSharedCache").SectorTurnSharedCache, "strategyRatesFor">;
   groupMembership?: import("@/lib/corporations/groups/groupMembership").GroupMembership;
   lookups: Awaited<ReturnType<typeof buildCorporationLookups>>;
   market: MarketContext;
@@ -125,6 +127,7 @@ export interface ClearingPrePassInput {
   qualityPremiumPricingEnabled: boolean;
   politicalMediaOrders?: readonly PoliticalMediaOrderForClearing[];
   treasuryCashLedgerEnabled: boolean;
+  resetTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>;
   /**
    * True on a funded producer turn. The funded market settles every plant's
    * sales and input purchases itself and does not honour own-group sourcing,
@@ -221,6 +224,17 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
   let politicalMediaSettlementPlans: ClearingPrePassResult["politicalMediaSettlementPlans"] = [];
   // Brand loyalty (A2, shadow-safe): per-sector meta captured during the
   // clearing-input build, joined to clearing results after the pass.
+  // The same strategy can appear at many plants. Extraction filtering
+  // creates a separate supply object when state resources apply.
+  const loyaltyOutputs = new WeakMap<object, string[]>();
+  const commoditiesFor = (supply: Partial<Record<CommodityType, number>>) => {
+    let names = loyaltyOutputs.get(supply);
+    if (!names) {
+      names = Object.keys(supply).filter((key) => (supply[key as CommodityType] ?? 0) > 0);
+      loyaltyOutputs.set(supply, names);
+    }
+    return names;
+  };
   const loyaltySectorMeta = new Map<
     string,
     {
@@ -347,15 +361,19 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
           }
         }
         if (!clears && !preparesSupplier && !brandLoyaltyEnabled) continue;
-        const baseRates = getEffectiveStrategyRates(
-          sector.sectorType,
-          sector.strategyId ?? "standard",
-          sector.transitionFromStrategyId,
-          sector.transitionStartTurn,
-          turn ?? 0,
-          lookups.preset,
-          lookups.hardwareInputReliefStartTurn
-        );
+        // A funded non-media plant only reads this mix for loyalty and
+        // supply commitments. Media still builds its own clearing offer.
+        const baseRates =
+          (!clears ? input.sharedCache?.strategyRatesFor(sector, turn ?? 0, false) : undefined) ??
+          getEffectiveStrategyRates(
+            sector.sectorType,
+            sector.strategyId ?? "standard",
+            sector.transitionFromStrategyId,
+            sector.transitionStartTurn,
+            turn ?? 0,
+            lookups.preset,
+            lookups.hardwareInputReliefStartTurn
+          );
         // Same remap the world ledger applies (computeRawSupplyDemand): bloc
         // media offers state broadcasting, not advertising; disagreement makes
         // clearing's lagged-supply reconciliation misfire. A sector cannot offer a
@@ -377,9 +395,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
           loyaltySectorMeta.set(sectorId, {
             corpId,
             revenueAnchor,
-            commodities: Object.keys(rates.supply ?? {}).filter(
-              (commodity) => (rates.supply?.[commodity as CommodityType] ?? 0) > 0
-            ),
+            commodities: commoditiesFor(rates.supply ?? {}),
             ...(fundedLoyaltyEpoch
               ? { fundedFill: fundedTakenShare(sector, fundedLoyaltyEpoch, turn ?? 0) }
               : {}),
@@ -728,9 +744,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
           loyaltySectorMeta.set(sectorId, {
             corpId,
             revenueAnchor,
-            commodities: Object.keys(rates.supply ?? {}).filter(
-              (c) => (rates.supply?.[c as keyof typeof rates.supply] ?? 0) > 0
-            ),
+            commodities: commoditiesFor(rates.supply ?? {}),
             ...(fundedLoyaltyEpoch && sector.sectorType !== "media"
               ? { fundedFill: fundedTakenShare(sector, fundedLoyaltyEpoch, turn ?? 0) }
               : {}),
@@ -834,7 +848,13 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
     market.deliveryLimitedBySectorId = deliveryLimitedBySectorId;
     market.deliveryLimitedClassBySectorId = deliveryLimitedClassBySectorId;
     const groupSupply = market.groupSupplyEnabled
-      ? buildGroupSupplyContext(lookups, turn ?? 0, settleableAgreements, input.groupMembership)
+      ? buildGroupSupplyContext(
+          lookups,
+          turn ?? 0,
+          settleableAgreements,
+          input.groupMembership,
+          fundedProducerTurn ? sectorCorpId : undefined
+        )
       : undefined;
     market.groupSupplyCommittedInputsBySector = groupSupply?.committedOutputBySector
       ? committedInputsBySector(groupSupply.buyersByCommodity)
@@ -1037,13 +1057,19 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
           : undefined;
         if (!currencyCode || !Number.isFinite(localPerAnchor) || !(localPerAnchor! > 0)) continue;
         const currencyCodePresent = Object.prototype.hasOwnProperty.call(budget, "currencyCode");
+        const resetTarget = input.resetTargets?.get(budget.countryId);
         fallbackTreasuryByCountry.set(budget.countryId, {
           budgetId: String(budget._id),
           currencyCode,
           currencyCodePresent,
           ...(currencyCodePresent ? { rawCurrencyCode: budget.currencyCode ?? null } : {}),
           localPerAnchor: localPerAnchor!,
-          balancePath: treasuryCashLedgerEnabled ? "treasuryCashLocal" : "treasuryBalance",
+          balancePath: resetTarget
+            ? "cash"
+            : treasuryCashLedgerEnabled
+              ? "treasuryCashLocal"
+              : "treasuryBalance",
+          ...(resetTarget ? { resetWorldId: resetTarget.worldId } : {}),
         });
       }
 

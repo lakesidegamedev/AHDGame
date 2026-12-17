@@ -779,7 +779,7 @@ describe("signal: session_handoff", () => {
     for (let d = 0; d < 4; d++) {
       const day = base + d * DAY_MS;
       for (let m = 0; m <= 20; m += 5) a.push(new Date(day + m * MIN_MS));
-      for (let m = 60; m <= 80; m += 5) a.push(new Date(day + m * MIN_MS));
+      for (let m = 60; m <= 85; m += 5) a.push(new Date(day + m * MIN_MS));
       for (let m = 15; m <= 55; m += 5) b.push(new Date(day + m * MIN_MS));
       for (let m = 90; m <= 130; m += 5) b.push(new Date(day + m * MIN_MS));
     }

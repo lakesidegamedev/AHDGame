@@ -210,6 +210,10 @@ describe("evaluateSovereignAuctionForCountry — happy paths", () => {
 
     const result = await evaluateSovereignAuctionForCountry(db, "US", 600, 1_700_000_000_000);
     expect(result).not.toBeNull();
+    expect(loadCountrySovereignSnapshot).toHaveBeenCalledWith(db, "US", 600, {
+      budget: expect.objectContaining({ _id: "federal", failedAuctionConsecutiveCount: 2 }),
+      requiredIssuance: 1_000_000_000,
+    });
     expect(result!.outcome).toBe("fullySubscribed");
     expect(result!.firedThisEvaluation).toBe(false);
     expect(budgetSetCalls).toHaveLength(1);

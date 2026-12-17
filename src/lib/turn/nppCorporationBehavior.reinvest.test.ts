@@ -30,6 +30,8 @@ import {
   CAPACITY_BUILD_TURNS,
   computeBuildCost,
 } from "@/lib/constants/capacityEconomy";
+import { plantSizeUnits } from "@/lib/constants/facilityQuantum";
+import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
 import { CAPITAL_DEPRECIATION_PER_TURN } from "@/lib/market/capital";
 import { foundingStarterUnits } from "@/lib/corporations/foundingPlant";
 import type { PlacementSignals } from "@/lib/turn/npp/marketSignals";
@@ -216,7 +218,14 @@ describe("NPP capacity reinvestment — a selling-out, fully-utilized plant grow
     const expectedUnits = (s.capitalStock ?? 0) * CAPITAL_DEPRECIATION_PER_TURN + expectedGrowth;
     expect(order.unitsOrdered).toBeCloseTo(expectedUnits, 6);
     expect(order.startTurn).toBe(TURN);
-    expect(order.onlineTurn).toBe(TURN + CAPACITY_BUILD_TURNS("manufacturing"));
+    expect(order.onlineTurn).toBe(
+      TURN +
+        pacedBuildTurns({
+          baseTurns: CAPACITY_BUILD_TURNS("manufacturing"),
+          unitsOrdered: order.unitsOrdered,
+          plantUnits: plantSizeUnits("manufacturing"),
+        })
+    );
     expect(order.costPaidAnchor).toBeGreaterThan(0);
 
     // CIP has one writer in sectorTurn, which derives it from this queue.

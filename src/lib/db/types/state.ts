@@ -11,6 +11,8 @@ export interface State {
   _id: string;
   countryId: CountryId;
   regionType?: RegionType;
+  /** Treaty that joined this region to its current country's regular institutions. */
+  regionalAccession?: { fromCountryId: CountryId; turn: number };
   /** For constituencies/sub-regions: the parent nation or province ID */
   parentRegionId?: string;
   name: string;

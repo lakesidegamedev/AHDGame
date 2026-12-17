@@ -173,4 +173,25 @@ describe("experimental desktop menu integration", () => {
     expect(icon?.getAttribute("shape-rendering")).toBe("crispEdges");
     expect(icon?.querySelector("rect")?.hasAttribute("fill")).toBe(false);
   });
+
+  it("adds a direct Federal Reserve shortcut for Fed Chair and FOMC Governor in Your shortcuts", async () => {
+    const { unmount } = renderNav("cards", "en", {
+      centralBankOffice: { countryCode: "us", role: "chair", href: "/centralbank/usd" },
+    });
+    const { panel } = await openNation();
+    const chairLink = within(panel).getByRole("link", { name: "Federal Reserve" });
+    expect(chairLink.getAttribute("href")).toBe("/centralbank/usd");
+    unmount();
+
+    renderNav("cards", "en", {
+      centralBankOffice: {
+        countryCode: "us",
+        role: "governor",
+        href: "/centralbank/usd?tab=committee",
+      },
+    });
+    const { panel: govPanel } = await openNation();
+    const govLink = within(govPanel).getByRole("link", { name: "Federal Reserve (FOMC)" });
+    expect(govLink.getAttribute("href")).toBe("/centralbank/usd?tab=committee");
+  });
 });

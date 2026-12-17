@@ -51,6 +51,8 @@ export {
 } from "./bankTreasuryShared";
 import { markBankTreasury, runReceipt } from "./bankTreasuryReceipt";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { loadLockedSovereignBudgets } from "@/lib/sovereignDefault/marketAccessRead";
+import { isSovereignMarketLocked } from "@/lib/sovereignDefault/rules/marketAccess";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bankTreasuryTradesCollection } from "@/lib/db/repositories/bankTreasuryTrades";
@@ -61,6 +63,7 @@ type TreasuryReadSnapshot = {
   bank?: Pick<BankState, "_id" | "bankCharter">;
   cashFloor?: Awaited<ReturnType<typeof bankCashFloor>>;
   cashFloorContext?: CashFloorContext;
+  includePrimaryOffers?: boolean;
   sweepPools?: Map<CurrencyCode, BondPoolQuoteSnapshot>;
   deferMark?: (bank: BankCharter, mark: number) => void;
 };
@@ -86,6 +89,7 @@ export async function getBankTreasuryOverview(
     ));
   const charter = bank?.bankCharter;
   if (!charter || charter.status !== "active") return null;
+  const includePrimaryOffers = policy.sovereignPrimary && preloaded?.includePrimaryOffers !== false;
   const currency = charter.currency;
   const bonds =
     preloaded?.bonds ??
@@ -99,14 +103,32 @@ export async function getBankTreasuryOverview(
           {
             $or: [
               { publicFloat: { $gt: 0 } },
-              ...(policy.sovereignPrimary ? [{ unsoldUnits: { $gt: 0 } }] : []),
+              ...(includePrimaryOffers ? [{ unsoldUnits: { $gt: 0 } }] : []),
               { holders: { $elemMatch: { bankId, charteredTurn: charter.charteredTurn } } },
             ],
           },
         ],
       })
       .toArray());
-  const pools = preloaded?.pools ?? (await loadBondPoolsByCurrency(db));
+  const [pools, lockedIssuers] = await Promise.all([
+    preloaded?.pools ?? loadBondPoolsByCurrency(db),
+    loadLockedSovereignBudgets(
+      db,
+      includePrimaryOffers
+        ? bonds.flatMap((bond) =>
+            bond.countryId && (bond.unsoldUnits ?? 0) > 0
+              ? [getNationalBudgetId(bond.countryId)]
+              : []
+          )
+        : [],
+      turn
+    ),
+  ]);
+  const primaryAvailable = (bond: Bond) =>
+    includePrimaryOffers &&
+    bond.countryId != null &&
+    !lockedIssuers.has(getNationalBudgetId(bond.countryId)) &&
+    (bond.unsoldUnits ?? 0) > 0;
   const cashFloor =
     preloaded?.cashFloor ??
     (await bankCashFloor(
@@ -122,11 +144,7 @@ export async function getBankTreasuryOverview(
   const eligibleBonds = bonds.filter((bond) => {
     if (bondPoolCurrency(bond) !== currency) return false;
     const units = activeHolderUnits(bond.holders ?? [], bankId, charter.charteredTurn);
-    return (
-      (bond.publicFloat ?? 0) > 0 ||
-      (policy.sovereignPrimary && (bond.unsoldUnits ?? 0) > 0) ||
-      units > 0
-    );
+    return (bond.publicFloat ?? 0) > 0 || primaryAvailable(bond) || units > 0;
   });
   const pool = poolSnapshot(pools.get(currency));
   const quotes: LoadedBondQuote[] = await Promise.all(
@@ -162,8 +180,7 @@ export async function getBankTreasuryOverview(
     };
     if ((bond.publicFloat ?? 0) > 0 || units > 0) positions.push(position);
     if (
-      policy.sovereignPrimary &&
-      (bond.unsoldUnits ?? 0) > 0 &&
+      primaryAvailable(bond) &&
       ["investment", "universal"].includes(charter.type) &&
       bond.maturityTurn > turn &&
       bond.currencyCode === currency &&
@@ -184,7 +201,7 @@ export async function getBankTreasuryOverview(
     autoSweep: charter.sovereignTreasuryAutoSweep === true,
     fundingRatePercent: cashFloor.fundingRatePercent,
     positions,
-    ...(policy.sovereignPrimary ? { primaryOffers } : {}),
+    ...(includePrimaryOffers ? { primaryOffers } : {}),
   };
 }
 
@@ -491,7 +508,7 @@ export async function tradeBankTreasuryBill(
     const budgetId = getNationalBudgetId(bond.countryId!);
     const budget = await federalBudgetCollection(db).findOne(
       { _id: budgetId },
-      { projection: { currencyCode: 1 } }
+      { projection: { currencyCode: 1, marketAccessLockedUntilTurn: 1 } }
     );
     if (!budget || budget.currencyCode !== charter.currency)
       return {
@@ -501,6 +518,15 @@ export async function tradeBankTreasuryBill(
         units: 0,
         amountLocal: 0,
         error: "The issuer has no matching funded Treasury cash account",
+      };
+    if (isSovereignMarketLocked(budget.marketAccessLockedUntilTurn, input.turn))
+      return {
+        status: "rejected",
+        tradeId,
+        side: input.side,
+        units: 0,
+        amountLocal: 0,
+        error: "The issuer's primary market is locked during sovereign recovery",
       };
     const accounting = await loadPrimaryAccounting(db);
     const localPerAnchor = primaryFinancingRate(accounting, bond.countryId!, charter.currency);
@@ -805,9 +831,13 @@ export async function sweepBankTreasury(
       pools: preloaded?.pools,
       bank,
       cashFloor,
+      includePrimaryOffers: false,
     });
   } else {
-    preloadedOverview = await getBankTreasuryOverview(db, bankId, policy, turn, preloaded);
+    preloadedOverview = await getBankTreasuryOverview(db, bankId, policy, turn, {
+      ...preloaded,
+      includePrimaryOffers: false,
+    });
     bank =
       (await corporationsCollection<BankState>(db).findOne(
         { _id: bankId, "bankCharter.status": "active" },

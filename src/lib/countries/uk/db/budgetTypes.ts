@@ -41,6 +41,7 @@ export interface UKBudget {
   /** Legacy unshipped v1 field. Never execute these percentages. */
   spendingAllocations?: Record<string, number>;
   tabledAt?: Date | null;
+  voteBillId?: ObjectId;
   resolvedAt?: Date | null;
   votesFor?: number;
   votesAgainst?: number;

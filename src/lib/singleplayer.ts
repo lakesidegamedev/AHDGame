@@ -49,6 +49,8 @@ function flagIsSet(value: string | undefined): boolean {
  */
 function deploymentSignals(env: SingleplayerEnv = serverEnv()): string[] {
   const signals: string[] = [];
+  if (env.AHD_DEPLOYMENT_ENVIRONMENT) signals.push("AHD_DEPLOYMENT_ENVIRONMENT");
+  if (env.AHD_SERVICE_NAME) signals.push("AHD_SERVICE_NAME");
   if (env.RAILWAY_ENVIRONMENT_NAME) signals.push("RAILWAY_ENVIRONMENT_NAME");
   if (env.RAILWAY_SERVICE_NAME) signals.push("RAILWAY_SERVICE_NAME");
   if (env.RAILWAY_PROJECT_ID) signals.push("RAILWAY_PROJECT_ID");

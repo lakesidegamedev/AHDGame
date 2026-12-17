@@ -19,6 +19,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
+import { recordPresidentialRatificationVote } from "@/lib/countries/us/elections/presidentialRatification";
 import {
   loadStatePartyRefundCaps,
   refundStatePartyStrength,
@@ -261,6 +262,7 @@ export async function finalizeStateBillEnactment(
     enactment: "Bill enactment hook failed (state bill):",
   });
   if (
+    bill.supplyPlan !== undefined ||
     (bill.provisions?.length ?? 0) > 0 ||
     (bill.legislationTypeId != null && bill.effectDirection != null)
   ) {
@@ -369,7 +371,7 @@ export async function processStateBillTimers(
           ],
         },
         { $set: { status: chamberVote.closingStatus, updatedAt: now } },
-        { returnDocument: "before" }
+        { returnDocument: "before", projection: { supplyStatement: 0 } }
       );
       if (!claimed) return false;
       // Restore the original status so resolveStateBillVoting can compute
@@ -430,7 +432,7 @@ export async function processStateBillTimers(
             updatedAt: now,
           },
         },
-        { returnDocument: "before" }
+        { returnDocument: "before", projection: { supplyStatement: 0 } }
       );
       if (!claimed) return false;
       await recordStateBillStatusChange(
@@ -479,7 +481,7 @@ export async function processStateBillTimers(
           ],
         },
         { $set: { status: override.closingStatus, updatedAt: now } },
-        { returnDocument: "before" }
+        { returnDocument: "before", projection: { supplyStatement: 0 } }
       );
       if (!claimed) return false;
       const bill: StateBill = { ...claimed, status: override.status };
@@ -552,6 +554,33 @@ async function resolveStateBillVoting(
   );
   const votesFor = totals.for;
   const votesAgainst = totals.against;
+
+  if (bill.usPresidentialAmendmentId) {
+    const approved = didPass(votesFor, votesAgainst);
+    const status = approved ? "enacted" : "failed";
+    await recordPresidentialRatificationVote(
+      db,
+      bill,
+      approved ? "approved" : "rejected",
+      currentTurn,
+      now
+    );
+    await stateBillsCollection(db).updateOne(
+      { _id: bill._id, status: chamberVote.closingStatus },
+      {
+        $set: {
+          status,
+          votesFor,
+          votesAgainst,
+          votesAbstain: totals.abstain,
+          voteSnapshot,
+          updatedAt: now,
+          ...(approved ? { passedAt: now, enactedAt: now } : { failedAt: now }),
+        },
+      }
+    );
+    return;
+  }
 
   // Note: Archetype approval impacts are now applied at bill enactment,
   // not at chamber voting, so voters see effects based on policy change.

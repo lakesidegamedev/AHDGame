@@ -23,8 +23,27 @@ import { corpCapitalToAnchor, loadFxRatesByCurrency } from "@/lib/currency/corpo
 import { calculateBondYieldToMaturityPercent } from "@/lib/constants/bonds";
 import { conditionalJson } from "@/lib/api/conditionalJson";
 import { parsePreviewRows, topBondsForPreview } from "@/lib/market/overviewPreview";
+import {
+  BOND_PAGE_SIZE,
+  countBonds,
+  parseBondListingQuery,
+  selectBondPage,
+} from "@/lib/bonds/listing";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+
+/** An empty listing in the shape the bonds tab expects. */
+function emptyListing() {
+  return {
+    bonds: [],
+    totalOutstanding: 0,
+    totalCount: 0,
+    page: 1,
+    pageSize: BOND_PAGE_SIZE,
+    totalPages: 1,
+    counts: { corpActive: 0, corpDefaulted: 0, sovActive: 0, sovDefaulted: 0 },
+  };
+}
 
 /**
  * GET /api/bonds
@@ -44,7 +63,7 @@ export async function GET(request: Request) {
       const enabledCountries = await getEnabledCountryIds();
       const requiredCountry = exchange ? getCountryForExchange(exchange) : undefined;
       if (requiredCountry && !enabledCountries.includes(requiredCountry as CountryId)) {
-        return NextResponse.json({ bonds: [], totalOutstanding: 0 });
+        return NextResponse.json(emptyListing());
       }
     }
 
@@ -85,7 +104,7 @@ export async function GET(request: Request) {
     ]);
 
     if (bonds.length === 0) {
-      return NextResponse.json({ bonds: [], totalOutstanding: 0 });
+      return NextResponse.json(emptyListing());
     }
 
     // Get all issuing corporations
@@ -198,12 +217,33 @@ export async function GET(request: Request) {
       };
     });
 
+    // One page of rows, never the whole book: the browser gets the payload
+    // unencoded (`no-transform` blocks edge compression), so a full listing of
+    // thousands of issues is what stalls the bonds tab on mobile.
+    const counts = countBonds(bondListings);
+    const previewRows = parsePreviewRows(url.searchParams.get("preview"));
+    const selected = selectBondPage(bondListings, parseBondListingQuery(url.searchParams));
+    const page =
+      previewRows !== null
+        ? {
+            bonds: topBondsForPreview(bondListings, previewRows),
+            totalCount: Math.min(bondListings.length, previewRows),
+            page: 1,
+            pageSize: previewRows,
+            totalPages: 1,
+          }
+        : selected;
+
     // Per-user (enabled-country filtered) — ETag/304 saves egress on unchanged
     // polls; not shared-cached to avoid cross-country-access leakage.
-    const previewRows = parsePreviewRows(url.searchParams.get("preview"));
     return conditionalJson(request, {
-      bonds: previewRows ? topBondsForPreview(bondListings, previewRows) : bondListings,
+      bonds: page.bonds,
       totalOutstanding: totalOutstandingAnchor,
+      totalCount: page.totalCount,
+      page: page.page,
+      pageSize: page.pageSize,
+      totalPages: page.totalPages,
+      counts,
     });
   } catch (error) {
     return handleRouteError(error, { request, route: "/api/bonds" });

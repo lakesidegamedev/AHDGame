@@ -123,7 +123,7 @@ describe("POST /api/admin/elections/resolve-primaries", () => {
     );
     db.collection("politicalParties");
     db.collectionMocks.politicalParties.find.mockReturnValue(makeCursor([]));
-    const { fetchEnrichedCandidates } = await import("@/lib/elections/engine");
+    const { fetchEnrichedCandidates } = await import("@/lib/elections/engine/candidateEnrichment");
     vi.mocked(fetchEnrichedCandidates).mockResolvedValue(
       candidates.map((candidate) => ({
         candidateId: candidate._id.toString(),

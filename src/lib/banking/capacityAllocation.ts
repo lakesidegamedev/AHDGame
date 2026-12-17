@@ -89,6 +89,15 @@ export async function abandonBankImpact(
   db: Db,
   corp: Corporation,
   sector: Pick<CorporateSector, "_id" | "sectorType">
+) {
+  return bulkAbandonBankImpact(db, corp, [sector]);
+}
+
+/** Deposit ceiling after all selected sites have left the company. */
+export async function bulkAbandonBankImpact(
+  db: Db,
+  corp: Corporation,
+  selected: Pick<CorporateSector, "_id" | "sectorType">[]
 ): Promise<{
   ceilingBefore: number;
   ceilingAfter: number;
@@ -97,7 +106,7 @@ export async function abandonBankImpact(
 } | null> {
   const charter = corp.bankCharter;
   if (
-    sector.sectorType !== "financial" ||
+    !selected.some((sector) => sector.sectorType === "financial") ||
     !isDepositTakingCharter(charter) ||
     charter.status !== "active"
   )
@@ -114,7 +123,8 @@ export async function abandonBankImpact(
   const share = getBranchCapacityShare(charter);
   const units = (rows: typeof sectors) =>
     rows.reduce((sum, s) => sum + financialSectorCapacityUnits(s, eraUnitScale), 0);
-  const remaining = sectors.filter((s) => !s._id.equals(sector._id as ObjectId));
+  const leavingIds = new Set(selected.map((sector) => sector._id.toHexString()));
+  const remaining = sectors.filter((sector) => !leavingIds.has(sector._id.toHexString()));
   const deposits =
     typeof charter.totalDeposits === "number" && Number.isFinite(charter.totalDeposits)
       ? charter.totalDeposits

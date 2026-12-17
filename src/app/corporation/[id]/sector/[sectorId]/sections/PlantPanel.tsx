@@ -8,7 +8,8 @@ import { computeRawFacilityWear } from "@/lib/corporations/rules/sectorMoneySumm
 import { useTranslations } from "next-intl";
 import { COLD_CAPACITY_UPKEEP_FRACTION } from "@/lib/corporations/investment/rules";
 import CapacityRecovery from "../components/CapacityRecovery";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import RetirePlantsDialog from "../components/RetirePlantsDialog";
 import Link from "next/link";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { Button } from "@/components/ui";
@@ -58,6 +59,7 @@ interface PlantPanelProps {
   onMothball: () => void;
   onReactivate: () => void;
   onResize?: (activePercent: number) => void;
+  onRetire?: (count: number, snapshot: string) => Promise<boolean>;
 }
 
 /**
@@ -82,8 +84,10 @@ export default function PlantPanel({
   onMothball,
   onReactivate,
   onResize,
+  onRetire,
 }: PlantPanelProps) {
   const t = useTranslations("corporations.sectorInvestment");
+  const [retirementOpen, setRetirementOpen] = useState(false);
   const plantSizing = {
     sectorType,
     strategyId: plants.strategyId,
@@ -425,6 +429,11 @@ export default function PlantPanel({
                             : `ready on turn ${o.onlineTurn} (${o.turnsRemaining} to go) · only finished ${vocab.plural} run · paid ${moneyWithAnchor(orderMoney.paid)}`
                           : `arrives next turn · paid ${moneyWithAnchor(orderMoney.paid)}`}
                       </p>
+                      {o.accelerated && o.acceleratedFromTurn != null && (
+                        <p className="mt-1 text-body-sm text-warning">
+                          {`Brought forward to turn ${o.onlineTurn} (was turn ${o.acceleratedFromTurn}): this market is short of what these ${sites} make, so the remaining build time was halved.`}
+                        </p>
+                      )}
                     </div>
                     {isCeo && o.turnsRemaining > 0 && (
                       <button
@@ -492,6 +501,29 @@ export default function PlantPanel({
           </p>
         </div>
       ) : null}
+
+      {isCeo && onRetire && plants.retirement && (
+        <div className="mt-4">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={busy}
+            onClick={() => setRetirementOpen(true)}
+          >
+            Retire {sites}
+          </Button>
+          {retirementOpen && (
+            <RetirePlantsDialog
+              quote={plants.retirement}
+              sectorType={sectorType}
+              busy={busy}
+              error={message}
+              onClose={() => setRetirementOpen(false)}
+              onRetire={onRetire}
+            />
+          )}
+        </div>
+      )}
 
       <DetailsDisclosure className="mt-4">
         <dl className="space-y-1.5 text-body-sm">

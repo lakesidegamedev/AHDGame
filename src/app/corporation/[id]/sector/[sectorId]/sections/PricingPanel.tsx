@@ -277,13 +277,7 @@ export default function PricingPanel({
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-heading font-bold text-foreground">Pricing &amp; sales</h2>
-            <span
-              className={`rounded-full border px-2.5 py-0.5 text-body-sm font-semibold ${
-                pricingMode === "costPlus"
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
-                  : "border-primary/40 bg-primary/15 text-primary"
-              }`}
-            >
+            <span className="rounded-md border border-card-border bg-card-muted/60 px-2 py-0.5 text-body-sm font-medium text-muted">
               {pricingMode === "costPlus"
                 ? `${costPlusText("costPlusMode")} · ${postureLabel(draft ?? 0.1)}`
                 : `${costPlusText("marketMode")} · ${draft == null ? "Auto" : postureLabel(draft)}`}

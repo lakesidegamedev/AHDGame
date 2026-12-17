@@ -52,6 +52,7 @@ export interface InflationBreakdown {
   moneySupply?: number;
   expectations?: number;
   inertia: number;
+  reconciliation?: number;
 }
 
 export interface BalanceSheet {
@@ -96,6 +97,9 @@ export interface BankFinancials {
   savingsInterestExpenseLifetime: number;
   locInterestAccruedLifetime: number;
   locInterestReceivedLifetime: number;
+  sbaOutstanding?: number;
+  sbaInterestReceived?: number;
+  sbaInterestPaid?: number;
   netInterestIncomeLifetime: number;
 }
 

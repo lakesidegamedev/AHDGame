@@ -177,6 +177,8 @@ export interface CareerEvent {
   electionId?: string;
   /** Executive term won at a founding (pre-iteration, cycle 0) election; excluded from the executive term limit, still a served term for display. */
   foundingTerm?: boolean;
+  /** Executive term succeeded to with half the term or less remaining; excluded from the executive term limit, still a served term for display (the 22nd Amendment rule). */
+  shortPartialTerm?: boolean;
   /** For took_post / left_post events */
   postCategory?: CareerPostCategory;
   postKey?: string;
@@ -189,6 +191,7 @@ export interface CareerEvent {
 }
 
 export interface Character {
+  partyPositionRevision?: number;
   /** Write fence shared by concurrent news publications and their cooldown checks. */
   newsPublicationRevision?: number;
   /** Atomic stock-credit evidence, retained until an immutable tax plan is published. */
@@ -242,10 +245,11 @@ export interface Character {
   /** CEO NI tier granted at the last action refresh, null when none. */
   ceoNiTier?: "major" | "standard" | null;
   /**
-   * Political-influence decay multiplier applied at the last action refresh:
-   * above 1 for members of the party holding the national executive.
+   * Home-state influence decay multiplier applied at the last action refresh.
    */
   politicalInfluenceDecayMultiplier?: number;
+  /** Favorability cost of government accountability at the last action refresh. */
+  governmentFavorabilityDrain?: number;
   /** Chamber leadership plus Supreme Court AP granted at the last action refresh. */
   roleActionBonus?: number;
   /**

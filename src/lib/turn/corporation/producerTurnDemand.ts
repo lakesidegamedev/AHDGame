@@ -32,14 +32,8 @@ import {
 } from "@/lib/market/producerMarket/publicCarryRules";
 import { releaseCarriedLines } from "@/lib/market/rules/publicCarryRelease";
 import { flooredPlantShare } from "@/lib/market/producerMarket/demandFloorRules";
-import {
-  groupAdvisoryBuyerFunding,
-  mergeCountryFundingRows,
-} from "@/lib/market/producerMarket/groupAdvisoryBuyerRules";
-import {
-  investmentBuyerFunding,
-  type BuildingSector,
-} from "@/lib/market/producerMarket/capitalSpendRules";
+import type { BuildingSector } from "@/lib/market/producerMarket/capitalSpendRules";
+import { buildTurnInvestmentFunding, toMaterialCapexSectorInput } from "./materialCapexTurn";
 import {
   CONSUMER_ECONOMY_BASKET,
   consumerEconomyShare,
@@ -96,7 +90,6 @@ import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import type { CorporationLookups } from "./types";
 import { getCachedLookupStates } from "./buildLookups";
 import { createRouteEligibility } from "@/lib/market/producerMarket/routeRules";
-import { inputOrderId } from "@/lib/market/producerMarket/productionInputOrders";
 import { importTariffTable, type ImportTariffTable } from "@/lib/market/producerMarket/tariffRules";
 import {
   backgroundOrderEligibility,
@@ -341,24 +334,29 @@ export async function buildProducerTurnDemand(
   const legacyRevenueByCountry = new Map<string, number>();
   const ownerKindByCompany = new Map<string, ProfitOwnerKind>();
   const skipReasons: Record<string, number> = {};
-  const oversupplyLast = new Map<string, { offered: number; taken: number }>();
-  const healthyPlantCommodities = new Set<string>();
+  const oversupplyLast = new Map<string, { offered: number; taken: number; healthy: string[] }>();
   const oversupplyPlans: ProductionPlan[] = [];
   const skippedSectors: { sectorId: string; reason: string }[] = [];
   const hostRateByCurrency = legacyBySectorId.size ? new Map<CurrencyCode, number>() : null;
   const buildingSectors: BuildingSector[] = [];
+  const materialCapexSectors: ReturnType<typeof toMaterialCapexSectorInput>[] = [];
   for (const corp of lookups.corporations) {
     const corpId = sectorIdHex(corp._id);
     const internalSupplyPolicy = pricingPolicies?.get(corpId)?.policy;
     for (const sector of lookups.sectorsByCorp.get(corpId) ?? []) {
       const sectorCountry = String(sector.countryId ?? corp.countryId ?? "");
-      if (sector.buildQueue?.length)
+      const sectorId = sectorIdHex(sector._id);
+      if (sector.buildQueue?.length) {
         buildingSectors.push({
           countryId: sectorCountry,
           stateId: String(sector.stateId ?? ""),
+          sectorType: sector.sectorType,
           buildQueue: sector.buildQueue,
         });
-      const sectorId = sectorIdHex(sector._id);
+        materialCapexSectors.push(
+          toMaterialCapexSectorInput({ sectorId, corpId, countryId: sectorCountry, sector })
+        );
+      }
       try {
         const openedSector = shadowOpeningSector(
           sector,
@@ -431,36 +429,36 @@ export async function buildProducerTurnDemand(
             const offered = Math.max(0, line.offeredUnits ?? 0);
             const taken =
               Math.max(0, line.soldUnits ?? 0) + Math.max(0, line.internalDeliveredUnits ?? 0);
-            if (offered > 0 && taken / offered >= 0.8)
-              healthyPlantCommodities.add(`${plan.id}|${line.commodity}`);
-            const t = oversupplyLast.get(line.commodity) ?? { offered: 0, taken: 0 };
+            let t = oversupplyLast.get(line.commodity);
+            if (!t) {
+              t = { offered: 0, taken: 0, healthy: [] };
+              oversupplyLast.set(line.commodity, t);
+            }
+            if (offered > 0 && taken / offered >= 0.8) t.healthy.push(plan.id);
             t.offered += offered;
             t.taken += taken;
-            oversupplyLast.set(line.commodity, t);
           }
         if (plan.outputs.some((o) => o.unitsPerOutput > 0)) oversupplyPlans.push(plan);
         headcountBySectorId.set(sectorId, {
           desiredWorkers: headcount.desiredWorkers,
           workers: headcount.workers,
         });
-        for (const scope of scopes) {
-          const id =
-            scope.kind === "households"
-              ? plan.labourRecipientAccountId
-              : plan.operatingRecipientAccountId;
-          if (!seenWalletScopes.has(id)) {
-            seenWalletScopes.add(id);
-            walletScopes.push(scope);
-          }
+        // A plant's two recipients have the same location and currency.
+        // The household identity therefore identifies the pair. Keep the
+        // original order on first sight, even if a later site check fails.
+        if (!seenWalletScopes.has(plan.labourRecipientAccountId)) {
+          seenWalletScopes.add(plan.labourRecipientAccountId);
+          walletScopes.push(...scopes);
         }
         {
-          const list = spendingPowerPlants.get(sector.stateId) ?? [];
-          list.push({
+          const plant = {
             stateId: sector.stateId,
             workers: headcount.workers,
             wageMultiplier: clampWageLevel(sector.wageLevel ?? 1) * techLaborCostMultiplier,
-          });
-          spendingPowerPlants.set(sector.stateId, list);
+          };
+          const list = spendingPowerPlants.get(sector.stateId);
+          if (list) list.push(plant);
+          else spendingPowerPlants.set(sector.stateId, [plant]);
         }
         // Legacy plantsPnl is daily and in the sector host's currency; the
         // shadow is per turn in anchor units, so convert before comparing.
@@ -502,11 +500,12 @@ export async function buildProducerTurnDemand(
         }
         planCountry.set(plan.id, sectorCountry);
         planSector.set(plan.id, sectorId);
-        householdWallets.set(plan.labourRecipientAccountId, {
-          accountId: plan.labourRecipientAccountId,
-          stateId: sector.stateId,
-          countryId: sectorCountry,
-        });
+        if (!householdWallets.has(plan.labourRecipientAccountId) || sector.stateId == null)
+          householdWallets.set(plan.labourRecipientAccountId, {
+            accountId: plan.labourRecipientAccountId,
+            stateId: sector.stateId,
+            countryId: sectorCountry,
+          });
         wageBillByWallet.set(
           plan.labourRecipientAccountId,
           (wageBillByWallet.get(plan.labourRecipientAccountId) ?? 0) + plan.labourCost
@@ -538,7 +537,8 @@ export async function buildProducerTurnDemand(
             (activeConsumerOutputByState.get(sector.stateId) ?? 0) + consumerOutAnchor
           );
         }
-        householdForPayee.set(plan.operatingRecipientAccountId, plan.labourRecipientAccountId);
+        if (!householdForPayee.has(plan.operatingRecipientAccountId))
+          householdForPayee.set(plan.operatingRecipientAccountId, plan.labourRecipientAccountId);
         const first = firstWalletByCorp.get(plan.accountId);
         if (!first || sectorId < first.sectorId)
           firstWalletByCorp.set(plan.accountId, {
@@ -562,8 +562,7 @@ export async function buildProducerTurnDemand(
     oversupplyPlans,
     oversupplyLast,
     cashByCorp,
-    input.lastBookPressure,
-    healthyPlantCommodities
+    input.lastBookPressure
   );
   input.stage?.("demand.plants");
   const states = await statesRead;
@@ -907,19 +906,18 @@ export async function buildProducerTurnDemand(
   );
   const { tieredHouseholdSpecs } = householdFlows;
   const budgetCountries = new Set(lookups.federalBudgets.map((b) => String(b.countryId)));
-  // Construction work on outstanding build orders, bought from producers. The
-  // builds were paid when placed; this gives that cash its destination.
-  const investmentFunding = mergeCountryFundingRows(
-    investmentBuyerFunding(buildingSectors, input.turn, extractionRebalance.capitalGoodsBasket),
-    groupAdvisoryBuyerFunding(lookups.corporations, input.turn)
-  )
-    // A construction buyer settles in its country's budget currency.
-    .filter((f) => budgetCountries.has(f.countryId))
-    .map((f) => ({
-      ...f,
-      lines: f.lines.map((l) => ({ ...l, book: shadowBook(l.book, l.commodity, f.countryId) })),
-    }));
-  const investmentFundingTotal = investmentFunding.reduce((s, f) => s + f.fundingLocal, 0);
+  // Construction work on outstanding build orders, bought from producers.
+  const { investmentFunding, investmentFundingTotal, materialCapexTurn } =
+    buildTurnInvestmentFunding({
+      buildingSectors,
+      materialCapexSectors,
+      corporations: lookups.corporations,
+      turn: input.turn,
+      fallbackBasket: extractionRebalance.capitalGoodsBasket,
+      budgetCountries,
+      shadowBook,
+      bookRefPrice,
+    });
 
   // The wider economy grows with real GDP from a fixed market baseline.
   const backgroundCountries = new Set((input.backgroundEconomies ?? []).map((e) => e.countryId));
@@ -1100,16 +1098,6 @@ export async function buildProducerTurnDemand(
     referencePrice: refPrice,
     priceHeadroom: buyerHeadroom,
   });
-  // Public buyers clear their own country's sellers first (publicHomeFirstRules).
-  if (publicHomeFirstOn(env.publicHomeFirstStage)) {
-    markHomeCountryFirst(publicBuyerOrders);
-    markHomeCountryFirst(statePublicBuyerOrders);
-  }
-  // What is left on the world book is shared pro rata (publicFairShareRules).
-  if (publicFairShareOn(env.publicFairShareStage)) {
-    markPublicFairShare(publicBuyerOrders);
-    markPublicFairShare(statePublicBuyerOrders);
-  }
   const investmentBuyerOrders = publicOrders(
     investmentFunding.map((f) => ({
       accountId: investmentAccountId(f.countryId),
@@ -1119,6 +1107,18 @@ export async function buildProducerTurnDemand(
     bookRefPrice,
     buyerHeadroom
   );
+  // Public and construction buyers clear their own country's sellers first (publicHomeFirstRules).
+  if (publicHomeFirstOn(env.publicHomeFirstStage)) {
+    markHomeCountryFirst(publicBuyerOrders);
+    markHomeCountryFirst(statePublicBuyerOrders);
+    markHomeCountryFirst(investmentBuyerOrders);
+  }
+  // What is left on the world book is shared pro rata (publicFairShareRules).
+  if (publicFairShareOn(env.publicFairShareStage)) {
+    markPublicFairShare(publicBuyerOrders);
+    markPublicFairShare(statePublicBuyerOrders);
+    markPublicFairShare(investmentBuyerOrders);
+  }
   // Corporate advertising from funded marketing budgets, paid from the
   // corporation's own account (only corporations with plants hold one).
   const corpCountry = new Map<string, string>();
@@ -1174,7 +1174,7 @@ export async function buildProducerTurnDemand(
     );
     for (const o of backgroundOrders) o.eligibleOfferIds = eligible.get(o.id) ?? [];
   }
-  let eligibleOffersByOrder: Record<string, readonly string[]> | undefined;
+  let inputRoutes: Map<string, ReadonlyMap<string, readonly string[]>> | undefined;
   const tariffsOn = routes && (env.tariffStage ?? 0) >= 1 && (env.fundedBookStage ?? 0) >= 1;
   const wideBuyerCountries = new Set<string>();
   if (routes) {
@@ -1182,14 +1182,16 @@ export async function buildProducerTurnDemand(
       routes.affinityFor(c as CommodityType, from as never, to as never) > 0;
     // Reuse the route index across producers and final buyers.
     const listFor = createRouteEligibility(worldRouteOffers, open);
-    eligibleOffersByOrder = {};
+    inputRoutes = new Map();
     for (const { plan } of producers) {
       const country = planCountry.get(plan.id) ?? "";
+      let restricted: Map<string, readonly string[]> | undefined;
       for (const { book, commodity } of plan.inputs) {
         if (book !== "world") continue;
         const list = listFor(commodity, country);
-        if (list) eligibleOffersByOrder[inputOrderId(plan.id, commodity)] = list;
+        if (list) (restricted ??= new Map()).set(commodity, list);
       }
+      if (restricted) inputRoutes.set(plan.id, restricted);
     }
     const restrict = (row: { eligibleOfferIds?: readonly string[] }, list?: readonly string[]) => {
       if (list) row.eligibleOfferIds = list;
@@ -1286,7 +1288,7 @@ export async function buildProducerTurnDemand(
     cashByCorp,
     /** Scale the oversupply cut applied per good this turn (1 = none). */
     oversupplyScales,
-    eligibleOffersByOrder,
+    inputRoutes,
     importTariffs,
     firstWalletByCorp,
     funding,
@@ -1338,6 +1340,7 @@ export async function buildProducerTurnDemand(
     investmentBuyerOrders,
     investmentFunding,
     investmentFundingTotal,
+    materialCapexTurn,
     marketingOrders,
     wideEconomyOrders,
     wideEconomyOffers,

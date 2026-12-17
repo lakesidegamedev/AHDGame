@@ -490,6 +490,7 @@ export function createTurnPhaseRuntime(input: {
       name !== "fiscalYear" &&
       name !== "playerIncomeTax" &&
       name !== "incomeTaxBases" &&
+      name !== "legislativeSupply" &&
       (alreadyApplied?.has(name) || resumed?.completed.has(name) || resumed?.interrupted.has(name))
     ) {
       const resumeCarried = resumed?.completed.has(name) ? "completed" : "interrupted";
@@ -768,7 +769,7 @@ export function createTurnPhaseRuntime(input: {
       // Write volume. Round trips say how many commands crossed the wire;
       // documentsWritten says how many documents and index entries Mongo had to
       // write, which is what the disk actually pays for. Available whenever
-      // command monitoring is on, which is every hosted process.
+      // command monitoring is on. The turn worker can run without it.
       const writeStats = roundTripCountsAvailable() ? phaseWriteStats(name) : undefined;
       const writeTelemetry =
         writeStats && writeStats.commands > 0

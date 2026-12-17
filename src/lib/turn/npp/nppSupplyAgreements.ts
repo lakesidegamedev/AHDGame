@@ -712,6 +712,7 @@ export async function processNppSupplyAgreements(
           countryOwnerId: 1,
           ownershipState: 1,
           ceoType: 1,
+          caretakerCeo: 1,
           blockedTradeCorporationIds: 1,
           inFlightTradePolicy: 1,
         },
@@ -824,9 +825,9 @@ export async function processNppSupplyAgreements(
   }
 
   const soldShareWorld = soldShareWorldOf(gameState, turn);
-  const parties = nppCorps.map((c) =>
-    toParty(c, sectorsByCorp.get(c._id.toString()) ?? [], soldShareWorld)
-  );
+  const parties = nppCorps
+    .filter((c) => c.caretakerCeo?.mandate !== "passive")
+    .map((c) => toParty(c, sectorsByCorp.get(c._id.toString()) ?? [], soldShareWorld));
   const nppIds = nppIdStrings;
 
   const agreements: ExistingNppAgreement[] = rawAgreements.map(toExistingNppAgreement);

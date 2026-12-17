@@ -45,7 +45,11 @@ import {
 } from "../helpers";
 import { collectSiblingSubsidiaryCeoUserIds, resolveParentCeoUserId } from "../parentContext";
 import { pickOrCreateNppCeoForNewCorp } from "../nppCeoSelection";
-import { spinOffCooldownTurnsRemaining, spinOffCostAnchor } from "../constants";
+import {
+  SUBSIDIARY_CAPITAL_INJECTION_MAX_PCT_OF_PARENT_LIQUID,
+  spinOffCooldownTurnsRemaining,
+  spinOffCostAnchor,
+} from "../constants";
 import { fail, type SubsidiaryCommandResult } from "../commandTypes";
 import {
   releaseConstructionPropertyTransition,
@@ -77,6 +81,8 @@ export interface SpinOffInput {
   appointedCeoType: "character" | "npp";
   appointedCeoCharacterId?: ObjectId;
   forcedNppId?: string;
+  /** Optional starting working capital transferred from parent into the new subsidiary. */
+  startingCashLocal?: number;
   turn: number;
   now: Date;
 }
@@ -221,6 +227,23 @@ async function spinOffInTransaction(
   const costLocal = Math.round(
     anchorToCorpLiquidCapital(spinOffCostAnchor(sectors.length), parent, parentFx)
   );
+  const requestedStartingCash = input.startingCashLocal ?? 0;
+  if (!Number.isFinite(requestedStartingCash) || requestedStartingCash < 0) {
+    return fail("Starting working capital cannot be negative.");
+  }
+  const startingCashLocal = Math.round(requestedStartingCash);
+  const parentPostFeeCash = Math.max(0, (parent.liquidCapital ?? 0) - costLocal);
+  const maxStartingCashLocal = Math.floor(
+    parentPostFeeCash * SUBSIDIARY_CAPITAL_INJECTION_MAX_PCT_OF_PARENT_LIQUID
+  );
+  if (startingCashLocal > maxStartingCashLocal) {
+    return fail(
+      `Starting working capital cannot exceed ${Math.round(
+        SUBSIDIARY_CAPITAL_INJECTION_MAX_PCT_OF_PARENT_LIQUID * 100
+      )}% of parent post-fee cash (${maxStartingCashLocal.toLocaleString()}).`
+    );
+  }
+  const totalDebitLocal = costLocal + startingCashLocal;
   const newCorpId = new Oid();
   const currencyCode =
     parent.liquidCurrencyCode ??
@@ -250,7 +273,7 @@ async function spinOffInTransaction(
     await settleConstructionBorrowerTransfers(db, constructionTransfers);
     return fail("A sector changed or is in another ownership change. Try the spin-off again.");
   }
-  const debit = await atomicallyDebitCorpLiquidCapital(db, parent._id, costLocal);
+  const debit = await atomicallyDebitCorpLiquidCapital(db, parent._id, totalDebitLocal);
   if (!debit.ok) {
     await settleConstructionBorrowerTransfers(db, constructionTransfers);
     await Promise.all(
@@ -259,7 +282,7 @@ async function spinOffInTransaction(
       )
     );
     return fail(
-      `Insufficient parent corporate funds. Spin-off costs ${costLocal.toLocaleString()} ${
+      `Insufficient parent corporate funds. Spin-off requires ${totalDebitLocal.toLocaleString()} ${
         resolveCorpLiquidCurrencyCode(parent) ?? "USD"
       }.`
     );
@@ -291,7 +314,7 @@ async function spinOffInTransaction(
     userId: ceoUserId,
     countryId: parent.countryId,
     headquartersState: parent.headquartersState,
-    liquidCapital: 0,
+    liquidCapital: startingCashLocal,
     liquidCurrencyCode: currencyCode,
     marketingBudget: 0,
     marketingStrength: 0,
@@ -425,6 +448,40 @@ async function spinOffInTransaction(
           meta: { kind: "spin_off", side: "incorporation_fee" },
         })
       : Promise.resolve(),
+    ...(startingCashLocal > 0
+      ? [
+          emitTx(db, {
+            type: "corp_capital_injection",
+            turn,
+            createdAt: now,
+            subjectType: "corporation",
+            subjectId: parent._id,
+            subjectName: parent.name,
+            amount: -startingCashLocal,
+            balanceAfter: debit.newBalance,
+            currencyCode: feeCurrency,
+            counterpartyType: "corporation",
+            counterpartyId: newCorpId,
+            counterpartyName: nameTrimmed,
+            meta: { kind: "spin_off_working_capital", newCorporationId: newCorpId.toString() },
+          }),
+          emitTx(db, {
+            type: "corp_capital_injection",
+            turn,
+            createdAt: now,
+            subjectType: "corporation",
+            subjectId: newCorpId,
+            subjectName: nameTrimmed,
+            amount: startingCashLocal,
+            balanceAfter: startingCashLocal,
+            currencyCode: (currencyCode ?? feeCurrency) as CurrencyCode,
+            counterpartyType: "corporation",
+            counterpartyId: parent._id,
+            counterpartyName: parent.name,
+            meta: { kind: "spin_off_working_capital" },
+          }),
+        ]
+      : []),
   ]);
 
   // A standing divestiture order (C3 merger remedy) is re-measured after the

@@ -7,6 +7,7 @@ export function useBoardFormState() {
     title: "",
     desc: "",
     proposing: false,
+    wvrMultiplier: "single",
     dividendRate: 5,
     submittingDividend: false,
   });
@@ -19,8 +20,7 @@ export function useBoardFormState() {
     submitting: false,
   });
   const [observerForm, setObserverForm] = useState({
-    name: "",
-    shares: 0,
+    selectedId: "",
     submitting: false,
   });
   const [ceoCompForm, setCeoCompForm] = useState({
@@ -44,6 +44,8 @@ export function useBoardFormState() {
   const setAgendaDesc = (v: string) => setAgendaForm((f) => ({ ...f, desc: v }));
   const proposing = agendaForm.proposing;
   const setProposing = (v: boolean) => setAgendaForm((f) => ({ ...f, proposing: v }));
+  const agendaWvrMultiplier = agendaForm.wvrMultiplier;
+  const setAgendaWvrMultiplier = (v: string) => setAgendaForm((f) => ({ ...f, wvrMultiplier: v }));
   const dividendRate = agendaForm.dividendRate;
   const setDividendRate = (v: number) => setAgendaForm((f) => ({ ...f, dividendRate: v }));
   const submittingDividend = agendaForm.submittingDividend;
@@ -64,10 +66,8 @@ export function useBoardFormState() {
   const setSubmittingResolution = (v: boolean) =>
     setResolutionForm((f) => ({ ...f, submitting: v }));
 
-  const observerName = observerForm.name;
-  const setObserverName = (v: string) => setObserverForm((f) => ({ ...f, name: v }));
-  const observerShares = observerForm.shares;
-  const setObserverShares = (v: number) => setObserverForm((f) => ({ ...f, shares: v }));
+  const selectedObserverId = observerForm.selectedId;
+  const setSelectedObserverId = (v: string) => setObserverForm((f) => ({ ...f, selectedId: v }));
   const submittingObserver = observerForm.submitting;
   const setSubmittingObserver = (v: boolean) => setObserverForm((f) => ({ ...f, submitting: v }));
 
@@ -87,15 +87,8 @@ export function useBoardFormState() {
     setDefenseForm((f) => ({ ...f, submittingInsurance: v }));
 
   return {
-    agendaForm,
     setAgendaForm,
-    resolutionForm,
-    setResolutionForm,
-    observerForm,
-    setObserverForm,
-    ceoCompForm,
     setCeoCompForm,
-    defenseForm,
     setDefenseForm,
     showPropose,
     setShowPropose,
@@ -107,6 +100,8 @@ export function useBoardFormState() {
     setAgendaDesc,
     proposing,
     setProposing,
+    agendaWvrMultiplier,
+    setAgendaWvrMultiplier,
     dividendRate,
     setDividendRate,
     submittingDividend,
@@ -123,10 +118,8 @@ export function useBoardFormState() {
     setResolutionBinding,
     submittingResolution,
     setSubmittingResolution,
-    observerName,
-    setObserverName,
-    observerShares,
-    setObserverShares,
+    selectedObserverId,
+    setSelectedObserverId,
     submittingObserver,
     setSubmittingObserver,
     ceoSalary,

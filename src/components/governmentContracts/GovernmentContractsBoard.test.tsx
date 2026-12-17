@@ -47,7 +47,7 @@ beforeEach(() => {
   );
 });
 function show(
-  tab: "active" | "closed" | "awarded" | "canceled" = "active",
+  tab: "active" | "closed" | "awarded" | "contractors" | "canceled" = "active",
   type: "all" | "defence" | "extraction" = "all",
   page = 2,
   supplier = "all"
@@ -91,7 +91,7 @@ describe("country government contracts board", () => {
       )
     );
     show();
-    await screen.findByText(/Government contracts are temporarily disabled/);
+    await screen.findByText("Government contracts are temporarily disabled", { exact: false });
     expect(screen.queryByRole("button", { name: "Publish tender" })).toBeNull();
   });
   it("opens a notification's tender even outside the visible results page", async () => {
@@ -133,7 +133,9 @@ describe("country government contracts board", () => {
         />
       </NextIntlClientProvider>
     );
-    expect(await screen.findByRole("heading", { name: /Linked concession/ })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: (name) => name.includes("Linked concession") })
+    ).toBeTruthy();
     expect(screen.getByText("No bids are available to display.")).toBeTruthy();
   });
   // The ministry posts its own shortfall; a supplier who never opened a corporation page still
@@ -178,9 +180,11 @@ describe("country government contracts board", () => {
     );
     show("active", "defence", 1);
     expect(await screen.findByRole("heading", { name: "Requirements board" })).toBeTruthy();
-    expect(screen.getByText(/Type 10/)).toBeTruthy();
+    expect(screen.getByText("Type 10", { exact: false })).toBeTruthy();
     expect(screen.getByText("4 turns left")).toBeTruthy();
-    expect(screen.getByText(/1 posting|Postings/)).toBeTruthy();
+    expect(
+      screen.getByText((text) => text.includes("1 posting") || text.includes("Postings"))
+    ).toBeTruthy();
   });
 
   it("shows the four requested tabs and preserves country and type while resetting their page", async () => {
@@ -366,19 +370,30 @@ describe("country government contracts board", () => {
           )
       )
     );
-    show("awarded", "all", 1);
+    const { unmount } = show("awarded", "all", 1);
     expect(await screen.findByText("Top contractors by value signed")).toBeTruthy();
-    expect(screen.getByText(/All 12 awarded contracts/)).toBeTruthy();
+    expect(screen.getByText("All 12 awarded contracts", { exact: false })).toBeTruthy();
     expect(await screen.findByText("Contracts made by the minister")).toBeTruthy();
-    expect(screen.getAllByText(/Public minister/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Public minister", { exact: false }).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Acme Arms").length).toBeGreaterThan(0);
     const tabs = screen.getByRole("link", { name: "Awarded" });
     const leaderboard = screen.getByText("Top contractors by value signed");
     expect(
       tabs.compareDocumentPosition(leaderboard) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
+    expect(screen.queryByText("Contractor share (pie)")).toBeNull();
+    expect(screen.queryByText("Awarded value over time (line)")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show charts" }));
-    expect(screen.getByText("Contractor share (pie)")).toBeTruthy();
+    expect(await screen.findByText("Contractor share (pie)")).toBeTruthy();
+    expect(await screen.findByText("Awarded value over time (line)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Hide charts" }));
+    expect(screen.queryByText("Contractor share (pie)")).toBeNull();
+    expect(screen.queryByText("Awarded value over time (line)")).toBeNull();
+
+    unmount();
+    show("contractors", "all", 1);
+    expect(await screen.findByText("Contractor share (pie)")).toBeTruthy();
+    expect(screen.queryByText("Awarded value over time (line)")).toBeNull();
   });
   it("keeps the country-wide awarded leaderboard when this page has no rows", async () => {
     vi.stubGlobal(
@@ -476,15 +491,21 @@ it("explains extraction as a total-capacity concession with daily units and loca
       <GovernmentContractsBoard countryId="US" countryName="United States" focusTenderId={focus} />
     </NextIntlClientProvider>
   );
-  expect(await screen.findByText(/1,000 iron units\/day out of 10,000/)).toBeTruthy();
-  expect(screen.getByText(/MN: iron, 10% of total state resource capacity/)).toBeTruthy();
-  expect(screen.getByText(/corporation pays the government/)).toBeTruthy();
-  expect(screen.getByText(/Minimum signing fee: 625 USD/)).toBeTruthy();
+  expect(
+    await screen.findByText("1,000 iron units/day out of 10,000", { exact: false })
+  ).toBeTruthy();
+  expect(
+    screen.getByText("MN: iron, 10% of total state resource capacity", { exact: false })
+  ).toBeTruthy();
+  expect(screen.getByText("corporation pays the government", { exact: false })).toBeTruthy();
+  expect(screen.getByText("Minimum signing fee: 625 USD", { exact: false })).toBeTruthy();
   expect(screen.getByText("1,250 USD")).toBeTruthy();
-  expect(screen.getByText(/revision 1, turn 5, amount 1,250 USD/)).toBeTruthy();
-  expect(screen.getByText(/not the amount currently mined/)).toBeTruthy();
-  expect(screen.getByText(/even if actual production or sales are lower/)).toBeTruthy();
-  expect(screen.queryByText(/anchor units/)).toBeNull();
+  expect(screen.getByText("revision 1, turn 5, amount 1,250 USD", { exact: false })).toBeTruthy();
+  expect(screen.getByText("not the amount currently mined", { exact: false })).toBeTruthy();
+  expect(
+    screen.getByText("even if actual production or sales are lower", { exact: false })
+  ).toBeTruthy();
+  expect(screen.queryByText("anchor units", { exact: false })).toBeNull();
 });
 
 it("preserves the viewer filter in tabs and pagination and resets its page when changed", async () => {

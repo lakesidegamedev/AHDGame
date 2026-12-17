@@ -81,6 +81,26 @@ describe("checkHeapAndMaybeTrip", () => {
     expect(snapshot.uptimeSec).toBe(52_000);
   });
 
+  it("runs only one critical path at a time and releases the latch after a rejection", async () => {
+    const { checkHeapAndMaybeTrip } = await import("./heapWatchdog");
+    const trip = Promise.withResolvers<void>();
+    const onCritical = vi.fn().mockReturnValueOnce(trip.promise);
+    const deps = {
+      thresholdPct: 0,
+      onCritical,
+    };
+
+    const first = checkHeapAndMaybeTrip(deps);
+    const result = expect(first).rejects.toThrow("trip failed");
+    await checkHeapAndMaybeTrip(deps);
+    expect(onCritical).toHaveBeenCalledTimes(1);
+
+    trip.reject(new Error("trip failed"));
+    await result;
+    await checkHeapAndMaybeTrip(deps);
+    expect(onCritical).toHaveBeenCalledTimes(2);
+  });
+
   it("default onCritical captures a Sentry message, flushes, and exits 1", async () => {
     const exit = vi.fn();
     const fakeProc = { exit } as unknown as NodeJS.Process;
@@ -307,14 +327,14 @@ describe("RSS-based trip threshold", () => {
     // If Sentry's transport is what's broken, we still need the trip recorded
     // in Railway logs. captureMessage is async send (non-blocking) but flush
     // can hang; either way, stderr should win the race.
-    const loggerErrorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
+    const loggerWarnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});
     let captureMessageCalledAt = -1;
     let firstStderrTripAt = -1;
     let counter = 0;
     captureMessage.mockImplementation(() => {
       captureMessageCalledAt = ++counter;
     });
-    loggerErrorSpy.mockImplementation((...args: unknown[]) => {
+    loggerWarnSpy.mockImplementation((...args: unknown[]) => {
       if (firstStderrTripAt < 0 && args.some((a) => typeof a === "string" && a.includes("TRIP"))) {
         firstStderrTripAt = ++counter;
       }
@@ -339,7 +359,7 @@ describe("RSS-based trip threshold", () => {
     expect(firstStderrTripAt).toBeGreaterThan(0);
     expect(captureMessageCalledAt).toBeGreaterThan(0);
     expect(firstStderrTripAt).toBeLessThan(captureMessageCalledAt);
-    loggerErrorSpy.mockRestore();
+    loggerWarnSpy.mockRestore();
   });
 });
 
@@ -401,10 +421,10 @@ describe("parseHeapSnapshotJson", () => {
     expect(lines[2]).toContain("closure/TurnContext");
   });
 
-  it("does not throw when the snapshot is malformed — returns an error string", async () => {
+  it("returns an error summary for a malformed snapshot", async () => {
     const { parseHeapSnapshotJson } = await import("./heapWatchdog");
     const summary = parseHeapSnapshotJson({} as never, 5);
-    expect(summary).toMatch(/unavailable|parse failed|malformed/i);
+    expect(summary).toContain("heap snapshot summary unavailable");
   });
 });
 
@@ -483,6 +503,22 @@ describe("default onCritical enrichment", () => {
 });
 
 describe("startHeapWatchdog", () => {
+  it("reuses the production timer even when the installer is reloaded", async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    try {
+      const first = (await import("./heapWatchdog")).startHeapWatchdog({ rssCapBytes: 123 });
+      vi.resetModules();
+      const second = (await import("./heapWatchdog")).startHeapWatchdog({ rssCapBytes: 456 });
+      expect(second).toBe(first);
+      expect(vi.getTimerCount()).toBe(1);
+    } finally {
+      Reflect.deleteProperty(globalThis, Symbol.for("ahd.heapWatchdog"));
+      vi.resetModules();
+      vi.useRealTimers();
+    }
+  });
+
   it("catches errors in the interval callback so a watchdog failure can't leak as an unhandledRejection", async () => {
     // If checkHeapAndMaybeTrip (or its onCritical) throws, the void-promise
     // pattern would surface as an unhandledRejection — picked up by

@@ -81,6 +81,13 @@ export interface ExchangeData {
    * private" rather than "the page is broken."
    */
   unlistedPrivateCount?: number;
+  page?: number;
+  pageSize?: number;
+  totalCount?: number;
+  totalPages?: number;
+  nppCount?: number;
+  hasMore?: boolean;
+  totalMarketCap?: number;
 }
 
 export interface CommodityData {

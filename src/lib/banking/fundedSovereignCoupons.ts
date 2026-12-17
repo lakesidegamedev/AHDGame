@@ -65,7 +65,10 @@ import {
   fiscalScaleCouponOrder,
 } from "@/lib/budget/rules/fiscalScale";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 
 import { payoutTransition } from "./sovereignCouponPayout";
 import { preserveSovereignCouponPoolCash } from "./sovereignCouponPoolPrecision";
@@ -568,7 +571,19 @@ async function migrateLegacyClaims(
 }
 
 /** Cash the Treasury currently holds in its own currency; missing reads as zero. */
-async function readBudgetCash(db: Db, budgetId: unknown): Promise<number> {
+async function readBudgetCash(
+  db: Db,
+  budgetId: unknown,
+  resetTarget?: ResetTreasuryCashTarget
+): Promise<number> {
+  if (resetTarget) {
+    const row = await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(db).findOne(
+      resetTarget.filter,
+      { projection: { cash: 1 } }
+    );
+    const value = row?.cash;
+    return typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0;
+  }
   const row = await federalBudgetCollection(db).findOne(
     { _id: budgetId as never },
     { projection: { treasuryCashLocal: 1 } }
@@ -641,6 +656,8 @@ export async function settleFundedSovereignCoupons(
      * bond. Claims already frozen settle the same either way.
      */
     groupedAccrual?: boolean;
+    /** Active v2 Cabinet treasury target when coupon debits settle on `resetNationalTreasuries`. */
+    resetTreasuryTarget?: ResetTreasuryCashTarget;
   }
 ): Promise<{ completed: boolean; batchClose?: CouponBatchCloseOp[] }> {
   const budgetId = String(budget._id);
@@ -674,7 +691,7 @@ export async function settleFundedSovereignCoupons(
     const prefetchedCash = input.prefetch?.cashLocalByBudget.get(budgetId);
     cashBound =
       prefetchedCash === undefined
-        ? await readBudgetCash(db, budget._id)
+        ? await readBudgetCash(db, budget._id, input.resetTreasuryTarget)
         : Math.max(0, prefetchedCash);
     if (input.lockedCashBoundLocal !== undefined)
       cashBound = Math.min(cashBound, Math.max(0, input.lockedCashBoundLocal));
@@ -855,12 +872,7 @@ export async function settleFundedSovereignCoupons(
     const value =
       input.knownTreasuryCashLocal !== undefined && !resumedAnyBatch && priorMoves.length === 0
         ? input.knownTreasuryCashLocal
-        : (
-            await federalBudgetCollection(db).findOne(
-              { _id: budget._id },
-              { projection: { treasuryCashLocal: 1 } }
-            )
-          )?.treasuryCashLocal;
+        : await readBudgetCash(db, budget._id, input.resetTreasuryTarget);
     fundableCash = typeof value === "number" && Number.isFinite(value) ? value : 0;
   }
 
@@ -918,7 +930,14 @@ export async function settleFundedSovereignCoupons(
   };
   const settleClaim = async (claim: FundedSovereignCouponClaim, attempt: number) => {
     const witness = await witnessForPayment([claim]);
-    const payout = payoutTransition(claim, budgetId, attempt, input.anchorRate, witness);
+    const payout = payoutTransition(
+      claim,
+      budgetId,
+      attempt,
+      input.anchorRate,
+      witness,
+      input.resetTreasuryTarget
+    );
     return settleTransition(
       db,
       await preserveSovereignCouponPoolCash(db, payout, witness.bondPoolBalances)
@@ -968,7 +987,9 @@ export async function settleFundedSovereignCoupons(
       budgetId,
       input.turn,
       input.anchorRate,
-      witness
+      witness,
+      undefined,
+      input.resetTreasuryTarget
     );
     const result = await settleTransition(
       db,

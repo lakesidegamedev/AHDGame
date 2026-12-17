@@ -40,6 +40,7 @@ describe("planFreshGameState", () => {
       producerOpening: "",
       economyReset: "",
       lastMarketTickAt: "",
+      subhourTickAttempts: "",
       preIteration: "",
     });
     expect(set).not.toHaveProperty("preIteration");

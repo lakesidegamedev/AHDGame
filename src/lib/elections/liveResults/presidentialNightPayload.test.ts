@@ -126,6 +126,15 @@ describe("presidential night payload", () => {
     expect(p.summary.totalVotes).toBe(5_000_000);
   });
 
+  it("shows a national US ballot without assigning electoral votes", async () => {
+    const { db, race, gs } = setup("US");
+    race.usPresidentialMethod = "national_runoff";
+    const p = await buildResultsPayload(db, race, gs, { isAdmin: false, apportionmentYear: null });
+    expect(p.election.night).toBeUndefined();
+    expect(p.summary.totalVotes).toBe(5_000_000);
+    expect(p.units.every((u) => u.weight === 0)).toBe(true);
+  });
+
   it("an ended US race shows the real result exactly, every decided state called", async () => {
     const { db, race, gs } = setup("US", "resolved");
     const p = await buildResultsPayload(db, race, gs, { isAdmin: false, apportionmentYear: null });

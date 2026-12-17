@@ -13,24 +13,9 @@ import { priceRealizationFactor } from "@/lib/market/priceRealization";
  */
 
 /**
- * Revenue a plant must book to produce exactly one lot, in the same units as
- * `CorporateSector.revenue`.
- *
- * `rawLotsFromSector` defines a lot as `Σ_c revenue × supplyRate_c / basePrice_c`, so one
- * lot is `1 / Σ_c (supplyRate_c / basePrice_c)`. Inverting the existing identity avoids a
- * second cost table that would drift against the production model.
- *
- * MUST read the same base-price table `rawLotsFromSector` reads, and deliberately uses
- * `COMMODITY_BASE_PRICES`, not `eraScaledBasePrices`. The base price defines the lot UNIT
- * here, not a cost input. Swap to era basis alone and "lots delivered" and "cost per lot"
- * are counted in different units, breaking delivery burn. Swap BOTH and the base price
- * cancels out of input cost exactly (`units × unitPrice` where `units = revenue × rate /
- * basePrice` and `unitPrice = basePrice × realization`), so era-scaling both ends is a
- * no-op in money but redefines a lot ~70x smaller, making `lotsRequired` ~70x cheaper in
- * real terms.
- *
- * Returns null for a strategy that supplies nothing (`cyber`) or is not a defence line,
- * matching `componentsForStrategy`'s empty case. Callers must refuse, not treat as free.
+ * Revenue a plant must book to produce one lot (`1 / sum(supplyRate_c / basePrice_c)`).
+ * Reads `COMMODITY_BASE_PRICES` directly to stay identical to `rawLotsFromSector`;
+ * returns null for non-supplying strategies (e.g. `cyber`), which callers must reject.
  */
 export function revenueBasisPerLot(strategyId: string | undefined | null): number | null {
   const strategy = SECTOR_STRATEGIES.defense.find((s) => s.id === (strategyId ?? "standard"));
@@ -46,18 +31,8 @@ export function revenueBasisPerLot(strategyId: string | undefined | null): numbe
 }
 
 /**
- * The commodity input bill for one lot, in the same units as the contract price.
- *
- * Uses `computeInputsCost`'s identity with the units cancelled out:
- * `cost = revenueBasis × Σ_i demandRate_i × priceRealizationFactor(ratio_i)`. Pricing inputs
- * through `priceRealizationFactor` rather than the raw ratio is the buy-sell symmetry rule
- * the physical P&L already enforces - a supplier that sells into a damped, clamped market
- * must buy from the same one, or a world shortage drives every defence contract underwater
- * regardless of how the plant is run.
- *
- * `priceRatios` is the prior turn's lagged commodity price ÷ base price. Omitted or missing
- * for a commodity means ratio 1, i.e. the recipe's nominal input share - which is exactly
- * what the award form needs, since it quotes a price before the delivery turn exists.
+ * Commodity input bill for one lot priced via `priceRealizationFactor(ratio_i)` for
+ * buy-sell market symmetry (missing `priceRatios` default to ratio 1 for award quoting).
  */
 export function lotInputCost(
   strategyId: string | undefined | null,
@@ -76,26 +51,13 @@ export function lotInputCost(
   return basis * share;
 }
 
-/**
- * Overheads the commodity recipe does not name, as a flat share of the input bill.
- *
- * Only reached by `legacyLotProductionCost`. Retained because contracts awarded before ticket
- * #1134 settle on the cost model they were signed under, not because it is a good model.
- */
+/** Flat overhead share of input cost, retained only for grandfathered legacy contracts. */
 export const LOT_OVERHEAD_SHARE_OF_INPUTS = 0.35;
 
 /**
- * What a lot cost to build under the PRE-#1134 model: the commodity bill plus a flat overhead
- * share, with no relation at all to what the lot sold for.
- *
- * This is the broken model. On the live world it returned about 1,091 against a lot the state
- * paid 383,748,809 for, so a delivery credited the supplier 99.9997% of the contract and the
- * defence appropriation converted into corporate cash instead of into equipment.
- *
- * It is kept, and still reachable, for exactly one reason: a contract signed under these terms
- * keeps them for its remaining lots. Players agreed to those deals in good faith under the
- * rules as they stood, and a repair never takes away what a player already holds. Selection is
- * by `DefenceContract.costBasis`, and NOTHING should call this for a new award.
+ * Grandfathered legacy lot production cost (input bill + flat overhead share).
+ * Kept only for pre-margin contracts selected by `DefenceContract.costBasis`;
+ * new awards must use `lotProductionCost` instead.
  */
 export function legacyLotProductionCost(
   strategyId: string | undefined | null,
@@ -148,18 +110,9 @@ export const LOT_COST_INDEX_MIN = 0.7;
 export const LOT_COST_INDEX_MAX = 1.5;
 
 /**
- * How expensive this line's inputs are right now, against its own nominal recipe. 1.0 in a
- * calm market, higher in a shortage.
- *
- * A RATIO, not a level, and that is the point. The level of `lotInputCost` is set by the
- * physical lot definition in `rawLotsFromSector`, which is five orders of magnitude away from
- * what the arsenal prices a lot at, so it can never be a build cost directly. Its movement is
- * still real information: it says how hard this recipe is being squeezed. Dividing by the same
- * function at nominal prices keeps the information and discards the broken level.
- *
- * Because both ends carry the same base-price basis, that basis cancels here exactly. The
- * index is identical on a modern or an era-scaled commodity book, which is what makes the
- * whole cost path immune to the era question `revenueBasisPerLot` documents.
+ * Ratio of current input prices to the nominal recipe (1.0 in a calm market).
+ * Uses a ratio rather than `lotInputCost`'s absolute level because base-price
+ * units cancel cleanly across both modern and era-scaled commodity books.
  */
 export function lotCostIndex(
   strategyId: string | undefined | null,
@@ -263,21 +216,10 @@ export interface LotPriceBand {
   suggested: number;
 }
 
-/*
- * Price band a minister may set a lot inside.
- *
- * `anchorPrice` is the GDP-anchored figure the arsenal is calibrated around.
- * The ceiling is the anchor; the floor is `anchorPrice` less
- * `TARGET_SUPPLIER_MARGIN`, so both ends are two views of one figure and
- * cannot drift apart. The result is a narrow but genuine negotiation: a hard
- * bargainer saves real money, and no price in the band lets a supplier bank
- * the appropriation.
- *
- * Not retroactive: a contract stores `pricePerLot` at award and the delivery
- * sweep bills the stored figure.
- *
- * Returns null when either input is unusable. Callers MUST refuse: a null
- * band treated as "no limits" is the exploit this module exists to close.
+/**
+ * Price band a minister may set per lot, anchored to GDP-scaled `anchorPrice` and
+ * `TARGET_SUPPLIER_MARGIN`. Not retroactive once `pricePerLot` is stored at award;
+ * callers must reject a null band rather than treating bounds as unrestricted.
  */
 export function lotPriceBand(input: {
   anchorPrice: number;
@@ -350,12 +292,8 @@ export function awardFactoryAllocation(input: {
 }
 
 /**
- * Lots a contract's assigned lines produce this turn.
- *
- * `rawLots` is the whole plant's fractional output (`rawLotsFromSector`). Splitting by SLOTS
- * rather than by contract count is what stops one plant's output being delivered in full to
- * two contracts at once - a plant could previously be double-booked and paid twice for
- * materiel it only built once, on top of whatever the market was still told it supplied.
+ * Lots produced per turn by a contract's assigned lines: splits `rawLots` by slot
+ * share (`assigned / SLOTS`) so multi-contract plants cannot be double-booked.
  */
 /** Turns a board order must take from signing, however fast the plant. */
 export const MIN_BOARD_ORDER_TURNS = 10;

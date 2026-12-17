@@ -23,6 +23,7 @@ import {
   publicGroupStructure,
   type PublicGroupMember,
 } from "./rules/publicListing";
+import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 export async function loadPublicSubsidiaryGroups(db: Db, corporationId?: string) {
@@ -91,7 +92,16 @@ export async function loadPublicSubsidiaryGroups(db: Db, corporationId?: string)
   const sectors = await corporateSectorsCollection(db)
     .find(
       { corporationId: { $in: groupedCorps.map((c) => c._id) } },
-      { projection: { corporationId: 1, sectorType: 1, countryId: 1, stateId: 1, revenue: 1 } }
+      {
+        projection: {
+          corporationId: 1,
+          sectorType: 1,
+          countryId: 1,
+          stateId: 1,
+          revenue: 1,
+          realizedRevenue: 1,
+        },
+      }
     )
     .toArray();
   const byCorp = new Map<string, CorporateSector[]>();
@@ -139,7 +149,7 @@ export async function loadPublicSubsidiaryGroups(db: Db, corporationId?: string)
             (sum, s) =>
               sum +
               corpCapitalToAnchor(
-                s.revenue ?? 0,
+                (s.realizedRevenue ?? s.revenue ?? 0) / TURNS_PER_DAY,
                 resolveSectorHostCurrencyCode(s, corp),
                 fxRateForSectorHostFromMap(s, corp, fx)
               ),

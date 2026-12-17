@@ -20,7 +20,13 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { handleRouteError, forbidden, notFound, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { getMonetaryPolicyScope } from "@/lib/centralBank/helpers";
+import {
+  getBankId,
+  getConfiguredSharedBankMemberCountries,
+  getMonetaryPolicyScope,
+} from "@/lib/centralBank/helpers";
+import { sendMultiCountryGameEvent } from "@/lib/discordWebhooks";
+import { buildFxRegimeChangeEmbed } from "@/lib/centralBankWebhook";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { createSystemNewsPost } from "@/lib/news";
@@ -129,6 +135,8 @@ export async function POST(request: Request, context: RouteContext) {
         status: 404,
       });
 
+    // Capture the regime the country is leaving: the update below overwrites it.
+    const previousRegime: FxRegime = fx.fxRegime ?? (fx.interventionPolicy ? "band" : "float");
     const turn = await getCurrentTurn(db);
     const since = fx.fxRegimeSetAtTurn ?? -Infinity;
     if (turn - since < FX_REGIME_COOLDOWN_TURNS) {
@@ -186,6 +194,21 @@ export async function POST(request: Request, context: RouteContext) {
     createSystemNewsPost(
       `The ${config.centralBank.name} declared a ${regime === "float" ? "floating" : regime === "peg" ? "pegged" : "banded"} exchange rate${capitalControls ? " with capital controls" : ""}. ${describeTrinity(trinity)}`,
       "legislation"
+    ).catch(() => {});
+
+    // A regime change alters the rules for every holder, so it goes to the country
+    // channel the way a rate change does. Shared banks notify every member.
+    const sharedMembers = getConfiguredSharedBankMemberCountries(getBankId(countryId));
+    sendMultiCountryGameEvent(
+      sharedMembers.length > 0 ? sharedMembers : [countryId],
+      buildFxRegimeChangeEmbed({
+        countryId,
+        previousRegime,
+        regime,
+        capitalControls,
+        pegTarget: pegTarget ?? null,
+        changedByName: auth.user.character.name,
+      })
     ).catch(() => {});
 
     recordAudit({

@@ -66,6 +66,7 @@ function mount(data: GroupManagementView | null = structuredClone(base)) {
     busy: false,
     save: vi.fn(async () => true),
     restructure: vi.fn(async () => ({ ok: true as const, payload: {} })),
+    payoffBonds: vi.fn(async () => ({ ok: true as const, payload: {} })),
     refresh: vi.fn(),
   } as ReturnType<typeof useGroupManagement>);
   render(
@@ -232,6 +233,7 @@ describe("corporation office suggestions and supply estimates", () => {
       busy: false,
       save,
       restructure: vi.fn(async () => ({ ok: true as const, payload: {} })),
+      payoffBonds: vi.fn(async () => ({ ok: true as const, payload: {} })),
       refresh: vi.fn(),
     } as ReturnType<typeof useGroupManagement>);
     render(

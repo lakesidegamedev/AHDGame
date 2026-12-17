@@ -48,6 +48,7 @@ export type BankingStage =
   | "interbank"
   | "iorb"
   | "bankTreasury"
+  | "bankLevy"
   | "solvency"
   | "resolution"
   /** The recovery worker at the start of the banking turn. */

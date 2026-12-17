@@ -15,6 +15,7 @@ import type { Character } from "@/lib/db/types/character";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { prunePurgeRejoinBlocks } from "@/lib/parties/antiAbuseGuards";
+import { isPermanentlyBannedFromParty } from "@/lib/parties/rules/memberExpulsion";
 import { emitPartyMembershipEvent, buildPartyEventSnapshots } from "@/lib/parties/membershipEvents";
 import { withPartyTerritoryMutation } from "./territoryMutation";
 import { canCharacterJoinParty } from "./partyFrontier";
@@ -53,6 +54,8 @@ export interface ApplyCharacterPartyJoinArgs {
   consumeFreePartyMove?: boolean;
   /** Preserve the explicit staff geography override of the caller. */
   skipGeographyCheck?: boolean;
+  /** Preserve the explicit staff ban override of the caller. */
+  skipBanCheck?: boolean;
 }
 
 /**
@@ -90,6 +93,15 @@ async function applyCharacterPartyJoinInTransaction(
       { countryId, partyId: String(party.sequentialId) },
     ],
     async () => {
+      if (
+        !args.skipBanCheck &&
+        isPermanentlyBannedFromParty(party.expelledMembers, character._id)
+      ) {
+        throw new ApiError(
+          403,
+          `You were expelled from ${party.name} and are banned from rejoining unless party leadership or the committee lifts the ban.`
+        );
+      }
       if (!args.skipGeographyCheck) {
         const eligibility = await canCharacterJoinParty(db, character, party, countryId);
         if (!eligibility.ok) throw new PartyTerritoryError(eligibility.error);

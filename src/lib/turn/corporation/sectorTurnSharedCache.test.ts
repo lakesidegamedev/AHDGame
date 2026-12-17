@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildProductionTurnWorld } from "./__fixtures__/productionTurnWorld";
 import { createSectorTurnSharedCache } from "./sectorTurnSharedCache";
+import { buildFreightBillingBySector } from "./freightBillingTurn";
 import { processSectors } from "./sectorCalculations";
 import {
   createProducerPhysicalScratch,
@@ -9,6 +10,78 @@ import {
 } from "./producerPhysicalPreparation";
 
 describe("shared funded sector inputs", () => {
+  it("keeps freight charges and credits identical when reusing opening strategies", () => {
+    const { lookups, labour, sectors, turn } = buildProductionTurnWorld({
+      corporations: 15,
+      sectorsPerCorp: 7,
+    });
+    for (const [index, sector] of sectors.entries()) {
+      sector.producedUnits = 25 + index;
+      sector.mothballed = index % 19 === 0;
+      if (index % 5 === 0) {
+        sector.transitionFromStrategyId = "standard";
+        sector.transitionStartTurn = turn - 1;
+      }
+    }
+    const args = {
+      lookups,
+      currentTurn: turn,
+      currentYear: 1991,
+      commandEconomyEnabled: true,
+      plantsEnabled: true,
+    };
+    const sharedCache = createSectorTurnSharedCache({ ...args, labour, techTreesEnabled: true });
+    const reference = buildFreightBillingBySector(args);
+    expect(reference.chargeBySectorId.size).toBeGreaterThan(0);
+    expect(reference.creditBySectorId.size).toBeGreaterThan(0);
+    expect(buildFreightBillingBySector({ ...args, sharedCache })).toEqual(reference);
+  });
+
+  it("shares regional totals across passes and keeps active disaster penalties specific to the plant", () => {
+    const { lookups, labour, sectors, turn } = buildProductionTurnWorld({
+      corporations: 2,
+      sectorsPerCorp: 2,
+    });
+    const sector = { ...sectors[0], sectorType: "financial" as const, strategyId: "standard" };
+    lookups.activeDisasterEffectsByState.clear();
+    lookups.activeDisasterEffectsByState.set(sector.stateId, [
+      {
+        sectorType: "financial",
+        strategyId: "standard",
+        value: -8,
+        physicality: "physical",
+        startTurn: turn - 1,
+        durationTurns: 4,
+      },
+    ]);
+    const cache = createSectorTurnSharedCache({
+      lookups,
+      labour,
+      currentTurn: turn,
+      currentYear: 2019,
+      plantsEnabled: true,
+      techTreesEnabled: true,
+    });
+    expect(cache.disasterPenaltyFor({ ...sector, stateId: "unaffected" })).toEqual({
+      marginPenalty: 0,
+      productionPenalty: 0,
+    });
+    expect(cache.disasterPenaltyFor(sector).productionPenalty).toBe(-6);
+    expect(cache.disasterPenaltyFor({ ...sector, strategyId: "other" }).productionPenalty).toBe(0);
+    const facts = { sectorType: sector.sectorType, strategyId: sector.strategyId, countryId: "US" };
+    const total = cache.stateMetricMarginFor(sector.stateId, facts, true);
+    let reads = 0;
+    const load = () => {
+      reads++;
+      return facts;
+    };
+    expect(cache.stateMetricTotalsFor(sector, "US", load)).toBe(total);
+    expect(reads).toBe(0);
+    cache.stateMetricTotalsFor(sector, "CA", load);
+    cache.stateMetricTotalsFor({ ...sector, transitionFromStrategyId: "other" }, "US", load);
+    expect(reads).toBe(2);
+  });
+
   it("preserves sector writes, corporate writes and labour collectors with mixed funded coverage", () => {
     const run = (cached: boolean) => {
       const { lookups, labour, market, sectors, turn, now } = buildProductionTurnWorld({

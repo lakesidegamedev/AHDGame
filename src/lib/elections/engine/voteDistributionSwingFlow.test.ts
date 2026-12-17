@@ -185,6 +185,50 @@ describe("combined effective-peel curve", () => {
 });
 
 describe("persuasionDrivers", () => {
+  it("uses roster order for a missing Support and zero Support tie", () => {
+    const [dem, rep] = fixtureCandidates();
+    const missing = { ...dem, support: undefined, charEP: 0, charSP: 0 };
+    const zero = { ...dem, candidateId: "dem-zero", support: 0 };
+
+    const [firstSupport, firstPolicy] = getPersuasionDriverBreakdown("dem", "rep", [
+      missing,
+      zero,
+      rep,
+    ]);
+    const [secondSupport, secondPolicy] = getPersuasionDriverBreakdown("dem", "rep", [
+      zero,
+      missing,
+      rep,
+    ]);
+    expect(firstSupport.contributionPct).toBe(0);
+    expect(firstPolicy.contributionPct).toBeGreaterThan(0);
+    expect(secondSupport.contributionPct).toBe(-15);
+    expect(secondPolicy.contributionPct).toBe(0);
+  });
+
+  it("scores a nonrepresentative candidate once for mood and once for selection", () => {
+    const [dem, rep] = fixtureCandidates();
+    let supportReads = 0;
+    const alternate = {
+      ...dem,
+      candidateId: "dem-alternate",
+      get support() {
+        supportReads++;
+        return undefined;
+      },
+    };
+    const independent = { ...rep, candidateId: "independent", party: "independent" };
+    distributeVotesBySwingFlow(
+      [dem, rep, independent, alternate],
+      1_000,
+      1_000,
+      1_000,
+      electorateFromFixture(fixtureDemographics(), fixtureCategories()),
+      new Map()
+    );
+    expect(supportReads).toBe(2);
+  });
+
   it("returns 0 when both parties have identical representatives", () => {
     const enriched = fixtureCandidates();
     // Symmetric fixture: same Support, mirror-image positions. Policy

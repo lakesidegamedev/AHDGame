@@ -1,3 +1,4 @@
+import { assertLocalUploadsAllowed } from "@/lib/config/localUploads";
 import { NextResponse } from "next/server";
 import { withNoStore } from "@/lib/api/withNoStore";
 import { ObjectId } from "mongodb";
@@ -233,6 +234,7 @@ export async function POST(request: Request) {
         optimized
       );
     } else {
+      assertLocalUploadsAllowed();
       const fs = await import("fs/promises");
       const path = await import("path");
       const dir = path.join(process.cwd(), "uploads", "player-banner-ads");

@@ -192,19 +192,19 @@ describe("analyzeSessionInterleave", () => {
     const fill = (out: Date[], day: number, fromMin: number, toMin: number) => {
       for (let m = fromMin; m <= toMin; m += 5) out.push(new Date(day + m * MIN_MS));
     };
-    for (let d = 0; d < 3; d++) {
+    for (let d = 0; d < 4; d++) {
       const day = base + d * DAY_MS;
-      // A: 18:00-18:20 and 19:00-19:20
+      // A: 18:00-18:20 and 19:00-19:25
       fill(aTimes, day, 0, 20);
-      fill(aTimes, day, 60, 80);
+      fill(aTimes, day, 60, 85);
       // B: 18:15-18:55 (overlaps A's first session by 5 min) and 19:30-20:10.
       // A's second session starts 5 min after B's first ends, and B's second
-      // starts 10 min after A's second ends — two handoffs a day.
+      // starts 5 min after A's second ends (gap between B1 and B2 is 35 min).
       fill(bTimes, day, 15, 55);
       fill(bTimes, day, 90, 130);
     }
     const result = analyzeSessionInterleave(buildSessions(aTimes), buildSessions(bTimes));
-    expect(result.handoffs).toBeGreaterThanOrEqual(4);
+    expect(result.handoffs).toBeGreaterThanOrEqual(6);
     expect(result.overlapMinutes).toBeGreaterThan(0);
     expect(result.qualifies).toBe(false);
     expect(result.reason).toBe("concurrent_activity");

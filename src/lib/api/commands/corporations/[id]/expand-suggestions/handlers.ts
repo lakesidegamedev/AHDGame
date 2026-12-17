@@ -28,6 +28,13 @@ import {
   type FoundingQuoteInputs,
 } from "@/lib/corporations/rules/marketEntry";
 import { loadFoundingTechEffects } from "@/lib/corporations/foundingTechEffects";
+import {
+  CAPEX_BOM_COMMODITIES,
+  resolveCapexLivePriceMap,
+  resolveLiveCapexBomShare,
+  sectorBomLivePriceIndex,
+} from "@/lib/corporations/rules/capexBom";
+import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { loadLegacyTechContext } from "@/lib/corporations/techTree/legacyTechContext";
 import { corporationActionsPause } from "@/lib/corporations/corporationActionsPause";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -72,7 +79,8 @@ type OwnershipFilter = "all" | "owned" | "unowned";
  * ownership (default all): owned = states this corp already operates in; unowned =
  *   states it has not entered. Applied BEFORE the top-N slice so the best owned/new
  *   markets surface instead of being hidden behind the global top-N.
- * state (optional): pin this stateId into the returned top-N (Build-here deep link).
+ * state (optional): pin this stateId into the returned top-N.
+ * onlyState (optional): quote a single known location without building a ranking.
  * Includes competitor corporations already operating in each state.
  *
  * Each market carries the entry verdict from `evaluateMarketEntry` (the rules the
@@ -102,6 +110,7 @@ export async function GET(request: Request, { params }: RouteParams) {
         .filter(Boolean)
     );
     // Optional deep-link pin from the state board "Build here" CTA.
+    const onlyStateId = url.searchParams.get("onlyState")?.trim();
     const pinStateId = (url.searchParams.get("state") ?? "").trim() || null;
 
     if (!isOperatingSectorType(requestedLane)) {
@@ -201,7 +210,9 @@ export async function GET(request: Request, { params }: RouteParams) {
     // New-market mode reads every region once and reuses the rows below.
     let allStates: Pick<State, "_id" | "name" | "countryId">[] | null = null;
 
-    if (mode === "playerCorp") {
+    if (onlyStateId) {
+      stateIds = [onlyStateId];
+    } else if (mode === "playerCorp") {
       // Find states where competitor corps operate in this sector type
       const competitorSectors = await corporateSectorsCollection(db)
         .find({
@@ -381,7 +392,13 @@ export async function GET(request: Request, { params }: RouteParams) {
       // the build price, so a single blended quote would be wrong in most
       // states. One lookup per unique country, one bulk lookup for the states.
       const uniqueCountryIds = [...new Set(states.map((s) => s.countryId))];
-      const [nationalShareByCountry, primeRateByCountry, costOfLivingDocs] = await Promise.all([
+      const [
+        nationalShareByCountry,
+        primeRateByCountry,
+        costOfLivingDocs,
+        capexBomConfig,
+        capexBomPriceDocs,
+      ] = await Promise.all([
         fetchCorporationNationalSectorSharesByCountry(db, {
           corporationId: corporation._id,
           sectorType,
@@ -391,9 +408,42 @@ export async function GET(request: Request, { params }: RouteParams) {
         macroMetricsCollection(db)
           .find({ _id: { $in: stateIds } }, { projection: { "economic.costOfLiving": 1 } })
           .toArray(),
+        gameConfigCollection<{
+          _id: string;
+          capexLiveBomStage?: number;
+          capexLiveBomStartTurn?: number;
+          materialCapexStage?: number;
+        }>(db).findOne(
+          { _id: "default" },
+          { projection: { capexLiveBomStage: 1, capexLiveBomStartTurn: 1, materialCapexStage: 1 } }
+        ),
+        commodityPricesCollection(db)
+          .find(
+            { commodity: { $in: [...CAPEX_BOM_COMMODITIES] } },
+            { projection: { commodity: 1, basePrice: 1, globalPrice: 1, nationalPrices: 1 } }
+          )
+          .toArray(),
       ]);
       const costOfLivingByState = new Map(
         costOfLivingDocs.map((d) => [d._id, d.economic?.costOfLiving?.value ?? null])
+      );
+      const materialCapexEnabled = (capexBomConfig?.materialCapexStage ?? 0) >= 1;
+      const capexLiveBomShare = resolveLiveCapexBomShare(capexBomConfig, currentTurn);
+      const livePricesByCountry = new Map(
+        uniqueCountryIds.map((countryId) => [
+          countryId,
+          resolveCapexLivePriceMap(capexBomPriceDocs, countryId, baseQuoteInputs.eraUnitScale),
+        ])
+      );
+      const liveBomIndexByCountry = new Map(
+        uniqueCountryIds.map((countryId) => [
+          countryId,
+          sectorBomLivePriceIndex(
+            sectorType,
+            livePricesByCountry.get(countryId),
+            baseQuoteInputs.eraUnitScale
+          ),
+        ])
       );
 
       for (const state of states) {
@@ -406,6 +456,10 @@ export async function GET(request: Request, { params }: RouteParams) {
               nationalShareByCountry.get(state.countryId as CountryId) ?? 0,
             primeRate: primeRateByCountry.get(state.countryId) ?? 0,
             hostCostOfLivingIndex: costOfLivingByState.get(state._id) ?? null,
+            liveBomPriceIndex: liveBomIndexByCountry.get(state.countryId) ?? 1,
+            liveBomShare: capexLiveBomShare,
+            materialCapexEnabled,
+            livePrices: livePricesByCountry.get(state.countryId),
           })
         );
       }
@@ -446,24 +500,6 @@ export async function GET(request: Request, { params }: RouteParams) {
         const state = stateMap.get(stateId);
         if (!state) return null;
 
-        // Room to build: demand buyers here are not getting, less capacity
-        // already under construction for it.
-        const countryDemandEstimate = countrySharedDemand
-          ? (countryDemandEstimateByCountry.get(state.countryId) ??
-            buildRoomUnits(
-              demandGapUnitsFor(state._id, state.countryId),
-              queuedUnitsByCountry.get(state.countryId) ?? 0
-            ))
-          : null;
-        if (countryDemandEstimate != null && !countryDemandEstimateByCountry.has(state.countryId)) {
-          countryDemandEstimateByCountry.set(state.countryId, countryDemandEstimate);
-        }
-        const stateRoomUnits = !countrySharedDemand
-          ? buildRoomUnits(
-              demandGapUnitsFor(state._id, state.countryId),
-              queuedUnitsByState.get(state._id) ?? 0
-            )
-          : null;
         const stateQuote = quoteByState.get(stateId);
         const starterBuildCostAnchor = stateQuote?.starterBuildAnchor ?? 0;
         // The price of entry is fee + starter build, so afford is checked
@@ -514,11 +550,17 @@ export async function GET(request: Request, { params }: RouteParams) {
         );
         const roomToBuildUnits = buildDemand
           ? fullMixBuildRoom(buildDemand)
-          : countrySharedDemand
-            ? (countryDemandEstimate ?? 0)
-            : (stateRoomUnits ?? 0);
+          : ((countrySharedDemand
+              ? countryDemandEstimateByCountry.get(state.countryId)
+              : undefined) ??
+            buildRoomUnits(
+              demandGapUnitsFor(state._id, state.countryId),
+              countrySharedDemand
+                ? (queuedUnitsByCountry.get(state.countryId) ?? 0)
+                : (queuedUnitsByState.get(state._id) ?? 0)
+            ));
 
-        if (buildDemand && countrySharedDemand && roomToBuildUnits != null) {
+        if (countrySharedDemand && roomToBuildUnits != null) {
           countryDemandEstimateByCountry.set(state.countryId, roomToBuildUnits);
         }
         return {
@@ -558,7 +600,9 @@ export async function GET(request: Request, { params }: RouteParams) {
             // by a rule) is not the best next sector. Keep enterable markets
             // first, then compare the room to build.
             Number(b.entry.canEnter) - Number(a.entry.canEnter) ||
-            (b.roomToBuildUnits ?? 0) - (a.roomToBuildUnits ?? 0)
+            (b.roomToBuildUnits ?? 0) - (a.roomToBuildUnits ?? 0) ||
+            a.foundingTotalAnchor - b.foundingTotalAnchor ||
+            a.stateName.localeCompare(b.stateName)
       );
     const suggestions = pinStateInTopSuggestions(ranked, pinStateId, 5);
 

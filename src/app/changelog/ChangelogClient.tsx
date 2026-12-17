@@ -7,6 +7,7 @@ import { fetchJson } from "@/lib/observability/fetchJson";
 import {
   collectUniqueEras,
   collectUniqueTags,
+  groupPatchPosts,
   groupPostsByMonth,
   postMatchesFilters,
 } from "@/lib/changelog/postUtils";
@@ -87,7 +88,12 @@ export function ChangelogClient({ publicPosts }: ChangelogClientProps) {
     [activePosts, search, tagFilter, badgeFilter, eraFilter, areaFilter, adminView]
   );
 
-  const groupedPosts = useMemo(() => groupPostsByMonth(filteredPosts), [filteredPosts]);
+  const groupedPosts = useMemo(() => {
+    const releaseGroups = adminView
+      ? filteredPosts.map((post) => ({ post, patches: [], date: post.date }))
+      : groupPatchPosts(activePosts, filteredPosts);
+    return groupPostsByMonth(releaseGroups);
+  }, [activePosts, filteredPosts, adminView]);
 
   const legacyAdminBlocks = useMemo(
     () =>
@@ -102,6 +108,7 @@ export function ChangelogClient({ publicPosts }: ChangelogClientProps) {
   );
 
   const latestVersion = activePosts[0]?.version ?? "—";
+  const latestSlug = activePosts[0]?.slug;
   const oldestDate = activePosts.at(-1)?.date;
   const sinceLabel = oldestDate ? (
     <LocalTime value={oldestDate + "T00:00:00"} options={{ month: "short", year: "numeric" }} />
@@ -217,22 +224,19 @@ export function ChangelogClient({ publicPosts }: ChangelogClientProps) {
         <div className="relative">
           <div className="absolute bottom-3 left-[7px] top-3 w-px bg-card-border" />
           <div className="space-y-8">
-            {groupedPosts.map((group, groupIdx) => (
+            {groupedPosts.map((group) => (
               <div key={group.month} className="space-y-6">
                 <MonthDivider month={group.month} />
-                {group.posts.map((post, i) => {
-                  const isFirstOverall = groupIdx === 0 && i === 0;
-                  return (
-                    <div key={post.slug}>
-                      <ChangelogPostCard
-                        post={post}
-                        isLatest={isFirstOverall && !search.trim() && tagFilter === "all"}
-                        showAreas={adminView}
-                        linkToPost={!adminView}
-                      />
-                    </div>
-                  );
-                })}
+                {group.posts.map(({ post, patches }) => (
+                  <ChangelogPostCard
+                    key={post.slug}
+                    post={post}
+                    patches={patches}
+                    latestSlug={latestSlug}
+                    showAreas={adminView}
+                    linkToPost={!adminView}
+                  />
+                ))}
               </div>
             ))}
           </div>

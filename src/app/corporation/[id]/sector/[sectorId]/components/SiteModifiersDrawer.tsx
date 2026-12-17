@@ -107,27 +107,23 @@ export default function SiteModifiersDrawer({
         </span>
         <span className="flex flex-wrap items-center gap-1.5 text-body-sm tabular-nums">
           <span
-            className={`rounded-md border px-2 py-0.5 font-medium ${
-              summary.productivityMultiplier >= 1
-                ? "border-success/30 bg-success/10 text-success"
-                : "border-warning/30 bg-warning/10 text-warning"
+            className={`rounded-md border border-card-border bg-card-muted/60 px-2 py-0.5 font-medium ${
+              summary.productivityMultiplier >= 1 ? "text-foreground" : "text-warning"
             }`}
           >
             Output {fmtMultiplier(summary.productivityMultiplier, 2)}
           </span>
           {summary.revenueItems.length > 0 && (
             <span
-              className={`rounded-md border px-2 py-0.5 font-medium ${
-                summary.revenueEffectsNetPp >= 0
-                  ? "border-success/30 bg-success/10 text-success"
-                  : "border-error/30 bg-error/10 text-error"
+              className={`rounded-md border border-card-border bg-card-muted/60 px-2 py-0.5 font-medium ${
+                summary.revenueEffectsNetPp >= 0 ? "text-foreground" : "text-error"
               }`}
             >
               Rev {fmtSignedPp(summary.revenueEffectsNetPp)}
             </span>
           )}
           {summary.costSurchargesTotalPerDay > 0 && (
-            <span className="rounded-md border border-error/30 bg-error/10 px-2 py-0.5 font-medium text-error">
+            <span className="rounded-md border border-card-border bg-card-muted/60 px-2 py-0.5 font-medium text-error">
               Surcharges {fmtMoney(summary.costSurchargesTotalPerDay)}
             </span>
           )}

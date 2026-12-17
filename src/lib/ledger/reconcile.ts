@@ -1,3 +1,4 @@
+import { decodeLedgerEntries } from "@/lib/db/sectorSnapshot";
 import * as Sentry from "@sentry/nextjs";
 import { ObjectId, type Db } from "mongodb";
 import { accountCurrency, accountKind, isRealAccount } from "@/lib/ledger/accounts";
@@ -84,30 +85,30 @@ export function reconcileLedger(input: ReconcileInput): ReconcileReport {
   // --- Check 2: stock vs flow -------------------------------------------------
   // Ledger delta per account = Σ PRIMARY legs (contra legs are ignored so a
   // two-sided transfer isn't double-counted against the counterparty's own row).
-  const ledgerDelta = new Map<string, number>();
-  const emitSitesByAccount = new Map<string, Set<string>>();
-  for (const entry of entries) {
-    for (const leg of entry.legs) {
-      if (leg.role !== "primary") continue;
-      ledgerDelta.set(leg.account, (ledgerDelta.get(leg.account) ?? 0) + leg.anchorAmount);
-      const set = emitSitesByAccount.get(leg.account) ?? new Set<string>();
-      set.add(`${entry.txType}@${entry.emitSite}`);
-      emitSitesByAccount.set(leg.account, set);
-    }
-  }
-
   const stockFindings: StockVsFlowFinding[] = [];
   if (!input.skipStockVsFlow) {
+    const flows = new Map<string, { delta: number; sites: Set<string> }>();
+    for (const entry of entries) {
+      const site = `${entry.txType}@${entry.emitSite}`;
+      for (const leg of entry.legs) {
+        if (leg.role !== "primary") continue;
+        let flow = flows.get(leg.account);
+        if (!flow) flows.set(leg.account, (flow = { delta: 0, sites: new Set() }));
+        flow.delta += leg.anchorAmount;
+        flow.sites.add(site);
+      }
+    }
     const accounts = new Set<string>([
       ...Object.keys(input.openingBalances),
       ...Object.keys(input.closingBalances),
-      ...ledgerDelta.keys(),
+      ...flows.keys(),
     ]);
     const lifecycleHintFor = classifyAccountLifecycle(input.openingBalances, input.closingBalances);
     for (const account of accounts) {
       if (!isRealAccount(account)) continue;
       const actualDelta = cashMovementDelta(input, account);
-      const led = ledgerDelta.get(account) ?? 0;
+      const flow = flows.get(account);
+      const led = flow?.delta ?? 0;
       const divergence = led - actualDelta;
       const eps = epsilonFor([actualDelta, led]);
       if (Math.abs(divergence) < eps) continue;
@@ -117,7 +118,7 @@ export function reconcileLedger(input: ReconcileInput): ReconcileReport {
         ledgerDelta: led,
         divergence,
         uninstrumented: Math.abs(led) < eps && Math.abs(actualDelta) >= eps,
-        candidateEmitSites: [...(emitSitesByAccount.get(account) ?? [])],
+        candidateEmitSites: flow ? [...flow.sites] : [],
         lifecycleHint: lifecycleHintFor(account),
       });
     }
@@ -350,8 +351,12 @@ export async function reconcileTurn(
   try {
     const [entries, closing, opening, preForex] = await Promise.all([
       ledgerEntriesCollection<LedgerEntry>(db)
-        .find({ turn }, { projection: { _id: 1, txType: 1, emitSite: 1, legs: 1 } })
-        .toArray(),
+        .find<Buffer>(
+          { turn },
+          { raw: true, batchSize: 40000, projection: { _id: 1, txType: 1, emitSite: 1, legs: 1 } }
+        )
+        .toArray()
+        .then(decodeLedgerEntries),
       loadBalanceSnapshot(db, turn),
       loadBalanceSnapshot(db, turn - 1),
       loadPreForexBalanceCheckpoint(db, turn),

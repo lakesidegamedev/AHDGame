@@ -42,17 +42,24 @@ export function buildInflationBreakdownRows(
     ...(Math.abs(breakdown.housing ?? 0) >= 0.005
       ? [{ label: "Housing (COL)", value: breakdown.housing ?? 0, note: "vs baseline" }]
       : []),
-    { label: "Money supply", value: breakdown.moneySupply ?? 0, note: "M2 vs real" },
+    { label: "Money supply", value: breakdown.moneySupply ?? 0, note: "policy growth vs GDP" },
     ...(showV2Channels
       ? [{ label: "Expectations", value: breakdown.expectations ?? 0, note: "anchor / spiral" }]
       : []),
-    { label: "Inertia", value: breakdown.inertia, note: "smoothing" },
+    { label: "Inertia", value: breakdown.inertia, note: "smoothing and limits" },
   ];
   if (Math.abs(breakdown.policy) >= 0.005) {
     rows.splice(rows.length - 1, 0, {
       label: "Policy toolkit",
       value: breakdown.policy,
       note: "reserves / guidance",
+    });
+  }
+  if (breakdown.reconciliation) {
+    rows.push({
+      label: "Current CPI adjustment",
+      value: breakdown.reconciliation,
+      note: "display vs estimate",
     });
   }
   return rows;
@@ -129,6 +136,11 @@ export function InflationBreakdownPanel({
 
   return (
     <div>
+      <p className="mb-3 text-body-sm text-muted">
+        Each driver shows pressure on the annual rate in percentage points (pp). Smoothing and
+        limits reduce how much changes each turn. The final adjustment shows any difference between
+        this estimate and the displayed rate.
+      </p>
       <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
         {rows.map((row) => {
           const active = Math.abs(row.value) >= 0.005;
@@ -139,7 +151,7 @@ export function InflationBreakdownPanel({
               key={row.label}
               className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] items-center gap-2.5 border-b border-card-border/50 py-1.5 text-body-sm"
             >
-              <div className="min-w-0 truncate">
+              <div className="min-w-0 break-words">
                 <span className="font-medium text-foreground">{row.label}</span>
                 {row.note && <span className="ml-1 text-body-sm text-muted">({row.note})</span>}
               </div>

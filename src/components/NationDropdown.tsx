@@ -21,6 +21,12 @@ interface NationDropdownProps {
   cabinetOffice?: { positionId: string; positionName: string; countryCode: string } | null;
   /** Viewer's own Supreme Court seat - drives the "Justice Office" entry. */
   justiceOffice?: { countryCode: string; seatNumber: number } | null;
+  /** Viewer's own Central Bank chair or committee seat. */
+  centralBankOffice?: {
+    countryCode: string;
+    role: "chair" | "governor";
+    href: string;
+  } | null;
   activePresidentElectionId?: string;
   activePresidentElectionSeatId?: string;
   isUKContext?: boolean;

@@ -1,7 +1,7 @@
 import { ObjectId, type Db, type Filter } from "mongodb";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import type { AuthUserWithCharacter } from "@/lib/auth";
-import type { BillDiscussion, BillDiscussionReaction } from "@/lib/db/types/billDiscussion";
+import type { BillDiscussion } from "@/lib/db/types/billDiscussion";
 import { canPostBillDiscussion } from "./discussionEligibility";
 import { serializeBillDiscussion } from "./dto/discussionView";
 import {
@@ -28,7 +28,7 @@ export async function getBillDiscussionsForViewer(
 
   const filter: Filter<BillDiscussion> = {
     billScope: scope.kind,
-    billId: new ObjectId(scope.billId),
+    billId: scope.kind === "floor" ? null : new ObjectId(scope.billId),
     countryId: scope.countryId,
   };
   if (scope.kind === "state") filter.stateId = scope.stateId.toUpperCase();

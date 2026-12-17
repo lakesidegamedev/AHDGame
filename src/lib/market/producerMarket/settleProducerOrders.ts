@@ -790,6 +790,7 @@ export function settleProducerOrders(
     let orderBudget = carriedOrder
       ? carriedOrder.orderBudget
       : (order.maximumSpend ?? Number.MAX_VALUE);
+    if (!(wanted > 0)) return;
     const eligible = eligibleSetOf(order) ?? null;
     const key = bookKey(order.commodity, order.book);
     if (
@@ -1046,14 +1047,8 @@ export function settleProducerOrders(
     }
   };
   // Market-first companies buy last, so outside buyers clear their output first.
-  // A site that opted to sell outside first defers its company's orders the same way.
-  const outsideFirstAccounts = new Set(
-    context.input.ownSitesFirst
-      ? context.input.offers
-          .filter((offer) => offer.sellOutsideFirst)
-          .map((offer) => offer.accountId)
-      : []
-  );
+  // A site that opted to sell outside first defers only its company's orders on
+  // that same (commodity, book) lane rather than unrelated commodities.
   const isDeferredStateFreight = (order: PurchaseOrder): boolean =>
     Boolean(
       order.stateFirstAfterHigherPriority &&
@@ -1116,7 +1111,7 @@ export function settleProducerOrders(
         continue;
       }
     }
-    if (context.marketFirst.has(order.accountId) || outsideFirstAccounts.has(order.accountId)) {
+    if (context.marketFirst.has(order.accountId) || context.isOutsideFirstOrder(order)) {
       deferred.push(order);
       if (order.commodity === "freight") {
         const p = order.priority ?? 0;
@@ -1143,7 +1138,7 @@ export function settleProducerOrders(
         runStateFreightPass(waiting);
       }
       for (const order of waiting) {
-        if (context.marketFirst.has(order.accountId) || outsideFirstAccounts.has(order.accountId))
+        if (context.marketFirst.has(order.accountId) || context.isOutsideFirstOrder(order))
           deferred.push(order);
         else clearOrder(order);
       }

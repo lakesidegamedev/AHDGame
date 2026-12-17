@@ -23,7 +23,7 @@ interface Props {
   expectedInflationHistory?: DataPoint[];
   gdpGrowthHistory: DataPoint[];
   savingsFlowHistory?: DataPoint[];
-  /** Optional 6-turn baseline projection appended on Inflation / Expected CPI views. */
+  /** Optional baseline projection appended on Inflation / Expected CPI views. */
   forecastTrajectory?: readonly ForecastPoint[];
   /** Central bank inflation target (%) for the Inflation / Expected CPI reference line. */
   targetInflation?: number;
@@ -155,9 +155,9 @@ export function EconomicTrendsChart({
     () => new Map(expectedInflationHistory.map((p) => [p.turn, p.rate])),
     [expectedInflationHistory]
   );
+  const forecastTurns = forecastTrajectory.length;
   const canForecast =
-    (activeSeries === "inflation" || activeSeries === "expectedInflation") &&
-    forecastTrajectory.length > 0;
+    (activeSeries === "inflation" || activeSeries === "expectedInflation") && forecastTurns > 0;
   const forecastActive = canForecast && showForecast;
   const showExpectedOverlay = activeSeries === "inflation" && expectedInflationHistory.length >= 2;
 
@@ -190,10 +190,14 @@ export function EconomicTrendsChart({
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-body-sm">
             <span className="text-muted">
               {forecastActive
-                ? "Showing historical turns and 6-turn policy-hold projection."
+                ? `Showing historical turns and ${forecastTurns}-turn policy-hold projection.`
                 : "Showing historical turns only."}
             </span>
-            <ForecastModeToggle showForecast={showForecast} onChange={setShowForecast} />
+            <ForecastModeToggle
+              showForecast={showForecast}
+              horizonTurns={forecastTurns}
+              onChange={setShowForecast}
+            />
           </div>
         )}
         <SeriesTable
@@ -210,7 +214,7 @@ export function EconomicTrendsChart({
     );
   }
 
-  // Unified timeline: historical turns plus optional 6-turn baseline projection.
+  // Unified timeline: historical turns plus optional baseline projection.
   interface PlottedPoint {
     key: string;
     label: string;
@@ -380,13 +384,17 @@ export function EconomicTrendsChart({
                     className="inline-block w-3 border-t-2 border-dashed"
                     style={{ borderColor: config.color }}
                   />
-                  6-turn policy-hold proj
+                  {forecastTurns}-turn policy-hold proj
                 </span>
               )}
             </div>
           )}
           {canForecast && (
-            <ForecastModeToggle showForecast={showForecast} onChange={setShowForecast} />
+            <ForecastModeToggle
+              showForecast={showForecast}
+              horizonTurns={forecastTurns}
+              onChange={setShowForecast}
+            />
           )}
         </div>
       )}
@@ -659,9 +667,11 @@ function GdpModeToggle({
 
 function ForecastModeToggle({
   showForecast,
+  horizonTurns,
   onChange,
 }: {
   showForecast: boolean;
+  horizonTurns: number;
   onChange: (next: boolean) => void;
 }) {
   return (
@@ -686,7 +696,7 @@ function ForecastModeToggle({
             : "text-muted hover:text-foreground"
         }`}
       >
-        +6t forecast
+        +{horizonTurns}t forecast
       </button>
     </div>
   );

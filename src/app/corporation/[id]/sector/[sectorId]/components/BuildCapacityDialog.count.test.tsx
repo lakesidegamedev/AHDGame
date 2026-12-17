@@ -9,6 +9,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import BuildCapacityDialog from "./BuildCapacityDialog";
 import type { PlantsData } from "../types";
 import { plantSizeUnits } from "@/lib/constants/facilityQuantum";
+import { MAX_BUILD_UNITS_PER_ORDER } from "@/lib/constants/capacityEconomy";
+import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
+import { buildCapexBomPreview } from "@/lib/corporations/rules/capexBom";
 import type { CorporationType } from "@/lib/constants/corporations";
 
 vi.mock("@/contexts/CurrencyContext", () => ({
@@ -267,6 +270,7 @@ it("quotes and submits an alternate strategy as a new site", async () => {
     totalCostAnchor: 2000,
     buildTurns: 12,
     affordable: true,
+    belowOperatingReserve: true,
   });
   const build = vi.fn().mockResolvedValue(true);
   const currentBuild = vi.fn();
@@ -294,11 +298,10 @@ it("quotes and submits an alternate strategy as a new site", async () => {
     expect.objectContaining({ strategyId: "hardware" })
   );
   const newSite = quote.mock.calls[0][1];
-  expect(build).toHaveBeenCalledWith(
-    plantSizeUnits("technology"),
-    { ...newSite, maximumCostAnchor: 2000 },
-    false
-  );
+  expect(build).toHaveBeenCalledWith(plantSizeUnits("technology"), {
+    ...newSite,
+    maximumCostAnchor: 2000,
+  });
   expect(currentBuild).not.toHaveBeenCalled();
 });
 
@@ -372,6 +375,32 @@ describe("build advice lines", () => {
       />
     );
     expect(screen.getByTestId("build-freight-warning").textContent).toContain("will not ship");
+  });
+
+  it("does not show the legacy freight cap warning on funded worlds", () => {
+    render(
+      <BuildCapacityDialog
+        open
+        onClose={vi.fn()}
+        plants={plants}
+        stateName="California"
+        freightState={{
+          mode: "funded",
+          turn: 534,
+          stateSupply: 4_508,
+          stateDemand: 1_383,
+          countryId: "US",
+          countrySupply: 47_656,
+          countryDemand: 49_890,
+        }}
+        sectorType="manufacturing"
+        sectorLabel="Manufacturing"
+        submitting={false}
+        errorMessage=""
+        onSubmit={vi.fn()}
+      />
+    );
+    expect(screen.queryByTestId("build-freight-warning")).toBeNull();
   });
 
   it("points a worker shortage at the wage level", () => {
@@ -575,6 +604,16 @@ describe("BuildCapacityDialog count control", () => {
     expect(screen.queryByTestId("build-cash-after")).toBeNull();
   });
 
+  it("submits large energy orders within MAX_BUILD_UNITS_PER_ORDER without hitting a client/server mismatch", () => {
+    const energySize = plantSizeUnits("energy");
+    const { input, onSubmit } = renderDialog(vi.fn(), plants, "energy");
+    fireEvent.change(input, { target: { value: "50000" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Build 50,000 /i }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith(50_000 * energySize, undefined);
+    expect(50_000 * energySize).toBeLessThanOrEqual(MAX_BUILD_UNITS_PER_ORDER);
+  });
+
   it("cannot submit while the field is empty", () => {
     const { input } = renderDialog();
     fireEvent.change(input, { target: { value: "" } });
@@ -652,15 +691,97 @@ function render(ui: ReactElement) {
   );
 }
 
+it("keeps the network hub dialog open while submitting after browser translation", () => {
+  const onSubmit = vi.fn();
+  const dialog = (submitting: boolean) => (
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      <BuildCapacityDialog
+        open
+        onClose={vi.fn()}
+        plants={plants}
+        sectorType="telecommunications"
+        sectorLabel="Telecommunications"
+        submitting={submitting}
+        errorMessage=""
+        onSubmit={onSubmit}
+      />
+    </NextIntlClientProvider>
+  );
+  const { rerender } = renderView(dialog(false));
+  const button = screen.getByRole("button", { name: "Build 1 network hub" });
+  const label = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+  const textNodes: Node[] = [];
+  for (let text = label.nextNode(); text; text = label.nextNode()) textNodes.push(text);
+  for (const text of textNodes) {
+    const translated = document.createElement("font");
+    translated.textContent = text.textContent;
+    text.parentNode?.replaceChild(translated, text);
+  }
+  fireEvent.click(button);
+  expect(onSubmit).toHaveBeenCalledWith(plantSizeUnits("telecommunications"), undefined);
+  rerender(dialog(true));
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(button.hasAttribute("disabled")).toBe(true);
+});
+
 describe("BuildCapacityDialog first income and founding price", () => {
-  it("shows first income next turn for any order size", () => {
+  it("shows first income next turn and sublinear paced duration for larger orders", () => {
     const { input } = renderDialog();
     expect(screen.getByText("First opening").nextSibling?.textContent).toBe("1 turn");
+    expect(screen.getByTestId("build-arrival").textContent ?? "").toContain("finishes in 3 turns");
     fireEvent.change(input, { target: { value: "3" } });
     expect(screen.getByText("First opening").nextSibling?.textContent).toBe("1 turn");
+    const expectedTurns = pacedBuildTurns({
+      baseTurns: 3,
+      unitsOrdered: 3 * plantSizeUnits("manufacturing"),
+      plantUnits: plantSizeUnits("manufacturing"),
+    });
     const text = screen.getByTestId("build-arrival").textContent ?? "";
     expect(text).toContain("equal slices every turn, starting next turn");
-    expect(text).toContain("finishes in 3 turns");
+    expect(text).toContain(`finishes in ${expectedTurns} turns`);
+  });
+
+  it("reconciles physical materials spend, policy fees, and BOM rows in the details breakdown", () => {
+    const plantUnits = plantSizeUnits("energy");
+    const materialPerUnitAnchor = 10;
+    const perUnitAnchor = 15; // 10 material + 5 dominance/financing fee
+    const bomLines = buildCapexBomPreview({
+      sectorType: "energy",
+      materialBudgetAnchor: materialPerUnitAnchor * plantUnits,
+      eraUnitScale: 1,
+    });
+    renderDialog(
+      vi.fn(),
+      {
+        ...plants,
+        buildTurns: 48,
+        buildQuote: {
+          ...plants.buildQuote,
+          unitPriceAnchor: 10,
+          dominanceMultiplier: 1.5,
+          liveBomMultiplier: 2.25,
+          liveBomShare: 0.5,
+          materialPerUnitAnchor,
+          perUnitAnchor,
+          perUnitChargedAnchor: perUnitAnchor,
+          bomLines,
+        },
+      },
+      "energy"
+    );
+
+    const materialTotal = materialPerUnitAnchor * plantUnits;
+    const feeTotal = (perUnitAnchor - materialPerUnitAnchor) * plantUnits;
+    expect(screen.getByText("Live materials price index")).toBeTruthy();
+    const materialRow = screen.getByText("Physical materials spend").closest("div");
+    expect(materialRow?.textContent).toContain(`$${materialTotal.toFixed(2)}`);
+    const feeRow = screen.getByText("Dominance and financing fees").closest("div");
+    expect(feeRow?.textContent).toContain(`$${feeTotal.toFixed(2)}`);
+    expect(screen.getByText("Capital-goods bill of materials")).toBeTruthy();
+    expect(bomLines.reduce((sum, line) => sum + materialTotal * line.weight, 0)).toBeCloseTo(
+      materialTotal,
+      6
+    );
   });
 
   it("notes that only the first facility in a market is discounted", () => {

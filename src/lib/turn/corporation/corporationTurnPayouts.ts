@@ -154,6 +154,7 @@ async function settleCorporationTurnPayoutsWork(
     corpDividendPaymentsAnchorByCorpId,
     corpDividendPaymentsAnchorByCorpCurrency,
     corpDividendTaxedAtSourceAnchorByCorpId,
+    corpDividendTaxableInclusionAnchorByCorpId,
     thresholds,
     supplyAgreementsEnabled,
     supplyProjectionsResumed,
@@ -169,6 +170,7 @@ async function settleCorporationTurnPayoutsWork(
     domesticIncomeByOperatingState,
     foreignIncomeByOperatingState,
     growthInvestmentByOperatingState,
+    universalTaxByCountry,
     ceoSalaryPayments,
     dividendPayments,
     capitalDividendPayments,
@@ -199,6 +201,7 @@ async function settleCorporationTurnPayoutsWork(
     corpDividendPaymentsAnchorByCorpId: Map<string, number>;
     corpDividendPaymentsAnchorByCorpCurrency: Map<string, Map<CurrencyCode, number>>;
     corpDividendTaxedAtSourceAnchorByCorpId: Map<string, number>;
+    corpDividendTaxableInclusionAnchorByCorpId?: Map<string, number>;
     thresholds: TxThresholds;
     supplyAgreementsEnabled: boolean;
     supplyProjectionsResumed?: boolean;
@@ -215,6 +218,7 @@ async function settleCorporationTurnPayoutsWork(
     domesticIncomeByOperatingState: Map<string, number>;
     foreignIncomeByOperatingState: Map<string, number>;
     growthInvestmentByOperatingState: Map<string, number>;
+    universalTaxByCountry?: import("./universalTaxTurn").UniversalTaxAccumulatorByCountry;
     ceoSalaryPayments: Map<string, Map<CurrencyCode, number>>;
     dividendPayments: Map<string, Map<CurrencyCode, number>>;
     capitalDividendPayments: Map<string, Map<CurrencyCode, number>>;
@@ -437,6 +441,7 @@ async function settleCorporationTurnPayoutsWork(
         corpDividendPaymentsAnchorByCorpId,
         corpDividendPaymentsAnchorByCorpCurrency,
         corpDividendTaxedAtSourceAnchorByCorpId,
+        corpDividendTaxableInclusionAnchorByCorpId,
         turn,
         now,
         thresholds,
@@ -688,6 +693,7 @@ async function settleCorporationTurnPayoutsWork(
       foreignIncomeByCountry,
       domesticIncomeByOperatingState,
       foreignIncomeByOperatingState,
+      universalTaxByCountry,
     })
   );
 

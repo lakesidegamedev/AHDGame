@@ -187,6 +187,7 @@ export function Th({
   /** Sort indicator for a clickable header. */
   sorted?: "asc" | "desc" | null;
 }) {
+  const ledger = useCorpLedger();
   const alignClass =
     align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left";
   const content =
@@ -195,8 +196,8 @@ export function Th({
         type="button"
         onClick={onClick}
         className={`inline-flex items-center gap-1 hover:text-foreground ${
-          align === "right" ? "flex-row-reverse" : ""
-        } ${sorted ? "text-foreground" : ""}`}
+          ledger ? "uppercase tracking-[0.1em]" : ""
+        } ${align === "right" ? "flex-row-reverse" : ""} ${sorted ? "text-foreground" : ""}`}
       >
         <span>{children}</span>
         <span aria-hidden className="w-2 text-body-sm">
@@ -206,7 +207,6 @@ export function Th({
     ) : (
       children
     );
-  const ledger = useCorpLedger();
   return (
     <th
       scope="col"

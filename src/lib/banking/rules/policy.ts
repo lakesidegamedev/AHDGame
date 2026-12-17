@@ -21,6 +21,7 @@ export interface BankingPolicyConfig {
   bankPropTradingEnabled?: boolean;
   bankContagionEnabled?: boolean;
   lineOfCreditEnabled?: boolean;
+  personalLocClosed?: boolean;
   treasuryCashLedgerEnabled?: boolean;
   savingsAccountsMode?: SavingsAccountsMode;
   savingsAccountsReadCurrencies?: string[];
@@ -33,6 +34,7 @@ export const BANKING_POLICY_PROJECTION = Object.freeze({
   bankPropTradingEnabled: 1,
   bankContagionEnabled: 1,
   lineOfCreditEnabled: 1,
+  personalLocClosed: 1,
   treasuryCashLedgerEnabled: 1,
   savingsAccountsMode: 1,
   savingsAccountsReadCurrencies: 1,
@@ -62,6 +64,7 @@ export interface BankingPolicySnapshot {
   contagion: boolean;
   /** Player lines of credit at the central bank. */
   lineOfCredit: boolean;
+  personalLocClosed?: boolean;
   /** Investment and universal charters offered to players. Requires private banking. */
   advancedCharters: boolean;
   treasuryCashLedger: boolean;
@@ -108,6 +111,7 @@ export function resolveBankingPolicy(
     primaryUnderwriting: privateBanking,
     contagion: privateBanking && config?.bankContagionEnabled !== false,
     lineOfCredit: config?.lineOfCreditEnabled !== false,
+    ...(config?.personalLocClosed === true ? { personalLocClosed: true } : {}),
     advancedCharters: privateBanking,
     treasuryCashLedger,
     savingsAccounts,

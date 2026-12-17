@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeCorpCommodityFlows } from "./corpCommodityFlows";
+import { computeCorpCommodityFlows, computeSectorCommodityUnits } from "./corpCommodityFlows";
 import {
   COMMODITY_BASE_PRICES,
   SECTOR_SUPPLY,
@@ -29,6 +29,17 @@ const stateInfo = new Map([
   ["CA", { name: "California", region: "West" }],
   ["NY", { name: "New York", region: "Northeast" }],
 ]);
+
+it("uses the reporting revenue and capacity without changing the original sector", () => {
+  const sector = Object.freeze(
+    mkSector({ producedUnits: 25, capacityUnits: 200, revenueAnchor: 70_000 })
+  );
+  const context = { plantsEnabled: true };
+  const basis = { revenueAnchor: 45_000, capacityUnits: 50 };
+  const projected = computeSectorCommodityUnits(sector, 678, context, basis);
+  expect(projected).toEqual(computeSectorCommodityUnits({ ...sector, ...basis }, 678, context));
+  expect(projected.demand).not.toEqual(computeSectorCommodityUnits(sector, 678, context).demand);
+});
 
 describe("computeCorpCommodityFlows", () => {
   it("recomputes output/consumption units from revenue × rate / basePrice", () => {

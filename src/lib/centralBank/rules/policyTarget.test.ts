@@ -47,5 +47,32 @@ describe("policyTarget and forward guidance", () => {
     // Reserve (+10pp): -0.60, IORB (4%): -0.24, Hawkish guidance: -0.35 => -1.19 pp
     expect(combined).toBeCloseTo(-1.19, 2);
     expect(forwardGuidanceInflationShiftPp("hawkish", 0.5)).toBeCloseTo(-0.17, 2);
+
+    // Adding active ON RRP at 17.5% share adds -1.25 pp, returning cleanly when unwound to 0.
+    const withOnRrp = computeToolkitPolicyPressurePp({
+      basePolicyStancePressure: 0,
+      bankReserveRequirement: 0.2,
+      baselineReserveRequirement: 0.1,
+      iorbRate: 4.0,
+      overnightRepoBalance: 1_750_000,
+      externalBroadMoney: 8_250_000,
+      primeRate: 4.25,
+      forwardGuidance: "hawkish",
+      credibilityMultiplier: 1.0,
+    });
+    expect(withOnRrp).toBeCloseTo(-2.44, 2);
+
+    const unwound = computeToolkitPolicyPressurePp({
+      basePolicyStancePressure: 0,
+      bankReserveRequirement: 0.2,
+      baselineReserveRequirement: 0.1,
+      iorbRate: 4.0,
+      overnightRepoBalance: 0,
+      externalBroadMoney: 10_000_000,
+      primeRate: 4.25,
+      forwardGuidance: "hawkish",
+      credibilityMultiplier: 1.0,
+    });
+    expect(unwound).toBeCloseTo(-1.19, 2);
   });
 });

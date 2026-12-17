@@ -97,6 +97,35 @@ type LaneDemand = Pick<CompiledQuoteBook, "demandAfter" | "maxPositiveDemandPric
 
 const demandExceptByBook = new WeakMap<CompiledQuoteBook, Map<string, LaneDemand>>();
 
+// A seller usually bids at only a few prices. Subtract those bids from a
+// private copy before accumulating in the same descending price order.
+export function fillDemandExcept(
+  book: CompiledQuoteBook,
+  ownDemand: ReadonlyMap<number, number>,
+  demandAfter: Float64Array
+): number {
+  const prices = book.demandPrices;
+  demandAfter.set(book.demandVolumes);
+  demandAfter[prices.length] = 0;
+  for (const [price, units] of ownDemand) {
+    let lo = 0;
+    let hi = prices.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (prices[mid] < price) lo = mid + 1;
+      else hi = mid;
+    }
+    if (prices[lo] === price) demandAfter[lo] -= units;
+  }
+  let highest = 0;
+  for (let i = prices.length - 1; i >= 0; i--) {
+    const units = Math.max(0, demandAfter[i]);
+    demandAfter[i] = demandAfter[i + 1] + units;
+    if (units > 0 && prices[i] > highest) highest = prices[i];
+  }
+  return highest;
+}
+
 export function laneDemandExcept(book: CompiledQuoteBook, sellerAccountId: string): LaneDemand {
   const ownDemand = book.demandOwners.get(sellerAccountId);
   if (!ownDemand?.size) return book;
@@ -105,13 +134,7 @@ export function laneDemandExcept(book: CompiledQuoteBook, sellerAccountId: strin
   let result = bySeller.get(sellerAccountId);
   if (!result) {
     const demandAfter = new Float64Array(book.demandPrices.length + 1);
-    let maxPositiveDemandPrice = 0;
-    for (let i = book.demandPrices.length - 1; i >= 0; i--) {
-      const price = book.demandPrices[i];
-      const units = Math.max(0, book.demandVolumes[i] - (ownDemand.get(price) ?? 0));
-      demandAfter[i] = demandAfter[i + 1] + units;
-      if (units > 0 && price > maxPositiveDemandPrice) maxPositiveDemandPrice = price;
-    }
+    const maxPositiveDemandPrice = fillDemandExcept(book, ownDemand, demandAfter);
     result = { demandAfter, maxPositiveDemandPrice };
     bySeller.set(sellerAccountId, result);
   }
@@ -197,7 +220,7 @@ export function quoteProducersOnLaneBooks(
   const candidateOffsets = new Map<CompiledQuoteBook, number>();
   const demandOffsets = new Map<Float64Array, number>();
   const candidates: number[] = [];
-  const demand: number[] = [];
+  let demandSize = 0;
   const jobs: number[] = [];
   const anchors: number[] = [];
   const prepared = requests.map((request) => {
@@ -219,8 +242,8 @@ export function quoteProducersOnLaneBooks(
     }
     let demandStart = demandOffsets.get(demandAfter);
     if (demandStart === undefined) {
-      demandOffsets.set(demandAfter, (demandStart = demand.length));
-      for (let i = 0; i <= book.demandPrices.length; i++) demand.push(demandAfter[i]);
+      demandOffsets.set(demandAfter, (demandStart = demandSize));
+      demandSize += demandAfter.length;
     }
     const anchorStart = anchors.length / 5;
     quote.visitAnchors((...row) => anchors.push(...row));
@@ -239,10 +262,13 @@ export function quoteProducersOnLaneBooks(
     );
     return quote;
   });
+  // Copy each distinct demand curve once into the final native buffer.
+  const demand = new Float64Array(demandSize);
+  for (const [curve, offset] of demandOffsets) demand.set(curve, offset);
   const result = jobs.length
     ? native(
         Float64Array.from(candidates),
-        Float64Array.from(demand),
+        demand,
         Float64Array.from(jobs),
         Float64Array.from(anchors),
         ASK_BUYER_TIE_PROFIT_SHARE
@@ -286,16 +312,31 @@ function prepareLaneQuote({
     marketUnitPrice: anchor,
     unitCost: breakEven,
   });
+  const floorCost =
+    input.costFloorUnitCost != null
+      ? nonNegative(input.costFloorUnitCost, "cost floor unit cost")
+      : variable;
   const costFloor =
     markup >= 0 &&
     reference > 0 &&
     !input.soldNothingLastTurn &&
-    Number.isFinite(variable) &&
-    variable > 0
-      ? Math.min(variable, reference * 3)
+    !input.lowSellThroughLastTurn &&
+    Number.isFinite(floorCost) &&
+    floorCost > 0
+      ? Math.min(floorCost, reference * 3)
       : 0;
   const minAskFloor = Math.max(postureFloor, costFloor);
   const ceiling = Math.max(undercut, minAskFloor);
+  const positiveFloorOnly = minAskFloor === 0 && ceiling > 0;
+  const effectiveFloor = positiveFloorOnly ? Number.MIN_VALUE : minAskFloor;
+  const noSaleProfit = 0 - variable * units - fixed;
+  if (units === 0)
+    return {
+      unitPrice: ceiling,
+      breakEvenUnitPrice: breakEven,
+      expectedSoldUnits: 0,
+      expectedProfit: noSaleProfit,
+    };
   const candidates = book.laneCandidates;
   const { demandAfter } = laneDemandExcept(book, sellerAccountId);
   const lookup = (price: number) => {
@@ -314,9 +355,15 @@ function prepareLaneQuote({
       book.supplyAfter[s],
     ] as const;
   };
-  const floorVolumes = lookup(minAskFloor);
+  const floorVolumes = lookup(effectiveFloor);
   const floorReach = floorVolumes[0];
-  const noSaleProfit = 0 - variable * units - fixed;
+  if (positiveFloorOnly && floorReach === 0)
+    return {
+      unitPrice: ceiling,
+      breakEvenUnitPrice: breakEven,
+      expectedSoldUnits: 0,
+      expectedProfit: noSaleProfit,
+    };
   const canResolveZeroSales =
     input.priceOnly === true &&
     Number.isFinite(ceiling) &&
@@ -329,13 +376,12 @@ function prepareLaneQuote({
     expectedProfit: noSaleProfit,
   });
   // Reach cannot increase above the floor, so zero sales favor the floor on both tie-breaks.
-  if (canResolveZeroSales && (floorReach === 0 || (units === 0 && Number.isFinite(floorReach))))
-    return noSaleQuote();
+  if (canResolveZeroSales && floorReach === 0) return noSaleQuote();
   let lo = 0;
   let hi = candidates.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    if (candidates[mid] < minAskFloor) lo = mid + 1;
+    if (candidates[mid] < effectiveFloor) lo = mid + 1;
     else hi = mid;
   }
   let bound = lo;
@@ -357,8 +403,8 @@ function prepareLaneQuote({
     return exact();
   const visitAnchors = (score: Score) => {
     for (const price of [reference, anchor, minAskFloor, ceiling]) {
-      if (price >= minAskFloor && price <= ceiling)
-        score(price, ...(price === minAskFloor ? floorVolumes : lookup(price)));
+      if (price >= effectiveFloor && price <= ceiling)
+        score(price, ...(price === effectiveFloor ? floorVolumes : lookup(price)));
     }
   };
   const visitCandidates = (score: Score) => {

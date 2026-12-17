@@ -13,6 +13,10 @@ export function formatRate(v: number): string {
   return v.toFixed(4);
 }
 
+export function formatLimitRate(rate: number): string {
+  return Number.isFinite(rate) && rate > 0 ? String(rate) : "n/a";
+}
+
 /** Internal units per one unit of a local currency, or null for invalid rates. */
 export function internalPerCurrencyUnit(rate: number): number | null {
   if (!Number.isFinite(rate) || rate <= 0) return null;

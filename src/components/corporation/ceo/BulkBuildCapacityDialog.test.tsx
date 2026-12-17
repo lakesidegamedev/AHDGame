@@ -116,10 +116,11 @@ it("lets CEO select sectors via filters/checkboxes, quotes exact sectorIds, conf
     sectorIds: ["s1"],
     rule: { kind: "facilities", count: 2 },
     mode: "preview",
+    overrideOperatingReserve: true,
   });
   expect(screen.getByText("1 of 1 sectors can be built")).toBeTruthy();
 
-  fireEvent.click(screen.getByRole("button", { name: "Build 1 sector" }));
+  fireEvent.click(screen.getByRole("button", { name: "Build plants in 1 sector" }));
   expect(screen.getByText("Spend up to $300 building in 1 sector?")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Confirm $300" }));
 
@@ -131,9 +132,21 @@ it("lets CEO select sectors via filters/checkboxes, quotes exact sectorIds, conf
     rule: { kind: "facilities", count: 2 },
     mode: "apply",
     maxTotalLocal: 300,
+    overrideOperatingReserve: true,
   });
   expect(onApplied).toHaveBeenCalledTimes(1);
   expect(screen.getByText("Built")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Clear (1)" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Retail (1)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Quote 1 sector" }));
+  await waitFor(() =>
+    expect(onRequest).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        mode: "preview",
+        sectorIds: ["s2"],
+      })
+    )
+  );
 });
 
 it("auto-quotes pre-selected sectors and supports High run preset including 100% internal sites", async () => {
@@ -170,6 +183,7 @@ it("auto-quotes pre-selected sectors and supports High run preset including 100%
     sectorIds: ["s3"],
     rule: { kind: "facilities", count: 1 },
     mode: "preview",
+    overrideOperatingReserve: true,
   });
 
   // High run preset picks both Alabama (95% sold) and England (100% internal).
@@ -207,7 +221,8 @@ it("drops a stale quote when the selection or rule changes and shows server erro
   fireEvent.click(screen.getByRole("button", { name: "Quote 3 sectors" }));
   await waitFor(() => expect(screen.getByText("Not enough cash")).toBeTruthy());
   expect(
-    (screen.getByRole("button", { name: "Build 0 sectors" }) as HTMLButtonElement).disabled
+    (screen.getByRole("button", { name: "Build plants in 0 sectors" }) as HTMLButtonElement)
+      .disabled
   ).toBe(true);
 
   fireEvent.click(screen.getByRole("button", { name: "+ % capacity" }));

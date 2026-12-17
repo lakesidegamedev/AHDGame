@@ -1,9 +1,11 @@
+import type { SbaQuote } from "@/lib/banking/sbaLine";
 import type { SectorCrisisEffects } from "@/lib/crises/rules/sectorCrisisEffects";
 import type { LastTurnReconciliation } from "@/lib/corporations/rules/lastTurnReconciliation";
 import type { SiteStatement } from "@/lib/corporations/rules/siteStatement";
 import type { CountryStatement } from "@/lib/corporations/queries/corporationDetail/countryStatements";
 import type { CorporationType, OperatingSectorType } from "@/lib/constants/corporations";
 import type { ShareHoldingTerms } from "@/lib/corporations/rules/holdingTerms";
+import type { ShareOwnershipBalance } from "@/lib/corporations/queries/corporationDetail/shareholders";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { LoyaltyLabel } from "@/lib/market/brandLoyalty";
 import type { FillRateBand } from "@/lib/corporations/financialFogOfWar";
@@ -18,6 +20,8 @@ export interface ShareholderInfo {
   /** Set for corporate shareholders */
   corporationId?: string;
   shares: number;
+  /** Corporate register shares before adding back sell reservations for control. */
+  registeredShares?: number;
   /** Founder supershare count (dual-class corps). Votable amount is min(superShares, shares). */
   superShares?: number;
   name: string;
@@ -323,6 +327,7 @@ export interface CorporationDetail {
   /** IPO shares issued but awaiting cash-backed market placement. */
   pendingIpoShares?: number;
   shareholders: ShareholderInfo[];
+  shareOwnership?: ShareOwnershipBalance;
   /** Dual-class supershare vote multiplier; absent = one share one vote. */
   superShareMultiplier?: number;
   /** Turn the dual-class structure was adopted. */
@@ -355,6 +360,8 @@ export interface CorporationDetail {
   /** Era-scaled founding share base, for the "founding size" shortcut. */
   foundingTotalShares?: number;
   ceoVacant: boolean;
+  /** True while the board has appointed an interim CEO. */
+  ceoInterim?: boolean;
   /** Character ID of the current CEO (absent for NPC/NPP/imperial CEOs). Used for concentration-penalty tooltip. */
   ceoCharacterId?: string | null;
   /** Underlying owner character while an NPP caretaker runs the corp (absent otherwise). Keeps the CEO tab reachable for reclaim. */
@@ -419,6 +426,8 @@ export interface CorporationDetail {
   contractIssuanceEnabled?: boolean;
   /** Global plants-tier feature gate for the manufacturing Product Studio. */
   productLinesV2Enabled?: boolean;
+  /** Global feature gate for Retail V2 (stock-holding retail & producer retail pool). */
+  retailV2Enabled?: boolean;
   /** Global feature gate for the paid Media Product Studio. */
   mediaProductSlatesEnabled?: boolean;
   /** ID of an open privatization vote, if any. Used to mount the vote panel. */
@@ -732,6 +741,10 @@ export interface Financials {
    */
   realizedIncome?: number;
   realizedRevenueBase?: number;
+  /** Settled bond coupon cash booked last turn (daily display units, local currency). */
+  realizedBondCouponIncome?: number;
+  /** Accrued bond coupon income owed last turn before issuer cash limits (daily display units). */
+  realizedBondCouponExpected?: number;
   historicalIncomeUnavailable?: boolean;
   historicalBondFeesUnavailable?: boolean;
   /** Turn the realized figure was booked on (for the "actual, last turn" chip). */
@@ -916,6 +929,8 @@ export interface SectorDetail {
   pricingPosture?: number | null;
   /** CEO-only: wage-level multiplier (1 = baseline). Absent for other viewers. */
   wageLevel?: number;
+  /** CEO-only: whether this consumer-good producer auto-sells into the retail wholesale pool. */
+  sellToRetailPool?: boolean;
   /** Active for-sale listing — null when not on the secondary market */
   forSale?: {
     foreclosed?: boolean;
@@ -1025,6 +1040,8 @@ export interface BalanceSheet {
     bankNPV?: number;
     /** Sector NPV plus bank NPV. */
     totalOperatingNPV?: number;
+    /** Aggregated assets whose individual values are withheld from the public estimate. */
+    otherAssetValue?: number;
     bondHoldingsValue: number;
     stockHoldingsValue: number;
     fundHoldingsValue?: number;
@@ -1159,6 +1176,9 @@ export interface CorporateBankLoan {
 export interface BondInfo {
   bonds: BondData[];
   /** Private-bank loans owed by this corporation (active, arrears, pending, defaulted). */
+  sbaSize?: import("@/lib/mechanicalLaws/rules").SmallBusinessRank;
+  sbaBlock?: string | null;
+  sbaLine?: SbaQuote | null;
   bankLoans?: CorporateBankLoan[];
   /** Anchor breakdown of `totalDebt` across bonds, bank loans, payables, and IMF. */
   debtBreakdown?: {

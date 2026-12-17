@@ -175,6 +175,7 @@ export interface StateSpending {
 }
 
 export interface StateBudget {
+  legislativeSupply?: import("@/lib/appropriations/rules").SupplyState;
   financing?: RegionalDebtLedger;
   /** Monotonic tax-collection proof, reset with the owning world balance. */
   incomeTaxBatchReceipt?: IncomeTaxBatchReceipt | null;
@@ -201,6 +202,9 @@ export interface StateBudget {
   regionalProgramSettlements?: Record<
     string,
     {
+      budgetCategory?: string;
+      supplyProgramId?: string;
+      standingSupply?: boolean;
       programId: string;
       legislationTypeId: string;
       policyOptionId: string;
@@ -208,6 +212,7 @@ export interface StateBudget {
       fundedAmount: number;
       unfundedAmount: number;
       implementationFactor: number;
+      metricEffectMultiplier?: number;
       obligationPriority: number;
       lastSettledTurn: number;
       /** Inclusive turn through which this cadence-based settlement is current. */

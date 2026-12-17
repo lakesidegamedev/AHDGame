@@ -89,15 +89,6 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     reason: "Repository-owned seed and index registries select the collection.",
   },
   {
-    file: "src/lib/admin/seed/runCoreSeed.ts",
-    owner: "runSeed",
-    argument: "entry.name",
-    scopeHash: "faa63504b18752da60622e2de3de1a3bf571f59c7acc942c07af9e252174dae4",
-    count: 1,
-    reason:
-      "Reviewed county reseed compatibility: only the literal states update now preserves live population, and the US census lean seeding no longer stores group rows. The reset filter no longer special-cases the retired voter-group category collection. Reviewed rebase and minor-party additions: preset forwarding and preset-filtered party seeding changed; the existing reset entry.name selector, registry, filters and dynamic call count are unchanged. Minor chapters use the existing statePartyOrg getter and lifecycle; no new dynamic collection scope is permitted. Typed db.collection<{ _id: string | ObjectId }>(entry.name) replaces as any with unchanged selector and filter.",
-  },
-  {
     file: "src/lib/admin/seed/seedRegionMetrics.ts",
     owner: "seedRegionMetrics",
     argument: "collection",
@@ -167,14 +158,6 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
       "The persisted transaction or recovery record carries its destination collection. Typed db.collection<AtomicTarget>(projection.collection) replaces an untyped collection call with unchanged scope.",
   },
   {
-    file: "src/lib/banking/sovereignCouponBatchPayout.ts",
-    owner: "loadCouponTargetReadiness",
-    argument: "collection",
-    scopeHash: "9eb086542e872472efafef81247814572a5899098eaba64a0a9e58b1716eb11c",
-    count: 1,
-    reason: "The persisted transaction or recovery record carries its destination collection.",
-  },
-  {
     file: "src/lib/banking/recovery.ts",
     owner: "existingTargetIds",
     argument: "collection",
@@ -227,7 +210,7 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/banking/projectionSettlement.ts",
     owner: "applyProtectedProjection",
     argument: "projection.collection",
-    scopeHash: "c2c34fa164ffd9b45e3392266ce05876e08e04b4490c9ae161d7959631368b5f",
+    scopeHash: "8b1efa671a29c90be763ff549d8f8dcdab0c43af253658f0d16bce1b4999ef3d",
     count: 1,
     reason: "The persisted transaction or recovery record carries its destination collection.",
   },
@@ -278,7 +261,7 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/country/mergeCountry.ts",
     owner: "sweepNationalStrays",
     argument: "collection",
-    scopeHash: "ce144eca417d0a85dd587fe7a9edee0af30477d24b9821450f5cf701fe8e4d44",
+    scopeHash: "4012fe6cc443cb3102091fa4f28dbc440b52ce507e18adde84c4cc3e2deffb17",
     count: 1,
     reason: "The world-transition operation iterates its explicit collection descriptors.",
   },
@@ -428,7 +411,7 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/remediation/adhoc.ts",
     owner: "apply",
     argument: "spec.collection",
-    scopeHash: "dd39137c32cf96c19561d8d4c2221c8c7ba8536d6166da9a0d18920abe850572",
+    scopeHash: "8280361d2f0318c5ac7bdee70f2371879ac2feae4e6d5665de201c01a58356da",
     count: 2,
     reason:
       "Authenticated operator remediation specs select the collection for a reviewed repair operation.",
@@ -437,7 +420,7 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/remediation/adhoc.ts",
     owner: "detect",
     argument: "spec.collection",
-    scopeHash: "2b4524ac15edc35c20a9956da32becfa346f9bc17a9d8d14451f3a44abdeed19",
+    scopeHash: "52e7ff0cfaf50b0bccb7655298d99d6b9cdd1fbda49239b6bc59c769661fb2a2",
     count: 1,
     reason:
       "Authenticated operator remediation specs select the collection for a reviewed repair operation.",
@@ -445,8 +428,8 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
   {
     file: "src/lib/remediation/adhoc.ts",
     owner: "matchIds",
-    argument: "spec.collection",
-    scopeHash: "cec20162cb4689ebda1189ac9be39acf7fac460d9aed31e1285d8d26d236e8bc",
+    argument: "collection",
+    scopeHash: "8a4629b429dce80fd7d86a98847810af50f8f5e3547cd5ec9e462dbf250e7863",
     count: 1,
     reason:
       "Authenticated operator remediation specs select the collection for a reviewed repair operation.",
@@ -455,7 +438,7 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/remediation/adhoc.ts",
     owner: "verify",
     argument: "spec.collection",
-    scopeHash: "5b9f123cc96862b2be86b817f8c83bd166269affa16c275524c58c10d3e2d319",
+    scopeHash: "3049321b12e920c384b2214264862b41ceea8fb67975f9540e945ed4ecadc06d",
     count: 2,
     reason:
       "Authenticated operator remediation specs select the collection for a reviewed repair operation.",

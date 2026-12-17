@@ -45,3 +45,22 @@ export async function reseedJoinedRegionElections(
   }
   // Future transfer targets register their region-election spawners here.
 }
+
+export async function reseedTreatyRegionElections(
+  db: Db,
+  toCountryId: CountryId,
+  now: Date
+): Promise<void> {
+  if (countryHasFeature("usElections", toCountryId)) {
+    const { ensurePerpetualElections } = await import("@/lib/elections/scheduling/engine");
+    await ensurePerpetualElections(now);
+  }
+  if (countryHasFeature("caLib", toCountryId)) {
+    const { ensureCAElections, ensureCAProvincialElections, ensureCAPremierElections } =
+      await import("@/lib/countries/ca/elections/perpetual");
+    await ensureCAElections(now);
+    await ensureCAProvincialElections(now);
+    await ensureCAPremierElections(now);
+  }
+  await reseedJoinedRegionElections(db, toCountryId, now);
+}

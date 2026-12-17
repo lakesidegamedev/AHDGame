@@ -104,13 +104,13 @@ const REGISTRY: Record<string, { count: number; expect: Expectation; why: string
   },
   "src/lib/turn/npp/corpDecisionFounding.ts": {
     count: 1,
-    expect: "null-greenfield",
-    why: "The NPP greenfield founding quote: the sector does not exist yet.",
+    expect: "sector",
+    why: "The NPP greenfield founding quote prices the chosen foundingStrategyId (or sector default when none is chosen).",
   },
   "src/lib/turn/npp/corpDecisionReinvestment.ts": {
-    count: 2,
+    count: 3,
     expect: "sector",
-    why: "Two growth quotes on existing NPP sectors.",
+    why: "Three growth quotes on existing NPP sectors (per-unit, reinvestment, and cash-fit resize).",
   },
 };
 

@@ -34,6 +34,13 @@ describe("demandClaimKeyOf", () => {
     );
   });
 
+  it("keys retail per state so store queues in one state never net another state's gap", () => {
+    const base = { countryId: "US", sectorType: "retail" };
+    expect(demandClaimKeyOf({ ...base, stateId: "CA" })).not.toBe(
+      demandClaimKeyOf({ ...base, stateId: "NY" })
+    );
+  });
+
   it("keys extraction by recipe, so a gas queue does not net a timber gap", () => {
     const base = { countryId: "US", stateId: "OR", sectorType: "extraction" };
     expect(demandClaimKeyOf({ ...base, strategyId: "timber_logging" })).not.toBe(

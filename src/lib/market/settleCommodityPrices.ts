@@ -122,7 +122,10 @@ export function loadFundedCommodityOutcomes(db: Db, worldEpoch: string | undefin
     rows: FundedLedgerRow[];
     books?: FundedCountryBookRow[];
     laneClearingPrices?: Record<string, number>;
-  }>(db).findOne({ _id: `${worldEpoch}:${turn}` });
+  }>(db).findOne(
+    { _id: `${worldEpoch}:${turn}` },
+    { projection: { rows: 1, books: 1, laneClearingPrices: 1 } }
+  );
 }
 
 export async function settleCommodityPrices(

@@ -227,9 +227,18 @@ export default function InternalSupplyPanel({
                         <option value="own">{t("own")}</option>
                       </>
                     )}
-                    <option value="group">{t("group")}</option>
+                    {funded ? (
+                      draft.priority === "group" && (
+                        <option value="group" disabled>
+                          {t("fundedSavedGroup")}
+                        </option>
+                      )
+                    ) : (
+                      <option value="group">{t("group")}</option>
+                    )}
                   </select>
                 </label>
+                {funded && <p className="text-body-sm text-muted">{t("fundedGroupLimit")}</p>}
                 {funded && (
                   <label className="grid gap-1 text-body-sm text-muted">
                     <span>{t("transferPricing")}</span>

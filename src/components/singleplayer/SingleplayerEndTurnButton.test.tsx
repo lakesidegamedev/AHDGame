@@ -32,6 +32,7 @@ function render(ui: React.ReactElement) {
 
 describe("local turn controls", () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     state.hasCharacter = false;
     state.mode = "normal";
     vi.stubGlobal(
@@ -42,7 +43,41 @@ describe("local turn controls", () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    window.localStorage.clear();
+  });
+
+  it("keeps the saved timer duration through hydration", async () => {
+    const write = vi.fn();
+    vi.spyOn(window, "localStorage", "get").mockReturnValue({
+      length: 1,
+      getItem: vi.fn().mockReturnValue("12"),
+      setItem: write,
+      clear: vi.fn(),
+      key: vi.fn(),
+      removeItem: vi.fn(),
+    });
+    await act(async () => void render(<SingleplayerEndTurnButton />));
+    expect((screen.getByRole("spinbutton", { hidden: true }) as HTMLInputElement).value).toBe("12");
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("runs automatic turns in memory even when storage is blocked", async () => {
+    vi.useFakeTimers();
+    state.hasCharacter = true;
+    const storage = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new Error("Storage blocked");
+    });
+    await act(async () => void render(<SingleplayerEndTurnButton />));
+    expect(storage).toHaveBeenCalledOnce();
+    fireEvent.change(screen.getByRole("spinbutton", { hidden: true }), { target: { value: "1" } });
+    expect(storage).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByText("Start automatic turns"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it("locks both manual and automatic turns before character creation", () => {

@@ -11,13 +11,15 @@ type SectorUpdate = { filter: { _id: ObjectId }; update: NppSectorUpdateDoc };
 
 export function lossChronicityUpdates(
   sectorProfits: readonly SectorProfitInfo[],
-  now: Date
+  now: Date,
+  stepTurns = 1
 ): SectorUpdate[] {
+  const step = Number.isFinite(stepTurns) && stepTurns >= 1 ? Math.round(stepTurns) : 1;
   const updates: SectorUpdate[] = [];
   for (const sp of sectorProfits) {
     if (sp.sector.mothballed === true) continue;
     const prior = sp.sector.pnlLossTurns ?? 0;
-    const next = sp.income < 0 ? prior + 1 : 0;
+    const next = sp.income < 0 ? prior + step : 0;
     if (next !== prior) {
       updates.push({
         filter: { _id: sp.sector._id },

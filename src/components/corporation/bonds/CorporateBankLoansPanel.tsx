@@ -1,13 +1,16 @@
 "use client";
 
+import { SbaCredit } from "./SbaCredit";
 import { useState } from "react";
 import Link from "next/link";
 import { formatBankMoney, formatRatePercent } from "@/components/banking/formatBankMoney";
+import { useEconomicIntent } from "@/hooks/useEconomicIntent";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { BondInfo, CorporateBankLoan } from "../CorporationPageTypes";
 import { DenseSection, InlineStatus, SmallButton, TableScroll, Td, Th } from "../dense/DenseKit";
 
 interface CorporateBankLoansPanelProps {
+  corporationId?: string;
   bondInfo: BondInfo | null;
   bondLoading: boolean;
   liquidCapital: number;
@@ -45,6 +48,7 @@ function LoanStatusBadge({ loan }: { loan: CorporateBankLoan }) {
 }
 
 export function CorporateBankLoansPanel({
+  corporationId,
   bondInfo,
   bondLoading,
   liquidCapital,
@@ -56,6 +60,7 @@ export function CorporateBankLoansPanel({
   const [busyLoanId, setBusyLoanId] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
+  const requestRepayment = useEconomicIntent();
 
   if (bondLoading || !bondInfo) return null;
 
@@ -109,11 +114,10 @@ export function CorporateBankLoansPanel({
     }
     setBusyLoanId(loan.id);
     try {
-      const res = await fetch(`/api/banking/loans/${loan.id}/repay`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payOff ? { payOff: true } : { amount: parsed }),
-      });
+      const res = await requestRepayment(
+        `/api/banking/loans/${loan.id}/repay`,
+        payOff ? { payOff: true } : { amount: parsed }
+      );
       const json = (await res.json().catch(() => ({}))) as {
         error?: string;
         payment?: number;
@@ -162,9 +166,9 @@ export function CorporateBankLoansPanel({
 
   const payingLoan = payingLoanId ? (loans.find((l) => l.id === payingLoanId) ?? null) : null;
 
-  return (
+  const privateLoans = (
     <DenseSection
-      title="Bank loans"
+      title="Private bank loans"
       meta={metaParts.length > 0 ? metaParts.join(" · ") : "none outstanding"}
       actions={
         canManage ? (
@@ -378,5 +382,31 @@ export function CorporateBankLoansPanel({
         </div>
       )}
     </DenseSection>
+  );
+  const size = bondInfo.sbaSize;
+  return (
+    <>
+      {corporationId && bondInfo.isCeo && (
+        <div id="sba-credit" className="scroll-mt-32">
+          {bondInfo.sbaLine && (
+            <SbaCredit id={corporationId} quote={bondInfo.sbaLine} refresh={onRefresh} />
+          )}
+          {(size || bondInfo.sbaBlock) && (
+            <div className="mb-4 text-body-sm text-muted">
+              <strong className="text-foreground">SBA eligibility</strong>
+              {size && (
+                <p>
+                  Ranked {size.rank} of {size.count} {size.group === "player" ? "player" : "NPP"}{" "}
+                  companies by market cap, smallest first. The bottom 40% includes ranks 1 to{" "}
+                  {size.limit} and ties.
+                </p>
+              )}
+              {bondInfo.sbaBlock && <p>{bondInfo.sbaBlock}</p>}
+            </div>
+          )}
+        </div>
+      )}
+      {privateLoans}
+    </>
   );
 }

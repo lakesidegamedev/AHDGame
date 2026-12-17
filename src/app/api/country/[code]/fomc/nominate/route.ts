@@ -15,6 +15,7 @@ import {
   nomineeSeatedOnBoard,
 } from "@/lib/centralBank/fedChairAdmission";
 import { isFedChairCountry, isFedChairNomination } from "@/lib/centralBank/rules/fedChair";
+import { canNominateForFomcSeat } from "@/lib/centralBank/rules/fomcSeatSchedule";
 import { getIncompatibleOfficeHolders } from "@/lib/cabinet/officeCompatibility";
 
 import { requiresCabinetIndependence } from "@/lib/cabinet/rules/officeCompatibility";
@@ -96,26 +97,34 @@ export async function POST(request: Request, context: RouteContext) {
         callerOffice.type !== execOffice.key)
     )
       return NextResponse.json(forbidden().toJson(), { status: 403 });
+    const gameState = await getGameState();
+    const currentTurn = gameState?.currentTurn ?? 0;
+
     if (fedChair && !selectedSeat.isChair)
       return errorResponse(400, "Select the chair seat for a chair nomination.");
-    if (
-      fedChair &&
-      (selectedSeat.occupantType !== "vacant" ||
-        bank.chairCharacterId != null ||
-        bank.chairNppId != null ||
-        bank.chairTermExpiresAtTurn != null)
-    )
-      return errorResponse(400, "The chair seat must be vacant before a new chair is nominated.");
+    const seatEligibility = canNominateForFomcSeat(selectedSeat, currentTurn);
+    if (!seatEligibility.allowed) {
+      return errorResponse(
+        400,
+        fedChair
+          ? `The chair seat opens for renewal nominations on turn ${seatEligibility.opensAtTurn}.`
+          : `This seat opens for renewal nominations on turn ${seatEligibility.opensAtTurn}.`
+      );
+    }
 
-    // One active nomination per seat at a time.
+    // One active, awaiting-acceptance, or confirmed-successor nomination per seat at a time.
     const existing = await fomcNominationsCollection(db).findOne({
       bankId,
       seatId: body.seatId,
-      status: "active",
+      status: { $in: ["active", "awaiting_choice", "confirmed_pending_term"] },
     });
     if (existing)
       return NextResponse.json(
-        badRequest("A nomination for this seat is already before the Senate").toJson(),
+        badRequest(
+          existing.status === "confirmed_pending_term"
+            ? "A confirmed successor is already scheduled for this seat"
+            : "A nomination for this seat is already before the Senate"
+        ).toJson(),
         { status: 400 }
       );
 
@@ -124,8 +133,11 @@ export async function POST(request: Request, context: RouteContext) {
       ? new ObjectId(body.nomineeCharacterId)
       : null;
     const nomineeNppId = body.nomineeNppId ? new ObjectId(body.nomineeNppId) : null;
-    if (fedChair && nomineeSeatedOnBoard(bank.fomcBoard, nomineeCharacterId, nomineeNppId))
-      return errorResponse(400, "Nominee already holds a committee seat.");
+    if (
+      fedChair &&
+      nomineeSeatedOnBoard(bank.fomcBoard, nomineeCharacterId, nomineeNppId, selectedSeat.seatId)
+    )
+      return errorResponse(400, "Nominee already holds another committee seat.");
     let occupantType: "player" | "npp";
     let nomineeName: string;
     let nomineeParty: string | undefined;
@@ -180,8 +192,6 @@ export async function POST(request: Request, context: RouteContext) {
       nomineeParty = npp.party;
     }
 
-    const gameState = await getGameState();
-    const currentTurn = gameState?.currentTurn ?? 0;
     const now = new Date();
 
     const nomination: Omit<FomcNomination, "_id"> = {
@@ -227,18 +237,15 @@ export async function POST(request: Request, context: RouteContext) {
         if (
           !latest ||
           !chair ||
-          chair.occupantType !== "vacant" ||
-          latest.chairCharacterId != null ||
-          latest.chairNppId != null ||
-          latest.chairTermExpiresAtTurn != null ||
-          nomineeSeatedOnBoard(latest.fomcBoard, nomineeCharacterId, nomineeNppId) ||
+          !canNominateForFomcSeat(chair, currentTurn).allowed ||
+          nomineeSeatedOnBoard(latest.fomcBoard, nomineeCharacterId, nomineeNppId, chair.seatId) ||
           JSON.stringify(chairAppointmentIdentity(chair)) !==
             JSON.stringify(nomination.chairAppointment)
         )
           return false;
         const existingChair = await fomcNominationsCollection(tx).findOne({
           bankId,
-          status: { $in: ["active", "awaiting_choice"] },
+          status: { $in: ["active", "awaiting_choice", "confirmed_pending_term"] },
           $or: [{ makeChair: true }, { seatId: chair.seatId }],
         });
         if (existingChair) return false;

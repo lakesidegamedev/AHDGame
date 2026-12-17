@@ -1,10 +1,12 @@
-import type { Db } from "mongodb";
+import type { Db, Document } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { SubsidyProvision, EndSubsidyProvision } from "@/lib/db/types/legislation";
 import type { Subsidy } from "@/lib/db/types/subsidy";
+import type { SentimentPulse } from "@/lib/db/types/sentimentPulse";
 import { sectorPolicyTargetMatches, type OperatingSectorType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";
 import { fireSubsidyCreatedPulse, fireSubsidyEndedPulse } from "@/lib/corporations/sentimentEvents";
+import { sentimentPulsesCollection } from "@/lib/db/repositories/sentimentPulses";
 import { subsidiesCollection } from "@/lib/db/repositories/subsidies";
 
 /** Fixed margin bonus applied per qualifying subsidy (percentage points). */
@@ -92,7 +94,7 @@ export function getSubsidyMarginModifier(
         corpCountryId
       )
     ) {
-      total += SUBSIDY_MARGIN_BONUS;
+      total += SUBSIDY_MARGIN_BONUS * ((s.intensityPercent ?? 100) / 100);
     }
   }
   return total;
@@ -161,6 +163,140 @@ export async function applyEndSubsidyProvision(
 
   if (provision.scopeType === "sector" && provision.targetSectorType) {
     await fireSubsidyEndedPulse(db, provision.targetSectorType, countryId);
+  }
+}
+
+/** Upsert or deactivate a national subsidy from a federal omnibus spending bill. */
+export async function applyOmnibusSubsidyChange(
+  db: Db,
+  countryId: CountryId,
+  change: {
+    scopeType: "economy_wide" | "sector";
+    targetSectorType?: OperatingSectorType;
+    domesticOnly: boolean;
+    percent: number;
+  },
+  sourceBillId: ObjectId
+): Promise<void> {
+  const now = new Date();
+  const clamped = Math.max(0, Math.min(200, Math.round(change.percent)));
+  const filter: Record<string, unknown> = {
+    countryId,
+    scope: "national",
+    stateId: null,
+    scopeType: change.scopeType,
+    targetSectorType: change.scopeType === "sector" ? (change.targetSectorType ?? null) : null,
+    targetStrategyId: null,
+  };
+  if (clamped <= 0) {
+    await subsidiesCollection(db).updateMany(
+      { ...filter, active: true },
+      { $set: { active: false, intensityPercent: 0, updatedAt: now } }
+    );
+    if (change.scopeType === "sector" && change.targetSectorType) {
+      await fireSubsidyEndedPulse(db, change.targetSectorType, countryId);
+    }
+    return;
+  }
+  await subsidiesCollection(db).updateOne(
+    filter,
+    {
+      $set: {
+        domesticOnly: change.domesticOnly,
+        intensityPercent: clamped,
+        active: true,
+        sourceBillId,
+        updatedAt: now,
+      },
+      $setOnInsert: { createdAt: now },
+    },
+    { upsert: true }
+  );
+  if (change.scopeType === "sector" && change.targetSectorType) {
+    await fireSubsidyCreatedPulse(db, change.targetSectorType, countryId);
+  }
+}
+
+/** Batch-apply all omnibus national subsidy updates in one bulkWrite + pulse insertMany. */
+export async function applyOmnibusSubsidyChangesBatch(
+  db: Db,
+  countryId: CountryId,
+  changes: readonly {
+    scopeType: "economy_wide" | "sector";
+    targetSectorType?: OperatingSectorType;
+    domesticOnly: boolean;
+    percent: number;
+  }[],
+  sourceBillId: ObjectId
+): Promise<void> {
+  if (changes.length === 0) return;
+  const now = new Date();
+  const bulkOps = [];
+  const pulses: Omit<SentimentPulse, "_id">[] = [];
+
+  for (const change of changes) {
+    const clamped = Math.max(0, Math.min(200, Math.round(change.percent)));
+    const targetSector = change.scopeType === "sector" ? (change.targetSectorType ?? null) : null;
+    const baseFilter: Record<string, unknown> = {
+      countryId,
+      scope: "national",
+      stateId: null,
+      scopeType: change.scopeType,
+      targetSectorType: targetSector,
+      targetStrategyId: null,
+    };
+    if (clamped <= 0) {
+      bulkOps.push({
+        updateMany: {
+          filter: { ...baseFilter, active: true },
+          update: { $set: { active: false, intensityPercent: 0, updatedAt: now } },
+        },
+      });
+      if (change.scopeType === "sector" && change.targetSectorType) {
+        pulses.push({
+          scope: "sector",
+          sectorType: change.targetSectorType,
+          countryId,
+          initialImpact: -0.1,
+          decayRate: 0.85,
+          createdAt: now,
+          eventType: "subsidy_ended",
+        });
+      }
+    } else {
+      bulkOps.push({
+        updateOne: {
+          filter: baseFilter,
+          update: {
+            $set: {
+              domesticOnly: change.domesticOnly,
+              intensityPercent: clamped,
+              active: true,
+              sourceBillId,
+              updatedAt: now,
+            },
+            $setOnInsert: { createdAt: now },
+          },
+          upsert: true,
+        },
+      });
+      if (change.scopeType === "sector" && change.targetSectorType) {
+        pulses.push({
+          scope: "sector",
+          sectorType: change.targetSectorType,
+          countryId,
+          initialImpact: 0.1,
+          decayRate: 0.85,
+          createdAt: now,
+          eventType: "subsidy_created",
+        });
+      }
+    }
+  }
+
+  await subsidiesCollection<Document>(db).bulkWrite(bulkOps);
+  if (pulses.length > 0) {
+    await sentimentPulsesCollection<Document>(db).insertMany(pulses as SentimentPulse[]);
   }
 }
 

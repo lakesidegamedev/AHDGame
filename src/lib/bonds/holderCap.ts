@@ -3,8 +3,9 @@ import type { ObjectId } from "mongodb";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 
 /**
- * Max share of a single sovereign bond issue any one holder may hold.
- * Only sovereign issues are capped; corporate bonds are unaffected.
+ * Max share of a single sovereign bond issue an automated institutional buyer
+ * (index funds and NPP corporate treasuries) may hold. Corporate bonds and
+ * manual player / player-corporation purchases are unaffected.
  */
 export const SOVEREIGN_BOND_HOLDER_CAP = 0.25;
 

@@ -203,7 +203,7 @@ it("quotes the central-bank pool eligibility cap and zero-prime rule used by the
     GET(new Request("http://localhost/api/savings"), { params: Promise.resolve({ code: "us" }) });
   const capped = await (await run()).json();
   expect(capped.interestEligibleBalance).toBe(2500);
-  expect(capped.estimatedAccrualThisTurn).toBe(2.6);
+  expect(capped.estimatedAccrualThisTurn).toBeCloseTo((2500 * 0.05) / 48, 12);
   expect(capped.creditIntervalTurns).toBe(12);
   db.collectionMocks.centralBanks.findOne.mockResolvedValue({
     primeRate: 0,

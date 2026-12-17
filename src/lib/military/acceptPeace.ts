@@ -1,7 +1,11 @@
 import type { Db } from "mongodb";
 import type { ConflictDoc } from "@/lib/db/types/conflict";
 import type { PeaceOfferDoc } from "@/lib/db/types/peaceOffer";
-import { getConflictsCollection } from "@/lib/db/collections/conflicts";
+import { getConflict, getConflictsCollection } from "@/lib/db/collections/conflicts";
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { checkRegionCessionWar } from "./peaceOffer";
+import { RegionCessionRejected } from "./rules/regionCession";
 import { getPeaceOffersCollection } from "@/lib/db/collections/peaceOffers";
 import { standDownCountry } from "./leaveConflict";
 import { recordTruce } from "./truce";
@@ -25,6 +29,51 @@ export interface AcceptPeaceResult {
  */
 
 export async function acceptPeace(
+  db: Db,
+  offer: PeaceOfferDoc,
+  conflict: ConflictDoc,
+  currentTurn: number,
+  acceptedBy: string
+): Promise<AcceptPeaceResult> {
+  if (offer.term.kind !== "region_cession") {
+    return applyPeaceOffer(db, offer, conflict, currentTurn, acceptedBy);
+  }
+  return withSessionDb(db, async (transactionDb) => {
+    const live = await getConflict(transactionDb, conflict._id);
+    const currentOffer = await getPeaceOffersCollection(transactionDb).findOne({ _id: offer._id });
+    if (
+      !live ||
+      !currentOffer ||
+      currentOffer.term.kind !== "region_cession" ||
+      (currentOffer.status !== "pending" && currentOffer.status !== "accepted")
+    ) {
+      return { applied: false, resolved: false };
+    }
+    if (currentOffer.application?.phase !== "completed") {
+      const { fenceEconomicTurn } = await import("@/lib/api/withAtomicEconomicCommand");
+      const refusal = await fenceEconomicTurn(transactionDb);
+      if (refusal) throw new RegionCessionRejected(refusal.error);
+      const state = await gameStateCollection(transactionDb).findOne(
+        { _id: "current" },
+        {
+          projection: { currentTurn: 1 },
+        }
+      );
+      if (state?.currentTurn !== currentTurn) {
+        throw new RegionCessionRejected("The game advanced. Refresh and try again.");
+      }
+      const gate = checkRegionCessionWar(
+        live,
+        currentOffer.term.cedingCountry,
+        currentOffer.term.receivingCountry
+      );
+      if (!gate.ok) throw new RegionCessionRejected(gate.error);
+    }
+    return applyPeaceOffer(transactionDb, currentOffer, live, currentTurn, acceptedBy);
+  });
+}
+
+async function applyPeaceOffer(
   db: Db,
   offer: PeaceOfferDoc,
   conflict: ConflictDoc,
@@ -82,24 +131,15 @@ export async function acceptPeace(
   // rather than posted here: this runs on a request path, and a news post made from
   // a request would fire again on a retry, which is the same reason the settlement
   // crisis posts from a tick. `emitWarWire` sweeps the stamp on the next turn.
-  await getConflictsCollection(db).updateOne(
-    { _id: conflict._id },
-    {
-      $set: {
-        settlement: {
-          term: offer.term,
-          path: "negotiated" as const,
-          // The term is always what was asked OF THE RECIPIENT, whichever party the
-          // deal removes: "I leave and you demilitarise" and "you leave and you
-          // demilitarise" both land on the same country. That keeps the stamp, the
-          // wire and `applyPeaceTerm` reading the term the same way.
-          imposedBy: offer.fromCountry,
-          target: offer.toCountry,
-          turn: application.acceptedTurn,
-        },
-      },
-    }
-  );
+  const settlement = {
+    term: offer.term,
+    path: "negotiated" as const,
+    imposedBy: offer.fromCountry,
+    target: offer.toCountry,
+    turn: application.acceptedTurn,
+  };
+  await getConflictsCollection(db).updateOne({ _id: conflict._id }, { $set: { settlement } });
+  conflict.settlement = settlement;
 
   for (const { countryId } of application.leavers) {
     await standDownCountry(db, conflict, countryId);

@@ -48,6 +48,7 @@ import { resolveScopeSwitcherRegionId } from "./resolveScopeSwitcherRegion";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { isPermanentlyBannedFromParty } from "@/lib/parties/rules/memberExpulsion";
 
 export function PartyHubPage({ scope }: { scope: PartyHubScope }) {
   if (scope.kind === "national") {
@@ -558,6 +559,11 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
   const hasChar = !!user?.character?.id;
   const isInParty =
     hasChar && user?.character?.party === id && user?.character?.countryId === party.countryId;
+  const isViewerBannedFromParty =
+    hasChar &&
+    !user?.isAdmin &&
+    !isInParty &&
+    isPermanentlyBannedFromParty(party.expelledMembers, user?.character?.id ?? "");
   const isChair = hasChar && !!party.chair?.id && user?.character?.id === party.chair.id;
   const isViceChair =
     hasChar && !!party.viceChair?.id && user?.character?.id === party.viceChair.id;
@@ -678,16 +684,24 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
             <div className="flex max-w-72 flex-col items-stretch gap-2">
               <Button
                 onClick={handleJoin}
-                disabled={joining || !canJoinFromHomeRegion}
+                disabled={joining || !canJoinFromHomeRegion || isViewerBannedFromParty}
                 title={
-                  canJoinFromHomeRegion
-                    ? undefined
-                    : `${party.name} is not established in or next to your home region.`
+                  isViewerBannedFromParty
+                    ? tParties("expulsion.bannedTooltip", { party: party.name })
+                    : canJoinFromHomeRegion
+                      ? undefined
+                      : `${party.name} is not established in or next to your home region.`
                 }
               >
-                {joining ? "Joining…" : "Join party"}
+                {isViewerBannedFromParty
+                  ? tParties("expulsion.bannedButton")
+                  : joining
+                    ? "Joining…"
+                    : "Join party"}
               </Button>
-              {user.character?.party && user.character.party !== "independent" ? (
+              {isViewerBannedFromParty ? (
+                <p className="text-body-sm text-error">{tParties("expulsion.bannedNotice")}</p>
+              ) : user.character?.party && user.character.party !== "independent" ? (
                 <PartySwitchElectionWarning />
               ) : null}
             </div>
@@ -869,6 +883,7 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
             characterId={user?.character?.id ?? null}
             isChair={isChair}
             isDefaultParty={party.isDefault}
+            onPartyChanged={fetchParty}
           />
         </div>
       )}

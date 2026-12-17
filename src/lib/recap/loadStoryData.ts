@@ -26,7 +26,7 @@ import { electionCandidatesCollection } from "@/lib/db/repositories/electionCand
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
-import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
+import { readActionHistory } from "@/lib/db/repositories/actionHistory";
 import { portfolioHistoryCollection } from "@/lib/db/repositories/portfolioHistory";
 import { conflictsCollection } from "@/lib/db/repositories/conflicts";
 import { electionResultSnapshotsCollection } from "@/lib/db/repositories/electionResultSnapshots";
@@ -183,12 +183,11 @@ export async function loadStoryData(
     )
   );
   const turnTimeline = await section("timeline", warn, [] as Array<[number, number]>, async () => {
-    const rows = await actionLogsCollection<Document>(db)
-      .aggregate<{ _id: number; t: Date }>([
-        { $match: { turn: { $type: "number" } } },
-        { $group: { _id: "$turn", t: { $min: "$createdAt" } } },
-      ])
-      .toArray();
+    const rows = await readActionHistory<{ _id: number; t: Date }>(
+      db,
+      { turn: { $type: "number" } },
+      [{ $group: { _id: "$turn", t: { $min: "$createdAt" } } }]
+    );
     return rows
       .filter((r) => r.t instanceof Date)
       .map((r) => [r.t.getTime(), r._id] as [number, number])
@@ -212,12 +211,11 @@ export async function loadStoryData(
 
   // ── Activity ─────────────────────────────────────────────────────────────
   await section("activity", warn, undefined, async () => {
-    const rows = await actionLogsCollection<Document>(db)
-      .aggregate<{ _id: { c: ObjectId; t: number }; n: number }>([
-        { $match: { characterId: { $in: ids } } },
-        { $group: { _id: { c: "$characterId", t: "$turn" }, n: { $sum: 1 } } },
-      ])
-      .toArray();
+    const rows = await readActionHistory<{ _id: { c: ObjectId; t: number }; n: number }>(
+      db,
+      { characterId: { $in: ids } },
+      [{ $group: { _id: { c: "$characterId", t: "$turn" }, n: { $sum: 1 } } }]
+    );
     const byChar = new Map<string, Map<number, number>>();
     for (const r of rows) {
       if (typeof r._id.t !== "number") continue;

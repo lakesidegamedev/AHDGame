@@ -133,6 +133,7 @@ describe("reshuffleCabinetHandler", () => {
   it("succeeds once: vacates the old cabinet, seats the roster, persists the token", async () => {
     const { appointees, body } = ROSTER();
     seedGovernment(db, { pmCharacterId, cycle: 3, formedTurn: 50 }, appointees);
+    db.collectionMocks.electedOfficials.findOne.mockResolvedValueOnce(null);
 
     const res = await reshuffleCabinetHandler(makeRequest(body), "UK" as never);
     const json = await res.json();

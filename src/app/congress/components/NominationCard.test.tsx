@@ -13,6 +13,10 @@ vi.mock("@/contexts/useGameClock", () => ({
   useGameClock: () => ({
     formatRemaining: (d: string | null) =>
       d ? { text: "4h 12m", urgency: "warning" } : { text: "No timer", urgency: "normal" },
+    formatRemainingTurns: (turn: number | null) =>
+      turn != null
+        ? { text: "12 turns", urgency: "warning" }
+        : { text: "No timer", urgency: "normal" },
   }),
 }));
 
@@ -95,5 +99,27 @@ describe("NominationCard", () => {
     ).toBe("/congress/nominations/n1");
     expect(screen.queryByRole("link", { name: "Low Thia Khiang" })).toBeNull();
     expect(screen.getByText("Cabinet nomination")).toBeTruthy();
+  });
+
+  it("routes Federal Reserve nominations to the Senate confirmation page", () => {
+    render(
+      <NominationCard
+        nom={nomination({
+          kind: "fomc",
+          positionName: "Federal Reserve Chair",
+          votingEndsAt: null,
+          votingEndsOnTurn: 580,
+          myVote: null,
+        })}
+      />
+    );
+    expect(
+      screen
+        .getByRole("link", {
+          name: "Low Thia Khiang, nominated for Federal Reserve Chair",
+        })
+        .getAttribute("href")
+    ).toBe("/congress/nominations/n1?kind=fomc");
+    expect(screen.getByText("Federal Reserve nomination")).toBeTruthy();
   });
 });

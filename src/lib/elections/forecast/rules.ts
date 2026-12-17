@@ -20,11 +20,10 @@ export function normalizeForecast(input: Record<string, number>): ForecastProbab
     .filter(([id, p]) => id.length > 0 && Number.isFinite(p) && p > 0)
     .slice(0, MAX_FORECAST_FIELDS);
   if (entries.length < MIN_FORECAST_FIELDS) return null;
-  const total = entries.reduce((sum, [, p]) => sum + p, 0);
-  if (!(total > 0)) return null;
-  return Object.fromEntries(
-    entries.map(([id, p]) => [id, Math.round((p / total) * 10_000) / 10_000])
-  );
+  const max = Math.max(...entries.map(([, probability]) => probability));
+  const scaled = entries.map(([id, probability]) => [id, probability / max] as const);
+  const total = scaled.reduce((sum, [, probability]) => sum + probability, 0);
+  return Object.fromEntries(scaled.map(([id, probability]) => [id, probability / total]));
 }
 
 /**

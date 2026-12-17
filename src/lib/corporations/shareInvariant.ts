@@ -1,6 +1,18 @@
 import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
 import type { ShareListing } from "@/lib/db/types/shareListings";
 
+type ShareLedgerCorporation = Pick<Corporation, "_id" | "shareholders" | "publicFloat">;
+type ShareLedgerListing = Pick<ShareListing, "corporationId" | "status" | "sharesRemaining">;
+type ShareLedgerSellOrder = Pick<
+  ShareOrder,
+  | "corporationId"
+  | "type"
+  | "status"
+  | "sharesRemaining"
+  | "placerCorporationId"
+  | "sharesDebitedAtCreation"
+>;
+
 /**
  * Compute the number of shares accounted for in a corporation's books.
  *
@@ -22,28 +34,28 @@ import type { ShareListing } from "@/lib/db/types/shareListings";
  * Corporate sell reservations count even when the legacy row has no flag.
  */
 export function computeAccountedShares(
-  corp: Pick<Corporation, "_id" | "shareholders" | "publicFloat">,
-  openListings: Pick<ShareListing, "corporationId" | "status" | "sharesRemaining">[],
-  openSellOrders: Pick<
-    ShareOrder,
-    | "corporationId"
-    | "type"
-    | "status"
-    | "sharesRemaining"
-    | "placerCorporationId"
-    | "sharesDebitedAtCreation"
-  >[]
+  corp: ShareLedgerCorporation,
+  openListings: ShareLedgerListing[],
+  openSellOrders: ShareLedgerSellOrder[]
 ): number {
+  return shareLedgerBreakdown(corp, openListings, openSellOrders).accountedShares;
+}
+
+export function shareLedgerBreakdown(
+  corp: ShareLedgerCorporation,
+  openListings: ShareLedgerListing[],
+  openSellOrders: ShareLedgerSellOrder[]
+) {
   const corpIdStr = corp._id.toString();
 
-  const shareholderSum = (corp.shareholders ?? []).reduce((s, sh) => s + (sh.shares ?? 0), 0);
-  const floatAmount = corp.publicFloat ?? 0;
+  const registeredShares = (corp.shareholders ?? []).reduce((s, sh) => s + (sh.shares ?? 0), 0);
+  const publicFloat = corp.publicFloat ?? 0;
 
-  const listingSum = openListings
+  const listedShares = openListings
     .filter((l) => l.corporationId.toString() === corpIdStr && l.status === "open")
     .reduce((s, l) => s + (l.sharesRemaining ?? 0), 0);
 
-  const sellReservationSum = openSellOrders
+  const reservedSellShares = openSellOrders
     .filter(
       (o) =>
         o.corporationId.toString() === corpIdStr &&
@@ -53,5 +65,10 @@ export function computeAccountedShares(
     )
     .reduce((s, o) => s + (o.sharesRemaining ?? 0), 0);
 
-  return shareholderSum + floatAmount + listingSum + sellReservationSum;
+  return {
+    registeredShares,
+    listedShares,
+    reservedSellShares,
+    accountedShares: registeredShares + publicFloat + listedShares + reservedSellShares,
+  };
 }

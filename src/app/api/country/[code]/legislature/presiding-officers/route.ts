@@ -9,12 +9,18 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
 import { type CountryId } from "@/lib/constants/countries";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { resolveExecutiveHolder } from "@/lib/elections/resolveExecutiveHolder";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
+import {
+  getCommonsSpeakerElection,
+  postCommonsSpeakerElection,
+} from "@/lib/countries/uk/speaker/api";
 
-export async function GET(_request: Request, { params }: { params: Promise<{ code: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }) {
   try {
+    if (new URL(request.url).searchParams.get("view") === "commons-election") {
+      return getCommonsSpeakerElection({ params });
+    }
     const { code } = await params;
     const countryId = code.toUpperCase() as CountryId;
     const db = await getDb();
@@ -31,4 +37,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
   } catch (error) {
     return handleRouteError(error);
   }
+}
+
+export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
+  return postCommonsSpeakerElection(request, { params });
 }

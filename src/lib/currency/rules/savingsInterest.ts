@@ -71,10 +71,20 @@ export function computeSavingsInterestForTurn(
   inflationPercent = 0,
   depositBonusPercent = 0
 ): number {
-  if (balance <= 0 || primeRatePercent <= 0) return 0;
-  const apyPercent = savingsApyPercent(primeRatePercent, inflationPercent, depositBonusPercent);
-  const raw = (balance * (apyPercent / 100)) / TURNS_PER_YEAR;
-  return roundSavingsAmount(raw, currencyCode);
+  return roundSavingsAmount(
+    accrueSavingsInterestForTurn(balance, primeRatePercent, inflationPercent, depositBonusPercent),
+    currencyCode
+  );
+}
+
+export function accrueSavingsInterestForTurn(
+  balance: number,
+  primeRatePercent: number,
+  inflationPercent = 0,
+  depositBonusPercent = 0
+): number {
+  const apy = savingsApyPercent(primeRatePercent, inflationPercent, depositBonusPercent);
+  return savingsAccrualAtApy(balance, apy);
 }
 
 /**
@@ -86,14 +96,20 @@ export function estimateSavingsAccrualFromApy(
   savingsApyPercent: number,
   currencyCode: CurrencyCode
 ): number {
-  if (
-    !Number.isFinite(balance) ||
-    balance <= 0 ||
-    !Number.isFinite(savingsApyPercent) ||
-    savingsApyPercent <= 0
-  )
-    return 0;
-  return roundSavingsAmount((balance * savingsApyPercent) / 100 / TURNS_PER_YEAR, currencyCode);
+  return roundSavingsAmount(savingsAccrualAtApy(balance, savingsApyPercent), currencyCode);
+}
+
+/** Unsettled interest can accumulate below one payable currency unit. */
+export function savingsAccrualAtApy(balance: number, apy: number): number {
+  if (!Number.isFinite(balance) || balance <= 0 || !Number.isFinite(apy) || apy <= 0) return 0;
+  const interest = balance * (apy / 100 / TURNS_PER_YEAR);
+  return Number.isFinite(interest) ? interest : 0;
+}
+
+export function payableSavingsInterest(pending: unknown, currency: CurrencyCode): number {
+  return typeof pending === "number" && Number.isFinite(pending) && pending > 0
+    ? floorSavingsAmount(pending, currency)
+    : 0;
 }
 
 /** Round interest/credits to whole yen or 2 decimal places for other currencies. */

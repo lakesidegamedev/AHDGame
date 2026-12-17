@@ -57,7 +57,7 @@ The position bonus uses only your single highest tier: national head of governme
 
 ## Favorability
 
-Favorability is how voters feel about you and multiplies your appeal in every race. On its own it is stable at 60 or below. Above 60 it drains by 0.05 per point over 60 each turn if you stop running ads, and ads give less the higher you are: each ad adds 3 minus 0.1 per point above 70, scaled by Charisma and rounded down, never less than 1. If your party is in government or holds a chamber majority while the government's approval is under 50, you also lose up to 0.25 a turn. Attacks from opponents lower it. Infamy above 20 also drains it by (infamy - 20) x 0.05 per turn, so Infamy 40 costs 1 point a turn and Infamy 100 costs 4.
+Favorability is how voters feel about you and multiplies your appeal in every race. On its own it is stable at 60 or below. Above 60 it drains by 0.05 per point over 60 each turn if you stop running ads, and ads give less the higher you are: each ad adds 3 minus 0.1 per point above 70, scaled by Charisma and rounded down, never less than 1. If government approval falls below 50%, members of national governing parties and coalition partners can lose up to 0.375 favorability points per turn. Legislative majorities and regional officeholders can lose up to 0.25 points per turn. Attacks from opponents lower it. Infamy above 20 also drains it by (infamy - 20) x 0.05 per turn, so Infamy 40 costs 1 point a turn and Infamy 100 costs 4.
 
 ## Infamy
 

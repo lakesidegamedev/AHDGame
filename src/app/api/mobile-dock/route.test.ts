@@ -47,6 +47,7 @@ const navBody = {
   activeElection: null,
   cabinetOffice: null,
   justiceOffice: null,
+  centralBankOffice: null,
   governorOffice: null,
   isImperialMode: false,
   wikiDisabled: false,

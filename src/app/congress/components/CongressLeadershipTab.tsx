@@ -1,7 +1,7 @@
 "use client";
 
-import { apiErrorText } from "@/lib/errors/catalog";
-import { useState, useEffect, useCallback } from "react";
+import { apiErrorText, parseErrorBody } from "@/lib/errors/catalog";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { SenateExpulsionPanel } from "./SenateExpulsionPanel";
 import { SpeakerSection } from "./SpeakerSection";
 import { AssignLeaderModal } from "./AssignLeaderModal";
@@ -13,6 +13,7 @@ import {
 } from "./LeadershipByPartyGrid";
 import type {
   SpeakerResponse,
+  CongressMembersResponse,
   SenateLeadershipResponse,
   HouseLeadershipResponse,
 } from "@/lib/congress/types";
@@ -24,6 +25,23 @@ import { WhipTabs } from "@/components/party/WhipTabs";
 
 type SenateLeadershipRole =
   "pro_tempore" | "majority_leader" | "minority_leader" | "majority_whip" | "minority_whip";
+
+type Assignment = { role: string; chamber: "house" | "senate" };
+type AssignableMember = {
+  id: string;
+  name: string;
+  state: string;
+  party: string;
+  partyName?: string;
+};
+
+async function loadCongressJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, signal ? { signal } : undefined);
+  if (!res.ok) throw new Error("Congress request failed");
+  const body: T | null = await res.json();
+  if (body === null) throw new Error("Missing Congress response data");
+  return body;
+}
 
 export function CongressLeadershipTab({
   activeTab,
@@ -38,42 +56,37 @@ export function CongressLeadershipTab({
   const [leaders, setLeaders] = useState<LeaderDisplay[]>([]);
   const [leadersAdmin, setLeadersAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [declaring, setDeclaring] = useState(false);
   const [senateDeclaring, setSenateDeclaring] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [assigningRole, setAssigningRole] = useState<string | null>(null);
-  const [chamberMembers, setChamberMembers] = useState<
-    { id: string; name: string; state: string; party: string }[]
-  >([]);
+  const [assignment, setAssignment] = useState<Assignment | null>(null);
+  const [chamberMembers, setChamberMembers] = useState<AssignableMember[]>([]);
+  const [membersStatus, setMembersStatus] = useState<"loading" | "ready" | "error">("loading");
+  const membersRequest = useRef<AbortController | null>(null);
   const [assignCharacterId, setAssignCharacterId] = useState("");
   const [assignLoading, setAssignLoading] = useState(false);
-
-  type AssignableMember = {
-    id: string;
-    name: string;
-    state: string;
-    party: string;
-    partyName?: string;
-  };
+  const [assignError, setAssignError] = useState("");
 
   const fetchData = useCallback(async () => {
-    setLoading(true);
     try {
-      const [speakerRes, houseLeadRes, senateRes, leadersRes] = await Promise.all([
-        fetch("/api/congress/speaker"),
-        fetch("/api/congress/house-leadership"),
-        fetch("/api/congress/senate-leadership"),
-        fetch("/api/congress/leaders"),
+      const results = await Promise.allSettled([
+        loadCongressJson<SpeakerResponse>("/api/congress/speaker").then(setData),
+        loadCongressJson<HouseLeadershipResponse>("/api/congress/house-leadership").then(
+          setHouseLeadData
+        ),
+        loadCongressJson<SenateLeadershipResponse>("/api/congress/senate-leadership").then(
+          setSenateData
+        ),
+        loadCongressJson<{ leaders?: LeaderDisplay[]; isAdmin?: boolean }>(
+          "/api/congress/leaders"
+        ).then(({ leaders, isAdmin }) => {
+          setLeaders(leaders ?? []);
+          setLeadersAdmin(isAdmin ?? false);
+        }),
       ]);
-      if (speakerRes.ok) setData(await speakerRes.json());
-      if (houseLeadRes.ok) setHouseLeadData(await houseLeadRes.json());
-      if (senateRes.ok) setSenateData(await senateRes.json());
-      if (leadersRes.ok) {
-        const j = await leadersRes.json();
-        setLeaders(j.leaders ?? []);
-        setLeadersAdmin(j.isAdmin ?? false);
-      }
+      setLoadError(results.some((result) => result.status === "rejected"));
     } finally {
       setLoading(false);
     }
@@ -82,6 +95,8 @@ export function CongressLeadershipTab({
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  useEffect(() => () => membersRequest.current?.abort(), []);
 
   // Viewer's own party, so the Whip Room can be used here instead of
   // navigating away. Both whip panels self-gate on `canWhip`, so rendering for
@@ -114,17 +129,32 @@ export function CongressLeadershipTab({
     };
   }, [countryId]);
 
-  async function apiPost(
-    url: string,
-    body: Record<string, unknown>
-  ): Promise<{ ok: boolean; error?: string; message?: string }> {
+  async function apiPost(url: string, body: Record<string, unknown>) {
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    const d = await res.json();
-    return { ok: res.ok, error: d.error, message: d.message };
+    const payload: unknown = await res.json();
+    if (!payload || typeof payload !== "object") throw new Error("Missing Congress response data");
+    return { ok: res.ok, payload };
+  }
+
+  async function performLeadershipAction(url: string, body: Record<string, unknown>) {
+    const failure = "Could not update Congress leadership.";
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiPost(url, body);
+      if (!result.ok) {
+        setError(apiErrorText(result.payload, failure));
+        return;
+      }
+      setMessage(parseErrorBody(result.payload).message ?? "");
+      await fetchData();
+    } catch {
+      setError(failure);
+    }
   }
 
   async function handleSpeakerAction(
@@ -132,15 +162,10 @@ export function CongressLeadershipTab({
     nominationId?: string,
     vacateVote?: "for" | "against"
   ): Promise<void> {
-    setError("");
-    setMessage("");
     const body: Record<string, unknown> = { action };
     if (nominationId) body.nominationId = nominationId;
     if (vacateVote) body.vacateVote = vacateVote;
-    const result = await apiPost("/api/congress/speaker", body);
-    if (result.ok) setMessage(result.message ?? "");
-    else setError(apiErrorText(result, "Error"));
-    fetchData();
+    await performLeadershipAction("/api/congress/speaker", body);
   }
 
   async function handleSenateLeadershipAction(
@@ -148,14 +173,9 @@ export function CongressLeadershipTab({
     action: string,
     nominationId?: string
   ): Promise<void> {
-    setError("");
-    setMessage("");
     const body: Record<string, unknown> = { action, role };
     if (nominationId) body.nominationId = nominationId;
-    const result = await apiPost("/api/congress/senate-leadership", body);
-    if (result.ok) setMessage(result.message ?? "");
-    else setError(apiErrorText(result, "Error"));
-    fetchData();
+    await performLeadershipAction("/api/congress/senate-leadership", body);
   }
 
   async function handleHouseLeadAction(
@@ -163,41 +183,37 @@ export function CongressLeadershipTab({
     action: string,
     nominationId?: string
   ): Promise<void> {
-    setError("");
-    setMessage("");
     const body: Record<string, unknown> = { action, role };
     if (nominationId) body.nominationId = nominationId;
-    const result = await apiPost("/api/congress/house-leadership", body);
-    if (result.ok) setMessage(result.message ?? "");
-    else setError(apiErrorText(result, "Error"));
-    fetchData();
+    await performLeadershipAction("/api/congress/house-leadership", body);
   }
 
-  async function openAssign(role: string, chamber: "house" | "senate") {
-    setAssigningRole(role);
+  async function loadChamberMembers({ role, chamber }: Assignment) {
+    membersRequest.current?.abort();
+    const controller = new AbortController();
+    membersRequest.current = controller;
+    setMembersStatus("loading");
+    setChamberMembers([]);
     setAssignCharacterId("");
-    const res = await fetch(
-      `/api/country/${countryId.toLowerCase()}/congress/members?chamber=${chamber}`
-    );
-    if (res.ok) {
-      const j = await res.json();
-      let list: AssignableMember[] = (j.members ?? [])
-        .filter((m: { characterId: string | null }) => m.characterId)
-        .map(
-          (m: {
-            characterId: string;
-            characterName: string;
-            state: string;
-            party: string;
-            partyName?: string;
-          }) => ({
-            id: m.characterId,
-            name: m.characterName,
-            state: m.state,
-            party: m.party,
-            partyName: m.partyName,
-          })
-        );
+    try {
+      const { members } = await loadCongressJson<CongressMembersResponse>(
+        `/api/country/${countryId.toLowerCase()}/congress/members?chamber=${chamber}`,
+        controller.signal
+      );
+      if (controller.signal.aborted) return;
+      let list: AssignableMember[] = members.flatMap((member) =>
+        member.characterId
+          ? [
+              {
+                id: member.characterId,
+                name: member.characterName,
+                state: member.state,
+                party: member.party,
+                partyName: member.partyName,
+              },
+            ]
+          : []
+      );
       if (role === "majority_leader_house") {
         list = list.filter(
           (member: AssignableMember) => member.party === (data?.majorityParty ?? "")
@@ -210,43 +226,58 @@ export function CongressLeadershipTab({
         );
       }
       setChamberMembers(list);
-    } else {
-      setChamberMembers([]);
+      setMembersStatus("ready");
+    } catch {
+      if (!controller.signal.aborted) setMembersStatus("error");
+    } finally {
+      if (membersRequest.current === controller) membersRequest.current = null;
     }
   }
 
+  function openAssign(role: string, chamber: Assignment["chamber"]) {
+    if (assignLoading) return;
+    const next = { role, chamber };
+    setAssignment(next);
+    setAssignError("");
+    void loadChamberMembers(next);
+  }
+
+  function closeAssign() {
+    membersRequest.current?.abort();
+    setAssignment(null);
+  }
+
   async function submitAssign() {
-    if (!assigningRole) return;
+    if (!assignment || !assignCharacterId || assignLoading) return;
+    const failure = "Could not assign this leader.";
     setError("");
     setMessage("");
+    setAssignError("");
     setAssignLoading(true);
     try {
       const result = await apiPost("/api/congress/leaders", {
-        role: assigningRole,
-        characterId: assignCharacterId || null,
+        role: assignment.role,
+        characterId: assignCharacterId,
       });
       if (result.ok) {
-        setMessage(result.message ?? "");
-        setAssigningRole(null);
-        fetchData();
+        setMessage(parseErrorBody(result.payload).message ?? "");
+        closeAssign();
+        await fetchData();
       } else {
-        setError(apiErrorText(result, "Error"));
+        setAssignError(apiErrorText(result.payload, failure));
       }
+    } catch {
+      setAssignError(failure);
     } finally {
       setAssignLoading(false);
     }
   }
 
-  async function clearRole(role: string) {
-    setError("");
-    setMessage("");
-    const result = await apiPost("/api/congress/leaders", {
+  function clearRole(role: string) {
+    return performLeadershipAction("/api/congress/leaders", {
       role,
       characterId: null,
     });
-    if (result.ok) setMessage(result.message ?? "");
-    else setError(apiErrorText(result, "Error"));
-    fetchData();
   }
 
   const chamberLeaders = leaders.filter((l) => l.chamber === activeTab);
@@ -272,8 +303,26 @@ export function CongressLeadershipTab({
         </div>
       )}
       {error && (
-        <div className="rounded-lg bg-error/10 border border-error/30 px-4 py-3 text-body text-error">
+        <div
+          role="alert"
+          className="rounded-lg bg-error/10 border border-error/30 px-4 py-3 text-body text-error"
+        >
           {error}
+        </div>
+      )}
+      {loadError && (
+        <div className="rounded-lg bg-error/10 border border-error/30 px-4 py-3 text-body text-error">
+          <p role="alert">Could not load all Congress leadership information.</p>
+          <button
+            type="button"
+            className="mt-2 underline"
+            onClick={() => {
+              setLoading(true);
+              void fetchData();
+            }}
+          >
+            Retry
+          </button>
         </div>
       )}
 
@@ -284,22 +333,17 @@ export function CongressLeadershipTab({
             leadersAdmin={leadersAdmin}
             declaring={declaring}
             countryId={countryId}
-            onDeclare={() => {
+            onDeclare={async () => {
               setDeclaring(true);
-              handleSpeakerAction("declare").finally(() => setDeclaring(false));
+              try {
+                await handleSpeakerAction("declare");
+              } finally {
+                setDeclaring(false);
+              }
             }}
             onWithdraw={() => handleSpeakerAction("withdraw")}
             onVote={(id) => handleSpeakerAction("vote", id)}
-            onStartElection={async () => {
-              setError("");
-              setMessage("");
-              const result = await apiPost("/api/congress/speaker", {
-                action: "start_election",
-              });
-              if (result.ok) setMessage(result.message ?? "");
-              else setError(apiErrorText(result, "Error"));
-              fetchData();
-            }}
+            onStartElection={() => handleSpeakerAction("start_election")}
             onForceEnd={() => handleSpeakerAction("force_end")}
             onReset={() => handleSpeakerAction("reset_election")}
             onFileVacate={() => handleSpeakerAction("file_vacate_motion")}
@@ -383,8 +427,11 @@ export function CongressLeadershipTab({
             onWithdraw={() => handleSenateLeadershipAction("pro_tempore", "withdraw")}
             onDeclare={async () => {
               setSenateDeclaring(true);
-              await handleSenateLeadershipAction("pro_tempore", "declare");
-              setSenateDeclaring(false);
+              try {
+                await handleSenateLeadershipAction("pro_tempore", "declare");
+              } finally {
+                setSenateDeclaring(false);
+              }
             }}
             declaring={senateDeclaring}
           />
@@ -474,15 +521,18 @@ export function CongressLeadershipTab({
       )}
 
       <AssignLeaderModal
-        assigningRole={assigningRole}
+        assigningRole={assignment?.role ?? null}
         roleLabel={
-          chamberLeaders.find((l) => l.role === assigningRole)?.label ?? assigningRole ?? ""
+          chamberLeaders.find((l) => l.role === assignment?.role)?.label ?? assignment?.role ?? ""
         }
         chamberMembers={chamberMembers}
+        membersStatus={membersStatus}
         assignCharacterId={assignCharacterId}
         assignLoading={assignLoading}
+        assignError={assignError}
+        onRetryMembers={() => assignment && void loadChamberMembers(assignment)}
         onCharacterChange={setAssignCharacterId}
-        onCancel={() => setAssigningRole(null)}
+        onCancel={closeAssign}
         onSubmit={submitAssign}
       />
     </div>

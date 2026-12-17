@@ -17,6 +17,7 @@ import {
   computeNppChairRateTarget,
   computeNppChairRateStep,
 } from "@/lib/nppAutonomy/nppChairAutoRate";
+import { resolveEffectiveInflationSignal } from "@/lib/nppAutonomy/rules/chairToolkit";
 import type { ChairAlignment } from "@/lib/centralBank/chairAlignment";
 import type { ChairActivityInputs } from "@/lib/nppAutonomy/rules/chairRateTarget";
 import type { FomcVote, FomcBallot, FomcSeat } from "@/lib/db/types/centralBank";
@@ -51,14 +52,17 @@ export function seatDesiredStep(alignment: ChairAlignment, ctx: FomcMacroContext
     expectedInflation: ctx.expectedInflation,
     activity: ctx.activity,
   });
+  const effectiveInflation = resolveEffectiveInflationSignal(
+    ctx.inflationRate,
+    ctx.targetInflation,
+    ctx.expectedInflation
+  );
   return computeNppChairRateStep({
     currentRate: ctx.currentRate,
     targetRate: target,
     alignment,
-    inflationGap:
-      (ctx.expectedInflation !== undefined
-        ? Math.max(ctx.inflationRate, ctx.expectedInflation)
-        : ctx.inflationRate) - ctx.targetInflation,
+    inflationGap: effectiveInflation - ctx.targetInflation,
+    neutralRate: ctx.neutralRate,
   });
 }
 

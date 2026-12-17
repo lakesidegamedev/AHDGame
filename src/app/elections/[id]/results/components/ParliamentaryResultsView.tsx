@@ -2,13 +2,14 @@
 
 import { useMemo } from "react";
 import type { ElectionResultsResponse } from "@/lib/elections/liveResults/types";
+import { seatAllocationGap } from "@/lib/elections/liveResults/computeResults";
 import { MajorityBar } from "./MajorityBar";
 import { CandidateTotalsPanel } from "./CandidateTotalsPanel";
 import { ResultsTable } from "./ResultsTable";
 import { SeatProjectionBanner } from "./SeatProjectionBanner";
 
 /**
- * Multi-seat layout (Commons, Shūgiin, Bundestag, US House regions, …).
+ * Multi-seat layout for the Commons, Shūgiin, Bundestag, US House, and other chambers.
  * When sibling regions exist, the national board takes the stage: Westminster
  * seat bar with the majority line, the projection call, and regions declaring
  * one by one through the final hour.
@@ -16,57 +17,73 @@ import { SeatProjectionBanner } from "./SeatProjectionBanner";
 export function ParliamentaryResultsView({ data }: { data: ElectionResultsResponse }) {
   const { election, candidates, units, national } = data;
   const candidatesById = useMemo(() => new Map(candidates.map((c) => [c.id, c])), [candidates]);
-  const isLive = election.status === "active";
-
-  const nationalSegments = useMemo(
-    () =>
-      (national?.parties ?? [])
-        .filter((p) => p.projectedSeats > 0)
-        .map((p) => ({
-          id: p.party,
-          label: p.abbreviation,
-          color: p.color,
-          value: p.declaredSeats,
-          softValue: Math.max(0, p.projectedSeats - p.declaredSeats),
-        })),
-    [national]
-  );
+  const isLive =
+    election.status === "active" ||
+    (national !== null && national.regionsDeclared < national.totalRegions);
+  const parties = national?.parties.filter((party) => party.projectedSeats > 0) ?? [];
+  const vacantSeats = national?.seatBalance?.vacantSeats ?? 0;
+  const seatBalance =
+    (!data.simulated && national?.seatBalance) ||
+    seatAllocationGap(
+      (national?.totalSeats ?? 0) - vacantSeats,
+      parties.reduce((sum, party) => sum + party.projectedSeats, 0)
+    );
+  const nationalSegments = parties.map((party) => ({
+    id: party.party,
+    label: party.abbreviation,
+    color: party.color,
+    value: party.declaredSeats,
+    softValue: Math.max(0, party.projectedSeats - party.declaredSeats),
+  }));
+  const seatRows = [
+    { label: "Vacant holdover seats", seats: vacantSeats },
+    { label: "Unallocated seats", seats: seatBalance.unallocatedSeats },
+    { label: "Seat discrepancy", seats: seatBalance.discrepancy },
+  ].filter((row) => row.seats !== 0);
 
   return (
     <div className="space-y-4">
       {national && <SeatProjectionBanner national={national} isLive={isLive} />}
 
-      {national && nationalSegments.length > 0 && (
+      {national && (national.totalSeats > 0 || seatBalance.discrepancy !== 0) && (
         <div className="rounded-xl border border-card-border bg-card p-5">
           <div className="mb-3 flex items-baseline justify-between gap-2">
-            <h3 className="text-body-lg font-semibold">
-              {national.chamberLabel} — national picture
-            </h3>
+            <h3 className="text-body-lg font-semibold">{national.chamberLabel} national picture</h3>
             <span className="text-body-sm text-muted tabular-nums">
-              {national.majorityThreshold} for a majority · solid = declared, faded = projected
+              {national.totalSeats} seats · {national.majorityThreshold} for a majority
+              {seatBalance.discrepancy === 0 && isLive && " · solid = declared, faded = projected"}
             </span>
           </div>
-          <MajorityBar
-            segments={nationalSegments}
-            total={national.totalSeats}
-            threshold={national.majorityThreshold}
-            thresholdLabel={`${national.majorityThreshold}`}
-          />
+          {seatBalance.discrepancy === 0 && (
+            <MajorityBar
+              segments={nationalSegments}
+              total={national.totalSeats}
+              threshold={national.majorityThreshold}
+              thresholdLabel={`${national.majorityThreshold}`}
+            />
+          )}
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
-            {national.parties
-              .filter((p) => p.projectedSeats > 0)
-              .map((p) => (
-                <span
-                  key={p.party}
-                  className="inline-flex items-center gap-1.5 text-body-sm tabular-nums"
-                >
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} />
-                  <span className="font-medium">{p.name}</span>
-                  <span className="text-muted">
-                    {isLive ? `${p.declaredSeats} / ${p.projectedSeats} proj.` : p.projectedSeats}
-                  </span>
+            {parties.map((p) => (
+              <span
+                key={p.party}
+                className="inline-flex items-center gap-1.5 text-body-sm tabular-nums"
+              >
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} />
+                <span className="font-medium">{p.name}</span>
+                <span className="text-muted">
+                  {isLive ? `${p.declaredSeats} / ${p.projectedSeats} proj.` : p.projectedSeats}
                 </span>
-              ))}
+              </span>
+            ))}
+            {seatRows.map(({ label, seats }) => (
+              <span
+                key={label}
+                className="inline-flex items-center gap-1.5 text-body-sm tabular-nums"
+              >
+                <span className="font-medium">{label}</span>
+                <span className="text-muted">{seats}</span>
+              </span>
+            ))}
           </div>
         </div>
       )}

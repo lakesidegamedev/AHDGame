@@ -124,6 +124,11 @@ export interface ClientNavBootstrap {
   activeElection: { id: string; seatId?: string; label: string } | null;
   cabinetOffice: { positionId: string; positionName: string; countryCode: string } | null;
   justiceOffice?: { countryCode: string; seatNumber: number } | null;
+  centralBankOffice?: {
+    countryCode: string;
+    role: "chair" | "governor";
+    href: string;
+  } | null;
   governorOffice: { stateId: string; stateName: string; countryCode: string } | null;
   activePresidentElectionId: string | null;
   activePresidentElectionSeatId: string | null;

@@ -27,7 +27,7 @@ vi.mock("@/lib/identityHistory/recordObservation", () => ({ recordIdentitySignal
 vi.mock("@/lib/ip/ipteoh", () => ({ checkIpFireAndForget: vi.fn() }));
 vi.mock("@/lib/auth", () => ({
   getJwtSecret: () => new TextEncoder().encode("synthetic-secret-for-tests-0123456789"),
-  getAuthCookieOptions: async () => ({}),
+  getSessionCookieOptions: async () => ({}),
   getTrackingCookieOptions: async () => ({}),
 }));
 vi.mock("@/lib/auth/sessionIssue", () => ({

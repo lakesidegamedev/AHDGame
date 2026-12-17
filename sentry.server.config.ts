@@ -14,13 +14,11 @@ import {
   SENTRY_DATA_COLLECTION,
   SENTRY_TRACE_LIFECYCLE,
 } from "@/lib/observability/sentryPrivacy";
-import { describeSentryIngest, formatSentryIngestLog } from "@/lib/observability/sentryIngest";
-
-// RAILWAY_ENVIRONMENT_NAME is injected on all Railway deployments.
-// Disabling locally prevents MongoParseError / MONGODB_URI-missing noise flooding the dashboard.
-const railwayEnv = process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_SERVICE_NAME;
-const isProduction = railwayEnv === "production";
-const sentryEnabled = !!railwayEnv;
+import {
+  describeSentryIngest,
+  formatSentryIngestLog,
+  sentryRuntimeEnvironment,
+} from "@/lib/observability/sentryIngest";
 
 // One boot line (host and project id only, never the key) so a missing or
 // malformed DSN is visible in deploy logs instead of silently dropping events.
@@ -34,16 +32,15 @@ if (ingest.problem !== "disabled-environment") {
 Sentry.init({
   dsn: process.env.SENTRY_DSN,
 
-  enabled: sentryEnabled,
+  enabled: ingest.enabled,
 
   // Deploy identifier (full git SHA) injected via next.config.ts. Ties every
   // event to a specific build and matches uploaded source-map artifacts.
   release: process.env.SENTRY_RELEASE,
-  environment:
-    process.env.SENTRY_ENVIRONMENT || process.env.RAILWAY_ENVIRONMENT_NAME || process.env.NODE_ENV,
+  environment: sentryRuntimeEnvironment(process.env),
 
   // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-  tracesSampleRate: isProduction ? 0.1 : 1,
+  tracesSampleRate: sentryRuntimeEnvironment(process.env) === "production" ? 0.1 : 1,
   // Keeps ignoreTransactions and beforeSendTransaction effective under v11.
   traceLifecycle: SENTRY_TRACE_LIFECYCLE,
 

@@ -9,14 +9,26 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { moveSectorToCorp } from "@/lib/corporations/moveSector";
 import { assumeExtractionContracts } from "@/lib/extraction/assumeExtractionContracts";
-import { assumeCorporateLoans } from "@/lib/banking/corporateLoanAssumption";
+import {
+  assumeCorporateLoans,
+  corporateLoanAssumptionCheck,
+} from "@/lib/banking/corporateLoanAssumption";
 import {
   prepareConstructionBorrowerTransfers,
+  securedSiteMergeRefusal,
   settleConstructionBorrowerTransfers,
 } from "@/lib/banking/constructionBorrowerTransfer";
 import { consolidateOrTransferBankCharter } from "@/lib/banking/consolidateCharter";
 import { bankConsolidationConflict } from "@/lib/banking/rules/bankCharterConsolidation";
-import { cleanupShareMarketActivityForCorporations } from "@/lib/corporations/cleanupShareMarketActivity";
+import {
+  cleanupShareMarketActivityForCorporationTargets,
+  cleanupShareMarketActivityForCorporations,
+} from "@/lib/corporations/cleanupShareMarketActivity";
+import { transferCorporationInvestmentHoldings } from "@/lib/corporations/transferInvestmentHoldings";
+import {
+  stripSelfHeldFromStockSwapToHolders,
+  wouldHoldingsTransferCreateControlCycle,
+} from "@/lib/corporations/rules/investmentHoldingsTransfer";
 import { acquirerOwnershipPercent } from "@/lib/corporations/corporateOwnership";
 import {
   corporationWithReservedHoldings,
@@ -24,6 +36,10 @@ import {
   type ReservedCorporatePosition,
 } from "@/lib/corporations/reservedCorporateHoldings";
 import { recordCorporationExit } from "@/lib/corporations/exits/recordCorporationExit";
+import { closeCeoTenure, openCeoTenure } from "@/lib/corporations/ceoHistory";
+import { migrateUnlockedTechOnPrimaryTypeSwitch } from "@/lib/corporations/techTree/migrateUnlocksOnTypeSwitch";
+import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { referenceValuation } from "@/lib/corporations/commands/acquisitions/referenceValuation";
 import {
   anchorToCorpLiquidCapital,
@@ -35,6 +51,7 @@ import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { logger } from "@/lib/observability/logger";
+import { groupMergeDebtBlockMessage } from "../rules/bondPayoff";
 import {
   computeStockForStockCapTable,
   type CapTableHolder,
@@ -438,36 +455,87 @@ async function completeMergeTransition(
     referenceValuation(db, toCorp),
   ]);
   if (fromVal.debtAnchor > 0 || (fromCorp.liquidCapital ?? 0) < 0) {
-    await abortTransition(
-      db,
-      parent,
-      tr,
-      `${fromCorp.name} accrued outstanding bonds or negative cash during the merge window.`,
-      turn,
-      now,
-      notifications
-    );
+    const imfDebtLocal = Math.max(0, fromCorp.imfFacilityPrincipalOutstanding ?? 0);
+    const imfDebtAnchor =
+      imfDebtLocal > 0
+        ? corpLiquidCapitalToAnchor(imfDebtLocal, fromCorp, await getCorpFxRate(db, fromCorp))
+        : 0;
+    const rawBondDebt = fromVal.debtAnchor - imfDebtAnchor;
+    const bondDebtAnchor = rawBondDebt > 1e-6 ? rawBondDebt : 0;
+    const debtReason =
+      groupMergeDebtBlockMessage({
+        corpName: fromCorp.name,
+        bondCount: bondDebtAnchor > 0 ? 1 : 0,
+        bondDebtAnchor,
+        imfDebtAnchor,
+        liquidCapital: fromCorp.liquidCapital ?? 0,
+      }) ?? `${fromCorp.name} accrued debt or negative cash during the merge window.`;
+    await abortTransition(db, parent, tr, debtReason, turn, now, notifications);
     return "aborted";
   }
-  if (fromVal.portfolioAnchor > 0) {
-    await abortTransition(
-      db,
-      parent,
-      tr,
-      `${fromCorp.name} acquired investment holdings during the merge window.`,
-      turn,
-      now,
-      notifications
-    );
+
+  const holdsOtherCorp = await corps.findOne(
+    {
+      "shareholders.corporationId": fromId,
+      _id: { $nin: [fromId, toId] },
+    },
+    { projection: { _id: 1 } }
+  );
+  if (holdsOtherCorp) {
+    const allCorps = await corps
+      .find(
+        {},
+        { projection: { _id: 1, totalShares: 1, superShareMultiplier: 1, shareholders: 1 } }
+      )
+      .toArray();
+    const createsCycle = wouldHoldingsTransferCreateControlCycle({
+      fromCorpId: fromId.toString(),
+      toCorpId: toId.toString(),
+      corporations: allCorps.map((c) => ({
+        id: c._id.toString(),
+        totalShares: c.totalShares ?? 0,
+        superShareMultiplier: c.superShareMultiplier,
+        shareholders: (c.shareholders ?? []).map((sh) => ({
+          corporationId: sh.corporationId?.toString(),
+          shares: sh.shares ?? 0,
+          superShares: sh.superShares,
+        })),
+      })),
+    });
+    if (createsCycle) {
+      await abortTransition(
+        db,
+        parent,
+        tr,
+        "Transferring investment holdings would create a circular ownership loop.",
+        turn,
+        now,
+        notifications
+      );
+      return "aborted";
+    }
+  }
+
+  const loanRefusal = await corporateLoanAssumptionCheck(db, {
+    fromId,
+    toCurrency: resolveCorpLiquidCurrencyCode(toCorp) ?? undefined,
+  });
+  if (loanRefusal) {
+    await abortTransition(db, parent, tr, loanRefusal, turn, now, notifications);
     return "aborted";
   }
 
   let swapped: StockSwapCapTableResult | null = null;
   if (tr.dealMode === "stock" && !toIsParent) {
+    const cleanedTo = stripSelfHeldFromStockSwapToHolders({
+      fromKey: `corp:${fromId.toString()}`,
+      toHolders: toCapTableHolders(toCorp.shareholders),
+      toPublicFloat: toCorp.publicFloat ?? 0,
+    });
     swapped = computeStockForStockCapTable({
       toTotalShares: toCorp.totalShares,
-      toPublicFloat: toCorp.publicFloat ?? 0,
-      toHolders: toCapTableHolders(toCorp.shareholders),
+      toPublicFloat: cleanedTo.toPublicFloat,
+      toHolders: cleanedTo.toHolders,
       toValuationAnchor: Math.max(1, toVal.valuationAnchor),
       fromTotalShares: fromCorp.totalShares,
       fromPublicFloat: fromCorp.publicFloat ?? 0,
@@ -491,6 +559,11 @@ async function completeMergeTransition(
   }
 
   const sectors = await corporateSectorsCollection(db).find({ corporationId: fromId }).toArray();
+  const securedMergeErr = await securedSiteMergeRefusal(db, sectors, toId);
+  if (securedMergeErr) {
+    await abortTransition(db, parent, tr, securedMergeErr, turn, now, notifications);
+    return "aborted";
+  }
   const prepared = await prepareConstructionBorrowerTransfers(db, {
     sectors,
     toId,
@@ -539,14 +612,32 @@ async function completeMergeTransition(
   await assumeExtractionContracts(db, { fromId, toId, now });
   await assumeCorporateLoans(db, { fromId, toId });
 
-  // 3. Relocate shell liquid cash (FX-converted, conserved).
+  // 3. Relocate shell liquid cash idempotently (FX-converted, conserved).
+  // Claim cash on the absorbed shell before crediting the survivor so retries
+  // after a mid-settlement error never duplicate liquid capital.
+  const survivorAlreadySettled = (toCorp.settledMergeTransitionIds ?? []).includes(tr.id);
   const shellCashLocal =
     Math.max(0, fromCorp.liquidCapital ?? 0) + Math.max(0, fromCorp.shareEscrowBalance ?? 0);
-  const shellCashAnchor = corpLiquidCapitalToAnchor(shellCashLocal, fromCorp, srcFx);
-  const shellCashDestLocal =
-    shellCashAnchor > 0
-      ? Math.round(anchorToCorpLiquidCapital(shellCashAnchor, toCorp, destFx))
-      : 0;
+  let shellCashDestLocal = 0;
+  if (!survivorAlreadySettled && shellCashLocal > 0) {
+    const claimCash = await corps.updateOne(
+      { _id: fromId, settledMergeCashTransitionId: { $ne: tr.id } },
+      {
+        $set: {
+          liquidCapital: 0,
+          shareEscrowBalance: 0,
+          settledMergeCashTransitionId: tr.id,
+          updatedAt: now,
+        },
+      }
+    );
+    if (claimCash.modifiedCount > 0) {
+      const shellCashAnchor = corpLiquidCapitalToAnchor(shellCashLocal, fromCorp, srcFx);
+      if (shellCashAnchor > 0) {
+        shellCashDestLocal = Math.round(anchorToCorpLiquidCapital(shellCashAnchor, toCorp, destFx));
+      }
+    }
+  }
 
   // 4. Apply stock-for-stock cap table update (pre-validated above).
   const toSet: Record<string, unknown> = {
@@ -556,6 +647,7 @@ async function completeMergeTransition(
   const toUnset: Record<string, ""> = {
     "groupRestructuringPenalty.mergeUntilTurn": "",
   };
+  const toInc: Record<string, number> = {};
 
   if (swapped) {
     toSet.totalShares = swapped.totalShares;
@@ -567,11 +659,42 @@ async function completeMergeTransition(
   }
 
   // 5. Apply resulting corporation design (subsidiary -> subsidiary merges).
+  let switchedCeoFromAbsorbed = false;
   if (tr.design && !toIsParent) {
     toSet.name = tr.design.name;
     if (tr.design.brandColor) toSet.brandColor = tr.design.brandColor;
     toSet.type = tr.design.primaryType;
     toSet.secondaryType = tr.design.secondaryType;
+    if (tr.design.primaryType !== toCorp.type) {
+      const gs = await gameStateCollection(db).findOne(
+        { _id: "current" },
+        { projection: { startingYear: 1, currentYear: 1 } }
+      );
+      const startingYear = gs?.startingYear ?? STARTING_YEAR;
+      const currentYear = gs?.currentYear ?? startingYear + Math.floor((turn - 1) / TURNS_PER_YEAR);
+      const migration = migrateUnlockedTechOnPrimaryTypeSwitch(
+        toCorp.unlockedTechNodeIds,
+        toCorp.type,
+        tr.design.primaryType,
+        currentYear,
+        toCorp.techDecadeLane
+      );
+      toSet.unlockedTechNodeIds = migration.unlockedTechNodeIds;
+      for (const decadeId of migration.clearDecadeLaneIds) {
+        toUnset[`techDecadeLane.${decadeId}`] = "";
+        toUnset[`techDecadeChosenTurn.${decadeId}`] = "";
+      }
+      const mkt = Math.min(
+        migration.strengthGrantReversal.marketingStrength,
+        toCorp.marketingStrength ?? 0
+      );
+      const logi = Math.min(
+        migration.strengthGrantReversal.logisticsStrength,
+        toCorp.logisticsStrength ?? 0
+      );
+      if (mkt > 0) toInc.marketingStrength = -mkt;
+      if (logi > 0) toInc.logisticsStrength = -logi;
+    }
     if (tr.design.dividendFloorPct >= 0) {
       toSet.parentDividendFloorPct = tr.design.dividendFloorPct;
       toSet.parentDividendFloorSetByCorpId = parentId;
@@ -580,10 +703,15 @@ async function completeMergeTransition(
       toSet.groupDirection = fromCorp.groupDirection;
     }
     if (tr.design.ceoSource === "from" && fromCorp.ceoId) {
+      switchedCeoFromAbsorbed = true;
       toSet.ceoId = fromCorp.ceoId;
       toSet.ceoType = fromCorp.ceoType;
       toSet.userId = fromCorp.userId;
       toSet.caretakerCeo = fromCorp.caretakerCeo;
+      if (fromCorp.ceoType === "npp") {
+        if (fromCorp.ceoPay) toSet.ceoPay = fromCorp.ceoPay;
+        if (fromCorp.ceoSalary != null) toSet.ceoSalary = fromCorp.ceoSalary;
+      }
     }
     if (tr.design.isPrivate && tr.dealMode !== "stock") {
       toSet.isPrivate = true;
@@ -595,32 +723,81 @@ async function completeMergeTransition(
     }
   }
 
-  const updateSurvivor: Record<string, unknown> = { $set: toSet, $unset: toUnset };
-  if (shellCashDestLocal > 0) {
-    updateSurvivor.$inc = { liquidCapital: shellCashDestLocal };
-  }
-  await corps.updateOne({ _id: toId }, updateSurvivor);
+  if (!survivorAlreadySettled) {
+    if (switchedCeoFromAbsorbed && fromCorp.ceoId) {
+      if (toCorp.ceoId && !toCorp.ceoId.equals(fromCorp.ceoId)) {
+        await closeCeoTenure(db, toId, { holderId: toCorp.ceoId, turn });
+      }
+      const nextCeoType =
+        fromCorp.ceoType === "npp" || fromCorp.ceoType === "imperial"
+          ? fromCorp.ceoType
+          : "character";
+      await openCeoTenure(db, toId, { holderId: fromCorp.ceoId, ceoType: nextCeoType, turn });
+      const refreshedTo = await corps.findOne(
+        { _id: toId },
+        { projection: { ceoHistory: 1, groupDirection: 1 } }
+      );
+      const nextTenureKey = JSON.stringify([
+        refreshedTo?.ceoHistory?.length ?? 0,
+        refreshedTo?.ceoHistory?.at(-1)?.startTurn ?? null,
+        refreshedTo?.ceoHistory?.at(-1)?.endTurn ?? null,
+      ]);
+      const carriedDirection =
+        (toSet.groupDirection as Corporation["groupDirection"] | undefined) ??
+        refreshedTo?.groupDirection ??
+        toCorp.groupDirection;
+      if (carriedDirection) {
+        toSet.groupDirection = {
+          ...carriedDirection,
+          ceoId: fromCorp.ceoId.toString(),
+          ceoTenureKey: nextTenureKey,
+        };
+      }
+    }
 
-  if (shellCashDestLocal > 0) {
-    await emitTx(db, {
-      type: "corp_capital_injection",
-      turn,
-      createdAt: now,
-      subjectType: "corporation",
-      subjectId: toId,
-      subjectName: (toSet.name as string) ?? toCorp.name,
-      amount: shellCashDestLocal,
-      currencyCode: destCurrency ?? "USD",
-      counterpartyType: "corporation",
-      counterpartyId: fromId,
-      counterpartyName: fromCorp.name,
-      meta: { kind: "group_merge_shell_cash", transitionId: tr.id },
-    });
+    if (shellCashDestLocal > 0) {
+      toInc.liquidCapital = shellCashDestLocal;
+    }
+    const updateSurvivor: Record<string, unknown> = {
+      $set: toSet,
+      $unset: toUnset,
+      $addToSet: { settledMergeTransitionIds: tr.id },
+    };
+    if (Object.keys(toInc).length > 0) {
+      updateSurvivor.$inc = toInc;
+    }
+    const survivorRes = await corps.updateOne(
+      { _id: toId, settledMergeTransitionIds: { $ne: tr.id } },
+      updateSurvivor
+    );
+
+    if (survivorRes.modifiedCount > 0 && shellCashDestLocal > 0) {
+      await emitTx(db, {
+        type: "corp_capital_injection",
+        turn,
+        createdAt: now,
+        subjectType: "corporation",
+        subjectId: toId,
+        subjectName: (toSet.name as string) ?? toCorp.name,
+        amount: shellCashDestLocal,
+        currencyCode: destCurrency ?? "USD",
+        counterpartyType: "corporation",
+        counterpartyId: fromId,
+        counterpartyName: fromCorp.name,
+        meta: { kind: "group_merge_shell_cash", transitionId: tr.id },
+      });
+    }
   }
+
+  // Transfer absorbed investment holdings (shares, held bonds, index fund units,
+  // IMF receivables) after survivor identity/cap-table updates so self-held
+  // share handling reflects the survivor's final public/private status.
+  await transferCorporationInvestmentHoldings(db, { fromId, toId, now });
 
   // 6. Retire absorbed corporation shell and clear transition from parent.
   const forexEnabled = await isForexEnabled();
   await cleanupShareMarketActivityForCorporations(db, [fromId], now, forexEnabled);
+  await cleanupShareMarketActivityForCorporationTargets(db, [fromId], now, forexEnabled);
   await recordCorporationExit(db, fromCorp, {
     reason: "acquired",
     successorId: toId,

@@ -13,6 +13,7 @@ import {
   indexSentimentPulses,
 } from "./sentimentEngine";
 import { computeOrderFlowMultiplier } from "./orderFlowEngine";
+import { ceoOusterPriceMultiplier } from "./board/ceoOusterRules";
 import { loadActiveFtaPairs } from "@/lib/tariffs/ftaOverrides";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -72,6 +73,7 @@ export async function applyPriceMultipliers(
     preloadedContext?: Awaited<ReturnType<typeof loadPriceMultiplierContext>>;
     operations?: PriceMultiplierOperation[];
     fundamentalPrices?: ReadonlyMap<string, number>;
+    currentTurn?: number;
   }
 ): Promise<ApplyPriceMultipliersResult> {
   const database = db ?? (await getDb());
@@ -98,6 +100,7 @@ export async function applyPriceMultipliers(
               orderFlowMultiplier: 1,
               orderFlowWindowBuyValue: 1,
               orderFlowWindowSellValue: 1,
+              ceoOusterPricePenalty: 1,
             },
           }
         )
@@ -186,12 +189,17 @@ export async function applyPriceMultipliers(
         : undefined
     );
 
+    const ousterPenaltyMultiplier = ceoOusterPriceMultiplier(
+      corp.ceoOusterPricePenalty,
+      options?.currentTurn ?? 0
+    );
     const newPrice =
       Math.round(
         fundamentalPrice *
           sentimentMultiplier *
           hqConfidenceMultiplier *
           newOrderFlowMultiplier *
+          ousterPenaltyMultiplier *
           100
       ) / 100;
 

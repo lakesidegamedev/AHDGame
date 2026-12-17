@@ -5,7 +5,7 @@ import { getAuthUser } from "@/lib/auth";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { parseJsonBody } from "@/lib/api/validate";
-import { issueBondSchema } from "@/lib/api/schemas/bonds";
+import { corporateCreditSchema } from "@/lib/api/schemas/bonds";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getGameState } from "@/lib/gameState";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
@@ -60,6 +60,7 @@ import { logWireEvent, wireHeadlineBond } from "@/lib/wireEvent";
 import { shouldRedactCorporation } from "@/lib/corporations/redaction";
 import { isSittingCeoOfControllingParent } from "@/lib/corporations/reservedCorporateHoldings";
 import { canDirectSubsidiaryAsParent } from "@/lib/corporations/subsidiaries/authorization";
+import { changeSba, sbaCreditDetails } from "@/lib/banking/sbaLine";
 import { namedLoanInstalment } from "@/lib/banking/rules/loans";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import type { BankLoan } from "@/lib/db/types/bank";
@@ -399,42 +400,44 @@ export async function GET(request: Request, { params }: RouteParams) {
         : [];
     const lenderBankMap = new Map(lenderBanks.map((bank) => [bank._id.toString(), bank]));
 
-    const bankLoans = rawCorpLoans.map((loan: BankLoan) => {
-      const bank = lenderBankMap.get(loan.bankCorporationId.toString());
-      const instalment =
-        loan.status === "current" || loan.status === "arrears"
-          ? namedLoanInstalment(loan, currentTurn + 1)
-          : null;
-      const loanFx = fxByCurrency.get(loan.currency) ?? 1;
-      const outstandingAnchor = corpCapitalToAnchor(loan.outstanding, loan.currency, loanFx);
-      return {
-        id: loan._id.toString(),
-        bankCorporationId: loan.bankCorporationId.toString(),
-        bankName: bank?.name ?? "Private bank",
-        bankSequentialId: bank?.sequentialId ?? null,
-        currency: loan.currency,
-        principal: loan.principal,
-        outstanding: loan.outstanding,
-        outstandingAnchor: Math.round(outstandingAnchor * 100) / 100,
-        unpaidInterest: loan.unpaidInterest ?? 0,
-        ratePercent: loan.ratePercent,
-        originatedTurn: loan.originatedTurn,
-        requestedTurn: loan.requestedTurn ?? null,
-        termTurns: loan.termTurns,
-        turnsRemaining:
-          loan.status === "pending"
-            ? loan.termTurns
-            : (instalment?.remainingTurns ??
-              Math.max(0, loan.originatedTurn + loan.termTurns - currentTurn)),
-        maturityTurn: loan.originatedTurn + loan.termTurns,
-        perTurnInterest: instalment ? Math.round(instalment.interestDue * 100) / 100 : 0,
-        perTurnPrincipal: instalment ? Math.round(instalment.principalDue * 100) / 100 : 0,
-        perTurnPayment: instalment ? Math.round(instalment.paymentDue * 100) / 100 : 0,
-        status: loan.status,
-        arrearsTurns: loan.arrearsTurns ?? 0,
-        isConstruction: !!loan.constructionCollateral,
-      };
-    });
+    const bankLoans = rawCorpLoans
+      .filter((l) => !l.sbaLine)
+      .map((loan: BankLoan) => {
+        const bank = lenderBankMap.get(loan.bankCorporationId.toString());
+        const instalment =
+          loan.status === "current" || loan.status === "arrears"
+            ? namedLoanInstalment(loan, currentTurn + 1)
+            : null;
+        const loanFx = fxByCurrency.get(loan.currency) ?? 1;
+        const outstandingAnchor = corpCapitalToAnchor(loan.outstanding, loan.currency, loanFx);
+        return {
+          id: loan._id.toString(),
+          bankCorporationId: loan.bankCorporationId.toString(),
+          bankName: bank?.name ?? "Private bank",
+          bankSequentialId: bank?.sequentialId ?? null,
+          currency: loan.currency,
+          principal: loan.principal,
+          outstanding: loan.outstanding,
+          outstandingAnchor: Math.round(outstandingAnchor * 100) / 100,
+          unpaidInterest: loan.unpaidInterest ?? 0,
+          ratePercent: loan.ratePercent,
+          originatedTurn: loan.originatedTurn,
+          requestedTurn: loan.requestedTurn ?? null,
+          termTurns: loan.termTurns,
+          turnsRemaining:
+            loan.status === "pending"
+              ? loan.termTurns
+              : (instalment?.remainingTurns ??
+                Math.max(0, loan.originatedTurn + loan.termTurns - currentTurn)),
+          maturityTurn: loan.originatedTurn + loan.termTurns,
+          perTurnInterest: instalment ? Math.round(instalment.interestDue * 100) / 100 : 0,
+          perTurnPrincipal: instalment ? Math.round(instalment.principalDue * 100) / 100 : 0,
+          perTurnPayment: instalment ? Math.round(instalment.paymentDue * 100) / 100 : 0,
+          status: loan.status,
+          arrearsTurns: loan.arrearsTurns ?? 0,
+          isConstruction: !!loan.constructionCollateral,
+        };
+      });
     const bondDebtAnchor = Math.max(0, totalDebt - otherLiabilitiesAnchor);
 
     // Effective issuance window enforced by POST: the flat minimum is
@@ -566,6 +569,7 @@ export async function GET(request: Request, { params }: RouteParams) {
         untilTurn: corporation.bondDefaultCreditPenaltyUntilTurn ?? null,
       },
       totalDebt,
+      ...(isCeo ? await sbaCreditDetails(db, corporation, currentTurn) : { sbaLine: null }),
       bankLoans,
       debtBreakdown: {
         bonds: Math.round(bondDebtAnchor),
@@ -605,7 +609,7 @@ export async function GET(request: Request, { params }: RouteParams) {
 
 /**
  * POST /api/corporations/[id]/bonds
- * Issue a new bond. CEO only, with 24-turn cooldown.
+ * Manage the company SBA line or issue a bond as CEO.
  */
 export async function POST(request: Request, { params }: RouteParams) {
   try {
@@ -616,12 +620,11 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (!rateLimit.ok) return rateLimitResponse(rateLimit.retryAfter);
 
     const { id } = await params;
-    const parsed = await parseJsonBody(request, issueBondSchema);
+    const parsed = await parseJsonBody(request, corporateCreditSchema);
     if (!parsed.success) {
       return errorResponse(parsed.status, parsed.error);
     }
 
-    const { faceValue, maturityTurns } = parsed.data;
     const db = await getDb();
 
     // Issuing corporate bonds is a corporation action: blocked while an admin
@@ -637,6 +640,20 @@ export async function POST(request: Request, { params }: RouteParams) {
     const ceoCheck = requireCeo(corporation, auth.user);
     if (ceoCheck) return ceoCheck;
 
+    if ("action" in parsed.data) {
+      const state = await getGameState(db);
+      if (!state) return errorResponse(409, "Cannot confirm current turn.");
+      const result = await changeSba(
+        db,
+        corporation._id,
+        state.currentTurn,
+        (c) => isCeoActor(c, auth.user),
+        parsed.data
+      );
+      if ("error" in result) return errorResponse(409, result.error!);
+      return NextResponse.json(result);
+    }
+    const { faceValue, maturityTurns } = parsed.data;
     if (corporation.imfBailoutActive) {
       return errorResponse(
         400,

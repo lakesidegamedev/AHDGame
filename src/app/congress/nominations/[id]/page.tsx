@@ -3,9 +3,9 @@
 import { cabinetSenateVoteSummary } from "@/lib/cabinet/senateVoteSummary";
 
 import { apiErrorText } from "@/lib/errors/catalog";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { NominationPageErrorBoundary } from "@/components/NominationPageErrorBoundary";
 import { NominationDetailSkeleton } from "./components/NominationDetailSkeleton";
 import { WhippedBadge } from "@/components/bills/WhippedBadge";
@@ -20,12 +20,18 @@ import type { CountryId } from "@/lib/constants/countriesCore";
 
 interface NominationDetail {
   id: string;
+  kind?: "cabinet" | "fomc";
   countryId: CountryId;
+  seatId?: string;
+  makeChair?: boolean;
+  alignment?: "hawk" | "dove";
+  effectiveTurn?: number | null;
   positionName: string;
-  nomineeCharacterId: string;
+  nomineeCharacterId: string | null;
+  nomineeMode?: "character" | "npp";
   nomineeSequentialId?: number;
   nomineeCharacterName: string;
-  nomineeParty?: string;
+  nomineeParty?: string | null;
   proposedByPresidentName?: string;
   status: string;
   votesFor: number;
@@ -43,7 +49,9 @@ interface NominationDetail {
 
 function NominationDetailContent() {
   const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
   const id = typeof params?.id === "string" ? params.id : undefined;
+  const requestedKind = searchParams.get("kind") === "fomc" ? "fomc" : null;
   const [nom, setNom] = useState<NominationDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -54,18 +62,35 @@ function NominationDetailContent() {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`/api/congress/cabinet-nominations/${id}`);
-      if (!res.ok) {
-        setError("Nomination not found.");
+      if (requestedKind === "fomc") {
+        const res = await fetch(`/api/congress/fomc-nominations?id=${encodeURIComponent(id)}`);
+        if (!res.ok) {
+          setError("Nomination not found.");
+          return;
+        }
+        setNom(await res.json());
         return;
       }
-      setNom(await res.json());
+
+      const res = await fetch(`/api/congress/cabinet-nominations/${id}`);
+      if (res.ok) {
+        setNom(await res.json());
+        return;
+      }
+      if (res.status === 404) {
+        const fomcRes = await fetch(`/api/congress/fomc-nominations?id=${encodeURIComponent(id)}`);
+        if (fomcRes.ok) {
+          setNom(await fomcRes.json());
+          return;
+        }
+      }
+      setError("Nomination not found.");
     } catch {
       setError("Failed to load nomination.");
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, requestedKind]);
 
   useEffect(() => {
     fetchNom();
@@ -79,7 +104,11 @@ function NominationDetailContent() {
     setError("");
     setVoting(true);
     try {
-      const res = await fetch(`/api/whitehouse/cabinet/nominations/${id}/vote`, {
+      const voteUrl =
+        nom?.kind === "fomc"
+          ? `/api/country/${(nom.countryId ?? "US").toLowerCase()}/fomc/nominations/${id}/vote`
+          : `/api/whitehouse/cabinet/nominations/${id}/vote`;
+      const res = await fetch(voteUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ vote }),
@@ -124,6 +153,13 @@ function NominationDetailContent() {
   const pctAgainst = (vAgainst / total) * 100;
   const pctAbstain = (vAbs / total) * 100;
 
+  const isFomc = nom.kind === "fomc";
+  const chamberBadge = isFomc
+    ? nom.makeChair
+      ? "Senate · Federal Reserve Chair nomination"
+      : "Senate · Federal Reserve nomination"
+    : "Senate · cabinet nomination";
+
   return (
     <div className="min-h-screen bg-background">
       <main className="mx-auto max-w-4xl px-4 sm:px-6 py-8 space-y-6">
@@ -144,6 +180,15 @@ function NominationDetailContent() {
               <span className="rounded-full border border-success/30 bg-success/10 px-3 py-1 text-body-sm font-semibold text-success">
                 Confirmed
               </span>
+            ) : nom.status === "awaiting_choice" ? (
+              <span className="rounded-full border border-success/30 bg-success/10 px-3 py-1 text-body-sm font-semibold text-success">
+                Confirmed · Awaiting acceptance
+              </span>
+            ) : nom.status === "confirmed_pending_term" ? (
+              <span className="rounded-full border border-success/30 bg-success/10 px-3 py-1 text-body-sm font-semibold text-success">
+                Confirmed · Takes office{" "}
+                {nom.effectiveTurn != null ? `turn ${nom.effectiveTurn}` : "at term end"}
+              </span>
             ) : nom.status === "rejected" ? (
               <span className="rounded-full border border-error/30 bg-error/10 px-3 py-1 text-body-sm font-semibold text-error">
                 Rejected
@@ -154,8 +199,13 @@ function NominationDetailContent() {
               </span>
             )}
             <span className="rounded-full border border-card-border px-2 py-0.5 text-body-sm text-muted">
-              Senate · cabinet nomination
+              {chamberBadge}
             </span>
+            {isFomc && nom.alignment && (
+              <span className="rounded-full border border-card-border px-2 py-0.5 text-body-sm text-muted capitalize">
+                {nom.alignment}
+              </span>
+            )}
           </div>
 
           <h1 className="text-heading font-bold leading-tight">
@@ -292,7 +342,9 @@ function NominationDetailContent() {
 
           {!nom.isSenator && (
             <p className="text-body-sm text-muted pt-1">
-              Only Senators can vote on cabinet nominations.
+              {isFomc
+                ? "Only Senators can vote on Federal Reserve nominations."
+                : "Only Senators can vote on cabinet nominations."}
             </p>
           )}
         </div>
@@ -312,10 +364,14 @@ function NominationDetailContent() {
         )}
 
         <Link
-          href={`/country/${nom.countryId.toLowerCase()}/executive/cabinet`}
+          href={
+            isFomc
+              ? "/centralbank/usd?tab=committee"
+              : `/country/${nom.countryId.toLowerCase()}/executive/cabinet`
+          }
           className="inline-block text-body text-primary hover:underline"
         >
-          View full Cabinet →
+          {isFomc ? "View Federal Reserve Committee →" : "View full Cabinet →"}
         </Link>
       </main>
     </div>
@@ -325,7 +381,9 @@ function NominationDetailContent() {
 export default function NominationDetailPage() {
   return (
     <NominationPageErrorBoundary>
-      <NominationDetailContent />
+      <Suspense fallback={<NominationDetailSkeleton />}>
+        <NominationDetailContent />
+      </Suspense>
     </NominationPageErrorBoundary>
   );
 }

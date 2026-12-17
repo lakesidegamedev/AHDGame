@@ -11,22 +11,19 @@ import {
   SENTRY_TRACE_LIFECYCLE,
 } from "@/lib/observability/sentryPrivacy";
 
-const railwayEnv = process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_SERVICE_NAME;
-const isProduction = railwayEnv === "production";
-const sentryEnabled = !!railwayEnv;
+import { describeSentryIngest, sentryRuntimeEnvironment } from "@/lib/observability/sentryIngest";
 
 Sentry.init({
   dsn: process.env.SENTRY_DSN,
 
-  enabled: sentryEnabled,
+  enabled: describeSentryIngest(process.env).enabled,
 
   // Deploy identifier (full git SHA) injected via next.config.ts.
   release: process.env.SENTRY_RELEASE,
-  environment:
-    process.env.SENTRY_ENVIRONMENT || process.env.RAILWAY_ENVIRONMENT_NAME || process.env.NODE_ENV,
+  environment: sentryRuntimeEnvironment(process.env),
 
   // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-  tracesSampleRate: isProduction ? 0.1 : 1,
+  tracesSampleRate: sentryRuntimeEnvironment(process.env) === "production" ? 0.1 : 1,
   traceLifecycle: SENTRY_TRACE_LIFECYCLE,
 
   beforeSendLog: dropSentryLog,

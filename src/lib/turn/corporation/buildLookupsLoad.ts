@@ -1,8 +1,17 @@
+import {
+  decodeBondSnapshots,
+  decodeCorporationSnapshots,
+  readSectorSnapshots,
+} from "@/lib/db/sectorSnapshot";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { startExtractionIndependentReads } from "./buildLookupsExtraction";
 import { excludePendingFederationFirms } from "@/lib/world/succession/rules/pendingFirmActivity";
 import type { CorporateSector } from "@/lib/db/types";
 import { sectorIdHex } from "./sectorTurnSharedCache";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { registerGroupCeoTenureKey } from "@/lib/corporations/groups/operator";
+import { registerReservedCorporatePositions } from "@/lib/corporations/corporateOwnership";
+import { loadReservedCorporatePositionsByTarget } from "@/lib/corporations/reservedCorporateHoldings";
 /** The batched reads behind the corporation turn lookups. */
 import type { Db } from "mongodb";
 import type { CommodityPrice, CentralBank, ExchangeRate } from "@/lib/db/types";
@@ -41,12 +50,16 @@ type CorporationTurnOmittedField =
   | "description"
   | "bankUnderwritingReceipts"
   | "editorialStance"
+  | "mediaWriterIds"
   | "bankTreasuryEscrows"
   | "bankSovereignEscrows"
   | "bankPropForexVolume"
   | "logoUrl"
   | "headerImageUrl"
   | "ceoHistory"
+  | "sbaNotifiedCeoIds"
+  | "bankLoanInterestCurrencyByTurn"
+  | "bankLoanInterestPaidByTurn"
   | "manufacturingProductDevelopmentReceiptV2"
   | "manufacturingProductAdvertisingObligationsV2"
   | "manufacturingProductAdvertisingReceiptV2"
@@ -55,7 +68,10 @@ type CorporationTurnOmittedField =
   | "mediaProductAdvertisingReceiptV1"
   | "mediaProductAdvertisingObligationsV1"
   | "resolutions"
-  | "quarterlyReports";
+  | "quarterlyReports"
+  | "settledMergeCashTransitionId"
+  | "settledMergeTransitionIds"
+  | "groupFundedSupplySummary";
 
 const CORPORATION_NON_FUNDED_PROJECTION = {
   bankPropBookRevision: 1,
@@ -80,19 +96,33 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   _id: 1,
   boardAgenda: 1,
   boardChairSeat: 1,
+  boardChairTermStartTurn: 1,
+  boardChairTermEndTurn: 1,
+  boardChairVotes: 1,
+  boardChairVoteOpenedTurn: 1,
   boardDecisionsApproved: 1,
   boardDecisionsRejected: 1,
   boardDiversityScore: 1,
   boardElectionCandidates: 1,
   boardElectionVotes: 1,
+  boardElectionVoteOpenedTurn: 1,
+  boardElectionOpposeVotes: 1,
   boardEvaluationScore: 1,
   boardIndependenceScore: 1,
   boardMeetingMinutes: 1,
   boardMeetingsHeld: 1,
   boardMeetingsThisYear: 1,
   boardObservers: 1,
-  boardOfDirectors: 1,
+  // CEO governance counts seats and their occupants. Keep empty seats in the array.
+  "boardOfDirectors.directorCharacterId": 1,
   boardRecallVotes: 1,
+  boardRecallVoteSeat: 1,
+  boardRecallVoteOpenedTurn: 1,
+  boardRecallVoteOpenedByName: 1,
+  boardRecallVoteOpenedBySeat: 1,
+  boardRecallVoteDirectorId: 1,
+  boardRecallVoteDirectorName: 1,
+  boardRecallCooldownUntilTurn: 1,
   boardNppVoteStats: 1,
   boardReputation: 1,
   boardScandals: 1,
@@ -116,8 +146,6 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   bankCharter: 1,
   bankCharterTransfer: 1,
   bankConstructionFunding: 1,
-  bankLoanInterestCurrencyByTurn: 1,
-  bankLoanInterestPaidByTurn: 1,
   bankPrimaryFunding: 1,
   bankPropForexFee: 1,
   bankUnderwritingFunding: 1,
@@ -133,12 +161,17 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   capitalInjectionIntent: 1,
   caretakerCeo: 1,
   caretakerCooldownUntilTurn: 1,
+  ceoDeclinedCandidateId: 1,
   ceoId: 1,
   ceoPay: 1,
   ceoSalary: 1,
   ceoType: 1,
   ceoVacant: 1,
   ceoVacantSinceTurn: 1,
+  ceoVoteOpenedTurn: 1,
+  ceoInterim: 1,
+  ceoOusterCooldowns: 1,
+  ceoOusterPricePenalty: 1,
   countryId: 1,
   countryOwnerId: 1,
   createdAt: 1,
@@ -207,6 +240,7 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   nationalizedAtTurn: 1,
   nppFoundingCashWitnessKey: 1,
   nppInsolventSinceTurn: 1,
+  nppLastDecision: 1,
   nppReinvestmentCashWitnessKey: 1,
   nppStrategy: 1,
   operatingCashArrearsByCurrency: 1,
@@ -257,6 +291,7 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   subsidiarySectorTransfer: 1,
   superShareMultiplier: 1,
   superSharesAdoptedAtTurn: 1,
+  votingStructureConsent: 1,
   suspended: 1,
   suspendedUntilTurn: 1,
   taxLossCarryforward: 1,
@@ -273,10 +308,13 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   updatedAt: 1,
   userId: 1,
 } as const satisfies Record<
-  Exclude<
-    keyof Corporation,
-    CorporationTurnOmittedField | keyof typeof CORPORATION_NON_FUNDED_PROJECTION
-  >,
+  | "boardOfDirectors.directorCharacterId"
+  | Exclude<
+      keyof Corporation,
+      | "boardOfDirectors"
+      | CorporationTurnOmittedField
+      | keyof typeof CORPORATION_NON_FUNDED_PROJECTION
+    >,
   1
 >;
 
@@ -370,7 +408,6 @@ const SECTOR_TURN_BASE_PROJECTION = {
   contractMutationOwner: 1,
   contractMutationRevision: 1,
   contractMutationSequence: 1,
-  corporateTaxAssessment: 1,
   corporationId: 1,
   costPaidAnchor: 1,
   countryId: 1,
@@ -503,8 +540,16 @@ export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnable
           debtToGdpRatio: 1,
           surplus: 1,
           gdp: 1,
+          lastDefaultTurn: 1,
+          crisisChoice: 1,
           "taxRates.domesticCorporateTax": 1,
           "taxRates.foreignCorporateTax": 1,
+          "taxRates.exciseDuty": 1,
+          "taxRates.carbonTax": 1,
+          "taxRates.resourceWindfallTax": 1,
+          "taxRates.digitalServicesTax": 1,
+          "taxRates.stampDuty": 1,
+          "taxRates.bankLevy": 1,
           // Pass-through owners are taxed at the top personal rate.
           "taxRates.incomeTaxHigh": 1,
           "taxRates.incomeTax": 1,
@@ -528,6 +573,9 @@ export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnable
           // outlay by category, converted from the budget's own currency.
           currencyCode: 1,
           "spending.byCategory": 1,
+          ...(appropriationsStartTurn() !== null
+            ? { legislativeSupply: 1, "spending.supplyPrograms": 1 }
+            : {}),
           ...(politicalMediaMarketEnabled === true
             ? {
                 treasuryCashLocal: 1,
@@ -665,10 +713,12 @@ export async function loadCorporationLookupInputs({
       ? getRegisteredCountryIds(db)
       : []
   );
+  const reservedPositionsRead = loadReservedCorporatePositionsByTarget(db);
   const corporationsRead = batched(
-    corporationsCollection(db).find(
+    corporationsCollection(db).find<Buffer>(
       {},
       {
+        raw: true,
         projection: {
           ...CORPORATION_TURN_BASE_PROJECTION,
           ...(options?.funded ? {} : CORPORATION_NON_FUNDED_PROJECTION),
@@ -692,7 +742,51 @@ export async function loadCorporationLookupInputs({
       }
     ),
     5000
-  ).toArray();
+  )
+    .toArray()
+    .then(decodeCorporationSnapshots)
+    .then(async (corporations) => {
+      // Hydrate compact CEO tenure keys ONLY for corps with an active group
+      // mandate or receiving preference so `groupOperator` matches without
+      // loading full `ceoHistory` arrays across every corporation.
+      const groupTenureIds = corporations
+        .filter((c) => c.groupDirection != null || c.groupReceiving != null)
+        .map((c) => c._id);
+      const [tenureRows, reservedByTarget] = await Promise.all([
+        groupTenureIds.length > 0
+          ? corporationsCollection(db)
+              .aggregate<{
+                _id: (typeof groupTenureIds)[number];
+                count: number;
+                last?: { startTurn?: number | null; endTurn?: number | null } | null;
+              }>([
+                { $match: { _id: { $in: groupTenureIds } } },
+                {
+                  $project: {
+                    count: { $size: { $ifNull: ["$ceoHistory", []] } },
+                    last: { $arrayElemAt: [{ $ifNull: ["$ceoHistory", []] }, -1] },
+                  },
+                },
+              ])
+              .toArray()
+          : [],
+        reservedPositionsRead,
+      ]);
+      const tenureById = new Map(
+        tenureRows.map((row) => [
+          row._id.toString(),
+          JSON.stringify([row.count ?? 0, row.last?.startTurn ?? null, row.last?.endTurn ?? null]),
+        ])
+      );
+      for (const corp of corporations) {
+        const idStr = corp._id.toString();
+        const tenureKey = tenureById.get(idStr);
+        if (tenureKey) registerGroupCeoTenureKey(corp, tenureKey);
+        const reserved = reservedByTarget.get(idStr);
+        if (reserved?.length) registerReservedCorporatePositions(corp, reserved);
+      }
+      return corporations;
+    });
   // Business Acumen: a character CEO grows sectors more cheaply and is less
   // exposed to high interest rates. Vacant, NPP and imperial seats use neutral.
   const ceoCharsRead = corporationsRead.then((corporations) => {
@@ -725,10 +819,12 @@ export async function loadCorporationLookupInputs({
           )
         : Promise.resolve()
     ).then(() =>
-      batched(
-        corporateSectorsCollection(db).find(
+      readSectorSnapshots(
+        corporateSectorsCollection(db).find<Buffer>(
           {},
           {
+            raw: true,
+            batchSize: 10000,
             projection: {
               ...SECTOR_TURN_BASE_PROJECTION,
               ...FUNDED_SECTOR_SETTLEMENT_PROJECTION,
@@ -776,9 +872,8 @@ export async function loadCorporationLookupInputs({
                 : {}),
             },
           }
-        ),
-        10000
-      ).toArray()
+        )
+      )
     );
   const manufacturingRead =
     options?.productLinesV2Enabled === true
@@ -945,9 +1040,10 @@ export async function loadCorporationLookupInputs({
     // happens in the bondsByCorpId loop below; holder-side keeps everything so
     // sovereign bonds held by corps contribute to portfolio anchor / share price.
     batched(
-      bondsCollection(db).find(
+      bondsCollection(db).find<Buffer>(
         { matured: false },
         {
+          raw: true,
           projection: {
             _id: 1,
             issuerType: 1,
@@ -970,8 +1066,10 @@ export async function loadCorporationLookupInputs({
           },
         }
       ),
-      5000
-    ).toArray(),
+      8_000
+    )
+      .toArray()
+      .then(decodeBondSnapshots),
     federalBudgetsRead ?? loadCorporationFederalBudgets(db, options?.politicalMediaMarketEnabled),
     batched(
       stateBudgetsCollection(db).find(
@@ -983,6 +1081,13 @@ export async function loadCorporationLookupInputs({
             countryId: 1,
             incomeTaxShares: 1,
             "spending.byCategory": 1,
+            ...(appropriationsStartTurn() !== null
+              ? {
+                  legislativeSupply: 1,
+                  "authorizedSpending.byCategory": 1,
+                  regionalProgramSettlements: 1,
+                }
+              : {}),
             "taxRates.domesticCorporateTax": 1,
             "taxRates.foreignCorporateTax": 1,
             "taxRates.incomeTaxHigh": 1,
@@ -1079,6 +1184,7 @@ export async function loadCorporationLookupInputs({
     productInputsRead,
   ]);
   return {
+    reservedByTarget: await reservedPositionsRead,
     loadedCorporations,
     ceoChars,
     loadedSectors,

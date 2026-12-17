@@ -54,7 +54,7 @@ import {
   applyVoteReachFloor,
 } from "./electionFormulaFactors";
 import { personalStatTenureRetentionForCandidate } from "@/lib/elections/rules/tenureRetention";
-import { persuasionDrivers } from "./persuasionDrivers";
+import { buildPersuasionDriver } from "./persuasionDrivers";
 import type { EnrichedCandidate, DistributeVotesOptions, AppealWeightTrace } from "./types";
 import { democraticHealthMultiplierForCandidate } from "./democraticHealth";
 import {
@@ -425,6 +425,7 @@ export function distributeVotesBySwingFlow(
   // is the share of P_i's vote that P_j can peel given the persuasion
   // drivers favouring P_j and Reg-based resistance on P_i.
   const regByParty = options?.regByParty;
+  const persuasionDriver = buildPersuasionDriver(enriched, options);
   const swingFromTo = new Map<string, Map<string, number>>();
   for (const pi of partyIds) {
     const piMap = new Map<string, number>();
@@ -436,7 +437,7 @@ export function distributeVotesBySwingFlow(
 
     for (const pj of partyIds) {
       if (pj === pi) continue;
-      const driver = persuasionDrivers(pj, pi, enriched, options);
+      const driver = persuasionDriver(pj, pi);
       // Driver bound [-1, +1]; we only consume the positive portion as a
       // peel from pi → pj. Negative drivers (pj is less persuasive than pi)
       // simply mean no swing in this direction (they'd produce a non-physical

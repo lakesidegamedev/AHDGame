@@ -76,6 +76,54 @@ export async function processGovernorLegislationQueue(
     }
   }
 
+  const nppById = new Map<string, Pick<NPP, "_id" | "party" | "retiredAt">>();
+  const seatByKey = new Map<
+    string,
+    Pick<ElectedOfficial, "nppId" | "officeType" | "state" | "seatsHeld">
+  >();
+  const seatKey = (nppId: string, officeType: string, state: string) =>
+    `${nppId}:${officeType}:${state.toUpperCase()}`;
+
+  const queuedEntries = pending.filter((q) => Boolean(q._id));
+  if (queuedEntries.length > 0) {
+    const targetNppIds: ObjectId[] = [];
+    const seenNppIds = new Set<string>();
+    const officeTypes = new Set<string>();
+    const stateIds = new Set<string>();
+    for (const q of queuedEntries) {
+      const idStr = q.targetNppId.toString();
+      if (!seenNppIds.has(idStr)) {
+        seenNppIds.add(idStr);
+        targetNppIds.push(q.targetNppId);
+      }
+      officeTypes.add(getSubNationalLegislatureKey(q.countryId));
+      stateIds.add(q.stateId.toUpperCase());
+    }
+    const [npps, seats] = await Promise.all([
+      nppsCollection(db)
+        .find({ _id: { $in: targetNppIds } }, { projection: { party: 1, retiredAt: 1 } })
+        .toArray(),
+      electedOfficialsCollection(db)
+        .find(
+          {
+            nppId: { $in: targetNppIds },
+            officeType: { $in: [...officeTypes] },
+            state: { $in: [...stateIds] },
+          },
+          { projection: { _id: 0, nppId: 1, officeType: 1, state: 1, seatsHeld: 1 } }
+        )
+        .toArray(),
+    ]);
+    for (const npp of npps) {
+      if (npp._id) nppById.set(npp._id.toString(), npp);
+    }
+    for (const seat of seats) {
+      if (seat.nppId && seat.officeType && seat.state) {
+        seatByKey.set(seatKey(seat.nppId.toString(), seat.officeType, seat.state), seat);
+      }
+    }
+  }
+
   for (const q of pending) {
     if (!q._id) continue;
 
@@ -98,7 +146,7 @@ export async function processGovernorLegislationQueue(
     }
 
     // 2. NPP still eligible?
-    const npp = await nppsCollection(db).findOne({ _id: q.targetNppId });
+    const npp = nppById.get(q.targetNppId.toString());
     if (!npp || npp.retiredAt != null) {
       await cancelQueue(db, q._id, "npp_retired");
       cancelled++;
@@ -109,11 +157,9 @@ export async function processGovernorLegislationQueue(
       cancelled++;
       continue;
     }
-    const seat = await electedOfficialsCollection(db).findOne({
-      nppId: q.targetNppId,
-      officeType: getSubNationalLegislatureKey(q.countryId),
-      state: q.stateId.toUpperCase(),
-    });
+    const seat = seatByKey.get(
+      seatKey(q.targetNppId.toString(), getSubNationalLegislatureKey(q.countryId), q.stateId)
+    );
     if (!seat) {
       await cancelQueue(db, q._id, "npp_lost_seat");
       cancelled++;

@@ -11,8 +11,7 @@ const envSchema = z.preprocess(
     const env = raw as NodeJS.ProcessEnv;
     return {
       ...env,
-      // Railway's MongoDB template exposes MONGO_URL by default. Keep MONGODB_URI
-      // as the canonical app variable, but accept MONGO_URL as a deployment alias.
+      // Keep MONGO_URL as a compatibility alias for MONGODB_URI.
       MONGODB_URI: env.MONGODB_URI || env.MONGO_URL,
       // Accept both historical DB-name env vars; runtime code treats MONGODB_DB
       // as canonical while still honoring MONGO_DB_NAME for older deployments.
@@ -25,8 +24,6 @@ const envSchema = z.preprocess(
     AUTH_SECRET: z.string().min(16, "AUTH_SECRET must be at least 16 characters"),
     ADMIN_REGISTRATION_KEY: z.string().min(1, "ADMIN_REGISTRATION_KEY is required"),
     CRON_SECRET: z.string().min(1, "CRON_SECRET is required"),
-    // Optional - Vercel Blob storage (legacy, migrating to Cloudflare R2)
-    BLOB_READ_WRITE_TOKEN: z.string().optional(),
     // Optional - Cloudflare R2 storage for image uploads
     CLOUDFLARE_R2_ACCOUNT_ID: z.string().optional(),
     CLOUDFLARE_R2_ACCESS_KEY_ID: z.string().optional(),

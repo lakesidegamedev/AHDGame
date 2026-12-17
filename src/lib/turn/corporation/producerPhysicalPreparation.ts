@@ -13,7 +13,7 @@ import { operatingCrewFactor } from "@/lib/societyPressures/rules/automation";
 import { presetUsesSocietyPressures } from "@/lib/societyPressures/preset";
 import { producerInputBidLimit } from "@/lib/market/producerMarket/inputBidRules";
 import { ownDemandRunShare } from "@/lib/market/producerMarket/captiveDeliveryRules";
-import { producerPlanningReceipt } from "./rules/producerPlanningReceipt";
+import { captivePlanningReceipt } from "./rules/producerPlanningReceipt";
 import { plantPressure, shortageGrowth } from "@/lib/market/producerMarket/shortageGrowthRules";
 import { jointRunShare, lineSlices } from "@/lib/market/producerMarket/jointRunRules";
 import { lossWithUnsoldOutput } from "@/lib/market/producerMarket/oversupplyCutRules";
@@ -296,6 +296,9 @@ export type ProducerPhysicalEnv = Pick<
   lowUseCostStage?: number;
   /** gameConfig.wholePlantsStage on: capacity moves in whole plants. */
   wholePlants?: boolean;
+  /** gameConfig.retailV2Enabled: true activates Retail V2 stock-holding stores (false = off). */
+  retailV2Enabled?: boolean;
+  conglomerateScopeStage?: number;
   /** Last settled funded producer turn when missed turns leave it behind the previous turn. */
   producerOpeningTurn?: number;
   producerOpeningTurnsBySector?: ReadonlyMap<string, number>;
@@ -327,7 +330,12 @@ export type ProducerPhysicalEnv = Pick<
     | "legacyTechStartingYear"
     | "legacyTechMode"
   > &
-    Partial<Pick<CorporationLookups, "exchangeRatesByCurrency" | "econWorkerScaleByCountry">>;
+    Partial<
+      Pick<
+        CorporationLookups,
+        "exchangeRatesByCurrency" | "econWorkerScaleByCountry" | "conglomerateScopeByCorpId"
+      >
+    >;
 };
 
 /** Per-commodity rate scaling for one plant's recipe. */
@@ -401,6 +409,7 @@ type RecipeLocation = {
   resourceSupply: CommodityRates;
   marketBases: Map<CommodityType, MarketBase>;
   byTech: WeakMap<object, RecipeTechVariant>;
+  neutralRates?: RecipeTechVariant;
 };
 
 type RecipeTechVariant = {
@@ -438,25 +447,70 @@ function resourceSupplySignature(
   return signature;
 }
 
+function prepareStrategyRecipe(
+  env: ProducerPhysicalEnv,
+  sector: CorporateSector,
+  sharedCache: SectorTurnSharedCache | undefined,
+  consumerShare: number,
+  rebalanceShare: number
+) {
+  const { lookups, currentTurn } = env;
+  const strategyRates =
+    sharedCache?.strategyRatesFor(sector, currentTurn, env.advertisingInput === true) ??
+    getEffectiveStrategyRates(
+      sector.sectorType,
+      sector.strategyId ?? "standard",
+      sector.transitionFromStrategyId,
+      sector.transitionStartTurn,
+      currentTurn,
+      lookups.preset,
+      lookups.hardwareInputReliefStartTurn,
+      { advertisingInput: env.advertisingInput === true }
+    );
+  // A store makes nothing; its capacity is sized against a fixed goods mix.
+  const baseRates =
+    sector.sectorType === "retail"
+      ? { ...strategyRates, supply: { ...STORE_THROUGHPUT_BASIS } }
+      : strategyRates;
+  const precursorRecipe =
+    consumerShare > 0
+      ? {
+          ...baseRates,
+          demand: applyPrecursorRecipePull(sector.sectorType, baseRates.demand, consumerShare),
+        }
+      : baseRates;
+  const recipe =
+    rebalanceShare > 0
+      ? {
+          ...precursorRecipe,
+          demand: applyExtractionIntensityRebalance(
+            sector.sectorType,
+            precursorRecipe.demand,
+            rebalanceShare,
+            precursorRecipe.supply
+          ),
+        }
+      : precursorRecipe;
+  const outputRateValueBasis = Object.values(recipe.supply).reduce<number>(
+    (sum, value) => sum + (value ?? 0),
+    0
+  );
+  const recipeInputShare = Object.values(recipe.demand).reduce<number>(
+    (sum, v) => sum + (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0),
+    0
+  );
+  const baseRecipe = producerRecipe({ ...recipe, eraUnitScale: lookups.eraUnitScale });
+  return { recipe, outputRateValueBasis, recipeInputShare, baseRecipe };
+}
+
 /** Recipe and quote caches use one turn's rules and market inputs. */
 export function createProducerPhysicalScratch(
   policyByCountry?: ProducerPhysicalEnv["lookups"]["automationPolicyByCountry"],
   payrollRates?: ReturnType<typeof createSectorPayrollRates>
 ) {
   return {
-    strategyRatesCache: new Map<
-      string,
-      Map<
-        string,
-        {
-          strategyRates: ReturnType<typeof getEffectiveStrategyRates>;
-          recipe: ReturnType<typeof getEffectiveStrategyRates>;
-          outputRateValueBasis: number;
-          recipeInputShare: number;
-          baseRecipe: ReturnType<typeof producerRecipe>;
-        }
-      >
-    >(),
+    strategyRatesCache: new Map<string, Map<string, ReturnType<typeof prepareStrategyRecipe>>>(),
+    stateMarkets: new Map<string, Map<string, Map<CommodityType, MarketBase>>>(),
     recipeLocations: new Map<string, RecipeLocation>(),
     payrollRates,
     rateEntriesCache: new WeakMap<object, [string, number][]>(),
@@ -572,25 +626,6 @@ export function prepareProducerPhysicalSector(input: {
     strategyGroup = new Map();
     scratch.strategyRatesCache.set(operatingType, strategyGroup);
   }
-  const cachedStrategy = strategyGroup?.get(strategyId);
-  const strategyRates =
-    cachedStrategy?.strategyRates ??
-    sharedCache?.strategyRatesFor(sector, currentTurn, env.advertisingInput === true) ??
-    getEffectiveStrategyRates(
-      sector.sectorType,
-      sector.strategyId ?? "standard",
-      sector.transitionFromStrategyId,
-      sector.transitionStartTurn,
-      currentTurn,
-      lookups.preset,
-      lookups.hardwareInputReliefStartTurn,
-      { advertisingInput: env.advertisingInput === true }
-    );
-  // A store makes nothing; its capacity is sized against a fixed goods mix.
-  const baseRates =
-    sector.sectorType === "retail"
-      ? { ...strategyRates, supply: { ...STORE_THROUGHPUT_BASIS } }
-      : strategyRates;
   // Consumer-driven economy: add genuine precursor pull-through without
   // cannibalizing existing inputs or eroding gross margins.
   const consumerShare =
@@ -605,46 +640,12 @@ export function prepareProducerPhysicalSector(input: {
           currentTurn
         )
       : 0;
-  const precursorRecipe = cachedStrategy
-    ? cachedStrategy.recipe
-    : consumerShare > 0
-      ? {
-          ...baseRates,
-          demand: applyPrecursorRecipePull(sector.sectorType, baseRates.demand, consumerShare),
-        }
-      : baseRates;
-  const recipe = cachedStrategy
-    ? cachedStrategy.recipe
-    : rebalanceShare > 0
-      ? {
-          ...precursorRecipe,
-          demand: applyExtractionIntensityRebalance(
-            sector.sectorType,
-            precursorRecipe.demand,
-            rebalanceShare,
-            precursorRecipe.supply
-          ),
-        }
-      : precursorRecipe;
-  const outputRateValueBasis =
-    cachedStrategy?.outputRateValueBasis ??
-    Object.values(recipe.supply).reduce<number>((sum, value) => sum + (value ?? 0), 0);
-  const recipeInputShare =
-    cachedStrategy?.recipeInputShare ??
-    Object.values(recipe.demand).reduce<number>(
-      (sum, v) => sum + (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0),
-      0
-    );
-  const baseRecipe =
-    cachedStrategy?.baseRecipe ?? producerRecipe({ ...recipe, eraUnitScale: lookups.eraUnitScale });
-  if (!cachedStrategy)
-    strategyGroup?.set(strategyId, {
-      strategyRates,
-      recipe,
-      outputRateValueBasis,
-      recipeInputShare,
-      baseRecipe,
-    });
+  let strategy = strategyGroup?.get(strategyId);
+  if (!strategy) {
+    strategy = prepareStrategyRecipe(env, sector, sharedCache, consumerShare, rebalanceShare);
+    strategyGroup?.set(strategyId, strategy);
+  }
+  const { recipe, outputRateValueBasis, recipeInputShare, baseRecipe } = strategy;
   if (sector.transitionFromStrategyId && sector.retoolRescaleApplied !== true)
     throw new Error("Retooling requires a reconciled owned-unit basis");
   const resources =
@@ -664,16 +665,40 @@ export function prepareProducerPhysicalSector(input: {
     : undefined;
   let location = locationKey === undefined ? undefined : locations?.get(locationKey);
   if (!location && locationKey !== undefined) {
+    // Within a turn the underlying market price and book depend on the
+    // state, country and commodity. Bid caps still depend on the recipe.
+    const countryMarkets =
+      scratch?.stateMarkets && turnCacheEntry(scratch.stateMarkets, countryId, () => new Map());
     location = {
       resourceSupply: resources
         ? applyExtractionResourceCapacityToSupply(operatingType, recipe.supply, resources)
         : recipe.supply,
-      marketBases: new Map(),
+      marketBases: countryMarkets
+        ? turnCacheEntry(countryMarkets, sector.stateId, () => new Map())
+        : new Map(),
       byTech: new WeakMap(),
     };
     locations!.set(locationKey, location);
   }
   let techVariant = location?.byTech.get(tech);
+  // Plants can have different research and payroll effects while using the
+  // same recipe. Only the multipliers on this recipe's commodities feed the
+  // rate and quote caches. Keep policy, location and stock checks below.
+  const neutralLocation =
+    !techVariant &&
+    location &&
+    !cachedCommodityEntries(recipe.supply, scratch?.rateEntriesCache).some(
+      ([key]) => (tech.outputRateMult[key] ?? 1) !== 1
+    ) &&
+    !cachedCommodityEntries(recipe.demand, scratch?.rateEntriesCache).some(
+      ([key]) => (tech.inputRateMult[key] ?? 1) !== 1
+    )
+      ? location
+      : undefined;
+  if (neutralLocation?.neutralRates) {
+    techVariant = neutralLocation.neutralRates;
+    neutralLocation.byTech.set(tech, techVariant);
+  }
   if (!techVariant) {
     const resourceSupply =
       location?.resourceSupply ??
@@ -696,6 +721,7 @@ export function prepareProducerPhysicalSector(input: {
       byPolicy: new Map(),
     };
     location?.byTech.set(tech, techVariant);
+    if (neutralLocation) neutralLocation.neutralRates = techVariant;
   }
   const { supply, inputYieldSupply, outputYield } = techVariant;
   const policyLevel = trendProductionPolicy(
@@ -1020,8 +1046,9 @@ export function prepareProducerPhysicalSector(input: {
       if (output.unitsPerOutput > 0) liveCommodities.add(output.commodity);
     liveLast = liveLineReceipt(settledLast, liveCommodities);
   }
-  const lastReceipt =
-    liveLast && (env.captiveDeliveryStage ?? 0) >= 1 ? producerPlanningReceipt(liveLast) : liveLast;
+  const captiveReceipt =
+    liveLast && (env.captiveDeliveryStage ?? 0) >= 1 ? captivePlanningReceipt(liveLast) : null;
+  const lastReceipt = captiveReceipt ?? liveLast;
   const runPlan = (env.runPlanStage ?? 0) >= 1;
   const soldOutGrowth = (receipt: typeof lastReceipt) =>
     (env.shortageGrowthStage ?? 0) >= 1
@@ -1051,7 +1078,9 @@ export function prepareProducerPhysicalSector(input: {
   // A multi-product plant runs at the highest line plan that pays, not at the plan its summed lines read.
   // Stage 2 weighs the run against its marginal cost: idle upkeep is owed at any run.
   const jointMarginal = (env.jointRunStage ?? 0) >= 2;
+  // Joint planning only considers line runs above the plant plan, capped at one.
   const unpacedRunShare =
+    summedRunShare !== 1 &&
     (env.jointRunStage ?? 0) >= 1 &&
     lastReceipt &&
     (lastReceipt.products?.length ?? 0) > 1 &&
@@ -1072,8 +1101,8 @@ export function prepareProducerPhysicalSector(input: {
   // A plant that supplies its own company plans at least that company's demand for the good,
   // unless it lost money and left output unsold; then its sister sites buy the shortfall.
   const ownDemandFloor =
-    (env.captiveDeliveryStage ?? 0) >= 1 && !lossWithUnsoldOutput(liveLast)
-      ? ownDemandRunShare(lastReceipt, planBaseRunShare(lastReceipt, runFloor))
+    captiveReceipt && !lossWithUnsoldOutput(liveLast)
+      ? ownDemandRunShare(captiveReceipt, planBaseRunShare(captiveReceipt, runFloor))
       : 0;
   const plannedRunShare = Math.max(unpacedRunShare, ownDemandFloor);
   // A plan that reads a glut sheds at most runPaceDrop of its run a turn; the workforce persists.
@@ -1276,9 +1305,31 @@ export function prepareProducerPhysicalSector(input: {
         : LOW_USE_COLD_UPKEEP_FRACTION
       : undefined,
   });
-  plan.otherOperatingCost = siteBills.running;
+  const scopeMultiplier = !stateOwned
+    ? (lookups.conglomerateScopeByCorpId?.get(input.corpId ?? corp._id.toString())
+        ?.runningCostMultiplier ?? 1)
+    : 1;
+  plan.otherOperatingCost = siteBills.running * scopeMultiplier;
   // Cold upkeep alone: the floor the site bill keeps when short inputs cut the run.
   plan.idleOperatingCost = siteBills.idle;
+  if (!isStore) {
+    const previousWear =
+      priorReceipt?.worldEpoch === input.worldEpoch &&
+      priorReceipt.turn <= openingTurn &&
+      priorReceipt.overproductionMaintenance
+        ? Math.max(
+            0,
+            priorReceipt.overproductionMaintenance.wear - (openingTurn - priorReceipt.turn)
+          )
+        : 0;
+    if (previousWear > 0 || policyOutput > 1) {
+      plan.overproductionMaintenance = {
+        openingWear: previousWear,
+        neutralOutput:
+          (plan.capacityUnits * plan.activeFraction * plan.outputMultiplier) / policyOutput,
+      };
+    }
+  }
   // Value active capacity at current market reference prices so nominal
   // circular-flow income stays aligned with current output prices instead of
   // silently eroding when prices move away from Turn-1 base prices.

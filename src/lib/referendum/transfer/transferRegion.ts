@@ -36,9 +36,15 @@ import { rescopeRegionToCountry } from "./regionScopedCollections";
 import { convertRegionDoc } from "./convertRegionDoc";
 import { reapportionNationalBudget } from "./reapportionNationalBudget";
 import { convertTransferredResidentsCurrency } from "./convertTransferredResidentsCurrency";
-import { reseedJoinedRegionElections } from "./reseedJoinedRegionElections";
+import {
+  reseedJoinedRegionElections,
+  reseedTreatyRegionElections,
+} from "./reseedJoinedRegionElections";
 import { rescaleRegionDelegations } from "@/lib/country/apportionChamber";
-import { transferResetV2RegionToIreland } from "./transferResetV2Region";
+import {
+  transferCededResetV2Region,
+  transferResetV2RegionToIreland,
+} from "./transferResetV2Region";
 import { ensureIrelandResetV2ForReunification } from "@/lib/countries/ie/resetV2/ensureForReunification";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import type { Document } from "mongodb";
@@ -70,6 +76,8 @@ export interface TransferRegionArgs {
    */
   relocateToRegionId: string | null;
   currentTurn: number;
+  /** Treaty cessions transfer the live books between two continuing governments. */
+  peaceCession?: { year: number; regionType?: State["regionType"] };
   /**
    * Skip the two COUNTRY-wide passes at the end, leaving them to the caller.
    *
@@ -84,7 +92,7 @@ export interface TransferRegionArgs {
 
 export interface TransferRegionResult {
   ok: boolean;
-  skipped?: "already-transferred" | "region-not-found";
+  skipped?: "already-transferred" | "region-not-found" | "source-country-changed";
   report?: {
     evacuated: EvacuateRegionPoliticsResult;
     rescoped: Array<{ collection: string; matched: number }>;
@@ -114,6 +122,7 @@ async function transferRegionInTransaction(
     votingSystem,
     relocateToRegionId,
     currentTurn,
+    peaceCession,
     deferCountryWidePasses = false,
   } = args;
 
@@ -126,6 +135,9 @@ async function transferRegionInTransaction(
       await transferResetV2RegionToIreland(db, regionId);
     }
     return { ok: true, skipped: "already-transferred" };
+  }
+  if (region.countryId !== fromCountryId) {
+    return { ok: false, skipped: "source-country-changed" };
   }
 
   if (countryHasFeature("ukLib", fromCountryId) && countryHasFeature("ieLib", toCountryId)) {
@@ -145,6 +157,9 @@ async function transferRegionInTransaction(
   if (currencyPair?.kind === "missing-rate")
     throw new Error("Region transfer requires usable exchange rates");
   const currencyScale = currencyPair?.kind === "convert" ? currencyPair.scale : 1;
+  if (peaceCession && !reunifyingNorthernIreland) {
+    await transferCededResetV2Region(db, regionId, fromCountryId, toCountryId, currencyScale);
+  }
   if (reunifyingNorthernIreland) {
     // The carried delegation can include NPPs living elsewhere in the UK.
     // Their corporations follow them after evacuation, so resolve worldwide
@@ -183,7 +198,14 @@ async function transferRegionInTransaction(
   });
   await carryNorthernIrelandMPs(db, carriedMPs, new Date());
   const rescoped = await rescopeRegionToCountry(db, regionId, fromCountryId, toCountryId);
-  await convertRegionDoc(db, { regionId, toCountryId, province, displayName, votingSystem });
+  await convertRegionDoc(db, {
+    regionId,
+    toCountryId,
+    province,
+    displayName,
+    votingSystem,
+    ...(peaceCession ? { accession: { ...peaceCession, fromCountryId, turn: currentTurn } } : {}),
+  });
   // Departing UK regions no longer use the Westminster constituency layer.
   // Population remains on the transferred state and cohort documents.
   if (countryHasFeature("ukLib", fromCountryId) && !countryHasFeature("ukLib", toCountryId))
@@ -268,7 +290,7 @@ async function transferRegionInTransaction(
         })
     );
 
-  if (reunifyingNorthernIreland) {
+  if (reunifyingNorthernIreland || peaceCession) {
     await updateParliamentaryGovernmentSeats(db, fromCountryId);
     await updateParliamentaryGovernmentSeats(db, toCountryId);
   }
@@ -292,7 +314,8 @@ async function transferRegionInTransaction(
       // Seed the joined region's races + grow its new chamber NOW, so the transfer's
       // full effects are visible immediately rather than next turn. Best-effort: the
       // turn's election phase re-runs the same idempotent spawners as a safety net.
-      await reseedJoinedRegionElections(originalDb, toCountryId, new Date()).catch((err) =>
+      const reseed = peaceCession ? reseedTreatyRegionElections : reseedJoinedRegionElections;
+      await reseed(originalDb, toCountryId, new Date()).catch((err) =>
         logger.error(
           "transferRegion",
           `${regionId} election re-seed failed (retries next turn):`,

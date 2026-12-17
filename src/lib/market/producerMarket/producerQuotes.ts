@@ -1,3 +1,9 @@
+import {
+  indexReplayContracts,
+  indexReplayOffers,
+  indexPooledFills,
+  type BinaryFillView,
+} from "./replayOfferIndex";
 import { accountPairMayTrade } from "./accountPairRules";
 import type { GridDelivery } from "@/lib/electricityNetwork/rules/types";
 import { ProducerSupplyPool } from "@/lib/market/producerMarket/supplyPoolRules";
@@ -6,16 +12,10 @@ import { bookKey } from "@/lib/market/producerMarket/bookKey";
 import { nextAutoAsk } from "@/lib/market/producerMarket/autoAskRules";
 import { belowMarketAskFloor } from "@/lib/market/producerMarket/rules/belowMarketFloor";
 
-export const rustBinaryFillViews = new WeakMap<
-  readonly unknown[],
-  {
-    fillsU32: Uint32Array;
-    fillsF64: Float64Array;
-    supSetTable: readonly (readonly string[])[];
-    books: readonly string[];
-    states: readonly string[];
-  }
->();
+export const rustBinaryFillViews = new WeakMap<readonly unknown[], BinaryFillView>();
+
+// Prepared markets can omit inactive order slots from their receipt.
+export const rustBinaryReceiptOrderIndices = new WeakMap<readonly unknown[], Uint32Array>();
 
 export interface ProducerOffer {
   id: string;
@@ -286,8 +286,11 @@ export function forEachProducerTradeFlowIndexed(
   buyerAccountIds?: ReadonlySet<string>,
   contractSuppliersByBuyerCommodity?: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>
 ): void {
+  const fills = receipt.fills;
+  const binary = rustBinaryFillViews.get(fills);
   const ordersArr = receipt.orders;
   const orderCount = ordersArr.length;
+  // Binary fills already carry the order slot, including remapped prepared orders.
   const orderIdxById = new Map<string, number>();
   const accountIdxById = new Map<string, number>();
   const internAccount = (id: string): number => {
@@ -301,7 +304,7 @@ export function forEachProducerTradeFlowIndexed(
   const orderAccountIdx = new Int32Array(orderCount);
   for (let i = 0; i < orderCount; i++) {
     const o = ordersArr[i]!;
-    orderIdxById.set(o.id, i);
+    if (!binary) orderIdxById.set(o.id, i);
     orderAccountIdx[i] = internAccount(o.accountId);
   }
   const offers = receipt.offers;
@@ -310,8 +313,11 @@ export function forEachProducerTradeFlowIndexed(
   const offerAccountIdx = new Int32Array(offerCount);
   const offerPoolId = new Int32Array(offerCount);
   const offerWeight = new Float64Array(offerCount);
+  // Match a domestic fill once against the countries in this receipt.
+  // An absent country is a valid key and can match another absent country.
+  const countryIndex = new Map<string | undefined, number>();
+  const offerCountries = new Int32Array(offerCount);
   const offerBookId = new Int32Array(offerCount);
-  const offerBookRank = new Int32Array(offerCount);
 
   const blockedPairs = new Map<string, Set<string>>();
   const restrictedAccounts = new Set<string>();
@@ -329,13 +335,13 @@ export function forEachProducerTradeFlowIndexed(
     : null;
 
   // Assign integer IDs to books and price pools so the hot fill loop uses flat typed arrays.
-  const poolIdByKey = new Map<string, number>();
+  const poolsByBook: Map<number, number>[] = [];
   const bookIdByKey = new Map<string, number>();
   const bookOfferIdxs: number[][] = [];
   const poolWeightArr: number[] = [];
   const poolCorrArr: number[] = [];
   const poolActiveArr: number[] = [];
-  const poolAccounts = new Map<number, Set<number>>();
+  const poolAccounts: Set<number>[] = [];
 
   for (let i = 0; i < offerCount; i++) {
     const offer = offers[i]!;
@@ -345,20 +351,33 @@ export function forEachProducerTradeFlowIndexed(
     if (!Number.isFinite(openUnits) || openUnits < 0)
       throw new Error("Invalid producer supply opening");
     offerWeight[i] = openUnits;
+    let country = countryIndex.get(offer.countryId);
+    if (country === undefined) countryIndex.set(offer.countryId, (country = countryIndex.size));
+    offerCountries[i] = country;
 
-    const pKey = `${offer.commodity}\0${offer.book}\0${offer.unitPrice}`;
-    let pId = poolIdByKey.get(pKey);
+    const bKey = `${offer.commodity}\0${offer.book}`;
+    let bId = bookIdByKey.get(bKey);
+    if (bId === undefined) {
+      bId = bookOfferIdxs.length;
+      bookIdByKey.set(bKey, bId);
+      bookOfferIdxs.push([]);
+      poolsByBook.push(new Map());
+    }
+    offerBookId[i] = bId;
+    bookOfferIdxs[bId]!.push(i);
+
+    const pools = poolsByBook[bId]!;
+    let pId = pools.get(offer.unitPrice);
     if (pId === undefined) {
       pId = poolWeightArr.length;
-      poolIdByKey.set(pKey, pId);
+      pools.set(offer.unitPrice, pId);
       poolWeightArr.push(0);
       poolCorrArr.push(0);
       poolActiveArr.push(0);
+      poolAccounts.push(new Set());
     }
     offerPoolId[i] = pId;
-    const accounts = poolAccounts.get(pId) ?? new Set<number>();
-    accounts.add(offerAccountIdx[i]!);
-    poolAccounts.set(pId, accounts);
+    poolAccounts[pId]!.add(offerAccountIdx[i]!);
     // Kahan summation matching ProducerSupplyPool.addWeight
     const pw = poolWeightArr[pId]!;
     const next = pw + openUnits;
@@ -367,50 +386,14 @@ export function forEachProducerTradeFlowIndexed(
       (Math.abs(pw) >= Math.abs(openUnits) ? pw - next + openUnits : openUnits - next + pw);
     poolWeightArr[pId] = next;
     if (openUnits > 0) poolActiveArr[pId] = poolActiveArr[pId]! + 1;
-
-    const bKey = `${offer.commodity}\0${offer.book}`;
-    let bId = bookIdByKey.get(bKey);
-    if (bId === undefined) {
-      bId = bookOfferIdxs.length;
-      bookIdByKey.set(bKey, bId);
-      bookOfferIdxs.push([]);
-    }
-    offerBookId[i] = bId;
-    bookOfferIdxs[bId]!.push(i);
   }
-  const contractSupplierIndices = new Map<string, Map<string, Set<number>>>();
-  const contractSupplierAccountsByCommodity = new Map<string, Set<string>>();
-  if (contractSuppliersByBuyerCommodity) {
-    for (const [buyer, byCommodity] of contractSuppliersByBuyerCommodity) {
-      const indexed = new Map<string, Set<number>>();
-      for (const [commodity, suppliers] of byCommodity) {
-        const ids = new Set<number>();
-        let supplierAccounts = contractSupplierAccountsByCommodity.get(commodity);
-        if (!supplierAccounts) {
-          supplierAccounts = new Set();
-          contractSupplierAccountsByCommodity.set(commodity, supplierAccounts);
-        }
-        for (const supplier of suppliers) {
-          supplierAccounts.add(supplier);
-          const index = accountIdxById.get(supplier);
-          if (index !== undefined) ids.add(index);
-        }
-        indexed.set(commodity, ids);
-      }
-      contractSupplierIndices.set(buyer, indexed);
-    }
-  }
-  const contractBookIds =
-    buyerAccountIds && accountId === undefined && contractSuppliersByBuyerCommodity
-      ? new Set<number>()
-      : undefined;
-  if (contractBookIds) {
-    for (let i = 0; i < offerCount; i++) {
-      const offer = offers[i]!;
-      if (contractSupplierAccountsByCommodity.get(offer.commodity)?.has(offer.accountId))
-        contractBookIds.add(offerBookId[i]!);
-    }
-  }
+  const { contractSupplierIndices, contractBookIds } = indexReplayContracts(
+    offers,
+    offerBookId,
+    accountIdxById,
+    contractSuppliersByBuyerCommodity,
+    buyerAccountIds !== undefined && accountId === undefined
+  );
 
   const poolCount = poolWeightArr.length;
   const poolWeight = Float64Array.from(poolWeightArr);
@@ -420,16 +403,20 @@ export function forEachProducerTradeFlowIndexed(
   const poolSoldPerWeight = new Float64Array(poolCount);
   const poolActive = Int32Array.from(poolActiveArr);
 
-  const setOfferRemaining = (idx: number, units: number): void => {
+  const lastPooledFill = new Int32Array(poolCount).fill(binary ? -1 : fills.length);
+  const setOfferRemaining = (idx: number, units: number, fillIndex: number): void => {
     const pId = offerPoolId[idx]!;
     const factor = poolFactor[pId]!;
     const prior = offerWeight[idx]!;
     const before = prior * factor;
     if (!Number.isFinite(units) || units < 0 || units > before)
       throw new Error("Invalid producer stock withdrawal");
-    if (before > 0 && units === 0) poolActive[pId] = poolActive[pId]! - 1;
     const nextW = factor > 0 ? units / factor : 0;
     offerWeight[idx] = nextW;
+    // Later individual withdrawals still use this weight and the final factor.
+    // Only the next pooled withdrawal needs updated compensated totals.
+    if (fillIndex > lastPooledFill[pId]) return;
+    if (before > 0 && units === 0) poolActive[pId] = poolActive[pId]! - 1;
     if (poolActive[pId]! > 0) {
       let w = poolWeight[pId]!;
       let c = poolCorr[pId]!;
@@ -464,104 +451,101 @@ export function forEachProducerTradeFlowIndexed(
     if (f === 0) poolActive[pId] = 0;
   };
 
-  // Sort each book once and build integer-indexed price buckets.
-  const bookPriceBuckets: Array<Map<number, Int32Array>> = new Array(bookOfferIdxs.length);
-  const bookSortedIdxs: Int32Array[] = new Array(bookOfferIdxs.length);
-  for (let bId = 0; bId < bookOfferIdxs.length; bId++) {
-    if (contractBookIds && !contractBookIds.has(bId)) {
-      bookPriceBuckets[bId] = new Map();
-      bookSortedIdxs[bId] = new Int32Array(0);
-      continue;
-    }
-    const idxs = bookOfferIdxs[bId]!;
-    idxs.sort((ia, ib) => {
-      const a = offers[ia]!;
-      const b = offers[ib]!;
-      return a.unitPrice - b.unitPrice || compareId(a.id, b.id);
-    });
-    const byPriceTmp = new Map<number, number[]>();
-    for (let rank = 0; rank < idxs.length; rank++) {
-      const idx = idxs[rank]!;
-      offerBookRank[idx] = rank;
-      const p = offers[idx]!.unitPrice;
-      let bucket = byPriceTmp.get(p);
-      if (!bucket) {
-        bucket = [];
-        byPriceTmp.set(p, bucket);
-      }
-      bucket.push(idx);
-    }
-    const byPrice = new Map<number, Int32Array>();
-    for (const [p, arr] of byPriceTmp) byPrice.set(p, Int32Array.from(arr));
-    bookPriceBuckets[bId] = byPrice;
-    bookSortedIdxs[bId] = Int32Array.from(idxs);
-  }
+  const { offerBookRank, candidates } = indexReplayOffers(
+    offers,
+    bookOfferIdxs,
+    offerAccountIdx,
+    contractBookIds,
+    compareId
+  );
 
   const filterAccountIdx = accountId != null ? (accountIdxById.get(accountId) ?? -2) : -1;
   const orderBookIdArr = new Int32Array(orderCount);
-  const orderRestrictedArr = new Uint8Array(orderCount);
-  const orderEligibleMasks: Array<Uint8Array | null> = new Array(orderCount);
+  const selectedBuyers = buyerAccountIds
+    ? Uint8Array.from(accountIdxById.keys(), (id) => Number(buyerAccountIds.has(id)))
+    : undefined;
+  // Many orders share one commodity and book. Resolve the original
+  // composite key once per pair, including missing books.
+  const bookIds = new Map<string, Map<string, number>>();
+  const orderBook = (commodity: string, book: string) => {
+    let books = bookIds.get(commodity);
+    if (!books) bookIds.set(commodity, (books = new Map()));
+    let id = books.get(book);
+    if (id === undefined) {
+      id = bookIdByKey.get(`${commodity}\0${book}`) ?? -1;
+      books.set(book, id);
+    }
+    return id;
+  };
+  const orderRestrictedArr = restrictedAccounts.size ? new Uint8Array(orderCount) : undefined;
+  const orderEligibleMasks: Array<Uint8Array | null | undefined> = new Array(orderCount);
   const orderFallbackSets: Array<Uint8Array | null> = new Array(orderCount);
-  const orderMasksReady = contractBookIds ? new Uint8Array(orderCount) : undefined;
-  const eligibleMaskCache = new Map<ReadonlySet<string>, Uint8Array>();
-  const fallbackMaskCache = new Map<readonly string[], Uint8Array>();
+
+  // The mask already absorbs duplicate ids. Build it directly from the
+  // shared list and reuse it for both kinds of supplier restrictions.
+  const eligibility = binary?.eligibility;
+  const routes =
+    eligibility &&
+    eligibility.offerIds.length === offerCount &&
+    offers.every((offer, i) => eligibility.offerIds[i] === offer.id)
+      ? eligibility
+      : undefined;
+  const masks = new Map<readonly string[], Uint8Array>();
+  const includesOffer = (mask: Uint8Array, idx: number) =>
+    (mask[idx >>> 3]! & (1 << (idx & 7))) !== 0;
+  const maskOf = (ids: readonly string[]) => {
+    let mask = masks.get(ids);
+    if (!mask) {
+      mask = new Uint8Array(Math.ceil(offerCount / 8));
+      const route = routes?.indices.get(ids);
+      if (route !== undefined) {
+        for (const idx of routes!.lists[route]) {
+          // A malformed index must not wrap into an eligible seller during bit conversion.
+          if (Number.isInteger(idx) && idx >= 0 && idx < offerCount)
+            mask[idx >>> 3]! |= 1 << (idx & 7);
+        }
+      } else {
+        for (const id of ids) {
+          const idx = offerIdxById.get(id);
+          if (idx !== undefined) mask[idx >>> 3]! |= 1 << (idx & 7);
+        }
+      }
+      masks.set(ids, mask);
+    }
+    return mask;
+  };
   const loadOrderMasks = (i: number): void => {
-    if (orderMasksReady) {
-      if (orderMasksReady[i]) return;
-      orderMasksReady[i] = 1;
-    }
-    const o = ordersArr[i]!;
-    const elig = eligibleSetOf(o);
-    if (elig) {
-      let mask = eligibleMaskCache.get(elig);
-      if (!mask) {
-        mask = new Uint8Array(offerCount);
-        for (const id of elig) {
-          const idx = offerIdxById.get(id);
-          if (idx !== undefined) mask[idx] = 1;
-        }
-        eligibleMaskCache.set(elig, mask);
-      }
-      orderEligibleMasks[i] = mask;
-    } else {
-      orderEligibleMasks[i] = null;
-    }
-    const fallbackIds = o.fallbackOfferIds;
-    if (fallbackIds && fallbackIds.length > 0) {
-      let mask = fallbackMaskCache.get(fallbackIds);
-      if (!mask) {
-        mask = new Uint8Array(offerCount);
-        for (const id of fallbackIds) {
-          const idx = offerIdxById.get(id);
-          if (idx !== undefined) mask[idx] = 1;
-        }
-        fallbackMaskCache.set(fallbackIds, mask);
-      }
-      orderFallbackSets[i] = mask;
-    } else {
-      orderFallbackSets[i] = null;
-    }
+    if (orderEligibleMasks[i] !== undefined) return;
+    const { eligibleOfferIds, fallbackOfferIds } = ordersArr[i]!;
+    orderEligibleMasks[i] = eligibleOfferIds ? maskOf(eligibleOfferIds) : null;
+    orderFallbackSets[i] = fallbackOfferIds?.length ? maskOf(fallbackOfferIds) : null;
   };
   for (let i = 0; i < orderCount; i++) {
     const o = ordersArr[i]!;
-    orderBookIdArr[i] = bookIdByKey.get(`${o.commodity}\0${o.book}`) ?? -1;
+    orderBookIdArr[i] = orderBook(o.commodity, o.book);
+    if (!orderRestrictedArr) continue;
     const pairExempt = exemptCommodities ? exemptCommodities.has(o.commodity) : false;
     orderRestrictedArr[i] = !pairExempt && restrictedAccounts.has(o.accountId) ? 1 : 0;
-    if (!contractBookIds) loadOrderMasks(i);
   }
 
   const seenEpoch = new Int32Array(offerCount);
   let epoch = 0;
   const namedIdxScratch = new Int32Array(offerCount);
   const groupIdxScratch = new Int32Array(offerCount);
-  const EMPTY_INT32 = new Int32Array(0);
-  const namedOfferCache = new Map<
-    readonly string[],
-    { idxs: Int32Array; singleBookId: number; singlePrice: number }
-  >();
+  type NamedOffers = { idxs: Int32Array; singleBookId: number; singlePrice: number };
+  const namedOfferCache = new Map<readonly string[], NamedOffers>();
+  const namedBySlot = new Array<NamedOffers>(binary?.supSetTable.length ?? 0);
 
-  const fills = receipt.fills;
-  const binary = rustBinaryFillViews.get(fills);
+  const orderIndices = binary ? rustBinaryReceiptOrderIndices.get(fills) : undefined;
+  const resolveBinaryOrderIndex = (rawSlot: number): number => {
+    const mapped = orderIndices ? orderIndices[rawSlot]! : rawSlot;
+    if (!(mapped < orderCount)) {
+      throw new Error(`Missing producer trade order for fill slot ${rawSlot}`);
+    }
+    return mapped;
+  };
+  const fillCount = binary ? binary.fillsF64.length / 3 : fills.length;
+  if (binary) indexPooledFills(binary, orderIndices, orderBookIdArr, poolsByBook, lastPooledFill);
   const supSetTouchesContractBook =
     contractBookIds && binary
       ? Uint8Array.from(binary.supSetTable, (ids) => {
@@ -572,143 +556,151 @@ export function forEachProducerTradeFlowIndexed(
           return 0;
         })
       : undefined;
-  const binaryFill: ProducerTradeReceipt["fills"][number] = {
-    orderId: "",
-    kind: "sale",
-    unitPrice: 0,
-    units: 0,
-  };
-  for (let fillIdx = 0; fillIdx < fills.length; fillIdx++) {
-    if (binary && contractBookIds) {
-      const u = fillIdx * 8;
-      const f = fillIdx * 3;
-      const oi = binary.fillsU32[u]!;
-      const order = ordersArr[oi]!;
-      const spill = binary.fillsU32[u + 5]!;
-      const supIdx = binary.fillsU32[u + 6]!;
-      const bId =
-        spill === 0xffffffff
-          ? orderBookIdArr[oi]!
-          : (bookIdByKey.get(`${order.commodity}\0${binary.books[spill]}`) ?? -1);
-      if (
-        !contractBookIds.has(bId) &&
-        (supIdx === 0xffffffff || supSetTouchesContractBook![supIdx] === 0)
-      ) {
-        const units = binary.fillsF64[f + 1]!;
-        const reservedRaw = binary.fillsF64[f + 2]!;
-        const reserved = Number.isNaN(reservedRaw) ? units : reservedRaw;
-        if (!Number.isFinite(reserved) || reserved < units)
-          throw new Error("Invalid producer trade reservation");
-        continue;
-      }
-    }
-    let fill = binary ? binaryFill : fills[fillIdx]!;
+  // The binary supplier table is a lazy proxy. Resolve each named set
+  // once even when many thousands of fills draw on the same sellers.
+  const binarySuppliers = new Array<readonly string[]>(binary?.supSetTable.length ?? 0);
+  for (let fillIdx = 0; fillIdx < fillCount; fillIdx++) {
+    // The binary table already contains the order slot. Keep its scalar
+    // values local so repeated fills do not rewrite a receipt object.
+    let ordIdx: number | undefined;
+    let reserved: number;
+    let share: number;
+    let fillUnitPrice: number;
+    let internal: boolean;
+    let isSale: boolean;
+    let sellerState: string | undefined;
+    let homeCountry: boolean | undefined;
+    let spillBook: string | undefined;
+    let ownTier: number | undefined;
+    let skipOutsideFirst: boolean | undefined;
+    let supplierOfferIds: readonly string[] | undefined;
+    let supplierSlot = 0xffffffff;
     if (binary) {
       const u = fillIdx * 8;
       const f = fillIdx * 3;
       const words = binary.fillsU32;
       const flags = words[u + 1];
-      const oi = words[u];
-      binaryFill.orderId = ordersArr[oi]!.id;
-      binaryFill.kind = (flags & 1) !== 0 ? "internalTransfer" : "sale";
-      binaryFill.unitPrice = binary.fillsF64[f];
-      binaryFill.units = binary.fillsF64[f + 1];
-      const reservedUnits = binary.fillsF64[f + 2];
-      binaryFill.reservedUnits = Number.isNaN(reservedUnits) ? undefined : reservedUnits;
-      binaryFill.sellerState =
-        words[u + 4] === 0xffffffff ? undefined : binary.states[words[u + 4]];
-      binaryFill.homeCountry = (flags & 2) !== 0 ? true : undefined;
-      binaryFill.spillBook = words[u + 5] === 0xffffffff ? undefined : binary.books[words[u + 5]];
-      binaryFill.supplierOfferIds =
-        words[u + 6] === 0xffffffff ? undefined : binary.supSetTable[words[u + 6]];
-      binaryFill.ownTier = (flags & 8) !== 0 ? (((flags >> 4) & 3) as 0 | 1 | 2) : undefined;
-      binaryFill.skipOutsideFirst = (flags & 4) !== 0 ? true : undefined;
-      fill = binaryFill;
-    }
-    const reserved = fill.reservedUnits ?? fill.units;
-    if (!Number.isFinite(reserved) || reserved < fill.units)
-      throw new Error("Invalid producer trade reservation");
-    const share = reserved > 0 ? fill.units / reserved : 0;
-
-    if (fill.grid) {
-      const oIdx = offerIdxById.get(fill.grid.offerId);
-      if (contractBookIds && oIdx !== undefined && !contractBookIds.has(offerBookId[oIdx]!))
-        continue;
-      const offer = oIdx !== undefined ? offers[oIdx]! : undefined;
-      const ordIdx = orderIdxById.get(fill.orderId);
-      if (ordIdx !== undefined) loadOrderMasks(ordIdx);
-      const order = ordIdx !== undefined ? ordersArr[ordIdx]! : undefined;
-      const orderBookId = ordIdx !== undefined ? orderBookIdArr[ordIdx]! : -1;
-      if (
-        !offer ||
-        !order ||
-        offer.commodity !== "energy" ||
-        order.commodity !== "energy" ||
-        !Number.isFinite(fill.units) ||
-        fill.units < 0 ||
-        !Number.isFinite(fill.grid.dispatchedUnits) ||
-        fill.grid.dispatchedUnits < fill.units - 1e-9 ||
-        !Number.isFinite(fill.unitPrice) ||
-        fill.unitPrice < 0 ||
-        !Number.isFinite(fill.units * fill.unitPrice) ||
-        orderBookId !== offerBookId[oIdx!] ||
-        (fill.kind === "internalTransfer") !== (order.accountId === offer.accountId) ||
-        (fill.kind === "internalTransfer" && fill.unitPrice !== 0) ||
-        (order.supplierOfferId != null && order.supplierOfferId !== offer.id) ||
-        (orderEligibleMasks[ordIdx!] != null && orderEligibleMasks[ordIdx!]![oIdx!] === 0)
-      )
-        throw Error("Invalid electricity receipt");
-      const available = offerWeight[oIdx!]! * poolFactor[offerPoolId[oIdx!]!]!;
-      const reservedDispatch = fill.grid.reservedDispatchedUnits ?? fill.grid.dispatchedUnits;
-      if (
-        !Number.isFinite(reservedDispatch) ||
-        reservedDispatch < fill.grid.dispatchedUnits ||
-        reservedDispatch > available + Math.max(1e-8, available * 1e-10)
-      )
-        throw Error("Electricity receipt exceeds supply");
-      setOfferRemaining(oIdx!, Math.max(0, available - reservedDispatch));
-      if (
-        fill.units > 0 &&
-        (filterAccountIdx < 0 ||
-          orderAccountIdx[ordIdx!] === filterAccountIdx ||
-          offerAccountIdx[oIdx!] === filterAccountIdx)
-      ) {
-        visitor(
-          fill.kind === "sale",
-          oIdx!,
-          ordIdx!,
-          fill.units,
-          fill.unitPrice,
-          fill.units * fill.unitPrice
-        );
+      ordIdx = resolveBinaryOrderIndex(words[u]!);
+      const units = binary.fillsF64[f + 1];
+      const rawReserved = binary.fillsF64[f + 2];
+      reserved = Number.isNaN(rawReserved) ? units : rawReserved;
+      if (!Number.isFinite(reserved) || reserved < units)
+        throw new Error("Invalid producer trade reservation");
+      share = reserved > 0 ? units / reserved : 0;
+      internal = (flags & 1) !== 0;
+      isSale = !internal;
+      fillUnitPrice = binary.fillsF64[f];
+      sellerState = words[u + 4] === 0xffffffff ? undefined : binary.states[words[u + 4]];
+      homeCountry = (flags & 2) !== 0;
+      spillBook = words[u + 5] === 0xffffffff ? undefined : binary.books[words[u + 5]];
+      supplierSlot = words[u + 6];
+      if (contractBookIds) {
+        const book =
+          words[u + 5] === 0xffffffff
+            ? orderBookIdArr[ordIdx]!
+            : (bookIdByKey.get(`${ordersArr[ordIdx]!.commodity}\0${spillBook}`) ?? -1);
+        if (
+          !contractBookIds.has(book) &&
+          (supplierSlot === 0xffffffff || supSetTouchesContractBook![supplierSlot] === 0)
+        )
+          continue;
       }
-      continue;
-    }
+      supplierOfferIds =
+        supplierSlot === 0xffffffff
+          ? undefined
+          : (binarySuppliers[supplierSlot] ??= binary.supSetTable[supplierSlot]);
+      ownTier = (flags & 8) !== 0 ? (flags >> 4) & 3 : undefined;
+      skipOutsideFirst = (flags & 4) !== 0;
+    } else {
+      const fill = fills[fillIdx]!;
+      reserved = fill.reservedUnits ?? fill.units;
+      if (!Number.isFinite(reserved) || reserved < fill.units)
+        throw new Error("Invalid producer trade reservation");
+      share = reserved > 0 ? fill.units / reserved : 0;
 
-    const ordIdx = binary ? binary.fillsU32[fillIdx * 8] : orderIdxById.get(fill.orderId);
+      if (fill.grid) {
+        const oIdx = offerIdxById.get(fill.grid.offerId);
+        if (contractBookIds && oIdx !== undefined && !contractBookIds.has(offerBookId[oIdx]!))
+          continue;
+        const offer = oIdx !== undefined ? offers[oIdx]! : undefined;
+        const ordIdx = orderIdxById.get(fill.orderId);
+        if (ordIdx !== undefined) loadOrderMasks(ordIdx);
+        const order = ordIdx !== undefined ? ordersArr[ordIdx]! : undefined;
+        const orderBookId = ordIdx !== undefined ? orderBookIdArr[ordIdx]! : -1;
+        if (
+          !offer ||
+          !order ||
+          offer.commodity !== "energy" ||
+          order.commodity !== "energy" ||
+          !Number.isFinite(fill.units) ||
+          fill.units < 0 ||
+          !Number.isFinite(fill.grid.dispatchedUnits) ||
+          fill.grid.dispatchedUnits < fill.units - 1e-9 ||
+          !Number.isFinite(fill.unitPrice) ||
+          fill.unitPrice < 0 ||
+          !Number.isFinite(fill.units * fill.unitPrice) ||
+          orderBookId !== offerBookId[oIdx!] ||
+          (fill.kind === "internalTransfer") !== (order.accountId === offer.accountId) ||
+          (fill.kind === "internalTransfer" && fill.unitPrice !== 0) ||
+          (order.supplierOfferId != null && order.supplierOfferId !== offer.id) ||
+          (orderEligibleMasks[ordIdx!] != null &&
+            !includesOffer(orderEligibleMasks[ordIdx!]!, oIdx!))
+        )
+          throw Error("Invalid electricity receipt");
+        const available = offerWeight[oIdx!]! * poolFactor[offerPoolId[oIdx!]!]!;
+        const reservedDispatch = fill.grid.reservedDispatchedUnits ?? fill.grid.dispatchedUnits;
+        if (
+          !Number.isFinite(reservedDispatch) ||
+          reservedDispatch < fill.grid.dispatchedUnits ||
+          reservedDispatch > available + Math.max(1e-8, available * 1e-10)
+        )
+          throw Error("Electricity receipt exceeds supply");
+        setOfferRemaining(oIdx!, Math.max(0, available - reservedDispatch), fillIdx);
+        if (
+          fill.units > 0 &&
+          (filterAccountIdx < 0 ||
+            orderAccountIdx[ordIdx!] === filterAccountIdx ||
+            offerAccountIdx[oIdx!] === filterAccountIdx)
+        ) {
+          visitor(
+            fill.kind === "sale",
+            oIdx!,
+            ordIdx!,
+            fill.units,
+            fill.unitPrice,
+            fill.units * fill.unitPrice
+          );
+        }
+        continue;
+      }
+
+      ordIdx = orderIdxById.get(fill.orderId);
+      internal = fill.kind === "internalTransfer";
+      isSale = fill.kind === "sale";
+      fillUnitPrice = fill.unitPrice;
+      ({ sellerState, homeCountry, spillBook, ownTier, skipOutsideFirst, supplierOfferIds } = fill);
+    }
     if (ordIdx === undefined) throw new Error("Missing producer trade order");
     const order = ordersArr[ordIdx]!;
-    const bId = fill.spillBook
-      ? (bookIdByKey.get(`${order.commodity}\0${fill.spillBook}`) ?? -1)
+    const bId = spillBook
+      ? (bookIdByKey.get(`${order.commodity}\0${spillBook}`) ?? -1)
       : orderBookIdArr[ordIdx]!;
     if (bId < 0 || (contractBookIds && !contractBookIds.has(bId))) continue;
     loadOrderMasks(ordIdx);
 
     const eligibleMask = orderEligibleMasks[ordIdx]!;
     const fallback = orderFallbackSets[ordIdx]!;
-    const internal = fill.kind === "internalTransfer";
-    const orderRestricted = orderRestrictedArr[ordIdx] === 1;
+    const orderAcctIdx = orderAccountIdx[ordIdx]!;
+    const selected = !selectedBuyers || selectedBuyers[orderAcctIdx] === 1;
+    const orderRestricted = orderRestrictedArr?.[ordIdx] === 1;
     const atPostedPrice =
-      !internal &&
-      !fill.spillBook &&
-      order.supplierOfferId == null &&
-      order.contractUnitPrice == null;
+      !internal && !spillBook && order.supplierOfferId == null && order.contractUnitPrice == null;
     const canPool =
       !internal &&
-      !fill.sellerState &&
-      !fill.homeCountry &&
-      !fill.spillBook &&
-      !fill.supplierOfferIds &&
+      !sellerState &&
+      !homeCountry &&
+      !spillBook &&
+      !supplierOfferIds &&
       !order.eligibleOfferIds &&
       !orderRestricted &&
       !order.supplierOfferId &&
@@ -716,15 +708,16 @@ export function forEachProducerTradeFlowIndexed(
 
     if (
       buyerAccountIds &&
+      (!selected || contractSuppliersByBuyerCommodity) &&
       canPool &&
       atPostedPrice &&
-      fill.ownTier == null &&
-      !fill.skipOutsideFirst
+      ownTier == null &&
+      !skipOutsideFirst
     ) {
-      const poolId = poolIdByKey.get(`${order.commodity}\0${order.book}\0${fill.unitPrice}`);
-      const accounts = poolId === undefined ? undefined : poolAccounts.get(poolId);
+      const poolId = poolsByBook[bId]!.get(fillUnitPrice);
+      const accounts = poolId === undefined ? undefined : poolAccounts[poolId];
       let contractSupplierInPool = false;
-      if (accounts && contractSuppliersByBuyerCommodity && buyerAccountIds.has(order.accountId)) {
+      if (accounts && contractSuppliersByBuyerCommodity && selected) {
         for (const supplier of contractSupplierIndices.get(order.accountId)?.get(order.commodity) ??
           []) {
           if (accounts.has(supplier)) {
@@ -737,8 +730,7 @@ export function forEachProducerTradeFlowIndexed(
         poolId !== undefined &&
         accounts &&
         !accounts.has(orderAccountIdx[ordIdx]!) &&
-        (!buyerAccountIds.has(order.accountId) ||
-          (contractSuppliersByBuyerCommodity !== undefined && !contractSupplierInPool))
+        (!selected || (contractSuppliersByBuyerCommodity !== undefined && !contractSupplierInPool))
       ) {
         const total = Math.max(0, poolWeight[poolId]! + poolCorr[poolId]!) * poolFactor[poolId]!;
         if (total > 0) poolTake(poolId, Math.min(reserved, total));
@@ -748,11 +740,10 @@ export function forEachProducerTradeFlowIndexed(
 
     let candIdxs: Int32Array;
     let candLen: number;
-    const fillUnitPrice = fill.unitPrice;
-    const hasNamed = fill.supplierOfferIds != null;
+    const hasNamed = supplierOfferIds != null;
     if (hasNamed) {
-      const ids = fill.supplierOfferIds!;
-      let cached = namedOfferCache.get(ids);
+      const ids = supplierOfferIds!;
+      let cached = binary ? namedBySlot[supplierSlot] : namedOfferCache.get(ids);
       if (!cached) {
         epoch++;
         if (epoch === 0x7fffffff) {
@@ -799,7 +790,8 @@ export function forEachProducerTradeFlowIndexed(
           singleBookId,
           singlePrice,
         };
-        namedOfferCache.set(ids, cached);
+        if (binary) namedBySlot[supplierSlot] = cached;
+        else namedOfferCache.set(ids, cached);
       }
       if (
         cached.singleBookId === bId &&
@@ -819,26 +811,32 @@ export function forEachProducerTradeFlowIndexed(
         candIdxs = namedIdxScratch;
         candLen = nLen;
       }
-    } else if (atPostedPrice) {
-      const bucket = bookPriceBuckets[bId]!.get(fillUnitPrice);
-      candIdxs = bucket ?? EMPTY_INT32;
-      candLen = candIdxs.length;
+    } else if (order.supplierOfferId && offerIdxById.size === offerCount) {
+      // A contract names one offer even when it pays a negotiated price.
+      // Keep book membership here and all per-order restrictions below.
+      const idx = offerIdxById.get(order.supplierOfferId);
+      if (idx === undefined || offerBookId[idx] !== bId) continue;
+      namedIdxScratch[0] = idx;
+      candIdxs = namedIdxScratch;
+      candLen = 1;
     } else {
-      candIdxs = bookSortedIdxs[bId]!;
+      candIdxs = candidates(
+        bId,
+        atPostedPrice ? fillUnitPrice : undefined,
+        internal,
+        orderAcctIdx,
+        !!homeCountry,
+        order.countryId,
+        sellerState
+      );
       candLen = candIdxs.length;
     }
 
     if (candLen === 0) continue;
 
     const checkOtherPrice = !atPostedPrice;
-    const sellerState = fill.sellerState;
-    const homeCountry = fill.homeCountry;
-    const spillBook = fill.spillBook;
-    const ownTier = fill.ownTier;
-    const skipOutsideFirst = fill.skipOutsideFirst;
     const supplierOfferId = order.supplierOfferId;
     const contractUnitPrice = order.contractUnitPrice;
-    const orderAcctIdx = orderAccountIdx[ordIdx]!;
     const orderAccountId = order.accountId;
     const orderCountryId = order.countryId;
 
@@ -848,13 +846,25 @@ export function forEachProducerTradeFlowIndexed(
       !orderRestricted &&
       !supplierOfferId &&
       !sellerState &&
-      !homeCountry &&
       !spillBook &&
       ownTier == null &&
       !skipOutsideFirst &&
       !checkOtherPrice
     ) {
-      if (!eligibleMask) {
+      if (homeCountry) {
+        const country = countryIndex.get(orderCountryId);
+        if (country === undefined) continue;
+        for (let i = 0; i < candLen; i++) {
+          const idx = candIdxs[i]!;
+          if (offerAccountIdx[idx] === orderAcctIdx || offerCountries[idx] !== country) continue;
+          if (
+            !eligibleMask ||
+            includesOffer(eligibleMask, idx) ||
+            (fallback && includesOffer(fallback, idx))
+          )
+            groupIdxScratch[groupLen++] = idx;
+        }
+      } else if (!eligibleMask) {
         for (let i = 0; i < candLen; i++) {
           const idx = candIdxs[i]!;
           if (offerAccountIdx[idx] !== orderAcctIdx) groupIdxScratch[groupLen++] = idx;
@@ -862,7 +872,7 @@ export function forEachProducerTradeFlowIndexed(
       } else if (!fallback) {
         for (let i = 0; i < candLen; i++) {
           const idx = candIdxs[i]!;
-          if (offerAccountIdx[idx] !== orderAcctIdx && eligibleMask[idx] === 1) {
+          if (offerAccountIdx[idx] !== orderAcctIdx && includesOffer(eligibleMask, idx)) {
             groupIdxScratch[groupLen++] = idx;
           }
         }
@@ -871,7 +881,7 @@ export function forEachProducerTradeFlowIndexed(
           const idx = candIdxs[i]!;
           if (
             offerAccountIdx[idx] !== orderAcctIdx &&
-            (eligibleMask[idx] === 1 || fallback[idx] === 1)
+            (includesOffer(eligibleMask, idx) || includesOffer(fallback, idx))
           ) {
             groupIdxScratch[groupLen++] = idx;
           }
@@ -893,10 +903,19 @@ export function forEachProducerTradeFlowIndexed(
         )
           continue;
         if (supplierOfferId && offer.id !== supplierOfferId) continue;
-        if (eligibleMask && eligibleMask[idx] === 0 && !(fallback && fallback[idx] === 1)) continue;
+        if (
+          eligibleMask &&
+          !includesOffer(eligibleMask, idx) &&
+          !(fallback && includesOffer(fallback, idx))
+        )
+          continue;
         if (sellerState && offer.stateId !== sellerState) continue;
         if (homeCountry && offer.countryId !== orderCountryId) continue;
-        if (spillBook && offer.countryId !== orderCountryId && !(fallback && fallback[idx] === 1))
+        if (
+          spillBook &&
+          offer.countryId !== orderCountryId &&
+          !(fallback && includesOffer(fallback, idx))
+        )
           continue;
         if (ownTier != null && ownTierOf(order, offer) !== ownTier) continue;
         if (skipOutsideFirst && offer.sellOutsideFirst) continue;
@@ -925,13 +944,12 @@ export function forEachProducerTradeFlowIndexed(
     }
     if (!(total > 0)) continue;
     const fillUnits = Math.min(reserved, total);
-    if (pooledId >= 0 && !(share > 0)) {
+    if (pooledId >= 0 && (!selected || !(share > 0))) {
       poolTake(pooledId, fillUnits);
       continue;
     }
 
     const ratio = fillUnits / total;
-    const isSale = fill.kind === "sale";
     const filterVisibleByAccount =
       pooledId >= 0 && filterAccountIdx >= 0 && orderAcctIdx !== filterAccountIdx;
     const checkAcct = filterAccountIdx >= 0 && orderAcctIdx !== filterAccountIdx;
@@ -941,12 +959,8 @@ export function forEachProducerTradeFlowIndexed(
       const available = offerWeight[idx]! * poolFactor[offerPoolId[idx]!]!;
       const units = Math.min(available, ratio * available);
       if (!(units > 0)) continue;
-      if (pooledId < 0) setOfferRemaining(idx, Math.max(0, available - units));
-      if (
-        !(share > 0) ||
-        (buyerAccountIds && !buyerAccountIds.has(order.accountId)) ||
-        (checkAcct && offerAccountIdx[idx] !== filterAccountIdx)
-      )
+      if (pooledId < 0) setOfferRemaining(idx, Math.max(0, available - units), fillIdx);
+      if (!(share > 0) || !selected || (checkAcct && offerAccountIdx[idx] !== filterAccountIdx))
         continue;
       const accepted = units * share;
       visitor(isSale, idx, ordIdx, accepted, fillUnitPrice, accepted * fillUnitPrice);
@@ -1289,7 +1303,11 @@ export function quoteProducer(input: {
   postureAnchorUnitPrice?: number;
   /** This output sold nothing last turn: an automatic ask drops its markup. */
   soldNothingLastTurn?: boolean;
+  /** Realized sell-through collapsed last turn: release costFloor so the seller can clear. */
+  lowSellThroughLastTurn?: boolean;
   variableUnitCost: number;
+  /** External cash input cost for automatic costFloor; absent falls back to variableUnitCost. */
+  costFloorUnitCost?: number;
   fixedCost: number;
   offeredUnits: number;
   /**
@@ -1402,13 +1420,18 @@ export function quoteProducer(input: {
     marketUnitPrice: anchor,
     unitCost: breakEven,
   });
+  const floorCost =
+    input.costFloorUnitCost != null
+      ? nonNegative(input.costFloorUnitCost, "cost floor unit cost")
+      : variable;
   const costFloor =
     markup >= 0 &&
     reference > 0 &&
     !input.soldNothingLastTurn &&
-    Number.isFinite(variable) &&
-    variable > 0
-      ? Math.min(variable, reference * 3)
+    !input.lowSellThroughLastTurn &&
+    Number.isFinite(floorCost) &&
+    floorCost > 0
+      ? Math.min(floorCost, reference * 3)
       : 0;
   const minAskFloor = Math.max(postureFloor, costFloor);
   const ceiling = Math.max(undercut, minAskFloor);
@@ -1437,13 +1460,23 @@ export function quoteProducer(input: {
     // ceiling (no anchor price, or a -100% markup) is a real cap of zero.
     if (decided) return estimate(Math.min(decided.ask, controllerCeiling));
   }
+  const positiveFloorOnly = minAskFloor === 0 && ceiling > 0;
+  const effectiveFloor = positiveFloorOnly ? Number.MIN_VALUE : minAskFloor;
+  if (units === 0 || (positiveFloorOnly && demandVolumes.at(effectiveFloor).atOrAbove === 0)) {
+    return {
+      unitPrice: ceiling,
+      breakEvenUnitPrice: breakEven,
+      expectedSoldUnits: 0,
+      expectedProfit: 0 - variable * units - fixed,
+    };
+  }
   const candidates = new Set([reference, anchor, minAskFloor, ceiling]);
   for (const seller of input.competitors)
     candidates.add(nonNegative(seller.unitPrice, "competitor price"));
   for (const order of input.demand)
     candidates.add(nonNegative(order.maximumUnitPrice, "demand limit"));
   const scored = [...candidates]
-    .filter((price) => price <= ceiling && price >= minAskFloor)
+    .filter((price) => price <= ceiling && price >= effectiveFloor)
     .map(estimate)
     .sort((a, b) => b.expectedProfit - a.expectedProfit || a.unitPrice - b.unitPrice);
   const best = scored[0];

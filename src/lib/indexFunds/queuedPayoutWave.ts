@@ -13,7 +13,7 @@ export function createQueuedPayoutWave(
   deferReporting: boolean,
   fundOrder: readonly string[]
 ) {
-  type Pending = { input: QueuedPayoutBatchInput } & ReturnType<
+  type Pending = { input: QueuedPayoutBatchInput; waveOnly: boolean } & ReturnType<
     typeof Promise.withResolvers<number | null>
   >;
   let pending: Pending[] = [];
@@ -37,7 +37,11 @@ export function createQueuedPayoutWave(
       return;
     }
     await Promise.all(
-      rows.map(async ({ input, resolve, reject }) => {
+      rows.map(async ({ input, resolve, reject, waveOnly }) => {
+        if (waveOnly) {
+          resolve(null);
+          return;
+        }
         try {
           resolve(await locks.run(keys(input), () => fenceAndSettleQueuedPayoutBatch(db, input)));
         } catch (error) {
@@ -57,9 +61,12 @@ export function createQueuedPayoutWave(
     }
     scheduled = false;
   };
-  return (input: QueuedPayoutBatchInput) => {
+  return (input: QueuedPayoutBatchInput, waveOnly = false) => {
+    // A block of sub-unit quotes has no cash legs. It must not force
+    // unrelated funds out of the combined transaction.
+    if (!input.members.length) return Promise.resolve(0);
     const result = Promise.withResolvers<number | null>();
-    pending.push({ input, ...result });
+    pending.push({ input, waveOnly, ...result });
     if (!scheduled) {
       scheduled = true;
       setImmediate(() => void drain());

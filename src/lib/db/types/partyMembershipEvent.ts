@@ -13,7 +13,7 @@ export interface PartyMembershipEvent {
   userId?: ObjectId | null;
   actorId?: ObjectId | null;
   actorName?: string | null;
-  actorRole?: "self" | "chair" | "admin" | "system";
+  actorRole?: "self" | "chair" | "committee" | "admin" | "system";
   oldPartyId: string | null;
   newPartyId: string | null;
   reason: PartyMembershipEventReason;

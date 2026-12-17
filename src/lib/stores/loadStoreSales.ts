@@ -13,16 +13,22 @@ export async function loadLatestStoreSales(
   worldEpoch: string,
   turn: number
 ): Promise<{ turn: number; sales: StoreSales } | null> {
-  const doc = (
-    await producerMarketOutcomesCollection<{ turn: number; storeSales?: StoreSales }>(db)
-      .find(
-        { worldEpoch, turn: { $lte: turn }, storeSales: { $exists: true } },
-        { projection: { turn: 1, storeSales: 1 } }
-      )
-      .sort({ turn: -1 })
-      .limit(1)
-      .toArray()
-  )[0];
+  const outcomes = producerMarketOutcomesCollection<{
+    _id: string;
+    worldEpoch: string;
+    turn: number;
+    storeSales?: StoreSales;
+  }>(db);
+  const projection = { turn: 1, storeSales: 1 };
+  const doc =
+    (await outcomes.findOne(
+      { _id: `${worldEpoch}:${turn}`, worldEpoch, turn, storeSales: { $exists: true } },
+      { projection }
+    )) ??
+    (await outcomes.findOne(
+      { worldEpoch, turn: { $lte: turn }, storeSales: { $exists: true } },
+      { sort: { turn: -1 }, projection }
+    ));
   return doc?.storeSales ? { turn: doc.turn, sales: doc.storeSales } : null;
 }
 

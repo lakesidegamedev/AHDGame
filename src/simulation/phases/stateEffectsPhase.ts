@@ -131,6 +131,18 @@ export function startIndependentStateEffects(
   runtime: TurnPhaseRuntime,
   beforeDiplomaticSettlement = false
 ) {
+  // These budgets can start before international settlement. Budgets held
+  // for territorial changes start later under the post-settlement cache.
+  return withAnnualSubsidyCostMapsCache(context.db, () =>
+    startEarlyStateWork(context, runtime, beforeDiplomaticSettlement)
+  );
+}
+
+function startEarlyStateWork(
+  context: TurnExecutionContext,
+  runtime: TurnPhaseRuntime,
+  beforeDiplomaticSettlement: boolean
+) {
   const { db, newTurn, gameState, gameNow } = context;
   const regionalBudgetCadence = resolveRegionalBudgetCadence();
   const runBudget = <T>(name: string, run: () => Promise<T>) =>
@@ -478,7 +490,7 @@ export async function executeStateEffectsAndNationalAggregation(
         return null;
       }
       return runtime.runPhase("politicalMetricsDynamics", () => {
-        macroSharedInputs = loadMacroSharedInputs(db, true);
+        macroSharedInputs = loadMacroSharedInputs(db, true, newTurn);
         return processPoliticalMetricsDynamics(db, newTurn, politicalCadence, {
           expectedWorldId,
           deferHistory: deferAfterTurn,

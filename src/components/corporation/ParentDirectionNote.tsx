@@ -105,12 +105,18 @@ export function ParentDirectionNote({
           <span
             role="status"
             className={
-              message.type === "error" ? "text-body-sm text-red-500" : "text-body-sm text-muted"
+              message.type === "error" ? "text-body-sm text-error" : "text-body-sm text-muted"
             }
           >
             {message.text}
           </span>
         )}
+        <Link
+          href={`${parentHref}/group#directions`}
+          className="rounded border border-card-border px-3 py-1.5 text-body-sm font-medium text-foreground hover:bg-background"
+        >
+          Group console
+        </Link>
         <label className="cursor-pointer rounded border border-card-border px-3 py-1.5 text-body-sm font-medium text-foreground hover:bg-background">
           {uploading ? "Uploading..." : "Change logo"}
           <input

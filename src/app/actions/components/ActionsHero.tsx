@@ -299,7 +299,7 @@ export default function ActionsHero({
             <Meter value={favorability} fillClass="bg-warning" />
             {favDecayDisplay && (
               <div className="mt-1 text-right text-body-sm text-muted">
-                Decay: -{favDecayDisplay}% per turn
+                Natural decay: -{favDecayDisplay} points per turn
               </div>
             )}
           </div>

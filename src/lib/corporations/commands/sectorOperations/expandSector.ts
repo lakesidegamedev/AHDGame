@@ -5,6 +5,11 @@ import { firstDeliveryTurn } from "@/lib/corporations/buildDelivery";
 import { requireSpendableCorporateCash } from "@/lib/api/corporations/requireSpendableCash";
 import { rejectWhileTurnProcessing } from "./turnGuard";
 import { loadWholePlantsOn } from "@/lib/corporations/wholePlants/stage";
+import { loadCapexLiveBomContext } from "@/lib/corporations/capexLiveBom";
+import {
+  toMaterialBuildOrderFields,
+  type MaterialBuildOrderInit,
+} from "@/lib/corporations/rules/materialCapex";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -280,6 +285,8 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     // because a greenfield first plant is scoped to the site from day one.
     let starterUnits = 0;
     let starterBuildAnchor = 0;
+    let starterMaterialBudgetAnchor = 0;
+    let starterMaterialInit: MaterialBuildOrderInit | null = null;
     let starterOnlineTurn = 0;
     let starterFirstDeliveryTurn = 0;
     let currentTurn = 0;
@@ -290,24 +297,30 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       currentTurn = gameState?.currentTurn ?? 0;
       eraUnitScale = getEraUnitScale(worldPreset);
 
-      const [primeRate, ceoChar, hostMetrics, nationalMarketSharePercent] = await Promise.all([
-        resolveCountryPrimeRate(db, state.countryId),
-        corporation.ceoId
-          ? charactersCollection(db).findOne(
-              { _id: corporation.ceoId },
-              { projection: { "stats.businessAcumen": 1 } }
-            )
-          : Promise.resolve(null),
-        macroMetricsCollection(db).findOne(
-          { _id: stateId },
-          { projection: { "economic.costOfLiving": 1 } }
-        ),
-        fetchCorporationNationalSectorSharePercent(db, {
-          corporationId: corporation._id,
-          countryId: state.countryId as CountryId,
-          sectorType,
-        }),
-      ]);
+      const [primeRate, ceoChar, hostMetrics, nationalMarketSharePercent, capexLiveBom] =
+        await Promise.all([
+          resolveCountryPrimeRate(db, state.countryId),
+          corporation.ceoId
+            ? charactersCollection(db).findOne(
+                { _id: corporation.ceoId },
+                { projection: { "stats.businessAcumen": 1 } }
+              )
+            : Promise.resolve(null),
+          macroMetricsCollection(db).findOne(
+            { _id: stateId },
+            { projection: { "economic.costOfLiving": 1 } }
+          ),
+          fetchCorporationNationalSectorSharePercent(db, {
+            corporationId: corporation._id,
+            countryId: state.countryId as CountryId,
+            sectorType,
+          }),
+          loadCapexLiveBomContext(db, {
+            currentTurn,
+            eraUnitScale,
+            countryId: state.countryId,
+          }),
+        ]);
 
       // One facility quantum, the honest "first plant", priced through the
       // same quote the expansion picker shows.
@@ -324,9 +337,15 @@ export async function expandSector(request: Request, { params }: RouteParams) {
         primeRate,
         acumen: ceoChar?.stats?.businessAcumen ?? NEUTRAL_STAT,
         hostCostOfLivingIndex: hostMetrics?.economic?.costOfLiving?.value ?? null,
+        liveBomPriceIndex: capexLiveBom.liveBomPriceIndexOf(sectorType),
+        liveBomShare: capexLiveBom.liveBomShare,
+        materialCapexEnabled: capexLiveBom.materialCapexEnabled,
+        livePrices: capexLiveBom.livePrices,
       });
       starterUnits = quote.starterUnits;
       starterBuildAnchor = quote.starterBuildAnchor;
+      starterMaterialBudgetAnchor = quote.starterMaterialBudgetAnchor;
+      starterMaterialInit = quote.materialInit ?? null;
       starterOnlineTurn = currentTurn + quote.buildTurns;
     }
 
@@ -451,11 +470,13 @@ export async function expandSector(request: Request, { params }: RouteParams) {
         unitsOrdered: starterUnits,
         strategyId: strategyId ?? null,
         costPaidAnchor: starterBuildAnchor,
+        materialBudgetAnchor: starterMaterialBudgetAnchor,
         startTurn: currentTurn,
         onlineTurn: starterOnlineTurn,
         smooth: true,
         deliveryBaseFraction: 0,
         ...(wholePlants ? { plantUnits: starterUnits } : {}),
+        ...(starterMaterialInit ? toMaterialBuildOrderFields(starterMaterialInit) : {}),
       };
       // capitalStock 0 + a queued order: the sector exists, owns nothing yet, and
       // produces nothing until the starter build lands. `sectorTurn` derives

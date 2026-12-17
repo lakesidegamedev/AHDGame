@@ -18,6 +18,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { bankGuaranteesCollection } from "@/lib/db/repositories/bankGuarantees";
 import { financialCrisisBankActionsCollection } from "@/lib/db/repositories/financialCrisisBankActions";
+import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 
 export type FinancialCrisisBankResponse = "recapitalize" | "guarantee" | "resolve";
 
@@ -100,8 +101,11 @@ export async function prepareFinancialCrisisBankResponse(
     budget?.gdpSmoothed || budget?.gdp || 0,
     option.treasuryCostPctGdp ?? 0
   );
+  const resetTarget = cashLedgerEnabled
+    ? (await loadResetTreasuryCashTargets(db, [countryId])).get(countryId)
+    : undefined;
   const availableCash = cashLedgerEnabled
-    ? (budget?.treasuryCashLocal ?? 0)
+    ? (resetTarget?.cashLocal ?? budget?.treasuryCashLocal ?? 0)
     : (budget?.treasuryBalance ?? 0);
   if (!(amount > 0) || availableCash < amount) {
     throw badRequest(
@@ -269,6 +273,9 @@ export async function applyFinancialCrisisBankResponse(
       throw new Error("A concurrent request froze a different guarantee funding snapshot");
   }
   const turn = pendingGuarantee?.openedTurn ?? ctx.currentTurn;
+  const resetTarget = treasuryCashLedgerEnabled
+    ? (await loadResetTreasuryCashTargets(ctx.db, [ctx.countryId])).get(ctx.countryId)
+    : undefined;
   const transition = financialRescueTransition({
     key: actionId,
     countryId: ctx.countryId,
@@ -286,6 +293,7 @@ export async function applyFinancialCrisisBankResponse(
     treasuryCurrencyCodePresent: Object.hasOwn(budget, "currencyCode"),
     ...(Object.hasOwn(budget, "currencyCode") ? { treasuryCurrencyCode: budget.currencyCode } : {}),
     treasuryCashLedgerEnabled,
+    ...(resetTarget ? { resetTarget } : {}),
   });
   if (response === "guarantee") {
     const frozen = pendingGuarantee!;

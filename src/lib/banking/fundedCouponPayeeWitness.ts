@@ -78,7 +78,10 @@ export function fundedCouponPayeeWitness(
           currency = holder.payeeCurrencyCode!;
           amount = holder.amountAnchor * holder.payeeLocalPerAnchor!;
           rate = context.rates.get(currency) ?? holder.payeeLocalPerAnchor!;
-          account = `corporation:${holder.id}:${currency}`;
+          account =
+            holder.bankPropBook === true
+              ? `bank_vault:${holder.id}:${currency}`
+              : `corporation:${holder.id}:${currency}`;
           break;
         case "character":
           if (holder.personalBalancePath === "cashOnHand") {

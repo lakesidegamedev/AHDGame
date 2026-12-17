@@ -16,7 +16,7 @@ import {
   gdpGrowthProvider,
   inflationExcessProvider,
   bondYieldPressureProvider,
-  loadStateMetricValues,
+  loadStateMetrics,
   unrestGapProvider,
 } from "./inputProviders";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -91,10 +91,17 @@ export function loadDetectorWorld(db: Db, turn: number): Promise<DetectorWorld> 
       stateIdsByCountry.set(state.countryId, ids);
       countryByState.set(state._id, state.countryId);
     }
+    const allStateIds = states.map((state) => state._id);
     return {
-      inputs: { db, turn, countryIds: new Set(stateIdsByCountry.keys()), stateIdsByCountry },
+      inputs: {
+        db,
+        turn,
+        countryIds: new Set(stateIdsByCountry.keys()),
+        stateIdsByCountry,
+        stateIds: allStateIds,
+      },
       countryByState,
-      allStateIds: states.map((state) => state._id),
+      allStateIds,
     };
   })();
   worldCache.set(db, { turn, world });
@@ -151,11 +158,7 @@ function expectationsGatedCountryReadings(provider: CrisisInputProvider) {
 }
 
 async function readRegionalUnemployment(world: DetectorWorld): Promise<DetectorReading[]> {
-  const values = await loadStateMetricValues(
-    world.inputs.db,
-    [...world.countryByState.keys()],
-    "unemploymentRate"
-  );
+  const { unemploymentRate: values } = await loadStateMetrics(world.inputs);
   const readings: DetectorReading[] = [];
   for (const [stateId, value] of values) {
     const countryId = world.countryByState.get(stateId);

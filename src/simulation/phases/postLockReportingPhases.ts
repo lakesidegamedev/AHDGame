@@ -6,7 +6,10 @@
 // vital signs, which use stock listings. The ledger audit reads closing balances
 // and entries stamped for that turn, then attaches its findings to vital signs.
 import { logger } from "@/lib/observability/logger";
-import { resolveLongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
+import {
+  resolveLongHorizonContext,
+  resolveLongHorizonWorld,
+} from "@/lib/telemetry/longHorizon/telemetry";
 import { appendCountryTurnTelemetry } from "@/lib/telemetry/research/countryTurn";
 import { appendSecurityTelemetry } from "@/lib/telemetry/research/securities";
 import { snapshotPartyHistory } from "@/lib/turn/partyHistorySnapshot";
@@ -14,6 +17,7 @@ import { syncCareerPosts } from "@/lib/careerPosts/sync";
 import {
   snapshotPortfolioValues,
   snapshotCorporationPortfolioValues,
+  type PortfolioSnapshotReads,
 } from "@/lib/turn/portfolioSnapshot";
 import { generateInvestorRankingSnapshot } from "@/lib/turn/stockExchangeSnapshot";
 import { processGameHealthSnapshot } from "@/lib/turn/gameHealthSnapshot";
@@ -21,6 +25,8 @@ import { processCountryBriefs } from "@/lib/country/background/countryBriefs";
 import { isLedgerShadowEnabledFromConfig } from "@/lib/ledger/featureFlag";
 import { reconcileTurn } from "@/lib/ledger/reconcile";
 import { attachVitalSignsReconciliation } from "@/lib/turn/economicVitalSigns";
+import { vitalSignsWindowStart } from "@/lib/economy/economicVitalSignsHelpers";
+import { prefetchLedgerHistory } from "@/lib/economy/ledgerTurnoverCache";
 import { snapshotEconomicVitalSigns } from "@/lib/economy/economicVitalSigns";
 import {
   generateStockExchangeSnapshots,
@@ -146,9 +152,14 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
             phaseResults.moneySupplySnapshot = { currenciesProcessed };
           }
         });
+      const history = runtime.isPhaseEligible?.("economicVitalSigns")
+        ? prefetchLedgerHistory(db, vitalSignsWindowStart(newTurn), newTurn)
+        : undefined;
       const vitalSignsP = Promise.all([stockExchangeP, wealthListP, moneySupplyP])
         .then(() =>
-          runtime.runPhase("economicVitalSigns", () => snapshotEconomicVitalSigns(db, newTurn))
+          runtime.runPhase("economicVitalSigns", () =>
+            snapshotEconomicVitalSigns(db, newTurn, history)
+          )
         )
         .then((snapshot) => {
           if (snapshot) {
@@ -260,11 +271,12 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
         await runtime.markPhaseSkipped(phase, "conditional", "Skipped by snapshot cadence.");
         return null;
       }
+      const portfolioReads: PortfolioSnapshotReads = { db };
       const [, , , portfolioSnapshotResult] = await Promise.all([
         runSnapshot("partyHistorySnapshot", () => snapshotPartyHistory(db, newTurn)),
         runSnapshot("careerPostSync", () => syncCareerPosts(db)),
         runSnapshot("researchTelemetry", async () => {
-          const longHorizonCtx = await resolveLongHorizonContext(db, newTurn);
+          const longHorizonCtx = await resolveLongHorizonWorld(db, newTurn);
           if (!longHorizonCtx) return;
           const observedAt = new Date();
           await Promise.all([
@@ -275,9 +287,15 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
           });
         }),
         runSnapshot("portfolioSnapshot", () =>
-          snapshotPortfolioValues(newTurn, context.gameState.stockHoldingTaxStartTurn)
+          snapshotPortfolioValues(
+            newTurn,
+            context.gameState.stockHoldingTaxStartTurn,
+            portfolioReads
+          )
         ),
-        runSnapshot("corpPortfolioSnapshot", () => snapshotCorporationPortfolioValues(newTurn)),
+        runSnapshot("corpPortfolioSnapshot", () =>
+          snapshotCorporationPortfolioValues(newTurn, portfolioReads)
+        ),
         runSnapshot("investorRankingSnapshot", () => generateInvestorRankingSnapshot(newTurn, db)),
       ]);
       if (portfolioSnapshotResult !== null) {

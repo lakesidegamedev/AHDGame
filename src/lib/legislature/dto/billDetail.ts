@@ -1,6 +1,13 @@
 import type { CountryId } from "@/lib/constants/countries";
 import type { BillWhipPanelData } from "@/lib/congress/billWhipPanelData";
 import type { ProvisionDisplay } from "@/lib/legislature/provisionEnrichment/types";
+import type { Bill } from "@/lib/db/types/legislation";
+import type {
+  ChamberApprovedRevision,
+  OmnibusAmendmentRecord,
+  SupplyExpirationSummary,
+} from "@/lib/appropriations/rules/amendments";
+import type { NationalBudgetProfile } from "@/lib/appropriations/rules/countryBudgetProfile";
 import type { VoteShiftPreview } from "@/lib/legislature/voteShiftPreview";
 
 export interface BillDetail {
@@ -13,6 +20,17 @@ export interface BillDetail {
   passRule?: { rule: "majority" | "twoThirds"; label: string };
   title: string;
   summary: string;
+  supplyPlan?: Bill["supplyPlan"];
+  supplyStatement?: Bill["supplyStatement"];
+  supplyOutcome?: Bill["supplyOutcome"];
+  amendmentRevision?: number;
+  chamberApprovedRevision?: ChamberApprovedRevision;
+  pingPongRound?: number;
+  supplyAmendments?: OmnibusAmendmentRecord[];
+  canAmendOmnibus?: boolean;
+  amendOmnibusBlockedReason?: string | null;
+  supplyExpiration?: SupplyExpirationSummary | null;
+  budgetProfile?: NationalBudgetProfile;
   adminProposed?: boolean;
   fullText: string | null;
   stateId: string | null;

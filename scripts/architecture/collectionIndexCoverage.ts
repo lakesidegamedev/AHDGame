@@ -32,6 +32,8 @@ export const PRIMARY_KEY_INDEX_POLICIES: Readonly<Record<string, string>> = {
   npcscChairElections: "One chair election singleton, read and updated by the current _id.",
   resetLawEnactmentReceipts:
     "Law enactment inserts and replays one receipt by its deterministic bill receipt _id.",
+  retentionDownsampleStates:
+    "One transition watermark per world and downsampled collection, read and upserted by _id.",
   ro1992ElectoralProposals:
     "One parliament proposal is read and updated by fixed _id, with status and revision guards.",
   russianAssemblyOfficeArchives:

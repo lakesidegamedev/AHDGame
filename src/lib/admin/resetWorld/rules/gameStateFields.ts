@@ -35,6 +35,14 @@ const GAME_STATE_OPERATOR_FLAG_AUDIT_FIELDS = [
   "demographicsSystemVersionAt",
   "eraSystemEnabledBy",
   "eraSystemEnabledAt",
+  "appropriationsEnabledBy",
+  "appropriationsEnabledAt",
+  "universalTaxesEnabledBy",
+  "universalTaxesEnabledAt",
+  "annualAppropriationsEnforcementEnabledBy",
+  "annualAppropriationsEnforcementEnabledAt",
+  "partyPurgeEnabledBy",
+  "partyPurgeEnabledAt",
 ] as const;
 
 /** Retention reasons for fields on the persistent GameState singleton. */
@@ -118,9 +126,12 @@ export const STALE_PROGRESS_GAME_STATE_UNSET: Readonly<Record<string, "">> = Obj
   incomeBandIndexByCountry: "",
   incomeStartVintages: "",
   presidentialTenureByCountry: "",
+  ukCommonsSpeaker: "",
+  usPresidentialAmendment: "",
   europeanIntegration: "",
   eurozoneEnabled: "",
   euroAdoptedCountries: "",
   euroAdoptionAuthorizations: "",
   euroMonetaryUnion: "",
+  appropriationsStartTurn: "",
 });

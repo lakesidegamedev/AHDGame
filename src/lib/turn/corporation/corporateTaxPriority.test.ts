@@ -1,3 +1,4 @@
+import { RESET_V2_SEED_REVISION } from "@/lib/resetVersions/rules";
 import { creditCorpDividends } from "./corporationTurnPhases";
 import {
   settleCorporateOperatingCash,
@@ -397,4 +398,50 @@ it("withholds corporate dividend tax and services old payables before the recipi
   expect(await f.db.collection("federalBudget").findOne({ countryId: "US" })).toMatchObject({
     treasuryCashLocal: 60,
   });
+});
+
+it("routes preloaded operating tax to the active treasury exactly once", async () => {
+  const f = fixture();
+  f.memory.collection("gameState").docs.length = 0;
+  f.memory.seed("gameState", [
+    {
+      _id: "current",
+      preset: "2027-default",
+      currentTurn: 4,
+      resetWorldId: "world",
+      metricsSystemVersion: "v2",
+      cabinetSystemVersion: "v2",
+      resetVersionSeeds: Object.fromEntries(
+        (["cabinet", "metrics"] as const).map((system) => [
+          system,
+          {
+            worldId: "world",
+            sourceTurn: 1,
+            revision: RESET_V2_SEED_REVISION[system],
+            completedAt: "verified",
+            verificationHash: "hash",
+            countries: ["US"],
+          },
+        ])
+      ),
+    },
+  ]);
+  f.memory.seed("resetNationalTreasuries", [
+    { _id: "US", worldId: "world", countryId: "US", cash: 1000 },
+  ]);
+  const pay = () =>
+    settleCorporateOperatingCash(f.db, [f.snapshot], 4, now, 1, {
+      turn: 4,
+      preset: "2027-default",
+      treasuryCashLedgerEnabled: true,
+      rates: new Map([["USD", 1]]),
+      treasuryCurrencies: new Map([["US", "USD"]]),
+    });
+  await pay();
+  await pay();
+  expect(f.memory.collection("federalBudget").docs[0]).toMatchObject({
+    treasuryCashLocal: 0,
+    treasuryBalance: 70,
+  });
+  expect(f.memory.collection("resetNationalTreasuries").docs[0]).toMatchObject({ cash: 1070 });
 });

@@ -19,6 +19,13 @@ export const RESILIENT_WAGE_SHARE_SURPLUS_CAP = 0.55;
 export const COST_PASSTHROUGH_MAX_REF_MULTIPLIER = 1.2;
 
 /**
+ * Realized sell-through below which automatic cost floors release so a tiny
+ * residual sale (e.g. 1-5% of offered units) cannot trap a seller above
+ * market clearing indefinitely.
+ */
+export const COST_FLOOR_RELEASE_SELL_THROUGH = 0.25;
+
+/**
  * Computes a resilient floor for an automatic seller's ask when input costs
  * rise during a shortage.
  *
@@ -38,11 +45,13 @@ export function costPassthroughAskFloor(input: {
   highestBuyerBid?: number;
   /** True when the seller sold nothing last turn (deep oversupply). */
   soldNothingLastTurn?: boolean;
+  /** True when realized sell-through fell below COST_FLOOR_RELEASE_SELL_THROUGH. */
+  lowSellThroughLastTurn?: boolean;
   /** Optional market ceiling multiplier above reference price. */
   maxMultiplier?: number;
 }): number {
   const candidate = Number.isFinite(input.candidateAsk) ? Math.max(0, input.candidateAsk) : 0;
-  if (input.soldNothingLastTurn) return candidate;
+  if (input.soldNothingLastTurn || input.lowSellThroughLastTurn) return candidate;
   const units =
     Number.isFinite(input.offeredUnits) && input.offeredUnits > 0 ? input.offeredUnits : 0;
   const variable =

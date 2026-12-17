@@ -126,6 +126,33 @@ describe("physical producer preparation", () => {
     expect(scratch.recipeLocations.size).toBe(3);
   });
 
+  it("shares base prices across local recipes and keeps their bids separate", () => {
+    const { input, sector } = fixture();
+    const scratch = createProducerPhysicalScratch();
+    const freight: CorporateSector = {
+      ...sector,
+      sectorType: "logistics",
+      strategyId: "freight_only",
+    };
+    const sites: CorporateSector[] = [
+      sector,
+      freight,
+      { ...freight, stateId: "TX" },
+      { ...sector, countryId: "DE" },
+    ];
+    for (const site of sites) {
+      const facts = { ...input, sector: site };
+      expect(prepareProducerPhysicalSector({ ...facts, scratch })).toStrictEqual(
+        prepareProducerPhysicalSector(facts)
+      );
+    }
+    const [finance, logistics, otherState, otherCountry] = scratch.recipeLocations.values();
+    expect(finance.marketBases).toBe(logistics.marketBases);
+    expect(finance.byTech).not.toBe(logistics.byTech);
+    expect(logistics.marketBases).not.toBe(otherState.marketBases);
+    expect(finance.marketBases).not.toBe(otherCountry.marketBases);
+  });
+
   it("shares the output market across plant vintages while keeping the input bid limits", () => {
     const { input, sector } = fixture();
     const scratch = createProducerPhysicalScratch();
@@ -147,6 +174,33 @@ describe("physical producer preparation", () => {
     expect(scratch.recipeLocations.size).toBe(1);
     expect(old.outputs).toStrictEqual(recent.outputs);
     expect(old.inputs).not.toStrictEqual(recent.inputs);
+  });
+
+  it("shares neutral quotes across firms without sharing payroll or changed commodity rates", () => {
+    const { input } = fixture();
+    const scratch = createProducerPhysicalScratch();
+    const quote = (tech: typeof NEUTRAL_TECH_EFFECTS) => {
+      const facts = {
+        ...input,
+        corporation: makeCorporation({ countryId: "US" }),
+        resolvedTechEffects: tech,
+      };
+      const cached = prepareProducerPhysicalSector({ ...facts, scratch });
+      expect(cached).toStrictEqual(prepareProducerPhysicalSector(facts));
+      return cached.prepared.plan.inputs;
+    };
+    const first = quote(NEUTRAL_TECH_EFFECTS);
+    const second = quote({
+      ...NEUTRAL_TECH_EFFECTS,
+      laborCostMultiplier: 0.9,
+      inputRateMult: { software: 1, coal: 0.8 },
+      outputRateMult: { financial_services: 1, steel: 1.5 },
+    });
+    expect(second).toBe(first);
+    expect(quote({ ...NEUTRAL_TECH_EFFECTS, inputRateMult: { software: 1.1 } })).not.toBe(first);
+    expect(
+      quote({ ...NEUTRAL_TECH_EFFECTS, outputRateMult: { financial_services: 1.2 } })
+    ).not.toBe(first);
   });
 
   it("reuses normalized recipes for matching strategy, tech and policy inputs", () => {
@@ -745,6 +799,39 @@ describe("physical producer preparation", () => {
     (sector as unknown as { producerSettlement: unknown }).producerSettlement = receipt(60000);
     // Losing money with output unsold: the output rules cut it.
     expect(prepareProducerPhysicalSector(input).prepared.plan.plannedRunShare).toBeLessThan(1);
+  });
+
+  it("keeps a full plant plan when individual lines cannot raise it", () => {
+    const { input, env, sector } = fixture();
+    Object.assign(sector, { sectorType: "chemical_industries", strategyId: "standard" });
+    env.runPlanStage = 1;
+    env.captiveDeliveryStage = 1;
+    Object.assign(sector, {
+      producerSettlement: {
+        turn: env.currentTurn - 1,
+        activeUnits: 100,
+        producedUnits: 100,
+        offeredUnits: 100,
+        soldUnits: 100,
+        plannedRunShare: 1,
+        revenue: 2000,
+        inputsConsumed: 100,
+        products: ["chemicals", "plastics"].map((commodity) => ({
+          commodity,
+          book: "world",
+          producedUnits: 50,
+          offeredUnits: 50,
+          soldUnits: 50,
+          revenue: 1000,
+          ownSiteDemandUnits: 50,
+          internalDeliveredUnits: 0,
+        })),
+      },
+    });
+    for (const stage of [0, 1, 2] as const) {
+      env.jointRunStage = stage;
+      expect(prepareProducerPhysicalSector(input).prepared.plan.plannedRunShare).toBe(1);
+    }
   });
 
   it("runs a two-product plant at its sold-out dear line, not its glutted cheap one, under the joint run stage", () => {

@@ -15,6 +15,7 @@
  */
 
 import { RESEARCH_TELEMETRY_RETENTION_TURNS } from "@/lib/telemetry/research/rules";
+import { retentionConfig } from "@/lib/config/retention";
 import { TX_TTL_TURNS } from "@/lib/db/types/financialTxLog";
 
 export enum RetentionMode {
@@ -24,9 +25,6 @@ export enum RetentionMode {
   ARCHIVE_DELETE_GUARD = "ARCHIVE_DELETE_GUARD",
   /** Archive old rows, then keep only ~1/K of them (thin the chart series). */
   DOWNSAMPLE = "DOWNSAMPLE",
-  /** Archive a copy to R2 but DELETE NOTHING (event-sourced; needs a stored
-   *  counter before old rows can be safely removed). */
-  ARCHIVE_ONLY_NO_DELETE = "ARCHIVE_ONLY_NO_DELETE",
 }
 
 export type GuardKind = "MAX_PER_GROUP" | "MIN_PER_GROUP";
@@ -35,12 +33,10 @@ interface RetentionPolicyOptions {
   collection: string;
   /** Field holding the turn number the row belongs to. */
   timeKey: string;
-  /** Turns of granular history to KEEP live. */
-  windowTurns: number;
   mode: RetentionMode;
   /** For *_GUARD modes: the row to protect per group. */
   guard?: { groupField: string; kind: GuardKind };
-  /** For DOWNSAMPLE: keep ~1/keepEveryK of rows older than the window. */
+  /** For DOWNSAMPLE: keep every Kth turn from the persisted transition cutoff. */
   keepEveryK?: number;
   /**
    * When the timeKey is frequently null, also treat a row as old if it has no
@@ -52,11 +48,15 @@ interface RetentionPolicyOptions {
   batchLimit?: number;
 }
 
+type RetentionWindow =
+  { windowTurns: number; windowDays?: never } | { windowTurns?: never; windowDays: () => number };
+
 export const DEFAULT_KEEP_EVERY_K = 6;
 export const BOUNDED_RETENTION_ROWS_PER_PASS = 20_000;
+export const DOWNSAMPLE_ARCHIVE_KEY = "retentionArchiveKey";
 
 const policies = [
-  // ── Money / audit LOGS — no chart or display reads these ──────────────────
+  // Money and audit logs
   {
     collection: "financialTxLog",
     timeKey: "turn",
@@ -87,7 +87,7 @@ const policies = [
     createdAtFallback: "ts",
     note: "Unified forensics/alt-detection audit spine. TTL backstop on expiresAt; archive-before-delete.",
   },
-  // ── Research telemetry panels (#2331, #2332): export window + 1 day ───────
+  // Research telemetry panels
   {
     collection: "countryTurnTelemetry",
     timeKey: "turn",
@@ -103,14 +103,14 @@ const policies = [
     mode: RetentionMode.ARCHIVE_DELETE,
     note: "Research whole-market securities rows (about 600 B per security). Same window as the country panel.",
   },
-  // ── Archive + delete WITH a protected guard row ───────────────────────────
+  // Guard a row used by live balance calculations.
   {
     collection: "corporationHistory",
     timeKey: "turn",
     windowTurns: 168,
     mode: RetentionMode.ARCHIVE_DELETE_GUARD,
     guard: { groupField: "corporationId", kind: "MAX_PER_GROUP" },
-    note: "Per-corp latest row feeds live IMF-cap/dividend/tax math — never delete it.",
+    note: "Per-corp latest row feeds live IMF-cap, dividend and tax math.",
   },
   {
     collection: "portfolioHistory",
@@ -158,7 +158,8 @@ const policies = [
     windowTurns: 72,
     mode: RetentionMode.DOWNSAMPLE,
     keepEveryK: DEFAULT_KEEP_EVERY_K,
-    note: "NAV time-series (navChange1/24/48 within window); snapshot is output not input.",
+    batchLimit: BOUNDED_RETENTION_ROWS_PER_PASS,
+    note: "NAV time series. The window covers navChange1/24/48.",
   },
   {
     collection: "orgRegLedger",
@@ -166,6 +167,7 @@ const policies = [
     windowTurns: 72,
     mode: RetentionMode.DOWNSAMPLE,
     keepEveryK: DEFAULT_KEEP_EVERY_K,
+    batchLimit: BOUNDED_RETENTION_ROWS_PER_PASS,
     note: "Only a 24-turn sparkline is read; current Reg lives on statePartyOrg.",
   },
   {
@@ -174,20 +176,27 @@ const policies = [
     windowTurns: 72,
     mode: RetentionMode.DOWNSAMPLE,
     keepEveryK: DEFAULT_KEEP_EVERY_K,
+    batchLimit: BOUNDED_RETENTION_ROWS_PER_PASS,
     note: "Audit-redundant; PS balance lives on politicalParties.politicalStrength.",
   },
-  // ── Archive only — event-sourced, cannot delete yet ───────────────────────
   {
     collection: "actionLogs",
     timeKey: "turn",
     windowTurns: 168,
-    mode: RetentionMode.ARCHIVE_ONLY_NO_DELETE,
-    note: "Achievements + abuse detection count cumulatively from this. Needs a stored counter before any delete.",
+    mode: RetentionMode.ARCHIVE_DELETE,
+    note: "Keep raw recent actions. Older actions have a compact lifetime read model and a verified encrypted archive.",
   },
-  // NOTE: primarySnapshots keys on `recordedAt` (no `turn`) — deferred until a
-  //       date-based policy is added.
-] as const satisfies readonly RetentionPolicyOptions[];
+  {
+    collection: "primarySnapshots",
+    timeKey: "recordedAt",
+    windowDays: retentionConfig.primarySnapshotDays,
+    mode: RetentionMode.ARCHIVE_DELETE,
+    batchLimit: BOUNDED_RETENTION_ROWS_PER_PASS,
+    note: "Archive historical primary charts beyond the live wall-clock window.",
+  },
+] as const satisfies readonly (RetentionPolicyOptions & RetentionWindow)[];
 
 export type RetentionCollection = (typeof policies)[number]["collection"];
-export type RetentionPolicy = RetentionPolicyOptions & { collection: RetentionCollection };
+export type RetentionPolicy = RetentionPolicyOptions &
+  RetentionWindow & { collection: RetentionCollection };
 export const RETENTION_POLICIES: readonly RetentionPolicy[] = policies;

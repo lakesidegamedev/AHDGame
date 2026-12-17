@@ -48,28 +48,40 @@ export async function POST(request: Request, { params }: Params) {
       return errorResponse(409, "This resolution is closed");
     }
 
-    // Determine voter identity: character shareholder first, then corporate
-    // shareholder (CEO of a corporation that holds shares in this corp).
-    let voterKey = character._id.toHexString();
+    const characterKey = character._id.toHexString();
     const charShareholding = (corp.shareholders ?? []).some(
       (sh) => sh.characterId?.equals(character._id) && (sh.shares ?? 0) > 0
     );
-    if (!charShareholding) {
-      const managedCorps = await corporationsCollection(db)
-        .find({ ceoId: character._id, ceoType: { $ne: "npp" } }, { projection: { _id: 1 } })
-        .toArray();
-      const holdingCorp = managedCorps.find((mc) =>
-        (corp.shareholders ?? []).some(
-          (sh) => sh.corporationId?.equals(mc._id) && (sh.shares ?? 0) > 0
-        )
-      );
-      if (holdingCorp) {
-        voterKey = `corp:${holdingCorp._id.toHexString()}`;
-      } else if (!((resolution.snapshotShares?.[voterKey] ?? 0) > 0)) {
-        return errorResponse(403, "Only shareholders at the snapshot may vote");
+    const managedCorps = await corporationsCollection(db)
+      .find({ ceoId: character._id, ceoType: { $ne: "npp" } }, { projection: { _id: 1 } })
+      .toArray();
+    const holdingCorp = managedCorps.find((mc) =>
+      (corp.shareholders ?? []).some(
+        (sh) => sh.corporationId?.equals(mc._id) && (sh.shares ?? 0) > 0
+      )
+    );
+    const hasSnapshot = (key: string) => (resolution.snapshotShares?.[key] ?? 0) > 0;
+    const holdingKeys = managedCorps
+      .map((mc) => `corp:${mc._id.toHexString()}`)
+      .filter(hasSnapshot);
+    const holderKeys = [...holdingKeys, characterKey];
+    const existingVoterKey = holderKeys.find((key) => resolution.votes?.[key] !== undefined);
+    let voterKey = existingVoterKey ?? null;
+    if (!voterKey) {
+      const preferredCorpKey = holdingCorp
+        ? `corp:${holdingCorp._id.toHexString()}`
+        : holdingKeys[0];
+      if (charShareholding && hasSnapshot(characterKey)) {
+        voterKey = characterKey;
+      } else if (preferredCorpKey && hasSnapshot(preferredCorpKey)) {
+        voterKey = preferredCorpKey;
+      } else if (holdingKeys[0]) {
+        voterKey = holdingKeys[0];
+      } else if (hasSnapshot(characterKey)) {
+        voterKey = characterKey;
       }
     }
-    if (!((resolution.snapshotShares?.[voterKey] ?? 0) > 0)) {
+    if (!voterKey || !hasSnapshot(voterKey)) {
       return errorResponse(403, "Only shareholders at the snapshot may vote");
     }
 
@@ -86,7 +98,7 @@ export async function POST(request: Request, { params }: Params) {
         },
       }
     );
-    if (updated.modifiedCount !== 1) return errorResponse(409, "This resolution is closed");
+    if (updated.matchedCount !== 1) return errorResponse(409, "This resolution is closed");
 
     const votes = { ...resolution.votes, [voterKey]: parsed.data.vote };
     return NextResponse.json({

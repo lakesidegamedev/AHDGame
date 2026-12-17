@@ -1,5 +1,10 @@
 import { loadLatestStoreSales } from "@/lib/stores/loadStoreSales";
-import { storeUnmetRunUnits } from "@/lib/stores/rules/storeRules";
+import {
+  resolveCapexLivePriceMap,
+  resolveLiveCapexBomShare,
+  sectorBomLivePriceIndex,
+} from "@/lib/corporations/rules/capexBom";
+import { storeUnmetDailyUnits } from "@/lib/stores/rules/storeRules";
 import { logger } from "@/lib/observability/logger";
 import { recipeKey } from "@/lib/market/producerMarket/fundedRestartRules";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
@@ -12,7 +17,8 @@ import {
 } from "@/lib/turn/npp/rules/shortageGrowthFinance";
 import { wholePlantsOn } from "@/lib/corporations/wholePlants/rules";
 import { loadGroupDirectionMembership } from "./npp/groupDirectionMembership";
-import { staggerPhase } from "./staggerPhase";
+import { ceoLevel } from "@/lib/corporations/rules/nppCeoCareer";
+import { corporationLane } from "@/lib/corporations/caretakerCeo";
 /**
  * NPP corporation decisions use shared market and funding observations.
  * processNppCorporationDecisions loads them and prepares corporation and sector writes.
@@ -44,6 +50,7 @@ import {
 import type { Db, ObjectId } from "mongodb";
 import { buildAutopilotProposalOps } from "./npp/autopilotProposals";
 import type { Corporation, CorporateSector, State } from "@/lib/db/types";
+import type { CorporationType } from "@/lib/constants/corporations";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { currencyForCountry } from "@/lib/currency/sectorFxSpread";
 import { netPerTurnDebtServiceAnchor } from "@/lib/bonds/corpBondCashflows";
@@ -60,7 +67,11 @@ export {
   type CommodityPriceRatioFn,
 } from "@/lib/turn/npp/marketSignals";
 
-import { criticalLogisticsStaggerEligible, glutStaggerEligible } from "@/lib/turn/npp/cohort";
+import {
+  cohortTailModulusEligible,
+  criticalLogisticsStaggerEligible,
+  glutStaggerEligible,
+} from "@/lib/turn/npp/cohort";
 
 export { GLUT_STATE_CHANGE_STAGGER, glutStaggerEligible } from "@/lib/turn/npp/cohort";
 export {
@@ -301,10 +312,7 @@ async function processNppCorporationDecisions(
   }
   const nppCorps = parity
     ? eligibleNppCorps.filter((corp) =>
-        parity.modulus === 4
-          ? glutStaggerEligible(corp._id.toString(), parity.remainder) ||
-            glutStaggerEligible(corp._id.toString(), parity.remainder + 4)
-          : staggerPhase(corp._id.toString(), parity.modulus) === parity.remainder
+        cohortTailModulusEligible(corp._id.toString(), parity.remainder, parity.modulus)
       )
     : eligibleNppCorps;
 
@@ -379,13 +387,29 @@ async function processNppCorporationDecisions(
             lowFillTurns: 1,
             forSale: 1,
             constructionFinancing: 1,
+            wageLevel: 1,
+            demandIdleTurns: 1,
+            cutoverTransition: 1,
+            cutoverStruggling: 1,
+            cutoverConvertedAtTurn: 1,
+            effectiveProfitMargin: 1,
+            parentDirectedStrategy: 1,
+            otherOpexPerUnitAnchor: 1,
+            capacityUtilization: 1,
+            nppFoundedTurn: 1,
+            plantsStartTurn: 1,
+            constructionInProgressAnchor: 1,
+            operatingCapacityUnits: 1,
+            pricingPosture: 1,
+            effectivePosture: 1,
+            pricingMode: 1,
           },
         }
       )
       .toArray(),
     ceoNppIds.length > 0
       ? (await getNppsCollection(db))
-          .find({ _id: { $in: ceoNppIds } }, { projection: { personality: 1 } })
+          .find({ _id: { $in: ceoNppIds } }, { projection: { personality: 1, ceoTrackRecord: 1 } })
           .toArray()
       : Promise.resolve([]),
     commodityPricesCollection(db)
@@ -422,6 +446,9 @@ async function processNppCorporationDecisions(
     ceoNpps,
     allSectors,
     commodityPriceDocs
+  );
+  const trackRecordByNppId = new Map(
+    ceoNpps.map((npp) => [npp._id.toString(), npp.ceoTrackRecord])
   );
   const { priceRatioOf, statePriceRatioOf, stateDemandOf, stateInputAvailabilityOf } =
     buildNppPriceSignals(priceByCommodity);
@@ -518,6 +545,7 @@ async function processNppCorporationDecisions(
     transitionFirstFundedTurn != null ? (strategyGate?.worldEpochId ?? undefined) : undefined;
   const stateControlled = computeStateControlledBuckets(globalSectors, nationalCorpIds);
   placementSignals.activeMarketBuckets = buildActiveMarketBuckets(globalSectors);
+  placementSignals.inPassFoundingsByCell = new Map<string, number>();
   const saturationIndex = buildMarketSaturationIndex(globalSectors, fundedWorldEpoch);
   // The index is a snapshot of this turn's sectors and nothing in the pass
   // writes it, so a cell's saturation is one number for the whole cohort. The
@@ -601,9 +629,9 @@ async function processNppCorporationDecisions(
         ? 0
         : cell.sectorType === "retail"
           ? // Stores make nothing: their gap is household demand routed to stores
-            // that the state's stores could not serve last turn.
+            // that the state's stores could not serve last turn, in daily capacity units.
             storeSalesLast
-            ? storeUnmetRunUnits(storeSalesLast.sales.coverageByState, cell.stateId)
+            ? storeUnmetDailyUnits(storeSalesLast.sales.coverageByState, cell.stateId)
             : null
           : cellUnmetDemandUnits({
               supplyMix,
@@ -637,6 +665,9 @@ async function processNppCorporationDecisions(
   // Rival index for capacity-decision telemetry, off the already-loaded
   // `globalSectors` snapshot: no turn-path reads. See capacityDecisionTelemetry.
   const competitorsByBucket = buildCapacityCompetitorIndex(globalSectors);
+  const cellCompetitorCount = makeCapacityCompetitorCounter(competitorsByBucket);
+  placementSignals.competitorCountOf = (cell) =>
+    cellCompetitorCount(cell.stateId, cell.sectorType, "");
   // Sector concentration off the same snapshot, so reinvestment can lean growth
   // toward the firms behind a dominant leader. No extra read.
   const concentrationBySector = computeSectorConcentration(
@@ -685,6 +716,9 @@ async function processNppCorporationDecisions(
               nppDividendAfterTaxStage?: number;
               nppGrowthPerProductFillStage?: number;
               plantBuildPriceScale?: number;
+              capexLiveBomStage?: number;
+              capexLiveBomStartTurn?: number;
+              materialCapexStage?: number;
             } & ShortageGrowthFinanceConfigInput
           >(db).findOne(
             { _id: "default" as never },
@@ -699,6 +733,9 @@ async function processNppCorporationDecisions(
                 nppDividendAfterTaxStage: 1,
                 nppGrowthPerProductFillStage: 1,
                 plantBuildPriceScale: 1,
+                capexLiveBomStage: 1,
+                capexLiveBomStartTurn: 1,
+                materialCapexStage: 1,
                 nppShortageGrowthFinanceCandidateLimit: 1,
                 nppShortageGrowthFinanceMaxPaybackTurns: 1,
                 nppShortageGrowthFinanceMaxExposureProfitTurns: 1,
@@ -758,11 +795,28 @@ async function processNppCorporationDecisions(
     productFillStage = nppGameConfig?.nppGrowthPerProductFillStage ?? 0;
     captiveDeliveryStage = nppGameConfig?.producerCaptiveDeliveryStage ?? 0;
     const nationalShareOf = buildNppNationalShareResolver(globalSectors);
+    const materialCapexEnabled = (nppGameConfig?.materialCapexStage ?? 0) >= 1;
+    const capexLiveBomShare = resolveLiveCapexBomShare(nppGameConfig, turn);
+    const allPriceDocs = [...priceByCommodity.values()];
+    const livePriceMapByCountry = new Map<string, ReturnType<typeof resolveCapexLivePriceMap>>();
+    const livePricesOf = (countryId: string) => {
+      let map = livePriceMapByCountry.get(countryId);
+      if (!map) {
+        map = resolveCapexLivePriceMap(allPriceDocs, countryId, eraUnitScale);
+        livePriceMapByCountry.set(countryId, map);
+      }
+      return map;
+    };
+    const liveBomPriceIndexOf = (sectorType: CorporationType, countryId: string) =>
+      sectorBomLivePriceIndex(sectorType, livePricesOf(countryId), eraUnitScale);
     plants = {
       enabled: true,
       year: plantsYear,
       eraUnitScale,
       buildPriceScale: resolvePlantBuildPriceScale(nppGameConfig?.plantBuildPriceScale),
+      capexLiveBomShare,
+      liveBomPriceIndexOf,
+      ...(materialCapexEnabled ? { materialCapexEnabled: true, livePricesOf } : {}),
       preset: resolvePresetIdFromGameState(strategyGate),
       primeRateOf: (cid) => primeByCountry.get(cid) ?? 0,
       costOfLivingOf: (sid) => colByState.get(sid) ?? null,
@@ -879,31 +933,29 @@ async function processNppCorporationDecisions(
   // Shortage per recipe (AI restarts) and per book (short-lane growth finance)
   // from the latest funded settlement, in one projected read.
   const shortageGrowthFinanceOn = shortageGrowthFinanceConfig != null && fundedWorldEpoch != null;
-  const latestFundedOutcome =
-    (fundedRestartStage >= 1 || shortageGrowthFinanceOn) &&
-    transitionFirstFundedTurn != null &&
-    strategyGate?.worldEpochId
-      ? (
-          await producerMarketOutcomesCollection<{
-            worldEpoch: string;
-            turn: number;
-            recipePressure?: Record<string, number>;
-            bookPressure?: Record<string, number>;
-          }>(db)
-            .find(
-              { worldEpoch: strategyGate.worldEpochId, turn: { $lte: turn } },
-              {
-                projection: {
-                  ...(fundedRestartStage >= 1 ? { recipePressure: 1 } : {}),
-                  ...(shortageGrowthFinanceOn ? { bookPressure: 1 } : {}),
-                },
-              }
-            )
-            .sort({ turn: -1 })
-            .limit(1)
-            .toArray()
-        )[0]
-      : undefined;
+  let latestFundedOutcome;
+  if ((fundedRestartStage >= 1 || shortageGrowthFinanceOn) && fundedWorldEpoch) {
+    const outcomes = producerMarketOutcomesCollection<{
+      _id: string;
+      worldEpoch: string;
+      turn: number;
+      recipePressure?: Record<string, number>;
+      bookPressure?: Record<string, number>;
+    }>(db);
+    const projection = {
+      ...(fundedRestartStage >= 1 ? { recipePressure: 1 } : {}),
+      ...(shortageGrowthFinanceOn ? { bookPressure: 1 } : {}),
+    };
+    latestFundedOutcome =
+      (await outcomes.findOne(
+        { _id: `${fundedWorldEpoch}:${turn}`, worldEpoch: fundedWorldEpoch, turn },
+        { projection }
+      )) ??
+      (await outcomes.findOne(
+        { worldEpoch: fundedWorldEpoch, turn: { $lte: turn } },
+        { sort: { turn: -1 }, projection }
+      ));
+  }
   const recipePressureByKey =
     fundedRestartStage >= 1 && latestFundedOutcome
       ? new Map(Object.entries(latestFundedOutcome.recipePressure ?? {}))
@@ -975,8 +1027,15 @@ async function processNppCorporationDecisions(
       const corpFxRate = (corpCurrency && fxByCurrency.get(corpCurrency)) || 1;
       const entryCohortEligible = glutStaggerEligible(corp._id.toString(), turn);
       const criticalLogisticsEligible = criticalLogisticsStaggerEligible(corp._id.toString(), turn);
+      const lane = corporationLane(corp);
+      const nppTrack = corp.ceoId ? trackRecordByNppId.get(corp.ceoId.toString()) : undefined;
+      const effectiveCeoLevel = corp.ceoPay?.level ?? ceoLevel(lane ? nppTrack?.[lane] : undefined);
       const decisionContext: NppCorpDecisionContext = {
         corp,
+        ceoLevel: effectiveCeoLevel,
+        ceoAlignment: corp.ceoPay?.alignment,
+        compensationTier: corp.operatorPolicy?.compensationTier,
+        cohortStepTurns: parity?.modulus ?? 1,
         groupDirection: groupMembership?.eligibleManagementRoots?.has(
           groupMembership.rootByCorpId.get(corp._id.toString()) ?? ""
         )

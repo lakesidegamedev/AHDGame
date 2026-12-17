@@ -416,6 +416,43 @@ describe("producer market native parity", () => {
     }
   );
 
+  it.runIf(addonPresent)(
+    "matches the fallback manifest across native batches and a late unsupported row",
+    async () => {
+      // Five rows per dictionary and enough dictionaries to submit multiple batches.
+      const content = "x".repeat(620_000);
+      const orders: Record<string, unknown>[] = Array.from({ length: 130 }, (_, i) => ({
+        id: String(i),
+        description: i < 45 ? content + i : "tail",
+      }));
+      for (const unsupported of [false, true]) {
+        if (unsupported) orders[129].extra = { nested: true };
+        // Make direct chunks available for reuse before the table. Include
+        // multibyte text and a shorter final chunk to catch stale trailing data.
+        const targets = unsupported
+          ? []
+          : Array.from({ length: 1025 }, (_, i) => ({ id: i, site: "工".repeat(6100) }));
+        const source = { targets, result: { tradeReceipt: { orders } } };
+        selectBackend("wasm");
+        const fallback = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+        selectBackend("napi");
+        const native = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+        expect(native.chunks.length).toBeGreaterThan(12);
+        expect(native.chunks.map((chunk) => chunk._id)).toEqual(
+          fallback.chunks.map((chunk) => chunk._id)
+        );
+        expect(native.digest).toBe(fallback.digest);
+        for (const { _id, payload } of native.chunks) {
+          const compressed =
+            typeof payload === "string" ? Buffer.from(payload, "base64") : payload.buffer;
+          expect(createHash("sha256").update(zstdDecompressSync(compressed)).digest("hex")).toBe(
+            _id
+          );
+        }
+      }
+    }
+  );
+
   it.runIf(addonPresent)("matches JS lane quotes across profit ties and owner exclusion", () => {
     selectBackend("napi");
     const native = nativeLaneQuoter()!;
@@ -461,6 +498,11 @@ describe("producer market native parity", () => {
       request(8 + 1e-12, false, false),
       request(9.9 - 8 * Number.EPSILON, true, true),
       request(9.9 + 8 * Number.EPSILON, true, true),
+      {
+        ...request(8, true, true),
+        input: { ...request(8, true, true).input, offeredUnits: 0 },
+        ownUnits: 0,
+      },
     ];
     expect(quoteProducersOnLaneBooks(requests, native)).toStrictEqual(
       requests.map(({ input, book, sellerAccountId, ownPrice, ownUnits, exact }) =>
@@ -540,6 +582,84 @@ describe("producer market native parity", () => {
       expect(new Set(staged)).toEqual(new Set(nativeReceipt.chunks.map(({ _id }) => _id)));
     }
   );
+
+  it.runIf(addonPresent)("keeps local sellers aligned across a skipped middle price", () => {
+    const lane = { commodity: "steel", book: "world", countryId: "US" };
+    const input: RustMarketInput = {
+      turn: 10,
+      demandCurve: { priceSensitivity: 2, preferenceByAccount: {} },
+      accounts: [
+        { id: "seller", cash: 0 },
+        { id: "buyer", cash: 100 },
+      ],
+      offers: [30, 0.000001, 12, 8].map((units, i) => ({
+        ...lane,
+        id: "offer" + i,
+        accountId: "seller",
+        units,
+        unitPrice: Math.min(i + 1, 3),
+      })),
+      orders: [
+        {
+          ...lane,
+          id: "order",
+          accountId: "buyer",
+          units: 15,
+          maximumUnitPrice: 3,
+          homeCountryFirst: true,
+        },
+      ],
+    };
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
+    const reference = settleProducerMarket(input);
+    expect(reference.offers[0].deliveredUnits).toBeGreaterThan(0);
+    expect(reference.offers[1].deliveredUnits).toBe(0);
+    expect(reference.offers[2].deliveredUnits).toBeGreaterThan(0);
+    expect(reference.offers[3].deliveredUnits).toBeGreaterThan(0);
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    for (const backend of ["wasm", "napi"] as const) {
+      selectBackend(backend);
+      expect(diffProducerMarketResults(runRustSettleProducerMarket(input)!, reference)).toEqual([]);
+    }
+  });
+
+  it.runIf(addonPresent)("redistributes a capped buyer's share across routes at two prices", () => {
+    const lane = { commodity: "steel", book: "world" };
+    const input: RustMarketInput = {
+      turn: 10,
+      demandCurve: { priceSensitivity: 2, preferenceByAccount: {} },
+      accounts: [
+        { id: "seller", cash: 0 },
+        { id: "limited", cash: 1.75 },
+        { id: "group", cash: 100 },
+        { id: "buyer", cash: 100 },
+      ],
+      offers: [
+        { ...lane, id: "low", accountId: "seller", units: 41, unitPrice: 1 },
+        { ...lane, id: "high", accountId: "seller", units: 19, unitPrice: 2 },
+      ],
+      orders: ["limited", "group", "group", "buyer"].map((accountId, i) => ({
+        ...lane,
+        id: String(i),
+        accountId,
+        units: 30 + i / 3,
+        maximumUnitPrice: 2,
+        fairShare: true,
+        ...(i === 1 ? { eligibleOfferIds: ["low"] } : {}),
+        ...(accountId === "group" ? { spendGroup: { id: "joint", maximumSpend: 13 } } : {}),
+      })),
+    };
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
+    const reference = settleProducerMarket(input);
+    expect(reference.orders[0].cost).toBeCloseTo(1.75);
+    expect(reference.orders[1].cost + reference.orders[2].cost).toBeCloseTo(13);
+    expect(reference.orders[3].deliveredUnits).toBeGreaterThan(20);
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    for (const backend of ["wasm", "napi"] as const) {
+      selectBackend(backend);
+      expect(diffProducerMarketResults(runRustSettleProducerMarket(input)!, reference)).toEqual([]);
+    }
+  });
 
   it.runIf(addonPresent)(
     "prunes floating-point dust and overpriced tail fills with JS/WASM/N-API parity",

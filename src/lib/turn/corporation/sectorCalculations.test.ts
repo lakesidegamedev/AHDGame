@@ -8,6 +8,7 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
+import { rankSbaCompanies } from "@/lib/mechanicalLaws/sbaSize";
 import { processSectors } from "./sectorCalculations";
 import type { CorporationLookups } from "./types";
 import type { LabourContext } from "@/lib/labour/laborCost";
@@ -454,16 +455,8 @@ describe("marketing settlement", () => {
       .filter((op) => op.updateOne.filter._id.equals(corp._id))
       .reduce((sum, op) => sum + (op.updateOne.update.$inc?.liquidCapital ?? 0), 0);
 
-  // #889 double-pay fix. A seller books the advertising it sells as ordinary
-  // sector revenue, so income/tax keep it; crediting the settlement receipt ON
-  // TOP would pay it twice in cash. The settlement now nets each seller's
-  // delivered value out of its cash leg (mirroring the buyer's cost add-back),
-  // so a FUNDED seller's settlement receipt exactly cancels the netted delivered
-  // value and its settlement cash contribution is zero. World-money conservation
-  // is the prod invariant delivered-value == booked-ad-revenue (the netted value
-  // re-enters as the seller's own sector revenue), which lives in the
-  // delivered-value module + integration path, not this decoupled fixture.
-  // Here we pin the mechanical contract, across two currencies.
+  // Net each funded seller's ad-settlement receipt against its cash leg so
+  // booked sector revenue is not double-paid in cash.
   it("nets each funded seller's settlement receipt out of its cash leg", () => {
     // Buyer carries only a marketing budget (no sector), so its delta is exactly
     // the marketing it pays, uncluttered by sector income.
@@ -1178,6 +1171,43 @@ describe("corporate tax deduction", () => {
     expect(result.totalIncomeGenerated).toBeCloseTo(1000 * EFF_MARGIN_100 * 0.8, 1);
   });
 
+  it("applies SBA tax relief on market cap rank even with sixteen domestic sites", () => {
+    const run = (sharePrice: number) => {
+      const corp = makeCorp({ sharePrice, ceoType: "character", liquidCurrencyCode: "USD" });
+      const sectors = Array.from({ length: 16 }, () =>
+        makeSector(corp._id, {
+          countryId: "US",
+          stateId: "US-CA",
+          revenue: 24000,
+          profitMargin: 50,
+          targetGrowthRate: 0,
+          currentGrowthRate: 0,
+        })
+      );
+      const lookups = baseLookups([corp], sectors);
+      lookups.domesticCorpTaxRateByCountry.set("US", 20);
+      lookups.domesticStateCorpTaxRateByState.set("US-CA", 10);
+      lookups.smallBusinessTaxReductionPctByCountry = new Map([["US", 50]]);
+      lookups.smallBusinessRanks = rankSbaCompanies(
+        [
+          corp,
+          makeCorp({ sharePrice: 6, liquidCurrencyCode: "CAD" }),
+          makeCorp({ sharePrice: 0.1, ceoType: "npp", liquidCurrencyCode: "USD" }),
+        ],
+        new Map([
+          ["USD", 1],
+          ["CAD", 2],
+        ])
+      );
+      return processSectors(lookups, 1, new Date()).corpSnapshots[0];
+    };
+    const small = run(2);
+    const large = run(4);
+    expect(large.federalTaxPaid).toBeGreaterThan(0);
+    expect(small.federalTaxPaid).toBeCloseTo(large.federalTaxPaid / 2, 2);
+    expect(small.stateTaxPaid).toBeCloseTo(large.stateTaxPaid, 2);
+  });
+
   it("applies both federal and state tax per-sector (single-country baseline)", () => {
     const corp = makeCorp({ headquartersState: "US-CA", countryId: "US" });
     const sector = makeSector(corp._id, {
@@ -1211,6 +1241,35 @@ describe("corporate tax deduction", () => {
     });
     // Total pre-dividend income after tax = 500 - 150 = 350
     expect(result.totalIncomeGenerated).toBeCloseTo(350, 1);
+  });
+
+  it("keeps the tax rates and profits of several sites aligned through assessment", () => {
+    const corp = makeCorp({ headquartersState: "US-CA", countryId: "US" });
+    const sites = ["US-TX", "US-CA", "US-TX"].map((stateId, index) =>
+      makeSector(corp._id, {
+        stateId,
+        countryId: "US",
+        revenue: 24_000 * (index + 1),
+        profitMargin: 50,
+        targetGrowthRate: 0,
+        currentGrowthRate: 0,
+      })
+    );
+    const lookups = baseLookups([corp], sites);
+    lookups.domesticCorpTaxRateByCountry.set("US", 20);
+    lookups.domesticStateCorpTaxRateByState.set("US-CA", 10);
+    lookups.domesticStateCorpTaxRateByState.set("US-TX", 5);
+    const { sectorOps } = processSectors(lookups, 1, new Date());
+    const taxes = sites.map(
+      (site) =>
+        sectorOps.find((op) => String(op.updateOne.filter._id) === String(site._id))?.updateOne
+          .update.$set?.corporateTaxAssessment
+    );
+    expect(taxes).toMatchObject([
+      { national: 100, regional: 25, taxableProfit: 500 },
+      { national: 200, regional: 100, taxableProfit: 1000 },
+      { national: 300, regional: 75, taxableProfit: 1500 },
+    ]);
   });
 
   it("exempts a state-owned enterprise from corporate income tax", () => {
@@ -1834,13 +1893,7 @@ describe("dividend payments to shareholders", () => {
   });
 
   it("skips this turn's payout but does NOT persist dividendRate: 0 when income is negative (ticket #919)", () => {
-    // Corp has dividendRate > 0 but marketing cost overwhelms all revenue → negative income
-    // this turn. Regression for ticket #919: a single loss-making turn used to
-    // permanently overwrite the CEO's chosen dividendRate to 0 in corpOps, silently
-    // disabling all future dividends even once the corp turned profitable again.
-    // The turn-level skip (no payment this turn) is still correct and covered by
-    // the "pays no dividends when income is non-positive" test above, only the
-    // stored corp.dividendRate must survive.
+    // Skip this turn's payout on negative income without overwriting corp.dividendRate to 0.
     const corp = makeCorp({
       dividendRate: 30,
       totalShares: 10_000_000,
@@ -2020,16 +2073,8 @@ describe("dividend payments to shareholders", () => {
   });
 
   it("converts character dividend from ₳ to payout country's local currency via FX rate", () => {
-    // JP corp with single 100% character shareholder: the ₳ dividend pool must be
-    // multiplied by the JPY FX rate before being tagged under "JPY" in the payment
-    // map. Without FX conversion, the raw ₳ value would land in the local-currency
-    // balance field, see docs/plans/archive/2026-04/2026-04-19-character-payment-fx-conversion.md.
-    //
-    // Sector storage: sector.revenue is in the sector's HOST-state currency. This
-    // sector operates in Japan (countryId "JP" → JPY), matching the JP corp, so the
-    // stored figure is JPY. 2_400_000 JPY at rate 100 = 24_000 ₳ daily = 1_000
-    // ₳/turn hourly, matching the ₳-equivalent economic activity the pre-migration
-    // fixture (24_000 stored as ₳) was modelling.
+    // Convert the character's ₳ dividend pool by the JPY FX rate before tagging as JPY.
+    // Sector revenue is stored in the host-state currency (2_400_000 JPY = 24_000 ₳ daily = 1_000 ₳/turn).
     const charId = new ObjectId();
     const corp = makeCorp({
       countryId: "JP",
@@ -2074,9 +2119,8 @@ describe("CEO salary payments", () => {
       ceoId,
       ceoSalary: 240_000, // $240k/day → $10k/turn
     });
-    // Revenue high enough that the 1.25x-gross-revenue cap (Bug #0728) does not
-    // bind here, this test isolates the per-turn salary fraction, not the cap.
-    // 1.25 × (240_000 / 24) = 12_500 ≥ 10_000 requested.
+    // Keep gross revenue high enough that the 1.25x revenue cap does not bind:
+    // 1.25 * (240_000 / 24) = 12_500 >= 10_000 requested.
     const sector = makeSector(corp._id, { revenue: 240_000, profitMargin: 100 });
     const lookups = baseLookups([corp], [sector]);
 
@@ -2113,7 +2157,7 @@ describe("CEO salary payments", () => {
     expect(result.totalIncomeGenerated).toBeLessThan(0);
   });
 
-  // Bug #0728: salary capped at 1.25x gross (sector) revenue.
+  // CEO salary is capped at 1.25x gross sector revenue.
   it("caps CEO salary at 1.25x gross revenue", () => {
     const ceoId = new ObjectId();
     // Requested $10k/turn salary, but gross revenue is only $1k/turn.
@@ -2153,7 +2197,7 @@ describe("CEO salary payments", () => {
   });
 });
 
-// ── Pay-time overhead ceiling (ticket #1237) ─────────────────────────────────
+// Pay-time overhead ceiling
 
 describe("logistics/R&D pay-time overhead ceiling (ticket #1237)", () => {
   /**
@@ -2173,10 +2217,7 @@ describe("logistics/R&D pay-time overhead ceiling (ticket #1237)", () => {
   }
 
   it("charges nothing for logistics or R&D when gross revenue is zero", () => {
-    // The #1237 repro: a 15-minute-old corp with no revenue carrying the exact
-    // logistics budget that was stored on Tinky 3.0 (TRTW) at t513. Before the
-    // pay-time clamp this charged budget/24 in full and wrote liquidCapital
-    // -1.33e+277 in a single turn.
+    // Huge unpayable budgets on zero gross revenue must clamp to zero rather than debiting cash.
     const corp = makeCorp({
       logisticsBudget: 2.9971329020839937e278,
       rdBudget: 1.873208063802496e277,
@@ -2198,9 +2239,7 @@ describe("logistics/R&D pay-time overhead ceiling (ticket #1237)", () => {
   });
 
   it("does not bank logistics strength or R&D score for spend it never charged", () => {
-    // The derived-stat half of #1237: strength growth read the raw budget, so an
-    // unpayable budget bought competitive stats for free. Tinky 3.0 banked
-    // logisticsStrength 1256 and rdScore 408 in the turn it "spent" 1e278.
+    // Derived strength/R&D stats must grow from charged spend, not unpayable raw budgets.
     const corp = makeCorp({
       logisticsBudget: 2.9971329020839937e278,
       rdBudget: 1.873208063802496e277,
@@ -2247,7 +2286,7 @@ describe("logistics/R&D pay-time overhead ceiling (ticket #1237)", () => {
 
     const snapshot = processSectors(lookups, 1, new Date()).corpSnapshots[0];
 
-    // Only the salary leg is charged, and Bug #0728 caps that at 1.25x revenue.
+    // Only the salary leg is charged, capped at 1.25x revenue.
     expect(
       overheadCharged({ ceoSalary: 36_000, logisticsBudget: 24_000, rdBudget: 24_000 }, 24_000)
     ).toBeCloseTo(1.25 * 1_000, 4);
@@ -2867,19 +2906,7 @@ describe("processSectors, dominance regulatory burden flows to corp earnings", (
   });
 });
 
-// ── Growth-cost dominance multiplier, SOE exemption ──────────────────────────
-// Bug: sandbox-world audit (657-turn run) found command-economy sectors'
-// revenue-weighted growth-cost share climbing from 7% to 31% of revenue,
-// continuously, for the whole run, the single largest driver behind the
-// corporate world's one-way market-cap decline. Root cause: an SOE is exempt
-// from the affordability brake (soft budget constraint, state firms don't go
-// bankrupt) AND from the dominance MARGIN penalty / regulatory burden ("a
-// nationalized industry is a state monopoly by design", Bug #0775), but was
-// NOT exempt from the dominance GROWTH-COST multiplier, so a NatCorp (almost
-// always the sole national producer, i.e. structurally dominant by design)
-// paid up to 3x growth cost for the very monopoly condition the game
-// otherwise treats as an intentional, unpenalised feature of state ownership,
-// with nothing ever pulling its growth rate back down in response.
+// Growth-cost dominance multiplier: SOEs are exempt alongside the dominance margin penalty.
 describe("processSectors, growth-cost dominance multiplier exempts SOEs", () => {
   function growthCostFromResult(
     result: ReturnType<typeof processSectors>,
@@ -4148,6 +4175,120 @@ describe("funded producer turn", () => {
     return { result, id, corpId: corp._id.toString() };
   };
 
+  it("matches tax assessments when the middle site is processed before its siblings", () => {
+    const corp = makeCorp({ countryId: "US", headquartersState: "US-CA" });
+    const sites = [1, 2, 3].map((n) =>
+      makeSector(corp._id, {
+        revenue: n * 24000,
+        profitMargin: 50,
+        stateId: "US-CA",
+        countryId: "US",
+      })
+    );
+    const corporationId = corp._id.toString();
+    const middle = sites[1]._id.toString();
+    const assessments = (prepass: boolean) => {
+      const lookups = baseLookups([corp], sites);
+      lookups.fundedValuationStage = 1;
+      lookups.domesticCorpTaxRateByCountry.set("US", 20);
+      const result = processSectors(
+        lookups,
+        1,
+        new Date(),
+        false,
+        undefined,
+        undefined,
+        {
+          ...MARKET_DISABLED,
+          plantsEnabled: true,
+          explicitPlantCostsEnabled: true,
+          internalSupplyTrades: prepass
+            ? [
+                {
+                  supplierSectorId: middle,
+                  buyerSectorId: middle,
+                  supplierCorpId: corporationId,
+                  buyerCorpId: corporationId,
+                  commodity: "steel",
+                  units: 1,
+                  discount: 0,
+                  marketPrice: 1,
+                },
+              ]
+            : [],
+        },
+        false,
+        false,
+        new Set(),
+        false,
+        {
+          receiptsBySectorId: new Map(
+            sites.map((site, i) => [
+              site._id.toString(),
+              { revenue: (i + 1) * 100, profit: (i + 1) * 30, producedUnits: 5, soldUnits: 4 },
+            ])
+          ),
+          settledProfitByCorp: new Map([[corporationId, 180]]),
+        }
+      );
+      if (prepass) expect(String(result.sectorOps[0].updateOne.filter._id)).toBe(middle);
+      return sites.map((site) =>
+        result.sectorOps
+          .filter((op) => site._id.equals(op.updateOne.filter._id))
+          .map((op) => op.updateOne.update.$set?.corporateTaxAssessment)
+      );
+    };
+    const direct = assessments(false);
+    expect(direct).toMatchObject([[{ turn: 1 }], [{ turn: 1 }], [{ turn: 1 }]]);
+    expect(direct[0]).not.toEqual(direct[1]);
+    expect(assessments(true)).toEqual(direct);
+  });
+
+  it("nets only the political advertising still owed outside a funded site receipt", () => {
+    const corp = makeCorp();
+    const site = makeSector(corp._id, { revenue: 24_000, profitMargin: 50 });
+    const id = site._id.toString();
+    const corporationId = corp._id.toString();
+    const cash = (payouts: Map<string, { corporationId: string; local: number }>) => {
+      const lookups = baseLookups([corp], [site]);
+      lookups.fundedValuationStage = 1;
+      const result = processSectors(
+        lookups,
+        1,
+        new Date(),
+        false,
+        undefined,
+        undefined,
+        {
+          ...MARKET_DISABLED,
+          plantsEnabled: true,
+          explicitPlantCostsEnabled: true,
+          politicalAdSellerPayoutLocalBySectorId: payouts,
+        },
+        false,
+        false,
+        new Set(),
+        false,
+        {
+          receiptsBySectorId: new Map([
+            [id, { revenue: 100, profit: 30, producedUnits: 5, soldUnits: 4 }],
+          ]),
+          settledProfitByCorp: new Map([[corporationId, 30]]),
+        }
+      );
+      return (result.corpOps as Op[]).find((o) => String(o.updateOne.filter._id) === corporationId)!
+        .updateOne.update.$inc.liquidCapital as number;
+    };
+    const delta =
+      cash(
+        new Map([
+          [id, { corporationId, local: 17 }],
+          ["other", { corporationId, local: 5 }],
+        ])
+      ) - cash(new Map());
+    expect(delta).toBeCloseTo(-5);
+  });
+
   it("takes revenue from the receipt and never writes settlement-owned sector fields", () => {
     const { result, id } = run(30);
     const ops = (result.sectorOps as Op[]).filter((o) => String(o.updateOne.filter._id) === id);
@@ -4329,4 +4470,42 @@ it("pauses configured CEO salary while arrears remain without clearing that sett
   if (!("updateOne" in operation) || Array.isArray(operation.updateOne.update))
     throw new Error("Expected a corporate update");
   expect(operation.updateOne.update.$set?.ceoSalary).toBeUndefined();
+});
+
+it("caps CEO salary on a cash-tight turn without permanently zeroing stored ceoSalary", () => {
+  const ceoId = new ObjectId();
+  const brokeCorp = makeCorp({ ceoId, ceoSalary: 240_000, liquidCapital: 0 });
+  const losingSector = makeSector(brokeCorp._id, { revenue: 24_000, profitMargin: -20 });
+  const brokeResult = processSectors(baseLookups([brokeCorp], [losingSector]), 1, new Date());
+  expect(brokeResult.ceoSalaryPayments.size).toBe(0);
+  const brokeOp = brokeResult.corpOps[0];
+  if (!("updateOne" in brokeOp) || Array.isArray(brokeOp.updateOne.update))
+    throw new Error("Expected a corporate update");
+  expect(brokeOp.updateOne.update.$set?.ceoSalary).toBeUndefined();
+
+  const tightCorp = makeCorp({ ceoId, ceoSalary: 240_000, liquidCapital: 100 });
+  const thinSector = makeSector(tightCorp._id, { revenue: 24_000, profitMargin: 20 });
+  const tightResult = processSectors(baseLookups([tightCorp], [thinSector]), 1, new Date());
+  expect(getTotalPayment(tightResult.ceoSalaryPayments, ceoId.toString())).toBeCloseTo(300, 2);
+  const tightOp = tightResult.corpOps[0];
+  if (!("updateOne" in tightOp) || Array.isArray(tightOp.updateOne.update))
+    throw new Error("Expected a corporate update");
+  expect(tightOp.updateOne.update.$set?.ceoSalary).toBeUndefined();
+});
+
+it("still zeroes stored ceoSalary when an IMF bailout is active", () => {
+  const ceoId = new ObjectId();
+  const corp = makeCorp({
+    ceoId,
+    ceoSalary: 240_000,
+    liquidCapital: 1_000_000,
+    imfBailoutActive: true,
+  });
+  const sector = makeSector(corp._id, { revenue: 24_000, profitMargin: 50 });
+  const result = processSectors(baseLookups([corp], [sector]), 1, new Date());
+  expect(result.ceoSalaryPayments.size).toBe(0);
+  const op = result.corpOps[0];
+  if (!("updateOne" in op) || Array.isArray(op.updateOne.update))
+    throw new Error("Expected a corporate update");
+  expect(op.updateOne.update.$set?.ceoSalary).toBe(0);
 });

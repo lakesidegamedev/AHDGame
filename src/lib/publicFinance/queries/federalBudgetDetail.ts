@@ -35,6 +35,7 @@ import { loadBudgetDisplayAccounts } from "./budgetDisplayAccounts";
 import { loadOrganizationContributions } from "./organizationContributions";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { isSovereignMarketLocked } from "@/lib/sovereignDefault/rules/marketAccess";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -48,6 +49,7 @@ import { sovereignMaturityLadder } from "@/lib/budget/rules/maturityLadder";
 import { spendingAreaForLaw, type SpendingAreaId } from "@/lib/budget/rules/portfolioSpendingLines";
 import { sovereignBondOutstanding } from "@/lib/bonds/sovereignPrincipal";
 import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets";
+import { loadResetTreasuryCashTargetsFromGameState } from "@/lib/resetFinance/treasuryTarget";
 
 /** One point on the fiscal-year trend series (stat strip compare + debt sparkline). */
 export interface FyHistoryPoint {
@@ -232,7 +234,7 @@ export function projectSovereign(
   currentTurn: number
 ): SovereignProjection {
   const lockUntil = budget.marketAccessLockedUntilTurn ?? null;
-  const locked = lockUntil != null && lockUntil > currentTurn;
+  const locked = isSovereignMarketLocked(lockUntil, currentTurn);
   return {
     state: budget.sovereignCrisisState ?? "normal",
     demandRatio: budget.lastAuctionDemandRatio ?? null,
@@ -358,7 +360,18 @@ export async function loadFederalBudgetDetail(params: {
     federalBudgetCollection(db).findOne({ _id: budgetId }),
     gameStateCollection(db).findOne(
       { _id: "current" },
-      { projection: { currentTurn: 1, currentYear: 1, startingYear: 1 } }
+      {
+        projection: {
+          currentTurn: 1,
+          currentYear: 1,
+          startingYear: 1,
+          preset: 1,
+          resetWorldId: 1,
+          metricsSystemVersion: 1,
+          cabinetSystemVersion: 1,
+          resetVersionSeeds: 1,
+        },
+      }
     ),
     centralBanksCollection(db).findOne(
       COUNTRY_CONFIGS[countryId].centralBank.sharedBankId
@@ -377,6 +390,9 @@ export async function loadFederalBudgetDetail(params: {
       }
     ),
   ]);
+  const resetTreasuryTarget = (
+    await loadResetTreasuryCashTargetsFromGameState(db, gameState, [budgetCountryId], true)
+  ).get(budgetCountryId);
 
   let storedNationalBudget = storedNationalBudgetDoc;
   let usingSeedFallback = false;
@@ -442,6 +458,12 @@ export async function loadFederalBudgetDetail(params: {
       fiscalYear: liveFiscalYear,
       ...accounts,
       surplus: federalSurplus(accounts),
+    };
+  }
+  if (resetTreasuryTarget) {
+    resolvedNationalBudget = {
+      ...resolvedNationalBudget,
+      treasuryCashLocal: resetTreasuryTarget.cashLocal,
     };
   }
 
@@ -570,7 +592,7 @@ export async function loadFederalBudgetDetail(params: {
   ] = await Promise.all([
     estimateCountryOwnedBudgetNetLocal(db, budgetCountryId),
     readStateOwnershipConcentration(db, budgetCountryId),
-    loadDefenseFunding(db, budgetCountryId, storedNationalBudget, preset),
+    loadDefenseFunding(db, budgetCountryId, storedNationalBudget, preset, currentTurn),
     loadOrganizationContributions(db, budgetCountryId, preset),
   ]);
 
@@ -621,13 +643,12 @@ export async function loadFederalBudgetDetail(params: {
     ok: true as const,
     body: {
       budget: resolvedNationalBudget,
+      lastSettlement: resetTreasuryTarget?.lastSettlement,
       stateEnterpriseNet,
       stateOwnershipConcentration,
       defenseFunding,
       organizationContributions,
-      // Signed national treasury balance (local currency) — the unified fiscal +
-      // nationalization cash position. Positive = surplus, negative = national
-      // debt. Pre-migration docs fall back to −debt.principal.
+      // Keep the signed fiscal record for older clients. Funded payments use budget.treasuryCashLocal.
       treasuryReserve:
         resolvedNationalBudget.treasuryBalance ?? -(resolvedNationalBudget.debt?.principal ?? 0),
       /** Live national GDP in base currency units, summed from every region this

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
@@ -11,7 +12,6 @@ import { resolveBillCountryId } from "@/lib/congress/resolveBillCountryId";
 import { createBillDiscussion } from "@/lib/legislature/discussions/discussionCommands";
 import { getBillDiscussionsForViewer } from "@/lib/legislature/discussions/discussionQueries";
 import type { BillDiscussionScope } from "@/lib/legislature/discussions/types";
-import type { Bill } from "@/lib/db/types/legislation";
 import { billsCollection } from "@/lib/db/repositories/bills";
 
 const createSchema = z.object({ content: z.string().min(1).max(1000).trim() });
@@ -20,6 +20,10 @@ async function resolveScope(
   db: Awaited<ReturnType<typeof getDb>>,
   id: string
 ): Promise<BillDiscussionScope | null> {
+  if (id.startsWith("floor-")) {
+    const countryId = id.slice("floor-".length).toUpperCase() as CountryId;
+    return Object.hasOwn(COUNTRY_CONFIGS, countryId) ? { kind: "floor", countryId } : null;
+  }
   if (!ObjectId.isValid(id)) return null;
   const bill = await billsCollection(db).findOne({ _id: new ObjectId(id) });
   if (!bill) return null;
@@ -39,7 +43,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
     const page = Number(new URL(request.url).searchParams.get("page") ?? "1");
     const user = await getAuthUserWithCharacter().catch(() => null);
-    return NextResponse.json(await getBillDiscussionsForViewer(db, scope, { user, page }));
+    return NextResponse.json(await getBillDiscussionsForViewer(db, scope, { user, page }), {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (error) {
     return handleRouteError(error);
   }

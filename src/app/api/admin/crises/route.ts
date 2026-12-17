@@ -8,7 +8,7 @@ import { ALL_CRISIS_TEMPLATES, getTemplateDuration } from "@/lib/crises/template
 import type { Crisis } from "@/lib/db/types/crisis";
 import { getGameState } from "@/lib/gameState";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
-import { createCrisisInteraction } from "@/lib/crises/interactionEngine";
+import { createCrisisInteraction } from "@/lib/crises/createCrisisInteraction";
 import { announceCrisisStart } from "@/lib/turn/crisisTurn";
 import { getAutoCrisisCatalog } from "@/lib/crises/autoCrisisSpawn";
 import { loadCooldownMap } from "@/lib/crises/autoCrisisCooldown";

@@ -9,6 +9,30 @@ export {
   HOSTILE_TAKEOVER_PREMIUM_RATE,
 } from "./corporateOwnershipConstants";
 
+type ReservedCorporateHolder = { corporationId: ObjectId; shares: number };
+
+const RESERVED_CORPORATE_POSITIONS = Symbol("reservedCorporatePositions");
+
+type CorporationWithReservedPositions = Corporation & {
+  [RESERVED_CORPORATE_POSITIONS]?: readonly ReservedCorporateHolder[];
+};
+
+/**
+ * Attach open corporate sell-order/listing shares to a loaded corporation
+ * snapshot in memory (without mutating `shareholders`) so every control check
+ * during a turn sees the same effective voting power as live API commands.
+ * Uses an own enumerable symbol so shallow spreads (`{ ...corp }`) preserve it
+ * while `JSON.stringify`, `Object.keys`, and BSON serialization ignore it.
+ */
+export function registerReservedCorporatePositions(
+  corporation: Corporation,
+  positions: readonly ReservedCorporateHolder[]
+): void {
+  if (positions.length > 0) {
+    (corporation as CorporationWithReservedPositions)[RESERVED_CORPORATE_POSITIONS] = positions;
+  }
+}
+
 /**
  * Corporate holders ranked by CONTROL (voting power), not raw share count.
  * For single-class corps the two are identical; for dual-class corps the
@@ -23,17 +47,45 @@ export function corporateOwnershipRows(corporation: Corporation): Array<{
 }> {
   const totalVotes = totalVotingPower(corporation);
   if (totalVotes <= 0) return [];
-  const rows: Array<{ corporationId: ObjectId; pct: number; shares: number }> = [];
-  for (const sh of corporation.shareholders ?? []) {
-    if (sh.corporationId && sh.shares > 0) {
-      rows.push({
-        corporationId: sh.corporationId,
-        pct: (shareholderVotingPower(corporation, sh) / totalVotes) * 100,
-        shares: sh.shares,
-      });
+  const reserved = (corporation as CorporationWithReservedPositions)[RESERVED_CORPORATE_POSITIONS];
+  if (!reserved?.length) {
+    const rows: Array<{ corporationId: ObjectId; pct: number; shares: number }> = [];
+    for (const sh of corporation.shareholders ?? []) {
+      if (sh.corporationId && sh.shares > 0) {
+        rows.push({
+          corporationId: sh.corporationId,
+          pct: (shareholderVotingPower(corporation, sh) / totalVotes) * 100,
+          shares: sh.shares,
+        });
+      }
     }
+    return rows;
   }
-  return rows;
+
+  const byHolder = new Map<
+    string,
+    { corporationId: ObjectId; shares: number; superShares?: number }
+  >();
+  for (const sh of corporation.shareholders ?? []) {
+    if (!sh.corporationId || !(sh.shares > 0)) continue;
+    byHolder.set(sh.corporationId.toString(), {
+      corporationId: sh.corporationId,
+      shares: sh.shares,
+      superShares: sh.superShares,
+    });
+  }
+  for (const pos of reserved) {
+    if (!(pos.shares > 0)) continue;
+    const key = pos.corporationId.toString();
+    const existing = byHolder.get(key);
+    if (existing) existing.shares += pos.shares;
+    else byHolder.set(key, { corporationId: pos.corporationId, shares: pos.shares });
+  }
+  return [...byHolder.values()].map((sh) => ({
+    corporationId: sh.corporationId,
+    pct: (shareholderVotingPower(corporation, sh) / totalVotes) * 100,
+    shares: sh.shares,
+  }));
 }
 
 /**
@@ -65,6 +117,8 @@ export function acquirerOwnershipPercent(
 ): number {
   const totalVotes = totalVotingPower(corporation);
   if (totalVotes <= 0) return 0;
-  const row = corporation.shareholders?.find((sh) => sh.corporationId?.equals(acquirerCorpId));
-  return row ? (shareholderVotingPower(corporation, row) / totalVotes) * 100 : 0;
+  const row = corporateOwnershipRows(corporation).find((r) =>
+    r.corporationId.equals(acquirerCorpId)
+  );
+  return row ? row.pct : 0;
 }

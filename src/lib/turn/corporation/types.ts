@@ -29,6 +29,9 @@ export interface CorporationLookups {
   passThroughOwnerTaxStartTurn?: number;
   /** National top personal income tax rate (percent) by country. */
   personalTopIncomeTaxRateByCountry?: Map<string, number>;
+  /** Small Business Tax Relief Act federal tax reduction (%) by country (0..50). */
+  smallBusinessRanks?: Map<string, import("@/lib/mechanicalLaws/rules").SmallBusinessRank>;
+  smallBusinessTaxReductionPctByCountry?: Map<string, number>;
   /** State top personal income tax rate (percent) by state id. */
   personalTopIncomeTaxRateByState?: Map<string, number>;
   /** See GameState.nppCeoPayStartTurn. */
@@ -241,6 +244,14 @@ export interface CorporationLookups {
    * count and gameConfig.managementOverheadPpPerDoubling. Absent = none.
    */
   managementOverheadPpByCorpId?: Map<string, number>;
+  /**
+   * Conglomerate scope running-cost credit/surcharge per private corporation id
+   * when gameConfig.conglomerateScopeStage >= 1. Applied outside SIZE_COST_CAP_PP.
+   */
+  conglomerateScopeByCorpId?: Map<
+    string,
+    import("@/lib/stores/rules/stock/conglomerateScope").ConglomerateScopeEffect
+  >;
   /** gameConfig.fundedOverheadStage; absent = on (1), 0 = off. */
   fundedOverheadStage?: number;
   /** gameConfig.fundedHeadcountStage; absent = off. */
@@ -285,6 +296,7 @@ export interface CorporationLookups {
    * or 0 = strength upkeep off.
    */
   strengthUpkeepStage?: number;
+  supplyGroupMembership?: ReturnType<typeof import("./groupSupplyTurn").supplyGroupSnapshot>;
   formalizedGroupMembership?: import("@/lib/corporations/groups/groupMembership").GroupMembership;
   /**
    * World starting year and `gameConfig.legacyTechMode`, read once per turn.
@@ -392,6 +404,11 @@ export interface CorporationLookups {
   // Domestic = corp.countryId === sector.countryId; foreign = everything else.
   domesticCorpTaxRateByCountry: Map<string, number>;
   foreignCorpTaxRateByCountry: Map<string, number>;
+  /** Universal corporate tax rates (excise, carbon, windfall, digital, stamp, bank levy) by country. */
+  universalTaxRatesByCountry?: Map<
+    string,
+    import("@/lib/budget/rules/corporateUniversalTaxes").CorporateUniversalTaxRates
+  >;
   // Corporate tax rates by state for per-sector state tax (domestic vs foreign corp).
   domesticStateCorpTaxRateByState: Map<string, number>;
   foreignStateCorpTaxRateByState: Map<string, number>;
@@ -684,6 +701,8 @@ export interface SectorCalculationsResult {
   passThroughTaxedDividendPayments: Map<string, Map<CurrencyCode, number>>;
   /** Corp-held dividends (anchor) already taxed at source; excluded from the received-dividend tax. */
   corpDividendTaxedAtSourceAnchorByCorpId: Map<string, number>;
+  /** Weighted taxable inclusion (anchor) for corp-to-corp dividends under tiered DRD rules. */
+  corpDividendTaxableInclusionAnchorByCorpId?: Map<string, number>;
   /** Dividends owed to corporate shareholders, amounts in ₳ (internal) — convert to treasury currency when applying. */
   corpDividendPaymentsAnchorByCorpId: Map<string, number>;
   /** Same dividends split by the PAYING corp's currency (recipientId → payerCcy → ₳), for cross-currency FX spread. */
@@ -789,4 +808,6 @@ export interface SectorCalculationsResult {
    * per-turn anchor basis. Read-only input to the attribution; no cash moves.
    */
   advertisingDeliveredAnchorBySellerId: Map<string, number>;
+  /** Single-turn per-country real universal corporate tax receipts and covered bases (anchor units). */
+  universalTaxByCountry?: import("./universalTaxTurn").UniversalTaxAccumulatorByCountry;
 }

@@ -7,6 +7,7 @@ import type { ElectionResponse } from "@/lib/elections/electionResponseTypes";
 import { cand, election } from "@/lib/campaignManager/rules/__fixtures__/election";
 import { RaceView } from "./RaceView";
 
+vi.mock("./PublicPositions", () => ({ PublicPositions: () => null }));
 vi.mock("@/contexts/useGameClock", () => ({
   useGameClock: () => ({
     formatRemainingTurns: () => ({ text: "5 turns", urgency: "normal" }),
@@ -173,7 +174,7 @@ describe("RaceView", () => {
         "Democratic primary. Only Democratic members vote. Top 1 advances to the general in 3 turns."
       )
     ).toBeTruthy();
-    expect(screen.getByText(/Primary poll share comes from a score/)).toBeTruthy();
+    expect(screen.getByText(/Primary standings can include votes already counted/)).toBeTruthy();
   });
 });
 

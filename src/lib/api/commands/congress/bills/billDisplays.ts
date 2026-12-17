@@ -282,6 +282,8 @@ export function buildBillDisplays(
       }),
       requiresExecutiveAction: billRequiresExecutiveAction(b),
       failedAt: b.failedAt?.toISOString() ?? null,
+      ...(b.amendmentRevision !== undefined ? { amendmentRevision: b.amendmentRevision } : {}),
+      ...(b.pingPongRound !== undefined ? { pingPongRound: b.pingPongRound } : {}),
     };
   });
 }

@@ -64,7 +64,7 @@ export function settleStoreSales(input: {
     stateId?: string;
     storeRouted?: true;
   }[];
-  results: ReadonlyMap<string, { deliveredUnits: number; cost: number }>;
+  results: Pick<ReadonlyMap<string, { deliveredUnits: number; cost: number }>, "get">;
   householdAccountIds: ReadonlySet<string>;
   stores: readonly { storeId: string; accountId: string; stateId: string; capacityValue: number }[];
   coverageByState: StoreSales["coverageByState"];

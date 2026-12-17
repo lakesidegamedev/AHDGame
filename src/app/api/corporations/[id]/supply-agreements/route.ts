@@ -5,6 +5,7 @@ import { handleRouteError } from "@/lib/api/errors";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { requireCeo, resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { proposeSupplyAgreement } from "@/lib/corporations/commands/supplyAgreements";
+import { listSupplyContractCounterparties } from "@/lib/corporations/supplyExchange/listCounterparties";
 import {
   contractCancelEffectiveTurn,
   type SupplyAgreementOffer,
@@ -57,8 +58,11 @@ function serializeOffer(offer: SupplyAgreementOffer) {
   };
 }
 
-/** GET: list this corp's supply agreements (as supplier or buyer). */
-export async function GET(_request: Request, { params }: RouteParams) {
+/** GET: list this corp's supply agreements, or active direct contract counterparties when view=counterparties. */
+export async function GET(request: Request, { params }: RouteParams) {
+  if (new URL(request.url).searchParams.get("view") === "counterparties") {
+    return listSupplyContractCounterparties(request, { params });
+  }
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;

@@ -198,16 +198,16 @@ async function runIntegrityChecks(
     missingFederalBudget,
     budgetCountryMismatches,
   ] = await Promise.all([
-    // Orphaned candidates: electionCandidates whose electionId has no matching
-    // election. Project to the join key so full documents never cross the join;
-    // only existence matters.
+    // Check each election once, then count every candidate in the
+    // missing groups. Missing and null references both join as null.
     electionCandidatesCollection<Document>(db)
       .aggregate([
-        { $project: { electionId: 1 } },
+        { $project: { _id: 0, electionId: 1 } },
+        { $group: { _id: "$electionId", candidates: { $sum: 1 } } },
         {
           $lookup: {
             from: "elections",
-            localField: "electionId",
+            localField: "_id",
             foreignField: "_id",
             as: "election",
             // Only existence matters; never materialize the matching documents.
@@ -215,7 +215,8 @@ async function runIntegrityChecks(
           },
         },
         { $match: { election: { $size: 0 } } },
-        { $count: "count" },
+        { $group: { _id: null, count: { $sum: "$candidates" } } },
+        { $project: { _id: 0, count: 1 } },
       ])
       .toArray(),
     // 2. Orphaned officials: electedOfficials where seatId has no matching seat

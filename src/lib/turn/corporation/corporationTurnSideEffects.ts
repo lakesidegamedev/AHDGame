@@ -59,6 +59,7 @@ import { processNppSupplyAgreements } from "@/lib/turn/npp/nppSupplyAgreements";
 import { nppPhaseCompletedSubhour } from "@/lib/turn/subhour/nppSubhourTick";
 import { processNppProspecting } from "@/lib/turn/npp/nppProspecting";
 import { processNppCorpTreasury } from "@/lib/turn/npp/nppCorpTreasury";
+import { processNppCapitalActions } from "@/lib/turn/npp/nppCapitalActionsPass";
 import { distributeConversionSpreadsBatch } from "@/lib/currency/marketMaker";
 import {
   fireStrikeStartedPulse,
@@ -1007,6 +1008,27 @@ async function runCorporationTurnSideEffectsWork(
             })
         );
         if (nppTreasury > 0) mark("nppCorpTreasury");
+
+        const nppCapitalActions = await runJournaledStepWithOutput(
+          journal,
+          "nppCapitalActions",
+          "refuse",
+          () =>
+            processNppCapitalActions(db, turn ?? 0, now, {
+              exchangeRates: lookups.observedExchangeRatesByCurrency,
+              thresholds,
+            })
+        );
+        if (
+          nppCapitalActions.workingCapitalLoans +
+            nppCapitalActions.ordinaryBonds +
+            nppCapitalActions.sectorAcquisitions +
+            nppCapitalActions.shareBuybacks +
+            nppCapitalActions.shareIssues >
+          0
+        ) {
+          mark("nppCapitalActions");
+        }
       })
     );
   if (!politicalMediaMarketEnabled) startProspectingAndTreasury();

@@ -6,6 +6,28 @@ import { render, screen, fireEvent, within } from "@testing-library/react";
 import OverviewTab from "./OverviewTab";
 import { siteStatement } from "@/lib/corporations/rules/siteStatement";
 import { redactPrivateCorporation } from "@/lib/corporations/redaction";
+import corpMessages from "../../../messages/en/corporations.json";
+
+vi.mock("next-intl", () => ({
+  useTranslations: (ns?: string) => (key: string, values?: Record<string, string | number>) => {
+    const parts = ns ? [...ns.split("."), key] : [key];
+    let node: unknown = corpMessages;
+    for (const part of parts) {
+      if (node && typeof node === "object" && part in node) {
+        node = (node as Record<string, unknown>)[part];
+      } else {
+        return key;
+      }
+    }
+    let text = typeof node === "string" ? node : key;
+    if (values) {
+      for (const [k, v] of Object.entries(values)) {
+        text = text.replaceAll(`{${k}}`, String(v));
+      }
+    }
+    return text;
+  },
+}));
 
 vi.mock("@/contexts/CurrencyContext", () => ({
   useCurrency: () => ({

@@ -36,6 +36,7 @@ import {
   installCaretakerForVacantCorp,
   reseatStrandedCaretaker,
 } from "@/lib/corporations/caretakerCeo";
+import { hasHumanOwner } from "@/lib/corporations/ownerIdentity";
 
 /**
  * Pure eligibility predicate: a player-owned corp with no seated CEO that is not
@@ -138,7 +139,7 @@ export async function installCaretakersForVacantCorps(
       corp.ceoType = "npp";
       corp.ceoVacant = false;
       corp.ceoSalary = 0;
-      if (!stranded && prevUserId != null) {
+      if (!stranded && hasHumanOwner(prevUserId)) {
         corp.caretakerCeo = {
           ...(prevCeoId != null ? { underlyingCharacterId: prevCeoId } : {}),
           underlyingUserId: prevUserId,

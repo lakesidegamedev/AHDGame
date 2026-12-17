@@ -102,7 +102,7 @@ import { logger } from "@/lib/observability/logger";
 
 type EnactableBill = Pick<
   Bill | StateBill,
-  "_id" | "title" | "legislationTypeId" | "effectDirection" | "provisions"
+  "_id" | "title" | "legislationTypeId" | "effectDirection" | "provisions" | "supplyPlan"
 > & {
   stateId?: string;
   countryId?: CountryId;
@@ -445,7 +445,9 @@ export async function onBillEnacted(
   // Bail out only for truly-empty bills. Bills carrying only non-policy provisions
   // (tariffs, subsidies, end_subsidies) still need webhook + sponsor refund — those
   // provisions have already been applied via applyLegislationEffect.
+  const supplyBill = bill.category === "appropriations" && bill.supplyPlan !== undefined;
   const billHasAnyContent =
+    supplyBill ||
     (bill.provisions?.length ?? 0) > 0 ||
     (bill.legislationTypeId != null && bill.effectDirection != null);
   if (!billHasAnyContent) return;
@@ -545,7 +547,7 @@ export async function onBillEnacted(
   // Sync federal budget spending so newly-enacted spending laws are reflected
   // immediately. Tax bills are handled in applyTaxRateChange (revenue + surplus
   // only); this covers the spending side for all national bills.
-  if (isNationalBill && nationalScopeCountry) {
+  if (isNationalBill && nationalScopeCountry && !supplyBill) {
     await syncFederalBudgetSpending(db, nationalScopeCountry);
   }
 

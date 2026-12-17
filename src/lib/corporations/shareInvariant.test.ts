@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
-import { computeAccountedShares } from "./shareInvariant";
+import { computeAccountedShares, shareLedgerBreakdown } from "./shareInvariant";
 import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
 import type { ShareListing } from "@/lib/db/types/shareListings";
 
@@ -167,6 +167,12 @@ describe("debited character reservations", () => {
         sharesDebitedAtCreation: true,
       }),
     ];
+    expect(shareLedgerBreakdown(corp, listings, orders)).toEqual({
+      registeredShares: 50,
+      listedShares: 15,
+      reservedSellShares: 25,
+      accountedShares: 100,
+    });
     expect(computeAccountedShares(corp, listings, orders)).toBe(100);
   });
 

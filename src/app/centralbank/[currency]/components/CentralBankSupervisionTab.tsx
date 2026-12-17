@@ -96,6 +96,8 @@ interface Props {
   currency: CurrencyCode;
   policyTools?: PolicyToolsSnapshot;
   onChanged?: () => void;
+  embedded?: boolean;
+  showAllSubViews?: boolean;
 }
 
 const RESERVE_PRESETS = [5, 10, 15, 20] as const;
@@ -124,7 +126,14 @@ function formatCoverMultiple(cover: number): string {
   return `${formatScore(cover, 2)}x`;
 }
 
-export function CentralBankSupervisionTab({ countryId, currency, policyTools, onChanged }: Props) {
+export function CentralBankSupervisionTab({
+  countryId,
+  currency,
+  policyTools,
+  onChanged,
+  embedded = false,
+  showAllSubViews = false,
+}: Props) {
   const { showToast } = useToast();
   const [data, setData] = useState<CurrencySupervisionPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -267,7 +276,7 @@ export function CentralBankSupervisionTab({ countryId, currency, policyTools, on
       : null;
 
   return (
-    <div className="space-y-6 pb-16">
+    <div className={embedded ? "space-y-6" : "space-y-6 pb-16"}>
       {/* Top KPI strip: always-visible Banking System Health */}
       <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-card-border py-3.5 sm:grid-cols-3 lg:grid-cols-5">
         <CentralBankFigure
@@ -318,51 +327,53 @@ export function CentralBankSupervisionTab({ countryId, currency, policyTools, on
       </div>
 
       {/* Focused 3-view switcher matching Money & FX tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="Banking supervision sections"
-          className={`${PILL_TRACK} h-8 shrink-0`}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === "banks"}
-            onClick={() => setSubView("banks")}
-            className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "banks")}`}
+      {!showAllSubViews && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="Banking supervision sections"
+            className={`${PILL_TRACK} h-8 shrink-0`}
           >
-            Chartered banks
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === "facilities"}
-            onClick={() => setSubView("facilities")}
-            className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "facilities")}`}
-          >
-            Reserves &amp; facilities
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === "safety-net"}
-            onClick={() => setSubView("safety-net")}
-            className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "safety-net")}`}
-          >
-            Insurance &amp; liquidity
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subView === "banks"}
+              onClick={() => setSubView("banks")}
+              className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "banks")}`}
+            >
+              Chartered banks
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subView === "facilities"}
+              onClick={() => setSubView("facilities")}
+              className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "facilities")}`}
+            >
+              Reserves &amp; facilities
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subView === "safety-net"}
+              onClick={() => setSubView("safety-net")}
+              className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "safety-net")}`}
+            >
+              Insurance &amp; liquidity
+            </button>
+          </div>
+          <span className="text-body-sm text-muted">
+            {subView === "banks"
+              ? "Monitor bank solvency, run stress tests, impose PCA orders, or resolve failed banks."
+              : subView === "facilities"
+                ? "Set reserve requirements, IORB, discount window penalty spread, and Reg Q rate bands."
+                : "Inspect deposit insurance coverage and inject system-wide emergency bank liquidity."}
+          </span>
         </div>
-        <span className="text-body-sm text-muted">
-          {subView === "banks"
-            ? "Monitor bank solvency, run stress tests, impose PCA orders, or resolve failed banks."
-            : subView === "facilities"
-              ? "Set reserve requirements, IORB, discount window penalty spread, and Reg Q rate bands."
-              : "Inspect deposit insurance coverage and inject system-wide emergency bank liquidity."}
-        </span>
-      </div>
+      )}
 
       {/* View 1: Chartered Banks Monitor & Targeted Intervention */}
-      {subView === "banks" && (
+      {(showAllSubViews || subView === "banks") && (
         <CentralBankSection
           title={`Chartered banks in ${currency}`}
           meta="Ordered by risk: red/amber solvency bands and undercapitalized institutions appear first. Select Supervise on any active bank to run stress tests, send targeted liquidity, or impose PCA orders."
@@ -572,7 +583,7 @@ export function CentralBankSupervisionTab({ countryId, currency, policyTools, on
       )}
 
       {/* View 2: Reserve Requirement & Standing Facilities / Rate Corridors */}
-      {subView === "facilities" && (
+      {(showAllSubViews || subView === "facilities") && (
         <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-2">
           <CentralBankSection
             title="Commercial bank reserve requirement"
@@ -677,7 +688,7 @@ export function CentralBankSupervisionTab({ countryId, currency, policyTools, on
       )}
 
       {/* View 3: Deposit Insurance Fund & System Emergency Liquidity */}
-      {subView === "safety-net" && (
+      {(showAllSubViews || subView === "safety-net") && (
         <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-2">
           <CentralBankSection
             title="Deposit insurance fund"

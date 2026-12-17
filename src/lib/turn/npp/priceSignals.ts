@@ -42,9 +42,15 @@ export function buildNppPriceSignals(priceByCommodity: ReadonlyMap<string, Commo
   };
   // Delivered share of each state's input demand from the prior freight
   // settlement: the fill the corporation turn throttles plants against.
+  // When a state had zero demand for the input last turn, a stored 0 is absence
+  // of buyers rather than evidence of starvation, so return null (unknown).
   const stateInputAvailabilityOf = (commodity: CommodityType, stateId: string): number | null => {
-    const value = priceByCommodity.get(commodity)?.stateInputAvailability?.[stateId];
-    return typeof value === "number" && Number.isFinite(value) ? value : null;
+    const doc = priceByCommodity.get(commodity);
+    const value = doc?.stateInputAvailability?.[stateId];
+    if (typeof value !== "number" || !Number.isFinite(value)) return null;
+    const demand = doc?.stateDemand?.[stateId];
+    if (value === 0 && typeof demand === "number" && demand <= 0) return null;
+    return value;
   };
   return { priceRatioOf, statePriceRatioOf, stateDemandOf, stateInputAvailabilityOf };
 }

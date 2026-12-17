@@ -7,6 +7,8 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
 import { InlineError } from "@/components/ui/InlineError";
 import { captureProductEvent } from "@/lib/analytics/capture";
+import { useRefetchNav } from "@/contexts/AuthDataContext";
+import { requestCharacterStatsRefetch } from "@/lib/characterStatsSync";
 import { apiErrorText } from "@/lib/errors/catalog";
 import type { FirstDaysData } from "@/lib/onboarding/firstDays";
 import { campaignManagerHref } from "@/lib/campaignManager/links";
@@ -33,6 +35,7 @@ export function FirstDaysPanel({
 }) {
   const t = useTranslations("profile.firstDays");
   const router = useRouter();
+  const refetchNav = useRefetchNav();
   const [campaigning, setCampaigning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastGain, setLastGain] = useState<string | null>(null);
@@ -88,6 +91,8 @@ export function FirstDaysPanel({
           : t("campaignLandedPlain", { done: campaigns + 1, goal: data.campaignGoal })
       );
       void captureProductEvent("first_days_campaigned", { campaigns: campaigns + 1 });
+      requestCharacterStatsRefetch();
+      refetchNav();
       router.refresh();
     } catch {
       setError(t("campaignUnconfirmed"));
@@ -216,18 +221,24 @@ export function FirstDaysPanel({
                       {data.races.map((race) => (
                         <li key={race.id} className="flex flex-wrap items-baseline gap-x-2">
                           <Link
-                            href={campaignManagerHref({ race: race.id })}
+                            href={campaignManagerHref({ race: race.id }) + "#race-entry"}
                             className="text-body-sm text-foreground underline-offset-4 hover:underline"
                           >
-                            {race.label}
+                            {t("raceFiling", {
+                              office: race.senateClass
+                                ? t("usSenateClass", { seat: race.senateClass })
+                                : race.label,
+                            })}
                           </Link>
                           <span className="text-body-sm text-muted">
-                            {race.closesInHours === null
-                              ? t("raceCandidates", { count: race.candidates })
-                              : t("raceCloses", {
-                                  hours: race.closesInHours,
-                                  count: race.candidates,
-                                })}
+                            {race.closesOnTurn != null
+                              ? t("raceTurn", { turn: race.closesOnTurn, count: race.candidates })
+                              : race.closesInHours === null
+                                ? t("raceCandidates", { count: race.candidates })
+                                : t("raceCloses", {
+                                    hours: race.closesInHours,
+                                    count: race.candidates,
+                                  })}
                           </span>
                         </li>
                       ))}

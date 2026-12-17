@@ -1,5 +1,6 @@
 import {
   getCountryConfig,
+  COUNTRY_CONFIGS,
   getExecutiveOfficeKey,
   isPresidentialGovernmentType,
   type CountryId,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/legislature/chamberOfficeType";
 import type { BillLifecycleConfig, BillStage } from "../types";
 import { CONCURRENT_VOTE_STAGE } from "./concurrentVoteStage";
+import { resolveCanadianBudgetDefeat } from "@/lib/budget/nationalAnnualBudget";
 
 const VOTING_HOURS = 24;
 const EXECUTIVE_ACTION_HOURS = 10;
@@ -140,6 +142,9 @@ export function buildConfiguredCountryBillLifecycle(
       "joint",
     ],
     skipWhenGovPending: true,
+    ...(countryId === COUNTRY_CONFIGS.CA.id
+      ? { onChamberDefeat: resolveCanadianBudgetDefeat }
+      : {}),
     activateProposed: true,
     stages,
   };

@@ -167,7 +167,7 @@ describe("Inflation & Hyperinflation V2 regime", () => {
   });
 
   it("can reach genuine hyperinflation (50%+) under sustained fiscal monetization, M2 surge, FX crash, and negligent rates", () => {
-    const hyperPath = runTurns(30, 8.0, (_t, prev) => ({
+    const hyperPath = runTurns(40, 8.0, (_t, prev) => ({
       regimeV2Enabled: true,
       targetInflation: 2.0,
       neutralPrimeRate: 2.8,
@@ -193,7 +193,7 @@ describe("Inflation & Hyperinflation V2 regime", () => {
   });
 
   it("allows a Volcker stabilization package to break 80% hyperinflation back down", () => {
-    const curePath = runTurns(28, 80.0, (_t, prev) => ({
+    const curePath = runTurns(36, 80.0, (_t, prev) => ({
       regimeV2Enabled: true,
       targetInflation: 2.0,
       neutralPrimeRate: 2.8,
@@ -242,5 +242,92 @@ describe("Inflation & Hyperinflation V2 regime", () => {
     expect(result.breakdown.shortage).toBeGreaterThan(0);
     expect(result.breakdown.expectations).toBeGreaterThan(0);
     expect(sumBreakdown(result.breakdown)).toBeCloseTo(result.rate, 6);
+  });
+
+  it("enforces tiered per-turn delta caps (0.35 below 12%, 0.70 for 12-20%, smooth ramp at 20%+ without a 30% cliff)", () => {
+    const common: Omit<InflationInputs, "previousInflation"> = {
+      regimeV2Enabled: true,
+      consumerExpectationsEnabled: true,
+      targetInflation: 2.0,
+      neutralPrimeRate: 2.8,
+      unemployment: 3.0,
+      gdpGrowth: 11.0,
+      primeRate: 1.0,
+      surplusToGdp: -0.1,
+      tariffRate: 12.0,
+      wageGrowth: 12.0,
+      commodityPressure: 0.5,
+      shortagePressure: 1.2,
+      forexPressure: 0.1,
+      savingsPressure: 0.5,
+      moneySupplyGrowthPct: 18.0,
+      moneyGrowthCoeff: 0.16,
+      centralBankScrutiny: 50,
+    };
+
+    // Normal regime (< 12%): bounded to +0.35 pp/turn.
+    const normalStep = calculateInflationWithBreakdown({
+      ...common,
+      previousInflation: 6.0,
+      expectedInflation: 6.0,
+    });
+    expect(normalStep.rate).toBeCloseTo(6.35, 2);
+
+    // Elevated/high band (12-20%): bounded to +0.70 pp/turn.
+    const highStep = calculateInflationWithBreakdown({
+      ...common,
+      previousInflation: 14.0,
+      expectedInflation: 14.0,
+    });
+    expect(highStep.rate).toBeCloseTo(14.7, 2);
+
+    // 30% without hyperinflation fuel stays capped at +0.90 pp/turn (no 4.4 pp cliff).
+    const runawayNoFuel = calculateInflationWithBreakdown({
+      ...common,
+      previousInflation: 30.0,
+      expectedInflation: 30.0,
+      primeRate: 28.0,
+      surplusToGdp: -0.02,
+      forexPressure: 0.0,
+      moneySupplyGrowthPct: 12.0,
+    });
+    expect(runawayNoFuel.rate - 30.0).toBeLessThanOrEqual(0.9 + 1e-9);
+
+    // Disinflating from 30% is capped at -1.50 pp/turn (no -4.78 pp single-turn crash).
+    const disinfl30 = calculateInflationWithBreakdown({
+      ...common,
+      previousInflation: 30.0,
+      expectedInflation: 30.0,
+      primeRate: 45.0,
+      unemployment: 8.0,
+      gdpGrowth: -2.0,
+      surplusToGdp: 0.05,
+      commodityPressure: -0.2,
+      shortagePressure: 0,
+      forexPressure: -0.2,
+      savingsPressure: -0.5,
+      policyStancePressure: -2.5,
+      moneySupplyGrowthPct: -15.0,
+    });
+    expect(disinfl30.rate).toBeCloseTo(28.5, 2);
+
+    // Partial half-step (:30) scales asymmetric caps by stepFraction.
+    const disinfl30Half = calculateInflationWithBreakdown({
+      ...common,
+      previousInflation: 30.0,
+      expectedInflation: 30.0,
+      primeRate: 45.0,
+      unemployment: 8.0,
+      gdpGrowth: -2.0,
+      surplusToGdp: 0.05,
+      commodityPressure: -0.2,
+      shortagePressure: 0,
+      forexPressure: -0.2,
+      savingsPressure: -0.5,
+      policyStancePressure: -2.5,
+      moneySupplyGrowthPct: -15.0,
+      stepFraction: 0.5,
+    });
+    expect(disinfl30Half.rate).toBeCloseTo(29.25, 2);
   });
 });

@@ -8,6 +8,7 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { canUploadGifAvatar } from "@/lib/patreon/avatarUpload";
 import { optimizeImage, IMAGE_PRESETS } from "@/lib/imageOptimize";
 import { isR2Enabled, uploadFile, deleteByPrefix } from "@/lib/r2";
+import { assertLocalUploadsAllowed } from "@/lib/config/localUploads";
 import { toAbsoluteUploadUrl } from "@/lib/discord";
 import { getBaseUrl } from "@/lib/utils/network";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -113,6 +114,7 @@ export async function POST(request: Request) {
 
       url = await uploadFile(`avatars/${targetId.toString()}-${timestamp}.${ext}`, optimized);
     } else {
+      assertLocalUploadsAllowed();
       // ── Local storage ────────────────────────────────────────────────────────
       const fs = await import("fs/promises");
       const path = await import("path");

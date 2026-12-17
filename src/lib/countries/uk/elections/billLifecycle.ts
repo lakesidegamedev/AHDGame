@@ -15,12 +15,12 @@ const VOTING_HOURS = 24;
  */
 async function applyUKBudgetResolution(db: Db, bill: Bill, status: Bill["status"]): Promise<void> {
   // Budget vote-vehicle bills apply the outcome to the UKBudget on final
-  // resolution (signed = passed, failed = defeated). Runs before the sponsor
-  // guard since a budget bill may have no seated sponsor. applyBudgetOutcome
-  // is idempotent (guards on "tabled").
+  // resolution, including budgets without a seated sponsor.
   if (bill.budgetFiscalYear != null && (status === "signed" || status === "failed")) {
     await applyBudgetOutcome(db, {
       fiscalYear: bill.budgetFiscalYear,
+      billId: bill._id,
+      proposedAt: bill.proposedAt,
       passed: status === "signed",
       votesFor: bill.votesFor,
       votesAgainst: bill.votesAgainst,

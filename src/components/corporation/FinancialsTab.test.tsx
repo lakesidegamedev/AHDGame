@@ -390,6 +390,32 @@ describe("corporation income statement", () => {
     );
     expect(screen.queryByText("Of which: federal tax on bond coupon income")).toBeNull();
   });
+
+  it("explains unpaid bond coupons when last turn settled below owed", () => {
+    render(
+      <FinancialsTab
+        corporation={{ countryId: "US", liquidCurrencyCode: "USD" } as CorporationDetail}
+        financials={{
+          ...financials,
+          bondCouponIncome: 3500,
+          income: 9300,
+          realizedIncome: 5800,
+          realizedDividendPaid: 0,
+          realizedIncomeTurn: 577,
+          realizedBondCouponIncome: 0,
+          realizedBondCouponExpected: 3450,
+        }}
+        balanceSheet={null}
+        bondInfo={null}
+        corpId="test"
+        periodView="daily"
+        onPeriodViewChange={vi.fn()}
+        sectors={[]}
+      />
+    );
+    expect(screen.getByText(/Turn 577 settled M0 of M3450 owed \(issuer arrears\)/)).toBeTruthy();
+    expect(screen.getByText(/M3450 unpaid bond coupons last turn/)).toBeTruthy();
+  });
 });
 
 describe("income statement by country", () => {

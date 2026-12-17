@@ -7,70 +7,11 @@
  * (applyCounterPressure).
  */
 /**
- * Era Checkpoints — historical-realignment gravity for demographic base leans.
- *
- * SURVEY CONTEXT (see the design writeup accompanying this change for the
- * full survey; summarized here for anyone extending the registry):
- *
- *  - Era-seed-time demographic leans (`DEMOGRAPHIC_POSITIONS` /
- *    `ERA_POSITION_OVERRIDES` / `STATE_POSITION_OVERRIDES` in
- *    `src/lib/seeds/demographicCategories.ts`) are baked into each state's
- *    `stateDemographics` document ONCE, at world-seed time, via
- *    `deriveGroupLeanFromLayer1` (`src/lib/seeds/stateDemographicsPure.ts`).
- *    They never move again on their own — a running world has no
- *    structural/historical pressure at all, only NPP behavior and whatever
- *    legislation players pass. This module is the missing structural layer.
- *
- *  - The existing RUNTIME lean-drift channel is `demographicEffects.ts`'s
- *    `LegislationType.demographicEffects[]` machinery: while a law targeting a
- *    census bucket+axis is ACTIVE, it pushes that bucket's overlay on the live
- *    demographics doc away from zero (capped ±`LEAN_MAX_DEVIATION_FROM_BASELINE`);
- *    once the law lapses, the deviation decays back toward zero at
- *    `LEAN_TURNOUT_DECAY_RATE_PER_TURN`. Legislation can only ever produce a
- *    *temporary* deviation from history, never move what "normal" means. That
- *    is correct for ordinary bills, but it is the wrong shape for a
- *    realignment: Brown v Board / the Civil Rights Acts didn't create a
- *    1.5-point wobble that reverts the moment nobody's actively legislating on
- *    it; they permanently moved where the Southern white electorate's
- *    political center of gravity SITS.
- *
- *  - SCOTUS (`src/lib/turn/scotusDocketTurn.ts`) already decides landmark
- *    cases against the seated justices' leans and records `outcome:
- *    "affirmed" | "diverged"` + `decidedAtTurn` on `docketCases`. But NOTHING
- *    in the codebase reads an "affirmed" outcome — only a "diverged" ruling
- *    does anything (it synthesizes a scripted enacted-law effect). Whether
- *    Brown v Board affirms or diverges from history, today, has zero
- *    downstream effect on the electorate. This module is the first consumer
- *    of that field: it reads `docketCases` (read-only) to gate/pace a
- *    checkpoint, without touching the SCOTUS engine itself.
- *
- * WHAT A CHECKPOINT DOES
- * -----------------------
- * A checkpoint declares a signed, dated, historically-anchored pull on one or
- * more (state, census bucket, axis) targets. While active it accumulates a
- * durable per-(dimension, bucket) delta on
- * `demographicDefaults.layer1PositionOverrides` every turn (see
- * `eraCheckpointTurn.ts`), which means:
- *
- *   1. it genuinely relocates the bucket's resting point (the literal "base
- *      value" the owner asked for), not a capped deviation from it;
- *   2. the existing v2 decay-to-baseline channel never fights it (the overlay
- *      is never decayed, and legislation decays toward its own baseline);
- *   3. a player's own legislation (the SAME `demographicEffects` channel)
- *      still applies its normal ± overlay on top, and can out-pull the
- *      checkpoint (see `applyCounterPressure` below): gravity, not rails.
- *
- * REACHING THE VOTE PATH: the granular vote-distribution substrate
- * (`src/lib/demographics/granularElectorate.ts`) derives cell leans from the
- * era/state Layer-1 CENSUS POSITION TABLES (`DEMOGRAPHIC_POSITIONS`/
- * `STATE_POSITION_OVERRIDES` in `demographicCategories.ts`). A checkpoint
- * targets `demographicDefaults.layer1PositionOverrides` directly (see
- * `Layer1PositionOverlay` in `src/lib/db/types/demographics.ts`). See
- * `eraCheckpointTurn.ts` for where this is written and `granularElectorate.ts`'s
- * `applyPositionOverlay` for where it's read: applied directly to the resolved
- * position table BEFORE cell derivation, so it moves the actual base value a
- * cell's lean is averaged from, not a post-hoc fold on the derived
- * electorate. This overlay is never decayed.
+ * Era Checkpoints: historical realignment gravity on `demographicDefaults.layer1PositionOverrides`.
+ * Unlike legislation overlays (capped deviations that decay to 0 on lapse), checkpoints shift
+ * Layer-1 bucket resting points permanently before cell leans are derived, while remaining
+ * counterable by active legislation via `applyCounterPressure`. Can be gated by SCOTUS
+ * `docketCases` (`affirmed` vs `diverged`).
  */
 import type { CountryId } from "@/lib/constants/countries";
 import { US_STATES } from "@/lib/constants";
@@ -78,23 +19,9 @@ import { yearToTurn } from "@/lib/scotus/turnConversion";
 import { calendarTurn, type CalendarClock } from "@/lib/utils/gameDate";
 
 /**
- * One (state-set, target, axis) pull of a checkpoint. `dim` + `bucket` must
- * both be set; a target that names neither is ignored at runtime by
- * `eraCheckpointTurn.ts`. A checkpoint only ever moves Layer-1 census buckets.
- *
- *  - `dim` + `bucket` (BUCKET target, direct Layer-1 targeting): the exact
- *    census dimension/bucket vocabulary from `DEMOGRAPHIC_POSITIONS`
- *    (`src/lib/seeds/demographicCategories.ts`) — `dim` is one of
- *    `GRANULAR_DIMENSIONS` ("race" | "age" | "education" | "wealth",
- *    `src/lib/demographics/granularCells.ts`), `bucket` one of that
- *    dimension's keys (e.g. "white", "low"). Expresses a demographic-by-
- *    geography intersection PRECISELY — "southern whites" is
- *    `{ dim: "race", bucket: "white", stateIds: DEEP_SOUTH_STATES }|
- *    "midwestern lower class" is `{ dim: "wealth", bucket: "low", stateIds:
- *    MIDWEST_STATES }`. Moves the durable
- *    `layer1PositionOverrides[dim][bucket][axis]` overlay. `stateIds` doubles
- *    as scope: a region's state list for a REGIONAL effect, or
- *    `ALL_US_STATES` for a NATIONAL one.
+ * Layer-1 census `(dim, bucket)` target across `stateIds`: `dim` is in
+ * `GRANULAR_DIMENSIONS` (`"race" | "age" | "education" | "wealth"`), `bucket`
+ * is a key within `dim`, and `stateIds` scopes regional vs national application.
  */
 export interface EraCheckpointTarget {
   /** BUCKET target — the Layer-1 census dimension (e.g. "race", "wealth"). Paired with `bucket`. */
@@ -104,16 +31,8 @@ export interface EraCheckpointTarget {
   /** State ids this target applies to — a region's list for REGIONAL scope, `ALL_US_STATES` for NATIONAL. */
   stateIds: readonly string[];
   /**
-   * `"economicLean" | "socialLean"` — a signed shift on the shared -5..+5
-   * axis (see `totalShift`'s doc comment). `"turnout"` — a durable
-   * ENFRANCHISEMENT/suppression shift on the bounded 0-100 turnout scale
-   * (percentage points), routed through `applyDurableBucketTurnoutShift` in
-   * `durableRealignment.ts` rather than the lean function; see its doc
-   * comment for why turnout needs its own clamp semantics rather than a
-   * widened lean axis. The Voting
-   * Rights Act checkpoint below is this project's worked example: its real
-   * effect was letting previously-disenfranchised Black voters cast a ballot
-   * at all, not shifting the politics of voters who already could.
+   * `"economicLean" | "socialLean"` (on -5..+5) or `"turnout"` (durable 0-100 pp shift
+   * via `applyDurableBucketTurnoutShift` for enfranchisement/suppression effects).
    */
   axis: "economicLean" | "socialLean" | "turnout";
   /**
@@ -182,17 +101,8 @@ export interface EraCheckpoint {
   /** Turns over which every target's `totalShift` is fully applied once started. */
   durationTurns: number;
   /**
-   * The REAL-WORLD years this checkpoint's history occupies, used only to
-   * de-duplicate it out of the interpolated era baseline (see
-   * `checkpointBakedShifts.ts`). It is deliberately NOT the in-world pacing:
-   * `fallbackStartTurn`/`durationTurns` say when the pull runs in a given
-   * world, which shifts with the docket; this says when it happened in the
-   * history the era anchor tables were authored against, which never moves.
-   *
-   * Required for any checkpoint whose effect is already visible in a later
-   * anchor's authored values — i.e. every one of them, since the tables are
-   * authored from real election results. Omit only for a checkpoint modeling
-   * something the anchors do not encode.
+   * Historical calendar years this checkpoint occupies (used by `checkpointBakedShifts.ts`
+   * to deduplicate against interpolated era anchors, distinct from in-world `fallbackStartTurn`).
    */
   historicalWindow?: { startYear: number; endYear: number };
   targets: readonly EraCheckpointTarget[];
@@ -371,20 +281,8 @@ const NORTHERN_BLACK_ELECTORATE_STATES = [
 const YANKEE_STATES = ["ME", "NH", "VT", "MA", "RI", "CT"] as const;
 
 /**
- * Pre-civil-rights-era drift between the 1953 seed and the Kennedy-Nixon dead heat.
- * No single statute drives it, so there is no trigger case; it is the compound of
- * four late-1950s movements:
- *
- *  - Northern Black Democratic consolidation (Little Rock through the 1960 sit-ins);
- *    Southern Black voters largely cannot vote until the VRA checkpoint enfranchises them.
- *  - The 1958 recession labor swing: peak union density plus the sharpest postwar
- *    downturn produced the 1958 Democratic wave; working-class economics move left.
- *  - Suburbanization: the new middle class trends mildly Republican on economics,
- *    keeping 1960 a coin flip despite the congressional wave.
- *  - Yankee New England's Democratic drift (ME/NH/VT and southern New England).
- *
- * Validation anchor: endpoint world state should rank-correlate with real 1960 state
- * two-party margins outside the South, with a near-even national mean.
+ * Late-1950s compound drift between the 1953 seed and 1960: Northern Black consolidation,
+ * 1958 labor swing, middle-class suburbanization, and Yankee New England shift.
  */
 const ROAD_TO_1960_CHECKPOINT: EraCheckpoint = {
   id: "road-to-1960",
@@ -475,42 +373,9 @@ export const NATIONAL_CIVIL_RIGHTS_ACT_CHECKPOINT: EraCheckpoint = {
 };
 
 /**
- * Voting Rights Act of 1965 — Black voter ENFRANCHISEMENT, modeled on the
- * TURNOUT axis rather than lean. This is deliberately separate from
- * `NATIONAL_CIVIL_RIGHTS_ACT_CHECKPOINT` above, which captures a different
- * (and smaller) historical effect: Black voters who could ALREADY vote
- * consolidating further Democratic. The VRA's larger, defining effect was
- * that Black voters in these states largely could NOT vote before it —
- * federal registrars and the suspension of literacy tests moved registration
- * from token to majority in a few years, not a political-lean shift among
- * the previously-enfranchised:
- *
- *  - Mississippi:      ~6.7% (1965)  -> 59.8% (1967)  = +53.1 pts
- *  - Alabama:           ~19.3% (1965) -> 51.6% (1966)  = +32.3 pts
- *  - Louisiana:          ~31.6% (1965) -> 58.9% (1967)  = +27.3 pts
- *  - Georgia:           ~27.4% (1965) -> 52.6% (1966)  = +25.2 pts
- *  - South Carolina:    ~37.3% (1965) -> 51.2% (1966)  = +13.9 pts
- *  - Virginia:          ~38.3% (1964) -> 46.9% (1966)  =  +8.6 pts (least
- *    restrictive of the six pre-Act, so the smallest jump)
- *  (Source: U.S. Commission on Civil Rights, "Political Participation" 1968
- *  report — the standard citation for these registration figures.)
- *
- * These are REGISTRATION figures, the best-documented contemporaneous proxy
- * for enfranchisement scale; turnout among the newly-registered in the
- * elections that immediately followed tracked closely with them. Modeled as
- * two tiers rather than one flat number across all six states: Mississippi
- * and Alabama (the two most extreme pre-Act suppression cases) get the full
- * `totalShift`, the remaining four (still severe, but starting from a higher
- * base) get roughly half. `dim: "race", bucket: "black"` is the exact
- * Layer-1 bucket, matching `SOUTHERN_REALIGNMENT_CHECKPOINT`'s
- * bucket-target precedent. No
- * `triggerCaseKey`: like the national consolidation checkpoint above, this is
- * a STATUTE's own designated effect, not gated by a docket case. A shorter
- * window than the lean checkpoints (registration drives moved fast, most of
- * the jump landed within 2-3 years) and still "gravity, not rails": a
- * sustained voter-suppression counter-effort (a `target: "turnout"` law
- * pushing the opposite direction on the same bucket) nets against it every
- * turn exactly like any other durable channel.
+ * Voting Rights Act of 1965: durable turnout enfranchisement across six Deep South states
+ * (modeled in two severity tiers: MS/AL full shift, LA/GA/SC/VA roughly half, separate from
+ * national Black lean consolidation). Counterable by sustained `turnout` legislation.
  */
 const VOTING_RIGHTS_ACT_ENFRANCHISEMENT_CHECKPOINT: EraCheckpoint = {
   id: "voting-rights-act-enfranchisement-1965",

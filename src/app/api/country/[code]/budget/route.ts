@@ -1,5 +1,9 @@
+import { usesNationalOmnibus } from "@/lib/appropriations/rules/countryBudgetProfile";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
+import { supplyDocketUrl } from "@/lib/appropriations/docketView";
 /**
- * UK Budget authoring.
+ * National budget authoring.
+ * The US and Canada table departmental appropriations. The UK tables a package of tax and program measures.
  *
  * GET  /api/country/[code]/budget -> current fiscal-year draft + tax levers +
  *      spending categories + whether the caller is the Chancellor.
@@ -38,6 +42,8 @@ import type { FederalBudget } from "@/lib/db/types/budget";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { billsCollection } from "@/lib/db/repositories/bills";
+import { isAnnualAppropriationCountry } from "@/lib/budget/rules/annualAppropriations";
+import { readAnnualAppropriations, tableAnnualAppropriations } from "./annualAppropriations";
 
 const CHANCELLOR_POSITION_ID = "chancellor";
 
@@ -115,6 +121,8 @@ async function resolveContext(request: Request, code: string) {
 export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }) {
   try {
     const { code } = await params;
+    const country = code.toUpperCase();
+    if (isAnnualAppropriationCountry(country)) return await readAnnualAppropriations(country);
     const ctx = await resolveContext(request, code);
     if ("error" in ctx) return ctx.error;
 
@@ -126,7 +134,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       getEnactedLevels(ctx.db, "UK"),
       billsCollection(ctx.db)
         .find(
-          { countryId: "UK", category: "budget", budgetFiscalYear: ctx.fiscalYear },
+          {
+            countryId: "UK",
+            category: "budget",
+            budgetFiscalYear: ctx.fiscalYear,
+            status: { $ne: "withdrawn" },
+          },
           {
             projection: {
               status: 1,
@@ -137,7 +150,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
               votingEndsOnTurn: 1,
               proposedTurn: 1,
             },
-            sort: { proposedTurn: -1 },
+            sort: { proposedAt: -1, _id: -1 },
             limit: 1,
           }
         )
@@ -160,6 +173,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       })),
       currentFiscal: federalBudget
         ? {
+            basis: "stored-federal-budget",
             revenue: federalBudget.revenue.total,
             spending: federalBudget.spending.total,
             gdp: federalBudget.gdp,
@@ -193,6 +207,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
   try {
     const { code } = await params;
+    const country = code.toUpperCase();
+    if (
+      usesNationalOmnibus({ countryId: country }) &&
+      (await resolveAppropriationsStartTurn()) !== null
+    ) {
+      return errorResponse(
+        409,
+        `File the national budget in the voting docket at ${supplyDocketUrl(country)}.`
+      );
+    }
+    if (isAnnualAppropriationCountry(country))
+      return await tableAnnualAppropriations(request, country);
     const ctx = await resolveContext(request, code);
     if ("error" in ctx) return ctx.error;
 

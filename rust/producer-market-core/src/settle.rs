@@ -1063,6 +1063,18 @@ pub fn settle_producer_market(
         .as_ref()
         .map(|v| v.iter().map(|s| s.as_str()).collect())
         .unwrap_or_default();
+    let mut outside_first_lanes: FxHashSet<(&str, &str, &str)> = FxHashSet::default();
+    if input.own_sites_first.unwrap_or(false) {
+        for offer in &input.offers {
+            if offer.sell_outside_first.unwrap_or(false) {
+                outside_first_lanes.insert((
+                    offer.account_id.as_str(),
+                    offer.commodity.as_str(),
+                    offer.book.as_str(),
+                ));
+            }
+        }
+    }
 
     if input.own_sites_first.unwrap_or(false) {
         if let Some(ref mut ledger) = grid_ledger {
@@ -1088,6 +1100,12 @@ pub fn settle_producer_market(
                 }
                 let order = &input.orders[oi];
                 if grid_ledger.is_some() && order.commodity == "energy" {
+                    continue;
+                }
+                if order.supplier_offer_id.is_some()
+                    || order.contract_unit_price.is_some()
+                    || order.quantity_group.is_some()
+                {
                     continue;
                 }
                 if market_first_set.contains(order.account_id.as_str()) {
@@ -1140,6 +1158,37 @@ pub fn settle_producer_market(
         }
     }
 
+    // Stage 1b: High-priority named supplier reservations (priority > 1) settle before
+    // Stage 2b state-first freight and Stage 2c home-country-first. Reservations that stay
+    // deferred protect their quantityGroup from Stage 2b/2c.
+    let mut deferred_reservation_qg: FxHashSet<&str> = FxHashSet::default();
+    for &oi in &regular_orders {
+        if named_done[oi] {
+            continue;
+        }
+        let order = &input.orders[oi];
+        let Some(ref sup_id) = order.supplier_offer_id else {
+            continue;
+        };
+        let is_own_sell_outside = input.own_sites_first.unwrap_or(false)
+            && ctx.offer_idx_by_id.get(sup_id).is_some_and(|&fi| {
+                let offer = &input.offers[fi];
+                offer.account_id == order.account_id && offer.sell_outside_first.unwrap_or(false)
+            });
+        let can_run_stage1b = order.priority.unwrap_or(0.0) > 1.0
+            && !(grid_ledger.is_some() && order.commodity == "energy")
+            && !market_first_set.contains(order.account_id.as_str())
+            && !is_own_sell_outside;
+        if !can_run_stage1b {
+            if let Some(ref qg) = order.quantity_group {
+                deferred_reservation_qg.insert(qg.id.as_str());
+            }
+            continue;
+        }
+        clear_single_order(&mut ctx, oi);
+        named_done[oi] = true;
+    }
+
     // Stage 2: Enforced electricity clearing for regular orders
     if let Some(ref mut ledger) = grid_ledger {
         run_electricity(&mut ctx, ledger, &regular_orders, false)?;
@@ -1158,6 +1207,20 @@ pub fn settle_producer_market(
         {
             continue;
         }
+        if market_first_set.contains(order.account_id.as_str())
+            || outside_first_lanes.contains(&(
+                order.account_id.as_str(),
+                order.commodity.as_str(),
+                order.book.as_str(),
+            ))
+        {
+            continue;
+        }
+        if let Some(ref qg) = order.quantity_group {
+            if deferred_reservation_qg.contains(qg.id.as_str()) {
+                continue;
+            }
+        }
         clear_local_filtered(&mut ctx, oi, true, false);
     }
 
@@ -1171,31 +1234,44 @@ pub fn settle_producer_market(
             || !order.home_country_first.unwrap_or(false)
             || order.country_id.is_none()
             || order.supplier_offer_id.is_some()
+            || order.contract_unit_price.is_some()
         {
             continue;
+        }
+        if market_first_set.contains(order.account_id.as_str())
+            || outside_first_lanes.contains(&(
+                order.account_id.as_str(),
+                order.commodity.as_str(),
+                order.book.as_str(),
+            ))
+        {
+            continue;
+        }
+        if let Some(ref qg) = order.quantity_group {
+            if deferred_reservation_qg.contains(qg.id.as_str()) {
+                continue;
+            }
         }
         clear_local_filtered(&mut ctx, oi, false, true);
     }
 
     // Stage 3: Main clearing pass for regular orders (grouped fair-share + individual orders)
-    // Market-first accounts (and accounts with sellOutsideFirst offers when ownSitesFirst is on)
-    // clear after outside buyers in the same priority tier.
+    // Market-first accounts (and accounts with sellOutsideFirst offers on the same lane when
+    // ownSitesFirst is on) clear after outside buyers in the same priority tier.
     // Deferred state-first freight (stateFirstAfterHigherPriority) runs at the start of its own
     // priority tier, after all higher-priority tiers have cleared.
-    let mut deferred_in_ordinary = market_first_set.clone();
-    if input.own_sites_first.unwrap_or(false) {
-        for offer in &input.offers {
-            if offer.sell_outside_first.unwrap_or(false) {
-                deferred_in_ordinary.insert(offer.account_id.as_str());
-            }
-        }
-    }
     let remaining_regular: Vec<usize> = regular_orders
         .iter()
         .copied()
         .filter(|&oi| !named_done[oi])
         .collect();
-    clear_orders_slice(&mut ctx, &remaining_regular, grid_ledger.is_some(), &deferred_in_ordinary);
+    clear_orders_slice(
+        &mut ctx,
+        &remaining_regular,
+        grid_ledger.is_some(),
+        &market_first_set,
+        &outside_first_lanes,
+    );
 
     // Stage 3c: Neighbouring spillBooks pass
     for &oi in &regular_orders {
@@ -1339,7 +1415,14 @@ pub fn settle_producer_market(
         if let Some(ref mut ledger) = grid_ledger {
             run_electricity(&mut ctx, ledger, &after_market_orders, false)?;
         }
-        clear_orders_slice(&mut ctx, &after_market_orders, grid_ledger.is_some(), &market_first_set);
+        let empty_outside_first: FxHashSet<(&str, &str, &str)> = FxHashSet::default();
+        clear_orders_slice(
+            &mut ctx,
+            &after_market_orders,
+            grid_ledger.is_some(),
+            &market_first_set,
+            &empty_outside_first,
+        );
     }
 
     // Stage 5b: Materialize pooled sales into offerResults and cash
@@ -1617,10 +1700,21 @@ fn clear_orders_slice(
     order_idxs: &[usize],
     skip_energy: bool,
     market_first_set: &FxHashSet<&str>,
+    outside_first_lanes: &FxHashSet<(&str, &str, &str)>,
 ) {
-    // Re-order so market-first accounts clear after outside buyers of the same priority
+    let is_deferred = |o: &PurchaseOrder| -> bool {
+        market_first_set.contains(o.account_id.as_str())
+            || (!outside_first_lanes.is_empty()
+                && outside_first_lanes.contains(&(
+                    o.account_id.as_str(),
+                    o.commodity.as_str(),
+                    o.book.as_str(),
+                )))
+    };
+    // Re-order so market-first accounts and lane-scoped sellOutsideFirst accounts
+    // clear after outside buyers of the same priority
     let mut ordered: Vec<usize> = order_idxs.to_vec();
-    if !market_first_set.is_empty() {
+    if !market_first_set.is_empty() || !outside_first_lanes.is_empty() {
         ordered.sort_by(|&a, &b| {
             let oa = &ctx.input.orders[a];
             let ob = &ctx.input.orders[b];
@@ -1629,8 +1723,8 @@ fn clear_orders_slice(
             pb.partial_cmp(&pa)
                 .unwrap_or(std::cmp::Ordering::Equal)
                 .then_with(|| {
-                    let ma = market_first_set.contains(oa.account_id.as_str()) as u8;
-                    let mb = market_first_set.contains(ob.account_id.as_str()) as u8;
+                    let ma = is_deferred(oa) as u8;
+                    let mb = is_deferred(ob) as u8;
                     ma.cmp(&mb)
                 })
                 .then_with(|| compare_orders(oa, ob))
@@ -1652,7 +1746,7 @@ fn clear_orders_slice(
                 o.commodity.as_str(),
                 o.book.as_str(),
                 o.priority.unwrap_or(0.0).to_bits(),
-                market_first_set.contains(o.account_id.as_str()),
+                is_deferred(o),
             );
             fair_groups.entry(key).or_default().push(oi);
         }
@@ -1702,7 +1796,7 @@ fn clear_orders_slice(
                 order.commodity.as_str(),
                 order.book.as_str(),
                 order.priority.unwrap_or(0.0).to_bits(),
-                market_first_set.contains(order.account_id.as_str()),
+                is_deferred(order),
             );
             if let Some(group) = fair_groups.get(&group_key) {
                 if group.len() > 1 {

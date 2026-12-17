@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { LegislationType } from "@/lib/db/types/legislation";
 import { deriveDomainPositions, deriveDomainStance } from "./domainPositions";
 
@@ -125,6 +125,18 @@ describe("deriveDomainStance", () => {
 });
 
 describe("deriveDomainPositions", () => {
+  it("draws noise in catalogue order for each usable axis, including repeated ids", () => {
+    const tax = makeType({ _id: "tax" });
+    const welfare = makeType({ _id: "welfare" });
+    const empty = makeType({ _id: "empty", policyOptions: [] });
+    const rng = vi.fn().mockReturnValueOnce(0.1).mockReturnValueOnce(0.7).mockReturnValueOnce(0.25);
+
+    const positions = deriveDomainPositions([tax, empty, welfare, tax], -2, 0, rng);
+
+    expect(rng).toHaveBeenCalledTimes(3);
+    expect(JSON.stringify(positions)).toBe('{"tax":1.5,"welfare":2.4}');
+  });
+
   it("rounds to one decimal place for parity with policies.economic/social", () => {
     const type = makeType({ _id: "type-a" });
     // base = -2 * -3 / 3 = 2.0; jitter via rng=0.7 → (0.7 * 2 - 1) * 1.0 = 0.4 → stance 2.4

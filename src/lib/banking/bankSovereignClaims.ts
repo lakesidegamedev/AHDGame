@@ -28,6 +28,9 @@ import { bankSovereignMaturityCostBasis } from "@/lib/banking/rules/sovereignCla
 import { bankSovereignMaturityClaimId } from "@/lib/banking/rules/bankTreasury";
 import { remarkBankTreasuryAfterMaturity } from "@/lib/banking/bankTreasury";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
@@ -353,7 +356,8 @@ function fundingTransition(
   claim: BankSovereignClaim,
   budgetId: string,
   attemptTurn: number,
-  key = `${claim.id}:funding:${attemptTurn}`
+  key = `${claim.id}:funding:${attemptTurn}`,
+  resetTarget?: ResetTreasuryCashTarget
 ): BankingTransition {
   const cashLedger = claim.treasuryCashLedgerEnabled === true;
   const projections: BankingTransition["projections"] = [];
@@ -369,6 +373,7 @@ function fundingTransition(
       projections.push(fundingLedgerProjection(claim, key, attemptTurn, "government_cash"));
     }
   }
+  const debitReset = cashLedger && resetTarget !== undefined;
   return {
     key,
     kind: `sovereign_bank_${claim.kind}_escrow_funding`,
@@ -378,11 +383,13 @@ function fundingTransition(
       {
         kind: "debit",
         amount: claim.amountLocal,
-        collection: "federalBudget",
-        filter: cashLedger
-          ? { _id: budgetId, treasuryCashLocal: { $gte: claim.amountLocal } }
-          : { _id: budgetId, treasuryBalance: { $gte: claim.amountLocal } },
-        path: cashLedger ? "treasuryCashLocal" : "treasuryBalance",
+        collection: debitReset ? resetTarget.collection : "federalBudget",
+        filter: debitReset
+          ? { ...resetTarget.filter, cash: { $gte: claim.amountLocal } }
+          : cashLedger
+            ? { _id: budgetId, treasuryCashLocal: { $gte: claim.amountLocal } }
+            : { _id: budgetId, treasuryBalance: { $gte: claim.amountLocal } },
+        path: debitReset ? resetTarget.path : cashLedger ? "treasuryCashLocal" : "treasuryBalance",
         note: `Fund sovereign ${claim.kind} claim from treasury cash`,
       },
       {
@@ -409,10 +416,12 @@ function fundingTransition(
 function orphanInsuranceTransition(
   claim: BankSovereignClaim,
   budgetId: string,
-  attemptTurn: number
+  attemptTurn: number,
+  resetTarget?: ResetTreasuryCashTarget
 ): BankingTransition {
   const key = `${claim.id}:orphan-insurance:${attemptTurn}`;
   const cashLedger = claim.treasuryCashLedgerEnabled === true;
+  const debitReset = cashLedger && resetTarget !== undefined;
   return {
     key,
     kind: `sovereign_bank_${claim.kind}_orphan_insurance`,
@@ -422,11 +431,13 @@ function orphanInsuranceTransition(
       {
         kind: "debit",
         amount: claim.amountLocal,
-        collection: "federalBudget",
-        filter: cashLedger
-          ? { _id: budgetId, treasuryCashLocal: { $gte: claim.amountLocal } }
-          : { _id: budgetId, treasuryBalance: { $gte: claim.amountLocal } },
-        path: cashLedger ? "treasuryCashLocal" : "treasuryBalance",
+        collection: debitReset ? resetTarget.collection : "federalBudget",
+        filter: debitReset
+          ? { ...resetTarget.filter, cash: { $gte: claim.amountLocal } }
+          : cashLedger
+            ? { _id: budgetId, treasuryCashLocal: { $gte: claim.amountLocal } }
+            : { _id: budgetId, treasuryBalance: { $gte: claim.amountLocal } },
+        path: debitReset ? resetTarget.path : cashLedger ? "treasuryCashLocal" : "treasuryBalance",
         note: "Fund the orphaned bank sovereign claim from spendable Treasury cash",
       },
       {
@@ -744,9 +755,10 @@ export function maturityPassFundingKey(claim: BankSovereignClaim, turn: number):
 export function maturityPassEscrowFunding(
   claim: BankSovereignClaim,
   budgetId: string,
-  turn: number
+  turn: number,
+  resetTarget?: ResetTreasuryCashTarget
 ): BankingTransition {
-  return fundingTransition(claim, budgetId, turn, maturityPassFundingKey(claim, turn));
+  return fundingTransition(claim, budgetId, turn, maturityPassFundingKey(claim, turn), resetTarget);
 }
 
 async function fundClaimEscrow(
@@ -754,7 +766,8 @@ async function fundClaimEscrow(
   claim: BankSovereignClaim,
   budgetId: string,
   attemptTurn: number,
-  pending: readonly ClaimReceiptRow[]
+  pending: readonly ClaimReceiptRow[],
+  resetTarget?: ResetTreasuryCashTarget
 ): Promise<{ charter: CorporationCharterState["bankCharter"] } | null> {
   const corps = corporationsCollection<CorporationCharterState>(db);
   for (const row of pending) {
@@ -776,7 +789,7 @@ async function fundClaimEscrow(
   if (escrowAmount >= claim.amountLocal) return { charter: corporation?.bankCharter };
   if (!corporation) return null;
 
-  const transition = fundingTransition(claim, budgetId, attemptTurn);
+  const transition = fundingTransition(claim, budgetId, attemptTurn, undefined, resetTarget);
   let settled = await settleTransition(db, transition);
   if (settled.status === "partial" || (settled.status === "replayed" && settled.error))
     settled = await resumeSettlement(db, transition.key);
@@ -899,8 +912,14 @@ async function recoverCompletedClaim(
   return false;
 }
 
-type FreshClaimBudget = { budgetId: string; claims: BankSovereignClaim[] };
-type BankClaimBudget = Pick<FederalBudget, "_id" | "bankSovereignClaims">;
+type FreshClaimBudget = {
+  budgetId: string;
+  countryId?: string;
+  claims: BankSovereignClaim[];
+};
+type BankClaimBudget = Pick<FederalBudget, "_id" | "bankSovereignClaims"> & {
+  countryId?: string;
+};
 
 function sortedBankClaims(budget: BankClaimBudget) {
   return [...(budget.bankSovereignClaims ?? [])].sort(
@@ -930,17 +949,22 @@ async function loadBankClaimPass(db: Db, claims: BankSovereignClaim[]) {
   return { receiptsByClaim, bankById: new Map(rows.map((row) => [String(row._id), row] as const)) };
 }
 
-type BankClaimPass = Awaited<ReturnType<typeof loadBankClaimPass>> & { batched: Set<string> };
+type BankClaimPass = Awaited<ReturnType<typeof loadBankClaimPass>> & {
+  batched: Set<string>;
+  resetTreasuryTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>;
+};
 
 /** Pay fresh bank claims across issuers before the serial recovery pass. */
 export async function prepareBankSovereignClaimPass(
   db: Db,
   budgets: BankClaimBudget[],
-  attemptTurn: number
+  attemptTurn: number,
+  resetTreasuryTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>
 ): Promise<BankClaimPass | undefined> {
   if (!budgets.length || boundSession(db) || typeof db.client?.startSession !== "function") return;
   const grouped = budgets.map((budget) => ({
     budgetId: String(budget._id),
+    countryId: String(budget.countryId ?? budget._id),
     claims: sortedBankClaims(budget),
   }));
   const data = await loadBankClaimPass(
@@ -957,11 +981,18 @@ export async function prepareBankSovereignClaimPass(
       claims.flatMap(({ bankId, currencyCode }) => [`bank:${bankId}`, `currency:${currencyCode}`])
     );
     const settled = await locks.run(keys, () =>
-      settleFreshClaimWave(db, wave, data.receiptsByClaim, data.bankById, attemptTurn)
+      settleFreshClaimWave(
+        db,
+        wave,
+        data.receiptsByClaim,
+        data.bankById,
+        attemptTurn,
+        resetTreasuryTargets
+      )
     );
     for (const id of settled) batched.add(id);
   });
-  return { ...data, batched };
+  return { ...data, batched, resetTreasuryTargets };
 }
 
 async function settleFreshClaimWave(
@@ -969,7 +1000,8 @@ async function settleFreshClaimWave(
   budgets: FreshClaimBudget[],
   receiptsByClaim: ReadonlyMap<string, ClaimReceiptRow[]>,
   bankById: ReadonlyMap<string, CorporationCharterState>,
-  attemptTurn: number
+  attemptTurn: number,
+  resetTreasuryTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>
 ): Promise<Set<string>> {
   if (boundSession(db) || typeof db.client?.startSession !== "function") return new Set();
   const eligible = new Set<string>();
@@ -998,19 +1030,50 @@ async function settleFreshClaimWave(
   if (!eligible.size) return new Set();
   try {
     const settled = await withSessionDb(db, async (tx) => {
-      const currentBudgets = await federalBudgetCollection(tx)
-        .find(
-          { _id: { $in: budgets.map(({ budgetId }) => budgetId) } },
-          { projection: { treasuryCashLocal: 1, bankSovereignClaims: 1 } }
-        )
-        .toArray();
+      const resetTargetForBudget = (budget: FreshClaimBudget) =>
+        resetTreasuryTargets?.get(budget.countryId ?? budget.budgetId);
+      const waveResetTargets = budgets
+        .map(resetTargetForBudget)
+        .filter((t): t is ResetTreasuryCashTarget => t !== undefined);
+      const [currentBudgets, currentResetRows] = await Promise.all([
+        federalBudgetCollection(tx)
+          .find(
+            { _id: { $in: budgets.map(({ budgetId }) => budgetId) } },
+            { projection: { treasuryCashLocal: 1, bankSovereignClaims: 1 } }
+          )
+          .toArray(),
+        waveResetTargets.length
+          ? resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(tx)
+              .find(
+                {
+                  _id: { $in: waveResetTargets.map((target) => target.filter._id) },
+                  worldId: { $in: [...new Set(waveResetTargets.map((target) => target.worldId))] },
+                },
+                { projection: { _id: 1, worldId: 1, cash: 1 } }
+              )
+              .toArray()
+          : Promise.resolve([]),
+      ]);
       const byId = new Map(currentBudgets.map((budget) => [String(budget._id), budget]));
+      const resetCashByKey = new Map(
+        currentResetRows.map((row) => [`${row._id}:${row.worldId}`, row.cash])
+      );
       const sources: AnyBulkWriteOperation<FederalBudget>[] = [];
-      const selected: { budgetId: string; claim: BankSovereignClaim }[] = [];
-      for (const { budgetId, claims } of budgets) {
+      const resetSources: AnyBulkWriteOperation<ResetNationalTreasurySnapshot>[] = [];
+      const budgetPulls: AnyBulkWriteOperation<FederalBudget>[] = [];
+      const selected: {
+        budgetId: string;
+        claim: BankSovereignClaim;
+        resetTarget?: ResetTreasuryCashTarget;
+      }[] = [];
+      for (const budgetEntry of budgets) {
+        const { budgetId, claims } = budgetEntry;
         const current = byId.get(budgetId);
         if (!current) continue;
-        const openingCash = current.treasuryCashLocal ?? 0;
+        const resetTarget = resetTargetForBudget(budgetEntry);
+        const openingCash = resetTarget
+          ? (resetCashByKey.get(`${resetTarget.filter._id}:${resetTarget.worldId}`) ?? 0)
+          : (current.treasuryCashLocal ?? 0);
         const chosen: BankSovereignClaim[] = [];
         let closingCash = openingCash;
         let reserved = 0;
@@ -1036,22 +1099,52 @@ async function settleFreshClaimWave(
         if (!Number.isFinite(total) || openingCash - total !== closingCash || !(total > 0))
           continue;
         const ids = chosen.map(({ id }) => id);
-        sources.push({
-          updateOne: {
-            filter: {
-              _id: budgetId,
-              treasuryCashLocal: openingCash,
-              bankSovereignClaims: claimsMatch(current, chosen),
-              pendingMoneyMoveReceipt: { $exists: false },
+        if (resetTarget) {
+          resetSources.push({
+            updateOne: {
+              filter: {
+                ...resetTarget.filter,
+                cash: openingCash,
+                pendingMoneyMoveReceipt: { $exists: false },
+              },
+              update: {
+                $inc: { cash: -total, moneyMoveRevision: 1 },
+                $set: { updatedAt: new Date() },
+              },
             },
-            update: {
-              $inc: { treasuryCashLocal: -total, treasuryBalance: -total, moneyMoveRevision: 1 },
-              $set: { updatedAt: new Date() },
-              $pull: { bankSovereignClaims: { id: { $in: ids } } },
+          });
+          budgetPulls.push({
+            updateOne: {
+              filter: {
+                _id: budgetId,
+                bankSovereignClaims: claimsMatch(current, chosen),
+                pendingMoneyMoveReceipt: { $exists: false },
+              },
+              update: {
+                $inc: { treasuryBalance: -total },
+                $set: { updatedAt: new Date() },
+                $pull: { bankSovereignClaims: { id: { $in: ids } } },
+              },
             },
-          },
-        });
-        selected.push(...chosen.map((claim) => ({ budgetId, claim })));
+          });
+        } else {
+          sources.push({
+            updateOne: {
+              filter: {
+                _id: budgetId,
+                treasuryCashLocal: openingCash,
+                bankSovereignClaims: claimsMatch(current, chosen),
+                pendingMoneyMoveReceipt: { $exists: false },
+              },
+              update: {
+                $inc: { treasuryCashLocal: -total, treasuryBalance: -total, moneyMoveRevision: 1 },
+                $set: { updatedAt: new Date() },
+                $pull: { bankSovereignClaims: { id: { $in: ids } } },
+              },
+            },
+          });
+        }
+        selected.push(...chosen.map((claim) => ({ budgetId, claim, resetTarget })));
       }
       if (!selected.length) return [];
       const prior = await loadClaimReceipts(
@@ -1059,14 +1152,27 @@ async function settleFreshClaimWave(
         selected.map(({ claim }) => claim.id)
       );
       if (prior.size) throw new BankStageBatchGuardMiss();
-      const source = await federalBudgetCollection(tx).bulkWrite(sources);
-      if (source.matchedCount !== sources.length) throw new BankStageBatchGuardMiss();
+      if (sources.length) {
+        const source = await federalBudgetCollection(tx).bulkWrite(sources);
+        if (source.matchedCount !== sources.length) throw new BankStageBatchGuardMiss();
+      }
+      if (resetSources.length) {
+        const resetSource =
+          await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(tx).bulkWrite(
+            resetSources
+          );
+        if (resetSource.matchedCount !== resetSources.length) throw new BankStageBatchGuardMiss();
+      }
+      if (budgetPulls.length) {
+        const pulled = await federalBudgetCollection(tx).bulkWrite(budgetPulls);
+        if (pulled.matchedCount !== budgetPulls.length) throw new BankStageBatchGuardMiss();
+      }
       const members: BankingTransition[] = [];
       const credits: AnyBulkWriteOperation<Corporation>[] = [];
       const ledger: Array<Record<string, unknown>> = [];
       const maturities: AnyBulkWriteOperation<Bond>[] = [];
-      for (const { budgetId, claim } of selected) {
-        const funding = fundingTransition(claim, budgetId, attemptTurn);
+      for (const { budgetId, claim, resetTarget } of selected) {
+        const funding = fundingTransition(claim, budgetId, attemptTurn, undefined, resetTarget);
         const payout = bankPayoutTransition(claim, attemptTurn);
         members.push(funding, payout);
         const path = `bankSovereignEscrows.${claim.id}`;
@@ -1121,8 +1227,12 @@ async function settleFreshClaimWave(
       );
       return selected;
     });
-    for (const budgetId of new Set(settled.map((row) => row.budgetId))) {
-      forgetSettlementTarget(db, "cash", "federalBudget", budgetId);
+    for (const { budgetId, resetTarget } of settled) {
+      if (resetTarget) {
+        forgetSettlementTarget(db, "cash", "resetNationalTreasuries", resetTarget.filter._id);
+      } else {
+        forgetSettlementTarget(db, "cash", "federalBudget", budgetId);
+      }
       forgetSettlementTarget(db, "projection", "federalBudget", budgetId);
     }
     for (const { claim } of settled) {
@@ -1156,20 +1266,27 @@ export async function settleBankSovereignClaims(
   },
   attemptTurn: number,
   withInsuranceLock: WithInsuranceLock = (_currency, settle) => settle(),
-  pass?: BankClaimPass
+  pass?: BankClaimPass,
+  resetTargetOverride?: ResetTreasuryCashTarget
 ): Promise<{ paidClaimIds: string[] }> {
   const claims = sortedBankClaims(budget);
   if (!claims.length) return { paidClaimIds: [] };
   const paidClaimIds: string[] = [];
   const budgetId = String(budget._id);
+  const countryId = String(budget.countryId ?? budget._id);
+  const resetTarget = resetTargetOverride ?? pass?.resetTreasuryTargets?.get(countryId);
   const validClaims = claims.filter((claim) => ObjectId.isValid(claim.bankId));
   const { receiptsByClaim, bankById } = pass ?? (await loadBankClaimPass(db, validClaims));
   // This sweep only debits the Treasury, so a claim worth more than the cash
   // (or signed balance) the caller read cannot fund here. Skipping it is the
   // same outcome as the guarded debit refusing it, without the round trips.
-  const availableCash = Number.isFinite(budget.treasuryCashLocal)
-    ? budget.treasuryCashLocal
-    : undefined;
+  const availableCash = resetTarget
+    ? budget.treasuryCashLocal !== undefined
+      ? resetTarget.cashLocal
+      : undefined
+    : Number.isFinite(budget.treasuryCashLocal)
+      ? budget.treasuryCashLocal
+      : undefined;
   const availableBalance = Number.isFinite(budget.treasuryBalance)
     ? budget.treasuryBalance
     : undefined;
@@ -1178,10 +1295,11 @@ export async function settleBankSovereignClaims(
     pass?.batched ??
     (await settleFreshClaimWave(
       db,
-      [{ budgetId, claims }],
+      [{ budgetId, countryId, claims }],
       receiptsByClaim,
       bankById,
-      attemptTurn
+      attemptTurn,
+      resetTarget ? new Map([[countryId, resetTarget]]) : undefined
     ));
   const missingSlots = validClaims.flatMap((claim) => {
     const bank = bankById.get(claim.bankId);
@@ -1237,7 +1355,10 @@ export async function settleBankSovereignClaims(
     if (!bank) {
       const orphaned = await withInsuranceLock(claim.currencyCode, async () => {
         await ensureFund(db, claim.currencyCode);
-        return settleTransition(db, orphanInsuranceTransition(claim, budgetId, attemptTurn));
+        return settleTransition(
+          db,
+          orphanInsuranceTransition(claim, budgetId, attemptTurn, resetTarget)
+        );
       });
       if (orphaned.status === "applied" || (orphaned.status === "replayed" && !orphaned.error)) {
         if (claim.treasuryCashLedgerEnabled) await recordMaturityBankPayment(db, claim);
@@ -1247,7 +1368,7 @@ export async function settleBankSovereignClaims(
     }
     // The funding leg returns the charter this claim now pays into, read in the
     // same round trip that confirms the escrow landed.
-    const funded = await fundClaimEscrow(db, claim, budgetId, attemptTurn, pending);
+    const funded = await fundClaimEscrow(db, claim, budgetId, attemptTurn, pending, resetTarget);
     if (!funded) continue;
     const settled = await payFromEscrow(
       db,

@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { producerFillSpend, producerTrades, quoteProducer, settleProducerMarket } from "./rules";
+
+vi.mock("./rustBridge", () => {
+  throw new Error("Portable producer rules must load without the Rust host bridge");
+});
 
 describe("one funded producer market", () => {
   it("credits an actual small sale without subtracting rounded huge stock values to infer revenue", () => {
@@ -1031,6 +1035,18 @@ describe("quote policies", () => {
       policy: { kind: "automatic", targetMarkup: 0.2 },
     });
     expect(underwater.unitPrice).toBeCloseTo(30);
+
+    // Severe sell-through collapse releases costFloor so a tiny residual sale
+    // cannot pin an automatic seller above clearing forever, while preserving markup.
+    const released = quoteProducer({
+      ...basis,
+      demand: [{ units: 1000, maximumUnitPrice: 40 }],
+      competitors: [],
+      variableUnitCost: 30,
+      lowSellThroughLastTurn: true,
+      policy: { kind: "automatic", targetMarkup: 0.2 },
+    });
+    expect(released.unitPrice).toBeCloseTo(12);
   });
 
   describe("automatic asks follow last turn's clearing", () => {
@@ -1144,7 +1160,76 @@ describe("quote policies", () => {
   it("does not report break-even when nothing can be produced", () => {
     expect(
       quoteProducer({ ...basis, offeredUnits: 0, policy: { kind: "automatic", targetMarkup: 0.1 } })
-    ).toMatchObject({ breakEvenUnitPrice: null, expectedSoldUnits: 0, expectedProfit: -200 });
+    ).toMatchObject({
+      unitPrice: 11,
+      breakEvenUnitPrice: null,
+      expectedSoldUnits: 0,
+      expectedProfit: -200,
+    });
+  });
+
+  it("keeps the market ceiling ask when offeredUnits is zero or zero-floor demand is empty", () => {
+    const zeroPlan = quoteProducer({
+      ...basis,
+      referenceUnitPrice: 30_000,
+      clearingUnitPrice: 36_000,
+      variableUnitCost: 0,
+      costFloorUnitCost: 0,
+      offeredUnits: 0,
+      policy: { kind: "automatic", targetMarkup: 0 },
+      buyerTieBreak: true,
+    });
+    expect(zeroPlan).toMatchObject({
+      unitPrice: 36_000,
+      breakEvenUnitPrice: null,
+      expectedSoldUnits: 0,
+      expectedProfit: -200,
+    });
+
+    const discountPosture = quoteProducer({
+      ...basis,
+      referenceUnitPrice: 30_000,
+      clearingUnitPrice: 36_000,
+      variableUnitCost: 0,
+      costFloorUnitCost: 0,
+      offeredUnits: 0,
+      policy: { kind: "automatic", targetMarkup: -0.1 },
+    });
+    expect(discountPosture.unitPrice).toBeCloseTo(32_400, 6);
+
+    for (const demand of [[], [{ units: 50, maximumUnitPrice: 0 }]]) {
+      const noPayingDemand = quoteProducer({
+        ...basis,
+        referenceUnitPrice: 30_000,
+        clearingUnitPrice: 36_000,
+        variableUnitCost: 0,
+        costFloorUnitCost: 0,
+        offeredUnits: 100,
+        demand,
+        competitors: [{ units: 50, unitPrice: 15_000 }],
+        policy: { kind: "automatic", targetMarkup: 0 },
+        buyerTieBreak: true,
+      });
+      expect(noPayingDemand).toMatchObject({
+        unitPrice: 36_000,
+        expectedSoldUnits: 0,
+        expectedProfit: -200,
+      });
+    }
+
+    const freeCompetitor = quoteProducer({
+      ...basis,
+      referenceUnitPrice: 30_000,
+      clearingUnitPrice: 36_000,
+      variableUnitCost: 0,
+      costFloorUnitCost: 0,
+      offeredUnits: 100,
+      demand: [{ units: 50, maximumUnitPrice: 36_000 }],
+      competitors: [{ units: 100, unitPrice: 0 }],
+      policy: { kind: "automatic", targetMarkup: 0 },
+      buyerTieBreak: true,
+    });
+    expect(freeCompetitor.unitPrice).toBe(30_000);
   });
 });
 
@@ -1737,6 +1822,224 @@ describe("sell outside first (suggestion 427)", () => {
     expect(sold(r, "sup-f")).toBeCloseTo(3, 9);
     expect(internal(r, "sup-f")).toBeCloseTo(6, 9);
     expect(delivered(r, "a-own-plant")).toBeCloseTo(6, 9);
+    replayConserves(r);
+  });
+
+  it("scopes sellOutsideFirst deferral to the flagged commodity lane instead of the whole account", () => {
+    const r = settleProducerMarket({
+      turn: 1,
+      ownSitesFirst: true,
+      accounts: [
+        { id: "corp", cash: 1_000 },
+        { id: "outside", cash: 1_000 },
+        { id: "rival", cash: 0 },
+      ],
+      offers: [
+        // Flagged sector on advertising
+        {
+          id: "corp-ads",
+          accountId: "corp",
+          commodity: "advertising",
+          book: "world",
+          units: 10,
+          unitPrice: 5,
+          countryId: "US",
+          sellOutsideFirst: true,
+        },
+        {
+          id: "rival-ads",
+          accountId: "rival",
+          commodity: "advertising",
+          book: "world",
+          units: 10,
+          unitPrice: 5,
+          countryId: "US",
+        },
+        // Unflagged steel on the same corp + scarce rival steel
+        {
+          id: "rival-steel",
+          accountId: "rival",
+          commodity: "steel",
+          book: "world",
+          units: 10,
+          unitPrice: 5,
+          countryId: "US",
+        },
+      ],
+      orders: [
+        // Both buyers want advertising (corp must skip Phase 1b and defer behind outside so it soaks
+        // up its own leftover 6 ads for free instead of buying rival-ads in Phase 1b!).
+        {
+          id: "corp-buy-ads",
+          accountId: "corp",
+          commodity: "advertising",
+          book: "world",
+          units: 6,
+          maximumUnitPrice: 10,
+          countryId: "US",
+          homeCountryFirst: true,
+          fairShare: true,
+        },
+        {
+          id: "outside-buy-ads",
+          accountId: "outside",
+          commodity: "advertising",
+          book: "world",
+          units: 4,
+          maximumUnitPrice: 10,
+          countryId: "US",
+          homeCountryFirst: true,
+          fairShare: true,
+        },
+        // Both buyers compete for steel (corp must NOT be deferred behind outside!).
+        {
+          id: "corp-buy-steel",
+          accountId: "corp",
+          commodity: "steel",
+          book: "world",
+          units: 10,
+          maximumUnitPrice: 10,
+          countryId: "US",
+          fairShare: true,
+        },
+        {
+          id: "outside-buy-steel",
+          accountId: "outside",
+          commodity: "steel",
+          book: "world",
+          units: 10,
+          maximumUnitPrice: 10,
+          countryId: "US",
+          fairShare: true,
+        },
+      ],
+    });
+    // On advertising: outside bought 2 from corp-ads + 2 from rival-ads in Phase 1b, then corp took
+    // all 6 of its own remaining corp-ads FREE (zero spent on rival-ads).
+    expect(delivered(r, "corp-buy-ads")).toBeCloseTo(6, 9);
+    expect(r.orders.find((o) => o.id === "corp-buy-ads")!.cost).toBeCloseTo(0, 9);
+    expect(internal(r, "corp-ads")).toBeCloseTo(6, 9);
+    // On steel: corp was NOT deferred, so fair-share splits rival-steel 5 / 5.
+    expect(delivered(r, "corp-buy-steel")).toBeCloseTo(5, 9);
+    expect(delivered(r, "outside-buy-steel")).toBeCloseTo(5, 9);
+    replayConserves(r);
+  });
+
+  it("clears priority > 1 named reservations before homeCountryFirst and protects priority <= 1 reservation quantityGroups", () => {
+    const r = settleProducerMarket({
+      turn: 1,
+      ownSitesFirst: true,
+      accounts: [
+        { id: "group-buyer", cash: 1_000 },
+        { id: "contract-buyer", cash: 1_000 },
+        { id: "outside-us", cash: 1_000 },
+        { id: "group-seller", cash: 0 },
+        { id: "partner-jp", cash: 0 },
+        { id: "local-us", cash: 0 },
+      ],
+      offers: [
+        {
+          id: "offer-group-us",
+          accountId: "group-seller",
+          commodity: "steel",
+          book: "world",
+          units: 20,
+          unitPrice: 10,
+          countryId: "US",
+        },
+        {
+          id: "offer-partner-jp",
+          accountId: "partner-jp",
+          commodity: "copper",
+          book: "world",
+          units: 20,
+          unitPrice: 12,
+          countryId: "JP",
+        },
+        {
+          id: "offer-local-us-copper",
+          accountId: "local-us",
+          commodity: "copper",
+          book: "world",
+          units: 20,
+          unitPrice: 11,
+          countryId: "US",
+        },
+      ],
+      orders: [
+        // Outside US buyer sorts ahead of group-buyer and runs in Phase 1b homeCountryFirst.
+        {
+          id: "aaa-outside-steel",
+          accountId: "outside-us",
+          commodity: "steel",
+          book: "world",
+          units: 20,
+          maximumUnitPrice: 15,
+          priority: 1,
+          countryId: "US",
+          homeCountryFirst: true,
+        },
+        // Group reservation (priority 1.55) shares quantityGroup with open-market homeCountryFirst order.
+        {
+          id: "zzz-group-steel-res",
+          accountId: "group-buyer",
+          commodity: "steel",
+          book: "world",
+          units: 20,
+          maximumUnitPrice: 15,
+          priority: 1.55,
+          supplierOfferId: "offer-group-us",
+          countryId: "US",
+          quantityGroup: { id: "qg-steel", maximumUnits: 20 },
+        },
+        {
+          id: "zzz-group-steel-open",
+          accountId: "group-buyer",
+          commodity: "steel",
+          book: "world",
+          units: 20,
+          maximumUnitPrice: 15,
+          priority: 1,
+          countryId: "US",
+          homeCountryFirst: true,
+          quantityGroup: { id: "qg-steel", maximumUnits: 20 },
+        },
+        // Lower-priority (priority 1) contract reservation shares quantityGroup with homeCountryFirst fallback.
+        {
+          id: "contract-copper-res",
+          accountId: "contract-buyer",
+          commodity: "copper",
+          book: "world",
+          units: 20,
+          maximumUnitPrice: 15,
+          priority: 1,
+          supplierOfferId: "offer-partner-jp",
+          contractUnitPrice: 8,
+          countryId: "US",
+          quantityGroup: { id: "qg-copper", maximumUnits: 20 },
+        },
+        {
+          id: "contract-copper-open",
+          accountId: "contract-buyer",
+          commodity: "copper",
+          book: "world",
+          units: 20,
+          maximumUnitPrice: 15,
+          priority: 0,
+          countryId: "US",
+          homeCountryFirst: true,
+          quantityGroup: { id: "qg-copper", maximumUnits: 20 },
+        },
+      ],
+    });
+    // Phase 0b clears zzz-group-steel-res ahead of aaa-outside-steel's Phase 1b.
+    expect(delivered(r, "zzz-group-steel-res")).toBeCloseTo(20, 9);
+    expect(delivered(r, "zzz-group-steel-open")).toBe(0);
+    expect(delivered(r, "aaa-outside-steel")).toBe(0);
+    // Pending priority-1 contract reservation blocks Phase 1b from draining qg-copper via local-us.
+    expect(delivered(r, "contract-copper-res")).toBeCloseTo(20, 9);
+    expect(r.orders.find((o) => o.id === "contract-copper-res")!.cost).toBeCloseTo(160, 9);
+    expect(delivered(r, "contract-copper-open")).toBe(0);
     replayConserves(r);
   });
 });

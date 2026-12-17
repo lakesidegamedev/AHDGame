@@ -7,12 +7,12 @@ import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import type { Corporation, CorporationCeoPay } from "@/lib/db/types/corporation";
-import type { NPP } from "@/lib/db/types/npp";
 import {
   CEO_PAY_REVIEW_TURNS,
   resolveCeoPayResponse,
   type CeoPayResponse,
 } from "@/lib/corporations/rules/nppCeoCareer";
+import { DEFAULT_CEO_ALIGNMENT } from "@/lib/corporations/rules/subsidiaryGovernance";
 import {
   isNppCeoPayCorp,
   replaceCeos,
@@ -56,11 +56,17 @@ export async function respondToCeoPayDemand(
   const openDemand = { _id: corporation._id, "ceoPay.demand.turn": demand.turn };
 
   if (outcome.kind === "salary") {
+    const baseAlignment = corporation.ceoPay?.alignment ?? DEFAULT_CEO_ALIGNMENT;
+    const nextAlignment = Math.max(
+      0,
+      Math.min(100, baseAlignment + (outcome.accepted === "demand" ? 10 : -6))
+    );
     const pay: CorporationCeoPay = {
-      ceoId: corporation.ceoPay!.ceoId,
-      appointedTurn: corporation.ceoPay!.appointedTurn,
+      ...corporation.ceoPay!,
+      demand: undefined,
       nextReviewTurn: turn + CEO_PAY_REVIEW_TURNS,
       level: demand.level,
+      alignment: nextAlignment,
       lastDecision: {
         turn,
         outcome: outcome.accepted === "demand" ? "accepted" : "countered",
@@ -68,6 +74,7 @@ export async function respondToCeoPayDemand(
         bySystem: false,
       },
     };
+    delete pay.demand;
     const result = await corporationsCollection(db).updateOne(openDemand, {
       $set: { ceoSalary: outcome.salary, ceoPay: pay, updatedAt: now },
     });

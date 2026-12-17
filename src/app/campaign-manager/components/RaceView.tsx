@@ -26,6 +26,7 @@ import { RaceHeader, useRaceHeading } from "./RaceHeader";
 import { RaceSchedule } from "./RaceSchedule";
 import { RaceDetail } from "./RaceDetail";
 import { RaceNotes } from "./RaceNotes";
+import { PublicPositions } from "./PublicPositions";
 import { seatMarginNote } from "@/lib/elections/blendDetailViewModel";
 
 export interface RaceViewProps {
@@ -142,6 +143,7 @@ function UpcomingBody(props: RaceViewProps & { race: CmRace }) {
         )}
       </section>
       {full?.id === race.electionId ? <RaceSchedule election={full} /> : null}
+      <PublicPositions electionId={race.electionId} />
       <RaceWire items={props.wire} />
       {props.history}
       {props.admin}
@@ -371,7 +373,11 @@ function RaceBody(
           <span>{race.multiSeat ? t("race.colCandidateSlate") : t("race.colCandidate")}</span>
           {noCount ? null : (
             <span style={{ textAlign: "right" }}>
-              {race.multiSeat ? t("race.colPartyPoll") : t("race.colPoll")}
+              {race.stage === "primary"
+                ? t("race.colStanding")
+                : race.multiSeat
+                  ? t("race.colPartyPoll")
+                  : t("race.colPoll")}
             </span>
           )}
           {thirdCol ? (
@@ -539,7 +545,9 @@ function RaceBody(
       </section>
 
       <section style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <h3 style={{ ...EYEBROW, margin: 0 }}>{t("chart.title")}</h3>
+        <h3 style={{ ...EYEBROW, margin: 0 }}>
+          {t(race.stage === "primary" ? "chart.primaryTitle" : "chart.title")}
+        </h3>
         {props.seriesLoaded ? (
           <PollingChart
             series={series}
@@ -556,6 +564,7 @@ function RaceBody(
       </section>
 
       {full?.id === race.electionId ? <RaceSchedule election={full} /> : null}
+      <PublicPositions electionId={race.electionId} />
       {full?.id === race.electionId && race.primaryPartyId == null ? (
         <RaceDetail election={full} regionName={props.regionNames[race.regionId]} />
       ) : null}

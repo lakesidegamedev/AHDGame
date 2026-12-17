@@ -8,7 +8,7 @@ import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
 import type { ShareListing } from "@/lib/db/types/shareListings";
 import type { IndexFund } from "@/lib/db/types/indexFund";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
-import { computeAccountedShares } from "@/lib/corporations/shareInvariant";
+import { shareLedgerBreakdown } from "@/lib/corporations/shareInvariant";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
@@ -244,6 +244,7 @@ export interface ShareholderResponse {
   characterId?: string;
   corporationId?: string;
   shares: number;
+  registeredShares?: number;
   name: string;
   sequentialId?: number;
   avatarUrl?: string;
@@ -260,6 +261,13 @@ export interface ShareholderResponse {
   fundCountryId?: string;
 }
 
+export interface ShareOwnershipBalance {
+  listedShares: number;
+  reservedSellShares: number;
+  unidentifiedShares: number;
+  discrepancy: number;
+}
+
 export interface ShareholderListInputs {
   viewerUserId?: string | null;
   currentTurn?: number;
@@ -271,13 +279,10 @@ export interface ShareholderListInputs {
   totalShares: number;
 }
 
-/**
- * Shareholder response rows, with the CEO absorbing unaccounted shares.
- *
- * The share invariant reconciles listed/ordered shares against the ledger;
- * any remainder is attributed to the CEO rather than vanishing from the tab.
- */
-export function buildShareholderList(inputs: ShareholderListInputs): ShareholderResponse[] {
+export function buildShareholderList(inputs: ShareholderListInputs): {
+  shareholders: ShareholderResponse[];
+  shareOwnership: ShareOwnershipBalance;
+} {
   const {
     corporationForControl,
     corporation,
@@ -287,25 +292,14 @@ export function buildShareholderList(inputs: ShareholderListInputs): Shareholder
     totalShares,
   } = inputs;
   const {
-    isImperialCeo,
-    ceo,
     shareholderNameMap,
     corporationShareholderNameMap,
     nppShareholderNameMap,
     fundShareholderNameMap,
-    corpBorderMap,
   } = shareholderCtx;
 
-  const existing: ShareholderResponse[] = (corporationForControl.shareholders ?? [])
-    .filter(
-      (sh) =>
-        sh.characterId != null ||
-        sh.imperialCharacterId != null ||
-        sh.corporationId != null ||
-        sh.nppId != null ||
-        sh.fundId != null
-    )
-    .flatMap<ShareholderResponse>((sh) => {
+  const shareholders = (corporationForControl.shareholders ?? []).flatMap<ShareholderResponse>(
+    (sh, index) => {
       if (sh.corporationId != null) {
         const corpInfo = corporationShareholderNameMap.get(sh.corporationId.toString());
         if (!corpInfo) return [];
@@ -313,6 +307,8 @@ export function buildShareholderList(inputs: ShareholderListInputs): Shareholder
           {
             corporationId: sh.corporationId.toString(),
             shares: sh.shares,
+            // The control register preserves ledger order and appends reservation-only holders.
+            registeredShares: corporation.shareholders?.[index]?.shares ?? 0,
             name: corpInfo.name,
             sequentialId: corpInfo.sequentialId,
             logoUrl: corpInfo.logoUrl,
@@ -345,7 +341,8 @@ export function buildShareholderList(inputs: ShareholderListInputs): Shareholder
           },
         ];
       }
-      const id = (sh.characterId ?? sh.imperialCharacterId)?.toString() ?? "";
+      const id = (sh.characterId ?? sh.imperialCharacterId)?.toString();
+      if (!id) return [];
       const info = shareholderNameMap.get(id);
       return [
         {
@@ -365,33 +362,22 @@ export function buildShareholderList(inputs: ShareholderListInputs): Shareholder
           countryId: info?.countryId,
         },
       ];
-    });
-
-  const accountedShares = computeAccountedShares(
-    corporation,
-    openListingsForInvariant,
-    openSellOrdersForInvariant
-  );
-  const unaccounted = totalShares - accountedShares;
-  if (unaccounted > 0 && corporation.ceoId) {
-    const ceoEntry = existing.find((sh) => sh.characterId === corporation.ceoId.toString());
-    if (ceoEntry) {
-      ceoEntry.shares += unaccounted;
-    } else {
-      const ceoBorder = ceo?.userId ? corpBorderMap.get(ceo.userId.toString()) : undefined;
-      existing.push({
-        characterId: corporation.ceoId.toString(),
-        shares: unaccounted,
-        name: ceo?.name ?? "Unknown",
-        sequentialId: ceo?.sequentialId,
-        avatarUrl: ceo?.avatarUrl,
-        borderKey: ceoBorder?.borderKey ?? null,
-        tintColor: ceoBorder?.tintColor ?? null,
-        isImperial: isImperialCeo,
-        homeState: ceo?.homeState as string | undefined,
-        countryId: ceo?.countryId as string | undefined,
-      });
     }
-  }
-  return existing;
+  );
+
+  const { registeredShares, listedShares, reservedSellShares, accountedShares } =
+    shareLedgerBreakdown(corporation, openListingsForInvariant, openSellOrdersForInvariant);
+  const visibleShares = shareholders.reduce(
+    (sum, sh) => sum + (sh.registeredShares ?? sh.shares),
+    0
+  );
+  return {
+    shareholders,
+    shareOwnership: {
+      listedShares,
+      reservedSellShares,
+      unidentifiedShares: registeredShares - visibleShares,
+      discrepancy: totalShares - accountedShares,
+    },
+  };
 }

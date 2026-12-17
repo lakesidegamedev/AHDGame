@@ -167,4 +167,83 @@ describe("Supply chain", () => {
       (screen.getByRole("button", { name: /^Group members first/ }) as HTMLButtonElement).disabled
     ).toBe(true);
   });
+
+  it("renders reconciled funded-market Group Supply channels, free-transfer discount selector, flows, and blocked lanes", () => {
+    const save = mount({
+      ...data,
+      fundedGroupSupplyEnabled: true,
+      settings: { supplyPolicy: "members", supplyDiscount: 1 },
+      fundedSupplySummary: {
+        rootId: "p",
+        turn: 20,
+        unit: "per_turn",
+        policy: "members",
+        discountRate: 1,
+        totals: {
+          ownTransferUnits: 20,
+          groupPriorityUnits: 60,
+          groupOpenMarketUnits: 5,
+          externalMarketUnits: 15,
+          totalInputUnits: 100,
+          groupPriorityValueAnchor: 600,
+          groupPriorityRebateAnchor: 600,
+          groupPriorityNetValueAnchor: 0,
+        },
+        byMember: [
+          {
+            memberId: "p",
+            ownTransferUnits: 20,
+            groupPriorityUnits: 60,
+            groupOpenMarketUnits: 5,
+            externalMarketUnits: 15,
+            totalInputUnits: 100,
+            groupPriorityValueAnchor: 600,
+            groupPriorityRebateAnchor: 600,
+            groupPriorityNetValueAnchor: 0,
+            groupSuppliedUnits: 0,
+            groupSuppliedValueAnchor: 0,
+          },
+        ],
+        flows: [
+          {
+            supplierId: "n",
+            buyerId: "p",
+            commodity: "steel",
+            commodityLabel: "Steel",
+            unit: "t",
+            units: 60,
+            valueAnchor: 600,
+            rebateAnchor: 600,
+            netValueAnchor: 0,
+            discountApplied: 1,
+            channel: "group_priority",
+          },
+        ],
+        flowCount: 1,
+        blockedLanes: [
+          {
+            supplierId: "n",
+            buyerId: "o",
+            commodity: "steel",
+            commodityLabel: "Steel",
+            reason: "buyer_opted_out",
+          },
+        ],
+      },
+    } as unknown as GroupManagementView);
+
+    expect(screen.getByText("Funded-market Group Supply")).toBeTruthy();
+    expect(screen.getByText("Member input reconciliation (per turn)")).toBeTruthy();
+    expect(screen.getByText("Settled intra-group deliveries (per turn)")).toBeTruthy();
+    expect(screen.getByText(/Player CEO has not opted into receiving/)).toBeTruthy();
+    expect(screen.getByText("Free (0 net)")).toBeTruthy();
+    expect(screen.getByText("Total shown")).toBeTruthy();
+
+    const discountSelect = screen.getByRole("combobox", {
+      name: "Automatic Group Chain discount",
+    }) as HTMLSelectElement;
+    expect(discountSelect.value).toBe("1");
+    fireEvent.change(discountSelect, { target: { value: "0.5" } });
+    expect(save).toHaveBeenCalledWith({ action: "discount", discount: 0.5 });
+  });
 });

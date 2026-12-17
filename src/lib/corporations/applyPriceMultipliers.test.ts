@@ -98,6 +98,44 @@ describe("applyPriceMultipliers — FTA threading", () => {
     expect(ops[0].updateOne.update.$set.sharePrice).toBeCloseTo(fundamentalPrice);
   });
 
+  it("applies the CEO ouster penalty for 20 turns and removes it after", async () => {
+    const corpId = new ObjectId();
+    db.collection("corporations");
+    db.collection("corporateSectors");
+    db.collection("sentimentPulses");
+    db.collection("organizationLegislation");
+    db.collectionMocks["corporations"]!.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: corpId,
+          countryId: "US",
+          type: "energy",
+          fundamentalSharePrice: 100,
+          sharePrice: 100,
+          publicFloat: 0,
+          totalShares: 10_000_000,
+          orderFlowMultiplier: 1.0,
+          orderFlowWindowBuyValue: 0,
+          orderFlowWindowSellValue: 0,
+          ceoOusterPricePenalty: { multiplier: 0.95, untilTurn: 20 },
+        },
+      ]),
+    });
+    const { applyPriceMultipliers } = await import("./applyPriceMultipliers");
+    await applyPriceMultipliers(db as unknown as Db, { currentTurn: 5 });
+    const ops = db.collectionMocks["corporations"]!.bulkWrite.mock.calls[0]![0] as Array<{
+      updateOne: { update: { $set: { sharePrice: number } } };
+    }>;
+    expect(ops[0].updateOne.update.$set.sharePrice).toBeCloseTo(95);
+
+    db.collectionMocks["corporations"]!.bulkWrite.mockClear();
+    await applyPriceMultipliers(db as unknown as Db, { currentTurn: 20 });
+    const laterOps = db.collectionMocks["corporations"]!.bulkWrite.mock.calls[0]![0] as Array<{
+      updateOne: { update: { $set: { sharePrice: number } } };
+    }>;
+    expect(laterOps[0].updateOne.update.$set.sharePrice).toBeCloseTo(100);
+  });
+
   it.each([
     { type: "energy", pulseSector: "energy" },
     { type: "manufacturing", pulseSector: "manufacturing" },

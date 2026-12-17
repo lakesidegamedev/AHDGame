@@ -3,14 +3,21 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import { useGameEvents } from "@/hooks/useGameEvents";
 import { TreasuryMasthead, type BudgetLens } from "@/components/budget/treasury/TreasuryMasthead";
+import { TreasurySettlement } from "@/components/budget/treasury/TreasurySettlement";
 import { FiscalStatStrip } from "@/components/budget/treasury/FiscalStatStrip";
 import { displayRevenueEntries } from "@/components/budget/treasury/displayRevenue";
 import { explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
 import { SovereignRatePanel } from "@/components/budget/treasury/SovereignRatePanel";
 import { Button, Skeleton, CardSkeleton, StatGridSkeleton, ListRowSkeleton } from "@/components/ui";
 import { type CountryId } from "@/lib/constants/countriesCore";
+import {
+  ANNUAL_APPROPRIATION_REDUCTION_LABEL,
+  ANNUAL_APPROPRIATION_REDUCTION_LINE,
+  isAnnualAppropriationCountry,
+} from "@/lib/budget/rules/annualAppropriations";
 import { concentrationStatus } from "@/lib/nationalization/concentrationStatus";
 import type { TreasuryIdentity } from "@/lib/constants/treasuryIdentity";
 import { budgetUsdEquivalentFromRate } from "@/lib/currency/budgetUsdEquivalentFromRate";
@@ -36,6 +43,15 @@ import {
   otherRevenueParts,
   otherSpendingParts,
 } from "@/lib/budget/rules/otherLineBreakdown";
+import {
+  effectiveCapitalGainsRatePct,
+  isUniversalTaxKey,
+  nettedUniversalTaxRevenue,
+  splitPersonalTaxBases,
+  universalTaxDescription,
+  universalTaxDisplayLabel,
+  universalTaxProxyBase,
+} from "@/lib/budget/rules/universalTaxes";
 import {
   REVENUE_TO_TAX_BASE,
   humanizeKey,
@@ -108,6 +124,11 @@ const BudgetAuthoringPanel = dynamic(
   { loading: BudgetPanelLoading }
 );
 
+const AnnualAppropriationsPanel = dynamic(
+  () => import("./AnnualAppropriationsPanel").then((m) => m.AnnualAppropriationsPanel),
+  { loading: BudgetPanelLoading }
+);
+
 const MaturityLadderPanel = dynamic(
   () =>
     import("@/components/budget/treasury/MaturityLadderPanel").then((m) => m.MaturityLadderPanel),
@@ -129,12 +150,15 @@ export function NationalBudgetClient({
   labels,
   treasuryIdentity,
   executiveLabel,
+  useVotingDocket = false,
 }: {
+  useVotingDocket?: boolean;
   countryId: CountryId;
   labels: (typeof COUNTRY_LABELS)[keyof typeof COUNTRY_LABELS];
   treasuryIdentity: TreasuryIdentity;
   executiveLabel: string;
 }) {
+  const tBreakdown = useTranslations("appropriations.budgetBreakdown");
   const { loaded: worldFlagsLoaded } = useWorldFlags();
 
   const [data, setData] = useState<BudgetData | null>(null);
@@ -329,33 +353,107 @@ export function NationalBudgetClient({
     "costModel" in law ? law.costModel : describeLawCost(law as DisplayEnactedLaw);
 
   // Structured revenue lines for the expandable breakdown panel (rate + base).
-  const revenueLines: BreakdownLine[] = displayRevenueEntries(budget.revenue).map(
-    ([key, value]) => {
-      const taxRate = getNumericField(budget.taxRates, key);
+  const revenueLines: BreakdownLine[] = displayRevenueEntries(budget.revenue)
+    .filter(([, value]) => value > 0)
+    .map(([key, value]) => {
+      const universalKey = isUniversalTaxKey(key) ? key : null;
+      let taxRate = getNumericField(budget.taxRates, key);
+      if (key === "capitalGainsTax" && taxRate === undefined && budget.taxRates) {
+        taxRate = effectiveCapitalGainsRatePct(
+          budget.taxBases?.taxableIncome ?? (budget.gdp ?? 0) * 0.35,
+          budget.taxRates,
+          budget.incomeTaxShares
+        );
+      }
       const taxBaseField = REVENUE_TO_TAX_BASE[key];
       const storedTaxBase =
         taxBaseField && budget.taxBases
           ? (budget.taxBases as unknown as Record<string, number | undefined>)[taxBaseField]
           : undefined;
-      const taxBase = storedTaxBase ?? (taxRate && taxRate > 0 ? value / (taxRate / 100) : 0);
+      let taxBase = storedTaxBase ?? (taxRate && taxRate > 0 ? value / (taxRate / 100) : 0);
+      if (key === "capitalGainsTax" && budget.taxRates?.capitalGainsTax === undefined) {
+        taxBase = splitPersonalTaxBases(
+          budget.taxBases?.taxableIncome ?? (budget.gdp ?? 0) * 0.35,
+          budget.incomeTaxShares
+        ).totalCapitalGainsBase;
+      } else if (universalKey) {
+        taxBase = universalTaxProxyBase(universalKey, budget.gdp ?? 0, countryId, taxRate);
+      }
+
       const hasBase =
-        labels.taxBaseLabels[key as keyof typeof labels.taxBaseLabels] != null &&
+        (labels.taxBaseLabels[key as keyof typeof labels.taxBaseLabels] != null ||
+          key === "capitalGainsTax" ||
+          universalKey !== null) &&
         taxRate !== undefined;
       const label =
-        labels.revenueLabels[key as keyof typeof labels.revenueLabels] ?? humanizeKey(key);
+        labels.revenueLabels[key as keyof typeof labels.revenueLabels] ??
+        (key === "capitalGainsTax"
+          ? tBreakdown("capitalGainsTax")
+          : universalKey
+            ? universalTaxDisplayLabel(countryId, universalKey)
+            : humanizeKey(key));
+      const description =
+        labels.revenueDescriptions[key as keyof typeof labels.revenueDescriptions] ??
+        (key === "capitalGainsTax"
+          ? tBreakdown("capitalGainsDescription")
+          : universalKey
+            ? universalTaxDescription(universalKey)
+            : `${label} receipts.`);
+
+      // Show real corporations/banks vs background economy split on universal taxes.
+      let universalParts: { label: string; amount: number; note?: string }[] | undefined;
+      if (universalKey && taxRate && taxRate > 0) {
+        const corpBucket = budget.universalTaxReceiptsLocal?.[universalKey];
+        const charterBucket =
+          universalKey === "bankLevy" ? budget.bankLevyCharterReceiptsLocal : undefined;
+        const realReceipts =
+          ((corpBucket?.receiptsLocal ?? 0) + (charterBucket?.receiptsLocal ?? 0)) * TURNS_PER_YEAR;
+        const coveredBase =
+          ((corpBucket?.coveredBaseLocal ?? 0) + (charterBucket?.coveredBaseLocal ?? 0)) *
+          TURNS_PER_YEAR;
+        if (realReceipts > 0 || coveredBase > 0) {
+          const netted = nettedUniversalTaxRevenue({
+            proxyBaseLocal: taxBase,
+            ratePct: taxRate,
+            annualizedRealReceiptsLocal: realReceipts,
+            annualizedCoveredBaseLocal: coveredBase,
+          });
+          const scale = netted.totalReceiptsLocal > 0 ? value / netted.totalReceiptsLocal : 1;
+          universalParts = [
+            {
+              label:
+                universalKey === "bankLevy"
+                  ? tBreakdown("banksAndFinancialCorps")
+                  : tBreakdown("activeCorpsRealEconomy"),
+              amount: netted.realReceiptsLocal * scale,
+              note:
+                universalKey === "carbonTax"
+                  ? tBreakdown("carbonMethodAdjustedNote")
+                  : tBreakdown("collectedFromCorpCashNote"),
+            },
+            {
+              label: tBreakdown("backgroundEconomyNetted"),
+              amount: netted.backgroundReceiptsLocal * scale,
+              note: tBreakdown("residualGdpBaseNote"),
+            },
+          ];
+        }
+      }
+
       return {
         id: key,
         label,
-        description:
-          labels.revenueDescriptions[key as keyof typeof labels.revenueDescriptions] ??
-          `${label} receipts.`,
+        description,
         amount: value,
         rate: taxRate ?? null,
         base: hasBase ? taxBase : null,
-        ...(key === "other" ? { parts: otherRevenueParts({ total: value }) } : {}),
+        ...(key === "other"
+          ? { parts: otherRevenueParts({ total: value }) }
+          : universalParts
+            ? { parts: universalParts }
+            : {}),
       };
-    }
-  );
+    });
 
   // Statutory tax laws govern revenue, not spending: the API enriches each with
   // `revenueTaxType` (the FederalTaxRates key it sets). File them under the
@@ -442,6 +540,15 @@ export function NationalBudgetClient({
     ...Object.entries(budget.spending.byCategory)
       .filter(([key]) => key !== "tax")
       .map(([key, value]) => {
+        if (key === ANNUAL_APPROPRIATION_REDUCTION_LINE) {
+          return {
+            id: key,
+            label: ANNUAL_APPROPRIATION_REDUCTION_LABEL,
+            description: "Annual discretionary requests above the enacted limits.",
+            amount: value,
+            adjustment: true,
+          };
+        }
         const lineValue =
           key === "other" && otherSplit
             ? otherSplit.remainderTotal
@@ -632,6 +739,14 @@ export function NationalBudgetClient({
           : fund a 2040s programme for the nation from the treasury.
         </p>
 
+        {isLive && data.lastSettlement && budget.treasuryCashLocal != null && (
+          <TreasurySettlement
+            receipt={data.lastSettlement}
+            cash={budget.treasuryCashLocal}
+            sym={moneyPrefix}
+          />
+        )}
+
         <FiscalMechanicsNote
           sym={moneyPrefix}
           debtPrincipal={budget.debt.principal}
@@ -652,8 +767,17 @@ export function NationalBudgetClient({
           />
         ) : null}
 
-        {isLive && countryId === ("UK" as CountryId) ? (
+        {isLive && !useVotingDocket && countryId === ("UK" as CountryId) ? (
           <BudgetAuthoringPanel countryCode="uk" />
+        ) : null}
+        {isLive && isAnnualAppropriationCountry(countryId) ? (
+          <AnnualAppropriationsPanel
+            readOnly={useVotingDocket}
+            key={countryId}
+            countryId={countryId}
+            reloadNonce={reloadNonce}
+            formatMoney={formatUnitMoney}
+          />
         ) : null}
 
         {!isLive && (

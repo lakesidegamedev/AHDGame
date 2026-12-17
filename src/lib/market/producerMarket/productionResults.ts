@@ -1,4 +1,5 @@
 /** Turns a cleared producer market into per-producer operating results and closing accounts. */
+import type { PlanningInputRow } from "./planningTables";
 import type { ProducerEconomyInput } from "./productionTypes";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 import type { AskBracket } from "./autoAskRules";
@@ -17,7 +18,7 @@ import { eligibleSetOf } from "./producerQuotes";
 import { summarizeProducerTradeFlows } from "./tradeFlowSummary";
 import { type ProducerPayable, accrueProducerPayable } from "./payablesRules";
 import { captiveMarketValue, laneClearingPrices, ownSiteCredit } from "./captiveMarketValueRules";
-import { minorInputs, minorInputShortfallCost } from "./makeDoRules";
+import { minorInputShortfallCost } from "./makeDoRules";
 import { RESILIENT_MINOR_SHORTFALL_PREMIUM } from "./profitabilityRules";
 import { deferredBillFraction } from "./salesAdvanceRules";
 import { cappedStockUnitCost, writeDownUnits, stockCover } from "./stockCoverRules";
@@ -37,6 +38,8 @@ import {
 import type { ProducerMarketResult } from "@/lib/market/producerMarket/rules";
 import type { ProducerCashChanges } from "./cashChangesRules";
 
+import { productionMaintenance } from "./rules/overproductionMaintenance";
+
 /** Fills the operating results for each producer and returns the closing accounts. */
 export function buildProducerOperatingResults({
   market,
@@ -50,7 +53,7 @@ export function buildProducerOperatingResults({
   internalAccountingAccounts,
   physicalMaximum,
   storeResale,
-  orderIdsForInput,
+  planPlanningInputs,
   payments,
   salesAdvance,
   plannedById,
@@ -70,6 +73,7 @@ export function buildProducerOperatingResults({
   heldForPayables,
   originalCash,
   orderResults,
+  resultsBySlot,
   buyerById,
   cashChanges,
 }: {
@@ -86,7 +90,7 @@ export function buildProducerOperatingResults({
   internalAccountingAccounts: Set<string>;
   physicalMaximum: Map<string, number>;
   storeResale: ReadonlyMap<string, number>;
-  orderIdsForInput: (producerId: string, commodity: string) => string[];
+  planPlanningInputs: readonly (readonly PlanningInputRow[])[];
   payments: Map<string, { labour: number; operating: number; arrears: number }>;
   salesAdvance: Map<string, number>;
   plannedById: Map<string, number>;
@@ -105,12 +109,24 @@ export function buildProducerOperatingResults({
   creditAccounts: Set<string>;
   heldForPayables: Map<string, number>;
   originalCash: Map<string, number>;
-  orderResults: Map<string, ProducerMarketResult["orders"][number]>;
-  buyerById: Map<string, PurchaseOrder>;
+  orderResults: {
+    get(id: string, receiptIndex?: number): ProducerMarketResult["orders"][number] | undefined;
+  };
+  resultsBySlot?: readonly (ProducerMarketResult["orders"][number] | undefined)[];
+  buyerById: Pick<ReadonlyMap<string, PurchaseOrder>, "get">;
   cashChanges: ProducerCashChanges;
 }) {
   const offersById = offerResults ?? new Map(market.offers.map((offer) => [offer.id, offer]));
   const ordersById = orderResults;
+  // Packed slots precede sorting and template filtering. A rebuild or
+  // spillover can change positions, so confirm the id before using a slot.
+  const slots = resultsBySlot ?? market.orders;
+  const inputResult = (row: PlanningInputRow, offset: number) => {
+    const id = row.orderIds[offset];
+    const index = row.orderIndexData[row.orderIndexOffset + offset];
+    const result = index >= 0 ? slots[index] : undefined;
+    return result?.id === id ? result : ordersById.get(id);
+  };
   // Own-site deliveries at market value, for plans that opt in (never Free or priced companies).
   const captiveValue = input.captiveMarketValue
     ? captiveMarketValue({
@@ -194,8 +210,8 @@ export function buildProducerOperatingResults({
   // account's closing funds, so a buyer that spent its way dry reads as one.
   const closingFunds = new Map<string, number>();
   for (const account of market.accounts) closingFunds.set(account.id, account.cash);
-  const demandOf = (order: PurchaseOrder): UnfilledDemand | null => {
-    const result = ordersById.get(order.id);
+  const demandOf = (order: PurchaseOrder, receiptIndex?: number): UnfilledDemand | null => {
+    const result = ordersById.get(order.id, receiptIndex);
     const missingUnits = result ? result.requestedUnits - result.deliveredUnits : 0;
     if (!(missingUnits > 1e-9 * Math.max(1, order.units))) return null;
     const funds =
@@ -255,7 +271,7 @@ export function buildProducerOperatingResults({
   };
   const sumAtLeast = (sp: SortedPrefix, p: number): number =>
     sp.totalUnits - sumStrictlyBelow(sp, p);
-  let ordersByBook: Map<string, PurchaseOrder[]> | undefined;
+  let ordersByBook: Map<string, number[]> | undefined;
   const demandIndexByBook = new Map<string, BookDemandIndex>();
   const ensureDemandIndex = (key: string): BookDemandIndex => {
     const cached = demandIndexByBook.get(key);
@@ -268,18 +284,19 @@ export function buildProducerOperatingResults({
         if (sold && sold.offeredUnits - sold.deliveredUnits > 1e-9 * Math.max(1, sold.offeredUnits))
           unsoldBooks.add(`${posted.commodity}\0${posted.book}`);
       }
-      for (const order of market.tradeReceipt.orders) {
+      for (let i = 0; i < market.tradeReceipt.orders.length; i++) {
+        const order = market.tradeReceipt.orders[i];
         const book = `${order.commodity}\0${order.book}`;
         if (!unsoldBooks.has(book)) continue;
         const rows = ordersByBook.get(book);
-        if (rows) rows.push(order);
-        else ordersByBook.set(book, [order]);
+        if (rows) rows.push(i);
+        else ordersByBook.set(book, [i]);
       }
     }
     const byElig = new Map<ReadonlySet<string> | null, UnfilledDemand[]>();
     const namedByOffer = new Map<string, UnfilledDemand[]>();
-    for (const order of ordersByBook.get(key) ?? []) {
-      const demand = demandOf(order);
+    for (const i of ordersByBook.get(key) ?? []) {
+      const demand = demandOf(market.tradeReceipt.orders[i], i);
       if (!demand) continue;
       if (demand.supplierOfferId) {
         const list = namedByOffer.get(demand.supplierOfferId);
@@ -393,89 +410,97 @@ export function buildProducerOperatingResults({
     return Math.min(maximum, storeResale.get(p.id) ?? maximum);
   };
   type InputStock = ReadonlyMap<string, PurchasedStock>;
-  type InputOrders = ReadonlyMap<string, string[]>;
   const inputReceiptsOf = (
     p: ProductionPlan,
     stocks: InputStock,
-    orders: InputOrders
-  ): InputReceipt[] => {
-    const maximum = inputRunMaximum(p);
-    const minor =
-      minorByPlan.get(p.id) ??
-      minorInputs(
-        p.inputs.map((r) => ({ unitsPerOutput: r.unitsPerOutput, unitValue: r.maximumUnitPrice }))
-      );
+    orders: readonly PlanningInputRow[],
+    maximum: number,
+    inputCut: boolean
+  ) => {
+    const minor = minorByPlan.get(p.id)!;
+    let binding: string | undefined;
+    let lowest = 1 - 1e-9;
     const receipts: InputReceipt[] = [];
     for (const [k, recipe] of p.inputs.entries()) {
       const need = maximum * recipe.unitsPerOutput;
       if (minor[k] || !(need > 0)) continue;
       const stockUnits = stocks.get(recipe.commodity)?.units ?? 0;
-      const ids = orders.get(recipe.commodity)!;
+      const ids = orders[k].orderIds;
       let boughtUnits = 0;
       let ownSiteUnits = 0;
       for (let oi = 0; oi < ids.length; oi++) {
-        const res = ordersById.get(ids[oi]);
+        const res = inputResult(orders[k], oi);
         if (res) {
           boughtUnits += res.deliveredUnits;
           ownSiteUnits += res.internalDeliveredUnits ?? 0;
         }
       }
-      // Scanning the unsold book is only needed to name a blocker, so plants
-      // that got everything skip it; this runs for every plant every turn.
+      const short = need - stockUnits - boughtUnits > 1e-9 * Math.max(1, need);
       let unsoldWithinLimitUnits = 0;
       let unsoldAboveLimitUnits = 0;
       let recorded: { nearestMiss: OfferMissReason | null; bookHadOffers: boolean } | undefined;
-      if (need - stockUnits - boughtUnits > 1e-9 * Math.max(1, need)) {
+      if (short || inputCut) {
         const bookId = `${recipe.commodity}\0${recipe.book}`;
         const unsoldIdx = getUnsoldIndex(bookId);
-        if (unsoldIdx) {
-          unsoldWithinLimitUnits = unsoldWithinLimit(unsoldIdx, recipe.maximumUnitPrice);
-          unsoldAboveLimitUnits = Math.max(0, unsoldIdx.totalUnits - unsoldWithinLimitUnits);
+        const spare = unsoldIdx ? unsoldWithinLimit(unsoldIdx, recipe.maximumUnitPrice) : 0;
+        // A tiny input can bind a cut run even below the receipt's absolute
+        // shortfall threshold. Compare coverage independently, in recipe order.
+        if (inputCut) {
+          const cover = (stockUnits + boughtUnits + spare) / need;
+          if (cover < lowest) {
+            lowest = cover;
+            binding = recipe.commodity;
+          }
         }
-        const demands = plantDemands(ids);
-        // Only a plant whose own orders went unfilled can name a specific
-        // reason; a gap from stock alone keeps the inference above.
-        if (demands.length > 0) {
-          let nearest = OFFER_MISS_PRIORITY.length;
-          if (unsoldIdx) {
-            const dust = 1e-9 * Math.max(1, need);
-            if (demands.length === 1 && !demands[0].supplierOfferId) {
-              let bySet = unsoldByEligibility.get(bookId);
-              if (!bySet) {
-                bySet = new Map();
-                unsoldByEligibility.set(bookId, bySet);
-              }
-              nearest = indexedMissRank(
-                unsoldIdx.rows,
-                demands[0],
-                recipe.maximumUnitPrice,
-                dust,
-                bySet
-              );
-            } else {
-              const rows = unsoldIdx.rows;
-              for (let ri = 0; ri < rows.length; ri++) {
-                const row = rows[ri];
-                if (row.unitPrice > recipe.maximumUnitPrice) {
-                  nearest = Math.min(nearest, OFFER_MISS_RANK.price_above_limit);
-                  break;
+        if (short) {
+          unsoldWithinLimitUnits = spare;
+          if (unsoldIdx) unsoldAboveLimitUnits = Math.max(0, unsoldIdx.totalUnits - spare);
+          const demands = plantDemands(ids);
+          // Only a plant whose own orders went unfilled can name a specific
+          // reason; a gap from stock alone keeps the inference above.
+          if (demands.length > 0) {
+            let nearest = OFFER_MISS_PRIORITY.length;
+            if (unsoldIdx) {
+              const dust = 1e-9 * Math.max(1, need);
+              if (demands.length === 1 && !demands[0].supplierOfferId) {
+                let bySet = unsoldByEligibility.get(bookId);
+                if (!bySet) {
+                  bySet = new Map();
+                  unsoldByEligibility.set(bookId, bySet);
                 }
-                if (row.units <= dust) continue;
-                const reason = bestMissReason(demands, row);
-                if (reason) {
-                  const idx = OFFER_MISS_RANK[reason];
-                  if (idx < nearest) {
-                    nearest = idx;
-                    if (nearest === 0) break;
+                nearest = indexedMissRank(
+                  unsoldIdx.rows,
+                  demands[0],
+                  recipe.maximumUnitPrice,
+                  dust,
+                  bySet
+                );
+              } else {
+                const rows = unsoldIdx.rows;
+                for (let ri = 0; ri < rows.length; ri++) {
+                  const row = rows[ri];
+                  if (row.unitPrice > recipe.maximumUnitPrice) {
+                    nearest = Math.min(nearest, OFFER_MISS_RANK.price_above_limit);
+                    break;
+                  }
+                  if (row.units <= dust) continue;
+                  const reason = bestMissReason(demands, row);
+                  if (reason) {
+                    const idx = OFFER_MISS_RANK[reason];
+                    if (idx < nearest) {
+                      nearest = idx;
+                      if (nearest === 0) break;
+                    }
                   }
                 }
               }
             }
+            recorded = {
+              nearestMiss:
+                nearest < OFFER_MISS_PRIORITY.length ? OFFER_MISS_PRIORITY[nearest] : null,
+              bookHadOffers: booksWithOffers.has(bookId),
+            };
           }
-          recorded = {
-            nearestMiss: nearest < OFFER_MISS_PRIORITY.length ? OFFER_MISS_PRIORITY[nearest] : null,
-            bookHadOffers: booksWithOffers.has(bookId),
-          };
         }
       }
       receipts.push(
@@ -484,51 +509,14 @@ export function buildProducerOperatingResults({
           neededUnits: need,
           stockUnits,
           boughtUnits,
-          ...(ownSiteUnits > 0 ? { ownSiteUnits } : {}),
+          ownSiteUnits: ownSiteUnits > 0 ? ownSiteUnits : undefined,
           unsoldWithinLimitUnits,
           unsoldAboveLimitUnits,
-          ...(recorded ? { recorded } : {}),
+          recorded,
         })
       );
     }
-    return receipts;
-  };
-  /**
-   * The scarcest input of a plant short inputs cut: the major input whose
-   * stock, purchases and unsold supply within its limit price cover the least
-   * of its physical maximum run. Undefined when every input could have covered it.
-   */
-  const bindingInputOf = (
-    p: ProductionPlan,
-    stocks: InputStock,
-    orders: InputOrders
-  ): string | undefined => {
-    const maximum = inputRunMaximum(p);
-    const minor =
-      minorByPlan.get(p.id) ??
-      minorInputs(
-        p.inputs.map((r) => ({ unitsPerOutput: r.unitsPerOutput, unitValue: r.maximumUnitPrice }))
-      );
-    let binding: string | undefined;
-    let lowest = 1 - 1e-9;
-    for (const [k, recipe] of p.inputs.entries()) {
-      const need = maximum * recipe.unitsPerOutput;
-      if (minor[k] || !(need > 0)) continue;
-      const stock = stocks.get(recipe.commodity)?.units ?? 0;
-      const ids = orders.get(recipe.commodity)!;
-      let bought = 0;
-      for (let oi = 0; oi < ids.length; oi++) {
-        bought += ordersById.get(ids[oi])?.deliveredUnits ?? 0;
-      }
-      const unsoldIdx = getUnsoldIndex(`${recipe.commodity}\0${recipe.book}`);
-      const spare = unsoldIdx ? unsoldWithinLimit(unsoldIdx, recipe.maximumUnitPrice) : 0;
-      const cover = (stock + bought + spare) / need;
-      if (cover < lowest) {
-        lowest = cover;
-        binding = recipe.commodity;
-      }
-    }
-    return binding;
+    return { receipts, binding };
   };
   // The run's sales pay the wages and site bills it deferred, pro rata, before
   // close; what they cannot cover stays owed as an ordinary payable.
@@ -579,8 +567,45 @@ export function buildProducerOperatingResults({
   // Free cash after the deferred bills are settled; minor-input premiums are
   // paid from it below, and closing balances are read from it at the end.
   const freeCash = settledCash;
-  let outputOfferIndex = 0;
+  // What the company's own sites asked for each good, shared across its plants
+  // of that good by active capacity: the next run plan reads it so a plant that
+  // supplies its own company ramps toward that demand (captiveDeliveryRules).
+  // The opening checks require one output per commodity. Products below
+  // follow the output recipe order. Index only goods the company produces,
+  // keeping capacity and demand sums in plan order.
+  type SiteShare = {
+    outputIndex: number;
+    weight: number;
+    ownUnits: number;
+    referenceUnitPrice: number;
+  };
+  type Demand = { units: number; weight: number; sites: Map<string, SiteShare>; shortBid?: number };
+  const demandByAccount = new Map<string, Map<string, Demand>>();
   for (const p of plans) {
+    let products = demandByAccount.get(p.accountId);
+    if (!products) demandByAccount.set(p.accountId, (products = new Map()));
+    for (const [i, output] of p.outputs.entries()) {
+      let demand = products.get(output.commodity);
+      if (!demand) {
+        demand = { units: 0, weight: 0, sites: new Map() };
+        products.set(output.commodity, demand);
+      }
+      const weight = p.capacityUnits * p.activeFraction * output.unitsPerOutput;
+      demand.weight += weight;
+      demand.sites.set(p.id, {
+        outputIndex: i,
+        referenceUnitPrice: output.referenceUnitPrice,
+        weight,
+        ownUnits: 0,
+      });
+    }
+  }
+  const markShort = (accountId: string, commodity: string, bid: number) => {
+    const demand = demandByAccount.get(accountId)?.get(commodity);
+    if (demand) demand.shortBid = Math.max(demand.shortBid ?? 0, bid);
+  };
+  let outputOfferIndex = 0;
+  for (const [pi, p] of plans.entries()) {
     const stocks = new Map<string, PurchasedStock>();
     for (const stock of p.inputStock) {
       const previous = stocks.get(stock.commodity) ?? {
@@ -599,21 +624,48 @@ export function buildProducerOperatingResults({
     const inputCut =
       billedRunShare.has(p.id) &&
       (!storeResale.has(p.id) || produced < inputMaximum - 1e-9 * Math.max(1, inputMaximum));
-    const inputOrders = new Map(
-      p.inputs.map((recipe) => [recipe.commodity, orderIdsForInput(p.id, recipe.commodity)])
+    const inputOrders = planPlanningInputs[pi];
+    const companyDemand = demandByAccount.get(p.accountId)!;
+    const { receipts: inputReceipts, binding } = inputReceiptsOf(
+      p,
+      stocks,
+      inputOrders,
+      inputMaximum,
+      inputCut
     );
-    const inputReceipts = inputReceiptsOf(p, stocks, inputOrders);
-    const binding = inputCut ? bindingInputOf(p, stocks, inputOrders) : undefined;
+    // A site may cut the run for lack of an input before it even orders.
+    if (input.captiveShortValue && inputCut && binding) {
+      const recipe = p.inputs.find((row) => row.commodity === binding);
+      if (recipe) markShort(p.accountId, recipe.commodity, recipe.maximumUnitPrice);
+    }
     let purchases = 0;
     let internalSupplyCharge = 0;
     let valuationCharge = 0;
-    for (const recipe of p.inputs) {
-      const ids = inputOrders.get(recipe.commodity)!;
+    for (const [k, recipe] of p.inputs.entries()) {
+      const ids = inputOrders[k].orderIds;
       let boughtUnits = 0;
       let boughtCost = 0;
       let boughtInternalCost = 0;
-      for (const id of ids) {
-        const order = ordersById.get(id)!;
+      for (let i = 0; i < ids.length; i++) {
+        const id = ids[i];
+        const order = inputResult(inputOrders[k], i)!;
+        // Count only the first order for demand, but every unfilled bid
+        // for captive valuation, while the settled row is already in hand.
+        if (i === 0 && order.requestedUnits > 0) {
+          const demand = companyDemand.get(recipe.commodity);
+          if (demand) {
+            demand.units += order.requestedUnits;
+            const site = demand.sites.get(p.id);
+            if (site) site.ownUnits += order.requestedUnits;
+          }
+        }
+        if (
+          input.captiveShortValue &&
+          order.requestedUnits > order.deliveredUnits * (1 + 1e-9) + 1e-9
+        ) {
+          const buyer = buyerById.get(id);
+          if (buyer) markShort(buyer.accountId, buyer.commodity, buyer.maximumUnitPrice);
+        }
         boughtUnits += order.deliveredUnits;
         boughtCost += order.cost;
         boughtInternalCost =
@@ -630,7 +682,8 @@ export function buildProducerOperatingResults({
       stock.value += boughtCost;
       purchases += boughtCost;
       internalSupplyCharge += boughtInternalCost;
-      for (const id of ids) valuationCharge += valuationValue?.chargeByOrder.get(id) ?? 0;
+      if (valuationValue)
+        for (const id of ids) valuationCharge += valuationValue.chargeByOrder.get(id) ?? 0;
       stocks.set(recipe.commodity, stock);
     }
     let consumed = 0;
@@ -677,6 +730,28 @@ export function buildProducerOperatingResults({
       kind: "operating",
       amount: Math.max(0, minorInputPremium - premiumPaid),
     });
+    const paid = payments.get(p.id)!;
+    const maintenance = p.overproductionMaintenance
+      ? productionMaintenance(
+          p.overproductionMaintenance,
+          produced,
+          p.otherOperatingCost - idleUpkeep(p)
+        )
+      : undefined;
+    const maintenanceCost = maintenance?.cost ?? 0;
+    const maintenancePaid = Math.min(freeCash.get(p.accountId) ?? 0, maintenanceCost);
+    if (maintenancePaid > 0) {
+      cashChanges.transfer(p.accountId, p.operatingRecipientAccountId, maintenancePaid);
+      freeCash.set(p.accountId, freeCash.get(p.accountId)! - maintenancePaid);
+      freeCash.set(
+        p.operatingRecipientAccountId,
+        (freeCash.get(p.operatingRecipientAccountId) ?? 0) + maintenancePaid
+      );
+    }
+    const operatingCost = p.otherOperatingCost + maintenanceCost;
+    const operatingPaid = paid.operating + maintenancePaid;
+    const maintenanceArrears = maintenanceCost - maintenancePaid;
+    const operatingArrears = paid.arrears + maintenanceArrears;
     let inventoryWriteOff = 0;
     for (const stock of stocks.values()) {
       const loss = carryLoss(stock.commodity);
@@ -744,7 +819,7 @@ export function buildProducerOperatingResults({
               finite(
                 ((opening?.value ?? 0) +
                   (made > 0
-                    ? (consumed + minorInputPremium + p.labourCost + p.otherOperatingCost) * weight
+                    ? (consumed + minorInputPremium + p.labourCost + operatingCost) * weight
                     : 0)) /
                   available,
                 "closing stock quote cost"
@@ -809,7 +884,6 @@ export function buildProducerOperatingResults({
         ...(quoteUnitCost != null && kept > 0 ? { quoteUnitCost } : {}),
       };
     });
-    const paid = payments.get(p.id)!;
     const payableKey = `${p.accountId}\0${p.id}`;
     const arrearsPaid = oldBillsPaidByProducer.get(payableKey) ?? 0;
     accrueProducerPayable(closingPayables, {
@@ -824,12 +898,12 @@ export function buildProducerOperatingResults({
       creditorAccountId: p.operatingRecipientAccountId,
       producerId: p.id,
       kind: "operating",
-      amount: Math.max(0, p.otherOperatingCost - paid.operating),
+      amount: Math.max(0, operatingCost - operatingPaid),
     });
-    const closingArrears = (oldBillsRemainingByProducer.get(payableKey) ?? 0) + paid.arrears;
+    const closingArrears = (oldBillsRemainingByProducer.get(payableKey) ?? 0) + operatingArrears;
 
     finite(
-      consumed + minorInputPremium + inventoryWriteOff + p.labourCost + p.otherOperatingCost,
+      consumed + minorInputPremium + inventoryWriteOff + p.labourCost + operatingCost,
       "production expense"
     );
     // A probe that did not pay for itself counts toward its stop; one that
@@ -852,7 +926,7 @@ export function buildProducerOperatingResults({
                 minorInputPremium -
                 inventoryWriteOff -
                 p.labourCost -
-                p.otherOperatingCost,
+                operatingCost,
               internalSupplyIncome,
               internalSupplyCharge,
             },
@@ -896,6 +970,9 @@ export function buildProducerOperatingResults({
       ...(p.idleOperatingCost != null
         ? { idleOperatingCost: Math.min(p.otherOperatingCost, Math.max(0, p.idleOperatingCost)) }
         : {}),
+      ...(maintenance && (maintenance.cost > 0 || maintenance.wear > 0)
+        ? { overproductionMaintenance: maintenance }
+        : {}),
       producedUnits: produced,
       offeredUnits,
       soldUnits,
@@ -906,21 +983,16 @@ export function buildProducerOperatingResults({
       ...(minorInputPremium > 0 ? { minorInputPremium } : {}),
       inventoryWriteOff,
       labourPaid: paid.labour,
-      otherOperatingPaid: paid.operating,
+      otherOperatingPaid: operatingPaid,
       labourArrears: p.labourCost - paid.labour,
-      otherOperatingArrears: p.otherOperatingCost - paid.operating,
-      operatingArrears: paid.arrears,
+      otherOperatingArrears: operatingCost - operatingPaid,
+      operatingArrears,
       arrearsPaid,
       closingArrears,
       profit:
-        revenue -
-        consumed -
-        minorInputPremium -
-        inventoryWriteOff -
-        p.labourCost -
-        p.otherOperatingCost,
+        revenue - consumed - minorInputPremium - inventoryWriteOff - p.labourCost - operatingCost,
       unsoldProductionCost: consumed * Math.min(1, Math.max(0, unsoldShare)),
-      cashFlow: revenue - purchases - paid.labour - paid.operating - premiumPaid - arrearsPaid,
+      cashFlow: revenue - purchases - paid.labour - operatingPaid - premiumPaid - arrearsPaid,
       inputStock: [...stocks.values()],
       // A sold-out retained good (no longer in the recipe) leaves no row: next
       // turn's plan has no output for it, so an empty row would be unrecognized.
@@ -969,99 +1041,25 @@ export function buildProducerOperatingResults({
     Math.abs(openingTotal - closingTotal) > Math.max(1e-7, Math.abs(openingTotal) * 1e-12)
   )
     throw new Error("Producer market cash did not reconcile");
-  const resultById = new Map(results.map((x) => [x.id, x]));
-  // What the company's own sites asked for each good, shared across its plants
-  // of that good by active capacity: the next run plan reads it so a plant that
-  // supplies its own company ramps toward that demand (captiveDeliveryRules).
-  {
-    const asked = new Map<string, { units: number; bySite: Map<string, number> }>();
-    for (const p of plans)
-      for (const recipe of p.inputs) {
-        const o = ordersById.get(orderIdsForInput(p.id, recipe.commodity)[0]);
-        if (!o || !(o.requestedUnits > 0)) continue;
-        const key = p.accountId + "|" + recipe.commodity;
-        const row = asked.get(key) ?? { units: 0, bySite: new Map<string, number>() };
-        row.units += o.requestedUnits;
-        row.bySite.set(p.id, (row.bySite.get(p.id) ?? 0) + o.requestedUnits);
-        asked.set(key, row);
-      }
-    if (asked.size > 0) {
-      const weight = new Map<string, number>();
-      const weightOf = (p: (typeof plans)[number], commodity: string) =>
-        p.outputs
-          .filter((o) => o.commodity === commodity)
-          .reduce((n, o) => n + o.unitsPerOutput, 0) * (resultById.get(p.id)?.activeUnits ?? 0);
-      for (const p of plans)
-        for (const commodity of new Set(p.outputs.map((o) => o.commodity))) {
-          const key = p.accountId + "|" + commodity;
-          if (!asked.has(key)) continue;
-          weight.set(key, (weight.get(key) ?? 0) + weightOf(p, commodity));
-        }
-      for (const p of plans) {
-        const r = resultById.get(p.id);
-        if (!r) continue;
-        const seen = new Set<string>();
-        for (const product of r.products) {
-          // One share per good, on its first row, so a good on two books is not counted twice.
-          if (seen.has(product.commodity)) continue;
-          seen.add(product.commodity);
-          const key = p.accountId + "|" + product.commodity;
-          const row = asked.get(key);
-          const total = weight.get(key) ?? 0;
-          if (!row || !(total > 0)) continue;
-          // A site's own input order for a good it makes is not demand on itself.
-          const others = row.units - (row.bySite.get(p.id) ?? 0);
-          const units = (others * weightOf(p, product.commodity)) / total;
+  const resultById = new Map<string, ProducerOperatingResult>();
+  for (const result of results) resultById.set(result.id, result);
+  for (const products of demandByAccount.values()) {
+    for (const demand of products.values()) {
+      if (!(demand.units > 0) && demand.shortBid == null) continue;
+      for (const [id, site] of demand.sites) {
+        const product = resultById.get(id)!.products[site.outputIndex];
+        if (demand.weight > 0) {
+          // A site's own input order is not demand on itself.
+          const units = ((demand.units - site.ownUnits) * site.weight) / demand.weight;
           if (units > 0) product.ownSiteDemandUnits = units;
         }
-      }
-    }
-  }
-  // A company whose own sites were cut short by a good it also makes values what
-  // its plants sent them at what those sites bid (capped at the reference, never
-  // under the ask), not at a market price below its cost
-  // (captiveDeliveryRules, producerCaptiveDeliveryStage >= 2).
-  if (input.captiveShortValue) {
-    const shortBid = new Map<string, number>();
-    const markShort = (accountId: string, commodity: string, bid: number) => {
-      const key = accountId + "|" + commodity;
-      shortBid.set(key, Math.max(shortBid.get(key) ?? 0, bid));
-    };
-    // Short by the order: an own input order the book left partly unfilled.
-    for (const p of plans)
-      for (const recipe of p.inputs)
-        for (const id of orderIdsForInput(p.id, recipe.commodity)) {
-          const order = buyerById.get(id);
-          const settled = ordersById.get(id);
-          if (
-            order &&
-            settled &&
-            settled.requestedUnits > settled.deliveredUnits * (1 + 1e-9) + 1e-9
-          )
-            markShort(order.accountId, order.commodity, order.maximumUnitPrice);
-        }
-    for (const p of plans) {
-      const r = resultById.get(p.id);
-      if (!r?.runCutBy?.includes("inputs") || !r.bindingInput) continue;
-      // Short by the run: the input cut what the site could make before it ordered.
-      const recipe = p.inputs.find((i) => i.commodity === r.bindingInput);
-      if (!recipe) continue;
-      markShort(p.accountId, recipe.commodity, recipe.maximumUnitPrice);
-    }
-    if (shortBid.size > 0)
-      for (const p of plans) {
-        const r = resultById.get(p.id);
-        if (!r) continue;
-        for (const product of r.products) {
-          const bid = shortBid.get(p.accountId + "|" + product.commodity);
-          const output = p.outputs.find((o) => o.commodity === product.commodity);
-          if (bid == null || !output || !(product.internalDeliveredUnits > 0)) continue;
+        if (demand.shortBid != null && product.internalDeliveredUnits > 0)
           product.captiveUnitValue = Math.max(
             product.askingUnitPrice,
-            Math.min(bid, output.referenceUnitPrice)
+            Math.min(demand.shortBid, site.referenceUnitPrice)
           );
-        }
       }
+    }
   }
   return { closingAccounts, resultById };
 }

@@ -9,12 +9,15 @@ interface MarketFlags {
   sectorQualityEnabled: boolean;
   qualityPremiumPricingEnabled: boolean;
   productLinesV2Enabled: boolean;
+  retailV2Enabled: boolean;
   mediaOperatingModelsEnabled: boolean;
   mediaProductSlatesEnabled: boolean;
   supplyAgreementsEnabled: boolean;
   shortageResponsiveSourcingEnabled: boolean;
   extractionOutputScaleEnabled: boolean;
   extractionRebalanceEnabled: boolean;
+  capexLiveBomEnabled: boolean;
+  materialCapexEnabled: boolean;
 }
 
 const FEATURE_TOGGLES: Array<{
@@ -52,6 +55,12 @@ const FEATURE_TOGGLES: Array<{
     label: "Manufacturing product lines v2",
     description:
       "One active product project per corporation, allocated across owned plants. During development, paid R&D funds the project until its cost is met.",
+  },
+  {
+    key: "retailV2Enabled",
+    label: "Retail V2",
+    description:
+      "Stock-holding retail stores with 1-turn restock lag, format-differentiated inputs and freight pull, specialist vs generalist trade-offs, conglomerate scope surcharge, and routed wholesale supply contracts. Flag defaults off.",
   },
   {
     key: "mediaOperatingModelsEnabled",
@@ -104,6 +113,18 @@ const FEATURE_TOGGLES: Array<{
     description:
       "Phases raw-material demand and extraction supply down together over 24 turns, removes raw iron and coal double-counting from construction and government procurement, fades out extraction output scale, scales seeded deposits and corporate worker pools automatically with economy size (+/- hot/cold market pressure), and enables geology-scaled prospecting.",
   },
+  {
+    key: "capexLiveBomEnabled",
+    label: "Live BOM build pricing (24-turn ramp)",
+    description:
+      "Blends corporate capacity build material costs from static base prices to live host-market sector bill-of-materials prices over 24 turns while fading out the legacy cost-of-living proxy.",
+  },
+  {
+    key: "materialCapexEnabled",
+    label: "Material-gated capex (Phase 2)",
+    description:
+      "New cash-funded build orders freeze physical BOM quantities, immediately price materials at 100% live BOM cost plus a 15% refundable contingency buffer, buy real commodities in market clearing, and deliver capacity strictly from cleared inputs. Bank-financed builds remain on calendar delivery and follow the 24-turn live BOM ramp; SOE Treasury-funded buffers refund to the National Treasury.",
+  },
 ];
 
 export function MarketAdminPanel() {
@@ -126,12 +147,15 @@ export function MarketAdminPanel() {
           sectorQualityEnabled: data.sectorQualityEnabled === true,
           qualityPremiumPricingEnabled: data.qualityPremiumPricingEnabled === true,
           productLinesV2Enabled: data.productLinesV2Enabled === true,
+          retailV2Enabled: data.retailV2Enabled === true,
           mediaOperatingModelsEnabled: data.mediaOperatingModelsEnabled === true,
           mediaProductSlatesEnabled: data.mediaProductSlatesEnabled === true,
           supplyAgreementsEnabled: data.supplyAgreementsEnabled === true,
           shortageResponsiveSourcingEnabled: data.shortageResponsiveSourcingEnabled === true,
           extractionOutputScaleEnabled: data.extractionOutputScaleEnabled === true,
           extractionRebalanceEnabled: data.extractionRebalanceEnabled === true,
+          capexLiveBomEnabled: data.capexLiveBomEnabled === true,
+          materialCapexEnabled: data.materialCapexEnabled === true,
         });
         setError("");
       } else {

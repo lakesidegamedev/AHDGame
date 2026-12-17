@@ -38,6 +38,10 @@ import {
   scotusJusticeOfficeUrl,
 } from "@/lib/urls";
 import {
+  centralBankOfficeLabelKey,
+  type CentralBankOfficeNavEntry,
+} from "@/lib/navigation/centralBankOfficeNavEntry";
+import {
   HELP_DISCORD_URL,
   HELP_PATREON_URL,
   HELP_SUPPORTER_WALL_URL,
@@ -135,6 +139,7 @@ export interface ExperimentalNavbarProps {
   activeElection?: { id: string; seatId?: string; label: string };
   cabinetOffice?: { positionId: string; positionName: string; countryCode: string };
   justiceOffice?: { countryCode: string; seatNumber: number };
+  centralBankOffice?: CentralBankOfficeNavEntry;
   governorOffice?: { stateId: string; stateName: string; countryCode: string };
   isImperialMode?: boolean;
   wikiDisabled?: boolean;
@@ -169,6 +174,7 @@ function useExperimentalNavbarContext({
   activeElection,
   cabinetOffice,
   justiceOffice,
+  centralBankOffice,
   governorOffice,
   isImperialMode = false,
   wikiDisabled = false,
@@ -297,8 +303,9 @@ function useExperimentalNavbarContext({
   }, []);
 
   useEffect(() => {
-    if ((navigationVariant !== "b" && !mobileDock) || (!mobileMenuOpen && !mobileProfileOpen))
-      return;
+    const drawerOpen =
+      (navigationVariant === "b" || mobileDock) && (mobileMenuOpen || mobileProfileOpen);
+    if (!drawerOpen && !(phoneApp && mobileProfileOpen)) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onEscape = (event: KeyboardEvent) => {
@@ -312,7 +319,7 @@ function useExperimentalNavbarContext({
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", onEscape);
     };
-  }, [navigationVariant, mobileDock, mobileMenuOpen, mobileProfileOpen]);
+  }, [navigationVariant, mobileDock, phoneApp, mobileMenuOpen, mobileProfileOpen]);
 
   const toggle = useCallback((key: Exclude<OpenKey, null>) => {
     setExpandedNationSections({});
@@ -595,6 +602,11 @@ function useExperimentalNavbarContext({
         {justiceOffice && (
           <MenuRow href={scotusJusticeOfficeUrl(justiceOffice.countryCode)} onNavigate={closeAll}>
             {t("menus.nation.justiceOffice")}
+          </MenuRow>
+        )}
+        {centralBankOffice && (
+          <MenuRow href={centralBankOffice.href} onNavigate={closeAll}>
+            {t(centralBankOfficeLabelKey(centralBankOffice))}
           </MenuRow>
         )}
         {currentParty && (
@@ -898,6 +910,7 @@ function useExperimentalNavbarContext({
     activeElection,
     cabinetOffice,
     justiceOffice,
+    centralBankOffice,
     governorOffice,
     myCorporationId,
     myCorporationHasGroup,
@@ -1027,6 +1040,7 @@ function useExperimentalNavbarContext({
       characterProfile,
       charterEntry,
       clientShell,
+      phoneApp,
       closeAll,
       countryName,
       currentParty,
@@ -1051,6 +1065,7 @@ function useExperimentalNavbarContext({
       imperialCharacter,
       isImperialMode,
       justiceOffice,
+      centralBankOffice,
       desktopMenus,
       megaPanel,
       mobileDock,

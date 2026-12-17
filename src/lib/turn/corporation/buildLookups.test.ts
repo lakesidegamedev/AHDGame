@@ -175,6 +175,9 @@ describe("buildCorporationLookups : bond holdings", () => {
       )
     );
     expect(db.collectionMocks.resetMetricSnapshots!.find).toHaveBeenCalledOnce();
+    const projection = db.collectionMocks.resetMetricSnapshots!.find.mock.calls[0][1].projection;
+    expect(projection).not.toHaveProperty("openingValues");
+    expect(projection).not.toHaveProperty("gameplayReferences");
   });
 
   it("loads the working-age population with the shared state projection", async () => {
@@ -380,6 +383,34 @@ describe("buildCorporationLookups : bond holdings", () => {
     }
   );
 
+  it("loads the calibrated producer surcharge without requiring stock retail", async () => {
+    db.collectionMocks.corporateSectors.find.mockReturnValue(
+      makeCursor(
+        ["manufacturing", "energy", "logistics"].map((sectorType) => ({
+          _id: new ObjectId(),
+          corporationId: holderCorp._id,
+          countryId: "US",
+          stateId: "CA",
+          sectorType,
+          revenue: 100,
+          capitalStock: 10,
+        }))
+      )
+    );
+
+    db.collection("gameConfig").findOne.mockResolvedValue({
+      _id: "default",
+      conglomerateScopeStage: 2,
+      retailV2Enabled: false,
+    });
+
+    const result = await buildCorporationLookups(db as unknown as Db, { funded: true });
+
+    const scope = result.conglomerateScopeByCorpId?.get(holderCorp._id.toHexString());
+    expect(scope?.distinctSectorTypes).toBe(3);
+    expect(scope?.runningCostMultiplier).toBeCloseTo(1.12375, 8);
+  });
+
   it("excludes product output maps from sector reads while the product gate is off", async () => {
     await buildCorporationLookups(db as unknown as Db);
 
@@ -447,6 +478,11 @@ describe("buildCorporationLookups : bond holdings", () => {
     expect(sectorProjection).not.toHaveProperty("constructionPropertyTransition");
     // Written by the paying money move, never read back.
     expect(corporationProjection).not.toHaveProperty("settledKeys");
+    expect(sectorProjection).not.toHaveProperty("corporateTaxAssessment");
+    expect(corporationProjection).not.toHaveProperty("bankLoanInterestCurrencyByTurn");
+    expect(corporationProjection).not.toHaveProperty("bankLoanInterestPaidByTurn");
+    expect(corporationProjection).not.toHaveProperty("boardOfDirectors");
+    expect(corporationProjection["boardOfDirectors.directorCharacterId"]).toBe(1);
     expect(corporationProjection).not.toHaveProperty("politicalMediaReceipts");
   });
 
@@ -655,6 +691,7 @@ describe("buildCorporationLookups : sovereign default contagion FX normalization
   });
 
   it("normalizes mixed-currency GDPs to anchor before passing to contagion calc", async () => {
+    db.collection("gameState").findOne.mockResolvedValue({ currentTurn: 150 });
     // US: 30T USD GDP at 1.00 USD/anchor → 30T anchor
     // JP: 600T JPY GDP at 100 JPY/anchor → 6T anchor
     // Without FX normalization, raw sum would be 630T (JPY dominates).
@@ -669,7 +706,7 @@ describe("buildCorporationLookups : sovereign default contagion FX normalization
           debtToGdpRatio: 0,
           surplus: 0,
           taxRates: {},
-          sovereignCrisisState: "recovering",
+          sovereignCrisisState: "normal",
           lastDefaultTurn: 100,
           crisisChoice: "repudiate",
         },
@@ -701,6 +738,12 @@ describe("buildCorporationLookups : sovereign default contagion FX normalization
       await import("./buildLookups");
     await buildIsolatedCorporationLookups(db as unknown as Db);
 
+    expect(db.collectionMocks.federalBudget.find).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({
+        projection: expect.objectContaining({ lastDefaultTurn: 1, crisisChoice: 1 }),
+      })
+    );
     expect(captureSpy).toHaveBeenCalledTimes(1);
     const args = captureSpy.mock.calls[0][0] as {
       recoveringBudgets: Array<{ countryId?: string; gdp?: number }>;
@@ -709,7 +752,7 @@ describe("buildCorporationLookups : sovereign default contagion FX normalization
     // globalGdp should be anchor-normalized:
     //   US: 30T / 1.0 + JP: 600T / 100 = 30T + 6T = 36T
     expect(args.globalGdp).toBeCloseTo(36_000_000_000_000, -8);
-    // The US recovering budget's gdp should also be anchor-normalized.
+    // The US is still in the contagion window after formal recovery ends.
     const usRow = args.recoveringBudgets.find((b) => b.countryId === "US");
     expect(usRow?.gdp).toBeCloseTo(30_000_000_000_000, -8);
 

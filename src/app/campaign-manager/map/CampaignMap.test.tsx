@@ -154,56 +154,6 @@ describe("CampaignMap", () => {
     ).toBeTruthy();
   });
 
-  it("switches Canadian riding and census-division layers without borrowing federal districts", async () => {
-    geoResult = {
-      ...geo,
-      clipUnitsToRegions: true,
-      regions: {
-        CA_NT: { n: "Northwest Territories", d: "M0,0H10V10Z", bb: [0, 0, 10, 10], nb: [] },
-      },
-      units: null,
-      unitLayerByType: { caCommons: "federal-ridings", provincialLegislature: "census-divisions" },
-      unitLayers: {
-        "federal-ridings": {
-          units: { CA_NT: [{ id: "CA-FED-2023-61001", n: "Federal riding", d: "M0,0H10V10Z" }] },
-          unitLabelPlural: "Federal ridings",
-        },
-        "census-divisions": {
-          units: { CA_NT: [{ id: "CA-CD-2021-6101", n: "Census division", d: "M0,0H5V5Z" }] },
-          unitLabelPlural: "Census divisions",
-        },
-      },
-    };
-    const shared = {
-      countryId: "CA",
-      preset: "2027-default",
-      countryName: "Canada",
-      regionNoun: "Province or territory",
-      races: [],
-      selectedRace: null,
-      onSelectRegion: vi.fn(),
-    };
-    const filter = {
-      type: "caCommons",
-      stage: "all" as const,
-      regionId: "CA_NT",
-      query: "",
-      regionNames: { CA_NT: "Northwest Territories" },
-    };
-    const { rerender } = renderWithElectionsMessages(<CampaignMap {...shared} filter={filter} />);
-    expect(await screen.findByRole("button", { name: "Federal riding" })).toBeTruthy();
-    expect(
-      screen
-        .getByRole("button", { name: "Federal riding" })
-        .parentElement?.getAttribute("clip-path")
-    ).toMatch(/^url\(#campaign-region-/);
-    expect(screen.getByText("1 Federal ridings")).toBeTruthy();
-    rerender(<CampaignMap {...shared} filter={{ ...filter, type: "provincialLegislature" }} />);
-    expect(await screen.findByRole("button", { name: "Census division" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Federal riding" })).toBeNull();
-    expect(screen.getByText("1 Census divisions")).toBeTruthy();
-  });
-
   it("shades each region by its race and zooms on click", async () => {
     const { onSelectRegion } = renderMap();
     const london = await screen.findByRole("button", { name: /London/ });
@@ -271,6 +221,187 @@ describe("CampaignMap", () => {
     geoResult = null;
     renderMap();
     expect(await screen.findByText("No map for this country yet.")).toBeTruthy();
+  });
+});
+
+describe("CampaignMap Canadian regional geometry", () => {
+  const overviewPath = "M0,0L10,0L10,10Z";
+  const detailedPath = "M0,0L10,0L10,10L0,10ZM2,2L4,2L4,4L2,4Z";
+  const canadaGeo: CampaignGeo = {
+    ...geo,
+    units: null,
+    clipUnitsToRegions: true,
+    regions: {
+      CA_NT: {
+        n: "Northwest Territories",
+        d: overviewPath,
+        bb: [0, 0, 10, 10],
+        nb: ["CA_NU"],
+        shard: "ca/CA_NT.json",
+      },
+      CA_NU: {
+        n: "Nunavut",
+        d: "M10,0L20,0L20,10Z",
+        bb: [10, 0, 20, 10],
+        nb: ["CA_NT"],
+        shard: "ca/CA_NU.json",
+      },
+      CA_BC: {
+        n: "British Columbia",
+        d: overviewPath,
+        bb: [0, 10, 10, 20],
+        nb: [],
+        shard: "ca/CA_BC.json",
+      },
+      CA_ON: {
+        n: "Ontario",
+        d: overviewPath,
+        bb: [10, 10, 20, 20],
+        nb: [],
+        shard: "ca/CA_ON.json",
+      },
+      CA_NS: {
+        n: "Nova Scotia",
+        d: overviewPath,
+        bb: [20, 10, 30, 20],
+        nb: [],
+        shard: "ca/CA_NS.json",
+      },
+    },
+    unitLayerByType: {
+      caCommons: "federal-ridings",
+      special_caCommons: "federal-ridings",
+      provincialLegislature: "census-divisions",
+    },
+    unitLayers: {
+      "federal-ridings": { unitLabelPlural: "Federal ridings" },
+      "census-divisions": { unitLabelPlural: "Census divisions" },
+    },
+  };
+
+  function shardResponse(name: string) {
+    return new Response(
+      JSON.stringify({
+        d: detailedPath,
+        unitsByLayer: {
+          "federal-ridings": [{ id: "fed", n: `${name} riding`, d: overviewPath }],
+          "census-divisions": [{ id: "cd", n: `${name} division`, d: overviewPath }],
+        },
+      })
+    );
+  }
+
+  function renderCanada(regionId = "ALL") {
+    geoResult = canadaGeo;
+    const onSelectRegion = vi.fn();
+    const makeMap = (region: string, type = "caCommons", preset = "2027-default") => (
+      <CampaignMap
+        countryId="CA"
+        preset={preset}
+        countryName="Canada"
+        regionNoun="Province or territory"
+        races={[]}
+        selectedRace={null}
+        onSelectRegion={onSelectRegion}
+        filter={{ type, stage: "all", regionId: region, query: "", regionNames: {} }}
+      />
+    );
+    const { rerender } = renderWithElectionsMessages(makeMap(regionId));
+    return {
+      onSelectRegion,
+      show(region: string, type?: string, preset?: string) {
+        rerender(makeMap(region, type, preset));
+      },
+    };
+  }
+
+  it("opens on the overview, then loads and reuses a provincial clip and both layers", async () => {
+    vi.mocked(fetch).mockImplementation(async () => shardResponse("Northwest Territories"));
+    const { onSelectRegion, show } = renderCanada();
+    const province = await screen.findByRole("button", { name: "Northwest Territories, no race" });
+    expect(province.getAttribute("d")).toBe(overviewPath);
+    expect(document.querySelector("clipPath")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(province);
+    expect(onSelectRegion).toHaveBeenCalledWith("CA_NT");
+    show("CA_NT");
+
+    const riding = await screen.findByRole("button", { name: "Northwest Territories riding" });
+    expect(province.getAttribute("d")).toBe(detailedPath);
+    expect(province.getAttribute("fill-rule")).toBe("evenodd");
+    const clip = document.querySelector("clipPath");
+    expect(clip?.firstElementChild?.getAttribute("d")).toBe(detailedPath);
+    expect(clip?.firstElementChild?.getAttribute("clip-rule")).toBe("evenodd");
+    expect(riding.parentElement?.getAttribute("clip-path")).toBe(`url(#${clip?.id})`);
+    expect(screen.getByText("1 Federal ridings")).toBeTruthy();
+    expect(fetch).toHaveBeenCalledWith("/geo/campaign-manager/ca/CA_NT.json", expect.anything());
+
+    show("CA_NT", "special_caCommons");
+    expect(screen.getByRole("button", { name: "Northwest Territories riding" })).toBeTruthy();
+    show("CA_NT", "provincialLegislature");
+    expect(screen.getByRole("button", { name: "Northwest Territories division" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Northwest Territories riding" })).toBeNull();
+    expect(screen.getByText("1 Census divisions")).toBeTruthy();
+    show("CA_NT", "caSenate");
+    expect(screen.queryByRole("button", { name: "Northwest Territories division" })).toBeNull();
+
+    show("ALL");
+    expect(province.getAttribute("d")).toBe(overviewPath);
+    expect(document.querySelector("clipPath")).toBeNull();
+    show("CA_NT");
+    expect(
+      await screen.findByRole("button", { name: "Northwest Territories riding" })
+    ).toBeTruthy();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a late shard out of a different province and reuses it on return", async () => {
+    const { promise, resolve } = Promise.withResolvers<Response>();
+    vi.mocked(fetch).mockImplementation((url) =>
+      String(url).endsWith("CA_NU.json") ? promise : Promise.resolve(shardResponse("BC"))
+    );
+    const { show } = renderCanada("CA_NU");
+    expect(await screen.findByText("Loading local boundaries")).toBeTruthy();
+    show("CA_BC");
+    expect(await screen.findByRole("button", { name: "BC riding" })).toBeTruthy();
+    await act(async () => resolve(shardResponse("Nunavut")));
+    expect(screen.queryByRole("button", { name: "Nunavut riding" })).toBeNull();
+    expect(screen.getByRole("button", { name: "BC riding" })).toBeTruthy();
+
+    show("CA_NU");
+    expect(await screen.findByRole("button", { name: "Nunavut riding" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "BC riding" })).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries a failed shard without losing the selected province", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(new Response("", { status: 404 }))
+      .mockImplementation(async () => shardResponse("Ontario"));
+    renderCanada("CA_ON");
+    expect(await screen.findByText("Local boundaries could not load.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ontario, no race" }).getAttribute("d")).toBe(
+      overviewPath
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: "Ontario riding" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops pending details when the preset changes", async () => {
+    const { promise, resolve } = Promise.withResolvers<Response>();
+    vi.mocked(fetch).mockReturnValue(promise);
+    const { show } = renderCanada("CA_NS");
+    expect(await screen.findByText("Loading local boundaries")).toBeTruthy();
+    geoResult = null;
+    show("CA_NS", "caCommons", "1991-default");
+    expect(
+      await screen.findByText("Local boundary coverage is unavailable for this starting period.")
+    ).toBeTruthy();
+    await act(async () => resolve(shardResponse("Nova Scotia")));
+    expect(screen.queryByRole("button", { name: "Nova Scotia riding" })).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
 

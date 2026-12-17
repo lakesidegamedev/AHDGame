@@ -58,6 +58,12 @@ export interface NavbarJusticeOffice {
   seatNumber: number;
 }
 
+export interface NavbarCentralBankOffice {
+  countryCode: string;
+  role: "chair" | "governor";
+  href: string;
+}
+
 export interface NavbarGovernorOffice {
   stateId: string;
   stateName: string;

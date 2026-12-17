@@ -4,8 +4,8 @@ function positive(value: number | null | undefined): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 }
 
-/** Value own-site deliveries as sales for the next run's planning signals. */
-export function producerPlanningReceipt(receipt: JointReceipt): JointReceipt {
+/** Return adjusted sales only for plants that actually delivered to their own sites. */
+export function captivePlanningReceipt(receipt: JointReceipt): JointReceipt | null {
   let units = 0;
   let value = 0;
   for (const product of receipt.products ?? []) {
@@ -13,7 +13,7 @@ export function producerPlanningReceipt(receipt: JointReceipt): JointReceipt {
     units += delivered;
     value += delivered * (positive(product.captiveUnitValue) || positive(product.askingUnitPrice));
   }
-  if (!(units > 0)) return receipt;
+  if (!(units > 0)) return null;
   return {
     activeUnits: receipt.activeUnits,
     producedUnits: receipt.producedUnits,

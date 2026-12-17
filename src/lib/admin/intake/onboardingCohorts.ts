@@ -1,3 +1,4 @@
+import { actionHistoryReadOptions } from "@/lib/db/repositories/actionHistory";
 import type { Db } from "mongodb";
 import { FOUNDING_WINDOW_TURNS } from "@/lib/onboarding/stepStamps";
 import { ONBOARDING_STEP_IDS } from "@/lib/onboarding/checklist";
@@ -61,39 +62,57 @@ export async function computeOnboardingCohorts(
   now: Date = new Date()
 ): Promise<OnboardingCohorts> {
   const rows = (await charactersCollection(db)
-    .aggregate([
-      { $match: { createdAt: { $gte: since } } },
-      {
-        // localField/foreignField so the lookup rides the
-        // { characterId, actionType } index on actionLogs.
-        $lookup: {
-          from: "actionLogs",
-          localField: "_id",
-          foreignField: "characterId",
-          pipeline: [
-            { $match: { actionType: "campaign" } },
-            { $group: { _id: null, first: { $min: "$createdAt" } } },
-          ],
-          as: "campaigns",
+    .aggregate(
+      [
+        { $match: { createdAt: { $gte: since } } },
+        {
+          // localField/foreignField so the lookup rides the
+          // { characterId, actionType } index on actionLogs.
+          $lookup: {
+            from: "actionLogs",
+            localField: "_id",
+            foreignField: "characterId",
+            pipeline: [
+              { $match: { actionType: "campaign" } },
+              { $group: { _id: null, first: { $min: "$createdAt" } } },
+            ],
+            as: "campaigns",
+          },
         },
-      },
-      {
-        $project: {
-          createdAt: 1,
-          createdTurn: 1,
-          politicalInfluence: 1,
-          startingPoliticalInfluence: 1,
-          stepKeys: {
-            $map: {
-              input: { $objectToArray: { $ifNull: ["$onboarding.steps", {}] } },
-              as: "s",
-              in: "$$s.k",
+        {
+          $lookup: {
+            from: "actionLogArchives",
+            localField: "_id",
+            foreignField: "characterId",
+            pipeline: [
+              { $unwind: "$events" },
+              { $match: { "events.actionType": "campaign" } },
+              { $group: { _id: null, first: { $min: "$events.createdAt" } } },
+            ],
+            as: "archivedCampaigns",
+          },
+        },
+        {
+          $project: {
+            createdAt: 1,
+            createdTurn: 1,
+            politicalInfluence: 1,
+            startingPoliticalInfluence: 1,
+            stepKeys: {
+              $map: {
+                input: { $objectToArray: { $ifNull: ["$onboarding.steps", {}] } },
+                as: "s",
+                in: "$$s.k",
+              },
+            },
+            firstCampaignAt: {
+              $min: { $concatArrays: ["$campaigns.first", "$archivedCampaigns.first"] },
             },
           },
-          firstCampaignAt: { $first: "$campaigns.first" },
         },
-      },
-    ])
+      ],
+      await actionHistoryReadOptions(db)
+    )
     .toArray()) as Row[];
 
   const result: OnboardingCohorts = { founding: emptyCohort(), midWorld: emptyCohort() };

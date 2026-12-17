@@ -1,44 +1,28 @@
 import type { User } from "@/lib/db/types/user";
 
 /**
- * Process-local, short-TTL cache for the per-request `users.findOne` that every
- * authenticated request performs (see `getAuthUser` / `getAuthUserWithCharacter`
- * in `src/lib/auth.ts`).
- *
- * Why this exists: a single page load fires many parallel `/api/*` requests
- * (the connection-pool comment in `src/lib/mongodb.ts` notes "7+ parallel auth
- * requests"), and each one re-reads the user document to enforce ban / token
- * revocation. On the persistent Railway server that redundant read is pure
- * latency. Caching the user doc for a few seconds collapses that storm into a
- * single DB round-trip per user.
- *
- * Correctness tradeoff: ban / `authRevokedAt` enforcement is normally immediate
- * (read fresh every request). With this cache it is bounded by `TTL_MS` instead.
- * The paths that revoke access (`/api/admin|moderator/users/ban`, logout-all,
- * password change) call `invalidateCachedUser()` so enforcement stays immediate
- * for the cases we control; the TTL is the safety bound for everything else.
- *
- * This is a deliberate single-process cache. It is NOT shared across replicas —
- * acceptable because the bound is seconds and the data is re-validated by JWT
- * signature on every request regardless.
+ * Process-local cache for user profile documents. Auth checks account deletion
+ * on the primary before admitting a session with a cached profile.
  */
-
 const TTL_MS = 10_000;
 const MAX_ENTRIES = 3_000;
 
-// Disabled under test so the shared process Map can't leak user state across
-// cases — the cache is a production latency optimization, not behaviour.
+// Disable the process cache in tests to isolate user state across cases.
 const ENABLED = process.env.NODE_ENV !== "test";
 
 type Entry = { user: User; expiresAt: number };
 
 const cache = new Map<string, Entry>();
 
+export function hasAccountDeletion(user: object): boolean {
+  return Object.hasOwn(user, "accountDeletion");
+}
+
 export function getCachedUser(userId: string): User | undefined {
   if (!ENABLED) return undefined;
   const entry = cache.get(userId);
   if (!entry) return undefined;
-  if (Date.now() >= entry.expiresAt) {
+  if (Date.now() >= entry.expiresAt || hasAccountDeletion(entry.user)) {
     cache.delete(userId);
     return undefined;
   }
@@ -53,6 +37,7 @@ export function getCachedUser(userId: string): User | undefined {
 export function setCachedUser(userId: string, user: User): void {
   if (!ENABLED) return;
   cache.delete(userId);
+  if (hasAccountDeletion(user)) return;
   cache.set(userId, { user, expiresAt: Date.now() + TTL_MS });
   if (cache.size > MAX_ENTRIES) {
     const oldestUserId = cache.keys().next().value;

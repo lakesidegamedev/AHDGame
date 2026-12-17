@@ -123,6 +123,7 @@ export const ECONOMY_RESET_WIPE_COLLECTIONS = Object.freeze([
   "portfolioHistory",
   "wealthListHistory",
   "wealthListSnapshots",
+  "industryConcentrationHistory",
 ] as const);
 
 /**
@@ -157,6 +158,7 @@ export const ECONOMY_RESET_KEEP_COLLECTIONS: readonly string[] = Object.freeze([
   "bankMoneyMoves",
   "actingAppointmentCharges",
   "actionLogs",
+  "actionLogArchives",
   "activityLog",
   "alignmentCrises",
   "alignmentPlays",
@@ -412,6 +414,7 @@ export const ECONOMY_RESET_KEEP_COLLECTIONS: readonly string[] = Object.freeze([
   "resetMetricSnapshots",
   "resetNationalTreasuries",
   "resetRegionalOpeningBoards",
+  "retentionDownsampleStates",
   "ro1992ElectoralProposals",
   "rulingPartyPurgeEvents",
   "russianAssemblyOfficeArchives",
@@ -467,6 +470,7 @@ export const ECONOMY_RESET_KEEP_COLLECTIONS: readonly string[] = Object.freeze([
   "turnLogs",
   "turnWorkerControl",
   "ukBudgets",
+  "annualBudgets",
   "ukCabinetCooldowns",
   "ukCommonsVacancies",
   "ukDevolution",

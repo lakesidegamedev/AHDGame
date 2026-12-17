@@ -12,6 +12,7 @@ import {
 import type { CharacterStats, StatKey } from "@/lib/stats/statsConstants";
 import { STAT_MIN, STAT_MAX } from "@/lib/stats/statsConstants";
 import { resolveCrisisMetricPath } from "@/lib/crises/rules/metricPath";
+import { clampCrisisInteractionInflationDelta } from "@/lib/crises/rules/inflationShock";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -69,18 +70,16 @@ export async function applyCrisisEffects(
 }
 
 /**
- * Crisis inflation shock. Bumps each affected country's national inflation rate
- * (`federalBudget.economicFactors.inflationRate`). The per-turn inflation recalc
- * (`recalculateInflationPerTurn`) blends this through ~35% inertia, so the shock
- * decays over subsequent turns rather than persisting forever — the realistic
- * behaviour for a transient crisis.
+ * Crisis inflation shock, bounded so one-shot hits cannot jump CPI by multiple points
+ * outside the per-turn inflation engine.
  */
 async function applyInflationEffects(
   db: Db,
   affectedCountries: string[],
   effects: CrisisEffect[]
 ): Promise<void> {
-  const delta = effects.reduce((sum, e) => sum + e.value, 0);
+  const rawDelta = effects.reduce((sum, e) => sum + e.value, 0);
+  const delta = clampCrisisInteractionInflationDelta(rawDelta);
   if (affectedCountries.length === 0 || delta === 0) return;
 
   await federalBudgetCollection(db).updateMany(

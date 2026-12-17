@@ -41,8 +41,6 @@ const eslintConfig = defineConfig([
     ".devin/**",
     ".superpowers/**",
     ".agents-local-backup-*/**",
-    // Playwright e2e tests — not part of the Next.js build, no React rules needed
-    "tests/e2e/**",
     // Ad-hoc debug/test scripts in project root
     "check-min-wage.js",
     "test-uk-filter.js",
@@ -190,6 +188,13 @@ const eslintConfig = defineConfig([
     // otherwise read as character classes and never match their own file.
     files: numbersColourBaseline.map((file) => file.replace(/[[\]()*?{}!]/g, "\\$&")),
     rules: { "local/numbers-colour-contract": "off" },
+  },
+  {
+    files: ["tests/e2e/**/*.spec.ts"],
+    rules: {
+      // Playwright fixture callbacks follow Playwright's lifecycle.
+      "react-hooks/rules-of-hooks": "off",
+    },
   },
   // Test files: any is unavoidable in mock setup and test assertions
   {

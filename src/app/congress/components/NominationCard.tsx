@@ -77,13 +77,13 @@ function PersonLink({
  */
 export function NominationCard({ nom }: { nom: NominationDisplay }) {
   const clock = useGameClock();
-  // FOMC seats are confirmed from the Senate list but administered on the
-  // central-bank page, which owns the vote controls and the board view.
+  // FOMC chair and governor nominations use the shared Senate confirmation
+  // detail page so Senators can cast and review roll-call votes in the Senate.
   const href =
     nom.kind === "scotus"
       ? `/congress/scotus-nominations/${nom.id}`
       : nom.kind === "fomc"
-        ? "/centralbank/usd"
+        ? `/congress/nominations/${nom.id}?kind=fomc`
         : `/congress/nominations/${nom.id}`;
   const nominee = nom.nominee;
   const nominator = nom.nominator;

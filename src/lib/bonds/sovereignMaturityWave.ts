@@ -7,6 +7,7 @@ import type { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual
 import type { PartialTxEntry } from "@/lib/turn/bondTurnLedger";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
+import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools";
@@ -21,6 +22,7 @@ import {
   refusedPublicFloatDisposition,
   sovereignPublicFloatDispositionForWave,
 } from "@/lib/bonds/publicFloatSovereignNovation";
+import type { PrimaryAccountingContext } from "./sovereignPrimarySettlement";
 import { buildSovereignMaturityQuoteFreeze } from "./sovereignMaturity";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { planPublicFloatNovation } from "@/lib/bonds/rules/publicFloatNovation";
@@ -35,8 +37,14 @@ import {
 } from "@/lib/bonds/sovereignMaturityPayoutTargets";
 import { sovereignPoolMaturityWitness } from "./sovereignPoolMaturityLedger";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { treasuryPaymentWitness } from "@/lib/budget/treasuryPaymentWitness";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import {
+  loadResetTreasuryCashTargets,
+  type ResetTreasuryCashTarget,
+} from "@/lib/resetFinance/treasuryTarget";
 
 /** Everything one sovereign maturity settles, built before any money moves. */
 export interface SovereignMaturityPlan {
@@ -72,9 +80,13 @@ export interface SovereignMaturityWave {
     }
   >;
   centralBankById: Map<string, Pick<CentralBank, "_id" | "primeRate">>;
+  /** Turn-level accounting only. Pool and Treasury cash are read at settlement. */
+  refundingAccounting?: { turn: number; context: Promise<PrimaryAccountingContext> };
   rolloverCouponByCountry: Map<CountryId, Promise<number>>;
   poolByCurrency: Map<CurrencyCode, Pick<BondMarketPool, "appetiteByCountry">>;
   unfinishedReceiptsByClaim: Map<string, Array<{ _id: string; status?: string; createdAt?: Date }>>;
+  /** Active v2 Cabinet treasury targets keyed by country id when cash ledger is active. */
+  resetTreasuryTargets?: Map<string, ResetTreasuryCashTarget>;
 }
 
 /** One country wave receipt a crash left unfinished. */
@@ -92,7 +104,8 @@ export interface SovereignMaturityWaveReceipt {
 export async function loadSovereignMaturityWave(
   db: Db,
   dueSovereignBonds: readonly Bond[],
-  beforeBudgetRead?: Promise<unknown>
+  beforeBudgetRead?: Promise<unknown>,
+  resetTreasuryTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>
 ): Promise<SovereignMaturityWave> {
   const wave: SovereignMaturityWave = {
     phaseStartTreasuryCash: new Map(),
@@ -106,6 +119,7 @@ export async function loadSovereignMaturityWave(
     rolloverCouponByCountry: new Map(),
     poolByCurrency: new Map(),
     unfinishedReceiptsByClaim: new Map(),
+    resetTreasuryTargets: new Map(),
   };
   if (dueSovereignBonds.length === 0) return wave;
   const dueBudgetIds = [
@@ -148,64 +162,99 @@ export async function loadSovereignMaturityWave(
   );
   const loadBudgets = async () => {
     if (beforeBudgetRead) await beforeBudgetRead;
-    return federalBudgetCollection<{
-      _id: string;
-      treasuryCashLocal?: number | null;
-      countryId?: CountryId;
-      currencyCode?: CurrencyCode;
-      bankSovereignClaims?: Array<{ id?: string; amountLocal?: number }>;
-    }>(db)
-      .find(
-        { _id: { $in: dueBudgetIds } },
-        {
-          projection: {
-            _id: 1,
-            treasuryCashLocal: 1,
-            countryId: 1,
-            currencyCode: 1,
-            "bankSovereignClaims.id": 1,
-            "bankSovereignClaims.amountLocal": 1,
-          },
-        }
-      )
-      .toArray();
-  };
-  const [budgetRows, centralBankRows, poolRows, partialReceipts, unprojectedReceipts] =
-    await Promise.all([
-      loadBudgets(),
-      centralBanksCollection<Pick<CentralBank, "_id" | "primeRate">>(db)
-        .find({ _id: { $in: countryIds.map(getBankId) } }, { projection: { primeRate: 1 } })
-        .toArray(),
-      bondMarketPoolsCollection<BondMarketPool>(db)
-        .find({ _id: { $in: currencies } }, { projection: { appetiteByCountry: 1 } })
-        .toArray(),
-      receipts
+    const resolvedResetTargets =
+      resetTreasuryTargets ?? (await loadResetTreasuryCashTargets(db, countryIds));
+    for (const [countryId, target] of resolvedResetTargets) {
+      wave.resetTreasuryTargets!.set(countryId, { ...target, filter: { ...target.filter } });
+    }
+    const targets = [...wave.resetTreasuryTargets!.values()];
+    const [budgetRows, resetRows] = await Promise.all([
+      federalBudgetCollection<{
+        _id: string;
+        treasuryCashLocal?: number | null;
+        countryId?: CountryId;
+        currencyCode?: CurrencyCode;
+        bankSovereignClaims?: Array<{ id?: string; amountLocal?: number }>;
+      }>(db)
         .find(
+          { _id: { $in: dueBudgetIds } },
           {
-            status: "partial",
-            $or: [
-              ...maturityPrefixes,
-              { kind: { $in: ["sovereign_maturity_funding", "sovereign_maturity_payout"] } },
-            ],
-          },
-          { projection }
+            projection: {
+              _id: 1,
+              treasuryCashLocal: 1,
+              countryId: 1,
+              currencyCode: 1,
+              "bankSovereignClaims.id": 1,
+              "bankSovereignClaims.amountLocal": 1,
+            },
+          }
         )
         .toArray(),
-      receipts
-        .find(
-          {
-            status: "applied",
-            $or: maturityPrefixes,
-            "projections.0": { $exists: true },
-            projectionsCompletedAt: { $exists: false },
-          },
-          { projection }
-        )
-        .toArray(),
+      targets.length
+        ? resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(db)
+            .find(
+              {
+                _id: { $in: targets.map((t) => t.filter._id) },
+                worldId: { $in: [...new Set(targets.map((t) => t.worldId))] },
+              },
+              { projection: { _id: 1, worldId: 1, cash: 1 } }
+            )
+            .toArray()
+        : Promise.resolve([]),
     ]);
+    return { budgetRows, resetRows };
+  };
+  const [
+    { budgetRows, resetRows },
+    centralBankRows,
+    poolRows,
+    partialReceipts,
+    unprojectedReceipts,
+  ] = await Promise.all([
+    loadBudgets(),
+    centralBanksCollection<Pick<CentralBank, "_id" | "primeRate">>(db)
+      .find({ _id: { $in: countryIds.map(getBankId) } }, { projection: { primeRate: 1 } })
+      .toArray(),
+    bondMarketPoolsCollection<BondMarketPool>(db)
+      .find({ _id: { $in: currencies } }, { projection: { appetiteByCountry: 1 } })
+      .toArray(),
+    receipts
+      .find(
+        {
+          status: "partial",
+          $or: [
+            ...maturityPrefixes,
+            { kind: { $in: ["sovereign_maturity_funding", "sovereign_maturity_payout"] } },
+          ],
+        },
+        { projection }
+      )
+      .toArray(),
+    receipts
+      .find(
+        {
+          status: "applied",
+          $or: maturityPrefixes,
+          "projections.0": { $exists: true },
+          projectionsCompletedAt: { $exists: false },
+        },
+        { projection }
+      )
+      .toArray(),
+  ]);
+  const resetCashByKey = new Map(resetRows.map((row) => [`${row._id}:${row.worldId}`, row.cash]));
   for (const row of budgetRows) {
-    if (typeof row.treasuryCashLocal === "number")
+    const countryId = String(row.countryId ?? row._id);
+    const resetTarget = wave.resetTreasuryTargets?.get(countryId);
+    if (resetTarget) {
+      const resetCash = resetCashByKey.get(`${resetTarget.filter._id}:${resetTarget.worldId}`);
+      if (typeof resetCash === "number" && Number.isFinite(resetCash)) {
+        resetTarget.cashLocal = resetCash;
+        wave.phaseStartTreasuryCash.set(String(row._id), resetCash);
+      }
+    } else if (typeof row.treasuryCashLocal === "number") {
       wave.phaseStartTreasuryCash.set(String(row._id), row.treasuryCashLocal);
+    }
     if ((row.bankSovereignClaims?.length ?? 0) > 0) {
       wave.budgetsWithBankClaims.add(String(row._id));
       wave.openBankClaimsLocal?.set(
@@ -479,6 +528,7 @@ export interface SovereignMaturityWaveCountry {
   currencyCode: CurrencyCode;
   localPerAnchor: number;
   bankClaimReserveLocal?: number;
+  resetTarget?: ResetTreasuryCashTarget;
   /** Due bonds in bond-phase order, with the plan built for each. */
   bonds: Array<{ bond: Bond; plan: SovereignMaturityPlan }>;
 }
@@ -537,7 +587,8 @@ export function sovereignMaturityWaveIneligibility(
   plan: SovereignMaturityPlan,
   wave: SovereignMaturityWave,
   budgetId: string,
-  waveTotal?: number
+  waveTotal?: number,
+  allowFrozenPoolCash = false
 ): string | undefined {
   if (!bond.countryId) return "no-country";
   if (!Number.isSafeInteger(bond.maturityTurn)) return "due-turn";
@@ -552,7 +603,23 @@ export function sovereignMaturityWaveIneligibility(
   if (wave.waveOwnedBondIds.has(bond._id.toHexString())) return "wave-receipt-in-flight";
   const claim = bond.sovereignMaturityClaim;
   const novation = appliedNovation(claim);
-  if (bond.publicFloat > 0 && !novation) return "public-float";
+  if (bond.publicFloat > 0 && !novation) {
+    const budget = wave.budgetById.get(budgetId);
+    if (
+      !allowFrozenPoolCash ||
+      budget?.countryId !== bond.countryId ||
+      resolveCountryCurrencyCode(budget) !== plan.currencyCode ||
+      claim?.publicFloatDisposition?.mode !== "cash" ||
+      claim.sourcePublicFloat !== bond.publicFloat ||
+      claim.treasuryLocalPerAnchor !== plan.treasuryValuation.anchorRate ||
+      ![claim.holderLegs, plan.holderLegs].every((legs) =>
+        legs.some(
+          (leg) => leg.collection === "bondMarketPools" && leg.filter._id === plan.currencyCode
+        )
+      )
+    )
+      return "public-float";
+  }
   if (
     novation &&
     (novation.budgetId !== budgetId ||
@@ -604,6 +671,47 @@ export function planSovereignMaturityCountryWaves(
   maturityPlans: ReadonlyMap<string, SovereignMaturityPlan>,
   wave: SovereignMaturityWave
 ): { waves: SovereignMaturityWaveCountry[]; perBond: Bond[] } {
+  // Paying a pool early can change which other issuer it can refinance.
+  // Only include refused exchanges if every due bond using that currency
+  // can settle from opening cash. Keep recovery and shortfalls in their
+  // original order, even when two countries share one pool.
+  const pools = new Set<CurrencyCode>();
+  if (!wave.partialWaveReceipts.size && !wave.waveOwnedBondIds.size) {
+    for (const bond of dueSovereignBonds) {
+      const plan = maturityPlans.get(bond._id.toHexString());
+      if (
+        !plan ||
+        !bond.countryId ||
+        (bond.currencyCode && bond.currencyCode !== plan.currencyCode)
+      ) {
+        pools.clear();
+        break;
+      }
+      if (
+        bond.publicFloat > 0 &&
+        bond.sovereignMaturityClaim?.publicFloatDisposition?.mode === "cash"
+      )
+        pools.add(plan.currencyCode);
+    }
+  }
+  const proposed = groupCountryWaves(dueSovereignBonds, maturityPlans, wave, pools);
+  if (!pools.size) return proposed;
+  const count = pools.size;
+  for (const bond of proposed.perBond)
+    pools.delete(maturityPlans.get(bond._id.toHexString())!.currencyCode);
+  for (const country of proposed.waves)
+    if (wave.budgetsWithBankClaims.has(country.budgetId)) pools.delete(country.currencyCode);
+  return count === pools.size
+    ? proposed
+    : groupCountryWaves(dueSovereignBonds, maturityPlans, wave, pools);
+}
+
+function groupCountryWaves(
+  dueSovereignBonds: readonly Bond[],
+  maturityPlans: ReadonlyMap<string, SovereignMaturityPlan>,
+  wave: SovereignMaturityWave,
+  pools: ReadonlySet<CurrencyCode>
+): { waves: SovereignMaturityWaveCountry[]; perBond: Bond[] } {
   const byCountry = new Map<string, Array<{ bond: Bond; plan: SovereignMaturityPlan }>>();
   for (const bond of dueSovereignBonds) {
     if (!bond.countryId) continue;
@@ -633,7 +741,14 @@ export function planSovereignMaturityCountryWaves(
         ? maturityCashLocal(bond.sovereignMaturityClaim)
         : plan.nonBankRepaymentLocal;
       const next = waveTotal + amount;
-      const reason = sovereignMaturityWaveIneligibility(bond, plan, wave, budgetId, 0);
+      const reason = sovereignMaturityWaveIneligibility(
+        bond,
+        plan,
+        wave,
+        budgetId,
+        0,
+        pools.has(currencyCode)
+      );
       if (reason === "bank-claims" || reason === "treasury-short") reachedCashLimit = true;
       if (
         reachedCashLimit ||
@@ -653,6 +768,7 @@ export function planSovereignMaturityCountryWaves(
       waveTotal = next;
     }
     if (!eligible.length) continue;
+    const resetTarget = wave.resetTreasuryTargets?.get(countryId);
     waves.push({
       countryId,
       budgetId,
@@ -660,6 +776,7 @@ export function planSovereignMaturityCountryWaves(
       localPerAnchor,
       bonds: eligible,
       bankClaimReserveLocal,
+      ...(resetTarget ? { resetTarget } : {}),
     });
   }
   return { waves, perBond };
@@ -703,13 +820,18 @@ export function sovereignMaturityWaveFundingTransition(input: {
         kind: "debit",
         amount: totalLocal,
         valuation,
-        collection: "federalBudget",
-        filter: {
-          _id: wave.budgetId,
-          ...budgetIdentity,
-          treasuryCashLocal: { $gte: totalLocal + (wave.bankClaimReserveLocal ?? 0) },
-        },
-        path: "treasuryCashLocal",
+        collection: wave.resetTarget ? wave.resetTarget.collection : "federalBudget",
+        filter: wave.resetTarget
+          ? {
+              ...wave.resetTarget.filter,
+              cash: { $gte: totalLocal + (wave.bankClaimReserveLocal ?? 0) },
+            }
+          : {
+              _id: wave.budgetId,
+              ...budgetIdentity,
+              treasuryCashLocal: { $gte: totalLocal + (wave.bankClaimReserveLocal ?? 0) },
+            },
+        path: wave.resetTarget ? wave.resetTarget.path : "treasuryCashLocal",
         note: "Fund the whole sovereign maturity wave from Treasury cash",
       },
       ...claims.map(({ bond, claim }) => ({

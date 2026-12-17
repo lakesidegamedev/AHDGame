@@ -52,6 +52,8 @@ export async function releaseSubsidiary(
         subsidiaryFormalizedAtTurn: "",
         parentDividendFloorPct: "",
         parentDividendFloorSetByCorpId: "",
+        groupDirection: "",
+        groupReceiving: "",
       },
       $set: { updatedAt: now },
     }

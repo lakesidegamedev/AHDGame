@@ -18,6 +18,9 @@ import {
   IMF_SOVEREIGN_INCOME_CAPTURE_DEFAULT,
 } from "./constants";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { emitTx, emitTxBulk, loadTxThresholds, type TxInput } from "@/lib/financialTxLog/emit";
@@ -68,12 +71,26 @@ export async function processSovereignImfFacilityPayments(
   if (!imf) return { paymentsApplied: 0 };
   const recipient = imf;
   const funded = config?.treasuryCashLedgerEnabled === true;
+  const resetTargets = funded
+    ? await loadResetTreasuryCashTargets(
+        db,
+        active.map((b) => String(b.countryId))
+      )
+    : new Map();
   const now = new Date();
 
   const settle = async (tx: Db, budgets: FederalBudget[]) => {
     const ops: AnyBulkWriteOperation<FederalBudget>[] = [];
+    const resetOps: AnyBulkWriteOperation<ResetNationalTreasurySnapshot>[] = [];
     const entries: TxInput[] = [];
     let totalCredit = 0;
+    const resetTargetsInTx =
+      funded && resetTargets.size > 0
+        ? await loadResetTreasuryCashTargets(
+            tx,
+            budgets.map((b) => String(b.countryId))
+          )
+        : resetTargets;
     for (const budget of budgets) {
       if (
         !budget.imfSovereignBailoutActive ||
@@ -82,8 +99,11 @@ export async function processSovereignImfFacilityPayments(
         continue;
       const principal = budget.imfSovereignFacilityPrincipalOutstanding ?? 0;
       if (principal <= PRINCIPAL_EPS) continue;
+      const resetTarget = funded ? resetTargetsInTx.get(String(budget.countryId)) : undefined;
       const cashField = funded ? "treasuryCashLocal" : "treasuryBalance";
-      const available = Math.max(0, budget[cashField] ?? 0);
+      const available = resetTarget
+        ? Math.max(0, resetTarget.cashLocal)
+        : Math.max(0, budget[cashField] ?? 0);
       const currency = (budget.currencyCode ??
         COUNTRY_CURRENCY_MAP[budget.countryId as CountryId]) as CurrencyCode;
       const rate = fx.get(currency);
@@ -109,6 +129,14 @@ export async function processSovereignImfFacilityPayments(
       const cleared = split.newPrincipal <= PRINCIPAL_EPS;
       const anchor = corpCapitalToAnchor(split.actualPayment, currency, rate);
       const creditAmount = anchorToCorpLiquidCapital(anchor, recipient, imfRate);
+      if (resetTarget && split.actualPayment > 0) {
+        resetOps.push({
+          updateOne: {
+            filter: { ...resetTarget.filter, cash: resetTarget.cashLocal },
+            update: { $inc: { cash: -split.actualPayment }, $set: { updatedAt: now } },
+          },
+        });
+      }
       ops.push({
         updateOne: {
           filter: {
@@ -126,7 +154,7 @@ export async function processSovereignImfFacilityPayments(
             currencyCode: budget.currencyCode ?? { $exists: false },
             countryId: budget.countryId,
             "revenue.total": budget.revenue?.total ?? null,
-            [cashField]: budget[cashField] ?? null,
+            ...(resetTarget ? {} : { [cashField]: budget[cashField] ?? null }),
           },
           update: {
             $set: {
@@ -138,7 +166,7 @@ export async function processSovereignImfFacilityPayments(
             },
             $inc: {
               treasuryBalance: -split.actualPayment,
-              ...(funded ? { treasuryCashLocal: -split.actualPayment } : {}),
+              ...(funded && !resetTarget ? { treasuryCashLocal: -split.actualPayment } : {}),
               imfSovereignFacilityCumulativePaidAnchor: anchor,
             },
           },
@@ -187,6 +215,14 @@ export async function processSovereignImfFacilityPayments(
     const updated = await federalBudgetCollection(tx).bulkWrite(ops);
     if (updated.matchedCount !== ops.length)
       throw new ImfPaymentGuardMiss("Sovereign IMF source changed");
+    if (resetOps.length > 0) {
+      const updatedReset =
+        await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(tx).bulkWrite(
+          resetOps
+        );
+      if (updatedReset.matchedCount !== resetOps.length)
+        throw new ImfPaymentGuardMiss("Sovereign IMF reset source changed");
+    }
     if (entries.length) {
       const credited = await corporationsCollection(tx).updateOne(
         {

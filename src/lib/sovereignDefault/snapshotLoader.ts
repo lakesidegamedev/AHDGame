@@ -8,6 +8,7 @@
  * country code or never-seeded country).
  */
 
+import { snapshotBudgetProjection } from "./snapshotBudgetProjection";
 import type { Db, ObjectId } from "mongodb";
 import type { Bond } from "@/lib/db/types";
 import type { CentralBank } from "@/lib/db/types/centralBank";
@@ -15,6 +16,7 @@ import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
 import { getEffectiveRate } from "@/lib/db/types/centralBank";
+import { currentSovereignCreditRating } from "@/lib/budget/rules/sovereignRate";
 import {
   getNationalBudgetId,
   sovereignRolloverFromBonds,
@@ -35,7 +37,10 @@ import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetri
 export async function loadCountrySovereignSnapshot(
   db: Db,
   countryCode: string,
-  currentTurn: number
+  currentTurn: number,
+  // Only the auction uses this input. Its budget and issuance were just
+  // read inside this same settlement transaction, before any writes.
+  auction?: { budget: SnapshotBudget; requiredIssuance: number }
 ): Promise<SovereignDemandSnapshot | null> {
   // Reject country codes not in COUNTRY_CONFIGS up-front so getNationalBudgetId
   // doesn't crash on an unknown id. Treats unknown codes as "no budget."
@@ -44,15 +49,25 @@ export async function loadCountrySovereignSnapshot(
   // Use the canonical helper for the US-legacy `_id: "federal"` mapping
   // (and any future direct-election country that adopts the same convention).
   const budgetId = getNationalBudgetId(countryCode as CountryId);
-  const federalBudget = await federalBudgetCollection(db).findOne({ _id: budgetId });
+  const federalBudget =
+    auction?.budget ??
+    (await federalBudgetCollection(db).findOne(
+      { _id: budgetId },
+      {
+        projection: snapshotBudgetProjection,
+      }
+    ));
   if (!federalBudget) return null;
 
-  const centralBank = await centralBanksCollection(db).findOne({ _id: countryCode });
+  const centralBank = await centralBanksCollection(db).findOne(
+    { _id: countryCode },
+    { projection: { primeRate: 1 } }
+  );
 
   // `countryCode` is already known to be a real country: the COUNTRY_CONFIGS
   // guard at the top of this function returned null otherwise.
   const boards = await politicalMetricsCollection(db)
-    .find({ countryId: countryCode as CountryId })
+    .find({ countryId: countryCode as CountryId }, { projection: { values: 1 } })
     .toArray();
 
   const exchange = exchangeRatesCollection(db);
@@ -66,7 +81,7 @@ export async function loadCountrySovereignSnapshot(
 
   const [entityHoldings, requiredIssuance] = await Promise.all([
     sumQualifyingEntitySovereignHoldings(db, countryCode),
-    computeRequiredIssuance(db, countryCode, currentTurn),
+    auction?.requiredIssuance ?? computeRequiredIssuance(db, countryCode, currentTurn),
   ]);
 
   return assembleSovereignSnapshot({
@@ -88,6 +103,8 @@ type SnapshotBudget = Pick<
   | "creditRating"
   | "recoveryCredibilityBonusUntilTurn"
   | "lastDefaultTurn"
+  | "crisisChoice"
+  | "sovereignCrisisState"
 >;
 
 function assembleSovereignSnapshot(input: {
@@ -111,7 +128,12 @@ function assembleSovereignSnapshot(input: {
     inflationRate: federalBudget.economicFactors.inflationRate / 100,
     trust: computeTrust(input.boards),
     sovereignCouponRate: applyRecoveryCredibilityBonus(
-      centralBank ? getEffectiveRate(centralBank.primeRate, federalBudget.creditRating) : 0,
+      centralBank
+        ? getEffectiveRate(
+            centralBank.primeRate,
+            currentSovereignCreditRating(federalBudget, currentTurn)
+          )
+        : 0,
       federalBudget.recoveryCredibilityBonusUntilTurn ?? null,
       currentTurn
     ),
@@ -129,10 +151,9 @@ function assembleSovereignSnapshot(input: {
  * `loadCountrySovereignSnapshot` for many countries at once, for the bond
  * turn's pool pass, which needs every sovereign issuer's snapshot.
  *
- * The single-country loader issues about nine reads per country (the budget
- * three times, full sovereign bond documents twice). This reads each
- * collection once for the whole list, projected to the fields the snapshot
- * uses, and assembles the identical snapshot from them. Callers must not
+ * This reads each collection once for the whole list. The pool pass
+ * uses gross maturing face. The individual auction accounts for the
+ * pool's appetite for an exchange before issuing debt. Callers must not
  * interleave writes to these collections with the call, the same condition
  * under which the per-country loads agreed with each other.
  *
@@ -188,11 +209,7 @@ export async function loadCountrySovereignSnapshots(
           federalBudgetCollection(db)
             .find({ _id: { $in: [...budgetIdByCountry.values()] } } as never, {
               projection: {
-                debtToGdpRatio: 1,
-                "economicFactors.inflationRate": 1,
-                creditRating: 1,
-                recoveryCredibilityBonusUntilTurn: 1,
-                lastDefaultTurn: 1,
+                ...snapshotBudgetProjection,
                 surplus: 1,
                 "debt.principal": 1,
               },

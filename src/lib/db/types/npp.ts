@@ -26,6 +26,10 @@ export interface NppCeoSectorRecord {
   relMarginPp: number;
   /** Turn of the last sample, so a replayed record pass is a no-op. */
   lastTurn: number;
+  /** Cumulative parent/board mandate KPI goals achieved in this lane. */
+  kpisMet?: number;
+  /** Cumulative parent/board mandate KPI goals missed in this lane. */
+  kpisMissed?: number;
 }
 
 /**

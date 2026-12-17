@@ -1,4 +1,4 @@
-import { getAuthCookieOptions } from "@/lib/auth";
+import { getSessionCookieOptions } from "@/lib/auth";
 import { CHARACTER_GATE_COOKIE } from "./characterGate";
 
 /**
@@ -21,7 +21,7 @@ export async function setCharacterGateCookie(
   store: CookieSetter,
   needsCharacter: boolean
 ): Promise<void> {
-  const options = await getAuthCookieOptions();
+  const options = await getSessionCookieOptions();
   if (needsCharacter) {
     store.set(CHARACTER_GATE_COOKIE, "1", options);
   } else {

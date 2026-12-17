@@ -37,6 +37,9 @@ import { ObjectId, type Db } from "mongodb";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { corpLiquidCapitalToAnchor, fxRateForCorpFromMap } from "@/lib/currency/corporationCapital";
+import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
+import { operatorPermissionsFor } from "@/lib/turn/npp/operatorPermissions";
+import { operatorMay } from "@/lib/corporations/rules/operatorPolicy";
 import type { ManufacturingProductEligibilityOptions } from "../rules/manufacturingEligibility";
 import { getManufacturingProductKind } from "../manufacturingCatalog";
 import {
@@ -107,7 +110,10 @@ export interface NppVentureSelectionArgs {
 }
 
 function isNppRun(corp: Corporation): boolean {
-  return corp.ceoType === "npp" && !!corp.ceoId && corp.ownershipState !== "stateOwned";
+  if (corp.ceoType !== "npp" || !corp.ceoId || isStateOwned(corp)) return false;
+  if (corp.caretakerCeo?.mandate === "passive") return false;
+  if (corp.groupDirection?.allowInvestment === false) return false;
+  return operatorMay(operatorPermissionsFor(corp), "research");
 }
 
 function hasPositive(record: Record<string, number | undefined> | undefined): boolean {

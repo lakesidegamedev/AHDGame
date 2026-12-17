@@ -16,7 +16,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import type { Document } from "mongodb";
 import { usersCollection } from "@/lib/db/repositories/users";
-import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
+import { stampActionHistoryDeleted } from "@/lib/db/repositories/actionHistory";
 import { identityObservationsCollection } from "@/lib/db/repositories/identityObservations";
 import { providerLinkHistoryCollection } from "@/lib/db/repositories/providerLinkHistory";
 
@@ -44,7 +44,6 @@ export const POST = withNoStore(async (request: Request) => {
     const db = await getDb();
     const usersCollectionHandle = usersCollection<Document>(db);
     const charactersHandle = charactersCollection(db);
-    const actionLogsHandle = actionLogsCollection<Document>(db);
     const officialsCollection = electedOfficialsCollection<Document>(db);
 
     // Check if user exists
@@ -109,17 +108,12 @@ export const POST = withNoStore(async (request: Request) => {
 
       // Retain action logs for forensics: stamp them deleted + denormalize
       // identity from the still-present docs so they stay readable afterward.
-      await actionLogsHandle.updateMany(
-        { characterId: character._id },
-        {
-          $set: {
-            characterDeletedAt: new Date(),
-            characterName: character.name,
-            username: user.username,
-            countryId: (character as { countryId?: string }).countryId,
-          },
-        }
-      );
+      await stampActionHistoryDeleted(db, character._id, {
+        characterDeletedAt: new Date(),
+        characterName: character.name,
+        username: user.username,
+        countryId: (character as { countryId?: string }).countryId,
+      });
 
       // Phase 4: stamp tx history before deleting the character doc so admin
       // forensic queries still resolve subjectName/sequentialId after the

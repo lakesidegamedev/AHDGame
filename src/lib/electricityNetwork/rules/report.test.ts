@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { rustBinaryFillViews } from "@/lib/market/producerMarket/producerQuotes";
+import {
+  rustBinaryFillViews,
+  rustBinaryReceiptOrderIndices,
+} from "@/lib/market/producerMarket/producerQuotes";
 import type { ProducerEconomyResult } from "@/lib/market/producerMarket/productionTypes";
 import { unavailableElectricityReport } from "./report";
 import type { ElectricityNetwork } from "./types";
@@ -54,5 +57,44 @@ describe("unavailable electricity report", () => {
     const expected = unavailableElectricityReport(network, actual(plainFills), "limit");
     expect(unavailableElectricityReport(network, actual(fills), "limit")).toEqual(expected);
     expect(Object.keys(fills)).toEqual([]);
+  });
+
+  it("remaps omitted binary order slots before checking energyOrderMask", () => {
+    const energyOrder = { id: "energy:active", commodity: "energy" };
+    const plainFills = [
+      { orderId: energyOrder.id, kind: "sale" as const, unitPrice: 12, units: 3 },
+    ];
+    const fills = [plainFills[0]];
+    rustBinaryFillViews.set(fills, {
+      fillsU32: Uint32Array.of(1, 0, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0),
+      fillsF64: Float64Array.of(12, 3, Number.NaN),
+      books: [],
+      states: [],
+      supSetTable: [],
+    });
+    rustBinaryReceiptOrderIndices.set(fills, Uint32Array.of(0xffffffff, 0));
+    const network = {
+      version: "test",
+      year: 2027,
+      mode: "enforced",
+      notes: [],
+      links: [],
+    } as ElectricityNetwork;
+    const result = unavailableElectricityReport(
+      network,
+      {
+        tradeReceipt: { orders: [energyOrder], fills },
+        electricity: [],
+      } as unknown as ProducerEconomyResult,
+      "limit"
+    );
+    expect(result.grid).toEqual({
+      delivered: 3,
+      dispatched: 3,
+      losses: 0,
+      tradeValue: 36,
+      averagePrice: 12,
+      sitesProducingLess: 0,
+    });
   });
 });

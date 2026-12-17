@@ -22,6 +22,10 @@ import type { NationDetailSection } from "./nationDetailsSections";
 import { visibleWorldNavItems } from "./worldNavItems";
 import type { StaffNavItem } from "./staffNavItems";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import {
+  centralBankOfficeLabelKey,
+  type CentralBankOfficeNavEntry,
+} from "@/lib/navigation/centralBankOfficeNavEntry";
 
 export type DesktopMenuKey = "nation" | "world" | "state" | "help" | "staff";
 
@@ -73,6 +77,7 @@ export interface DesktopMenusInput {
   activeElection?: { id: string; seatId?: string; label: string };
   cabinetOffice?: { positionId: string; positionName: string; countryCode: string };
   justiceOffice?: { countryCode: string; seatNumber: number };
+  centralBankOffice?: CentralBankOfficeNavEntry;
   governorOffice?: { stateId: string; stateName: string; countryCode: string };
   myCorporationId?: number | null;
   myCorporationHasGroup?: boolean;
@@ -104,6 +109,7 @@ export function buildDesktopMenus({
   activeElection,
   cabinetOffice,
   justiceOffice,
+  centralBankOffice,
   governorOffice,
   myCorporationId,
   myCorporationHasGroup,
@@ -167,6 +173,15 @@ export function buildDesktopMenus({
                 "justiceOffice",
                 t("menus.nation.justiceOffice"),
                 scotusJusticeOfficeUrl(justiceOffice.countryCode)
+              ),
+            ]
+          : []),
+        ...(centralBankOffice
+          ? [
+              desktopLink(
+                "centralBankSeat",
+                t(centralBankOfficeLabelKey(centralBankOffice)),
+                centralBankOffice.href
               ),
             ]
           : []),

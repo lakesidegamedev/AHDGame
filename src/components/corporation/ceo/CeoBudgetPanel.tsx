@@ -41,7 +41,14 @@ import {
   type AutopilotBudgetBand,
 } from "@/lib/corporations/rules/autopilotBudgetRule";
 import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencies";
+import { computeIncomeStatementWaterfall } from "@/lib/corporations/rules/incomeStatementWaterfall";
 import type { CorporationDetail, Financials } from "../CorporationPageTypes";
+import {
+  bondCouponNote,
+  bondCouponSettlementStatus,
+  corpIncomeBasis,
+  forecastGapNote,
+} from "../financials/financialsModel";
 import {
   DenseSection,
   Segmented,
@@ -86,7 +93,7 @@ function sharesText(band: AutopilotBudgetBand): string {
   return `marketing ${pctText(s.marketing * AUTOPILOT_MODIFIERS.marketingMult)}, logistics ${pctText(s.logistics)}, R&D ${pctText(s.rd * AUTOPILOT_MODIFIERS.rdMult)}`;
 }
 
-type BudgetKey = "marketing" | "logistics" | "rd" | "ceo";
+type BudgetKey = "marketing" | "logistics" | "rd";
 
 interface CeoBudgetPanelProps {
   corporation: CorporationDetail;
@@ -101,8 +108,6 @@ interface CeoBudgetPanelProps {
   setEditLogisticsBudget: (val: string) => void;
   editRdBudget: string;
   setEditRdBudget: (val: string) => void;
-  editCeoSalary: number;
-  setEditCeoSalary: (val: number) => void;
   saving: boolean;
   onSaveSettings: () => void;
 }
@@ -128,8 +133,6 @@ export default function CeoBudgetPanel({
   setEditLogisticsBudget,
   editRdBudget,
   setEditRdBudget,
-  editCeoSalary,
-  setEditCeoSalary,
   saving,
   onSaveSettings,
 }: CeoBudgetPanelProps) {
@@ -161,21 +164,20 @@ export default function CeoBudgetPanel({
     marketing: Math.max(0, Number(editMarketingBudget) || 0),
     logistics: Math.max(0, Number(editLogisticsBudget) || 0),
     rd: Math.max(0, Number(editRdBudget) || 0),
-    ceo: editCeoSalary,
   };
   const stored: Record<BudgetKey, number> = {
     marketing: corporation.marketingBudget ?? 0,
     logistics: corporation.logisticsBudget ?? 0,
     rd: corporation.rdBudget ?? 0,
-    ceo: corporation.ceoSalary ?? 0,
   };
+  const ceoSalary = Math.max(0, corporation.ceoSalary ?? 0);
   const dirty = (Object.keys(daily) as BudgetKey[]).some((k) => daily[k] !== stored[k]);
 
   // Overhead cap: marketing + logistics + R&D + CEO salary may not pass 150% of
   // daily revenue. Zero revenue makes the ceiling 0 (ticket #1237). A save that
   // lowers total overhead stays allowed so leftover budgets can be cleared.
-  const combined = daily.marketing + daily.logistics + daily.rd + daily.ceo;
-  const storedCombined = stored.marketing + stored.logistics + stored.rd + stored.ceo;
+  const combined = daily.marketing + daily.logistics + daily.rd + ceoSalary;
+  const storedCombined = stored.marketing + stored.logistics + stored.rd + ceoSalary;
   const maxOverhead = Math.max(0, revenue) * CORP_OVERHEAD_MAX_REVENUE_MULTIPLE;
   const isOverCap = combined > maxOverhead && combined > storedCombined;
   // CEO salary alone is capped at 1.25x revenue (server rule, bug #0728).
@@ -223,7 +225,6 @@ export default function CeoBudgetPanel({
     marketing: (v) => setEditMarketingBudget(String(Math.round(unscaleMoney(v, periodView)))),
     logistics: (v) => setEditLogisticsBudget(String(Math.round(unscaleMoney(v, periodView)))),
     rd: (v) => setEditRdBudget(String(Math.round(unscaleMoney(v, periodView)))),
-    ceo: (v) => setEditCeoSalary(Math.min(Math.round(unscaleMoney(v, periodView)), maxCeoSalary)),
   };
 
   function commit(key: BudgetKey) {
@@ -246,7 +247,6 @@ export default function CeoBudgetPanel({
     setEditMarketingBudget(String(stored.marketing));
     setEditLogisticsBudget(String(stored.logistics));
     setEditRdBudget(String(stored.rd));
-    setEditCeoSalary(stored.ceo);
   }
 
   function budgetInput(key: BudgetKey, label: string) {
@@ -282,12 +282,10 @@ export default function CeoBudgetPanel({
     );
   }
 
-  const grossProfit =
-    revenue -
-    financials.maintenanceCosts -
-    financials.laborCosts -
-    financials.growthCosts -
-    (financials.freightCosts ?? 0);
+  const waterfall = computeIncomeStatementWaterfall(financials);
+  const grossProfit = waterfall.grossProfit;
+  const basis = corpIncomeBasis(financials);
+  const couponStatus = bondCouponSettlementStatus(financials);
   const tax = financials.federalTax + financials.stateTax;
   // A flow-through LLC pays no corporate income tax: the charge is the owners'
   // tax on its profit, collected at source (same split the Financials tab shows).
@@ -362,6 +360,7 @@ export default function CeoBudgetPanel({
           pct={pctOfRevenue(financials.maintenanceCosts)}
         />
         {costLine("Wages", financials.laborCosts)}
+        {costLine("Cost of goods resold", financials.storeGoodsCost ?? 0)}
         {costLine("Growth investment", financials.growthCosts)}
         {costLine("Freight charges", financials.freightCosts ?? 0)}
         <StatementLine
@@ -371,6 +370,16 @@ export default function CeoBudgetPanel({
           pct={pctOfRevenue(grossProfit)}
           strong
         />
+        {waterfall.subsidyReceived !== 0 && (
+          <StatementLine
+            indent
+            label="Subsidy received"
+            amount={money.fmtSigned(scale(waterfall.subsidyReceived))}
+            amountClass={signTone(waterfall.subsidyReceived)}
+            pct={pctOfRevenue(waterfall.subsidyReceived)}
+            note="Paid by the government"
+          />
+        )}
 
         <StatementGroup>
           Operating budgets{dirty ? <span className="ml-2 text-foreground">unsaved</span> : null}
@@ -463,9 +472,9 @@ export default function CeoBudgetPanel({
         <StatementLine
           indent
           label="CEO salary"
-          amount={budgetInput("ceo", "CEO salary")}
-          pct={pctOfRevenue(daily.ceo)}
-          note={`Capped at 1.25x revenue (${money.fmt(scale(maxCeoSalary))}${suffix})`}
+          amount={cost(ceoSalary)}
+          pct={pctOfRevenue(ceoSalary)}
+          note={`Set by the board. Capped at 1.25x revenue (${money.fmt(scale(maxCeoSalary))}${suffix})`}
         />
         <StatementLine
           indent
@@ -557,6 +566,19 @@ export default function CeoBudgetPanel({
         {tax > 0 && passThroughOwnerTax <= 0 && (
           <StatementLine indent label="Corporate tax" amount={cost(tax)} pct={pctOfRevenue(tax)} />
         )}
+        {(financials.bankLoanInterestCost ?? 0) > 0 && (
+          <StatementLine
+            indent
+            label="Bank loan interest"
+            amount={cost(financials.bankLoanInterestCost ?? 0)}
+            pct={pctOfRevenue(financials.bankLoanInterestCost ?? 0)}
+            note={
+              (financials.bankLoanPrincipalCost ?? 0) > 0
+                ? `tax-deductible · plus ${money.fmt(scale(financials.bankLoanPrincipalCost ?? 0))} scheduled principal`
+                : "tax-deductible"
+            }
+          />
+        )}
         {financials.bondInterestCost > 0 && (
           <StatementLine indent label="Bond interest" amount={cost(financials.bondInterestCost)} />
         )}
@@ -579,6 +601,7 @@ export default function CeoBudgetPanel({
             indent
             label="Bond coupon income"
             amount={money.fmt(scale(financials.bondCouponIncome))}
+            note={bondCouponNote(couponStatus, money.fmt, scale)}
           />
         )}
         {financials.imfFacilityInterestReceivedDaily > 0 && (
@@ -596,13 +619,41 @@ export default function CeoBudgetPanel({
           />
         )}
         <StatementLine
-          label="Net income"
+          label="Net income, forecast"
           amount={money.fmtSigned(scale(financials.income))}
           amountClass={signTone(financials.income)}
           pct={pctOfRevenue(financials.income)}
           strong
           title="Projected from the saved budgets and current rates."
         />
+        {basis.isRealized && (
+          <>
+            <StatementGroup>
+              {financials.realizedIncomeTurn != null
+                ? `Last turn recorded (turn ${financials.realizedIncomeTurn})`
+                : "Last turn recorded"}
+            </StatementGroup>
+            <StatementLine
+              indent
+              label="Difference from forecast"
+              amount={money.fmtSigned(scale(basis.netIncome - financials.income))}
+              amountClass={signTone(basis.netIncome - financials.income)}
+              note={forecastGapNote(couponStatus, money.fmt, scale)}
+            />
+            <StatementLine
+              label={
+                financials.historicalBondFeesUnavailable
+                  ? "Net income, last turn estimate"
+                  : "Net income, last turn"
+              }
+              amount={money.fmtSigned(scale(basis.netIncome))}
+              amountClass={signTone(basis.netIncome)}
+              pct={pctOfRevenue(basis.netIncome)}
+              strong
+              title="What the engine booked last turn. The lines above are the current forecast and can differ."
+            />
+          </>
+        )}
       </StatementTable>
     </DenseSection>
   );

@@ -16,6 +16,7 @@ import {
 } from "@/lib/corporations/rules/bulkBuildCapacity";
 import { buildRunningSoldView } from "@/lib/corporations/rules/runningSoldReading";
 import { runAfterBuildMessage } from "@/lib/corporations/rules/operatingReserve";
+import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
 import { plantSizeForSector, sectorPlantCount } from "@/lib/constants/facilityQuantum";
 import { facilityPlural, facilitySingular } from "@/lib/constants/facilityVocabulary";
 import type { BuildQueueSummary } from "@/lib/corporations/sectorBuildQueue";
@@ -86,10 +87,7 @@ export interface BulkBuildResponse {
   cashAfterLocal?: number;
   builtCount?: number;
   spentLocal?: number;
-  operatingReserveLocal?: number;
-  reserveTurns?: number;
   runCutPercent?: number;
-  reserveHeldBack?: boolean;
   rows: BulkBuildRow[];
 }
 
@@ -121,9 +119,22 @@ const FORECAST_REASON: Record<ForecastBlocker | "unavailable", string> = {
 
 const FORECAST_CONCURRENCY = 4;
 
-export function rowForecast(plants: PlantsData | null | undefined, units: number): BulkRowForecast {
+export function rowForecast(
+  plants: PlantsData | null | undefined,
+  units: number,
+  plantUnits?: number
+): BulkRowForecast {
   if (!plants) return { kind: "none", reason: FORECAST_REASON.unavailable };
-  const summary = buildReturnSummary(plants, units);
+  const buildTurnsOverride =
+    typeof plantUnits === "number" && Number.isFinite(plantUnits) && plantUnits > 0
+      ? pacedBuildTurns({
+          baseTurns: plants.buildTurns,
+          unitsOrdered: units,
+          plantUnits,
+          queuedUndeliveredUnits: plants.buildQuote.queuedUndeliveredUnits ?? 0,
+        })
+      : undefined;
+  const summary = buildReturnSummary(plants, units, buildTurnsOverride);
   if (summary) return { kind: "ok", summary };
   return { kind: "none", reason: FORECAST_REASON[forecastBlocker(plants)] };
 }
@@ -199,7 +210,6 @@ export default function BulkBuildCapacityDialog({
   const [preview, setPreview] = useState<BulkBuildResponse | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<BulkBuildResponse | null>(null);
-  const [overrideReserve, setOverrideReserve] = useState(false);
 
   const { formatAmount } = useCurrency();
   const [forecasts, setForecasts] = useState<Record<string, BulkRowForecast>>({});
@@ -217,7 +227,7 @@ export default function BulkBuildCapacityDialog({
           const res = await fetch(`/api/corporations/${corpId}/sectors/${row.sectorId}`);
           const data = (await res.json()) as { plants?: PlantsData | null };
           value = res.ok
-            ? rowForecast(data.plants, row.units)
+            ? rowForecast(data.plants, row.units, row.plantUnits)
             : { kind: "none", reason: FORECAST_REASON.unavailable };
         } catch {
           value = { kind: "none", reason: FORECAST_REASON.unavailable };
@@ -371,7 +381,7 @@ export default function BulkBuildCapacityDialog({
       sectorIds: ids,
       rule,
       mode: "preview",
-      ...(overrideReserve ? { overrideOperatingReserve: true } : {}),
+      overrideOperatingReserve: true,
     });
     setBusy(false);
     if (r.ok) setPreview(r.data);
@@ -408,6 +418,7 @@ export default function BulkBuildCapacityDialog({
         sectorIds: ids,
         rule,
         mode: "preview",
+        overrideOperatingReserve: true,
       }).then((r) => {
         if (cancelled) return;
         if (r.ok) setPreview(r.data);
@@ -430,7 +441,7 @@ export default function BulkBuildCapacityDialog({
       rule,
       mode: "apply",
       maxTotalLocal: preview.readyCostLocal,
-      ...(overrideReserve ? { overrideOperatingReserve: true } : {}),
+      overrideOperatingReserve: true,
     });
     setBusy(false);
     setConfirming(false);
@@ -440,6 +451,7 @@ export default function BulkBuildCapacityDialog({
     }
     setPreview(null);
     setResult(r.data);
+    setSelectedIds(new Set());
     if ((r.data.builtCount ?? 0) > 0) onApplied();
   }
 
@@ -484,7 +496,7 @@ export default function BulkBuildCapacityDialog({
       scrollable
       maxWidthClass="max-w-4xl max-h-[calc(100dvh-4rem)] flex flex-col"
       bodyClassName="flex min-h-0 flex-1 flex-col"
-      title="Build capacity across sectors"
+      title="Build plants across sectors"
     >
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-5">
         {/* Quick selection filters: country, sector-type chips, state search, presets */}
@@ -886,42 +898,14 @@ export default function BulkBuildCapacityDialog({
             <p className="mt-1 text-muted">
               Cash {fmt(cash)}, leaving {fmt(preview.cashAfterLocal ?? cash - readyCost)}.
             </p>
-            {preview.runCutPercent !== undefined && readyCount > 0 && (
-              <p
-                className={`mt-2 text-body-sm ${preview.runCutPercent > 0 ? "text-warning" : "text-muted"}`}
-              >
+            {preview.runCutPercent !== undefined && preview.runCutPercent > 0 && readyCount > 0 && (
+              <p className="mt-2 text-body-sm text-warning">
                 {runAfterBuildMessage({
                   cashAfterText: fmt(preview.cashAfterLocal ?? cash - readyCost),
                   cutPercent: preview.runCutPercent,
-                  belowReserve:
-                    (preview.cashAfterLocal ?? cash - readyCost) <
-                    (preview.operatingReserveLocal ?? 0),
+                  belowReserve: false,
                 })}
               </p>
-            )}
-            {(preview.operatingReserveLocal ?? 0) > 0 && (
-              <div className="mt-2 text-body-sm text-muted">
-                <p>
-                  Reserve {fmt(preview.operatingReserveLocal!)} ({preview.reserveTurns} turns of
-                  running costs).{" "}
-                  {overrideReserve
-                    ? "Building past it."
-                    : "Builds stop before cash falls below it."}
-                </p>
-                {(preview.reserveHeldBack || overrideReserve) && (
-                  <label className="mt-1 flex items-center gap-2 text-foreground">
-                    <input
-                      type="checkbox"
-                      checked={overrideReserve}
-                      onChange={(e) => {
-                        setOverrideReserve(e.target.checked);
-                        invalidate();
-                      }}
-                    />
-                    Build past the reserve
-                  </label>
-                )}
-              </div>
             )}
           </div>
         )}
@@ -997,7 +981,7 @@ export default function BulkBuildCapacityDialog({
                 onClick={() => setConfirming(true)}
                 disabled={busy || readyCount === 0}
               >
-                Build {readyCount} sector{readyCount === 1 ? "" : "s"}
+                Build plants in {readyCount} sector{readyCount === 1 ? "" : "s"}
               </Button>
             ) : (
               <Button

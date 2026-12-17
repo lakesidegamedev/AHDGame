@@ -26,6 +26,7 @@ import { useToast } from "@/contexts/ToastContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 import { useSectorPageState } from "./useSectorPageState";
+import { submitSectorPurchase } from "./lib/sectorBuyQuote";
 import HeroCard from "./components/HeroCard";
 import FinancialVisibilityNotice from "./components/FinancialVisibilityNotice";
 import AdminViewLabel from "@/components/corporation/AdminViewLabel";
@@ -36,6 +37,7 @@ import { EditorialStancePanel } from "@/components/corporation/EditorialStancePa
 import PlantPanel from "./sections/PlantPanel";
 import MarketMoneyPanel from "./sections/MarketMoneyPanel";
 import StoreLedgerPanel from "./sections/StoreLedgerPanel";
+import RetailSiteControlPanel from "./sections/RetailSiteControlPanel";
 import StateFreightCard from "./components/StateFreightCard";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
 import { ArrowLeft, Hammer } from "lucide-react";
@@ -109,6 +111,7 @@ const OrganizeSectorAction = dynamic(
 // corporation catalog, the freight class and the commodity catalog into every
 // sector view.
 const ForSalePanel = dynamic(() => import("./sections/ForSalePanel"));
+const NpcSectorOfferPanel = dynamic(() => import("./sections/NpcSectorOfferPanel"));
 const StrandedPlantBanner = dynamic(() => import("./sections/StrandedPlantBanner"));
 const RetoolHintBanner = dynamic(() => import("./sections/RetoolHintBanner"));
 const MarketRewardBanner = dynamic(() => import("./sections/MarketRewardBanner"));
@@ -122,9 +125,9 @@ export default function SectorDetailPage() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("overview");
   // Plants tier: capacity commands (build / cancel / mothball / reactivate) all
   // hit one endpoint, so they share one in-flight flag and one error slot.
-  // `?build=1` opens the dialog on arrival. Every "build capacity" affordance
+  // `?build=1` opens the dialog on arrival. Every "build plants" affordance
   // elsewhere in the app (sectors table row menu, CEO build summary, the
-  // ministry CEO panel, the expand-market flow) links here rather than
+  // ministry CEO panel) links here rather than
   // reimplementing the pricing, so the dialog has to be reachable by URL.
   // Built by `sectorBuildUrl` in components/corporation/plantsPresentation.
   const searchParams = useSearchParams();
@@ -136,8 +139,6 @@ export default function SectorDetailPage() {
   const [listQuoteError, setListQuoteError] = useState<string | null>(null);
   const [reviewStrategyId, setReviewStrategyId] = useState<string | null>(null);
   const [capacityMessage, setCapacityMessage] = useState("");
-  // The build the operating reserve refused, ready to resend with the override.
-  const [reserveRetry, setReserveRetry] = useState<Record<string, unknown> | null>(null);
 
   const [state, dispatch] = useSectorPageState();
   const { showToast } = useToast();
@@ -312,12 +313,13 @@ export default function SectorDetailPage() {
     async (body: Record<string, unknown>) => {
       setCapacityBusy(true);
       setCapacityMessage("");
-      setReserveRetry(null);
       try {
         const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/build`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify(
+            body.action === "build" ? { ...body, overrideOperatingReserve: true } : body
+          ),
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok) {
@@ -330,11 +332,6 @@ export default function SectorDetailPage() {
           return true;
         }
         setCapacityMessage((data as { error?: string }).error ?? "That did not work. Try again.");
-        if (
-          (data as { code?: string }).code === "OPERATING_RESERVE_SHORT" &&
-          body.action === "build"
-        )
-          setReserveRetry({ ...body, overrideOperatingReserve: true });
         return false;
       } catch {
         setCapacityMessage(
@@ -361,12 +358,11 @@ export default function SectorDetailPage() {
       }
       return data as StrategySiteQuote;
     },
-    build: (units, newSite, useReserve) =>
+    build: (units, newSite) =>
       runCapacityAction({
         action: "build",
         units,
         newSite,
-        ...(useReserve ? { overrideOperatingReserve: true } : {}),
       }),
   };
 
@@ -700,29 +696,59 @@ export default function SectorDetailPage() {
     }
   };
 
+  const quoteNpcOffer = async (premiumPercent: number) => {
+    dispatch({ type: "SET_FOR_SALE_MESSAGE", value: null });
+    try {
+      const res = await fetch(
+        `/api/corporations/${corpId}/sectors/${sectorId}?npcPremiumPercent=${premiumPercent}`,
+        {
+          cache: "no-store",
+        }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.forSaleInfo?.npcOffer) {
+        dispatch({
+          type: "SET_FOR_SALE_MESSAGE",
+          value: {
+            type: "error",
+            text: apiErrorText(data, "This sector is no longer available for a direct offer."),
+          },
+        });
+        return;
+      }
+      dispatch({ type: "SET_FOR_SALE_INFO", value: data.forSaleInfo });
+    } catch {
+      dispatch({
+        type: "SET_FOR_SALE_MESSAGE",
+        value: { type: "error", text: "Could not get an updated offer quote." },
+      });
+    }
+  };
+
   const handleBuySector = async (expectedPriceAnchor: number) => {
     if (!forSaleInfo) return;
     dispatch({ type: "SET_BUYING_SECTOR", value: true });
     dispatch({ type: "SET_FOR_SALE_MESSAGE", value: null });
     try {
       trackAction("corporation.sector-buy", { corpId, sectorId });
-      const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/buy`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          buyerCorporationId: forSaleInfo.viewerCorporationId,
-          expectedPriceAnchor,
-        }),
+      const outcome = await submitSectorPurchase({
+        corpId,
+        sectorId,
+        forSaleInfo,
+        expectedPriceAnchor,
       });
-      const result = await res.json();
-      if (res.ok) {
+      if (outcome.ok) {
         // Sector ownership changed, redirect to the buyer's corp page so the
         // viewer lands on a page that still exists for them.
         router.push(`/corporation/${forSaleInfo.viewerCorporationId}?tab=sectors`);
       } else {
+        if (outcome.refreshed) {
+          dispatch({ type: "SET_SECTOR", value: outcome.refreshed.sector });
+          dispatch({ type: "SET_FOR_SALE_INFO", value: outcome.refreshed.forSaleInfo });
+        }
         dispatch({
           type: "SET_FOR_SALE_MESSAGE",
-          value: { type: "error", text: apiErrorText(result, "Purchase failed") },
+          value: { type: "error", text: outcome.errorText ?? "Purchase failed" },
         });
       }
     } catch {
@@ -907,13 +933,30 @@ export default function SectorDetailPage() {
                     onResize={(activePercent) =>
                       runCapacityAction({ action: "resize", activePercent })
                     }
+                    onRetire={(count, snapshot) =>
+                      runCapacityAction({ action: "retire", plants: count, snapshot })
+                    }
                   />
-                  {sector.sectorType === "retail" && plants.storeLedger && (
-                    <StoreLedgerPanel
-                      ledger={plants.storeLedger}
-                      liquidCurrencyCode={corporation.liquidCurrencyCode}
+                  {sector.sectorType === "retail" && plants.retailV2Enabled === true && (
+                    <RetailSiteControlPanel
+                      corpId={corpId}
+                      sectorId={sectorId}
+                      strategyId={plants.strategyId}
+                      isCeo={isCeo}
+                      onSaved={() => void fetchData()}
                     />
                   )}
+                  {sector.sectorType === "retail" &&
+                    (plants.storeLedger ||
+                      (plants.retailV2Enabled === true && plants.stockStoreLedger)) && (
+                      <StoreLedgerPanel
+                        ledger={plants.storeLedger}
+                        stockLedger={
+                          plants.retailV2Enabled === true ? plants.stockStoreLedger : null
+                        }
+                        liquidCurrencyCode={corporation.liquidCurrencyCode}
+                      />
+                    )}
                   <MarketMoneyPanel
                     plants={plants}
                     sectorType={sector.sectorType}
@@ -973,6 +1016,15 @@ export default function SectorDetailPage() {
                   message={forSaleMessage}
                   onList={handleListForSale}
                   onUnlist={handleUnlistForSale}
+                  onBuy={handleBuySector}
+                />
+              )}
+              {!isCeo && forSaleInfo?.npcOffer && (
+                <NpcSectorOfferPanel
+                  info={forSaleInfo}
+                  buying={buyingSector}
+                  message={forSaleMessage?.text ?? null}
+                  onQuote={quoteNpcOffer}
                   onBuy={handleBuySector}
                 />
               )}
@@ -1046,7 +1098,7 @@ export default function SectorDetailPage() {
                 stateId={sector.stateId}
                 countryId={sectorCountryId}
                 isCeo={isCeo}
-                corpId={corpId}
+                corpId={corporation?._id ?? corpId}
                 rdScore={corporation?.rdScore ?? 0}
                 liquidCurrencyCode={corporation?.liquidCurrencyCode}
                 currentTurn={gameTurn?.currentTurn ?? 0}
@@ -1317,12 +1369,6 @@ export default function SectorDetailPage() {
             }
             onSubmit={(units, financing) =>
               runCapacityAction({ action: "build", units, ...(financing ? { financing } : {}) })
-            }
-            onOverrideReserve={
-              reserveRetry ? () => void runCapacityAction(reserveRetry) : undefined
-            }
-            reserveOverrideUnits={
-              typeof reserveRetry?.units === "number" ? reserveRetry.units : undefined
             }
           />
         )}

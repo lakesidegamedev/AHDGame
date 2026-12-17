@@ -782,7 +782,7 @@ export default function OverviewTab({
                         ? `${Math.round(placed! * 100)}% of offered output placed (${extPct}% sold externally, ${ownPct}% sent to your own sites).`
                         : "External sales divided by offered units on the last settled turn.",
                       physical.buildingSectorCount > 0
-                        ? `${physical.buildingSectorCount} sectors building capacity.`
+                        ? `${physical.buildingSectorCount} sectors building plants.`
                         : null,
                     ]
                       .filter(Boolean)
@@ -960,6 +960,13 @@ export default function OverviewTab({
         </div>
       )}
 
+      <QuarterlyReportPanel
+        corporationId={corpId}
+        isCeo={isCeo}
+        liquidCurrencyCode={corporation.liquidCurrencyCode}
+        countryId={corporation.countryId}
+      />
+
       {/* Full-width sectors table avoids desktop sideways scroll and the empty void below the sidebar. */}
       <DenseSection
         title="Sectors"
@@ -993,8 +1000,6 @@ export default function OverviewTab({
           </>
         )}
       </DenseSection>
-
-      <QuarterlyReportPanel corporationId={corpId} isCeo={isCeo} onRefresh={() => {}} />
     </div>
   );
 }

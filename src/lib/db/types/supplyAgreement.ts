@@ -10,6 +10,9 @@ import type { CurrencyCode } from "@/lib/constants/currencyCodes";
  */
 export type SupplyAgreementPriceMode = "fixed" | "indexed";
 
+/** Whether a supply contract commits exact daily units or a percentage of supplier output. */
+export type SupplyAgreementVolumeMode = "fixed_units" | "output_share";
+
 /** Pricing fields an offer and an accepted agreement carry for the two newer modes. */
 export interface SupplyAgreementPricing {
   priceMode?: SupplyAgreementPriceMode;
@@ -26,6 +29,9 @@ export interface SupplyAgreementOffer extends SupplyAgreementPricing {
   /** Corporation that authored this offer. */
   proposedByCorpId: ObjectId;
   volumeCap: number;
+  volumeMode?: SupplyAgreementVolumeMode;
+  /** When volumeMode is "output_share", fraction in (0, 1] of supplier output committed. */
+  outputShare?: number;
   pricePremium: number;
   exclusive: boolean;
   /** Optional fixed term. Absent means the accepted agreement is open-ended. */
@@ -65,6 +71,9 @@ export interface SupplyAgreement extends SupplyAgreementPricing {
   stateId?: string;
   /** Max units per turn the supplier commits (its output is capped to this for the buyer). */
   volumeCap: number;
+  volumeMode?: SupplyAgreementVolumeMode;
+  /** When volumeMode is "output_share", fraction in (0, 1] of supplier output committed. */
+  outputShare?: number;
   /** Optional fixed term. Existing agreements without this remain open-ended. */
   durationTurns?: number;
   /** Turn on which an accepted fixed-term agreement starts settling. */

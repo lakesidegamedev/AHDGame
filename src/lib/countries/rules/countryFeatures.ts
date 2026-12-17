@@ -13,6 +13,7 @@ import { TURN_FEATURES } from "./features/turn";
 import { UI_FEATURES } from "./features/ui";
 
 export const COUNTRY_FEATURES = {
+  congressionalAppropriations: ["US"],
   /** Seeded Commons MPs can lead the official opposition without a player chair. */
   nppOppositionLeader: ["CA"],
   guidedUnionLaw: ["CA"],

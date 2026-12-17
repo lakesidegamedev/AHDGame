@@ -28,6 +28,10 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import {
+  loadResetTreasuryCashTargetsFromGameState,
+  type ResetTreasuryCashTarget,
+} from "@/lib/resetFinance/treasuryTarget";
 
 export interface PrimaryAccountingContext {
   ledgerShadow: boolean;
@@ -38,6 +42,8 @@ export interface PrimaryAccountingContext {
   preset?: string;
   /** The turn whose closing snapshot holds cash settled under this context (#3022). */
   ledgerTurn?: number | null;
+  /** Active v2 Cabinet treasury targets keyed by country id when cash ledger is enabled. */
+  resetTreasuryTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>;
   /**
    * Real cash per unit of book face the bond pool pays a Treasury, by country.
    * Only filled under the fiscal scale debt service split; absent means 1.
@@ -122,15 +128,36 @@ export async function loadPrimaryAccounting(db: Db): Promise<PrimaryAccountingCo
     exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
       .find({}, { projection: { currencyCode: 1, rate: 1 } })
       .toArray(),
-    gameStateCollection<{ _id: string; preset?: string }>(db).findOne(
+    gameStateCollection<{
+      _id: string;
+      preset?: string;
+      resetWorldId?: string;
+      metricsSystemVersion?: string;
+      cabinetSystemVersion?: string;
+      resetVersionSeeds?: Record<string, Record<string, string>>;
+    }>(db).findOne(
       { _id: "current" },
-      { projection: { preset: 1 } }
+      {
+        projection: {
+          preset: 1,
+          resetWorldId: 1,
+          metricsSystemVersion: 1,
+          cabinetSystemVersion: 1,
+          resetVersionSeeds: 1,
+        },
+      }
     ),
     resolveLedgerTurn(db),
   ]);
-  const poolScale = await loadPoolCashPerFaceByCountry(db, config?.fiscalScaleStage);
+  const [poolScale, resetTreasuryTargets] = await Promise.all([
+    loadPoolCashPerFaceByCountry(db, config?.fiscalScaleStage),
+    config?.treasuryCashLedgerEnabled === true
+      ? loadResetTreasuryCashTargetsFromGameState(db, gameState)
+      : Promise.resolve(new Map<string, ResetTreasuryCashTarget>()),
+  ]);
   return {
     ...(poolScale.size > 0 ? { poolCashPerFace: poolScale } : {}),
+    ...(resetTreasuryTargets.size > 0 ? { resetTreasuryTargets } : {}),
     ledgerShadow: config?.ledgerShadow === true,
     treasuryCashLedgerEnabled: config?.treasuryCashLedgerEnabled === true,
     turnLengthMinutes: config?.turnLengthMinutes ?? DEFAULT_TURN_LENGTH_MINUTES,
@@ -187,13 +214,17 @@ export function buildSovereignPrimaryTransition(
    */
   route?: { routedLocal: number; legs: TransitionLeg[]; kind: "bank" | "holders" }
 ) {
+  const resetTarget = accounting.resetTreasuryTargets?.get(input.countryId);
   const transition = sovereignPrimaryTransition({
     ...input,
     treasuryCashLedgerEnabled: accounting.treasuryCashLedgerEnabled === true,
+    ...(resetTarget ? { resetTarget } : {}),
   });
   if (route && route.routedLocal > 0) {
     const issuerCredit = transition.legs.findIndex(
-      (leg) => leg.kind === "credit" && leg.collection === "federalBudget"
+      (leg) =>
+        leg.kind === "credit" &&
+        (leg.collection === "federalBudget" || leg.collection === "resetNationalTreasuries")
     );
     const credit = transition.legs[issuerCredit];
     if (!credit || route.routedLocal > credit.amount)

@@ -7,6 +7,10 @@ import {
   bankLotRedeemedAtMaturity,
 } from "@/lib/banking/rules/bankTreasury";
 import { sovereignPrimaryTransition } from "@/lib/bonds/rules/sovereignPrimary";
+import {
+  loadResetTreasuryCashTargets,
+  type ResetTreasuryCashTarget,
+} from "@/lib/resetFinance/treasuryTarget";
 import { BOND_MARKET_POOLS_COLLECTION } from "@/lib/db/types/bondMarketPool";
 import { primaryDocumentId } from "@/lib/bonds/sovereignPrimarySettlement";
 import { type Db, ObjectId } from "mongodb";
@@ -290,7 +294,8 @@ export function releaseReservationTransition(receipt: BankTreasuryTradeReceipt):
 export function cashTransition(
   receipt: BankTreasuryTradeReceipt,
   bond: Bond,
-  floorLocal: number
+  floorLocal: number,
+  resetTarget?: ResetTreasuryCashTarget
 ): BankingTransition {
   if (receipt.primary) {
     const primary = receipt.primary;
@@ -304,6 +309,7 @@ export function cashTransition(
       face: receipt.units * BOND_UNIT_FACE_VALUE,
       annualCoupon: primary.annualCoupon,
       treasuryCashLedgerEnabled: true,
+      ...(resetTarget ? { resetTarget } : {}),
     });
     transition.legs[0] = {
       kind: "debit",
@@ -960,7 +966,11 @@ export async function runReceipt(
         nextTurnDueInterest: 0,
         liquidityAdvanceHeldLocal: 0,
       };
-  const transition = cashTransition(receipt, bond, overviewFloor.floorLocal);
+  const resetTarget =
+    receipt.primary && bond.countryId
+      ? (await loadResetTreasuryCashTargets(db, [bond.countryId])).get(bond.countryId)
+      : undefined;
+  const transition = cashTransition(receipt, bond, overviewFloor.floorLocal, resetTarget);
   const moved = await finishTransition(db, transition);
   if (moved.status === "rejected") {
     const released = await finishTransition(db, releaseReservationTransition(receipt));

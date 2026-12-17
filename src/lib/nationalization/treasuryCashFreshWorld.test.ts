@@ -1,10 +1,75 @@
 import { describe, expect, it, vi } from "vitest";
+import type { Db } from "mongodb";
+import { getDb } from "@/lib/mongodb";
+import { GET } from "@/app/api/country/[code]/pending-nationalizations/route";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { coreGameConfigUpdate } from "@/lib/admin/seed/coreGameConfigUpdate";
 import { resolveBankingPolicy } from "@/lib/banking/rules/policy";
+import { RESET_V2_SEED_REVISION } from "@/lib/resetVersions/rules";
 import { loadTreasuryCashContext } from "./treasuryLedger";
 
+vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+
 describe("funded Treasury cash on a fresh world", () => {
+  it.each([
+    ["active-world", 700],
+    ["retired-world", 250],
+  ])(
+    "reconciles the displayed cash with the settlement target for a %s ledger",
+    async (worldId, cash) => {
+      const db = createInMemoryDb();
+      vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+      db.seed("gameConfig", [{ _id: "default", treasuryCashLedgerEnabled: true }]);
+      db.seed("gameState", [
+        {
+          _id: "current",
+          currentTurn: 10,
+          preset: "2027-default",
+          resetWorldId: "active-world",
+          cabinetSystemVersion: "v2",
+          metricsSystemVersion: "v2",
+          resetVersionSeeds: Object.fromEntries(
+            (["cabinet", "metrics"] as const).map((system) => [
+              system,
+              {
+                worldId: "active-world",
+                revision: RESET_V2_SEED_REVISION[system],
+                sourceTurn: 1,
+                completedAt: "complete",
+                verificationHash: "verified",
+                countries: ["CA"],
+              },
+            ])
+          ),
+        },
+      ]);
+      db.seed("federalBudget", [
+        {
+          _id: "CA",
+          countryId: "CA",
+          currencyCode: "GBP",
+          debt: { principal: 900 },
+          treasuryCashLocal: 250,
+        },
+      ]);
+      db.seed("resetNationalTreasuries", [{ _id: "CA", worldId, cash: 700 }]);
+
+      const context = await loadTreasuryCashContext(db as unknown as Db, 11);
+      const response = await GET(new Request("http://localhost"), {
+        params: Promise.resolve({ code: "ca" }),
+      });
+
+      expect(await response.json()).toMatchObject({
+        treasuryReserve: -900,
+        treasuryCashLocal: cash,
+        treasuryCashCurrencyCode: context?.treasuryCurrencies.get("CA"),
+      });
+      expect(context?.resetTreasuryTargets?.get("CA")?.cashLocal).toBe(
+        worldId === "active-world" ? cash : undefined
+      );
+    }
+  );
+
   it("is on for a reset world and reaches the cash writers' context", async () => {
     const db = createInMemoryDb();
     db.seed("gameConfig", [{ _id: "default", treasuryCashLedgerEnabled: false }]);

@@ -185,6 +185,32 @@ describe("GET/PATCH /api/admin/config/market — extractionOutputScaleEnabled", 
     expect(absent.productLinesV2Enabled).toBe(false);
   });
 
+  it("exposes the Retail V2 switch, defaults it off, and persists PATCH toggles", async () => {
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValueOnce({
+      _id: "default",
+      marketSystemMode: "plants",
+      retailV2Enabled: true,
+    });
+    const { GET, PATCH } = await import("./route");
+    const enabled = (await (await GET()).json()) as { retailV2Enabled: boolean };
+    expect(enabled.retailV2Enabled).toBe(true);
+
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValueOnce({
+      _id: "default",
+      marketSystemMode: "plants",
+    });
+    const absent = (await (await GET()).json()) as { retailV2Enabled: boolean };
+    expect(absent.retailV2Enabled).toBe(false);
+
+    const res = await PATCH(makePatchRequest({ retailV2Enabled: true }));
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.gameConfig!.updateOne).toHaveBeenCalledWith(
+      { _id: "default" },
+      { $set: { retailV2Enabled: true } },
+      { upsert: true }
+    );
+  });
+
   it("GET reflects shortage-responsive sourcing and defaults it off", async () => {
     db.collectionMocks.gameConfig!.findOne.mockResolvedValue({
       _id: "default",
@@ -767,6 +793,170 @@ describe("GET/PATCH /api/admin/config/market — extractionRebalanceEnabled", ()
         }),
         $unset: expect.objectContaining({
           producerExtractionRebalanceStartTurn: "",
+        }),
+      },
+      { upsert: true }
+    );
+  });
+});
+
+describe("GET/PATCH /api/admin/config/market: capexLiveBomEnabled", () => {
+  let db: MockDb;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    db = createMockDb();
+    db.collection("gameConfig");
+    db.collection("gameState");
+
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+
+    const { requireAdmin } = await import("@/lib/api/requireAdmin");
+    vi.mocked(requireAdmin).mockResolvedValue({
+      ok: true,
+      admin: { username: "admin" },
+    } as never);
+  });
+
+  it("GET reflects capexLiveBomEnabled and start turn from gameConfig", async () => {
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({
+      _id: "default",
+      marketSystemMode: "plants",
+      capexLiveBomStage: 1,
+      capexLiveBomStartTurn: 635,
+    });
+
+    const { GET } = await import("./route");
+    const res = await GET();
+    const body = (await res.json()) as {
+      capexLiveBomEnabled: boolean;
+      capexLiveBomStartTurn: number | null;
+    };
+
+    expect(body.capexLiveBomEnabled).toBe(true);
+    expect(body.capexLiveBomStartTurn).toBe(635);
+  });
+
+  it("PATCH stamps next-turn 24-turn ramp start when enabled and unsets start turn when disabled", async () => {
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({
+      _id: "default",
+      marketSystemMode: "plants",
+    });
+    db.collectionMocks.gameState!.findOne.mockResolvedValue({
+      _id: "current",
+      currentTurn: 634,
+    });
+
+    const { PATCH } = await import("./route");
+    const enableRes = await PATCH(makePatchRequest({ mode: "plants", capexLiveBomEnabled: true }));
+    expect(enableRes.status).toBe(200);
+    expect(db.collectionMocks.gameConfig!.updateOne).toHaveBeenCalledWith(
+      { _id: "default" },
+      {
+        $set: expect.objectContaining({
+          capexLiveBomStage: 1,
+          capexLiveBomStartTurn: 635,
+        }),
+      },
+      { upsert: true }
+    );
+
+    db.collectionMocks.gameConfig!.updateOne.mockClear();
+    const disableRes = await PATCH(
+      makePatchRequest({ mode: "plants", capexLiveBomEnabled: false })
+    );
+    expect(disableRes.status).toBe(200);
+    expect(db.collectionMocks.gameConfig!.updateOne).toHaveBeenCalledWith(
+      { _id: "default" },
+      {
+        $set: expect.objectContaining({
+          capexLiveBomStage: 0,
+        }),
+        $unset: expect.objectContaining({
+          capexLiveBomStartTurn: "",
+        }),
+      },
+      { upsert: true }
+    );
+  });
+});
+
+describe("GET/PATCH /api/admin/config/market: materialCapexEnabled", () => {
+  let db: MockDb;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    db = createMockDb();
+    db.collection("gameConfig");
+    db.collection("gameState");
+
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+
+    const { requireAdmin } = await import("@/lib/api/requireAdmin");
+    vi.mocked(requireAdmin).mockResolvedValue({
+      ok: true,
+      admin: { username: "admin" },
+    } as never);
+  });
+
+  it("GET reflects materialCapexEnabled and start turn from gameConfig", async () => {
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({
+      _id: "default",
+      marketSystemMode: "plants",
+      materialCapexStage: 1,
+      materialCapexStartTurn: 650,
+    });
+
+    const { GET } = await import("./route");
+    const res = await GET();
+    const body = (await res.json()) as {
+      materialCapexEnabled: boolean;
+      materialCapexStartTurn: number | null;
+    };
+
+    expect(body.materialCapexEnabled).toBe(true);
+    expect(body.materialCapexStartTurn).toBe(650);
+  });
+
+  it("PATCH stamps next-turn start when enabled and unsets start turn when disabled", async () => {
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({
+      _id: "default",
+      marketSystemMode: "plants",
+    });
+    db.collectionMocks.gameState!.findOne.mockResolvedValue({
+      _id: "current",
+      currentTurn: 649,
+    });
+
+    const { PATCH } = await import("./route");
+    const enableRes = await PATCH(makePatchRequest({ mode: "plants", materialCapexEnabled: true }));
+    expect(enableRes.status).toBe(200);
+    expect(db.collectionMocks.gameConfig!.updateOne).toHaveBeenCalledWith(
+      { _id: "default" },
+      {
+        $set: expect.objectContaining({
+          materialCapexStage: 1,
+          materialCapexStartTurn: 650,
+        }),
+      },
+      { upsert: true }
+    );
+
+    db.collectionMocks.gameConfig!.updateOne.mockClear();
+    const disableRes = await PATCH(
+      makePatchRequest({ mode: "plants", materialCapexEnabled: false })
+    );
+    expect(disableRes.status).toBe(200);
+    expect(db.collectionMocks.gameConfig!.updateOne).toHaveBeenCalledWith(
+      { _id: "default" },
+      {
+        $set: expect.objectContaining({
+          materialCapexStage: 0,
+        }),
+        $unset: expect.objectContaining({
+          materialCapexStartTurn: "",
         }),
       },
       { upsert: true }

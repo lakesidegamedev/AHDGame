@@ -287,4 +287,26 @@ describe("subsidiary group restructuring rules", () => {
     });
     expect(atFloor.canExpedite).toBe(false);
   });
+
+  it("rolls subsidiary bond payoff into totalUpfrontAnchor without inflating advisory fees", () => {
+    const q = quoteGroupMerge({
+      fromValuationAnchor: 150_000_000,
+      toValuationAnchor: 1_000_000_000,
+      fromOwnershipPct: 100,
+      toOwnershipPct: 100,
+      toIsParent: true,
+      takePrivate: true,
+      requestedDealMode: "cash",
+      fromHasActiveBank: false,
+      toHasActiveBank: false,
+      fromBondPayoffAnchor: 81_000,
+    });
+    expect(q.integrationFeeAnchor).toBe(10_000_000);
+    expect(q.bondPayoffAnchor).toBe(81_000);
+    expect(q.advisory.totalFeeAnchor).toBe(10_000_000);
+    expect(q.totalUpfrontAnchor).toBe(
+      q.integrationFeeAnchor + q.speedupFeeAnchor + q.buyoutCostAnchor + q.bondPayoffAnchor
+    );
+    expect(q.totalUpfrontAnchor).toBe(10_081_000);
+  });
 });

@@ -1,18 +1,26 @@
 import type { Db } from "mongodb";
 import type { FederalBudget } from "@/lib/db/types/budget";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import {
+  loadRegionalSupplyBudgets,
+  supplyProjection,
+} from "@/lib/appropriations/regionalSpendingInputs";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { statesCollection } from "@/lib/db/repositories/states";
-import {
-  governmentApprovalProvider,
-  loadSectorRevenueInputs,
-  sectorRevenueTaxProvider,
-} from "./providers";
+import { governmentApprovalProvider, sectorRevenueTaxProvider } from "./providers";
+import { loadSectorRevenueInputs } from "./sectorRevenueInputs";
 import { spendingProvider } from "./spendingProvider";
 
 export type MacroSharedInputs = Awaited<ReturnType<typeof loadMacroSharedInputs>>;
 
-export async function loadMacroSharedInputs(db: Db, forPoliticalDynamics = false) {
+export async function loadMacroSharedInputs(db: Db, forPoliticalDynamics = false, turn?: number) {
+  const supplyStart = appropriationsStartTurn();
+  const supplyTurn = turn ?? 0;
+  const supplyActive = supplyStart !== null && turn !== undefined && turn >= supplyStart;
+  const regionalBudgets = supplyActive
+    ? loadRegionalSupplyBudgets(db, turn, supplyStart)
+    : undefined;
   let sectorInputs = forPoliticalDynamics ? loadSectorRevenueInputs(db) : undefined;
   void sectorInputs?.catch(() => undefined);
   const states = statesCollection(db)
@@ -55,12 +63,18 @@ export async function loadMacroSharedInputs(db: Db, forPoliticalDynamics = false
       priceIndex: 1,
       gdp: 1,
       gdpSmoothed: 1,
+      lastDefaultTurn: 1,
+      crisisChoice: 1,
       "economicFactors.inflationRate": 1,
       "economicFactors.expectedInflation": 1,
       "taxRates.salesTax": 1,
       "taxRates.tariffs": 1,
       "taxRates.foreignCorporateTax": 1,
       "spending.byCategory": 1,
+      ...(turn !== undefined ? supplyProjection(supplyTurn, supplyStart, false) : {}),
+      ...(forPoliticalDynamics && supplyActive
+        ? { "treasuryAccrual.turn": 1, "treasuryAccrual.programMetricEffects": 1 }
+        : {}),
     })
     .toArray();
   const stateBudgets = stateBudgetsCollection(db)
@@ -70,6 +84,7 @@ export async function loadMacroSharedInputs(db: Db, forPoliticalDynamics = false
         projection: {
           "taxRates.salesTax": 1,
           "spending.byCategory": 1,
+          ...(turn !== undefined ? supplyProjection(supplyTurn, supplyStart, true) : {}),
           ...(forPoliticalDynamics
             ? { regionalProgramSettlements: 1 }
             : { surplus: 1, stateGdp: 1, "financing.principal": 1 }),
@@ -78,17 +93,26 @@ export async function loadMacroSharedInputs(db: Db, forPoliticalDynamics = false
     )
     .toArray();
 
-  const [stateRows, federalRows, regionalRows, spending, governmentApproval] = await Promise.all([
-    states,
-    federalBudgets,
-    stateBudgets,
-    spendingProvider(db, { states, federalBudgets, stateBudgets }),
-    governmentApprovalProvider(db),
-  ]);
+  const [stateRows, federalRows, regionalRows, regionalSupplyRows, spending, governmentApproval] =
+    await Promise.all([
+      states,
+      federalBudgets,
+      stateBudgets,
+      regionalBudgets,
+      spendingProvider(db, {
+        states,
+        federalBudgets,
+        stateBudgets,
+        regionalBudgets,
+        turn,
+      }),
+      governmentApprovalProvider(db),
+    ]);
   return {
     states: stateRows,
     federalBudgets: federalRows,
     stateBudgets: regionalRows,
+    regionalBudgets: regionalSupplyRows,
     spending,
     governmentApproval,
     // Each phase keeps its own valuation turn and FX inputs.

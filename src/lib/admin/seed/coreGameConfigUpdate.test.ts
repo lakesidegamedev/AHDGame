@@ -130,6 +130,7 @@ describe("turn-anchored gameConfig state on reset", () => {
         commodityNominalPriceIndex: 1.9569,
         commodityNominalPriceIndexTurn: 1329,
         nppMarketCoverageIntervention: { review: { startTurn: 445, reviewTurn: 493 } },
+        historicalDefaultCatchup: { worldId: "old", firstTurn: 600, resolutions: [] },
         sandboxTesterAccessEnabled: true,
       },
     ]);

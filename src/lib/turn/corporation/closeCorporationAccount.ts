@@ -1,4 +1,5 @@
 import { planDividendAllocation } from "@/lib/corporations/rules/dividendAllocation";
+import { intercorporateDividendTaxableFraction } from "@/lib/corporations/rules/intercorporateDividendTax";
 import { corporatePayoutCash } from "@/lib/turn/corporation/rules/corporateTaxPriority";
 
 import { holdingDividendSplit, positionHoldingTerms } from "@/lib/corporations/rules/holdingTerms";
@@ -158,6 +159,16 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
             hid,
             (context.context.corpDividendPaymentsAnchorByCorpId.get(hid) ?? 0) + payment
           );
+          if (context.context.corpDividendTaxableInclusionAnchorByCorpId) {
+            const totalShares = context.corp.totalShares ?? 0;
+            const ownershipPct = totalShares > 0 ? (sh.shares / totalShares) * 100 : 0;
+            const taxableFrac = intercorporateDividendTaxableFraction(ownershipPct);
+            context.context.corpDividendTaxableInclusionAnchorByCorpId.set(
+              hid,
+              (context.context.corpDividendTaxableInclusionAnchorByCorpId.get(hid) ?? 0) +
+                payment * taxableFrac
+            );
+          }
           if (taxedAtSourceShare > 0) {
             context.context.corpDividendTaxedAtSourceAnchorByCorpId.set(
               hid,
@@ -553,15 +564,10 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
           ...(participatesInMediaAdSettlement
             ? { advertisingMarketSettledTurnV1: context.context.currentTurn }
             : {}),
-          // `shouldClearDividends` already zeroes THIS turn's payout when net income
-          // dips negative; persisting `dividendRate: 0` would permanently overwrite the
-          // CEO's chosen policy after one bad turn. Only an active IMF bailout should
-          // force-clear the stored rate.
+          // Negative net income or tight cash already caps THIS turn's payout;
+          // only an active IMF bailout force-clears the stored dividend rate or salary.
           ...(context.imfBailoutActive
-            ? { dividendRate: 0, lastDividendChange: context.context.now }
-            : {}),
-          ...((context.shouldZeroCeoSalary && !context.cashPayables) || context.imfBailoutActive
-            ? { ceoSalary: 0 }
+            ? { dividendRate: 0, lastDividendChange: context.context.now, ceoSalary: 0 }
             : {}),
           ...(context.context.lossCarryforwardByCorpId.has(context.corpId)
             ? { taxLossCarryforward: context.context.lossCarryforwardByCorpId.get(context.corpId) }

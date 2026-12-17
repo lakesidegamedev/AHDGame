@@ -28,6 +28,8 @@ const pricing = {
 
 const terms = {
   volumeCap: z.number().finite().positive(),
+  volumeMode: z.enum(["fixed_units", "output_share"]).optional(),
+  outputShare: z.number().finite().min(0.05).max(1).optional(),
   ...pricing,
   exclusive: z.boolean().optional().default(false),
   durationTurns,

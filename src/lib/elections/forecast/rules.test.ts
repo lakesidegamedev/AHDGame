@@ -13,6 +13,14 @@ describe("forecast league rules", () => {
     expect(normalizeForecast({ a: -1, b: 1 })).toBeNull();
   });
 
+  it("keeps an equal third of the probability for each candidate", () => {
+    expect(normalizeForecast({ a: 1, b: 1, c: 1 })).toEqual({
+      a: 1 / 3,
+      b: 1 / 3,
+      c: 1 / 3,
+    });
+  });
+
   it("scores the whole distribution, not just the winner", () => {
     const certain = brierScore({ a: 1, b: 0 }, "a");
     const spread = brierScore({ a: 0.5, b: 0.5 }, "a");

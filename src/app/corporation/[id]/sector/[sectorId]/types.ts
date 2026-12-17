@@ -7,6 +7,7 @@ import type { StateMetricMarginContribution } from "@/lib/corporations/stateMetr
 import type { PlantSectorSplitQuote } from "@/lib/corporations/plantSectorSplit";
 import type { RetoolHint } from "@/lib/corporations/retoolHint";
 import type { StateLabourPoolView } from "@/lib/labour/rules/stateLabourPool";
+import type { SectorFreightState } from "@/lib/logistics/rules/stateFreightView";
 
 export interface SectorData {
   _id: string;
@@ -227,7 +228,7 @@ export interface CommoditySupplyDemandBlendPct {
 export interface CommoditiesData {
   supplies: CommodityFlow[];
   demands: CommodityFlow[];
-  freightState?: { observedLoad: number; capacity: number; turn: number | null };
+  freightState?: SectorFreightState;
   commodityMarginModifier: number;
   commoditySupplyDemandBlendPct?: CommoditySupplyDemandBlendPct;
   /**
@@ -624,10 +625,32 @@ export interface ResourceOpportunity {
  */
 export interface ForSaleInfo {
   viewerCorporationId: string;
+  npcOffer?: {
+    premiumPercent: number;
+    priceAnchor: number;
+    acceptancePercent: number;
+    quotedTurn: number;
+    worldEpoch?: string;
+    sectorValueLocal: number;
+    premiumLocal: number;
+    currencyFeeLocal: number;
+  };
   /** Currency code that priceInViewerCapital is denominated in */
   viewerLiquidCurrencyCode?: string | null;
   /** Asking price converted to viewer corp's home currency */
   priceInViewerCapital: number;
+  conversion?: {
+    terms: {
+      from: string;
+      to: string;
+      siteId: string;
+      costLocal: number;
+      currency: string;
+      turns: number;
+    };
+    name: string;
+    purchaseLocal: number;
+  };
   /** Viewer's available capital, normalized to ₳ for the buyer-side check */
   viewerCapitalAnchor: number;
   /** True iff buyer can complete the purchase (has sufficient funds) */
@@ -707,6 +730,10 @@ export interface PlantBuildOrderView {
   startTurn: number;
   onlineTurn: number;
   turnsRemaining: number;
+  /** True when the shortage speed-up shortened this order's remaining window. */
+  accelerated?: boolean;
+  /** Completion turn this order carried before the speed-up, or null. */
+  acceleratedFromTurn?: number | null;
   /** 0 to 1 share of capacity delivered so far. */
   progress: number;
 }
@@ -716,6 +743,7 @@ export interface PlantsData {
   runReport?: import("@/lib/corporations/queries/sectorRunReport").RunReport | null;
   /** Persisted whole facilities owned by this sector. */
   plantCount?: number;
+  retirement?: import("@/lib/corporations/rules/plantRetirement").PlantRetirementQuote | null;
   /** The strategy the sector runs; with the lane it decides plant size. */
   strategyId?: string | null;
   capacityUnits: number | null;
@@ -732,6 +760,10 @@ export interface PlantsData {
 
   /** A store's settled turn: goods bought, sold to households, markup, running costs. */
   storeLedger?: import("@/lib/stores/rules/storeLedgerView").StoreLedgerView;
+  /** Reconciled stock-holding retail shelf P&L when Retail V2 is active. */
+  stockStoreLedger?: import("@/lib/stores/rules/stock/liveAdapter").StockStoreLedgerView;
+  /** World switch for Retail V2 (stock-holding stores and site playbooks). */
+  retailV2Enabled?: boolean;
   /** Units handed free to the company's own sites; not sales and not unsold. */
   ownSiteUnits?: number | null;
   unsoldUnits: number | null;
@@ -819,6 +851,13 @@ export interface PlantsData {
     acumenMultiplier: number;
     techMultiplier: number;
     hostPriceMultiplier: number;
+    liveBomMultiplier?: number;
+    liveBomShare?: number;
+    liveBomPriceIndex?: number;
+    financedPerUnitAnchor?: number;
+    materialPerUnitAnchor?: number;
+    queuedUndeliveredUnits?: number;
+    bomLines?: import("@/lib/corporations/rules/capexBom").CapexBomLine[];
     perUnitAnchor: number;
     /** C9: cross-currency transfer fee rate charged on top (0 when same currency). */
     fxSpreadRate: number;
@@ -858,6 +897,8 @@ export interface PlantsData {
       eventsAnchor: number;
       remainderAnchor: number;
       siteRunningAnchor?: number;
+      overproductionMaintenanceAnchor?: number;
+      productionWear?: number;
       minorInputPremiumAnchor?: number;
       inventoryWriteOffAnchor?: number;
       managementOverheadAnchor?: number;

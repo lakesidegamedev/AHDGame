@@ -1,4 +1,11 @@
 import { sectorIdHex } from "./sectorTurnSharedCache";
+import { operatingMethodId } from "@/lib/corporations/rules/methodAdoption";
+import type { OperatingSectorType } from "@/lib/constants/corporationsTables";
+import {
+  assessSectorUniversalTaxes,
+  type SectorUniversalTaxAssessment,
+} from "@/lib/budget/rules/corporateUniversalTaxes";
+import { accumulateSectorUniversalTaxes } from "./universalTaxTurn";
 import {
   consolidatedTaxScale,
   type SectorTaxAssessment,
@@ -20,6 +27,7 @@ import { indexFundOwnershipFraction } from "@/lib/corporations/indexOwnership";
 import { sectorConstructionInProgressAnchor } from "@/lib/corporations/sectorProfitBasis";
 import { getLegalStructureForCorp } from "@/lib/corporations/legalStructure";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
+import { isSmallBusinessQualifier } from "@/lib/mechanicalLaws/rules";
 import { activeParentDividendFloorPct } from "@/lib/corporations/subsidiaries/helpers";
 
 import {
@@ -34,7 +42,7 @@ import {
   fxRateForCorpFromMap,
   resolveCorpLiquidCurrencyCode,
   resolveSectorHostCurrencyCode,
-  fxRateForSectorHostFromMap,
+  fxRateForCurrencyFromMap,
 } from "@/lib/currency/corporationCapital";
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 
@@ -111,8 +119,13 @@ function prepareProcessCorporationAccount(
   let diagTotalGrowthCost = 0;
   // Per-sector records for territorial tax apportionment (fed rate by sector country,
   // state rate by sector state) and for tax-base blending (Tasks 3 and 4).
+  let sectorMaintenanceTotal = 0;
+  let nextSectorOp = context.sectorOps.length;
   const sectorResults: Array<{
-    sectorId: typeof corp._id;
+    opsEnd: number;
+    sectorId: string;
+    sectorType: OperatingSectorType;
+    operatingMethod: string | null | undefined;
     hourlyRevenue: number;
     effectiveMargin: number;
     stateId: string;
@@ -131,9 +144,8 @@ function prepareProcessCorporationAccount(
     // not its owner. Resolve per-sector; for domestic sectors this equals the
     // corp currency resolved above.
     const sectorCurrencyCode = resolveSectorHostCurrencyCode(sector, corp);
-    const sectorFxRate = fxRateForSectorHostFromMap(
-      sector,
-      corp,
+    const sectorFxRate = fxRateForCurrencyFromMap(
+      sectorCurrencyCode,
       context.lookups.exchangeRatesByCurrency
     );
     const sectorIdStr = sectorIdHex(sector._id);
@@ -177,7 +189,10 @@ function prepareProcessCorporationAccount(
       : null;
     const r: SectorTurnResult = fundedResult ?? legacyResult;
     if (fundedResult) {
-      context.fundedResults.set(sectorIdStr, fundedResult);
+      // Inline results are already stamped. Only political advertising
+      // and the later settlement pass still need to look them up.
+      if (!inlineFunded || context.market.politicalAdSellerPayoutLocalBySectorId?.has(sectorIdStr))
+        context.fundedResults.set(sectorIdStr, fundedResult);
       if (!inlineFunded)
         context.fundedDaily.set(sectorIdStr, (anchorPerTurn: number) =>
           writeCorpEconomicLocal(anchorPerTurn * TURNS_PER_DAY, sectorCurrencyCode, sectorFxRate)
@@ -247,8 +262,12 @@ function prepareProcessCorporationAccount(
     diagTotalGrowthCost += r.hourlyGrowthCost;
 
     // Record per-sector metrics for tax apportionment and base blending (Tasks 3/4).
+    sectorMaintenanceTotal += r.hourlyRevenue * (1 - r.effectiveMargin / 100);
     sectorResults.push({
-      sectorId: sector._id,
+      opsEnd: context.sectorOps.length,
+      sectorId: sectorIdStr,
+      sectorType: sector.sectorType,
+      operatingMethod: operatingMethodId(sector, context.currentTurn),
       hourlyRevenue: r.hourlyRevenue,
       effectiveMargin: r.effectiveMargin,
       stateId: r.stateId,
@@ -417,16 +436,13 @@ function prepareProcessCorporationAccount(
         reservedTax: corp.countryOwnerId ? 0 : bondCouponFedTax,
       })
     : liquidCapitalAnchor + incomeBeforeCeo;
+  // Cap this turn's CEO salary to what the corp can cover without going below zero.
+  // Stored ceoSalary stays intact so legitimate corps resume paying once cash recovers.
   let actualCeoSalary: number;
-  let shouldZeroCeoSalary = false;
   if (requestedCeoSalary <= 0 || projectedLiquid <= 0) {
-    // Corp is already broke or no salary set — pay nothing, zero out salary if it was set
     actualCeoSalary = 0;
-    if ((corp.ceoSalary ?? 0) > 0) shouldZeroCeoSalary = true;
   } else if (requestedCeoSalary > projectedLiquid) {
-    // Salary exceeds what corp can cover — pay only what's available, then zero out
     actualCeoSalary = projectedLiquid;
-    shouldZeroCeoSalary = true;
   } else {
     actualCeoSalary = requestedCeoSalary;
   }
@@ -446,10 +462,6 @@ function prepareProcessCorporationAccount(
   const incomePreDividends = corpRevenue + corpSubsidyReceived - totalCorpCosts;
 
   // Corporate tax (territorial, per-sector): each sector pays its country's federal rate and its state's rate on its revenue-weighted apportioned share of corp income. Corp-level overhead is allocated across sectors by revenue share. Losing sectors pay 0; profitable sectors pay even if corp total is negative (nexus-based). Loss-making corps with all-negative sectors pay 0 in both tiers.
-  let sectorMaintenanceTotal = 0;
-  for (const s of sectorResults) {
-    sectorMaintenanceTotal += s.hourlyRevenue * (1 - s.effectiveMargin / 100);
-  }
   const corpLevelCosts = totalCorpCosts - sectorMaintenanceTotal;
 
   // Per-turn bond cash flows (matches consolidated `income` on corporation API financials).
@@ -514,7 +526,15 @@ function prepareProcessCorporationAccount(
     taxableIncomeBySector.push(sectorNetIncome);
   }
   const lossOffsetScale = consolidatedTaxScale(taxableIncomeBySector);
-  const sectorTaxAssessments = new Map<string, SectorTaxAssessment>();
+  const sectorTaxAssessments: SectorTaxAssessment[] = [];
+  const sectorUniversalAssessments: (SectorUniversalTaxAssessment | undefined)[] = [];
+  const corpIsStateOwned = isStateOwned(corp);
+  const hasControllingParent = getControllingCorporateParent(corp) != null;
+  const qualifiesForSmallBusinessTaxRelief = isSmallBusinessQualifier({
+    isStateOwned: corpIsStateOwned,
+    hasControllingParent,
+    size: context.lookups.smallBusinessRanks?.get(corp._id.toString()),
+  });
 
   for (let index = 0; index < sectorResults.length; index++) {
     const s = sectorResults[index]!;
@@ -525,17 +545,38 @@ function prepareProcessCorporationAccount(
     // Domestic = corp HQ'd in the same country as this sector.
     // Foreign = corp HQ'd elsewhere; pays the host country's foreign rate.
     const isDomestic = corp.countryId === s.countryId;
-    const federalRate =
+    const baseFederalRate =
       corpTaxMultiplier *
       (isDomestic
         ? (context.lookups.domesticCorpTaxRateByCountry.get(s.countryId) ?? 0)
         : (context.lookups.foreignCorpTaxRateByCountry.get(s.countryId) ?? 0));
+    const sbTaxReductionPct =
+      isDomestic && qualifiesForSmallBusinessTaxRelief
+        ? (context.lookups.smallBusinessTaxReductionPctByCountry?.get(s.countryId) ?? 0)
+        : 0;
+    const federalRate =
+      sbTaxReductionPct > 0 ? baseFederalRate * (1 - sbTaxReductionPct / 100) : baseFederalRate;
     const stateRate =
       corpTaxMultiplier *
       (isDomestic
         ? (context.lookups.domesticStateCorpTaxRateByState.get(s.stateId) ?? 0)
         : (context.lookups.foreignStateCorpTaxRateByState.get(s.stateId) ?? 0));
-    sectorTaxAssessments.set(sectorIdHex(s.sectorId), {
+    const universalRates = context.lookups.universalTaxRatesByCountry?.get(s.countryId);
+    const universal = universalRates
+      ? assessSectorUniversalTaxes({
+          countryId: s.countryId,
+          sectorType: s.sectorType,
+          methodId: s.operatingMethod,
+          hourlyRevenueAnchor: s.hourlyRevenue,
+          sectorTaxableProfitAnchor: sectorTaxable,
+          isStateOwned: corpIsStateOwned,
+          rates: universalRates,
+        })
+      : null;
+    if (universal && universal.items.length > 0) {
+      sectorUniversalAssessments[index] = universal;
+    }
+    sectorTaxAssessments.push({
       turn: context.currentTurn,
       national: (sectorTaxable * federalRate) / 100,
       regional: (sectorTaxable * stateRate) / 100,
@@ -544,7 +585,8 @@ function prepareProcessCorporationAccount(
       nationalRate: federalRate,
       regionalRate: stateRate,
     });
-    const fedTax = sectorTaxable * (federalRate / 100);
+    const fedTax =
+      sectorTaxable * (federalRate / 100) + (universal?.resourceWindfallTaxAnchor ?? 0);
     const stTax = sectorTaxable * (stateRate / 100);
     totalFederalTax += fedTax;
     totalStateTax += stTax;
@@ -677,16 +719,66 @@ function prepareProcessCorporationAccount(
     }
   }
 
-  for (const s of sectorResults) {
-    const sectorId = sectorIdHex(s.sectorId);
-    const assessment = sectorTaxAssessments.get(sectorId);
-    if (!assessment) continue;
-    context.sectorTaxAssessmentsById.set(sectorId, {
-      ...assessment,
-      national: assessment.national * finalCarryScale,
-      regional: assessment.regional * finalCarryScale,
-      taxableProfit: assessment.taxableProfit * finalCarryScale,
-    });
+  for (let index = 0; index < sectorResults.length; index++) {
+    const s = sectorResults[index]!;
+    const assessment = sectorTaxAssessments[index]!;
+    const universal = sectorUniversalAssessments[index];
+    let indirectUniversalTax = 0;
+    if (universal && !corpIsStateOwned) {
+      accumulateSectorUniversalTaxes(
+        context.universalTaxByCountry,
+        s.countryId,
+        universal,
+        finalCarryScale
+      );
+      indirectUniversalTax =
+        universal.exciseTaxAnchor +
+        universal.carbonTaxAnchor +
+        universal.digitalServicesTaxAnchor +
+        universal.stampDutyTaxAnchor +
+        universal.bankLevyTaxAnchor;
+      if (indirectUniversalTax > 0) {
+        totalFederalTax += indirectUniversalTax;
+        taxPaidByCountry.set(
+          s.countryId,
+          (taxPaidByCountry.get(s.countryId) ?? 0) + indirectUniversalTax
+        );
+        const targetCountryMap =
+          corp.countryId === s.countryId ? taxPaidByCountryDomestic : taxPaidByCountryForeign;
+        targetCountryMap.set(
+          s.countryId,
+          (targetCountryMap.get(s.countryId) ?? 0) + indirectUniversalTax
+        );
+      }
+    }
+    const windfallScaled = (universal?.resourceWindfallTaxAnchor ?? 0) * finalCarryScale;
+    const universalTotal = indirectUniversalTax + windfallScaled;
+    assessment.national = assessment.national * finalCarryScale + universalTotal;
+    assessment.regional *= finalCarryScale;
+    assessment.taxableProfit *= finalCarryScale;
+    if (universal && (universalTotal > 0 || universal.items.length > 0)) {
+      assessment.universalTaxes = {
+        total: universalTotal,
+        excise: universal.exciseTaxAnchor,
+        carbon: universal.carbonTaxAnchor,
+        resourceWindfall: windfallScaled,
+        digitalServices: universal.digitalServicesTaxAnchor,
+        stampDuty: universal.stampDutyTaxAnchor,
+        bankLevy: universal.bankLevyTaxAnchor,
+        carbonFactor: universal.carbonIntensity.factor,
+        carbonTier: universal.carbonIntensity.tier,
+      };
+    }
+    // Inline sectors append all their writes together, including guarded
+    // capacity updates. Only the internal supply pass wrote its ops earlier.
+    if (nextSectorOp === s.opsEnd) {
+      context.sectorTaxAssessmentsById.set(s.sectorId, assessment);
+    } else {
+      while (nextSectorOp < s.opsEnd) {
+        const op = context.sectorOps[nextSectorOp++];
+        op.updateOne.update.$set.corporateTaxAssessment = assessment;
+      }
+    }
   }
 
   const corporateTaxOwed = totalFederalTax + totalStateTax;
@@ -778,7 +870,6 @@ function prepareProcessCorporationAccount(
       resolvedHomeCurrency,
       sectorResults,
       sectors,
-      shouldZeroCeoSalary,
       taxPaidByCountry,
       totalCorpCosts,
       costBreakdown,

@@ -46,6 +46,8 @@ import BulkBuildCapacityDialog, {
   type BulkBuildResponse,
 } from "./BulkBuildCapacityDialog";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { MAX_SELECTED_SITES } from "@/lib/corporations/rules/bulkSiteActions";
+import BulkSiteActionDialog from "./BulkSiteActionDialog";
 
 /** Result shape returned by the atomic bulk endpoint helper. */
 export interface BulkOperationsResult {
@@ -515,7 +517,7 @@ interface CeoOperationsTableProps {
 /**
  * Every holding on one compact desktop-fit row with inline output, pricing,
  * wage, and build controls. Row checkboxes target both bulk levers and the
- * multi-sector Build capacity dialog.
+ * multi-sector Build plants dialog.
  */
 export default function CeoOperationsTable({
   corporation,
@@ -538,6 +540,11 @@ export default function CeoOperationsTable({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [bulkBuildOpen, setBulkBuildOpen] = useState(false);
+  const [siteAction, setSiteAction] = useState<{
+    action: "abandon" | "strategy";
+    ids: string[];
+    sectorType?: string;
+  } | null>(null);
 
   const requestBulkBuild: BulkBuildRequestFn = async (body) => {
     try {
@@ -563,6 +570,11 @@ export default function CeoOperationsTable({
     () => [...selectedIds].filter((id) => sectorIdSet.has(id)),
     [selectedIds, sectorIdSet]
   );
+
+  const selectedTypes = new Set(
+    sectors.filter((sector) => selectedIds.has(sector._id)).map((sector) => sector.sectorType)
+  );
+  const selectedType = selectedTypes.size === 1 ? [...selectedTypes][0] : undefined;
 
   const homeCountry = corporation.countryId;
   const scopes = useMemo<OperationsScope[]>(() => {
@@ -655,12 +667,23 @@ export default function CeoOperationsTable({
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(sectorId)) next.delete(sectorId);
-      else next.add(sectorId);
+      else if (next.size < MAX_SELECTED_SITES) next.add(sectorId);
       return next;
     });
   }
 
   const allVisibleSelected = sorted.length > 0 && sorted.every((s) => selectedIds.has(s._id));
+
+  function selectVisible(checked: boolean) {
+    setSelectedIds((prev) => {
+      const next = new Set([...prev].filter((id) => sectorIdSet.has(id)));
+      for (const sector of sorted) {
+        if (!checked) next.delete(sector._id);
+        else if (next.size < MAX_SELECTED_SITES) next.add(sector._id);
+      }
+      return next;
+    });
+  }
 
   // Checkbox, sector, revenue, margin, profit, (plants + run/placed | growth),
   // output, [pricing], [wages], build/status.
@@ -676,8 +699,8 @@ export default function CeoOperationsTable({
         plantsMode && sectors.length > 0 ? (
           <SmallButton tone="primary" onClick={() => setBulkBuildOpen(true)}>
             {activeSelectedIds.length > 0
-              ? `Build capacity (${activeSelectedIds.length})`
-              : "Build capacity"}
+              ? `Build plants (${activeSelectedIds.length})`
+              : "Build plants"}
           </SmallButton>
         ) : undefined
       }
@@ -713,16 +736,8 @@ export default function CeoOperationsTable({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="h-7 w-40 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground placeholder:text-muted focus:border-foreground focus:outline-none"
               />
-              <SmallButton
-                onClick={() =>
-                  setSelectedIds((prev) => {
-                    const next = new Set(prev);
-                    for (const s of sorted) next.add(s._id);
-                    return next;
-                  })
-                }
-              >
-                Select visible ({sorted.length})
+              <SmallButton onClick={() => selectVisible(true)}>
+                Select visible ({Math.min(sorted.length, MAX_SELECTED_SITES)})
               </SmallButton>
               {activeSelectedIds.length > 0 && (
                 <SmallButton onClick={() => setSelectedIds(new Set())}>
@@ -743,6 +758,50 @@ export default function CeoOperationsTable({
             fmt={money.fmt}
             fmtSigned={money.fmtSigned}
           />
+
+          {activeSelectedIds.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <SmallButton
+                disabled={!selectedType}
+                title={!selectedType ? "Select sites of the same sector type" : undefined}
+                onClick={() =>
+                  setSiteAction({
+                    action: "strategy",
+                    ids: activeSelectedIds,
+                    sectorType: selectedType,
+                  })
+                }
+              >
+                Change strategy
+              </SmallButton>
+              <SmallButton
+                onClick={() => setSiteAction({ action: "abandon", ids: activeSelectedIds })}
+              >
+                Abandon sites
+              </SmallButton>
+              {activeSelectedIds.length === MAX_SELECTED_SITES && (
+                <span className="text-body-sm text-muted">
+                  Up to {MAX_SELECTED_SITES} sites can be selected.
+                </span>
+              )}
+            </div>
+          )}
+
+          {siteAction && (
+            <BulkSiteActionDialog
+              corpId={corpId}
+              sectorIds={siteAction.ids}
+              sectorType={siteAction.sectorType}
+              action={siteAction.action}
+              fmt={money.fmt}
+              onClose={() => setSiteAction(null)}
+              onApplied={(ids) => {
+                const applied = new Set(ids);
+                setSelectedIds((prev) => new Set([...prev].filter((id) => !applied.has(id))));
+                onCapacityBuilt?.();
+              }}
+            />
+          )}
 
           {plantsMode && bulkBuildOpen && (
             <BulkBuildCapacityDialog
@@ -772,16 +831,7 @@ export default function CeoOperationsTable({
                       type="checkbox"
                       aria-label="Select all visible sectors"
                       checked={allVisibleSelected}
-                      onChange={(e) => {
-                        setSelectedIds((prev) => {
-                          const next = new Set(prev);
-                          for (const s of sorted) {
-                            if (e.target.checked) next.add(s._id);
-                            else next.delete(s._id);
-                          }
-                          return next;
-                        });
-                      }}
+                      onChange={(event) => selectVisible(event.target.checked)}
                       className="h-3.5 w-3.5 accent-primary"
                     />
                   </Th>

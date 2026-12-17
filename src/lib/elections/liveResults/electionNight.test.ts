@@ -52,6 +52,12 @@ describe("buildNationalElectionNight", () => {
     ["A", { name: "Party A", abbreviation: "A", color: "#f00" }],
     ["B", { name: "Party B", abbreviation: "B", color: "#00f" }],
   ]);
+  const clock = {
+    currentTurn: 10,
+    nextScheduledTurn: null,
+    pausedAt: null,
+    now: new Date("2026-07-07T12:00:00Z"),
+  };
 
   function region(id: string, state: string, extra: Partial<Election> = {}): Election {
     return {
@@ -106,7 +112,14 @@ describe("buildNationalElectionNight", () => {
         chamberClass: 2,
         party: "B",
         characterId: "c2",
-        seatsHeld: 56,
+        seatsHeld: 52,
+      },
+      {
+        countryId: "JP",
+        officeType: "sangiin",
+        chamberClass: 2,
+        characterId: null,
+        seatsHeld: 4,
       },
       // This class's sitting members are the ones being re-elected tonight.
       {
@@ -122,13 +135,7 @@ describe("buildNationalElectionNight", () => {
       { countryId: "JP", officeType: "shugiin", party: "B", characterId: "c5", seatsHeld: 200 },
     ]);
 
-    const night = await buildNationalElectionNight(
-      db as unknown as Db,
-      classI[0],
-      partyMap,
-      null,
-      false
-    );
+    const night = await buildNationalElectionNight(db as unknown as Db, classI[0], partyMap, clock);
 
     expect(night?.regions.map((r) => r.electionId)).toEqual(classI.map((e) => e._id.toString()));
     expect(night?.totalRegions).toBe(2);
@@ -137,7 +144,12 @@ describe("buildNationalElectionNight", () => {
     const seats = Object.fromEntries(
       (night?.parties ?? []).map((p) => [p.party, [p.projectedSeats, p.declaredSeats]])
     );
-    expect(seats).toEqual({ A: [73 + 70, 70], B: [53 + 56, 56] });
+    expect(seats).toEqual({ A: [73 + 70, 70], B: [53 + 52, 52] });
+    expect(night?.seatBalance).toEqual({ vacantSeats: 4, unallocatedSeats: 0, discrepancy: 0 });
+    expect(
+      night!.parties.reduce((sum, party) => sum + party.projectedSeats, 0) +
+        night!.seatBalance!.vacantSeats
+    ).toBe(night!.totalSeats);
   });
 
   it.each([
@@ -164,13 +176,7 @@ describe("buildNationalElectionNight", () => {
         tally(live[1], 30, 23),
         tally(cancelled, 41, 0),
       ]);
-      const night = await buildNationalElectionNight(
-        db as unknown as Db,
-        live[0],
-        partyMap,
-        null,
-        false
-      );
+      const night = await buildNationalElectionNight(db as unknown as Db, live[0], partyMap, clock);
       expect(night?.totalSeats).toBe(94);
       expect(night?.majorityThreshold).toBe(48);
       expect(night?.totalRegions).toBe(2);
@@ -204,13 +210,7 @@ describe("buildNationalElectionNight", () => {
     ]);
     const collection = vi.spyOn(db, "collection");
 
-    const night = await buildNationalElectionNight(
-      db as unknown as Db,
-      seats[0],
-      partyMap,
-      null,
-      false
-    );
+    const night = await buildNationalElectionNight(db as unknown as Db, seats[0], partyMap, clock);
 
     expect(collection).not.toHaveBeenCalledWith("electedOfficials");
     expect(night?.totalSeats).toBe(20);
@@ -220,6 +220,50 @@ describe("buildNationalElectionNight", () => {
       (night?.parties ?? []).map((p) => [p.party, [p.projectedSeats, p.declaredSeats]])
     );
     expect(byParty).toEqual({ A: [9, 3], B: [11, 7] });
+  });
+
+  it("uses each region's own window and keeps pending or future seats unallocated", async () => {
+    const db = createInMemoryDb();
+    const races = [
+      region("10", "R1", { status: "resolved", startTurn: 1, endTurn: 8, totalSeats: 5 }),
+      region("11", "R2", { startTurn: 7, endTurn: 11, totalSeats: 5 }),
+      region("12", "R3", { startTurn: 9, endTurn: 15, totalSeats: 5 }),
+      region("13", "R4", { status: "upcoming", startTurn: 12, endTurn: 18, totalSeats: 5 }),
+      region("14", "R5", { status: "completed", startTurn: 1, endTurn: 10, totalSeats: 5 }),
+      region("15", "R6", { startTurn: 7, endTurn: 11, totalSeats: 5 }),
+    ];
+    db.seed("elections", races as never[]);
+    db.seed("electionVoteTallies", [
+      { ...tally(races[0], 6, 0), totalVotes: {} },
+      tally(races[1], 0, 5),
+      tally(races[2], 0, 5),
+      tally(races[3], 5, 0),
+    ]);
+
+    const scheduled = { ...clock, nextScheduledTurn: clock.now };
+    const night = await buildNationalElectionNight(
+      db as unknown as Db,
+      races[0],
+      partyMap,
+      scheduled
+    );
+    expect(night?.regions.map((r) => r.declared)).toEqual([true, true, false, false, false, false]);
+    expect(night?.regionsDeclared).toBe(2);
+    expect(night?.regions[3].seatsByParty).toEqual({});
+    expect(night?.parties).toMatchObject([
+      { party: "B", declaredSeats: 5, projectedSeats: 10 },
+      { party: "A", declaredSeats: 6, projectedSeats: 6 },
+    ]);
+    expect(night?.seatBalance).toEqual({ vacantSeats: 0, unallocatedSeats: 15, discrepancy: -1 });
+    expect(16 + night!.seatBalance!.unallocatedSeats + night!.seatBalance!.discrepancy).toBe(
+      night!.totalSeats
+    );
+
+    const paused = await buildNationalElectionNight(db as unknown as Db, races[1], partyMap, {
+      ...scheduled,
+      pausedAt: clock.now,
+    });
+    expect(paused?.regionsDeclared).toBe(1);
   });
 });
 

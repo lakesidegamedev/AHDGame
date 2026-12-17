@@ -5,6 +5,9 @@ import {
   valuation,
   buildAllocation,
   corpIncomeBasis,
+  bondCouponSettlementStatus,
+  bondCouponNote,
+  forecastGapNote,
   cashAfterContracts,
 } from "./financialsModel";
 import { applyFogToFinancials } from "@/lib/corporations/financialFogOfWar";
@@ -309,4 +312,75 @@ it("does not mix recorded income with an unavailable historical denominator", ()
   expect(
     netMarginPct({ ...baseFinancials, realizedIncome: 20, realizedRevenueBase: undefined })
   ).toBeNull();
+});
+
+describe("bondCouponSettlementStatus", () => {
+  it("reports issuer arrears when last turn settled less than owed", () => {
+    const status = bondCouponSettlementStatus({
+      bondCouponIncome: 84_000,
+      realizedBondCouponIncome: 0,
+      realizedBondCouponExpected: 82_800,
+      realizedIncomeTurn: 577,
+    });
+    expect(status).toEqual({
+      kind: "arrears",
+      settledDaily: 0,
+      expectedDaily: 82_800,
+      unpaidDaily: 82_800,
+      turn: 577,
+    });
+    const fmt = (n: number) => `$${Math.round(n)}`;
+    const scale = (d: number) => Math.round(d / 24);
+    expect(bondCouponNote(status, fmt, scale)).toBe(
+      "Turn 577 settled $0 of $3450 owed (issuer arrears)"
+    );
+    expect(forecastGapNote(status, fmt, scale)).toBe(
+      "Recorded net income less forecast ($3450 unpaid bond coupons last turn)"
+    );
+  });
+
+  it("distinguishes newly added bond holdings from issuer arrears", () => {
+    const status = bondCouponSettlementStatus({
+      bondCouponIncome: 24_000,
+      realizedBondCouponIncome: 0,
+      realizedBondCouponExpected: 0,
+      realizedIncomeTurn: 577,
+    });
+    expect(status?.kind).toBe("new_holdings");
+    expect(
+      bondCouponNote(
+        status,
+        (n) => `$${n}`,
+        (d) => d / 24
+      )
+    ).toContain("holdings changed since last turn");
+  });
+
+  it("returns paid when settled coupons match expected and fogs coupon fields uniformly", () => {
+    const status = bondCouponSettlementStatus({
+      bondCouponIncome: 24_000,
+      realizedBondCouponIncome: 24_000,
+      realizedBondCouponExpected: 24_000,
+      realizedIncomeTurn: 577,
+    });
+    expect(status?.kind).toBe("paid");
+    expect(
+      bondCouponNote(
+        status,
+        (n) => `$${n}`,
+        (d) => d / 24
+      )
+    ).toBeUndefined();
+    const fogged = applyFogToFinancials(
+      {
+        ...baseFinancials,
+        bondCouponIncome: 24_000,
+        realizedBondCouponIncome: 12_000,
+        realizedBondCouponExpected: 24_000,
+      },
+      1.05
+    );
+    expect(fogged.realizedBondCouponIncome).toBe(12_600);
+    expect(fogged.realizedBondCouponExpected).toBe(25_200);
+  });
 });

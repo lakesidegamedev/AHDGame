@@ -1,4 +1,5 @@
 import { recordedSectorTax } from "@/lib/corporations/rules/sectorTaxes";
+import { settlesThroughSecuredSale } from "@/lib/corporations/sectorSalePurchaseQuote";
 import { storeGoodsResoldDaily } from "@/lib/stores/rules/storeRevenueDisplay";
 import { loadOwnTruckTeuByState } from "@/lib/corporations/ownTruckHaul";
 import { ownSiteDeliveries } from "@/lib/corporations/ownSiteDeliveries";
@@ -226,11 +227,21 @@ export interface SectorRowContext {
  * a competitor's product quote policy and pay stance for free.
  */
 export function ceoSectorLevers(
-  sector: Pick<CorporateSector, "producerQuotes" | "wageLevel">,
+  sector: Pick<CorporateSector, "producerQuotes" | "wageLevel" | "sellToRetailPool">,
   viewerIsCeo: boolean
-): { producerQuotes?: CorporateSector["producerQuotes"]; wageLevel?: number } {
+): {
+  producerQuotes?: CorporateSector["producerQuotes"];
+  wageLevel?: number;
+  sellToRetailPool?: boolean;
+} {
   if (!viewerIsCeo) return {};
-  return { producerQuotes: sector.producerQuotes ?? {}, wageLevel: sector.wageLevel ?? 1 };
+  return {
+    producerQuotes: sector.producerQuotes ?? {},
+    wageLevel: sector.wageLevel ?? 1,
+    ...(typeof sector.sellToRetailPool === "boolean"
+      ? { sellToRetailPool: sector.sellToRetailPool }
+      : {}),
+  };
 }
 
 export interface SectorFinancialTotals {
@@ -1014,7 +1025,7 @@ export function buildSectorDetails(ctx: SectorRowContext) {
         ? {
             listedAt: sector.forSale.listedAt,
             foreclosed: sector.forSale.foreclosed,
-            pledged: sector.forSale.pledged,
+            pledged: settlesThroughSecuredSale(sector.constructionFinancing),
             priceAnchor: sector.forSale.priceAnchor,
             npvAnchor: sector.forSale.npvAnchor,
           }

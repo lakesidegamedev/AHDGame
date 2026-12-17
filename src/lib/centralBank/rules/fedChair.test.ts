@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { isFedChairNomination, sameChairAppointment } from "./fedChair";
+import {
+  chairSeatEligibleForConfirmedNomination,
+  isFedChairNomination,
+  sameChairAppointment,
+} from "./fedChair";
 
 it("classifies either way to select the chair as a US chair appointment", () => {
   expect(isFedChairNomination({ countryId: "US", seatIsChair: true })).toBe(true);
@@ -16,4 +20,29 @@ it("rejects replacement or a later reappointment, including a vacant chair", () 
   expect(
     sameChairAppointment({ ...expected, occupantId: null }, { ...expected, occupantId: null })
   ).toBe(true);
+});
+
+it("allows a pre-expiry chair nomination to complete if the incumbent naturally vacates, but rejects a different chair", () => {
+  const expected = { seatId: "seat-1", occupantId: "incumbent", appointedAtTurn: 100 };
+  expect(chairSeatEligibleForConfirmedNomination(expected, expected)).toBe(true);
+  expect(
+    chairSeatEligibleForConfirmedNomination(expected, {
+      seatId: "seat-1",
+      occupantId: null,
+      appointedAtTurn: 292,
+    })
+  ).toBe(true);
+  expect(
+    chairSeatEligibleForConfirmedNomination(expected, {
+      seatId: "seat-1",
+      occupantId: "interloper",
+      appointedAtTurn: 293,
+    })
+  ).toBe(false);
+  expect(
+    chairSeatEligibleForConfirmedNomination(
+      { seatId: "seat-1", occupantId: null, appointedAtTurn: null },
+      { seatId: "seat-1", occupantId: "interloper", appointedAtTurn: 11 }
+    )
+  ).toBe(false);
 });

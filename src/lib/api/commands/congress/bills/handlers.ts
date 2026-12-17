@@ -3,6 +3,7 @@ import { checkLegislationFreeze } from "@/lib/api/parliamentaryFreeze";
  * GET  /api/congress/bills?chamber=house|senate|joint&status=...&page=1
  * POST /api/congress/bills  — propose a new bill (immediately opens voting)
  */
+import { getPresidentialAmendmentOverview } from "./presidentialAmendmentOverview";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -35,6 +36,7 @@ import { proposeNationalBill } from "@/lib/legislature/commands/proposeNationalB
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { billsCollection } from "@/lib/db/repositories/bills";
+import { loadUsSupplyExpirationSummary } from "@/lib/appropriations/expiration";
 export type { BillDisplay, BillsResponse } from "@/lib/legislature/dto/billDisplay";
 
 // GET /api/congress/bills — Returns a paginated list of bills, optionally filtered by chamber and status.
@@ -51,6 +53,9 @@ export async function GET(request: Request) {
     const skip = (page - 1) * limit;
 
     const db = await getDb();
+    if (searchParams.get("view") === "presidential-amendments") {
+      return await getPresidentialAmendmentOverview(db);
+    }
     const authUser = await getAuthUser().catch(() => null);
 
     // This endpoint serves the US Congress only — POST always writes
@@ -218,10 +223,9 @@ export async function GET(request: Request) {
       }
     }
 
-    const proposalWarnings = await getBillProposalAutoFailWarnings(db, "US", [
-      "house",
-      "senate",
-      "joint",
+    const [proposalWarnings, supplyExpiration] = await Promise.all([
+      getBillProposalAutoFailWarnings(db, "US", ["house", "senate", "joint"]),
+      loadUsSupplyExpirationSummary(db),
     ]);
 
     const billDisplays: BillDisplay[] = buildBillDisplays(bills, {
@@ -244,6 +248,7 @@ export async function GET(request: Request) {
       hasActiveBill,
       blockedProvisions,
       proposalWarnings,
+      ...(supplyExpiration ? { supplyExpiration } : {}),
     } satisfies BillsResponse);
   } catch (error) {
     return handleRouteError(error);
@@ -286,7 +291,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (parsed.data.proposeViaPartyNpp) {
+    if (parsed.data.proposeViaPartyNpp || parsed.data.category === "appropriations") {
       const freeze = await checkLegislationFreeze("US");
       if (!freeze.ok) return freeze.response;
     }

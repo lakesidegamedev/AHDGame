@@ -1,5 +1,6 @@
 "use client";
 
+import { useOptionalAuthMe } from "@/contexts/AuthDataContext";
 import { useBlendGround } from "@/components/blend/useBlendGround";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useMemo, useState } from "react";
@@ -57,6 +58,7 @@ export function GeneralBlendView({
 }: GeneralBlendViewProps) {
   // The stage shows every section at once; the rail selection only survives
   // as the view model's input.
+  const auth = useOptionalAuthMe();
   const rail: GeneralRail = "overview";
   const ground = useBlendGround();
   const [focus, setFocus] = useState<{ stateId: string; nonce: number } | null>(
@@ -257,6 +259,33 @@ export function GeneralBlendView({
    */
   const endorseButton = (c: GeneralTicketVM) => {
     if (c.isYou) return null;
+    if (!election.myCharId) {
+      return (
+        <details className="text-body-sm font-normal normal-case tracking-normal">
+          <summary className="cursor-pointer underline">How to endorse</summary>
+          <p className="my-2">
+            You can follow the results here as a guest. To endorse a candidate, you need a character
+            in this country.
+          </p>
+          {auth?.hasSession ? (
+            <Link href="/create-character" className="underline">
+              Create your character
+            </Link>
+          ) : (
+            <>
+              <Link href="/register" className="underline">
+                Create an account
+              </Link>
+              {" or "}
+              <Link href="/login" className="underline">
+                sign in
+              </Link>
+              .
+            </>
+          )}
+        </details>
+      );
+    }
     return (
       <button
         type="button"

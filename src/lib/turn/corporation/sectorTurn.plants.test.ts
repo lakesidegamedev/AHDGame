@@ -17,7 +17,11 @@ import {
   impliedOutputUnits,
 } from "@/lib/market/capital";
 import { buildMarketContext } from "@/lib/market/marketContext";
-import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
+import { writeWorkforceAndTransitionFields } from "./settleSectorAccounts";
+import {
+  getEffectiveStrategyRates,
+  STRATEGY_TRANSITION_TURNS,
+} from "@/lib/constants/sectorStrategies";
 import {
   PLANT_CREW_FLOOR_SHARE,
   PLANT_CREW_MAX_DROP_PER_TURN,
@@ -156,6 +160,78 @@ function run(mode: "capital" | "plants", sector: CorporateSector, currentTurn = 
 }
 
 describe("funded receipt sector accounting", () => {
+  it("writes zero workforce values and clears a completed reversal only when due", () => {
+    const sector = makeSector({
+      transitionFromStrategyId: "standard",
+      transitionStartTurn: 100,
+      isReversing: true,
+    });
+    const turn = 100 + STRATEGY_TRANSITION_TURNS;
+    const context = {
+      sector,
+      turn,
+      newUnionization: 0,
+      wagePerWorker: 0,
+      newWorkerExpectationIndex: 0,
+      newStrikeStartedAtTurn: undefined,
+      newStrikeCooldownUntilTurn: undefined,
+    };
+    const pending = { workers: 30 };
+    writeWorkforceAndTransitionFields(pending, {
+      ...context,
+      turn: turn - 1,
+      newWorkerExpectationIndex: undefined,
+    });
+    expect(pending).toStrictEqual({ workers: 30, unionization: 0, wagePerWorker: 0 });
+    const completed = { workers: 30 };
+    writeWorkforceAndTransitionFields(completed, context);
+    expect(completed).toStrictEqual({
+      ...pending,
+      workerExpectationIndex: 0,
+      strikeStartedAtTurn: null,
+      strikeCooldownUntilTurn: null,
+      transitionFromStrategyId: null,
+      transitionStartTurn: null,
+      transitionCooldownUntilTurn: null,
+      isReversing: false,
+    });
+  });
+
+  it.each([false, true])(
+    "books the sovereign default loss with explicit plant costs %s",
+    (explicitPlantCosts) => {
+      const corp = { ...makeCorp(), headquartersState: STATE_ID, type: "manufacturing" as const };
+      const sector = makeSector({ plantsStartTurn: 900, capitalStock: 1000 });
+      const receipt = { turn: 1000, revenue: 1000, profit: 250, producedUnits: 10, soldUnits: 10 };
+      const env = makeEnv("plants", receipt.turn);
+      env.isFunded = true;
+      env.lookups.fundedValuationStage = 1;
+      env.lookups.revenueEffects = { enabled: true, monopolyCharge: false, dominanceCost: false };
+      env.market.explicitPlantCostsEnabled = explicitPlantCosts;
+      env.lookups.sovereignDefaultMarginByCorpId.set(corp._id.toHexString(), -18);
+
+      const result = processFundedSector(env, corp, sector, 1, "USD", 1, receipt);
+      const effects = result.fundedRevenueEffects ?? [];
+
+      expect(effects).toContainEqual({
+        key: "sovereignDefault",
+        label: "Sovereign default",
+        pp: -18,
+        amount: -180,
+      });
+      expect(result.hourlyRevenue).toBe(
+        receipt.revenue + effects.reduce((total, effect) => total + effect.amount, 0)
+      );
+      expect(result.fundedSalesRevenue).toBe(receipt.revenue);
+      expect(sectorUpdateOf(env).plantsPnl).toMatchObject({
+        revenue: result.hourlyRevenue * TURNS_PER_DAY,
+        revenueEffects: expect.arrayContaining([
+          expect.objectContaining({ key: "sovereignDefault", amount: -180 * TURNS_PER_DAY }),
+        ]),
+      });
+    }
+  );
+
   it.each([
     { fundedTariffs: true, capacity: "whole plants" },
     { fundedTariffs: false, capacity: "continuous plants" },

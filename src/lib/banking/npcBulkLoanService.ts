@@ -574,6 +574,24 @@ export type NpcBulkBookRequest = {
   interestEntries?: TxInput[];
 };
 
+class HouseholdVaultGuardMiss extends Error {}
+
+/** After a vault guard rolls back, identify contiguous groups that can still
+ * settle together. These hints never replace the transaction's exact guards. */
+async function matchingVaults(db: Db, requests: NpcBulkBookRequest[]) {
+  const banks = await corporationsCollection(db)
+    .find(
+      { _id: { $in: requests.map(({ bankId }) => bankId) } },
+      { projection: { "bankCharter.cashReserves": 1, "bankCharter.totalLoans": 1 } }
+    )
+    .toArray();
+  const byId = new Map(banks.map((bank) => [bank._id.toHexString(), bank.bankCharter]));
+  return requests.map(({ bankId, state }) => {
+    const vault = byId.get(bankId.toHexString());
+    return vault?.cashReserves === state.cashReserves && vault.totalLoans === state.totalLoans;
+  });
+}
+
 export async function settleNpcBulkBookWave(
   db: Db,
   turn: number,
@@ -581,11 +599,11 @@ export async function settleNpcBulkBookWave(
   canBatch: boolean
 ): Promise<NpcBulkResult[]> {
   if (!requests.length) return [];
-  let freshInputs: Map<string, NpcBulkInput> | undefined;
+  let retryGroups: boolean[] | undefined;
   const uniqueCurrencies = new Set(requests.map(({ currency }) => currency));
   if (canBatch && requests.every((request) => request.state.cb && request.preloaded)) {
     const results = await settleNpcBulkBookBatch(db, turn, requests);
-    if (results) return results;
+    if (Array.isArray(results)) return results;
     if (uniqueCurrencies.size > 1) {
       const byCurrency = new Map<
         CurrencyCode,
@@ -611,15 +629,44 @@ export async function settleNpcBulkBookWave(
       return out;
     }
     const first = requests[0]!;
-    const [pool, inputs] = await Promise.all([
+    // Split only one shared pool with distinct banks. A failed retry goes
+    // directly to the usual serial path, with no recursive subdivision.
+    const isolateVaults =
+      results === "vaultChanged" &&
+      requests.length >= 3 &&
+      requests.every(
+        ({ state }) => state.cb === first.state.cb && state.cbDocId === first.state.cbDocId
+      ) &&
+      new Set(requests.map(({ bankId }) => bankId.toHexString())).size === requests.length;
+    const [pool, inputs, matches] = await Promise.all([
       centralBanksCollection(db).findOne({ _id: first.state.cbDocId }, BROAD_MONEY_ONLY),
       loadNpcBulkInputs(db, turn, requests),
+      isolateVaults ? matchingVaults(db, requests) : undefined,
     ]);
     if (pool) first.state.cb!.externalBroadMoney = pool.externalBroadMoney;
-    freshInputs = new Map(inputs);
+    requests = requests.map((request) => ({
+      ...request,
+      preloaded: inputs.get(request.bankId.toHexString()) ?? request.preloaded,
+    }));
+    if (pool && matches?.includes(false)) retryGroups = matches;
   }
   const results: NpcBulkResult[] = [];
-  for (const request of requests) {
+  for (let i = 0; i < requests.length; i++) {
+    // Every group sees the balance left by the preceding group or single bank.
+    if (retryGroups?.[i]) {
+      let end = i + 1;
+      while (retryGroups[end]) end++;
+      if (end > i + 1) {
+        const batch = await settleNpcBulkBookBatch(db, turn, requests.slice(i, end));
+        if (Array.isArray(batch)) {
+          results.push(...batch);
+          i = end - 1;
+          continue;
+        }
+        retryGroups = undefined;
+      }
+    }
+    const request = requests[i]!;
     results.push(
       await serviceNpcBulkBook(
         db,
@@ -629,7 +676,7 @@ export async function settleNpcBulkBookWave(
         request.currency,
         request.lendingRatePercent,
         request.state,
-        freshInputs?.get(request.bankId.toHexString()) ?? request.preloaded,
+        request.preloaded,
         request.thresholds,
         request.interestEntries
       )
@@ -642,7 +689,7 @@ async function settleNpcBulkBookBatch(
   db: Db,
   turn: number,
   requests: NpcBulkBookRequest[]
-): Promise<NpcBulkResult[] | undefined> {
+): Promise<NpcBulkResult[] | "vaultChanged" | undefined> {
   if (
     requests.some(
       ({ preloaded }) =>
@@ -809,7 +856,7 @@ async function settleNpcBulkBookBatch(
             const pools = await centralBanksCollection(tx).bulkWrite(poolOps);
             if (pools.matchedCount !== poolOps.length) throw new BankStageBatchGuardMiss();
             const banks = await corporationsCollection(tx).bulkWrite(vaults);
-            if (banks.matchedCount !== vaults.length) throw new BankStageBatchGuardMiss();
+            if (banks.matchedCount !== vaults.length) throw new HouseholdVaultGuardMiss();
             if (loans.length) {
               const book = await bankLoansCollection<Document>(tx).bulkWrite(loans);
               if (book.matchedCount !== loanUpdates) throw new BankStageBatchGuardMiss();
@@ -820,6 +867,7 @@ async function settleNpcBulkBookBatch(
       );
     });
   } catch (error) {
+    if (error instanceof HouseholdVaultGuardMiss && !boundSession(db)) return "vaultChanged";
     if (
       (error instanceof BankStageBatchGuardMiss || isDuplicateKeyError(error)) &&
       !boundSession(db)

@@ -54,7 +54,10 @@ describe("alignInflationBreakdownToDisplayRate", () => {
       result.inflationBreakdown.savings +
       result.inflationBreakdown.housing +
       result.inflationBreakdown.policy +
-      result.inflationBreakdown.inertia;
+      result.inflationBreakdown.inertia +
+      result.inflationBreakdown.reconciliation;
+    expect(result.inflationBreakdown.inertia).toBe(-0.87);
+    expect(result.inflationBreakdown.reconciliation).toBeCloseTo(-3.46);
 
     expect(result.currentInflation).toBe(-2);
     expect(result.inflationBreakdownTotal).toBe(-2);
@@ -528,7 +531,10 @@ describe("loadCountryCentralBankDetail money supply", () => {
           _filter: unknown,
           update: { $setOnInsert: Record<string, unknown> }
         ) => update.$setOnInsert,
-        find: () => ({ toArray: async () => [] }),
+        find: () => ({
+          toArray: async () =>
+            name === "moneySupplySnapshots" ? [priorSnapshot, latestSnapshot] : [],
+        }),
         aggregate: () => ({ toArray: async () => [] }),
       }),
     } as unknown as Db;

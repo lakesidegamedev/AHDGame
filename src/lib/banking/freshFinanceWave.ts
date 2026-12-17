@@ -22,6 +22,7 @@ import type { BankingTransition } from "./rules/boundary";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
 import { equityMarketPoolsCollection } from "@/lib/db/repositories/equityMarketPools";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
@@ -35,6 +36,7 @@ const financeTargets = new Set([
   "bonds",
   "bondMarketPools",
   "federalBudget",
+  "resetNationalTreasuries",
   "equityMarketPools",
   "corporations",
   "indexFunds",
@@ -73,6 +75,8 @@ function waveTargetCollection(tx: Db, collection: string) {
       return bondMarketPoolsCollection<Target>(tx);
     case "federalBudget":
       return federalBudgetCollection<Target>(tx);
+    case "resetNationalTreasuries":
+      return resetNationalTreasuriesCollection<Target>(tx);
     case "equityMarketPools":
       return equityMarketPoolsCollection<Target>(tx);
     case "corporations":

@@ -297,6 +297,11 @@ export const PRESERVED_COLLECTION_CONTRACT: Readonly<Record<string, PreservedCol
     identityObservations: { kind: "keep-whole", reason: KEEP_MODERATION },
     providerLinkHistory: { kind: "keep-whole", reason: KEEP_MODERATION },
     altScoringRuns: { kind: "keep-whole", reason: KEEP_MODERATION },
+    actionArchiveReceipts: {
+      kind: "keep-whole",
+      reason:
+        "Pending private uploads remain tracked across resets so abandoned objects can be cleaned up.",
+    },
     actionAuditLog: { kind: "keep-whole", reason: KEEP_MODERATION },
     auditAnomalies: { kind: "keep-whole", reason: KEEP_MODERATION },
     watchlist: { kind: "keep-whole", reason: KEEP_MODERATION },

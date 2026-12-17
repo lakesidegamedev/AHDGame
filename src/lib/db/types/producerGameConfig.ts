@@ -94,6 +94,25 @@ export interface ProducerGameConfig {
   producerExtractionRebalanceStartTurn?: number;
 
   /**
+   * Opt-in 24-turn live BOM build pricing ramp (`>= 1` active; `0` or absent = off).
+   * Scales physical build costs with each sector's live host-market BOM prices.
+   */
+  capexLiveBomStage?: number;
+
+  /** First turn of the 24-turn live BOM build pricing ramp; stamped on activation. */
+  capexLiveBomStartTurn?: number;
+
+  /**
+   * Opt-in physical material-gated construction & closed-loop BOM escrow
+   * (`>= 1` active for newly placed build orders; `0` or absent = off).
+   * In-flight legacy orders stay grandfathered on their calendar schedule.
+   */
+  materialCapexStage?: number;
+
+  /** First turn when `materialCapexStage` became active; stamped on activation. */
+  materialCapexStartTurn?: number;
+
+  /**
    * Turn on which pre-rebalance extraction sectors were permanently rebased
    * onto the proportional 100% capacity basis (ending the temporary
    * `operatingRecipeRatio` supply cap). Absent until the 24-turn ramp finishes
@@ -485,4 +504,12 @@ export interface ProducerGameConfig {
    * legacy. See src/lib/market/producerMarket/liveMode.ts.
    */
   producerMarketLiveFromTurn?: number;
+
+  /**
+   * Conglomerate scope surcharge outside SIZE_COST_CAP_PP. Stage 0 is off.
+   * Stage 1 charges +4.5% per industry beyond two up to +45%. Stage 2 applies
+   * +12.375% per extra industry up to +123.75%. Both active stages give
+   * single-industry specialists a 12% credit. Unset follows Retail V2.
+   */
+  conglomerateScopeStage?: number;
 }

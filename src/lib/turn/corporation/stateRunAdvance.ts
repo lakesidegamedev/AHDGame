@@ -43,6 +43,12 @@ import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import type { CorporationLookups } from "./types";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import {
+  cashCreditLegTarget,
+  cashDebitLegTarget,
+  loadResetTreasuryCashTargets,
+  type ResetTreasuryCashTarget,
+} from "@/lib/resetFinance/treasuryTarget";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { finalizeLedgerEntry } from "@/lib/ledger/emit";
@@ -149,6 +155,7 @@ function advanceTransition(input: {
   treasuryCurrency: CurrencyCode;
   treasuryRate: number;
   fundedTreasury: boolean;
+  resetTarget?: ResetTreasuryCashTarget;
 }): { transition: BankingTransition; corpLocal: number; treasuryLocal: number } {
   const corpCurrency = input.corp.liquidCurrencyCode ?? "USD";
   const corpLocal = input.amountAnchor * input.corpRate;
@@ -172,17 +179,34 @@ function advanceTransition(input: {
   // With funded Treasury cash the advance is a real transfer from spendable
   // cash. Without it the signed balance below is the only treasury account, so
   // the cash enters (and leaves) the company through a named mint and burn.
+  const usesResetTreasury = input.fundedTreasury && input.resetTarget !== undefined;
+  const treasuryLegTarget = usesResetTreasury
+    ? toCorp
+      ? cashDebitLegTarget(
+          new Map([[input.countryId, input.resetTarget!]]),
+          input.countryId,
+          { countryId: input.countryId },
+          treasuryLocal
+        )
+      : cashCreditLegTarget(new Map([[input.countryId, input.resetTarget!]]), input.countryId, {
+          _id: getNationalBudgetId(input.countryId as CountryId),
+        })
+    : null;
   const treasuryLeg: TransitionLeg = input.fundedTreasury
     ? {
         kind: toCorp ? "debit" : "credit",
         amount: treasuryLocal,
         valuation: treasuryValuation,
-        collection: "federalBudget",
-        filter: toCorp
-          ? { countryId: input.countryId, treasuryCashLocal: { $gte: treasuryLocal } }
-          : { _id: getNationalBudgetId(input.countryId as CountryId) },
-        path: "treasuryCashLocal",
-        inc: { treasuryBalance: toCorp ? -treasuryLocal : treasuryLocal },
+        collection: treasuryLegTarget ? treasuryLegTarget.collection : "federalBudget",
+        filter: treasuryLegTarget
+          ? treasuryLegTarget.filter
+          : toCorp
+            ? { countryId: input.countryId, treasuryCashLocal: { $gte: treasuryLocal } }
+            : { _id: getNationalBudgetId(input.countryId as CountryId) },
+        path: treasuryLegTarget ? treasuryLegTarget.path : "treasuryCashLocal",
+        ...(usesResetTreasury
+          ? {}
+          : { inc: { treasuryBalance: toCorp ? -treasuryLocal : treasuryLocal } }),
         set: { updatedAt: input.now },
         note: toCorp ? "advance from spendable Treasury cash" : "advance returned to Treasury cash",
       }
@@ -203,21 +227,22 @@ function advanceTransition(input: {
       turn: input.turn,
       currency: corpCurrency,
       legs: toCorp ? [treasuryLeg, corpLeg] : [corpLeg, treasuryLeg],
-      projections: input.fundedTreasury
-        ? []
-        : [
-            {
-              collection: "federalBudget",
-              filter: toCorp
-                ? { countryId: input.countryId }
-                : { _id: getNationalBudgetId(input.countryId as CountryId) },
-              update: {
-                $inc: { treasuryBalance: toCorp ? -treasuryLocal : treasuryLocal },
-                $set: { updatedAt: input.now },
+      projections:
+        input.fundedTreasury && !usesResetTreasury
+          ? []
+          : [
+              {
+                collection: "federalBudget",
+                filter: toCorp
+                  ? { countryId: input.countryId }
+                  : { _id: getNationalBudgetId(input.countryId as CountryId) },
+                update: {
+                  $inc: { treasuryBalance: toCorp ? -treasuryLocal : treasuryLocal },
+                  $set: { updatedAt: input.now },
+                },
+                note: "Signed fiscal position moves with the state operating advance",
               },
-              note: "Signed fiscal position moves with the state operating advance",
-            },
-          ],
+            ],
       event: {
         kind: "monetary.executed",
         command: "producerMarket.stateRunAdvance",
@@ -263,20 +288,29 @@ async function witness(
 
 async function treasuryCashByCountry(
   db: Db,
-  countryIds: readonly string[]
+  countryIds: readonly string[],
+  resetTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>
 ): Promise<Map<string, number>> {
-  const rows = await federalBudgetCollection(db)
-    .find(
-      { countryId: { $in: [...countryIds] as CountryId[] } },
-      { projection: { countryId: 1, treasuryCashLocal: 1 } }
-    )
-    .toArray();
-  return new Map(
+  const nonResetIds = countryIds.filter((id) => !resetTargets?.has(id));
+  const rows = nonResetIds.length
+    ? await federalBudgetCollection(db)
+        .find(
+          { countryId: { $in: nonResetIds as CountryId[] } },
+          { projection: { countryId: 1, treasuryCashLocal: 1 } }
+        )
+        .toArray()
+    : [];
+  const out = new Map(
     rows.map((r) => [
       String(r.countryId),
       Math.max(0, (r as { treasuryCashLocal?: number }).treasuryCashLocal ?? 0),
     ])
   );
+  for (const id of countryIds) {
+    const target = resetTargets?.get(id);
+    if (target) out.set(id, Math.max(0, target.cashLocal));
+  }
+  return out;
 }
 
 type AdvanceInput = { plans: readonly ProductionPlan[]; stateCorpIds: ReadonlySet<string> };
@@ -320,6 +354,12 @@ export async function advanceFundedStateRuns(
             ).map(({ currencyCode, rate }) => [currencyCode, rate])
           )
         : ctx.rates;
+      const resetTreasuryTargets = treasuryCashLedgerEnabled
+        ? await loadResetTreasuryCashTargets(
+            db,
+            lookups.federalBudgets.map((budget) => budget.countryId)
+          )
+        : undefined;
       return (ctx.ledger = {
         context:
           ledgerShadowEnabled || treasuryCashLedgerEnabled
@@ -338,6 +378,9 @@ export async function advanceFundedStateRuns(
                 ),
                 ledgerShadowEnabled,
                 treasuryCashLedgerEnabled,
+                ...(resetTreasuryTargets && resetTreasuryTargets.size > 0
+                  ? { resetTreasuryTargets }
+                  : {}),
               }
             : null,
       });
@@ -393,8 +436,9 @@ export async function advanceStateRuns(
     }).map((a) => [a.accountId, a.amount])
   );
   const fundedTreasury = ledger.context?.treasuryCashLedgerEnabled === true;
+  const resetTreasuryTargets = ledger.context?.resetTreasuryTargets;
   const spendable = fundedTreasury
-    ? await treasuryCashByCountry(db, [...new Set(corps.map(ownerOf))])
+    ? await treasuryCashByCountry(db, [...new Set(corps.map(ownerOf))], resetTreasuryTargets)
     : null;
   // Partition by treasury country so corps drawing on the same country treasury
   // run serially in deterministic order while disjoint countries execute concurrently.
@@ -445,6 +489,7 @@ export async function advanceStateRuns(
             treasuryCurrency,
             treasuryRate,
             fundedTreasury,
+            resetTarget: resetTreasuryTargets?.get(countryId),
           });
           if (!(built.treasuryLocal > 0)) continue;
           if (spendable && !replay)
@@ -586,6 +631,7 @@ export async function returnStateRunAdvances(
         treasuryCurrency,
         treasuryRate,
         fundedTreasury,
+        resetTarget: ledger.context?.resetTreasuryTargets?.get(countryId),
       });
       return built.treasuryLocal > 0 ? [{ corp, id, countryId, amountAnchor, built }] : [];
     });
@@ -607,10 +653,11 @@ export async function returnStateRunAdvances(
             ? [...byCountry].map(([countryId, group]) => {
                 const amount = group.reduce((sum, part) => sum + part.built.treasuryLocal, 0);
                 const anchor = group.reduce((sum, part) => sum + part.amountAnchor, 0);
+                const usesReset = ledger.context?.resetTreasuryTargets?.has(countryId) === true;
                 return {
                   ...group[0].built.transition.legs[1],
                   amount,
-                  inc: { treasuryBalance: amount },
+                  ...(usesReset ? {} : { inc: { treasuryBalance: amount } }),
                   set: { updatedAt: ctx.now },
                   valuation: {
                     currencyCode: ctx.treasuryCurrency(countryId)!,
@@ -620,17 +667,32 @@ export async function returnStateRunAdvances(
               })
             : parts.map((part) => part.built.transition.legs[1])),
         ],
-        projections: fundedTreasury
-          ? []
-          : [...byCountry].map(([, group]) => ({
-              ...group[0].built.transition.projections[0],
-              update: {
-                $inc: {
-                  treasuryBalance: group.reduce((sum, part) => sum + part.built.treasuryLocal, 0),
+        projections: [
+          ...(!fundedTreasury
+            ? [...byCountry].map(([, group]) => ({
+                ...group[0].built.transition.projections[0],
+                update: {
+                  $inc: {
+                    treasuryBalance: group.reduce((sum, part) => sum + part.built.treasuryLocal, 0),
+                  },
+                  $set: { updatedAt: ctx.now },
                 },
-                $set: { updatedAt: ctx.now },
-              },
-            })),
+              }))
+            : [...byCountry]
+                .filter(([countryId]) => ledger.context?.resetTreasuryTargets?.has(countryId))
+                .map(([, group]) => ({
+                  ...group[0].built.transition.projections[0],
+                  update: {
+                    $inc: {
+                      treasuryBalance: group.reduce(
+                        (sum, part) => sum + part.built.treasuryLocal,
+                        0
+                      ),
+                    },
+                    $set: { updatedAt: ctx.now },
+                  },
+                }))),
+        ],
         batchIndependentDebits: true,
         event: { ...first.event, subjectId: "world", amount: treasuryLocal },
       };
@@ -724,6 +786,7 @@ export async function returnStateRunAdvances(
                 treasuryCurrency,
                 treasuryRate,
                 fundedTreasury,
+                resetTarget: ledger.context?.resetTreasuryTargets?.get(country),
               });
               return built.treasuryLocal > 0 ? [{ corp, id, amountAnchor, built }] : [];
             });
@@ -731,6 +794,7 @@ export async function returnStateRunAdvances(
               const treasuryLocal = parts.reduce((sum, part) => sum + part.built.treasuryLocal, 0);
               const anchor = parts.reduce((sum, part) => sum + part.amountAnchor, 0);
               const first = parts[0].built.transition;
+              const usesReset = ledger.context?.resetTreasuryTargets?.has(country) === true;
               const transition: BankingTransition = {
                 ...first,
                 key: batchKey,
@@ -741,7 +805,7 @@ export async function returnStateRunAdvances(
                         {
                           ...first.legs[1],
                           amount: treasuryLocal,
-                          inc: { treasuryBalance: treasuryLocal },
+                          ...(usesReset ? {} : { inc: { treasuryBalance: treasuryLocal } }),
                           set: { updatedAt: ctx.now },
                           valuation: {
                             currencyCode: ctx.treasuryCurrency(country)!,
@@ -751,17 +815,18 @@ export async function returnStateRunAdvances(
                       ]
                     : parts.map((part) => part.built.transition.legs[1])),
                 ],
-                projections: fundedTreasury
-                  ? []
-                  : [
-                      {
-                        ...first.projections[0],
-                        update: {
-                          $inc: { treasuryBalance: treasuryLocal },
-                          $set: { updatedAt: ctx.now },
+                projections:
+                  fundedTreasury && !usesReset
+                    ? []
+                    : [
+                        {
+                          ...first.projections[0],
+                          update: {
+                            $inc: { treasuryBalance: treasuryLocal },
+                            $set: { updatedAt: ctx.now },
+                          },
                         },
-                      },
-                    ],
+                      ],
                 batchIndependentDebits: true,
                 event: { ...first.event, amount: treasuryLocal },
               };
@@ -834,6 +899,7 @@ export async function returnStateRunAdvances(
               treasuryCurrency,
               treasuryRate,
               fundedTreasury,
+              resetTarget: ledger.context?.resetTreasuryTargets?.get(countryId),
             });
             if (!(built.treasuryLocal > 0)) continue;
             const result = await settleTransition(db, built.transition);

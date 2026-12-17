@@ -13,7 +13,7 @@ import { isDuplicateKeyError } from "@/lib/api/errors";
  */
 
 import { ObjectId } from "mongodb";
-import type { Db } from "mongodb";
+import type { ClientSession, Db } from "mongodb";
 import type { Campaign } from "@/lib/db/types/campaign";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 
@@ -37,10 +37,11 @@ export async function createInitialCampaign({
   candidateIsNPP,
   party,
   now = new Date(),
-}: CreateInitialCampaignArgs): Promise<ObjectId> {
+  session,
+}: CreateInitialCampaignArgs & { session?: ClientSession }): Promise<ObjectId> {
   const existing = await campaignsCollection(db).findOne(
     { electionId, candidateId },
-    { projection: { _id: 1, status: 1 } }
+    { projection: { _id: 1, status: 1 }, session }
   );
   if (existing) {
     // Re-entering candidate keeps retained funds/levels: reactivate a campaign
@@ -51,7 +52,8 @@ export async function createInitialCampaign({
         {
           $set: { status: "active", archivedAt: null, party, updatedAt: now },
           $unset: { archivedReason: "" },
-        }
+        },
+        { session }
       );
     }
     return existing._id;
@@ -113,10 +115,10 @@ export async function createInitialCampaign({
     await campaignsCollection(db).updateOne(
       { _id: doc._id, electionId, candidateId },
       { $setOnInsert: doc },
-      { upsert: true }
+      { upsert: true, session }
     );
   } catch (error) {
-    if (!isDuplicateKeyError(error)) throw error;
+    if (!isDuplicateKeyError(error) || session?.inTransaction()) throw error;
     const winner = await campaignsCollection(db).findOne(
       { _id: doc._id, electionId, candidateId },
       { projection: { _id: 1 } }

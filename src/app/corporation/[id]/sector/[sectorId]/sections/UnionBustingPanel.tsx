@@ -85,12 +85,12 @@ export default function UnionBustingPanel({
     val != null && formatCost ? `${formatCost(val)}/turn` : null;
 
   const peaceStatus = sector.strikeActive
-    ? { label: "Strike active", cls: "border-error/40 bg-error/10 text-error" }
+    ? { label: "Strike active", cls: "border-card-border bg-card-muted/60 text-error" }
     : unionization >= status.strikeThreshold
-      ? { label: "Strike risk", cls: "border-warning/40 bg-warning/10 text-warning" }
+      ? { label: "Strike risk", cls: "border-card-border bg-card-muted/60 text-warning" }
       : unionization >= 35
-        ? { label: "Watch closely", cls: "border-warning/35 bg-warning/10 text-warning" }
-        : { label: "Calm", cls: "border-success/35 bg-success/10 text-success" };
+        ? { label: "Watch closely", cls: "border-card-border bg-card-muted/60 text-warning" }
+        : { label: "Calm", cls: "border-card-border bg-card-muted/60 text-muted" };
 
   async function handleBust() {
     setBusting(true);
@@ -204,7 +204,7 @@ export default function UnionBustingPanel({
               style={{ width: `${Math.max(1, Math.min(100, unionization))}%` }}
             />
             <div
-              className="pointer-events-none absolute -top-0.5 -bottom-0.5 w-1 rounded bg-sky-400"
+              className="pointer-events-none absolute -top-0.5 -bottom-0.5 w-1 rounded bg-foreground/80"
               style={{ left: `${Math.min(99, Math.max(0, driftPreview.currentUnionTarget))}%` }}
               title={`Drift target: ${driftPreview.currentUnionTarget.toFixed(1)}%`}
             />
@@ -275,9 +275,9 @@ export default function UnionBustingPanel({
 
           {/* 2-column outcome comparison */}
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-body-sm">
-            <div className="space-y-1 rounded-lg border border-success/35 bg-card p-3">
+            <div className="space-y-1 rounded-lg border border-card-border border-l-2 border-l-success/60 bg-card p-3">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-success">If it succeeds</span>
+                <span className="font-semibold text-foreground">If it succeeds</span>
                 <span className="font-bold tabular-nums text-success">
                   -{status.bustSuccessDrop}pp
                 </span>
@@ -293,9 +293,9 @@ export default function UnionBustingPanel({
               </p>
             </div>
 
-            <div className="space-y-1 rounded-lg border border-error/35 bg-card p-3">
+            <div className="space-y-1 rounded-lg border border-card-border border-l-2 border-l-error/60 bg-card p-3">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-error">If it backfires</span>
+                <span className="font-semibold text-foreground">If it backfires</span>
                 <span className="font-bold tabular-nums text-error">
                   +{status.bustBackfireSpike}pp
                 </span>

@@ -208,6 +208,41 @@ describe("sector action visibility", () => {
     }
   );
 
+  it("shows a separate conversion row and the full buyer debit before confirmation", () => {
+    const onBuy = vi.fn();
+    render(
+      <ForSalePanel
+        {...saleProps}
+        onBuy={onBuy}
+        forSaleInfo={{
+          ...saleProps.forSaleInfo,
+          conflict: true,
+          priceInViewerCapital: 127,
+          conversion: {
+            name: "Heavy Metals",
+            purchaseLocal: 102,
+            terms: {
+              from: "standard",
+              to: "heavy_metals",
+              siteId: "dest",
+              turns: 12,
+              currency: "USD",
+              costLocal: 25,
+            },
+          },
+        }}
+      />
+    );
+    expect(screen.getByText("102 USD")).toBeTruthy();
+    expect(screen.getByText("25 USD")).toBeTruthy();
+    expect(screen.getByText("127 USD")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Buy & merge sector" }));
+    expect(screen.getAllByText("127 USD")).toHaveLength(2);
+    expect(onBuy).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm merge" }));
+    expect(onBuy).toHaveBeenCalledWith(100);
+  });
+
   it("preserves a funded eligible buyer's purchase action", () => {
     render(<ForSalePanel {...saleProps} />);
     expect(screen.getByRole("button", { name: "Buy sector" })).toBeTruthy();

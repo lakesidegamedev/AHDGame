@@ -100,6 +100,7 @@ export function isMaintenanceBypassPath(pathname: string): boolean {
 }
 
 let maintenanceCache: { snapshot: MaintenanceStatusSnapshot; expiresAt: number } | null = null;
+let pendingMaintenanceStatus: Promise<MaintenanceStatusSnapshot> | null = null;
 const MAINTENANCE_CACHE_TTL_MS = 5 * 60 * 1000;
 
 /** Drop the in-memory snapshot so the next read goes back to the DB. Call
@@ -107,6 +108,29 @@ const MAINTENANCE_CACHE_TTL_MS = 5 * 60 * 1000;
  *  new state on its next request instead of waiting up to the full TTL. */
 export function invalidateMaintenanceCache(): void {
   maintenanceCache = null;
+  pendingMaintenanceStatus = null;
+}
+
+async function readMaintenanceStatus(): Promise<MaintenanceStatusSnapshot> {
+  const db = await getDb();
+  const config = await gameConfigCollection(db).findOne(
+    { _id: "default" },
+    {
+      projection: {
+        maintenanceMode: 1,
+        maintenanceReason: 1,
+        maintenanceExpectedEnd: 1,
+      },
+    }
+  );
+
+  const mode = normalizeMaintenanceMode(config?.maintenanceMode);
+  return {
+    mode,
+    enabled: mode !== "off",
+    reason: config?.maintenanceReason ?? "",
+    expectedEnd: config?.maintenanceExpectedEnd ?? "",
+  };
 }
 
 /**
@@ -127,32 +151,19 @@ export async function getCachedMaintenanceStatus(): Promise<MaintenanceStatusSna
     return maintenanceCache.snapshot;
   }
 
-  const db = await getDb();
-  const config = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    {
-      projection: {
-        maintenanceMode: 1,
-        maintenanceReason: 1,
-        maintenanceExpectedEnd: 1,
-      },
+  if (pendingMaintenanceStatus) return pendingMaintenanceStatus;
+
+  const request = readMaintenanceStatus();
+  pendingMaintenanceStatus = request;
+  try {
+    const snapshot = await request;
+    if (pendingMaintenanceStatus === request) {
+      maintenanceCache = { snapshot, expiresAt: now + MAINTENANCE_CACHE_TTL_MS };
     }
-  );
-
-  const mode = normalizeMaintenanceMode(config?.maintenanceMode);
-  const snapshot: MaintenanceStatusSnapshot = {
-    mode,
-    enabled: mode !== "off",
-    reason: config?.maintenanceReason ?? "",
-    expectedEnd: config?.maintenanceExpectedEnd ?? "",
-  };
-
-  maintenanceCache = {
-    snapshot,
-    expiresAt: now + MAINTENANCE_CACHE_TTL_MS,
-  };
-
-  return snapshot;
+    return snapshot;
+  } finally {
+    if (pendingMaintenanceStatus === request) pendingMaintenanceStatus = null;
+  }
 }
 
 /**

@@ -11,6 +11,7 @@ import {
 import { loadSovereignCouponPass } from "./sovereignCouponPass";
 import {
   couponBatchKey,
+  readOpenCouponBounds,
   loadSovereignCouponSettlementPrefetch,
   type SovereignCouponClaimRecord,
 } from "./sovereignCouponPrefetch";
@@ -231,6 +232,96 @@ describe("settlement prefetch", () => {
     expect(prefetch.firstOpenDueTurnByBudget.get("US")).toBe(
       await firstOpenSovereignCouponDueTurn(db as unknown as Db, "US")
     );
+  });
+
+  it("limits both indexed orders per budget, even with repeated ids and settled claims", async () => {
+    const db = createInMemoryDb();
+    const store = db.collection("sovereignCouponClaims");
+    db.seed("sovereignCouponClaims", [
+      { budgetId: "US", claim: { dueTurn: 1, amountLocal: 1 }, settledTurn: 2 },
+      { budgetId: "US", claim: { dueTurn: 20, amountLocal: 70 } },
+      { budgetId: "US", claim: { dueTurn: 5, amountLocal: 100 } },
+      { budgetId: "FR", claim: { dueTurn: 3, amountLocal: 60 } },
+    ]);
+    const aggregate = vi.spyOn(store, "aggregate");
+    const read = (ids: string[]) => readOpenCouponBounds(db as unknown as Db, ids);
+    expect(await read([])).toEqual([]);
+    expect(aggregate).not.toHaveBeenCalled();
+    const expected = [{ _id: "US", firstDueTurn: 5, smallestAmountLocal: 70 }];
+    expect(await read(["US", "US", "clear"])).toEqual(expected);
+    expect(aggregate).toHaveBeenCalledOnce();
+    const stages = aggregate.mock.calls[0][0]!;
+    expect(stages.filter((stage) => stage.$unionWith)).toHaveLength(3);
+    expect(stages).toContainEqual({ $limit: 1 });
+    expect(await read(["US", ...Array.from({ length: 50 }, (_, i) => String(i))])).toEqual(
+      expected
+    );
+    expect(aggregate.mock.calls[1][0]).toContainEqual(
+      expect.objectContaining({ $group: expect.anything() })
+    );
+  });
+
+  it("uses the queue read once and takes the cash bound after tax collection", async () => {
+    const db = settlementWorld(500);
+    const budget = savedBudget(db);
+    const tracked = countCommands(db);
+    const openingBounds = readOpenCouponBounds(tracked.db, [String(budget._id)]);
+    await openingBounds;
+    budget.treasuryCashLocal = 950;
+    const result = await loadSovereignCouponSettlementPrefetch(tracked.db, {
+      budgets: [budget],
+      turn: 12,
+      receiptClaimIds: [],
+      openingBounds,
+    });
+    expect(tracked.counts.get("aggregate sovereignCouponClaims")).toBe(1);
+    expect(result.cashLocalByBudget.get("US")).toBe(950);
+    expect(result.firstOpenDueTurnByBudget.get("US")).toBe(10);
+  });
+
+  it("loads affordable and receipt-owned claims once in due turn and book order", async () => {
+    const db = settlementWorld(500);
+    const budget = savedBudget(db);
+    const claim = (id: string, due: number, amount: number, order: number) => ({
+      ...prefetchClaim(id, "US", due, amount, { kind: "publicFloat" }),
+      order,
+    });
+    db.seed("sovereignCouponClaims", [
+      claim("second", 9, 20, 2),
+      claim("late", 12, 50, 0),
+      claim("first", 9, 30, 1),
+      claim("over", 6, 51, 0),
+      claim("owned", 8, 80, 0),
+      { ...claim("settled", 7, 1, 0), settledTurn: 10 },
+    ]);
+    db.seed("bankMoneyMoves", [
+      {
+        _id: couponBatchKey("US", 10),
+        kind: "sovereign_coupon_funded_batch_payout",
+        turn: 10,
+        status: "partial",
+        event: { meta: { claimIds: ["owned", "first", "settled"] } },
+      },
+    ]);
+    const prefetch = await loadSovereignCouponSettlementPrefetch(db as unknown as Db, {
+      budgets: [budget],
+      turn: 12,
+      receiptClaimIds: [],
+    });
+    const pass = await loadSovereignCouponPass(db as unknown as Db, {
+      turn: 12,
+      forexEnabled: false,
+      corporateQuotes: new Map(),
+      prefetch,
+      cashBounds: new Map([["US", 50]]),
+      budgets: [{ budget, bonds: [], anchorRate: 1 }],
+    });
+    expect(pass.get("US")!.claims.map((row) => row.id)).toEqual([
+      "owned",
+      "first",
+      "second",
+      "late",
+    ]);
   });
 
   it("prepares pool readiness only for claims admitted to the pass", async () => {

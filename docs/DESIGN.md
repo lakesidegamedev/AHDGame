@@ -8,6 +8,13 @@ component tree. Token and component sections are generated — run
 
 Token SSOT: `src/app/globals.css`. Component SSOT: `src/components/ui/`.
 
+## People in game UI
+
+When presenting a named person in a game card, table, or list, link their name to
+their in-game profile and show their profile picture or the standard avatar
+fallback. Label non-player politicians **NPP** in the entry. Use the character
+or NPP profile URL builders with the corresponding identity ID.
+
 ## Hard rules
 
 1. **Semantic tokens only.** Never hardcode colors, shadows, or font sizes —

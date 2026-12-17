@@ -1,140 +1,137 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
-import { handleRouteError } from "@/lib/api/errors";
+import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import type { Character } from "@/lib/db/types/character";
 import type { User } from "@/lib/db/types/user";
-import { ObjectId } from "mongodb";
+import { ObjectId, type Filter } from "mongodb";
 import { escapeRegex } from "@/lib/utils/escapeRegex";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
 
-// GET /api/characters/search — Search characters by name with optional party, country, and exclude filters
-// Auth: public
-// Errors: none
+const DEFAULT_LIMIT = 3;
+const MAX_LIMIT = 10;
+const MAX_QUERY_LENGTH = 100;
+const MAX_QUERY_STRING_LENGTH = 8192;
+const MAX_EXCLUSIONS = 100;
+const MAX_ACCOUNT_MATCHES = 100;
+
+const characterProjection = {
+  _id: 1,
+  userId: 1,
+  name: 1,
+  party: 1,
+  homeState: 1,
+  avatarUrl: 1,
+  currentOffice: 1,
+} as const;
+const userProjection = { _id: 1, username: 1, discordUsername: 1, isBanned: 1 } as const;
+const characterSort = { name: 1, _id: 1 } as const;
+
+type SearchCharacter = Pick<Character, keyof typeof characterProjection>;
+type SearchUser = Pick<User, keyof typeof userProjection>;
+
+function searchLimit(raw: string | null): number {
+  const digits = raw?.trim();
+  if (!digits || Array.from(digits).some((digit) => digit < "0" || digit > "9"))
+    return DEFAULT_LIMIT;
+  const limit = Number(digits);
+  return limit > 0 ? Math.min(limit, MAX_LIMIT) : DEFAULT_LIMIT;
+}
+
 export async function GET(request: Request) {
   try {
-    const { searchParams } = new URL(request.url);
+    const url = new URL(request.url);
+    if (url.search.length > MAX_QUERY_STRING_LENGTH)
+      return errorResponse(400, "Search parameters are too long");
+
+    const { searchParams } = url;
     const query = searchParams.get("q");
-    const limitParam = parseInt(searchParams.get("limit") || "3", 10);
-    const limit = Math.min(isNaN(limitParam) ? 3 : limitParam, 10);
+    if (query && query.length > MAX_QUERY_LENGTH)
+      return errorResponse(400, "Search query is too long");
+
+    const excluded = searchParams.getAll("exclude").flatMap((value) => value.split(","));
+    if (excluded.length > MAX_EXCLUSIONS) return errorResponse(400, "Too many excluded characters");
+
+    if (!query || query.length < 2) return NextResponse.json({ results: [] });
+
+    const limit = searchLimit(searchParams.get("limit"));
     const party = searchParams.get("party");
     const countryId = searchParams.get("countryId");
-    const excludeParam = searchParams.get("exclude");
-    const exclude = excludeParam
-      ? excludeParam.split(",").filter((id) => ObjectId.isValid(id))
-      : [];
-
-    if (!query || query.length < 2) {
-      return NextResponse.json({ results: [] });
-    }
+    const excludedIds = excluded.filter((id) => ObjectId.isValid(id)).map((id) => new ObjectId(id));
+    const filters: Filter<Character> = {
+      ...(party ? { party } : {}),
+      ...(countryId ? { countryId: countryId as Character["countryId"] } : {}),
+    };
+    const match = { $regex: escapeRegex(query), $options: "i" };
 
     const db = await getDb();
-    const escaped = escapeRegex(query);
-
-    // Build query
-    const mongoQuery: Record<string, unknown> = {
-      name: { $regex: escaped, $options: "i" },
-    };
-
-    if (party) {
-      mongoQuery.party = party;
-    }
-
-    if (countryId) {
-      mongoQuery.countryId = countryId;
-    }
-
-    if (exclude.length > 0) {
-      mongoQuery._id = { $nin: exclude.map((id) => new ObjectId(id)) };
-    }
-
-    // Search characters by name AND look up users by username / discordUsername
-    const [characters, userMatches] = await Promise.all([
-      charactersCollection(db)
-        .find(mongoQuery, {
-          projection: {
-            _id: 1,
-            userId: 1,
-            name: 1,
-            party: 1,
-            homeState: 1,
-            avatarUrl: 1,
-            currentOffice: 1,
+    const characters = charactersCollection(db);
+    const users = usersCollection(db);
+    const [nameMatches, accountMatches] = await Promise.all([
+      characters
+        .find<SearchCharacter>(
+          {
+            ...filters,
+            name: match,
+            ...(excludedIds.length ? { _id: { $nin: excludedIds } } : {}),
           },
-        })
+          { projection: characterProjection }
+        )
+        .sort(characterSort)
         .limit(limit)
-        .sort({ name: 1 })
         .toArray(),
-      usersCollection(db)
-        .find({
-          $or: [
-            { username: { $regex: escaped, $options: "i" } },
-            { discordUsername: { $regex: escaped, $options: "i" } },
-          ],
-        })
+      users
+        .find<Pick<User, "_id">>(
+          {
+            $or: [{ username: match }, { discordUsername: match }],
+            isBanned: { $ne: true },
+          },
+          { projection: { _id: 1 } }
+        )
+        .sort({ _id: 1 })
+        .limit(MAX_ACCOUNT_MATCHES)
         .toArray(),
     ]);
 
-    // Find characters belonging to matched users (excluding those already found by name)
-    const matchedUserIds = userMatches.filter((u) => !u.isBanned).map((u) => u._id);
-    const foundCharIds = new Set(characters.map((c) => c._id.toString()));
-    let userLinkedCharacters: Character[] = [];
-    if (matchedUserIds.length > 0) {
-      userLinkedCharacters = await charactersCollection(db)
-        .find(
-          { userId: { $in: matchedUserIds } },
-          {
-            projection: {
-              _id: 1,
-              userId: 1,
-              name: 1,
-              party: 1,
-              homeState: 1,
-              avatarUrl: 1,
-              currentOffice: 1,
+    const linkedMatches = accountMatches.length
+      ? await characters
+          .find<SearchCharacter>(
+            {
+              ...filters,
+              userId: { $in: accountMatches.map((user) => user._id) },
+              _id: { $nin: [...excludedIds, ...nameMatches.map((character) => character._id)] },
             },
-          }
-        )
-        .limit(limit)
-        .toArray();
-    }
+            { projection: characterProjection }
+          )
+          .sort(characterSort)
+          .limit(limit)
+          .toArray()
+      : [];
 
-    // Combine and deduplicate
-    const allCharacters = [...characters];
-    for (const c of userLinkedCharacters) {
-      if (!foundCharIds.has(c._id.toString())) {
-        allCharacters.push(c);
-        foundCharIds.add(c._id.toString());
-        if (allCharacters.length >= limit) break;
-      }
-    }
-
-    // Build a lookup for username + discordUsername from matched users
-    const allUserIds = allCharacters.map((c) => c.userId).filter(Boolean);
-    const allUsers =
-      allUserIds.length > 0
-        ? await usersCollection(db)
-            .find({ _id: { $in: allUserIds } })
-            .toArray()
-        : [];
-    const userMap = new Map(allUsers.map((u) => [u._id.toString(), u]));
-    const bannedUserIds = new Set(allUsers.filter((u) => u.isBanned).map((u) => u._id.toString()));
-
-    const results = allCharacters
-      .filter((c) => !bannedUserIds.has(c.userId?.toString() ?? ""))
-      .map((char) => {
-        const user = char.userId ? userMap.get(char.userId.toString()) : null;
+    const candidates = [...nameMatches, ...linkedMatches];
+    const userIds = candidates.flatMap((character) => (character.userId ? [character.userId] : []));
+    const accounts = userIds.length
+      ? await users
+          .find<SearchUser>({ _id: { $in: userIds } }, { projection: userProjection })
+          .toArray()
+      : [];
+    const userMap = new Map(accounts.map((user) => [user._id.toString(), user]));
+    const results = candidates
+      .filter((character) => !userMap.get(character.userId?.toString())?.isBanned)
+      .slice(0, limit)
+      .map((character) => {
+        const user = userMap.get(character.userId?.toString());
         return {
-          id: char._id.toString(),
-          userId: char.userId?.toString() ?? null,
-          name: char.name,
+          id: character._id.toString(),
+          userId: character.userId?.toString() ?? null,
+          name: character.name,
           username: user?.username ?? null,
           discordUsername: user?.discordUsername ?? null,
-          party: char.party,
-          homeState: char.homeState,
-          avatarUrl: char.avatarUrl,
-          currentOffice: char.currentOffice ? getOfficeLabel(char.currentOffice) : null,
+          party: character.party,
+          homeState: character.homeState,
+          avatarUrl: character.avatarUrl,
+          currentOffice: character.currentOffice ? getOfficeLabel(character.currentOffice) : null,
         };
       });
 

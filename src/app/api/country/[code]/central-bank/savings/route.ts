@@ -25,6 +25,7 @@ import {
   estimateSavingsAccrualFromApy,
   savingsApyPercent,
   interestEligibleBalance,
+  savingsAccrualAtApy,
   SAVINGS_CREDIT_INTERVAL_TURNS,
   turnsUntilSavingsCredit,
 } from "@/lib/currency/rules/savingsInterest";
@@ -175,10 +176,11 @@ export const GET = withNoStore(async function GET(
       savingsHolderType === "central-bank"
         ? interestEligibleBalance(savingsBalance, bank?.nationalSavingsBalance ?? 0)
         : savingsBalance;
-    const estimatedAccrualThisTurn =
-      forexEnabled && savingsBalance > 0
+    const estimatedAccrualThisTurn = !forexEnabled
+      ? 0
+      : creditIntervalTurns === 1
         ? estimateSavingsAccrualFromApy(eligibleBalance, accrualApyPercent, nationalCurrency)
-        : 0;
+        : savingsAccrualAtApy(eligibleBalance, accrualApyPercent);
 
     return NextResponse.json({
       countryId,

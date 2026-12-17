@@ -5,7 +5,6 @@ import { getDb } from "@/lib/mongodb";
 import { errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { createAdminLog } from "@/lib/adminLog";
-import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 const patchSchema = z.object({
@@ -39,11 +38,27 @@ export const PATCH = withAdminRoute(async (auth, request: Request) => {
   const { enabled } = parsed.data;
 
   const db = await getDb();
-  await gameConfigCollection(db).updateOne(
+  const config = await gameConfigCollection(db).findOne(
     { _id: "default" },
-    { $set: { lineOfCreditEnabled: enabled } },
-    { upsert: true }
+    { projection: { personalLocClosed: 1 } }
   );
+  if (config?.personalLocClosed) {
+    return errorResponse(
+      409,
+      "Personal central bank borrowing is permanently closed. Remaining balances are serviced automatically."
+    );
+  }
+  const result = await gameConfigCollection(db).updateOne(
+    { _id: "default", personalLocClosed: { $ne: true } },
+    { $set: { lineOfCreditEnabled: enabled } },
+    { upsert: !config }
+  );
+  if (!result.matchedCount && !result.upsertedCount) {
+    return errorResponse(
+      409,
+      "Check the game configuration. A closed credit facility cannot be changed here."
+    );
+  }
 
   await createAdminLog({
     category: "system",

@@ -58,6 +58,11 @@ interface DockNav {
   activeElection: { id: string; seatId?: string; label: string } | null;
   cabinetOffice: { positionId: string; positionName: string; countryCode: string } | null;
   justiceOffice: { countryCode: string; seatNumber: number } | null;
+  centralBankOffice?: {
+    countryCode: string;
+    role: "chair" | "governor";
+    href: string;
+  } | null;
   governorOffice: { stateId: string; stateName: string; countryCode: string } | null;
   isImperialMode: boolean;
   wikiDisabled: boolean;
@@ -150,6 +155,7 @@ export async function GET(request: Request) {
       activeElection: nav.activeElection ?? undefined,
       cabinetOffice: nav.cabinetOffice ?? undefined,
       justiceOffice: nav.justiceOffice ?? undefined,
+      centralBankOffice: nav.centralBankOffice ?? undefined,
       governorOffice: nav.governorOffice ?? undefined,
       myCorporationId: nav.myCorporationId,
       myCorporationHasGroup: nav.myCorporationHasGroup,

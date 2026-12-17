@@ -36,6 +36,7 @@ export function loadCorporateLoanDebtRows(db: Db) {
       },
       {
         projection: {
+          sbaLine: 1,
           borrowerId: 1,
           outstanding: 1,
           currency: 1,

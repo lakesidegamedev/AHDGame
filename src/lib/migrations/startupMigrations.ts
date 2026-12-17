@@ -1,5 +1,14 @@
+import { migration as foundingLimitWiki } from "./entries/2026-12-16-founding-limit-wiki";
+import { migration as turnHistoryIndexes } from "./entries/2026-12-16-turn-history-indexes";
+import { migration as turnQueueIndexes } from "./entries/2026-12-16-turn-queue-indexes";
+import { migration as turnReportIndexes } from "./entries/2026-12-16-turn-report-indexes";
+import { migration as recoverTreasuryReceipts } from "./entries/2026-12-14-recover-treasury-receipts";
+import { migration as unifyResetTreasuryCash } from "./entries/2026-12-14-unify-reset-treasury-cash";
+import { migration as federalAppropriationsSponsors } from "./entries/2026-12-07-federal-appropriations-sponsors";
+import { migration as appropriationsPeriodIndexes } from "./entries/2026-12-07-appropriations-period-indexes";
 import { migration as cabinetDirectivesIndex } from "./entries/2026-12-01-cabinet-directives-index";
 import { migration as fundedPricePaceDecouple } from "./entries/2026-12-01-funded-price-pace-decouple";
+import { migration as nppPublicPositionsIndex } from "./entries/2026-12-01-npp-public-positions-index";
 import { migration as partyFundsVoteIndex } from "./entries/2026-11-30-party-funds-vote-index";
 import { migration as dualCandidacyGuards } from "./entries/2026-12-01-dual-candidacy-guards";
 import { migration as cnWikiPurgeAvailability } from "./entries/2026-11-26-cn-wiki-purge-availability";
@@ -59,6 +68,7 @@ import { migration as bucketApprovalsRename } from "./entries/2026-11-11-bucket-
 import { migration as regionGroupDriftToBuckets } from "./entries/2026-11-11-region-group-drift-to-buckets";
 import { migration as scotusCareerAchievements } from "./entries/2026-10-16-scotus-career-achievements";
 import type { Migration } from "./types";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 /**
@@ -148,12 +158,16 @@ export const REQUIRED_STARTUP_MIGRATIONS: readonly Migration[] = [
   wartimeCrisisDescription,
   crisisFadeDescriptions,
   fundedPricePaceDecouple,
+  unifyResetTreasuryCash,
+  recoverTreasuryReceipts,
+  foundingLimitWiki,
 ];
 
 /** Index metadata can disappear on reset even when migration markers survive. */
 export const REQUIRED_STARTUP_INDEX_MIGRATIONS: readonly Migration[] = [
   cabinetDirectivesIndex,
   dualCandidacyGuards,
+  nppPublicPositionsIndex,
   politicalMediaOrderIndexes,
   bankTreasuryTradeIndexes,
   bankPropForexFeeIndex,
@@ -172,6 +186,9 @@ export const REQUIRED_STARTUP_INDEX_MIGRATIONS: readonly Migration[] = [
   supplyAgreementPlanIndex,
   // Turn-phase probes on bonds and money moves stay bounded by live work.
   turnGrowthIndexes,
+  turnReportIndexes,
+  turnQueueIndexes,
+  turnHistoryIndexes,
   playerReadIndexes,
   crisisV2Indexes,
   crisisV2LeverIndexes,
@@ -181,6 +198,16 @@ export const REQUIRED_STARTUP_INDEX_MIGRATIONS: readonly Migration[] = [
   // sorts the whole filtered log in memory on every page.
   financialTxLogTurnOrderIndex,
 ];
+
+export async function ensureAppropriationsIndexes(db: Db): Promise<RunSummary> {
+  const migrations: Migration[] = [appropriationsPeriodIndexes, federalAppropriationsSponsors];
+  return runMigrations(db, {
+    migrations,
+    only: migrations.map((migration) => migration.id),
+    force: true,
+    dryRun: false,
+  });
+}
 
 export async function runRequiredStartupMigrations(db: Db): Promise<RunSummary> {
   const unsafe = REQUIRED_STARTUP_MIGRATIONS.find((migration) => !migration.idempotent);
@@ -195,9 +222,14 @@ export async function runRequiredStartupMigrations(db: Db): Promise<RunSummary> 
 
   // Only metadata migrations run past their markers. Historical data repairs
   // remain marker-gated; no old-world data heal is implied by this pass.
+  const appropriationsActive = (await resolveAppropriationsStartTurn(db)) !== null;
+  const indexMigrations: Migration[] = [
+    ...REQUIRED_STARTUP_INDEX_MIGRATIONS,
+    ...(appropriationsActive ? [appropriationsPeriodIndexes, federalAppropriationsSponsors] : []),
+  ];
   const indexes = await runMigrations(db, {
-    migrations: [...REQUIRED_STARTUP_INDEX_MIGRATIONS],
-    only: REQUIRED_STARTUP_INDEX_MIGRATIONS.map((migration) => migration.id),
+    migrations: indexMigrations,
+    only: indexMigrations.map((migration) => migration.id),
     force: true,
     dryRun: false,
   });

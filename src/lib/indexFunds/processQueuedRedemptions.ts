@@ -83,6 +83,9 @@ export interface QueuedRedemptionClaimBudget {
  */
 export interface QueuedRedemptionPassContext {
   pendingByFundId: Map<string, IndexFundRedemptionQueueEntry[]>;
+  orderedByFundId?: Map<string, IndexFundRedemptionQueueEntry[]>;
+  /** A lone claim can join a cross-fund payment only if its holder has no other claim. */
+  claimsPerHolder?: ReadonlyMap<string, number>;
   /** Holder documents keyed `<collection>:<_id>`, as the payout paths expect. */
   holders: Map<string, Document>;
   nppCurrencyById: Map<string, CurrencyCode>;
@@ -121,10 +124,30 @@ export async function prepareQueuedRedemptionPass(
       ? []
       : await indexFundRedemptionQueueCollection<IndexFundRedemptionQueueEntry>(db)
           .find({ fundId: { $in: fundIds }, status: { $in: ["queued", "partial"] } })
+          // Prices come from the fund at payout. Keep the FX lock, prior
+          // payments and claim guards, leaving the request quotes in storage.
+          .project<IndexFundRedemptionQueueEntry>({
+            _id: 1,
+            fundId: 1,
+            holderKind: 1,
+            nppId: 1,
+            characterId: 1,
+            imperialCharacterId: 1,
+            units: 1,
+            unitsBurnedAtRequest: 1,
+            status: 1,
+            redeemFxRate: 1,
+            paidAmountAnchor: 1,
+            createdAt: 1,
+            updatedAt: 1,
+          })
           .sort({ createdAt: 1 })
           .toArray());
+  const claimsPerHolder = new Map<string, number>();
   const pendingByFundId = new Map<string, IndexFundRedemptionQueueEntry[]>();
   for (const entry of pending) {
+    const holder = queuedRedemptionHolderKey(entry);
+    claimsPerHolder.set(holder, (claimsPerHolder.get(holder) ?? 0) + 1);
     const key = String(entry.fundId);
     const list = pendingByFundId.get(key) ?? [];
     list.push(entry);
@@ -196,6 +219,7 @@ export async function prepareQueuedRedemptionPass(
 
   return {
     pendingByFundId,
+    claimsPerHolder,
     holders,
     nppCurrencyById,
     fxRateByCurrency,
@@ -321,11 +345,14 @@ async function loadRedemptionBondLiquidity(db: Db, fundIds: readonly ObjectId[])
   };
 }
 
+function redemptionTime(value: Date) {
+  return value instanceof Date ? value.getTime() : new Date(value).getTime();
+}
+
 function redemptionOrder(a: IndexFundRedemptionQueueEntry, b: IndexFundRedemptionQueueEntry) {
   return (
-    new Date(a.updatedAt ?? a.createdAt).getTime() -
-      new Date(b.updatedAt ?? b.createdAt).getTime() ||
-    new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    redemptionTime(a.updatedAt ?? a.createdAt) - redemptionTime(b.updatedAt ?? b.createdAt) ||
+    redemptionTime(a.createdAt) - redemptionTime(b.createdAt)
   );
 }
 
@@ -378,12 +405,16 @@ export async function prepareUpfrontRedemptionLiquidity(
 ): Promise<void> {
   const pools = context.equityPools;
   if (!pools || !context.bondLiquidity || typeof db.client?.startSession !== "function") return;
+  // Keep the original queue for the pro-rata sum in creation order.
+  const orderedByFundId = new Map<string, IndexFundRedemptionQueueEntry[]>();
+  context.orderedByFundId = orderedByFundId;
   const short = funds.flatMap((fund) => {
     const id = String(fund._id);
     const claims = allotments.get(id) ?? 0;
     if (!claims || (forexEnabled && !context.fxRateByCurrency.get(fund.anchorCurrencyCode)?.ok))
       return [];
     const ordered = [...(context.pendingByFundId.get(id) ?? [])].sort(redemptionOrder);
+    orderedByFundId.set(id, ordered);
     const needed = upfrontCashNeeded(fund, ordered, claims, context.holders);
     return Number.isFinite(needed) && needed > 0 ? [{ id, fund, needed }] : [];
   });
@@ -473,7 +504,8 @@ export async function processQueuedRedemptions(
   // Least recently touched first, so the entries a budgeted pass skipped are
   // served before the ones it just paid. Every claim, payout and restore stamps
   // updatedAt. The pro-rata share below still measures against the whole queue.
-  const ordered = [...pending].sort(redemptionOrder);
+  const ordered =
+    context.orderedByFundId?.get(String(fund._id)) ?? [...pending].sort(redemptionOrder);
 
   // One batched holder lookup for the pass so each NPP
   // redemption below can be denominated in the NPP home currency (the
@@ -613,10 +645,22 @@ export async function processQueuedRedemptions(
       simCash -= paidAmount;
       if (simCash <= 0) break;
     }
-    if (consumed < 2) return 0;
+    // Independent one-claim funds can share the wave's atomic queue
+    // guards, fund debits, holder credits and receipts. If the wave cannot
+    // commit, leave this claim for the original live read and fence below.
+    const single = consumed === 1;
+    if (
+      !consumed ||
+      (single &&
+        (ordered.length !== 1 ||
+          !context.payoutWave ||
+          members.length !== 1 ||
+          context.claimsPerHolder?.get(queuedRedemptionHolderKey(members[0]!.entry)) !== 1))
+    )
+      return 0;
     const input = { fund: fundState, members, turn: currentTurn, audit };
     const paidCount = context.payoutWave
-      ? await context.payoutWave(input)
+      ? await context.payoutWave(input, single)
       : await lockPayout(
           members.map(({ entry }) => entry),
           () => fenceAndSettleQueuedPayoutBatch(db, input)

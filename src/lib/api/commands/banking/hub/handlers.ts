@@ -21,6 +21,11 @@ import { privateHolderSavingsApyPercent } from "@/lib/banking/rules/rates";
 import { cashBackedDeposits } from "@/lib/banking/bankCash";
 import { getLendableHeadroom } from "@/lib/banking/reserves";
 import { namedLoanAvailableCash, namedLoanHeadroom } from "@/lib/banking/rules/loans";
+import { quoteSba } from "@/lib/banking/sbaLine";
+import { loadSbaOffer } from "@/lib/banking/sbaOffer";
+import { relatedSbaLender, SBA_STRESS_TERM } from "@/lib/banking/rules/sba";
+import { namedLoanPaymentDue } from "@/lib/banking/rules/lendingMath";
+import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { loadCorporateUnderwritingMetrics } from "@/lib/banking/corporateUnderwritingLoader";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
 import { canDirectSubsidiaryAsParent } from "@/lib/corporations/subsidiaries/authorization";
@@ -254,22 +259,25 @@ async function handleGET() {
       : {};
     const isAdmin = auth.user.isAdmin === true;
 
+    type CharteredCorp = Pick<
+      Corporation,
+      | "_id"
+      | "sequentialId"
+      | "name"
+      | "countryId"
+      | "ceoId"
+      | "userId"
+      | "shareholders"
+      | "ceoType"
+      | "ceoVacant"
+      | "logoUrl"
+      | "bankCharter"
+    >;
+    let chartered: CharteredCorp[] = [];
     // Always load active charters for the private-bank table (flag on) and for
     // admin unwind (flag off is a freeze; admins still need the escape hatch).
     if (privateEnabled || isAdmin) {
-      type CharteredCorp = Pick<
-        Corporation,
-        | "_id"
-        | "sequentialId"
-        | "name"
-        | "countryId"
-        | "ceoId"
-        | "ceoType"
-        | "ceoVacant"
-        | "logoUrl"
-        | "bankCharter"
-      >;
-      const chartered = (await corporationsCollection(db)
+      chartered = (await corporationsCollection(db)
         .find({ "bankCharter.status": "active" })
         .project({
           _id: 1,
@@ -277,6 +285,8 @@ async function handleGET() {
           name: 1,
           countryId: 1,
           ceoId: 1,
+          userId: 1,
+          shareholders: 1,
           ceoType: 1,
           ceoVacant: 1,
           logoUrl: 1,
@@ -442,9 +452,14 @@ async function handleGET() {
         ceoType: 1,
         caretakerCeo: 1,
         ceoVacant: 1,
+        suspended: 1,
+        nppInsolventSinceTurn: 1,
         creditRatingSnapshot: 1,
         shareholders: 1,
         totalShares: 1,
+        bankCharter: 1,
+        ownershipState: 1,
+        superShareMultiplier: 1,
         subsidiaryFormalizedAtTurn: 1,
         countryOwnerId: 1,
         imfBailoutActive: 1,
@@ -489,7 +504,30 @@ async function handleGET() {
             const ccy = (resolveCorpLiquidCurrencyCode(c) ?? "USD") as CurrencyCode;
             const inc = incomeByCorpId.get(c._id.toString()) ?? 0;
             const metrics = await loadCorporateUnderwritingMetrics(db, c, ccy, currentTurn, inc);
-            return [c._id.toString(), metrics] as const;
+            const sba = await loadSbaOffer(db, c, ccy, currentTurn);
+            if (sba)
+              sba.excludedLenders = chartered
+                .filter((bank) => relatedSbaLender(c, bank))
+                .map((bank) => bank._id.toString());
+            const line = await bankLoansCollection(db).findOne({
+              _id: c._id,
+              sbaLine: true,
+              outstanding: { $gt: 0 },
+            });
+            return [
+              c._id.toString(),
+              {
+                ...metrics,
+                sba,
+                sbaLine:
+                  sba && directCeoCorps.includes(c)
+                    ? await quoteSba(db, c, currentTurn, { offer: sba, income: inc, metrics })
+                    : undefined,
+                linePayment: line
+                  ? namedLoanPaymentDue(line.outstanding, line.ratePercent, SBA_STRESS_TERM)
+                  : 0,
+              },
+            ] as const;
           })
         )
       );
@@ -502,7 +540,10 @@ async function handleGET() {
           incomePerTurn: incomeByCorpId.get(c._id.toString()) ?? 0,
           currency: (resolveCorpLiquidCurrencyCode(c) ?? "USD") as CurrencyCode,
           creditRating: c.creditRatingSnapshot ?? null,
-          otherDebtServicePerTurn: uw?.otherDebtServicePerTurn ?? 0,
+          sba: uw?.sba,
+          sbaLine: uw?.sbaLine,
+          pathId: corporationPathIdFromDoc(c),
+          otherDebtServicePerTurn: (uw?.otherDebtServicePerTurn ?? 0) + (uw?.linePayment ?? 0),
           equityCap: uw?.equityCap,
           netBookEquity: uw?.netBookEquity,
           existingTotalDebt: uw?.existingTotalDebt,

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
+import { GET, POST } from "./route";
 
 const {
   getDbMock,
@@ -10,6 +11,7 @@ const {
   upsertBudgetDraftMock,
   compileAndTableBudgetMock,
   getEnactedLevelsMock,
+  tableNationalAnnualBudgetMock,
 } = vi.hoisted(() => ({
   getDbMock: vi.fn(),
   requireHumanSessionMock: vi.fn(),
@@ -19,6 +21,7 @@ const {
   upsertBudgetDraftMock: vi.fn(),
   compileAndTableBudgetMock: vi.fn(),
   getEnactedLevelsMock: vi.fn(),
+  tableNationalAnnualBudgetMock: vi.fn(),
 }));
 
 vi.mock("@/lib/mongodb", () => ({ getDb: getDbMock }));
@@ -28,6 +31,10 @@ vi.mock("@/lib/api/requireAuth", () => ({
 vi.mock("@/lib/api/rateLimit", () => ({
   checkRateLimit: vi.fn(() => ({ ok: true })),
   rateLimitResponse: vi.fn(),
+}));
+vi.mock("@/lib/budget/nationalAnnualBudget", () => ({
+  readNationalAnnualBudget: vi.fn(),
+  tableNationalAnnualBudget: tableNationalAnnualBudgetMock,
 }));
 vi.mock("@/lib/gameState", () => ({ getGameState: getGameStateMock }));
 vi.mock("@/lib/db/collections/cabinetMembers", () => ({
@@ -88,8 +95,23 @@ describe("POST /api/country/[code]/budget", () => {
     compileAndTableBudgetMock.mockResolvedValue({ ok: true, billId: new ObjectId() });
   });
 
+  it.each(["US", "CA", "UK"])(
+    "routes %s to a single budget vote after activation",
+    async (code) => {
+      const { runWithAppropriationsFlags } = await import("@/lib/appropriations/runtimeScope");
+      const result = await runWithAppropriationsFlags(
+        { startTurn: 1, enforceAnnualAppropriations: true, universalTaxesEnabled: false },
+        () => POST(postBudget({ action: "table" }), { params: Promise.resolve({ code }) })
+      );
+      if (!result) throw new Error("Missing budget response");
+      expect(result.status).toBe(409);
+      expect((await result.json()).error).toContain("/budget/appropriations");
+      expect(tableNationalAnnualBudgetMock).not.toHaveBeenCalled();
+      expect(compileAndTableBudgetMock).not.toHaveBeenCalled();
+    }
+  );
+
   it("lets the Prime Minister table the omnibus bill while the Chancellorship is vacant", async () => {
-    const { POST } = await import("./route");
     const response = await POST(
       postBudget({
         action: "table",
@@ -116,9 +138,25 @@ describe("POST /api/country/[code]/budget", () => {
     );
   });
 
+  it.each(["us", "ca"])("routes %s spending limits to the annual budget command", async (code) => {
+    const limits = [{ departmentId: "health", discretionaryLimit: 0 }];
+    tableNationalAnnualBudgetMock.mockResolvedValue({ status: 201, body: { billId: "budget" } });
+    const response = await POST(postBudget({ fiscalYear: 2027, limits }), {
+      params: Promise.resolve({ code }),
+    });
+    if (!response) throw new Error("route returned no response");
+    expect(response.status).toBe(201);
+    expect(tableNationalAnnualBudgetMock).toHaveBeenCalledWith(
+      expect.anything(),
+      code.toUpperCase(),
+      expect.objectContaining({ _id: primeMinisterId }),
+      2027,
+      limits
+    );
+  });
+
   it("rejects an ordinary viewer even when the Chancellorship is vacant", async () => {
     governmentFindOneMock.mockResolvedValue({ pmCharacterId: new ObjectId() });
-    const { POST } = await import("./route");
     const response = await POST(postBudget({ action: "save", taxRates: {}, programLevels: {} }), {
       params: Promise.resolve({ code: "uk" }),
     });
@@ -131,17 +169,55 @@ describe("POST /api/country/[code]/budget", () => {
 
 describe("GET /api/country/[code]/budget", () => {
   const billId = new ObjectId();
+  const characterId = new ObjectId();
 
-  function dbWithBills(bills: unknown[]) {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    requireHumanSessionMock.mockResolvedValue({
+      ok: true,
+      user: { character: { _id: characterId } },
+    });
+    chancellorFindOneMock.mockResolvedValue(null);
+    governmentFindOneMock.mockResolvedValue(null);
+    getGameStateMock.mockResolvedValue({ currentTurn: 100, currentYear: 1953 });
+    getEnactedLevelsMock.mockResolvedValue(new Map());
+  });
+
+  function dbWithBills(bills: unknown[], storedBudget: unknown = null) {
     return {
       collection: (name: string) => {
         if (name === "bills") {
           return { find: () => ({ toArray: async () => bills }) };
         }
+        if (name === "federalBudget") return { findOne: async () => storedBudget };
         return { findOne: async () => null };
       },
     } as unknown as Db;
   }
+
+  it("identifies the stored authoring baseline and returns its booked figures", async () => {
+    getDbMock.mockResolvedValue(
+      dbWithBills([], {
+        revenue: { total: 70 },
+        spending: { total: 80 },
+        gdp: 500,
+        debt: { principal: 200 },
+        treasuryCashLocal: 35,
+      })
+    );
+    const response = await GET(new Request("http://localhost/api/country/uk/budget"), {
+      params: Promise.resolve({ code: "uk" }),
+    });
+    if (!response) throw new Error("route returned no response");
+    expect(response.status).toBe(200);
+    expect((await response.json()).currentFiscal).toEqual({
+      basis: "stored-federal-budget",
+      revenue: 70,
+      spending: 80,
+      gdp: 500,
+      debtPrincipal: 200,
+    });
+  });
 
   it("includes the fiscal year's vote-vehicle bill (ticket #1268)", async () => {
     getDbMock.mockResolvedValue(
@@ -158,7 +234,6 @@ describe("GET /api/country/[code]/budget", () => {
         },
       ])
     );
-    const { GET } = await import("./route");
     const response = await GET(new Request("http://localhost/api/country/uk/budget"), {
       params: Promise.resolve({ code: "uk" }),
     });
@@ -179,7 +254,6 @@ describe("GET /api/country/[code]/budget", () => {
 
   it("returns a null voteBill when no budget bill exists yet", async () => {
     getDbMock.mockResolvedValue(dbWithBills([]));
-    const { GET } = await import("./route");
     const response = await GET(new Request("http://localhost/api/country/uk/budget"), {
       params: Promise.resolve({ code: "uk" }),
     });

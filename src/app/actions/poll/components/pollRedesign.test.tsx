@@ -36,6 +36,32 @@ const context: ElectionContext = {
 };
 
 describe("ElectionComparisonPanel", () => {
+  it("shows a clear message when no current estimate exists", () => {
+    render(
+      <ElectionComparisonPanel
+        electionContext={context}
+        myPotentialVoters={9730000}
+        myAppeal={30}
+        myParty="3"
+      />
+    );
+    expect(screen.getByText(/No current vote estimate is available/)).toBeTruthy();
+    expect(screen.queryByText(/100.0%/)).toBeNull();
+  });
+
+  it("shows a matching saved race comparison", () => {
+    render(
+      <ElectionComparisonPanel
+        electionContext={context}
+        myPotentialVoters={60000}
+        myAppeal={30}
+        myParty="3"
+        inRaceVoteShare={{ myVotes: 60000, opponentVotes: { c1: 40000 } }}
+      />
+    );
+    expect(screen.getByText(/You lead Rival One/)).toBeTruthy();
+  });
+
   it("colors each candidate by its party and reports the lead", () => {
     render(
       <ElectionComparisonPanel
@@ -44,10 +70,11 @@ describe("ElectionComparisonPanel", () => {
         myAppeal={30}
         myParty="3"
         partyColors={{ "3": "#112233", "7": "#aabbcc" }}
+        inRaceVoteShare={{ myVotes: 60000, opponentVotes: { c1: 40000 } }}
       />
     );
     expect(screen.getByText(/You lead Rival One/)).toBeTruthy();
-    expect(screen.getByText(/by 20K votes/)).toBeTruthy();
+    expect(screen.getByText(/by 20K estimated votes/)).toBeTruthy();
     const pool = screen.getByRole("img", { name: /Combined pool/ });
     const widths = Array.from(pool.children).map((c) => (c as HTMLElement).style.backgroundColor);
     expect(widths).toEqual(["#112233", "#aabbcc"]);
@@ -58,6 +85,7 @@ describe("ElectionComparisonPanel", () => {
       <ElectionComparisonPanel
         electionContext={context}
         myPotentialVoters={10_000}
+        inRaceVoteShare={{ myVotes: 10000, opponentVotes: { c1: 40000 } }}
         myAppeal={10}
         myParty="3"
       />

@@ -1,7 +1,7 @@
 /** First-campaign chain: pure derivation plus a read-only loader. */
 import type { Db, ObjectId } from "mongodb";
 import type { Character } from "@/lib/db/types";
-import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
+import { countActionHistory } from "@/lib/db/repositories/actionHistory";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 
@@ -115,18 +115,13 @@ export async function loadFirstCampaignChain(
       .find({ characterId: character._id }, { projection: { electionId: 1 } })
       .limit(20)
       .toArray(),
-    actionLogsCollection(db).countDocuments(
+    countActionHistory(
+      db,
       { characterId: character._id, actionType: "campaign" },
       { limit: FIRST_CAMPAIGN_CAMPAIGN_GOAL }
     ),
-    actionLogsCollection(db).countDocuments(
-      { characterId: character._id, actionType: "fundraise" },
-      { limit: 1 }
-    ),
-    actionLogsCollection(db).countDocuments(
-      { characterId: character._id, actionType: "advertise" },
-      { limit: 1 }
-    ),
+    countActionHistory(db, { characterId: character._id, actionType: "fundraise" }, { limit: 1 }),
+    countActionHistory(db, { characterId: character._id, actionType: "advertise" }, { limit: 1 }),
   ]);
 
   const electionIds = candidacies.map((c) => c.electionId);

@@ -69,32 +69,14 @@ export const SUPPORT_ENDORSEMENT_BUMP = 3 as const;
 export const SUPPORT_DEBATE_WIN_BUMP = 4 as const;
 
 /**
- * Phase 5a formula factors for general-election vote distribution.
- *
- * Implements the three signals committed by Phase 0.5 §7.3.2's general-election
- * formula contract — Org as normalized state share, Reg as persuasion
- * resistance, Support as candidate-level mood.
- *
- * Pure functions; safe for both server and client. Bounds and curves chosen
- * for tunability - the Balance Appendix records calibration tweaks rather
- * than this file. Backward-compat: every helper returns a neutral value
- * when its input is `undefined` (unseeded Reg / Support rows).
- *
- * See plan §"Phase 5a — Decisions Recorded During Execution" D4-D5.
+ * Phase 5a general-election vote formula factors (Org share, Reg resistance,
+ * Support mood). Pure server/client functions; undefined inputs return neutral
+ * values for backward compatibility on unseeded rows.
  */
 
 /**
- * Org as the party's normalized share of the total state-level Organization:
- * `org[partyId] / Σorg`, matching the plan's normalized 100% pool share.
- *
- * Edge cases:
- *   - Total Org = 0 → return 0.
- *   - Single party in state → return 1.
- *   - Party not in map / has 0 Org → return 0.
- *   - Negative Orgs treated as 0 (defensive against bad data).
- *
- * @returns Number in `[0, 1]`. Sum across all parties present in the map = 1
- *          when the total is positive.
+ * Party's normalized share of state-level Organization (`org[partyId] / sum(org)`),
+ * clamping negative inputs to 0 and returning 0 when total Org <= 0.
  */
 export function normalizedOrgShare(orgByParty: Map<string, number>, partyId: string): number {
   const ownOrg = Math.max(0, orgByParty.get(partyId) ?? 0);
@@ -135,10 +117,8 @@ export function orgVoteWeight(orgByParty: Map<string, number>, partyId: string):
 }
 
 /**
- * Maximum org-equivalent a candidate can reach from pure personal pull (no
- * party machinery). Well below a real party's normalized org share, so building
- * party organisation remains the path to winning; this only rescues ~0-org
- * candidates from a literal zero. See #0671.
+ * Maximum org-equivalent reachable from personal pull alone, rescuing 0-org
+ * candidates without replacing party-org building.
  */
 export const PERSONAL_ORG_FLOOR_CAP = 0.1;
 
@@ -167,18 +147,9 @@ export function applyVoteReachFloor(reach: number): number {
 }
 
 /**
- * Tenure fatigue for politicalInfluence / favorability: erodes the
- * tenure-holder's effective stats per consecutive term beyond the first.
- *
- * Without this, campaigning characters asymptotically pin near 100 while
- * non-campaigners decay, producing a permanent gap that re-arms every
- * election. Gated on tracked tenure (US President, Senate, House); absent
- * tenure data returns exactly 1.0, so single-election balance tests are
- * unaffected.
- *
- * Returns a retention FRACTION, not a points subtraction: a flat points
- * charge is regressive against low-stat candidates and can zero out an
- * ordinary officeholder. Callers scale the stat (stat * retention).
+ * Multiplicative retention factor eroding influence/favorability per consecutive
+ * term beyond the first (`US President/Senate/House`); returns 1.0 when absent
+ * and avoids regressive flat-point deductions against low-stat candidates.
  */
 export const PERSONAL_STAT_TENURE_EROSION_PER_TERM = 0.03;
 export const PERSONAL_STAT_TENURE_EROSION_MAX = 0.15;
@@ -244,21 +215,9 @@ export function supportMoodMultiplier(support: number | undefined): number {
 }
 
 /**
- * Party-baseline registration multiplier: a structural vote-weight scalar,
- * distinct from `regResistanceMultiplier` (a 1.0-1.3x persuasion tilt).
- *
- * Without it, seeded polling enters the vote kernel only through Org's
- * `share^0.2` curve, so a low-polling party pays a small penalty. Weighting
- * by `share^REG_BASELINE_EXPONENT` (concave, sqrt by default) makes the
- * partisan baseline bite: 2.5% registration ~ 0.16x, 45-50% ~ 0.67-0.71x.
- *
- * Input is the party's current `statePartyOrg.registration` (0-100). The host
- * decides whether a region uses this baseline; UK regions opt in, others are
- * unchanged so existing peel and resistance curves are not double-counted.
- *
- * COMPATIBILITY CONTRACT: returns exactly 1.0 when the baseline lane is not
- * enabled (undefined or non-finite input). Once a region has registration
- * data, a party with no row is passed 0 and floored at `REG_BASELINE_MIN_SHARE`.
+ * Structural registration baseline multiplier (`share^REG_BASELINE_EXPONENT`, floored
+ * at `REG_BASELINE_MIN_SHARE`), distinct from `regResistanceMultiplier`. Returns 1.0
+ * when registration baseline data is disabled/absent.
  */
 export const REG_BASELINE_EXPONENT = 0.5;
 export const REG_BASELINE_MIN_SHARE = 0.005;
@@ -302,31 +261,13 @@ export function buildCurrentRegistrationBaseline(
 }
 
 // ─── §7.3.2 swing-flow curves ───────────────────────────────────────────────
-//
-// High-Reg incumbents must not win the electoral count while losing the
-// popular vote in close cycles. Calibrated so:
-//
-//   - Newcomer parties (Reg ≈ 0): ~20% transferable, 0% resistance →
-//     ~20% effective peel.
-//   - Entrenched parties (Reg ≈ 100): ~10% transferable, ~50% resisting
-//     → ~5% effective peel. A tilt, not a wall.
-//   - Crossover around Reg=40-60. Quadratic shape preserved.
-//
-// Numbers verifiable in voteDistributionSwingFlow.test.ts under
-// "transferableShare curve" / "persuasionResistance curve".
+// Calibrated from ~20% effective peel for newcomers (Reg=0) to ~5% for entrenched
+// parties (Reg=100) via quadratic transferableShare and persuasionResistance curves.
 
 /**
- * Maximum share of a party's nominal vote that can be peeled by
- * persuasion in one election. Per §7.3.2, higher own Reg = larger
- * absolute pool (more voters present) but smaller transferable fraction
- * (entrenched). Quadratic shape, concave down:
- *
- *   transferable_share(0)   = 0.20
- *   transferable_share(50)  = 0.20 + (0.10−0.20) × (50/100)^1.5 ≈ 0.165
- *   transferable_share(100) = 0.10
- *
- * Backward-compat: undefined / NaN / negative reg returns 0.20 (the
- * "no Reg data" baseline matches the bootstrap-deferred state).
+ * Maximum share of a party's nominal vote transferable by persuasion in one
+ * election (concave quadratic from 0.20 at Reg 0 to 0.10 at Reg 100; 0.20 fallback
+ * when Reg data is missing/negative).
  */
 export const TRANSFERABLE_SHARE_NO_REG = 0.2;
 export const TRANSFERABLE_SHARE_FULL_REG = 0.1;
@@ -360,18 +301,9 @@ export function persuasionResistance(reg: number | undefined): number {
 }
 
 /**
- * Effective peelable fraction of a party's nominal vote — the single
- * multiplier the swing-flow engine applies to persuasion drivers:
- *
- *   eff_peel(reg) = transferableShare(reg) × (1 − persuasionResistance(reg))
- *
- *   eff_peel(undefined / no Reg data) = 0.20 × 1.00  = 0.200
- *   eff_peel(50)                      ≈ 0.165 × 0.875 ≈ 0.144
- *   eff_peel(100)                     = 0.10 × 0.50  = 0.050
- *
- * Exported so the driver-display layer can scale its "pp" rows by the SAME
- * fraction the engine uses (UI honesty: displayed driver magnitudes must not
- * overstate the real vote impact by the 5-20x pre-peel factor).
+ * Effective peelable fraction of a party's nominal vote:
+ * `transferableShare(reg) * (1 - persuasionResistance(reg))` (~0.200 at Reg 0 to 0.050
+ * at Reg 100). Exported so driver displays match exact engine vote scaling.
  */
 export function effectivePeelableFraction(reg: number | undefined): number {
   return transferableShare(reg) * (1 - persuasionResistance(reg));

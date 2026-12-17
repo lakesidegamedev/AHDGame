@@ -31,6 +31,8 @@ export interface NewsPost {
   parentId?: ObjectId;
   authorId: ObjectId;
   authorName: string;
+  /** Publication-time identity. Renaming a company does not rewrite old articles. */
+  publisher?: { id: string; name: string };
   authorAvatarUrl?: string;
   authorParty?: string;
   title?: string;

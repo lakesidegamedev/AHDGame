@@ -163,6 +163,38 @@ describe("placeUnsoldBondUnits", () => {
     db.collection("bondMarketPools");
   });
 
+  it("does not place previously unsold sovereign units during a lockout", async () => {
+    const bond = {
+      _id: new ObjectId(),
+      issuerType: "sovereign",
+      countryId: "US",
+      currencyCode: "USD",
+      maturityTurn: 640,
+      couponRate: 5,
+      unsoldUnits: 100,
+      publicFloat: 0,
+      totalIssued: 0,
+    };
+    db.collectionMocks.bonds.find.mockReturnValue({
+      sort: () => ({ toArray: async () => [bond] }),
+    });
+    const budgets = db.collection("federalBudget");
+    budgets.find.mockReturnValue({ toArray: async () => [{ _id: "federal" }] });
+    db.collectionMocks.bondMarketPools.find.mockReturnValue({
+      toArray: async () => [{ _id: "USD", cashLocal: 150_000, targetCashLocal: 0 }],
+    });
+    vi.mocked(loadBondQuote).mockResolvedValue({ askPerUnit: 1_020 } as never);
+
+    const result = await placeUnsoldBondUnits(db as unknown as Db, 600, new Date());
+
+    expect(result.unitsPlaced).toBe(0);
+    expect(loadBondQuote).not.toHaveBeenCalled();
+    expect(budgets.find).toHaveBeenCalledWith(
+      { _id: { $in: ["federal"] }, marketAccessLockedUntilTurn: { $gt: 600 } },
+      { projection: { _id: 1 } }
+    );
+  });
+
   it("places company bonds when an older sovereign issue cannot use the cash reserve", async () => {
     db.collection("exchangeRates").find.mockReturnValue({
       toArray: async () => [{ currencyCode: "USD", rate: 1 }],

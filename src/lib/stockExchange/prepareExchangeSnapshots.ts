@@ -1,3 +1,4 @@
+import { decodeCorporationSnapshots } from "@/lib/db/sectorSnapshot";
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 
@@ -27,9 +28,11 @@ export async function prepareExchangeSnapshots(currentTurn: number, db?: Db) {
     { $set: { hiddenFromExchange: false } }
   );
   const corporations = await corporationsHandle
-    .find(
+    .find<Buffer>(
       { hiddenFromExchange: { $ne: true }, isPrivate: { $ne: true } },
       {
+        batchSize: 4_000,
+        raw: true,
         // The snapshot quotes name/ticker/price/share count and the
         // currency needed to restate them. It never reads a balance sheet,
         // portfolio or settlement history, and this is every public corp.
@@ -59,7 +62,8 @@ export async function prepareExchangeSnapshots(currentTurn: number, db?: Db) {
       }
     )
     .sort({ createdAt: -1 })
-    .toArray();
+    .toArray()
+    .then(decodeCorporationSnapshots);
 
   if (corporations.length === 0) return { kind: "early" as const, value: undefined };
 

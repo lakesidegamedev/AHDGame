@@ -32,10 +32,18 @@ export interface RateLimitResult {
 }
 
 const store = new Map<string, Entry>();
+const MAX_ENTRIES = 10_000;
+const EXPIRY_SWEEP_BATCH = 16;
+let expiryScan = store.entries();
 
-function prune() {
-  const now = Date.now();
-  for (const [key, entry] of store.entries()) {
+function prune(now: number) {
+  for (let scanned = 0; scanned < EXPIRY_SWEEP_BATCH; scanned++) {
+    const next = expiryScan.next();
+    if (next.done) {
+      expiryScan = store.entries();
+      break;
+    }
+    const [key, entry] = next.value;
     if (entry.resetAt < now) store.delete(key);
   }
 }
@@ -53,19 +61,24 @@ export function checkRateLimit(
   windowMs = DEFAULT_WINDOW_MS
 ): RateLimitResult {
   if (!identifier || identifier === "unknown") {
-    // Unknown IPs share a single bucket — prevents the "no IP = no limit" bypass
-    // while still allowing legitimate proxied traffic at a reduced rate.
+    // Unknown IPs share a single bucket to keep the quota enforceable.
     identifier = "__unknown_ip__";
   }
 
   const now = Date.now();
-  if (store.size > 10_000) prune();
+  prune(now);
 
   let entry = store.get(identifier);
+  // Map order keeps recent quotas when a new key needs room.
+  store.delete(identifier);
   if (!entry || entry.resetAt < now) {
+    if (store.size >= MAX_ENTRIES) {
+      const oldest = store.keys().next();
+      if (!oldest.done) store.delete(oldest.value);
+    }
     entry = { count: 0, resetAt: now + windowMs };
-    store.set(identifier, entry);
   }
+  store.set(identifier, entry);
 
   entry.count++;
   const remaining = Math.max(0, maxRequests - entry.count);

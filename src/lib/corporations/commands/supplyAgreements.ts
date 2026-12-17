@@ -63,7 +63,14 @@ import type { SupplyAgreementPricing } from "@/lib/db/types/supplyAgreement";
 
 type AgreementTerms = Pick<
   SupplyAgreement,
-  "commodity" | "stateId" | "volumeCap" | "pricePremium" | "exclusive" | "durationTurns"
+  | "commodity"
+  | "stateId"
+  | "volumeCap"
+  | "volumeMode"
+  | "outputShare"
+  | "pricePremium"
+  | "exclusive"
+  | "durationTurns"
 > &
   SupplyAgreementPricing;
 
@@ -128,6 +135,8 @@ export function makeOffer(args: {
     revision: args.revision,
     proposedByCorpId: args.proposedByCorpId,
     volumeCap: args.terms.volumeCap,
+    ...(args.terms.volumeMode ? { volumeMode: args.terms.volumeMode } : {}),
+    ...(args.terms.outputShare !== undefined ? { outputShare: args.terms.outputShare } : {}),
     pricePremium: args.terms.pricePremium,
     ...pricingFieldsOf(args.terms),
     exclusive: args.terms.exclusive,
@@ -366,11 +375,18 @@ export async function proposeSupplyAgreement(request: Request, initiatingCorpId:
     }
 
     const now = new Date();
+    const volumeFields =
+      body.volumeMode === "output_share" && body.outputShare !== undefined
+        ? { volumeMode: "output_share" as const, outputShare: body.outputShare }
+        : body.volumeMode === "fixed_units"
+          ? { volumeMode: "fixed_units" as const }
+          : {};
     const openingOffer = makeOffer({
       revision: 1,
       proposedByCorpId: initiator._id,
       terms: {
         volumeCap,
+        ...volumeFields,
         ...pricing.terms,
         exclusive: body.exclusive,
         ...(body.durationTurns !== undefined ? { durationTurns: body.durationTurns } : {}),
@@ -398,6 +414,7 @@ export async function proposeSupplyAgreement(request: Request, initiatingCorpId:
       commodity,
       ...(stateId ? { stateId } : {}),
       volumeCap,
+      ...volumeFields,
       ...pricing.terms,
       exclusive: body.exclusive,
       ...(body.durationTurns !== undefined ? { durationTurns: body.durationTurns } : {}),
@@ -556,6 +573,10 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
       }
       const acceptedTerms = {
         volumeCap: currentOffer.volumeCap,
+        ...(currentOffer.volumeMode ? { volumeMode: currentOffer.volumeMode } : {}),
+        ...(currentOffer.outputShare !== undefined
+          ? { outputShare: currentOffer.outputShare }
+          : {}),
         pricePremium: acceptedPremium,
         ...acceptedPricing,
         exclusive: currentOffer.exclusive,
@@ -680,11 +701,18 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
 
       const now = new Date();
       const revision = currentOffer.revision + 1;
+      const counterVolumeFields =
+        body.volumeMode === "output_share" && body.outputShare !== undefined
+          ? { volumeMode: "output_share" as const, outputShare: body.outputShare }
+          : body.volumeMode === "fixed_units"
+            ? { volumeMode: "fixed_units" as const }
+            : {};
       const offer = makeOffer({
         revision,
         proposedByCorpId: corp._id,
         terms: {
           volumeCap: body.volumeCap,
+          ...counterVolumeFields,
           ...counterPricing.terms,
           exclusive: body.exclusive,
           ...(body.durationTurns !== undefined ? { durationTurns: body.durationTurns } : {}),
@@ -695,6 +723,7 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
       const update: UpdateFilter<SupplyAgreement> = {
         $set: {
           volumeCap: body.volumeCap,
+          ...counterVolumeFields,
           ...counterPricing.terms,
           exclusive: body.exclusive,
           proposedByCorpId: corp._id,

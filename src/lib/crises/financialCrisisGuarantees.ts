@@ -15,6 +15,7 @@ import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { bankGuaranteesCollection } from "@/lib/db/repositories/bankGuarantees";
+import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 
 interface FundedGuarantee {
   _id: string;
@@ -242,6 +243,9 @@ export async function processFinancialCrisisGuarantees(
       currencyCode: exactOptionalField(currencyCodePresent, refundBudget.currencyCode),
     };
     const cashLedger = source.cashLedger;
+    const resetTarget = cashLedger
+      ? (await loadResetTreasuryCashTargets(db, [guarantee.countryId])).get(guarantee.countryId)
+      : undefined;
     const result = await settleTransition(db, {
       key: `${guarantee._id}:expiry`,
       kind: "financial_crisis_guarantee_refund",
@@ -259,9 +263,13 @@ export async function processFinancialCrisisGuarantees(
         {
           kind: "credit",
           amount: available,
-          collection: "federalBudget",
-          filter: treasuryFilter,
-          path: cashLedger ? "treasuryCashLocal" : "treasuryBalance",
+          collection: resetTarget ? resetTarget.collection : "federalBudget",
+          filter: resetTarget ? resetTarget.filter : treasuryFilter,
+          path: resetTarget
+            ? resetTarget.path
+            : cashLedger
+              ? "treasuryCashLocal"
+              : "treasuryBalance",
           note: "Return unused coverage to its funding treasury",
         },
       ],
@@ -331,15 +339,21 @@ function legacyRefundSource(
       leg.kind === "debit" &&
       leg.applied === true &&
       leg.amount === escrowCredit.amount &&
-      leg.collection === "federalBudget" &&
-      (leg.path === "treasuryCashLocal" || leg.path === "treasuryBalance") &&
-      typeof leg.filter?._id === "string" &&
-      leg.filter.countryId === guarantee.countryId
+      ((leg.collection === "federalBudget" &&
+        (leg.path === "treasuryCashLocal" || leg.path === "treasuryBalance") &&
+        typeof leg.filter?._id === "string" &&
+        leg.filter.countryId === guarantee.countryId) ||
+        (leg.collection === "resetNationalTreasuries" &&
+          leg.path === "cash" &&
+          leg.filter?._id === guarantee.countryId))
   );
   if (!debit || typeof debit.filter?._id !== "string") return undefined;
   return {
-    treasuryId: debit.filter._id,
-    cashLedger: debit.path === "treasuryCashLocal",
+    treasuryId:
+      debit.collection === "resetNationalTreasuries"
+        ? (guarantee.treasuryId ?? debit.filter._id)
+        : debit.filter._id,
+    cashLedger: debit.path === "treasuryCashLocal" || debit.path === "cash",
   };
 }
 

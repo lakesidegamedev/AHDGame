@@ -13,6 +13,12 @@ export const RUNTIME_ACTIVITYLOG: CollectionEntry[] = [
   { name: "checkpointRuns", category: "runtime" },
 
   {
+    name: "retentionDownsampleStates",
+    category: "runtime",
+    notes: "One downsample transition per series. Resets with the series history.",
+  },
+
+  {
     name: "singleplayerRuntime",
     category: "runtime",
     notes: "Local pause state resets with the world.",
@@ -428,6 +434,13 @@ export const RUNTIME_ACTIVITYLOG: CollectionEntry[] = [
     category: "runtime",
     notes:
       "Durable long-horizon GDP/population series (#2100): one doc per (world, country, region, metric, turn), every turn retained under the world-raw-full policy. Wiped on reset, rebuilt by play.",
+  },
+
+  {
+    name: "industryConcentrationHistory",
+    category: "runtime",
+    notes:
+      "Periodic national industry concentration snapshots (direct HHI, cross-ownership MHHI, top-1/top-3 share) recorded during antitrust compliance turns. Wiped on reset, rebuilt by play.",
   },
 
   {

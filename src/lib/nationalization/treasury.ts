@@ -29,6 +29,13 @@ import {
   type TreasuryCashOptions,
   FLOW_ACCOUNTING,
 } from "./treasuryLedger";
+import {
+  cashCreditLegTarget,
+  cashDebitLegTarget,
+  type ResetTreasuryCashTarget,
+} from "@/lib/resetFinance/treasuryTarget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
 import type { BankingTransition, TransitionProjection } from "@/lib/banking/rules/boundary";
 import { resumeSettlement, settleTransition } from "@/lib/banking/settlementJournal";
 import { type MoneyMoveRecordLeg } from "@/lib/banking/moneyMove";
@@ -102,8 +109,15 @@ function fundedTreasuryExpenseTransition(input: {
   now: Date;
   witness: TreasuryWitness & { key: string };
   effects?: TransitionProjection[];
+  resetTarget?: ResetTreasuryCashTarget;
 }): BankingTransition {
   const { countryId, amount, witness } = input;
+  const debitTarget = cashDebitLegTarget(
+    input.resetTarget ? new Map([[countryId, input.resetTarget]]) : undefined,
+    countryId,
+    { countryId },
+    amount
+  );
   return {
     key: `treasury-nationalization:${witness.key}`,
     kind: "treasury_funded_expense",
@@ -113,9 +127,9 @@ function fundedTreasuryExpenseTransition(input: {
       {
         kind: "debit",
         amount,
-        collection: "federalBudget",
-        filter: { countryId, treasuryCashLocal: { $gte: amount } },
-        path: "treasuryCashLocal",
+        collection: debitTarget.collection,
+        filter: debitTarget.filter,
+        path: debitTarget.path,
         note: "Fund the nationalization or SOE expense from spendable Treasury cash",
       },
       { kind: "burn", amount, note: "Settle the expense outside Treasury cash" },
@@ -192,6 +206,7 @@ async function incTreasuryBalance(
       turn: ledger.context.turn,
       now,
       witness: { ...witness, key: witness.key },
+      resetTarget: ledger.context.resetTreasuryTargets?.get(countryId),
     });
     const result = await settleTransition(db, transition);
     if (result.status === "rejected" || result.status === "partial") {
@@ -418,6 +433,10 @@ export async function creditTreasuryProceedsPaired(
   }).anchorRate;
   const valuation = { currencyCode: currency, localPerAnchor: rate };
   const treasury = await loadTreasuryAccount(db, input.countryId);
+  const creditTarget = cashCreditLegTarget(context.resetTreasuryTargets, input.countryId, {
+    _id: treasury._id,
+    countryId: input.countryId,
+  });
   const settled = await settleTransition(db, {
     key: `treasury-proceeds:${input.key}`,
     kind: "treasury_paired_proceeds",
@@ -428,9 +447,9 @@ export async function creditTreasuryProceedsPaired(
         kind: "credit",
         amount,
         valuation,
-        collection: "federalBudget",
-        filter: { _id: treasury._id, countryId: input.countryId },
-        path: "treasuryCashLocal",
+        collection: creditTarget.collection,
+        filter: creditTarget.filter,
+        path: creditTarget.path,
         note: "Deliver the proceeds to spendable Treasury cash",
       },
       {
@@ -530,9 +549,10 @@ export async function collectFundedCorporationPayment(
         kind: "credit",
         amount: treasuryAmount,
         valuation: { currencyCode: treasuryCurrency, localPerAnchor: treasuryRate },
-        collection: "federalBudget",
-        filter: { _id: treasury._id, countryId: input.countryId },
-        path: "treasuryCashLocal",
+        ...cashCreditLegTarget(context.resetTreasuryTargets, input.countryId, {
+          _id: treasury._id,
+          countryId: input.countryId,
+        }),
         note: "Deliver the payment to spendable Treasury cash",
       },
     ],
@@ -797,10 +817,32 @@ export async function drawFromTreasury(
     if (!Number.isFinite(corporationAmount) || corporationAmount <= 0)
       return { ok: false as const, error: "Draw conversion is outside the supported range." };
     const funded = options.context?.treasuryCashLedgerEnabled === true;
+    const resetTarget = funded
+      ? options.context?.resetTreasuryTargets?.get(input.countryId)
+      : undefined;
+    if (resetTarget) {
+      const resetDebit = await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(
+        db
+      ).updateOne(
+        { ...resetTarget.filter, cash: { $gte: amount } },
+        { $inc: { cash: -amount }, $set: { updatedAt: now } }
+      );
+      if (resetDebit.matchedCount !== 1)
+        return {
+          ok: false as const,
+          error: "Treasury has insufficient spendable cash for this draw.",
+        };
+    }
     const debit = await federalBudgetCollection(db).updateOne(
-      { _id: budget._id, ...(funded ? { treasuryCashLocal: { $gte: amount } } : {}) },
       {
-        $inc: { treasuryBalance: -amount, ...(funded ? { treasuryCashLocal: -amount } : {}) },
+        _id: budget._id,
+        ...(funded && !resetTarget ? { treasuryCashLocal: { $gte: amount } } : {}),
+      },
+      {
+        $inc: {
+          treasuryBalance: -amount,
+          ...(funded && !resetTarget ? { treasuryCashLocal: -amount } : {}),
+        },
         $set: { updatedAt: now },
       }
     );
@@ -916,6 +958,10 @@ export async function remitToTreasury(
     const amountAnchor = amount / corporationRate;
     const treasuryAmount = roundSavingsAmount(amountAnchor * treasuryRate, treasuryCurrency);
     const treasury = await loadTreasuryAccount(db, input.countryId);
+    const creditTarget = cashCreditLegTarget(context.resetTreasuryTargets, input.countryId, {
+      _id: treasury._id,
+      countryId: input.countryId,
+    });
     const settled = await settleTransition(db, {
       key,
       kind: "soe_profit_remittance",
@@ -935,9 +981,9 @@ export async function remitToTreasury(
           kind: "credit",
           amount: treasuryAmount,
           valuation: { currencyCode: treasuryCurrency, localPerAnchor: treasuryRate },
-          collection: "federalBudget",
-          filter: { _id: treasury._id, countryId: input.countryId },
-          path: "treasuryCashLocal",
+          collection: creditTarget.collection,
+          filter: creditTarget.filter,
+          path: creditTarget.path,
           note: "Deliver the remittance to spendable Treasury cash",
         },
       ],
@@ -1086,8 +1132,14 @@ function soeRemittanceOwnershipError(
   )
     return "does not debit this enterprise's cash";
   if (
-    !validFrozenLeg(credit, "credit", "federalBudget", "treasuryCashLocal") ||
-    credit.filter?.countryId !== input.countryId
+    !(
+      validFrozenLeg(credit, "credit", "federalBudget", "treasuryCashLocal") &&
+      credit.filter?.countryId === input.countryId
+    ) &&
+    !(
+      validFrozenLeg(credit, "credit", "resetNationalTreasuries", "cash") &&
+      credit.filter?._id === input.countryId
+    )
   )
     return "does not credit this country's Treasury cash";
   if (receipt.event?.command !== "turn.soe.remittance" || receipt.event.subjectId !== corpId)

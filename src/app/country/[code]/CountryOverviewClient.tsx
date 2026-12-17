@@ -8,7 +8,6 @@ import dynamic from "next/dynamic";
 import BackButton from "@/components/BackButton";
 import { HeroImage } from "@/components/HeroImage";
 import { Avatar } from "@/components/Avatar";
-import { Skeleton } from "@/components/ui";
 import type { CountryAvailability, CountryAvailabilityState } from "@/lib/countryAvailability";
 import {
   type CountryId,
@@ -301,12 +300,7 @@ function LeaderStatItem({
   return (
     <HeaderStat label={label}>
       {loading ? (
-        // Silhouette of the loaded avatar + name row so the figure doesn't pop
-        // from a placeholder to content.
-        <div className="flex h-7 items-center gap-2" aria-hidden>
-          <Skeleton className="h-6 w-6 shrink-0 rounded-full" />
-          <Skeleton className="h-4 w-24" />
-        </div>
+        <span className="text-body text-muted">Loading officeholder…</span>
       ) : !leader ? (
         <span className="text-body-lg text-muted">Vacant</span>
       ) : leader.characterId ? (
@@ -360,7 +354,7 @@ function ApprovalStat({
   return (
     <HeaderStat label="Approval">
       {loading ? (
-        <Skeleton className="h-6 w-14" aria-hidden />
+        <span className="text-body text-muted">Loading approval…</span>
       ) : data?.approval != null ? (
         <span
           className={`text-body-lg font-semibold tabular-nums ${

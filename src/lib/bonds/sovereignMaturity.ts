@@ -12,10 +12,12 @@ import { type CountryId, getCountryConfig } from "@/lib/constants/countries";
 import { getBankId } from "@/lib/centralBank/helpers";
 import {
   FORCED_ROLLOVER_MATURITY,
+  hasRolloverHaircut,
   rollOverUnfundedSovereignPoolFloat,
 } from "./forcedSovereignRollover";
 import { sovereignCredibilitySpread } from "@/lib/centralBank/marketEffects";
 import { sovereignCreditSpreadPp } from "@/lib/bonds/rules/sovereignCreditSpread";
+import { currentSovereignCreditRating } from "@/lib/budget/rules/sovereignRate";
 import {
   type SovereignMaturityCashLeg,
   type SovereignMaturityLiveTargets,
@@ -43,6 +45,9 @@ import {
   getSovereignCouponRate,
 } from "./sovereign";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -57,7 +62,8 @@ export async function settleSovereignBondMaturity(
     "countryId" | "couponRate" | "totalIssued" | "restructureHaircutPercent" | "currencyCode"
   >,
   repaymentLocal = bond.totalIssued,
-  bankRepaymentLocal = 0
+  bankRepaymentLocal = 0,
+  turn?: number
 ): Promise<{ amountLocal: number; currencyCode: CurrencyCode } | null> {
   if (!bond.countryId) return null;
   const budgetId = getNationalBudgetId(bond.countryId);
@@ -93,7 +99,7 @@ export async function settleSovereignBondMaturity(
     restructureHaircutPercent: bond.restructureHaircutPercent ?? null,
   });
   const annualCouponCost = (bond.couponRate / 100) * bond.totalIssued;
-  const budgetUpdate = applySovereignDebtAdjustment(budget, -maturedFace, -annualCouponCost);
+  const budgetUpdate = applySovereignDebtAdjustment(budget, -maturedFace, -annualCouponCost, turn);
 
   const landed = await federalBudgetCollection(db).updateOne(
     { _id: budgetId },
@@ -120,20 +126,33 @@ export async function settleSovereignBondMaturity(
 export function marketSovereignRolloverCoupon(
   db: Db,
   countryId: CountryId,
-  wave?: SovereignMaturityWave
+  wave: SovereignMaturityWave | undefined,
+  turn: number
 ): Promise<number> {
   const cached = wave?.rolloverCouponByCountry.get(countryId);
   if (cached) return cached;
-  const coupon = loadMarketSovereignRolloverCoupon(db, countryId);
+  const coupon = loadMarketSovereignRolloverCoupon(db, countryId, turn);
   wave?.rolloverCouponByCountry.set(countryId, coupon);
   return coupon;
 }
 
-async function loadMarketSovereignRolloverCoupon(db: Db, countryId: CountryId): Promise<number> {
+async function loadMarketSovereignRolloverCoupon(
+  db: Db,
+  countryId: CountryId,
+  turn: number
+): Promise<number> {
   const [budget, centralBank, democraticSpreadPp] = await Promise.all([
     federalBudgetCollection(db).findOne(
       { _id: getNationalBudgetId(countryId) },
-      { projection: { creditRating: 1 } }
+      {
+        projection: {
+          creditRating: 1,
+          debtToGdpRatio: 1,
+          sovereignCrisisState: 1,
+          lastDefaultTurn: 1,
+          crisisChoice: 1,
+        },
+      }
     ),
     centralBanksCollection(db).findOne(
       { _id: getBankId(countryId) },
@@ -148,7 +167,7 @@ async function loadMarketSovereignRolloverCoupon(db: Db, countryId: CountryId): 
     FORCED_ROLLOVER_MATURITY,
     (centralBank ? sovereignCredibilitySpread(centralBank.chairInfamy ?? 0) : 0) +
       democraticSpreadPp,
-    sovereignCreditSpreadPp(budget?.creditRating)
+    sovereignCreditSpreadPp(budget && currentSovereignCreditRating(budget, turn))
   );
 }
 
@@ -398,7 +417,7 @@ export async function settleFundedSovereignBondMaturity(
   }
   const currentBond = await bondsCollection(db).findOne(
     { _id: bond._id },
-    { projection: { sovereignMaturityClaim: 1 } }
+    { projection: { sovereignMaturityClaim: 1, restructureHaircutPercent: 1 } }
   );
   const currentQuote = currentBond?.sovereignMaturityClaim;
   if (!currentQuote || currentQuote.id !== claimId)
@@ -515,23 +534,54 @@ export async function settleFundedSovereignBondMaturity(
     return { ...recovered, cashPaidLocal: cashAmountLocal };
   }
 
+  const resetTarget =
+    input.maturityWave?.resetTreasuryTargets?.get(sourceCountryId) ??
+    (input.maturityWave
+      ? undefined
+      : (await loadResetTreasuryCashTargets(db, [sourceCountryId])).get(sourceCountryId));
   if (quote.escrowLocal < cashAmountLocal) {
-    const currentBudget = await federalBudgetCollection(db).findOne(
-      { _id: budgetId, ...frozenBudgetIdentity },
-      { projection: { treasuryCashLocal: 1 } }
-    );
-    const cashOnHand = Math.max(0, currentBudget?.treasuryCashLocal ?? 0);
+    let cashOnHand = 0;
+    if (resetTarget) {
+      if (Object.keys(frozenBudgetIdentity).length > 0) {
+        const matched = await federalBudgetCollection(db).findOne(
+          { _id: budgetId, ...frozenBudgetIdentity },
+          { projection: { _id: 1 } }
+        );
+        if (!matched) return null;
+      }
+      const resetRow = await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(
+        db
+      ).findOne(resetTarget.filter, { projection: { cash: 1 } });
+      cashOnHand = Math.max(0, resetRow?.cash ?? 0);
+    } else {
+      const currentBudget = await federalBudgetCollection(db).findOne(
+        { _id: budgetId, ...frozenBudgetIdentity },
+        { projection: { treasuryCashLocal: 1 } }
+      );
+      cashOnHand = Math.max(0, currentBudget?.treasuryCashLocal ?? 0);
+    }
     if (cashOnHand < cashAmountLocal - quote.escrowLocal) {
-      // An unfundable maturity first rolls its pool holding into a par
-      // replacement bond: the pool takes new paper, not cash. Retry once on
-      // the rebased claim.
-      if (!quote.forcedRollover && quote.escrowLocal === 0 && bond.countryId) {
+      // Roll unfunded pool units into a par replacement before trying another market sale.
+      if (
+        !quote.forcedRollover &&
+        quote.fundingAttemptTurn === undefined &&
+        bond.countryId &&
+        bond.publicFloat > 0 &&
+        // The fresh claim read already excludes restructured bonds from a
+        // par rollover. Eligible bonds still get the full live stock check.
+        !hasRolloverHaircut(currentBond)
+      ) {
         const rolled = await rollOverUnfundedSovereignPoolFloat(db, {
           bond: (await bondsCollection(db).findOne({ _id: bond._id })) ?? bond,
           claim: quote,
           turn,
           now,
-          couponRate: await marketSovereignRolloverCoupon(db, bond.countryId, input.maturityWave),
+          couponRate: await marketSovereignRolloverCoupon(
+            db,
+            bond.countryId,
+            input.maturityWave,
+            turn
+          ),
           budgetId,
           client: transactionClient,
           consolidateReplacement: input.consolidateRollover === true,
@@ -568,9 +618,11 @@ export async function settleFundedSovereignBondMaturity(
         couponRate: await marketSovereignRolloverCoupon(
           db,
           budget.countryId as CountryId,
-          input.maturityWave
+          input.maturityWave,
+          turn
         ),
         scope: "holders",
+        maturityWave: input.maturityWave,
         turn,
         now,
         consolidateReplacement: input.consolidateRollover === true,
@@ -632,13 +684,18 @@ export async function settleFundedSovereignBondMaturity(
             currencyCode: quote.currencyCode,
             localPerAnchor: quote.treasuryLocalPerAnchor,
           },
-          collection: "federalBudget",
-          filter: {
-            _id: budgetId,
-            ...frozenBudgetIdentity,
-            treasuryCashLocal: { $gte: treasuryDebitLocal },
-          },
-          path: "treasuryCashLocal",
+          collection: resetTarget ? resetTarget.collection : "federalBudget",
+          filter: resetTarget
+            ? {
+                ...resetTarget.filter,
+                cash: { $gte: treasuryDebitLocal },
+              }
+            : {
+                _id: budgetId,
+                ...frozenBudgetIdentity,
+                treasuryCashLocal: { $gte: treasuryDebitLocal },
+              },
+          path: resetTarget ? resetTarget.path : "treasuryCashLocal",
           note: "Fund frozen sovereign maturity claim from Treasury cash",
         },
         {
@@ -820,7 +877,8 @@ export interface SovereignPrincipalResync {
  */
 export async function resyncSovereignPrincipalFromBonds(
   db: Db,
-  countryId: CountryId
+  countryId: CountryId,
+  turn?: number
 ): Promise<SovereignPrincipalResync | null> {
   const budgetId = getNationalBudgetId(countryId);
   const [budget, bonds] = await Promise.all([
@@ -847,13 +905,20 @@ export async function resyncSovereignPrincipalFromBonds(
   if (!budget || !budget.debt) return null;
   const outstanding = Math.round(sumOutstandingSovereignPrincipal(bonds));
   const stored = budget.debt.principal ?? 0;
-  const terms = sovereignDebtTerms(outstanding, {
-    gdp: budget.gdp ?? 0,
-    gdpSmoothed: budget.gdpSmoothed,
-    investorConfidence: budget.investorConfidence,
-    imfBailoutActive: budget.imfSovereignBailoutActive,
-    sovereignRiskAnchor: budget.sovereignRiskAnchor,
-  });
+  const terms = sovereignDebtTerms(
+    outstanding,
+    {
+      gdp: budget.gdp ?? 0,
+      gdpSmoothed: budget.gdpSmoothed,
+      investorConfidence: budget.investorConfidence,
+      imfBailoutActive: budget.imfSovereignBailoutActive,
+      sovereignRiskAnchor: budget.sovereignRiskAnchor,
+      sovereignCrisisState: budget.sovereignCrisisState,
+      crisisChoice: budget.crisisChoice,
+      lastDefaultTurn: budget.lastDefaultTurn,
+    },
+    turn
+  );
   await federalBudgetCollection(db).updateOne(
     { _id: budgetId },
     {

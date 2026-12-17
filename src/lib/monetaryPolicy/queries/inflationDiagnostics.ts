@@ -35,7 +35,10 @@ import {
   PEGGED_MONEY_GROWTH_COEFF,
   type InflationBreakdown,
 } from "@/lib/budget/inflation";
-import { savingsFlowPressureRatio } from "@/lib/budget/savingsFlowPressure";
+import {
+  buildSavingsFlowPipeline,
+  savingsFlowPressureRatio,
+} from "@/lib/budget/savingsFlowPressure";
 import { calculateFxInflationPressure } from "@/lib/turn/rules/fxInflationPressure";
 import {
   commodityPressureForCountry,
@@ -67,8 +70,6 @@ import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { moneySupplySnapshotsCollection } from "@/lib/db/repositories/moneySupplySnapshots";
 import { statesCollection } from "@/lib/db/repositories/states";
-
-const SAVINGS_FLOW_WINDOW_TURNS = 12;
 
 export interface InflationDiagnosticInputs {
   unemployment: number;
@@ -166,20 +167,10 @@ export async function loadInflationDiagnostics(
     exchangeRatesCollection(db).find({}).toArray(),
     loadCommodityPressureSnapshots(db, currentTurn),
     savingsLedgerCollection(db)
-      .aggregate<{ _id: { countryId: string; type: string }; total: number }>([
-        {
-          $match: {
-            type: { $in: ["deposit", "withdraw"] },
-            turn: { $gte: currentTurn - SAVINGS_FLOW_WINDOW_TURNS },
-          },
-        },
-        {
-          $group: {
-            _id: { countryId: "$countryId", type: "$type" },
-            total: { $sum: "$amount" },
-          },
-        },
-      ])
+      .aggregate<{
+        _id: { countryId: string; type: string };
+        total: number;
+      }>(buildSavingsFlowPipeline(currentTurn))
       .toArray(),
     gameStateCollection(db).findOne(
       { _id: "current" },
@@ -187,7 +178,13 @@ export async function loadInflationDiagnostics(
     ),
     gameConfigCollection(db).findOne(
       { _id: "default" },
-      { projection: { moneySupplyEnabled: 1, inflationRegimeV2Enabled: 1 } }
+      {
+        projection: {
+          moneySupplyEnabled: 1,
+          inflationRegimeV2Enabled: 1,
+          consumerInflationExpectationsEnabled: 1,
+        },
+      }
     ),
     loadTurnTariffInflationExposure(db, currentTurn),
     federalBudgetCollection(db)
@@ -346,6 +343,8 @@ export async function loadInflationDiagnostics(
       bankReserveRequirement: bank.bankReserveRequirement,
       baselineReserveRequirement: defaultReserveRequirement(getEraUnitScale(gameState?.preset)),
       iorbRate: bank.iorbRate,
+      overnightRepoBalance: bank.overnightRepoBalance,
+      externalBroadMoney: bank.externalBroadMoney,
       primeRate,
       forwardGuidance: bank.forwardGuidance,
       credibilityMultiplier: transmissionMultiplier(centralBankScrutiny),
@@ -375,6 +374,9 @@ export async function loadInflationDiagnostics(
       commodityPressure,
       shortagePressure,
       regimeV2Enabled: gameConfig?.inflationRegimeV2Enabled === true,
+      consumerExpectationsEnabled: gameConfig?.consumerInflationExpectationsEnabled === true,
+      expectedInflation: finiteOr(budget?.economicFactors?.expectedInflation, previousInflation),
+      offTargetInflationStreak: finiteOr(budget?.economicFactors?.offTargetInflationStreak, 0),
       forexPressure,
       savingsPressure,
       policyStancePressure,

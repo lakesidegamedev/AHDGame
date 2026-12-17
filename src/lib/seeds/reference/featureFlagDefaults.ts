@@ -98,6 +98,8 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   explicitPlantCostsEnabled: true,
   householdConsumptionEnabled: true,
   productLinesV2Enabled: true,
+  // Opt-in Retail V2 (stock-holding stores, format freight, scope surcharge, routed wholesale): starts off until toggled by an admin.
+  retailV2Enabled: false,
   mediaProductSlatesEnabled: true,
   mediaEditorialEnabled: true,
   mediaOperatingModelsEnabled: true,
@@ -157,6 +159,14 @@ export const NON_GAMEPLAY_GAME_STATE_FIELDS: Readonly<Record<string, string>> = 
   freePartyMovesOpen: "launch window state opened and closed by an admin",
   fastMode: "turn cadence, not a feature",
   eurozoneEnabled: "era-derived: seedForex sets it per preset (no euro before 1999)",
+  appropriationsEnabled:
+    "staged rollout switch: absent means off on fresh and live worlds until an admin enables it in Feature Gates",
+  universalTaxesEnabled:
+    "staged rollout switch: absent means off on fresh and live worlds until an admin enables universal taxes in Feature Gates",
+  annualAppropriationsEnforcementEnabled:
+    "staged rollout switch: absent means preview mode without spending cuts until an admin enables enforcement in Feature Gates",
+  partyPurgeEnabled:
+    "staged rollout switch: absent falls back to PARTY_PURGE_ENABLED (false) until an admin enables Chair instant purge in Feature Gates",
 };
 
 /** gameConfig fields shaped like flags that this policy deliberately does not set. */
@@ -191,6 +201,8 @@ export const NON_GAMEPLAY_GAME_CONFIG_FIELDS: Readonly<Record<string, string>> =
   simSandbox: "sim harness only, never set on a hosted world",
   simTurnPhaseMode: "sim harness only, never set on a hosted world",
   bankConstructionAdmissionClosing: "runtime state: admission close latch",
+  personalLocClosed:
+    "Permanent closure recorded by the operator for this world. Seeding must preserve it during repayment and after retirement.",
   savingsAccountsMode:
     "storage migration (legacy fields to account rows) driven cohort by cohort from the banking rollout route, not a gameplay feature",
   commandEconomyEnabled:

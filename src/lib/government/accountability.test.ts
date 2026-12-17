@@ -64,7 +64,7 @@ describe("government accountability observation", () => {
     ]);
 
     const drains = await observeGovernmentAccountability(mock as unknown as Db);
-    expect(drains.get("US:national:executive")).toBeCloseTo(0.225);
+    expect(drains.get("US:national:executive")).toBeCloseTo(0.3375);
     expect(drains.get("US:national:opposition")).toBeCloseTo(0.01875);
     expect(drains.get("US:national:senateMajority")).toBeCloseTo(0.01875);
     // Half the full chamber, even with other seats vacant, is not a majority.

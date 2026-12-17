@@ -1,5 +1,6 @@
 import * as cron from "node-cron";
 import { logger } from "@/lib/observability/logger";
+import { alertOps } from "@/lib/observability/alertOps";
 import { dispatchNativePush } from "@/lib/nativePush/dispatcher";
 import * as Sentry from "@sentry/nextjs";
 import { trackCheckpoint } from "@/lib/turn/subhour/checkpointTelemetry";
@@ -9,6 +10,7 @@ import { runNppSubhourTick } from "@/lib/turn/subhour/nppSubhourTick";
 import { updateCampaignFogOfWar } from "@/lib/campaigns/fogOfWar";
 import { processTurn, getGameState, initializeGameState } from "./turnSystem";
 import { shouldFireBackupTurn } from "./cron/backupFireGuard";
+import { checkBackupStatus } from "@/lib/ops/backupStatus";
 import { backupTurnSchedule, resolveTurnCronMinute, turnCronSchedule } from "./cron/turnCronMinute";
 import { getProcessingLockState, TURN_LOCK_STALE_MS } from "./turn/processingLock";
 import { recordTurnHeapDelta } from "@/lib/observability/heapWatchdog";
@@ -22,14 +24,19 @@ import { tryFastStaleLockTakeover } from "@/lib/turn/turnLockHolder";
 import { deploymentServiceSlug } from "@/lib/deploymentIdentity";
 import { sweepPlayerRandomEventsRealtime } from "@/lib/events/pree/driver";
 import { persistApiAbuseScan } from "@/lib/api/abuseDetection";
-import { runRetention } from "@/lib/retention/retention";
+import { runDailyRetention } from "@/lib/retention/dailyRetention";
 import { pruneMoneyJournals } from "@/lib/retention/moneyJournalPrune";
 import { pruneProducerReceipts } from "@/lib/retention/producerReceiptPrune";
 import { runAltScoring } from "@/lib/altDetection/run";
 import { runAltDigest } from "@/lib/altDetection/digest";
 import { runShareFillRecoveryPass } from "@/lib/corporations/commands/shareTrading/shareFillAudit";
 import { captureServerProductEvent } from "@/lib/analytics/captureServer";
-import { isCronWorkerProcess, shouldStartHostedBackgroundServices } from "@/lib/startupMode";
+import {
+  assertCronOwner,
+  isCronWorkerProcess,
+  shouldStartHostedBackgroundServices,
+} from "@/lib/startupMode";
+import { isTurnWorkerProcess } from "@/lib/turn/turnWorkerHandoff";
 import { PatreonReconcileLockBusyError, runPatreonReconcile } from "@/lib/patreon/reconcile";
 import { runtimeConfig } from "@/lib/config/runtime";
 import { servicesConfig } from "@/lib/config/services";
@@ -93,15 +100,37 @@ async function runTurnWithHeapDiagnostics(
     rssBytes: after.rss,
     durationMs,
   });
-  // A retry attempt reports to the controller that scheduled it.
-  if (source !== "retry") void turnRetryController.onResult(result);
   return result;
 }
 
-function logCronJobError(job: string, message: string, error: unknown): void {
+type ScheduledTurnOutcome = "advanced" | "skipped" | "failed";
+
+function logScheduledTurnResult(
+  source: "primary" | "backup",
+  result: Awaited<ReturnType<typeof processTurn>>
+): ScheduledTurnOutcome {
+  const data = { source, turn: result.turn, message: result.message };
+  if (!result.success) {
+    logger.error("Cron", "Turn outcome", undefined, { ...data, outcome: "failed" });
+    return "failed";
+  }
+  if (result.turn === 0) {
+    logger.info("Cron", "Turn outcome", { ...data, outcome: "skipped", reason: "lock" });
+    return "skipped";
+  }
+  logger.info("Cron", "Turn outcome", { ...data, outcome: "advanced" });
+  return "advanced";
+}
+
+function logCronJobError(
+  job: string,
+  message: string,
+  error: unknown,
+  data?: Record<string, unknown>
+): void {
   Sentry.withScope((scope) => {
     scope.setTag("job", job);
-    logger.error("cron", message, error, { job });
+    logger.error("cron", message, error, { ...data, job });
   });
 }
 
@@ -113,36 +142,46 @@ const turnRetryController = createTurnRetryController({
   },
 });
 
-let nativePushCron: ReturnType<typeof cron.schedule> | null = null;
+type ScheduledTask = ReturnType<typeof cron.createTask>;
+
+let scheduledTasks: ScheduledTask[] | null = null;
+let lifecycleVersion = 0;
+let lifecycleTail = Promise.resolve();
 let pushDispatchRunning = false;
-let cronJob: ReturnType<typeof cron.schedule> | null = null;
-let stockExchangeRefreshCron: ReturnType<typeof cron.schedule> | null = null;
-let fogOfWarCron: ReturnType<typeof cron.schedule> | null = null;
-let backupCron: ReturnType<typeof cron.schedule> | null = null;
-let stuckLockRecoveryCron: ReturnType<typeof cron.schedule> | null = null;
-let staleLockWatchdogCron: ReturnType<typeof cron.schedule> | null = null;
 let staleLockWatchdogRunning = false;
-
-/**
- * Two full stale windows: twice what the :00/:30 turn crons require before the
- * 5-minute recovery sweep repossesses a lock.
- */
-const STUCK_LOCK_SWEEP_MIN_AGE_MS = 2 * TURN_LOCK_STALE_MS;
-let playerEventsSweepCron: ReturnType<typeof cron.schedule> | null = null;
-let apiAbuseScanCron: ReturnType<typeof cron.schedule> | null = null;
-let retentionCron: ReturnType<typeof cron.schedule> | null = null;
-let moneyJournalPruneCron: ReturnType<typeof cron.schedule> | null = null;
-let altScoringCron: ReturnType<typeof cron.schedule> | null = null;
-let altDigestCron: ReturnType<typeof cron.schedule> | null = null;
-let shareFillRecoveryCron: ReturnType<typeof cron.schedule> | null = null;
-let patreonReconcileCron: ReturnType<typeof cron.schedule> | null = null;
 let patreonReconcileRunning = false;
-let nppSubhourCrons: ReturnType<typeof cron.schedule>[] = [];
 
-function stopNppSubhourCrons(): void {
-  for (const job of nppSubhourCrons) job.stop();
-  nppSubhourCrons = [];
+function destroyTasks(tasks: ScheduledTask[]): void {
+  const failures: unknown[] = [];
+  for (const task of tasks) {
+    try {
+      // Inline node-cron tasks are destroyed synchronously.
+      void task.destroy();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length) throw new AggregateError(failures, "Failed to destroy cron tasks");
 }
+
+function clearSchedule(): void {
+  const tasks = scheduledTasks;
+  scheduledTasks = null;
+  turnRetryController.reset();
+  if (tasks) destroyTasks(tasks);
+}
+
+function canSchedule(env: NodeJS.ProcessEnv): boolean {
+  assertCronOwner(env);
+  return (
+    shouldStartHostedBackgroundServices(env) &&
+    env.CRON_OWNER !== "none" &&
+    isCronWorkerProcess(env) === isTurnWorkerProcess(env)
+  );
+}
+
+/** Wait two stale windows before the recovery sweep repossesses a lock. */
+const STUCK_LOCK_SWEEP_MIN_AGE_MS = 2 * TURN_LOCK_STALE_MS;
 
 /**
  * Share-fill orphan recovery sweep. Staggered to :07/:22/:37/:52
@@ -164,6 +203,8 @@ export const MARKET_TICK_SCHEDULE = "15,45 * * * *";
 /** Patreon benefits and grace expiry are reconciled four times each UTC day. */
 export const PATREON_RECONCILIATION_SCHEDULE = "13 */6 * * *";
 
+const HISTORY_RETENTION_SCHEDULE = "42 4 * * *";
+
 /**
  * Get the cron schedule expression based on game state fastMode setting.
  * - Normal mode: "0 * * * *" (top of every hour), or "30 * * * *" with TURN_CRON_MINUTE=30
@@ -173,15 +214,107 @@ function getCronSchedule(fastMode?: boolean): string {
   return turnCronSchedule(TURN_CRON_MINUTE, fastMode);
 }
 
-/**
- * Initialize and start the cron job for turn processing
- * Runs at the top of every hour by default, or every 30 minutes if fastMode is enabled
- */
-export async function initializeCronJobs() {
-  nativePushCron?.stop();
-  nativePushCron = null;
+function replaceSchedule({
+  restart = false,
+  initializeStateWhenDisabled = false,
+}: {
+  restart?: boolean;
+  initializeStateWhenDisabled?: boolean;
+}): Promise<boolean> {
+  const version = lifecycleVersion;
+  const assertCurrent = () => {
+    if (version !== lifecycleVersion) throw new Error("Cron initialization interrupted by stop");
+  };
+  const result = lifecycleTail.then(async () => {
+    assertCurrent();
+    if (restart && !scheduledTasks) {
+      logger.info(
+        "Cron",
+        "No schedule in this process; restart the turn worker to apply the change."
+      );
+      return false;
+    }
+
+    const env = serverEnv();
+    if (!canSchedule(env)) {
+      if (scheduledTasks) clearSchedule();
+      if (initializeStateWhenDisabled) await initializeGameState();
+      assertCurrent();
+      logger.warn("Cron", "This process does not own the cron schedule");
+      return false;
+    }
+
+    await initializeGameState();
+    assertCurrent();
+    const gameState = await getGameState();
+    assertCurrent();
+    if (!gameState) throw new Error("Game state unavailable for cron initialization");
+
+    clearSchedule();
+    const tasks: ScheduledTask[] = [];
+    try {
+      installSchedule(tasks, gameState.fastMode, env);
+      // All registered tasks run inline, so start failures are synchronous.
+      for (const task of tasks) void task.start();
+      assertCurrent();
+      scheduledTasks = tasks;
+      const turnSchedule = gameState.fastMode
+        ? "every 30 minutes"
+        : TURN_CRON_MINUTE === 0
+          ? "the top of every hour"
+          : `minute ${TURN_CRON_MINUTE} of every hour`;
+      logger.info("Cron", "Cron jobs initialized", { turnSchedule });
+      return true;
+    } catch (error) {
+      scheduledTasks = null;
+      try {
+        destroyTasks(tasks);
+      } catch (rollbackError) {
+        throw new AggregateError([error, rollbackError], "Cron initialization and rollback failed");
+      }
+      throw error;
+    }
+  });
+  lifecycleTail = result.then(
+    () => {},
+    () => {}
+  );
+  return result;
+}
+
+export function initializeCronJobs(options?: {
+  initializeStateWhenDisabled?: boolean;
+}): Promise<boolean> {
+  return replaceSchedule(options ?? {});
+}
+
+function installSchedule(
+  tasks: ScheduledTask[],
+  fastMode: boolean | undefined,
+  env: NodeJS.ProcessEnv
+): void {
+  function register(expression: string, callback: cron.TaskFn, options?: cron.TaskOptions): void {
+    tasks.push(
+      cron.createTask(
+        expression,
+        (context) => {
+          if (scheduledTasks === tasks) return callback(context);
+        },
+        options
+      )
+    );
+  }
+
+  const runScheduledTurn = async (
+    source: "primary" | "backup" | "stuckLockSweep" | "staleLockWatchdog"
+  ) => {
+    const result = await runTurnWithHeapDiagnostics(source);
+    if (scheduledTasks === tasks) void turnRetryController.onResult(result);
+    return result;
+  };
+
   if (runtimeConfig.nativePushEnabled() && !runtimeConfig.singleplayer()) {
-    nativePushCron = cron.schedule("* * * * *", async () => {
+    register("* * * * *", async () => {
       if (pushDispatchRunning) return;
       pushDispatchRunning = true;
       try {
@@ -193,52 +326,9 @@ export async function initializeCronJobs() {
       }
     });
   }
-  // Ensure game state exists
-  await initializeGameState();
-
-  // Stop existing cron jobs if any
-  if (cronJob) {
-    cronJob.stop();
-  }
-  if (stockExchangeRefreshCron) {
-    stockExchangeRefreshCron.stop();
-  }
-  stopNppSubhourCrons();
-  if (fogOfWarCron) {
-    fogOfWarCron.stop();
-  }
-  if (backupCron) {
-    backupCron.stop();
-  }
-  if (stuckLockRecoveryCron) {
-    stuckLockRecoveryCron.stop();
-  }
-  if (staleLockWatchdogCron) {
-    staleLockWatchdogCron.stop();
-  }
-  if (playerEventsSweepCron) {
-    playerEventsSweepCron.stop();
-  }
-  if (shareFillRecoveryCron) {
-    shareFillRecoveryCron.stop();
-  }
-  if (patreonReconcileCron) {
-    patreonReconcileCron.stop();
-    patreonReconcileCron = null;
-  }
-
-  // Get current game state to determine schedule
-  const gameState = await getGameState();
-  const schedule = getCronSchedule(gameState?.fastMode);
-  const scheduleDescription = gameState?.fastMode
-    ? "every 30 minutes"
-    : TURN_CRON_MINUTE === 0
-      ? "the top of every hour"
-      : `minute ${TURN_CRON_MINUTE} of every hour`;
-
   // Create cron job with dynamic schedule based on fastMode
-  cronJob = cron.schedule(
-    schedule,
+  register(
+    getCronSchedule(fastMode),
     async () => {
       // Tick-fired log is outside Sentry.withMonitor on purpose: it proves the
       // node-cron scheduler ran the callback at the expected time. When the
@@ -247,26 +337,23 @@ export async function initializeCronJobs() {
       const tickStartedAt = Date.now();
       try {
         logger.info("Cron", "tick fired", { at: new Date(tickStartedAt).toISOString() });
-        // Wrap the entire callback in Sentry.withMonitor so a check-in fires
-        // on every cron tick — even paused / locked turns. The external
-        // monitor alert is our only signal when the in-process scheduler dies
-        // (see slug comment).
-        await Sentry.withMonitor(
+        // The check-in tracks scheduler liveness across all turn outcomes.
+        const outcome = await Sentry.withMonitor(
           TURN_CRON_MONITOR_SLUG,
-          async () => {
-            const currentState = await getGameState();
-            const modeLabel = currentState?.fastMode ? "Fast Mode" : "Cron";
-            logger.info(modeLabel, "Turn check triggered", { at: new Date().toISOString() });
-
+          async (): Promise<ScheduledTurnOutcome> => {
             try {
+              const currentState = await getGameState();
+              const modeLabel = currentState?.fastMode ? "Fast Mode" : "Cron";
+              logger.info(modeLabel, "Turn check triggered", { at: new Date().toISOString() });
+
               if (!currentState) {
                 logger.info("Cron", "Game state not found, skipping turn");
-                return;
+                return "skipped";
               }
 
               if (!currentState.isActive) {
                 logger.info("Cron", "Turn system is not active, skipping turn");
-                return;
+                return "skipped";
               }
 
               if (currentState.isProcessing) {
@@ -278,8 +365,12 @@ export async function initializeCronJobs() {
                 // stuck isProcessing flag.
                 const lockState = getProcessingLockState(currentState);
                 if (!lockState.isStale) {
-                  logger.info("Cron", "Turn processing skipped; turn already in progress");
-                  return;
+                  logger.info("Cron", "Turn processing skipped; turn already in progress", {
+                    source: "primary",
+                    outcome: "skipped",
+                    reason: "lock",
+                  });
+                  return "skipped";
                 }
                 logger.warn(
                   "Cron",
@@ -288,16 +379,18 @@ export async function initializeCronJobs() {
                 );
               }
 
-              // Process the turn
-              const result = await runTurnWithHeapDiagnostics("primary");
-              logger.info("Cron", "Turn processing result", { result });
+              return logScheduledTurnResult("primary", await runScheduledTurn("primary"));
             } catch (error) {
-              logCronJobError("turn", "Error in turn processing", error);
+              logCronJobError("turn", "Error in turn processing", error, {
+                source: "primary",
+                outcome: "failed",
+              });
+              return "failed";
             }
           },
           TURN_CRON_MONITOR_CONFIG
         );
-        logger.info("Cron", "tick completed", { durationMs: Date.now() - tickStartedAt });
+        logger.info("Cron", "tick completed", { durationMs: Date.now() - tickStartedAt, outcome });
       } catch (err) {
         // If Sentry.withMonitor itself throws, swallow the rejection so the
         // node-cron callback resolves cleanly — an unhandledRejection here
@@ -325,9 +418,27 @@ export async function initializeCronJobs() {
     }
   );
 
+  if (env.NODE_ENV === "production") {
+    register(
+      "0 13 * * *",
+      async () => {
+        const startedAt = Date.now();
+        try {
+          await checkBackupStatus();
+          logger.info("Cron", "Backup status check finished", {
+            durationMs: Date.now() - startedAt,
+          });
+        } catch {
+          logger.error("Cron", "Backup status check failed", undefined, { job: "backupStatus" });
+        }
+      },
+      { timezone: "UTC" }
+    );
+  }
+
   // Backup turn half an hour after the turn (:30, or :00 with TURN_CRON_MINUTE=30);
   // only fires if the primary missed.
-  backupCron = cron.schedule(
+  register(
     backupTurnSchedule(TURN_CRON_MINUTE),
     async () => {
       try {
@@ -341,7 +452,11 @@ export async function initializeCronJobs() {
           // takeover can recover. Otherwise the backup path is also dead.
           const lockState = getProcessingLockState(currentState);
           if (!lockState.isStale) {
-            logger.info("Cron", "Backup turn skipped; turn already in progress");
+            logger.info("Cron", "Backup turn skipped; turn already in progress", {
+              source: "backup",
+              outcome: "skipped",
+              reason: "lock",
+            });
             return;
           }
           logger.warn(
@@ -351,7 +466,8 @@ export async function initializeCronJobs() {
           );
         }
 
-        const shouldFire = await shouldFireBackupTurn(new Date(), currentState);
+        const now = new Date();
+        const shouldFire = await shouldFireBackupTurn(now, currentState);
         if (!shouldFire) {
           logger.info("Cron", "Backup turn skipped; primary already processed this hour");
           // The hour's turn ran, so the half hour carries the half tick
@@ -359,7 +475,9 @@ export async function initializeCronJobs() {
           // inflation and exchange-rate step, then the market tick. Race
           // deadlines, campaign money and production stay on the hour.
           try {
-            const tick = await trackCheckpoint("half-hour", () => runHalfHourTick());
+            const tick = await trackCheckpoint("half-hour", () =>
+              runHalfHourTick(now, undefined, currentState)
+            );
             if (tick) logger.info("Cron", "Half-hour tick ran", { ...tick });
           } catch (error) {
             logCronJobError("halfHourTick", "Half-hour tick failed", error);
@@ -367,11 +485,12 @@ export async function initializeCronJobs() {
           return;
         }
 
-        // Same processTurn logic as primary
-        const result = await runTurnWithHeapDiagnostics("backup");
-        logger.info("Cron", "Backup turn processed", { result });
+        logScheduledTurnResult("backup", await runScheduledTurn("backup"));
       } catch (error) {
-        logCronJobError("backupTurn", "Error in backup turn processing", error);
+        logCronJobError("backupTurn", "Error in backup turn processing", error, {
+          source: "backup",
+          outcome: "failed",
+        });
       }
     },
     { timezone: "UTC" }
@@ -390,7 +509,7 @@ export async function initializeCronJobs() {
   // interlock that stops a second process stealing the lock from a turn that is
   // alive but not heart-beating (a long synchronous stretch starves the 30s
   // heartbeat timer).
-  stuckLockRecoveryCron = cron.schedule(
+  register(
     "*/5 * * * *",
     async () => {
       try {
@@ -428,6 +547,30 @@ export async function initializeCronJobs() {
         const lastTouchMs = lockState.lastTouch?.getTime();
         const lockAgeMs = lastTouchMs === undefined ? Infinity : Date.now() - lastTouchMs;
         if (lockAgeMs < STUCK_LOCK_SWEEP_MIN_AGE_MS) return;
+
+        if (currentState.processingAbandonedAt) {
+          const result = await runScheduledTurn("stuckLockSweep");
+          logger.info("Cron", "Stuck-lock sweep result", { result });
+          return;
+        }
+        const abandoned = await gameStateCollection(await getDb()).updateOne(
+          {
+            _id: "current",
+            isProcessing: true,
+            processingKind: "turn",
+            processingHoldReason: null,
+            processingAbandonedAt: null,
+            processingHolderId: currentState.processingHolderId ?? null,
+            processingHeartbeatAt: currentState.processingHeartbeatAt ?? null,
+            updatedAt: currentState.updatedAt,
+          },
+          { $set: { processingAbandonedAt: new Date(), updatedAt: new Date() } }
+        );
+        if (abandoned.modifiedCount !== 1) return;
+        alertOps(new Error("Stuck turn lock taken over by sweep"), {
+          level: "fatal",
+          tags: { component: "stuck-lock-sweep" },
+        });
 
         logger.warn(
           "Cron",
@@ -476,7 +619,7 @@ export async function initializeCronJobs() {
           // Deliberately swallowed — see above.
         }
 
-        const result = await runTurnWithHeapDiagnostics("stuckLockSweep");
+        const result = await runScheduledTurn("stuckLockSweep");
         logger.info("Cron", "Stuck-lock sweep result", { result });
       } catch (error) {
         logCronJobError("stuckLockSweep", "Error in stuck-lock recovery sweep", error);
@@ -490,7 +633,7 @@ export async function initializeCronJobs() {
   // takes the lock over by compare-and-set on the holder it read, then runs the
   // normal turn, which resumes from the recorded step. At stage 0 it does nothing
   // and the 20 minute rules above stay in force.
-  staleLockWatchdogCron = cron.schedule(
+  register(
     "* * * * *",
     async () => {
       if (staleLockWatchdogRunning) return;
@@ -509,6 +652,10 @@ export async function initializeCronJobs() {
         if (stage < 1) return;
         if (!(await tryFastStaleLockTakeover(db, stage))) return;
         logger.warn("Cron", "Stale-lock watchdog took over a turn lock; resuming the turn");
+        alertOps(new Error("Stale turn lock taken over by watchdog"), {
+          level: "fatal",
+          tags: { component: "stale-lock-watchdog" },
+        });
         try {
           Sentry.captureMessage("Stale turn lock taken over by watchdog", {
             level: "warning",
@@ -517,7 +664,7 @@ export async function initializeCronJobs() {
         } catch {
           // Telemetry must not gate recovery.
         }
-        const result = await runTurnWithHeapDiagnostics("staleLockWatchdog");
+        const result = await runScheduledTurn("staleLockWatchdog");
         logger.info("Cron", "Stale-lock watchdog result", { success: result.success });
       } catch (error) {
         logger.error("Cron", "Error in stale-lock watchdog", error, { job: "staleLockWatchdog" });
@@ -531,7 +678,7 @@ export async function initializeCronJobs() {
   // Quarter-hour market tick: true re-price, sentiment and order flow, and a
   // 15-minute market cap point. :00 is the turn and :30 the half-hour tick,
   // which both include it.
-  stockExchangeRefreshCron = cron.schedule(
+  register(
     MARKET_TICK_SCHEDULE,
     async () => {
       try {
@@ -552,24 +699,23 @@ export async function initializeCronJobs() {
       { offset: 39, group: "groupB", checkpoint: "npp-group-b" },
       { offset: 48, group: "preTurn", checkpoint: "npp-pre-turn" },
     ] as const;
-    nppSubhourCrons = nppSlots.map(({ offset, group, checkpoint, ...retry }) =>
-      cron.schedule(
+    for (const { offset, group, checkpoint, ...retry } of nppSlots) {
+      register(
         `${(TURN_CRON_MINUTE + offset) % 60}${"retryOffset" in retry ? `,${(TURN_CRON_MINUTE + retry.retryOffset) % 60}` : ""} * * * *`,
         async () => {
           try {
             const tick = await trackCheckpoint(checkpoint, () => runNppSubhourTick(group));
             if (tick) logger.info("Cron", "NPP sub-hour tick", { group, ...tick });
           } catch (error) {
-            logger.error("Cron", "NPP sub-hour tick failed", error, { group });
-            Sentry.captureException(error, { tags: { component: "cron", job: checkpoint } });
+            logCronJobError(checkpoint, "NPP sub-hour tick failed", error, { group });
           }
         },
         { timezone: "UTC" }
-      )
-    );
+      );
+    }
   }
 
-  fogOfWarCron = cron.schedule(
+  register(
     turnCronSchedule(TURN_CRON_MINUTE),
     async () => {
       try {
@@ -590,7 +736,7 @@ export async function initializeCronJobs() {
     { timezone: "UTC" }
   );
 
-  playerEventsSweepCron = cron.schedule(
+  register(
     "*/15 * * * *",
     async () => {
       try {
@@ -612,7 +758,7 @@ export async function initializeCronJobs() {
 
   // API abuse detection is independent of the game clock — it scans request
   // telemetry, not game state — so it runs regardless of whether turns are active.
-  apiAbuseScanCron = cron.schedule(
+  register(
     "0 * * * *",
     async () => {
       try {
@@ -633,41 +779,16 @@ export async function initializeCronJobs() {
   // Daily history-retention pass: archive old rows to R2 and delete/downsample.
   // Runs a real pass only when RETENTION_ENABLED=1; otherwise a harmless dry-run
   // so the manifest is logged without touching data.
-  retentionCron = cron.schedule(
-    "42 4 * * *",
-    async () => {
-      try {
-        const enabled = runtimeConfig.retentionEnabled();
-        const summary = await runRetention({ dryRun: !enabled, compact: enabled });
-        for (const result of summary.results) {
-          if (result.batchLimit !== undefined && result.error) {
-            Sentry.captureMessage("Bounded history retention pass failed", {
-              level: "warning",
-              tags: { component: "cron", job: "retention", collection: result.collection },
-              extra: { error: result.error },
-            });
-          }
-        }
-        const totalDeleted = summary.results.reduce((s, r) => s + (r.deletedCount ?? 0), 0);
-        const totalArchived = summary.results.reduce((s, r) => s + (r.archivedCount ?? 0), 0);
-        logger.info("Cron", "Retention pass completed", {
-          dryRun: !enabled,
-          turn: summary.currentTurn,
-          totalArchived,
-          totalDeleted,
-        });
-      } catch (error) {
-        logCronJobError("retention", "Retention pass failed", error);
-      }
-    },
-    { timezone: "UTC" }
-  );
+  register(HISTORY_RETENTION_SCHEDULE, runDailyRetention, {
+    timezone: "UTC",
+    noOverlap: true,
+  });
 
   // Money-journal pruning: ledgerEntries and terminal bankMoneyMoves older than
   // 168 turns. Runs every minute between turns (skips while a turn holds the
   // lock), deleting one small batch per journal each run, so a long-lived world
   // drains its backlog in short deletes instead of one long one.
-  moneyJournalPruneCron = cron.schedule(
+  register(
     MONEY_JOURNAL_PRUNE_SCHEDULE,
     async () => {
       try {
@@ -708,7 +829,7 @@ export async function initializeCronJobs() {
   // `gameState.isActive`. `runAltScoring` is itself gated on
   // `isAltScoringEnabled()` and never throws — it's a cheap no-op read of
   // one gameConfig doc when the flag is off.
-  altScoringCron = cron.schedule(
+  register(
     "45 * * * *",
     async () => {
       try {
@@ -726,7 +847,7 @@ export async function initializeCronJobs() {
           });
         }
         if (result.error) {
-          logger.error("Cron", "Alt scoring pass reported an error", result.error);
+          logger.warn("Cron", "Alt scoring pass reported an error", { job: "altScoring" });
         }
       } catch (error) {
         // Belt-and-suspenders — runAltScoring already catches internally,
@@ -739,12 +860,12 @@ export async function initializeCronJobs() {
 
   // Daily "new suspicious rings" digest (forensics-v2 Wave 2, scale/learning
   // §C). Staggered well clear of the hourly alt-scoring pass (:45) and the
-  // retention pass (04:30) so it always summarizes a fully-recomputed
+  // retention pass so it always summarizes a fully-recomputed
   // `altClusters` snapshot. Independent of the game clock, same rationale as
-  // `altScoringCron` above. `runAltDigest` is itself gated on
+  // the scoring pass above. `runAltDigest` is itself gated on
   // `isAltScoringEnabled()` and never throws — a cheap no-op when the flag
   // is off or there's nothing new to report.
-  altDigestCron = cron.schedule(
+  register(
     "0 13 * * *",
     async () => {
       try {
@@ -760,7 +881,7 @@ export async function initializeCronJobs() {
           });
         }
         if (result.error) {
-          logger.error("Cron", "Alt digest pass reported an error", result.error);
+          logger.warn("Cron", "Alt digest pass reported an error", { job: "altDigest" });
         }
       } catch (error) {
         // Belt-and-suspenders — runAltDigest already catches internally,
@@ -771,7 +892,6 @@ export async function initializeCronJobs() {
     { timezone: "UTC" }
   );
 
-  logger.info("Cron", "Cron jobs initialized", { turnSchedule: scheduleDescription });
   logger.info(
     "Cron",
     "Market tick (prices + 15-minute market cap) runs at :15 and :45; :00 and :30 cover the rest."
@@ -779,8 +899,9 @@ export async function initializeCronJobs() {
   logger.info("Cron", "Fog of war will update every hour.");
   logger.info("Cron", "Player random events will sweep every 15 minutes.");
   logger.info("Cron", "API abuse detection will scan every hour.");
+  const [retentionMinute, retentionHour] = HISTORY_RETENTION_SCHEDULE.split(" ");
   logger.info("Cron", "History retention scheduled", {
-    at: "04:30 UTC",
+    at: `${retentionHour.padStart(2, "0")}:${retentionMinute.padStart(2, "0")} UTC`,
     dryRun: !runtimeConfig.retentionEnabled(),
   });
   logger.info("Cron", "Stuck turn-lock recovery sweep will run every 5 minutes.");
@@ -791,7 +912,7 @@ export async function initializeCronJobs() {
   // may still be a live blocked turn) the pass is skipped and retried next
   // tick. No world or a paused world means nothing to recover. The pass never
   // throws and carries its own concurrency guard, so overlapping ticks collapse.
-  shareFillRecoveryCron = cron.schedule(
+  register(
     SHARE_FILL_RECOVERY_SCHEDULE,
     async () => {
       try {
@@ -827,14 +948,13 @@ export async function initializeCronJobs() {
   // hosted turn worker owns this schedule. The API endpoint remains available
   // for authenticated dry-runs and explicit operator applies.
   if (
-    process.env.NODE_ENV === "production" &&
-    isCronWorkerProcess(serverEnv()) &&
-    shouldStartHostedBackgroundServices(serverEnv()) &&
+    env.NODE_ENV === "production" &&
+    isCronWorkerProcess(env) &&
     // Sandboxes do not inherit the creator token or reconcile live supporters.
     (servicesConfig.sentryEnvironment() !== "sandbox" ||
       !!servicesConfig.patreonCreatorToken()?.trim())
   ) {
-    patreonReconcileCron = cron.schedule(
+    register(
       PATREON_RECONCILIATION_SCHEDULE,
       async () => {
         if (patreonReconcileRunning) return;
@@ -871,151 +991,17 @@ export async function initializeCronJobs() {
   logger.info("Cron", "Share-fill recovery sweep will run at :07/:22/:37/:52 UTC.");
 }
 
-/**
- * Restart the cron job with a new schedule (e.g., when toggling fastMode).
- *
- * Only the process that already runs the schedule rebuilds it. With
- * CRON_OWNER=worker the admin toggle executes in the web process, which owns no
- * cron; re-initialising there would start a second turn scheduler beside the
- * worker. Returns false when this process owns no schedule (restart the worker
- * to apply a new one).
- */
-export async function restartCronWithSchedule(): Promise<boolean> {
-  if (!cronJob) {
-    logger.info(
-      "Cron",
-      "No schedule in this process; restart the turn worker to apply the change."
-    );
-    return false;
-  }
-  if (cronJob) {
-    cronJob.stop();
-    cronJob = null;
-  }
-  if (stockExchangeRefreshCron) {
-    stockExchangeRefreshCron.stop();
-    stockExchangeRefreshCron = null;
-  }
-  stopNppSubhourCrons();
-  if (backupCron) {
-    backupCron.stop();
-    backupCron = null;
-  }
-  if (stuckLockRecoveryCron) {
-    stuckLockRecoveryCron.stop();
-    stuckLockRecoveryCron = null;
-  }
-  if (staleLockWatchdogCron) {
-    staleLockWatchdogCron.stop();
-    staleLockWatchdogCron = null;
-  }
-  if (playerEventsSweepCron) {
-    playerEventsSweepCron.stop();
-    playerEventsSweepCron = null;
-  }
-  if (apiAbuseScanCron) {
-    apiAbuseScanCron.stop();
-    apiAbuseScanCron = null;
-  }
-  if (retentionCron) {
-    retentionCron.stop();
-    retentionCron = null;
-  }
-  if (moneyJournalPruneCron) {
-    moneyJournalPruneCron.stop();
-    moneyJournalPruneCron = null;
-  }
-  if (altScoringCron) {
-    altScoringCron.stop();
-    altScoringCron = null;
-  }
-  if (altDigestCron) {
-    altDigestCron.stop();
-    altDigestCron = null;
-  }
-  if (shareFillRecoveryCron) {
-    shareFillRecoveryCron.stop();
-    shareFillRecoveryCron = null;
-  }
-  if (patreonReconcileCron) {
-    patreonReconcileCron.stop();
-    patreonReconcileCron = null;
-  }
-  await initializeCronJobs();
-  return true;
+export function restartCronWithSchedule(): Promise<boolean> {
+  return replaceSchedule({ restart: true });
 }
 
-/**
- * Stop the cron job
- */
-export function stopCronJobs() {
-  nativePushCron?.stop();
-  nativePushCron = null;
-  if (cronJob) {
-    cronJob.stop();
-    cronJob = null;
-  }
-  if (stockExchangeRefreshCron) {
-    stockExchangeRefreshCron.stop();
-    stockExchangeRefreshCron = null;
-  }
-  stopNppSubhourCrons();
-  if (fogOfWarCron) {
-    fogOfWarCron.stop();
-    fogOfWarCron = null;
-  }
-  if (backupCron) {
-    backupCron.stop();
-    backupCron = null;
-  }
-  if (stuckLockRecoveryCron) {
-    stuckLockRecoveryCron.stop();
-    stuckLockRecoveryCron = null;
-  }
-  if (staleLockWatchdogCron) {
-    staleLockWatchdogCron.stop();
-    staleLockWatchdogCron = null;
-  }
-  if (playerEventsSweepCron) {
-    playerEventsSweepCron.stop();
-    playerEventsSweepCron = null;
-  }
-  if (apiAbuseScanCron) {
-    apiAbuseScanCron.stop();
-    apiAbuseScanCron = null;
-  }
-  if (retentionCron) {
-    retentionCron.stop();
-    retentionCron = null;
-  }
-  if (moneyJournalPruneCron) {
-    moneyJournalPruneCron.stop();
-    moneyJournalPruneCron = null;
-  }
-  if (altScoringCron) {
-    altScoringCron.stop();
-    altScoringCron = null;
-  }
-  if (altDigestCron) {
-    altDigestCron.stop();
-    altDigestCron = null;
-  }
-  if (shareFillRecoveryCron) {
-    shareFillRecoveryCron.stop();
-    shareFillRecoveryCron = null;
-  }
-  if (patreonReconcileCron) {
-    patreonReconcileCron.stop();
-    patreonReconcileCron = null;
-  }
+export function stopCronJobs(): void {
+  // Shutdown callers release the turn lock immediately after this returns.
+  lifecycleVersion++;
+  clearSchedule();
   logger.info("Cron", "Cron jobs stopped");
 }
 
-/**
- * Get cron job status
- */
 export function getCronStatus(): { running: boolean } {
-  return {
-    running: cronJob !== null,
-  };
+  return { running: scheduledTasks !== null };
 }

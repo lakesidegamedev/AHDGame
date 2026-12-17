@@ -32,7 +32,18 @@ import { bankIncomeIncludingUnbookedSovereignAssets } from "@/lib/banking/rules/
 import { getCountryConfig } from "@/lib/constants/countries";
 import type { SectorCalculationsResult } from "@/lib/turn/corporation/types";
 import { imfFacilityPaymentAnchorPerTurn } from "@/lib/imf/imfFacilityFinancials";
-import { computeSharePrices, type SharePriceInput } from "@/lib/corporations/sharePriceFormula";
+import {
+  buildAutoQuarterlyReport,
+  isQuarterlyReportDue,
+  MAX_QUARTERLY_REPORTS,
+  quarterlyReportSeriesWithDraft,
+  type AutoQuarterlyReportDraft,
+} from "@/lib/turn/corporation/autoQuarterlyReport";
+import {
+  computeSharePrices,
+  quarterlyReportFactor,
+  type SharePriceInput,
+} from "@/lib/corporations/sharePriceFormula";
 
 import { normalizedEarningsFromHistory } from "@/lib/turn/corporation/earningsRollingAverage";
 import { applyEquityMethodEarnings } from "@/lib/turn/corporation/equityMethodEarnings";
@@ -71,18 +82,26 @@ export function settleCorporationAccounts(
 ): SectorCalculationsResult {
   const funded = context.funded;
 
+  const prepassCount = context.sectorOps.length;
   const corpMetadata = context.lookups.corporations.map((corp) =>
     processCorporationAccount(context, corp)
   );
 
-  const legacySectorOps: typeof context.sectorOps = [];
+  const legacySectorOps: typeof context.sectorOps | undefined = context.fundedDaily.size
+    ? []
+    : undefined;
   const fundedSectorOps: typeof context.sectorOps = [];
   const unstampedFundedOps: typeof context.sectorOps = [];
   const stampedIds = new Set<string>();
-  for (const op of context.sectorOps) {
+  const count = legacySectorOps ? context.sectorOps.length : prepassCount;
+  for (let i = 0; i < count; i++) {
+    const op = context.sectorOps[i];
     const sectorId = sectorIdHex(op.updateOne.filter._id);
-    const assessment = context.sectorTaxAssessmentsById.get(sectorId);
-    if (assessment) op.updateOne.update.$set.corporateTaxAssessment = assessment;
+    if (i < prepassCount) {
+      const assessment = context.sectorTaxAssessmentsById.get(sectorId);
+      if (assessment) op.updateOne.update.$set.corporateTaxAssessment = assessment;
+    }
+    if (!legacySectorOps) continue;
     if (context.fundedDaily.has(sectorId)) {
       fundedSectorOps.push(op);
       if (isStampedFundedUpdate(op.updateOne.update)) stampedIds.add(sectorId);
@@ -273,6 +292,45 @@ export function settleCorporationAccounts(
   // Currency note: the formula operates ENTIRELY in ₳ - previousSharePrice is
   // normalized to ₳ on the way in, and finalPrices comes back in ₳;
   // re-denominate to home currency only at the persistence boundary below.
+  // Automatic quarterly reports (see ./autoQuarterlyReport.ts).
+  const autoReportDraftByCorpId = new Map<string, AutoQuarterlyReportDraft | null>();
+  for (let i = 0; i < context.lookups.corporations.length; i++) {
+    const corp = context.lookups.corporations[i];
+    const id = corp._id.toString();
+    const existing = (corp as { quarterlyReports?: { publishedTurn?: number }[] }).quarterlyReports;
+    if (!isQuarterlyReportDue(context.currentTurn, existing)) {
+      autoReportDraftByCorpId.set(id, null);
+      continue;
+    }
+    const s = context.corpSnapshots[i];
+    const metadata = corpMetadata[i];
+    const earningsHistory =
+      context.updatedEarningsHistoryByCorpId.get(id) ?? corp.earningsHistory ?? [];
+    const lastEarnings =
+      Array.isArray(earningsHistory) && earningsHistory.length
+        ? earningsHistory[earningsHistory.length - 1]
+        : 0;
+    autoReportDraftByCorpId.set(
+      id,
+      buildAutoQuarterlyReport({
+        currentTurn: context.currentTurn,
+        corp,
+        homeCurrencyCode: metadata.resolvedHomeCurrency,
+        homeFxRate: metadata.localFxRate,
+        exchangeRates: context.lookups.exchangeRatesByCurrency,
+        sectors: context.lookups.sectorsByCorp.get(id) ?? [],
+        lastEarningsAnnualAnchor: lastEarnings,
+        liquidCapitalLocal: s.liquidCapital,
+        sectorNpvAnchor: s.sectorNPV,
+        // Bond and loan balances are assembled for this pass.
+        liabilitiesAnchor:
+          (context.lookups.issuedBondDebtByCorpId.get(id) ?? 0) +
+          (context.lookups.corporateLoanDebtByCorpId?.get(id) ?? 0),
+        dividendRate: corp.dividendRate ?? 0,
+      })
+    );
+  }
+
   const subsidiaryCountByParentId = formalizedSubsidiaryCountByParentId(
     context.lookups.corporations
   );
@@ -332,6 +390,20 @@ export function settleCorporationAccounts(
       isPrivate: corp.isPrivate ?? false,
       subsidiaryCount: subsidiaryCountByParentId.get(id) ?? 0,
       techAssetValueAnchor: computeTechAssetValueAnchor(corp, context.currentYear),
+      quarterlyReportFactor: quarterlyReportFactor(
+        quarterlyReportSeriesWithDraft(
+          (
+            corp as {
+              quarterlyReports?: {
+                publishedTurn?: number;
+                revenue?: number;
+                netIncome?: number;
+              }[];
+            }
+          ).quarterlyReports,
+          autoReportDraftByCorpId.get(id)
+        )
+      ),
     };
   });
 
@@ -350,15 +422,39 @@ export function settleCorporationAccounts(
     const priceLocal = writeCorpEconomicLocal(priceAnchor, code, rate);
     s.actualSharePrice = priceLocal;
     const op = context.corpOps[i] as {
-      updateOne: { update: { $set?: Record<string, unknown> } };
+      updateOne: { update: { $set?: Record<string, unknown>; $push?: Record<string, unknown> } };
     };
     if (op.updateOne.update.$set) {
       op.updateOne.update.$set.sharePrice = priceLocal;
       op.updateOne.update.$set.fundamentalSharePrice = priceLocal;
     }
+    // Persist this turn's auto report ($slice keeps the array bounded).
+    const autoDraft = autoReportDraftByCorpId.get(id) ?? null;
+    if (autoDraft) {
+      const sharesForCap = s.totalShares ?? corp.totalShares ?? 0;
+      const report = {
+        id: `${corp._id.toString()}-${context.currentTurn}`,
+        ...autoDraft,
+        publishedAt: context.now,
+        publishedBy: "System",
+        title: `${corp.name} quarterly report`,
+        summary: "",
+        sharePrice: priceLocal,
+        marketCap: sharesForCap * priceLocal,
+        highlights: [],
+        risks: [],
+        outlook: "",
+      };
+      const existingPush = (op.updateOne.update.$push ?? {}) as Record<string, unknown>;
+      existingPush.quarterlyReports = {
+        $each: [report],
+        $slice: -MAX_QUARTERLY_REPORTS,
+      };
+      op.updateOne.update.$push = existingPush;
+    }
   }
 
-  if (funded && context.fundedDaily.size > 0) {
+  if (funded && legacySectorOps) {
     const owned = new Set(SETTLEMENT_OWNED_SECTOR_FIELDS);
     let needsFiltering = false;
     for (const op of unstampedFundedOps) {
@@ -421,6 +517,7 @@ export function settleCorporationAccounts(
     capitalDividendPayments: context.capitalDividendPayments,
     passThroughTaxedDividendPayments: context.passThroughTaxedDividendPayments,
     corpDividendTaxedAtSourceAnchorByCorpId: context.corpDividendTaxedAtSourceAnchorByCorpId,
+    corpDividendTaxableInclusionAnchorByCorpId: context.corpDividendTaxableInclusionAnchorByCorpId,
     corpDividendPaymentsAnchorByCorpId: context.corpDividendPaymentsAnchorByCorpId,
     corpDividendPaymentsAnchorByCorpCurrency: context.corpDividendPaymentsAnchorByCorpCurrency,
     sectorFxSpreadFees: context.sectorFxSpreadFees,
@@ -458,6 +555,7 @@ export function settleCorporationAccounts(
     capacityBindingEvents: context.pendingCapacityBindingEvents,
     settledMarketingSpendAnchorByBuyerId: new Map(context.marketingSpendAnchorByBuyerId),
     advertisingDeliveredAnchorBySellerId: new Map(context.advertisingSellerDeliveredValues),
+    universalTaxByCountry: context.universalTaxByCountry,
   };
 }
 

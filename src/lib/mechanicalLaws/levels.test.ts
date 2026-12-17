@@ -33,6 +33,27 @@ function setup(rows: StatePolicyRow[]) {
 }
 
 describe("getMechanicalLawLevels", () => {
+  it("reads both Canadian small business laws without changing other levels", async () => {
+    const empty = await getMechanicalLawLevels(setup([]).db, "CA");
+    const { db } = setup([
+      {
+        stateId: NATIONAL_POLICY_STATE_IDS.CA,
+        legislationTypeId: "ca_small_business_tax_law",
+        policyOptionIndex: 4,
+      },
+      {
+        stateId: NATIONAL_POLICY_STATE_IDS.CA,
+        legislationTypeId: "ca_small_business_lending_law",
+        policyOptionIndex: 3,
+      },
+    ]);
+    expect(await getMechanicalLawLevels(db, "CA")).toEqual({
+      ...empty,
+      smallBusinessTax: 4,
+      smallBusinessLending: 3,
+    });
+  });
+
   it("falls back to the starting levels when no bill has passed", async () => {
     const { db } = setup([]);
 

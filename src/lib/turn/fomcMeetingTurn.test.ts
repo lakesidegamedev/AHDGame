@@ -18,8 +18,14 @@ vi.mock("@/lib/news", () => ({
   createSystemNewsPost: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock("@/lib/discordWebhooks", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/discordWebhooks")>();
+  return { ...actual, sendMultiCountryGameEvent: vi.fn().mockResolvedValue(undefined) };
+});
+
 import { createNotifications } from "@/lib/notifications";
 import { createSystemNewsPost } from "@/lib/news";
+import { sendMultiCountryGameEvent } from "@/lib/discordWebhooks";
 import { castFomcBallot, processFomcMeetings } from "./fomcMeetingTurn";
 
 const CHAIR_NPP = new ObjectId();
@@ -548,6 +554,11 @@ describe("processFomcMeetings — player vote window", () => {
     expect($set.primeRate).toBe(5.25);
     expect(result.meetingsResolved).toBe(1);
     expect(result.ratesChanged).toBe(1);
+    // A rate moved by the meeting must reach the country channel, not just the audit log.
+    expect(sendMultiCountryGameEvent).toHaveBeenCalledWith(
+      ["US"],
+      expect.objectContaining({ title: expect.stringContaining("Rate Hike") })
+    );
   });
 
   it("persists an irreversible NPP majority on the next turn without a player ballot", async () => {

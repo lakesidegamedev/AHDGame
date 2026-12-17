@@ -67,7 +67,16 @@ pub fn allocate_preference_groups(
         weight[i] = w;
     }
     let supply: f64 = live.iter().map(|&i| groups[i].remaining).sum();
+    let total_supply_spend: f64 = live
+        .iter()
+        .map(|&i| groups[i].remaining * groups[i].unit_price)
+        .sum();
     let target_free = wanted.min(supply);
+    let cash_cap = if total_supply_spend.is_finite() && budget < total_supply_spend {
+        budget
+    } else {
+        f64::INFINITY
+    };
     let mut by_cap_ratio = live.clone();
     by_cap_ratio.sort_by(|&a, &b| {
         let ra = groups[a].remaining / weight[a];
@@ -82,26 +91,51 @@ pub fn allocate_preference_groups(
             })
             .then_with(|| a.cmp(&b))
     });
-    let water_fill = |live_indices: &[usize], order: &[usize], free_budget: f64, out: &mut [f64]| {
-        let mut free = free_budget;
-        let mut open: f64 = live_indices.iter().map(|&i| weight[i]).sum();
+    let water_fill = |live_indices: &[usize],
+                      order: &[usize],
+                      free_units_budget: f64,
+                      free_cash_budget: f64,
+                      out: &mut [f64]| {
+        let mut free_units = free_units_budget;
+        let mut free_cash = free_cash_budget;
+        let mut open_units: f64 = live_indices.iter().map(|&i| weight[i]).sum();
+        let mut open_spend: f64 = live_indices
+            .iter()
+            .map(|&i| weight[i] * groups[i].unit_price)
+            .sum();
         for (n, &i) in order.iter().enumerate() {
-            if (free / open) * weight[i] >= groups[i].remaining {
-                out[i] = groups[i].remaining;
-                free -= groups[i].remaining;
-                open -= weight[i];
+            let rem = groups[i].remaining;
+            let w = weight[i];
+            let rate_units = if open_units > 0.0 {
+                free_units / open_units
+            } else {
+                0.0
+            };
+            let rate_cash = if free_cash.is_finite() && open_spend > 0.0 && open_spend.is_finite() {
+                free_cash / open_spend
+            } else {
+                f64::INFINITY
+            };
+            let rate = rate_units.min(rate_cash);
+            if rate * w >= rem {
+                out[i] = rem;
+                free_units = (free_units - rem).max(0.0);
+                if free_cash.is_finite() {
+                    free_cash = (free_cash - rem * groups[i].unit_price).max(0.0);
+                }
+                open_units -= w;
+                open_spend -= w * groups[i].unit_price;
                 continue;
             }
-            let rate = free / open;
             for &rest in &order[n..] {
                 out[rest] = rate * weight[rest];
             }
             break;
         }
     };
-    water_fill(&live, &by_cap_ratio, target_free, &mut units);
-    if live.len() >= 2 && wanted < supply {
-        let allocated_total: f64 = live.iter().map(|&i| units[i]).sum();
+    water_fill(&live, &by_cap_ratio, target_free, cash_cap, &mut units);
+    let allocated_total: f64 = live.iter().map(|&i| units[i]).sum();
+    if live.len() >= 2 && (wanted < supply || allocated_total < supply * (1.0 - 1e-12)) {
         let cutoff = (allocated_total * 1e-4).max((allocated_total * 1e-2).min(1e-2));
         let kept: Vec<usize> = live
             .iter()
@@ -109,14 +143,21 @@ pub fn allocate_preference_groups(
             .filter(|&i| units[i] >= cutoff)
             .collect();
         let kept_supply: f64 = kept.iter().map(|&i| groups[i].remaining).sum();
-        if !kept.is_empty() && kept.len() < live.len() && kept_supply >= target_free {
+        let kept_spend: f64 = kept
+            .iter()
+            .map(|&i| groups[i].remaining * groups[i].unit_price)
+            .sum();
+        if !kept.is_empty()
+            && kept.len() < live.len()
+            && (kept_supply >= target_free || (cash_cap.is_finite() && kept_spend >= cash_cap))
+        {
             let kept_order: Vec<usize> = by_cap_ratio
                 .iter()
                 .copied()
                 .filter(|&i| units[i] >= cutoff)
                 .collect();
             units.fill(0.0);
-            water_fill(&kept, &kept_order, target_free, &mut units);
+            water_fill(&kept, &kept_order, target_free, cash_cap, &mut units);
         }
     }
     let spend: f64 = units

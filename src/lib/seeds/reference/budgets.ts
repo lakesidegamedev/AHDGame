@@ -28,7 +28,7 @@ import { isLegislationTypeActive } from "@/lib/era/legislationCatalog";
 import { getCostClass } from "@/lib/era/legislationCostCatalog";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { EnactedLaw, FederalBudget, StateBudget } from "@/lib/db/types/budget";
-import type { LegislationPolicyOption, LegislationType } from "@/lib/db/types/legislation";
+import type { LegislationPolicyOption } from "@/lib/db/types/legislation";
 import {
   OPERATING_SECTOR_TYPE_LABELS,
   OPERATING_SECTOR_TYPES,
@@ -122,26 +122,6 @@ import { MODERN_NATIONAL_BUDGETS_2027 } from "./modernBudgets2027";
 import { legislationTypes } from "./legislationTypes";
 import { SEED_FISCAL_LEVERS } from "./seedFiscalLadders";
 import { OPENING_PROGRAM_SPENDING } from "./openingProgramSpending";
-import { jpRegionalLevers } from "@/lib/countries/jp/data/jpRegionalLevers";
-import { cnRegionalLevers } from "@/lib/countries/cn/data/cnRegionalLevers";
-import { ieLegislationTypes } from "@/lib/countries/ie/data/ieLegislationTypes";
-import { brLegislationTypes } from "@/lib/countries/br/data/brLegislationTypes";
-import { frLegislationTypes } from "@/lib/countries/fr/data/frLegislationTypes";
-import { itLegislationTypes } from "@/lib/countries/it/data/itLegislationTypes";
-import { esLegislationTypes } from "@/lib/countries/es/data/esLegislationTypes";
-import { seLegislationTypes } from "@/lib/countries/se/data/seLegislationTypes";
-import { trLegislationTypes } from "@/lib/countries/tr/data/trLegislationTypes";
-import { grLegislationTypes } from "@/lib/countries/gr/data/grLegislationTypes";
-import { atLegislationTypes } from "@/lib/countries/at/data/atLegislationTypes";
-import { fiLegislationTypes } from "@/lib/countries/fi/data/fiLegislationTypes";
-import { huLegislationTypes } from "@/lib/seeds/hu/huLegislation";
-import { plLegislationTypes } from "@/lib/countries/pl/data/plLegislation";
-import { roLegislationTypes } from "@/lib/seeds/ro/roLegislation";
-import { yuLegislationTypes } from "@/lib/seeds/yu/yuLegislation";
-import { bgLegislationTypes } from "@/lib/seeds/bg/bgLegislation";
-import { blrLegislationTypes } from "@/lib/seeds/blr/blrLegislation";
-import { csLegislationTypes } from "@/lib/seeds/cs/csLegislation";
-import { balLegislationTypes } from "@/lib/seeds/bal/balLegislation";
 import { easternBlocPolicyConfig } from "@/lib/seeds/shared/easternBlocLegislation";
 import { deRegionalBudgetInputs } from "@/lib/countries/de/data/deBudgets";
 import { ieRegionalBudgetInputs } from "@/lib/countries/ie/data/ieBudgets";
@@ -243,29 +223,7 @@ export const SOVEREIGN_CORP_LEGAL_STRUCTURE: Partial<Record<CountryId, LegalStru
   FI: FI_ECONOMY.sovereignCorpLegalStructure,
 };
 
-const budgetLegislationTypes = [
-  ...legislationTypes,
-  ...jpRegionalLevers,
-  ...cnRegionalLevers,
-  ...ieLegislationTypes,
-  ...brLegislationTypes,
-  ...frLegislationTypes,
-  ...itLegislationTypes,
-  ...esLegislationTypes,
-  ...seLegislationTypes,
-  ...trLegislationTypes,
-  ...grLegislationTypes,
-  ...atLegislationTypes,
-  ...fiLegislationTypes,
-  ...huLegislationTypes,
-  ...plLegislationTypes,
-  ...roLegislationTypes,
-  ...yuLegislationTypes,
-  ...bgLegislationTypes,
-  ...blrLegislationTypes,
-  ...csLegislationTypes,
-  ...balLegislationTypes,
-];
+const budgetLegislationById = new Map(legislationTypes.map((type) => [type._id, type] as const));
 
 type SupportedBudgetCountryId =
   | "US"
@@ -502,10 +460,7 @@ function getDefaultPolicyOption<
   return findMatchedOption(legislationType.policyOptions, defaults.economic, defaults.social);
 }
 
-function deriveTaxRates(
-  config: NationalBudgetSeedConfig,
-  typesById: Map<string, LegislationType>
-): SupportedNationalBudget["taxRates"] {
+function deriveTaxRates(config: NationalBudgetSeedConfig): SupportedNationalBudget["taxRates"] {
   const taxRates: SupportedNationalBudget["taxRates"] & Record<string, number | undefined> = {
     incomeTax: 0,
     domesticCorporateTax: 0,
@@ -524,7 +479,7 @@ function deriveTaxRates(
   for (const [taxType, legislationTypeId] of Object.entries(config.taxPolicyIds)) {
     if (!legislationTypeId) continue;
     const legislationType =
-      SEED_FISCAL_LEVERS.get(legislationTypeId) ?? typesById.get(legislationTypeId);
+      SEED_FISCAL_LEVERS.get(legislationTypeId) ?? budgetLegislationById.get(legislationTypeId);
     const defaultOption = legislationType
       ? getDefaultPolicyOption(config, legislationType)
       : undefined;
@@ -555,15 +510,14 @@ function deriveTaxRates(
 }
 
 function derivePolicyRevenueLines(
-  config: NationalBudgetSeedConfig,
-  typesById: Map<string, LegislationType>
+  config: NationalBudgetSeedConfig
 ): Partial<SupportedNationalBudget["revenue"]> {
   const revenueLines: Partial<SupportedNationalBudget["revenue"]> = {};
 
   for (const revenueConfig of config.policyRevenueConfigs ?? []) {
     const legislationType =
       SEED_FISCAL_LEVERS.get(revenueConfig.legislationTypeId) ??
-      typesById.get(revenueConfig.legislationTypeId);
+      budgetLegislationById.get(revenueConfig.legislationTypeId);
     if (!legislationType?.policyOptions?.length) continue;
 
     const defaultOption = getDefaultPolicyOption(config, legislationType);
@@ -748,7 +702,6 @@ function openingProgramSpendingKey(config: NationalBudgetSeedConfig): string {
 
 function deriveSpending(
   config: NationalBudgetSeedConfig,
-  typesById: Map<string, LegislationType>,
   activeOnly = false
 ): SupportedNationalBudget["spending"] {
   // US/UK/RU/DD on 1953: full authored baselines (political-legislation sync
@@ -773,7 +726,7 @@ function deriveSpending(
   let policyStateGrants = 0;
   let hasPolicySpending = false;
 
-  for (const legislationType of typesById.values()) {
+  for (const legislationType of budgetLegislationById.values()) {
     if (legislationType.countryScope !== config.countryId.toLowerCase()) continue;
     if (!legislationType.budgetCategory) continue;
     if (legislationType.allowedScope === "state") continue;
@@ -931,11 +884,8 @@ function sovereignDefaultBudgetFields(): Pick<
 
 export function buildNationalBudgetSeed(config: NationalBudgetSeedConfig): SupportedNationalBudget {
   const taxBases = buildTaxBases(config);
-  const typesById = new Map(
-    budgetLegislationTypes.map((legislationType) => [legislationType._id, legislationType] as const)
-  );
-  const taxRates = deriveTaxRates(config, typesById);
-  const policyRevenueLines = derivePolicyRevenueLines(config, typesById);
+  const taxRates = deriveTaxRates(config);
+  const policyRevenueLines = derivePolicyRevenueLines(config);
 
   // DE Solidaritätszuschlag — surcharge on income tax revenue, not on income base.
   // Stored on taxRates as a plain percentage. Non-DE presets leave it undefined → 0.
@@ -1005,7 +955,7 @@ export function buildNationalBudgetSeed(config: NationalBudgetSeedConfig): Suppo
     revenue.healthcareIncome +
     revenue.other;
 
-  const spending = deriveSpending(config, typesById);
+  const spending = deriveSpending(config);
   const surplus = revenue.total - spending.total;
 
   return {
@@ -1103,12 +1053,11 @@ function deriveEnactedLaws(
   // every preset; its baseline seeder writes their enacted laws.
   if (isPoliticalLegislationCountry(config.countryId)) return [];
 
-  const typesById = new Map(budgetLegislationTypes.map((lt) => [lt._id, lt] as const));
   const laws: SeedEnactedLaw[] = [];
   /** Raw policy-derived costs for 1953 baseline rescaling (spending laws only). */
   const rawCosts: number[] = [];
 
-  for (const legislationType of typesById.values()) {
+  for (const legislationType of budgetLegislationById.values()) {
     if (legislationType.countryScope !== config.countryId.toLowerCase()) continue;
     if (legislationType.allowedScope === "state") continue;
 
@@ -2796,10 +2745,7 @@ export function getNationalBudgetSeedConfigsForPreset(preset: string): NationalB
       // Preserve the effective opening program book, rather than dormant
       // authored baselines overridden by legacy policy ladders. Pin actual
       // laws to the same shares to survive subsequent fiscal refreshes.
-      const spending = deriveSpending(
-        config,
-        new Map(budgetLegislationTypes.map((type) => [type._id, type] as const))
-      );
+      const spending = deriveSpending(config);
       const rebased = rebaseBudgetNominals(
         {
           ...config,
@@ -2843,8 +2789,7 @@ export function getNationalBudgetSeedConfigsForPreset(preset: string): NationalB
       };
     }
     const budget = buildNationalBudgetSeed(config);
-    const typesById = new Map(budgetLegislationTypes.map((type) => [type._id, type] as const));
-    const activeSpending = deriveSpending(config, typesById, true);
+    const activeSpending = deriveSpending(config, true);
     const envelope = fitOpeningFiscalEnvelope({
       gdp: config.gdp,
       annualRevenue: budget.revenue.total,

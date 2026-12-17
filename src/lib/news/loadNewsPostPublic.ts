@@ -8,6 +8,7 @@ export type PublicNewsPostView = {
   title: string | null;
   content: string;
   authorName: string;
+  publisher?: NewsPost["publisher"];
   imageUrl: string | null;
   feedType: string;
   isSystem: boolean;
@@ -34,6 +35,7 @@ export async function loadNewsPostPublic(id: string): Promise<PublicNewsPostView
     title: post.title ?? null,
     content: post.content,
     authorName: post.authorName,
+    ...(post.publisher ? { publisher: post.publisher } : {}),
     imageUrl: post.imageUrl ?? null,
     feedType: post.feedType ?? "article",
     isSystem: post.isSystem ?? false,

@@ -105,7 +105,7 @@ describe("processExecutiveSuccession", () => {
     promote.mockResolvedValue(true);
     await processExecutiveSuccession(db, 100, now);
     expect(writes()[0]!.updateOne.update.$set.succession.fill).toBe("deputy_permanent");
-    expect(promote).toHaveBeenCalledWith(db, "US");
+    expect(promote).toHaveBeenCalledWith(db, "US", 100);
   });
 
   it("falls back to a special election when the seated deputy cannot take over", async () => {

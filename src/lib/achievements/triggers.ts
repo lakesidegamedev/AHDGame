@@ -14,7 +14,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import type { Document } from "mongodb";
 import { billsCollection } from "@/lib/db/repositories/bills";
-import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
+import { countActionHistory, readActionHistory } from "@/lib/db/repositories/actionHistory";
 import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 import { userSubscriptionsCollection } from "@/lib/db/repositories/userSubscriptions";
 
@@ -28,13 +28,10 @@ export async function checkActionAchievements(
     const db = await getDb();
 
     const [actionCounts, totalActionCount] = await Promise.all([
-      actionLogsCollection<Document>(db)
-        .aggregate<{ _id: string; count: number }>([
-          { $match: { characterId, actionType } },
-          { $group: { _id: "$actionType", count: { $sum: 1 } } },
-        ])
-        .toArray(),
-      actionLogsCollection<Document>(db).countDocuments({ characterId }),
+      readActionHistory<{ _id: string; count: number }>(db, { characterId, actionType }, [
+        { $group: { _id: "$actionType", count: { $sum: 1 } } },
+      ]),
+      countActionHistory(db, { characterId }),
     ]);
 
     const countForType = actionCounts.find((a) => a._id === actionType)?.count ?? 0;
@@ -53,7 +50,7 @@ export async function checkActionAchievements(
     } else if (actionType === "rest") {
       if (countForType >= 1) checks.push({ slug: "rested", required: 1 });
     } else if (actionType === "poll" || actionType === "pollLarge") {
-      const pollCount = await actionLogsCollection<Document>(db).countDocuments({
+      const pollCount = await countActionHistory(db, {
         characterId,
         actionType: { $in: ["poll", "pollLarge"] },
       });
@@ -220,11 +217,11 @@ export async function checkInfluenceAchievements(
   try {
     const db = await getDb();
     const [influenceCount, barnstormCount] = await Promise.all([
-      actionLogsCollection<Document>(db).countDocuments({
+      countActionHistory(db, {
         characterId,
         actionType: { $in: ["supportPlayer", "attackPlayer", "barnstorm"] },
       }),
-      actionLogsCollection<Document>(db).countDocuments({ characterId, actionType: "barnstorm" }),
+      countActionHistory(db, { characterId, actionType: "barnstorm" }),
     ]);
 
     const slugs: string[] = [];

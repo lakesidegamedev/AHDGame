@@ -21,6 +21,12 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import type { Corporation, CorporationResolution } from "@/lib/db/types";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporationQueryFromParamId } from "@/lib/api/corporations/resolveQuery";
+import { createNotifications } from "@/lib/notifications";
+import {
+  boardNotificationInputs,
+  loadBoardRecipients,
+  notifyBoardVoteOpened,
+} from "@/lib/corporations/board/boardNotifications";
 import {
   RESOLUTION_KINDS,
   RESOLUTION_OPEN_TURNS,
@@ -52,6 +58,34 @@ function snapshotShares(corp: Corporation): Record<string, number> {
     }
   }
   return snapshot;
+}
+
+async function notifyClosedResolutions(
+  db: Awaited<ReturnType<typeof getDb>>,
+  corp: Corporation,
+  before: CorporationResolution[],
+  after: CorporationResolution[]
+): Promise<void> {
+  const newlyClosed = after.filter((resolution, index) => {
+    const prior = before[index];
+    return prior?.status === "open" && resolution.status !== "open";
+  });
+  if (newlyClosed.length === 0) return;
+  const recipients = await loadBoardRecipients(db, [corp]);
+  const inputs = newlyClosed.flatMap((resolution) =>
+    boardNotificationInputs({
+      recipients: recipients.get(corp._id.toString()) ?? [],
+      type: "shareholder_proposal_resolved",
+      title: `Shareholder resolution ${resolution.status === "passed" ? "passed" : "failed"}`,
+      message: `Resolution "${resolution.title}" ${resolution.status === "passed" ? "passed" : "failed"} at ${corp.name}.`,
+      metadata: {
+        corporationId: corp._id.toString(),
+        resolutionId: resolution.id,
+        approved: resolution.status === "passed",
+      },
+    })
+  );
+  if (inputs.length > 0) await createNotifications(inputs, db);
 }
 
 function view(resolutions: CorporationResolution[], currentTurn: number) {
@@ -88,18 +122,28 @@ export async function GET(_request: Request, { params }: Params) {
     const db = await getDb();
     const [corp, game] = await Promise.all([
       corporationsCollection(db).findOne(query, {
-        projection: { shareholders: 1, resolutions: 1 },
+        projection: {
+          name: 1,
+          userId: 1,
+          ceoId: 1,
+          ceoType: 1,
+          boardOfDirectors: 1,
+          shareholders: 1,
+          resolutions: 1,
+        },
       }),
       getGameState(db),
     ]);
     if (!corp) return errorResponse(404, "Corporation not found");
     const currentTurn = game?.currentTurn ?? 0;
-    const closed = closeExpiredResolutions(corp.resolutions ?? [], currentTurn);
+    const before = corp.resolutions ?? [];
+    const closed = closeExpiredResolutions(before, currentTurn);
     if (closed.changed) {
       await corporationsCollection(db).updateOne(
         { _id: corp._id },
         { $set: { resolutions: closed.resolutions } }
       );
+      await notifyClosedResolutions(db, corp, before, closed.resolutions);
     }
     return NextResponse.json({ resolutions: view(closed.resolutions, currentTurn) });
   } catch (error) {
@@ -122,7 +166,15 @@ export async function POST(request: Request, { params }: Params) {
     const db = await getDb();
     const [corp, character, game] = await Promise.all([
       corporationsCollection(db).findOne(query, {
-        projection: { shareholders: 1, resolutions: 1 },
+        projection: {
+          name: 1,
+          userId: 1,
+          ceoId: 1,
+          ceoType: 1,
+          boardOfDirectors: 1,
+          shareholders: 1,
+          resolutions: 1,
+        },
       }),
       getCharacterByUserId(db, user.userId),
       getGameState(db),
@@ -130,12 +182,14 @@ export async function POST(request: Request, { params }: Params) {
     if (!corp) return errorResponse(404, "Corporation not found");
     if (!character) return errorResponse(403, "A character is required to propose a resolution");
     const currentTurn = game?.currentTurn ?? 0;
-    const closed = closeExpiredResolutions(corp.resolutions ?? [], currentTurn);
+    const before = corp.resolutions ?? [];
+    const closed = closeExpiredResolutions(before, currentTurn);
     if (closed.changed) {
       await corporationsCollection(db).updateOne(
         { _id: corp._id },
         { $set: { resolutions: closed.resolutions } }
       );
+      await notifyClosedResolutions(db, corp, before, closed.resolutions);
     }
 
     const characterId = character._id.toHexString();
@@ -178,6 +232,15 @@ export async function POST(request: Request, { params }: Params) {
       { $push: { resolutions: resolution } }
     );
     if (updated.modifiedCount !== 1) return errorResponse(409, "Could not open the resolution");
+    await notifyBoardVoteOpened({
+      db,
+      corporation: corp,
+      actorCharacterId: character._id.toHexString(),
+      actorUserId: String(user.userId),
+      title: `New shareholder resolution at ${corp.name}`,
+      message: `${character.name} opened "${resolution.title}". Shareholders can vote for ${RESOLUTION_OPEN_TURNS} turns.`,
+      metadata: { resolutionId: resolution.id },
+    });
     return NextResponse.json({
       ok: true,
       resolution: view([...resolutions, resolution], currentTurn).at(-1),

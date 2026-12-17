@@ -8,10 +8,7 @@ import type { LeadershipRole } from "@/lib/db/types/leadership";
 import {
   applyNationalInfluenceTurn,
   applyPoliticalInfluenceDecay,
-  calculateFavorabilityAboveThresholdPenalty,
-  calculateInfamyFavorabilityDrain,
   calculateNationalInfluenceGain,
-  executivePartyInfluenceDecayMultiplier,
   NPP_POLITICAL_INFLUENCE_FLOOR,
 } from "@shared/constants/formulas";
 import { energyActionLimits, applyTurnDrift } from "@/lib/stats/statDrift";
@@ -41,9 +38,13 @@ import { appendActionGrantLog } from "./actionGrantLog";
 import {
   observeGovernmentAccountability,
   memberAccountabilityDrain,
-  type NationalExecutiveParty,
+  type NationalExecutiveParties,
   type AccountabilityGovernmentRows,
 } from "@/lib/government/accountability";
+import {
+  executivePartyInfluenceDecayMultiplier,
+  favorabilityDecay,
+} from "@/lib/government/rules/accountability";
 import {
   loadCeoCandidates,
   loadOppositionRoles,
@@ -112,7 +113,7 @@ export async function processActionRefresh(
 ): Promise<void> {
   const { db, reads, observeAccountability } = await (preloaded ??
     preloadActionRefresh(await getDb(), characters, turnNumber));
-  const executives = new Map<CountryId, NationalExecutiveParty>();
+  const executives = new Map<CountryId, NationalExecutiveParties>();
   const [preloadedActors, observedAccountability] = await Promise.allSettled([
     reads,
     observeAccountability(executives),
@@ -325,7 +326,7 @@ export async function preloadActionRefresh(
     db,
     reads,
     // Observation may schedule writes, so keep it inside actionRefresh.
-    async observeAccountability(executives: Map<CountryId, NationalExecutiveParty>) {
+    async observeAccountability(executives: Map<CountryId, NationalExecutiveParties>) {
       const [rows, game, npps] = await Promise.all([sharedRowsPromise, gamePromise, nppsPromise]);
       const accountability = await observeGovernmentAccountability(db, executives, rows, {
         game,
@@ -347,7 +348,7 @@ export async function preloadActionRefresh(
 }
 
 interface PreloadedActionRefreshRoles {
-  executives: Map<CountryId, NationalExecutiveParty>;
+  executives: Map<CountryId, NationalExecutiveParties>;
   accountability: Awaited<ReturnType<typeof observeGovernmentAccountability>>;
   chairRows: Array<{ chairCharacterId?: ObjectId | null }>;
   justiceSeatRows: Array<{ justiceCharacterId?: ObjectId | null }>;
@@ -359,6 +360,17 @@ interface PreloadedActionRefreshRoles {
   orgHeadIds: Awaited<ReturnType<typeof loadOrgHeadIds>>;
   partyChairOrgs: Awaited<ReturnType<typeof loadPartyChairOrganizations>>;
   electedRows: Array<{ characterId: ObjectId; officeType: string; countryId?: CountryId }>;
+}
+
+function governingInfluenceDecay(
+  executives: ReadonlyMap<CountryId, NationalExecutiveParties>,
+  countryId: string | undefined,
+  party: string | undefined
+): number {
+  const executive = countryId ? executives.get(countryId as CountryId) : undefined;
+  return executive && party && executive.parties.has(party)
+    ? executivePartyInfluenceDecayMultiplier(executive.approval)
+    : 1;
 }
 
 async function loadActorStats(db: Db, characterIds: ObjectId[]): Promise<Character[]> {
@@ -413,13 +425,6 @@ function buildActorStatUpdates(
     partyChairOrgs,
     electedRows,
   } = preloaded;
-  /** Political-influence decay multiplier for a member of `party` in `countryId`. */
-  const influenceDecayMultiplier = (countryId: string | undefined, party: string | undefined) => {
-    const executive = countryId ? executives.get(countryId as CountryId) : undefined;
-    return executive && party && executive.party === party
-      ? executivePartyInfluenceDecayMultiplier(executive.approval)
-      : 1;
-  };
   const baseActionsPerTurn = Math.max(config?.baseActionsPerTurn ?? 0, MIN_BASE_ACTIONS_PER_TURN);
   const officeActionBonus = config?.officeActionBonus;
   const chairActionBonus = config?.chairActionBonus ?? DEFAULT_CHAIR_ACTION_BONUS;
@@ -514,25 +519,14 @@ function buildActorStatUpdates(
     );
 
     const currentInfluence = character.politicalInfluence ?? 0;
-    /*
-     * Political influence decays at 0.75% per turn, requiring
-     * active campaigning to maintain. At equilibrium, continuous campaign actions
-     * offset this decay. Members of the party holding the national executive
-     * decay faster, 1.0x to 2.0x depending on the government's approval.
-     */
-    const newInfluence = applyPoliticalInfluenceDecay(
-      currentInfluence,
-      0,
-      influenceDecayMultiplier(character.countryId, character.party)
+    const decayMultiplier = governingInfluenceDecay(
+      executives,
+      character.countryId,
+      character.party
     );
+    const newInfluence = applyPoliticalInfluenceDecay(currentInfluence, 0, decayMultiplier);
 
     const currentNational = character.nationalInfluence ?? 0;
-    /*
-     * National influence decays 1% per turn and gains the state-influence term
-     * (negative below 25 state influence) plus the highest position tier, so
-     * every role settles where gain equals decay, at 100 x gain. Leaving office
-     * fades a reputation over roughly one House cycle.
-     */
     const charIdStr = character._id.toString();
     const ceo = resolveCeoNiTier(
       ceoCandidates.get(charIdStr),
@@ -564,7 +558,6 @@ function buildActorStatUpdates(
     const newInfamy = Math.max(0, currentInfamy * 0.95);
 
     const currentFavorability = character.favorability ?? 50;
-    const favPenalty = calculateFavorabilityAboveThresholdPenalty(currentFavorability);
     const governmentDrain = memberAccountabilityDrain(
       accountability,
       character.countryId,
@@ -572,18 +565,8 @@ function buildActorStatUpdates(
       character.party,
       `character:${character._id}`
     );
-    /*
-     * Infamy drain - the advertised "(infamy − 20) × 0.05 favorability per
-     * turn" from the profile pages and stats wiki, now actually applied.
-     * Uses the pre-decay infamy (the value the player sees this turn) and
-     * clamps to the same 0..100 favorability bounds as the above-threshold
-     * penalty.
-     */
-    const infamyDrain = calculateInfamyFavorabilityDrain(currentInfamy);
-    const newFavorability = Math.min(
-      100,
-      Math.max(0, currentFavorability - favPenalty - infamyDrain - governmentDrain)
-    );
+    const favDecay = favorabilityDecay(currentFavorability, currentInfamy, governmentDrain);
+    const newFavorability = Math.min(100, Math.max(0, currentFavorability - favDecay.total));
 
     // Personal AP grant always applies against the live balance. Matching the
     // snapshotted actions value would let a mid-turn spend cancel the whole
@@ -631,10 +614,8 @@ function buildActorStatUpdates(
       ceoNiTier: ceo.tier,
       roleActionBonus,
       positionNiBonus,
-      politicalInfluenceDecayMultiplier: influenceDecayMultiplier(
-        character.countryId,
-        character.party
-      ),
+      politicalInfluenceDecayMultiplier: decayMultiplier,
+      governmentFavorabilityDrain: governmentDrain,
       updatedAt: now,
     };
 
@@ -709,17 +690,11 @@ interface ActionRefreshNpp {
 }
 
 function buildDecayNppOps(
-  executives: Map<CountryId, NationalExecutiveParty>,
+  executives: Map<CountryId, NationalExecutiveParties>,
   accountability: Awaited<ReturnType<typeof observeGovernmentAccountability>>,
   npps: ActionRefreshNpp[],
   stamp: ActionRefreshStamp
 ) {
-  const influenceDecayMultiplier = (countryId: string | undefined, party: string | undefined) => {
-    const executive = countryId ? executives.get(countryId as CountryId) : undefined;
-    return executive && party && executive.party === party
-      ? executivePartyInfluenceDecayMultiplier(executive.approval)
-      : 1;
-  };
   // NPP stat decay mirrors player decay and keeps both stats in the 0-100 range.
 
   const nppOps: AnyBulkWriteOperation<Document>[] = [];
@@ -736,11 +711,10 @@ function buildDecayNppOps(
     const newInfluence = applyPoliticalInfluenceDecay(
       currentInfluence,
       NPP_POLITICAL_INFLUENCE_FLOOR,
-      influenceDecayMultiplier(npp.countryId ?? "US", npp.party)
+      governingInfluenceDecay(executives, npp.countryId ?? "US", npp.party)
     );
 
     const currentFavorability = npp.favorability ?? 50;
-    const favPenalty = calculateFavorabilityAboveThresholdPenalty(currentFavorability);
     const governmentDrain = memberAccountabilityDrain(
       accountability,
       npp.countryId ?? "US",
@@ -750,7 +724,10 @@ function buildDecayNppOps(
     );
     const newFavorability = Math.min(
       100,
-      Math.max(0, currentFavorability - favPenalty - governmentDrain)
+      Math.max(
+        0,
+        currentFavorability - favorabilityDecay(currentFavorability, 0, governmentDrain).total
+      )
     );
 
     if (newInfluence === npp.politicalInfluence && newFavorability === npp.favorability) continue;

@@ -49,6 +49,8 @@ interface SharesTabProps {
     name: string;
     liquidCapital: number;
     liquidCurrencyCode?: string;
+    bankCashReserves?: number;
+    bankCurrency?: string;
     isInvestmentBank?: boolean;
   } | null;
   corpId: string;
@@ -225,9 +227,6 @@ export default function SharesTab({
               corpId={corpId}
               onTrade={myCharacterId ? () => setShowPurchaseModal(true) : undefined}
               onIssue={isCeo ? () => setShowIssuanceModal(true) : undefined}
-              onRefresh={onRefresh}
-              setActionError={setActionError}
-              setActionSuccess={setActionSuccess}
             />
 
             {openVotes.length > 0 && (

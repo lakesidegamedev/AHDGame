@@ -49,6 +49,8 @@ export interface NppEntryEvaluationInput {
   sectorCount: number;
   logisticsSupportedSectors: number;
   allowExpansion: boolean;
+  /** False when owner policy or parent mandate explicitly forbids founding. */
+  policyAllowsFounding?: boolean;
   ordinaryEntryEligible?: boolean;
   shortageEntryEligible?: boolean;
   /**
@@ -76,6 +78,8 @@ export interface NppEntryEvaluation {
   criticalShortage: boolean;
   /** Strategy lever as applied: relaxed for a critical logistics target. */
   allowExpansion: boolean;
+  /** False when owner policy or parent mandate explicitly forbids founding. */
+  policyAllowsFounding?: boolean;
   exceptionalShortageEntry: boolean;
   ordinaryEntryTargetGlutted: boolean;
   ordinaryEntry: boolean;
@@ -177,7 +181,8 @@ export function evaluateNppEntry(input: NppEntryEvaluationInput): NppEntryEvalua
   //
   // Uniform rule across all sectors: any measured critical shortage relaxes the
   // strategy expansion lever and uses the widened cohort slot (no sector allowlist).
-  const criticalShortageOverride = criticalShortage && entryCandidate != null;
+  const criticalShortageOverride =
+    criticalShortage && entryCandidate != null && input.policyAllowsFounding !== false;
   const allowExpansion = input.allowExpansion || criticalShortageOverride;
   const expansion =
     allowExpansion &&

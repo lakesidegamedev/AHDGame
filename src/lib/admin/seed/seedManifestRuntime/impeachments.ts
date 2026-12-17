@@ -38,6 +38,11 @@ export const RUNTIME_IMPEACHMENTS: CollectionEntry[] = [
   },
 
   {
+    name: "annualBudgets",
+    category: "runtime",
+    notes: "Annual discretionary appropriations and their linked votes belong to one world.",
+  },
+  {
     name: "ukBudgets",
     category: "runtime",
     notes:

@@ -1,8 +1,31 @@
+import type { Filter } from "mongodb";
 import type { GameState } from "@/lib/db/types";
 import { workerConfig } from "@/lib/config/worker";
 
 export const TURN_LOCK_STALE_MS = 20 * 60 * 1000;
 export const TURN_LOCK_HEARTBEAT_MS = 30_000;
+
+export function turnLeaseAvailable(now: Date): Filter<GameState> {
+  const staleLockCutoff = new Date(now.getTime() - TURN_LOCK_STALE_MS);
+  return {
+    $or: [
+      { isProcessing: { $ne: true } },
+      { processingHeartbeatAt: { $lt: staleLockCutoff } },
+      { processingHeartbeatAt: { $exists: false }, updatedAt: { $lt: staleLockCutoff } },
+      { processingAbandonedAt: { $ne: null, $exists: true } },
+    ],
+  };
+}
+
+export function turnAdmissionFilter(now: Date): Filter<GameState> {
+  return {
+    _id: "current",
+    resetAdmissionId: null,
+    processingKind: { $nin: ["stockTaxMigration", "economyReset"] },
+    processingHoldReason: null,
+    ...turnLeaseAvailable(now),
+  };
+}
 
 /**
  * Failure threshold for a single turn phase. `runPhase` races every phase against

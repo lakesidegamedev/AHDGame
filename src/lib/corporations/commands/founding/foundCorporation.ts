@@ -282,6 +282,8 @@ async function foundCorporationInTransaction({
   const {
     corpStartingCapital,
     totalPlayerCost,
+    foundingFeeLocal,
+    extraCapitalLocal,
     extraCapitalOverBaselineAnchor,
     confidencePremiumLocal,
   } = computeFoundingCosts({
@@ -290,9 +292,6 @@ async function foundCorporationInTransaction({
     confidenceMultiplier,
     preset: worldPreset,
   });
-  // Founding fee + extra commitment in local currency, for the breakdown message.
-  const foundingFeeLocal = Math.round(eraBounds.fee * foundingRate);
-  const extraCapitalLocal = Math.round(extraCapitalOverBaselineAnchor * foundingRate);
   // Check against home-currency liquid (same bucket we'll deduct from) so we
   // don't pass a player whose wealth is mostly in savings or foreign currency
   // and then drive their liquid GBP negative on deduct.

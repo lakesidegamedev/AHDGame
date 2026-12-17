@@ -1,17 +1,60 @@
 /**
  * @vitest-environment happy-dom
  */
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import messages from "../../../../../../../messages/en/corporations.json";
+import type { ProspectingSurveyRow } from "@/components/extraction/types";
 import ResourceCapacityPanel from "./ResourceCapacityPanel";
 
+const surveyMock = vi.hoisted(() => ({
+  useProspectingSurveys: vi.fn(),
+}));
+
+vi.mock("next-intl", () => ({
+  useTranslations: () => (key: string) =>
+    (messages.corporations.prospecting as Record<string, string>)[key] ?? key,
+}));
+
 vi.mock("@/hooks/useProspectingSurveys", () => ({
-  useProspectingSurveys: () => ({ surveys: [], loading: false, refresh: vi.fn() }),
+  useProspectingSurveys: surveyMock.useProspectingSurveys,
 }));
 vi.mock("@/components/extraction/ProspectingSurveyList", () => ({
-  ProspectingSurveyList: () => <div>survey list</div>,
+  ProspectingSurveyList: ({
+    surveys,
+    showState,
+  }: {
+    surveys: ProspectingSurveyRow[];
+    showState?: boolean;
+  }) => (
+    <div data-testid={showState ? "other-surveys-list" : "state-surveys-list"}>
+      {surveys.length === 0
+        ? "empty"
+        : surveys.map((s) => `${s._id}:${s.stateId}:${s.initiatorType}`).join(",")}
+    </div>
+  ),
 }));
 vi.mock("./ProspectModal", () => ({ default: () => <div>prospect modal</div> }));
+
+afterEach(() => {
+  cleanup();
+  surveyMock.useProspectingSurveys.mockReset();
+  surveyMock.useProspectingSurveys.mockReturnValue({
+    surveys: [],
+    mySurveys: [],
+    currentTurn: 556,
+    loading: false,
+    refresh: vi.fn(),
+  });
+});
+
+surveyMock.useProspectingSurveys.mockReturnValue({
+  surveys: [],
+  mySurveys: [],
+  currentTurn: 556,
+  loading: false,
+  refresh: vi.fn(),
+});
 
 const baseProps = {
   stateResources: { oil: 24000 },
@@ -28,10 +71,63 @@ describe("ResourceCapacityPanel", () => {
     expect(screen.getAllByRole("button", { name: "Prospect" }).length).toBe(1);
   });
 
-  it("hides Prospect from a CEO whose company type is not extraction", () => {
+  it("hides Prospect from a CEO whose company type is not extraction while still showing state geological surveys when prospecting is enabled", () => {
     render(<ResourceCapacityPanel {...baseProps} corpCanProspect={false} />);
     expect(screen.queryByRole("button", { name: "Prospect" })).toBeNull();
-    expect(screen.queryByText("survey list")).toBeNull();
+    expect(screen.getByTestId("state-surveys-list")).toBeTruthy();
+  });
+
+  it("hides geological surveys section when prospecting is disabled", () => {
+    render(<ResourceCapacityPanel {...baseProps} prospectingEnabled={false} corpCanProspect />);
+    expect(screen.queryByRole("button", { name: "Prospect" })).toBeNull();
+    expect(screen.queryByTestId("state-surveys-list")).toBeNull();
+  });
+
+  it("shows only local state surveys and does not render surveys from other states inside the sector panel", () => {
+    const localCorpSurvey: ProspectingSurveyRow = {
+      _id: "s-local",
+      initiatorType: "corporation",
+      corporationId: "corp1",
+      countryId: "US",
+      stateId: "TX",
+      resource: "oil",
+      startedTurn: 554,
+      completesTurn: 560,
+      costAnchor: 500_000,
+      status: "active",
+    };
+    const otherCountrySurvey: ProspectingSurveyRow = {
+      _id: "s-huabei",
+      initiatorType: "corporation",
+      corporationId: "corp1",
+      countryId: "CN",
+      stateId: "HB",
+      resource: "coal",
+      startedTurn: 555,
+      completesTurn: 561,
+      costAnchor: 500_000,
+      status: "active",
+    };
+    surveyMock.useProspectingSurveys.mockReturnValue({
+      surveys: [localCorpSurvey],
+      mySurveys: [localCorpSurvey, otherCountrySurvey],
+      currentTurn: 556,
+      loading: false,
+      refresh: vi.fn(),
+    });
+
+    render(<ResourceCapacityPanel {...baseProps} corpCanProspect />);
+
+    expect(surveyMock.useProspectingSurveys).toHaveBeenCalledWith({
+      stateId: "TX",
+      countryId: "US",
+      includeMine: true,
+      enabled: true,
+    });
+    expect(screen.getByText("Survey active")).toBeTruthy();
+    expect(screen.getByTestId("state-surveys-list").textContent).toBe("s-local:TX:corporation");
+    expect(screen.queryByTestId("other-surveys-list")).toBeNull();
+    expect(screen.queryByText(/s-huabei/)).toBeNull();
   });
 
   it("hides Prospect from a non-CEO even when the company is allowed", () => {

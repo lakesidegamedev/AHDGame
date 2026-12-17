@@ -35,6 +35,30 @@ beforeEach(() => {
 });
 
 describe("createBillDiscussion", () => {
+  it("checks current membership on every general floor post and stores no bill link", async () => {
+    const character = legislator();
+    const input = {
+      scope: { kind: "floor", countryId: "US" } as const,
+      character,
+      content: "Seeking support",
+    };
+    const offices = db.collectionMocks.electedOfficials!;
+    offices.findOne.mockResolvedValueOnce({ _id: new ObjectId() }).mockResolvedValueOnce(null);
+    await createBillDiscussion(db as never, input);
+    expect(offices.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        countryId: "US",
+        characterId: character._id,
+        officeType: { $in: expect.arrayContaining(["senate", "house"]) },
+      })
+    );
+    expect(db.collectionMocks.billDiscussions!.insertOne).toHaveBeenCalledWith(
+      expect.objectContaining({ billScope: "floor", billId: null, countryId: "US" })
+    );
+    await expect(createBillDiscussion(db as never, input)).rejects.toMatchObject({ status: 403 });
+    expect(db.collectionMocks.billDiscussions!.insertOne).toHaveBeenCalledOnce();
+  });
+
   it("inserts a post with denormalized author identity", async () => {
     db.collectionMocks.electedOfficials!.findOne.mockResolvedValue({ _id: new ObjectId() });
     db.collectionMocks.politicalParties!.findOne.mockResolvedValue({
@@ -108,6 +132,32 @@ describe("reactToBillDiscussion", () => {
     const inc = db.collectionMocks.billDiscussions!.updateOne.mock.calls[0][1];
     expect(inc.$inc).toEqual({ "reactions.agree": 1 });
     expect(res.viewerReaction).toBe("agree");
+  });
+
+  it("converges on the stored reaction when a concurrent click wins the insert", async () => {
+    db.collectionMocks
+      .billDiscussions!.findOne.mockResolvedValueOnce({
+        _id: did,
+        reactions: { agree: 0, disagree: 0 },
+      })
+      .mockResolvedValueOnce({ _id: did, reactions: { agree: 1, disagree: 0 } });
+    db.collectionMocks
+      .billDiscussionReactions!.findOne.mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ _id: new ObjectId(), reaction: "agree" });
+    db.collectionMocks.billDiscussionReactions!.insertOne.mockRejectedValueOnce({
+      code: 11000,
+    });
+
+    const res = await reactToBillDiscussion(db as never, {
+      discussionId: did.toString(),
+      userId: uid.toString(),
+      reaction: "agree",
+    });
+    expect(db.collectionMocks.billDiscussions!.updateOne).not.toHaveBeenCalled();
+    expect(res).toMatchObject({
+      reactions: { agree: 1, disagree: 0 },
+      viewerReaction: "agree",
+    });
   });
 
   it("removes the reaction when the same one is sent again", async () => {

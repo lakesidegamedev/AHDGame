@@ -1,4 +1,5 @@
 import type { CountryId, GovernmentType } from "@/lib/constants/countries";
+import type { RegionCessionTerms } from "./rules/regionCession";
 
 /**
  * What a settlement takes.
@@ -50,7 +51,8 @@ export type PeaceTerm =
    * Deliberately UNGATED on the front: the one outcome that can be put on the table
    * while the war is still being fought.
    */
-  | { kind: "reunification" };
+  | { kind: "reunification" }
+  | ({ kind: "region_cession"; regionName: string } & RegionCessionTerms);
 
 /**
  * Default demilitarisation length, in turns. Matches `TRUCE_TURNS`, so the bar on
@@ -143,6 +145,7 @@ export interface PeaceTermContext {
    * has nothing to do with Germany. Callers that can offer the term always load it.
    */
   settlement?: { challenger: CountryId } | null;
+  negotiated?: boolean;
 }
 
 export type PeaceTermCheck = { ok: true } | { ok: false; error: string };
@@ -205,6 +208,19 @@ export function validatePeaceTerm(term: PeaceTerm, ctx: PeaceTermContext): Peace
     // cannot see: `validatePeaceOffer` holds the conflict and makes that check. The
     // outcome is the challenger's either way, so a proposal from the incumbent is a
     // concession rather than a different settlement.
+    return { ok: true };
+  }
+
+  if (term.kind === "region_cession") {
+    if (!ctx.negotiated) {
+      return { ok: false, error: "A region can only be ceded by an accepted peace offer." };
+    }
+    if (!(
+      (term.cedingCountry === ctx.from && term.receivingCountry === ctx.to) ||
+      (term.cedingCountry === ctx.to && term.receivingCountry === ctx.from)
+    )) {
+      return { ok: false, error: "Both countries in the cession must be parties to the offer." };
+    }
     return { ok: true };
   }
 

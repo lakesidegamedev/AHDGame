@@ -197,4 +197,50 @@ describe("allocateDemandCurve", () => {
     expect(unitsOf(tight, "overpriced")).toBeGreaterThan(50);
     expect(tight.reduce((n, g) => n + g.units, 0)).toBeCloseTo(1050, 6);
   });
+
+  it("fills cheaper sellers first when wanted exceeds supply but cash budget binds", () => {
+    const out = allocateDemandCurve({
+      offers: [
+        offer("discount", 60_582, 6_573),
+        offer("mid", 68_155, 785),
+        offer("dear", 82_056, 33_800),
+      ],
+      wanted: 70_637,
+      budget: 1_830_000_000,
+      curve: curve(),
+    })!;
+    // Discounted and mid-priced sellers sell out completely before the dear tier absorbs the rest.
+    expect(unitsOf(out, "discount")).toBeCloseTo(6_573, 6);
+    expect(unitsOf(out, "mid")).toBeCloseTo(785, 6);
+    const dearExpected = (1_830_000_000 - 6_573 * 60_582 - 785 * 68_155) / 82_056;
+    expect(unitsOf(out, "dear")).toBeCloseTo(dearExpected, 4);
+    const spend = out.reduce((sum, g) => sum + g.units * g.unitPrice, 0);
+    expect(spend).toBeLessThanOrEqual(1_830_000_000 + 1e-3);
+    expect(spend).toBeCloseTo(1_830_000_000, 0);
+  });
+
+  it("preserves exact preference ratios instead of diluting cheaper sellers when budget binds", () => {
+    const out = allocateDemandCurve({
+      offers: [offer("cheap", 10, 100), offer("dear", 12, 1000)],
+      wanted: 500,
+      budget: 2000,
+      curve: curve(),
+    })!;
+    const cheapRate = unitsOf(out, "cheap") / 100;
+    const dearRate = unitsOf(out, "dear") / 1000;
+    expect(dearRate / cheapRate).toBeCloseTo(Math.pow(10 / 12, DEMAND_CURVE_PRICE_SENSITIVITY), 9);
+    const spend = out.reduce((sum, g) => sum + g.units * g.unitPrice, 0);
+    expect(spend).toBeCloseTo(2000, 6);
+  });
+
+  it("prunes sub-dust tail crumbs under a binding budget when surviving supply covers the budget", () => {
+    const out = allocateDemandCurve({
+      offers: [offer("cheap", 10, 500), offer("overpriced", 100, 100)],
+      wanted: 1000,
+      budget: 500,
+      curve: curve(),
+    })!;
+    expect(unitsOf(out, "overpriced")).toBe(0);
+    expect(unitsOf(out, "cheap")).toBeCloseTo(50, 6);
+  });
 });

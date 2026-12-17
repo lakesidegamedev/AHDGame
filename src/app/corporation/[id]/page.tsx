@@ -170,6 +170,8 @@ function useCorporationDetailPageContext() {
     name: string;
     liquidCapital: number;
     liquidCurrencyCode?: string;
+    bankCashReserves?: number;
+    bankCurrency?: string;
     isInvestmentBank?: boolean;
   } | null>(null);
   const isCeo =
@@ -217,6 +219,13 @@ function useCorporationDetailPageContext() {
   );
   const activeTab: CorpTabId =
     corpTabIdFor(ALL_CORP_TABS, groupResolved.superTab, groupResolved.subTab) ?? "overview";
+  const companyKey = corporation?._id ?? id;
+  const sbaDiscovery = useFeatureSeen("sba-credit:" + myCharacterId + ":" + companyKey);
+  const hasSbaOffer = isCeo && bondInfo?.isCeo && (bondInfo.sbaLine?.available ?? 0) > 0;
+  const markSbaSeen = sbaDiscovery.markSeen;
+  useEffect(() => {
+    if (hasSbaOffer && activeTab === "credit") markSbaSeen();
+  }, [activeTab, hasSbaOffer, markSbaSeen, myCharacterId, companyKey]);
   const commoditiesTabDiscovery = useFeatureSeen(CORP_PAGE_FEATURE_KEYS.commoditiesTab);
   const { isNew: commoditiesTabIsNew, markSeen: markCommoditiesTabSeen } = commoditiesTabDiscovery;
 
@@ -357,7 +366,6 @@ function useCorporationDetailPageContext() {
   useEffect(() => {
     fetchCorporation();
   }, [fetchCorporation]);
-  useGameEvents(() => void fetchCorporation(), ["turn_complete", "market_tick"]);
 
   useEffect(() => {
     let cancelled = false;
@@ -399,6 +407,8 @@ function useCorporationDetailPageContext() {
               name: string;
               liquidCapital?: number;
               liquidCurrencyCode?: string;
+              bankCashReserves?: number;
+              bankCurrency?: string;
               isInvestmentBank?: boolean;
               isNationalCorp?: boolean;
             } | null;
@@ -430,6 +440,8 @@ function useCorporationDetailPageContext() {
                 name: data.corporation.name,
                 liquidCapital: data.corporation.liquidCapital ?? 0,
                 liquidCurrencyCode: data.corporation.liquidCurrencyCode,
+                bankCashReserves: data.corporation.bankCashReserves,
+                bankCurrency: data.corporation.bankCurrency,
                 isInvestmentBank: data.corporation.isInvestmentBank,
               });
             } else {
@@ -544,6 +556,11 @@ function useCorporationDetailPageContext() {
     },
     [makeCorpApiUrl]
   );
+
+  useGameEvents(() => {
+    void fetchCorporation();
+    if (isCeo) void fetchBondInfo({ force: true });
+  }, ["turn_complete", "market_tick"]);
 
   useEffect(() => {
     if (activeTab === "overview" || activeTab === "credit" || activeTab === "financials") {
@@ -938,6 +955,7 @@ function useCorporationDetailPageContext() {
   const navTabs = [
     ...buildCorpNavTabs(visibleTabs, {
       badges: {
+        credit: hasSbaOffer && sbaDiscovery.isNew ? <NewFeatureBadge /> : undefined,
         commodities: commoditiesTabIsNew ? <NewFeatureBadge /> : undefined,
       },
     }),

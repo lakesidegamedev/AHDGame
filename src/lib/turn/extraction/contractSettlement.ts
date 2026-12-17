@@ -30,6 +30,7 @@ import type { ExtractableResource } from "@/lib/constants/commodities";
 import type { CountryId } from "@/lib/constants/countries";
 import { CONTRACT_DEFAULT_MISSED_PAYMENTS } from "@/lib/constants/prospecting";
 import { loadTreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
+import { cashCreditLegTarget } from "@/lib/resetFinance/treasuryTarget";
 import { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";
 import {
   resumeSettlement,
@@ -652,6 +653,11 @@ export async function settleExtractionContracts(
         continue;
       }
 
+      const treasuryTarget = cashCreditLegTarget(
+        treasuryCashContext?.resetTreasuryTargets,
+        countryId,
+        { countryId }
+      );
       const transition: BankingTransition = {
         key: receiptKey,
         kind: "extraction_contract_royalty",
@@ -674,9 +680,9 @@ export async function settleExtractionContracts(
             kind: "credit",
             amount: amountTreasury,
             valuation: { currencyCode: countryCurrency, localPerAnchor: treasuryRate },
-            collection: "federalBudget",
-            filter: { countryId },
-            path: "treasuryCashLocal",
+            collection: treasuryTarget.collection,
+            filter: treasuryTarget.filter,
+            path: treasuryTarget.path,
             note: "Credit payer-funded national royalty to spendable Treasury cash",
           },
         ],

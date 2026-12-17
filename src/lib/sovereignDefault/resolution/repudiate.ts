@@ -30,6 +30,7 @@ import {
   REPUDIATE_TRUST_HIT,
   REPUDIATE_FX_DEPRECIATION,
   REPUDIATE_LOCKOUT_TURNS,
+  REPUDIATE_CREDIT_RATING,
   REPUDIATE_GDP_PENALTY,
   REPUDIATE_GDP_PENALTY_TURNS,
 } from "../constants";
@@ -147,7 +148,7 @@ async function applyRepudiateResolutionInTransaction(
     marketAccessLockedUntilTurn: currentTurn + REPUDIATE_LOCKOUT_TURNS,
     recoveryGdpPenaltyPercent: REPUDIATE_GDP_PENALTY,
     recoveryGdpPenaltyTurnsRemaining: REPUDIATE_GDP_PENALTY_TURNS,
-    creditRating: "CCC",
+    creditRating: REPUDIATE_CREDIT_RATING,
     crisisAutoActionAt: null,
     crisisLegislativeDeadlineAt: null,
     debt: {

@@ -481,7 +481,7 @@ describe("SectorsTab margins drawer", () => {
     }
     expect(within(drawer).getByText("Effective margin build")).toBeTruthy();
     expect(within(drawer).getByText("Production policy")).toBeTruthy();
-    expect(within(drawer).getByRole("link", { name: "Build capacity" }).getAttribute("href")).toBe(
+    expect(within(drawer).getByRole("link", { name: "Build plants" }).getAttribute("href")).toBe(
       "/corporation/corp-1/sector/p1?build=1"
     );
     expect(within(drawer).getByRole("link", { name: "Details" }).getAttribute("href")).toBe(
@@ -506,7 +506,7 @@ describe("SectorsTab margins drawer", () => {
     expect(
       within(drawer).getByRole("link", { name: "Split rival plants" }).getAttribute("href")
     ).toBe("/corporation/corp-1/sector/p1?split=1");
-    expect(within(drawer).queryByRole("link", { name: "Build capacity" })).toBeNull();
+    expect(within(drawer).queryByRole("link", { name: "Build plants" })).toBeNull();
     expect(within(drawer).queryByRole("button", { name: "Abandon" })).toBeNull();
   });
 

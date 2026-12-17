@@ -29,7 +29,10 @@ import { stepInflationExpectations } from "@/lib/budget/rules/inflationExpectati
 import { resolveEffectiveInflationTarget } from "@/lib/centralBank/rules/policyTarget";
 import { getEraMonetaryBaseline } from "@/lib/constants/monetaryEra";
 import { moneyGrowthCoefficient, resolveMonetaryRegime } from "@/lib/monetary/brettonWoods";
-import { savingsFlowPressureRatio } from "@/lib/budget/savingsFlowPressure";
+import {
+  buildSavingsFlowPipeline,
+  savingsFlowPressureRatio,
+} from "@/lib/budget/savingsFlowPressure";
 import { getCentralBankScope } from "@/lib/centralBank/helpers";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import {
@@ -226,23 +229,13 @@ async function loadInflationInputs(db: Db, turn: number, priceTurn: number) {
         ]
       )
       .toArray(),
-    // 12-turn rolling savings flows. countryId on ledger entries reflects currency jurisdiction,
-    // matching nationalSavingsBalance on centralBanks (both keyed by currency, not character nationality).
+    // Linearly tapered 24-turn savings flows. countryId reflects currency jurisdiction,
+    // matching nationalSavingsBalance on centralBanks.
     savingsLedgerCollection<Document>(db)
-      .aggregate<{ _id: { countryId: string; type: string }; total: number }>([
-        {
-          $match: {
-            type: { $in: ["deposit", "withdraw"] },
-            turn: { $gte: turn - 12 },
-          },
-        },
-        {
-          $group: {
-            _id: { countryId: "$countryId", type: "$type" },
-            total: { $sum: "$amount" },
-          },
-        },
-      ])
+      .aggregate<{
+        _id: { countryId: string; type: string };
+        total: number;
+      }>(buildSavingsFlowPipeline(turn))
       .toArray(),
     loadTurnTariffInflationExposure(db, priceTurn),
   ]);

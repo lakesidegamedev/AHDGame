@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  computeOvernightRepoMacroEffect,
   computeOvernightRepoStep,
   ON_RRP_MAX_DRAIN_SHARE,
   validateOvernightRepoSettings,
@@ -62,5 +63,29 @@ describe("overnightFacility (ON RRP)", () => {
     expect(step.interestPaid).toBe(0);
     expect(step.externalBroadMoneyDelta).toBeCloseTo(-step.sterilizationDelta, 2);
     expect(step.nextBalance + 9_000_000 + step.externalBroadMoneyDelta).toBeCloseTo(10_000_000, 2);
+  });
+
+  it("computes bounded direct CPI tightening pressure from active ON RRP share and returns to 0 on unwind", () => {
+    expect(computeOvernightRepoMacroEffect(0, 10_000_000)).toEqual({
+      sterilizedShare: 0,
+      inflationPressurePp: 0,
+    });
+    expect(computeOvernightRepoMacroEffect(null, 10_000_000)).toEqual({
+      sterilizedShare: 0,
+      inflationPressurePp: 0,
+    });
+
+    // At the 35% cap (3.5M sterilized + 6.5M external), applies the full -2.50 pp drag.
+    const atCap = computeOvernightRepoMacroEffect(3_500_000, 6_500_000);
+    expect(atCap.sterilizedShare).toBeCloseTo(ON_RRP_MAX_DRAIN_SHARE, 4);
+    expect(atCap.inflationPressurePp).toBe(-2.5);
+
+    // At half cap (17.5% sterilized), applies half the drag (-1.25 pp).
+    const halfCap = computeOvernightRepoMacroEffect(1_750_000, 8_250_000);
+    expect(halfCap.inflationPressurePp).toBeCloseTo(-1.25, 2);
+
+    // Above cap stays clamped at -2.50 pp.
+    const aboveCap = computeOvernightRepoMacroEffect(5_000_000, 5_000_000);
+    expect(aboveCap.inflationPressurePp).toBe(-2.5);
   });
 });

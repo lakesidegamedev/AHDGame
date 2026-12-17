@@ -18,6 +18,7 @@ import {
   getSectorTypeMatchModifier,
   getSprawlModifier,
   isSprawlExemptSectorType,
+  sprawlScaleForSectorType,
   softCapEffectiveMargin,
   TYPE_SWITCH_MARGIN_PENALTY,
   TYPE_SWITCH_PENALTY_TURNS,
@@ -251,7 +252,8 @@ function sectorSizeMargins(input: MarginStackInput, stateOwned: boolean) {
     ? 0
     : stateOwned
       ? (lookups.soeSizeCostByCorpId?.get(corpId)?.sprawlPp ?? 0)
-      : getSprawlModifier(corpSectorCount, corp.logisticsStrength ?? 0, !!corp.secondaryType);
+      : getSprawlModifier(corpSectorCount, corp.logisticsStrength ?? 0, !!corp.secondaryType) *
+        sprawlScaleForSectorType(operatingSectorType);
   // Management overhead grows with total plant count (the whole control group's
   // once groupSizeCostsStage is on); SOEs are exempt like sprawl.
   const rawManagementOverheadMod = -(
@@ -369,7 +371,7 @@ function stateMetricMarginFor(
 }
 
 export function fundedInlineMargins(input: MarginStackInput) {
-  const { corp, sector, lookups, sectorCountryId, plantsRampLambda } = input;
+  const { corp, corpId, sector, lookups, sectorCountryId, plantsRampLambda } = input;
   const stateOwned = isStateOwned(corp);
   const { sprawlMod, monopolyChargePp, fundedSizeLegs, dominanceCostPctValue } = sectorSizeMargins(
     input,
@@ -456,6 +458,7 @@ export function fundedInlineMargins(input: MarginStackInput) {
       exportPremium: exportPremiumMod,
       expropriationRisk: stateOwned ? 0 : location.expropriationRisk,
       disaster: disaster.marginPenalty + (disaster.productionPenalty - disasterPhysicalRamped),
+      sovereignDefault: lookups.sovereignDefaultMarginByCorpId.get(corpId) ?? 0,
       regionalCondition: location.regionalCondition,
       strike: input.strikeMarginModifier,
     });
@@ -746,6 +749,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
         exportPremium: exportPremiumMod,
         expropriationRisk: expropriationRiskMod,
         disaster: disasterMarginMod,
+        sovereignDefault: sovereignDefaultMod,
         regionalCondition: regionalConditionMarginMod,
         strike: strikeMarginMod,
       }

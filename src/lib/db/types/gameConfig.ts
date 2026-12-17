@@ -15,6 +15,8 @@ export interface GameConfig extends ProducerGameConfig {
   turnEngineVersion?: "v1" | "v2";
   /** Enables product-project reads and output adapters; absent remains off. */
   productLinesV2Enabled?: boolean;
+  /** Enables Retail V2 (stock-holding stores, format freight, scope surcharge, routed wholesale); absent remains off. */
+  retailV2Enabled?: boolean;
   /** Enables media product project reads and bounded quality/brand overlays; absent remains off. */
   mediaProductSlatesEnabled?: boolean;
   /** Shared nominal commodity price level. Scarcity remains in price/base ratios. */
@@ -453,6 +455,8 @@ export interface GameConfig extends ProducerGameConfig {
    * Defaults to **enabled** — absent/undefined means on; only explicit `false` disables.
    */
   lineOfCreditEnabled?: boolean;
+  /** Permanently close personal central bank credit to new borrowing in this world. */
+  personalLocClosed?: boolean;
   /**
    * One-time rollout marker for the central-bank pricing change. The turn
    * engine fills in startedTurn when a fresh world reaches its first economy
@@ -580,6 +584,7 @@ export interface GameConfig extends ProducerGameConfig {
    * window of turns. See src/lib/market/countryRecession.ts. Cleared on reset.
    */
   countryRecessions?: import("@/lib/market/countryRecession").CountryRecession[];
+  historicalDefaultCatchup?: import("@/lib/sovereignDefault/rules/historicalCatchup").HistoricalDefaultCatchupPlan;
   /**
    * Turn a live world starts moving macro demand onto anchor state GDP over
    * STATE_GDP_ANCHOR_PHASE_TURNS (operator-set; worlds seeded with

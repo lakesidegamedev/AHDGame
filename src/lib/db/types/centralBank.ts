@@ -49,16 +49,21 @@ export const NPP_CHAIR_UNEMPLOYMENT_GAP_MAX = 4;
 export const NPP_CHAIR_RATE_FLOOR = 0.25;
 
 /**
- * Inflation overshoot (pp above target) at which an autonomous chair or the
- * committee's Taylor motion stops being bound by MAX_RATE_CHANGE_DELTA. At the
- * ordinary 0.75pp cap a 60% inflation economy needs ~85 moves, over a decade of
- * game time, to reach its own Taylor target.
+ * Inflation overshoot (pp above target) tiers that widen the per-move hike cap
+ * so central banks can always outrun escalating inflation instead of losing the
+ * race to V2 CPI steps.
  */
 const NPP_CHAIR_HIGH_INFLATION_GAP = 5;
-/** Per-move hike cap (pp) for Taylor-driven moves while inflation is that far over target. */
+const NPP_CHAIR_CRISIS_INFLATION_GAP = 12;
+const NPP_CHAIR_HYPER_INFLATION_GAP = 22;
+/** Per-move hike cap (pp) at the elevated inflation tier (5+ pp over target). */
 export const NPP_CHAIR_HIGH_INFLATION_HIKE_DELTA = 3;
-/** Highest policy rate a Taylor-driven move may reach (the ceiling every other rate writer already honours). */
-export const PRIME_RATE_CEILING = 25;
+/** Per-move hike cap (pp) at the crisis inflation tier (12+ pp over target). */
+export const NPP_CHAIR_CRISIS_HIKE_DELTA = 6;
+/** Per-move hike cap (pp) at the runaway/hyperinflation tier (22+ pp over target). */
+export const NPP_CHAIR_HYPER_HIKE_DELTA = 12;
+/** Highest policy rate any rate writer may reach, leaving headroom above runaway expected CPI. */
+export const PRIME_RATE_CEILING = 100;
 
 /**
  * Per-move hike cap (pp) given inflation minus target. Autonomous chairs, human
@@ -66,21 +71,119 @@ export const PRIME_RATE_CEILING = 25;
  * the widened cap cannot drift between the server checks and the rate UI.
  */
 export function maxHikeDeltaFor(inflationGap: number | null | undefined): number {
-  return typeof inflationGap === "number" &&
-    Number.isFinite(inflationGap) &&
-    inflationGap >= NPP_CHAIR_HIGH_INFLATION_GAP
-    ? NPP_CHAIR_HIGH_INFLATION_HIKE_DELTA
-    : MAX_RATE_CHANGE_DELTA;
+  if (typeof inflationGap !== "number" || !Number.isFinite(inflationGap)) {
+    return MAX_RATE_CHANGE_DELTA;
+  }
+  if (inflationGap >= NPP_CHAIR_HYPER_INFLATION_GAP) return NPP_CHAIR_HYPER_HIKE_DELTA;
+  if (inflationGap >= NPP_CHAIR_CRISIS_INFLATION_GAP) return NPP_CHAIR_CRISIS_HIKE_DELTA;
+  if (inflationGap >= NPP_CHAIR_HIGH_INFLATION_GAP) return NPP_CHAIR_HIGH_INFLATION_HIKE_DELTA;
+  return MAX_RATE_CHANGE_DELTA;
 }
 
-/** Maximum rate cut (percentage points) per chair action — chairs may cut more aggressively at the cost of scrutiny. */
+/** Maximum ordinary rate cut (percentage points) per chair action — chairs may cut more aggressively at the cost of scrutiny. */
 export const MAX_RATE_CUT_DELTA = 1.75;
+/** Emergency / post-crisis per-move cut caps (pp), symmetric to the crisis hike tiers. */
+const CRISIS_ELEVATED_CUT_DELTA = 3;
+const CRISIS_SEVERE_CUT_DELTA = 6;
+const CRISIS_HYPER_CUT_DELTA = 12;
 
-/** Scrutiny (chairInfamy) penalty applied immediately when a chair cuts by more than MAX_RATE_CHANGE_DELTA. */
+/** Scrutiny (chairInfamy) penalty applied immediately when a chair cuts by more than MAX_RATE_CHANGE_DELTA under ordinary caps. */
 export const AGGRESSIVE_CUT_SCRUTINY = 10;
 
-/** Number of turns a chair must wait between rate changes. */
+/**
+ * Real-rate tightness above neutral (pp): `(prime - effectiveInflation) - (neutral - target)`,
+ * which simplifies to `(prime - neutral) - inflationGap`. High positive values mean policy is
+ * severely over-tightened (e.g. unwinding a 29% post-crisis rate once inflation cools).
+ */
+function computeRestrictiveRateExcess(
+  inflationGap: number | null | undefined,
+  primeRate?: number | null,
+  neutralRate?: number | null
+): number | null {
+  if (
+    typeof primeRate !== "number" ||
+    !Number.isFinite(primeRate) ||
+    typeof inflationGap !== "number" ||
+    !Number.isFinite(inflationGap)
+  ) {
+    return null;
+  }
+  const neutral =
+    typeof neutralRate === "number" && Number.isFinite(neutralRate) ? neutralRate : 3.0;
+  return primeRate - neutral - inflationGap;
+}
+
+/**
+ * Per-move cut cap (pp, positive number) given inflation minus target and current rate tightness.
+ * Widens during deflation or when unwinding severely restrictive post-crisis rates so central
+ * banks do not get trapped crawling down -1.75 pp at a time from 25-45% policy rates.
+ */
+export function maxCutDeltaFor(
+  inflationGap: number | null | undefined,
+  primeRate?: number | null,
+  neutralRate?: number | null
+): number {
+  const hasGap = typeof inflationGap === "number" && Number.isFinite(inflationGap);
+  const restrictiveExcess = computeRestrictiveRateExcess(inflationGap, primeRate, neutralRate);
+  if (restrictiveExcess !== null && restrictiveExcess >= 20) return CRISIS_HYPER_CUT_DELTA;
+  if ((restrictiveExcess !== null && restrictiveExcess >= 10) || (hasGap && inflationGap <= -5)) {
+    return CRISIS_SEVERE_CUT_DELTA;
+  }
+  if ((restrictiveExcess !== null && restrictiveExcess >= 6) || (hasGap && inflationGap <= -3)) {
+    return CRISIS_ELEVATED_CUT_DELTA;
+  }
+  return MAX_RATE_CUT_DELTA;
+}
+
+/** Number of turns a chair must wait between rate changes under ordinary conditions. */
 export const RATE_CHANGE_COOLDOWN_TURNS = 6;
+/** Emergency cooldown (turns) during high inflation (10+ pp over target), deep deflation (-4+ pp), or severe restrictive excess. */
+export const EMERGENCY_RATE_CHANGE_COOLDOWN_TURNS = 3;
+/** Severe runaway cooldown (turns) once inflation exceeds target by 20+ pp or real tightness exceeds +20 pp. */
+export const SEVERE_RATE_CHANGE_COOLDOWN_TURNS = 2;
+
+/**
+ * Effective rate-change cooldown (turns) given inflation minus target and optional rate tightness.
+ * Shortens during severe inflation, deep deflation, or post-crisis unwinding from extreme rates.
+ */
+export function rateChangeCooldownFor(
+  inflationGap: number | null | undefined,
+  primeRate?: number | null,
+  neutralRate?: number | null
+): number {
+  const hasGap = typeof inflationGap === "number" && Number.isFinite(inflationGap);
+  const restrictiveExcess = computeRestrictiveRateExcess(inflationGap, primeRate, neutralRate);
+  if ((hasGap && inflationGap >= 20) || (restrictiveExcess !== null && restrictiveExcess >= 20)) {
+    return SEVERE_RATE_CHANGE_COOLDOWN_TURNS;
+  }
+  if (
+    (hasGap && (inflationGap >= 10 || inflationGap <= -4)) ||
+    (restrictiveExcess !== null && restrictiveExcess >= 10)
+  ) {
+    return EMERGENCY_RATE_CHANGE_COOLDOWN_TURNS;
+  }
+  return RATE_CHANGE_COOLDOWN_TURNS;
+}
+
+/**
+ * Effective FOMC meeting cadence (turns) given inflation minus target and optional rate tightness.
+ * Convenes emergency sessions twice as often during inflation/deflation crises or severe unwinds.
+ */
+export function fomcMeetingIntervalFor(
+  inflationGap: number | null | undefined,
+  primeRate?: number | null,
+  neutralRate?: number | null
+): number {
+  const hasGap = typeof inflationGap === "number" && Number.isFinite(inflationGap);
+  const restrictiveExcess = computeRestrictiveRateExcess(inflationGap, primeRate, neutralRate);
+  if (
+    (hasGap && (inflationGap >= 10 || inflationGap <= -4)) ||
+    (restrictiveExcess !== null && restrictiveExcess >= 10)
+  ) {
+    return Math.max(2, Math.floor(FOMC_MEETING_INTERVAL_TURNS / 2));
+  }
+  return FOMC_MEETING_INTERVAL_TURNS;
+}
 
 /**
  * Turns a government that holds the policy rate may leave it untouched before
@@ -216,6 +319,9 @@ export interface FomcMeeting {
   resolvedAtTurn?: number;
 }
 
+export type FomcNominationStatus =
+  import("./cabinet").CabinetNominationStatus | "confirmed_pending_term";
+
 /**
  * A President's nomination of a nominee (player, NPP politician, or technocrat)
  * to a specific committee seat. Senate-confirmed via the same lifecycle as
@@ -245,11 +351,14 @@ export interface FomcNomination extends IterationStampFields {
   alignment: ChairAlignment;
   proposedByPresidentId: ObjectId;
   proposedByPresidentName: string;
-  status: import("./cabinet").CabinetNominationStatus;
+  status: FomcNominationStatus;
+  /** Turn when a pre-expiry confirmed nominee takes office (set while status is confirmed_pending_term). */
+  effectiveTurn?: number;
   votesFor: number;
   votesAgainst: number;
   votesAbstain: number;
   votes: Record<string, "for" | "against" | "abstain">;
+  whippedFromVote?: Record<string, string>;
   votingStartedAt?: Date;
   votingEndsOnTurn?: number;
   proposedAt: Date;
@@ -472,6 +581,8 @@ export interface CentralBank {
    * Combined with nationalSavingsBalance to set the 70% system LOC cap.
    */
   reserveBalance?: number;
+  sbaOutstanding?: number;
+  sbaInterestReceived?: number;
   /** Broad deposits belonging to the unmodeled household/business economy. */
   externalBroadMoney?: number;
   /** Lifetime currency created minus currency retired by explicit monetary operations. */

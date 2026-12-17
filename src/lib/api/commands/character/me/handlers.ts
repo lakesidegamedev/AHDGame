@@ -124,6 +124,8 @@ export async function GET(request?: Request) {
                   isNationalCorp: !!corporation.countryOwnerId,
                   liquidCapital: corporation.liquidCapital ?? 0,
                   liquidCurrencyCode: corporation.liquidCurrencyCode,
+                  bankCashReserves: corporation.bankCharter?.cashReserves ?? 0,
+                  bankCurrency: corporation.bankCharter?.currency,
                   isInvestmentBank:
                     bankPropTradingEnabled &&
                     charterMay(corporation.bankCharter, "proprietaryTrading"),
@@ -259,6 +261,8 @@ export async function GET(request?: Request) {
               isNationalCorp: !!corporation.countryOwnerId,
               liquidCapital: corporation.liquidCapital ?? 0,
               liquidCurrencyCode: corporation.liquidCurrencyCode,
+              bankCashReserves: corporation.bankCharter?.cashReserves ?? 0,
+              bankCurrency: corporation.bankCharter?.currency,
               isInvestmentBank:
                 bankPropTradingEnabled && charterMay(corporation.bankCharter, "proprietaryTrading"),
             }

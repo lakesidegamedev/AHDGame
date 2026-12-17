@@ -35,6 +35,7 @@ import { processGameHealthSnapshot } from "@/lib/turn/gameHealthSnapshot";
 import {
   TURN_LOCK_STALE_MS,
   shouldRecoverCrashedTurn,
+  turnAdmissionFilter,
   TURN_BOOTSTRAP_PHASE,
 } from "@/lib/turn/processingLock";
 import { getLatestCompletedTurnRealTime } from "@/lib/turn/turnLogQueries";
@@ -46,6 +47,7 @@ import {
 import {
   formatRoundTripReport,
   resetRoundTripCounts,
+  roundTripCountsAvailable,
   totalRoundTrips,
   withPhaseProfiling,
 } from "@/lib/observability/mongoRoundTrips";
@@ -85,12 +87,17 @@ import {
   independentCountryElectionPhases,
 } from "@/simulation/phases/turnPhaseRegistry";
 import { runWithLedgerTurn } from "@/lib/ledger/ledgerTurn";
+import {
+  resolveAppropriationsFlagsFromGameState,
+  runWithAppropriationsFlags,
+} from "@/lib/appropriations/runtimeScope";
 import { getSimTurnPhasePredicate } from "@/simulation/phases/simTurnProfiles";
 import { getEconomyPausePredicate } from "@/lib/turn/economyPause";
 import {
   combinePhasePredicates,
   getSingleplayerPhasePredicate,
 } from "@/simulation/phases/singleplayerPhases";
+import { notifySbaEligibility } from "@/lib/banking/sbaNotifications";
 import { runPostTurnIntegrityScans } from "@/lib/turn/postTurnScans";
 import { runCommittedTurnReporting } from "@/lib/turn/committedTurnReporting";
 import { inProcessTurnRefusal } from "@/lib/turn/turnWorkerHandoff";
@@ -163,6 +170,7 @@ export type TurnProcessResult = {
   message: string;
   warnings: string[];
   health: GameHealthSummary | null;
+  admissionBlocked?: true;
   /** Present when the turn stopped on an error; drives automatic retry. */
   failure?: TurnFailureInfo;
 };
@@ -214,7 +222,6 @@ async function processTurnImpl(
     const db = await getDb();
     const localSingleplayer = isSingleplayer();
     const lockAcquiredAt = new Date();
-    const staleLockCutoff = new Date(lockAcquiredAt.getTime() - TURN_LOCK_STALE_MS);
 
     // Auto-pause guard: if wall-clock time since the last *completed* turn
     // (by turnLog.realTime) exceeds AUTO_PAUSE_DRIFT_MS, cron has stopped
@@ -340,25 +347,7 @@ async function processTurnImpl(
     const lockResult = await (
       await getGameStateCollection(db)
     ).findOneAndUpdate(
-      {
-        _id: "current",
-        resetAdmissionId: null,
-        processingKind: { $nin: ["stockTaxMigration", "economyReset"] },
-        // A held turn waits for a person; no path takes the lock over.
-        processingHoldReason: null,
-        $or: [
-          { isProcessing: { $ne: true } },
-          { processingHeartbeatAt: { $lt: staleLockCutoff } },
-          {
-            processingHeartbeatAt: { $exists: false },
-            updatedAt: { $lt: staleLockCutoff },
-          },
-          // A lock whose holder announced its own death on the way out. Acquirable at
-          // once: there is no process left to wait for, and serving the full staleness
-          // window here is what makes a redeploy cost a second turn slot.
-          { processingAbandonedAt: { $ne: null, $exists: true } },
-        ],
-      },
+      turnAdmissionFilter(lockAcquiredAt),
       {
         // Lock fields only. The crash evidence (target, phase, statuses, results)
         // stays as the dead holder left it until the locked document validates the
@@ -372,6 +361,7 @@ async function processTurnImpl(
       return {
         success: true,
         turn: 0,
+        admissionBlocked: true,
         message: "Skipped: concurrent turn in progress",
         warnings: [],
         health: null,
@@ -533,21 +523,24 @@ async function processTurnImpl(
       );
     }
 
+    const appropriationsFlags = resolveAppropriationsFlagsFromGameState(gameState);
     // Bracketed so its reads are attributable: turn setup runs before the
     // first phase, and was the largest single bucket in the round-trip profile
     // only because nothing named it.
-    const context = await withPhaseProfiling("turnSetup", () =>
-      buildTurnExecutionContext({
-        db,
-        gameState,
-        config,
-        engine,
-        warnings,
-        activeIteration,
-        phaseStatuses,
-        startTimeMs: startTime,
-        rerunSafe: rerunSafeAt(resilienceStage),
-      })
+    const context = await runWithAppropriationsFlags(appropriationsFlags, () =>
+      withPhaseProfiling("turnSetup", () =>
+        buildTurnExecutionContext({
+          db,
+          gameState,
+          config,
+          engine,
+          warnings,
+          activeIteration,
+          phaseStatuses,
+          startTimeMs: startTime,
+          rerunSafe: rerunSafeAt(resilienceStage),
+        })
+      )
     );
     // One eligibility predicate for the locked phases and the post-lock
     // reporting phases alike; see the comment on `shouldRunPhase` below.
@@ -606,16 +599,18 @@ async function processTurnImpl(
       timestamp: new Date().toISOString(),
     });
 
-    // Ledger entries emitted by the phases land in this turn without a clock read.
-    await runWithLedgerTurn(context.newTurn, async () => {
-      await executeTurnAdapters({
-        adapters: getTurnPhaseRegistry(),
-        context,
-        runtime,
-        createIndependentRuntime: () => createRuntime(true),
-        currentPhaseRef,
-      });
-    });
+    // Ledger entries and appropriations flags stay scoped for every phase without extra DB reads.
+    await runWithAppropriationsFlags(appropriationsFlags, () =>
+      runWithLedgerTurn(context.newTurn, async () => {
+        await executeTurnAdapters({
+          adapters: getTurnPhaseRegistry(),
+          context,
+          runtime,
+          createIndependentRuntime: () => createRuntime(true),
+          currentPhaseRef,
+        });
+      })
+    );
     // A timed-out phase can still be writing. Nothing after this line
     // may run, and the lock may not be released, until it has stopped.
     await runtime.drainTimedOutPhases?.();
@@ -751,6 +746,9 @@ async function processTurnImpl(
     healthSnapshotWritten = reporting.healthWritten;
     lastHealth = reporting.health;
     if (!localSingleplayer) {
+      void notifySbaEligibility(db, context.newTurn).catch((err) =>
+        logger.warn("post-turn", "SBA eligibility notices failed", { error: err })
+      );
       // Anti-abuse scans run after commit so they never hold up the turn;
       // started after reporting because the suspect scan reads this turn's
       // portfolio history. Results land on the turn log under postTurnScans.
@@ -771,8 +769,8 @@ async function processTurnImpl(
       ? `, NPP actions: ${nppActions.actionsExecuted}/${nppActions.nppsProcessed} (build:${nppActions.buildDonorBase} camp:${nppActions.campaign} adv:${nppActions.advertise} donate:${nppActions.partyDonation} skip:${nppActions.skipped})`
       : "";
     // Per-phase Mongo round-trip profile (AHD_TURN_ROUNDTRIP_PROFILE=1).
-    // Turn cost on production is round-trip bound, so this ranks phases by
-    // the thing that actually costs, not by local wall clock.
+    // Counts expose per-row queries. Compare them with elapsed time below
+    // because phases can overlap and individual commands vary in cost.
     const roundTripProfile = formatRoundTripReport();
     if (roundTripProfile) {
       logger.info("Turn System", roundTripProfile);
@@ -809,7 +807,7 @@ async function processTurnImpl(
     logger.info("Turn", "Completed", {
       turn: context.newTurn,
       durationMs,
-      mongoRoundTrips: totalRoundTrips(),
+      mongoRoundTrips: roundTripCountsAvailable() ? totalRoundTrips() : null,
       characters: context.characters.length,
       warnings: warnings.length,
       fundsGenerated: context.phaseResults.fundGeneration?.totalGenerated ?? 0,

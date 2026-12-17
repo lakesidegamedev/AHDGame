@@ -5,8 +5,10 @@ import {
   acquirerOwnershipPercent,
   getControllingCorporateParent,
   HOSTILE_TAKEOVER_OWNERSHIP_THRESHOLD_PERCENT,
+  registerReservedCorporatePositions,
   SUBSIDIARY_OWNERSHIP_THRESHOLD_PERCENT,
 } from "./corporateOwnership";
+import { groupOperator, registerGroupCeoTenureKey } from "./groups/operator";
 
 function baseCorp(over: Partial<Corporation> = {}): Corporation {
   const id = new ObjectId();
@@ -63,5 +65,21 @@ describe("acquirerOwnershipPercent", () => {
       shareholders: [{ corporationId: acquirer, shares: 800 }],
     });
     expect(acquirerOwnershipPercent(acquirer, c)).toBeCloseTo(80, 5);
+  });
+
+  it("preserves registered reserved positions and group CEO tenure key across shallow spreads", () => {
+    const parentId = new ObjectId();
+    const c = baseCorp({
+      totalShares: 100,
+      shareholders: [{ corporationId: parentId, shares: 30 }],
+    });
+    registerReservedCorporatePositions(c, [{ corporationId: parentId, shares: 30 }]);
+    const tenureKey = JSON.stringify([2, 10, null]);
+    registerGroupCeoTenureKey(c, tenureKey);
+
+    const cloned: Corporation = { ...c, liquidCapital: 12345 };
+    expect(getControllingCorporateParent(cloned)?.ownershipPct).toBe(60);
+    expect(groupOperator(cloned, parentId.toString()).ceoTenureKey).toBe(tenureKey);
+    expect(Object.keys(cloned)).not.toContain("groupCeoTenureKey");
   });
 });

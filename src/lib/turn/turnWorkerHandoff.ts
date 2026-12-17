@@ -16,10 +16,11 @@
  * Scripts and repair tooling (tsx, no Next runtime) still call `processTurn`
  * directly; they run turns on purpose, outside any request path.
  */
-import type { Db } from "mongodb";
+import type { Db, Filter } from "mongodb";
 import { randomUUID } from "node:crypto";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { turnWorkerControlCollection } from "@/lib/db/repositories/turnWorkerControl";
+import { turnAdmissionFilter, turnLeaseAvailable } from "./processingLock";
 
 type Env = Record<string, string | undefined>;
 
@@ -48,7 +49,9 @@ export interface TurnRequest {
 
 export interface TurnWorkerControl {
   _id: typeof TURN_WORKER_CONTROL_ID;
-  heartbeatAt?: Date;
+  workerId?: string | null;
+  requestOwnerId?: string | null;
+  heartbeatAt?: Date | null;
   workerStartedAt?: Date;
   workerBuild?: string | null;
   request?: TurnRequest | null;
@@ -133,147 +136,231 @@ export async function requestTurns(
         { "request.completedAt": { $ne: null } },
       ],
     },
-    { $set: { request } }
+    { $set: { request, requestOwnerId: null } }
   );
   if (res.matchedCount === 1) return { ok: true, request };
   const doc = await control(db).findOne({ _id: TURN_WORKER_CONTROL_ID });
   return { ok: false, request: doc?.request ?? null };
 }
 
-export async function recordTurnWorkerHeartbeat(
-  db: Db,
-  input: { now?: Date; startedAt: Date; build: string | null }
-): Promise<void> {
-  await control(db).updateOne(
-    { _id: TURN_WORKER_CONTROL_ID },
-    {
-      $set: {
-        heartbeatAt: input.now ?? new Date(),
-        workerStartedAt: input.startedAt,
-        workerBuild: input.build,
-      },
-    },
-    { upsert: true }
-  );
-}
-
-/**
- * A request claimed by a worker that then died is closed as failed on the next
- * worker start, so it never blocks new requests. Its turns are not rerun here:
- * processTurn's own crash recovery owns an interrupted turn.
- */
-export async function closeOrphanedTurnRequest(db: Db, now = new Date()): Promise<boolean> {
-  const res = await control(db).updateOne(
-    {
-      _id: TURN_WORKER_CONTROL_ID,
-      "request.claimedAt": { $ne: null },
-      "request.completedAt": null,
-    },
-    {
-      $set: {
-        "request.completedAt": now,
-        "request.outcome": "failed",
-        "request.message": "The turn worker restarted while running this request.",
-      },
-    }
-  );
-  return res.modifiedCount === 1;
-}
-
-type TurnResult = { success: boolean; turn: number; message: string };
-
-/**
- * One worker tick: heartbeat, then claim and run an open request if there is
- * one. Turns in a request run strictly one after another; a turn that does not
- * advance ends the request as failed with its message.
- */
-export async function runTurnRequestTick(input: {
-  db: Db;
-  processTurn: () => Promise<TurnResult>;
+interface WorkerGeneration {
+  id: string;
   startedAt: Date;
   build: string | null;
-  now?: () => Date;
-}): Promise<TurnRequest | null> {
-  const now = input.now ?? (() => new Date());
-  await recordTurnWorkerHeartbeat(input.db, {
-    now: now(),
-    startedAt: input.startedAt,
-    build: input.build,
-  });
+}
 
-  // A scheduled turn already holds the lock: leave the request queued rather
-  // than claim it and fail on the lock. A stale lock (dead holder) does not
-  // block; processTurn's own recovery takes it over.
-  const gs = await gameStateCollection<{
-    _id: string;
-    isProcessing?: boolean;
-    processingHeartbeatAt?: Date | null;
-  }>(input.db).findOne(
-    { _id: "current" },
-    { projection: { isProcessing: 1, processingHeartbeatAt: 1 } }
-  );
-  const lockHeartbeat = gs?.processingHeartbeatAt
-    ? new Date(gs.processingHeartbeatAt).getTime()
-    : 0;
+function controlFence(doc: TurnWorkerControl): Filter<TurnWorkerControl> {
+  return {
+    _id: doc._id,
+    workerId: doc.workerId ?? null,
+    heartbeatAt: doc.heartbeatAt ?? null,
+    requestOwnerId: doc.requestOwnerId ?? null,
+    "request.id": doc.request?.id ?? null,
+    "request.claimedAt": doc.request?.claimedAt ?? null,
+    "request.completedAt": doc.request?.completedAt ?? null,
+  };
+}
+
+async function closeOrphanedTurnRequest(
+  db: Db,
+  previous: TurnWorkerControl,
+  worker: WorkerGeneration,
+  now: Date
+): Promise<void> {
+  const request = previous.request;
   if (
-    gs?.isProcessing === true &&
-    now().getTime() - lockHeartbeat <= TURN_WORKER_HEARTBEAT_STALE_MS
+    !isOpenRequest(request) ||
+    !request.claimedAt ||
+    previous.workerId === worker.id ||
+    (previous.requestOwnerId != null && previous.requestOwnerId !== previous.workerId) ||
+    isTurnWorkerOnline(previous.heartbeatAt, now) ||
+    isTurnWorkerOnline(request.claimedAt, now)
   ) {
+    return;
+  }
+
+  // A CPU-bound turn can miss worker heartbeats while its turn lease is still valid.
+  const liveLease = await gameStateCollection(db).findOne(
+    { _id: "current", $nor: [turnLeaseAvailable(now)] },
+    { projection: { _id: 1 } }
+  );
+  if (liveLease) return;
+
+  await control(db).updateOne(controlFence(previous), {
+    $set: {
+      workerId: worker.id,
+      workerStartedAt: worker.startedAt,
+      workerBuild: worker.build,
+      heartbeatAt: now,
+      "request.completedAt": now,
+      "request.outcome": "failed",
+      "request.message": "The turn worker stopped while running this request.",
+    },
+  });
+}
+
+export async function recordTurnWorkerHeartbeat(
+  db: Db,
+  worker: WorkerGeneration,
+  now = new Date()
+): Promise<TurnRequest | null> {
+  const workers = control(db);
+  const doc = await workers.findOne({ _id: TURN_WORKER_CONTROL_ID });
+  const heartbeat = {
+    workerId: worker.id,
+    workerStartedAt: worker.startedAt,
+    workerBuild: worker.build,
+    heartbeatAt: now,
+  };
+
+  if (!doc) {
+    await workers.updateOne(
+      { _id: TURN_WORKER_CONTROL_ID },
+      { $setOnInsert: heartbeat },
+      { upsert: true }
+    );
     return null;
   }
 
-  const claimed = await control(input.db).findOneAndUpdate(
-    { _id: TURN_WORKER_CONTROL_ID, "request.claimedAt": null, "request.completedAt": null },
-    { $set: { "request.claimedAt": now() } },
+  if (doc.workerId !== worker.id) {
+    if (isTurnWorkerOnline(doc.heartbeatAt, now)) return null;
+    if (isOpenRequest(doc.request) && doc.request.claimedAt) {
+      await closeOrphanedTurnRequest(db, doc, worker, now);
+      return null;
+    }
+  }
+
+  const result = await workers.updateOne(controlFence(doc), { $set: heartbeat });
+  return result.matchedCount === 1 && isOpenRequest(doc.request) && !doc.request.claimedAt
+    ? doc.request
+    : null;
+}
+
+type TurnResult = { turn: number; message: string; admissionBlocked?: true };
+type ProcessTurn = () => Promise<TurnResult>;
+
+export async function runTurnRequestTick(input: {
+  db: Db;
+  workerId: string;
+  requestId: string;
+  processTurn: ProcessTurn;
+  isStopping?: () => boolean;
+  now?: () => Date;
+}): Promise<TurnRequest | null> {
+  const { db, workerId, requestId } = input;
+  const now = input.now ?? (() => new Date());
+  if (input.isStopping?.()) return null;
+
+  const canAdmit = await gameStateCollection(db).findOne(turnAdmissionFilter(now()), {
+    projection: { _id: 1 },
+  });
+  if (!canAdmit || input.isStopping?.()) return null;
+
+  const workers = control(db);
+  const claimedAt = now();
+  const openRequest: Filter<TurnWorkerControl> = {
+    _id: TURN_WORKER_CONTROL_ID,
+    workerId,
+    "request.id": requestId,
+    "request.completedAt": null,
+  };
+  const claimed = await workers.findOneAndUpdate(
+    { ...openRequest, "request.claimedAt": null },
+    { $set: { "request.claimedAt": claimedAt, requestOwnerId: workerId } },
     { returnDocument: "after" }
   );
   const request = claimed?.request;
   if (!request) return null;
 
+  const claimFence = { ...openRequest, requestOwnerId: workerId, "request.claimedAt": claimedAt };
+  const updateClaim = (fields: Record<string, unknown>) =>
+    workers.updateOne(claimFence, { $set: fields });
+  let completed = request.completed;
   let outcome: TurnRequest["outcome"] = "succeeded";
   let message = `Ran ${request.count} turn(s).`;
-  let completed = 0;
-  for (let i = 0; i < request.count; i++) {
+
+  while (completed < request.count) {
+    if (input.isStopping?.()) {
+      await updateClaim({ "request.claimedAt": null, requestOwnerId: null });
+      return null;
+    }
     let result: TurnResult;
     try {
       result = await input.processTurn();
     } catch (error) {
-      result = {
-        success: false,
-        turn: 0,
-        message: error instanceof Error ? error.message : String(error),
-      };
+      result = { turn: 0, message: error instanceof Error ? error.message : String(error) };
+    }
+    if (result.admissionBlocked) {
+      await updateClaim({ "request.claimedAt": null, requestOwnerId: null });
+      return null;
     }
     if (result.turn === 0) {
       outcome = "failed";
-      message = `Turn ${i + 1} of ${request.count} did not run: ${result.message}`;
+      message = `Turn ${completed + 1} of ${request.count} did not run: ${result.message}`;
       break;
     }
-    completed = i + 1;
-    await control(input.db).updateOne(
-      { _id: TURN_WORKER_CONTROL_ID, "request.id": request.id },
-      { $set: { "request.completed": completed } }
-    );
-    // Keep the heartbeat fresh between long turns so the admin panel does not
-    // report a busy worker as offline.
-    await recordTurnWorkerHeartbeat(input.db, {
-      now: now(),
-      startedAt: input.startedAt,
-      build: input.build,
-    });
+    completed++;
+    if (completed < request.count) {
+      const progress = await updateClaim({ "request.completed": completed });
+      if (progress.matchedCount !== 1) return null;
+    }
   }
 
-  const done = { ...request, completed, completedAt: now(), outcome, message };
-  await control(input.db).updateOne(
-    { _id: TURN_WORKER_CONTROL_ID, "request.id": request.id },
-    {
-      $set: {
-        "request.completed": completed,
-        "request.completedAt": done.completedAt,
-        "request.outcome": outcome,
-        "request.message": message,
-      },
+  const completedAt = now();
+  const result = await updateClaim({
+    "request.completed": completed,
+    "request.completedAt": completedAt,
+    "request.outcome": outcome,
+    "request.message": message,
+  });
+  if (result.matchedCount !== 1) return null;
+  return { ...request, completed, completedAt, outcome, message };
+}
+
+export function startTurnRequestPolling(input: {
+  db: Db;
+  build: string | null;
+  processTurn: ProcessTurn;
+  onCompleted: (request: TurnRequest) => void;
+  onError: (error: unknown) => void;
+}): () => void {
+  let worker = { id: randomUUID(), startedAt: new Date(), build: input.build };
+  let stopped = false;
+  let handlingRequest = false;
+  let timer: ReturnType<typeof setTimeout>;
+  const poll = async () => {
+    try {
+      const request = await recordTurnWorkerHeartbeat(input.db, worker);
+      if (stopped || handlingRequest || !request) return;
+      handlingRequest = true;
+      void runTurnRequestTick({
+        db: input.db,
+        requestId: request.id,
+        workerId: worker.id,
+        processTurn: input.processTurn,
+        isStopping: () => stopped,
+      })
+        .then((done) => {
+          if (done) input.onCompleted(done);
+        })
+        .catch((error: unknown) => {
+          // A failed write can leave an uncertain claim. Let the generation expire.
+          worker = { ...worker, id: randomUUID() };
+          input.onError(error);
+        })
+        .finally(() => {
+          handlingRequest = false;
+        });
+    } catch (error) {
+      input.onError(error);
+    } finally {
+      if (!stopped) timer = setTimeout(poll, TURN_WORKER_TICK_MS);
     }
-  );
-  return done;
+  };
+
+  timer = setTimeout(poll, 0);
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
 }

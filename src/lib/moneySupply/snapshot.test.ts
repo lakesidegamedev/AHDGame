@@ -217,7 +217,7 @@ describe("snapshotMoneySupply", () => {
     expect(doc.estimatedHouseholdLiquid).toBeGreaterThan(0);
     expect(db.collectionMocks.producerEconomyAccounts.find).toHaveBeenCalledWith(
       { worldEpoch: "example" },
-      { projection: { kind: 1, currency: 1, cash: 1 } }
+      { batchSize: 4000, projection: { _id: 0, kind: 1, currency: 1, cash: 1 } }
     );
   });
 
@@ -272,7 +272,9 @@ describe("snapshotMoneySupply", () => {
     );
     db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].bulkWrite.mockClear();
     db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].aggregate.mockReturnValue(
-      cursorWith([{ _id: "USD", m2: first.m2, turn: 0 }])
+      cursorWith([
+        { currencyCode: "USD", m2: first.m2, turn: 0, accountingVersion: MONEY_ACCOUNTING_VERSION },
+      ])
     );
 
     await snapshotMoneySupply(db as unknown as Db, 12);
@@ -616,11 +618,129 @@ describe("snapshotMoneySupply", () => {
     );
     // Prior at turn 0 with only 3 turns elapsed — the CNY/NGN preflight failure mode.
     db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].aggregate.mockReturnValue(
-      cursorWith([{ _id: "USD", m2: 58_855_462_500, turn: 0 }])
+      cursorWith([
+        {
+          currencyCode: "USD",
+          m2: 58_855_462_500,
+          turn: 0,
+          accountingVersion: MONEY_ACCOUNTING_VERSION,
+        },
+      ])
     );
 
     await snapshotMoneySupply(db as unknown as Db, 3);
     const doc = snapshotWrites()[0][1];
     expect(doc.annualizedM2GrowthPct).toBeNull();
+  });
+
+  it("compares spendable private balances across a treasury consolidation without rewriting M2", async () => {
+    const memory = createInMemoryDb();
+    memory.seed("gameConfig", [{ _id: "default", moneySupplyEnabled: true }]);
+    memory.seed("gameState", [{ _id: "current", preset: "2027-default" }]);
+    memory.seed("centralBanks", [
+      { _id: "US", countryId: "US", externalBroadMoney: 1000, netMoneyCreatedLifetime: 0 },
+    ]);
+    memory.seed("federalBudget", [{ _id: "federal", countryId: "US", treasuryBalance: 2000 }]);
+    memory.seed("moneySupplySnapshots", [
+      {
+        _id: "1:USD",
+        currencyCode: "USD",
+        turn: 1,
+        m2: 1150,
+        organizationLiquid: 100,
+        governmentLiquid: 50,
+        accountingVersion: 3,
+        annualizedM2GrowthPct: 700,
+      },
+    ]);
+    await snapshotMoneySupply(memory as unknown as Db, 25);
+    expect(memory.collection("moneySupplySnapshots").docs.find((r) => r.turn === 25)).toMatchObject(
+      {
+        m2: 3000,
+        governmentLiquid: 2000,
+        annualizedM2GrowthPct: 0,
+        accountingVersion: MONEY_ACCOUNTING_VERSION,
+      }
+    );
+  });
+
+  it("keeps annualizedM2GrowthPct invariant across ON RRP drain and unwind while keeping M2 reconciled", async () => {
+    const memory = createInMemoryDb();
+    const database = memory as unknown as Db;
+    memory.seed("gameConfig", [{ _id: "default", moneySupplyEnabled: true }]);
+    memory.seed("gameState", [{ _id: "current", preset: "2027-default" }]);
+    // Prior at turn 550 had 35% of external broad money sterilized in ON RRP.
+    memory.seed("moneySupplySnapshots", [
+      {
+        _id: "550:USD",
+        currencyCode: "USD",
+        turn: 550,
+        m2: 650_000,
+        overnightRepoBalance: 350_000,
+        accountingVersion: MONEY_ACCOUNTING_VERSION,
+      },
+      // Closer 12-turn snapshot should be skipped when a 24-turn half-year prior exists.
+      {
+        _id: "562:USD",
+        currencyCode: "USD",
+        turn: 562,
+        m2: 800_000,
+        overnightRepoBalance: 100_000,
+        accountingVersion: MONEY_ACCOUNTING_VERSION,
+      },
+    ]);
+    // By turn 574 ON RRP has fully unwound back into externalBroadMoney (zero new money created).
+    memory.seed("centralBanks", [
+      {
+        _id: "US",
+        countryId: "US",
+        externalBroadMoney: 1_000_000,
+        overnightRepoBalance: 0,
+        netMoneyCreatedLifetime: 0,
+      },
+    ]);
+
+    const snapshots = memory.collection("moneySupplySnapshots");
+    const read = vi.spyOn(snapshots, "aggregate");
+    await snapshotMoneySupply(database, 574);
+    expect(read).toHaveBeenCalledOnce();
+
+    const row = snapshots.docs.find((d) => d._id === "574:USD")!;
+    expect(row.m2).toBe(1_000_000);
+    expect(row.overnightRepoBalance).toBe(0);
+    // Unsterilized stock stayed 1,000,000 -> 1,000,000 over 24 turns => 0% growth (no +35pp unwind spike).
+    expect(row.annualizedM2GrowthPct).toBeCloseTo(0, 6);
+  });
+
+  it("prefers the 24-turn prior over the 12-turn prior in one query when both exist", async () => {
+    const memory = createInMemoryDb();
+    const database = memory as unknown as Db;
+    memory.seed("gameConfig", [{ _id: "default", moneySupplyEnabled: true }]);
+    memory.seed("gameState", [{ _id: "current", preset: "2027-default" }]);
+    memory.seed("moneySupplySnapshots", [
+      {
+        _id: "24:USD",
+        currencyCode: "USD",
+        turn: 24,
+        m2: 1_000,
+        overnightRepoBalance: 0,
+        accountingVersion: MONEY_ACCOUNTING_VERSION,
+      },
+      {
+        _id: "36:USD",
+        currencyCode: "USD",
+        turn: 36,
+        m2: 900,
+        overnightRepoBalance: 0,
+        accountingVersion: MONEY_ACCOUNTING_VERSION,
+      },
+    ]);
+    memory.seed("centralBanks", [
+      { _id: "US", countryId: "US", externalBroadMoney: 1_050, netMoneyCreatedLifetime: 0 },
+    ]);
+
+    await snapshotMoneySupply(database, 48);
+    const row = memory.collection("moneySupplySnapshots").docs.find((d) => d._id === "48:USD")!;
+    expect(row.annualizedM2GrowthPct).toBeCloseTo(annualizedMoneyGrowthPct(1_000, 1_050, 24)!, 6);
   });
 });

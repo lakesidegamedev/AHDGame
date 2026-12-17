@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { GET, PATCH } from "./route";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAdmin", () => ({ requireAdmin: vi.fn() }));
@@ -18,7 +19,6 @@ vi.mock("@/lib/countryAccess", () => ({
 let db: MockDb;
 
 beforeEach(() => {
-  vi.resetModules();
   vi.clearAllMocks();
   db = createMockDb();
 });
@@ -26,7 +26,8 @@ beforeEach(() => {
 async function setup(preset = "1953-default") {
   const { getDb } = await import("@/lib/mongodb");
   vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
-  const { getCountryAccessFromDb } = await import("@/lib/countryAccess");
+  const { getCountryAccess, getCountryAccessFromDb } = await import("@/lib/countryAccess");
+  vi.mocked(getCountryAccess).mockReset();
   vi.mocked(getCountryAccessFromDb).mockResolvedValue({
     enabledForPlayers: false,
     status: "coming-soon",
@@ -83,7 +84,6 @@ describe("GET /api/admin/country/[code]/settings", () => {
     db.collectionMocks["npps"]!.countDocuments.mockResolvedValue(512);
     db.collectionMocks["politicalParties"]!.countDocuments.mockResolvedValue(8);
 
-    const { GET } = await import("./route");
     const res = await GET(new Request("http://localhost/api/admin/country/US/settings"), {
       params: Promise.resolve({ code: "US" }),
     });
@@ -127,7 +127,6 @@ describe("GET /api/admin/country/[code]/settings", () => {
     const { requireAdmin } = await import("@/lib/api/requireAdmin");
     vi.mocked(requireAdmin).mockResolvedValue(makeAdmin() as never);
 
-    const { GET } = await import("./route");
     const res = await GET(new Request("http://localhost/api/admin/country/XX/settings"), {
       params: Promise.resolve({ code: "XX" }),
     });
@@ -143,7 +142,6 @@ describe("GET /api/admin/country/[code]/settings", () => {
     const { requireAdmin } = await import("@/lib/api/requireAdmin");
     vi.mocked(requireAdmin).mockResolvedValue(makeForbidden() as never);
 
-    const { GET } = await import("./route");
     const res = await GET(new Request("http://localhost/api/admin/country/US/settings"), {
       params: Promise.resolve({ code: "US" }),
     });
@@ -173,7 +171,6 @@ describe("GET /api/admin/country/[code]/settings", () => {
     db.collectionMocks["npps"]!.countDocuments.mockResolvedValue(0);
     db.collectionMocks["politicalParties"]!.countDocuments.mockResolvedValue(0);
 
-    const { GET } = await import("./route");
     const res = await GET(new Request("http://localhost/api/admin/country/DE/settings"), {
       params: Promise.resolve({ code: "DE" }),
     });
@@ -209,7 +206,6 @@ describe("GET /api/admin/country/[code]/settings", () => {
       nppGoverned: false,
     });
 
-    const { GET } = await import("./route");
     const res = await GET(new Request("http://localhost/api/admin/country/DD/settings"), {
       params: Promise.resolve({ code: "DD" }),
     });
@@ -247,7 +243,6 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
       upsertedCount: 1,
     });
 
-    const { PATCH } = await import("./route");
     const req = new Request("http://localhost/api/admin/country/US/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -280,7 +275,6 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
       upsertedCount: 0,
     });
 
-    const { PATCH } = await import("./route");
     const req = new Request("http://localhost/api/admin/country/UK/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -298,7 +292,6 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
     const { requireAdmin } = await import("@/lib/api/requireAdmin");
     vi.mocked(requireAdmin).mockResolvedValue(makeAdmin() as never);
 
-    const { PATCH } = await import("./route");
     const req = new Request("http://localhost/api/admin/country/JP/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -323,7 +316,8 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
     const { requireAdmin } = await import("@/lib/api/requireAdmin");
     vi.mocked(requireAdmin).mockResolvedValue(makeAdmin() as never);
 
-    const { getCountryAccessFromDb } = await import("@/lib/countryAccess");
+    const { getCountryAccess, getCountryAccessFromDb } = await import("@/lib/countryAccess");
+    vi.mocked(getCountryAccess).mockReset();
     vi.mocked(getCountryAccessFromDb).mockResolvedValue({
       enabledForPlayers: false,
       status: "coming-soon",
@@ -340,7 +334,6 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
       upsertedCount: 0,
     });
 
-    const { PATCH } = await import("./route");
     const req = new Request("http://localhost/api/admin/country/UK/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -364,7 +357,6 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
     const { requireAdmin } = await import("@/lib/api/requireAdmin");
     vi.mocked(requireAdmin).mockResolvedValue(makeAdmin() as never);
 
-    const { PATCH } = await import("./route");
     const req = new Request("http://localhost/api/admin/country/UK/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -382,7 +374,8 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
 
     const { requireAdmin } = await import("@/lib/api/requireAdmin");
     vi.mocked(requireAdmin).mockResolvedValue(makeAdmin() as never);
-    const { getCountryAccessFromDb } = await import("@/lib/countryAccess");
+    const { getCountryAccess, getCountryAccessFromDb } = await import("@/lib/countryAccess");
+    vi.mocked(getCountryAccess).mockReset();
     vi.mocked(getCountryAccessFromDb).mockResolvedValue({
       enabledForPlayers: true,
       status: "active",
@@ -393,7 +386,6 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
       nppGoverned: false,
     });
 
-    const { PATCH } = await import("./route");
     const req = new Request("http://localhost/api/admin/country/UK/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -411,7 +403,8 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
 
     const { requireAdmin } = await import("@/lib/api/requireAdmin");
     vi.mocked(requireAdmin).mockResolvedValue(makeAdmin() as never);
-    const { getCountryAccessFromDb } = await import("@/lib/countryAccess");
+    const { getCountryAccess, getCountryAccessFromDb } = await import("@/lib/countryAccess");
+    vi.mocked(getCountryAccess).mockReset();
     vi.mocked(getCountryAccessFromDb).mockResolvedValue({
       enabledForPlayers: true,
       status: "active",
@@ -427,7 +420,6 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
       upsertedCount: 0,
     });
 
-    const { PATCH } = await import("./route");
     const req = new Request("http://localhost/api/admin/country/UK/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -455,7 +447,6 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
       upsertedCount: 0,
     });
 
-    const { PATCH } = await import("./route");
     const req = new Request("http://localhost/api/admin/country/JP/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -473,7 +464,6 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
     const { requireAdmin } = await import("@/lib/api/requireAdmin");
     vi.mocked(requireAdmin).mockResolvedValue(makeAdmin() as never);
 
-    const { PATCH } = await import("./route");
     const req = new Request("http://localhost/api/admin/country/BR/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -497,7 +487,6 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
     const { requireAdmin } = await import("@/lib/api/requireAdmin");
     vi.mocked(requireAdmin).mockResolvedValue(makeAdmin() as never);
 
-    const { PATCH } = await import("./route");
     const req = new Request("http://localhost/api/admin/country/DD/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -516,7 +505,6 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
     const { requireAdmin } = await import("@/lib/api/requireAdmin");
     vi.mocked(requireAdmin).mockResolvedValue(makeAdmin() as never);
 
-    const { PATCH } = await import("./route");
     const req = new Request("http://localhost/api/admin/country/XX/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -535,7 +523,6 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
     const { requireAdmin } = await import("@/lib/api/requireAdmin");
     vi.mocked(requireAdmin).mockResolvedValue(makeAdmin() as never);
 
-    const { PATCH } = await import("./route");
     const req = new Request("http://localhost/api/admin/country/US/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -552,7 +539,6 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
     const { requireAdmin } = await import("@/lib/api/requireAdmin");
     vi.mocked(requireAdmin).mockResolvedValue(makeAdmin() as never);
 
-    const { PATCH } = await import("./route");
     const req = new Request("http://localhost/api/admin/country/US/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -569,7 +555,6 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
     const { requireAdmin } = await import("@/lib/api/requireAdmin");
     vi.mocked(requireAdmin).mockResolvedValue(makeForbidden() as never);
 
-    const { PATCH } = await import("./route");
     const req = new Request("http://localhost/api/admin/country/US/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },

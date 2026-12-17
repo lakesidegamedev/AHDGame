@@ -34,6 +34,14 @@ const notificationsDeleteSchema = z.object({
   deleteAll: z.boolean().optional(),
 });
 
+function parsePageInteger(value: string | null, defaultValue: number): number {
+  if (value === null) return defaultValue;
+  if (value.length === 0 || ![...value].every((digit) => digit >= "0" && digit <= "9")) {
+    return NaN;
+  }
+  return Number(value);
+}
+
 async function loadBundleContext(db: Db, userId: ObjectId) {
   const user = await usersCollection(db).findOne(
     { _id: userId },
@@ -74,15 +82,20 @@ async function loadBundleContext(db: Db, userId: ObjectId) {
 
 // GET /api/notifications — Paginated notifications; supports bundled accounts via `account` query param
 // Auth: requireBasicAuth
-// Errors: 401
+// Errors: 400, 401
 export const GET = withNoStore(async (request: Request) => {
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
 
     const { searchParams } = new URL(request.url);
-    const offset = parseInt(searchParams.get("offset") || "0");
-    const limit = Math.min(parseInt(searchParams.get("limit") || "50"), 100); // Max 100
+    const offset = parsePageInteger(searchParams.get("offset"), 0);
+    const requestedLimit = parsePageInteger(searchParams.get("limit"), 50);
+    if (!Number.isSafeInteger(offset)) return errorResponse(400, "Invalid offset");
+    if (!Number.isSafeInteger(requestedLimit) || requestedLimit < 1) {
+      return errorResponse(400, "Invalid limit");
+    }
+    const limit = Math.min(requestedLimit, 100);
     const type = searchParams.get("type");
     const search = searchParams.get("search");
     const accountParam = searchParams.get("account");

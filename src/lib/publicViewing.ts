@@ -1,5 +1,4 @@
 import { getDb } from "@/lib/mongodb";
-import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { runtimeConfig } from "@/lib/config/runtime";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
@@ -43,6 +42,7 @@ export const ALWAYS_PUBLIC_API_PREFIXES: readonly string[] = [
  */
 export const ALWAYS_PUBLIC_API_PATHS: readonly string[] = [
   "/api/health", // infra health probe
+  "/api/health/ready",
   "/api/maintenance", // maintenance status — read by the login/maintenance pages
   "/api/error-codes", // static error reference
   "/api/patreon/tiers", // public Patreon price list, read by the Ask service
@@ -57,6 +57,7 @@ export function isPublicApiReadBypassPath(pathname: string): boolean {
 }
 
 let publicViewingCache: { value: boolean; expiresAt: number } | null = null;
+let pendingPublicViewing: Promise<boolean> | null = null;
 // Short TTL so an admin toggle takes effect quickly without a deploy or restart.
 const PUBLIC_VIEWING_CACHE_TTL_MS = 60 * 1000;
 
@@ -66,6 +67,16 @@ const PUBLIC_VIEWING_CACHE_TTL_MS = 60 * 1000;
  *  processes still see stale state until their own TTL elapses. */
 export function invalidatePublicViewingCache(): void {
   publicViewingCache = null;
+  pendingPublicViewing = null;
+}
+
+async function readPublicViewingMode(): Promise<boolean> {
+  const db = await getDb();
+  const config = await gameConfigCollection(db).findOne(
+    { _id: "default" },
+    { projection: { publicViewingMode: 1 } }
+  );
+  return config?.publicViewingMode !== false;
 }
 
 /**
@@ -85,15 +96,17 @@ export async function getCachedPublicViewingMode(): Promise<boolean> {
     return publicViewingCache.value;
   }
 
-  const db = await getDb();
-  const config = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    { projection: { publicViewingMode: 1 } }
-  );
+  if (pendingPublicViewing) return pendingPublicViewing;
 
-  // Default ON: absent/undefined => enabled; only an explicit `false` locks reads.
-  const value = config?.publicViewingMode !== false;
-
-  publicViewingCache = { value, expiresAt: now + PUBLIC_VIEWING_CACHE_TTL_MS };
-  return value;
+  const request = readPublicViewingMode();
+  pendingPublicViewing = request;
+  try {
+    const value = await request;
+    if (pendingPublicViewing === request) {
+      publicViewingCache = { value, expiresAt: now + PUBLIC_VIEWING_CACHE_TTL_MS };
+    }
+    return value;
+  } finally {
+    if (pendingPublicViewing === request) pendingPublicViewing = null;
+  }
 }

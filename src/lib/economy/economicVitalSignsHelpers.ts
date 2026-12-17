@@ -18,6 +18,10 @@ import type {
 
 export const ECONOMIC_VITAL_SIGNS_WINDOW_TURNS = 48 as const;
 
+export function vitalSignsWindowStart(turn: number) {
+  return Math.max(0, turn - ECONOMIC_VITAL_SIGNS_WINDOW_TURNS + 1);
+}
+
 export const finite = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
@@ -315,69 +319,67 @@ export function relevantMarketDiagnostics(
       ] as const;
     })
   );
-  const byCommodity = new Map<CommodityType, CommodityParticipant[]>();
+  const side = () => ({
+    units: 0,
+    companies: new Map<string, number>(),
+    owners: null as Map<string, number> | null,
+  });
+  type Side = ReturnType<typeof side>;
+  const byCommodity = new Map<CommodityType, { supply: Side; demand: Side }>();
+  const add = (totals: Side, participant: CommodityParticipant, value: number) => {
+    if (!(value > 0)) return;
+    const { corporationId, ownershipRootId } = participant;
+    totals.units += value;
+    // Copy before adding the first subsidiary to preserve summation order.
+    if (!totals.owners && corporationId !== ownershipRootId)
+      totals.owners = new Map(totals.companies);
+    totals.companies.set(corporationId, (totals.companies.get(corporationId) ?? 0) + value);
+    if (totals.owners)
+      totals.owners.set(ownershipRootId, (totals.owners.get(ownershipRootId) ?? 0) + value);
+  };
   for (const participant of participants) {
-    const rows = byCommodity.get(participant.commodity) ?? [];
-    rows.push(participant);
-    byCommodity.set(participant.commodity, rows);
+    let market = byCommodity.get(participant.commodity);
+    if (!market) {
+      market = { supply: side(), demand: side() };
+      byCommodity.set(participant.commodity, market);
+    }
+    add(market.supply, participant, nonnegative(participant.sellerUnits));
+    add(market.demand, participant, nonnegative(participant.buyerUnits));
   }
 
-  const hhiFor = (
-    rows: CommodityParticipant[],
-    side: "sellerUnits" | "buyerUnits",
-    ownershipAdjusted: boolean
-  ): {
-    hhi: number | null;
-    count: number;
-    largestShare: number | null;
-    largestUnits: number | null;
-  } => {
-    const totals = new Map<string, number>();
-    for (const row of rows) {
-      const value = nonnegative(row[side]);
-      if (value <= 0) continue;
-      const key = ownershipAdjusted ? row.ownershipRootId : row.corporationId;
-      totals.set(key, (totals.get(key) ?? 0) + value);
-    }
-    const values = [...totals.values()];
-    const total = values.reduce((sum, value) => sum + value, 0);
-    return {
-      hhi: concentration(values).hhi,
-      count: totals.size,
-      largestShare: total > 0 ? Math.max(...values) / total : null,
-      largestUnits: total > 0 ? Math.max(...values) : null,
-    };
-  };
-
   const markets = [...byCommodity.entries()]
-    .map(([commodity, rows]) => {
-      const sellers = hhiFor(rows, "sellerUnits", false);
-      const buyers = hhiFor(rows, "buyerUnits", false);
-      const ownershipSellers = hhiFor(rows, "sellerUnits", true);
-      const ownershipBuyers = hhiFor(rows, "buyerUnits", true);
+    .map(([commodity, { supply, demand }]) => {
+      const sellerUnits = [...supply.companies.values()];
+      const sellerHhi = concentration(sellerUnits).hhi;
+      const buyerHhi = concentration([...demand.companies.values()]).hhi;
+      const ownerUnits = supply.owners ? [...supply.owners.values()] : sellerUnits;
+      const ownershipSellerHhi = supply.owners ? concentration(ownerUnits).hhi : sellerHhi;
+      const ownershipBuyerHhi = demand.owners
+        ? concentration([...demand.owners.values()]).hhi
+        : buyerHhi;
+      const total = ownerUnits.reduce((sum, units) => sum + units, 0);
+      const largest = total > 0 ? Math.max(...ownerUnits) : null;
       const flow = fillByCommodity.get(commodity);
       const pooledFillRate = flow?.fill ?? null;
       return {
         commodity,
         pooledFillRate,
-        supplyUnits:
-          flow?.supply ?? rows.reduce((sum, row) => sum + nonnegative(row.sellerUnits), 0),
-        demandUnits:
-          flow?.demand ?? rows.reduce((sum, row) => sum + nonnegative(row.buyerUnits), 0),
+        supplyUnits: flow?.supply ?? supply.units,
+        demandUnits: flow?.demand ?? demand.units,
         priceAnchorPerUnit: flow?.price ?? null,
-        participantSellerUnits: rows.reduce((sum, row) => sum + nonnegative(row.sellerUnits), 0),
-        sellerCount: sellers.count,
-        buyerCount: buyers.count,
-        sellerHhi: sellers.hhi,
-        buyerHhi: buyers.hhi,
-        ownershipAdjustedSellerHhi: ownershipSellers.hhi,
-        ownershipAdjustedBuyerHhi: ownershipBuyers.hhi,
-        largestOwnershipAdjustedSellerShare: ownershipSellers.largestShare,
-        largestOwnershipAdjustedSellerUnits: ownershipSellers.largestUnits,
+        participantSellerUnits: supply.units,
+        sellerCount: supply.companies.size,
+        buyerCount: demand.companies.size,
+        sellerHhi,
+        buyerHhi,
+        ownershipAdjustedSellerHhi: ownershipSellerHhi,
+        ownershipAdjustedBuyerHhi: ownershipBuyerHhi,
+        largestOwnershipAdjustedSellerShare: largest === null ? null : largest / total,
+        largestOwnershipAdjustedSellerUnits: largest,
         highConcentrationLowFill:
           pooledFillRate != null &&
           pooledFillRate < 0.8 &&
-          (ownershipSellers.hhi ?? sellers.hhi ?? 0) >= 2_500,
+          (ownershipSellerHhi ?? sellerHhi ?? 0) >= 2_500,
       };
     })
     .sort((a, b) => a.commodity.localeCompare(b.commodity));

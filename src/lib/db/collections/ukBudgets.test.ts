@@ -27,8 +27,12 @@ function fakeDb(
   const gov: { confidenceGauge?: number } = { confidenceGauge };
 
   const budgetsCol = {
-    async findOne(f: { fiscalYear: number }) {
-      return budgets.find((b) => b.fiscalYear === f.fiscalYear) ?? null;
+    async findOne(f: { fiscalYear: number; status?: UKBudget["status"] }) {
+      return (
+        budgets.find(
+          (b) => b.fiscalYear === f.fiscalYear && (!f.status || b.status === f.status)
+        ) ?? null
+      );
     },
     async updateOne(
       f: { fiscalYear: number; status?: UKBudget["status"] },
@@ -214,11 +218,17 @@ describe("tableBudgetWithBill", () => {
 });
 
 describe("applyBudgetOutcome", () => {
+  const vote = {
+    fiscalYear: 1953,
+    billId: new ObjectId(),
+    proposedAt: new Date(),
+    now: new Date(),
+  };
   it.each([true, false])(
     "resolves passed=%s without changing frozen confidence",
     async (passed) => {
       const { db, budgets, gov } = fakeDb({ status: "tabled", ...valid }, 50, false);
-      const result = await applyBudgetOutcome(db, { fiscalYear: 1953, passed, now: new Date() });
+      const result = await applyBudgetOutcome(db, { ...vote, passed });
       expect(result.ok).toBe(true);
       expect(budgets[0].status).toBe(passed ? "passed" : "defeated");
       expect(gov.confidenceGauge).toBe(50);
@@ -226,26 +236,26 @@ describe("applyBudgetOutcome", () => {
   );
   it("a passed Budget restores government confidence once", async () => {
     const { db, gov } = fakeDb({ status: "tabled", ...valid } as Partial<UKBudget>, 50);
-    await applyBudgetOutcome(db, { fiscalYear: 1953, passed: true, now: new Date() });
+    await applyBudgetOutcome(db, { ...vote, passed: true });
     expect(gov.confidenceGauge).toBe(60);
   });
   it("mirrors an explicit pass with no confidence hit", async () => {
     const { db, budgets, gov } = fakeDb({ status: "tabled", ...valid } as Partial<UKBudget>);
-    const r = await applyBudgetOutcome(db, { fiscalYear: 1953, passed: true, now: new Date() });
+    const r = await applyBudgetOutcome(db, { ...vote, passed: true });
     expect(r.passed).toBe(true);
     expect(budgets[0].status).toBe("passed");
     expect(gov.confidenceGauge).toBe(100);
   });
   it("mirrors an explicit defeat and fires the confidence hit", async () => {
     const { db, budgets, gov } = fakeDb({ status: "tabled", ...valid } as Partial<UKBudget>);
-    const r = await applyBudgetOutcome(db, { fiscalYear: 1953, passed: false, now: new Date() });
+    const r = await applyBudgetOutcome(db, { ...vote, passed: false });
     expect(r.confidenceHit).toBe(true);
     expect(budgets[0].status).toBe("defeated");
     expect(gov.confidenceGauge).toBeLessThan(100);
   });
   it("is idempotent once resolved (guards on tabled)", async () => {
     const { db } = fakeDb({ status: "passed", ...valid } as Partial<UKBudget>);
-    const r = await applyBudgetOutcome(db, { fiscalYear: 1953, passed: false, now: new Date() });
+    const r = await applyBudgetOutcome(db, { ...vote, passed: false });
     expect(r.ok).toBe(false);
   });
 });

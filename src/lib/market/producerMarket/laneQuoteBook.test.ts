@@ -118,6 +118,78 @@ describe("compiled lane quotes in price-only mode", () => {
     }
   });
 
+  it("keeps the ceiling ask when offeredUnits is zero or zero-floor demand has no paying bids", () => {
+    const own = level("seller", 10, 0);
+    const asks = [own, level("other", 4, 2)];
+    for (const bids of [[], [level("zero-bid", 0, 5)], [level("buyer", 10, 5)]]) {
+      const { book, exactQuote } = market(bids, asks);
+      for (const variableUnitCost of [0, 3]) {
+        const input = {
+          ...opening,
+          offeredUnits: 0,
+          variableUnitCost,
+          costFloorUnitCost: 0,
+          buyerTieBreak: true,
+        };
+        const exact = vi.fn(() => exactQuote("seller", own, input));
+        const full = quoteProducerOnLaneBook(
+          input,
+          book,
+          "seller",
+          own.unitPrice,
+          own.units,
+          exact
+        );
+        const price = quoteProducerOnLaneBook(
+          { ...input, priceOnly: true },
+          book,
+          "seller",
+          own.unitPrice,
+          own.units,
+          exact
+        );
+        expect(full).toStrictEqual(exactQuote("seller", own, input));
+        expect(price).toStrictEqual(full);
+        expect(price.unitPrice).toBe(10);
+        expect(price.breakEvenUnitPrice).toBeNull();
+        expect(exact).not.toHaveBeenCalled();
+      }
+    }
+
+    const active = level("seller", 10, 1.25);
+    for (const bids of [[], [level("zero-bid", 0, 5)]]) {
+      const { book, exactQuote } = market(bids, [active, level("other", 4, 2)]);
+      const input = {
+        ...opening,
+        offeredUnits: active.units,
+        variableUnitCost: 0,
+        costFloorUnitCost: 0,
+        buyerTieBreak: true,
+      };
+      const exact = vi.fn(() => exactQuote("seller", active, input));
+      const full = quoteProducerOnLaneBook(
+        input,
+        book,
+        "seller",
+        active.unitPrice,
+        active.units,
+        exact
+      );
+      const price = quoteProducerOnLaneBook(
+        { ...input, priceOnly: true },
+        book,
+        "seller",
+        active.unitPrice,
+        active.units,
+        exact
+      );
+      expect(full).toStrictEqual(exactQuote("seller", active, input));
+      expect(price).toStrictEqual(full);
+      expect(price.unitPrice).toBe(10);
+      expect(exact).not.toHaveBeenCalled();
+    }
+  });
+
   it("uses the exact prefix when cancellation can conceal sales", () => {
     const own = level("seller", 1, 2 ** 53);
     const { book, exactQuote } = market(
@@ -212,6 +284,25 @@ describe("compiled lane quotes in price-only mode", () => {
     ).toBe(-0);
   });
 
+  it("excludes the seller at scattered and shared prices without changing the book", () => {
+    const bids = [
+      level("seller", 8, 0.25),
+      level("seller", 11, 1),
+      level("seller", 4, 3),
+      level("other", 8, 0.5),
+      level("other", 5, 0.125),
+      level("seller", 8, 0.25),
+    ];
+    const { book } = market(bids, [level("seller", 6, 1)]);
+    const seller = laneDemandExcept(book, "seller");
+    expect(seller.demandAfter).toEqual(new Float64Array([0.625, 0.625, 0.5, 0, 0]));
+    expect(seller.maxPositiveDemandPrice).toBe(8);
+    expect(laneDemandExcept(book, "other").demandAfter).toEqual(
+      new Float64Array([4.5, 1.5, 1.5, 1, 0])
+    );
+    expect(book.demandVolumes).toEqual(new Float64Array([3, 0.125, 1, 1]));
+  });
+
   it("caches each seller's external-demand suffix and highest bid per book", () => {
     const asks = [level("seller", 6, 1.25), level("seller", 7, 0.75)];
     const bids = [level("seller", 10, 3), level("other", 8, 0.5), level("buyer", 7, 2)];
@@ -248,9 +339,11 @@ describe("compiled lane quotes in price-only mode", () => {
           clearingUnitPrice: pick(prices),
           postureAnchorUnitPrice: pick(prices),
           variableUnitCost: pick([0, 2, 5, 8]),
+          ...(pick([true, false]) ? { costFloorUnitCost: pick([0, 1, 4, 9]) } : {}),
           fixedCost: pick([0, 1e-14, 2, 100]),
           offeredUnits: own.units,
           soldNothingLastTurn: pick([true, false]),
+          lowSellThroughLastTurn: pick([true, false]),
         };
         for (const buyerTieBreak of [false, true]) {
           for (const competitorsMatch of [false, true]) {

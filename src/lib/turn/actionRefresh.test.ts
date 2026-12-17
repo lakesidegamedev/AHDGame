@@ -1000,7 +1000,7 @@ describe("processActionRefresh", () => {
     await runRefresh(processActionRefresh, [], null, new Date());
 
     const update = mockNppBulkWrite.mock.calls.at(-1)![0][0].updateOne.update.$set;
-    expect(update.favorability).toBeCloseTo(49.8875, 5);
+    expect(update.favorability).toBeCloseTo(49.83125, 5);
   });
 
   it("applies accountability in an in-memory persisted fixture while excluding a ceremonial president", async () => {
@@ -1088,12 +1088,10 @@ describe("processActionRefresh", () => {
     const accountable = await runFixture(20);
     const control = await runFixture(50);
 
-    // The US executive also takes the ordinary 1-point infamy drain (40 - 20) *
-    // 0.05, so the persisted fixture still exposes the exact 0.15 delta.
-    expect(accountable.usMember.favorability).toBeCloseTo(47.8875, 5);
-    expect(accountable.usPartyMember.favorability).toBeCloseTo(49.8875, 5);
-    expect(accountable.ruPm.favorability).toBeCloseTo(49.8875, 5);
-    expect(accountable.nppExecutive.favorability).toBeCloseTo(49.8875, 5);
+    expect(accountable.usMember.favorability).toBeCloseTo(47.83125, 5);
+    expect(accountable.usPartyMember.favorability).toBeCloseTo(49.83125, 5);
+    expect(accountable.ruPm.favorability).toBeCloseTo(49.83125, 5);
+    expect(accountable.nppExecutive.favorability).toBeCloseTo(49.83125, 5);
     expect(accountable.ceremonialPresident.favorability).toBeCloseTo(50, 5);
     expect(control.usMember.favorability).toBeCloseTo(48, 5);
     expect(control.usPartyMember.favorability).toBeCloseTo(50, 5);
@@ -1101,11 +1099,11 @@ describe("processActionRefresh", () => {
     expect(control.nppExecutive.favorability).toBeCloseTo(50, 5);
     expect(control.ceremonialPresident.favorability).toBeCloseTo(50, 5);
     expect(control.usMember.favorability - accountable.usMember.favorability).toBeCloseTo(
-      0.1125,
+      0.16875,
       5
     );
     expect(control.nppExecutive.favorability - accountable.nppExecutive.favorability).toBeCloseTo(
-      0.1125,
+      0.16875,
       5
     );
   });
@@ -1292,13 +1290,20 @@ describe("processActionRefresh", () => {
       expect(update.ceoNiTenure).toEqual({ corporationId: "corp2", sinceTurn: 0 });
     });
 
-    it("decays the executive party's political influence faster, scaled by approval", async () => {
+    it("penalizes the governing parties' home-state influence and favorability at low approval", async () => {
       const pmNppId = "nppExecutive" as never;
       nppRows = [
         { _id: pmNppId, countryId: "DD", party: "sed", politicalInfluence: 10, favorability: 50 },
       ];
       governmentFormationRows = [
-        { _id: "DD", countryId: "DD", status: "formed", pmCharacterId: null, pmNppId },
+        {
+          _id: "DD",
+          countryId: "DD",
+          status: "formed",
+          pmCharacterId: null,
+          pmNppId,
+          coalitionPartyIds: ["cdu"],
+        },
       ];
       governmentApprovalRows = [{ _id: "DD", approvalRating: 20 }];
       const { processActionRefresh } = await import("./actionRefresh");
@@ -1310,12 +1315,21 @@ describe("processActionRefresh", () => {
             countryId: "DD" as never,
             party: "sed",
             politicalInfluence: 40,
+            nationalInfluence: 100,
+          }),
+          baseCharacter({
+            _id: "partner" as never,
+            countryId: "DD" as never,
+            party: "cdu",
+            politicalInfluence: 40,
+            nationalInfluence: 100,
           }),
           baseCharacter({
             _id: "rival" as never,
             countryId: "DD" as never,
             party: "ldpd",
             politicalInfluence: 40,
+            nationalInfluence: 100,
           }),
         ],
         null,
@@ -1332,10 +1346,15 @@ describe("processActionRefresh", () => {
             (op.updateOne.update as { $set: Record<string, number> }).$set,
           ])
       );
-      // 20% approval: 1.8x of the 0.75% decay.
-      expect(byId.member.politicalInfluence).toBeCloseTo(40 - 40 * 0.0075 * 1.8, 5);
-      expect(byId.member.politicalInfluenceDecayMultiplier).toBeCloseTo(1.8, 5);
+      for (const id of ["member", "partner"]) {
+        expect(byId[id].politicalInfluence).toBeCloseTo(40 - 40 * 0.0075 * 2.6, 5);
+        expect(byId[id].politicalInfluenceDecayMultiplier).toBeCloseTo(2.6, 5);
+        expect(byId[id].nationalInfluence).toBeCloseTo(100 + 0.3 - 1, 5);
+        expect(byId[id].favorability).toBeCloseTo(50 - 0.05625 * 1.5, 5);
+      }
       expect(byId.rival.politicalInfluence).toBeCloseTo(40 - 40 * 0.0075, 5);
+      expect(byId.rival.nationalInfluence).toBeCloseTo(100 + 0.3 - 1, 5);
+      expect(byId.rival.favorability).toBe(50);
     });
   });
 });

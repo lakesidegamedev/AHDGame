@@ -39,6 +39,7 @@ export function planFreshGameState({
     tradePolicyFence: 0,
     billConfidenceFence: 0,
     candidacyAdmissionRevision: 0,
+    annualBudgetRevision: 0,
     resetWorldId,
     currentTurn: resetDate.currentTurn,
     hardwareInputReliefStartTurn: resetDate.currentTurn,
@@ -86,6 +87,7 @@ export function planFreshGameState({
     producerOpening: "",
     economyReset: "",
     lastMarketTickAt: "",
+    subhourTickAttempts: "",
   };
   if (!preIteration) unset.preIteration = "";
 

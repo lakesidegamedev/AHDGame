@@ -10,6 +10,13 @@ import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { resolveCountryOfficeLayout } from "./rules/officeLayout";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 
+export function needsRuntimeOfficeMarkers(countryId: CountryId, preset?: string) {
+  return (
+    ((countryId === "RU" || countryId === "BG") && preset === "1991-default") ||
+    (countryId === "RU" && (preset === "1953-default" || preset === "1979-default"))
+  );
+}
+
 export async function loadRuntimeCountryOffices(
   db: Db,
   countryId: CountryId,
@@ -17,29 +24,27 @@ export async function loadRuntimeCountryOffices(
   session?: ClientSession
 ) {
   const activePreset = preset ?? (await getGameStatePreset(db));
-  const country =
-    ((countryId === "RU" || countryId === "BG") && activePreset === "1991-default") ||
-    (countryId === "RU" && (activePreset === "1953-default" || activePreset === "1979-default"))
-      ? await countryGameStatesCollection<
-          CountryGameState & { ruColdWarRepublicRegions?: boolean }
-        >(db).findOne(
-          { _id: countryId },
-          {
-            session,
-            projection: {
-              bgOrdinaryAssemblySinceTurn: 1,
-              ruColdWarRepublicRegions: 1,
-              ruSovietSuccessionSinceTurn: 1,
-              ruProvisionalCongressSeats: 1,
-              ruPresidencySinceTurn: 1,
-              ruCongressDissolvedSinceTurn: 1,
-              ruFederalAssemblySinceTurn: 1,
-              ruDumaCurrentConvocationCohortId: 1,
-              ruCouncilComposition: 1,
-            },
-          }
-        )
-      : null;
+  const country = needsRuntimeOfficeMarkers(countryId, activePreset)
+    ? await countryGameStatesCollection<CountryGameState & { ruColdWarRepublicRegions?: boolean }>(
+        db
+      ).findOne(
+        { _id: countryId },
+        {
+          session,
+          projection: {
+            bgOrdinaryAssemblySinceTurn: 1,
+            ruColdWarRepublicRegions: 1,
+            ruSovietSuccessionSinceTurn: 1,
+            ruProvisionalCongressSeats: 1,
+            ruPresidencySinceTurn: 1,
+            ruCongressDissolvedSinceTurn: 1,
+            ruFederalAssemblySinceTurn: 1,
+            ruDumaCurrentConvocationCohortId: 1,
+            ruCouncilComposition: 1,
+          },
+        }
+      )
+    : null;
   return resolveCountryOfficeLayout(getCountryConfigForRuntime(countryId, activePreset, country));
 }
 

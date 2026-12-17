@@ -3,8 +3,10 @@ import {
   shouldRecoverCrashedTurn,
   type CrashRecoverySnapshot,
   getProcessingLockState,
+  turnAdmissionFilter,
   turnHasCommittedWrites,
   TURN_BOOTSTRAP_PHASE,
+  TURN_LOCK_STALE_MS,
   phaseTimeoutMs,
   PHASE_TIMEOUT_MS,
 } from "./processingLock";
@@ -12,6 +14,22 @@ import {
 const NOW = new Date("2026-07-07T12:00:00.000Z");
 const STALE = new Date(NOW.getTime() - 25 * 60 * 1000); // > 20-min stale cutoff
 const FRESH = new Date(NOW.getTime() - 10 * 1000); // within heartbeat window
+
+it("uses the turn lease cutoff for atomic admission", () => {
+  const cutoff = new Date(NOW.getTime() - TURN_LOCK_STALE_MS);
+  expect(turnAdmissionFilter(NOW)).toEqual({
+    _id: "current",
+    resetAdmissionId: null,
+    processingKind: { $nin: ["stockTaxMigration", "economyReset"] },
+    processingHoldReason: null,
+    $or: [
+      { isProcessing: { $ne: true } },
+      { processingHeartbeatAt: { $lt: cutoff } },
+      { processingHeartbeatAt: { $exists: false }, updatedAt: { $lt: cutoff } },
+      { processingAbandonedAt: { $ne: null, $exists: true } },
+    ],
+  });
+});
 
 function snap(overrides: Partial<CrashRecoverySnapshot>): CrashRecoverySnapshot {
   return {

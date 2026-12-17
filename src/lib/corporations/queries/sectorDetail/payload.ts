@@ -99,7 +99,13 @@ export async function buildSectorDetailPayload({
     pricing,
     capital,
     plantsEnabled,
-    plants,
+    plants: plants
+      ? {
+          ...plants,
+          retailV2Enabled: governorConfig?.retailV2Enabled === true,
+          ...(governorConfig?.retailV2Enabled !== true ? { stockStoreLedger: undefined } : {}),
+        }
+      : plants,
     commodities: {
       supplies,
       demands: demandsWithShortage.map((d) => {
@@ -178,7 +184,7 @@ export async function buildSectorDetailPayload({
     parentDirection,
     labourEnabled: true,
     labourFullEnabled: true,
-    prospectingEnabled: await isProspectingEnabled(),
+    prospectingEnabled: await isProspectingEnabled(governorConfig),
     stateResources: stateResources ?? null,
     extractionProspectingContext:
       sectorType === "extraction" && stateResources

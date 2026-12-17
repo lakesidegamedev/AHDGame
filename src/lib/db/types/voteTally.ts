@@ -51,6 +51,7 @@ export interface ResolvedSeatHolder {
 }
 
 export interface ElectionVoteTally {
+  usPresidentialResult?: import("@/lib/elections/rules/twoRoundPresident").TwoRoundDecision;
   /** Immutable Canadian federal riding placement; provincial seat totals remain authoritative. */
   canadianRidingResult?: CanadianRidingResult;
   /** Frozen US House district winners/geometry; removed with this tally on reset. */

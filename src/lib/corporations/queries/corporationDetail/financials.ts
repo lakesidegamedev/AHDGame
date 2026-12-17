@@ -187,6 +187,12 @@ export function buildFinancials(inputs: FinancialsInputs) {
               income: latestCorpIncomeRow.income,
             }) * TURNS_PER_DAY
           ),
+          realizedBondCouponIncome: Math.round(
+            Math.max(0, latestCorpIncomeRow.settledBondCouponIncome ?? 0) * TURNS_PER_DAY
+          ),
+          realizedBondCouponExpected: Math.round(
+            Math.max(0, latestCorpIncomeRow.perTurnBondCouponIncome ?? 0) * TURNS_PER_DAY
+          ),
           // Dividends the engine ACTUALLY paid out of that same turn's income,
           // in the same daily display units. `realizedIncome` above is already
           // net of this, so surfaces must NOT subtract `dividendDistribution`

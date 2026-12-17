@@ -388,10 +388,18 @@ export async function awardTender(
   now: Date,
   acknowledgeConflict = false
 ) {
+  const current = await tenders(db).findOne({ _id: t._id, countryId: t.countryId });
+  if (!current) throw new ContractError("Contract tender not found.", 404);
+  await requireAwardAuthorityAndState(db, current, corporationId, user, turn);
+  if (current.status === "awarded") return current.contractId;
+
   const leaseKey = new ObjectId().toHexString();
   const lock = await tenders(db).findOneAndUpdate(
     {
-      _id: t._id,
+      _id: current._id,
+      countryId: current.countryId,
+      status: current.status,
+      revision: current.revision,
       $or: [{ awardLeaseUntil: { $exists: false } }, { awardLeaseUntil: { $lte: now } }],
     },
     {
@@ -411,6 +419,27 @@ export async function awardTender(
     );
   }
 }
+
+async function requireAwardAuthorityAndState(
+  db: Db,
+  t: GovernmentTender,
+  corporationId: string,
+  user: AuthUserWithCharacter,
+  turn: number
+) {
+  if (!(await managementAuthority(db, t.countryId, t.terms, user, t.issuerLevel)))
+    throw new ContractError("You cannot award this tender.", 403);
+  if (t.status === "awarded") {
+    if (t.winningCorporationId !== corporationId)
+      throw new ContractError("This tender has already been awarded to another bidder.");
+  } else if (t.status === "awarding") {
+    if (t.winningCorporationId !== corporationId)
+      throw new ContractError("Another bid has already been selected. Resume that award.");
+  } else if (!canAward(t, turn)) {
+    throw new ContractError("The tender is not in its award window.");
+  }
+}
+
 async function awardLocked(
   db: Db,
   t: GovernmentTender,
@@ -421,22 +450,12 @@ async function awardLocked(
   now: Date,
   acknowledgeConflict: boolean
 ) {
-  if (!(await managementAuthority(db, t.countryId, t.terms, user, t.issuerLevel)))
-    throw new ContractError("You cannot award this tender.", 403);
-  if (t.status === "awarded") {
-    if (t.winningCorporationId !== corporationId)
-      throw new ContractError("This tender has already been awarded to another bidder.");
-    return t.contractId;
-  }
+  await requireAwardAuthorityAndState(db, t, corporationId, user, turn);
   const contractsEnabled = await isGovernmentContractsEnabled(db);
   if (t.status !== "awarding" && !contractsEnabled)
     throw new ContractError(GOVERNMENT_CONTRACTS_DISABLED_MESSAGE, 503);
   if (!validContractCopy(reason))
     throw new ContractError("Use plain hyphens in contract text.", 400);
-  if (!canAward(t, turn) && t.status !== "awarding")
-    throw new ContractError("The tender is not in its award window.");
-  if (t.status === "awarding" && t.winningCorporationId !== corporationId)
-    throw new ContractError("Another bid has already been selected. Resume that award.");
   const bid = t.bids[corporationId];
   if (!bid || bid.withdrawn) throw new ContractError("Select a current bid.");
   if (t.status !== "awarding") {

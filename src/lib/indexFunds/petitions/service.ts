@@ -27,6 +27,7 @@ import {
 } from "@/lib/financialTxLog/atomicCashGuard";
 import { creditTreasuryProceedsFromAnchor } from "@/lib/nationalization/treasury";
 import { loadTreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
+import { cashCreditLegTarget } from "@/lib/resetFinance/treasuryTarget";
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import type { BankingTransition } from "@/lib/banking/rules/boundary";
 import { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";
@@ -236,6 +237,11 @@ export async function fileListingPetition(opts: {
         observedRate: treasuryCash.rates.get(treasuryCurrency),
       }).anchorRate;
       const treasuryLocal = Math.round((feeLocal / corpFx) * treasuryRate);
+      const treasuryCreditTarget = cashCreditLegTarget(
+        treasuryCash.resetTreasuryTargets,
+        countryId,
+        { countryId }
+      );
       const transition: BankingTransition = {
         key: `index-listing-petition:${petition._id.toString()}`,
         kind: "index_listing_lobbying",
@@ -255,9 +261,9 @@ export async function fileListingPetition(opts: {
             kind: "credit",
             amount: treasuryLocal,
             valuation: { currencyCode: treasuryCurrency, localPerAnchor: treasuryRate },
-            collection: "federalBudget",
-            filter: { countryId },
-            path: "treasuryCashLocal",
+            collection: treasuryCreditTarget.collection,
+            filter: treasuryCreditTarget.filter,
+            path: treasuryCreditTarget.path,
             note: "Deliver a vacant seat's petition contribution into national Treasury cash",
           },
         ],

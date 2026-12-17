@@ -69,7 +69,17 @@ The builder requires only Python's standard library. All boundary sources use
 NAD83 / Statistics Canada Lambert (EPSG:3347). SVG paths are generalized at 500
 metres for display; no population or vote crosswalk is inferred from polygon area.
 The manifest records source SHA-256 checksums, coverage, projection and vintages.
-The same command rebuilds `public/geo/campaign-manager/ca.json`.
+The same command rebuilds the simplified Campaign Manager overview
+(`public/geo/campaign-manager/ca.json`) and the detailed province shards
+(`public/geo/campaign-manager/ca/`). Each shard contains its coastal clip and both
+local layers in the overview's coordinate frame.
+
+To rebuild the Campaign Manager overview and shards from the checked-in
+geometry without fetching the official sources, run:
+
+```sh
+python scripts/maps/build-canada-geography.py --from-existing-ca public/geo/campaign-manager/ca.json
+```
 
 Sources: [Statistics Canada population table 98-10-0002-01](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=9810000201),
 [2021 census boundaries](https://www12.statcan.gc.ca/census-recensement/2021/geo/sip-pis/boundary-limites/index2021-eng.cfm),

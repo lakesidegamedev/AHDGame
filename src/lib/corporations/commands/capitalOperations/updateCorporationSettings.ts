@@ -13,7 +13,6 @@ import {
   requireCeoOrDirectingParent,
 } from "@/lib/api/corporations/resolveQuery";
 import { getGameState } from "@/lib/gameState";
-import { evaluateCeoSalaryVote, openCeoSalaryVote } from "@/lib/corporations/ceoSalaryVote";
 import {
   TYPE_SWITCH_COOLDOWN_TURNS,
   TYPE_SWITCH_PENALTY_TURNS,
@@ -21,9 +20,7 @@ import {
 } from "@/lib/constants/corporations";
 import { migrateUnlockedTechOnPrimaryTypeSwitch } from "@/lib/corporations/techTree/migrateUnlocksOnTypeSwitch";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import type { CorporateSector } from "@/lib/db/types/corporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
-import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -84,6 +81,10 @@ export async function updateCorporationSettings(request: Request, { params }: Ro
       secondaryType,
       primaryType,
     } = parsed.data;
+    if (ceoSalary !== undefined) {
+      return errorResponse(403, "Only the board of directors can set CEO compensation.");
+    }
+
     const updates: Record<string, unknown> = { updatedAt: new Date() };
 
     const budgetError = await validateOperatingBudgets(db, corporation, {
@@ -102,30 +103,6 @@ export async function updateCorporationSettings(request: Request, { params }: Ro
     }
     if (rdBudget !== undefined) {
       updates.rdBudget = rdBudget;
-    }
-    // A player CEO raising their own pay past the net-income share needs the
-    // shareholders (gameConfig.ceoSalaryVoteNetIncomeShare). Everything else in
-    // this save still applies; the salary stays where it is until the vote passes.
-    let ceoSalaryNotice: string | undefined;
-    if (ceoSalary !== undefined) {
-      const gate = await evaluateCeoSalaryVote(db, corporation, ceoSalary);
-      if (!gate.required) {
-        updates.ceoSalary = ceoSalary;
-      } else {
-        const gameState = await getGameState();
-        const opened = await openCeoSalaryVote({
-          db,
-          corporation,
-          newSalary: ceoSalary,
-          currentTurn: gameState?.currentTurn ?? 0,
-        });
-        const why = gate.noPositiveNetIncome
-          ? "The company has no positive net income, so any pay rise needs a shareholder vote."
-          : `This raise is above ${Math.round(gate.freeCeilingLocal).toLocaleString("en-US")} a day, the share of net income a CEO can award themselves, so it needs a shareholder vote.`;
-        ceoSalaryNotice = opened.ok
-          ? `Other changes saved. ${why} The vote is open and your salary stays the same until it passes.`
-          : `Other changes saved. ${why} The vote could not be opened: ${opened.error}`;
-      }
     }
     if (shareBuybackMode !== undefined) {
       updates.shareBuybackMode = shareBuybackMode;
@@ -253,10 +230,7 @@ export async function updateCorporationSettings(request: Request, { params }: Ro
       await corporationsCollection(db).updateOne({ _id: corporation._id }, updateDoc);
     }
 
-    return NextResponse.json({
-      success: true,
-      ...(ceoSalaryNotice ? { notice: ceoSalaryNotice } : {}),
-    });
+    return NextResponse.json({ success: true });
   } catch (error) {
     return handleRouteError(error);
   }

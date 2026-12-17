@@ -209,10 +209,8 @@ async function main() {
     throw new Error(`Refusing to run against a non-local database (${uri || "unset"}).`);
   }
 
-  // A second client with command monitoring on. Wall-clock on a local mongod
-  // says little about production, where Mongo is remote and every round trip
-  // costs 1-5ms instead of ~0.05ms. Round-trip COUNT is latency-independent,
-  // so it is the number that actually predicts the production win.
+  // Compare command counts on a separate monitored client. The number of
+  // commands avoided cannot predict how much of a whole turn they occupied.
   const meterClient = new MongoClient(uri, { monitorCommands: true });
   await meterClient.connect();
   const meteredDb = meterClient.db();
@@ -313,12 +311,6 @@ async function main() {
     console.log(
       `round trips saved: ${saved} (${(perCallRoundTrips / batchRoundTrips).toFixed(1)}x fewer)`
     );
-    // Production Mongo is remote. Project the saving across a plausible range.
-    for (const rttMs of [1, 3, 5]) {
-      console.log(
-        `  at ${rttMs}ms RTT that is ~${((saved * rttMs) / 1000).toFixed(1)}s off the turn`
-      );
-    }
   }
 
   console.log(

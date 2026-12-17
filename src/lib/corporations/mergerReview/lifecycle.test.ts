@@ -24,6 +24,7 @@ vi.mock("@/lib/market/featureFlag", () => ({
 }));
 vi.mock("../corpMarketShare", () => ({ loadIndustryBasis: vi.fn() }));
 vi.mock("./divestiture", () => ({
+  loadControlChildren: vi.fn().mockResolvedValue(new Map()),
   controlledGroupIds: vi.fn(),
   settleDivestitureIfSatisfied: vi.fn().mockResolvedValue(false),
 }));
@@ -34,7 +35,12 @@ vi.mock("../commands/acquisitions/resolveAcquisitionOfferStatus", () => ({
 import { atomicallyDebitCorpLiquidCapital } from "@/lib/financialTxLog/atomicCashGuard";
 import { creditTreasuryProceedsFromAnchor } from "@/lib/nationalization/treasury";
 import { loadIndustryBasis } from "../corpMarketShare";
-import { controlledGroupIds, settleDivestitureIfSatisfied } from "./divestiture";
+import { getCorpFxRate } from "@/lib/currency/corporationCapital";
+import {
+  controlledGroupIds,
+  loadControlChildren,
+  settleDivestitureIfSatisfied,
+} from "./divestiture";
 import { resolveAcquisitionOfferStatus } from "../commands/acquisitions/resolveAcquisitionOfferStatus";
 import {
   attachMergerRemedy,
@@ -348,6 +354,34 @@ describe("fineOverdueDivestitures", () => {
         ],
       ]) as never
     );
+  });
+
+  it("shares the control scan, market basis and currency quote across overdue orders", async () => {
+    const second = { ...overdueCorp, _id: new ObjectId() };
+    const { db } = makeDb({ overdue: [overdueCorp, second] });
+    const firstGroup = new Set([ACQ.toString()]);
+    const secondGroup = new Set([SUB.toString()]);
+    vi.mocked(controlledGroupIds)
+      .mockResolvedValueOnce(firstGroup)
+      .mockResolvedValueOnce(secondGroup);
+    expect(await fineOverdueDivestitures(db, 200)).toEqual({ fined: 2, totalAnchor: 50 });
+    expect(loadControlChildren).toHaveBeenCalledTimes(1);
+    expect(loadIndustryBasis).toHaveBeenCalledTimes(1);
+    expect(getCorpFxRate).toHaveBeenCalledTimes(1);
+    const checks = vi.mocked(settleDivestitureIfSatisfied).mock.calls;
+    expect(checks[0][2]?.group).toBe(firstGroup);
+    expect(checks[1][2]?.group).toBe(secondGroup);
+    expect(checks[0][2]?.basis).toBe(checks[1][2]?.basis);
+    expect(vi.mocked(atomicallyDebitCorpLiquidCapital).mock.calls.map((call) => call[2])).toEqual([
+      20, 30,
+    ]);
+  });
+
+  it("skips the industry and ownership reads without overdue orders", async () => {
+    const { db } = makeDb();
+    expect(await fineOverdueDivestitures(db, 200)).toEqual({ fined: 0, totalAnchor: 0 });
+    expect(loadControlChildren).not.toHaveBeenCalled();
+    expect(loadIndustryBasis).not.toHaveBeenCalled();
   });
 
   it("fines on the whole controlled group's revenue, not just the parent's", async () => {

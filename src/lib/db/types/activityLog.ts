@@ -88,6 +88,7 @@ export interface ActivityLogAuth {
   userAgent?: string;
   fingerprint?: string;
   trackingId?: string;
+  deviceKey?: string;
 }
 
 export interface ActivityLogProfileEvent {

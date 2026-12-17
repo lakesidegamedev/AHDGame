@@ -19,6 +19,11 @@
 
 import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 import { steppedDeliveredFraction } from "@/lib/corporations/wholePlants/rules";
+import {
+  isMaterialBuildOrder,
+  materialOrderDeliveredFraction,
+  materialOrderUndeliveredCost,
+} from "@/lib/corporations/rules/materialCapex";
 
 /** True when the order ramps in across a real window. */
 function hasWindow(order: SectorBuildOrder): boolean {
@@ -55,6 +60,7 @@ function baseFraction(order: SectorBuildOrder): number {
  * orders. A degenerate window is a step at `onlineTurn`.
  */
 export function deliveredFraction(order: SectorBuildOrder, turn: number): number {
+  if (isMaterialBuildOrder(order)) return materialOrderDeliveredFraction(order);
   if (!isLinear(order)) return legacyFraction(order, turn);
   if (!hasWindow(order)) return turn >= order.onlineTurn ? 1 : 0;
   const f = (turn - order.startTurn) / (order.onlineTurn - order.startTurn);
@@ -68,6 +74,9 @@ export function deliveredFraction(order: SectorBuildOrder, turn: number): number
  * lands all at once. Lets player copy name the turn output actually starts.
  */
 export function firstDeliveryTurn(order: SectorBuildOrder): number {
+  if (isMaterialBuildOrder(order)) {
+    return order.onlineTurn > order.startTurn ? order.startTurn + 1 : order.onlineTurn;
+  }
   for (let turn = order.startTurn + 1; turn < order.onlineTurn; turn++) {
     if (deliveredFraction(order, turn) > 0) return turn;
   }
@@ -103,6 +112,7 @@ export function resolveBuildSettledTurn(
 
 /** Share of the order delivered after `settledTurn` up to `currentTurn`. */
 function deliveredSlice(order: SectorBuildOrder, settledTurn: number, currentTurn: number): number {
+  if (isMaterialBuildOrder(order)) return 0;
   if (settledTurn >= currentTurn) return 0;
   if (!hasWindow(order) || (!isLinear(order) && order.smooth !== true))
     return currentTurn >= order.onlineTurn ? 1 : 0;
@@ -150,6 +160,11 @@ export function costReleasedThisTurn(order: SectorBuildOrder, currentTurn: numbe
  */
 export function steadyUnitsPerTurn(order: SectorBuildOrder, currentTurn: number): number {
   const units = safeUnits(order);
+  if (isMaterialBuildOrder(order)) {
+    if (units === 0 || materialOrderDeliveredFraction(order) >= 1) return 0;
+    const cap = order.maxUnitsPerTurn;
+    return typeof cap === "number" && Number.isFinite(cap) && cap > 0 ? cap : 0;
+  }
   if (units === 0 || !hasWindow(order) || currentTurn >= order.onlineTurn) return 0;
   if (!isLinear(order)) return 0;
   return (units * (1 - baseFraction(order))) / (order.onlineTurn - order.startTurn);
@@ -161,6 +176,11 @@ export function steadyUnitsPerTurn(order: SectorBuildOrder, currentTurn: number)
  * next turn (or the turn after `startTurn` for an order not yet started).
  */
 export function nextArrivalTurn(order: SectorBuildOrder, currentTurn: number): number | null {
+  if (isMaterialBuildOrder(order)) {
+    if (safeUnits(order) === 0 || materialOrderDeliveredFraction(order) >= 1) return null;
+    if (order.awaitingFunding) return null;
+    return Math.max(order.startTurn, currentTurn) + 1;
+  }
   if (safeUnits(order) === 0 || currentTurn >= order.onlineTurn) return null;
   if (!hasWindow(order)) return order.onlineTurn;
   if (!isLinear(order)) {
@@ -174,6 +194,7 @@ export function nextArrivalTurn(order: SectorBuildOrder, currentTurn: number): n
 
 /** Paid cost still under construction (not yet delivered) as of `currentTurn`. */
 export function undeliveredCost(order: SectorBuildOrder, currentTurn: number): number {
+  if (isMaterialBuildOrder(order)) return materialOrderUndeliveredCost(order);
   return safeCost(order) * (1 - deliveredFraction(order, currentTurn));
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { SbaOfferCard } from "@/components/banking/SbaOfferCard";
 import { resolveCreditStanding } from "@/lib/corporations/creditStanding";
 import type { ReactNode } from "react";
 import type { CorporationDetailPageViewContext } from "./page";
@@ -11,6 +12,7 @@ import BackButton from "@/components/BackButton";
 
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporationsClient";
 import { CorporationMasthead } from "@/components/corporation/CorporationMasthead";
+import { EditorialStancePanel } from "@/components/corporation/EditorialStancePanel";
 import AdminViewLabel from "@/components/corporation/AdminViewLabel";
 
 import { CorpNoticesPanel } from "@/components/corporation/CorpNoticesPanel";
@@ -434,24 +436,43 @@ export function renderCorporationDetailPageView(
               return (
                 <div className="space-y-8">
                   {tab === "overview" && (
-                    <OverviewTab
-                      corporation={corporation}
-                      financials={financials}
-                      balanceSheet={balanceSheet}
-                      bondInfo={bondInfo}
-                      bondInfoFailed={bondInfoFailed}
-                      onRetryBondInfo={() => void fetchBondInfo({ force: true })}
-                      sectors={sectors}
-                      corpId={id}
-                      periodView={periodView}
-                      onPeriodViewChange={setPeriodView}
-                      onTabChange={setTab}
-                      financialFogOfWar={financialFogOfWar}
-                      isCeo={isCeo}
-                      myCharacterId={myCharacterId}
-                      openVotes={openVotes}
-                      onTrade={canTrade ? openTrade : undefined}
-                    />
+                    <>
+                      {isCeo && bondInfo?.isCeo && bondInfo.sbaLine && (
+                        <SbaOfferCard
+                          companyId={corporation._id}
+                          pathId={id}
+                          name={corporation.name}
+                          quote={bondInfo.sbaLine}
+                        />
+                      )}
+                      <OverviewTab
+                        corporation={corporation}
+                        financials={financials}
+                        balanceSheet={balanceSheet}
+                        bondInfo={bondInfo}
+                        bondInfoFailed={bondInfoFailed}
+                        onRetryBondInfo={() => void fetchBondInfo({ force: true })}
+                        sectors={sectors}
+                        corpId={id}
+                        periodView={periodView}
+                        onPeriodViewChange={setPeriodView}
+                        onTabChange={setTab}
+                        financialFogOfWar={financialFogOfWar}
+                        isCeo={isCeo}
+                        myCharacterId={myCharacterId}
+                        openVotes={openVotes}
+                        onTrade={canTrade ? openTrade : undefined}
+                      />
+                      {corporation.mediaEditorialEnabled === true &&
+                        sectors.some((sector) => sector.sectorType === "media") && (
+                          <EditorialStancePanel
+                            corporationId={id}
+                            stance={corporation.editorialStance}
+                            isCeo={corporation.canEditEditorialStance === true}
+                            onSaved={() => void fetchCorporation()}
+                          />
+                        )}
+                    </>
                   )}
 
                   {tab === "financials" && financials && (
@@ -621,6 +642,7 @@ export function renderCorporationDetailPageView(
                       const bankLoansPanel = (
                         <div id="corp-bank-loans" className="scroll-mt-24">
                           <CorporateBankLoansPanel
+                            corporationId={corporation._id}
                             bondInfo={bondInfo}
                             bondLoading={!bondInfo && !bondInfoFailed && tab === "credit"}
                             liquidCapital={corporation.liquidCapital}
@@ -633,12 +655,11 @@ export function renderCorporationDetailPageView(
                         </div>
                       );
 
-                      // The CEO is the only one who can issue bonds, so lead with the
-                      // interactable issuance controls for them; everyone else sees the
-                      // credit-rating readout first. Bank loans sit right alongside bonds.
                       const panels = (
                         isCeo
-                          ? [bondsPanel, bankLoansPanel, creditPanel]
+                          ? bondInfo?.sbaLine
+                            ? [bankLoansPanel, bondsPanel, creditPanel]
+                            : [bondsPanel, bankLoansPanel, creditPanel]
                           : [creditPanel, bankLoansPanel, bondsPanel]
                       ).filter(Boolean);
 

@@ -1,3 +1,4 @@
+import { decodeBondSnapshots, readSectorSnapshots } from "@/lib/db/sectorSnapshot";
 import {
   settledFinancialDisplay,
   type SettledFinancialRow,
@@ -137,28 +138,143 @@ export async function generateStockExchangeSnapshots(
       type HistoryRow = { _id: ObjectId } & Partial<Record<HistorySlot, RawHistorySlot>>;
       const loadHistoryBranch = (slot: HistorySlot, branch: object[]) =>
         historyCollection
-          .aggregate<HistoryRow>([
-            ...branch,
-            {
-              $project: {
-                _id: "$corporationId",
-                [slot]: {
-                  turn: "$turn",
-                  sharePrice: "$sharePrice",
-                  totalShares: "$totalShares",
-                  createdAt: "$createdAt",
-                  ...(slot === "settled" ? { financial: "$financial" } : {}),
+          .aggregate<HistoryRow>(
+            [
+              ...branch,
+              {
+                $project: {
+                  _id: "$corporationId",
+                  [slot]: {
+                    turn: "$turn",
+                    sharePrice: "$sharePrice",
+                    totalShares: "$totalShares",
+                    createdAt: "$createdAt",
+                    ...(slot === "settled" ? { financial: "$financial" } : {}),
+                  },
                 },
               },
-            },
-          ])
+            ],
+            { batchSize: 4_000 }
+          )
           .toArray();
       const loadSettledHistory = () =>
         loadHistoryBranch("settled", atOrBeforeBranch("settled", currentTurn));
+      interface PriceHistoryPoint {
+        turn: number;
+        price: number;
+        timestamp?: number;
+        totalShares?: number;
+      }
+      // Only the four history reads determine which fallback prices and
+      // split records we need. Keep the interest publication barrier above
+      // the fallback, but let both reads overlap the other snapshot inputs.
+      const loadPriceHistory = async () => {
+        const historySlotRows = await Promise.all([
+          loadHistoryBranch("h1", atOrBeforeBranch("h1", turn1Ago)),
+          settledHistoryReady ? settledHistoryReady.then(loadSettledHistory) : loadSettledHistory(),
+          loadHistoryBranch("h24", atOrBeforeBranch("h24", turn24Ago)),
+          loadHistoryBranch("h48", atOrBeforeBranch("h48", turn48Ago)),
+        ]);
+        const slotsByCorpId = new Map<string, HistoryRow>();
+        const addHistoryRows = (rows: HistoryRow[]) => {
+          for (const row of rows) {
+            const id = row._id.toString();
+            const slots = slotsByCorpId.get(id);
+            if (slots) Object.assign(slots, row);
+            else slotsByCorpId.set(id, { ...row });
+          }
+        };
+        for (const rows of historySlotRows) addHistoryRows(rows);
+        const fallbackCorpIds = corpIds.filter((id) => {
+          const row = slotsByCorpId.get(id.toString());
+          return !row?.h1 || !row.h24 || !row.h48;
+        });
+        if (fallbackCorpIds.length > 0) {
+          const earliestRows = await loadHistoryBranch("earliest", earliestBranch(fallbackCorpIds));
+          addHistoryRows(earliestRows);
+        }
+
+        const toPriceHistoryPoint = (
+          point: RawHistorySlot | undefined
+        ): PriceHistoryPoint | null => {
+          if (!point || !Number.isFinite(point.sharePrice) || point.sharePrice <= 0) return null;
+          return {
+            turn: point.turn,
+            price: point.sharePrice,
+            timestamp: point.createdAt ? new Date(point.createdAt).getTime() : undefined,
+            totalShares: point.totalShares,
+          };
+        };
+
+        const priceHistoryByCorpId = new Map<
+          string,
+          {
+            h1: PriceHistoryPoint | null;
+            h24: PriceHistoryPoint | null;
+            h48: PriceHistoryPoint | null;
+          }
+        >();
+        for (const corp of corporations) {
+          const corpKey = corp._id.toString();
+          const slots = slotsByCorpId.get(corpKey);
+          if (!slots) continue;
+          // A corporation with no row at or before a target has no row at or
+          // before turn48Ago either, so every such slot falls back to the
+          // corporation's earliest row. That is what the old in-pipeline history
+          // array produced with $arrayElemAt("$history", -1): in that case the
+          // array held only rows after the target, newest-first, so its last
+          // element was the oldest row.
+          priceHistoryByCorpId.set(corpKey, {
+            h1: toPriceHistoryPoint(slots.h1 ?? slots.earliest),
+            h24: toPriceHistoryPoint(slots.h24 ?? slots.earliest),
+            h48: toPriceHistoryPoint(slots.h48 ?? slots.earliest),
+          });
+        }
+
+        // One projected audit read. Current share counts can change through
+        // issuance or buybacks, neither of which is a split-adjusted price gain.
+        const oldestBasisTurn = Math.min(
+          turn48Ago,
+          ...[...priceHistoryByCorpId.values()].flatMap((h) =>
+            [h.h1?.turn, h.h24?.turn, h.h48?.turn].filter((t): t is number => t != null)
+          )
+        );
+        const splitRows = await shareTradeHistoryCollection(database)
+          .find({
+            corporationId: { $in: corpIds },
+            kind: { $in: ["stock_split", "reverse_split"] },
+            turn: { $gte: oldestBasisTurn, $lte: currentTurn },
+            createdAt: { $lte: now },
+          })
+          .project<
+            Pick<ShareTradeHistory, "corporationId" | "turn" | "createdAt" | "structureChange">
+          >({
+            corporationId: 1,
+            turn: 1,
+            createdAt: 1,
+            "structureChange.oldTotalShares": 1,
+            "structureChange.newTotalShares": 1,
+          })
+          .toArray();
+        const splitsByCorp = new Map<string, RecordedSplit[]>();
+        for (const row of splitRows) {
+          if (!row.structureChange) continue;
+          const key = row.corporationId.toString();
+          const splits = splitsByCorp.get(key) ?? [];
+          splits.push({
+            turn: row.turn,
+            timestamp: new Date(row.createdAt).getTime(),
+            oldShares: row.structureChange.oldTotalShares,
+            newShares: row.structureChange.newTotalShares,
+          });
+          splitsByCorp.set(key, splits);
+        }
+        return { slotsByCorpId, priceHistoryByCorpId, splitsByCorp };
+      };
       const bailoutCorps = corporations.filter((corp) => corp.imfBailoutActive === true);
       const [
         allSectors,
-        historySlotRows,
+        { slotsByCorpId, priceHistoryByCorpId, splitsByCorp },
         ceoMap,
         allStateMetrics,
         allStates,
@@ -172,8 +288,8 @@ export async function generateStockExchangeSnapshots(
         privateCorpRows,
         bailoutIncomeRows,
       ] = await Promise.all([
-        sectorsCollection
-          .find(
+        readSectorSnapshots(
+          sectorsCollection.find<Buffer>(
             { corporationId: { $in: corpIds } },
             {
               batchSize: 10_000,
@@ -181,6 +297,7 @@ export async function generateStockExchangeSnapshots(
               // selectors below, not plant queues or turn telemetry. Keeping
               // this explicit prevents the exchange refresh from decoding the
               // full sector document for every public listing.
+              raw: true,
               projection: {
                 corporationId: 1,
                 countryId: 1,
@@ -199,13 +316,8 @@ export async function generateStockExchangeSnapshots(
               },
             }
           )
-          .toArray(),
-        Promise.all([
-          loadHistoryBranch("h1", atOrBeforeBranch("h1", turn1Ago)),
-          settledHistoryReady ? settledHistoryReady.then(loadSettledHistory) : loadSettledHistory(),
-          loadHistoryBranch("h24", atOrBeforeBranch("h24", turn24Ago)),
-          loadHistoryBranch("h48", atOrBeforeBranch("h48", turn48Ago)),
-        ]),
+        ),
+        loadPriceHistory(),
         loadCeoMap(),
         findMergedRegionMetricsMany(database, {}, { projectFields: true }),
         statesCollection(database)
@@ -245,9 +357,11 @@ export async function generateStockExchangeSnapshots(
           .find({}, { projection: { values: 1 } })
           .toArray(),
         bondsCollection(database)
-          .find(
+          .find<Buffer>(
             { matured: false },
             {
+              batchSize: 8_000,
+              raw: true,
               projection: {
                 corporationId: 1,
                 countryId: 1,
@@ -260,7 +374,8 @@ export async function generateStockExchangeSnapshots(
               },
             }
           )
-          .toArray(),
+          .toArray()
+          .then(decodeBondSnapshots),
         gameStateCollection<import("@/lib/db/types").GameState>(database).findOne(
           { _id: "current" },
           {
@@ -304,26 +419,6 @@ export async function generateStockExchangeSnapshots(
               .toArray()
           : Promise.resolve([]),
       ]);
-      const historyRowsById = new Map<string, HistoryRow>();
-      for (const branchRows of historySlotRows) {
-        for (const row of branchRows) {
-          const id = row._id.toString();
-          historyRowsById.set(id, { ...historyRowsById.get(id), ...row });
-        }
-      }
-      const fallbackCorpIds = corpIds.filter((id) => {
-        const row = historyRowsById.get(id.toString());
-        return !row?.h1 || !row.h24 || !row.h48;
-      });
-      if (fallbackCorpIds.length > 0) {
-        const earliestRows = await loadHistoryBranch("earliest", earliestBranch(fallbackCorpIds));
-        for (const row of earliestRows) {
-          const id = row._id.toString();
-          historyRowsById.set(id, { ...historyRowsById.get(id), ...row });
-        }
-      }
-      const historyRows = [...historyRowsById.values()];
-
       // The listing loop below visits every public corporation. Index sectors
       // once so it does not rescan the complete public-sector snapshot for
       // every listing (O(corporations × sectors)). Array insertion preserves
@@ -334,61 +429,6 @@ export async function generateStockExchangeSnapshots(
         const corpSectors = sectorsByCorpId.get(corpKey) ?? [];
         corpSectors.push(sector);
         sectorsByCorpId.set(corpKey, corpSectors);
-      }
-
-      interface PriceHistoryPoint {
-        turn: number;
-        price: number;
-        timestamp?: number;
-        totalShares?: number;
-      }
-      const slotsByCorpId = new Map<
-        string,
-        {
-          h1?: RawHistorySlot;
-          h24?: RawHistorySlot;
-          h48?: RawHistorySlot;
-          earliest?: RawHistorySlot;
-          settled?: RawHistorySlot;
-        }
-      >();
-      for (const entry of historyRows) {
-        slotsByCorpId.set(entry._id.toString(), entry);
-      }
-
-      const toPriceHistoryPoint = (point: RawHistorySlot | undefined): PriceHistoryPoint | null => {
-        if (!point || !Number.isFinite(point.sharePrice) || point.sharePrice <= 0) return null;
-        return {
-          turn: point.turn,
-          price: point.sharePrice,
-          timestamp: point.createdAt ? new Date(point.createdAt).getTime() : undefined,
-          totalShares: point.totalShares,
-        };
-      };
-
-      const priceHistoryByCorpId = new Map<
-        string,
-        {
-          h1: PriceHistoryPoint | null;
-          h24: PriceHistoryPoint | null;
-          h48: PriceHistoryPoint | null;
-        }
-      >();
-      for (const corp of corporations) {
-        const corpKey = corp._id.toString();
-        const slots = slotsByCorpId.get(corpKey);
-        if (!slots) continue;
-        // A corporation with no row at or before a target has no row at or
-        // before turn48Ago either, so every such slot falls back to the
-        // corporation's earliest row. That is what the old in-pipeline history
-        // array produced with $arrayElemAt("$history", -1): in that case the
-        // array held only rows after the target, newest-first, so its last
-        // element was the oldest row.
-        priceHistoryByCorpId.set(corpKey, {
-          h1: toPriceHistoryPoint(slots.h1 ?? slots.earliest),
-          h24: toPriceHistoryPoint(slots.h24 ?? slots.earliest),
-          h48: toPriceHistoryPoint(slots.h48 ?? slots.earliest),
-        });
       }
 
       // Build domestic/foreign rate lookups. Per-sector tax selects based on
@@ -877,7 +917,7 @@ export async function generateStockExchangeSnapshots(
           );
         };
 
-        const history = priceHistoryByCorpId.get(corp._id.toString());
+        const history = priceHistoryByCorpId.get(corpKey);
         const priceChange1h = calcSplitAdjustedPriceChange(history?.h1);
         const priceChange24h = calcSplitAdjustedPriceChange(history?.h24);
         const priceChange48h = calcSplitAdjustedPriceChange(history?.h48);
@@ -970,44 +1010,6 @@ export async function generateStockExchangeSnapshots(
       // Build listings for each exchange. Sort by the anchor mirror so a UK corp
       // with marketCap in GBP doesn't get ranked purely on denomination against a
       // US corp in USD - the anchor sibling gives a meaningful cross-corp order.
-      // One projected audit read. Current share counts can change through
-      // issuance or buybacks, neither of which is a split-adjusted price gain.
-      const oldestBasisTurn = Math.min(
-        turn48Ago,
-        ...[...priceHistoryByCorpId.values()].flatMap((h) =>
-          [h.h1?.turn, h.h24?.turn, h.h48?.turn].filter((t): t is number => t != null)
-        )
-      );
-      const splitRows = await shareTradeHistoryCollection(database)
-        .find({
-          corporationId: { $in: corpIds },
-          kind: { $in: ["stock_split", "reverse_split"] },
-          turn: { $gte: oldestBasisTurn, $lte: currentTurn },
-          createdAt: { $lte: now },
-        })
-        .project<
-          Pick<ShareTradeHistory, "corporationId" | "turn" | "createdAt" | "structureChange">
-        >({
-          corporationId: 1,
-          turn: 1,
-          createdAt: 1,
-          "structureChange.oldTotalShares": 1,
-          "structureChange.newTotalShares": 1,
-        })
-        .toArray();
-      const splitsByCorp = new Map<string, RecordedSplit[]>();
-      for (const row of splitRows) {
-        if (!row.structureChange) continue;
-        const key = row.corporationId.toString();
-        const splits = splitsByCorp.get(key) ?? [];
-        splits.push({
-          turn: row.turn,
-          timestamp: new Date(row.createdAt).getTime(),
-          oldShares: row.structureChange.oldTotalShares,
-          newShares: row.structureChange.newTotalShares,
-        });
-        splitsByCorp.set(key, splits);
-      }
       const allListings = corporations.map(buildListing);
       // Player corps rank above NPP corps regardless of size (NPP corps are
       // negligible flavor, t834); within each group, sort by market-cap anchor so a

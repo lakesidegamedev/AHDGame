@@ -200,6 +200,7 @@ export async function settleFundedSovereignMaturityWaves(
         continue;
       existing.bonds.push({ bond, plan });
     } else {
+      const resetTarget = input.wave.resetTreasuryTargets?.get(bond.countryId);
       byCountry.set(bond.countryId, {
         countryId: bond.countryId,
         budgetId,
@@ -207,6 +208,7 @@ export async function settleFundedSovereignMaturityWaves(
         localPerAnchor: claim.treasuryLocalPerAnchor,
         bonds: [{ bond, plan }],
         bankClaimReserveLocal: 0,
+        ...(resetTarget ? { resetTarget } : {}),
       });
     }
   }

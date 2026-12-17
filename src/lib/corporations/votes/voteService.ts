@@ -15,11 +15,7 @@ import type {
   CorporationVoteCast,
 } from "@/lib/db/types/corporationVote";
 import { getLegalStructureForCorp } from "@/lib/corporations/legalStructure";
-import {
-  hasSuperShares,
-  isValidSuperShareMultiplier,
-  totalVotingPower,
-} from "@/lib/corporations/superShares";
+import { totalVotingPower } from "@/lib/corporations/superShares";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporationVotesCollection } from "@/lib/db/repositories/corporationVotes";
 import { corporationPrivatizationVotesCollection } from "@/lib/db/repositories/corporationPrivatizationVotes";
@@ -85,36 +81,6 @@ export async function openCorporationVote(opts: {
       error: "Private corporations do not require shareholder votes",
       status: 400,
     };
-  }
-
-  if (type === "adopt_supershares") {
-    if (hasSuperShares(corporation)) {
-      return {
-        ok: false,
-        error: "This corporation already has a dual-class supershare structure",
-        status: 400,
-      };
-    }
-    if (!isValidSuperShareMultiplier(payload.superShareMultiplier)) {
-      return { ok: false, error: "Invalid supershare vote multiplier", status: 400 };
-    }
-    if ((corporation.ceoType ?? "character") !== "character") {
-      return {
-        ok: false,
-        error: "Only corporations with a player character CEO can adopt supershares",
-        status: 400,
-      };
-    }
-    const ceoEntry = corporation.shareholders?.find((s) =>
-      s.characterId?.equals(corporation.ceoId)
-    );
-    if (!ceoEntry || ceoEntry.shares <= 0) {
-      return {
-        ok: false,
-        error: "The CEO holds no shares to designate as supershares",
-        status: 400,
-      };
-    }
   }
 
   const existingVote = await corporationVotesCollection(db).findOne({

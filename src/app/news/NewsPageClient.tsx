@@ -9,6 +9,7 @@ import BackButton from "@/components/BackButton";
 import { HeroImage } from "@/components/HeroImage";
 import type { SerializedPost } from "@/components/news/NewsPost";
 import type { NewsFeedType } from "@/lib/db/types/newsPost";
+import type { NewsTabFeed } from "@/lib/news/types";
 import { useAuthMe } from "@/contexts/AuthDataContext";
 import { pillClass } from "@/components/ui/selectedState";
 
@@ -17,16 +18,20 @@ const HERO_IMAGE_URL =
 
 export function NewsPageClient({
   authorId,
+  initialFeed = "article",
   initialPosts,
   crisisWire,
 }: {
   authorId: string | null;
+  initialFeed?: NewsTabFeed;
   initialPosts?: SerializedPost[];
   crisisWire?: ReactNode;
 }) {
   const [composerFeedType, setComposerFeedType] = useState<NewsFeedType | null>(null);
   const [composerMode, setComposerMode] = useState<"text" | "banner">("text");
-  const [activeFeed, setActiveFeed] = useState<"article" | "advertisement">("article");
+  const [activeFeed, setActiveFeed] = useState<NewsTabFeed>(initialFeed);
+  const [invalidateInitialPosts, setInvalidateInitialPosts] = useState(false);
+  const effectiveFeed: NewsTabFeed = authorId && activeFeed === "wire" ? "article" : activeFeed;
   const { user, loading: userLoading } = useAuthMe();
 
   const onPostRef = useRef<((post: SerializedPost) => void) | null>(null);
@@ -56,8 +61,13 @@ export function NewsPageClient({
 
   const handlePost = (post: SerializedPost) => {
     const kind = post.feedType ?? "article";
-    setActiveFeed(kind === "advertisement" ? "advertisement" : "article");
-    onPostRef.current?.(post);
+    const targetFeed: NewsTabFeed = kind === "advertisement" ? "advertisement" : "article";
+    if (targetFeed === effectiveFeed) {
+      onPostRef.current?.(post);
+    } else if (targetFeed === initialFeed) {
+      setInvalidateInitialPosts(true);
+    }
+    setActiveFeed(targetFeed);
     setComposerFeedType(null);
   };
 
@@ -154,14 +164,17 @@ export function NewsPageClient({
           </div>
         </header>
 
-        {activeFeed === "article" && crisisWire}
+        {effectiveFeed === "article" && crisisWire}
         {/* Section heading for the outline; the feed and side panels carry their own titles. */}
         <h2 className="sr-only">News feed</h2>
         <NewsTab
           authorId={authorId}
-          initialPosts={activeFeed === "article" ? initialPosts : undefined}
+          initialFeed={initialFeed}
+          initialPosts={
+            effectiveFeed === initialFeed && !invalidateInitialPosts ? initialPosts : undefined
+          }
           registerOnPost={registerOnPost}
-          activeFeed={activeFeed}
+          activeFeed={effectiveFeed}
           onActiveFeedChange={setActiveFeed}
         />
       </main>

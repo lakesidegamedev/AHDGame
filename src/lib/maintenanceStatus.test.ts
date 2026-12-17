@@ -1,12 +1,101 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import type { Db } from "mongodb";
 import {
   isMaintenanceBypassPath,
   MAINTENANCE_PUBLIC_PATHS,
   MAINTENANCE_BYPASS_PREFIXES,
   enableMaintenanceMode,
   normalizeMaintenanceMode,
+  getCachedMaintenanceStatus,
+  invalidateMaintenanceCache,
 } from "./maintenanceStatus";
-import { createMockDb } from "@/lib/test-utils/mockDb";
+import { getDb } from "@/lib/mongodb";
+import { isSingleplayer } from "@/lib/singleplayer";
+import { createMockDb, type MockCollection } from "@/lib/test-utils/mockDb";
+
+vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+vi.mock("@/lib/singleplayer", () => ({ isSingleplayer: vi.fn(() => false) }));
+
+describe("getCachedMaintenanceStatus", () => {
+  let findOne: MockCollection["findOne"];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    invalidateMaintenanceCache();
+    vi.mocked(isSingleplayer).mockReturnValue(false);
+    const db = createMockDb();
+    findOne = db.collection("gameConfig").findOne;
+    vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+  });
+
+  afterEach(invalidateMaintenanceCache);
+
+  it("shares a pending DB read across concurrent cache misses", async () => {
+    const config = Promise.withResolvers<{
+      maintenanceMode: "partial";
+      maintenanceReason: string;
+      maintenanceExpectedEnd: string;
+    }>();
+    findOne.mockReturnValue(config.promise);
+
+    const reads = [getCachedMaintenanceStatus(), getCachedMaintenanceStatus()];
+    config.resolve({
+      maintenanceMode: "partial",
+      maintenanceReason: "Scheduled maintenance",
+      maintenanceExpectedEnd: "2027-01-01T00:00:00Z",
+    });
+
+    const snapshot = {
+      mode: "partial",
+      enabled: true,
+      reason: "Scheduled maintenance",
+      expectedEnd: "2027-01-01T00:00:00Z",
+    };
+    expect(await Promise.all(reads)).toEqual([snapshot, snapshot]);
+    expect(findOne).toHaveBeenCalledOnce();
+  });
+
+  it("retries after a rejected DB read", async () => {
+    findOne.mockRejectedValueOnce(new Error("Config read failed"));
+    findOne.mockResolvedValue({ maintenanceMode: "full" });
+
+    await expect(getCachedMaintenanceStatus()).rejects.toThrow("Config read failed");
+    await expect(getCachedMaintenanceStatus()).resolves.toMatchObject({ mode: "full" });
+    expect(findOne).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a pre-invalidation read from caching or clearing the pending refresh", async () => {
+    const stale = Promise.withResolvers<{ maintenanceMode: "full" }>();
+    const fresh = Promise.withResolvers<{ maintenanceMode: "off" }>();
+    findOne.mockReturnValueOnce(stale.promise).mockReturnValueOnce(fresh.promise);
+
+    const oldRead = getCachedMaintenanceStatus();
+    invalidateMaintenanceCache();
+    const newRead = getCachedMaintenanceStatus();
+
+    stale.resolve({ maintenanceMode: "full" });
+    expect((await oldRead).mode).toBe("full");
+    const concurrentRead = getCachedMaintenanceStatus();
+    fresh.resolve({ maintenanceMode: "off" });
+
+    const results = await Promise.all([newRead, concurrentRead]);
+    expect(results.map((result) => result.mode)).toEqual(["off", "off"]);
+    expect((await getCachedMaintenanceStatus()).mode).toBe("off");
+    expect(findOne).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps hosted maintenance out of singleplayer", async () => {
+    vi.mocked(isSingleplayer).mockReturnValue(true);
+
+    expect(await getCachedMaintenanceStatus()).toEqual({
+      mode: "off",
+      enabled: false,
+      reason: "",
+      expectedEnd: "",
+    });
+    expect(findOne).not.toHaveBeenCalled();
+  });
+});
 
 describe("normalizeMaintenanceMode", () => {
   it("passes through the tri-state string values unchanged", () => {

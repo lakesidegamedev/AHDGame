@@ -286,4 +286,34 @@ describe("CentralBankSupervisionTab", () => {
     expect(pcaBody.dividendFreeze).toBe(true);
     expect(pcaBody.lendingCapFraction).toBe(0.5);
   });
+
+  it("renders banks, reserve facilities, and deposit insurance together when showAllSubViews is enabled", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        privateBankingEnabled: true,
+        currency: "USD",
+        reserveRatio: 0.12,
+        reserveMin: 0.05,
+        reserveMax: 0.3,
+        canEditReserve: true,
+        insuranceFund: {
+          balance: 1_500_000,
+          insuredCap: 250_000,
+          premiumsCollectedLifetime: 1_500_000,
+          payoutsLifetime: 0,
+          treasuryBackstopLifetime: 0,
+        },
+        banks: [],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CentralBankSupervisionTab countryId="US" currency="USD" embedded showAllSubViews />);
+
+    await screen.findByText("Chartered banks in USD");
+    expect(screen.queryByRole("tablist", { name: "Banking supervision sections" })).toBeNull();
+    expect(screen.getByText("Commercial bank reserve requirement")).toBeTruthy();
+    expect(screen.getByText("Deposit insurance fund")).toBeTruthy();
+  });
 });

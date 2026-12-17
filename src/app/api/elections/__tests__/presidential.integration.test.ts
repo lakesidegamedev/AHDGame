@@ -1,6 +1,7 @@
 // Collection-spy route fixtures isolate admission and session transport.
 vi.mock("@/lib/db/sessionDb", async (original) => ({
   ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  boundSession: () => ({ inTransaction: () => true }),
   withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
 }));
 vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
@@ -196,6 +197,7 @@ describe("Presidential Election Integration Tests", () => {
           }
           return {
             findOne: vi.fn().mockResolvedValue(null),
+            updateOne: vi.fn().mockResolvedValue({ matchedCount: 0, modifiedCount: 0 }),
           };
         }),
       };
@@ -267,6 +269,7 @@ describe("Presidential Election Integration Tests", () => {
           }
           return {
             findOne: vi.fn().mockResolvedValue(null),
+            updateOne: vi.fn().mockResolvedValue({ matchedCount: 0, modifiedCount: 0 }),
           };
         }),
       };
@@ -352,6 +355,7 @@ describe("Presidential Election Integration Tests", () => {
           }
           return {
             findOne: vi.fn().mockResolvedValue(null),
+            updateOne: vi.fn().mockResolvedValue({ matchedCount: 0, modifiedCount: 0 }),
           };
         }),
       };
@@ -416,6 +420,7 @@ describe("Presidential Election Integration Tests", () => {
           }
           return {
             findOne: vi.fn().mockResolvedValue(null),
+            updateOne: vi.fn().mockResolvedValue({ matchedCount: 0, modifiedCount: 0 }),
           };
         }),
       };
@@ -474,6 +479,7 @@ describe("Presidential Election Integration Tests", () => {
           }
           return {
             findOne: vi.fn().mockResolvedValue(null),
+            updateOne: vi.fn().mockResolvedValue({ matchedCount: 0, modifiedCount: 0 }),
           };
         }),
       };
@@ -510,6 +516,7 @@ describe("Presidential Election Integration Tests", () => {
           }
           return {
             findOne: vi.fn().mockResolvedValue(null),
+            updateOne: vi.fn().mockResolvedValue({ matchedCount: 0, modifiedCount: 0 }),
           };
         }),
       };
@@ -572,6 +579,7 @@ describe("Presidential Election Integration Tests", () => {
           }
           return {
             findOne: vi.fn().mockResolvedValue(null),
+            updateOne: vi.fn().mockResolvedValue({ matchedCount: 0, modifiedCount: 0 }),
           };
         }),
       };
@@ -645,6 +653,7 @@ describe("Presidential Election Integration Tests", () => {
           }
           return {
             findOne: vi.fn().mockResolvedValue(null),
+            updateOne: vi.fn().mockResolvedValue({ matchedCount: 0, modifiedCount: 0 }),
           };
         }),
       };

@@ -889,7 +889,7 @@ export default function WhiteHouseClient({
                           <th scope="col" className="px-3 py-2 font-medium">
                             Deadline
                           </th>
-                          <th scope="col" className="px-4 py-2 text-right font-medium">
+                          <th scope="col" className="relative px-4 py-2 text-right font-medium">
                             <span className="sr-only">Decision</span>
                           </th>
                         </tr>

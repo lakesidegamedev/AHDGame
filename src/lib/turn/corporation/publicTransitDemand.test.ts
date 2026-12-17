@@ -341,6 +341,27 @@ describe("publicTransitDemand turn wiring", () => {
     expect(vehicles.weight).toBe(0.035);
   });
 
+  it("leaves a sub-half-cent state transport residue in the buyer wallet", () => {
+    const remainder = 3.391178324818611e-7;
+    const returned = {
+      countryId: "US",
+      stateId: "MO",
+      walletId: "state-public-wallet",
+      collection: "stateBudgets" as const,
+      budgetId: "MO",
+      path: "balance" as const,
+      currencyCode: "USD" as const,
+      localPerAnchor: 1,
+    };
+    expect(statePublicReturnMoves("world", 538, [{ ...returned, amountLocal: remainder }])).toEqual(
+      []
+    );
+    const [later] = statePublicReturnMoves("world", 539, [
+      { ...returned, amountLocal: 20 + remainder },
+    ]);
+    expect(later.legs.map((leg) => leg.amount)).toEqual([20 + remainder, 20 + remainder]);
+  });
+
   it("emits balanced shadow-ledger legs for stateBudgets and regionalBudgets funding and return moves", () => {
     const wallet = producerWalletId("world", {
       kind: "publicBuyer",

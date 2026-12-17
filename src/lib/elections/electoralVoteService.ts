@@ -5,6 +5,7 @@ import { ELECTORAL_VOTE_UNITS } from "@/lib/constants";
 import { getPartyHex } from "@/lib/utils/politics";
 import type { ElectoralVoteUnit } from "@/lib/constants/states";
 import { statesCollection } from "@/lib/db/repositories/states";
+import { largestRemainderAllocate } from "@/lib/redistricting/budget";
 
 export interface ElectoralMapState {
   color: string;
@@ -91,22 +92,20 @@ export async function computeElectoralVotes(
         }
       }
     } else if (voteTally.totalVotes && Object.keys(voteTally.totalVotes).length > 0) {
-      const total = Object.values(voteTally.totalVotes).reduce((s, v) => s + v, 0);
-      if (total > 0) {
-        electoralVotesByCandidate = {};
-        const sorted = Object.entries(voteTally.totalVotes)
-          .filter(([, v]) => v > 0)
-          .sort((a, b) => b[1] - a[1]);
+      const sorted = Object.entries(voteTally.totalVotes)
+        .filter(([, votes]) => Number.isFinite(votes) && votes > 0)
+        .sort(([a, aVotes], [b, bVotes]) => bVotes - aVotes || a.localeCompare(b));
+      if (sorted.length > 0) {
         // Total of the LIVE units, not the modern 538: a 1953 world has 531
         // (no DC, no Alaska or Hawaii) and the fallback must not invent votes.
         const totalEv = units.reduce((s, u) => s + u.ev, 0);
-        let remaining = totalEv;
-        for (let i = 0; i < sorted.length; i++) {
-          const pct = sorted[i][1] / total;
-          const ev = i === sorted.length - 1 ? remaining : Math.round(pct * totalEv);
-          electoralVotesByCandidate[sorted[i][0]] = Math.max(0, ev);
-          remaining -= ev;
-        }
+        const apportioned = largestRemainderAllocate(
+          totalEv,
+          sorted.map(([, votes]) => votes)
+        );
+        electoralVotesByCandidate = Object.fromEntries(
+          sorted.map(([candidateId], index) => [candidateId, apportioned[index]])
+        );
       }
     }
   }

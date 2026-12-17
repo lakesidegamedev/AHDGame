@@ -285,6 +285,8 @@ export async function saveChartAsPNG(svgContent: string, filename: string): Prom
     if (isR2Enabled()) {
       return await uploadFile(`charts/${fullFilename}`, pngBuffer, "image/png");
     } else {
+      const { assertLocalUploadsAllowed } = await import("@/lib/config/localUploads");
+      assertLocalUploadsAllowed();
       const fs = await import("fs/promises");
       const path = await import("path");
 

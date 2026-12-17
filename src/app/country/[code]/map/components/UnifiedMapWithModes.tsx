@@ -147,7 +147,7 @@ export function UnifiedMapWithModes({
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-10 lg:px-12">
+      <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-10 lg:px-12">
         <div className="mb-4 sm:mb-6 flex items-center gap-3">
           <BackButton iconOnly />
           <div className="min-w-0">
@@ -411,7 +411,7 @@ export function UnifiedMapWithModes({
             ← {displayName} Overview
           </Link>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

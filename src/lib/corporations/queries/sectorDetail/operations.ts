@@ -79,10 +79,21 @@ export async function loadSectorOperatingContext({
   const ftaCoverage = buildFtaCoverageLookup(allSectorsRaw, corpByIdForLookup, activeFtaPairs);
 
   const sectorType = sector.sectorType as OperatingSectorType;
-  // Ownership margin terms (SOE efficiency, expropriation risk, economic-model
-  // fit): the turn applies them inside the stack, so the breakdown names them.
   const ownerCountryId = corporation.countryOwnerId;
-  const [economicModelByCountry, ownerBudget] = await Promise.all([
+  const sectorDetailPreset = resolvePresetIdFromGameState(gameState);
+  const sectorDetailUnitScale = getEraUnitScale(sectorDetailPreset);
+  const currentTurn = gameState?.currentTurn ?? 0;
+
+  // All independent operating reads (economic model, owner budget, tech, extraction,
+  // receipt lane prices, crisis effects) run concurrently in one wave.
+  const [
+    economicModelByCountry,
+    ownerBudget,
+    tech,
+    extraction,
+    receiptLanePrices,
+    crisisEffectsFor,
+  ] = await Promise.all([
     loadEconomicModelsByCountry(db, [sectorCountryId]),
     ownerCountryId && ownerCountryId !== sectorCountryId
       ? federalBudgetCollection(db).findOne(
@@ -90,7 +101,28 @@ export async function loadSectorOperatingContext({
           { projection: { stateOwnershipConcentration: 1 } }
         )
       : Promise.resolve(federalBudget),
+    loadSectorTechContext(db, {
+      gameState,
+      corporation,
+      sector,
+      lane: sectorType,
+      preset: sectorDetailPreset,
+    }),
+    loadSectorExtraction(db, sector, sectorType, currentTurn, governorConfig),
+    // What buyers paid per book on the receipt's turn, for the unsold reason.
+    // CEO only, and only when there is a fresh receipt to explain. Keyed by
+    // the turn engine's own `${worldEpoch}:${turn}` id: the collection also
+    // holds a per-epoch share doc and has no `turn` index.
+    isCeo
+      ? loadReceiptLanePrices(db, {
+          worldEpochId: gameState?.worldEpochId,
+          receiptTurn: sector.producerSettlement?.turn,
+          currentTurn,
+        })
+      : Promise.resolve(undefined),
+    loadSectorCrisisEffects(db, currentTurn),
   ]);
+
   const ownershipTerms = computeOwnershipMarginTerms({
     corporation,
     sector,
@@ -114,8 +146,6 @@ export async function loadSectorOperatingContext({
     costOfLiving: stateMetrics?.economic?.costOfLiving?.value ?? null,
   };
 
-  const sectorDetailPreset = resolvePresetIdFromGameState(gameState);
-  const sectorDetailUnitScale = getEraUnitScale(sectorDetailPreset);
   const market = computeSectorMarketPosition({
     state,
     sector,
@@ -132,15 +162,6 @@ export async function loadSectorOperatingContext({
     sectorCountryId,
     new Map(allStates.map((s) => [String(s._id), s.countryId]))
   );
-  const currentTurn = gameState?.currentTurn ?? 0;
-  // Tech-tree production-method gating for the strategy picker (inert when off).
-  const tech = await loadSectorTechContext(db, {
-    gameState,
-    corporation,
-    sector,
-    lane: sectorType,
-    preset: sectorDetailPreset,
-  });
   const effectiveRates = getEffectiveStrategyRates(
     sectorType,
     sector.strategyId ?? "standard",
@@ -157,7 +178,6 @@ export async function loadSectorOperatingContext({
     }
   );
 
-  const extraction = await loadSectorExtraction(db, sector, sectorType, currentTurn);
   const tariffBlend = getTariffBlendWeights(
     allTariffs,
     sectorCountryId as CountryId,
@@ -172,17 +192,7 @@ export async function loadSectorOperatingContext({
 
   const commodities = await buildSectorCommoditySections({
     currentTurn,
-    // What buyers paid per book on the receipt's turn, for the unsold reason.
-    // CEO only, and only when there is a fresh receipt to explain. Keyed by
-    // the turn engine's own `${worldEpoch}:${turn}` id: the collection also
-    // holds a per-epoch share doc and has no `turn` index.
-    ...(isCeo
-      ? await loadReceiptLanePrices(db, {
-          worldEpochId: gameState?.worldEpochId,
-          receiptTurn: sector.producerSettlement?.turn,
-          currentTurn,
-        })
-      : {}),
+    ...(receiptLanePrices ?? {}),
     sector,
     // Commodity flows run in ₳; normalize the sector's host-currency revenue
     // to ₳ at its host rate before passing in.
@@ -208,7 +218,6 @@ export async function loadSectorOperatingContext({
   });
 
   // Crises affect operating profit as well as the displayed margin.
-  const crisisEffectsFor = await loadSectorCrisisEffects(db, currentTurn);
   const crisisEffects = crisisEffectsFor(sector, sectorCountryId);
   const margin = computeSectorMarginSection({
     sector,

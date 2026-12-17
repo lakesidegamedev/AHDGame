@@ -259,6 +259,8 @@ export interface CountryConfig {
   // ── Electoral systems ──────────────────────────────────────────────────────
   /** Electoral rules for the lower (elected) chamber */
   lowerElectionSystem: ElectionSystemConfig;
+  /** National supply-plan length when it follows its own fiscal calendar. */
+  nationalSupplyYears?: number;
   /** Electoral rules for the upper chamber (may be "appointed" etc.) */
   upperElectionSystem?: ElectionSystemConfig;
   /**

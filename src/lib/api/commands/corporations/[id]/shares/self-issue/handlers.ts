@@ -87,6 +87,7 @@ async function restoreIssuanceCooldown(
  * New shares are added to the CEO's shareholder entry (dilutes other shareholders).
  */
 export async function POST(request: Request, { params }: RouteParams) {
+  const ledgerFailures = new Set<unknown>();
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
@@ -390,37 +391,33 @@ export async function POST(request: Request, { params }: RouteParams) {
       // separate genuine market buys from CEO-paid issuances in admin queries.
       // The legacy meta flag is retained for downstream consumers still keying
       // on it until they migrate.
-      await emitTx(db, {
-        type: "stock_self_issue",
-        turn: await getCurrentTurn(db),
-        createdAt: now,
-        subjectType: "character",
-        subjectId: ceoCharId,
-        subjectName: ceoCharName,
-        amount: -totalCostInHome,
-        balanceAfter: debitResult.newBalance,
-        currencyCode: homeCurrency,
-        counterpartyType: "corporation",
-        counterpartyId: corporation._id,
-        counterpartyName: corporation.name,
-        meta: {
-          corporationId: corporation._id.toString(),
-          shares,
-          pricePerShare,
-          selfIssuance: true,
-          premium: CEO_SELF_ISSUANCE_PREMIUM,
-          imperial: collectionName === "imperialCharacters",
-        },
-      }).catch((error) => {
-        Sentry.captureException(error, {
-          tags: { module: "corp/self-issue/ledger" },
-          extra: {
+      await Sentry.withScope(async (scope) => {
+        scope.setTag("module", "corp/self-issue/ledger");
+        await emitTx(db, {
+          type: "stock_self_issue",
+          turn: await getCurrentTurn(db),
+          createdAt: now,
+          subjectType: "character",
+          subjectId: ceoCharId,
+          subjectName: ceoCharName,
+          amount: -totalCostInHome,
+          balanceAfter: debitResult.newBalance,
+          currencyCode: homeCurrency,
+          counterpartyType: "corporation",
+          counterpartyId: corporation._id,
+          counterpartyName: corporation.name,
+          meta: {
             corporationId: corporation._id.toString(),
-            ceoCharacterId: ceoCharId.toString(),
             shares,
+            pricePerShare,
+            selfIssuance: true,
+            premium: CEO_SELF_ISSUANCE_PREMIUM,
+            imperial: collectionName === "imperialCharacters",
           },
+        }).catch((error) => {
+          ledgerFailures.add(error);
+          throw error;
         });
-        throw error;
       });
 
       return NextResponse.json({
@@ -434,6 +431,8 @@ export async function POST(request: Request, { params }: RouteParams) {
       });
     });
   } catch (error) {
+    // The ledger captures failures before propagating them to abort the transaction.
+    if (ledgerFailures.has(error)) return errorResponse(500, "Internal server error");
     return handleRouteError(error);
   }
 }

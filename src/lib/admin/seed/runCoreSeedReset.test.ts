@@ -9,16 +9,149 @@
  */
 import fs from "fs";
 import path from "path";
-import type { Db } from "mongodb";
-import { describe, expect, it } from "vitest";
+import { ObjectId, type Db } from "mongodb";
+import { describe, expect, it, vi } from "vitest";
 import {
   RESET_DROP_COLLECTIONS,
   STALE_MARKET_MODE_STAMP_UNSET,
   STALE_PER_WORLD_GAME_CONFIG_UNSET,
   runSeed,
+  runStartupSeed,
+  getMissingCoreSeedCollections,
+  backfillAdminAchievementGrants,
 } from "@/lib/admin/seed/runCoreSeed";
 import { coreGameConfigUpdate } from "./coreGameConfigUpdate";
 import { gameConfig as referenceGameConfig } from "@/lib/seeds/reference/gameConfig";
+import { selectStatesBundleForPreset } from "./seedStates";
+import { formulaGrants } from "@/lib/seeds/reference/formulaGrants";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
+
+describe("hosted startup core seed", () => {
+  const preset = "1953-default";
+
+  function setup() {
+    const { db, memory } = createTransactionalMemoryDb();
+    const states = selectStatesBundleForPreset(preset).map(({ _id, countryId }) => ({
+      _id,
+      countryId,
+    }));
+    memory.seed("states", states);
+    memory.seed("federalBudget", [{ _id: "federal", countryId: "US" }]);
+    memory.seed("stateBudgets", states);
+    memory.seed(
+      "formulaGrants",
+      formulaGrants.map(({ programId }) => ({ programId }))
+    );
+    memory.seed("gameConfig", [{ _id: "default" }]);
+    return { db, memory };
+  }
+
+  it("reports all missing essentials on an empty database", async () => {
+    const { db } = createTransactionalMemoryDb();
+    expect(await getMissingCoreSeedCollections(db, preset)).toEqual([
+      "states",
+      "federalBudget",
+      "stateBudgets",
+      "formulaGrants",
+      "gameConfig",
+    ]);
+  });
+
+  it("detects partial US data even when other rows make every collection nonempty", async () => {
+    const { db, memory } = setup();
+    const missingStateId = selectStatesBundleForPreset(preset)[0]._id;
+    await memory.collection("states").deleteMany({ _id: missingStateId });
+    await memory.collection("stateBudgets").deleteMany({ _id: missingStateId });
+    await memory.collection("federalBudget").deleteMany({ _id: "federal" });
+    memory.seed("federalBudget", [{ _id: "uk", countryId: "UK" }]);
+    await memory.collection("formulaGrants").deleteMany({ programId: formulaGrants[0].programId });
+    expect(await getMissingCoreSeedCollections(db, preset)).toEqual([
+      "states",
+      "federalBudget",
+      "stateBudgets",
+      "formulaGrants",
+    ]);
+  });
+
+  it("skips seed and achievement work when all preset essentials exist", async () => {
+    const { db, memory } = setup();
+    const read = vi.spyOn(memory.collection("achievements"), "findOne");
+    const write = vi.spyOn(memory.collection("states"), "updateOne");
+    await expect(runStartupSeed({ db, preset })).resolves.toMatchObject({ seeded: false });
+    expect(read).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("starts repair on a partial world even though the manual seed gate sees data", async () => {
+    const { db, memory } = setup();
+    await memory.collection("stateBudgets").deleteMany({
+      _id: selectStatesBundleForPreset(preset)[0]._id,
+    });
+    const error = new Error("state seed stopped at first write");
+    vi.spyOn(memory.collection("states"), "updateOne").mockRejectedValue(error);
+    await expect(runStartupSeed({ db, preset, log: () => {} })).rejects.toBe(error);
+  });
+
+  it("propagates readiness storage failures without starting a repair", async () => {
+    const { db, memory } = setup();
+    const error = new Error("read failed");
+    vi.spyOn(memory.collection("federalBudget"), "findOne").mockRejectedValue(error);
+    const write = vi.spyOn(memory.collection("states"), "updateOne");
+    await expect(runStartupSeed({ db, preset })).rejects.toBe(error);
+    expect(write).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin achievement grants", () => {
+  function setup() {
+    const { db, memory } = createTransactionalMemoryDb();
+    const userId = new ObjectId();
+    const characterId = new ObjectId();
+    const achievementId = new ObjectId();
+    memory.seed("users", [{ _id: userId, role: "admin", passwordHash: "fixture" }]);
+    memory.seed("characters", [{ _id: characterId, userId }]);
+    memory.seed("achievements", [{ _id: achievementId, slug: "fixture" }]);
+    return { db, memory, userId, characterId, achievementId };
+  }
+
+  it("projects grant inputs and fills missing grants without duplicating existing ones", async () => {
+    const { db, memory, userId, characterId, achievementId } = setup();
+    const users = vi.spyOn(memory.collection("users"), "find");
+    const characters = vi.spyOn(memory.collection("characters"), "find");
+    const achievements = vi.spyOn(memory.collection("achievements"), "find");
+    const grants = memory.collection("characterAchievements");
+    await backfillAdminAchievementGrants(db);
+    await backfillAdminAchievementGrants(db);
+    expect(grants.docs).toHaveLength(1);
+    expect(grants.docs[0]).toMatchObject({ userId, characterId, achievementId });
+    expect(users.mock.calls[0][1]?.projection).toEqual({ _id: 1 });
+    expect(characters.mock.calls[0][1]?.projection).toEqual({ _id: 1 });
+    expect(achievements.mock.calls[0][1]?.projection).toEqual({ _id: 1 });
+  });
+
+  it("writes projected grants in bounded batches", async () => {
+    const { db, memory } = setup();
+    await memory.collection("achievements").deleteMany({});
+    memory.seed(
+      "achievements",
+      Array.from({ length: 205 }, (_, i) => ({ _id: new ObjectId(), slug: `fixture-${i}` }))
+    );
+    const write = vi.spyOn(memory.collection("characterAchievements"), "bulkWrite");
+    await expect(backfillAdminAchievementGrants(db)).resolves.toBe(205);
+    expect(write.mock.calls.map(([batch]) => batch.length)).toEqual([100, 100, 5]);
+  });
+
+  it("ignores duplicate-key races and propagates other write errors", async () => {
+    const { db, memory } = setup();
+    const stored = memory.collection("characterAchievements");
+    const denied = Object.assign(new Error("grant write denied"), { code: 13 });
+    vi.spyOn(stored, "bulkWrite")
+      .mockRejectedValueOnce(Object.assign(new Error("duplicate key"), { code: 11000 }))
+      .mockRejectedValueOnce(denied);
+    await expect(backfillAdminAchievementGrants(db)).resolves.toBe(0);
+    await expect(backfillAdminAchievementGrants(db)).rejects.toBe(denied);
+  });
+});
 
 describe("runSeed reset drops", () => {
   it("does not drop gameConfig, which holds operational state no seeder restores", () => {
@@ -89,8 +222,8 @@ describe("runSeed reset cleanup failures", () => {
     const db = {
       collection(name: string) {
         return {
-          countDocuments: async () => (name === "achievements" ? 1 : 0),
-          find: () => ({ toArray: async () => [] }),
+          findOne: async () => (name === "achievements" ? { _id: new ObjectId() } : null),
+          find: () => [],
           deleteMany: async () => {
             if (name === options.failDelete) throw new Error(`delete failed: ${name}`);
             return { deletedCount: 1 };

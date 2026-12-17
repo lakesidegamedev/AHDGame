@@ -62,6 +62,7 @@ import {
 } from "@/lib/bonds/sovereignMaturityBatch";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getGameState } from "@/lib/gameState";
+import { loadResetTreasuryCashTargetsFromGameState } from "@/lib/resetFinance/treasuryTarget";
 import { distributeConversionSpreadsBatch } from "@/lib/currency/marketMaker";
 import { creditIncomeAfterTax } from "@/lib/budget/incomePayout";
 import {
@@ -101,7 +102,7 @@ import { readCapturedSovereignIssuance } from "./bondTurnIssuance";
 import { payNppBondReturns, type NppBondReturns } from "./nppBondCash";
 import { KeyedQueue, interleaveByKey, runInLanes } from "@/lib/turn/settlementLanes";
 import type { BondTurnResult, SovereignMaturityPlan } from "./bondTurnTypes";
-import { accrueBondCoupons } from "./bondTurnCoupons";
+import { accrueBondCoupons, bankPropBookCouponCashOps } from "./bondTurnCoupons";
 import { resolveBondMaturitiesAndDefaults, payMaturedBonds } from "./bondTurnMaturities";
 import { loadExpectedInflationByCountryForBonds } from "@/lib/bonds/expectedInflationSpread";
 import { createSovereignMaturityPlanner } from "./bondTurnSovereignPlan";
@@ -245,6 +246,10 @@ async function processBondTurnInScope(
   const steps = substepMarker();
   const now = new Date();
   const [forexEnabled, gameState] = await Promise.all([isForexEnabled(), getGameState(db)]);
+  const resetTreasuryTargets =
+    config?.treasuryCashLedgerEnabled === true
+      ? await loadResetTreasuryCashTargetsFromGameState(db, gameState)
+      : new Map();
   const corporationActionsPaused = gameState?.corporationActionsPaused === true;
   const captureSovereignCashProceeds = config?.captureSovereignCashProceeds === true;
 
@@ -420,7 +425,7 @@ async function processBondTurnInScope(
   // Placements can add Treasury cash before maturity settlement.
   const placementWork = placeUnsoldBondUnits(db, turn, now);
   const maturityInputs = Promise.all([
-    loadSovereignMaturityWave(db, dueSovereignBonds, placementWork),
+    loadSovereignMaturityWave(db, dueSovereignBonds, placementWork, resetTreasuryTargets),
     dueSovereignBonds.length > 0
       ? loadPoolCashPerFaceByCountry(db, config?.fiscalScaleStage)
       : new Map<string, number>(),
@@ -518,6 +523,9 @@ async function processBondTurnInScope(
     nppReturnKinds.set(nppIdStr, returns);
   }
   const corpPayments = new Map<string, number>(); // corporationId (holder) -> coupon amount (₳)
+  // Bank prop-book bond coupons (₳), keyed by the bank corporation id. These are
+  // credited to `bankCharter.cashReserves` below, never to `liquidCapital`.
+  const bankCouponPayments = new Map<string, number>();
   const corpCouponCosts = new Map<string, number>(); // corporationId (issuer) -> total coupon cost (₳)
   // Maturity face-value flows pre-computed in Phase 1.5 so they enter the
   // unified pre-default delta (Phase 2) instead of the post-default Phase 5.
@@ -626,6 +634,7 @@ async function processBondTurnInScope(
     gameState,
     spreadStrengths,
     corpPayments,
+    bankCouponPayments,
     corpCouponSpreadFees,
     addNppPayment,
     totalCouponsPaid,
@@ -635,6 +644,21 @@ async function processBondTurnInScope(
     govCouponByCountry,
     couponClaimsByBond,
   }));
+
+  // Bank prop-book coupons: the units were bought out of `bankCharter.cashReserves`,
+  // so the coupon returns to those reserves and is published through the charter's
+  // paid-coupon counter, not to `liquidCapital`. A bank whose charter is no longer
+  // active has no reserve account to receive it, so its coupon falls back to
+  // company cash instead of being dropped.
+  const { ops: bankCouponOps, uncredited: unbankedCouponIncome } = bankPropBookCouponCashOps({
+    bankCouponPayments,
+    corpMap,
+    fxByCurrency,
+    now,
+  });
+  for (const [bankIdStr, amountAnchor] of unbankedCouponIncome) {
+    corpPayments.set(bankIdStr, (corpPayments.get(bankIdStr) ?? 0) + amountAnchor);
+  }
 
   const couponPayees = bondIncomePayees(charPayments, imperialPayments);
   const couponIncomeReference =
@@ -742,6 +766,23 @@ async function processBondTurnInScope(
       (tx, ops) => corporationsCollection(tx).bulkWrite(ops),
       CORPORATE_SETTLEMENT_LANES
     );
+  }
+  // Bank prop-book coupon legs were planned straight after accrual so a lapsed
+  // charter's coupon could be returned to company cash before this settlement.
+  if (bankCouponOps.length > 0) {
+    await settleBondTurnBatches(
+      db,
+      "corporations-bank-coupons",
+      turn,
+      bankCouponOps,
+      (tx, ops) => corporationsCollection(tx).bulkWrite(ops),
+      CORPORATE_SETTLEMENT_LANES
+    );
+  }
+  // Coupon-fee history covers every coupon income leg, bank holdings included.
+  const couponIncomeForFees = new Map(corpPayments);
+  for (const [bankIdStr, amountAnchor] of bankCouponPayments) {
+    couponIncomeForFees.set(bankIdStr, (couponIncomeForFees.get(bankIdStr) ?? 0) + amountAnchor);
   }
 
   steps.mark("couponsAndMaturities");
@@ -928,6 +969,7 @@ async function processBondTurnInScope(
 
   steps.mark("defaultsAndRollback");
 
+  const maturitySteps = substepMarker();
   const { maturityWave, maturityPlans, liveTargets } = await preparedMaturities;
   const { budgetsWithBankClaims } = maturityWave;
   const lock = new KeyedQueue();
@@ -982,6 +1024,7 @@ async function processBondTurnInScope(
       })
     );
   };
+  maturitySteps.mark("maturitySettlement.prepare");
   const waveSettlement = await settleSovereignMaturityWaves(db, {
     turn,
     now,
@@ -992,6 +1035,7 @@ async function processBondTurnInScope(
     lock,
     lanes: SOVEREIGN_MATURITY_LANES,
   });
+  maturitySteps.mark("maturitySettlement.waves");
   const settledSovereign = waveSettlement.settled;
   const adjustedMaturedBonds = applyNovatedWaveResidualsAndMaturedFace(
     waveBonds,
@@ -1004,6 +1048,7 @@ async function processBondTurnInScope(
   const perBond = waveBonds.filter(({ _id }) => perBondIds.has(String(_id)));
   if (config?.sovereignRolloverConsolidationEnabled !== false)
     await batchSovereignMaturityRefunding(db, perBond, maturityPlans, maturityWave, turn, now);
+  maturitySteps.mark("maturitySettlement.refunding");
   const fundedPerBond = await settleFundedSovereignMaturityWaves(db, {
     turn,
     now,
@@ -1014,6 +1059,7 @@ async function processBondTurnInScope(
     lock,
     lanes: SOVEREIGN_MATURITY_LANES,
   });
+  maturitySteps.mark("maturitySettlement.fundedWaves");
   for (const [bondId, entries] of fundedPerBond.settled) settledSovereign.set(bondId, entries);
   await runInLanes(
     interleaveByKey(fundedPerBond.remaining, (bond) => bond.countryId ?? ""),
@@ -1026,6 +1072,7 @@ async function processBondTurnInScope(
     }
   );
 
+  maturitySteps.mark("maturitySettlement.remainingBonds");
   ({ bondsMatured } = await payMaturedBonds({
     maturedBonds: adjustedMaturedBonds,
     config,
@@ -1053,6 +1100,7 @@ async function processBondTurnInScope(
     sovereignDebtFaceRetiredByCountry,
   }));
 
+  maturitySteps.mark("maturitySettlement.payment");
   steps.mark("maturitySettlement");
 
   const fundPaymentOps = [...fundPaymentsAnchor]
@@ -1226,7 +1274,7 @@ async function processBondTurnInScope(
     ],
     [
       "tail.couponFees",
-      () => recordBondCouponFees(db, turn, couponFeesByCorp, corpPayments, corpCouponCosts),
+      () => recordBondCouponFees(db, turn, couponFeesByCorp, couponIncomeForFees, corpCouponCosts),
     ],
     [
       "tail.fxFees",
@@ -1310,6 +1358,13 @@ async function processBondTurnInScope(
             [...govCouponByCountry].map(([countryId, row]) => [countryId, row.total])
           ),
           sovereignServiceAlreadyFunded: config?.treasuryCashLedgerEnabled === true,
+          ...(config?.treasuryCashLedgerEnabled === true && resetTreasuryTargets.size > 0
+            ? {
+                sovereignResetTreasuryCashSettledByCountry: Object.fromEntries(
+                  [...resetTreasuryTargets.keys()].map((countryId) => [countryId, 1])
+                ),
+              }
+            : {}),
           sovereignMaturityCashPaidByCountry: Object.fromEntries(
             sovereignMaturityCashPaidByCountry
           ),

@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { Feedback } from "@/lib/db/types/feedback";
-import type { User } from "@/lib/db/types/user";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { feedbackCollection } from "@/lib/db/repositories/feedback";
 
@@ -16,6 +14,12 @@ import { feedbackCollection } from "@/lib/db/repositories/feedback";
  * Users can only view their own; admins can view any.
  */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const response = await getFeedback(params);
+  response.headers.set("Cache-Control", "no-store, private");
+  return response;
+}
+
+async function getFeedback(params: Promise<{ id: string }>) {
   try {
     const { id } = await params;
     const issueNum = parseInt(id, 10);

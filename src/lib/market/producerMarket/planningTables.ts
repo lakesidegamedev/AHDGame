@@ -1,7 +1,7 @@
-import { MINOR_INPUT_COST_SHARE } from "./makeDoRules";
+import { recipeCostShares } from "./makeDoRules";
 import { dampProducerPlanningStep, tightenProducerPlanningOscillation } from "./rules/planningStep";
 import { producerPlanningSiteChange, type ProducerPlanningSiteChange } from "./planningRules";
-import type { ProductionPlan } from "./productionPlan";
+import type { ProducerInputReservation, ProductionPlan } from "./productionPlan";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 
 export function buildOutputOfferTemplates(
@@ -30,19 +30,61 @@ export function buildOutputOfferTemplates(
   return templates;
 }
 
+function compareTrialKeys(
+  priorityDifference: number,
+  supplierDifference: number,
+  left: string,
+  right: string
+): number {
+  return priorityDifference || supplierDifference || (left < right ? -1 : left > right ? 1 : 0);
+}
+
+export function compareTrialOrders(a: PurchaseOrder, b: PurchaseOrder): number {
+  return compareTrialKeys(
+    (b.priority ?? 0) - (a.priority ?? 0),
+    Number(!!b.supplierOfferId) - Number(!!a.supplierOfferId),
+    a.id,
+    b.id
+  );
+}
+
+/** Read the three sort keys once per input. The sorted positions still
+ * refer to the original recipe and reservation slots throughout planning. */
+export function sortedInputOrderIndices(inputs: readonly PurchaseOrder[]): number[] {
+  const indices: number[] = [];
+  const ids: string[] = [];
+  const priority = new Float64Array(inputs.length);
+  const supplier = new Uint8Array(inputs.length);
+  for (let i = 0; i < inputs.length; i++) {
+    const order = inputs[i];
+    indices.push(i);
+    ids.push(order.id);
+    priority[i] = order.priority ?? 0;
+    supplier[i] = order.supplierOfferId ? 1 : 0;
+  }
+  return indices.sort((a, b) =>
+    compareTrialKeys(priority[b] - priority[a], supplier[b] - supplier[a], ids[a], ids[b])
+  );
+}
+
 export function mergeTrialOrders(
   buyers: readonly PurchaseOrder[],
   inputs: readonly PurchaseOrder[],
-  compare: (a: PurchaseOrder, b: PurchaseOrder) => number
+  compare: (a: PurchaseOrder, b: PurchaseOrder) => number,
+  slots?: { original: readonly number[]; positions: Int32Array }
 ): PurchaseOrder[] {
   const combined: PurchaseOrder[] = new Array(buyers.length + inputs.length);
   let bi = 0;
   let ii = 0;
   let write = 0;
-  while (bi < buyers.length && ii < inputs.length)
-    combined[write++] = compare(buyers[bi], inputs[ii]) <= 0 ? buyers[bi++] : inputs[ii++];
+  while (ii < inputs.length) {
+    const order = inputs[ii];
+    while (bi < buyers.length && compare(buyers[bi], order) <= 0) combined[write++] = buyers[bi++];
+    if (slots) slots.positions[slots.original[ii]] = write;
+    combined[write++] = order;
+    ii++;
+  }
   while (bi < buyers.length) combined[write++] = buyers[bi++];
-  while (ii < inputs.length) combined[write++] = inputs[ii++];
   return combined;
 }
 
@@ -101,6 +143,8 @@ export interface PlanningInputRow {
   maximumUnitPrice: number;
   stock: number;
   orderIds: string[];
+  /** The public order is first. Reservation i belongs to orderIds[i + 1], even after sorting the market. */
+  reserved?: { reservation: ProducerInputReservation; baseReservedOrder: PurchaseOrder }[];
   orderIndexData: Int32Array;
   orderIndexOffset: number;
   orderIndexLength: number;
@@ -113,6 +157,12 @@ export function buildPlanningTables(input: {
   plannedById: Map<string, number>;
   physicalMaximum: ReadonlyMap<string, number>;
   buildOrderIdsForInput: (id: string, commodity: string) => string[];
+  /** Transfer the fresh templates from this same ordered set of plans. */
+  planningRows?: {
+    plans: readonly ProductionPlan[];
+    rows: PlanningInputRow[][];
+    orderCount: number;
+  };
   inputOrderRows?: readonly {
     planId: string;
     commodity: string;
@@ -127,65 +177,69 @@ export function buildPlanningTables(input: {
   const planned = new Float64Array(plans.length);
   const origPlan = new Float64Array(plans.length);
   const refUnitVal = new Float64Array(plans.length);
-  const inputIdsByProducer = new Map<string, Map<string, string[]>>();
-  const precomputed = new Map(
-    input.inputOrderRows?.map((row) => [`${row.planId.length}:${row.planId}${row.commodity}`, row])
-  );
+  // Templates arrive in plan and recipe order. Only index partial or
+  // reordered input supplied by other callers.
+  const rows = input.inputOrderRows;
+  let nextRow = 0;
+  let byRecipe: Map<string, NonNullable<typeof rows>[number]> | undefined;
+  const cachedInput = (planId: string, commodity: string) => {
+    if (!rows) return undefined;
+    const row = rows[nextRow++];
+    if (row?.planId === planId && row.commodity === commodity) return row;
+    byRecipe ??= new Map(rows.map((r) => [`${r.planId.length}:${r.planId}${r.commodity}`, r]));
+    return byRecipe.get(`${planId.length}:${planId}${commodity}`);
+  };
+  const prepared = input.planningRows?.plans === plans ? input.planningRows : undefined;
+  let totalOrderIndices = prepared?.orderCount ?? 0;
+  const empty = new Int32Array(0);
   const planPlanningInputs = plans.map((p, pi) => {
-    const byCommodity = new Map<string, string[]>();
-    const stockByCommodity = new Map<string, number>();
-    for (const item of p.inputStock)
-      stockByCommodity.set(
-        item.commodity,
-        (stockByCommodity.get(item.commodity) ?? 0) + item.units
-      );
-    inputIdsByProducer.set(p.id, byCommodity);
+    let stockByCommodity: Map<string, number> | undefined;
     refUnitVal[pi] = p.outputs.reduce(
       (sum, output) => sum + output.unitsPerOutput * output.referenceUnitPrice,
       0
     );
     const start = plannedById.get(p.id)!;
     origPlan[pi] = start > 0 ? start : physicalMaximum.get(p.id)!;
-    planned[pi] = start > 0 ? start : physicalMaximum.get(p.id)!;
+    planned[pi] = origPlan[pi];
     if (!(start > 0)) plannedById.set(p.id, planned[pi]);
-    return p.inputs.map((recipe) => {
-      const cached = precomputed.get(`${p.id.length}:${p.id}${recipe.commodity}`);
+    if (prepared) return prepared.rows[pi];
+    const costs = recipeCostShares(p.inputs, (recipe) => recipe.maximumUnitPrice);
+    return p.inputs.map((recipe, index): PlanningInputRow => {
+      const cached = cachedInput(p.id, recipe.commodity);
+      if (!cached && !stockByCommodity) {
+        stockByCommodity = new Map();
+        for (const item of p.inputStock)
+          stockByCommodity.set(
+            item.commodity,
+            (stockByCommodity.get(item.commodity) ?? 0) + item.units
+          );
+      }
       const orderIds = cached?.orderIds ?? buildOrderIdsForInput(p.id, recipe.commodity);
-      byCommodity.set(recipe.commodity, orderIds);
+      const orderIndexOffset = totalOrderIndices;
+      totalOrderIndices += orderIds.length;
       return {
-        ...recipe,
-        stock: cached?.stock ?? stockByCommodity.get(recipe.commodity) ?? 0,
+        unitsPerOutput: recipe.unitsPerOutput,
+        maximumUnitPrice: recipe.maximumUnitPrice,
+        stock: cached?.stock ?? stockByCommodity?.get(recipe.commodity) ?? 0,
         orderIds,
+        orderIndexData: empty,
+        orderIndexOffset,
+        orderIndexLength: orderIds.length,
+        minor: costs.minor[index],
+        inputShare: costs.shares[index],
       };
     });
   });
-  let totalOrderIndices = 0;
-  for (const rows of planPlanningInputs)
-    for (const row of rows) if (row.unitsPerOutput > 0) totalOrderIndices += row.orderIds.length;
+  // Closing and patching need every recipe in its original position. Only
+  // positive requirements participate in make-do and its cost weights.
   const orderIndexData = new Int32Array(totalOrderIndices).fill(-1);
-  let nextOrderIndex = 0;
-  const planningInputs: PlanningInputRow[][] = planPlanningInputs.map((rows) => {
-    const used: typeof rows = [];
-    const weights: number[] = [];
-    let total = 0;
+  const planningInputs = planPlanningInputs.map((rows) => {
+    let allUsed = true;
     for (const row of rows) {
-      if (!(row.unitsPerOutput > 0)) continue;
-      used.push(row);
-      const weight = Math.max(0, row.unitsPerOutput * Math.max(0, row.maximumUnitPrice));
-      weights.push(weight);
-      total += weight;
+      row.orderIndexData = orderIndexData;
+      if (!(row.unitsPerOutput > 0)) allUsed = false;
     }
-    return used.map((row, k) => ({
-      unitsPerOutput: row.unitsPerOutput,
-      maximumUnitPrice: row.maximumUnitPrice,
-      stock: row.stock,
-      orderIds: row.orderIds,
-      orderIndexData,
-      orderIndexOffset: (nextOrderIndex += row.orderIds.length) - row.orderIds.length,
-      orderIndexLength: row.orderIds.length,
-      minor: total > 0 && Number.isFinite(total) && weights[k] / total <= MINOR_INPUT_COST_SHARE,
-      inputShare: total > 0 ? weights[k] / total : 1 / used.length,
-    }));
+    return allUsed ? rows : rows.filter((row) => row.unitsPerOutput > 0);
   });
   const stateIndex = new Map<string, number>();
   const stateOf = (id: string) => {
@@ -215,26 +269,30 @@ export function buildPlanningTables(input: {
     stateCapacityValue[pi] = stateCapacity;
     resaleValuePerRunUnit[pi] = p.store.resaleValuePerRunUnit;
   }
-  let resolved = false;
-  const resolveOrderIndices = (orderIndex: (id: string) => number | undefined) => {
-    if (resolved) return;
-    for (const rows of planningInputs)
-      for (const row of rows)
-        for (let i = 0; i < row.orderIds.length; i++)
-          row.orderIndexData[row.orderIndexOffset + i] = orderIndex(row.orderIds[i]) ?? -1;
+  const resolveOrderIndices = (
+    orderIndex: (id: string) => number | undefined,
+    merged?: readonly Pick<PurchaseOrder, "id">[]
+  ) => {
+    for (const rows of planPlanningInputs) {
+      for (const row of rows) {
+        for (let i = 0; i < row.orderIds.length; i++) {
+          const slot = row.orderIndexOffset + i;
+          const id = row.orderIds[i];
+          if (merged && merged[orderIndexData[slot]]?.id === id) continue;
+          orderIndexData[slot] = orderIndex(id) ?? -1;
+        }
+      }
+    }
     for (let i = 0; i < routedOrderIds.length; i++)
       routedOrderIndices[i] = orderIndex(routedOrderIds[i]) ?? -1;
-    resolved = true;
   };
-  const orderIdsForInput = (id: string, commodity: string) =>
-    inputIdsByProducer.get(id)!.get(commodity)!;
   return {
     planned,
     origPlan,
     refUnitVal,
+    orderIndexData,
     planPlanningInputs,
     planningInputs,
-    orderIdsForInput,
     routedOrderIds,
     routedOrderIndices,
     routedStateIndices,
@@ -286,12 +344,7 @@ export function updatePlanningPlan(
 }
 
 export function createPlanningSiteCache(tables: ReturnType<typeof buildPlanningTables>) {
-  const deliveries = new Float64Array(
-    tables.planningInputs.reduce(
-      (count, rows) => count + rows.reduce((sum, row) => sum + row.orderIndexLength, 0),
-      0
-    )
-  ).fill(NaN);
+  const deliveries = new Float64Array(tables.orderIndexData.length).fill(NaN);
   const previousPlans = new Float64Array(tables.planned.length);
   const previousResale = new Float64Array(tables.planned.length);
   const stable = new Uint8Array(tables.planned.length);
@@ -300,19 +353,24 @@ export function createPlanningSiteCache(tables: ReturnType<typeof buildPlanningT
       pi: number,
       plan: number,
       resale: number | undefined,
-      deliveredOf: (id: string, index: number) => number | undefined
+      deliveredOf: (id: string, index: number) => number | undefined,
+      delivered?: Readonly<Float64Array>
     ) {
       let same = stable[pi] !== 0 && Object.is(previousPlans[pi], plan);
       if (!Object.is(previousResale[pi], resale ?? NaN)) same = false;
       previousPlans[pi] = plan;
       previousResale[pi] = resale ?? NaN;
-      for (const row of tables.planningInputs[pi])
+      const inputs = tables.planningInputs[pi];
+      for (let ri = 0; ri < inputs.length; ri++) {
+        const row = inputs[ri];
         for (let i = 0; i < row.orderIndexLength; i++) {
           const offset = row.orderIndexOffset + i;
-          const value = deliveredOf(row.orderIds[i], row.orderIndexData[offset]) ?? NaN;
+          const index = row.orderIndexData[offset];
+          const value = (delivered ? delivered[index] : deliveredOf(row.orderIds[i], index)) ?? NaN;
           if (!Object.is(deliveries[offset], value)) same = false;
           deliveries[offset] = value;
         }
+      }
       stable[pi] = same ? 1 : 0;
       return same;
     },
@@ -326,7 +384,8 @@ export function planningMakeDoOutput(
   plan: number,
   previous: number,
   inputs: readonly PlanningInputRow[],
-  deliveredOf: (id: string, index: number) => number | undefined
+  deliveredOf: (id: string, index: number) => number | undefined,
+  delivered?: Readonly<Float64Array>
 ): number {
   if (!(plan > 0)) return 0;
   if (inputs.length === 0) return plan;
@@ -335,8 +394,10 @@ export function planningMakeDoOutput(
     const row = inputs[ri];
     if (row.minor) continue;
     let have = row.stock;
-    for (let oi = 0; oi < row.orderIds.length; oi++)
-      have += deliveredOf(row.orderIds[oi], row.orderIndexData[row.orderIndexOffset + oi]) ?? 0;
+    for (let oi = 0; oi < row.orderIds.length; oi++) {
+      const index = row.orderIndexData[row.orderIndexOffset + oi];
+      have += (delivered ? delivered[index] : deliveredOf(row.orderIds[oi], index)) ?? 0;
+    }
     const need = previous * row.unitsPerOutput;
     const fill = need > 0 ? Math.min(1, have / need) : previous > 0 ? 1 : 0;
     const boundedFill = Number.isFinite(fill) ? Math.max(0, Math.min(1, fill)) : 0;

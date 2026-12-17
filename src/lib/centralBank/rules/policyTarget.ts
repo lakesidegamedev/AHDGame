@@ -1,4 +1,5 @@
 import { computeIorbMacroTighteningPp } from "@/lib/banking/rules/standingFacilities";
+import { computeOvernightRepoMacroEffect } from "@/lib/centralBank/rules/overnightFacility";
 import { computeReserveRequirementMacroEffect } from "@/lib/moneySupply/rules/reserveMultiplier";
 
 /**
@@ -88,7 +89,7 @@ export function forwardGuidanceInflationShiftPp(
 /**
  * Single source of truth for combined discretionary policy pressure (pp):
  * combines any ministerial/PBoC policy directive with chair-set reserve
- * requirement stance, IORB floor rate, and forward guidance.
+ * requirement stance, IORB floor rate, ON RRP sterilization, and forward guidance.
  * Returns `basePolicyStancePressure` unchanged when none of the chair toolkit
  * levers are set, preserving byte-identical legacy behavior.
  */
@@ -97,6 +98,8 @@ export function computeToolkitPolicyPressurePp(input: {
   bankReserveRequirement?: number | null;
   baselineReserveRequirement?: number;
   iorbRate?: number | null;
+  overnightRepoBalance?: number | null;
+  externalBroadMoney?: number | null;
   primeRate: number;
   forwardGuidance?: ForwardGuidanceStance | null;
   credibilityMultiplier: number;
@@ -125,6 +128,17 @@ export function computeToolkitPolicyPressurePp(input: {
 
   if (typeof input.iorbRate === "number" && Number.isFinite(input.iorbRate) && input.iorbRate > 0) {
     extra += computeIorbMacroTighteningPp(input.iorbRate, input.primeRate);
+  }
+
+  if (
+    typeof input.overnightRepoBalance === "number" &&
+    Number.isFinite(input.overnightRepoBalance) &&
+    input.overnightRepoBalance > 0
+  ) {
+    extra += computeOvernightRepoMacroEffect(
+      input.overnightRepoBalance,
+      input.externalBroadMoney
+    ).inflationPressurePp;
   }
 
   if (input.forwardGuidance) {

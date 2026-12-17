@@ -53,6 +53,8 @@ export const DISCORD_COLORS = {
   newsPost: 0xffffff, // White  — player news post
   primeRateCut: 0x57f287, // Green  — central bank rate cut (stimulative)
   primeRateHike: 0xed4245, // Red    — central bank rate hike (restrictive)
+  fxRegime: 0x5865f2, // Blue   — exchange-rate regime declared by a central bank
+  intervention: 0xc0a062, // Gold-bronze — intervention band set, adjusted or cancelled
   suggestion: 0x9b59b6, // Purple — player suggestion / feedback
   worldMilestone: 0x00b8d4, // Cyan   — world-development milestone (metric era activation)
   scotusRuling: 0x4b2e83, // Deep purple — Supreme Court Docket ruling (historical or diverged)

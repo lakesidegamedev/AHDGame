@@ -9,6 +9,7 @@
  */
 import {
   rustBinaryFillViews,
+  rustBinaryReceiptOrderIndices,
   type ProducerOffer,
   type ProducerTradeReceipt,
   type PurchaseOrder,
@@ -369,8 +370,8 @@ export const WIDE_ECONOMY_TARGET_SHORTAGE = 0.1;
 /** ...but never beyond this share of demand. */
 export const WIDE_ECONOMY_MAX_SHARE = 0.4;
 
-// Prepared markets can omit inactive order slots from their receipt.
-export const rustBinaryReceiptOrderIndices = new WeakMap<readonly unknown[], Uint32Array>();
+// Re-exported for existing callers; defined alongside rustBinaryFillViews in producerQuotes.
+export { rustBinaryReceiptOrderIndices };
 
 function backgroundOrderAccounts(
   orders: ProducerTradeReceipt["orders"],

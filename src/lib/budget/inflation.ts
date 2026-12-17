@@ -21,6 +21,8 @@
 
 import { ObjectId, type Db } from "mongodb";
 import type { FederalBudget } from "@/lib/db/types/budget";
+import { computeEffectivePrimeRate } from "./rules/effectivePrimeRate";
+export { computeEffectivePrimeRate };
 import { fractionalAlpha } from "@/lib/turn/subhour/stepFraction";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { GameState } from "@/lib/db/types/gameState";
@@ -102,11 +104,6 @@ const OUTPUT_GAP_COEFF_DOWN = 0.2;
  *  a 0.5% prime from t214 to t317 and still spent two long spells on the -2% floor. */
 const MONETARY_COEFF_LOW = 0.8; // below neutral → stimulative
 const MONETARY_COEFF_HIGH = 1.2; // above neutral → deflationary (1.5× low rate)
-
-/** Number of turns over which a rate change propagates to full effect on inflation.
- *  A change made this turn contributes 1/LAG_TURNS of its effect; a change made
- *  LAG_TURNS ago contributes its full effect. */
-const MONETARY_LAG_TURNS = 12;
 
 /** Fiscal coefficient: each 1 pp of deficit/GDP → this much inflation.
  *  Surpluses are mildly deflationary (weaker coefficient). */
@@ -395,50 +392,6 @@ export interface InflationInputs {
   expectedInflation?: number;
   /** Signed consecutive turns outside the price-stability band. */
   offTargetInflationStreak?: number;
-}
-
-/** Fraction of the spot rate that takes effect immediately (before lag). */
-const SPOT_RATE_IMMEDIATE_WEIGHT = 0.3;
-
-/**
- * Compute the effective prime rate for inflation purposes.
- *
- * The spot rate contributes 30% immediately — a rate cut or hike has a
- * meaningful same-turn effect. The remaining 70% comes from a trailing
- * weighted average of recent history (up to MONETARY_LAG_TURNS entries),
- * where older entries carry more weight because they've had more time to
- * propagate through the economy.
- *
- * After 12 turns at a constant rate, effective ≈ spot (both components agree).
- *
- * Falls back to the spot rate when no history is available.
- */
-export function computeEffectivePrimeRate(spotRate: number, history?: number[]): number {
-  if (!history || history.length === 0) return spotRate;
-
-  // Take at most the last MONETARY_LAG_TURNS entries (most recent last)
-  const window = history.slice(-MONETARY_LAG_TURNS);
-  const n = window.length;
-
-  // Trailing weighted average: older entries (further from now) get more weight
-  // because they've had more time to propagate. Minimum weight of 1/LAG so even
-  // the most recent history entry contributes something to the trailing component.
-  let weightedSum = 0;
-  let totalWeight = 0;
-  for (let i = 0; i < n; i++) {
-    const turnsAgo = n - 1 - i;
-    const propagation = Math.max(
-      1 / MONETARY_LAG_TURNS,
-      Math.min(1, turnsAgo / MONETARY_LAG_TURNS)
-    );
-    weightedSum += window[i] * propagation;
-    totalWeight += propagation;
-  }
-
-  const trailingAvg = totalWeight > 0 ? weightedSum / totalWeight : spotRate;
-
-  // Blend: 30% spot (immediate signal) + 70% trailing (lagged propagation)
-  return SPOT_RATE_IMMEDIATE_WEIGHT * spotRate + (1 - SPOT_RATE_IMMEDIATE_WEIGHT) * trailingAvg;
 }
 
 /**
@@ -933,6 +886,8 @@ export async function calculateCountryInflation(
     bankReserveRequirement: centralBank?.bankReserveRequirement,
     baselineReserveRequirement: defaultReserveRequirement(getEraUnitScale(gameState?.preset)),
     iorbRate: centralBank?.iorbRate,
+    overnightRepoBalance: centralBank?.overnightRepoBalance,
+    externalBroadMoney: centralBank?.externalBroadMoney,
     primeRate,
     forwardGuidance: centralBank?.forwardGuidance,
     credibilityMultiplier: transmissionMultiplier(centralBankScrutiny),

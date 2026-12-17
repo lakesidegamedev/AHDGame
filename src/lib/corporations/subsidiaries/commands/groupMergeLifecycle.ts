@@ -9,6 +9,7 @@
  */
 import { ObjectId, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
+import { withSessionDb } from "@/lib/db/sessionDb";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
 import {
   anchorToCorpLiquidCapital,
@@ -26,6 +27,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { fail, type SubsidiaryCommandResult } from "../commandTypes";
 import { isEligibleAsSubsidiaryParent } from "../helpers";
 import {
+  GROUP_TRANSFER_COOLDOWN_TURNS,
   computeAdvisoryCancellation,
   groupMergeBaseTurns,
   quoteGroupMergeExpedite,
@@ -39,6 +41,36 @@ export interface CancelGroupMergeInput {
   actor: Actor;
   turn: number;
   now: Date;
+}
+
+export async function cancelGroupSectorTransfer(
+  db: Db,
+  input: CancelGroupMergeInput
+): Promise<SubsidiaryCommandResult<{ cooldownUntilTurn: number }>> {
+  const { parent, actor, transitionId, turn, now } = input;
+  if (!isCeoActor(parent, actor) || !isEligibleAsSubsidiaryParent(parent)) {
+    return fail("Only the parent corporation CEO can cancel a sector transfer.", 403);
+  }
+  const transfer = parent.pendingGroupTransitions?.find((t) => t.id === transitionId);
+  if (transfer?.kind !== "transfer") return fail("Active transfer not found.", 404);
+  if (turn >= transfer.endsTurn) return fail("This transfer is already due to settle.", 409);
+  return withSessionDb(db, async (tx) => {
+    const corps = corporationsCollection(tx);
+    // The full advisory schedule was funded up front and remains payable.
+    const claimed = await corps.updateOne(
+      { _id: parent._id, "pendingGroupTransitions.id": transitionId },
+      { $pull: { pendingGroupTransitions: { id: transitionId } }, $set: { updatedAt: now } }
+    );
+    if (!claimed.modifiedCount) return fail("This transfer is no longer active.", 409);
+    await corps.updateMany(
+      { _id: { $in: [new ObjectId(transfer.fromCorpId), new ObjectId(transfer.toCorpId)] } },
+      {
+        $set: { lastGroupTransferTurn: turn, updatedAt: now },
+        $unset: { "groupRestructuringPenalty.transferUntilTurn": "" },
+      }
+    );
+    return { ok: true as const, cooldownUntilTurn: turn + GROUP_TRANSFER_COOLDOWN_TURNS };
+  });
 }
 
 export interface CancelGroupMergeResult {

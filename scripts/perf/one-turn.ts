@@ -1,13 +1,9 @@
 /**
  * Run exactly one turn, in-process, so it can be CPU-profiled.
  *
- * Singleplayer and production are bound by different things. Production talks
- * to a remote Mongo, so its turn cost is round trips x latency and the fix is
- * batching queries (see mongoRoundTrips.ts). Singleplayer runs the database on
- * the player's own machine, where a round trip is ~0.05ms, so batching buys
- * nothing and the turn is bound by actual CPU work.
- *
- * That work is invisible to the round-trip profiler, so profile it directly:
+ * Use the command profiler to check for repeated queries and large payloads.
+ * A local database still pays for each command. Check CPU separately, then
+ * compare complete turns to see which changes save time on the critical path.
  *
  *   npx tsx scripts/perf/one-turn.ts --profile /path/to/out.cpuprofile
  *

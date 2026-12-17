@@ -31,6 +31,7 @@ import {
   namedLoanPrincipalCap,
 } from "@/lib/banking/rules/lendingMath";
 import { namedLoanAvailableCash, namedLoanHeadroom } from "@/lib/banking/rules/loans";
+import { sbaRates } from "./sba";
 import { corporateLoanSpreadPp } from "@/lib/banking/rules/corporateUnderwriting";
 import { lifecycleRefusal, type LifecycleAction } from "@/lib/banking/rules/lifecycle";
 import {
@@ -612,10 +613,20 @@ export function decideBankCommand(
         );
       }
       const rates = effectiveBankRatesFromPrime(active!, snapshot.primeRate);
+      const rawCorporateRate =
+        rates.lendingRatePercent + corporateLoanSpreadPp(command.borrower.creditRating);
+      const sbSubsidyPp = Math.max(0, command.borrower.smallBusinessRateSubsidyPp ?? 0);
+      const terms = sbaRates(
+        command.borrower.sba?.benchmark ?? rawCorporateRate,
+        sbSubsidyPp,
+        rawCorporateRate
+      );
       const ratePercent =
         command.borrower.type === "character"
           ? rates.lendingRatePercent + CHARACTER_LOAN_SPREAD_PP
-          : rates.lendingRatePercent + corporateLoanSpreadPp(command.borrower.creditRating);
+          : sbSubsidyPp > 0
+            ? terms.borrower
+            : rawCorporateRate;
       const cashReserves = namedLoanAvailableCash(
         active!,
         snapshot.reserveRatio,
@@ -631,18 +642,23 @@ export function decideBankCommand(
         namedLoanHeadroom(active!, snapshot.reserveRatio, sheetOptions(snapshot)),
         active!.supervisoryOrder
       );
-      const incomeCap = maxPrincipalFromIncome({
+      const rawIncomeCap = maxPrincipalFromIncome({
         incomePerTurn: command.borrower.incomePerTurn,
         ratePercent,
         termTurns: command.termTurns,
         committedPaymentPerTurn: command.borrower.committedPaymentPerTurn,
       });
+      const sbCreditMultiplier =
+        command.borrower.type === "corporation"
+          ? Math.max(1, command.borrower.smallBusinessCreditMultiplier ?? 1)
+          : 1;
+      const incomeCap = rawIncomeCap * sbCreditMultiplier;
       const capInput = {
         bankCashReserves: cashReserves,
         lendableHeadroom: headroom,
         incomeCap,
         ...(command.borrower.equityCap !== undefined
-          ? { equityCap: command.borrower.equityCap }
+          ? { equityCap: command.borrower.equityCap * sbCreditMultiplier }
           : {}),
       };
       const maxPrincipal = namedLoanPrincipalCap(capInput);
@@ -661,7 +677,11 @@ export function decideBankCommand(
         );
       }
 
-      const quote = quoteLoanOrigination(principal, snapshot.currency);
+      const quote = quoteLoanOrigination(
+        principal,
+        snapshot.currency,
+        command.borrower.sba?.relief ? 0 : undefined
+      );
       const pending = active!.requireApproval === true;
       const loanDoc = {
         _id: oid(command.loanId),
@@ -674,6 +694,15 @@ export function decideBankCommand(
         originationFee: quote.originationFee,
         outstanding: principal,
         ratePercent,
+        ...(command.borrower.type === "corporation" &&
+        command.borrower.sba &&
+        terms.subsidy > 0 &&
+        ratePercent > 0
+          ? {
+              sbaCountry: command.borrower.sba.country,
+              sbaSubsidyRatio: terms.subsidy / ratePercent,
+            }
+          : {}),
         originatedTurn: snapshot.turn,
         termTurns: command.termTurns,
         status: pending ? "pending" : "current",
@@ -817,12 +846,18 @@ export function decideBankCommand(
           "Insufficient cash reserves to fund this loan now"
         );
       }
-      const incomeCap = maxPrincipalFromIncome({
-        incomePerTurn: command.borrower.incomePerTurn,
-        committedPaymentPerTurn: command.borrower.committedPaymentPerTurn,
-        ratePercent: command.ratePercent,
-        termTurns: command.termTurns,
-      });
+      const multiplier =
+        command.borrower.type === "corporation"
+          ? Math.max(1, command.borrower.smallBusinessCreditMultiplier ?? 1)
+          : 1;
+      const incomeCap =
+        multiplier *
+        maxPrincipalFromIncome({
+          incomePerTurn: command.borrower.incomePerTurn,
+          committedPaymentPerTurn: command.borrower.committedPaymentPerTurn,
+          ratePercent: command.ratePercent,
+          termTurns: command.termTurns,
+        });
       if (principal > incomeCap) {
         return refuse(
           { code: "cap", cap: "income", max: incomeCap },
@@ -831,11 +866,11 @@ export function decideBankCommand(
       }
       if (
         command.borrower.equityCap !== undefined &&
-        principal > Math.max(0, command.borrower.equityCap)
+        principal > Math.max(0, command.borrower.equityCap * multiplier)
       ) {
         return refuse(
-          { code: "cap", cap: "equity", max: Math.max(0, command.borrower.equityCap) },
-          `Principal exceeds corporate leverage limit (max ${Math.floor(Math.max(0, command.borrower.equityCap))})`
+          { code: "cap", cap: "equity", max: Math.max(0, command.borrower.equityCap * multiplier) },
+          `Principal exceeds corporate leverage limit (max ${Math.floor(Math.max(0, command.borrower.equityCap * multiplier))})`
         );
       }
       const quote = quoteLoanOrigination(principal, snapshot.currency, command.originationFee ?? 0);

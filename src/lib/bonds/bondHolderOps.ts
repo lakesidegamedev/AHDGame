@@ -82,3 +82,30 @@ export async function reserveBondUnitsForHolder(
 
   return retryExistingHolderResult.modifiedCount > 0;
 }
+
+/**
+ * Atomically release bond units from a holder entry back to `publicFloat`.
+ * Returns true only when the holder owned at least `units` on an active bond.
+ */
+export async function releaseBondUnitsForHolder(
+  db: Db,
+  bondId: ObjectId,
+  target: BondHolderTarget,
+  units: number,
+  now: Date
+): Promise<boolean> {
+  if (!(units > 0)) return false;
+  const res = await bondsCollection(db).updateOne(
+    {
+      _id: bondId,
+      matured: { $ne: true },
+      defaulted: { $ne: true },
+      holders: { $elemMatch: { [target.field]: target.id, units: { $gte: units } } },
+    },
+    {
+      $inc: { "holders.$.units": -units, publicFloat: units },
+      $set: { updatedAt: now },
+    }
+  );
+  return res.modifiedCount > 0;
+}

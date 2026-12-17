@@ -14,8 +14,11 @@ import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { CorporationLogo } from "@/components/corporation/CorporationLogo";
 import FundedBuildDemand from "./FundedBuildDemand";
+import { COMMODITY_LABELS } from "@/lib/constants/commoditiesCore";
+import { limitingBuildOutput } from "@/lib/corporations/rules/buildDemandCapacity";
 import { buildRoomVerdict } from "@/lib/corporations/rules/buildRoomVerdict";
 import BuildMarketReadout from "./BuildMarketReadout";
+import MarketStateSearch from "./MarketStateSearch";
 import { CAPACITY_UNIT_LABEL, formatUnits, roomInPlantsLabel } from "./plantsPresentation";
 import { facilityPlural, facilitySingular } from "@/lib/constants/facilityVocabulary";
 
@@ -35,6 +38,9 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
     countryFilters,
     countrySharedDemand,
     dialogProps,
+    directState,
+    backToMarketList,
+    selectDirectState,
     fetchedLiquidCapital,
     formatMarketAmount,
     formatTreasuryAmount,
@@ -85,13 +91,9 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
       : -1;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 px-3 py-4 pb-20 backdrop-blur-sm sm:px-4 sm:py-6 sm:pb-20"
-      {...dialogProps}
-      onClick={onClose}
-    >
+    <div className="corporation-dialog" {...dialogProps} onClick={onClose}>
       <div
-        className="relative flex max-h-[calc(100dvh-6rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-card-border bg-card shadow-2xl"
+        className="relative flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-card-border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -113,7 +115,7 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full w-7 h-7 flex items-center justify-center text-muted hover:text-foreground hover:bg-card-elevated transition-colors text-body"
+            className="rounded-full size-10 shrink-0 flex items-center justify-center text-muted hover:text-foreground hover:bg-card-elevated transition-colors text-body"
             aria-label="Close"
           >
             ✕
@@ -215,10 +217,10 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                         : "Sorted by revenue capture"}
                   </p>
                 </div>
-                {plantsMode && confirming && (
+                {plantsMode && (confirming || directState) && (
                   <button
                     type="button"
-                    onClick={() => setConfirming(false)}
+                    onClick={backToMarketList}
                     className="shrink-0 rounded-md border border-card-border px-2.5 py-1 text-body-sm font-medium text-muted transition-colors hover:text-foreground"
                   >
                     Back to markets
@@ -293,6 +295,8 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                   {formatTreasuryAmount(fetchedLiquidCapital)}
                 </span>
               </div>
+
+              {plantsMode && !confirming && <MarketStateSearch onSelect={selectDirectState} />}
 
               {plantsMode && !confirming && (
                 <div className="grid grid-cols-2 gap-2 rounded-xl border border-card-border bg-card-elevated/25 p-3">
@@ -373,7 +377,7 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                     {suggestionMode === "unowned"
                       ? countrySharedDemand
                         ? "This daily demand estimate is shared across reachable markets in the country. It is not a sales guarantee."
-                        : "Some demand is local to each state. Other demand is shared across reachable markets in the same country, so state estimates can overlap. These estimates are not a sales guarantee."
+                        : "Ranks affordable markets by unmet demand for all outputs, then by lower entry cost. Demand shared across states can overlap."
                       : "Established markets are ranked by the current revenue of competing corporations."}
                   </p>
                 </div>
@@ -381,7 +385,9 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
 
               {loadingSuggestions ? (
                 <div className="rounded-xl border border-card-border bg-card-elevated/30 p-6 text-center">
-                  <p className="text-body text-muted">Finding the strongest markets...</p>
+                  <p role="status" className="text-body text-muted">
+                    {directState ? "Loading market details…" : "Finding the strongest markets..."}
+                  </p>
                 </div>
               ) : suggestionError && suggestions.length === 0 ? null : suggestions.length === 0 ? (
                 <div className="rounded-xl border border-card-border bg-card-elevated/30 p-6 text-center">
@@ -875,6 +881,9 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                                 (() => {
                                   const headroom = activeDemandUnits ?? 0;
                                   const enough = headroom >= foundingQuote.starterUnits;
+                                  const limitingOutput = activeSuggestion.buildDemand
+                                    ? limitingBuildOutput(activeSuggestion.buildDemand)
+                                    : null;
                                   return (
                                     <p
                                       className={`rounded-md border px-2 py-1.5 text-body-sm leading-snug ${
@@ -899,7 +908,9 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                                             )
                                           : t(
                                               activeSuggestion.buildDemand
-                                                ? "fundedAdvice.foundingLimited"
+                                                ? headroom <= 0
+                                                  ? "fundedAdvice.foundingNoFullMix"
+                                                  : "fundedAdvice.foundingLimited"
                                                 : "foundingShareLimited",
                                               {
                                                 state: activeSuggestion.stateName,
@@ -908,6 +919,14 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                                                 }),
                                               }
                                             )}
+                                      {!enough && limitingOutput && (
+                                        <>
+                                          {" "}
+                                          {t("fundedAdvice.limitingProduct", {
+                                            product: COMMODITY_LABELS[limitingOutput.commodity],
+                                          })}
+                                        </>
+                                      )}
                                     </p>
                                   );
                                 })()}

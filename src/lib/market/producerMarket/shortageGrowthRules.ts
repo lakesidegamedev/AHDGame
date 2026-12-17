@@ -38,20 +38,25 @@ export function bookPressure(
     spilloverRequestedUnits?: number;
   }[]
 ): Record<string, number> {
-  const asked = new Map<string, number>();
-  const got = new Map<string, number>();
+  const totals = new Map<string, { asked: number; delivered: number }>();
   for (const o of outcomes) {
-    const k = bookKey(o.commodity, o.book);
     const req = positive(o.requestedUnits);
     const firstChoice = Math.max(0, req - Math.min(req, positive(o.spilloverRequestedUnits)));
-    asked.set(k, (asked.get(k) ?? 0) + firstChoice);
-    got.set(k, (got.get(k) ?? 0) + Math.min(firstChoice, positive(o.deliveredUnits)));
+    if (firstChoice === 0) continue;
+    const k = bookKey(o.commodity, o.book);
+    let total = totals.get(k);
+    if (!total) {
+      total = { asked: 0, delivered: 0 };
+      totals.set(k, total);
+    }
+    total.asked += firstChoice;
+    total.delivered += Math.min(firstChoice, positive(o.deliveredUnits));
   }
   const out: Record<string, number> = {};
-  for (const [k, a] of [...asked].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) {
-    if (!(a > 0)) continue;
-    const g = got.get(k) ?? 0;
-    out[k] = g > 0 ? Math.min(SHORTAGE_GROWTH_CAP, a / g) : SHORTAGE_GROWTH_CAP;
+  for (const [k, { asked, delivered }] of [...totals].sort(([x], [y]) =>
+    x < y ? -1 : x > y ? 1 : 0
+  )) {
+    out[k] = delivered > 0 ? Math.min(SHORTAGE_GROWTH_CAP, asked / delivered) : SHORTAGE_GROWTH_CAP;
   }
   return out;
 }
