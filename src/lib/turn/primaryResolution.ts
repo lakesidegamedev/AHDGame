@@ -98,6 +98,8 @@ import {
   manifestoCampaignId,
 } from "@/lib/elections/manifestos/campaignId";
 import { usesPublicCampaignManifestos } from "@/lib/elections/manifestos/campaigns";
+import { nppAutonomyAtLeast } from "@/lib/nppAutonomy/featureFlag";
+import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import { getStandingPlatformsForCountry } from "@/lib/countries/uk/conference/conferenceCommands";
 import { hydrateVoteTurnMemo } from "@/lib/turn/voteAccumulationPreload";
 import { capturePrimaryOutcome } from "@/lib/analytics/electionAnalytics";
@@ -281,8 +283,14 @@ export async function resolvePrimariesIfNeeded(
       !tally?.primaryResults &&
       (await isManifestoCampaignLead(db, manifestoCountry, election))
     ) {
-      const manifestoParties = parties
-        .filter((party) => (party.countryId ?? COUNTRY_CONFIGS.US.id) === manifestoCountry)
+      const eligibleParties = parties.filter(
+        (party) => (party.countryId ?? COUNTRY_CONFIGS.US.id) === manifestoCountry
+      );
+      const allowNppManifestos =
+        eligibleParties.some((party) => !party.chairId) &&
+        (await nppAutonomyAtLeast(db, manifestoCountry, NPP_ENGINE_LEVEL));
+      const manifestoParties = eligibleParties
+        .filter((party) => party.chairId || allowNppManifestos)
         .map((party) => ({
           party: String(party.sequentialId),
           isNpp: !party.chairId,
