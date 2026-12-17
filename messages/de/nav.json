@@ -20,6 +20,7 @@
       "dismiss": "Schließen"
     },
     "pageAlerts": {
+      "pendingVotes": "{count, plural, one {# offene Abstimmung} other {# offene Abstimmungen}}",
       "title": "Benachrichtigungen",
       "unread": "{count} ungelesen",
       "delete": "{title} löschen",

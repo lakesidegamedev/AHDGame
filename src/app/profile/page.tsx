@@ -1,3 +1,4 @@
+import { ProfileVotes } from "./ProfileVotes";
 import { Suspense } from "react";
 import { CountryCrisisNotice } from "@/components/crises/CountryCrisisNotice";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
@@ -881,6 +882,9 @@ export default async function ProfilePage({
         notices={
           <>
             <ConstituencySelector />
+            <Suspense fallback={null}>
+              <ProfileVotes userId={character.userId} characterId={character._id} />
+            </Suspense>
             <Suspense fallback={null}>
               <CountryCrisisNotice
                 countryId={character.countryId ?? "US"}
