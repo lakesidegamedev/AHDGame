@@ -74,6 +74,7 @@ const TYPE_LABELS: Partial<Record<NotificationType, string>> = {
   bank_supervision_breach: "Banking breach",
   bank_supervision_cleared: "Banking cleared",
   welcome: "Welcome",
+  player_survey: "Player survey",
   system: "System update",
 };
 

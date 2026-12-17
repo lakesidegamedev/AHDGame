@@ -12,6 +12,7 @@ vi.mock("@/components/DeferredShellOverlays", () => ({
   DeferredSeasonRecapGate: () => <i data-c="SeasonRecapGate" />,
   DeferredSingleplayerGuide: () => <i data-c="SingleplayerGuide" />,
   DeferredStatAllocationGate: () => <i data-c="StatAllocationGate" />,
+  DeferredSurveyPromptGate: () => <i data-c="SurveyPromptGate" />,
   DeferredTurnProgressToast: () => <i data-c="TurnProgressToast" />,
   DeferredTutorialCoachMount: () => <i data-c="TutorialCoachMount" />,
   DeferredWealthTierRepickGate: () => <i data-c="WealthTierRepickGate" />,
@@ -74,6 +75,7 @@ const SIGNED_IN_ONLY = [
   "WealthTierRepickGate",
   "SeasonRecapGate",
   "NominationChoicePrompt",
+  "SurveyPromptGate",
   "AdSlot",
   "SiteFooter",
   "StatusBar",
@@ -125,6 +127,7 @@ describe("shell overlays", () => {
       "WealthTierRepickGate",
       "SeasonRecapGate",
       "NominationChoicePrompt",
+      "SurveyPromptGate",
     ]);
   });
 });

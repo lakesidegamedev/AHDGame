@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { useHasSession, useOptionalAuthMe } from "@/contexts/AuthDataContext";
+import { usePlayerSurvey } from "@/lib/analytics/playerSurvey";
 
 /**
  * Shell overlays that never contribute to first paint: the one-time stat gate,
@@ -36,6 +37,10 @@ const SingleplayerGuide = dynamic(
 );
 const NominationChoicePrompt = dynamic(
   () => import("@/components/cabinet/NominationChoicePrompt").then((m) => m.NominationChoicePrompt),
+  { ssr: false }
+);
+const SurveyPromptGate = dynamic(
+  () => import("@/components/survey/SurveyPromptGate").then((m) => m.SurveyPromptGate),
   { ssr: false }
 );
 
@@ -80,4 +85,10 @@ export function DeferredTutorialCoachMount() {
 export function DeferredNominationChoicePrompt() {
   const enabled = useGateEnabled(useHasSession());
   return enabled ? <NominationChoicePrompt /> : null;
+}
+
+export function DeferredSurveyPromptGate() {
+  const auth = useOptionalAuthMe();
+  const snapshot = usePlayerSurvey(Boolean(auth?.user?.id) && !auth?.user?.singleplayer);
+  return snapshot.status === "ready" ? <SurveyPromptGate /> : null;
 }
