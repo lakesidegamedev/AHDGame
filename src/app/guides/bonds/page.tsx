@@ -100,11 +100,16 @@ export default function BondsGuidePage() {
             </p>
             <SubHeader>How they are issued</SubHeader>
             <p className="text-body text-muted leading-relaxed">
-              New bonds are issued automatically every{" "}
-              <strong className="text-foreground">12 turns (quarterly)</strong>. The issuance has
-              two parts: one quarter of the annual deficit, plus a rollover that refinances bonds
-              maturing in the next quarter. The rollover keeps the bond float from draining away, so
-              even a country running a surplus issues new bonds to replace the ones coming due.
+              Every <strong className="text-foreground">12 turns</strong>, the treasury checks how
+              much it needs for a quarter of the projected deficit and debt coming due. When the
+              treasury tracks spendable cash, it sets aside money owed to banks and borrows only for
+              the gap. A country can run a deficit without issuing new bonds.
+            </p>
+            <p className="text-body text-muted leading-relaxed">
+              At maturity, if cash covers the projected quarterly deficit, open bank claims and all
+              principal due in the next 12 turns, the treasury pays the bond pool in cash. Otherwise
+              the pool can exchange its holdings for new bonds. Holders keep their scheduled
+              payments in either case.
             </p>
             <div className="overflow-x-auto rounded-xl border border-card-border">
               <table className="w-full text-body">
@@ -120,10 +125,7 @@ export default function BondsGuidePage() {
                     ["Coupon rate", "Equal to the country's central bank prime rate at issuance"],
                     ["Maturity", "48 turns (1 game year)"],
                     ["Default risk", "None. Sovereign bonds are guaranteed"],
-                    [
-                      "Issuance schedule",
-                      "Quarterly (every 12 turns): deficit share plus maturing-debt rollover",
-                    ],
+                    ["Issuance schedule", "Quarterly, based on the remaining funding need"],
                   ].map(([p, v]) => (
                     <tr key={p}>
                       <td className="px-4 py-2.5 text-muted">{p}</td>
