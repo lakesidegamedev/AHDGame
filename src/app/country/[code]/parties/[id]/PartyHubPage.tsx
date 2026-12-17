@@ -945,6 +945,7 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
               partyId={party.id}
               partyColor={party.color}
               country={backCountry}
+              canExpelNpps={isChair}
               onPartyRefresh={fetchParty}
             />
           )}

@@ -1019,7 +1019,7 @@
       "targetCoverMax": "(max. {maxTurns} R.)",
       "opportunisticBuyingLabel": "Opportunistischer Einkauf bei niedrigen Großhandelspreisen",
       "saveStockPolicy": "Lagerpolitik speichern",
-      "scopeSummary": "Konzernbreite: {count} aktive Sektortypen (1 Sektor erhält -12% Fokusbonus, 2 Sektoren zahlen 0%, jeder weitere Sektor kostet +4,5% bis max. +45%). Mehrstaaten-Kettengröße: {states} {stateWord}.",
+      "scopeSummary": "Aktive Branchen: {count}. Jeder Sektor außerhalb deines Schwerpunkts verliert bis zu 7,5% seines eigenen Umsatzes. Filialnetz: {states} {stateWord}.",
       "stateSingular": "Staat",
       "statePlural": "Staaten"
     },

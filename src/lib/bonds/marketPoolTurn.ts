@@ -16,6 +16,7 @@
  */
 
 import { calibratedPoolTarget, poolLiquidityAllocation } from "@/lib/moneySupply/rules/poolTarget";
+import type { FundedTreasuries } from "./rules/sovereignCash";
 import type { Db } from "mongodb";
 import { decodeBondSnapshots } from "@/lib/db/sectorSnapshot";
 import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
@@ -153,7 +154,8 @@ export async function processBondMarketPoolTurn(
   db: Db,
   turn: number,
   now: Date,
-  ledgerContext?: BondPoolLedgerContext | null
+  ledgerContext?: BondPoolLedgerContext | null,
+  accounting?: FundedTreasuries
 ): Promise<BondMarketPoolTurnResult> {
   const pools = await bondMarketPoolsCollection<BondMarketPool>(db).find({}).toArray();
   const result: BondMarketPoolTurnResult = {
@@ -190,7 +192,14 @@ export async function processBondMarketPoolTurn(
       turn
     ),
     activeBondsPromise,
-    loadCountrySovereignSnapshots(db, countriesByPool.flat(), turn, undefined, activeBondsPromise),
+    loadCountrySovereignSnapshots(
+      db,
+      countriesByPool.flat(),
+      turn,
+      undefined,
+      activeBondsPromise,
+      accounting
+    ),
   ]);
   const rolloverByCurrency = new Map<string, number>();
   const rolloverEnd = turn + SOVEREIGN_ISSUANCE_INTERVAL_TURNS;

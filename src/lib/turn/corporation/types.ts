@@ -245,7 +245,7 @@ export interface CorporationLookups {
    */
   managementOverheadPpByCorpId?: Map<string, number>;
   /**
-   * Conglomerate scope running-cost credit/surcharge per private corporation id
+   * Single-industry running cost discount per private corporation id
    * when gameConfig.conglomerateScopeStage >= 1. Applied outside SIZE_COST_CAP_PP.
    */
   conglomerateScopeByCorpId?: Map<

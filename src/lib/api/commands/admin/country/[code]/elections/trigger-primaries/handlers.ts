@@ -45,6 +45,11 @@ import { electionsCollection } from "@/lib/db/repositories/elections";
 import type { Document } from "mongodb";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
+import { resolvePrimariesIfNeeded } from "@/lib/turn/primaryResolution";
+import {
+  findUsPresidentialPairIds,
+  hasUnfinishedUsNominations,
+} from "@/lib/countries/us/usPresidentialNomination";
 
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
   try {
@@ -61,7 +66,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
     const now = new Date();
     // Game turn drives the turn-first primary-phase filter + the close mutation
     // below; `now` stays wall-clock for audit timestamps (withdrawnAt, etc.).
-    const { currentTurn } = await getGameTime();
+    const { currentTurn, effectiveNow } = await getGameTime();
     // Optional additional filters from query params
     const { searchParams } = new URL(request.url);
     const state = searchParams.get("state");
@@ -89,8 +94,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
 
     let totalEliminated = 0;
     const electionIds = inPrimary.map((e) => e._id);
+    const usPresidentialIds = await findUsPresidentialPairIds(db, inPrimary);
+    const delegated = new Set(usPresidentialIds.map((id) => id.toString()));
 
     for (const election of inPrimary) {
+      if (delegated.has(election._id.toString())) continue;
       // Fetch all active candidates for this election
       const candidates = await electionCandidatesCollection(db)
         .find({ electionId: election._id, status: "active" })
@@ -325,6 +333,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
         },
       }
     );
+    if (usPresidentialIds.length) {
+      await resolvePrimariesIfNeeded(effectiveNow, currentTurn, { electionIds: usPresidentialIds });
+      const unfinished = await hasUnfinishedUsNominations(db, usPresidentialIds);
+      if (unfinished)
+        return errorResponse(
+          409,
+          "Presidential nomination is unfinished. Retry using the resolve-primaries admin action."
+        );
+    }
 
     console.log(
       `[Admin] Triggered primaries for ${inPrimary.length} election(s), ` +

@@ -1,3 +1,4 @@
+import { computeRequiredIssuance } from "@/lib/sovereignDefault/requiredIssuance";
 import { queryCountryBudget } from "@/lib/publicApi/nations";
 import { executeTreasuryReserveTransfer } from "@/lib/budget/treasuryReserveTransfer";
 import { debitTreasuryDepositInsurance } from "@/lib/banking/depositBookReturn";
@@ -14,7 +15,10 @@ import {
   commitSovereignPrimary,
   loadPrimaryAccounting,
 } from "@/lib/bonds/sovereignPrimarySettlement";
-import { settleFundedSovereignBondMaturity } from "@/lib/bonds/sovereign";
+import {
+  issueScheduledSovereignBondSeries,
+  settleFundedSovereignBondMaturity,
+} from "@/lib/bonds/sovereign";
 import {
   loadSovereignMaturityWave,
   planSovereignMaturityWave,
@@ -119,6 +123,44 @@ beforeEach(() => {
 });
 
 describe("unified resetNationalTreasuries cash ledger (Ticket #1991)", () => {
+  it("skips scheduled borrowing when Canadian cash covers the quarterly deficit", async () => {
+    const { memory, db } = createCanadaUnifiedWorld(612);
+    memory.seed("bondMarketPools", [{ _id: "CAD", cashLocal: 100_000, targetCashLocal: 0 }]);
+    const budget = memory.collection("federalBudget").docs[0]!;
+    budget.revenue = { total: 8_000 };
+    expect(await computeRequiredIssuance(db, "CA", 612)).toBe(0);
+    expect(await issueScheduledSovereignBondSeries(db, 612, new Date(0))).toBe(0);
+    expect(memory.collection("bonds").docs).toHaveLength(0);
+    expect(memory.collection("resetNationalTreasuries").docs[0]?.cash).toBe(50_000);
+  });
+
+  it("uses fresh Cabinet cash for the whole quarter even when the budget holds a stale balance", async () => {
+    const { memory, db } = createCanadaUnifiedWorld(612);
+    const target = await loadPrimaryAccounting(db);
+    const due = [
+      { countryId: "CA", currencyCode: "CAD", _id: new ObjectId(), maturityTurn: 612 },
+    ] as Bond[];
+    const faceDue = new Map([["CA", 40_000]]);
+    const before = await loadSovereignMaturityWave(
+      db,
+      due,
+      undefined,
+      target.resetTreasuryTargets,
+      faceDue
+    );
+    expect(before.cashRedemptionCountries?.has("CA")).toBe(true);
+    memory.collection("federalBudget").docs[0]!.treasuryCashLocal = 80_000;
+    memory.collection("resetNationalTreasuries").docs[0]!.cash = 39_999;
+    const after = await loadSovereignMaturityWave(
+      db,
+      due,
+      undefined,
+      target.resetTreasuryTargets,
+      faceDue
+    );
+    expect(after.cashRedemptionCountries?.has("CA")).toBe(false);
+  });
+
   it("credits organization aid directly to resetNationalTreasuries.cash while leaving legacy treasuryCashLocal at 0", async () => {
     const { memory, db } = createCanadaUnifiedWorld(606);
     memory.seed("organizationFunds", [

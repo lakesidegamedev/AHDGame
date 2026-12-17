@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { MessageLinks } from "./MessageLinks";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import type { InboxItem } from "@/lib/inbox/inboxItem";
 import type { MailMessage } from "@/lib/inbox/mailThreads";
@@ -187,7 +188,9 @@ export function MailThreadView({ item, onArchive, onSent }: MailThreadViewProps)
                   .filter(Boolean)
                   .join(" ")}
               >
-                <p>{msg.body}</p>
+                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  <MessageLinks text={msg.body} />
+                </p>
                 {msg.time && (
                   <p
                     className={`mt-1 text-body-sm ${isYou ? "text-primary/60 text-right" : "text-muted"}`}

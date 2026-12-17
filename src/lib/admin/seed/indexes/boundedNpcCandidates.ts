@@ -1,5 +1,5 @@
 /**
- * Bounded NPC nominees share a profile while players keep one active candidacy.
+ * Bounded NPC nominees share a profile and player candidacies keep guarded limits.
  * ensureBoundedNpcCandidateGuards creates and verifies replacement guards before
  * removing the legacy guard, so a failed migration keeps existing protection.
  */
@@ -8,19 +8,37 @@ import type { IndexSpecTuple } from "./writeGuardSpecs";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import type { Document } from "mongodb";
 const legacyName = "unique_active_election_candidate_per_character";
-export const BOUNDED_NPC_CANDIDATE_GUARDS: IndexSpecTuple[] = [
+/** Complementary player guards admit the two specifically marked races. */
+export const DUAL_CANDIDACY_GUARDS: IndexSpecTuple[] = [
   [
     "electionCandidates",
     { characterId: 1 },
     {
-      name: "unique_active_player_or_unbounded_npc_candidate",
+      name: "unique_active_candidate_except_presidential_primary",
       unique: true,
       partialFilterExpression: {
         status: "active",
+        candidacyException: { $in: [null, "us_senate"] },
         $or: [{ isNPP: { $in: [false, null] } }, { boundedNpcNomineeId: null }],
       },
     },
   ],
+  [
+    "electionCandidates",
+    { characterId: 1 },
+    {
+      name: "unique_active_candidate_except_us_senate",
+      unique: true,
+      partialFilterExpression: {
+        status: "active",
+        candidacyException: { $in: [null, "us_presidential_primary"] },
+        $or: [{ isNPP: { $in: [false, null] } }, { boundedNpcNomineeId: null }],
+      },
+    },
+  ],
+];
+export const BOUNDED_NPC_CANDIDATE_GUARDS: IndexSpecTuple[] = [
+  ...DUAL_CANDIDACY_GUARDS,
   [
     "electionCandidates",
     { boundedNpcNomineeId: 1 },
@@ -63,15 +81,34 @@ export async function ensureBoundedNpcCandidateGuards(db: Db): Promise<void> {
       throw new Error("Bounded NPC candidacy replacement guards were not verified");
     }
   }
-  const legacy = indexes.find((row) => row.name === legacyName);
-  if (legacy) {
+  const older = [
+    { name: legacyName, filter: { status: "active" } },
+    {
+      name: "unique_active_player_or_unbounded_npc_candidate",
+      filter: {
+        status: "active",
+        $or: [{ isNPP: { $in: [false, null] } }, { boundedNpcNomineeId: null }],
+      },
+    },
+  ];
+  for (const { name, filter } of older) {
+    const index = indexes.find((row) => row.name === name);
+    if (!index) continue;
     if (
-      legacy.unique !== true ||
-      canonical(legacy.key) !== canonical({ characterId: 1 }) ||
-      canonical(legacy.partialFilterExpression) !== canonical({ status: "active" })
+      index.unique !== true ||
+      canonical(index.key) !== canonical({ characterId: 1 }) ||
+      canonical(index.partialFilterExpression) !== canonical(filter)
     ) {
       throw new Error("Unexpected legacy candidacy guard; refusing to remove it");
     }
-    await collection.dropIndex(legacyName);
+  }
+  for (const { name } of older) {
+    if (!indexes.some((row) => row.name === name)) continue;
+    try {
+      await collection.dropIndex(name);
+    } catch (error) {
+      if (!(typeof error === "object" && error !== null && "code" in error && error.code === 27))
+        throw error;
+    }
   }
 }

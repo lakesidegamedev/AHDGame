@@ -96,6 +96,22 @@ describe("projected sector snapshots", () => {
 });
 
 describe("projected company snapshots", () => {
+  it("compares complete research arrays and never shares mutable company data", () => {
+    const ids = Array.from({ length: 60 }, (_, i) => "research-" + i);
+    const changed = ids.slice();
+    changed[30] = "research-31";
+    const mixed = [...ids, { nested: 1 }];
+    const rows = [ids, ids, changed, ids, mixed, mixed].map((unlockedTechNodeIds) =>
+      BSON.serialize({ unlockedTechNodeIds })
+    );
+    const actual = decodeCorporationSnapshots(rows);
+    expect(actual).toStrictEqual(rows.map((row) => BSON.deserialize(row)));
+    expect(actual[0].unlockedTechNodeIds).not.toBe(actual[1].unlockedTechNodeIds);
+    expect(actual[4].unlockedTechNodeIds?.[60]).not.toBe(actual[5].unlockedTechNodeIds?.[60]);
+    actual[0].unlockedTechNodeIds?.pop();
+    expect(actual[1].unlockedTechNodeIds).toStrictEqual(ids);
+  });
+
   it("preserves empty board seats, history order and driver fallback within one batch", () => {
     const rows = [
       {

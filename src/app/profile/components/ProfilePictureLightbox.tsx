@@ -67,8 +67,12 @@ export function ProfilePictureLightbox({
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch {
-      // Fallback: open in new tab
-      window.open(avatarUrl, "_blank");
+      if (document.documentElement.dataset.storeApp === "true") {
+        const image = new URL(avatarUrl, window.location.origin);
+        if (image.protocol === "https:") window.location.assign(image.href);
+      } else {
+        window.open(avatarUrl, "_blank");
+      }
     }
   };
 

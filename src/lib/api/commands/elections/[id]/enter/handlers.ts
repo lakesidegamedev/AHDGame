@@ -31,6 +31,11 @@ import { getCountryState } from "@/lib/countryState";
 import { resolveElectionRouteParam } from "@/lib/elections/electionParamResolution";
 import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
 import { findBlockingActiveCandidacy } from "@/lib/elections/activeCandidacy";
+import {
+  fileUsDualCandidacy,
+  UsCandidacyAdmissionError,
+} from "@/lib/countries/us/usDualCandidacyFiling";
+import { usCandidacyKind } from "@/lib/countries/us/rules/dualCandidacy";
 import { findVoluntaryWithdrawals } from "@/lib/elections/voluntaryWithdrawal";
 import { DEFAULT_CANDIDATE_SUPPORT } from "@/lib/elections/engine/electionFormulaFactors";
 import { removeWithdrawnCandidateFromTally } from "@/lib/elections/engine/tallyCleaner";
@@ -280,6 +285,8 @@ export async function POST(request: Request, { params }: RouteParams) {
         ? currentTurn >= election.primaryEndTurn
         : Boolean(election.primaryEndTime && now > new Date(election.primaryEndTime));
     const electionCountry = (election.countryId ?? COUNTRY_CONFIGS.US.id) as CountryId;
+    const usKind = usCandidacyKind(electionCountry, election.electionType);
+    const entry = usKind === null ? undefined : { election, currentTurn, now };
     // Nationwide directly-elected executive races (US president, IE uachtarán)
     // use the country code as `state` and don't follow the per-region home-state
     // restriction. Parliamentary executives (PMs, chancellors, taoisigh) are
@@ -298,7 +305,11 @@ export async function POST(request: Request, { params }: RouteParams) {
         : null;
 
     // All candidates must declare during the primary phase
-    if (election.primaryEndTime && primaryEnded) {
+    if (
+      primaryEnded &&
+      (election.primaryEndTime ||
+        (usKind === "us_presidential_primary" && typeof election.primaryEndTurn === "number"))
+    ) {
       logRequest("POST", path, 400, Date.now() - start);
       return errorResponse(400, "The primary entry period has ended. You cannot join the race.");
     }
@@ -530,7 +541,8 @@ export async function POST(request: Request, { params }: RouteParams) {
         const blocking = await findBlockingActiveCandidacy(
           transactionDb,
           character._id,
-          electionObjectId
+          electionObjectId,
+          entry
         );
         if (blocking) {
           const { election: conflictElection } = blocking;
@@ -615,6 +627,8 @@ export async function POST(request: Request, { params }: RouteParams) {
             );
           }
           insertedId = filed.insertedId;
+        } else if (usKind !== null) {
+          ({ insertedId } = await fileUsDualCandidacy(transactionDb, candidateDoc, currentTurn));
         } else {
           if (hu2014) {
             const existingNominee = await electionCandidatesCollection(transactionDb).findOne({
@@ -658,6 +672,9 @@ export async function POST(request: Request, { params }: RouteParams) {
         return insertedId;
       });
     } catch (error) {
+      if (error instanceof UsCandidacyAdmissionError) {
+        return errorResponse(409, "The election or turn changed. Please try again.");
+      }
       if (error instanceof ApiError) {
         logRequest("POST", path, error.status, Date.now() - start);
         return handleRouteError(error);
@@ -705,7 +722,8 @@ export async function POST(request: Request, { params }: RouteParams) {
         const blockingAfterRace = await findBlockingActiveCandidacy(
           db,
           character._id,
-          electionObjectId
+          electionObjectId,
+          entry
         );
         if (blockingAfterRace) {
           const { election: conflictElection } = blockingAfterRace;
@@ -716,6 +734,7 @@ export async function POST(request: Request, { params }: RouteParams) {
             `You are already running in the ${desc}. Withdraw first before entering a new race.`
           );
         }
+        return errorResponse(409, "Your candidacy could not be filed. Please try again.");
       }
 
       throw error;

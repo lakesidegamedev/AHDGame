@@ -57,6 +57,22 @@ function expectPrivateAuthResponse(response: Response) {
 }
 
 describe("proxy() — behaviors preserved from the deleted root middleware.ts", () => {
+  it.each(["ahousedividedgame.com", "www.ahousedividedgame.com"])(
+    "serves the public Apple association directly on %s even during maintenance",
+    async (host) => {
+      mockMaintenanceStatus.mockResolvedValueOnce({ mode: "full", enabled: true });
+      try {
+        const res = await proxy(
+          makeRequest("https://" + host + "/.well-known/apple-app-site-association", { host })
+        );
+        expect(res.headers.get("location")).toBeNull();
+        expect(res.headers.get("x-middleware-next")).toBe("1");
+      } finally {
+        mockMaintenanceStatus.mockReset();
+      }
+    }
+  );
+
   it("301-redirects www → apex", async () => {
     const res = await proxy(
       makeRequest("https://www.ahousedividedgame.com/dashboard", {

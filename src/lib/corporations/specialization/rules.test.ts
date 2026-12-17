@@ -15,7 +15,7 @@ describe("productive corporate specialization", () => {
   it.each([
     ["energy", 5, 5],
     ["retail", 2.5, 2.5],
-    ["media", -15, -15],
+    ["media", -7.5, -7.5],
   ])("prices %s specialization while preserving its payroll basis", (type, bonus, payroll) => {
     expect(getSectorTypeMatchModifier(type, "energy", "retail")).toBe(bonus);
     expect(specializationPayrollModifier(type, "energy", "retail")).toBe(payroll);
@@ -60,7 +60,7 @@ describe("productive corporate specialization", () => {
       getStateSectorSpecializationMarginBonus({ primary: "energy", secondary: "retail" }, "retail")
     ).toBe(2.5);
     // Matching your own type at home is still worth more than a mismatch.
-    expect(getSectorTypeMatchModifier("media", "energy")).toBe(-15);
+    expect(getSectorTypeMatchModifier("media", "energy")).toBe(-7.5);
   });
 
   it("does not create operating savings without sales", () => {

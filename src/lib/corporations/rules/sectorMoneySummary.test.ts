@@ -28,9 +28,9 @@ describe("sectorMoneySummary", () => {
   it("splits active modifiers into productivity, revenue adjustments and cost surcharges", () => {
     const mods = buildSiteModifiersSummary({
       stateConditionsPp: 5.3,
-      sectorTypeMatchPp: -1.5,
       salesRevenuePerDay: 146_000_000 * 24,
       revenueEffects: [
+        { key: "sectorTypeMatch", label: "Sector fit for your company", anchor: -10_950_000 * 24 },
         { key: "homeLocation", label: "Home location", anchor: 3_650_000 * 24 },
         { key: "regulatoryBurden", label: "Monopoly charge", anchor: -3_066_000 * 24 },
       ],
@@ -39,9 +39,11 @@ describe("sectorMoneySummary", () => {
       dominanceCostPerDay: 1_440_000 * 24,
       managementOverheadPerDay: 1_400_000 * 24,
     });
-    expect(mods.productivityMultiplier).toBeCloseTo(1.038, 3);
-    expect(mods.revenueEffectsNetPp).toBeCloseTo(0.4, 1);
-    expect(mods.revenueEffectsTotalPerDay).toBe((3_650_000 - 3_066_000) * 24);
+    expect(mods.productivityMultiplier).toBeCloseTo(1.053, 3);
+    expect(mods.productivityItems).toEqual([{ label: "State conditions", pp: 5.3 }]);
+    expect(mods.revenueItems[0]?.pp).toBe(-7.5);
+    expect(mods.revenueEffectsNetPp).toBeCloseTo(-7.1, 1);
+    expect(mods.revenueEffectsTotalPerDay).toBe((3_650_000 - 3_066_000 - 10_950_000) * 24);
     expect(mods.costSurchargesTotalPerDay).toBe(2_840_000 * 24);
     expect(mods.revenueItems.find((r) => r.separate)?.label).toContain("subsidy");
   });
