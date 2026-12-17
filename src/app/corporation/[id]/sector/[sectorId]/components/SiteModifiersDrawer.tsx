@@ -64,7 +64,6 @@ export default function SiteModifiersDrawer({
 
   const summary = buildSiteModifiersSummary({
     stateConditionsPp,
-    sectorTypeMatchPp: margins.sectorTypeMatchModifier,
     soeEfficiencyPp: margins.soeEfficiencyModifier,
     stateMetrics,
     salesRevenuePerDay: pnl.salesRevenueAnchor ?? pnl.revenueAnchor,

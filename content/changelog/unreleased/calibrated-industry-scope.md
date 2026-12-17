@@ -1,10 +1,12 @@
 ---
-date: 2026-12-16
-title: Stronger industry specialization costs
-summary: The calibrated industry scope schedule raises site running costs for diversified companies.
+date: 2026-12-17
+title: Sector focus affects each sector’s own sales
+summary: Each sector outside your primary and secondary industries loses at most 7.5% of its own sales.
 tags: [corporations, economy]
 badges: [minor]
-areas: [backend]
+areas: [fullstack]
 ---
 
-Under the calibrated schedule, each active industry beyond two adds 12.375% to the scoped running bill, up to 123.75%. Single-industry specialists receive a 12% credit. The schedule takes effect when the world enables it.
+Your primary sectors earn 5% extra on sales and your secondary sectors earn 2.5% extra. Each sector outside both industries loses up to 7.5% of its own sales. For example, an unrelated sector that sells 1,000 loses at most 75 for sector fit, however many other industries you enter.
+
+Sector fit leaves production unchanged. Operating in more industries no longer adds a surcharge to every site's running costs. Single-industry specialists keep their 12% running cost discount, and state-owned companies remain exempt from sector fit.

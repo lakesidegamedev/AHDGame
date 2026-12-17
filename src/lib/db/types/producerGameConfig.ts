@@ -506,10 +506,8 @@ export interface ProducerGameConfig {
   producerMarketLiveFromTurn?: number;
 
   /**
-   * Conglomerate scope surcharge outside SIZE_COST_CAP_PP. Stage 0 is off.
-   * Stage 1 charges +4.5% per industry beyond two up to +45%. Stage 2 applies
-   * +12.375% per extra industry up to +123.75%. Both active stages give
-   * single-industry specialists a 12% credit. Unset follows Retail V2.
+   * Stage 0 is off. Active stages give single-industry specialists a 12%
+   * running cost credit. Unset follows Retail V2.
    */
   conglomerateScopeStage?: number;
 }
