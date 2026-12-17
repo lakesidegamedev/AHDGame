@@ -47,6 +47,7 @@ export function ShellOverlaysTop({
           singleplayer={flags.singleplayer}
           clientShell={flags.isClientShell}
           phoneApp={flags.isStoreApp}
+          nativeStatusDock={flags.nativeStatusDock}
           displayMode={flags.displayMode}
           initialPageCountry={flags.initialPageCountry}
           typedWordmark={flags.typedWordmark}

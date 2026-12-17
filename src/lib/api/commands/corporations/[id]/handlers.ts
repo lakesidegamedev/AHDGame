@@ -11,6 +11,7 @@ import { getAuthUser } from "@/lib/auth";
 import { viewerHoldsShares } from "@/lib/corporations/viewerShareholding";
 import { loadCorporationDetailView } from "@/lib/corporations/queries/corporationDetail";
 import {
+  activeCorporateOfficer,
   canAppointCorporateOfficers,
   CORPORATE_OFFICER_ROLES,
   isCorporateOfficer,
@@ -152,11 +153,20 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
       if (editorial?.editorialStance) corporation.editorialStance = editorial.editorialStance;
     }
 
-    (detail.corporation as Record<string, unknown>).canManageAcquisitions = canManageAcquisitions;
-    (detail.corporation as Record<string, unknown>).showCorporateOfficers =
+    const viewerManagesCorporateOfficers =
       !!authUser &&
       (canAppointCorporateOfficers(corporation, authUser) ||
         CORPORATE_OFFICER_ROLES.some((role) => isCorporateOfficer(corporation, authUser, role)));
+    const corporateOfficerSummaries = CORPORATE_OFFICER_ROLES.flatMap((role) => {
+      const officer = activeCorporateOfficer(corporation, role);
+      return officer
+        ? [{ role, name: officer.name, characterId: officer.characterId.toString() }]
+        : [];
+    });
+    (detail.corporation as Record<string, unknown>).canManageAcquisitions = canManageAcquisitions;
+    (detail.corporation as Record<string, unknown>).showCorporateOfficers =
+      viewerManagesCorporateOfficers;
+    (detail.corporation as Record<string, unknown>).officers = corporateOfficerSummaries;
 
     // Surface any open privatization vote so the corp page can mount the panel.
     // Must be nested inside `corporation` — the page sets state from data.corporation,
@@ -276,6 +286,8 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
           viewerIsShareholder,
           canManageAcquisitions: false,
           canEditEditorialStance: false,
+          showCorporateOfficers: viewerManagesCorporateOfficers,
+          officers: corporateOfficerSummaries,
           openPrivatizationVoteId,
           nationalizationRisk,
           nationalizationThreat,

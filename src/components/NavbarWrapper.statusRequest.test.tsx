@@ -7,6 +7,8 @@ import { AuthDataProvider } from "@/contexts/AuthDataContext";
 import { CharacterStatsProvider } from "@/contexts/CharacterStatsContext";
 import { NavbarWrapper } from "./NavbarWrapper";
 
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+
 const variants = vi.hoisted(() => {
   const { promise, resolve } = Promise.withResolvers<void>();
   return {
@@ -21,7 +23,7 @@ const variants = vi.hoisted(() => {
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/corporation/7",
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => router,
 }));
 vi.mock("next-intl", () => ({ useTranslations: () => variants.translate }));
 vi.mock("next/image", () => ({ default: () => null }));
@@ -75,6 +77,22 @@ function renderShell(hasSessionHint = true) {
  * the device knows its own layout, so the request starts with the page.
  */
 describe("navbar status request", () => {
+  it("exposes the in-app navigation bridge for the native shells", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ user: null }), { status: 200 }))
+    );
+    router.push.mockClear();
+    renderShell(false);
+    const target = window as Window & { __ahdNavigate?: (href: string) => boolean };
+    await waitFor(() => expect(typeof target.__ahdNavigate).toBe("function"));
+    expect(target.__ahdNavigate?.("https://example.com/")).toBe(false);
+    expect(target.__ahdNavigate?.("//example.com/")).toBe(false);
+    expect(router.push).not.toHaveBeenCalled();
+    expect(target.__ahdNavigate?.("/market?tab=stocks")).toBe(true);
+    expect(router.push).toHaveBeenCalledWith("/market?tab=stocks");
+  });
+
   it("loads the selected navbar and preserves its height during the download", async () => {
     vi.stubGlobal(
       "fetch",
