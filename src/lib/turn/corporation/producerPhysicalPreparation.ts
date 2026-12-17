@@ -986,14 +986,15 @@ export function prepareProducerPhysicalSector(input: {
     const book = input.countryBook
       ? shadowBook(product.book, product.commodity, countryId)
       : product.book;
-    const key =
-      recentSoldByOutput || recentAskByOutput ? `${product.commodity}|${product.book}` : "";
+    // Stock history uses the original market. A bracket can reuse its
+    // key unless the shadow market moved that product to a country book.
+    const key = `${product.commodity}|${product.book}`;
     const soldUnits = product.deliveredUnits ?? product.soldUnits ?? 0;
     if (recentSoldByOutput) recentSoldByOutput[key] = soldUnits;
     if (typeof product.askingUnitPrice === "number" && product.askingUnitPrice > 0) {
       if (recentAskByOutput) recentAskByOutput[key] = product.askingUnitPrice;
       if (askBracketByOutput)
-        askBracketByOutput[`${product.commodity}|${book}`] = {
+        askBracketByOutput[book === product.book ? key : `${product.commodity}|${book}`] = {
           ask: product.askingUnitPrice,
           soldUnits,
           offeredUnits: product.offeredUnits ?? 0,
