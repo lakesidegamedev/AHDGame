@@ -31,6 +31,7 @@ import type { GameState } from "@/lib/db/types/gameState";
 import type {
   EmbargoProvision,
   EndEmbargoProvision,
+  CorporateOperatingLimitProvision,
   UnionLawProvision,
 } from "@/lib/db/types/legislation";
 import { loadEuroAdoptionConditions } from "@/lib/currency/euro/adoption";
@@ -70,6 +71,7 @@ import { loadUSMediaOutletDelivery } from "@/lib/mediaRegulation/turnData";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
+import { validateCorporateOperatingLimit } from "@/lib/corporations/foreignOperations/validateOperatingLimit";
 
 // snapshotBillPolicyProvisions now lives in the shared provision-enrichment core
 // so the regional bill paths can call it too. Re-exported for existing importers.
@@ -105,6 +107,7 @@ export type ValidatedProvisions =
       }[];
       subsidyProvisions: (SubsidyProvision | EndSubsidyProvision)[];
       embargoProvisions: (EmbargoProvision | EndEmbargoProvision)[];
+      corporateOperatingLimit: CorporateOperatingLimitProvision | undefined;
       unionLawProvisions: UnionLawProvision[];
       electoralLawProvisions: ElectoralLawProvision[];
       centralBankProvisions: CentralBankIndependenceProvision[];
@@ -161,6 +164,7 @@ export async function validateBillProvisions(
   }[] = [];
   const validatedSubsidyProvisions: (SubsidyProvision | EndSubsidyProvision)[] = [];
   const validatedEmbargoProvisions: (EmbargoProvision | EndEmbargoProvision)[] = [];
+  let corporateOperatingLimit: CorporateOperatingLimitProvision | undefined;
   const validatedUnionLawProvisions: UnionLawProvision[] = [];
   const validatedElectoralLawProvisions: ElectoralLawProvision[] = [];
   const validatedCentralBankProvisions: CentralBankIndependenceProvision[] = [];
@@ -211,6 +215,7 @@ export async function validateBillProvisions(
       !(countryHasFeature("guidedTariffs", sourceCountry) && rawType === "tariff") &&
       rawType !== "embargo" &&
       rawType !== "end_embargo" &&
+      rawType !== "corporate_operating_limit" &&
       !(countryHasFeature("guidedUnionLaw", sourceCountry) && rawType === "union_law")
     ) {
       return {
@@ -401,6 +406,27 @@ export async function validateBillProvisions(
           ...(p.targetStrategyId && { targetStrategyId: p.targetStrategyId }),
         });
       }
+      continue;
+    }
+
+    if (rawType === "corporate_operating_limit") {
+      if (category !== "trade" || !sourceCountry || rawProvisions.length !== 1) {
+        return {
+          ok: false,
+          status: 400,
+          error: "File the operating limit as a standalone national trade bill.",
+        };
+      }
+      const validated = await validateCorporateOperatingLimit(
+        db,
+        sourceCountry,
+        rawP as {
+          targetCorporationId?: unknown;
+          sectorType?: unknown;
+        }
+      );
+      if (!validated.ok) return validated;
+      corporateOperatingLimit = validated.provision;
       continue;
     }
 
@@ -859,6 +885,7 @@ export async function validateBillProvisions(
     tariffProvisions: validatedTariffProvisions,
     subsidyProvisions: validatedSubsidyProvisions,
     embargoProvisions: validatedEmbargoProvisions,
+    corporateOperatingLimit,
     unionLawProvisions: validatedUnionLawProvisions,
     electoralLawProvisions: validatedElectoralLawProvisions,
     centralBankProvisions: validatedCentralBankProvisions,

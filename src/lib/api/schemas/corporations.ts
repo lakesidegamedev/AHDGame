@@ -190,6 +190,7 @@ export const sellSharesSchema = z.object({
 export const buySharesSchema = z.object({
   shares: z.number().int().positive("Must buy at least 1 share"),
   buyAsCorporation: z.boolean().optional().default(false),
+  requestCompetitionReview: z.literal(true).optional(),
   payCurrency: z.enum(ZOD_CURRENCY_ENUM).optional(),
   /** The CEO confirmed spending company cash below the operating reserve (operatingReserve.ts). */
   overrideOperatingReserve: z.literal(true).optional(),

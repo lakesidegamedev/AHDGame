@@ -233,3 +233,27 @@ it("quotes and submits the chosen race on the personal actions screen", async ()
     ).toBe(true)
   );
 });
+
+it("removes the previous total until a new quote matches the selected region", async () => {
+  mount();
+  fireEvent.change(await screen.findByLabelText("Audience"), { target: { value: "race:white" } });
+  expect(screen.getByRole("region", { name: "Review your action" }).textContent).toContain(
+    "White voters · Pennsylvania"
+  );
+  fireEvent.change(screen.getByLabelText("Region"), { target: { value: "CA" } });
+  await screen.findByText("The region changed. Refresh the preview before continuing.");
+  expect(screen.queryByRole("region", { name: "Review your action" })).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Run targeted ads" }).disabled).toBe(
+    true
+  );
+  fetchMock.mockResolvedValueOnce(response({ ...quote, stateId: "CA" }));
+  fireEvent.click(screen.getByText("Refresh preview"));
+  await waitFor(() => expect(screen.queryByText("Refresh preview")).toBeNull());
+  await waitFor(() =>
+    expect(screen.getByLabelText<HTMLSelectElement>("Audience").disabled).toBe(false)
+  );
+  fireEvent.change(screen.getByLabelText("Audience"), { target: { value: "race:white" } });
+  expect(screen.getByRole("region", { name: "Review your action" }).textContent).toContain(
+    "White voters · California"
+  );
+});

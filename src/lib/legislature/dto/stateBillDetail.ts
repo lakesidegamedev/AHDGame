@@ -3,6 +3,17 @@ import type { BillProvisionDisplay } from "@/lib/legislature/dto/stateLegislatur
 import type { StateBill } from "@/lib/db/types";
 import type { VoteShiftPreview } from "@/lib/legislature/voteShiftPreview";
 
+export interface GovernorOutreachView {
+  cost: number;
+  availableActions: number;
+  candidates: Array<{
+    id: string;
+    name: string;
+    chance: number;
+    vote: "for" | "against" | "abstain" | null;
+  }>;
+}
+
 export interface StateBillDetail {
   id: string;
   stateId: string;
@@ -47,6 +58,11 @@ export interface StateBillDetail {
   /** What the viewer's Aye and Nay would each do to their positions; null for spectators. */
   voteShiftPreview?: VoteShiftPreview | null;
   canGovernorAction: boolean;
+  governorOutreachOptions?: GovernorOutreachView;
+  governorOutreach?: Pick<
+    NonNullable<StateBill["governorOutreach"]>,
+    "governorName" | "nppName" | "direction" | "persuaded"
+  >;
   /** Public message attached to a veto; only set when status indicates vetoed. */
   vetoMessage?: string;
 }

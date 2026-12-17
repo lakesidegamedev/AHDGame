@@ -613,6 +613,7 @@ async function proposeNationalBillInTransaction(
     tariffProvisions: validatedTariffProvisions,
     subsidyProvisions: validatedSubsidyProvisions,
     embargoProvisions: validatedEmbargoProvisions,
+    corporateOperatingLimit,
     unionLawProvisions: validatedUnionLawProvisions,
     electoralLawProvisions: validatedElectoralLawProvisions,
     centralBankProvisions: validatedCentralBankProvisions,
@@ -671,10 +672,16 @@ async function proposeNationalBillInTransaction(
   }
 
   if (category === "trade") {
-    if (validatedTariffProvisions.length === 0 && validatedEmbargoProvisions.length === 0) {
+    if (
+      validatedTariffProvisions.length === 0 &&
+      validatedEmbargoProvisions.length === 0 &&
+      !corporateOperatingLimit
+    ) {
       return {
         status: 400,
-        body: { error: "Trade bills must contain at least one tariff or embargo provision." },
+        body: {
+          error: "Trade bills must contain a tariff, embargo, or corporate operating limit.",
+        },
       };
     }
     if (validatedTariffProvisions.length > 0 && validatedEmbargoProvisions.length > 0) {
@@ -842,6 +849,7 @@ async function proposeNationalBillInTransaction(
     ...validatedTariffProvisions,
     ...validatedSubsidyProvisions,
     ...validatedEmbargoProvisions,
+    ...(corporateOperatingLimit ? [corporateOperatingLimit] : []),
     ...validatedUnionLawProvisions,
     ...validatedElectoralLawProvisions,
     ...validatedCentralBankProvisions,

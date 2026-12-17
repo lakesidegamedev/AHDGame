@@ -78,7 +78,19 @@ export type StateBillProvision =
 
 export type RedistrictVoteOutcome = "enacted" | "rejected" | "map_changed" | "map_illegal";
 
+export interface GovernorBillOutreach {
+  governorId: ObjectId;
+  governorName: string;
+  nppId: ObjectId;
+  nppName: string;
+  direction: "for" | "against";
+  chance: number;
+  persuaded: boolean;
+  turn: number;
+}
+
 export interface StateBill {
+  governorOutreach?: GovernorBillOutreach;
   usPresidentialAmendmentId?: ObjectId;
   redistricting?: {
     censusYear: number;

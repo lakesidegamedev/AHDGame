@@ -179,7 +179,7 @@ export function USCongressPage({ countryId }: { countryId: CountryId }) {
   const activeData = activeTab === "senate" ? senateData : houseData;
   const majorityParty = getMajorityParty(activeData);
   const majoritySeats = majorityParty?.seats ?? 0;
-  const totalSeats = activeData?.totalSeats ?? (activeTab === "senate" ? 100 : 435);
+  const totalSeats = activeData?.totalSeats;
 
   const speakerOrSML =
     activeTab === "senate"
@@ -286,7 +286,7 @@ export function USCongressPage({ countryId }: { countryId: CountryId }) {
             <div className="flex flex-col px-5 py-3 min-w-[100px]">
               <span className="text-body-sm font-medium text-muted">Seats</span>
               <span className="text-body-lg font-bold tabular-nums">
-                {loading ? "…" : `${majoritySeats} / ${totalSeats}`}
+                {loading || totalSeats === undefined ? "…" : `${majoritySeats} / ${totalSeats}`}
               </span>
             </div>
 

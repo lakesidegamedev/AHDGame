@@ -11,8 +11,15 @@ import { getStatesCollection } from "@/lib/db/collections/states";
 import { statesCollection } from "@/lib/db/repositories/states";
 import type { Document } from "mongodb";
 
-/** Total US House seats redistributed each census (constitutional cap). */
-export const US_HOUSE_TOTAL_SEATS = 435;
+import {
+  CUBE_ROOT_HOUSE_SIZE_OPTION,
+  HOUSE_SIZE_LAW_ID,
+  houseSizeAtCensus,
+} from "@/lib/countries/us/elections/rules/houseSize";
+import { US_ECONOMY } from "@/lib/countries/us/economy";
+import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
+
+export { US_HOUSE_TOTAL_SEATS } from "@/lib/countries/us/elections/rules/houseSize";
 
 export interface SeatDelta {
   state: string;
@@ -111,7 +118,19 @@ export async function runCensus(
       }
     }
 
-    const newSeats = apportionHouseSeats(populations, US_HOUSE_TOTAL_SEATS);
+    if (Object.keys(populations).length === 0) return { ran: false };
+
+    const law = await statePoliciesCollection(db).findOne(
+      {
+        stateId: US_ECONOMY.nationalPolicyStateId,
+        scope: "national",
+        legislationTypeId: HOUSE_SIZE_LAW_ID,
+      },
+      { projection: { policyOptionIndex: 1 } }
+    );
+    const useCubeRoot = law?.policyOptionIndex === CUBE_ROOT_HOUSE_SIZE_OPTION;
+    const newSeats = apportionHouseSeats(populations, houseSizeAtCensus(populations, useCubeRoot));
+    const total = Object.values(newSeats).reduce((sum, seats) => sum + seats, 0);
     const deltas = computeSeatDeltas(oldSeats, newSeats);
 
     const ops: AnyBulkWriteOperation<State>[] = Object.entries(newSeats).map(([state, seats]) => ({
@@ -144,10 +163,13 @@ export async function runCensus(
       },
     });
 
-    await createSystemNewsPost(buildCensusContent(currentYear, deltas), "election", {
-      title: `${currentYear} Census`,
-      db,
-    });
+    const rule = useCubeRoot ? "cube-root population rule" : "fixed seat total";
+    const censusNews = buildCensusContent(currentYear, deltas);
+    await createSystemNewsPost(
+      `${censusNews} The census apportions ${total} House seats under the ${rule}.`,
+      "election",
+      { title: `${currentYear} Census`, db }
+    );
 
     return { ran: true, year: currentYear, deltas };
   });

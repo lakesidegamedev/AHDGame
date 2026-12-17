@@ -10,6 +10,7 @@
  * it fails CI.
  */
 
+import { HOUSE_SIZE_LAW_ID } from "@/lib/countries/us/elections/rules/houseSize";
 import { successorTaxInstrumentIds } from "@/lib/resetLegislation/successorTaxTypes";
 import { BANKING_SEPARATION_ERA_ENTRIES } from "@/lib/seeds/shared/bankingSeparationLegislation";
 import { MECHANICAL_LEGISLATION_ERA_ENTRIES } from "@/lib/mechanicalLaws/legislation";
@@ -396,6 +397,7 @@ export const LEGISLATION_ERA: Record<string, number | "always"> = {
   ukr_universal_education: "always",
   us_state_compactness: "always",
   us_state_fairness: "always",
+  [HOUSE_SIZE_LAW_ID]: "always",
   us_state_redistricting_authority: "always",
   yu_defense_appropriations: "always",
   yu_economic_system: "always",
@@ -415,6 +417,8 @@ export const LEGISLATION_ERA: Record<string, number | "always"> = {
   // Banking separation: reusable charter law, era-universal for every legislature.
   ...BANKING_SEPARATION_ERA_ENTRIES,
   ...MECHANICAL_LEGISLATION_ERA_ENTRIES,
+  uk_prime_minister_succession_election: "always",
+  jp_prime_minister_succession_election: "always",
   // 2027 to 2040 law types (AI liability, wage insurance, climate adaptation, ...).
   ...MODERN_ERA_LEGISLATION_ERA_ENTRIES,
 };

@@ -208,6 +208,11 @@
       "stateSenate": "State Senate"
     },
     "campaignTargeting": {
+      "review": "Review your action",
+      "total": "Total cost",
+      "canvassSpend": "{actions, plural, one {# personal action} other {# personal actions}}, {funds}",
+      "missingAudience": "The selected audience is no longer available. Choose another audience.",
+      "regionChanged": "The region changed. Refresh the preview before continuing.",
       "fundingSource": "Pay with",
       "personalFunding": "Personal actions and funds",
       "raceFunding": "{office} ({region}) · {actions} campaign actions · {funds} in treasury",

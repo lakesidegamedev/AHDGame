@@ -21,6 +21,11 @@ import {
 import { SubsidySectorSelect } from "@/components/bills/SubsidySectorSelect";
 import { TariffProvisionEditor } from "@/components/bills/TariffProvisionEditor";
 import { EmbargoProvisionEditor } from "@/components/bills/EmbargoProvisionEditor";
+import { CorporateOperatingLimitEditor } from "@/components/bills/CorporateOperatingLimitEditor";
+import {
+  CORPORATE_OPERATING_LIMIT_PERCENT,
+  CORPORATE_OPERATING_LIMIT_TURNS,
+} from "@/lib/corporations/rules/corporateOperatingLimits";
 import {
   toPayload as embargoToPayload,
   validateRows as validateEmbargoRows,
@@ -65,6 +70,8 @@ export function renderGuidedLegislationModalView(
     draft,
     embargoRows,
     tariffRows,
+    operatingLimit,
+    setOperatingLimit,
     tradeMode,
     enabledCountryIds,
     family,
@@ -318,20 +325,20 @@ export function renderGuidedLegislationModalView(
                     />
                   ) : path === "domain" && domain === TRADE_DOMAIN && canOfferTrade ? (
                     <div className="space-y-4">
-                      {canOfferTariffs && (
-                        <div
-                          role="group"
-                          aria-label="Trade restriction type"
-                          className="flex gap-2"
+                      <div
+                        role="group"
+                        aria-label="Trade restriction type"
+                        className="flex flex-wrap gap-2"
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={tradeMode === "embargo"}
+                          onClick={() => setTradeMode("embargo")}
+                          className="rounded-lg border border-card-border px-4 py-2 text-body aria-pressed:border-primary"
                         >
-                          <button
-                            type="button"
-                            aria-pressed={tradeMode === "embargo"}
-                            onClick={() => setTradeMode("embargo")}
-                            className="rounded-lg border border-card-border px-4 py-2 text-body aria-pressed:border-primary"
-                          >
-                            Embargoes
-                          </button>
+                          Embargoes
+                        </button>
+                        {canOfferTariffs && (
                           <button
                             type="button"
                             aria-pressed={tradeMode === "tariff"}
@@ -340,9 +347,23 @@ export function renderGuidedLegislationModalView(
                           >
                             Tariffs
                           </button>
-                        </div>
-                      )}
-                      {canOfferTariffs && tradeMode === "tariff" ? (
+                        )}
+                        <button
+                          type="button"
+                          aria-pressed={tradeMode === "operating_limit"}
+                          onClick={() => setTradeMode("operating_limit")}
+                          className="rounded-lg border border-card-border px-4 py-2 text-body aria-pressed:border-primary"
+                        >
+                          Corporate operating limit
+                        </button>
+                      </div>
+                      {tradeMode === "operating_limit" ? (
+                        <CorporateOperatingLimitEditor
+                          countryId={countryId}
+                          value={operatingLimit}
+                          onChange={setOperatingLimit}
+                        />
+                      ) : canOfferTariffs && tradeMode === "tariff" ? (
                         <TariffProvisionEditor
                           value={tariffRows}
                           onChange={setTariffRows}
@@ -361,6 +382,22 @@ export function renderGuidedLegislationModalView(
                         type="button"
                         className="rounded-lg bg-primary px-4 py-2 text-body font-semibold text-primary-foreground"
                         onClick={() => {
+                          if (tradeMode === "operating_limit") {
+                            if (!operatingLimit.company) {
+                              showToast("Select a foreign company.", "error");
+                              return;
+                            }
+                            if (draft.some((provision) => provision.kind !== "operating_limit")) {
+                              showToast(
+                                "File the operating limit as a standalone national trade bill.",
+                                "error"
+                              );
+                              return;
+                            }
+                            setDraft([{ kind: "operating_limit", row: operatingLimit }]);
+                            setStep("overview");
+                            return;
+                          }
                           if (canOfferTariffs && tradeMode === "tariff") {
                             addTariffsToDraft();
                             return;
@@ -872,7 +909,9 @@ export function renderGuidedLegislationModalView(
                           ? "Edit union-law provision"
                           : hasTariffDraft
                             ? "Edit tariff provisions"
-                            : "Add another provision"}
+                            : draft.some((provision) => provision.kind === "operating_limit")
+                              ? "Edit corporate operating limit"
+                              : "Add another provision"}
                       </button>
                     )}
                   </div>
@@ -883,13 +922,15 @@ export function renderGuidedLegislationModalView(
                           ? `tariff:${provision.row.scopeType}:${provision.row.targetSectorType ?? provision.row.targetOriginCountryId ?? ""}`
                           : provision.kind === "embargo"
                             ? `embargo:${provision.row.action}:${provision.row.targetCountry}:${provision.row.commodity}:${provision.row.direction}`
-                            : provision.kind === "law"
-                              ? provision.family.familyId
-                              : provision.kind === "subsidy"
-                                ? subsidyTargetKey(provision)
-                                : provision.kind === "union_law"
-                                  ? "union_law"
-                                  : provision.tax.existingLegislationTypeId;
+                            : provision.kind === "operating_limit"
+                              ? "operating_limit"
+                              : provision.kind === "law"
+                                ? provision.family.familyId
+                                : provision.kind === "subsidy"
+                                  ? subsidyTargetKey(provision)
+                                  : provision.kind === "union_law"
+                                    ? "union_law"
+                                    : provision.tax.existingLegislationTypeId;
                       return (
                         <div
                           key={key}
@@ -909,13 +950,15 @@ export function renderGuidedLegislationModalView(
                                 : provision.kind === "embargo"
                                   ? formatEmbargoProvisionLabel(embargoToPayload(provision.row))
                                       .summary
-                                  : provision.kind === "law"
-                                    ? provision.option.title
-                                    : provision.kind === "subsidy"
-                                      ? `${provision.action === "subsidy" ? "Grant subsidy" : "End subsidy"}: ${subsidyTargetLabel(provision)}`
-                                      : provision.kind === "union_law"
-                                        ? unionLawLabel(provision.provision)
-                                        : `${provision.tax.title}: ${provision.rate}%`}
+                                  : provision.kind === "operating_limit"
+                                    ? `Limit ${provision.row.company?.name}`
+                                    : provision.kind === "law"
+                                      ? provision.option.title
+                                      : provision.kind === "subsidy"
+                                        ? `${provision.action === "subsidy" ? "Grant subsidy" : "End subsidy"}: ${subsidyTargetLabel(provision)}`
+                                        : provision.kind === "union_law"
+                                          ? unionLawLabel(provision.provision)
+                                          : `${provision.tax.title}: ${provision.rate}%`}
                             </p>
                             <p className="mt-1 text-body-sm text-muted">
                               {provision.kind === "tariff"
@@ -925,15 +968,17 @@ export function renderGuidedLegislationModalView(
                                 : provision.kind === "embargo"
                                   ? formatEmbargoProvisionLabel(embargoToPayload(provision.row))
                                       .description
-                                  : provision.kind === "law"
-                                    ? `${agencyName(provision.family)} · ${money(provision.option.option.annualAllocation)} · ${provision.family.primaryMetricIds.map(metricName).join(", ")}`
-                                    : provision.kind === "subsidy"
-                                      ? provision.action === "subsidy"
-                                        ? `+7.5% profit margin${provision.domesticOnly ? ` · ${domesticOnlyLabel}` : ""}`
-                                        : "Ends the matching active subsidy"
-                                      : provision.kind === "union_law"
-                                        ? "Applies nationally if enacted."
-                                        : `Current ${provision.currentRate}%`}
+                                  : provision.kind === "operating_limit"
+                                    ? `${provision.row.sectorType ? OPERATING_SECTOR_TYPE_LABELS[provision.row.sectorType] : "All industries"} · ${CORPORATE_OPERATING_LIMIT_PERCENT}% capacity · ${CORPORATE_OPERATING_LIMIT_TURNS} turns`
+                                    : provision.kind === "law"
+                                      ? `${agencyName(provision.family)} · ${money(provision.option.option.annualAllocation)} · ${provision.family.primaryMetricIds.map(metricName).join(", ")}`
+                                      : provision.kind === "subsidy"
+                                        ? provision.action === "subsidy"
+                                          ? `+7.5% profit margin${provision.domesticOnly ? ` · ${domesticOnlyLabel}` : ""}`
+                                          : "Ends the matching active subsidy"
+                                        : provision.kind === "union_law"
+                                          ? "Applies nationally if enacted."
+                                          : `Current ${provision.currentRate}%`}
                             </p>
                           </div>
                           <button

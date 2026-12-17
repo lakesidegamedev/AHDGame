@@ -5,7 +5,7 @@ import { boundSession } from "@/lib/db/sessionDb";
 import { MANIFESTO_PLEDGE_COUNT } from "@/lib/db/types/manifesto";
 
 /**
- * Persistence for UK manifestos.
+ * Persistence for party manifestos.
  * Each party has one document per election.
  *
  * A manifesto is created/edited as a DRAFT (lockedAt: null) by the party leader,

@@ -4,6 +4,8 @@
  * the two forms are consulted by costs.ts only when the era year is non-null;
  * flag-off keeps the legacy COST_SCALE_ANCHORS path byte-identical.
  */
+import { HOUSE_SIZE_LAW_ID } from "@/lib/countries/us/elections/rules/houseSize";
+import { PRIME_MINISTER_SUCCESSION_LAW_IDS } from "@/lib/legislature/primeMinisterSuccessionLaw";
 import { successorTaxInstrumentIds } from "@/lib/resetLegislation/successorTaxTypes";
 import { MECHANICAL_TYPE_IDS } from "@/lib/mechanicalLaws/legislation";
 import {
@@ -41,6 +43,9 @@ export const LEGISLATION_COST_CLASS: Record<string, CostClass> = {
   ...Object.fromEntries(MECHANICAL_TYPE_IDS.map((id) => [id, "none" as CostClass])),
   // 2027 to 2040 law types: hand-priced per option (see modernEraLegislation.ts).
   ...MODERN_ERA_COST_CLASSES,
+  ...Object.fromEntries(
+    Object.values(PRIME_MINISTER_SUCCESSION_LAW_IDS).map((id) => [id, "none" as const])
+  ),
   bal_economic_system: "none",
   bal_enterprise_levy: "none",
   bal_foreign_trade: "none",
@@ -399,6 +404,7 @@ export const LEGISLATION_COST_CLASS: Record<string, CostClass> = {
   tr_welfare_state: "gdpFraction",
   us_state_compactness: "none",
   us_state_fairness: "none",
+  [HOUSE_SIZE_LAW_ID]: "none",
   us_state_redistricting_authority: "none",
   yu_defense_appropriations: "gdpFraction",
   yu_economic_system: "none",

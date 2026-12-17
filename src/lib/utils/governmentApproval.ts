@@ -99,6 +99,7 @@ import {
   computeStateApprovalBase,
 } from "./governmentApprovalBase";
 import { loadElectorateGroups, weightingFor } from "./governmentApprovalElectorate";
+import { manifestoDeliveryApproval } from "@/lib/elections/manifestos/deliveryApproval";
 
 export { IS_HIGHER_BETTER } from "./metricScoring";
 export {
@@ -838,6 +839,7 @@ async function snapshotApprovalHistoryInSession(
           offTargetInflationStreak: unionBudget.economicFactors.offTargetInflationStreak,
         })
       : null;
+  const pledgeDeliveryMod = await manifestoDeliveryApproval(db, countryId, turn, tenure.key);
 
   // The war block now contributes one modifier per term rather than one netted
   // total, so its positive terms compete for POSITIVE_MODIFIER_NET_CAP alongside
@@ -855,6 +857,7 @@ async function snapshotApprovalHistoryInSession(
     ...bankFailureMods,
     ...(unionEnforcementMod ? [unionEnforcementMod] : []),
     ...(priceStabilityMod ? [priceStabilityMod] : []),
+    ...(pledgeDeliveryMod ? [pledgeDeliveryMod] : []),
   ];
   const crisisApproval = nationalCrisisApprovalSnapshot(
     approvalDoc?.nationalCrisisApproval,

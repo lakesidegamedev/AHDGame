@@ -10,7 +10,9 @@
  * this reads real buyers.
  */
 import { sizeBuildDemand, fullMixBuildRoom } from "./rules/buildDemandCapacity";
-import { loadBuildDemandProducers } from "./loadBuildDemandProducers";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { BuildDemandRow } from "./rules/fundedBuildDemand";
+import { loadBuildDemandProducers, type BuildDemandScope } from "./loadBuildDemandProducers";
 import type { Db } from "mongodb";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
@@ -59,51 +61,82 @@ export function listsBuildOutputs(supply: Partial<Record<CommodityType, number>>
   return Object.values(supply).some((rate) => typeof rate === "number" && rate > 0);
 }
 
-export async function loadBuildRoomContext(db: Db): Promise<BuildRoomContext> {
-  const [reachableBooks, priceDocs, funded] = await Promise.all([
-    loadReachableBooks(db),
-    commodityPricesCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            commodity: 1,
-            globalSupply: 1,
-            globalDemand: 1,
-            nationalDemand: 1,
-            stateSupply: 1,
-            stateDeliveredSupply: 1,
-            stateDemand: 1,
-          },
-        }
-      )
-      .toArray(),
-    loadFundedBuildDemand(db, undefined, true),
+interface PickerMarkets {
+  world: Pick<GameState, "currentTurn" | "worldEpochId"> | null;
+  supply: Partial<Record<CommodityType, number>>;
+  markets: readonly Pick<State, "_id" | "countryId">[];
+}
+
+export async function loadBuildRoomContext(
+  db: Db,
+  picker?: PickerMarkets
+): Promise<BuildRoomContext> {
+  const world =
+    picker?.world ??
+    (await (
+      await getGameStateCollection(db)
+    ).findOne({ _id: "current" }, { projection: { currentTurn: 1, worldEpochId: 1 } }));
+  const funded = await loadFundedBuildDemand(db, world, true);
+  const rowsByState = new Map<string, BuildDemandRow[]>();
+  const scope: BuildDemandScope = {
+    commodities: new Set(),
+    states: new Set(),
+    countries: new Set(),
+  };
+  if (picker && funded) {
+    for (const market of picker.markets) {
+      const rows = funded.rows(picker.supply, market._id, market.countryId);
+      rowsByState.set(market._id, rows);
+      for (const row of rows) {
+        if (row.unmet == null || row.unmet <= 0) continue;
+        scope.commodities.add(row.commodity);
+        if (row.scope === "regional") scope.states.add(market._id);
+        else scope.countries.add(market.countryId);
+      }
+    }
+  }
+  const needsStores = !picker || !listsBuildOutputs(picker.supply);
+  const [reachableBooks, priceDocs, capacity, storeSales] = await Promise.all([
+    funded ? null : loadReachableBooks(db),
+    funded
+      ? []
+      : commodityPricesCollection(db)
+          .find(
+            {},
+            {
+              projection: {
+                commodity: 1,
+                globalSupply: 1,
+                globalDemand: 1,
+                nationalDemand: 1,
+                stateSupply: 1,
+                stateDeliveredSupply: 1,
+                stateDemand: 1,
+              },
+            }
+          )
+          .toArray(),
+    funded && (!picker || scope.commodities.size)
+      ? loadBuildDemandProducers(db, picker ? scope : undefined)
+      : null,
+    needsStores && world?.worldEpochId && typeof world.currentTurn === "number"
+      ? loadLatestStoreSales(db, world.worldEpochId, world.currentTurn)
+      : null,
   ]);
-  const capacity = funded ? await loadBuildDemandProducers(db) : null;
-  // A store lists no output mix. Its room is household demand routed to stores
-  // that the state's stores could not serve in the last settled turn.
-  const world = await (
-    await getGameStateCollection(db)
-  ).findOne({ _id: "current" }, { projection: { currentTurn: 1, worldEpochId: 1 } });
-  const storeSales =
-    world?.worldEpochId && typeof world.currentTurn === "number"
-      ? await loadLatestStoreSales(db, world.worldEpochId, world.currentTurn)
-      : null;
   const demandRows = (
     supply: Partial<Record<CommodityType, number>>,
     stateId: string,
     countryId: string,
     outputMultiplier = 1
   ) =>
-    funded && capacity && listsBuildOutputs(supply)
+    funded && listsBuildOutputs(supply)
       ? sizeBuildDemand({
-          rows: funded.rows(supply, stateId, countryId),
+          rows: rowsByState.get(stateId) ?? funded.rows(supply, stateId, countryId),
           supply,
           outputMultiplier,
           stateId,
           countryId,
-          producers: capacity.producers,
+          producers: capacity?.producers ?? [],
         })
       : undefined;
   const globalBalances = new Map<CommodityType, Balance>(

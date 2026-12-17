@@ -30,6 +30,10 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { loadGovernmentSupportSeats, tallySeatsByParty } from "./seats";
 import { getLargestParty, hasLostGoverningMajority } from "./rules/seats";
 import { unformGovernmentAndVacatePM } from "./primeMinisterVacancy";
+import {
+  currentPrimeMinisterMandate,
+  supportsPrimeMinisterSuccessionLaw,
+} from "@/lib/legislature/primeMinisterSuccessionLaw";
 
 /**
  * Reset parliamentary government after a lower chamber election completes.
@@ -53,6 +57,7 @@ export async function resetParliamentaryGovernmentAfterElection(
 
   const cycle = (existing?.cycle ?? 0) + 1;
   const currentTurn = gameStateDoc?.currentTurn ?? 0;
+  const mandate = existing ? currentPrimeMinisterMandate(countryId, existing) : undefined;
 
   // Cancel any in-flight votes
   await Promise.all([
@@ -100,7 +105,11 @@ export async function resetParliamentaryGovernmentAfterElection(
           activeVoteId: null,
           noConfidenceCooldown: null,
           updatedAt: now,
+          ...(mandate ? { primeMinisterMandate: mandate } : {}),
         },
+        ...(supportsPrimeMinisterSuccessionLaw(countryId)
+          ? { $unset: { pmSuccessionElectionRequired: "" } }
+          : {}),
       }
     );
   } else {
@@ -144,6 +153,9 @@ export async function resetParliamentaryGovernmentAfterElection(
           createdAt: existing?.createdAt ?? now,
           updatedAt: now,
         },
+        ...(supportsPrimeMinisterSuccessionLaw(countryId)
+          ? { $unset: { pmSuccessionElectionRequired: "" } }
+          : {}),
       },
       { upsert: true }
     );
@@ -170,10 +182,22 @@ export async function updateSeatCountsOnly(db: Db, countryId: CountryId, now: Da
       ? (existing.governingPartyId ?? getLargestParty(seatsByParty))
       : getLargestParty(seatsByParty);
   const cycle = (existing.cycle ?? 0) + 1;
+  const mandate = currentPrimeMinisterMandate(countryId, existing);
 
   await govCol.updateOne(
     { _id: countryId },
-    { $set: { cycle, seatsByParty, governingPartyId, updatedAt: now } }
+    {
+      $set: {
+        cycle,
+        seatsByParty,
+        governingPartyId,
+        updatedAt: now,
+        ...(mandate ? { primeMinisterMandate: mandate } : {}),
+      },
+      ...(supportsPrimeMinisterSuccessionLaw(countryId)
+        ? { $unset: { pmSuccessionElectionRequired: "" } }
+        : {}),
+    }
   );
 }
 

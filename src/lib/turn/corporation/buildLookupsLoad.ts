@@ -8,6 +8,10 @@ import { startExtractionIndependentReads } from "./buildLookupsExtraction";
 import { excludePendingFederationFirms } from "@/lib/world/succession/rules/pendingFirmActivity";
 import type { CorporateSector } from "@/lib/db/types";
 import { sectorIdHex } from "./sectorTurnSharedCache";
+import {
+  applyCorporateOperatingLimits,
+  loadCorporateOperatingLimits,
+} from "@/lib/corporations/foreignOperations/operatingLimits";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { registerGroupCeoTenureKey } from "@/lib/corporations/groups/operator";
 import { registerReservedCorporatePositions } from "@/lib/corporations/corporateOwnership";
@@ -597,6 +601,7 @@ export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnable
 export interface CorporationProductInputs {
   corporations: Corporation[];
   allSectors: CorporateSector[];
+  operatingLimitsBySite?: ReturnType<typeof applyCorporateOperatingLimits>;
   indexSectors: (
     visit?: (sector: CorporateSector, corpId: string) => void
   ) => Map<string, CorporateSector[]>;
@@ -917,25 +922,46 @@ export async function loadCorporationLookupInputs({
           })
           .toArray()
       : Promise.resolve([] as MediaProductProject[]);
-  const sites = Promise.all([corporationsRead, sectorsRead]).then(([corporations, sectors]) => {
-    const { firms, facilities } = excludePendingFederationFirms(corporations, sectors);
-    let groups: Map<string, CorporateSector[]> | undefined;
-    const indexSectors: CorporationProductInputs["indexSectors"] = (visit) => {
-      if (groups && !visit) return groups;
-      const result = groups ?? new Map<string, CorporateSector[]>();
-      for (const sector of facilities) {
-        const corpId = sectorIdHex(sector.corporationId);
-        if (!groups) {
-          const list = result.get(corpId);
-          if (list) list.push(sector);
-          else result.set(corpId, [sector]);
-        }
-        visit?.(sector, corpId);
+  const productionTurn = options?.plantsEnabled ? options.productionTurn : undefined;
+  const operatingLimitsRead =
+    productionTurn != null ? loadCorporateOperatingLimits(db, productionTurn) : Promise.resolve([]);
+  const sites = Promise.all([corporationsRead, sectorsRead, operatingLimitsRead]).then(
+    async ([corporations, sectors, operatingLimits]) => {
+      const { firms, facilities } = excludePendingFederationFirms(corporations, sectors);
+      let operatingLimitsBySite: ReturnType<typeof applyCorporateOperatingLimits>;
+      if (productionTurn != null && operatingLimits.length > 0) {
+        const stateRows = await statesRead;
+        const hostByRegion = new Map(
+          stateRows.flatMap((state) =>
+            state.countryId ? [[String(state._id), state.countryId]] : []
+          )
+        );
+        operatingLimitsBySite = applyCorporateOperatingLimits(
+          facilities,
+          firms,
+          hostByRegion,
+          operatingLimits,
+          productionTurn
+        );
       }
-      return (groups = result);
-    };
-    return { corporations: firms, allSectors: facilities, indexSectors };
-  });
+      let groups: Map<string, CorporateSector[]> | undefined;
+      const indexSectors: CorporationProductInputs["indexSectors"] = (visit) => {
+        if (groups && !visit) return groups;
+        const result = groups ?? new Map<string, CorporateSector[]>();
+        for (const sector of facilities) {
+          const corpId = sectorIdHex(sector.corporationId);
+          if (!groups) {
+            const list = result.get(corpId);
+            if (list) list.push(sector);
+            else result.set(corpId, [sector]);
+          }
+          visit?.(sector, corpId);
+        }
+        return (groups = result);
+      };
+      return { corporations: firms, allSectors: facilities, indexSectors, operatingLimitsBySite };
+    }
+  );
   const manufacturing = manufacturingRead.then(
     (projects) => new Map(projects.map((project) => [project.corporationId, project]))
   );

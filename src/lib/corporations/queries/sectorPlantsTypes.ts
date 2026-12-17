@@ -217,6 +217,7 @@ export interface SectorPlantsSection {
    * every keystroke - and it is the same `computeBuildCost` the command charges.
    */
   activeCapacityPercent?: number;
+  operatingLimit?: { billId: string; percent: number; expiresTurn: number };
   capacityRecovery?: { coldUpkeepFraction: number; coldUpkeepDailyAnchor: number };
   /** Names the missing input when no investment forecast could be built. */
   investmentWithheld?: import("@/lib/corporations/investment/rules").InvestmentWithheldReason;

@@ -332,7 +332,10 @@ export type ProducerPhysicalEnv = Pick<
     Partial<
       Pick<
         CorporationLookups,
-        "exchangeRatesByCurrency" | "econWorkerScaleByCountry" | "conglomerateScopeByCorpId"
+        | "exchangeRatesByCurrency"
+        | "econWorkerScaleByCountry"
+        | "conglomerateScopeByCorpId"
+        | "smallMarketRunningCostDiscountByState"
       >
     >;
 };
@@ -399,6 +402,7 @@ type ProducerMarkets = Map<
   { book: string; referenceUnitPrice: number; maximumInputUnitPrice: number }
 >;
 type WalletRecipients = {
+  market?: LocationMarket;
   scopes: ProducerWalletScope[];
   labourId: string;
   operatingId: string;
@@ -410,8 +414,7 @@ type RecipeRates = {
   neutralRates?: RecipeTechVariant;
 };
 
-type RecipeLocation = {
-  rates: RecipeRates;
+type LocationMarket = {
   marketBases: Map<CommodityType, MarketBase>;
   quotes: Map<RecipePolicyVariant, RecipeMarket>;
 };
@@ -520,8 +523,7 @@ export function createProducerPhysicalScratch(
 ) {
   return {
     strategyRatesCache: new Map<string, Map<string, ReturnType<typeof prepareStrategyRecipe>>>(),
-    stateMarkets: new Map<string, Map<string, Map<CommodityType, MarketBase>>>(),
-    recipeLocations: new Map<string, RecipeLocation>(),
+    stateMarkets: new Map<string, Map<string, LocationMarket>>(),
     payrollRates,
     rateEntriesCache: new WeakMap<object, [string, number][]>(),
     walletRecipients: new Map<
@@ -671,19 +673,12 @@ export function prepareProducerPhysicalSector(input: {
   // Uncapped sites use the original supply object, even when every
   // resource in a capped recipe would also be available.
   const resourceSignature = resources ? resourceSupplySignature(recipe.supply, resources) : -1;
-  const locations = cacheableStrategy ? scratch?.recipeLocations : undefined;
-  const locationKey = locations
-    ? `${sector.stateId}|${countryId}|${operatingType}|${strategyId}|${resourceSignature}`
-    : undefined;
-  let location = locationKey === undefined ? undefined : locations?.get(locationKey);
-  if (!location && locationKey !== undefined) {
-    // Within a turn the underlying market price and book depend on the
-    // state, country and commodity. Bid caps still depend on the recipe.
-    const countryMarkets =
-      scratch?.stateMarkets && turnCacheEntry(scratch.stateMarkets, countryId, () => new Map());
-    // Availability selects the recipe. Quantities, prices and buyer
-    // limits still depend on the plant and its local market.
-    let rates = strategy.byAvailability.get(resourceSignature);
+  // The recipe variant already identifies the strategy, resource mix,
+  // technology and policy. Share one quote index per local market.
+  let rates: RecipeRates | undefined;
+  let location: LocationMarket | undefined;
+  if (cacheableStrategy && scratch?.stateMarkets && strategyGroup) {
+    rates = strategy.byAvailability.get(resourceSignature);
     if (!rates) {
       rates = {
         resourceSupply: resources
@@ -693,29 +688,31 @@ export function prepareProducerPhysicalSector(input: {
       };
       strategy.byAvailability.set(resourceSignature, rates);
     }
-    location = {
-      rates,
-      marketBases: countryMarkets
-        ? turnCacheEntry(countryMarkets, sector.stateId, () => new Map())
-        : new Map(),
-      quotes: new Map(),
-    };
-    locations!.set(locationKey, location);
+    location = recipients.market;
+    if (!location) {
+      const countryMarkets = turnCacheEntry(scratch.stateMarkets, countryId, () => new Map());
+      location = countryMarkets.get(sector.stateId);
+      if (!location) {
+        location = { marketBases: new Map(), quotes: new Map() };
+        countryMarkets.set(sector.stateId, location);
+      }
+      recipients.market = location;
+    }
   }
-  let techVariant = location?.rates.byTech.get(tech);
+  let techVariant = rates?.byTech.get(tech);
   // Plants can have different research and payroll effects while using the
   // same recipe. Only the multipliers on this recipe's commodities feed the
   // rate and quote caches. Keep policy, location and stock checks below.
   const neutralRatesForRecipe =
     !techVariant &&
-    location &&
+    rates &&
     !cachedCommodityEntries(recipe.supply, scratch?.rateEntriesCache).some(
       ([key]) => (tech.outputRateMult[key] ?? 1) !== 1
     ) &&
     !cachedCommodityEntries(recipe.demand, scratch?.rateEntriesCache).some(
       ([key]) => (tech.inputRateMult[key] ?? 1) !== 1
     )
-      ? location.rates
+      ? rates
       : undefined;
   if (neutralRatesForRecipe?.neutralRates) {
     techVariant = neutralRatesForRecipe.neutralRates;
@@ -723,7 +720,7 @@ export function prepareProducerPhysicalSector(input: {
   }
   if (!techVariant) {
     const resourceSupply =
-      location?.rates.resourceSupply ??
+      rates?.resourceSupply ??
       (resources
         ? applyExtractionResourceCapacityToSupply(operatingType, recipe.supply, resources)
         : recipe.supply);
@@ -742,7 +739,7 @@ export function prepareProducerPhysicalSector(input: {
       outputYield: (unitYield * lookups.eraUnitScale) / outputRateValueBasis,
       byPolicy: new Map(),
     };
-    location?.rates.byTech.set(tech, techVariant);
+    rates?.byTech.set(tech, techVariant);
     if (neutralRatesForRecipe) neutralRatesForRecipe.neutralRates = techVariant;
   }
   const { supply, inputYieldSupply, outputYield } = techVariant;
@@ -1331,7 +1328,15 @@ export function prepareProducerPhysicalSector(input: {
     ? (lookups.conglomerateScopeByCorpId?.get(input.corpId ?? corp._id.toString())
         ?.runningCostMultiplier ?? 1)
     : 1;
-  plan.otherOperatingCost = siteBills.running * scopeMultiplier;
+  const smallMarketDiscount =
+    !stateOwned && runningFraction > 0
+      ? (lookups.smallMarketRunningCostDiscountByState?.get(sector.stateId) ?? 0)
+      : 0;
+  // Apply the regional saving to base running costs. Keep idle upkeep and the
+  // separate industry-scope adjustment on their original basis.
+  plan.otherOperatingCost =
+    siteBills.running * scopeMultiplier -
+    Math.max(0, siteBills.running - siteBills.idle) * smallMarketDiscount;
   // Cold upkeep alone: the floor the site bill keeps when short inputs cut the run.
   plan.idleOperatingCost = siteBills.idle;
   if ((corp.operatingReserveBalance ?? 0) > 0) {

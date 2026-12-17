@@ -23,9 +23,19 @@ import {
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 
+export interface HorizontalReviewBasis {
+  buyerRoot: string;
+  targetRoot: string;
+  sectorType: Corporation["type"];
+  buyerMarketShare: number;
+  capPercent: number;
+  lawLevel: number;
+}
+
 export interface LawRejection {
   status: 400;
   error: string;
+  horizontal?: HorizontalReviewBasis;
 }
 
 type ControlFields = Pick<
@@ -212,8 +222,8 @@ export async function assertHorizontalCrossOwnershipAllowed(
       { projection: { corporationId: 1, sectorType: 1, realizedRevenue: 1, revenue: 1 } }
     )
     .toArray();
-  const buyerSectors = new Set<string>();
-  const targetSectors = new Set<string>();
+  const buyerSectors = new Set<Corporation["type"]>();
+  const targetSectors = new Set<Corporation["type"]>();
   const totalRevBySector = new Map<string, number>();
   const buyerRevBySector = new Map<string, number>();
   for (const s of countrySectors) {
@@ -237,8 +247,8 @@ export async function assertHorizontalCrossOwnershipAllowed(
     }
   }
 
-  let firstOverlap: string | null = null;
-  let dominantOverlap: { sectorType: string; sharePct: number } | null = null;
+  let firstOverlap: Corporation["type"] | null = null;
+  let dominantOverlap: { sectorType: Corporation["type"]; sharePct: number } | null = null;
   for (const st of buyerSectors) {
     if (!targetSectors.has(st)) continue;
     if (!firstOverlap) firstOverlap = st;
@@ -256,15 +266,29 @@ export async function assertHorizontalCrossOwnershipAllowed(
   }
   if (!firstOverlap) return null;
 
+  const reviewBasis = (sectorType: Corporation["type"], capPercent: number) => ({
+    buyerRoot,
+    targetRoot,
+    sectorType,
+    capPercent,
+    lawLevel: levels.competition,
+    buyerMarketShare:
+      (100 * (buyerRevBySector.get(sectorType) ?? 0)) / (totalRevBySector.get(sectorType) || 1),
+  });
   if (dominantOverlap) {
     return {
       status: 400,
+      horizontal: reviewBasis(
+        dominantOverlap.sectorType,
+        DOMINANT_HORIZONTAL_CROSS_OWNERSHIP_CAP_PERCENT
+      ),
       error: `Your group already holds ${Math.round(dominantOverlap.sharePct)}% of the ${dominantOverlap.sectorType} industry in ${target.countryId}, so you cannot buy more than ${DOMINANT_HORIZONTAL_CROSS_OWNERSHIP_CAP_PERCENT}% of a competitor in that sector on the open market.`,
     };
   }
   if (generalCap != null && afterPct > generalCap) {
     return {
       status: 400,
+      horizontal: reviewBasis(firstOverlap, generalCap),
       error: `This country's Competition Act caps cross-ownership in a same-sector competitor (${firstOverlap}) at ${generalCap}%. Make a formal acquisition offer for competition review instead of accumulating a larger market stake.`,
     };
   }

@@ -26,6 +26,10 @@
 /** Share of the expected run revenue the advance may finance; the rest absorbs a weaker market. */
 export const SALES_ADVANCE_REVENUE_SHARE = 0.9;
 
+function positive(x: number | undefined): number {
+  return typeof x === "number" && Number.isFinite(x) && x > 0 ? x : 0;
+}
+
 /** One product row of last turn's settled receipt. */
 export interface SalesAdvanceLine {
   commodity: string;
@@ -50,8 +54,6 @@ export function expectedUnitRevenue(
   lastProducts: readonly SalesAdvanceLine[] | null | undefined
 ): number {
   if (!lastProducts || lastProducts.length === 0) return 0;
-  const finite = (x: number | undefined) =>
-    typeof x === "number" && Number.isFinite(x) && x > 0 ? x : 0;
   let total = 0;
   for (const output of outputs) {
     if (!(output.unitsPerOutput > 0)) continue;
@@ -59,14 +61,14 @@ export function expectedUnitRevenue(
       revenue = 0;
     for (const row of lastProducts)
       if (row.commodity === output.commodity) {
-        offered += finite(row.offeredUnits);
+        offered += positive(row.offeredUnits);
         // Units delivered to the company's own sites are offered but not in
         // `revenue`; the sites pay for them, and their inputs sit in the run's
         // bills, so they earn at the captive value.
         revenue +=
-          finite(row.revenue) +
-          finite(row.internalDeliveredUnits) *
-            (finite(row.captiveUnitValue) || finite(row.realizedUnitPrice));
+          positive(row.revenue) +
+          positive(row.internalDeliveredUnits) *
+            (positive(row.captiveUnitValue) || positive(row.realizedUnitPrice));
       }
     if (offered > 0) total += output.unitsPerOutput * (revenue / offered);
   }
@@ -183,8 +185,6 @@ export function salesFundedPlantShares(input: {
    */
   unpaidFixedBills?: number;
 }): { shares: number[]; advance: number } {
-  const positive = (x: number | undefined) =>
-    typeof x === "number" && Number.isFinite(x) && x > 0 ? x : 0;
   const free = positive(input.free);
   const unpaidFixed = positive(input.unpaidFixedBills);
   // The advance is capped by revenue only when the run is judged on expected prices.

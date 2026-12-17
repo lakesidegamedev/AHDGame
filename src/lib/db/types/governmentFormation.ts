@@ -107,6 +107,10 @@ export interface GovernmentFormation {
   snapElectionsUsed?: number;
   /** Turn number of the last snap election. Null if none triggered this appointment. */
   lastSnapElectionTurn?: number | null;
+  /** Confirmed prime minister before any later vacancy, tied to that parliament's cycle. */
+  primeMinisterMandate?: { incumbent: string; cycle: number };
+  /** A mid-term change has triggered the statutory election requirement. */
+  pmSuccessionElectionRequired?: boolean;
 
   // PM vacancy deadline — set when status transitions to "pending".
   // When currentTurn >= pmVacancyDeadlineTurn and no PM has been seated,

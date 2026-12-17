@@ -119,6 +119,39 @@ describe("runCensus (phase)", () => {
     expect(createSystemNewsPost).toHaveBeenCalledTimes(1);
   });
 
+  it("apportions the elected cube-root total and announces the same total", async () => {
+    setup(2030);
+    const { runCensus } = await import("./census");
+    const { createSystemNewsPost } = await import("@/lib/news");
+    const { HOUSE_SIZE_LAW_ID } = await import("@/lib/countries/us/elections/rules/houseSize");
+    const law = db.collection("statePolicies").findOne.mockResolvedValue({ policyOptionIndex: 1 });
+    db.collectionMocks.states!.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        { _id: "CA", population: 100_000_000, houseDistricts: 50 },
+        { _id: "TX", population: 180_000_000, houseDistricts: 38 },
+        { _id: "WY", population: 20_000_000, houseDistricts: 1 },
+        { _id: "DC", population: 50_000_000 },
+      ]),
+    });
+
+    await runCensus(db as unknown as Db, 576);
+
+    const seatOps = db.collectionMocks.states!.bulkWrite.mock.calls[0][0] as Array<{
+      updateOne: { filter: { _id: string }; update: { $set: { houseDistricts: number } } };
+    }>;
+    expect(seatOps.map((op) => op.updateOne.filter._id)).toEqual(["CA", "TX", "WY"]);
+    expect(seatOps.reduce((sum, op) => sum + op.updateOne.update.$set.houseDistricts, 0)).toBe(669);
+    expect(law).toHaveBeenCalledWith(
+      expect.objectContaining({ legislationTypeId: HOUSE_SIZE_LAW_ID, scope: "national" }),
+      expect.anything()
+    );
+    expect(createSystemNewsPost).toHaveBeenCalledWith(
+      expect.stringContaining("669 House seats under the cube-root population rule"),
+      "election",
+      expect.anything()
+    );
+  });
+
   it("no-ops on a non-decennial year (no writes, no news)", async () => {
     setup(2021, undefined);
     const { runCensus } = await import("./census");

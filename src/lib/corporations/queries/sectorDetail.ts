@@ -16,6 +16,11 @@ import { loadSectorDetailContext } from "./sectorDetailContext";
 import { isCorporateOfficer } from "@/lib/corporations/rules/corporateOfficers";
 import { buildSectorDetailPlantsTier } from "./sectorDetailPlantsTier";
 import { RUN_REPORT_STAGE_PROJECTION } from "./sectorRunReport";
+import { loadCorporateOperatingLimits } from "@/lib/corporations/foreignOperations/operatingLimits";
+import {
+  CORPORATE_OPERATING_LIMIT_PERCENT,
+  operatingLimitForSite,
+} from "@/lib/corporations/rules/corporateOperatingLimits";
 
 interface RouteParams {
   params: Promise<{ id: string; sectorId: string }>;
@@ -139,7 +144,10 @@ export async function sectorDetailForViewer(
 
     // Stage 5: plants tier, market actions, and identity are independent given operating context.
     const plantsEnabled = marketAtLeast(await getMarketSystemMode(), "plants");
-    const [plantsTier, marketActions, identity] = await Promise.all([
+    const hostCountryId =
+      context.allStates.find((state) => state._id === sector.stateId)?.countryId ??
+      context.sectorCountryId;
+    const [plantsTier, marketActions, identity, operatingLimits] = await Promise.all([
       buildSectorDetailPlantsTier({
         shouldRedact: context.shouldRedact,
         publicFinancialFog: context.publicFinancialFog,
@@ -212,7 +220,27 @@ export async function sectorDetailForViewer(
         editorialStance,
         operating,
       }),
+      plantsEnabled && hostCountryId !== corporation.countryId
+        ? loadCorporateOperatingLimits(db, operating.currentTurn, hostCountryId)
+        : [],
     ]);
+    const operatingLimit = operatingLimitForSite(
+      operatingLimits,
+      {
+        corporationId: corporation._id.toHexString(),
+        headquartersCountryId: corporation.countryId,
+        hostCountryId,
+        sectorType: sector.sectorType,
+      },
+      operating.currentTurn
+    );
+    if (plantsTier.plants && operatingLimit) {
+      plantsTier.plants.operatingLimit = {
+        billId: operatingLimit.billId,
+        percent: CORPORATE_OPERATING_LIMIT_PERCENT,
+        expiresTurn: operatingLimit.expiresTurn,
+      };
+    }
 
     const payload: Record<string, unknown> = await buildSectorDetailPayload({
       corporation,

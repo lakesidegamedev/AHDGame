@@ -1,3 +1,5 @@
+import { migration as houseApportionmentLaw } from "./entries/2026-12-17-house-apportionment-law";
+import { migration as primeMinisterSuccessionLaws } from "./entries/2026-12-17-prime-minister-succession-laws";
 import { migration as foundingLimitWiki } from "./entries/2026-12-16-founding-limit-wiki";
 import { migration as turnHistoryIndexes } from "./entries/2026-12-16-turn-history-indexes";
 import { migration as turnQueueIndexes } from "./entries/2026-12-16-turn-queue-indexes";
@@ -81,6 +83,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
  * safely separated during a deploy.
  */
 export const REQUIRED_STARTUP_MIGRATIONS: readonly Migration[] = [
+  primeMinisterSuccessionLaws,
   dualCandidacyGuards,
   nationalizationSiteIdentity,
   // The Competition, Subsidiary Limits and Foreign Investment Acts must exist
@@ -161,6 +164,7 @@ export const REQUIRED_STARTUP_MIGRATIONS: readonly Migration[] = [
   unifyResetTreasuryCash,
   recoverTreasuryReceipts,
   foundingLimitWiki,
+  houseApportionmentLaw,
 ];
 
 /** Index metadata can disappear on reset even when migration markers survive. */

@@ -45,6 +45,8 @@ Say you offer ₳40,000,000 for a rival with a reference valuation of ₳36,000,
 
 ## When the minister steps in
 
+**US share-stake review.** If the Competition Act blocks a corporate at-market purchase of a non-controlling stake, enter the desired buy quantity and choose **Request AG review**. Subsidiaries count when checking which markets overlap. The US Attorney General can clear or block the requested maximum holding from the office queue. There is no automatic ruling. Filing reserves neither cash nor shares. After clearance, make a separate at-market purchase at the current quote. This does not clear a controlling purchase, a limit order, a private listing offer, or a full acquisition.
+
 **Why it exists.** Without a check, one player could buy every rival in an industry. The review gives a country's competition authority a say before that happens.
 
 **When it applies.** Both corporations must be privately owned. The target's country must not be a command economy, must have a competition law, and must have the reviewing seat in the current era. The seat can be empty or held by a computer-run party: the review still opens and the timeout bands decide it. Review is checked at the moment two firms would combine, for an agreed acquisition and for the squeeze-out that ends a hostile takeover.

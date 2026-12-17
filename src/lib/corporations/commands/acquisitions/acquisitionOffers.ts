@@ -106,6 +106,7 @@ export async function proposeAcquisitionOffer(
           acquirerCorporationId: acquirer._id,
           targetCorporationId: target._id,
           status: "blocked",
+          crossOwnership: { $exists: false },
         },
         { projection: { _id: 1 } }
       );

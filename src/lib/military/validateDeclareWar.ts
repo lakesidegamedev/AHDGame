@@ -3,7 +3,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { findWarBetween } from "@/lib/military/findWarBetween";
 import { activeTruceExpiry } from "@/lib/military/truce";
 import { isSelectableWarGoal, WAR_DECLARATION_COOLDOWN_TURNS } from "@/lib/military/warGoals";
-import { isCountryEnabledForPlayers } from "@/lib/countryAccess";
+import { listWarDeclarationTargets } from "@/lib/military/warDeclarationTargets";
 import { allianceBarBetween } from "@/lib/military/allianceBar";
 import type { Bill } from "@/lib/db/types/legislation";
 import { billsCollection } from "@/lib/db/repositories/bills";
@@ -31,15 +31,11 @@ export async function validateDeclareWar(
   if (target === sourceCountry) {
     return { ok: false, status: 400, error: "A country cannot declare war on itself." };
   }
-  // Only player-enabled countries can be fought. COUNTRY_CONFIGS also holds
-  // sub-national entities (SCO, WAL) and countries an admin has not switched on, and
-  // accepting those would open a war nobody can play the other side of. Read from
-  // countryGameStates so an admin flip takes effect with no redeploy.
-  if (!(await isCountryEnabledForPlayers(db, target as CountryId))) {
+  if (!(await listWarDeclarationTargets(db)).some(({ countryId }) => countryId === target)) {
     return {
       ok: false,
       status: 400,
-      error: "That country is not open to players and cannot be declared war on.",
+      error: "That country has no active territory in this world.",
     };
   }
   if (!p.warGoal || !isSelectableWarGoal(p.warGoal)) {
