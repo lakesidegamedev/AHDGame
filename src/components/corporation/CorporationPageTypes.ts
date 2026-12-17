@@ -343,6 +343,8 @@ export interface CorporationDetail {
   shareEscrowBalance?: number;
   /** Local-currency amount auto-funded from treasury into escrow each turn (escrow mode). */
   escrowFundingPerTurn?: number;
+  operatingReserveBalance?: number;
+  operatingReserveFundingPerTurn?: number;
   /**
    * Most recent per-turn net income in the corp's local currency. Drives the
    * escrow auto-funding warning in the CEO Budget panel. Undefined for legacy
@@ -1021,6 +1023,7 @@ export interface HeldBondSummary {
 export interface BalanceSheet {
   assets: {
     cashOnHand: number;
+    operatingReserveBalance?: number;
     sectorNPVs: Array<{
       sectorId: string;
       stateId: string;

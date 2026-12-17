@@ -364,7 +364,8 @@ export function settleCorporationAccounts(
       // Cash that subsequently arrives is a real retained asset and belongs in
       // tangible book; subtracting it again double-counts dilution.
       liquidCapitalAnchor: valuationCashAnchor(
-        s.liquidCapitalAnchorAfterIncome,
+        s.liquidCapitalAnchorAfterIncome +
+          corpCapitalToAnchor(s.operatingReserveBalanceLocal ?? 0, code, rate),
         context.lookups.honestBalanceSheetsStage ?? 0
       ),
       bankEquityAnchor,

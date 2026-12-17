@@ -724,6 +724,14 @@ async function completeMergeTransition(
   }
 
   if (!survivorAlreadySettled) {
+    const sourceReserve = fromCorp.operatingReserveBalance ?? 0;
+    if (sourceReserve > 0) {
+      toInc.operatingReserveBalance = anchorToCorpLiquidCapital(
+        corpLiquidCapitalToAnchor(sourceReserve, fromCorp, srcFx),
+        toCorp,
+        destFx
+      );
+    }
     if (switchedCeoFromAbsorbed && fromCorp.ceoId) {
       if (toCorp.ceoId && !toCorp.ceoId.equals(fromCorp.ceoId)) {
         await closeCeoTenure(db, toId, { holderId: toCorp.ceoId, turn });

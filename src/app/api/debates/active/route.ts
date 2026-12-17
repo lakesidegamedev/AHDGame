@@ -5,6 +5,8 @@ import { handleRouteError } from "@/lib/api/errors";
 import { getDebateSessionsCollection } from "@/lib/db/collections/debateSessions";
 import type { DebateParticipant, DebateSession } from "@/lib/db/types/debateSession";
 import { DEBATE_STRATEGIES, DEBATE_STRATEGY_META } from "@/lib/debate/debateScoring";
+import { getPresidentialPolicyDebates } from "@/lib/debate/presidentialPolicyDebates";
+import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import type { ObjectId } from "mongodb";
 
 function mySide(session: DebateSession, characterId: ObjectId): "challenger" | "opponent" | null {
@@ -47,9 +49,12 @@ export async function GET(request: Request) {
       ],
     };
 
-    const [activeDoc, resolvedDoc] = await Promise.all([
+    const [activeDoc, resolvedDoc, policyDebates] = await Promise.all([
       sessions.findOne({ status: "awaitingStrategies", ...participantFilter }),
       sessions.findOne({ status: "resolved", ...participantFilter }, { sort: { resolvedAt: -1 } }),
+      character.countryId === COUNTRY_CONFIGS.US.id
+        ? getPresidentialPolicyDebates(db, character._id)
+        : [],
     ]);
 
     let active = null;
@@ -85,7 +90,10 @@ export async function GET(request: Request) {
       };
     }
 
-    return NextResponse.json({ active, lastResolved });
+    return NextResponse.json(
+      { active, lastResolved, policyDebates },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (error) {
     return handleRouteError(error);
   }

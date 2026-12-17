@@ -33,6 +33,7 @@ import {
 } from "./broadcast";
 import { notifyPlayerEventOffered, notifyPlayerEventResolved } from "./notifications";
 import { processDebateChallenges } from "@/lib/debate/processDebateChallenges";
+import { resolvePresidentialPolicyDebate } from "@/lib/debate/presidentialPolicyDebates";
 import { sweepExpiredDebates } from "@/lib/debate/debateSessionLifecycle";
 import { makeSeededRng } from "@/lib/events/substrate/rng";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -207,6 +208,7 @@ export async function processPlayerRandomEventsTurn(
   }
 ): Promise<PlayerRandomEventsTurnResult> {
   await processLotteryAnnuities(db, currentTurn);
+  await resolvePresidentialPolicyDebate(db, currentTurn, new Date());
   const sweepResult = await sweepExpiredWithNotifications(
     db,
     currentTurn,

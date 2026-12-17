@@ -479,6 +479,7 @@ export const ECONOMY_RESET_KEEP_COLLECTIONS: readonly string[] = Object.freeze([
   "ukDevolution",
   "ukGovernment",
   "ukJudicialReviewCases",
+  "japanSupremeCourt",
   "ukLeadershipChallenges",
   "ukNhsState",
   "ukPartyConferences",

@@ -33,6 +33,7 @@ export async function deleteDissolvedCorporation(
         countryOwnerId: 1,
         ownershipState: 1,
         liquidCapital: 1,
+        operatingReserveBalance: 1,
         liquidCurrencyCode: 1,
         sharePrice: 1,
         totalShares: 1,
@@ -50,7 +51,7 @@ export async function deleteDissolvedCorporation(
       corpId: corporationId.toString(),
       currency: snapshotCorporationCurrency(closing),
     },
-    amount: -(closing.liquidCapital ?? 0),
+    amount: -((closing.liquidCapital ?? 0) + (closing.operatingReserveBalance ?? 0)),
     now,
     site,
   });

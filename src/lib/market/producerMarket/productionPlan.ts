@@ -81,6 +81,8 @@ export interface ProductionPlan {
    * down to this floor; absent, the site bill is not trued up.
    */
   idleOperatingCost?: number;
+  /** Ongoing upkeep portion of otherOperatingCost, excluding regulatory charges. */
+  reserveEligibleUpkeep?: number;
   overproductionMaintenance?: OverproductionMaintenancePlan;
   labourRecipientAccountId: string;
   operatingRecipientAccountId: string;
@@ -249,6 +251,8 @@ export interface ProducerOperatingResult {
   inventoryWriteOff: number;
   labourPaid: number;
   otherOperatingPaid: number;
+  /** Paid upkeep and maintenance, excluding the regulatory share of the site bill. */
+  reserveEligibleUpkeepPaid?: number;
   labourArrears: number;
   otherOperatingArrears: number;
   operatingArrears: number;

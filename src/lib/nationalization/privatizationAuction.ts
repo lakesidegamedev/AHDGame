@@ -400,10 +400,18 @@ export async function reabsorbSpunOutCorp(
   await settleConstructionBorrowerTransfers(db, constructionTransfers);
 
   // Residual cash → the primary NatCorp (money conservation).
-  if ((shell.liquidCapital ?? 0) > 0) {
+  const shellCash = shell.liquidCapital ?? 0;
+  const shellReserve = shell.operatingReserveBalance ?? 0;
+  if (shellCash > 0 || shellReserve > 0) {
     const primary = await corporationsCollection(db).findOneAndUpdate(
       { _id: primaryNationalCorporationId },
-      { $inc: { liquidCapital: shell.liquidCapital }, $set: { updatedAt: now } },
+      {
+        $inc: {
+          liquidCapital: shellCash,
+          ...(shellReserve > 0 && { operatingReserveBalance: shellReserve }),
+        },
+        $set: { updatedAt: now },
+      },
       { projection: { liquidCurrencyCode: 1 } }
     );
     if (primary) {
@@ -414,7 +422,7 @@ export async function reabsorbSpunOutCorp(
           corpId: primaryNationalCorporationId.toString(),
           currency: snapshotCorporationCurrency(primary),
         },
-        amount: shell.liquidCapital,
+        amount: shellCash + shellReserve,
         now,
         site: "privatizationAuction:reabsorb",
       });
