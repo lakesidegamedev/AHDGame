@@ -193,4 +193,65 @@ describe("GET /api/discord-bot/marketshare", () => {
     // And the genuinely larger corp ranks first, which is the reported symptom.
     expect(json.companies[0].corporationName).toBe("Real Giant");
   });
+
+  it("suggests the linked active character's home currency instead of the account's first country", async () => {
+    db.collectionMocks.states = db.collection("states");
+    db.collectionMocks.states.find.mockReturnValue(makeCursor([]));
+    db.collectionMocks.corporateSectors = db.collection("corporateSectors");
+    db.collectionMocks.corporateSectors.find.mockReturnValue(makeCursor([]));
+    db.collectionMocks.exchangeRates = db.collection("exchangeRates");
+    db.collectionMocks.exchangeRates.find.mockReturnValue(makeCursor([]));
+    const userId = new ObjectId();
+    const characterId = new ObjectId();
+    db.collectionMocks.users = db.collection("users");
+    db.collectionMocks.users.findOne.mockResolvedValue({
+      _id: userId,
+      accountCountryId: "JP",
+      activeCharacterId: characterId,
+      activeCharacterType: "character",
+    });
+    db.collectionMocks.characters = db.collection("characters");
+    db.collectionMocks.characters.findOne.mockResolvedValue({
+      _id: characterId,
+      countryId: "US",
+    });
+
+    const request = new Request(
+      "https://example.com/api/discord-bot/marketshare?type=defense&discordId=discord-1"
+    );
+    const { GET } = await import("./route");
+    const json = await (await GET(request)).json();
+    expect(json.suggestedCurrencyCode).toBe("USD");
+  });
+
+  it("suggests the linked active character's explicit display currency", async () => {
+    db.collectionMocks.states = db.collection("states");
+    db.collectionMocks.states.find.mockReturnValue(makeCursor([]));
+    db.collectionMocks.corporateSectors = db.collection("corporateSectors");
+    db.collectionMocks.corporateSectors.find.mockReturnValue(makeCursor([]));
+    db.collectionMocks.exchangeRates = db.collection("exchangeRates");
+    db.collectionMocks.exchangeRates.find.mockReturnValue(makeCursor([]));
+    const userId = new ObjectId();
+    const characterId = new ObjectId();
+    db.collectionMocks.users = db.collection("users");
+    db.collectionMocks.users.findOne.mockResolvedValue({
+      _id: userId,
+      accountCountryId: "JP",
+      activeCharacterId: characterId,
+      activeCharacterType: "character",
+    });
+    db.collectionMocks.characters = db.collection("characters");
+    db.collectionMocks.characters.findOne.mockResolvedValue({
+      _id: characterId,
+      countryId: "JP",
+      displayCurrencyPreference: "USD",
+    });
+
+    const request = new Request(
+      "https://example.com/api/discord-bot/marketshare?type=defense&discordId=discord-2"
+    );
+    const { GET } = await import("./route");
+    const json = await (await GET(request)).json();
+    expect(json.suggestedCurrencyCode).toBe("USD");
+  });
 });
