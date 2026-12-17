@@ -50,6 +50,18 @@ describe("processInactiveShareholderShares", () => {
       now: NOW,
       forexEnabled: false,
     });
+    expect(db.collection("corporations").find).toHaveBeenCalledWith(
+      { "shareholders.characterId": { $exists: true } },
+      {
+        batchSize: 2500,
+        projection: {
+          _id: 1,
+          ceoId: 1,
+          userId: 1,
+          shareholders: expect.objectContaining({ $map: expect.any(Object) }),
+        },
+      }
+    );
     expect(result.usersProcessed).toBe(0);
     expect(releaseMock).not.toHaveBeenCalled();
     expect(cleanupMock).not.toHaveBeenCalled();

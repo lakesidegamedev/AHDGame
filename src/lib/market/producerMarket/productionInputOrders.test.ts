@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import * as laneBooks from "./laneQuoteBook";
+import { laneKeyOf } from "./laneKey";
 import * as feasibility from "./productionFeasibilityRules";
 import {
   inputOrderId,
@@ -109,6 +111,33 @@ function setup(plans: ProductionPlan[], maximum: number, priority?: number) {
 }
 
 describe("production input order stock indexes", () => {
+  it("counts the public bid once and only excludes demand on lanes the buyer sells", () => {
+    const books = vi.spyOn(laneBooks, "compileLaneQuoteBooks");
+    try {
+      const manual = { kind: "manual", unitPrice: 5 } as const;
+      const maker = plan("maker", {
+        inputs: [recipe("iron", "world", 1), recipe("coal", "world", 1)],
+        inputStock: [{ commodity: "coal", units: 2, value: 0 }],
+        outputs: [output("chemicals", "world", 1, manual)],
+      });
+      const mine = plan("mine", {
+        outputs: [output("iron", "world", 1, manual), output("coal", "local", 1, manual)],
+      });
+      const { orders } = setup([maker, mine], 2);
+      const [demand] = books.mock.calls[0];
+      const iron = demand.get(laneKeyOf("iron", "world"))!;
+      const bid = orders.find((o) => o.id === inputOrderId("maker", "iron"))!;
+      expect(orders.some((o) => o.supplierOfferId === supplier.id)).toBe(true);
+      expect(bid.units).toBeGreaterThan(0);
+      expect([...iron.levels]).toEqual([[5, bid.units]]);
+      expect(iron.owners.get("company")?.get(5)).toBe(bid.units);
+      expect(demand.get(laneKeyOf("coal", "world"))?.owners.size).toBe(0);
+      expect(demand.get(laneKeyOf("chemicals", "world"))?.levels.get(4.5)).toBe(7);
+    } finally {
+      books.mockRestore();
+    }
+  });
+
   it("keeps empty stocks independent of repeated balances in the same lane", () => {
     const steel = output("steel", "world", 1, { kind: "manual", unitPrice: 5 });
     const empty = { commodity: "iron", units: 0, value: 0 };

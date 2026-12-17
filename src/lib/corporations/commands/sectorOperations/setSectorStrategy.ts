@@ -1,3 +1,5 @@
+import { withCorporateOfficerOrCeo } from "@/lib/api/corporations/corporateOfficerAuth";
+import { isCorporateOfficer } from "@/lib/corporations/rules/corporateOfficers";
 import { quoteSectorRetool } from "./quoteSectorRetool";
 import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
 import { requireSpendableCorporateCash } from "@/lib/api/corporations/requireSpendableCash";
@@ -86,6 +88,20 @@ export async function setSectorStrategy(request: Request, { params }: RouteParam
     const { corporation } = resolved;
     const cashBlock = requireSpendableCorporateCash(corporation);
     if (cashBlock) return cashBlock;
+
+    if (isCorporateOfficer(corporation, auth.user, "operations")) {
+      if (!ObjectId.isValid(sectorId)) return errorResponse(400, "Invalid sector ID");
+      return withCorporateOfficerOrCeo(
+        db,
+        corporation,
+        auth.user,
+        "operations",
+        (db, corporation) =>
+          retoolOwnedSector(db, corporation, new ObjectId(sectorId), strategyId, {
+            userId: auth.user.userId,
+          })
+      );
+    }
 
     const authorized = await requireCeoOrDirectingParent(db, corporation, auth.user);
     if (!authorized.ok) return authorized.response;

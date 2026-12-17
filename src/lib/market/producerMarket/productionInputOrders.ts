@@ -320,6 +320,7 @@ export function buildProducerInputOrders({
   // Everything about a plant's input orders except the units is fixed for the
   // turn; pre-build monomorphic base order objects once so every trial's
   // inputOrders() call avoids conditional spreads and repeated map lookups.
+  const openingOrders = orders.length;
   let totalInputOrderCount = 0;
   const emptyIndices = new Int32Array(0);
   const planningRows: PlanningInputRow[][] = [];
@@ -537,22 +538,21 @@ export function buildProducerInputOrders({
     );
   // Aggregate identical limits once. Retaining one demand object per buyer
   // per seller makes an otherwise modest world use quadratic memory.
-  const sellingAccounts = new Map<string, Set<string>>();
+  const sellingLanes = new Map<string, Set<string>>();
   for (const plan of plans)
     for (const output of plan.outputs) {
       const lane = laneFor(output.commodity, output.book);
-      let accounts = sellingAccounts.get(lane);
-      if (!accounts) sellingAccounts.set(lane, (accounts = new Set()));
-      accounts.add(plan.accountId);
+      let sold = sellingLanes.get(plan.accountId);
+      if (!sold) sellingLanes.set(plan.accountId, (sold = new Set()));
+      sold.add(lane);
     }
   const demandBooks: QuoteVolumes = new Map();
   // All of a buyer's bids use the same opening funds and requested spend.
   // Consecutive inputs for one plant can share the division and lookups.
   let previousBuyer: string | undefined;
   let fundedShare = 0;
-  for (const order of orders) {
-    if (order.supplierOfferId) continue;
-    const lane = laneFor(order.commodity, order.book);
+  let buyerSales: Set<string> | undefined;
+  const recordDemand = (order: PurchaseOrder, lane: string) => {
     let book = demandBooks.get(lane);
     if (!book) {
       book = { levels: new Map(), owners: new Map(), sortedPrices: [] };
@@ -561,6 +561,7 @@ export function buildProducerInputOrders({
     const price = order.maximumUnitPrice;
     if (previousBuyer !== order.accountId) {
       previousBuyer = order.accountId;
+      buyerSales = sellingLanes.get(order.accountId);
       fundedShare = Math.min(
         1,
         ((cash.get(order.accountId) ?? 0) + (inputCredit[order.accountId] ?? 0)) /
@@ -573,11 +574,21 @@ export function buildProducerInputOrders({
         price > 0 ? (order.maximumSpend ?? Number.MAX_VALUE) / price : order.units
       ) * fundedShare;
     book.levels.set(price, (book.levels.get(price) ?? 0) + units);
-    if (sellingAccounts.get(lane)?.has(order.accountId)) {
+    if (buyerSales?.has(lane)) {
       const owned = book.owners.get(order.accountId) ?? new Map<number, number>();
       owned.set(price, (owned.get(price) ?? 0) + units);
       book.owners.set(order.accountId, owned);
     }
+  };
+  // Keep the original addition order. Every reservation has a supplier, so
+  // only the public order of each appended recipe contributes to open demand.
+  for (let i = 0; i < openingOrders; i++) {
+    const order = orders[i];
+    if (!order.supplierOfferId) recordDemand(order, laneFor(order.commodity, order.book));
+  }
+  for (let i = 0; i < inputOrderRows.length; i++) {
+    const row = inputOrderRows[i];
+    recordDemand(row.basePublicOrder, row.lane);
   }
   for (const book of demandBooks.values())
     book.sortedPrices = [...book.levels.keys()].sort((a, b) => a - b);

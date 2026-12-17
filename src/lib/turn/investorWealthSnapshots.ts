@@ -40,6 +40,7 @@ import {
   loadFundValueByCharacter,
 } from "@/lib/wealth/computeCharacterWealth";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
+import { characterShareProjection } from "@/lib/corporations/characterShareProjection";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -66,7 +67,7 @@ export async function generateInvestorRankingSnapshot(currentTurn: number, db?: 
   // comparable USD-equivalent wealth.
   const [corporations, fxByCurrency] = await Promise.all([
     corporationsCollection(database)
-      .find({ "shareholders.0": { $exists: true } })
+      .find({ "shareholders.0": { $exists: true } }, { batchSize: 2500 })
       .project<{
         _id: ObjectId;
         shareholders: Array<{ characterId: ObjectId; shares: number }>;
@@ -75,8 +76,7 @@ export async function generateInvestorRankingSnapshot(currentTurn: number, db?: 
         countryId?: string;
       }>({
         _id: 1,
-        "shareholders.characterId": 1,
-        "shareholders.shares": 1,
+        shareholders: characterShareProjection,
         sharePrice: 1,
         liquidCurrencyCode: 1,
         countryId: 1,

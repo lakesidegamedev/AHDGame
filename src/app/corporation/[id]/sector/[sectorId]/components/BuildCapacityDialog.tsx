@@ -64,6 +64,7 @@ interface BuildCapacityDialogProps {
   submitting: boolean;
   /** Server-side error text from the last attempt, or empty. */
   errorMessage: string;
+  allowFinancing?: boolean;
   onWithdrawFinancing?: (claimId: string) => void;
   onSubmit: (units: number, financing?: ConstructionFinanceRequest) => void;
 }
@@ -114,6 +115,7 @@ export default function BuildCapacityDialog({
   strategySiteActions,
   submitting,
   errorMessage,
+  allowFinancing = true,
   onSubmit,
   onWithdrawFinancing,
 }: BuildCapacityDialogProps) {
@@ -833,7 +835,7 @@ export default function BuildCapacityDialog({
                 {t("arrivalLinear", { turns: arrivals.lastInTurns })}
               </p>
             )}
-            {open && q.financing && (
+            {open && allowFinancing && q.financing && (
               <ConstructionFinanceControls
                 view={q.financing}
                 totalAnchor={preview.financedTotal}
