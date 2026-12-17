@@ -1,4 +1,5 @@
 import { RETAINED_PROFIT_SHARE } from "@/lib/market/producerMarket/profitDistributionRules";
+import { allocateOperatingExpense } from "@/lib/corporations/rules/protectedOperatingFunds";
 
 /** Reserve current taxes before old payables or spendable corporate cash. */
 export function planCorporateTaxPriority(input: {
@@ -10,6 +11,7 @@ export function planCorporateTaxPriority(input: {
   priorTax: Readonly<Record<string, number>>;
   priorOperating: number;
   priorOperatingByCurrency?: Readonly<Record<string, { amount: number; localPerAnchor: number }>>;
+  protectedOperatingFunds?: number;
   distributionRequested?: number;
   /**
    * gameConfig.nppDividendAfterTaxStage >= 1. The request is sized on pre-tax
@@ -59,7 +61,12 @@ export function planCorporateTaxPriority(input: {
   };
   const currentPaid = allocate(input.currentTax);
   const operatingDue = Math.max(0, -gross);
-  const operatingPaid = Math.min(available, operatingDue);
+  const operating = allocateOperatingExpense({
+    liquid: available,
+    reserve: input.protectedOperatingFunds ?? 0,
+    eligibleCost: operatingDue,
+  });
+  const operatingPaid = operating.liquidPaid;
   available = Math.max(0, available - operatingPaid);
   const priorTaxPaid = allocate(input.priorTax);
   const priorOperatingPaid = Math.min(available, priorOperating);
@@ -91,7 +98,8 @@ export function planCorporateTaxPriority(input: {
         Math.max(0, amount - (currentPaid[country] ?? 0)),
       ])
     ),
-    operatingUnpaid: Math.max(0, operatingDue - operatingPaid),
+    operatingUnpaid: operating.unpaid,
+    protectedOperatingPaid: operating.reservePaid,
     priorOperatingPaid,
     priorOperatingPaidByCurrency: Object.fromEntries(
       Object.entries(input.priorOperatingByCurrency ?? {}).map(([currency, row]) => [

@@ -40,10 +40,11 @@ export async function settleCorporateTaxPriority(
   const unique = new Set(snapshots.map((row) => row.corpId.toHexString()));
   if (unique.size !== snapshots.length)
     throw new Error("Duplicate corporate tax settlement target");
-  const updateSnapshot = (row: CorpSnapshot, cash: number) => {
+  const updateSnapshot = (row: CorpSnapshot, cash: number, operatingReserve: number) => {
     row.operatingCashLedgerOwnedBySettlement = true;
     row.liquidCapital = cash;
     row.liquidCapitalAnchorAfterIncome = cash / row.operatingCashLocalPerAnchor!;
+    row.operatingReserveBalanceLocal = operatingReserve;
   };
   const noCurrentTax = (row: CorpSnapshot) => {
     for (const amount of row.federalTaxByCountryAnchor?.values() ?? [])
@@ -70,7 +71,7 @@ export async function settleCorporateTaxPriority(
     const live = await corporationsCollection(db)
       .find(
         { _id: { $in: [...inactive.values()].map((row) => row.corpId) } },
-        { projection: TAX_CASH_PROJECTION }
+        { projection: taxCashProjection(inactive.values()) }
       )
       .toArray();
     const skipped = new Set<string>();
@@ -89,7 +90,7 @@ export async function settleCorporateTaxPriority(
       const id = corp._id.toHexString();
       const row = inactive.get(id);
       if (!row) continue;
-      updateSnapshot(row, corp.liquidCapital);
+      updateSnapshot(row, corp.liquidCapital, corp.operatingReserveBalance ?? 0);
       skipped.add(id);
     }
     if (skipped.size) snapshots = snapshots.filter((row) => !skipped.has(row.corpId.toHexString()));
@@ -127,8 +128,8 @@ export async function settleCorporateTaxPriority(
       settleCorporateTaxPriorityBatch(db, rows, turn, now, context, source)
     );
     for (const row of rows) {
-      const cash = closing.get(row.corpId.toHexString());
-      if (cash !== undefined) updateSnapshot(row, cash);
+      const balances = closing.get(row.corpId.toHexString());
+      if (balances) updateSnapshot(row, balances.cash, balances.operatingReserve);
     }
   });
 }
@@ -139,6 +140,18 @@ const TAX_CASH_PROJECTION = {
   operatingCashArrearsByCurrency: 1,
   federalTaxArrearsAnchorByCountry: 1,
 } as const;
+
+function taxCashProjection(rows: Iterable<CorpSnapshot>) {
+  for (const row of rows) {
+    if (
+      (row.operatingReserveBalanceLocal ?? 0) > 0 ||
+      (row.protectedOperatingLossLimitLocal ?? 0) > 0
+    ) {
+      return { ...TAX_CASH_PROJECTION, operatingReserveBalance: 1 };
+    }
+  }
+  return TAX_CASH_PROJECTION;
+}
 
 async function settleCorporateTaxPriorityBatch(
   db: Db,
@@ -163,16 +176,19 @@ async function settleCorporateTaxPriorityBatch(
           { _id: { $in: rows.map((row) => row.corpId) } },
           {
             session,
-            projection: TAX_CASH_PROJECTION,
+            projection: taxCashProjection(rows),
           }
         )
         .toArray();
       const byId = new Map<string, (typeof corporations)[number]>();
-      const closing = new Map<string, number>();
+      const closing = new Map<string, { cash: number; operatingReserve: number }>();
       for (const corp of corporations) {
         const id = corp._id.toHexString();
         byId.set(id, corp);
-        closing.set(id, corp.liquidCapital);
+        closing.set(id, {
+          cash: corp.liquidCapital,
+          operatingReserve: corp.operatingReserveBalance ?? 0,
+        });
       }
       const corpOps: AnyBulkWriteOperation<Corporation>[] = [];
       const treasury = new Map<string, number>();
@@ -204,6 +220,13 @@ async function settleCorporateTaxPriorityBatch(
           currentTax: Object.fromEntries(row.federalTaxByCountryAnchor ?? []),
           priorTax: corp.federalTaxArrearsAnchorByCountry ?? {},
           priorOperating: 0,
+          protectedOperatingFunds:
+            source === "operating"
+              ? Math.min(
+                  row.protectedOperatingLossLimitLocal ?? 0,
+                  corp.operatingReserveBalance ?? 0
+                )
+              : 0,
           priorOperatingByCurrency: Object.fromEntries(
             Object.entries(corp.operatingCashArrearsByCurrency ?? {})
               .filter(([, amount]) => amount > 0)
@@ -222,12 +245,16 @@ async function settleCorporateTaxPriorityBatch(
           ),
           ...(row.distributionAfterTax ? { distributionAfterTax: true } : {}),
         });
-        closing.set(corp._id.toHexString(), plan.cash);
+        closing.set(corp._id.toHexString(), {
+          cash: plan.cash,
+          operatingReserve: (corp.operatingReserveBalance ?? 0) - plan.protectedOperatingPaid,
+        });
         const hasTax = (amounts: Readonly<Record<string, number | undefined>>) =>
           Object.values(amounts).some((amount) => (amount ?? 0) > 0);
         if (
           plan.gross === 0 &&
           plan.operatingPaid === 0 &&
+          plan.protectedOperatingPaid === 0 &&
           plan.operatingUnpaid === 0 &&
           plan.priorOperatingPaid === 0 &&
           plan.distributionPaid === 0 &&
@@ -245,6 +272,8 @@ async function settleCorporateTaxPriorityBatch(
           pendingOperatingCash: -(corp.pendingOperatingCash ?? 0),
           ["operatingCashArrearsByCurrency." + currency]: plan.operatingUnpaid,
         };
+        if (plan.protectedOperatingPaid > 0)
+          inc.operatingReserveBalance = -plan.protectedOperatingPaid;
         for (const [code, amount] of Object.entries(plan.priorOperatingPaidByCurrency))
           inc["operatingCashArrearsByCurrency." + code] =
             (inc["operatingCashArrearsByCurrency." + code] ?? 0) - amount;
@@ -256,21 +285,18 @@ async function settleCorporateTaxPriorityBatch(
           ...Object.keys(plan.currentUnpaid),
           ...Object.keys(plan.priorTaxPaid),
         ]);
+        const change =
+          plan.cash -
+          corp.liquidCapital -
+          (corp.pendingOperatingCash ?? 0) -
+          plan.protectedOperatingPaid +
+          (row.operatingCashAdjustmentLocal ?? 0);
         const legs: Document[] = [
           {
             account: `corporation:${corp._id}:${currency}`,
-            amount:
-              plan.cash -
-              corp.liquidCapital -
-              (corp.pendingOperatingCash ?? 0) +
-              (row.operatingCashAdjustmentLocal ?? 0),
+            amount: change,
             currencyCode: currency,
-            anchorAmount:
-              (plan.cash -
-                corp.liquidCapital -
-                (corp.pendingOperatingCash ?? 0) +
-                (row.operatingCashAdjustmentLocal ?? 0)) /
-              rate,
+            anchorAmount: change / rate,
             role: "primary",
           },
         ];
@@ -358,7 +384,7 @@ async function settleCorporateTaxPriorityBatch(
             anchorAmount: -plan.gross / rate,
             role: "contra",
           });
-        const costs = plan.operatingPaid + plan.priorOperatingPaid;
+        const costs = plan.operatingPaid + plan.priorOperatingPaid + plan.protectedOperatingPaid;
         if (costs > 0)
           legs.push({
             account: "sink:corporate_operating_cost:" + currency,
@@ -383,6 +409,9 @@ async function settleCorporateTaxPriorityBatch(
             priorTaxPaid: plan.priorTaxPaid,
             priorOperatingPaid: plan.priorOperatingPaid,
             cash: plan.cash,
+            ...(plan.protectedOperatingPaid > 0 && {
+              protectedOperatingPaid: plan.protectedOperatingPaid,
+            }),
           },
         });
         ledger.push({

@@ -40,6 +40,13 @@ import type { ProducerCashChanges } from "./cashChangesRules";
 
 import { productionMaintenance } from "./rules/overproductionMaintenance";
 
+export interface ProducerOperatingPayment {
+  labour: number;
+  operating: number;
+  arrears: number;
+  eligibleUpkeep?: number;
+}
+
 /** Fills the operating results for each producer and returns the closing accounts. */
 export function buildProducerOperatingResults({
   market,
@@ -76,6 +83,7 @@ export function buildProducerOperatingResults({
   resultsBySlot,
   buyerById,
   cashChanges,
+  protectedAdvances,
 }: {
   market: ProducerMarketResult;
   offerResults?: ReadonlyMap<string, ProducerMarketResult["offers"][number]>;
@@ -91,7 +99,7 @@ export function buildProducerOperatingResults({
   physicalMaximum: Map<string, number>;
   storeResale: ReadonlyMap<string, number>;
   planPlanningInputs: readonly (readonly PlanningInputRow[])[];
-  payments: Map<string, { labour: number; operating: number; arrears: number }>;
+  payments: Map<string, ProducerOperatingPayment>;
   salesAdvance: Map<string, number>;
   plannedById: Map<string, number>;
   minorByPlan: Map<string, boolean[]>;
@@ -109,6 +117,7 @@ export function buildProducerOperatingResults({
   creditAccounts: Set<string>;
   heldForPayables: Map<string, number>;
   originalCash: Map<string, number>;
+  protectedAdvances: ReadonlyMap<string, number>;
   orderResults: {
     get(id: string, receiptIndex?: number): ProducerMarketResult["orders"][number] | undefined;
   };
@@ -542,7 +551,19 @@ export function buildProducerOperatingResults({
     for (const p of ownPlans) {
       const paid = payments.get(p.id)!;
       const labour = Math.max(0, p.labourCost - paid.labour) * fraction;
-      const operating = Math.max(0, p.otherOperatingCost - paid.operating) * fraction;
+      const due = Math.max(0, p.otherOperatingCost - paid.operating);
+      const eligibleUpkeep =
+        paid.eligibleUpkeep === undefined
+          ? undefined
+          : Math.max(0, (p.reserveEligibleUpkeep ?? 0) - paid.eligibleUpkeep) * fraction;
+      const operating =
+        eligibleUpkeep === undefined
+          ? due * fraction
+          : eligibleUpkeep +
+            Math.min(
+              Math.max(0, due * fraction - eligibleUpkeep),
+              Math.max(0, (settledCash.get(id) ?? 0) - (protectedAdvances.get(id) ?? 0) - labour)
+            );
       if (!(labour + operating > 0)) continue;
       settledCash.set(id, settledCash.get(id)! - labour - operating);
       settledCash.set(
@@ -557,6 +578,9 @@ export function buildProducerOperatingResults({
         labour: paid.labour + labour,
         operating: paid.operating + operating,
         arrears: Math.max(0, paid.arrears - labour - operating),
+        ...(eligibleUpkeep !== undefined && {
+          eligibleUpkeep: paid.eligibleUpkeep! + eligibleUpkeep,
+        }),
       });
     }
     // Float noise from the pro rata split must not leave a sliver below zero.
@@ -714,7 +738,10 @@ export function buildProducerOperatingResults({
       stock.value = exhausted ? 0 : Math.max(0, stock.value - cost);
       consumed += cost;
     }
-    const premiumPaid = Math.min(minorInputPremium, Math.max(0, freeCash.get(p.accountId) ?? 0));
+    const premiumPaid = Math.min(
+      minorInputPremium,
+      Math.max(0, (freeCash.get(p.accountId) ?? 0) - (protectedAdvances.get(p.accountId) ?? 0))
+    );
     if (premiumPaid > 0) {
       cashChanges.transfer(p.accountId, p.operatingRecipientAccountId, premiumPaid);
       freeCash.set(p.accountId, freeCash.get(p.accountId)! - premiumPaid);
@@ -984,6 +1011,13 @@ export function buildProducerOperatingResults({
       inventoryWriteOff,
       labourPaid: paid.labour,
       otherOperatingPaid: operatingPaid,
+      ...(p.reserveEligibleUpkeep !== undefined && {
+        reserveEligibleUpkeepPaid:
+          (paid.eligibleUpkeep ??
+            (p.otherOperatingCost > 0
+              ? (paid.operating * p.reserveEligibleUpkeep) / p.otherOperatingCost
+              : 0)) + maintenancePaid,
+      }),
       labourArrears: p.labourCost - paid.labour,
       otherOperatingArrears: operatingCost - operatingPaid,
       operatingArrears,

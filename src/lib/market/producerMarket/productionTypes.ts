@@ -28,6 +28,8 @@ export type ProducerEconomyInput = {
   accounts: readonly MarketAccount[];
   payables?: readonly ProducerPayable[];
   producers: readonly ProductionPlan[];
+  /** Separate corporate balances available only to eligible operating expenses. */
+  protectedOperatingReserves?: readonly import("./protectedCashRules").OperatingReserveAccount[];
   externalOffers?: readonly ProducerOffer[];
   externalOrders?: readonly PurchaseOrder[];
   inputReservations?: readonly ProducerInputReservation[];

@@ -1306,6 +1306,9 @@ export function prepareProducerPhysicalSector(input: {
   plan.otherOperatingCost = siteBills.running * scopeMultiplier;
   // Cold upkeep alone: the floor the site bill keeps when short inputs cut the run.
   plan.idleOperatingCost = siteBills.idle;
+  if ((corp.operatingReserveBalance ?? 0) > 0) {
+    plan.reserveEligibleUpkeep = siteBills.upkeep * scopeMultiplier;
+  }
   if (!isStore) {
     const previousWear =
       priorReceipt?.worldEpoch === input.worldEpoch &&

@@ -78,7 +78,9 @@ export async function referenceValuation(db: Db, target: Corporation): Promise<R
     excludeGrowthCost: true,
   });
   const liquidCapitalAnchor = corpLiquidCapitalToAnchor(
-    (target.liquidCapital ?? 0) + Math.max(0, target.shareEscrowBalance ?? 0),
+    (target.liquidCapital ?? 0) +
+      Math.max(0, target.shareEscrowBalance ?? 0) +
+      Math.max(0, target.operatingReserveBalance ?? 0),
     target,
     targetFxRate
   );

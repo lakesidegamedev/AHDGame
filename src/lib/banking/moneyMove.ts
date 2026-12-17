@@ -1068,7 +1068,7 @@ async function acknowledgeBatchedDeliveries(
 /** Net participant cash has no same-document or non-cash leg dependencies. */
 function independentDebitTargets(record: MoneyMoveRecord): boolean {
   if (record.batchIndependentDebits !== true) return false;
-  const seen = new Set<string>();
+  const seen = new Map<string, MoneyMoveRecordLeg>();
   for (const leg of record.legs) {
     // Mint and burn touch no document: they cannot collide with a cash leg.
     if (leg.kind === "mint" || leg.kind === "burn") continue;
@@ -1087,8 +1087,26 @@ function independentDebitTargets(record: MoneyMoveRecord): boolean {
     ))
       return false;
     const key = `${leg.collection}\u0000${String(id)}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
+    const previous = seen.get(key);
+    if (
+      previous &&
+      !(
+        record.kind === "producer-economy" &&
+        leg.collection === "corporations" &&
+        leg.kind === "debit" &&
+        leg.path === "operatingReserveBalance" &&
+        !leg.inc &&
+        !leg.set &&
+        previous.kind === "debit" &&
+        previous.path === "liquidCapital" &&
+        !previous.inc &&
+        !previous.set
+      )
+    )
+      return false;
+    // The batch builder stops at the first repeated document. Keeping the
+    // reserve legs last lets ordinary producer debits retain their bulk path.
+    seen.set(key, leg);
   }
   return true;
 }

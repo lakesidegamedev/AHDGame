@@ -759,7 +759,11 @@ async function nationalizeWholeCorp(
     : computeSectorNpvSum(targetSectors, primeMap, target, fxByCurrency, {
         excludeGrowthCost: true,
       });
-  const liquidCapitalAnchor = corpLiquidCapitalToAnchor(target.liquidCapital, target, targetFxRate);
+  const liquidCapitalAnchor = corpLiquidCapitalToAnchor(
+    target.liquidCapital + (target.operatingReserveBalance ?? 0),
+    target,
+    targetFxRate
+  );
   // Debt the state assumes: the corp's issued, non-matured bond principal,
   // the secured construction loans its National Corporations take on, and its
   // ordinary bank loans (construction loans excluded there, so none counts twice).

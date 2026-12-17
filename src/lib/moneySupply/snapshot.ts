@@ -192,6 +192,7 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
             liquidCurrencyCode: 1,
             liquidCapital: 1,
             pendingOperatingCash: 1,
+            operatingReserveBalance: 1,
             "bankCharter.status": 1,
             "bankCharter.currency": 1,
             "bankCharter.npcDeposits": 1,
@@ -354,7 +355,7 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       byCurrency,
       (corp.liquidCurrencyCode ?? currencyFor(corp.countryId as CountryId)) as CurrencyCode,
       "corporateLiquid",
-      corp.liquidCapital + (corp.pendingOperatingCash ?? 0)
+      corp.liquidCapital + (corp.pendingOperatingCash ?? 0) + (corp.operatingReserveBalance ?? 0)
     );
   for (const sector of constructionEscrows) {
     const escrow = sector.constructionFinancing;

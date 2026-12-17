@@ -1,5 +1,6 @@
 /** One closed, valued cash transfer for a frozen producer settlement. */
 import { oid, type BankingTransition, type TransitionLeg } from "@/lib/banking/rules/boundary";
+import { isHexObjectIdString } from "@/lib/utils/objectIdHex";
 import type { MarketAccount } from "./rules";
 import {
   producerCashChangeMap,
@@ -15,6 +16,7 @@ export type ProducerCashBinding = {
   openingCashLocal: number;
 } & (
   | { kind: "corporation"; corporationId: string; deferCredit?: boolean }
+  | { kind: "operatingReserve"; corporationId: string }
   | { kind: "economyAccount"; economyAccountId: string }
 );
 
@@ -119,11 +121,11 @@ export function producerCashTransition(input: {
     )
       throw new Error("Producer cash binding differs from the opening snapshot");
     const target =
-      binding.kind === "corporation"
-        ? `corporations:${binding.corporationId}`
-        : `producerEconomyAccounts:${binding.economyAccountId}`;
+      binding.kind === "economyAccount"
+        ? `producerEconomyAccounts:${binding.economyAccountId}`
+        : `${binding.kind}:${binding.corporationId}`;
     if (targets.has(target)) throw new Error("Two operating accounts target the same cash");
-    if (binding.kind === "corporation" && !/^[a-f0-9]{24}$/i.test(binding.corporationId))
+    if (binding.kind !== "economyAccount" && !isHexObjectIdString(binding.corporationId))
       throw new Error("Invalid producer corporation identity");
     if (binding.kind === "economyAccount" && !binding.economyAccountId)
       throw new Error("Invalid economy account identity");
@@ -141,6 +143,9 @@ export function producerCashTransition(input: {
     gross += Math.abs(change);
     if (change === 0) continue;
     const binding = bindings.get(id)!;
+    if (binding.kind === "operatingReserve" && change > 0) {
+      throw new Error("Producer settlement cannot fund a protected reserve");
+    }
     let amount = Math.abs(change) * binding.localPerAnchor;
     if (!Number.isFinite(amount)) throw new Error("Non-finite native producer cash transfer");
     if (overdrawnByChange.has(id)) {
@@ -172,13 +177,21 @@ export function producerCashTransition(input: {
       amount = spendableLocal;
       if (!(amount > 0)) continue;
     }
+    const path =
+      binding.kind === "economyAccount"
+        ? "cash"
+        : binding.kind === "operatingReserve"
+          ? "operatingReserveBalance"
+          : change > 0 && binding.deferCredit
+            ? "pendingOperatingCash"
+            : "liquidCapital";
     legs.push({
       kind: change < 0 ? "debit" : "credit",
       amount,
       valuation: { currencyCode: binding.currency, localPerAnchor: binding.localPerAnchor },
-      collection: binding.kind === "corporation" ? "corporations" : "producerEconomyAccounts",
+      collection: binding.kind === "economyAccount" ? "producerEconomyAccounts" : "corporations",
       filter:
-        binding.kind === "corporation"
+        binding.kind !== "economyAccount"
           ? {
               _id: oid(binding.corporationId),
               "producerPayables.worldEpoch": input.worldEpoch,
@@ -188,7 +201,7 @@ export function producerCashTransition(input: {
               // turn's change, so it only needs the balance to cover a debit;
               // pinning the opening balance would refuse the frozen turn on
               // every retry and stop the world.
-              ...(change < 0 ? { liquidCapital: { $gte: amount } } : {}),
+              ...(change < 0 ? { [path]: { $gte: amount } } : {}),
             }
           : {
               _id: binding.economyAccountId,
@@ -196,12 +209,7 @@ export function producerCashTransition(input: {
               currency: binding.currency,
               cash: binding.openingCashLocal,
             },
-      path:
-        binding.kind === "corporation"
-          ? change > 0 && binding.deferCredit
-            ? "pendingOperatingCash"
-            : "liquidCapital"
-          : "cash",
+      path,
       note: `Producer operating settlement ${id}`,
     });
   }
@@ -210,7 +218,10 @@ export function producerCashTransition(input: {
     if (a.kind !== b.kind) return a.kind === "debit" ? -1 : 1;
     const ca = a.collection ?? "";
     const cb = b.collection ?? "";
-    return ca < cb ? -1 : ca > cb ? 1 : 0;
+    if (ca !== cb) return ca < cb ? -1 : 1;
+    return (
+      Number(a.path === "operatingReserveBalance") - Number(b.path === "operatingReserveBalance")
+    );
   });
   if (
     !Number.isFinite(net) ||

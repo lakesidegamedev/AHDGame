@@ -95,7 +95,7 @@ export function standingProducerSiteBills(input: {
   financialPenaltyPercent: number;
   coldUpkeepWaived?: boolean;
   coldShareOverride?: number;
-}): { running: number; idle: number } {
+}): { running: number; idle: number; upkeep: number } {
   const { nominalHourlyCapacityValue, activeFraction, financialPenaltyPercent } = input;
   const coldShare = input.coldUpkeepWaived
     ? 0
@@ -111,14 +111,15 @@ export function standingProducerSiteBills(input: {
     financialPenaltyPercent < 0
   )
     throw new Error("Invalid producer site cost basis");
+  const upkeepShare =
+    PLANT_OVERHEAD_OUTPUT_SHARE * (activeFraction + coldShare * (1 - activeFraction));
   const running =
-    nominalHourlyCapacityValue *
-    (PLANT_OVERHEAD_OUTPUT_SHARE * (activeFraction + coldShare * (1 - activeFraction)) +
-      (activeFraction * financialPenaltyPercent) / 100);
+    nominalHourlyCapacityValue * (upkeepShare + (activeFraction * financialPenaltyPercent) / 100);
   const idle = nominalHourlyCapacityValue * (PLANT_OVERHEAD_OUTPUT_SHARE * coldShare);
+  const upkeep = nominalHourlyCapacityValue * upkeepShare;
   if (!Number.isFinite(running) || !Number.isFinite(idle))
     throw new Error("Producer site cost overflow");
-  return { running, idle };
+  return { running, idle, upkeep };
 }
 
 /** Funded-market site invoices depend on owned capacity, never the asking price or sales. */

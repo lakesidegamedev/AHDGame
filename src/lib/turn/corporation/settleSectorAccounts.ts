@@ -834,6 +834,17 @@ export function settleSectorAccounts(
     /** P3a: idle-capacity (or mothball) upkeep charged this turn, ₳/turn. */
     plantsUpkeepCost: context.plantsUpkeepCost,
     workers: context.computedWorkers,
+    ...(!inlineFunded &&
+      !context.embargoLegacyMothball &&
+      (context.corp.operatingReserveBalance ?? 0) > 0 && {
+        reserveEligibleLegacyCost: physicalPnl
+          ? Math.max(0, physicalPnl.laborCost) +
+            Math.max(0, physicalPnl.inputsCost) +
+            Math.max(0, physicalPnl.otherOpex) +
+            Math.max(0, physicalPnl.upkeep)
+          : // The modeled margin bill already includes wages and site upkeep as one figure.
+            Math.max(0, context.maintenance + context.plantsUpkeepCost),
+      }),
     ...(physicalPnl && !context.embargoLegacyMothball
       ? {
           costParts: {

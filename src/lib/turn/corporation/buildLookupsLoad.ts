@@ -57,6 +57,7 @@ type CorporationTurnOmittedField =
   | "logoUrl"
   | "headerImageUrl"
   | "ceoHistory"
+  | "operatingReserveFundedTurn"
   | "corporateOfficers"
   | "corporateOfficerRevision"
   | "sbaNotifiedCeoIds"
@@ -184,6 +185,8 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   dividendRate: 1,
   earningsHistory: 1,
   escrowFundingPerTurn: 1,
+  operatingReserveBalance: 1,
+  operatingReserveFundingPerTurn: 1,
   federalTaxArrearsAnchorByCountry: 1,
   federalTaxArrearsLastTurnByCountry: 1,
   federationPendingHeadquartersId: 1,
