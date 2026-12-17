@@ -1,0 +1,155 @@
+"use client";
+
+import type { CSSProperties } from "react";
+import { useHolidaySeason } from "@/lib/ui/holidaySeason";
+
+const MULTICOLOR_BULBS = [
+  { fill: "#ef4444", glow: "#f87171" },
+  { fill: "#22c55e", glow: "#4ade80" },
+  { fill: "#fbbf24", glow: "#fde047" },
+  { fill: "#38bdf8", glow: "#7dd3fc" },
+] as const;
+
+interface BulbSpec {
+  id: number;
+  xMid: number;
+  sag: number;
+  fill: string;
+  glow: string;
+  durationSec: string;
+  delaySec: string;
+}
+
+function buildStrandGeometry(bulbCount: number, viewBoxWidth: number) {
+  const step = viewBoxWidth / bulbCount;
+  const sag = 8;
+  let wirePath = "M 0 1";
+  const bulbs: BulbSpec[] = [];
+
+  for (let i = 0; i < bulbCount; i++) {
+    const x0 = i * step;
+    const xMid = x0 + step / 2;
+    const x1 = x0 + step;
+    wirePath += ` Q ${xMid.toFixed(1)} ${sag}, ${x1.toFixed(1)} 1`;
+
+    const color = MULTICOLOR_BULBS[i % MULTICOLOR_BULBS.length];
+    const durationSec = (2.6 + ((i * 7) % 11) * 0.24).toFixed(2);
+    const delaySec = (((i * 5) % 9) * -0.45).toFixed(2);
+
+    bulbs.push({
+      id: i,
+      xMid,
+      sag,
+      fill: color.fill,
+      glow: color.glow,
+      durationSec,
+      delaySec,
+    });
+  }
+
+  return { wirePath, bulbs };
+}
+
+function LightStrandSvg({
+  bulbCount,
+  viewBoxWidth,
+  className,
+}: {
+  bulbCount: number;
+  viewBoxWidth: number;
+  className?: string;
+}) {
+  const { wirePath, bulbs } = buildStrandGeometry(bulbCount, viewBoxWidth);
+
+  return (
+    <svg
+      viewBox={`0 0 ${viewBoxWidth} 20`}
+      preserveAspectRatio="none"
+      className={`h-5 w-full overflow-visible ${className ?? ""}`}
+    >
+      <path d={wirePath} fill="none" stroke="rgba(160, 174, 165, 0.34)" strokeWidth="1.15" />
+      {bulbs.map((b) => {
+        const twinkleStyle = {
+          "--ahd-twinkle-dur": `${b.durationSec}s`,
+          "--ahd-twinkle-delay": `${b.delaySec}s`,
+        } as CSSProperties;
+
+        return (
+          <g key={b.id}>
+            <rect
+              x={b.xMid - 1.6}
+              y={b.sag - 2.6}
+              width="3.2"
+              height="3.2"
+              rx="0.8"
+              fill="#2c3531"
+            />
+            <circle
+              className="ahd-holiday-bulb"
+              cx={b.xMid}
+              cy={b.sag + 3.8}
+              r="7.2"
+              fill={b.glow}
+              opacity="0.28"
+              style={{ ...twinkleStyle, filter: "blur(3px)" }}
+            />
+            <ellipse
+              className="ahd-holiday-bulb"
+              cx={b.xMid}
+              cy={b.sag + 3.8}
+              rx="2.5"
+              ry="3.7"
+              fill={b.fill}
+              style={twinkleStyle}
+            />
+            <circle cx={b.xMid - 0.7} cy={b.sag + 2.6} r="0.8" fill="#ffffff" opacity="0.75" />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+export interface HolidayLightsStripProps {
+  position?: "bottom" | "top";
+  variant?: "navbar" | "footer";
+  /** Optional override for tests or previews. Defaults to the seasonal window. */
+  holidayActive?: boolean;
+}
+
+/**
+ * Delicate scalloped fairy-light strand rendered along the navbar bottom border
+ * (or homepage footer top border) during the winter holiday season.
+ */
+export function HolidayLightsStrip({
+  position = "bottom",
+  variant = "navbar",
+  holidayActive,
+}: HolidayLightsStripProps) {
+  const seasonalActive = useHolidaySeason();
+  const isHoliday = holidayActive ?? seasonalActive;
+
+  if (!isHoliday) return null;
+
+  const positionClass = position === "top" ? "top-0" : "top-[calc(100%-2px)]";
+
+  return (
+    <div
+      className={`pointer-events-none absolute inset-x-0 ${positionClass} z-[3] h-5 select-none overflow-visible`}
+      aria-hidden="true"
+      data-holiday-lights={variant}
+    >
+      {variant === "navbar" ? (
+        <>
+          <LightStrandSvg bulbCount={26} viewBoxWidth={1280} className="hidden lg:block" />
+          <LightStrandSvg bulbCount={10} viewBoxWidth={420} className="block lg:hidden" />
+        </>
+      ) : (
+        <>
+          <LightStrandSvg bulbCount={20} viewBoxWidth={1280} className="hidden sm:block" />
+          <LightStrandSvg bulbCount={9} viewBoxWidth={420} className="block sm:hidden" />
+        </>
+      )}
+    </div>
+  );
+}

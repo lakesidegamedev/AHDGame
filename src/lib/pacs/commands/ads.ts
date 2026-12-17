@@ -1,0 +1,420 @@
+import { ObjectId, type ClientSession, type Db } from "mongodb";
+import { badRequest, conflict, forbidden, notFound } from "@/lib/api/errors";
+import type { Character } from "@/lib/db/types/character";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
+import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import { electionsCollection } from "@/lib/db/repositories/elections";
+import { charactersCollection } from "@/lib/db/repositories/characters";
+import { nppsCollection } from "@/lib/db/repositories/npps";
+import {
+  politicalGroupLedgerCollection,
+  politicalGroupsCollection,
+} from "@/lib/db/repositories/politicalGroups";
+import { COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS } from "@/lib/constants/countries";
+import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
+import { getGameTime } from "@/lib/time/gameTime";
+import { findPoliticalGroup, isPoliticalGroupHead } from "../access";
+import { makePoliticalLedgerEntry } from "../ledger";
+import { loadPacPriceContext, pacLocalPerAnchor } from "../pricing";
+import { anchorToLocalAmount, pacRulesForCountry } from "../rules/config";
+import {
+  AD_ACTION_COST,
+  combinedAds as combineTargetedAds,
+  planAdPurchase,
+  type AdDirection,
+} from "@/lib/campaignTargeting/rules";
+import { quoteAdAudience } from "@/lib/campaignTargeting/adQuote";
+import { canSpendActionBudget, canSpendWithinCap } from "../rules/spending";
+import { isRestrictedAtTurn, scrutinyAppearanceAfterAction } from "../rules/scrutiny";
+
+export interface PacAdPurchaseInput {
+  candidateId: string;
+  stateId: string;
+  dimension: string;
+  bucket: string;
+  count: number;
+  direction: AdDirection;
+  idempotencyKey?: string;
+}
+
+async function loadPacAdContext(
+  db: Db,
+  groupCountryId: string,
+  candidateId: string,
+  stateId: string,
+  count: number,
+  direction: AdDirection
+) {
+  if (!ObjectId.isValid(candidateId)) throw badRequest("Invalid candidate id.");
+  const candidate = await electionCandidatesCollection(db).findOne({
+    _id: new ObjectId(candidateId),
+    status: "active",
+  });
+  if (!candidate) throw notFound("Active candidate not found.");
+  const election = await electionsCollection(db).findOne({ _id: candidate.electionId });
+  if (!election) throw notFound("Election not found.");
+  if (election.countryId !== groupCountryId) {
+    throw forbidden("The candidate is outside this group's country.");
+  }
+  const time = await getGameTime();
+  if (
+    election.status !== "active" ||
+    (election.endTurn != null && time.currentTurn >= election.endTurn) ||
+    (election.startTurn != null && time.currentTurn < election.startTurn) ||
+    candidate.campaignSuspended
+  ) {
+    throw badRequest("This race is not accepting campaign spending.");
+  }
+  const owner =
+    candidate.isNPP && candidate.nppId
+      ? await nppsCollection(db).findOne(
+          { _id: candidate.nppId },
+          { projection: { name: 1, policies: 1, homeState: 1 } }
+        )
+      : await charactersCollection(db).findOne(
+          { _id: candidate.characterId },
+          { projection: { name: 1, policies: 1, homeState: 1 } }
+        );
+  if (!owner) throw notFound("Candidate owner not found.");
+  const isPresidential =
+    election.electionType === "president" ||
+    election.electionType === "uachtaran" ||
+    election.electionType === "special_president";
+  if (
+    election.electionType === "president" &&
+    COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS.has(election.countryId)
+  ) {
+    throw badRequest("This presidential contest does not use demographic ad targeting.");
+  }
+  if (election.state !== stateId && election.state !== election.countryId) {
+    throw forbidden("That region is outside this election.");
+  }
+  if (!isPresidential && stateId !== owner.homeState) {
+    throw forbidden("Target the candidate's home state. Other states require a presidential race.");
+  }
+  const characterOwner =
+    candidate.isNPP || !candidate.characterId
+      ? null
+      : await charactersCollection(db).findOne(
+          { _id: candidate.characterId },
+          { projection: { targetedAds: 1 } }
+        );
+  const ads = combineTargetedAds(candidate.targetedAds, characterOwner?.targetedAds);
+  const quote = await quoteAdAudience(
+    db,
+    groupCountryId as CountryId,
+    stateId,
+    owner.policies,
+    ads,
+    candidate.targetedAdsRevision ?? 0,
+    time.currentTurn,
+    count,
+    direction
+  );
+  return {
+    election,
+    candidate,
+    ads,
+    quote,
+    currentTurn: time.currentTurn,
+    ownerName: owner.name ?? candidate.characterName ?? "Candidate",
+  };
+}
+
+export async function quotePacAds(
+  db: Db,
+  groupId: ObjectId,
+  input: {
+    candidateId: string;
+    stateId: string;
+    count?: number;
+    direction?: AdDirection;
+  }
+) {
+  const group = await findPoliticalGroup(db, groupId);
+  if (!pacRulesForCountry(group.countryId).enabled) {
+    throw forbidden("Political groups are not enabled in this country.");
+  }
+  const count = input.count ?? 1;
+  const direction = input.direction ?? "support";
+  return loadPacAdContext(db, group.countryId, input.candidateId, input.stateId, count, direction);
+}
+
+export async function purchasePacAd(
+  db: Db,
+  character: Character,
+  groupId: ObjectId,
+  input: PacAdPurchaseInput
+): Promise<{
+  success: true;
+  duplicate?: boolean;
+  cost: number;
+  actions: number;
+  bonus: number;
+}> {
+  const now = new Date();
+  const group = await findPoliticalGroup(db, groupId);
+  const rules = pacRulesForCountry(group.countryId);
+  if (!rules.enabled) throw forbidden("Political groups are not enabled in this country.");
+  if (!isPoliticalGroupHead(group, character._id)) {
+    throw forbidden("Only the lobby head can buy campaign ads.");
+  }
+  if (!Number.isInteger(input.count) || input.count < 1) {
+    throw badRequest("Ad action count must be a positive whole number.");
+  }
+  if (input.direction !== "support" && input.direction !== "oppose") {
+    throw badRequest("direction must be support or oppose.");
+  }
+  if (input.idempotencyKey) {
+    const existing = await politicalGroupLedgerCollection(db).findOne({
+      idempotencyKey: input.idempotencyKey,
+    });
+    if (existing) {
+      return {
+        success: true,
+        duplicate: true,
+        cost: existing.amount,
+        actions: 0,
+        bonus: 0,
+      };
+    }
+  }
+  const pricing = await loadPacPriceContext(db);
+  const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
+  const context = await loadPacAdContext(
+    db,
+    group.countryId,
+    input.candidateId,
+    input.stateId,
+    input.count,
+    input.direction
+  );
+  const target = context.quote.targets.find(
+    (entry) => entry.dimension === input.dimension && entry.bucket === input.bucket
+  );
+  if (!target) throw badRequest("That ad target is not available for this race.");
+  if (input.count > target.maxCount || input.count > context.quote.maxCount) {
+    throw conflict("That ad target cannot accept that many actions right now.");
+  }
+  const cost = Math.round(target.cost * input.count);
+  const actions = AD_ACTION_COST * input.count;
+  const perRaceCap = anchorToLocalAmount(rules.perRaceSpendCapAnchor, localPerAnchor);
+  const currentRaceSpend = group.raceSpend?.[context.election._id.toString()];
+  if (!canSpendWithinCap(currentRaceSpend ?? 0, cost, perRaceCap)) {
+    throw conflict("This race is at the PAC spending cap.");
+  }
+  if (!canSpendActionBudget(group.actionBudget, actions)) {
+    throw conflict("This political group does not have enough action budget.");
+  }
+  if (group.treasury < cost) throw conflict("This political group does not have enough funds.");
+  if (isRestrictedAtTurn(group.restrictedUntilTurn, context.currentTurn)) {
+    throw forbidden(
+      "This political group is under scrutiny and cannot spend until its restriction ends."
+    );
+  }
+  const planned = planAdPurchase(
+    context.candidate.targetedAds ?? [],
+    { ...target, stateId: input.stateId },
+    context.currentTurn,
+    input.count,
+    input.direction
+  );
+  if (!planned) throw conflict("This ad target is already at the bonus cap.");
+  const scrutiny = scrutinyAppearanceAfterAction(
+    group.scrutiny,
+    rules.scrutinyPerAdAction * input.count,
+    rules.scrutinyThreshold,
+    context.currentTurn,
+    rules.scrutinyRestrictionTurns
+  );
+  const candidateFilter: Record<string, unknown> = {
+    _id: context.candidate._id,
+    status: "active",
+    campaignSuspended: { $ne: true },
+  };
+  if (typeof context.candidate.targetedAdsRevision === "number") {
+    candidateFilter.targetedAdsRevision = context.candidate.targetedAdsRevision;
+  } else {
+    candidateFilter.targetedAdsRevision = { $exists: false };
+  }
+  const groupFilter: Record<string, unknown> = {
+    _id: group._id,
+    treasury: { $gte: cost },
+    actionBudget: { $gte: actions },
+  };
+  if (currentRaceSpend === undefined) {
+    groupFilter[`raceSpend.${context.election._id}`] = { $exists: false };
+  } else {
+    groupFilter[`raceSpend.${context.election._id}`] = currentRaceSpend;
+  }
+  const groupSet: Record<string, unknown> = {
+    scrutiny: scrutiny.scrutiny,
+    updatedAt: now,
+  };
+  if (scrutiny.restrictedUntilTurn != null) {
+    groupSet.restrictedUntilTurn = scrutiny.restrictedUntilTurn;
+  }
+  const ledger = politicalGroupLedgerCollection(db);
+
+  const run = async (session?: ClientSession) => {
+    const opts = session ? { session } : undefined;
+    const before = await politicalGroupsCollection(db).findOne({ _id: group._id }, opts);
+    if (!before) throw notFound("Political group not found");
+    const debit = await politicalGroupsCollection(db).updateOne(
+      groupFilter,
+      {
+        $inc: {
+          treasury: -cost,
+          actionBudget: -actions,
+          [`raceSpend.${context.election._id}`]: cost,
+        },
+        $set: groupSet,
+      },
+      opts
+    );
+    if (debit.modifiedCount === 0) throw conflict("Group funds changed before the ad purchase.");
+    try {
+      const update = await electionCandidatesCollection(db).updateOne(
+        candidateFilter,
+        { $set: { targetedAds: planned }, $inc: { targetedAdsRevision: 1 } },
+        opts
+      );
+      if (update.modifiedCount === 0) throw conflict("Campaign changed before the ad purchase.");
+      await ledger.insertOne(
+        makePoliticalLedgerEntry({
+          groupId: group._id,
+          countryId: group.countryId,
+          turn: context.currentTurn,
+          createdAt: now,
+          type: "ad_spend",
+          direction: "debit",
+          amount: cost,
+          actorKind: "character",
+          actorId: character._id,
+          actorName: character.name,
+          targetKind: "candidate",
+          targetId: context.candidate._id,
+          targetName: context.ownerName,
+          electionId: context.election._id,
+          candidateId: context.candidate._id,
+          memo: `Campaign ad (${input.direction})`,
+          idempotencyKey: input.idempotencyKey,
+        }),
+        opts
+      );
+    } catch (error) {
+      if (!session) {
+        await politicalGroupsCollection(db).updateOne(
+          { _id: group._id },
+          {
+            $inc: {
+              treasury: cost,
+              actionBudget: actions,
+              [`raceSpend.${context.election._id}`]: -cost,
+            },
+            $set: {
+              scrutiny: before.scrutiny,
+              restrictedUntilTurn: before.restrictedUntilTurn ?? null,
+              updatedAt: new Date(),
+            },
+          }
+        );
+      }
+      throw error;
+    }
+  };
+
+  try {
+    await runWithOptionalTransaction(run, () => run());
+  } catch (error) {
+    const code = (error as { code?: number } | undefined)?.code;
+    if (input.idempotencyKey && code === 11000) {
+      return { success: true, duplicate: true, cost, actions, bonus: 0 };
+    }
+    throw error;
+  }
+  const purchased = planned.find(
+    (ad) =>
+      ad.stateId === input.stateId &&
+      ad.dimension === input.dimension &&
+      ad.bucket === input.bucket &&
+      (ad.direction ?? "support") === input.direction
+  );
+  return {
+    success: true,
+    cost,
+    actions,
+    bonus: purchased?.bonus ?? 0,
+  };
+}
+
+export async function listPacAdCandidates(db: Db, groupId: ObjectId) {
+  const group = await findPoliticalGroup(db, groupId);
+  const elections = await electionsCollection(db)
+    .find(
+      { countryId: group.countryId, status: "active" },
+      { projection: { _id: 1, countryId: 1, electionType: 1, state: 1 } }
+    )
+    .limit(40)
+    .toArray();
+  if (elections.length === 0) return [];
+  const candidates = await electionCandidatesCollection(db)
+    .find(
+      { electionId: { $in: elections.map((election) => election._id) }, status: "active" },
+      {
+        projection: {
+          _id: 1,
+          electionId: 1,
+          characterId: 1,
+          nppId: 1,
+          isNPP: 1,
+          characterName: 1,
+          party: 1,
+        },
+      }
+    )
+    .limit(120)
+    .toArray();
+  const electionById = new Map(elections.map((election) => [election._id.toString(), election]));
+  const characterIds = candidates
+    .filter((candidate) => !candidate.isNPP && candidate.characterId)
+    .map((candidate) => candidate.characterId);
+  const nppIds = candidates
+    .filter((candidate) => candidate.isNPP && candidate.nppId)
+    .map((candidate) => candidate.nppId!)
+    .filter(Boolean);
+  const [characters, npps] = await Promise.all([
+    characterIds.length
+      ? charactersCollection(db)
+          .find({ _id: { $in: characterIds } }, { projection: { _id: 1, name: 1, homeState: 1 } })
+          .toArray()
+      : [],
+    nppIds.length
+      ? nppsCollection(db)
+          .find({ _id: { $in: nppIds } }, { projection: { _id: 1, name: 1, homeState: 1 } })
+          .toArray()
+      : [],
+  ]);
+  const charById = new Map(characters.map((row) => [row._id.toString(), row]));
+  const nppById = new Map(npps.map((row) => [row._id.toString(), row]));
+  return candidates.flatMap((candidate) => {
+    const election = electionById.get(candidate.electionId.toString());
+    if (!election) return [];
+    const owner = candidate.isNPP
+      ? candidate.nppId
+        ? nppById.get(candidate.nppId.toString())
+        : undefined
+      : charById.get(candidate.characterId.toString());
+    const stateId = owner?.homeState ?? election.state ?? group.countryId;
+    return [
+      {
+        candidateId: candidate._id.toString(),
+        candidateName: owner?.name ?? candidate.characterName ?? "Candidate",
+        electionId: election._id.toString(),
+        electionName: `${election.state} ${formatElectionTypeLabel(election.electionType, election.countryId)}`,
+        stateId,
+      },
+    ];
+  });
+}

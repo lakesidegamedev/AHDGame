@@ -23,8 +23,8 @@ import { isActionRequiredType } from "@/lib/inbox/priority";
 import { NavMailLink } from "@/components/navbar/NavMailLink";
 import type { NotificationType } from "@/lib/db/types/notifications";
 import Link from "@/components/navbar/NavigationLink";
-import Image from "next/image";
-import { SHELL_LOGO_URL } from "@/lib/images/cdnStaticUrls";
+import { HolidayBrandLogo } from "@/components/navbar/HolidayBrandLogo";
+import { HolidayLightsStrip } from "@/components/navbar/HolidayLightsStrip";
 import { usePathname } from "next/navigation";
 import { StateDropdown } from "./StateDropdown";
 import { SingleplayerEndTurnButton } from "@/components/singleplayer/SingleplayerEndTurnButton";
@@ -372,15 +372,7 @@ export const Navbar = React.memo(function Navbar({
           {/* Decorative: the wordmark next to it names the link, and the link
               carries the aria-label so the label survives below `sm`, where the
               wordmark is hidden. */}
-          <Image
-            src={SHELL_LOGO_URL}
-            priority
-            unoptimized
-            alt=""
-            width={36}
-            height={36}
-            className="object-contain shrink-0"
-          />
+          <HolidayBrandLogo size={36} />
           {/* Site name fades on sub-md displays when search is open so the search field can slide over it */}
           <span
             className={`text-body-lg font-semibold tracking-tight hidden sm:inline transition-opacity duration-300 ${searchOpen ? "opacity-0 md:opacity-100" : "opacity-100"} ${typedWordmark ? "font-mono" : ""}`}
@@ -737,6 +729,7 @@ export const Navbar = React.memo(function Navbar({
           onSwitchImperial={handleSwitchImperial}
         />
       )}
+      <HolidayLightsStrip position="bottom" variant="navbar" />
     </nav>
   );
 });

@@ -37,6 +37,7 @@ export type FinancialTxType =
   | "wire_transfer_out"
   | "campaign_donation"
   | "union_contribution"
+  | "pac_contribution"
 
   // Bonds
   | "bond_purchase"

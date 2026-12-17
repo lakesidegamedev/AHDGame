@@ -2,6 +2,7 @@ import { RUNTIME_TURNWORKERCONTROL } from "@/lib/admin/seed/seedManifestRuntime/
 import { RUNTIME_ACTINGAPPOINTMENTCHARGES } from "@/lib/admin/seed/seedManifestRuntime/actingAppointmentCharges";
 import { RUNTIME_ACTIVITYLOG } from "@/lib/admin/seed/seedManifestRuntime/activityLog";
 import { RUNTIME_IMPEACHMENTS } from "@/lib/admin/seed/seedManifestRuntime/impeachments";
+import { RUNTIME_POLITICAL_GROUPS } from "@/lib/admin/seed/seedManifestRuntime/politicalGroups";
 import type { CollectionEntry } from "./seedManifestTypes";
 
 // ─── Runtime collections ─────────────────────────────────────────────────────
@@ -12,4 +13,5 @@ export const RUNTIME: CollectionEntry[] = [
   ...RUNTIME_ACTINGAPPOINTMENTCHARGES,
   ...RUNTIME_ACTIVITYLOG,
   ...RUNTIME_IMPEACHMENTS,
+  ...RUNTIME_POLITICAL_GROUPS,
 ];

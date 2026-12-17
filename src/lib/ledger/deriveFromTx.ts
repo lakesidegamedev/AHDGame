@@ -162,6 +162,7 @@ const REASON_BY_TX_TYPE: Partial<Record<FinancialTxLogEntry["type"], string>> = 
   // is not a ledger account yet, so the character credit is attributed rather
   // than left in the unattributed backlog.
   union_contribution: "union_pac",
+  pac_contribution: "pac_fund",
   // Asset exchanges and modeled transfers whose contra account is outside the
   // current money-balance snapshot. Naming them keeps the money-supply report
   // honest without pretending the unmodeled asset account is a mint or sink.

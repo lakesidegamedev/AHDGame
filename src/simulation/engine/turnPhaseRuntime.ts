@@ -42,6 +42,11 @@ import {
 } from "./turnPhaseResumeResults";
 import { TurnMustStopError } from "@/lib/turn/turnMustStop";
 import {
+  TurnShutdownDrainError,
+  getTurnShutdownDrainSignal,
+  isTurnShutdownDrainRequested,
+} from "@/lib/turn/turnShutdownDrain";
+import {
   TurnLockLostError,
   isTurnLockLost,
   markTurnLockLost,
@@ -395,6 +400,13 @@ export function createTurnPhaseRuntime(input: {
     phases: PhaseWork<T>,
     batchCompletions: boolean
   ): Promise<PhaseResults<T>> {
+    if (!lockless && isTurnShutdownDrainRequested()) {
+      stopError = new TurnShutdownDrainError(
+        getTurnShutdownDrainSignal() ?? "SIGTERM",
+        phases[0]?.[0]
+      );
+      throw stopError;
+    }
     if (lockless || !turnLockFenceActive() || phases.length < 2)
       return collectPhaseResults<T>(
         phases.map(([name, fn]) => runPhase(name, fn, { checkpoint: true }))
@@ -546,6 +558,10 @@ export function createTurnPhaseRuntime(input: {
     await waitForDrainingPhases();
     assertLockHeld(`before phase "${name}"`);
     if (stopError) throw stopError;
+    if (!lockless && isTurnShutdownDrainRequested()) {
+      stopError = new TurnShutdownDrainError(getTurnShutdownDrainSignal() ?? "SIGTERM", name);
+      throw stopError;
+    }
     const invocationId = ++nextInvocationId;
     const invocationChain = [...(phaseInvocationChain.getStore() ?? []), invocationId];
     // Set by the timeout once it fires; settles when the timed-out function does.
@@ -826,7 +842,7 @@ export function createTurnPhaseRuntime(input: {
     try {
       return await completePhase(await Promise.race([work, timeoutPromise, lockLostPromise]));
     } catch (err) {
-      if (err instanceof TurnLockLostError) {
+      if (err instanceof TurnLockLostError || err instanceof TurnShutdownDrainError) {
         discardPhaseSubsteps(name);
         stopError = err;
         throw err;

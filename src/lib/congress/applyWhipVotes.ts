@@ -46,6 +46,9 @@ import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 import { impeachmentsCollection } from "@/lib/db/repositories/impeachments";
 import { speakerVacateMotionsCollection } from "@/lib/db/repositories/speakerVacateMotions";
 import { nppVotePredictionsCollection } from "@/lib/db/repositories/nppVotePredictions";
+import { loadSwayOffersForVoting } from "@/lib/pacs/commands/sway";
+import { consolidateSwayForce } from "@/lib/pacs/rules/sway";
+import { pacRulesForCountry } from "@/lib/pacs/rules/config";
 
 interface ApplyWhipResult {
   fellInLine: number;
@@ -222,11 +225,19 @@ export async function applyWhipVotesToBill(
   // prediction surface reflects the post-whip state.
   const predictionOps: Array<{
     nppId: ObjectId;
-    forces: { ideology: number; whip: number; district: number; donors: number };
+    forces: {
+      ideology: number;
+      whip: number;
+      district: number;
+      donors: number;
+      lobbying?: number;
+    };
     donorsLabel: string;
     verdict: "for" | "against" | "abstain";
     resolvedVote: "for" | "against" | "abstain";
   }> = [];
+  const swayByBill = await loadSwayOffersForVoting(db, [bill]);
+  const swayOffersForBill = swayByBill.get(bill._id.toString());
 
   const seenNppIds = new Set<string>();
   for (const official of nppOfficials) {
@@ -270,6 +281,17 @@ export async function applyWhipVotesToBill(
         caucusWhip: null,
       },
     });
+    const offersForNpp = swayOffersForBill
+      ?.get(nppIdStr)
+      ?.filter((offer) => offer.ballotField === officialField);
+    if (offersForNpp?.length) {
+      const lobbyingForce = consolidateSwayForce(
+        offersForNpp,
+        forces.whip,
+        pacRulesForCountry(bill.countryId ?? "US").maxSwayForce
+      );
+      if (lobbyingForce !== 0) forces.lobbying = lobbyingForce;
+    }
     const rawVerdict = verdictFromForces(forces);
     const whipSuccess = resolveNppWhipSuccess(npp, mode, statecraftBonus);
     let vote: "for" | "against" | "abstain" = whipSuccess.success ? direction : rawVerdict;

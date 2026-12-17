@@ -443,7 +443,8 @@ export function computeCrossPressureForces(
  * Threshold rule: |sum| <= 5 -> ABSTAIN; otherwise the sign of the sum decides.
  */
 export function verdictFromForces(forces: CrossPressureForces): CrossPressureVerdict {
-  const sum = forces.ideology + forces.whip + forces.district + forces.donors;
+  const sum =
+    forces.ideology + forces.whip + forces.district + forces.donors + (forces.lobbying ?? 0);
   if (sum > VERDICT_THRESHOLD) return "for";
   if (sum < -VERDICT_THRESHOLD) return "against";
   return "abstain";

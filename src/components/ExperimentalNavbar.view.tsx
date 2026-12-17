@@ -7,9 +7,8 @@ import { createPortal } from "react-dom";
 
 import { PageAlertBadge } from "./navbar/PageAlerts";
 import Link from "@/components/navbar/NavigationLink";
-import Image from "next/image";
-
-import { SHELL_LOGO_URL } from "@/lib/images/cdnStaticUrls";
+import { HolidayBrandLogo } from "@/components/navbar/HolidayBrandLogo";
+import { HolidayLightsStrip } from "@/components/navbar/HolidayLightsStrip";
 import { captureProductEvent } from "@/lib/analytics/capture";
 import { SingleplayerEndTurnButton } from "@/components/singleplayer/SingleplayerEndTurnButton";
 import { UniversalSearch } from "./UniversalSearch";
@@ -183,17 +182,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
               href="/profile"
               className="flex shrink-0 items-center gap-2.5 transition-opacity hover:opacity-80"
             >
-              <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-white p-0.5 ring-1 ring-white/10">
-                <Image
-                  src={SHELL_LOGO_URL}
-                  priority
-                  unoptimized
-                  alt=""
-                  width={30}
-                  height={30}
-                  className="h-full w-full object-contain"
-                />
-              </span>
+              <HolidayBrandLogo size={30} />
               <Wordmark
                 typed={typedWordmark}
                 className={`whitespace-nowrap text-body-lg font-bold tracking-tight text-foreground ${
@@ -567,17 +556,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
           {/* ── Mobile bar ───────────────────────────────────────────────── */}
           <div className="mx-auto flex h-14 items-center gap-2.5 px-3.5 lg:hidden">
             <Link href="/profile" className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white p-0.5">
-                <Image
-                  src={SHELL_LOGO_URL}
-                  priority
-                  unoptimized
-                  alt="A House Divided"
-                  width={28}
-                  height={28}
-                  className="h-full w-full object-contain"
-                />
-              </span>
+              <HolidayBrandLogo size={28} alt="A House Divided" />
               <Wordmark
                 typed={typedWordmark}
                 className={`min-w-0 truncate text-body font-bold tracking-tight text-foreground ${
@@ -755,6 +734,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
             />
           )}
         </div>
+        <HolidayLightsStrip position="bottom" variant="navbar" />
       </nav>
       {mobilePortalReady &&
         (((navigationVariant === "b" || hasBottomDock) && (mobileMenuOpen || mobileProfileOpen)) ||

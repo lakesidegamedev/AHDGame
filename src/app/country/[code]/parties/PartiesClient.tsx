@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { type CountryId } from "@/lib/constants/countriesCore";
@@ -237,6 +238,11 @@ export default function PartiesClient() {
           onCreateCoalitionClick={() => setShowCreateCoalition(true)}
           enabledCountries={enabledCountries}
         />
+        <div className="mb-4 flex justify-end">
+          <Link href="/pacs" className="text-body-sm underline">
+            PACs and Interest Groups
+          </Link>
+        </div>
 
         {activeTab === "parties" && (
           <>
