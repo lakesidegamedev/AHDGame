@@ -2,8 +2,14 @@ import type { ResetMetricSnapshot } from "@/lib/resetMetrics/rules/snapshot";
 import type { LedgerEntry } from "@/lib/ledger/types";
 import { BSON, ObjectId, type FindCursor } from "mongodb";
 import type { CompletedLedgerTurn } from "./repositories/ledgerTurnoverByTurn";
+import type { FundedSovereignCouponClaim } from "./types/budget";
 import type { Bond } from "./types/bond";
 import type { CorporateSector, Corporation } from "./types/corporation";
+
+type CouponSnapshot = { budgetId: string; claim: FundedSovereignCouponClaim };
+
+type ProjectedSnapshot =
+  CorporateSector | Bond | CompletedLedgerTurn | LedgerEntry | ResetMetricSnapshot | CouponSnapshot;
 
 const unsupported = new Error("Use the MongoDB decoder");
 const Type = BSON.BSONType;
@@ -202,10 +208,10 @@ function readDocument(
 /** For the turn's projected snapshots with default BSON options only.
  * In-memory databases can return decoded documents even when raw was requested.
  */
-function decodeBatch<
-  T extends
-    CorporateSector | Corporation | Bond | CompletedLedgerTurn | LedgerEntry | ResetMetricSnapshot,
->(rows: (Uint8Array | T)[], tech?: TechLists): T[] {
+function decodeBatch<T extends ProjectedSnapshot | Corporation>(
+  rows: (Uint8Array | T)[],
+  tech?: TechLists
+): T[] {
   if (rows.every((row): row is T => !(row instanceof Uint8Array))) return rows;
   const names = new Array<string>(CACHE_SIZE);
   const fields = new Array<Field>(FIELD_CACHE_SIZE);
@@ -226,9 +232,7 @@ function decodeBatch<
   });
 }
 
-function decodeSnapshots<
-  T extends CorporateSector | Bond | CompletedLedgerTurn | LedgerEntry | ResetMetricSnapshot,
->(rows: (Uint8Array | T)[]): T[] {
+function decodeSnapshots<T extends ProjectedSnapshot>(rows: (Uint8Array | T)[]): T[] {
   return decodeBatch<T>(rows);
 }
 
@@ -236,6 +240,7 @@ export const decodeSectorSnapshots = decodeSnapshots<CorporateSector>;
 export function decodeCorporationSnapshots(rows: (Uint8Array | Corporation)[]) {
   return decodeBatch<Corporation>(rows, new Map());
 }
+export const decodeCouponSnapshots = decodeSnapshots<CouponSnapshot>;
 export const decodeBondSnapshots = decodeSnapshots<Bond>;
 export const decodeLedgerTurnoverSnapshots = decodeSnapshots<CompletedLedgerTurn>;
 export const decodeLedgerEntries = decodeSnapshots<LedgerEntry>;

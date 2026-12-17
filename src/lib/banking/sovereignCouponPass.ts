@@ -7,6 +7,7 @@
  * is skipped.
  */
 
+import { decodeCouponSnapshots } from "@/lib/db/sectorSnapshot";
 import type { Bond } from "@/lib/db/types/bond";
 import type { FederalBudget, FundedSovereignCouponClaim } from "@/lib/db/types/budget";
 import type { Db } from "mongodb";
@@ -291,13 +292,17 @@ export async function loadSovereignCouponPass(
     // the matched rows on a projected key so the cash and receipt indexes
     // can narrow the read first. Keep the book position as the tie breaker.
     const rows = await claims
-      .aggregate<SovereignCouponClaimRecord>([
-        { $match: branches.length === 1 ? branches[0] : { $or: branches } },
-        { $project: { ...SOVEREIGN_COUPON_CLAIM_PROJECTION, due: "$claim.dueTurn", order: 1 } },
-        { $sort: { due: 1, order: 1 } },
-        { $project: SOVEREIGN_COUPON_CLAIM_PROJECTION },
-      ])
-      .toArray();
+      .aggregate<Buffer>(
+        [
+          { $match: branches.length === 1 ? branches[0] : { $or: branches } },
+          { $project: { ...SOVEREIGN_COUPON_CLAIM_PROJECTION, due: "$claim.dueTurn", order: 1 } },
+          { $sort: { due: 1, order: 1 } },
+          { $project: SOVEREIGN_COUPON_CLAIM_PROJECTION },
+        ],
+        { raw: true }
+      )
+      .toArray()
+      .then(decodeCouponSnapshots);
     for (const row of rows) {
       const list = loadedByBudget.get(String(row.budgetId)) ?? [];
       list.push(row.claim);
