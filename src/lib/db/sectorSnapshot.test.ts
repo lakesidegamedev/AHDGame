@@ -12,6 +12,31 @@ function compare(rows: BSON.Document[]) {
 }
 
 describe("projected sector snapshots", () => {
+  it("checks all four-byte groups and every trailing byte before reusing a field", () => {
+    const rows: BSON.Document[] = [];
+    for (const size of [3, 4, 5, 6, 7, 8, 15, 16, 63, 64]) {
+      const field = "a".repeat(size);
+      for (let i = 2; i < size; i++) {
+        const other = field.slice(0, i) + "b" + field.slice(i + 1);
+        rows.push({ [field]: 1 }, { [field]: 2 }, { [other]: 3 }, { [field]: 4 });
+      }
+    }
+    compare(rows);
+  });
+
+  it("reads nested numbers within each offset row of a larger buffer", () => {
+    const rows = [
+      { capitalStock: -2, detail: { unitCost: 0.125, items: [1, 2.75, -3] } },
+      { capitalStock: 22, detail: { unitCost: 123.75, items: [-0, 0.5] } },
+    ].map((row) => BSON.serialize(row));
+    const buffer = Buffer.concat([Buffer.alloc(7, 255), ...rows, Buffer.alloc(13, 42)]);
+    const first = buffer.subarray(7, 7 + rows[0].length);
+    const second = buffer.subarray(7 + rows[0].length, buffer.length - 13);
+    const decoded = decodeSectorSnapshots([first, second]);
+    expect(decoded).toStrictEqual(rows.map((row) => BSON.deserialize(row)));
+    expect(decoded.map((row) => BSON.serialize(row))).toEqual(rows);
+  });
+
   it("keeps key order, colliding field names, typed IDs and nested stock rows", () => {
     const id = new ObjectId();
     const rows = Array.from({ length: 64 }, (_, i) => ({
