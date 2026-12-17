@@ -976,58 +976,71 @@ async function runCorporationTurnSideEffectsWork(
       mark("nppTechLedger");
     })()
   );
+  const handledSubhour = (phase: Parameters<typeof nppPhaseCompletedSubhour>[1]) =>
+    gameState !== null &&
+    turn !== undefined &&
+    nppPhaseCompletedSubhour(
+      { gameState, config: marketGovernorConfig, newTurn: turn },
+      phase
+    );
   const startProspectingAndTreasury = () =>
     startSideEffect(
       techLedger.then(async () => {
-        const nppProspects = await runJournaledStepWithOutput(
-          journal,
-          "nppProspecting",
-          "refuse",
-          () =>
-            processNppProspecting(db, turn ?? 0, now, {
-              prospectingEnabled: marketGovernorConfig?.prospectingEnabled === true,
-            })
-        );
-        if (nppProspects > 0) mark("nppProspecting");
+        if (!handledSubhour("nppProspecting")) {
+          const nppProspects = await runJournaledStepWithOutput(
+            journal,
+            "nppProspecting",
+            "refuse",
+            () =>
+              processNppProspecting(db, turn ?? 0, now, {
+                prospectingEnabled: marketGovernorConfig?.prospectingEnabled === true,
+              })
+          );
+          if (nppProspects > 0) mark("nppProspecting");
+        }
 
-        const settledSectorWrites = await sectorWrites;
-        const treasurySectors =
-          settledSectorWrites === "planned" || settledSectorWrites === "direct"
-            ? projectTreasurySectors(lookups.sectorsByCorp, sectorOps, nppDivestedSectorIds)
-            : undefined;
-        const nppTreasury = await runJournaledStepWithOutput(
-          journal,
-          "nppCorpTreasury",
-          "refuse",
-          () =>
-            processNppCorpTreasury(db, turn ?? 0, now, {
-              exchangeRates: lookups.observedExchangeRatesByCurrency,
-              sectorsByCorp: treasurySectors,
-              thresholds,
-              ledgerShadow: marketGovernorConfig?.ledgerShadow === true,
-            })
-        );
-        if (nppTreasury > 0) mark("nppCorpTreasury");
+        if (!handledSubhour("nppCorpTreasury")) {
+          const settledSectorWrites = await sectorWrites;
+          const treasurySectors =
+            settledSectorWrites === "planned" || settledSectorWrites === "direct"
+              ? projectTreasurySectors(lookups.sectorsByCorp, sectorOps, nppDivestedSectorIds)
+              : undefined;
+          const nppTreasury = await runJournaledStepWithOutput(
+            journal,
+            "nppCorpTreasury",
+            "refuse",
+            () =>
+              processNppCorpTreasury(db, turn ?? 0, now, {
+                exchangeRates: lookups.observedExchangeRatesByCurrency,
+                sectorsByCorp: treasurySectors,
+                thresholds,
+                ledgerShadow: marketGovernorConfig?.ledgerShadow === true,
+              })
+          );
+          if (nppTreasury > 0) mark("nppCorpTreasury");
+        }
 
-        const nppCapitalActions = await runJournaledStepWithOutput(
-          journal,
-          "nppCapitalActions",
-          "refuse",
-          () =>
-            processNppCapitalActions(db, turn ?? 0, now, {
-              exchangeRates: lookups.observedExchangeRatesByCurrency,
-              thresholds,
-            })
-        );
-        if (
-          nppCapitalActions.workingCapitalLoans +
-            nppCapitalActions.ordinaryBonds +
-            nppCapitalActions.sectorAcquisitions +
-            nppCapitalActions.shareBuybacks +
-            nppCapitalActions.shareIssues >
-          0
-        ) {
-          mark("nppCapitalActions");
+        if (!handledSubhour("nppCapitalActions")) {
+          const nppCapitalActions = await runJournaledStepWithOutput(
+            journal,
+            "nppCapitalActions",
+            "refuse",
+            () =>
+              processNppCapitalActions(db, turn ?? 0, now, {
+                exchangeRates: lookups.observedExchangeRatesByCurrency,
+                thresholds,
+              })
+          );
+          if (
+            nppCapitalActions.workingCapitalLoans +
+              nppCapitalActions.ordinaryBonds +
+              nppCapitalActions.sectorAcquisitions +
+              nppCapitalActions.shareBuybacks +
+              nppCapitalActions.shareIssues >
+            0
+          ) {
+            mark("nppCapitalActions");
+          }
         }
       })
     );
