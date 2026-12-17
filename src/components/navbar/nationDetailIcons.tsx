@@ -41,6 +41,9 @@ export const NATION_DETAIL_ICONS: Record<NationDetailItemId, ReactNode> = {
     )
   ),
   parties: icon(p("M3 21v-8a2 2 0 012-2h14a2 2 0 012 2v8M9 10a2 2 0 012-2h2a2 2 0 012 2")),
+  pacs: icon(
+    p("M12 2l3 6h6l-4.5 4.5L18 19l-6-3-6 3 1.5-6.5L3 8h6l3-6zm0 6a4 4 0 100 8 4 4 0 000-8z")
+  ),
   politicians: icon(
     p(
       "M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"

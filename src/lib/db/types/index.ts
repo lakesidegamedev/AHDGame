@@ -1,6 +1,7 @@
 export * from "./user";
 export * from "./character";
 export * from "./union";
+export * from "./politicalGroup";
 export type { CharacterStateOrg } from "./characterStateOrg";
 export type { PrimaryStateAction, PrimaryStateActionKind } from "./primaryStateAction";
 export * from "./party";

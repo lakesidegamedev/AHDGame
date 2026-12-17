@@ -1,4 +1,5 @@
 import type { CreateIndexesOptions, Db, IndexSpecification } from "mongodb";
+import { POLITICAL_GROUP_INDEXES } from "./politicalGroups";
 import { ensureIndex } from "./helpers";
 
 // Bootstrap must restore these query paths even when migration markers survive reset.
@@ -352,6 +353,7 @@ const LEGACY_COLLECTION_INDEXES: readonly {
     key: { issuedBy: 1, countryId: 1, partyId: 1, createdAt: -1 },
     options: { name: "billWhips_issuedBy_countryId_partyId_createdAt" },
   },
+  ...POLITICAL_GROUP_INDEXES.map(({ keys, ...spec }) => ({ ...spec, key: keys })),
   // The district identity guard also serves country and state reads.
   {
     collection: "congressionalDistricts",

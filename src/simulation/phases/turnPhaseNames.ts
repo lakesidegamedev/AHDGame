@@ -59,6 +59,7 @@ export const BASE_TURN_PHASE_NAMES = [
   "ukLeadershipChallenges",
   "ukPartyConferences",
   "socialAxisDrift",
+  "politicalGroupsTurn",
   "campaignTurn",
   "campaignFieldOffices",
   "playerRandomEvents",

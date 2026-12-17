@@ -680,6 +680,16 @@ export interface TurnLog {
       lawsCounted: number;
     } | null;
 
+    politicalGroupsTurn?: {
+      groupsProcessed: number;
+      autoContributions: number;
+      alignedNppIncome: number;
+      disbursed: number;
+      payoutCount: number;
+      offersResolved: number;
+      refunded: number;
+    } | null;
+
     officeStateSeed?: {
       inserted: number;
       skipped: number;

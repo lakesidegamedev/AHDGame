@@ -15,8 +15,10 @@ interface ForceBarProps {
   hideLegend?: boolean;
 }
 
+type ForceKey = "ideology" | "whip" | "district" | "donors" | "lobbying";
+
 const FORCE_LABELS: Array<{
-  key: keyof CrossPressureForces;
+  key: ForceKey;
   label: string;
   color: string;
 }> = [
@@ -24,6 +26,7 @@ const FORCE_LABELS: Array<{
   { key: "whip", label: "Party whip", color: "#d04848" },
   { key: "district", label: "Home district", color: "#3a7bd5" },
   { key: "donors", label: "Donors", color: "#d9a13a" },
+  { key: "lobbying", label: "Interest groups", color: "#4f9a72" },
 ];
 
 /**
@@ -39,13 +42,14 @@ function clamp(n: number): number {
 }
 
 export function CrossPressureForceBar({ forces, hideLegend = false }: ForceBarProps) {
-  const safe: CrossPressureForces = {
+  const safe: Record<ForceKey, number> = {
     ideology: clamp(forces.ideology),
     whip: clamp(forces.whip),
     district: clamp(forces.district),
     donors: clamp(forces.donors),
+    lobbying: clamp(forces.lobbying ?? 0),
   };
-  const sum = safe.ideology + safe.whip + safe.district + safe.donors;
+  const sum = safe.ideology + safe.whip + safe.district + safe.donors + safe.lobbying;
   const positives = FORCE_LABELS.map(({ key, color }) => ({
     key,
     color,

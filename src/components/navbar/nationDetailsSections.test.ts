@@ -24,6 +24,7 @@ describe("buildNationalDetailsSections", () => {
     expect(s[0].items.map((i) => i.id)).toEqual([
       "elections",
       "parties",
+      "pacs",
       "politicians",
       "politicalMetrics",
     ]);
@@ -35,7 +36,12 @@ describe("buildNationalDetailsSections", () => {
   it("non-playables keep National Metrics and omit the registry entry", () => {
     const s = buildNationalDetailsSections("FR");
     const politics = s.find((x) => x.title === "Politics")!;
-    expect(politics.items.map((i) => i.id)).toEqual(["elections", "parties", "politicians"]);
+    expect(politics.items.map((i) => i.id)).toEqual([
+      "elections",
+      "parties",
+      "pacs",
+      "politicians",
+    ]);
     const economy = s.find((x) => x.title === "Economy")!;
     expect(economy.items.map((i) => i.id)).toEqual(["centralBank", "economy", "budget", "metrics"]);
   });
@@ -52,6 +58,7 @@ describe("buildNationalDetailsSections", () => {
     expect(politics.items.map((i) => i.id)).toEqual([
       "elections",
       "parties",
+      "pacs",
       "politicians",
       "presidentialElection",
       "politicalMetrics",

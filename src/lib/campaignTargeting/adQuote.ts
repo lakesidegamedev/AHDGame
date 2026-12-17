@@ -21,6 +21,7 @@ import {
   planAdPurchase,
   targetAudience,
   targetedAdBonuses,
+  type AdDirection,
   type CampaignTarget,
   type TargetedAd,
 } from "./rules";
@@ -33,7 +34,8 @@ export async function quoteAdAudience(
   ads: TargetedAd[],
   revision: number,
   currentTurn: number,
-  count = 1
+  count = 1,
+  direction: AdDirection = "support"
 ) {
   const audience = await loadCampaignAudience(db, countryId, stateId);
   if (!audience) throw badRequest("This region has no targetable electorate");
@@ -55,11 +57,13 @@ export async function quoteAdAudience(
         Math.ceil(
           Math.max(
             0,
-            AD_BONUS_CAP - currentAdBonus(ads, { ...target, stateId }, currentTurn) - 1e-10
+            AD_BONUS_CAP -
+              currentAdBonus(ads, { ...target, stateId }, currentTurn, direction) -
+              1e-10
           ) / AD_BOOST_PER_ACTION
         )
       );
-      const planned = planAdPurchase(ads, { ...target, stateId }, currentTurn, count);
+      const planned = planAdPurchase(ads, { ...target, stateId }, currentTurn, count, direction);
       const after = targetedAdBonuses(
         audience.cells,
         position,
