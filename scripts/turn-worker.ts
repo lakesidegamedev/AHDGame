@@ -5,6 +5,7 @@ import { runStartupPreflight } from "@/lib/config/preflight";
 import { isCronWorkerProcess, shouldStartHostedBackgroundServices } from "@/lib/startupMode";
 import { markTurnWorkerProcess, startTurnRequestPolling } from "@/lib/turn/turnWorkerHandoff";
 import { requestTurnShutdownDrain, waitForActiveTurnDrain } from "@/lib/turn/turnShutdownDrain";
+import { resumeAbandonedTurnOnStartup } from "@/lib/turn/turnStartupResume";
 
 const TURN_DRAIN_TIMEOUT_MS = 20_000;
 const SHUTDOWN_TIMEOUT_MS = 2500;
@@ -123,6 +124,14 @@ export async function main(): Promise<void> {
         );
       },
       onError: (error) => console.error("[turn-worker] turn request tick failed:", error),
+    });
+
+    void resumeAbandonedTurnOnStartup({
+      db,
+      processTurn,
+      isStopping: () => stopping,
+    }).catch((error) => {
+      console.error("[turn-worker] startup abandoned-turn resume failed:", error);
     });
   } catch (error) {
     process.off("SIGTERM", shutdown);
