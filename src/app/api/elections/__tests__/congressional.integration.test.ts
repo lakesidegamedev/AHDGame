@@ -143,13 +143,11 @@ describe("Congressional Election Integration Tests", () => {
         collection: vi.fn().mockImplementation((name: string) => {
           if (name === "gameState") {
             return {
-              findOne: vi
-                .fn()
-                .mockResolvedValue({
-                  _id: "current",
-                  currentTurn: 1,
-                  pausedAt: new Date("2026-04-01"),
-                }),
+              findOne: vi.fn().mockResolvedValue({
+                _id: "current",
+                currentTurn: 1,
+                pausedAt: new Date("2026-04-01"),
+              }),
             };
           }
           if (name === "elections") {
