@@ -1,3 +1,4 @@
+import { LOAN_QUOTE_INDEXES } from "./loanQuotes";
 import { TURN_QUEUE_INDEXES } from "./turnQueues";
 import { SUPPLY_CASH_PLAN_INDEX } from "@/lib/corporations/supplyExchange/planIndexes";
 import { INCOME_TAX_INDEXES } from "@/lib/budget/incomeTaxIndexes";
@@ -36,6 +37,8 @@ export const BANK_TREASURY_TRADES_INDEX = {
  */
 export async function seedBankingIndexes(db: Db, log: (msg: string) => void) {
   log("Banking money-move indexes:");
+  for (const index of LOAN_QUOTE_INDEXES)
+    await ensureIndex(db, index.collection, index.keys, index.options, log);
   for (const index of BANKING_TURN_READ_INDEXES) {
     await ensureIndex(
       db,
