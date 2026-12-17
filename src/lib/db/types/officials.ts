@@ -49,8 +49,17 @@ export interface ElectedOfficial {
   termEnds?: Date;
   /** True if appointed (Senate only), false if elected */
   isAppointment?: boolean;
-  /** President only: serving as acting president while the House has not chosen. */
+  /** An acting executive serves until the ordinary selection process seats a successor. */
   isActing?: boolean;
+  /** US gubernatorial appointment for this term, carried through a vacancy. */
+  lieutenantGovernor?: {
+    holderId: ObjectId;
+    kind: "character" | "npp";
+    name: string;
+    appointedAt: Date;
+  };
+  /** The elected governor’s party for the existing uncontested special-election fallback. */
+  actingGovernorPriorParty?: string;
   /** Character ID of appointing governor (if isAppointment is true) */
   appointedBy?: ObjectId;
   /**

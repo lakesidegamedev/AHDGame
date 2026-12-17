@@ -1,11 +1,7 @@
-vi.mock("@/lib/db/sessionDb", () => ({
-  boundSession: () => undefined,
-  withSessionDb: async (db: Db, work: (tx: Db) => Promise<unknown>) => work(db),
-}));
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
-import { ObjectId, type Db } from "mongodb";
-import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { ObjectId } from "mongodb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { getBankId } from "@/lib/centralBank/helpers";
 import {
   computeBuildCost,
@@ -49,7 +45,7 @@ describe("foreign-host founding quote equals charge", () => {
   ] as const)(
     "charges the quoted host price and FX spread for a US corporation entering %s",
     async (countryId, currencyCode, hostRate, primeRate) => {
-      const db = createInMemoryDb();
+      const { db, memory } = createTransactionalMemoryDb();
       const corpId = new ObjectId();
       const ceoId = new ObjectId();
       const stateId = `${countryId}-HOST`;
@@ -66,26 +62,28 @@ describe("foreign-host founding quote equals charge", () => {
         liquidCapital,
         ceoId,
       };
-      db.seed("corporations", [corporation]);
-      db.seed("characters", [{ _id: ceoId, stats: { businessAcumen: 64.7 } }]);
-      db.seed("states", [{ _id: stateId, name: "Host", countryId, gdp: 10_000_000 }]);
-      db.seed("gameState", [
+      memory.seed("corporations", [corporation]);
+      memory.seed("characters", [{ _id: ceoId, stats: { businessAcumen: 64.7 } }]);
+      memory.seed("states", [{ _id: stateId, name: "Host", countryId, gdp: 10_000_000 }]);
+      memory.seed("gameState", [
         { _id: "current", preset: "1991-default", currentYear: 1992, currentTurn: 49 },
       ]);
-      db.seed("gameConfig", [{ _id: "default", marketSystemMode: "plants", forexEnabled: true }]);
-      db.seed("centralBanks", [
+      memory.seed("gameConfig", [
+        { _id: "default", marketSystemMode: "plants", forexEnabled: true },
+      ]);
+      memory.seed("centralBanks", [
         { _id: getBankId(countryId), primeRate },
         { _id: getBankId("US"), primeRate: 8 },
       ]);
-      db.seed("exchangeRates", [
+      memory.seed("exchangeRates", [
         { _id: "USD", currencyCode: "USD", rate: walletRate },
         { _id: currencyCode, currencyCode, rate: hostRate },
       ]);
-      db.seed("macroMetrics", [
+      memory.seed("macroMetrics", [
         { _id: stateId, countryId, economic: { costOfLiving: { value: 137.3 } } },
       ]);
       const { getDb } = await import("@/lib/mongodb");
-      vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+      vi.mocked(getDb).mockResolvedValue(db);
       const { requireBasicAuth } = await import("@/lib/api/requireAuth");
       vi.mocked(requireBasicAuth).mockResolvedValue({
         ok: true,
@@ -129,12 +127,10 @@ describe("foreign-host founding quote equals charge", () => {
         context
       );
       expect(response.status).toBe(201);
-      const updated = await (db as unknown as Db)
-        .collection<Corporation>("corporations")
-        .findOne({ _id: corpId });
+      const updated = await db.collection<Corporation>("corporations").findOne({ _id: corpId });
       const chargedAnchor = (liquidCapital - updated!.liquidCapital) / walletRate;
       expect(chargedAnchor).toBeCloseTo(suggestion.foundingTotalAnchor, 8);
-      const sector = await (db as unknown as Db)
+      const sector = await db
         .collection<CorporateSector>("corporateSectors")
         .findOne({ corporationId: corpId });
       expect(sector!.countryId).toBe(countryId);

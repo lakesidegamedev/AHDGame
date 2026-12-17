@@ -1,3 +1,4 @@
+import { sectorIdHex } from "./sectorTurnSharedCache";
 import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 import {
   attachMaterialCapexTailFields,
@@ -822,8 +823,8 @@ async function completeFundedPublication(
 
   const sectorState = new Map<string, string>();
   for (const corp of context.lookups.corporations)
-    for (const sector of context.lookups.sectorsByCorp.get(corp._id.toString()) ?? [])
-      sectorState.set(sector._id.toString(), sector.stateId);
+    for (const sector of context.lookups.sectorsByCorp.get(sectorIdHex(corp._id)) ?? [])
+      sectorState.set(sectorIdHex(sector._id), sector.stateId);
   const stateOfWallet = (id: string) => context.scopeById.get(id)?.stateId ?? null;
   const nationalPublicDemandOn = (context.input.env.nationalPublicDemandStage ?? 0) >= 1;
   const backgroundCountryOf = new Map(context.traders.map((t) => [t.accountId, t.countryId]));

@@ -41,6 +41,8 @@ export function chooseTransitionConversion(input: {
   inputPressureOf?: (lane: OperatingSectorType, countryId: string) => number;
   /** Lanes the operator may run; null means any. */
   allowedLanes: ReadonlySet<string> | null;
+  /** Whether this site can enter a particular industry. */
+  laneAllowed?: (sector: CorporateSector, lane: OperatingSectorType) => boolean;
   /** Sectors already mothballed or being mothballed this turn. */
   excludedSectorIds: ReadonlySet<string>;
 }): TransitionConversionChoice | null {
@@ -81,6 +83,7 @@ export function chooseTransitionConversion(input: {
       // Extraction depends on local deposits the rule cannot see; leave it to players.
       if (lane === ownLane || taken.has(lane)) continue;
       if (lane === "extraction") continue;
+      if (input.laneAllowed && !input.laneAllowed(sector, lane)) continue;
       if (input.allowedLanes && !input.allowedLanes.has(lane)) continue;
       const score = input.shortageOf(lane, country);
       const net = netOf(lane);

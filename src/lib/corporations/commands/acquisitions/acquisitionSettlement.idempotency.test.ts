@@ -71,6 +71,17 @@ async function referenceLog(
   return faulty.log;
 }
 
+async function crashAfterAcquirerDebit(): Promise<FaultPlan> {
+  const log = await referenceLog({});
+  const journal = log.findIndex((entry) => entry.collection === "acquisitionSettlements");
+  const debit = log.findIndex(
+    (entry, index) => index > journal && entry.collection === "corporations"
+  );
+  expect(journal).toBeGreaterThanOrEqual(0);
+  expect(debit).toBeGreaterThan(journal);
+  return crashAfter(debit);
+}
+
 async function crashThenRetry(
   opts: Parameters<typeof buildAcquisitionWorld>[0],
   plan: FaultPlan,
@@ -465,9 +476,13 @@ describe("terminal failure and compensation", () => {
   });
 
   it("still closes the settlement when the acquirer is gone and the refund cannot land", async () => {
-    const { world, second } = await crashThenRetry({}, crashAfter(3), async (w) => {
-      await w.memory.collection("corporations").deleteOne({ _id: w.acq });
-    });
+    const { world, second } = await crashThenRetry(
+      {},
+      await crashAfterAcquirerDebit(),
+      async (w) => {
+        await w.memory.collection("corporations").deleteOne({ _id: w.acq });
+      }
+    );
     expect(second).toMatchObject({ ok: false, status: 404, terminal: true });
     const settlement = await loadAcquisitionSettlement(world.db, world.offerId);
     expect(settlement?.status).toBe("compensated");
@@ -477,7 +492,7 @@ describe("terminal failure and compensation", () => {
 
   it("refuses to resume a compensated settlement", async () => {
     const world = buildAcquisitionWorld({});
-    const faulty = withInjectedCrash(world.memory, crashAfter(3));
+    const faulty = withInjectedCrash(world.memory, await crashAfterAcquirerDebit());
     const crashed = await executeAgreedAcquisition({
       db: faulty.db,
       offer: world.offer as never,

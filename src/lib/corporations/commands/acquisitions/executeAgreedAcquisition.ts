@@ -54,6 +54,14 @@ import {
   transferBankCharterToAcquirer,
 } from "@/lib/banking/transferCharter";
 import { withCorpLock } from "@/lib/corporations/corpMoneyLock";
+import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
+import { withAtomicResult } from "@/lib/db/withAtomicResult";
+import { foreignOperationsRestrictionsCollection } from "@/lib/db/repositories/foreignOperationsRestrictions";
+import {
+  foreignMergerSitesMatch,
+  loadForeignAcquisitionSites,
+  prepareForeignMergerAdmission,
+} from "./foreignOperationAdmission";
 import { buildAcquisitionPayoutPlan } from "./rules/acquisitionPayoutPlan";
 import { acquisitionOutcomeOf } from "./rules/subsidiaryOutcome";
 import { isSellerInitiatedOffer } from "./rules/subsidiarySale";
@@ -366,38 +374,26 @@ async function runAgreedAcquisition(
       : null);
   if (lawRejection) return { ok: false, error: lawRejection.error, status: lawRejection.status };
 
-  // Only one live settlement may own a target: a second concurrently accepted
-  // offer for the same corporation stops here instead of paying holders twice.
-  const targetClaim = await corps.updateOne(
-    {
-      _id: target._id,
-      ...(subsidiary
-        ? {}
-        : {
-            primaryUnderwritingIncomingFunding: { $exists: false },
-            headquartersRelocationBondFunding: { $exists: false },
-          }),
-      $or: [
-        { acquisitionSettlementId: { $exists: false } },
-        { acquisitionSettlementId: offer._id },
-      ],
-    },
-    { $set: { acquisitionSettlementId: offer._id, updatedAt: new Date() } }
-  );
-  if (targetClaim.matchedCount !== 1) {
-    const holder = await corps.findOne(
-      { _id: target._id },
-      { projection: { acquisitionSettlementId: 1 } }
-    );
-    if (holder?.acquisitionSettlementId && !holder.acquisitionSettlementId.equals(offer._id)) {
-      return {
-        ok: false,
-        error: `Another acquisition of ${target.name} is already in progress.`,
-        status: 409,
-      };
-    }
-    return { ok: false, error: "Target corporation no longer exists", status: 404 };
-  }
+  // The target claim serializes accepted offers and sets the admission point
+  // for operations already in the target company.
+  const claimed: TargetClaimResult = priorSettlement
+    ? await claimTarget(db, target, offer._id, subsidiary)
+    : await withAtomicResult(db, async (db) => {
+        const refusal = await fenceEconomicTurn(db);
+        if (refusal) return refusal;
+        const activeRestriction = await foreignOperationsRestrictionsCollection(db).findOne(
+          { $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gt: currentTurn } }] },
+          { projection: { _id: 1 } }
+        );
+        if (!activeRestriction) return claimTarget(db, target, offer._id, subsidiary);
+        return prepareForeignMergerAdmission(db, {
+          offerId: offer._id,
+          acquirerId: acquirer._id,
+          targetId: target._id,
+          subsidiary,
+        });
+      });
+  if (!claimed.ok) return claimed;
 
   const now = new Date();
   const [targetSectors, fxByCurrency, acquirerFxRate, targetFxRate] = await Promise.all([
@@ -409,6 +405,13 @@ async function runAgreedAcquisition(
     getCorpFxRate(db, acquirer),
     getCorpFxRate(db, target),
   ]);
+  if (claimed.admission) {
+    const currentSites = await loadForeignAcquisitionSites(db, target._id);
+    if (!currentSites || !foreignMergerSitesMatch(claimed.admission, currentSites)) {
+      await releaseAcquisitionTarget(db, target._id, offer._id);
+      return { ok: false, error: "The target’s operating sites changed. Try again.", status: 409 };
+    }
+  }
   const acquirerCurrency = resolveCorpLiquidCurrencyCode(acquirer);
   const targetCurrency = resolveCorpLiquidCurrencyCode(target);
 
@@ -948,6 +951,47 @@ async function isOwnInterruptedCharterClaim(
     settlement.targetCorporationId.equals(target._id) &&
     settlement.acquirerCorporationId.equals(acquirer._id)
   );
+}
+
+type TargetClaimResult =
+  | { ok: true; admission?: AcquisitionOffer["foreignOperationAdmission"] }
+  | { ok: false; error: string; status: number };
+
+async function claimTarget(
+  db: Db,
+  target: Pick<Corporation, "_id" | "name">,
+  offerId: ObjectId,
+  subsidiary: boolean
+): Promise<TargetClaimResult> {
+  const corps = corporationsCollection(db);
+  const targetClaim = await corps.updateOne(
+    {
+      _id: target._id,
+      ...(subsidiary
+        ? {}
+        : {
+            primaryUnderwritingIncomingFunding: { $exists: false },
+            headquartersRelocationBondFunding: { $exists: false },
+          }),
+      $or: [{ acquisitionSettlementId: { $exists: false } }, { acquisitionSettlementId: offerId }],
+    },
+    { $set: { acquisitionSettlementId: offerId, updatedAt: new Date() } }
+  );
+  if (targetClaim.matchedCount !== 1) {
+    const holder = await corps.findOne(
+      { _id: target._id },
+      { projection: { acquisitionSettlementId: 1 } }
+    );
+    if (holder?.acquisitionSettlementId && !holder.acquisitionSettlementId.equals(offerId)) {
+      return {
+        ok: false,
+        error: `Another acquisition of ${target.name} is already in progress.`,
+        status: 409,
+      };
+    }
+    return { ok: false, error: "Target corporation no longer exists", status: 404 };
+  }
+  return { ok: true };
 }
 
 async function releaseAcquisitionTarget(

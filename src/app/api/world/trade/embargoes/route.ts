@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ObjectId, type Filter } from "mongodb";
+import {
+  listForeignOperationPolicies,
+  setForeignOperationPolicyByMinister,
+} from "@/lib/corporations/foreignOperations/ministerCommand";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { requireTradeMinister } from "@/lib/api/requireTradeMinister";
@@ -11,7 +15,6 @@ import { ZOD_COUNTRY_ENUM, type CountryId } from "@/lib/constants/countries";
 import { COMMODITY_TYPES } from "@/lib/constants/commodities";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
-import type { Bill } from "@/lib/db/types/legislation";
 import { NATIONAL_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
 import { imposeEmbargo, liftEmbargo } from "@/lib/trade/commands/embargoCommands";
 import { resolveLegislatedEmbargoes } from "@/lib/trade/reconcileEmbargoes";
@@ -42,6 +45,9 @@ const imposeSchema = z.object({
 // Errors: 400, 401, 403, 429
 export async function POST(request: Request) {
   try {
+    if (new URL(request.url).searchParams.get("view") === "foreign-operations") {
+      return setForeignOperationPolicyByMinister(request);
+    }
     const auth = await requireAuthWithCharacter();
     if (!auth.ok) return auth.response;
 
@@ -130,6 +136,9 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
+    if (url.searchParams.get("view") === "foreign-operations") {
+      return listForeignOperationPolicies(request);
+    }
     const country = url.searchParams.get("country");
     const db = await getDb();
     const currentTurn = await getCurrentTurn(db);

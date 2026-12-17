@@ -11,6 +11,8 @@ import { CARVE_FRACTION_MIN, CARVE_FRACTION_MAX } from "./constants";
 import { isStateOwned } from "./nationalCorporation";
 import { isPrivateEnterpriseBlocked } from "@/lib/economy/queries/privateEnterpriseGate";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { hasProtectedZoneSite, ZONE_NATIONALIZATION_ERROR } from "./specialEconomicZone";
 
 type NatProvision = NationalizeProvision | PrivatizeProvision | DesignateStrategicSectorProvision;
 
@@ -65,6 +67,11 @@ export async function validateNationalizationProvisions(
         if (!corp) return fail("Target corporation not found.");
         if (corp.countryId !== countryId) return fail("Target corporation is in another country.");
         if (isStateOwned(corp)) return fail("That corporation is already state-owned.");
+        const sectors = await corporateSectorsCollection(db)
+          .find({ corporationId: corp._id }, { projection: { countryId: 1, stateId: 1 } })
+          .toArray();
+        if (await hasProtectedZoneSite(db, corp, sectors))
+          return fail(ZONE_NATIONALIZATION_ERROR, 403);
         out.push({ type: "nationalize", targetCorporationId: corp._id });
       } else {
         if (!OPERATING_SECTOR_TYPES.includes(r.targetSectorType as OperatingSectorType)) {

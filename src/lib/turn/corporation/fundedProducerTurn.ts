@@ -55,6 +55,7 @@ import {
   transitionSupport,
 } from "@/lib/market/producerMarket/transitionRules";
 import {
+  type DecommissionClaim,
   DECOMMISSION_GRANT_DEFAULT_SHARE,
   decommissionGrant,
   idleRetireActive,
@@ -65,6 +66,7 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { ProducerPhysicalEnv } from "./producerPhysicalPreparation";
 
 import type { CorporationLookups } from "./types";
+import { sectorIdHex } from "./sectorTurnSharedCache";
 import { buildProducerTurnDemand } from "./producerTurnDemand";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -918,13 +920,8 @@ async function prepareRunFundedProducerTurn(
     };
   };
 
-  const corpOfPlan = new Map(
-    demand.preparedSectors.map((row) => [row.plan.id, row.plan.accountId])
-  );
-  const sectorOwner = new Map<string, string>();
-  for (const corp of lookups.corporations)
-    for (const sector of lookups.sectorsByCorp.get(corp._id.toString()) ?? [])
-      sectorOwner.set(sector._id.toHexString(), corp._id.toHexString());
+  const corpOfPlan = new Map<string, string>();
+  for (const { plan } of demand.preparedSectors) corpOfPlan.set(plan.id, plan.accountId);
   const firstFundedTurn = input.firstFundedTurn;
   const supportTurn =
     firstFundedTurn && inTransitionWindow(turn, firstFundedTurn) ? firstFundedTurn : undefined;
@@ -1019,20 +1016,27 @@ async function prepareRunFundedProducerTurn(
       }
     }
     const carriedAside = (countryId: string) => carryTotal(carryTargetByCountry[countryId]);
+    // Support and retirement already visit the sectors that can receive
+    // payments. Remember their owners in those passes, in the same order.
+    const sectorOwner = new Map<string, string>();
     const support =
       supportTurn != null
         ? transitionSupport({
             turn,
             firstFundedTurn: supportTurn,
             sectors: lookups.corporations.flatMap((corp) =>
-              (lookups.sectorsByCorp.get(corp._id.toString()) ?? []).map((sector) => ({
-                sectorId: sector._id.toHexString(),
-                countryId: String(sector.countryId ?? corp.countryId ?? ""),
-                transition: sector.cutoverTransition,
-                settledRevenue: revenueBySector.get(sector._id.toHexString()) ?? 0,
-                mothballed: sector.mothballed === true,
-                converted: sector.cutoverConvertedAtTurn != null,
-              }))
+              (lookups.sectorsByCorp.get(corp._id.toString()) ?? []).map((sector) => {
+                const sectorId = sectorIdHex(sector._id);
+                sectorOwner.set(sectorId, sectorIdHex(corp._id));
+                return {
+                  sectorId,
+                  countryId: String(sector.countryId ?? corp.countryId ?? ""),
+                  transition: sector.cutoverTransition,
+                  settledRevenue: revenueBySector.get(sectorId) ?? 0,
+                  mothballed: sector.mothballed === true,
+                  converted: sector.cutoverConvertedAtTurn != null,
+                };
+              })
             ),
             poolByCountry: new Map(
               demand.funding.map((f) => [
@@ -1076,29 +1080,29 @@ async function prepareRunFundedProducerTurn(
       grantShare > 0 &&
       idleRetireActive(input.env.idleRetireStage, turn, input.firstFundedTurn, inTransitionWindow)
     ) {
-      const claims = lookups.corporations.flatMap((corp) =>
-        (lookups.sectorsByCorp.get(corp._id.toString()) ?? []).flatMap((sector) => {
+      const claims: DecommissionClaim[] = [];
+      for (const corp of lookups.corporations) {
+        const owner = sectorIdHex(corp._id);
+        const options = {
+          windowEndTurn:
+            firstFundedTurn != null ? firstFundedTurn + TRANSITION_WINDOW_TURNS : undefined,
+          isNpc: corp.ceoType === "npp",
+          captive: (input.env.captiveDeliveryStage ?? 0) >= 1,
+        };
+        for (const sector of lookups.sectorsByCorp.get(owner) ?? []) {
+          const sectorId = sectorIdHex(sector._id);
+          sectorOwner.set(sectorId, owner);
           const retiredBook =
-            (sector.capacityBookAnchor ?? 0) *
-            idleRetireSectorShare(sector, turn, {
-              windowEndTurn:
-                input.firstFundedTurn != null
-                  ? input.firstFundedTurn + TRANSITION_WINDOW_TURNS
-                  : undefined,
-              isNpc: corp.ceoType === "npp",
-              captive: (input.env.captiveDeliveryStage ?? 0) >= 1,
-            });
-          if (!(retiredBook > 0)) return [];
-          retiredBookBySector[sector._id.toHexString()] = retiredBook;
-          return [
-            {
-              sectorId: sector._id.toHexString(),
-              countryId: String(sector.countryId ?? corp.countryId ?? ""),
-              claim: retiredBook * Math.min(1, grantShare),
-            },
-          ];
-        })
-      );
+            (sector.capacityBookAnchor ?? 0) * idleRetireSectorShare(sector, turn, options);
+          if (!(retiredBook > 0)) continue;
+          retiredBookBySector[sectorId] = retiredBook;
+          claims.push({
+            sectorId,
+            countryId: String(sector.countryId ?? corp.countryId ?? ""),
+            claim: retiredBook * Math.min(1, grantShare),
+          });
+        }
+      }
       const grants = decommissionGrant({ claims, poolByCountry: poolAfterSupport });
       for (const g of grants.payments) {
         grantBySector[g.sectorId] = g.claim;
