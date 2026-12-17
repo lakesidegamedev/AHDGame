@@ -49,8 +49,6 @@ import {
   RECEIPT_CHUNK_DECODE_LIMIT as CHUNK_DECODE_LIMIT,
   RECEIPT_WRITE_MAX_BATCH_BYTES,
   RECEIPT_WRITE_MAX_BATCH_CHUNKS,
-  ZSTD_CHUNK_LEVEL,
-  ZSTD_CHUNK_OPTIONS,
   type ReceiptChunk,
 } from "./receiptChunks";
 export { stageReceiptChunks } from "./receiptChunks";
@@ -73,6 +71,7 @@ const NATIVE_CONCURRENCY = 2;
 const STAGE_BATCH_COUNT = 12;
 const STAGE_BATCH_BYTES = 9 * 1024 * 1024;
 const STAGE_LANES = 4;
+const ZSTD_CHUNK_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: -3 } };
 const ZSTD_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: -1 } };
 const ZSTD_DOCUMENT_FALLBACK = { params: { [constants.ZSTD_c_compressionLevel]: 1 } };
 const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
@@ -982,7 +981,7 @@ export async function encodeReceiptAsync(
       const encoded = useNative
         ? await hashAndCompressReceiptChunksNativeAsync(
             batch.map(({ bytes }) => bytes),
-            ZSTD_CHUNK_LEVEL
+            -3
           )
         : null;
       for (let i = 0; i < batch.length; i++) {
@@ -1225,7 +1224,8 @@ export async function encodeReceiptAsync(
               // copies and drain them on errors, including a late budget failure.
               if (batches.length >= NATIVE_CONCURRENCY)
                 await batches[batches.length - NATIVE_CONCURRENCY];
-              const batch = encodeNativeTable(segments, ZSTD_CHUNK_LEVEL).then((output) => {
+              // Repeated supplier lists compress better at -1 without changing table hashes.
+              const batch = encodeNativeTable(segments, -1).then((output) => {
                 for (const segment of segments) release(segment.header);
                 return output;
               });
