@@ -111,6 +111,7 @@ export function StatusBar({
   const [onlineStatus, setOnlineStatus] = useState<OnlineStatus | null>(null);
   const gameState = useGameTurnStatus(!isExcludedPath);
   const isProcessing = gameState?.isProcessing ?? false;
+  const isRefreshing = !isProcessing && (gameState?.isRefreshing ?? false);
   const { layout, layoutSynced } = useStatusBarLayout();
   // Stats are per character; a visitor with no session cookie would only collect
   // 401s. The cookie hint answers that at mount, so the first fetch does not sit
@@ -506,12 +507,19 @@ export function StatusBar({
                     )}
                   </TurnStatusLink>
                 )}
-                {turnStatusLink && gameState.isActive && !isProcessing && (
-                  <MarketTickNote
-                    lastMarketTickAt={gameState.lastMarketTickAt}
-                    statusLink={turnStatusLink}
-                  />
-                )}
+                {turnStatusLink &&
+                  gameState.isActive &&
+                  !isProcessing &&
+                  (isRefreshing ? (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-surface-elevated px-1.5 py-0.5 text-body-sm text-muted sm:px-2">
+                      Refreshing...
+                    </span>
+                  ) : (
+                    <MarketTickNote
+                      lastMarketTickAt={gameState.lastMarketTickAt}
+                      statusLink={turnStatusLink}
+                    />
+                  ))}
               </div>
             </div>
           )}

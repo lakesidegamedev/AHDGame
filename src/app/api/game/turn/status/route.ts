@@ -25,13 +25,15 @@ export async function GET(_request: Request) {
     const now = new Date();
     const nextCron = nextScheduledTurnAfter(now, resolveTurnCronMinute(), gameState.fastMode);
 
-    const processingLockState =
-      gameState.isProcessing === true ? getProcessingLockState(gameState, now) : null;
-    const processingPhase = gameState.processingPhase ?? null;
-    const processingPhaseStatuses = gameState.isProcessing
+    const isSubhourRefresh =
+      gameState.isProcessing === true && gameState.processingKind === "subhour";
+    const isTurnProcessing = gameState.isProcessing === true && !isSubhourRefresh;
+    const processingLockState = isTurnProcessing ? getProcessingLockState(gameState, now) : null;
+    const processingPhase = isSubhourRefresh ? null : (gameState.processingPhase ?? null);
+    const processingPhaseStatuses = isTurnProcessing
       ? (gameState.processingPhaseStatuses ?? null)
       : null;
-    const processingProgress = gameState.isProcessing
+    const processingProgress = isTurnProcessing
       ? computeTurnProcessingProgress(processingPhase, processingPhaseStatuses)
       : null;
     // Per-phase telemetry is tens of KB and every open client polls this route
@@ -53,7 +55,8 @@ export async function GET(_request: Request) {
       preIterationActive: gameState.preIteration?.active === true,
       preset: gameState.preset,
       isActive: gameState.isActive,
-      isProcessing: gameState.isProcessing ?? false,
+      isProcessing: isTurnProcessing,
+      isRefreshing: isSubhourRefresh,
       lastTurnProcessed: gameState.lastTurnProcessed,
       lastMarketTickAt: gameState.lastMarketTickAt ?? null,
       nextScheduledTurn: !singleplayer && gameState.isActive ? nextCron.toISOString() : null,
