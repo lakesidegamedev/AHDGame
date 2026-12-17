@@ -20,3 +20,25 @@ export function laneKeyOf(commodity: string, book: string): string {
 export function commodityStateKey(commodity: string, stateId: string | null): string {
   return commodity + LANE_SEPARATOR + (stateId ?? "");
 }
+
+/** One pass over settled orders has many rows but few distinct commodity and
+ * book pairs. Reuse the resolved value without joining and hashing a new key
+ * for each row. The resolver still owns any aliases between two books. */
+export function memoizeMarketLane<T extends object>(
+  resolve: (commodity: string, book: string) => T
+): (commodity: string, book: string) => T {
+  const lanes = new Map<string, Map<string, T>>();
+  return (commodity, book) => {
+    let books = lanes.get(commodity);
+    if (!books) {
+      books = new Map();
+      lanes.set(commodity, books);
+    }
+    let entry = books.get(book);
+    if (!entry) {
+      entry = resolve(commodity, book);
+      books.set(book, entry);
+    }
+    return entry;
+  };
+}
