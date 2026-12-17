@@ -1,5 +1,6 @@
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { primeMinisterSuccessionLegislationTypes } from "@/lib/legislature/primeMinisterSuccessionLaw";
+import { withLawAdministration } from "@/lib/governmentFinance/lawAdministrationCatalog";
 import type { Migration } from "../types";
 
 export const migration: Migration = {
@@ -9,7 +10,7 @@ export const migration: Migration = {
   async execute(db, { dryRun }) {
     if (dryRun) return { documentsInserted: 0 };
     const result = await legislationTypesCollection(db).bulkWrite(
-      primeMinisterSuccessionLegislationTypes.map(({ _id, ...fields }) => ({
+      withLawAdministration(primeMinisterSuccessionLegislationTypes).map(({ _id, ...fields }) => ({
         updateOne: { filter: { _id }, update: { $setOnInsert: fields }, upsert: true },
       }))
     );

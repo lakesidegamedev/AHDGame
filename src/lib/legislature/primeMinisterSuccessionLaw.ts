@@ -4,24 +4,26 @@ import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { LegislationType } from "@/lib/db/types/legislation";
 
 const REQUIRE_ELECTION = 1;
-const LAW_IDS = {
+export const PRIME_MINISTER_SUCCESSION_LAW_IDS = {
   UK: "uk_prime_minister_succession_election",
   JP: "jp_prime_minister_succession_election",
 } as const;
 
 export function supportsPrimeMinisterSuccessionLaw(
   countryId: string
-): countryId is keyof typeof LAW_IDS {
-  return countryId === "UK" || countryId === "JP";
+): countryId is keyof typeof PRIME_MINISTER_SUCCESSION_LAW_IDS {
+  return Object.hasOwn(PRIME_MINISTER_SUCCESSION_LAW_IDS, countryId);
 }
 
 export const primeMinisterSuccessionLegislationTypes: LegislationType[] = (
-  ["UK", "JP"] as const
-).map((countryId) => {
-  const id = LAW_IDS[countryId];
+  [
+    ["uk", PRIME_MINISTER_SUCCESSION_LAW_IDS.UK],
+    ["jp", PRIME_MINISTER_SUCCESSION_LAW_IDS.JP],
+  ] as const
+).map(([countryScope, id]) => {
   return {
     _id: id,
-    countryScope: countryId === "UK" ? "uk" : "jp",
+    countryScope,
     name: "Prime Minister Succession and Elections Act",
     description:
       "Sets whether replacing a prime minister mid-term requires a lower-house election.",
@@ -60,8 +62,8 @@ type PrimeMinister = Pick<GovernmentFormation, "pmCharacterId" | "pmNppId">;
 type Mandate = NonNullable<GovernmentFormation["primeMinisterMandate"]>;
 
 function primeMinisterKey(pm: PrimeMinister): string | null {
-  if (pm.pmCharacterId) return `player:${pm.pmCharacterId.toHexString()}`;
-  if (pm.pmNppId) return `npp:${pm.pmNppId.toHexString()}`;
+  if (pm.pmCharacterId) return `player:${String(pm.pmCharacterId)}`;
+  if (pm.pmNppId) return `npp:${String(pm.pmNppId)}`;
   return null;
 }
 
@@ -103,7 +105,7 @@ export async function primeMinisterSuccessionUpdate(
   const law = await enactedLawsCollection(db).findOne(
     {
       countryId,
-      legislationTypeId: LAW_IDS[countryId],
+      legislationTypeId: PRIME_MINISTER_SUCCESSION_LAW_IDS[countryId],
       scope: "national",
       repealedAt: { $exists: false },
     },
