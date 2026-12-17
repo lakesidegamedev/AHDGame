@@ -24,7 +24,7 @@ export interface CrossPressureForces {
  *
  * `verdict` is the resolver's prediction (computed from `forces`); `resolvedVote`
  * is the value actually written onto the bill. They should always match — any
- * drift indicates a bug in the resolver wiring.
+ * drift indicates a bug in the resolver wiring unless governor outreach changed the vote.
  */
 export interface NPPVotePrediction {
   _id: ObjectId;
@@ -53,6 +53,7 @@ export interface NPPVotePrediction {
 
   /** Vote actually written onto the bill. Null until the vote lands. */
   resolvedVote: "for" | "against" | "abstain" | null;
+  governorOutreachTurn?: number;
 
   createdAt: Date;
   updatedAt: Date;
