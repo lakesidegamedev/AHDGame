@@ -332,7 +332,10 @@ export type ProducerPhysicalEnv = Pick<
     Partial<
       Pick<
         CorporationLookups,
-        "exchangeRatesByCurrency" | "econWorkerScaleByCountry" | "conglomerateScopeByCorpId"
+        | "exchangeRatesByCurrency"
+        | "econWorkerScaleByCountry"
+        | "conglomerateScopeByCorpId"
+        | "smallMarketRunningCostDiscountByState"
       >
     >;
 };
