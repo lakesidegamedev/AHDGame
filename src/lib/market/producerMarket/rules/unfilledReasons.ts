@@ -80,12 +80,21 @@ export function indexedMissRank(
       : OFFER_MISS_PRIORITY.length;
   for (let ri = ineligibleEnd; ri < ineligibleAtRecipe; ri++)
     if (split.ineligible[ri].units > dust) nearest = OFFER_MISS_RANK.price_above_limit;
+  const budgetThreshold = demand.missingUnits * (1 - 1e-9);
   for (let ri = 0; ri < eligibleEnd; ri++) {
     const row = split.eligible[ri];
     if (row.units <= dust) continue;
-    const reason = offerMissReason(demand, row);
-    if (reason) nearest = Math.min(nearest, OFFER_MISS_RANK[reason]);
-    if (nearest === 0) break;
+    // `split.eligible` is sorted ascending by unitPrice and already filtered to
+    // eligible offers, so the first non-dust row determines the best possible
+    // rank across all remaining eligible rows.
+    if (row.unitPrice > demand.maximumUnitPrice) {
+      nearest = Math.min(nearest, OFFER_MISS_RANK.price_above_limit);
+      break;
+    }
+    if (demand.spendLeft < row.unitPrice * budgetThreshold) {
+      return OFFER_MISS_RANK.buyer_budget;
+    }
+    return OFFER_MISS_RANK.not_delivered;
   }
   if (nearest > OFFER_MISS_RANK.not_eligible) {
     for (let ri = 0; ri < ineligibleEnd; ri++)
