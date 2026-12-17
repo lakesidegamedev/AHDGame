@@ -53,6 +53,7 @@ export const PARTY_FIELD_CONTRACT: PartyFieldContract = Object.freeze({
 
   chairId: reset(null, FRESH),
   stateProxyBuildRevision: clear(WORLD),
+  germanReferendumRevision: clear(WORLD),
   interimChair: clear(WORLD),
   interimChairVacancy: clear(WORLD),
   viceChairId: reset(null, FRESH),
