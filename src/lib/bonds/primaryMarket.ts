@@ -455,7 +455,15 @@ export async function placeUnsoldBondUnits(
       ? corporationsCollection(db)
           .find(
             { _id: { $in: issuerIds } },
-            { projection: { _id: 1, name: 1, countryId: 1, liquidCurrencyCode: 1 } }
+            {
+              projection: {
+                _id: 1,
+                name: 1,
+                countryId: 1,
+                liquidCurrencyCode: 1,
+                acquisitionSettlementId: 1,
+              },
+            }
           )
           .toArray()
       : Promise.resolve([]),
@@ -527,7 +535,8 @@ export async function placeUnsoldBondUnits(
           ? "sovereign"
           : undefined;
       if (bond.primaryUnderwriting?.instrumentId?.equals(bond._id)) return;
-      return issuerById.has(bond.corporationId.toHexString()) ? "corporate" : undefined;
+      const issuer = issuerById.get(bond.corporationId.toHexString());
+      return issuer && !issuer.acquisitionSettlementId ? "corporate" : undefined;
     };
     const tryWave = async (rows: Bond[], kind: "sovereign" | "corporate") => {
       if (kind === "sovereign") {
@@ -634,7 +643,7 @@ export async function placeUnsoldBondUnits(
           poolCollection: BOND_MARKET_POOLS_COLLECTION,
           instrumentProjection: {
             collection: "bonds",
-            filter: { _id: bond._id, unsoldUnits: { $gte: units } },
+            filter: { _id: bond._id, corporationId: issuer._id, unsoldUnits: { $gte: units } },
             update: {
               $inc: { unsoldUnits: -units, publicFloat: units, totalIssued: face },
               $set: { updatedAt: now },
@@ -650,7 +659,7 @@ export async function placeUnsoldBondUnits(
         continue;
       }
       const issuer = issuerById.get(bond.corporationId.toHexString());
-      if (!issuer) continue;
+      if (!issuer || issuer.acquisitionSettlementId) continue;
       const sourceRate = fxRateForCorpFromMap({ liquidCurrencyCode: currency }, placementFx);
       const recipientCurrency = resolveCorpLiquidCurrencyCode(issuer);
       const recipientRate = fxRateForCorpFromMap(issuer, placementFx);
@@ -665,6 +674,8 @@ export async function placeUnsoldBondUnits(
             const claim = await bondsCollection(db).updateOne(
               {
                 _id: bond._id,
+                // The quote and credit are for this issuer. Takeover may have moved the bond.
+                corporationId: issuer._id,
                 unsoldUnits: bond.unsoldUnits,
                 sovereignMaturityClaim: { $exists: false },
                 matured: false,
@@ -688,6 +699,7 @@ export async function placeUnsoldBondUnits(
             const credit = await corporationsCollection(db).updateOne(
               {
                 _id: issuer._id,
+                acquisitionSettlementId: { $exists: false },
                 liquidCurrencyCode: issuer.liquidCurrencyCode,
                 countryId: issuer.countryId,
               },

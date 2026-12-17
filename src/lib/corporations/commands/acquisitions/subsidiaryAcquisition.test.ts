@@ -402,14 +402,6 @@ describe("agreed acquisition, subsidiary outcome: eligibility at execution", () 
     // The bond stays the target's own liability.
     expect(await w.memory.collection("bonds").countDocuments({ corporationId: w.tgt })).toBe(1);
   });
-
-  it("still blocks the same bond for a merge (legacy offers are unchanged)", async () => {
-    const w = buildAcquisitionWorld();
-    w.memory.seed("bonds", [{ _id: new ObjectId(), corporationId: w.tgt, matured: false }]);
-    const r = await run(w);
-    expect(r).toMatchObject({ ok: false, status: 400 });
-    if (!r.ok) expect(r.error).toMatch(/outstanding bonds/);
-  });
 });
 
 describe("agreed acquisition, subsidiary outcome: merge regression", () => {

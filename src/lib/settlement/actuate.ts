@@ -63,6 +63,7 @@ import { nppsCollection } from "@/lib/db/repositories/npps";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { governmentFormationsCollection } from "@/lib/db/repositories/governmentFormations";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
+import { mergeBerlinForWest } from "@/lib/countries/de/settlement/mergeBerlinForWest";
 
 export interface ActuationResult {
   actuated: boolean;
@@ -183,8 +184,9 @@ export async function actuateSettlementOutcome(
   //   3. the country MERGES, carrying regions and officials
   //   4. East Berlin FUSES into Berlin, once both are German
   //   5. the settlement is ADOPTED, once the chamber it reads exists
-  const survivor = challenger;
-  const absorbed = target;
+  const peaceful = crisis.peacefulReferendumId != null;
+  const survivor = peaceful ? target : challenger;
+  const absorbed = peaceful ? challenger : target;
 
   // 1. The ruling party is the SURVIVOR's own, and stays put: its parties are not
   //    the ones being renumbered, so there is no map to translate it through. This
@@ -237,8 +239,8 @@ export async function actuateSettlementOutcome(
   let mergeBases = crisis.mergeBases ?? null;
   if (!mergeBases) {
     const [fromBase, toBase] = await Promise.all([
-      countryFiscalBase(db, target),
-      countryFiscalBase(db, challenger),
+      countryFiscalBase(db, absorbed),
+      countryFiscalBase(db, survivor),
     ]);
     const gs = await gameStateCollection(db).findOne(
       { _id: "current" },
@@ -247,15 +249,21 @@ export async function actuateSettlementOutcome(
     mergeBases = {
       fromGdp: fromBase.gdp,
       fromPopulation: fromBase.population,
-      fromIncomeBand: gs?.incomeBandIndexByCountry?.[target] ?? 1,
+      fromIncomeBand: gs?.incomeBandIndexByCountry?.[absorbed] ?? 1,
       toGdp: toBase.gdp,
       toPopulation: toBase.population,
-      toIncomeBand: gs?.incomeBandIndexByCountry?.[challenger] ?? 1,
+      toIncomeBand: gs?.incomeBandIndexByCountry?.[survivor] ?? 1,
     };
     await crises.updateOne({ _id: crisis._id }, { $set: { mergeBases } });
   }
 
   // 3. The regions and everyone seated in them.
+  const preset = peaceful ? await getGameStatePresetOrDefault(db) : null;
+  const excludedOrganizationIds = preset
+    ? [blocOrgFor(preset, "east"), blocOrgFor(preset, "west")].filter(
+        (organization): organization is NonNullable<typeof organization> => organization != null
+      )
+    : undefined;
   const merged = await mergeCountry(db, {
     fromCountryId: absorbed,
     toCountryId: survivor,
@@ -264,6 +272,7 @@ export async function actuateSettlementOutcome(
     // Same rule as the tax code and the reserve law: the shell is the victor
     // here, so the absorbed side does not get to keep its tariffs.
     absorbedTariffsWin: false,
+    ...(excludedOrganizationIds && { excludedOrganizationIds }),
   });
   if (!merged.ok) {
     // The claim is GIVEN BACK, so the next tick resumes this merge from the
@@ -342,11 +351,13 @@ export async function actuateSettlementOutcome(
     preIterationActive: gameStateDoc?.preIteration?.active,
     preIterationTurns: gameStateDoc?.preIterationTurns,
   });
-  await mergeEconomicRegime(db, {
-    fromCountryId: absorbed,
-    toCountryId: survivor,
-    currentYear,
-  });
+  if (!peaceful) {
+    await mergeEconomicRegime(db, {
+      fromCountryId: absorbed,
+      toCountryId: survivor,
+      currentYear,
+    });
+  }
 
   // 4. East Berlin into Berlin, AFTER the country merge and not before: both
   //    regions must be under one flag, and BE arrives from the Federal Republic
@@ -358,11 +369,13 @@ export async function actuateSettlementOutcome(
   //    DD's only while the country is divided, with `BEO` the one code that is
   //    DD-exclusive. A unified Berlin is one city under the shared code, so the
   //    exclusive half is the half that goes.
-  const berlin = await mergeRegion(db, {
-    fromRegionId: GERMAN_QUESTION_EAST_BERLIN,
-    toRegionId: GERMAN_QUESTION_BERLIN,
-    currentTurn,
-  });
+  const berlin = peaceful
+    ? await mergeBerlinForWest(db, currentTurn)
+    : await mergeRegion(db, {
+        fromRegionId: GERMAN_QUESTION_EAST_BERLIN,
+        toRegionId: GERMAN_QUESTION_BERLIN,
+        currentTurn,
+      });
   if (!berlin.ok) {
     return release(berlin.error ?? "East Berlin could not be merged into Berlin.");
   }
@@ -370,13 +383,18 @@ export async function actuateSettlementOutcome(
   // 5. The unified state takes the winner's constitutional settlement. Both of
   // these are runtime documents, which is exactly why this direction is the
   // buildable one.
-  await adoptChallengerSettlement(db, {
-    survivor,
-    absorbed,
-    currentTurn,
-    partyIdMap: partiesMerged.partyIdMap,
-    rulingPartyId,
-  });
+  if (peaceful) {
+    await rescopeLegislationCatalogue(db, absorbed, survivor);
+    await updateCountryState(db, survivor, { displayNameOverride: UNIFIED_GERMANY_NAME });
+  } else {
+    await adoptChallengerSettlement(db, {
+      survivor,
+      absorbed,
+      currentTurn,
+      partyIdMap: partiesMerged.partyIdMap,
+      rulingPartyId,
+    });
+  }
 
   // 6. The unified state opens to players when the absorbed side was open. The
   //    carried citizens are real accounts — 19 of them in the live German
@@ -397,10 +415,13 @@ export async function actuateSettlementOutcome(
     countryId: survivor,
     turn: currentTurn,
     eventType: "international_relations",
-    title: "The German Question carried: one Germany, in the Warsaw Pact.",
+    title: peaceful
+      ? "Germany reunited after both electorates approved."
+      : "The German Question carried: one Germany, in the Warsaw Pact.",
     details: {
       crisis: crisis.kind,
       outcome: crisis.outcome,
+      ...(peaceful && { referendumId: crisis.peacefulReferendumId }),
       absorbed,
       regionsTransferred: merged.regionsTransferred,
       treasuryMoved: fisc.treasuryMoved,

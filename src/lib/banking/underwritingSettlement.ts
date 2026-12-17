@@ -52,6 +52,9 @@ async function acquireIssuerUnderwritingReceiptLease(
       ...recipientCurrencySnapshotFilter(offer.issuerCurrencySnapshot),
       primaryUnderwritingIncomingFunding: { $exists: false },
       headquartersRelocationBondFunding: { $exists: false },
+      ...(offer.instrumentType === "corporate_bond" && {
+        acquisitionSettlementId: { $exists: false },
+      }),
     },
     {
       $set: {

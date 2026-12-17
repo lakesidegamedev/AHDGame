@@ -100,10 +100,11 @@ export async function publishCorporatePlacementWave(
       );
       if (pool.matchedCount !== items.length) throw new BankStageBatchGuardMiss();
       const offered = await bondsCollection(tx).bulkWrite(
-        items.map(({ bond, units }) => ({
+        items.map(({ bond, issuer, units }) => ({
           updateOne: {
             filter: {
               _id: bond._id,
+              corporationId: issuer._id,
               unsoldUnits: bond.unsoldUnits,
               sovereignMaturityClaim: { $exists: false },
               matured: false,
@@ -127,6 +128,7 @@ export async function publishCorporatePlacementWave(
           updateOne: {
             filter: {
               _id: issuer._id,
+              acquisitionSettlementId: { $exists: false },
               liquidCurrencyCode: issuer.liquidCurrencyCode,
               countryId: issuer.countryId,
             },
