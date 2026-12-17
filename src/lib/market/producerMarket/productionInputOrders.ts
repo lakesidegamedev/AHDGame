@@ -33,8 +33,14 @@ import {
 
 const inputLookupKey = (producerId: string, commodity: string) =>
   `${producerId.length}:${producerId}${commodity}`;
-const escapedIdPart = /[^\x20-\x21\x23-\x5b\x5d-\x7f]/;
-const quoteIdPart = (id: string) => (escapedIdPart.test(id) ? JSON.stringify(id) : `"${id}"`);
+// ASCII ids outside space, !, #..[ and ]..DEL need JSON escaping.
+const quoteIdPart = (id: string) => {
+  for (let i = 0; i < id.length; i++) {
+    const code = id.charCodeAt(i);
+    if (code < 0x20 || code === 0x22 || code === 0x5c || code > 0x7f) return JSON.stringify(id);
+  }
+  return `"${id}"`;
+};
 const inputIdPrefix = (producerId: string) => `[${quoteIdPart(producerId)},"input",`;
 const inputIdSuffix = (commodity: string) => `${quoteIdPart(commodity)}]`;
 export const inputOrderId = (producerId: string, commodity: string) =>
@@ -43,8 +49,19 @@ export const inputReservationId = (orderId: string, reservationId: string) =>
   `[${JSON.stringify(orderId)},"reservation",${JSON.stringify(reservationId)}]`;
 export const outputOfferId = (producerId: string, commodity: string) =>
   `[${quoteIdPart(producerId)},"output",${quoteIdPart(commodity)}]`;
-const segmentIdPrefix = (id: string) =>
-  /^[a-zA-Z0-9_-]+$/.test(id) ? `["${id}",` : `[${JSON.stringify(id)},`;
+const segmentIdPrefix = (id: string) => {
+  let safe = id.length > 0;
+  for (let i = 0; safe && i < id.length; i++) {
+    const code = id.charCodeAt(i);
+    safe =
+      (code >= 48 && code <= 57) ||
+      (code >= 65 && code <= 90) ||
+      (code >= 97 && code <= 122) ||
+      code === 95 ||
+      code === 45;
+  }
+  return safe ? `["${id}",` : `[${JSON.stringify(id)},`;
+};
 
 function createSellerQuoteBooks() {
   let demandAfter = new Float64Array(0);
@@ -174,7 +191,20 @@ export function buildProducerInputOrders({
       outputStockByLane.set(lane, (outputStockByLane.get(lane) ?? 0) + stock.units);
     }
     const costs = recipeCostShares(plan.inputs, (recipe) => recipe.maximumUnitPrice);
-    return { plan, inputStockByCommodity, outputStockByLane, firstInput: 0, costs };
+    const outputValue = plan.outputs.reduce(
+      (sum, output) => sum + output.unitsPerOutput * output.referenceUnitPrice,
+      0
+    );
+    return {
+      plan,
+      inputStockByCommodity,
+      outputStockByLane,
+      firstInput: 0,
+      costs,
+      outputValue,
+      fixed: plan.labourCost + plan.otherOperatingCost,
+      country: countryOfProducer?.(plan.id),
+    };
   });
   const reservations = new Map<string, Map<string, ProducerInputReservation[]>>();
   const plansById = input.inputReservations?.length
@@ -260,7 +290,13 @@ export function buildProducerInputOrders({
   const activities: { id: string; value: number }[] = [];
   const segmentPlans: string[] = [];
   const segmentUnits: number[] = [];
-  for (const { plan: p, inputStockByCommodity: owned } of indexedPlans) {
+  for (const {
+    plan: p,
+    inputStockByCommodity: owned,
+    costs,
+    outputValue,
+    country,
+  } of indexedPlans) {
     const maximum = plannedById.get(p.id)!;
     const idPrefix = segmentIdPrefix(p.id);
     let priorityCoveredFraction = 0;
@@ -292,11 +328,7 @@ export function buildProducerInputOrders({
     if (priorityCoveredFraction > 0 && priorityCoveredFraction < 1)
       (boundaries ??= new Set()).add(priorityCoveredFraction);
     const points = boundaries ? [...boundaries].sort((a, b) => a - b) : undefined;
-    const minor = minorByPlan.get(p.id)!;
-    const outputValue = p.outputs.reduce(
-      (sum, o) => sum + o.unitsPerOutput * o.referenceUnitPrice,
-      0
-    );
+    const minor = costs.minor;
     const length = points?.length ?? 0;
     for (let index = 0; index <= length; index++) {
       const left = index === 0 ? 0 : points![index - 1];
@@ -312,7 +344,6 @@ export function buildProducerInputOrders({
       });
       segmentPlans.push(p.id);
       segmentUnits.push(units);
-      const country = countryOfProducer?.(p.id);
       for (let k = 0; k < p.inputs.length; k++) {
         if (minor[k]) continue;
         const recipe = p.inputs[k];
@@ -367,11 +398,10 @@ export function buildProducerInputOrders({
     plannedById.set(id, plannedById.get(id)! + segmentUnits[j] * feasible[j]);
   }
   const proposedById = new Map(plannedById);
-  const internalAccountingAccounts = new Set(
-    plans
-      .filter((p) => p.internalTransferPricing && p.internalTransferPricing.mode !== "free")
-      .map((p) => p.accountId)
-  );
+  const internalAccountingAccounts = new Set<string>();
+  for (const p of plans)
+    if (p.internalTransferPricing && p.internalTransferPricing.mode !== "free")
+      internalAccountingAccounts.add(p.accountId);
   // Everything about a plant's input orders except the units is fixed for the
   // turn; pre-build monomorphic base order objects once so every trial's
   // inputOrders() call avoids conditional spreads and repeated map lookups.
@@ -414,9 +444,8 @@ export function buildProducerInputOrders({
   for (const indexed of indexedPlans) {
     const recipes: PlanningInputRow[] = [];
     planningRows.push(recipes);
-    const { plan: p, inputStockByCommodity } = indexed;
+    const { plan: p, inputStockByCommodity, country } = indexed;
     indexed.firstInput = inputOrderRows.length;
-    const country = countryOfProducer?.(p.id);
     const internalAccounting = internalAccountingAccounts.has(p.accountId);
     const planReservations = reservations.get(p.id);
     const planned = plannedById.get(p.id)!;
@@ -680,8 +709,14 @@ export function buildProducerInputOrders({
       }
     }
   }
-  for (const { plan: p, firstInput, outputStockByLane } of indexedPlans) {
-    const fixed = p.labourCost + p.otherOperatingCost;
+  for (const {
+    plan: p,
+    firstInput,
+    outputStockByLane,
+    fixed,
+    outputValue,
+    country,
+  } of indexedPlans) {
     const planned = plannedById.get(p.id)!;
     const ownLanes = input.ownSitesFirst === true ? supplyByAccount.get(p.accountId) : undefined;
     // Keep full clearing-priced opportunity cost in variablePerOutput so breakEven,
@@ -740,7 +775,6 @@ export function buildProducerInputOrders({
       costFloorVariablePerOutput += (reservedCost + externalNeed * clearingPrice) / planned;
       marketVariablePerOutput += (reservedCost + externalNeed * marketPrice) / planned;
     }
-    const outputValue = p.outputs.reduce((n, r) => n + r.unitsPerOutput * r.referenceUnitPrice, 0);
     for (const output of p.outputs) {
       const lane = laneFor(output.commodity, output.book);
       const stock = outputStockByLane.get(lane) ?? 0;
@@ -878,7 +912,7 @@ export function buildProducerInputOrders({
           book: output.book,
           units,
           unitPrice: openingUnitPrice,
-          ...(countryOfProducer?.(p.id) ? { countryId: countryOfProducer(p.id) } : {}),
+          ...(country ? { countryId: country } : {}),
           ...(p.stateId ? { stateId: p.stateId } : {}),
           ...(p.sellOutsideFirst ? { sellOutsideFirst: true as const } : {}),
         },
