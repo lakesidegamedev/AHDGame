@@ -11,7 +11,9 @@ import {
   type StatusBarLayout,
 } from "@/components/statusbar/useStatusBarLayout";
 import { THEME_OPTIONS } from "@/lib/themes/themeOptions";
+import { setSeasonalEffectsEnabled, useSeasonalEffectsEnabled } from "@/lib/ui/holidaySeason";
 import { LanguageSection } from "./LanguageSection";
+import { SettingsSwitch } from "./SettingsSwitch";
 
 const VISIBLE = 4;
 const PAGES = Math.ceil(THEME_OPTIONS.length / VISIBLE);
@@ -33,6 +35,7 @@ export function AppearanceSection({
   const themeIndex = THEME_OPTIONS.findIndex((option) => option.value === theme);
   const page = selectedPage ?? Math.floor(Math.max(0, themeIndex) / VISIBLE);
   const statusBarLayout = useDeviceStatusBarLayout() ?? "standard";
+  const seasonalEffectsEnabled = useSeasonalEffectsEnabled();
   const trackRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
 
@@ -331,6 +334,19 @@ export function AppearanceSection({
         {statusBarLayout === "minimal" && (
           <p className="mt-3 text-body-sm text-muted">{t("appearance.minimalNote")}</p>
         )}
+      </div>
+
+      {/* ── Seasonal effects ────────────────────────────────────────────── */}
+      <div className="border-t border-card-border pt-6 mt-6 flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h3 className="text-body-lg font-medium mb-1">{t("appearance.seasonalEffects")}</h3>
+          <p className="text-body-sm text-muted">{t("appearance.seasonalEffectsHint")}</p>
+        </div>
+        <SettingsSwitch
+          checked={seasonalEffectsEnabled}
+          onChange={setSeasonalEffectsEnabled}
+          label={t("appearance.seasonalEffects")}
+        />
       </div>
     </>
   );

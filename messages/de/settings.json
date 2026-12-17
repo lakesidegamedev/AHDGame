@@ -295,7 +295,9 @@
       "corpNote": "Konzerndaten erscheinen nur, wenn dein Charakter CEO ist.",
       "electionsNote": "Stimmenanteil und Sitzprognose erscheinen nur, solange du aktiver Kandidat in einer Wahl bist.",
       "fullNote": "Konzernwerte erscheinen nur, wenn dein Charakter CEO ist. Wahl- und Sitzchips erscheinen nur, solange du aktiver Kandidat bist.",
-      "minimalNote": "Nur das Wesentliche: Spieldatum, Zugtimer und Anzahl der Spieler online."
+      "minimalNote": "Nur das Wesentliche: Spieldatum, Zugtimer und Anzahl der Spieler online.",
+      "seasonalEffects": "Saisonale Effekte",
+      "seasonalEffectsHint": "Zeigt saisonale Lichterketten in der Navigationsleiste, Logo-Drehungen und Schneefall auf der Startseite. Bei reduzierter Bewegung immer deaktiviert."
     },
     "security": {
       "introChange": "Aktualisiere dein Kontopasswort. Verwende ein starkes, einzigartiges Passwort.",
