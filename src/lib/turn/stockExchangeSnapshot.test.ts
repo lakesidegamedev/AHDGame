@@ -1214,11 +1214,21 @@ describe("stockExchangeSnapshot", () => {
       const chain = createMockChain([]);
       mockCollections({ corporations: chain });
       await generateInvestorRankingSnapshot(100, mockDb);
-      expect(chain.find).toHaveBeenCalledWith({ "shareholders.0": { $exists: true } });
+      expect(chain.find).toHaveBeenCalledWith(
+        { "shareholders.0": { $exists: true } },
+        { batchSize: 2500 }
+      );
       expect(chain.project).toHaveBeenCalledWith({
         _id: 1,
-        "shareholders.characterId": 1,
-        "shareholders.shares": 1,
+        shareholders: {
+          $map: {
+            input: {
+              $filter: { input: "$shareholders", as: "holder", cond: "$$holder.characterId" },
+            },
+            as: "holder",
+            in: { characterId: "$$holder.characterId", shares: "$$holder.shares" },
+          },
+        },
         sharePrice: 1,
         liquidCurrencyCode: 1,
         countryId: 1,
