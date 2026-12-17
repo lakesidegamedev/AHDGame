@@ -1,5 +1,6 @@
 "use client";
 
+import styles from "./Statement.module.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { useLocalCurrency } from "@/hooks/useLocalCurrency";
@@ -263,17 +264,19 @@ export function Td({
  */
 export function StatementTable({ children }: { children: ReactNode }) {
   return (
-    <table className="w-full border-collapse">
-      <thead className="sr-only">
-        <tr>
-          <th>Line</th>
-          <th>Amount</th>
-          <th>Share of revenue</th>
-          <th>Note</th>
-        </tr>
-      </thead>
-      <tbody>{children}</tbody>
-    </table>
+    <div className={styles.frame}>
+      <table className="w-full border-collapse">
+        <thead className="sr-only">
+          <tr>
+            <th>Line</th>
+            <th>Amount</th>
+            <th>Share of revenue</th>
+            <th>Note</th>
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
   );
 }
 
@@ -301,7 +304,7 @@ export function StatementLine({
   // what matters, the sign is already in the amount.
   const share = pct != null ? Math.abs(Number.parseFloat(pct)) : NaN;
   return (
-    <tr className={strong ? "font-semibold" : undefined} title={title}>
+    <tr className={`${styles.line} ${strong ? "font-semibold" : ""}`} title={title}>
       <td
         className={`border-b border-card-border/60 py-1.5 pr-2 text-body-sm ${
           indent ? "pl-4 text-muted" : "text-foreground"
@@ -314,7 +317,12 @@ export function StatementLine({
       >
         {amount}
       </td>
-      <td className="hidden whitespace-nowrap border-b border-card-border/60 px-2 py-1.5 text-right font-mono text-body-sm tabular-nums text-muted sm:table-cell">
+      <td className="whitespace-nowrap border-b border-card-border/60 px-2 py-1.5 text-right font-mono text-body-sm tabular-nums text-muted">
+        {pct && (
+          <span aria-hidden="true" className={styles.share}>
+            Share of revenue{" "}
+          </span>
+        )}
         {ledger && Number.isFinite(share) ? (
           <span className="inline-flex items-center justify-end gap-2">
             <ProportionBar pct={share} tone="muted" className="w-14" />
@@ -324,9 +332,7 @@ export function StatementLine({
           (pct ?? "")
         )}
       </td>
-      <td className="hidden border-b border-card-border/60 py-1.5 pl-2 text-body-sm text-muted md:table-cell">
-        {note}
-      </td>
+      <td className="border-b border-card-border/60 py-1.5 pl-2 text-body-sm text-muted">{note}</td>
     </tr>
   );
 }
@@ -463,7 +469,11 @@ export function Segmented<T extends string | number>({
   disabled?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={`${PILL_TRACK} h-7 shrink-0`}>
+    <div
+      role="radiogroup"
+      aria-label={ariaLabel}
+      className={`${PILL_TRACK} max-w-full flex-wrap max-sm:rounded-xl`}
+    >
       {options.map((opt) => {
         const active = opt.value === value;
         return (
@@ -475,7 +485,7 @@ export function Segmented<T extends string | number>({
             title={opt.title}
             disabled={disabled}
             onClick={() => onChange(opt.value)}
-            className={`h-6 px-2.5 text-body-sm tabular-nums disabled:opacity-50 ${pillClass(active)}`}
+            className={`min-h-12 min-w-0 px-2.5 text-body-sm tabular-nums disabled:opacity-50 sm:min-h-6 ${pillClass(active)}`}
           >
             {opt.label}
           </button>
