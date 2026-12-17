@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { CampaignReview } from "./CampaignReview";
 import { useTranslations } from "next-intl";
 import { apiErrorText } from "@/lib/errors/catalog";
 
@@ -74,11 +75,15 @@ export function TargetedAdsPanel({
   const [region, setRegion] = useState("");
   const [targetKey, setTargetKey] = useState("");
   const [count, setCount] = useState(1);
-  const [quote, setQuote] = useState<Quote | null>(null);
+  const [quote, setQuote] = useState<(Quote & { requestKey: string }) | null>(null);
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+
+  const requestKey = JSON.stringify([endpoint, region, count, revision]);
+  const regionChanged = !!region && !!quote?.enabled && quote.stateId !== region;
+  const current = !!quote && quote.requestKey === requestKey && !loading && !regionChanged;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -90,7 +95,7 @@ export function TargetedAdsPanel({
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(apiErrorText(data, t("failed")));
-        if (!controller.signal.aborted) setQuote(data);
+        if (!controller.signal.aborted) setQuote({ ...data, requestKey });
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
@@ -102,7 +107,7 @@ export function TargetedAdsPanel({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [endpoint, region, revision, count, t]);
+  }, [endpoint, region, requestKey, count, t]);
 
   const target = quote?.targets.find((value) => `${value.dimension}:${value.bucket}` === targetKey);
 
@@ -118,8 +123,16 @@ export function TargetedAdsPanel({
       (!!target &&
         (funding.actions < (quote?.actionCost ?? 0) * count ||
           funding.funds < target.cost * count)));
+  const canBuy =
+    current &&
+    quote.enabled &&
+    target?.available &&
+    count <= maxCount &&
+    count <= quote.maxCount &&
+    !busy &&
+    !unavailable;
   async function buy() {
-    if (!quote || !target || loading || busy || unavailable) return;
+    if (!quote || !target || !canBuy) return;
     setBusy(true);
     setMessage("");
     try {
@@ -151,7 +164,7 @@ export function TargetedAdsPanel({
   }
 
   return (
-    <section className="rounded-lg border border-card-border bg-card p-6 space-y-4">
+    <section className="min-w-0 space-y-4 rounded-lg border border-card-border bg-card p-4 sm:p-6">
       <h3 className="text-body-lg font-bold">{t("title")}</h3>
       <p className="text-body text-muted">{t("description")}</p>
       {loading && <p role="status">{t("loading")}</p>}
@@ -162,7 +175,7 @@ export function TargetedAdsPanel({
             <label className="block">
               {t("fundingSource")}
               <select
-                className="block w-full border rounded p-2 bg-background"
+                className="mt-1 block min-h-12 w-full min-w-0 rounded-lg border border-card-border bg-background px-3 text-body text-foreground"
                 value={fundingId}
                 disabled={busy || loading}
                 onChange={(event) => {
@@ -188,8 +201,8 @@ export function TargetedAdsPanel({
           <label className="block">
             {t("region")}
             <select
-              className="block w-full border rounded p-2 bg-background"
-              value={quote.stateId}
+              className="mt-1 block min-h-12 w-full min-w-0 rounded-lg border border-card-border bg-background px-3 text-body text-foreground"
+              value={region || quote.stateId}
               disabled={busy || loading}
               onChange={(event) => {
                 setRegion(event.target.value);
@@ -207,11 +220,12 @@ export function TargetedAdsPanel({
           <label className="block">
             {t("target")}
             <select
-              className="block w-full border rounded p-2 bg-background"
+              className="mt-1 block min-h-12 w-full min-w-0 rounded-lg border border-card-border bg-background px-3 text-body text-foreground"
               value={targetKey}
               disabled={busy || loading}
               onChange={(event) => {
                 setTargetKey(event.target.value);
+                setMessage("");
                 setCount(1);
               }}
             >
@@ -233,10 +247,13 @@ export function TargetedAdsPanel({
           <label className="block">
             {t("quantity")}
             <select
-              className="block w-full border rounded p-2 bg-background"
+              className="mt-1 block min-h-12 w-full min-w-0 rounded-lg border border-card-border bg-background px-3 text-body text-foreground"
               value={count}
               disabled={busy || loading}
-              onChange={(event) => setCount(Number(event.target.value))}
+              onChange={(event) => {
+                setMessage("");
+                setCount(Number(event.target.value));
+              }}
             >
               {Array.from({ length: maxCount }, (_, index) => index + 1).map((value) => (
                 <option key={value} value={value}>
@@ -245,7 +262,7 @@ export function TargetedAdsPanel({
               ))}
             </select>
           </label>
-          {target && (
+          {target && current && (
             <div className="space-y-2 text-body" aria-live="polite">
               <p>
                 {t("reach", {
@@ -259,16 +276,10 @@ export function TargetedAdsPanel({
                   after: (target.afterBonus * 100).toFixed(2),
                 })}
               </p>
-              <p>
-                {t(fundingId ? "campaignCost" : "cost", {
-                  funds: formatFull(target.cost * count),
-                  actions: quote.actionCost * count,
-                })}
-              </p>
               {!target.available && <p>{t("atCap")}</p>}
             </div>
           )}
-          {!target && quote.targets[0] && (
+          {current && !target && quote.targets[0] && (
             <p className="text-body">
               {t(fundingId ? "campaignUnitCost" : "unitCost", {
                 funds: formatFull(quote.targets[0].cost),
@@ -278,12 +289,29 @@ export function TargetedAdsPanel({
           )}
           {unavailable && <p role="status">{t("fundingUnavailable")}</p>}
           <p className="text-body text-muted">{t("decay")}</p>
+          {current && target && (
+            <CampaignReview
+              audience={audienceLabel(target)}
+              region={
+                quote.regions.find((entry) => entry.id === quote.stateId)?.name ?? quote.stateId
+              }
+              payer={
+                funding
+                  ? label(funding.office) + " (" + funding.region + ")"
+                  : fundingId
+                    ? t("closedFunding")
+                    : t("personalFunding")
+              }
+              cost={t(fundingId ? "campaignCost" : "cost", {
+                funds: formatFull(target.cost * count),
+                actions: quote.actionCost * count,
+              })}
+            />
+          )}
           <button
             type="button"
-            className="rounded bg-primary text-primary-foreground px-4 py-2 disabled:bg-card-border disabled:text-muted"
-            disabled={
-              busy || loading || unavailable || !target?.available || count > quote.maxCount
-            }
+            className="min-h-12 w-full rounded-lg bg-primary text-primary-foreground px-4 py-2 font-semibold disabled:bg-card-border disabled:text-muted"
+            disabled={!canBuy}
             onClick={buy}
           >
             {t(busy ? "buying" : "buy")}
@@ -291,10 +319,17 @@ export function TargetedAdsPanel({
         </>
       )}
       <p role="status" className="text-body">
-        {message}
+        {regionChanged && !loading ? t("regionChanged") : message}
       </p>
-      {!loading && !quote && (
-        <button type="button" onClick={() => setRevision((value) => value + 1)}>
+      {!loading && (!quote || regionChanged) && (
+        <button
+          type="button"
+          className="min-h-12 px-3 text-primary"
+          onClick={() => {
+            setMessage("");
+            setRevision((value) => value + 1);
+          }}
+        >
           {t("refresh")}
         </button>
       )}
