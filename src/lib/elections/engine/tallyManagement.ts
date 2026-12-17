@@ -354,6 +354,7 @@ async function prepareAccumulateVoteTurn(
   const [approvalPct, enriched, partyGroupFavorabilityByKey] = await Promise.all([
     preloadedApproval ?? getStateApprovalForElection(election.state, electionCountryId),
     fetchEnrichedCandidates(candidates, {
+      ideologyReactionTurn: turnNumber,
       countryId: electionCountryId,
       partiesCache: memo?.partiesByCountry,
       preload: memo?.candidatePreload,

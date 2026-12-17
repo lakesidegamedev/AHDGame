@@ -50,6 +50,7 @@ export interface PartyData {
   discordInviteUrl?: string | null;
   economicPosition: number;
   socialPosition: number;
+  ideologyReactionTurnsRemaining?: number;
   /**
    * Distinct people holding this party's officer seats, counted on the
    * server from the raw seat ids.

@@ -34,6 +34,7 @@ export const PARTY_FIELD_CONTRACT: PartyFieldContract = Object.freeze({
   _id: keep(IDENTITY),
   sequentialId: keep("Public id and URL slot; the counters survive so ids never collide."),
   countryId: keep(IDENTITY),
+  ideologyShiftBaseline: clear(WORLD),
   isDefault: keep("Marks the party as a seeded default, which is why it survives."),
   createdAt: keep("Row creation time; the party row itself is not reborn."),
   createdBy: keep("Null for a seeded default party."),

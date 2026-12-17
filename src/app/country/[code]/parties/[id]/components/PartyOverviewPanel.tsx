@@ -39,6 +39,13 @@ export function PartyOverviewPanel({ party, committeeResult }: PartyOverviewPane
         <h2 id="platform-title" className={`mb-4 ${PARTY_SECTION_HEADING_CLASS}`}>
           Party platform
         </h2>
+        {party.ideologyReactionTurnsRemaining ? (
+          <p className="mb-4 text-body-sm text-muted">
+            Some voters are still reacting to the recent platform shift. The effect lasts another{" "}
+            {party.ideologyReactionTurnsRemaining}{" "}
+            {party.ideologyReactionTurnsRemaining === 1 ? "turn" : "turns"} and fades over time.
+          </p>
+        ) : null}
 
         <div className="grid gap-8 md:grid-cols-3">
           <div>

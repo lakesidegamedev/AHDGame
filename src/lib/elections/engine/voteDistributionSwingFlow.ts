@@ -30,6 +30,7 @@
  * absent). See `govCoattail.ts` for how it is built and gated.
  */
 
+import { ideologyReactionVoteWeight } from "@/lib/parties/rules/ideologyReaction";
 import type { ElectorateUnit } from "@/lib/demographics/electorateUnit";
 import { calcAppeal, approvalScalar } from "@/lib/utils/demographicAppeal";
 import { normalizeNPI, normalizeNationalReachPresidentialPrimary } from "@/lib/utils/normalizeNPI";
@@ -234,6 +235,7 @@ function appealWeight(
   // cannot drift.
   const targetedAdMult = 1 + (ec.targetedAdBonuses?.[groupId] ?? 0);
   const manifestoMult = options?.manifestoMultipliers?.[ec.party]?.[groupId] ?? 1;
+  const ideologyReactionMult = ideologyReactionVoteWeight(ec.ideologyReaction, demoEP, demoSP);
 
   // Ledger decomposition (display-only): reach and candidate-fit (appeal) are
   // teed out individually; every remaining structural multiplicand folds into
@@ -261,6 +263,7 @@ function appealWeight(
       stateOrgMult *
       homeStateMult *
       manifestoMult *
+      ideologyReactionMult *
       targetedAdMult;
   }
 
@@ -284,6 +287,7 @@ function appealWeight(
       stateOrgMult *
       homeStateMult *
       manifestoMult *
+      ideologyReactionMult *
       targetedAdMult
   );
 }

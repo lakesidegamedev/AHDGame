@@ -27,6 +27,8 @@ export interface ShadowCabinetAppointment {
 }
 
 export interface PoliticalParty {
+  /** Previous platform for the temporary voter reaction to a recent shift. */
+  ideologyShiftBaseline?: import("@/lib/parties/rules/ideologyReaction").IdeologyShiftBaseline;
   /** Serializes referendum consent delegated to a party officer. */
   germanReferendumRevision?: number;
   stateProxyBuildRevision?: number;
