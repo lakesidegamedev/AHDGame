@@ -111,6 +111,14 @@ export function makeNppCorpDecision(
   placementSignals?: PlacementSignals
 ): NppCorpDecision {
   const { corp, sectors, now, modifiers } = ctx;
+  const policyCandidates = ctx.foreignOperationAllowed
+    ? new Map(
+        [...candidatesByCountry].map(([country, rows]) => [
+          country,
+          rows.filter((row) => ctx.foreignOperationAllowed!(row.stateId, row.sectorType)),
+        ])
+      )
+    : candidatesByCountry;
   const operator = ctx.operator ?? operatorPermissionsFor(corp);
   const foundAllowed = operatorMay(operator, "found");
   const borrowAllowed = operatorMay(operator, "borrow");
@@ -260,7 +268,7 @@ export function makeNppCorpDecision(
     hasEnterableHeadroom(
       corp,
       sectors,
-      candidatesByCountry,
+      policyCandidates,
       stateControlled,
       plants?.enabled === true,
       plants?.eraUnitScale ?? 1,
@@ -692,12 +700,12 @@ export function makeNppCorpDecision(
   const homeCountry = corp.countryId;
   const placementLimited = operator.sectorTypes !== null || operator.countryIds !== null;
   const allowedRegionSet = groupDirection?.regions.length ? new Set(groupDirection.regions) : null;
-  let entryPools = candidatesByCountry;
+  let entryPools = policyCandidates;
   if (allowedRegionSet || primaryIndustryOnly || placementLimited) {
     const homeCandidates =
       operator.countryIds && !operator.countryIds.has(homeCountry)
         ? []
-        : (candidatesByCountry.get(homeCountry) ?? []).filter(
+        : (policyCandidates.get(homeCountry) ?? []).filter(
             ({ stateId, sectorType }) =>
               (!allowedRegionSet || allowedRegionSet.has(stateId)) &&
               allowsNppIndustryInvestment(operatingCorpType, sectorType, primaryIndustryOnly) &&

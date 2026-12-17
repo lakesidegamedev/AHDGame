@@ -115,6 +115,7 @@ function decide(args: {
   retailExpansionPaused?: boolean;
   usePlants?: boolean;
   placementSignals?: PlacementSignals;
+  foreignOperationAllowed?: NppCorpDecisionContext["foreignOperationAllowed"];
 }) {
   const ctx: NppCorpDecisionContext = {
     corp: args.corporation,
@@ -127,6 +128,7 @@ function decide(args: {
     ordinaryEntryEligible: args.ordinaryEntryEligible,
     retailExpansionPaused: args.retailExpansionPaused,
     frontierEntry: args.frontierEntry,
+    foreignOperationAllowed: args.foreignOperationAllowed,
   };
   const byCountry = new Map<string, MarketCandidate[]>();
   for (const item of args.pools ?? [pool()]) {
@@ -145,6 +147,16 @@ function decide(args: {
 }
 
 describe("frontier entry experiment turn path", () => {
+  it("does not found in a restricted market", () => {
+    const corporation = corp(1_000_000_000_000, { _id: new ObjectId("000000000000000000000001") });
+    const result = decide({
+      corporation,
+      sectors: profitableSectors(corporation._id),
+      frontierEntry: frontierOn(),
+      foreignOperationAllowed: () => false,
+    });
+    expect(result.newSectors ?? []).toEqual([]);
+  });
   it("uses the bounded experiment slot for a profitable uncovered positive-use cell outside the ordinary stagger", () => {
     const corporation = corp(1_000_000_000_000, { _id: new ObjectId("000000000000000000000001") });
     const sectors = profitableSectors(corporation._id);

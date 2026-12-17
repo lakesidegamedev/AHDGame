@@ -456,7 +456,9 @@ vi.mock("./referenceValuation", () => ({
 describe("expired offers retain a recovery executor", () => {
   it("rolls back an interrupted expiry refund and concurrent listings compensate once", async () => {
     const w = await crashMidPayout();
-    w.memory.seed("gameState", [{ _id: "current", currentTurn: 1000 }]);
+    await w.db
+      .collection<{ _id: string }>("gameState")
+      .updateOne({ _id: "current" }, { $set: { currentTurn: 1000 } });
     const before = await readBalances(w);
     const fault = withInjectedCrash(w.memory, {
       collection: "corporations",

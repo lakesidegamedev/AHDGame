@@ -1,3 +1,4 @@
+import { foreignOperationBlocked } from "@/lib/corporations/foreignOperations/admission";
 import { corporateDiscretionaryCashGuard } from "@/lib/corporations/rules/discretionaryCash";
 /**
  * One attempt to split whole plants off a rival's sector (plants economy).
@@ -125,6 +126,23 @@ export async function attemptPlantSectorSplit(
           status: 409,
           error: "The target changed before the split began. Refresh and try again.",
         };
+        return;
+      }
+
+      if (freshAttacker.acquisitionSettlementId || freshDefender.acquisitionSettlementId) {
+        rejection = { status: 409, error: "A company is settling an acquisition." };
+        return;
+      }
+      if (
+        await foreignOperationBlocked(db, {
+          corporationId: attacker._id,
+          hostCountryId: countryId,
+          sectorType: freshTarget.sectorType,
+          currentTurn,
+          change: "acquire_site",
+        })
+      ) {
+        rejection = { status: 403, error: "This country restricts your company in this industry." };
         return;
       }
 

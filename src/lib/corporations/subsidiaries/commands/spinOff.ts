@@ -125,6 +125,12 @@ async function spinOffInTransaction(
   ) {
     return fail("You must be the CEO of the parent corporation.", 403);
   }
+  const currentParent = await corporationsCollection(db).findOne(
+    { _id: parent._id },
+    { projection: { acquisitionSettlementId: 1 } }
+  );
+  if (currentParent?.acquisitionSettlementId)
+    return fail("This company is settling an acquisition. Try again shortly.", 409);
   // Parent eligible (not national, not itself a subsidiary — no chaining).
   if (!isEligibleAsSubsidiaryParent(parent)) {
     return fail(

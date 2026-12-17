@@ -86,7 +86,10 @@ import { computeIdleUpkeep } from "./sectorTurn/idleUpkeep";
 import { contributionShare, nextLossRun } from "./rules/lossRun";
 import { isStateScopedCommodity } from "@/lib/market/commodityMarketScope";
 import { liftedThrottleBalance, throttleSoldUnits } from "./rules/demandThrottle";
-import { nppOperatingCapacityTarget } from "./rules/nppOperatingCapacity";
+import {
+  needsOperatingCapacityBooks,
+  nppOperatingCapacityTarget,
+} from "./rules/nppOperatingCapacity";
 import { idleCapacityRetirement, IDLE_RETIRE_GRACE_TURNS } from "./rules/idleCapacityRetirement";
 import { plantCrewMaxDropPerTurn, plantCrewShare } from "./rules/plantRunShare";
 import {
@@ -435,8 +438,16 @@ function prepareProcessSector(
     (ignoresLegacyClearing || !clearing) &&
     !embargoTradeExposureActive &&
     newGrowthCost === 0;
+  const needsRevenueEffects = lookups.revenueEffects?.enabled === true;
+  const needsThrottleBooks =
+    !canSkipLegacyPlantRevenue &&
+    (!skipLegacyMargin || needsRevenueEffects || !!clearing || !!sector.soldByCommodity);
+  const checkCapacity =
+    operatingCapacityEligible &&
+    sector.mothballed !== true &&
+    needsOperatingCapacityBooks(originalActivePercent, sector.plantsPnl?.profit);
   const throttleLegBalance =
-    !canSkipLegacyPlantRevenue || operatingCapacityEligible
+    needsThrottleBooks || checkCapacity
       ? (commodity: CommodityType) =>
           isStateScopedCommodity(commodity)
             ? stateBalances?.get(commodity)
@@ -451,7 +462,7 @@ function prepareProcessSector(
   // operation remains manual. Autopilot is owner-opted-in, so it does not depend on
   // the country's NPP autonomy tier. Neither may strand a buyer behind parked capacity.
   let operatingCapacityTarget: number | null = null;
-  if (operatingCapacityEligible) {
+  if (checkCapacity) {
     // One book per positive output leg. Built with a loop: the filter/map chain
     // this replaced allocated an entries array, a pair per commodity and a
     // filtered array per sector.
@@ -567,7 +578,6 @@ function prepareProcessSector(
   // threads its inputs and consumes the legs. Runs before the revenue
   // resolution because the P3.5 disaster split it owns feeds tonnage.
   const corpCountry = corp.countryId;
-  const needsRevenueEffects = lookups.revenueEffects?.enabled === true;
   const politicalBoard = lookups.politicalBoardByState?.get(sector.stateId);
   const marginInputs = sharedCache?.marginInputsFor(turnCache) ?? turnCache;
   const {
@@ -804,29 +814,31 @@ function prepareProcessSector(
     contractProductionTargetBySectorId: market.contractProductionTargetBySectorId,
     // The same market each leg clears and realizes in (see clearing.ts):
     // state book for state-scoped outputs, else the sector's reachable book.
-    ...(!skipLegacyMargin || needsRevenueEffects || clearing || sector.soldByCommodity
-      ? {
-          throttleLegPriceRatio: (commodity: CommodityType) =>
-            isStateScopedCommodity(commodity)
-              ? statePriceRatios?.get(commodity)
-              : countryPriceRatios?.get(commodity),
-          throttleLegBalance,
-          // The extraction "sold at least half" allowance reads the WIDE book. For a
-          // country-scoped output that is the same reachable book the sold-out leg
-          // reads, so it needs the same lift: an exporter's raw book pins demand to
-          // its supply, and without the foreign-demand lift the allowance is always
-          // zero however short the country's own buyers are.
-          throttleWideBalance: (commodity: CommodityType) =>
-            liftedThrottleBalance(
-              wideCommodityBalances.get(commodity),
-              isStateScopedCommodity(commodity) ? 0 : foreignDemand?.get(commodity)
-            ),
-          throttleLegMixWeight: (commodity: CommodityType) => {
-            strategy.mixWeights ??= commodityMixWeights(strategyRates.supply, basePrices);
-            return mixWeightFrom(strategy.mixWeights, commodity);
-          },
+    throttleLegPriceRatio: needsThrottleBooks
+      ? (commodity: CommodityType) =>
+          isStateScopedCommodity(commodity)
+            ? statePriceRatios?.get(commodity)
+            : countryPriceRatios?.get(commodity)
+      : undefined,
+    throttleLegBalance: needsThrottleBooks ? throttleLegBalance : undefined,
+    // The extraction "sold at least half" allowance reads the WIDE book. For a
+    // country-scoped output that is the same reachable book the sold-out leg
+    // reads, so it needs the same lift: an exporter's raw book pins demand to
+    // its supply, and without the foreign-demand lift the allowance is always
+    // zero however short the country's own buyers are.
+    throttleWideBalance: needsThrottleBooks
+      ? (commodity: CommodityType) =>
+          liftedThrottleBalance(
+            wideCommodityBalances.get(commodity),
+            isStateScopedCommodity(commodity) ? 0 : foreignDemand?.get(commodity)
+          )
+      : undefined,
+    throttleLegMixWeight: needsThrottleBooks
+      ? (commodity: CommodityType) => {
+          strategy.mixWeights ??= commodityMixWeights(strategyRates.supply, basePrices);
+          return mixWeightFrom(strategy.mixWeights, commodity);
         }
-      : {}),
+      : undefined,
   });
   if (capacityBindingEvent) {
     pendingCapacityBindingEvents.push(capacityBindingEvent);

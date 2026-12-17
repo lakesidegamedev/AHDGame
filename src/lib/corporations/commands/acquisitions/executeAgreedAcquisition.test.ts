@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
+import { foreignOperationsRestrictionId } from "@/lib/corporations/foreignOperations/store";
 import type { AcquisitionSettlement } from "@/lib/db/types/acquisitionSettlement";
 import { buildAcquisitionWorld, readBalances, ACQUIRER_CASH } from "./acquisitionSettlementWorld";
 
@@ -37,6 +38,36 @@ import { emitTx } from "@/lib/financialTxLog/emit";
 describe("executeAgreedAcquisition", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("refuses an industry-restricted acquisition before paying any holders", async () => {
+    const w = buildAcquisitionWorld();
+    const hostCountryId = "UK";
+    const sectorType = "agriculture";
+    const offer = { ...w.offer, status: "accepted" as const };
+    await w.db
+      .collection("acquisitionOffers")
+      .updateOne({ _id: w.offerId }, { $set: { status: "accepted" } });
+    w.memory.seed("states", [{ _id: "ST0", countryId: hostCountryId }]);
+    w.memory.seed("foreignOperationsRestrictions", [
+      {
+        _id: foreignOperationsRestrictionId(hostCountryId, sectorType, w.acq),
+        hostCountryId,
+        sectorType,
+        corporationId: w.acq,
+        createdBy: new ObjectId(),
+        createdTurn: 190,
+      },
+    ]);
+
+    const result = await executeAgreedAcquisition({ db: w.db, offer, currentTurn: 200 });
+
+    expect(result).toMatchObject({ ok: false, status: 403 });
+    expect(await readBalances(w)).toMatchObject({ acquirer: ACQUIRER_CASH, charA: 0 });
+    expect(await w.db.collection("corporations").findOne({ _id: w.tgt })).not.toHaveProperty(
+      "acquisitionSettlementId"
+    );
+    expect(await w.db.collection("acquisitionSettlements").findOne({ _id: w.offerId })).toBeNull();
+  });
+
   it.each([0, 50])(
     "keeps a funded fee claim on the target even when escrow remaining is %s",
     async (amountLocal) => {
@@ -65,7 +96,9 @@ describe("executeAgreedAcquisition", () => {
     const w = buildAcquisitionWorld();
     const bondId = new ObjectId();
     const now = new Date("2040-01-01T00:00:00Z");
-    w.memory.seed("gameState", [{ _id: "current", worldEpochId: "same-world", currentTurn: 200 }]);
+    await w.db
+      .collection<{ _id: string }>("gameState")
+      .updateOne({ _id: "current" }, { $set: { worldEpochId: "same-world" } });
     const outside = { characterId: w.charA, units: 3 };
     w.memory.seed("bonds", [
       {

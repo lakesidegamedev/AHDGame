@@ -23,6 +23,17 @@ export interface NppOperatingCapacityInput {
   constructionOrRetool: boolean;
 }
 
+/**
+ * Full capacity has no room to grow and can only contract after a measured loss.
+ * Always check parked plants since even an incomplete book can cause reactivation.
+ */
+export function needsOperatingCapacityBooks(
+  activePercent?: number,
+  measuredProfit?: number
+): boolean {
+  return (activePercent !== undefined && activePercent !== 100) || (measuredProfit ?? 0) < 0;
+}
+
 /** Reversible operation; existing retirement and demand-probe constants provide headroom. */
 export function nppOperatingCapacityTarget(input: NppOperatingCapacityInput): number | null {
   if (!input.eligible || input.mothballed) return null;

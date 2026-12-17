@@ -276,6 +276,7 @@ export const RUNTIME_ACTIVITYLOG: CollectionEntry[] = [
 
   // Trade / diplomacy / international-org runtime.
   { name: "tradeEmbargoes", category: "runtime" },
+  { name: "foreignOperationsRestrictions", category: "runtime" },
 
   {
     name: "embargoCooldowns",

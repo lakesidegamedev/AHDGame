@@ -48,6 +48,14 @@ export interface AcquisitionOffer {
    * seller-initiated offers until the buyer chooses an outcome on accept.
    */
   outcome?: AcquisitionOutcome;
+  /** Immutable site admission captured before a merger may move money. */
+  foreignOperationAdmission?: {
+    version: 1;
+    acquirerCorporationId: ObjectId;
+    targetCorporationId: ObjectId;
+    subsidiary?: true;
+    sites: Array<{ siteId: ObjectId; stateId: string; countryId: string; sectorType: string }>;
+  };
   /** Agreed all-in price for the whole target, in ₳ (anchor units). */
   priceAnchor: number;
   /** Canonical target valuation captured at propose time (₳) — display + fair-value floor. */

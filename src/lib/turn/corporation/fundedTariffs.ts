@@ -39,6 +39,8 @@ import { automationPolicyFor } from "@/lib/automationPolicy/policies";
 import { operatingMethodId } from "@/lib/corporations/rules/methodAdoption";
 import type { ProducerWalletScope } from "./producerWallets";
 import type { CorporationLookups } from "./types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import { sectorIdHex } from "./sectorTurnSharedCache";
 
 /** Countries that can collect a tariff this turn: every importer in the table. */
 export function tariffImporters(table: ImportTariffTable | undefined): string[] {
@@ -135,11 +137,12 @@ export function plantLevies(
   currentTurn: number
 ): Map<string, PlantLevy> {
   const { sectorsByCorp, automationPolicyByCountry: policyByCountry } = lookups;
-  const sectorById = new Map(
-    [...sectorsByCorp.values()].flat().map((sector) => [sector._id.toHexString(), sector])
-  );
   const out = new Map<string, PlantLevy>();
   if (!policyByCountry) return out;
+  const sectorById = new Map<string, CorporateSector>();
+  for (const sectors of sectorsByCorp.values()) {
+    for (const sector of sectors) sectorById.set(sectorIdHex(sector._id), sector);
+  }
   for (const [planId, sectorId] of planSector) {
     const sector = sectorById.get(sectorId);
     if (!sector?.countryId) continue;
