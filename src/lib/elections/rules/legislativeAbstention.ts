@@ -35,7 +35,7 @@ export async function loadLegislativeAbstention(
       {
         countryId: { $in: countryIds },
         legislativeAbstention: true,
-        mergedIntoPartyId: null,
+        mergedIntoPartyId: { $exists: false },
       },
       { projection: { countryId: 1, sequentialId: 1 }, session }
     )
