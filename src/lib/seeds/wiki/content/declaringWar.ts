@@ -38,7 +38,7 @@ Both places show the same form and post the same bill. It greys out the countrie
 
 **Everything that can refuse a declaration:**
 
-1. The target must exist and be open to players in your world. Scotland and Wales cannot be declared on. A country nobody currently plays is fine: it is run by its autonomous government.
+1. The target must be registered in your world and have territory on the regional map. This includes economy-only countries, whose governments are simulated. A country that has dissolved or has yet to become active is unavailable.
 2. It cannot be yourself.
 3. The war goal must be a selectable one.
 4. The target cannot be a fellow member of your alliance. Withdraw from the alliance first.
@@ -70,6 +70,7 @@ Ordinary nationalisation bills give one-party states a simple-majority carve-out
 - **Two chambers.** Both chambers must pass the bill. If either votes it down, it fails. Where both chambers vote at once, each is counted separately.
 - **The filer leaves office.** The bill belongs to the country, not to the person who filed it. The vote carries on.
 - **Alliances change while your bill is open.** The alliance rule is re-checked when the bill passes. If you and the target have become fellow alliance members in the meantime, a passed bill is dropped and no war starts.
+- **The target dissolves while your bill is open.** The game checks again at passage that the target still belongs to the world and has territory.
 - **The pair got into a war meanwhile.** The one-war-per-pair rule is also re-checked at passage.
 
 ## Choosing a war goal

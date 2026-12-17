@@ -33,6 +33,7 @@ interface OfferView {
 /** One country that can be offered terms, with the withdrawal gate's verdict. */
 export interface EnemyView {
   country: CountryId;
+  economyOnly?: boolean;
   /** Asking them to withdraw would empty their side and end the war. */
   endsWar: boolean;
   endsWarReason?: "roster" | "principals" | null;
@@ -261,6 +262,9 @@ export function PeacePanel({
     setEnemy(next);
     setPayer(countryId);
     setCessionRegionId("");
+    if (war?.enemies.find((candidate) => candidate.country === next)?.economyOnly) {
+      setTermKind("white_peace");
+    }
   }
 
   // One call carries both the wars and every offer touching them, so selecting a
@@ -299,12 +303,19 @@ export function PeacePanel({
       const payload = (await res.json().catch(() => null)) as {
         error?: string;
         warResolved?: boolean;
+        status?: OfferView["status"];
       } | null;
       if (!res.ok) {
         setError(apiErrorText(payload, "That could not be done."));
         return;
       }
-      setNote(payload?.warResolved ? "Accepted. The war is over." : done);
+      setNote(
+        payload?.warResolved
+          ? "Accepted. The war is over."
+          : payload?.status === "accepted"
+            ? "Peace accepted."
+            : done
+      );
       await load();
     } catch {
       setError("That could not be done.");
@@ -314,7 +325,7 @@ export function PeacePanel({
   }
 
   const offer = () => {
-    const term = buildTerm();
+    const term = selectedEnemy?.economyOnly ? ({ kind: "white_peace" } as const) : buildTerm();
     if (!term) return;
     return send(
       `/api/country/${countryCode}/executive/peace`,
@@ -518,7 +529,8 @@ export function PeacePanel({
             </select>
             <select
               aria-label="Term offered"
-              value={termKind}
+              value={selectedEnemy?.economyOnly ? "white_peace" : termKind}
+              disabled={selectedEnemy?.economyOnly}
               onChange={(e) => {
                 const next = e.target.value as typeof termKind;
                 setTermKind(next);
@@ -545,6 +557,13 @@ export function PeacePanel({
               )}
             </select>
           </div>
+
+          {selectedEnemy?.economyOnly && (
+            <p className="text-body-sm text-muted">
+              This economy-only government accepts white peace automatically. Concessions are
+              available through the existing victory terms window.
+            </p>
+          )}
 
           {/* Exactly one term travels. The server payload is a discriminated union,
               so the fields below are the branch, not extra options alongside it. */}

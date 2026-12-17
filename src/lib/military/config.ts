@@ -259,6 +259,8 @@ export const OCCUPATION = {
   decisiveMargin: 45,
   /** Points of the 0–100 track a decisive win takes. */
   maxShift: 5,
+  /** Maximum share lost from an occupier's advance to local resistance. */
+  partisanResistanceMax: 0.2,
   /** Ground multiplier when the loser broke off instead of being broken in place. */
   retreatYield: 0.7,
   /**

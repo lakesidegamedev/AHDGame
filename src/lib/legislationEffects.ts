@@ -26,6 +26,7 @@ import { computeNationalizationProvisionDetail } from "@/lib/nationalization/bil
 import { recordEnactedMaastricht } from "@/lib/internationalOrganizations/europeanIntegration/service";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { declareWar } from "@/lib/military/declareWar";
+import { listWarDeclarationTargets } from "@/lib/military/warDeclarationTargets";
 import { allianceBarBetween } from "@/lib/military/allianceBar";
 import { joinSide } from "@/lib/military/joinSide";
 import { prepareAutonomousWarEntry } from "@/lib/nppAutonomy/autonomousWarCommands";
@@ -270,13 +271,23 @@ export async function applyLegislationEffect(
           // Without this, a bill filed against a neutral would open an intra-alliance
           // war the proposal gate had already refused. A ratified declaration that has
           // become an attack on an ally is dropped rather than enacted.
-          const alliedNow = await allianceBarBetween(db, countryId, p.targetCountry);
-          if (alliedNow) {
+          const [alliedNow, eligibleTargets] = await Promise.all([
+            allianceBarBetween(db, countryId, p.targetCountry),
+            listWarDeclarationTargets(db),
+          ]);
+          const eligibleTarget = eligibleTargets.some(
+            ({ countryId }) => countryId === p.targetCountry
+          );
+          if (alliedNow || !eligibleTarget) {
             // Logged because the divergence is otherwise invisible: the bill is still
             // marked passed and still announces itself as passed, and only the absence
             // of a conflict would say the war never opened.
             console.warn(
-              `[legislationEffects] declaration ${String(bill._id)} dropped: ${countryId} and ${p.targetCountry} are now both in ${alliedNow}`
+              `[legislationEffects] declaration ${String(bill._id)} dropped: ${
+                alliedNow
+                  ? `${countryId} and ${p.targetCountry} are now both in ${alliedNow}`
+                  : `${p.targetCountry} has no active territory`
+              }`
             );
           } else {
             await declareWar(db, {
