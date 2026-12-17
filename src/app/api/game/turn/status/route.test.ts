@@ -159,4 +159,32 @@ describe("GET /api/game/turn/status", () => {
       processingLockStaleAt: "2026-05-02T08:00:00.000Z",
     });
   });
+
+  it("reports sub-hour ticks as refreshing rather than turn processing", async () => {
+    findOne.mockResolvedValue({
+      currentTurn: 718,
+      currentYear: 2040,
+      isActive: true,
+      isProcessing: true,
+      processingKind: "subhour",
+      lastTurnProcessed: new Date("2026-05-02T08:00:00.000Z"),
+      processingPhase: "halfHourTick",
+      processingStartedAt: new Date("2026-05-02T08:30:00.000Z"),
+      processingHeartbeatAt: new Date("2026-05-02T08:30:05.000Z"),
+    } as never);
+
+    const { GET } = await import("./route");
+    const response = await GET(new Request("http://localhost/api/game/turn/status"));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      isProcessing: false,
+      isRefreshing: true,
+      processingPhase: null,
+      processingPhaseLabel: null,
+      processingProgress: null,
+      canResetProcessingLock: false,
+    });
+  });
 });

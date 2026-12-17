@@ -80,6 +80,7 @@ export async function POST(request: Request, { params }: RouteParams) {
             startingYear: 1,
             manuallyEnabledSeats: 1,
             isProcessing: 1,
+            processingKind: 1,
             resetWorldId: 1,
             metricsSystemVersion: 1,
             cabinetSystemVersion: 1,
@@ -94,7 +95,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         return { status: 409, body: { error: "Cabinet v2 is not enabled in this world" } };
       }
       const country = countryId as ResetCountry;
-      if (gameState.isProcessing) {
+      if (gameState.isProcessing && gameState.processingKind !== "subhour") {
         return { status: 409, body: { error: "Wait for the current turn to finish" } };
       }
       const seat = getCabinetPositions(countryId).find((position) => position.id === positionId);

@@ -31,6 +31,8 @@ export interface TurnStatus {
   preIterationTurns?: number;
   isActive: boolean;
   isProcessing: boolean;
+  /** True during non-blocking :15/:30/:45 sub-hour background refreshes. */
+  isRefreshing?: boolean;
   nextScheduledTurn: string | null;
   lastTurnProcessed?: string;
   /** Last completed market update in wall-clock time (ISO), null before the first one. */

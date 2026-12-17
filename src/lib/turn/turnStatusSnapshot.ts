@@ -16,6 +16,7 @@ export const TURN_STATUS_PROJECTION = {
   iteration: 1,
   isActive: 1,
   isProcessing: 1,
+  processingKind: 1,
   lastTurnProcessed: 1,
   lastMarketTickAt: 1,
   pausedAt: 1,
