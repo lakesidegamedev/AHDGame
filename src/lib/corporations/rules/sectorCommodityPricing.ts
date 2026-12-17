@@ -110,8 +110,7 @@ export function pricingAsks(
   return [...rows]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([commodity, row]) => {
-      const unitCost =
-        row.costPlus?.unitCost ?? extras?.unitCostByCommodity?.get(commodity) ?? null;
+      const unitCost = extras?.unitCostByCommodity?.get(commodity) ?? null;
       const demandRatio = extras?.demandRatioByCommodity?.get(commodity) ?? null;
       return {
         commodity,
