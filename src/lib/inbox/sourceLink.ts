@@ -25,6 +25,13 @@ export function resolveSourceLink(
   metadata: Record<string, unknown> | undefined
 ): InboxSource | null {
   const m = metadata ?? {};
+  if (type === "player_survey") {
+    return {
+      label: "Open player survey",
+      hint: "Share your feedback on the current iteration.",
+      href: "/survey",
+    };
+  }
   if (type === "government_contract_opened" && asString(m.countryId) && asString(m.tenderId))
     return {
       label: "View contract and bid",

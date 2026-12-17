@@ -159,6 +159,7 @@ export const CATEGORY_OF: Record<NotificationType, InboxCategory> = {
   bank_supervision_cleared: "treasury",
   // system (folded into "All" but not a player-facing chip)
   welcome: "system",
+  player_survey: "system",
   system: "system",
   feedback_status_changed: "system",
   new_feedback: "system",
