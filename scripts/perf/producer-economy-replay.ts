@@ -1,15 +1,9 @@
 /**
- * Replays a settled turn's producer economy offline and prints stage timings
- * and content digests, so a speedup can be shown to leave the result
- * byte-identical. Reads the stored receipt only; writes nothing.
+ * Offline producer-economy replay: prints stage timings, optional V8 CPU
+ * profile (`--profile <out.cpuprofile>`), and content digests.
  *
- *   MONGODB_URI=mongodb://127.0.0.1:<port>/... REPLAY_TURN=<n> \
- *     npx tsx scripts/perf/producer-economy-replay.ts
- *
- * Local databases only. Set SKIP_ADVANCE=1 to time receipt encoding alone.
- * REQUEST=<request.json|request.json.gz> [RUNS=n] [RESULT_OUT=<file>]
- * [--profile <out.cpuprofile>] replays an exported request without a database;
- * compare digests across revisions.
+ *   REQUEST=<request.json|request.json.gz> [RUNS=n] [RESULT_OUT=<file>] \
+ *     npx tsx scripts/perf/producer-economy-replay.ts [--profile out.cpuprofile]
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { Session } from "node:inspector/promises";
@@ -18,6 +12,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { MongoClient } from "mongodb";
 import { decodeReceipt, encodeReceipt } from "@/lib/market/producerMarket/receiptStorage";
 import { advanceProducerEconomy } from "@/lib/market/producerMarket/production";
+import type { StageTimings } from "@/lib/market/producerMarket/stageTimings";
 
 const sha = (v: unknown) => encodeReceipt(v).digest;
 type Request = Parameters<typeof advanceProducerEconomy>[0];
@@ -89,7 +84,7 @@ async function replayRequestFile(path: string, profilePath?: string) {
   const runs = Math.max(1, Number(process.env.RUNS ?? 1));
   for (let run = 0; run < runs; run++) {
     const request = withPlantCountries(JSON.parse(text) as Request);
-    const timings: Record<string, unknown> = {};
+    const timings: StageTimings = {};
     const t = performance.now();
     const cpu = process.cpuUsage();
     const result = await runWithOptionalCpuProfile(run === 0 ? profilePath : undefined, () =>
@@ -133,7 +128,7 @@ async function main() {
   const frozen = (await decodeReceipt(db, rec as never)) as { request: Request };
   console.log("decode ms", Math.round(performance.now() - t));
   await client.close();
-  const timings: Record<string, unknown> = {};
+  const timings: StageTimings = {};
   t = performance.now();
   if (process.env.SKIP_ADVANCE !== "1") {
     const result = await runWithOptionalCpuProfile(profilePath, () =>
