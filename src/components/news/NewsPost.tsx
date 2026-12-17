@@ -1,5 +1,7 @@
 "use client";
 
+import type { NewsPublisher } from "@/lib/db/types/newsPost";
+import { newsPublisherHref } from "@/lib/news/newsPublisherHref";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState, useRef } from "react";
 import Link from "next/link";
@@ -17,7 +19,7 @@ export interface SerializedPost {
   authorId: string;
   authorSequentialId: number | null;
   authorName: string;
-  publisher?: { id: string; name: string };
+  publisher?: NewsPublisher;
   authorAvatarUrl: string | null;
   authorParty: string | null;
   authorBorderKey?: ProfileBorderKey | null;
@@ -322,7 +324,7 @@ export function NewsPost({
             {post.publisher && (
               <>
                 <Link
-                  href={`/corporation/${post.publisher.id}`}
+                  href={newsPublisherHref(post.publisher)}
                   className="font-semibold text-primary break-words hover:underline"
                 >
                   {post.publisher.name}

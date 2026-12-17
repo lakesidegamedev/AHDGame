@@ -89,6 +89,56 @@ function minimalCharacter(overrides?: Partial<Record<string, unknown>>) {
 }
 
 describe("POST /api/news", () => {
+  it.each([false, true])(
+    "publishes a party article only for its acting chair (%s)",
+    async (allowed) => {
+      const character = minimalCharacter();
+      const partyId = new ObjectId();
+      const postId = new ObjectId();
+      db.collectionMocks.characters!.findOne.mockResolvedValue(character);
+      db.collectionMocks.newsPosts!.insertOne.mockResolvedValue({ insertedId: postId });
+      db.collectionMocks.politicalParties!.findOneAndUpdate.mockResolvedValue(
+        allowed ? { _id: partyId, sequentialId: 1, countryId: "US", name: "Example Party" } : null
+      );
+
+      const response = await POST(
+        new Request("http://localhost/api/news", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content: "Party news", partyPublisherId: partyId.toHexString() }),
+        })
+      );
+      expect(response.status).toBe(allowed ? 200 : 403);
+      expect(db.collectionMocks.politicalParties!.findOneAndUpdate).toHaveBeenCalledWith(
+        {
+          _id: partyId,
+          countryId: "US",
+          sequentialId: 1,
+          mergedIntoPartyId: null,
+          $or: [{ chairId: character._id }, { chairId: null, viceChairId: character._id }],
+        },
+        { $inc: { newsPublicationRevision: 1 } },
+        expect.anything()
+      );
+      if (allowed) {
+        expect(db.collectionMocks.newsPosts!.insertOne).toHaveBeenCalledWith(
+          expect.objectContaining({
+            authorId: character._id,
+            publisher: {
+              kind: "party",
+              id: partyId.toHexString(),
+              sequentialId: 1,
+              countryId: "US",
+              name: "Example Party",
+            },
+          })
+        );
+      } else {
+        expect(db.collectionMocks.newsPosts!.insertOne).not.toHaveBeenCalled();
+      }
+    }
+  );
+
   it("applies free-article cooldown only to top-level posts (excludes replies)", async () => {
     const char = minimalCharacter();
     db.collectionMocks.characters!.findOne.mockResolvedValue(char);

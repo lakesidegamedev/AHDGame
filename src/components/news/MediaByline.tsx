@@ -7,7 +7,7 @@ import { fetchJson } from "@/lib/observability/fetchJson";
 
 type Writer = { id: string; name: string; homeState?: string | null };
 type Company = { id: string; name: string; writers: Writer[] | null };
-type BylineList = { companies: Company[] };
+type BylineList = { companies: Company[]; party?: { id: string; name: string } | null };
 const fieldClass =
   "w-full min-w-0 rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground";
 
@@ -21,6 +21,7 @@ export function MediaByline({
   onChange: (id: string) => void;
 }) {
   const [companies, setCompanies] = useState<Company[]>([]);
+  const [party, setParty] = useState<BylineList["party"]>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const selected = companies.find((company) => company.id === value);
@@ -29,10 +30,13 @@ export function MediaByline({
     let current = true;
     fetchJson<BylineList>("/api/news?view=bylines", { feature: "news-bylines" })
       .then((data) => {
-        if (current) setCompanies(data.companies);
+        if (current) {
+          setCompanies(data.companies);
+          setParty(data.party);
+        }
       })
       .catch(() => {
-        if (current) setError("Could not load company bylines. Reopen the composer to retry.");
+        if (current) setError("Could not load publisher options. Reopen the composer to retry.");
       });
     return () => {
       current = false;
@@ -61,7 +65,7 @@ export function MediaByline({
     }
   }
 
-  if (!companies.length) return <InlineError error={error} />;
+  if (!companies.length && !party) return <InlineError error={error} />;
   return (
     <div className="mb-3 space-y-2 text-body-sm">
       <label className="block font-medium">
@@ -76,6 +80,7 @@ export function MediaByline({
           }}
         >
           <option value="">{authorName} (personal)</option>
+          {party && <option value={`party:${party.id}`}>{party.name} (party)</option>}
           {companies.map((company) => (
             <option key={company.id} value={company.id}>
               {company.name}
