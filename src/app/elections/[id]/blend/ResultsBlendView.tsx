@@ -9,6 +9,7 @@ import type { ElectionDetail } from "../components/ElectionDetailTypes";
 import { PresidentialStage, presidentialTitle } from "./PresidentialStage";
 import { StageField, candidateLinks } from "./StageField";
 import { CollegeSnake, snakeCandidates } from "./presMap/CollegeSnake";
+import { PresidentialBallotBreakdown } from "../results/components/PresidentialBallotBreakdown";
 import { applyDataView } from "./presMap/dataViews";
 import type { CountySource } from "./presMap/countyStore";
 import { replayFrame, replayTurns } from "./replay/replayModel";
@@ -589,6 +590,7 @@ export function ResultsBlendView({
         />
 
         <div className={BLEND_CONTAINER} style={{ background: BLEND.page }}>
+          <PresidentialBallotBreakdown data={data} />
           <BlendSection title={route === "concluded" ? "State by state" : "Returns"} ruled={false}>
             <div className="hidden lg:block">{stateRows}</div>
             <div className="lg:hidden">

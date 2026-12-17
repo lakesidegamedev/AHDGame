@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import type { ElectionResultsResponse } from "@/lib/elections/liveResults/types";
 import { MajorityBar } from "./MajorityBar";
 import { CandidateTotalsPanel } from "./CandidateTotalsPanel";
+import { PresidentialBallotBreakdown } from "./PresidentialBallotBreakdown";
 import { RaceResultCard } from "./RaceResultCard";
 import { ResultsTable } from "./ResultsTable";
 import { ResultsBlendView } from "../../blend/ResultsBlendView";
@@ -108,6 +109,7 @@ export function PresidentialResultsView({ data }: { data: ElectionResultsRespons
         mode={election.totalEv ? "ev" : "votes"}
         projectedWinner={summary.projectedWinner}
       />
+      <PresidentialBallotBreakdown data={data} />
 
       {units.length > 0 &&
         (useMap ? (
