@@ -376,7 +376,7 @@ export const SCENARIOS: Record<string, () => ScenarioSpec> = {
       id: "conglomerate_vs_specialist",
       title: "Conglomerate vs Focused Subsidiaries",
       description:
-        "OmniCorp operates 10 distinct sector types inside one corp: it self-supplies via captive factories, but eats a +36% scope surcharge on every store's running costs (viable at scale, but thinner margins). PureGrocer (1 sector) earns a -12% specialist credit. SubRetail (2 sectors) spins off its factory into a focused subsidiary and buys via a -5% supply contract with zero scope surcharge.",
+        "OmniCorp operates in 10 industries and supplies its stores from its own factories. PureGrocer runs one industry and gets a 12% discount on running costs. SubRetail operates in two industries and buys through a supply contract at a 5% discount. Industry count adds no surcharge to the stores’ running costs.",
       suppliers: () => [
         {
           id: "omni_factory",

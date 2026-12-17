@@ -17,10 +17,11 @@ describe("liveAdapter", () => {
   });
 
   it.each([
-    { stage: undefined, offFocusAdjustment: 0.18, focusAdjustment: -0.12 },
-    { stage: 2, offFocusAdjustment: 0.495, focusAdjustment: -0.12 },
-    { stage: 0, offFocusAdjustment: 0, focusAdjustment: 0 },
-  ])("applies stage $stage to settled stock retail bills", (test) => {
+    { stage: undefined, industries: 6, focusAdjustment: -0.12 },
+    { stage: 2, industries: 6, focusAdjustment: -0.12 },
+    { stage: 2, industries: 8, focusAdjustment: -0.12 },
+    { stage: 0, industries: 6, focusAdjustment: 0 },
+  ])("settles stage $stage stock retail bills for $industries industries", (test) => {
     const res = applyStockRetailTurn({
       worldEpoch: "ep-1",
       turn: 10,
@@ -51,7 +52,7 @@ describe("liveAdapter", () => {
           strategyId: "ecommerce_fulfillment",
           capacityUnits: 300,
           retailConfig: { range: ["consumer_goods", "electronics"], pricingMode: "auto" },
-          ownerDistinctSectorTypes: 6,
+          ownerDistinctSectorTypes: test.industries,
           retailStockState: {
             worldEpoch: "ep-1",
             turn: 9,
@@ -147,9 +148,8 @@ describe("liveAdapter", () => {
       ledger.variableRunningCost +
       ledger.outsideFreightCost +
       ledger.complexityCost;
-    expect(ecomLedger.scopeAdjustment).toBeCloseTo(
-      runningBase(ecomLedger) * test.offFocusAdjustment
-    );
+    expect(ecomLedger.scopeAdjustment).toBe(0);
+    expect(view.rows.some((row) => row.key === "scope")).toBe(false);
     expect(view.rows.some((r) => r.key === "interstate_freight" && r.value < 0)).toBe(true);
 
     const localLedger = res.ledgerBySectorId["s-local"]!;

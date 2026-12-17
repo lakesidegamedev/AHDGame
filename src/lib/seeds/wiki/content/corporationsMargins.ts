@@ -1,5 +1,4 @@
-const typeMatch =
-  "Affects productivity and the policy adjustment under plants. State-owned corporations are exempt";
+const typeMatch = "Applies once to each sector’s own sales. State-owned corporations are exempt";
 
 const replacements = [
   [
@@ -8,7 +7,7 @@ const replacements = [
   ],
   [
     "| Primary / secondary / unrelated sector margin | +5 / +2.5 / -15 percentage points |",
-    "| Primary / secondary / unrelated type factors | +5 / +2.5 / -15 (state-owned corps exempt) |",
+    "| Primary / secondary / unrelated type factors | +5% / +2.5% / -7.5% of sales (state-owned corps exempt) |",
   ],
   [
     "then the effective margin applies every modifier below",
@@ -16,15 +15,15 @@ const replacements = [
   ],
   [
     "Sectors matching your primary type receive a +5 percentage-point operating margin bonus. You can later add a **secondary type** for a +2.5 percentage-point bonus on sectors of that type. A sector that matches neither type takes a **-15 percentage-point mismatch penalty**, so the type choice is a real constraint on where you build.",
-    "You can add a **secondary type**. Under plants type match affects productivity and the policy adjustment. State-owned corporations are exempt.",
+    "You can add a **secondary type**. Each sector earns 5% extra on primary sales, 2.5% extra on secondary sales, or loses up to 7.5% of sales outside both types. State-owned corporations are exempt.",
   ],
   [
     "Off-type sectors lose 15 margin points.",
-    "Under plants, off-type sectors face a productivity and policy penalty.",
+    "Each sector outside your focus loses up to 7.5% of its own sales.",
   ],
   [
     "the margin bonus; they do not gate which plants you can found.",
-    "productivity and the policy adjustment under plants.",
+    "the adjustment to each sector’s sales.",
   ],
   [
     "| Operating profit | Realized revenue minus total operating cost |",
@@ -52,7 +51,7 @@ const replacements = [
   ],
   [
     "+5pp primary / +2.5pp secondary / -15pp unrelated",
-    "+5 primary / +2.5 secondary / -15 unrelated",
+    "+5% primary / +2.5% secondary / -7.5% unrelated",
   ],
   [
     "Based on the corporation's chosen primary and secondary types. Other types take the penalty.",
@@ -79,7 +78,7 @@ const replacements = [
   ],
   [
     "Sectors that don't match your primary or secondary type receive a **-15% penalty**.",
-    "Under plants, off-type sectors face productivity and policy penalties. State-owned corporations are exempt.",
+    "Each sector outside your primary and secondary types loses at most 7.5% of its own sales. Adding more sectors leaves this percentage unchanged. Sector fit has no effect on physical output. State-owned corporations are exempt.",
   ],
   [
     "Each strategy also weights how much local conditions such as grid reliability, broadband or workforce skill move its margin, capped at 8 points in total.",
