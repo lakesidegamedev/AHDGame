@@ -35,6 +35,7 @@ describe("runRequiredStartupMigrations", () => {
     await runRequiredStartupMigrations(db);
 
     expect(REQUIRED_STARTUP_MIGRATIONS.map((migration) => migration.id)).toEqual([
+      "2026-12-17-prime-minister-succession-laws",
       "2026-12-01-dual-candidacy-guards",
       "2026-11-16-nationalization-site-identity",
       "2026-10-21-backfill-mechanical-law-types",

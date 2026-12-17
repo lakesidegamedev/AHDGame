@@ -124,3 +124,49 @@ it("names the state and leads the preview with the turnout change", async () => 
     )
   );
 });
+
+it.each(["default", "blend"] as const)(
+  "keeps %s purchases locked while a selected audience is repriced",
+  async (variant) => {
+    const data = {
+      stateId: "GA",
+      fundsCost: 134,
+      currency: "USD",
+      targets: [{ dimension: "race", bucket: "white" }],
+      preview: null,
+    };
+    let resolve!: (value: Response) => void;
+    const pending = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    const fetchMock = vi.fn((url: string) => {
+      if (url.endsWith("/eligibility"))
+        return Promise.resolve(Response.json({ ok: true, stateId: "GA", source: "home" }));
+      if (url.includes("group=white")) return pending;
+      return Promise.resolve(Response.json(data));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <CanvassingPanel countryId="US" variant={variant} />
+      </NextIntlClientProvider>
+    );
+    await screen.findByRole("option", {
+      name: "Select category" + (variant === "blend" ? "…" : "..."),
+    });
+    await waitFor(() => expect(screen.getAllByRole("option").length).toBeGreaterThan(1));
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "race" } });
+    fireEvent.change(screen.getAllByRole("combobox")[1], { target: { value: "white" } });
+    const submit = () =>
+      screen
+        .getAllByRole<HTMLButtonElement>("button")
+        .find((b) => b.textContent?.toLowerCase().startsWith("canvass voters"))!;
+    expect(submit().disabled).toBe(true);
+    expect(screen.queryByRole("region", { name: "Review your action" })).toBeNull();
+    resolve(Response.json({ ...data, fundsCost: 155 }));
+    const review = await screen.findByRole("region", { name: "Review your action" });
+    expect(review.textContent).toContain("Georgia");
+    expect(review.textContent).toContain("$155.00");
+    expect(submit().disabled).toBe(false);
+  }
+);

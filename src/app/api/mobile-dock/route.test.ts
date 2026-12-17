@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   referendums: vi.fn(),
 }));
 
-vi.mock("@/lib/notifications/loadPageAlerts", () => ({ loadPageAlerts: mocks.alerts }));
+vi.mock("@/lib/notifications/loadPageAlerts", () => ({ loadDockAlerts: mocks.alerts }));
 vi.mock("@/app/api/client-nav/route", () => ({ GET: mocks.clientNav }));
 vi.mock("next-intl/server", () => ({
   getTranslations: async (namespace: string) =>
@@ -60,7 +60,7 @@ const request = (query = "") => new Request(`http://localhost/api/mobile-dock${q
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.alerts.mockResolvedValue([]);
+  mocks.alerts.mockResolvedValue({ alerts: [], pendingVotes: 0 });
   mocks.president.mockResolvedValue(null);
   mocks.referendums.mockResolvedValue(0);
   mocks.clientNav.mockResolvedValue(Response.json(navBody));
@@ -82,6 +82,7 @@ describe("GET /api/mobile-dock", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
     const body = await response.json();
     expect(body.version).toBe(1);
+    expect(JSON.stringify(body.sheets.more)).not.toContain("pendingVotes");
     expect(body.tabs.map((tab: { id: string }) => tab.id)).toEqual([
       "company",
       "state",
@@ -137,12 +138,18 @@ describe("GET /api/mobile-dock", () => {
   });
 
   it("shows page counts on native tabs and sheet rows", async () => {
-    mocks.alerts.mockResolvedValue([
-      { page: "/corporation/7" },
-      { page: "/actions" },
-      { page: "/actions" },
-    ]);
+    mocks.alerts.mockResolvedValue({
+      pendingVotes: 2,
+      alerts: [{ page: "/corporation/7" }, { page: "/actions" }, { page: "/actions" }],
+    });
     const body = await (await GET(request())).json();
+    expect(body.sheets.more.sections.flatMap((s: { links: unknown[] }) => s.links)).toContainEqual(
+      expect.objectContaining({
+        id: "pendingVotes",
+        label: "2 votes to review",
+        href: "/notifications?segment=action",
+      })
+    );
     expect(body.tabs[0].label).toBe("Company (1)");
     expect(body.tabs[3].label).toBe("Campaign (2)");
     const moreRows = body.sheets.more.sections.flatMap((s: { links: unknown[] }) => s.links);

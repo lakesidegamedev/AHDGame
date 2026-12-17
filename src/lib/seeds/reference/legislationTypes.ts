@@ -29,10 +29,12 @@ import { mechanicalLegislationTypes } from "@/lib/mechanicalLaws/legislation";
 import { modernEraLegislationTypes } from "../shared/modernEraLegislation";
 import { withLawAdministration } from "@/lib/governmentFinance/lawAdministrationCatalog";
 import { redistrictingLegislationTypes } from "@/lib/countries/us/data/redistrictingLegislation";
+import { primeMinisterSuccessionLegislationTypes } from "@/lib/legislature/primeMinisterSuccessionLaw";
 
 const rawLegislationTypes: LegislationType[] = [
   // US state redistricting levers: mechanical, read by id from statePolicies.
   ...redistrictingLegislationTypes,
+  ...primeMinisterSuccessionLegislationTypes,
   ...jpRegionalLevers,
   ...cnRegionalLevers,
   // ── Ireland legislation types ─────────────────────────────────────────────

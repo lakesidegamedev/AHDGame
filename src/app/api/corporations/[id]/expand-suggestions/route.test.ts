@@ -762,6 +762,34 @@ describe("GET /api/corporations/[id]/expand-suggestions entry verdict (plants)",
     });
   });
 
+  it("skips producer sizing for a filled country without dropping other countries from the filter", async () => {
+    seedPlantsMarket({ worldEpochId: "funded" });
+    await corpOverride({ type: "construction" });
+    db.collectionMocks.states.find.mockReturnValue({
+      toArray: async () => [
+        { _id: "CA", name: "California", countryId: "US" },
+        { _id: "ENG", name: "England", countryId: "UK" },
+      ],
+    });
+    db.collection("producerMarketOutcomes").findOne.mockResolvedValue({
+      turn: 10,
+      books: [
+        { countryId: "US", commodity: "construction_services", funded: 10, filled: 10 },
+        { countryId: "UK", commodity: "construction_services", funded: 100, filled: 0 },
+      ],
+      regionalBuildBooks: [],
+    });
+    const response = await GET(
+      makeRequest("sectorType=construction&mode=unowned&country=US"),
+      ctx()
+    );
+    const data = await response.json();
+    expect(data.availableCountries).toEqual(["UK", "US"]);
+    expect(data.suggestions).toMatchObject([{ stateId: "CA", roomToBuildUnits: 0 }]);
+    expect(db.collectionMocks.corporateSectors.find).toHaveBeenCalledTimes(2);
+    expect(db.collection("tradeFlowSnapshots").findOne).not.toHaveBeenCalled();
+  });
+
   it("does not rank mixed Telecom output as thousands of fully sellable hubs when software is filled", async () => {
     seedPlantsMarket({ worldEpochId: "funded" });
     await corpOverride({ type: "telecommunications" });

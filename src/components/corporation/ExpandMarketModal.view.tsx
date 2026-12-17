@@ -16,7 +16,7 @@ import { CorporationLogo } from "@/components/corporation/CorporationLogo";
 import FundedBuildDemand from "./FundedBuildDemand";
 import { COMMODITY_LABELS } from "@/lib/constants/commoditiesCore";
 import { limitingBuildOutput } from "@/lib/corporations/rules/buildDemandCapacity";
-import { buildRoomVerdict } from "@/lib/corporations/rules/buildRoomVerdict";
+import { SECTOR_TYPE_MISMATCH_PENALTY } from "@/lib/corporations/specialization/rules";
 import BuildMarketReadout from "./BuildMarketReadout";
 import MarketStateSearch from "./MarketStateSearch";
 import { CAPACITY_UNIT_LABEL, formatUnits, roomInPlantsLabel } from "./plantsPresentation";
@@ -29,6 +29,7 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
     activeBlockMessage,
     activeDemandUnits,
     activeIndex,
+    bestFitIndex,
     activeSuggestion,
     availableCountries,
     canEnterNow,
@@ -84,11 +85,11 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
     titleId,
     toggleCountry,
   } = context;
-  // Only a market with measured room can be the best place to build.
-  const bestFitIndex =
-    suggestionMode === "unowned"
-      ? suggestions.findIndex((s) => canEnterNow(s) && buildRoomVerdict(roomFor(s)) === "room")
-      : -1;
+  const allFull = suggestions.every((s) => roomFor(s) === 0);
+  const noFit =
+    bestFitIndex < 0 &&
+    suggestionMode === "unowned" &&
+    suggestions.some((s) => canEnterNow(s) && !s.ownedSectorId);
 
   return (
     <div className="corporation-dialog" {...dialogProps} onClick={onClose}>
@@ -163,7 +164,7 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                         )}
                         {!isPrimary && !isSecondary && (
                           <span className="rounded px-1.5 py-0.5 text-body-sm font-medium bg-warning/10 text-warning">
-                            -15% margin
+                            {SECTOR_TYPE_MISMATCH_PENALTY}% revenue
                           </span>
                         )}
                       </span>
@@ -304,7 +305,6 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                     <span className="block text-body-sm font-medium text-muted">Sector type</span>
                     <select
                       value={selectedType}
-                      disabled={loadingSuggestions}
                       onChange={(event) =>
                         selectPlantSectorType(event.target.value as OperatingSectorType)
                       }
@@ -316,7 +316,7 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                             ? " (primary)"
                             : t === secondaryType
                               ? " (secondary)"
-                              : " (-15% margin)";
+                              : ` (${SECTOR_TYPE_MISMATCH_PENALTY}% revenue)`;
                         return (
                           <option key={t} value={t}>
                             {OPERATING_SECTOR_TYPE_LABELS[t]}
@@ -336,7 +336,7 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                       }
                       className="w-full rounded-md border border-card-border bg-card px-2 py-1.5 text-body-sm text-foreground disabled:opacity-50"
                     >
-                      <option value="unowned">Best affordable fit</option>
+                      <option value="unowned">Unmet demand</option>
                       <option value="playerCorp">Largest established</option>
                     </select>
                   </label>
@@ -386,7 +386,7 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
               {loadingSuggestions ? (
                 <div className="rounded-xl border border-card-border bg-card-elevated/30 p-6 text-center">
                   <p role="status" className="text-body text-muted">
-                    {directState ? "Loading market details…" : "Finding the strongest markets..."}
+                    {directState ? "Loading market details…" : "Checking demand and entry costs…"}
                   </p>
                 </div>
               ) : suggestionError && suggestions.length === 0 ? null : suggestions.length === 0 ? (
@@ -437,30 +437,35 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                     ))}
                   </div>
 
-                  {/* Market picker — plants.
-                      A chip row can only carry a name, which under plants
-                      hides the one number that decides where to build. The
-                      picker becomes a short table so untapped demand sits next
-                      to the state it belongs to and the rows can be compared
-                      down a column rather than by clicking through them. */}
                   {plantsMode && !confirming && (
                     <div className="overflow-hidden rounded-lg border border-card-border">
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-3 border-b border-card-border bg-card-elevated/40 px-3 py-2 text-body font-semibold text-foreground">
-                        <span>Market</span>
-                        <span
-                          className="text-right"
-                          title="Demand buyers are not getting, less plants already under construction. Matches the state market page. Legacy unowned revenue does not limit building."
+                      {noFit && (
+                        <p
+                          role="status"
+                          className="border-b border-card-border px-3 py-2 text-body-sm"
                         >
-                          {suggestions.some((s) => s.buildDemand)
-                            ? t("fundedAdvice.allOutputRoom")
-                            : "Room to build"}
-                        </span>
+                          {allFull
+                            ? `No market shown has enough unmet demand for everything a new ${facilitySingular(selectedType)} produces.`
+                            : `No available market shown has enough confirmed demand for one ${facilitySingular(selectedType)}.`}{" "}
+                          Choose a different sector or select a location to review it.
+                        </p>
+                      )}
+                      <div
+                        className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 border-b border-card-border bg-card-elevated/40 px-3 py-2 text-body font-semibold text-foreground ${allFull ? "" : "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_6rem]"}`}
+                      >
+                        <span>Market</span>
+                        {!allFull && (
+                          <span className="hidden text-right sm:block">
+                            {suggestions.some((s) => s.buildDemand)
+                              ? t("fundedAdvice.allOutputRoom")
+                              : "Room to build"}
+                          </span>
+                        )}
                         <span className="text-right">Entry</span>
                       </div>
                       <ul className="list-none divide-y divide-card-border/40">
                         {suggestions.map((s, i) => {
                           const room = roomFor(s);
-                          const verdict = buildRoomVerdict(room);
                           const sharedRoom =
                             (s.roomScope ?? null) === "country" || countrySharedDemand;
                           const showCountryEstimate =
@@ -476,17 +481,17 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                           const blockLabel =
                             s.entry?.reason != null
                               ? ENTRY_BLOCK_LABEL[s.entry.reason]
-                              : open
-                                ? "Can enter now"
-                                : "Not enough cash";
+                              : "Not enough cash";
 
                           return (
                             <li key={s.stateId}>
                               {groupStarts && (
-                                <p
-                                  className={`border-b border-card-border/40 bg-card-elevated/20 px-3 py-1 text-body-sm font-semibold uppercase tracking-wide ${open ? "text-success" : "text-muted"}`}
-                                >
-                                  {open ? "Can enter now" : "Not available now"}
+                                <p className="border-b border-card-border/40 bg-card-elevated/20 px-3 py-1 text-body-sm font-semibold text-muted">
+                                  {open
+                                    ? noFit
+                                      ? "Other locations"
+                                      : "Can enter now"
+                                    : "Not available now"}
                                 </p>
                               )}
                               <button
@@ -496,14 +501,14 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                                   setConfirming(false);
                                 }}
                                 aria-pressed={activeIndex === i}
-                                className={`grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 px-3 py-2.5 text-left transition-colors ${
+                                className={`grid w-full grid-cols-[minmax(0,1fr)_minmax(0,6rem)] items-start gap-x-2 gap-y-1 ${allFull ? "" : "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_6rem]"} sm:items-center px-3 py-2.5 text-left transition-colors ${
                                   activeIndex === i ? "bg-primary/10" : "hover:bg-card-elevated/50"
                                 }`}
                               >
                                 <span className="min-w-0">
-                                  <span className="flex items-center gap-1.5">
+                                  <span className="flex flex-wrap items-center gap-1.5">
                                     <span
-                                      className={`truncate text-body-sm font-semibold ${activeIndex === i ? "text-primary" : "text-foreground"}`}
+                                      className={`break-words text-body-sm font-semibold ${activeIndex === i ? "text-primary" : "text-foreground"}`}
                                     >
                                       {s.stateName}
                                     </span>
@@ -513,7 +518,7 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                                       </span>
                                     )}
                                   </span>
-                                  <span className="mt-0.5 block truncate text-body-sm text-muted">
+                                  <span className="mt-0.5 block break-words text-body-sm text-muted">
                                     {countryName}
                                     {s.ownedSectorId
                                       ? " · You operate here"
@@ -522,46 +527,46 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                                         : ` · ${s.competitors.length} competitor${s.competitors.length === 1 ? "" : "s"}`}
                                   </span>
                                 </span>
-                                <span className="text-right text-body-sm font-semibold tabular-nums text-foreground">
-                                  <span
-                                    title={
-                                      showCountryEstimate
-                                        ? `${formatUnits(room)} ${CAPACITY_UNIT_LABEL} of unmet demand`
-                                        : undefined
-                                    }
-                                  >
-                                    {showCountryEstimate
-                                      ? roomPlantsFigure(
-                                          room,
-                                          selectedType,
-                                          t("fundedAdvice.unknown")
-                                        )
-                                      : ""}
-                                  </span>
-                                  <span className="block text-body-sm font-normal text-muted">
-                                    {sharedRoom
-                                      ? showCountryEstimate
-                                        ? `new ${facilityPlural(selectedType)}, shared across ${countryName}`
-                                        : "shared above"
-                                      : `new ${facilityPlural(selectedType)}`}
-                                  </span>
-                                  {open && showCountryEstimate && verdict !== "room" && (
-                                    <span className="mt-0.5 block text-body-sm font-normal leading-snug text-warning">
-                                      {verdict === "none"
-                                        ? "Do not build here for sales: buyers have no unmet demand"
-                                        : "Room to build is not measured yet"}
+                                {!allFull && (
+                                  <span className="col-span-2 min-w-0 break-words text-body-sm font-semibold tabular-nums text-foreground sm:col-span-1 sm:text-right">
+                                    <span className="font-normal text-muted sm:hidden">
+                                      Room for all outputs ·{" "}
                                     </span>
-                                  )}
-                                </span>
+                                    <span
+                                      title={
+                                        showCountryEstimate
+                                          ? `${formatUnits(room)} ${CAPACITY_UNIT_LABEL} of unmet demand`
+                                          : undefined
+                                      }
+                                    >
+                                      {showCountryEstimate
+                                        ? roomPlantsFigure(
+                                            room,
+                                            selectedType,
+                                            t("fundedAdvice.unknown")
+                                          )
+                                        : ""}
+                                    </span>{" "}
+                                    <span className="text-body-sm font-normal text-muted sm:block">
+                                      {sharedRoom
+                                        ? showCountryEstimate
+                                          ? `new ${facilityPlural(selectedType)}, shared across ${countryName}`
+                                          : "shared above"
+                                        : `new ${facilityPlural(selectedType)}`}
+                                    </span>
+                                  </span>
+                                )}
                                 <span
-                                  className={`text-right text-body-sm tabular-nums ${open ? "text-foreground" : "text-error"}`}
+                                  className={`col-start-2 row-start-1 break-words text-right text-body-sm tabular-nums ${allFull ? "" : "sm:col-start-3"} ${open ? "text-foreground" : "text-error"}`}
                                 >
                                   {s.foundingTotalAnchor != null
                                     ? formatTreasuryAmount(s.foundingTotalAnchor)
                                     : "Not quoted"}
-                                  <span className="block text-body-sm font-normal">
-                                    {blockLabel}
-                                  </span>
+                                  {!open && (
+                                    <span className="block text-body-sm font-normal">
+                                      {blockLabel}
+                                    </span>
+                                  )}
                                 </span>
                               </button>
                             </li>
