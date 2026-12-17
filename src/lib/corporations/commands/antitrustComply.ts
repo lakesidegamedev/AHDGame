@@ -1,11 +1,11 @@
 /**
  * Direct CEO compliance actions for a standing Competition Act / merger-review
  * `pendingDivestiture` order (Suggestion S#494):
- *  - `list_for_sale`: list the minimum excess plants in the ordered country/sector
+ *  - `list_for_sale`: list whole sites in the ordered country/sector
  *    for sale at 85% book value.
- *  - `abandon`: abandon the minimum excess plants until the group's share drops
+ *  - `abandon`: abandon whole sites until the group's share drops
  *    strictly below the ordered threshold, clearing the order immediately.
- *  - `spin_off_local_gov`: spin off the excess plants into a standalone local
+ *  - `spin_off_local_gov`: spin off whole sites into a standalone local
  *    corporation in the ordered country with a 20% local government stake and
  *    independent NPP management, removing them from the parent's control group
  *    and clearing the order immediately.
@@ -69,9 +69,8 @@ export interface ExcessSectorRow {
 }
 
 /**
- * Pure selector returning the smallest subset of a corporation's sectors in the
- * ordered (country, sectorType) needed to bring group share strictly below
- * `thresholdPercent`.
+ * Select contributing sites, smallest first, until the group's projected share
+ * falls strictly below the threshold or there are no eligible sites left.
  *
  * When `destroysSupply` is true (`abandon`), removed revenue leaves BOTH the
  * numerator and the industry denominator; when false (`list_for_sale` /
@@ -95,15 +94,15 @@ export function selectExcessSectorsForOrder(input: {
   }
 
   // Sort smallest-first so core flagship sites are preserved where possible.
-  const sorted = [...input.corpSectors].sort(
-    (a, b) => a.revenue - b.revenue || (a.id < b.id ? -1 : 1)
-  );
+  const sorted = input.corpSectors
+    .filter((site) => site.revenue > 0)
+    .sort((a, b) => a.revenue - b.revenue || (a.id < b.id ? -1 : 1));
   const selected: ExcessSectorRow[] = [];
   let removed = 0;
 
   for (const row of sorted) {
     selected.push(row);
-    removed += Math.max(0, row.revenue);
+    removed += row.revenue;
     const remGroup = Math.max(0, groupRevenue - removed);
     const remTotal = destroysSupply
       ? Math.max(0, industryTotalRevenue - removed)
@@ -239,6 +238,14 @@ export async function complyWithAntitrustOrder(
   });
 
   if (selected.length === 0) {
+    if (!meetsThresholdAfter) {
+      return {
+        ok: false,
+        status: 409,
+        error:
+          "The group is still over the limit, but none of this company's directly owned sites would reduce its share. The order remains in effect.",
+      };
+    }
     await corporationsCollection(db).updateOne(
       { _id: corporation._id },
       { $unset: { pendingDivestiture: "" } }
