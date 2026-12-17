@@ -153,26 +153,46 @@ export async function stageDirectRows(
   allocate?: (size: number) => Buffer
 ): Promise<ChunkArray | undefined> {
   const ids: string[] = [];
-  const parts: string[] = [];
-  let size = 2;
+  let buffer: Buffer | null = null;
+  let offset = 0;
   let rows = 0;
   let sinceYield = 0;
   const flush = () => {
-    if (!parts.length) return;
-    save(encodeReceiptFragments(parts, size, allocate), ids);
-    parts.length = 0;
-    size = 2;
+    if (!buffer || offset === 0) return;
+    buffer[offset++] = 93; // Closing bracket.
+    save(buffer.subarray(0, offset), ids);
+    buffer = null;
+    offset = 0;
   };
   for (let start = 0; start < count;) {
     checkBudget?.();
-    const batch = encodeReceiptBatch(start, count, chunkBytes, serialize);
-    if (!batch) return undefined;
-    if (size + batch.bytes > chunkBytes) flush();
-    parts.push(batch.body);
-    size += batch.bytes;
+    let length = Math.min(MAX_INLINE_RECEIPT_ROWS, count - start);
+    let body: string | undefined;
+    let exactBytes = -1;
+    while (length > 0) {
+      body = serialize(start, start + length);
+      if (body === undefined) return undefined;
+      // Fast path: max UTF-8 expansion is 3 bytes per UTF-16 code unit.
+      if (body.length * 3 + 3 <= chunkBytes) break;
+      exactBytes = Buffer.byteLength(body) + 1;
+      if (exactBytes + 2 <= chunkBytes) break;
+      if (length === 1) return undefined;
+      length = Math.ceil(length / 2);
+      exactBytes = -1;
+    }
+    if (body === undefined || length <= 0) return undefined;
+    // Match legacy `size + batch.bytes > chunkBytes` exactly (`size === offset + 2`).
+    if (offset > 0 && offset + 2 + body.length * 3 + 1 > chunkBytes) {
+      const needed = exactBytes >= 0 ? exactBytes : Buffer.byteLength(body) + 1;
+      if (offset + 2 + needed > chunkBytes) flush();
+    }
+    buffer ??= allocate ? allocate(chunkBytes) : Buffer.allocUnsafe(chunkBytes);
+    buffer[offset] = offset === 0 ? 91 : 44; // Opening bracket or comma.
+    offset++;
+    offset += buffer.write(body, offset, "utf8");
     rows++;
-    start += batch.length;
-    sinceYield += batch.length;
+    start += length;
+    sinceYield += length;
     if (sinceYield >= 512) {
       sinceYield = 0;
       await setImmediate();
