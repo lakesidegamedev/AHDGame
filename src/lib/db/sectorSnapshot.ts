@@ -189,7 +189,10 @@ function readDocument(
       default:
         throw unsupported;
     }
-    result[key] = value;
+    // Separate sequential array stores from named document properties.
+    // The array branch advanced the index when it consumed the key.
+    if (array) result[index - 1] = value;
+    else result[key] = value;
   }
   if (offset !== end - 1) throw unsupported;
   if (wide) Object.setPrototypeOf(result, Object.prototype);
