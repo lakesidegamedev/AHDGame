@@ -243,7 +243,12 @@ export function producerMoveApplier(db: Db, turn: number) {
     }
     const entries: LedgerEntry[] = [];
     const applyOne = async (move: MoneyMove) => {
-      let result = await applyMoneyMove(db, move);
+      const householdBankMove =
+        move.kind === "producer_household_bank_deposit" ||
+        move.kind === "producer_household_bank_withdrawal";
+      let result = householdBankMove
+        ? await applyMoneyMove(db, move, { reuseCashPreflight: true })
+        : await applyMoneyMove(db, move);
       // An existing key may be a move a crash left half done: finish it.
       if (result.status === "replayed") result = await resumeMoneyMove(db, move.key);
       // A Treasury-funded move whose guarded debit found less cash than read
