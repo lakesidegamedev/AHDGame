@@ -670,7 +670,7 @@ export function NavbarWrapper({
 
   return (
     <PageAlerts key={alertIdentity} {...alertProps}>
-      <NavbarTopFlair bootLoading={navBootLoading} />
+      <NavbarTopFlair bootLoading={navBootLoading} showLabel={!phoneApp && !clientShell} />
       {state.isLoading && !useLightweightNav ? (
         navPlaceholder
       ) : (
