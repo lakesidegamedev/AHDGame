@@ -363,7 +363,12 @@ export async function getStateLegislatureBillDetail(
 
   const viewerCharacter = authUser
     ? await charactersCollection(db).findOne(
-        { userId: new ObjectId(authUser.userId) },
+        {
+          userId: new ObjectId(authUser.userId),
+          ...(authUser.activeCharacterId && ObjectId.isValid(authUser.activeCharacterId)
+            ? { _id: new ObjectId(authUser.activeCharacterId) }
+            : {}),
+        },
         { projection: { _id: 1, policies: 1, party: 1 } }
       )
     : null;

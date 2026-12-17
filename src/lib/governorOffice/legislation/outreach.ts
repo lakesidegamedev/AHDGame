@@ -66,7 +66,7 @@ export async function getGovernorOutreachOptions(
     !character ||
     bill.governorOutreach ||
     !canUseOutreach(bill) ||
-    (bill.countryId && bill.countryId !== countryId) ||
+    (bill.countryId ?? COUNTRY_CONFIGS.US.id) !== countryId ||
     !(await canGovernorReachOut(db, countryId, bill.stateId, character))
   ) {
     return;
