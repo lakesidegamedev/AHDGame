@@ -147,6 +147,27 @@ const money = (f: ReturnType<typeof fixture>) =>
   f.memory.collection("producerEconomyAccounts").docs.reduce((s, w) => s + Number(w.cash) / 2, 0);
 
 describe("funded host recovery", () => {
+  it("rebuilds the running recipe pressure and sale counters on legacy publication", async () => {
+    const f = fixture();
+    const { input } = host(f);
+    Object.assign(input.env, { fundedRestartStage: 1, captiveDeliveryStage: 1 });
+    await runCorporationProducerMarket(f.db, f.input);
+    const sector = f.memory.collection("corporateSectors").docs[0];
+    sector.producerZeroSalesTurns = 3;
+    await runFundedProducerTurn(f.db, input);
+    const outcome = f.memory.collection("producerMarketOutcomes").docs[0];
+    expect(outcome).toMatchObject({
+      recipePressure: { "financial|standard": expect.any(Number) },
+      bookPressure: { "financial_services|world": expect.any(Number) },
+    });
+    expect(outcome.recipePressure).toEqual({
+      "financial|standard": (outcome.bookPressure as Record<string, number>)[
+        "financial_services|world"
+      ],
+    });
+    expect(f.memory.collection("corporateSectors").docs[0].producerZeroSalesTurns).toBe(0);
+  });
+
   it("publishes the frozen float income counters when resuming a settled turn", async () => {
     const f = fixture();
     const { input, context } = host(f);

@@ -28,7 +28,7 @@ export function fundedReceiptOf(
     > & { turn?: number },
   transitionSupport: number
 ): FundedReceipt {
-  return {
+  const receipt: FundedReceipt = {
     ...(r.turn != null ? { turn: r.turn } : {}),
     revenue: r.revenue,
     profit: r.profit,
@@ -39,14 +39,14 @@ export function fundedReceiptOf(
     inputsConsumed: r.inputsConsumed ?? 0,
     labour: (r.labourPaid ?? 0) + (r.labourArrears ?? 0),
     siteOperating: (r.otherOperatingPaid ?? 0) + (r.otherOperatingArrears ?? 0),
-    ...(r.store && r.store.goodsBoughtWholesale > 0
-      ? { storeGoodsResold: r.store.goodsBoughtWholesale }
-      : {}),
-    // Priced own-site deliveries: without these the sector accounts show no charge or income.
-    ...(r.internalSupplyIncome ? { internalSupplyIncome: r.internalSupplyIncome } : {}),
-    ...(r.internalSupplyCharge ? { internalSupplyCharge: r.internalSupplyCharge } : {}),
-    // Valuation only (fundedValuationOwnSiteCreditStage): never shown on a site's accounts.
-    ...(r.valuationCredit ? { valuationCredit: r.valuationCredit } : {}),
-    ...(r.valuationCharge ? { valuationCharge: r.valuationCharge } : {}),
   };
+  if (r.store && r.store.goodsBoughtWholesale > 0)
+    receipt.storeGoodsResold = r.store.goodsBoughtWholesale;
+  // Priced own-site deliveries: without these the sector accounts show no charge or income.
+  if (r.internalSupplyIncome) receipt.internalSupplyIncome = r.internalSupplyIncome;
+  if (r.internalSupplyCharge) receipt.internalSupplyCharge = r.internalSupplyCharge;
+  // Valuation only (fundedValuationOwnSiteCreditStage): never shown on a site's accounts.
+  if (r.valuationCredit) receipt.valuationCredit = r.valuationCredit;
+  if (r.valuationCharge) receipt.valuationCharge = r.valuationCharge;
+  return receipt;
 }
