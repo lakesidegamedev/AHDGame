@@ -55,6 +55,7 @@ async function readContext(db: Db, turn: number, session?: ClientSession) {
         session,
         projection: {
           hungarianAssemblyMandate: 1,
+          legislativeAbstention: 1,
           characterId: 1,
           nppId: 1,
           termEnds: 1,

@@ -231,6 +231,7 @@ export async function openBgGrandConstituencyByElections(
               seatsHeld: 1,
               constituencyId: 1,
               bulgarianFoundingMandate: 1,
+              legislativeAbstention: 1,
             },
           }
         )
