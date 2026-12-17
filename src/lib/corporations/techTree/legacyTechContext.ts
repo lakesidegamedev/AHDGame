@@ -9,13 +9,41 @@ import {
   type LegacyTechMode,
 } from "@/lib/techTree/rules/legacyTech";
 
+const LEGACY_MODE_TTL_MS = 60_000;
+const legacyModeCache = new WeakMap<Db, { expiresAt: number; promise: Promise<LegacyTechMode> }>();
+const startingYearCache = new WeakMap<Db, { expiresAt: number; promise: Promise<number> }>();
+
 /** Read `gameConfig.legacyTechMode`: "baseline", or "off" when absent or anything else. */
 export async function loadLegacyTechMode(db: Db): Promise<LegacyTechMode> {
-  const cfg = await gameConfigCollection<{ _id: string; legacyTechMode?: unknown }>(db).findOne(
-    { _id: "default" },
-    { projection: { legacyTechMode: 1 } }
-  );
-  return resolveLegacyTechMode(cfg?.legacyTechMode);
+  const now = Date.now();
+  const cached = legacyModeCache.get(db);
+  if (cached && cached.expiresAt > now) return cached.promise;
+
+  const promise = gameConfigCollection<{ _id: string; legacyTechMode?: unknown }>(db)
+    .findOne({ _id: "default" }, { projection: { legacyTechMode: 1 } })
+    .then((cfg) => resolveLegacyTechMode(cfg?.legacyTechMode))
+    .catch((err) => {
+      if (legacyModeCache.get(db)?.promise === promise) legacyModeCache.delete(db);
+      throw err;
+    });
+  legacyModeCache.set(db, { expiresAt: now + LEGACY_MODE_TTL_MS, promise });
+  return promise;
+}
+
+async function loadStartingYear(db: Db): Promise<number> {
+  const now = Date.now();
+  const cached = startingYearCache.get(db);
+  if (cached && cached.expiresAt > now) return cached.promise;
+
+  const promise = gameStateCollection(db)
+    .findOne({ _id: "current" }, { projection: { startingYear: 1 } })
+    .then((state) => state?.startingYear ?? STARTING_YEAR)
+    .catch((err) => {
+      if (startingYearCache.get(db)?.promise === promise) startingYearCache.delete(db);
+      throw err;
+    });
+  startingYearCache.set(db, { expiresAt: now + LEGACY_MODE_TTL_MS, promise });
+  return promise;
 }
 
 /**
@@ -27,14 +55,12 @@ export async function loadLegacyTechContext(
   db: Db,
   known: { startingYear?: number } = {}
 ): Promise<LegacyTechContext> {
-  const [mode, state] = await Promise.all([
+  const [mode, startingYear] = await Promise.all([
     loadLegacyTechMode(db),
-    known.startingYear == null
-      ? gameStateCollection(db).findOne({ _id: "current" }, { projection: { startingYear: 1 } })
-      : Promise.resolve(null),
+    known.startingYear != null ? Promise.resolve(known.startingYear) : loadStartingYear(db),
   ]);
   return resolveLegacyTechContext({
-    startingYear: known.startingYear ?? state?.startingYear ?? STARTING_YEAR,
+    startingYear,
     mode,
   });
 }

@@ -38,6 +38,23 @@ export async function resolveCountryPrimeRate(db: Db, countryId: CountryId): Pro
   return centralBank?.primeRate ?? getCountryConfig(countryId).centralBank.defaultPrimeRate;
 }
 
+export function resolveCountryPrimeRatesFromBanks(
+  countryIds: readonly CountryId[],
+  banks: readonly Pick<CentralBank, "_id" | "primeRate">[]
+): Map<CountryId, number> {
+  const uniqueCountryIds = [...new Set(countryIds)];
+  if (uniqueCountryIds.length === 0) return new Map();
+
+  const primeRateByBankId = new Map(banks.map((bank) => [String(bank._id), bank.primeRate]));
+  return new Map(
+    uniqueCountryIds.map((countryId) => [
+      countryId,
+      primeRateByBankId.get(String(getBankId(countryId))) ??
+        getCountryConfig(countryId).centralBank.defaultPrimeRate,
+    ])
+  );
+}
+
 /** Resolve prime rates for several countries with one central-bank read. */
 export async function resolveCountryPrimeRates(
   db: Db,
@@ -46,21 +63,10 @@ export async function resolveCountryPrimeRates(
   const uniqueCountryIds = [...new Set(countryIds)];
   if (uniqueCountryIds.length === 0) return new Map();
 
-  const bankIdByCountry = new Map(
-    uniqueCountryIds.map((countryId) => [countryId, getBankId(countryId)])
-  );
-  const bankIds = [...new Set(bankIdByCountry.values())];
+  const bankIds = [...new Set(uniqueCountryIds.map((countryId) => getBankId(countryId)))];
   const banks = await centralBanksCollection(db)
     .find({ _id: { $in: bankIds } })
     .project<Pick<CentralBank, "_id" | "primeRate">>({ _id: 1, primeRate: 1 })
     .toArray();
-  const primeRateByBankId = new Map(banks.map((bank) => [String(bank._id), bank.primeRate]));
-
-  return new Map(
-    uniqueCountryIds.map((countryId) => [
-      countryId,
-      primeRateByBankId.get(String(bankIdByCountry.get(countryId))) ??
-        getCountryConfig(countryId).centralBank.defaultPrimeRate,
-    ])
-  );
+  return resolveCountryPrimeRatesFromBanks(uniqueCountryIds, banks);
 }

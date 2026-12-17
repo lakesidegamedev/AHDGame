@@ -1,4 +1,5 @@
 import { foreignOperationBlocked } from "@/lib/corporations/foreignOperations/admission";
+import { invalidateSectorSnapshotCache } from "@/lib/corporations/sectorSnapshotCache";
 import { sectorSalePriceRefusal } from "@/lib/corporations/sectorSaleRelatedParty";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { afterCommit } from "@/lib/db/sessionDb";
@@ -278,6 +279,7 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
         const totalLocal = result.quote.buyerCostLocal + conversionLocal;
         if (!saleRetry && expected && expected.totalLocal !== totalLocal)
           return errorResponse(409, "The total changed. Refresh the quote.");
+        invalidateSectorSnapshotCache(db);
         return NextResponse.json({
           success: true,
           priceAnchor: result.quote.priceAnchor,
@@ -612,6 +614,7 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
               acqSpread.to
             );
           }
+          invalidateSectorSnapshotCache(db);
           return NextResponse.json({
             success: true,
             message: `Merged ${sectorLabel} sector in ${stateName} into your existing sector for ${totalLocal.toLocaleString()} ${
@@ -777,6 +780,7 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
             acqSpread.to
           );
         }
+        invalidateSectorSnapshotCache(db);
         return NextResponse.json({
           success: true,
           message: `Acquired ${sectorLabel} sector in ${stateName} for ${priceInBuyerCapital.toLocaleString()} ${

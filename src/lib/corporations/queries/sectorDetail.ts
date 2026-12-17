@@ -7,6 +7,7 @@ import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQu
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { getMarketSystemMode, marketAtLeast } from "@/lib/market/featureFlag";
 import { loadSectorMarketActions } from "./sectorDetail/actions";
 import { buildSectorDetailIdentity } from "./sectorDetail/identity";
@@ -43,8 +44,8 @@ export async function sectorDetailForViewer(
     const { id, sectorId } = await params;
     const db = await getDb();
 
-    // Stage 1: corporation, config flags, and viewer auth are independent.
-    const [resolved, governorConfig, user] = await Promise.all([
+    // Stage 1: corporation, config flags, world turn state, and viewer auth are independent.
+    const [resolved, governorConfig, user, preloadedGameState] = await Promise.all([
       resolveCorporation(db, id),
       gameConfigCollection(db).findOne(
         { _id: "default" },
@@ -57,6 +58,7 @@ export async function sectorDetailForViewer(
             marketGovernorGlideMode: 1,
             marketGovernorGlideFloor: 1,
             explicitPlantCostsEnabled: 1,
+            plantBuildPriceScale: 1,
             managementOverheadPpPerDoubling: 1,
             strengthUpkeepStage: 1,
             mediaEditorialEnabled: 1,
@@ -83,6 +85,7 @@ export async function sectorDetailForViewer(
         }
       ),
       readViewer(),
+      gameStateCollection(db).findOne({ _id: "current" }),
     ]);
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
@@ -128,6 +131,7 @@ export async function sectorDetailForViewer(
         corporation,
         db,
         sector,
+        gameState: preloadedGameState,
       }),
     ]);
 
@@ -199,6 +203,7 @@ export async function sectorDetailForViewer(
         ownershipTerms: operating.ownershipTerms,
         crisisMarginPenalty: operating.crisisEffects.marginPoints,
         thisSectorMultipliers: extraction.thisSectorMultipliers,
+        centralBanks: context.centralBanks,
       }),
       loadSectorMarketActions({
         db,
