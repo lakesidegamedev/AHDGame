@@ -65,7 +65,9 @@ describe("scheduled presidential policy debates", () => {
       expect.objectContaining({ phase: "general", delta: null, canSubmit: false }),
     ]);
 
-    await db.collection("gameState").updateOne({ _id: "current" }, { $set: { currentTurn: 25 } });
+    await db
+      .collection<{ _id: string; currentTurn: number }>("gameState")
+      .updateOne({ _id: "current" }, { $set: { currentTurn: 25 } });
     expect(
       await submitPresidentialPolicyDebate(db, electionId, characterId, "general", answers)
     ).toBe(true);

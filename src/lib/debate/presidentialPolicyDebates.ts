@@ -27,6 +27,10 @@ function coveringPhase(election: Election, turn: number): PresidentialPolicyDeba
   return turn < (election.primaryEndTurn ?? 0) ? "primary" : "general";
 }
 
+function awaitsNomination(election: Election, phase: PresidentialPolicyDebatePhase): boolean {
+  return phase === "general" && election.usDualNominationPending === true;
+}
+
 export async function getPresidentialPolicyDebates(db: Db, characterId: ObjectId) {
   const [election, state] = await Promise.all([
     electionsCollection(db).findOne(activeRace, { sort: { startTurn: -1 } }),
@@ -56,6 +60,7 @@ export async function getPresidentialPolicyDebates(db: Db, characterId: ObjectId
         delta: delta ?? null,
         canSubmit:
           candidate.status === "active" &&
+          !awaitsNomination(election, phase) &&
           state.currentTurn >= window.opensTurn &&
           state.currentTurn < window.closesTurn &&
           stored?.resolvedTurn === undefined,
@@ -81,6 +86,8 @@ export async function submitPresidentialPolicyDebate(
     if (
       !state ||
       state.isProcessing ||
+      !election ||
+      awaitsNomination(election, phase) ||
       !window ||
       state.currentTurn < window.opensTurn ||
       state.currentTurn >= window.closesTurn
@@ -145,6 +152,7 @@ export async function resolvePresidentialPolicyDebate(db: Db, turn: number, now:
   const window = presidentialPolicyDebateWindow(open, phase);
   if (
     !window ||
+    awaitsNomination(open, phase) ||
     turn !== window.closesTurn ||
     open.presidentialPolicyDebates?.[phase]?.resolvedTurn !== undefined
   )
@@ -155,6 +163,7 @@ export async function resolvePresidentialPolicyDebate(db: Db, turn: number, now:
     const path = `presidentialPolicyDebates.${phase}`;
     if (
       !election ||
+      awaitsNomination(election, phase) ||
       election.presidentialPolicyDebates?.[phase]?.resolvedTurn !== undefined ||
       presidentialPolicyDebateWindow(election, phase)?.closesTurn !== turn
     )
