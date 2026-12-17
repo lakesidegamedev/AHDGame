@@ -81,7 +81,7 @@ describe("complyWithAntitrustOrder", () => {
     const childSite = sector(child._id, groupRevenue);
     const ownZeroRevenueSite = sector(parent._id, 0);
     const db = createInMemoryDb();
-    db.seed("corporations", [parent, child, rival]);
+    db.seed("corporations", [{ ...parent }, { ...child }, { ...rival }]);
     db.seed("corporateSectors", [
       childSite,
       ownZeroRevenueSite,
