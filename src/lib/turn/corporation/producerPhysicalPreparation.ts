@@ -1341,7 +1341,12 @@ export function prepareProducerPhysicalSector(input: {
   // Cold upkeep alone: the floor the site bill keeps when short inputs cut the run.
   plan.idleOperatingCost = siteBills.idle;
   if ((corp.operatingReserveBalance ?? 0) > 0) {
-    plan.reserveEligibleUpkeep = siteBills.upkeep * scopeMultiplier;
+    // Only the discounted upkeep is eligible; disaster charges stay outside the reserve.
+    plan.reserveEligibleUpkeep = Math.min(
+      plan.otherOperatingCost,
+      siteBills.upkeep * scopeMultiplier -
+        Math.max(0, siteBills.upkeep - siteBills.idle) * smallMarketDiscount
+    );
   }
   if (!isStore) {
     const previousWear =

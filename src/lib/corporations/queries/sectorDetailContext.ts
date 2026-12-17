@@ -13,8 +13,13 @@ import {
   fxRateForSectorHostFromMap,
   resolveSectorHostCurrencyCode,
   resolveCorpLiquidCurrencyCode,
-  loadValuationFxRates,
+  withAuthoredEraRates,
 } from "@/lib/currency/corporationCapital";
+import { authoritativeCurrencyRates } from "@/lib/currency/rules/authoritativeCurrencyRates";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
+import { getTurnReferenceData } from "@/lib/corporations/turnReferenceData";
+import { getWorldSectorSnapshot } from "@/lib/corporations/sectorSnapshotCache";
+import type { GameState } from "@/lib/db/types/gameState";
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import { isPoliticalApprovalCountry } from "@/lib/politicalLegislation/politicalApprovalProvider";
 import { findMergedRegionMetrics } from "@/lib/macroMetrics/merge";
@@ -22,7 +27,6 @@ import { loadOwnedMetricInputs } from "@/lib/resetMetrics/loadOwnedInputs";
 import { ownedPoliticalModifiers } from "@/lib/resetMetrics/rules/ownedInputs";
 import { buildPoliticalBaseModifiers } from "@/lib/politicalLegislation/marginAdapter";
 import type { MacroEconomicValues } from "@/lib/constants/corporations";
-import { loadActiveFtaPairs } from "@/lib/tariffs/ftaOverrides";
 import type { SiblingCorpProjection } from "./sectorDetailTypes";
 import type { AuthUser } from "@/lib/auth";
 import type { Db, WithId } from "mongodb";
@@ -38,10 +42,7 @@ import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { unionsCollection } from "@/lib/db/repositories/unions";
 import { usersCollection } from "@/lib/db/repositories/users";
-import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
-import { tariffsCollection } from "@/lib/db/repositories/tariffs";
-import { subsidiesCollection } from "@/lib/db/repositories/subsidies";
 
 /** Reads the state, country, tariff, sibling and market context for one sector. */
 export async function loadSectorDetailContext({
@@ -52,6 +53,7 @@ export async function loadSectorDetailContext({
   corporation,
   db,
   sector,
+  gameState: preloadedGameState,
 }: {
   user: AuthUser | null;
   request: Request;
@@ -60,6 +62,7 @@ export async function loadSectorDetailContext({
   corporation: Corporation;
   db: Db;
   sector: WithId<CorporateSector>;
+  gameState?: WithId<GameState> | null;
 }) {
   const viewerIsAdmin = user?.isAdmin === true;
   const modViewEnabled =
@@ -164,35 +167,33 @@ export async function loadSectorDetailContext({
     );
   })();
 
+  const gameState =
+    preloadedGameState !== undefined
+      ? preloadedGameState
+      : await gameStateCollection(db).findOne({ _id: "current" });
+  const currentTurn = gameState?.currentTurn ?? 0;
+
   // Wave 3A: all independent world, sibling, viewer, FX, and market reads in parallel.
   // SP4 §4a: the region's political board rides along for the margin overlay.
   const [
     { isParentCeo, parentDirection },
     viewerCorporation,
-    siblingFxByCurrency,
+    turnRefData,
+    worldSectorSnapshot,
     state,
-    allStates,
     stateMetrics,
     ceo,
-    commodityPrices,
     allCorpSectors,
-    gameState,
     politicalDoc,
     ownedMetricInputs,
     representingUnionDoc,
-    allTariffs,
-    activeSubsidies,
-    activeFtaPairs,
-    allSectorsRaw,
     siblingsSectors,
   ] = await Promise.all([
     parentDirectionPromise,
     viewerCorporationPromise,
-    loadValuationFxRates(db),
+    getTurnReferenceData(db, currentTurn),
+    getWorldSectorSnapshot(db, currentTurn),
     statesCollection(db).findOne({ _id: sector.stateId, countryId: sector.countryId }),
-    statesCollection(db)
-      .find({}, { projection: { _id: 1, countryId: 1, name: 1 } })
-      .toArray(),
     findMergedRegionMetrics(db, { _id: sector.stateId, countryId: sector.countryId }),
     corporation.ceoType === "imperial"
       ? imperialCharactersCollection<Document>(db).findOne(
@@ -218,7 +219,6 @@ export async function loadSectorDetailContext({
               },
             }
           ),
-    commodityPricesCollection(db).find({}).toArray(),
     corporateSectorsCollection(db)
       .find(
         { corporationId: corporation._id },
@@ -248,7 +248,6 @@ export async function loadSectorDetailContext({
         }
       )
       .toArray(),
-    gameStateCollection(db).findOne({ _id: "current" }),
     isPoliticalApprovalCountry(sector.countryId)
       ? politicalMetricsCollection(db).findOne({ _id: sector.stateId, countryId: sector.countryId })
       : Promise.resolve(null),
@@ -263,31 +262,6 @@ export async function loadSectorDetailContext({
           { projection: { name: 1, undergroundStrength: 1, approval: 1 } }
         )
       : Promise.resolve(null),
-    tariffsCollection(db).find({}).toArray(),
-    subsidiesCollection(db).find({ active: true }).toArray(),
-    loadActiveFtaPairs(db),
-    corporateSectorsCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            corporationId: 1,
-            stateId: 1,
-            countryId: 1,
-            sectorType: 1,
-            revenue: 1,
-            strategyId: 1,
-            transitionFromStrategyId: 1,
-            transitionStartTurn: 1,
-            operatingCapacityUnits: 1,
-            capitalStock: 1,
-            plantCount: 1,
-            producedUnits: 1,
-            buildQueue: 1,
-          },
-        }
-      )
-      .toArray(),
     corporateSectorsCollection(db)
       .find({
         stateId: sector.stateId,
@@ -295,6 +269,21 @@ export async function loadSectorDetailContext({
       })
       .toArray(),
   ]);
+
+  const {
+    allStates,
+    commodityPrices,
+    allTariffs,
+    activeSubsidies,
+    activeFtaPairs,
+    exchangeRateDocs,
+    centralBanks,
+  } = turnRefData;
+  const siblingFxByCurrency = withAuthoredEraRates(
+    authoritativeCurrencyRates(exchangeRateDocs),
+    gameState?.preset ?? DEFAULT_SEED_PRESET
+  );
+  const { allSectorsRaw, corpByIdForLookup } = worldSectorSnapshot;
 
   const shouldRedact =
     !isParentCeo &&
@@ -363,18 +352,16 @@ export async function loadSectorDetailContext({
     );
     siblingStateIds.add(s.stateId);
   }
-  const corpIds = [...new Set(allSectorsRaw.map((s) => s.corporationId.toString()))];
   const siblingCorpIds = [...new Set(siblingsSectors.map((s) => s.corporationId.toString()))].map(
     (id) => new ObjectId(id)
   );
 
-  // Wave 3B: budgets, industry union, and lookup corporations derived from Wave 3A results.
+  // Wave 3B: budgets, industry union, and sibling corporations derived from Wave 3A results.
   const [
     federalBudget,
     allFederalBudgets,
     allSiblingStateBudgets,
     coveringIndustryUnionDoc,
-    corpsForLookup,
     siblingCorps,
   ] = await Promise.all([
     federalBudgetCollection(db).findOne(
@@ -438,24 +425,6 @@ export async function loadSectorDetailContext({
       },
       { projection: { name: 1, ownerId: 1, demandedWageLevel: 1, undergroundStrength: 1 } }
     ),
-    corpIds.length > 0
-      ? corporationsCollection(db)
-          .find(
-            { _id: { $in: corpIds.map((cid) => new ObjectId(cid)) } },
-            {
-              projection: {
-                _id: 1,
-                countryId: 1,
-                type: 1,
-                unlockedTechNodeIds: 1,
-                techDecadeLane: 1,
-                frontierProgrammes: 1,
-                frontierMethods: 1,
-              },
-            }
-          )
-          .toArray()
-      : Promise.resolve([] as Corporation[]),
     siblingCorpIds.length > 0
       ? corporationsCollection(db)
           .find({ _id: { $in: siblingCorpIds } })
@@ -482,12 +451,12 @@ export async function loadSectorDetailContext({
     debtToGdpRatio: federalBudget?.debtToGdpRatio ?? null,
     surplusToGdpRatio: federalBudget ? flowToRatioGdp(federalBudget.surplus, federalBudget) : null,
   };
-  const corpByIdForLookup = new Map(corpsForLookup.map((c) => [c._id.toString(), c]));
   return {
     allTariffs,
     allSectorsRaw,
     corpByIdForLookup,
     activeFtaPairs,
+    centralBanks,
     sectorCountryId,
     federalBudget,
     stateMetrics,

@@ -1,4 +1,5 @@
 import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
+import { invalidateSectorSnapshotCache } from "@/lib/corporations/sectorSnapshotCache";
 import { rejectWhileTurnProcessing } from "./turnGuard";
 /**
  * POST /api/corporations/[id]/sectors/[sectorId]/abandon
@@ -262,6 +263,7 @@ export async function abandonOwnedSector(db: Db, corporation: Corporation, secto
     // An NPP operator takes over most of the built capacity so the market keeps
     // its supply; the rest, and any undelivered orders, return to the pool.
     const disposal = await disposeLeavingSectors(db, corporation, [sector], now);
+    invalidateSectorSnapshotCache(db);
 
     return NextResponse.json({
       success: true,

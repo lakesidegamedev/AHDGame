@@ -139,6 +139,27 @@ interface ExpandMarketModalProps {
 }
 
 type Step = "selectType" | "suggestions";
+function buildSuggestionsUrl(
+  corpId: string,
+  type: OperatingSectorType,
+  mode: SuggestionMode,
+  countries: Set<string>,
+  ownership: OwnershipFilter,
+  pinStateId?: string,
+  onlyStateId?: string
+): string {
+  const sortedCountries = [...countries].sort();
+  const countryParam =
+    sortedCountries.length > 0 ? `&country=${encodeURIComponent(sortedCountries.join(","))}` : "";
+  const ownershipParam = ownership !== "all" ? `&ownership=${ownership}` : "";
+  const stateParam = onlyStateId
+    ? `&onlyState=${encodeURIComponent(onlyStateId)}`
+    : pinStateId
+      ? `&state=${encodeURIComponent(pinStateId)}`
+      : "";
+  return `/api/corporations/${corpId}/expand-suggestions?sectorType=${encodeURIComponent(type)}&mode=${mode}${countryParam}${ownershipParam}${stateParam}`;
+}
+
 export type SuggestionMode = "unowned" | "playerCorp";
 export type OwnershipFilter = "all" | "owned" | "unowned";
 
@@ -207,7 +228,56 @@ function useExpandMarketModalContext({
   const [foundingError, setFoundingError] = useState("");
   const [directState, setDirectState] = useState(plantsMode ? initialStateId : undefined);
   const suggestionRequest = useRef<AbortController | null>(null);
+  const suggestionsCache = useRef(new Map<string, Record<string, unknown>>());
   useEffect(() => () => suggestionRequest.current?.abort(), []);
+
+  const applySuggestionsPayload = useCallback(
+    function (data: Record<string, unknown>, pinStateId?: string, onlyStateId?: string) {
+      const nextSuggestions: Suggestion[] = (data.suggestions as Suggestion[]) ?? [];
+      const requestedState = onlyStateId || pinStateId;
+      const index = nextSuggestions.findIndex((s) => s.stateId === requestedState);
+      setActiveIndex(index < 0 ? null : index);
+      setSuggestions(nextSuggestions);
+      setCountrySharedDemand(data.countrySharedDemand === true);
+      setCountryDemandEstimates(
+        Object.fromEntries(
+          (
+            (data.countryDemandEstimates as {
+              countryId: string;
+              roomToBuildUnits: number;
+            }[]) ?? []
+          ).map(({ countryId, roomToBuildUnits }) => [countryId, roomToBuildUnits])
+        )
+      );
+      setAvailableCountries(
+        ((data.availableCountries as string[]) ?? [])
+          .map((id) => ({ id, name: resolveCountryName(id as CountryId) }))
+          .sort((a, b) => a.name.localeCompare(b.name))
+      );
+      if (typeof data.liquidCapitalLocal === "number") {
+        setFetchedLiquidCapital(data.liquidCapitalLocal);
+      }
+      setLiquidCurrencyCode((data.liquidCurrencyCode as CurrencyCode | null) ?? null);
+      setFoundingQuote(
+        typeof data.starterUnits === "number"
+          ? {
+              starterUnits: data.starterUnits as number,
+              foundingFeeAnchor: (data.foundingFeeAnchor as number) ?? 0,
+              foundingBuildTurns: (data.foundingBuildTurns as number) ?? 0,
+            }
+          : null
+      );
+      const target = nextSuggestions[index];
+      const canReview =
+        target &&
+        !target.ownedSectorId &&
+        (!target.entry || target.entry.canEnter || target.entry.reason === "insufficient_capital");
+      setConfirming(Boolean(onlyStateId && canReview));
+      setSelectedStrategy("");
+      setStep("suggestions");
+    },
+    [resolveCountryName]
+  );
 
   const fetchSuggestions = useCallback(
     async function (
@@ -219,72 +289,36 @@ function useExpandMarketModalContext({
       onlyStateId?: string
     ) {
       suggestionRequest.current?.abort();
+      const requestUrl = buildSuggestionsUrl(
+        corpId,
+        type,
+        mode,
+        countries,
+        ownership,
+        pinStateId,
+        onlyStateId
+      );
+      const cached = suggestionsCache.current.get(requestUrl);
+      if (cached) {
+        applySuggestionsPayload(cached, pinStateId, onlyStateId);
+        setSuggestionError("");
+        setLoadingSuggestions(false);
+        return;
+      }
+
       const request = new AbortController();
       suggestionRequest.current = request;
-      const countryParam =
-        countries.size > 0 ? `&country=${encodeURIComponent([...countries].join(","))}` : "";
-      const ownershipParam = ownership !== "all" ? `&ownership=${ownership}` : "";
-      const stateParam = onlyStateId
-        ? `&onlyState=${encodeURIComponent(onlyStateId)}`
-        : pinStateId
-          ? `&state=${encodeURIComponent(pinStateId)}`
-          : "";
 
-      return fetch(
-        `/api/corporations/${corpId}/expand-suggestions?sectorType=${encodeURIComponent(type)}&mode=${mode}${countryParam}${ownershipParam}${stateParam}`,
-        { signal: request.signal }
-      )
+      return fetch(requestUrl, { signal: request.signal })
         .then(async (res) => {
-          const data = await res.json();
+          const data = (await res.json()) as Record<string, unknown>;
           if (request.signal.aborted) return;
           if (!res.ok) {
             setSuggestionError(apiErrorText(data, "Failed to load suggestions"));
             return;
           }
-          const nextSuggestions: Suggestion[] = data.suggestions ?? [];
-          const requestedState = onlyStateId || pinStateId;
-          const index = nextSuggestions.findIndex((s) => s.stateId === requestedState);
-          setActiveIndex(index < 0 ? null : index);
-          setSuggestions(nextSuggestions);
-          setCountrySharedDemand(data.countrySharedDemand === true);
-          setCountryDemandEstimates(
-            Object.fromEntries(
-              (
-                (data.countryDemandEstimates as {
-                  countryId: string;
-                  roomToBuildUnits: number;
-                }[]) ?? []
-              ).map(({ countryId, roomToBuildUnits }) => [countryId, roomToBuildUnits])
-            )
-          );
-          setAvailableCountries(
-            ((data.availableCountries as string[]) ?? [])
-              .map((id) => ({ id, name: resolveCountryName(id as CountryId) }))
-              .sort((a, b) => a.name.localeCompare(b.name))
-          );
-          if (typeof data.liquidCapitalLocal === "number") {
-            setFetchedLiquidCapital(data.liquidCapitalLocal);
-          }
-          setLiquidCurrencyCode((data.liquidCurrencyCode as CurrencyCode | null) ?? null);
-          setFoundingQuote(
-            typeof data.starterUnits === "number"
-              ? {
-                  starterUnits: data.starterUnits as number,
-                  foundingFeeAnchor: (data.foundingFeeAnchor as number) ?? 0,
-                  foundingBuildTurns: (data.foundingBuildTurns as number) ?? 0,
-                }
-              : null
-          );
-          const target = nextSuggestions[index];
-          const canReview =
-            target &&
-            !target.ownedSectorId &&
-            (!target.entry ||
-              target.entry.canEnter ||
-              target.entry.reason === "insufficient_capital");
-          setConfirming(Boolean(onlyStateId && canReview));
-          setSelectedStrategy("");
-          setStep("suggestions");
+          suggestionsCache.current.set(requestUrl, data);
+          applySuggestionsPayload(data, pinStateId, onlyStateId);
         })
         .catch(() => {
           if (!request.signal.aborted) setSuggestionError("Network error");
@@ -293,13 +327,17 @@ function useExpandMarketModalContext({
           if (!request.signal.aborted) setLoadingSuggestions(false);
         });
     },
-    [corpId, resolveCountryName]
+    [corpId, applySuggestionsPayload]
   );
 
   function handleFetchSuggestions(...args: Parameters<typeof fetchSuggestions>) {
-    setLoadingSuggestions(true);
-    setSuggestions([]);
-    setConfirming(false);
+    const requestUrl = buildSuggestionsUrl(corpId, ...args);
+    const hasCacheHit = suggestionsCache.current.has(requestUrl);
+    if (!hasCacheHit) {
+      setLoadingSuggestions(true);
+      setSuggestions([]);
+      setConfirming(false);
+    }
     setSuggestionError("");
     return fetchSuggestions(...args);
   }
@@ -495,13 +533,13 @@ function useExpandMarketModalContext({
         setFoundingError(apiErrorText(data, "Could not start this plant"));
         return;
       }
+      suggestionsCache.current.clear();
       showToast("Construction started.", "success");
       onClose();
       if (data.sectorId) {
         router.push(`/corporation/${corpId}/sector/${data.sectorId}`);
       } else {
         router.push(`/corporation/${corpId}?tab=sectors`);
-        router.refresh();
       }
     } catch {
       setFoundingError("Network error");

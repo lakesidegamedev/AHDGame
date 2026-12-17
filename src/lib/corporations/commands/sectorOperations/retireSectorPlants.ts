@@ -13,6 +13,7 @@ import {
   unprotectedConstructionPropertyFilter,
 } from "@/lib/corporations/securedConstructionProperty";
 import { logEconomicAction } from "@/lib/corporations/economicActionLog";
+import { invalidateSectorSnapshotCache } from "@/lib/corporations/sectorSnapshotCache";
 
 export async function retireSectorPlants(
   db: Db,
@@ -81,5 +82,6 @@ export async function retireSectorPlants(
     countryId: sector.countryId ?? corporation.countryId,
     result: { success: true, message },
   }).catch(() => {});
+  invalidateSectorSnapshotCache(db);
   return NextResponse.json({ success: true, ...effect, message });
 }

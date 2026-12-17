@@ -21,7 +21,10 @@ import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 import type { State } from "@/lib/db/types/state";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
-import { resolveCountryPrimeRates } from "@/lib/corporations/sectorGrowthCost";
+import {
+  resolveCountryPrimeRates,
+  resolveCountryPrimeRatesFromBanks,
+} from "@/lib/corporations/sectorGrowthCost";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 import {
   evaluateMarketEntry,
@@ -30,6 +33,8 @@ import {
   type FoundingQuoteInputs,
 } from "@/lib/corporations/rules/marketEntry";
 import { loadFoundingTechEffects } from "@/lib/corporations/foundingTechEffects";
+import { peekTurnReferenceData } from "@/lib/corporations/turnReferenceData";
+import { authoritativeCurrencyRates } from "@/lib/currency/rules/authoritativeCurrencyRates";
 import {
   CAPEX_BOM_COMMODITIES,
   resolveCapexLivePriceMap,
@@ -132,7 +137,34 @@ export async function GET(request: Request, { params }: RouteParams) {
     const ceoCheck = requireCeo(corporation, auth.user);
     if (ceoCheck) return ceoCheck;
 
-    const gameStateDoc = await gameStateCollection(db).findOne({ _id: "current" });
+    const [gameStateDoc, gameConfigDoc, ceoChar] = await Promise.all([
+      gameStateCollection(db).findOne({ _id: "current" }),
+      gameConfigCollection<{
+        _id: string;
+        retailDemandTransitionStartTurn?: number;
+        retailDemandTransitionTurns?: number;
+        capexLiveBomStage?: number;
+        capexLiveBomStartTurn?: number;
+        materialCapexStage?: number;
+      }>(db).findOne(
+        { _id: "default" },
+        {
+          projection: {
+            retailDemandTransitionStartTurn: 1,
+            retailDemandTransitionTurns: 1,
+            capexLiveBomStage: 1,
+            capexLiveBomStartTurn: 1,
+            materialCapexStage: 1,
+          },
+        }
+      ),
+      corporation.ceoId
+        ? charactersCollection(db).findOne(
+            { _id: corporation.ceoId },
+            { projection: { "stats.businessAcumen": 1 } }
+          )
+        : Promise.resolve(null),
+    ]);
     const currentTurn = gameStateDoc?.currentTurn ?? 0;
 
     // Greenfield Retail builds are deliberately unavailable while the legacy
@@ -143,17 +175,11 @@ export async function GET(request: Request, { params }: RouteParams) {
     // carry the pause as their entry verdict instead.
     let retailPauseTurnsRemaining: number | null = null;
     if (sectorType === "retail") {
-      const transition = await gameConfigCollection(db).findOne(
-        { _id: "default" },
-        {
-          projection: {
-            retailDemandTransitionStartTurn: 1,
-            retailDemandTransitionTurns: 1,
-          },
-        }
-      );
-      if (retailCapacityExpansionPaused(transition, currentTurn)) {
-        retailPauseTurnsRemaining = retailDemandTransitionTurnsRemaining(transition, currentTurn);
+      if (retailCapacityExpansionPaused(gameConfigDoc, currentTurn)) {
+        retailPauseTurnsRemaining = retailDemandTransitionTurnsRemaining(
+          gameConfigDoc,
+          currentTurn
+        );
         if (mode === "unowned") {
           return errorResponse(
             409,
@@ -176,7 +202,11 @@ export async function GET(request: Request, { params }: RouteParams) {
     ).supply;
     const { ObjectId } = await import("mongodb");
     const liquidCapital = corporation.liquidCapital ?? 0;
-    const fxByCurrency = await loadFxRatesByCurrency(db);
+    const warmRefPromise = peekTurnReferenceData(db, currentTurn);
+    const warmRefData = warmRefPromise ? await warmRefPromise : null;
+    const fxByCurrency = warmRefData
+      ? authoritativeCurrencyRates(warmRefData.exchangeRateDocs)
+      : await loadFxRatesByCurrency(db);
     const corpFx = fxRateForCorpFromMap(corporation, fxByCurrency);
     const liquidCurrencyCode = resolveCorpLiquidCurrencyCode(corporation);
     // Unrounded for the entry verdict so it compares exactly what the command does.
@@ -202,9 +232,11 @@ export async function GET(request: Request, { params }: RouteParams) {
       stateIds = [...new Set(competitorSectors.map((s) => s.stateId))];
     } else {
       // Every region is a candidate: the goods market decides whether it pays.
-      allStates = await statesCollection(db)
-        .find({}, { projection: { _id: 1, name: 1, countryId: 1 } })
-        .toArray();
+      allStates = warmRefData
+        ? warmRefData.allStates
+        : await statesCollection(db)
+            .find({}, { projection: { _id: 1, name: 1, countryId: 1 } })
+            .toArray();
       const laneId = laneIdentities().filter((l) => l.lane === lane);
       stateIds = enumerateCandidateBuckets(
         allStates.map((st) => st._id),
@@ -224,7 +256,7 @@ export async function GET(request: Request, { params }: RouteParams) {
     }
 
     // Fetch all relevant data for the candidate states in parallel
-    const [states, ownedSectors, siblingCorpSectors] = await Promise.all([
+    const [states, ownedSectors, siblingCorpSectors, legacyTech] = await Promise.all([
       allStates
         ? Promise.resolve(allStates)
         : statesCollection(db)
@@ -248,11 +280,12 @@ export async function GET(request: Request, { params }: RouteParams) {
           buildQueue: 1,
         })
         .toArray(),
+      loadLegacyTechContext(db, { startingYear: gameStateDoc?.startingYear }),
     ]);
 
     // Loaded in competitor mode too: a command-economy row there is still shown,
     // but its entry verdict must say it is closed.
-    const commandEconomyBlockedCountries = await loadCommandEconomyBlockedCountries(
+    const commandEconomyBlockedCountriesPromise = loadCommandEconomyBlockedCountries(
       db,
       states.map((s) => s.countryId)
     );
@@ -268,9 +301,9 @@ export async function GET(request: Request, { params }: RouteParams) {
     const validCompetitorIds = competitorCorpIds
       .filter((cid) => ObjectId.isValid(cid))
       .map((cid) => new ObjectId(cid));
-    const competitorCorpsById =
+    const competitorCorpsPromise =
       validCompetitorIds.length > 0
-        ? await corporationsCollection(db)
+        ? corporationsCollection(db)
             .find({ _id: { $in: validCompetitorIds } })
             .project<{
               _id: { toString(): string };
@@ -290,17 +323,8 @@ export async function GET(request: Request, { params }: RouteParams) {
               liquidCurrencyCode: 1,
             })
             .toArray()
-        : [];
-    const corpRefMap = new Map(competitorCorpsById.map((c) => [c._id.toString(), c]));
-    const competitorFxByCorpId = new Map(
-      competitorCorpsById.map((c) => [
-        c._id.toString(),
-        {
-          code: resolveCorpLiquidCurrencyCode(c),
-          rate: fxRateForCorpFromMap(c, fxByCurrency),
-        },
-      ])
-    );
+        : Promise.resolve([]);
+    const commandEconomyBlockedCountries = await commandEconomyBlockedCountriesPromise;
 
     // Command economies run production through the state, not private
     // corporations, so their states are not new-market candidates. Competitor
@@ -327,10 +351,7 @@ export async function GET(request: Request, { params }: RouteParams) {
       return ownership === "all" || (ownership === "owned" ? owned : !owned);
     });
     stateIds = candidates.map((state) => state._id);
-    const [buildRoom, legacyTech] = await Promise.all([
-      loadBuildRoomContext(db, { world: gameStateDoc, supply: supplyMix, markets: candidates }),
-      loadLegacyTechContext(db, { startingYear: gameStateDoc?.startingYear }),
-    ]);
+
     const candidateOutputMultiplier = buildAdviceOutputMultiplier({
       sector: { sectorType },
       supply: supplyMix,
@@ -340,6 +361,94 @@ export async function GET(request: Request, { params }: RouteParams) {
       turn: currentTurn,
       preset: resolvePresetIdFromGameState(gameStateDoc),
     });
+
+    // ─── Plants: what entering this market actually costs and delivers ───────
+    //
+    // Founding is a FIRST BUILD (see expandSector): an entry fee
+    // plus a discounted starter build that ARRIVES after a construction lag.
+    //
+    // Priced through `quoteFoundingEntry` with tech effects from
+    // `loadFoundingTechEffects`, the exact pair expandSector charges with, so
+    // the modal's quote and the command's charge cannot drift. A preview that
+    // disagrees with the confirm is worse than no preview.
+
+    const currentYear =
+      gameStateDoc?.currentYear ??
+      STARTING_YEAR + Math.floor((Math.max(1, currentTurn) - 1) / TURNS_PER_YEAR);
+    const worldPreset = resolvePresetIdFromGameState(gameStateDoc);
+    const uniqueCountryIds = [...new Set(candidates.map((s) => s.countryId))];
+    const capexBomCommoditySet = new Set<string>(CAPEX_BOM_COMMODITIES);
+
+    const [
+      competitorCorpsById,
+      buildRoom,
+      restrictedHosts,
+      techEffects,
+      nationalShareByCountry,
+      primeRateByCountry,
+      costOfLivingDocs,
+      capexBomPriceDocs,
+    ] = await Promise.all([
+      competitorCorpsPromise,
+      loadBuildRoomContext(db, { world: gameStateDoc, supply: supplyMix, markets: candidates }),
+      (async () => {
+        const restrictions = await activeForeignOperationsRestrictionsForHosts(db, {
+          hostCountryIds: candidates
+            .filter((state) => !ownedStateMap.has(state._id))
+            .map((state) => state.countryId) as CountryId[],
+          sectorType,
+          currentTurn,
+        });
+        const restricted = new Set<string>();
+        if (restrictions.length) {
+          const controllers = await loadForeignOperationsControllers(db, [corporation._id]);
+          const ids = new Set(controllers.get(corporation._id.toString()));
+          for (const row of restrictions) {
+            if (ids.has(row.corporationId.toString())) restricted.add(row.hostCountryId);
+          }
+        }
+        return restricted;
+      })(),
+      loadFoundingTechEffects(db, corporation, sectorType, currentYear, legacyTech),
+      fetchCorporationNationalSectorSharesByCountry(db, {
+        corporationId: corporation._id,
+        sectorType,
+        countryIds: uniqueCountryIds as CountryId[],
+      }),
+      warmRefData
+        ? Promise.resolve(
+            resolveCountryPrimeRatesFromBanks(
+              uniqueCountryIds as CountryId[],
+              warmRefData.centralBanks
+            )
+          )
+        : resolveCountryPrimeRates(db, uniqueCountryIds as CountryId[]),
+      macroMetricsCollection(db)
+        .find({ _id: { $in: stateIds } }, { projection: { "economic.costOfLiving": 1 } })
+        .toArray(),
+      warmRefData
+        ? Promise.resolve(
+            warmRefData.commodityPrices.filter((doc) => capexBomCommoditySet.has(doc.commodity))
+          )
+        : commodityPricesCollection(db)
+            .find(
+              { commodity: { $in: [...CAPEX_BOM_COMMODITIES] } },
+              { projection: { commodity: 1, basePrice: 1, globalPrice: 1, nationalPrices: 1 } }
+            )
+            .toArray(),
+    ]);
+
+    const corpRefMap = new Map(competitorCorpsById.map((c) => [c._id.toString(), c]));
+    const competitorFxByCorpId = new Map(
+      competitorCorpsById.map((c) => [
+        c._id.toString(),
+        {
+          code: resolveCorpLiquidCurrencyCode(c),
+          rate: fxRateForCorpFromMap(c, fxByCurrency),
+        },
+      ])
+    );
+
     const countrySharedDemand = supplyMixSharesCountryDemand(supplyMix, buildRoom?.funded);
     const demandGapUnitsByState = new Map<string, number>();
     const demandGapUnitsByCountry = new Map<string, number>();
@@ -353,139 +462,59 @@ export async function GET(request: Request, { params }: RouteParams) {
       return gap;
     };
 
-    const restrictions = await activeForeignOperationsRestrictionsForHosts(db, {
-      hostCountryIds: candidates
-        .filter((state) => !ownedStateMap.has(state._id))
-        .map((state) => state.countryId) as CountryId[],
+    const baseQuoteInputs: FoundingQuoteInputs = {
       sectorType,
-      currentTurn,
-    });
-    const restrictedHosts = new Set<string>();
-    if (restrictions.length) {
-      const controllers = await loadForeignOperationsControllers(db, [corporation._id]);
-      const ids = new Set(controllers.get(corporation._id.toString()));
-      for (const row of restrictions)
-        if (ids.has(row.corporationId.toString())) restrictedHosts.add(row.hostCountryId);
-    }
-
-    // ─── Plants: what entering this market actually costs and delivers ───────
-    //
-    // Founding is a FIRST BUILD (see expandSector): an entry fee
-    // plus a discounted starter build that ARRIVES after a construction lag.
-    //
-    // Priced through `quoteFoundingEntry` with tech effects from
-    // `loadFoundingTechEffects`, the exact pair expandSector charges with, so
-    // the modal's quote and the command's charge cannot drift. A preview that
-    // disagrees with the confirm is worse than no preview.
-
-    let envelopeQuote: FoundingQuote | null = null;
+      preset: worldPreset,
+      currentYear,
+      eraUnitScale: getEraUnitScale(worldPreset),
+      techExpansionDiscount: techEffects.expansionDiscount,
+      techGrowthCostMultiplier: techEffects.growthCostMultiplier,
+      techDominanceShield: techEffects.dominanceShield,
+      nationalMarketSharePercent: 0,
+      primeRate: 0,
+      acumen: ceoChar?.stats?.businessAcumen ?? NEUTRAL_STAT,
+      hostCostOfLivingIndex: null,
+    };
+    // Fee, starter size and build time do not vary by state.
+    const envelopeQuote: FoundingQuote = quoteFoundingEntry(baseQuoteInputs);
     const quoteByState = new Map<string, FoundingQuote>();
-
-    {
-      const currentYear =
-        gameStateDoc?.currentYear ??
-        STARTING_YEAR + Math.floor((Math.max(1, currentTurn) - 1) / TURNS_PER_YEAR);
-      const worldPreset = resolvePresetIdFromGameState(gameStateDoc);
-      const techEffects = await loadFoundingTechEffects(db, corporation, sectorType, currentYear);
-
-      const ceoChar = corporation.ceoId
-        ? await charactersCollection(db).findOne(
-            { _id: corporation.ceoId },
-            { projection: { "stats.businessAcumen": 1 } }
-          )
-        : null;
-
-      const baseQuoteInputs: FoundingQuoteInputs = {
-        sectorType,
-        preset: worldPreset,
-        currentYear,
-        eraUnitScale: getEraUnitScale(worldPreset),
-        techExpansionDiscount: techEffects.expansionDiscount,
-        techGrowthCostMultiplier: techEffects.growthCostMultiplier,
-        techDominanceShield: techEffects.dominanceShield,
-        nationalMarketSharePercent: 0,
-        primeRate: 0,
-        acumen: ceoChar?.stats?.businessAcumen ?? NEUTRAL_STAT,
-        hostCostOfLivingIndex: null,
-      };
-      // Fee, starter size and build time do not vary by state.
-      envelopeQuote = quoteFoundingEntry(baseQuoteInputs);
-
-      // Prime rate is per COUNTRY and cost of living per STATE, and both move
-      // the build price, so a single blended quote would be wrong in most
-      // states. One lookup per unique country, one bulk lookup for the states.
-      const uniqueCountryIds = [...new Set(candidates.map((s) => s.countryId))];
-      const [
-        nationalShareByCountry,
-        primeRateByCountry,
-        costOfLivingDocs,
-        capexBomConfig,
-        capexBomPriceDocs,
-      ] = await Promise.all([
-        fetchCorporationNationalSectorSharesByCountry(db, {
-          corporationId: corporation._id,
+    const costOfLivingByState = new Map(
+      costOfLivingDocs.map((d) => [d._id, d.economic?.costOfLiving?.value ?? null])
+    );
+    const materialCapexEnabled = (gameConfigDoc?.materialCapexStage ?? 0) >= 1;
+    const capexLiveBomShare = resolveLiveCapexBomShare(gameConfigDoc, currentTurn);
+    const livePricesByCountry = new Map(
+      uniqueCountryIds.map((countryId) => [
+        countryId,
+        resolveCapexLivePriceMap(capexBomPriceDocs, countryId, baseQuoteInputs.eraUnitScale),
+      ])
+    );
+    const liveBomIndexByCountry = new Map(
+      uniqueCountryIds.map((countryId) => [
+        countryId,
+        sectorBomLivePriceIndex(
           sectorType,
-          countryIds: uniqueCountryIds as CountryId[],
-        }),
-        resolveCountryPrimeRates(db, uniqueCountryIds as CountryId[]),
-        macroMetricsCollection(db)
-          .find({ _id: { $in: stateIds } }, { projection: { "economic.costOfLiving": 1 } })
-          .toArray(),
-        gameConfigCollection<{
-          _id: string;
-          capexLiveBomStage?: number;
-          capexLiveBomStartTurn?: number;
-          materialCapexStage?: number;
-        }>(db).findOne(
-          { _id: "default" },
-          { projection: { capexLiveBomStage: 1, capexLiveBomStartTurn: 1, materialCapexStage: 1 } }
+          livePricesByCountry.get(countryId),
+          baseQuoteInputs.eraUnitScale
         ),
-        commodityPricesCollection(db)
-          .find(
-            { commodity: { $in: [...CAPEX_BOM_COMMODITIES] } },
-            { projection: { commodity: 1, basePrice: 1, globalPrice: 1, nationalPrices: 1 } }
-          )
-          .toArray(),
-      ]);
-      const costOfLivingByState = new Map(
-        costOfLivingDocs.map((d) => [d._id, d.economic?.costOfLiving?.value ?? null])
-      );
-      const materialCapexEnabled = (capexBomConfig?.materialCapexStage ?? 0) >= 1;
-      const capexLiveBomShare = resolveLiveCapexBomShare(capexBomConfig, currentTurn);
-      const livePricesByCountry = new Map(
-        uniqueCountryIds.map((countryId) => [
-          countryId,
-          resolveCapexLivePriceMap(capexBomPriceDocs, countryId, baseQuoteInputs.eraUnitScale),
-        ])
-      );
-      const liveBomIndexByCountry = new Map(
-        uniqueCountryIds.map((countryId) => [
-          countryId,
-          sectorBomLivePriceIndex(
-            sectorType,
-            livePricesByCountry.get(countryId),
-            baseQuoteInputs.eraUnitScale
-          ),
-        ])
-      );
+      ])
+    );
 
-      for (const state of candidates) {
-        quoteByState.set(
-          state._id,
-          quoteFoundingEntry({
-            ...baseQuoteInputs,
-            // National dominance still follows the incumbent into a new state.
-            nationalMarketSharePercent:
-              nationalShareByCountry.get(state.countryId as CountryId) ?? 0,
-            primeRate: primeRateByCountry.get(state.countryId) ?? 0,
-            hostCostOfLivingIndex: costOfLivingByState.get(state._id) ?? null,
-            liveBomPriceIndex: liveBomIndexByCountry.get(state.countryId) ?? 1,
-            liveBomShare: capexLiveBomShare,
-            materialCapexEnabled,
-            livePrices: livePricesByCountry.get(state.countryId),
-          })
-        );
-      }
+    for (const state of candidates) {
+      quoteByState.set(
+        state._id,
+        quoteFoundingEntry({
+          ...baseQuoteInputs,
+          // National dominance still follows the incumbent into a new state.
+          nationalMarketSharePercent: nationalShareByCountry.get(state.countryId as CountryId) ?? 0,
+          primeRate: primeRateByCountry.get(state.countryId) ?? 0,
+          hostCostOfLivingIndex: costOfLivingByState.get(state._id) ?? null,
+          liveBomPriceIndex: liveBomIndexByCountry.get(state.countryId) ?? 1,
+          liveBomShare: capexLiveBomShare,
+          materialCapexEnabled,
+          livePrices: livePricesByCountry.get(state.countryId),
+        })
+      );
     }
 
     // World-wide corporation-actions pause, the same check the command's guard runs.

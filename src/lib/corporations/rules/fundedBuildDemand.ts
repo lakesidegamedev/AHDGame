@@ -35,6 +35,30 @@ function orderedAtLeastFilled(funded: number | null, filled: number | null): num
   return Math.max(funded, filled);
 }
 
+export interface FundedBuildBookIndex {
+  countries: Map<string, FundedCountryBookRow>;
+  regions?: Map<string, FundedRegionalBookRow>;
+}
+
+/** Build O(1) lookup maps for funded country and regional build books once per outcome doc. */
+export function indexFundedBuildBooks(
+  countries: readonly FundedCountryBookRow[],
+  regions?: readonly FundedRegionalBookRow[]
+): FundedBuildBookIndex {
+  const countryMap = new Map<string, FundedCountryBookRow>();
+  for (const row of countries) {
+    countryMap.set(`${row.countryId}::${row.commodity}`, row);
+  }
+  let regionMap: Map<string, FundedRegionalBookRow> | undefined;
+  if (regions !== undefined) {
+    regionMap = new Map<string, FundedRegionalBookRow>();
+    for (const row of regions) {
+      regionMap.set(`${row.stateId}::${row.commodity}`, row);
+    }
+  }
+  return { countries: countryMap, regions: regionMap };
+}
+
 /** Actual cash-backed orders, not modelled trade or unclaimed market share.
  * National demand includes the region, so these rows must never be summed.
  * Foreign orders are deliberately not promised without buyer-route eligibility.
@@ -45,6 +69,7 @@ export function fundedBuildDemand(input: {
   countryId: string;
   countries: readonly FundedCountryBookRow[];
   regions?: readonly FundedRegionalBookRow[];
+  bookIndex?: FundedBuildBookIndex;
   regionalUnitScale: number;
   capGaps?: ReadonlyMap<CommodityType, BuildDemandCapGap>;
 }): BuildDemandRow[] {
@@ -54,8 +79,14 @@ export function fundedBuildDemand(input: {
       const commodity = key as CommodityType;
       const regional = isStateScopedCommodity(commodity) && !isCountryBookCommodity(commodity);
       const row = regional
-        ? input.regions?.find((r) => r.stateId === input.stateId && r.commodity === commodity)
-        : input.countries.find((r) => r.countryId === input.countryId && r.commodity === commodity);
+        ? input.bookIndex?.regions
+          ? input.bookIndex.regions.get(`${input.stateId}::${commodity}`)
+          : input.regions?.find((r) => r.stateId === input.stateId && r.commodity === commodity)
+        : input.bookIndex
+          ? input.bookIndex.countries.get(`${input.countryId}::${commodity}`)
+          : input.countries.find(
+              (r) => r.countryId === input.countryId && r.commodity === commodity
+            );
       const scale = regional ? input.regionalUnitScale : 1;
       const valid = (x: number | undefined): number | null =>
         typeof x === "number" && Number.isFinite(x) && x >= 0 ? x * scale : null;
@@ -76,9 +107,9 @@ export function fundedBuildDemand(input: {
         ...(primaryCapGap ? { capHiddenUnmet: primaryCapGap } : {}),
       };
       if (regional) return [primary];
-      const local = input.regions?.find(
-        (r) => r.stateId === input.stateId && r.commodity === commodity
-      );
+      const local = input.bookIndex?.regions
+        ? input.bookIndex.regions.get(`${input.stateId}::${commodity}`)
+        : input.regions?.find((r) => r.stateId === input.stateId && r.commodity === commodity);
       const localFilled =
         input.regions === undefined ? null : valid((local?.filled ?? 0) * input.regionalUnitScale);
       const localFunded = orderedAtLeastFilled(

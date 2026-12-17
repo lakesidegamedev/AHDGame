@@ -23,6 +23,22 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { shareRevenueOf } from "@/lib/corporations/rules/marketShareBasis";
+import { registerSectorCacheInvalidator } from "@/lib/corporations/sectorSnapshotCache";
+
+const NATIONAL_SHARE_CACHE_TTL_MS = 30_000;
+interface NationalShareCacheEntry {
+  expiresAt: number;
+  countrySet: ReadonlySet<CountryId>;
+  promise: Promise<Map<string, number>>;
+}
+const nationalShareCache = new WeakMap<
+  Db,
+  Map<CorporateSector["sectorType"], NationalShareCacheEntry[]>
+>();
+
+registerSectorCacheInvalidator((db) => {
+  nationalShareCache.delete(db);
+});
 
 /** Earned revenue that counts toward market share; see rules/marketShareBasis. */
 export function shareRevenueLocal(sector: {
@@ -478,40 +494,77 @@ export async function fetchCorporationNationalSectorSharesByCountry(
   const result = new Map<CountryId, number>(countryIds.map((countryId) => [countryId, 0]));
   if (countryIds.length === 0) return result;
 
-  const states = await statesCollection(db)
-    .find({ countryId: { $in: countryIds } }, { projection: { _id: 1, countryId: 1 } })
-    .toArray();
-  const countryByStateId = new Map(
-    states.map((state) => [state._id, state.countryId as CountryId])
+  const now = Date.now();
+  let bySectorType = nationalShareCache.get(db);
+  if (!bySectorType) {
+    bySectorType = new Map();
+    nationalShareCache.set(db, bySectorType);
+  }
+  const existingEntries = (bySectorType.get(inputs.sectorType) ?? []).filter(
+    (entry) => entry.expiresAt > now
   );
-  const stateIds = [...countryByStateId.keys()];
-  if (stateIds.length === 0) return result;
+  bySectorType.set(inputs.sectorType, existingEntries);
 
-  const nationalSectors = await corporateSectorsCollection(db)
-    .find(
-      {
-        $or: stateIds.map(
-          (stateId) => ({ stateId, sectorType: inputs.sectorType }) as Filter<CorporateSector>
-        ),
-      },
-      {
-        projection: {
-          corporationId: 1,
-          stateId: 1,
-          sectorType: 1,
-          revenue: 1,
-          realizedRevenue: 1,
-          capitalStock: 1,
-          plantCount: 1,
-        },
+  const reusable = existingEntries.find((entry) =>
+    countryIds.every((id) => entry.countrySet.has(id))
+  );
+  let shareByMarketPromise: Promise<Map<string, number>>;
+  if (reusable) {
+    shareByMarketPromise = reusable.promise;
+  } else {
+    const requestedCountrySet = new Set(countryIds);
+    const load = async (): Promise<Map<string, number>> => {
+      const states = await statesCollection(db)
+        .find({ countryId: { $in: countryIds } }, { projection: { _id: 1, countryId: 1 } })
+        .toArray();
+      const countryByStateId = new Map(
+        states.map((state) => [state._id, state.countryId as CountryId])
+      );
+      const stateIds = [...countryByStateId.keys()];
+      if (stateIds.length === 0) return new Map();
+
+      const nationalSectors = await corporateSectorsCollection(db)
+        .find(
+          {
+            $or: stateIds.map(
+              (stateId) => ({ stateId, sectorType: inputs.sectorType }) as Filter<CorporateSector>
+            ),
+          },
+          {
+            projection: {
+              corporationId: 1,
+              stateId: 1,
+              sectorType: 1,
+              revenue: 1,
+              realizedRevenue: 1,
+              capitalStock: 1,
+              plantCount: 1,
+            },
+          }
+        )
+        .toArray();
+
+      return buildCorporationNationalRevenueShareByMarket(nationalSectors, countryByStateId);
+    };
+    const promise = load().catch((err) => {
+      const entries = nationalShareCache.get(db)?.get(inputs.sectorType);
+      if (entries) {
+        nationalShareCache.get(db)?.set(
+          inputs.sectorType,
+          entries.filter((entry) => entry.promise !== promise)
+        );
       }
-    )
-    .toArray();
+      throw err;
+    });
+    existingEntries.push({
+      expiresAt: now + NATIONAL_SHARE_CACHE_TTL_MS,
+      countrySet: requestedCountrySet,
+      promise,
+    });
+    shareByMarketPromise = promise;
+  }
 
-  const shareByMarket = buildCorporationNationalRevenueShareByMarket(
-    nationalSectors,
-    countryByStateId
-  );
+  const shareByMarket = await shareByMarketPromise;
   for (const countryId of countryIds) {
     result.set(
       countryId,

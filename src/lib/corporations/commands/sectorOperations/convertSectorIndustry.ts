@@ -1,4 +1,5 @@
 import { rejectWhileTurnProcessing } from "./turnGuard";
+import { invalidateSectorSnapshotCache } from "@/lib/corporations/sectorSnapshotCache";
 import { NextResponse } from "next/server";
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -135,6 +136,7 @@ export async function convertSectorIndustryCore(
   );
   if (write.matchedCount === 0)
     return { ok: false, status: 409, error: "This business changed meanwhile. Try again." };
+  invalidateSectorSnapshotCache(db);
   return {
     ok: true,
     sectorType: input.targetLane,
