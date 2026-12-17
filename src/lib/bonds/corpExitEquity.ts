@@ -28,7 +28,7 @@ import {
   sectorConstructionInProgressAnchor,
   sumConstructionInProgressAnchor,
 } from "@/lib/corporations/sectorProfitBasis";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 
@@ -191,9 +191,20 @@ export async function loadCorpExitEquityAnchor(
 ): Promise<CorpExitEquity> {
   const [heldBonds, gameState, eraUnitScale] = await Promise.all([
     bondsCollection(db)
-      .find({ "holders.corporationId": input.corporationId, matured: false })
+      .find(
+        { "holders.corporationId": input.corporationId, matured: false },
+        {
+          projection: {
+            matured: 1,
+            defaulted: 1,
+            currencyCode: 1,
+            "holders.corporationId": 1,
+            "holders.units": 1,
+          },
+        }
+      )
       .toArray(),
-    getGameState(db),
+    getGameStateCore(db),
     loadWorldEraUnitScale(db),
   ]);
   return corpExitEquityAnchor({

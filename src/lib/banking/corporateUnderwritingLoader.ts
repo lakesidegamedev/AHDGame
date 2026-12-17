@@ -5,6 +5,10 @@
 
 import type { Db, ObjectId } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
+import type {
+  SectorBookValueInput,
+  SectorProfitBasisInput,
+} from "@/lib/corporations/sectorProfitBasis";
 import type { BankLoan } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
@@ -23,6 +27,31 @@ import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
+
+// Keep the earnings basis and the replacement-cost fallback available together.
+// The book calculation uses paid capacity and the build queue.
+const collateralProjection = {
+  corporationId: 1,
+  countryId: 1,
+  sectorType: 1,
+  strategyId: 1,
+  capitalStock: 1,
+  capacityBookAnchor: 1,
+  buildQueue: 1,
+  constructionInProgressAnchor: 1,
+  revenue: 1,
+  realizedRevenue: 1,
+  profitMargin: 1,
+  effectiveProfitMargin: 1,
+  currentGrowthRate: 1,
+  currentGrowthCost: 1,
+} satisfies Record<
+  | "corporationId"
+  | "countryId"
+  | keyof SectorProfitBasisInput
+  | Exclude<keyof SectorBookValueInput, "producerInventory">,
+  1
+>;
 
 export interface CorporateUnderwritingMetrics {
   /** Per-turn bond coupon + IMF debt service in the loan currency (excludes named bank loans). */
@@ -60,13 +89,18 @@ export async function loadCorporateUnderwritingMetrics(
   const [issuedBonds, corpLoans, sectors, centralBanks, fxByCurrency, marketMode] =
     await Promise.all([
       bondsCollection(db)
-        .find({ issuerId: corp._id, issuerType: { $ne: "sovereign" }, matured: false })
+        .find(
+          { issuerId: corp._id, issuerType: { $ne: "sovereign" }, matured: false },
+          { projection: { totalIssued: 1, currencyCode: 1, couponRate: 1 } }
+        )
         .toArray(),
       bankLoansCollection<Pick<BankLoan, "outstanding" | "currency">>(db)
         .find(loanFilter)
         .project({ outstanding: 1, currency: 1 })
         .toArray(),
-      corporateSectorsCollection(db).find({ corporationId: corp._id }).toArray(),
+      corporateSectorsCollection(db)
+        .find({ corporationId: corp._id }, { projection: collateralProjection })
+        .toArray(),
       centralBanksCollection(db)
         .find({}, { projection: { _id: 1, countryId: 1, primeRate: 1 } })
         .toArray(),
