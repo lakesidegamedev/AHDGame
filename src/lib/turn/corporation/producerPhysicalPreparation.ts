@@ -510,6 +510,7 @@ export function createProducerPhysicalScratch(
 ) {
   return {
     strategyRatesCache: new Map<string, Map<string, ReturnType<typeof prepareStrategyRecipe>>>(),
+    stateMarkets: new Map<string, Map<string, Map<CommodityType, MarketBase>>>(),
     recipeLocations: new Map<string, RecipeLocation>(),
     payrollRates,
     rateEntriesCache: new WeakMap<object, [string, number][]>(),
@@ -664,11 +665,17 @@ export function prepareProducerPhysicalSector(input: {
     : undefined;
   let location = locationKey === undefined ? undefined : locations?.get(locationKey);
   if (!location && locationKey !== undefined) {
+    // Within a turn the underlying market price and book depend on the
+    // state, country and commodity. Bid caps still depend on the recipe.
+    const countryMarkets =
+      scratch?.stateMarkets && turnCacheEntry(scratch.stateMarkets, countryId, () => new Map());
     location = {
       resourceSupply: resources
         ? applyExtractionResourceCapacityToSupply(operatingType, recipe.supply, resources)
         : recipe.supply,
-      marketBases: new Map(),
+      marketBases: countryMarkets
+        ? turnCacheEntry(countryMarkets, sector.stateId, () => new Map())
+        : new Map(),
       byTech: new WeakMap(),
     };
     locations!.set(locationKey, location);
