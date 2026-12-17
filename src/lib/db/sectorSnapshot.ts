@@ -1,3 +1,4 @@
+import type { ResetMetricSnapshot } from "@/lib/resetMetrics/rules/snapshot";
 import type { LedgerEntry } from "@/lib/ledger/types";
 import { BSON, ObjectId, type FindCursor } from "mongodb";
 import type { CompletedLedgerTurn } from "./repositories/ledgerTurnoverByTurn";
@@ -167,7 +168,8 @@ function readDocument(
  * In-memory databases can return decoded documents even when raw was requested.
  */
 function decodeBatch<
-  T extends CorporateSector | Corporation | Bond | CompletedLedgerTurn | LedgerEntry,
+  T extends
+    CorporateSector | Corporation | Bond | CompletedLedgerTurn | LedgerEntry | ResetMetricSnapshot,
 >(rows: (Uint8Array | T)[], tech?: TechLists): T[] {
   if (rows.every((row): row is T => !(row instanceof Uint8Array))) return rows;
   const names = new Array<string>(CACHE_SIZE);
@@ -185,9 +187,9 @@ function decodeBatch<
   });
 }
 
-function decodeSnapshots<T extends CorporateSector | Bond | CompletedLedgerTurn | LedgerEntry>(
-  rows: (Uint8Array | T)[]
-): T[] {
+function decodeSnapshots<
+  T extends CorporateSector | Bond | CompletedLedgerTurn | LedgerEntry | ResetMetricSnapshot,
+>(rows: (Uint8Array | T)[]): T[] {
   return decodeBatch<T>(rows);
 }
 
@@ -198,6 +200,7 @@ export function decodeCorporationSnapshots(rows: (Uint8Array | Corporation)[]) {
 export const decodeBondSnapshots = decodeSnapshots<Bond>;
 export const decodeLedgerTurnoverSnapshots = decodeSnapshots<CompletedLedgerTurn>;
 export const decodeLedgerEntries = decodeSnapshots<LedgerEntry>;
+export const decodeMetricSnapshots = decodeSnapshots<ResetMetricSnapshot>;
 
 /**
  * For an untransformed raw sector cursor only. Drain each server batch in

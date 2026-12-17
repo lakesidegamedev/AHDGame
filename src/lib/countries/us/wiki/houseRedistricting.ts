@@ -2,7 +2,7 @@ export const usHouseRedistrictingContent = `# US House Redistricting & Gerrymand
 
 ## In short
 
-When district-based House elections are in play, **a state's House seats are assigned to its congressional districts**. The statewide vote still decides how many seats each party wins (proportionally, by largest remainder above the House threshold); the district map decides which districts each party's seats land in. Each district has its own lean derived from a 16-square voter map. At each decennial census, states whose seat count changed (and independent-commission states) get a fresh neutral map. In a census year, the **governor** of a state whose party also holds the state legislature (a **trifecta**) may redraw the map once, but only where state law puts the pen in the legislature's hands, and only within the compactness and fairness caps that state law sets. Drawing past the fairness ceiling is illegal; a live map that ends up past it costs approval.
+When district-based House elections are in play, **a state's House seats are assigned to its congressional districts**. The statewide vote still decides how many seats each party wins (proportionally, by largest remainder above the House threshold); the district map decides which districts each party's seats land in. Each district has its own lean derived from a 16-square voter map. At each decennial census, states whose seat count changed (and independent-commission states) get a fresh neutral map. In a census year, the **governor** may submit a new map where state law assigns redistricting to legislators. A majority of votes cast adopts the map if it meets the state's compactness and fairness rules. Each state can adopt one map per census. Drawing past the fairness ceiling is illegal; a live map that ends up past it costs approval.
 
 Redistricting decides how your voters are grouped into House seats. Whoever controls the pen in a census year decides which districts each party's seats come from, and so which of a party's nominees take them, so it matters to every party and to every player who runs for the House. It does not change how many seats the statewide vote earns.
 
@@ -27,7 +27,7 @@ redistricting-tier-limits
 ## When redistricting happens
 
 - **The census** fires in the first week of every year ending in 0. It reapportions the 435 House seats between states and rebuilds the district maps of every state whose seat count changed. While redistricting is switched on, states under an independent commission are also rebuilt neutrally at every census.
-- **A redraw** is only allowed **in the census year itself**, and **once per census** per state. Outside a census year the editor refuses to save.
+- **The governor can submit a map in the census year.** The state legislature has 24 turns to vote, and the state can adopt one map per census.
 - A redraw applies when the state's next House race resolves, even a race that is already running, because resolution reads the live map.
 
 ## District maps
@@ -42,11 +42,11 @@ Map authority depends on **state legislation** (three policy levers):
 
 | Law | Options | Effect |
 | --- | --- | --- |
-| **Redistricting authority** | Independent commission / Bipartisan commission (default) / Legislature-drawn | Only legislature-drawn maps can be redrawn by the trifecta holder; commissions block partisan draws |
+| **Redistricting authority** | Independent commission / Bipartisan commission (default) / Legislature-drawn | The governor can submit a map for a state legislative vote under Legislature-drawn authority |
 | **Compactness** | Strict / Moderate / Loose | Caps how far any district's lean may deviate from the state mean |
 | **Fairness** | Strict / Moderate (default) / Loose | Caps the statewide **efficiency gap** (a measure of wasted votes across districts) |
 
-Both gates apply to a save: the acting character must be the **governor** of the state (when the governor is computer-run, the governor's state party chair or vice chair acts for the office), and the governor's party must hold **more than half** of the state legislature's seats (a **trifecta**). Independent and bipartisan commissions refuse every proposed map outright. Independent-commission states are additionally reset to a neutral map at each census.
+The **governor** submits the map. When the governor is computer-run, an authorized party officer can submit it on the governor's behalf. State legislators vote on the proposal in the regular state bill interface. Independent and bipartisan commissions keep mapmaking authority in states that use them. Independent-commission states also reset to a neutral map at each census.
 
 The three tiers as the code sets them:
 
@@ -58,8 +58,6 @@ The three tiers as the code sets them:
 
 Deviation is measured in net squares (right minus left) against the state average. If the state's natural balance makes even the fairest possible map exceed the fairness ceiling, the ceiling for saving is relaxed to the best achievable gap, so a state can always be drawn to its own lean but never beyond it. The approval penalty below still measures against the law's own ceiling.
 
-![Gates a House map must pass before it saves: census year, governor, trifecta, legislature authority, compactness, packed districts and efficiency gap.](/wiki-images/diagrams/us-house-redistricting-gates.svg)
-
 ## Drawing rules
 
 Proposed maps must satisfy all active caps:
@@ -70,17 +68,17 @@ Proposed maps must satisfy all active caps:
 - **Packed districts**: districts with 12 or more of their 16 squares in one color count toward the packed-district limit.
 - **Efficiency gap**: the statewide gap between wasted left and wasted right votes must stay below the fairness ceiling.
 
-Illegal maps cannot be saved. Auto-map presets respect the same legality checks: strategies blocked by current law are disabled in the UI.
+The editor accepts maps that meet the state's current rules. Auto-map presets respect the same legality checks: strategies blocked by current law are disabled in the UI.
 
 ## Map editor tools
 
-Trifecta holders use the state redistricting editor to:
+Governors use the state redistricting editor to:
 
 - Paint squares left, right or grey by hand (click to cycle a square, or drag to paint several), keeping the state's totals unchanged.
 - Apply **auto-map strategies** within legal caps: Competitive (maximize toss-ups), Fair (low efficiency gap), Lean Left, Lean Right, Max Left and Max Right.
 - Review a **composition summary**: seat lean breakdown, efficiency-gap readout against its cap, and a seat projection before committing.
 
-A committed map is used by the next House race in that state to resolve.
+The game checks the map against the state's current redistricting rules when voting closes. A legal map approved by the legislature is used when the state's next House race resolves.
 
 ## How a district decides its seat
 
@@ -101,7 +99,7 @@ A gerrymander is a legal map that spends the state's squares unevenly: pack the 
 
 **Worked example.** A Moderate state (ceiling 20%) is drawn with a 33% efficiency gap. That is 13 points over, so the state takes a 4 point approval penalty. The same map in a Loose state (ceiling 35%) is under its ceiling and costs nothing. In a Moderate state a single district may lean at most 8 net squares from the state mean, so if the state averages even, 11 right, 3 left and 2 grey squares (net 8) is the most lopsided district you can draw.
 
-Why the rule exists: the tiers let each state choose how much a trifecta can bend the map, and the approval penalty gives a cost to a map the voters would call unfair, so a gerrymander is a trade-off and not a free win.
+The tiers let the state choose its map limits, and the approval penalty applies while an existing map exceeds the current fairness ceiling.
 
 ## Campaign effects
 
@@ -111,8 +109,8 @@ Because each party's seat count comes from its statewide vote, **running up your
 
 ## What you can do
 
-- **Governor in a census year, with your party holding the legislature (a trifecta):** open the state's **Redistrict** page under the region and redraw once, by hand or with an auto-map strategy.
-- **State legislators (or a party chair directing one of the party's legislators):** propose state bills that change the redistricting authority, compactness or fairness law (see [Bills & Legislation](/wiki/bills-legislation)).
+- **Governor in a census year:** open the state's **Redistrict** page and submit a map for a vote.
+- **State legislators:** compare the districts and vote on the map in the state legislature. You can also propose laws on redistricting authority, compactness or fairness. See [Bills & Legislation](/wiki/bills-legislation).
 - **Party officers (chair, vice chair or campaigner):** use Campaign Here on a district during a House race.
 - **Everyone else:** watch the state's approval breakdown for an unfair-map penalty.
 
@@ -120,7 +118,7 @@ Tips:
 
 - Check the law first. If the state uses a commission (the default is a bipartisan one), no player can redraw the map.
 - A map that stays under the fairness ceiling costs no approval, so push exactly to the ceiling and no further.
-- You get one redraw per census, so use the auto-map preview to compare strategies before you save.
+- Use the auto-map preview to compare strategies before submitting a map. The state can adopt one map per census.
 
 ## Connections
 

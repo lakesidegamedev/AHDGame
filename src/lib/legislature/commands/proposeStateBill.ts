@@ -35,8 +35,8 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets";
-
-const VOTING_DURATION_HOURS = 24;
+import { STATE_BILL_VOTING_TURNS } from "@/lib/legislature/billVotingWindow";
+import { MS_PER_TURN } from "@/lib/constants/turnTime";
 
 export interface ProposeStateBillInput {
   supplyPlan?: SupplyPlan;
@@ -183,9 +183,9 @@ async function proposeStateBillInTransaction(
     }
   }
 
-  const votingEndsAt = new Date(now.getTime() + VOTING_DURATION_HOURS * 3_600_000);
+  const votingEndsAt = new Date(now.getTime() + STATE_BILL_VOTING_TURNS * MS_PER_TURN);
   const gameStateForTurn = await getGameState(db);
-  const votingEndsOnTurn = (gameStateForTurn?.currentTurn ?? 0) + VOTING_DURATION_HOURS;
+  const votingEndsOnTurn = (gameStateForTurn?.currentTurn ?? 0) + STATE_BILL_VOTING_TURNS;
   const supply = await validateSupplyBillFiling(
     db,
     { countryId, stateId },

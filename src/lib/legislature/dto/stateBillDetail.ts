@@ -12,6 +12,7 @@ export interface StateBillDetail {
   supplyPlan?: StateBill["supplyPlan"];
   supplyStatement?: StateBill["supplyStatement"];
   supplyOutcome?: StateBill["supplyOutcome"];
+  redistricting?: Omit<NonNullable<StateBill["redistricting"]>, "firstDistrictId">;
   adminProposed?: boolean;
   sponsorId?: string | null;
   sponsorSequentialId?: number;

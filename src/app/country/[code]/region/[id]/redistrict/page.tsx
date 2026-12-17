@@ -1,5 +1,5 @@
 "use client";
-import { regionUrl } from "@/lib/urls";
+import { regionStateBillUrl, regionUrl } from "@/lib/urls";
 
 import { InlineError } from "@/components/ui/InlineError";
 import { use, useEffect, useState } from "react";
@@ -19,6 +19,7 @@ interface EditorData {
   budget: DistrictSquares;
   caps: RedistrictCaps;
   isAdminOverride?: boolean;
+  pendingBillId: string | null;
 }
 
 export default function RedistrictPage({
@@ -56,13 +57,21 @@ export default function RedistrictPage({
         <InlineError error={error} className="text-error" />
         {data?.isAdminOverride ? (
           <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-body text-red-400">
-            Admin override — normal redistricting gates are bypassed for this session.
+            Admin override applies the map directly.
           </div>
         ) : null}
         {data && !data.canRedraw && (
           <>
             <div className="rounded-lg border border-card-border bg-card px-4 py-3 text-body text-muted">
               {data.reason ?? "You cannot redraw this map right now."}
+              {data.pendingBillId && (
+                <Link
+                  className="ml-2 text-primary underline"
+                  href={regionStateBillUrl(code, id, data.pendingBillId)}
+                >
+                  View the bill
+                </Link>
+              )}
             </div>
             {data.districts.length > 0 && (
               <DistrictCompositionSummary
@@ -80,6 +89,7 @@ export default function RedistrictPage({
             districts={data.districts}
             budget={data.budget}
             caps={data.caps}
+            isAdminOverride={data.isAdminOverride}
           />
         )}
       </div>
