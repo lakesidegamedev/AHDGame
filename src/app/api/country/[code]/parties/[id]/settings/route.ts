@@ -37,6 +37,7 @@ const updateSchema = z.object({
   // Membership gate (suggestion #72): "open" = immediate joins, "approval" =
   // joins file a pending request for a leader to accept/decline.
   membershipMode: z.enum(["open", "approval"]).optional(),
+  legislativeAbstention: z.boolean().optional(),
   committeeTitles: z
     .strictObject({
       name: committeeTitle.nullable().optional(),
@@ -128,6 +129,9 @@ export async function PATCH(
     if (parsed.data.membershipMode !== undefined) {
       updates.membershipMode = parsed.data.membershipMode;
     }
+    if (parsed.data.legislativeAbstention !== undefined) {
+      updates.legislativeAbstention = parsed.data.legislativeAbstention;
+    }
 
     if (parsed.data.leadershipTitles !== undefined) {
       const titles = {
@@ -151,9 +155,11 @@ export async function PATCH(
     const filter: Filter<PoliticalParty> = { _id: party._id };
     const removals: Record<string, ""> = {};
     const committeeTitles = parsed.data.committeeTitles;
-    if (committeeTitles) {
+    if (committeeTitles || parsed.data.legislativeAbstention !== undefined) {
       filter.chairId = party.chairId;
       if (!party.chairId) filter.viceChairId = party.viceChairId;
+    }
+    if (committeeTitles) {
       if (committeeTitles.name !== undefined)
         updates["committeeTitles.name"] = committeeTitles.name || null;
       if (committeeTitles.member !== undefined)
@@ -181,7 +187,10 @@ export async function PATCH(
       $set: updates,
       ...(Object.keys(removals).length ? { $unset: removals } : {}),
     });
-    if (committeeTitles && result.matchedCount === 0) {
+    if (
+      (committeeTitles || parsed.data.legislativeAbstention !== undefined) &&
+      result.matchedCount === 0
+    ) {
       return errorResponse(
         409,
         "Party leadership or the committee changed. Refresh and try again."

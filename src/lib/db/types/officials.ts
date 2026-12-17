@@ -46,6 +46,8 @@ export interface ElectedOfficial {
   electedAt?: Date;
   /** General election that seated this row; lets a rerun of that election recognise its own seating. */
   electionId?: ObjectId;
+  /** A party won this mandate and declined to seat the candidate for the term. */
+  legislativeAbstention?: { partyId: string; candidateId: string; seats: number };
   termEnds?: Date;
   /** True if appointed (Senate only), false if elected */
   isAppointment?: boolean;

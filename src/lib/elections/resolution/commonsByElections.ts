@@ -266,7 +266,9 @@ async function processChamberByElections(
   // reason; hooked paths (retirement, resignation, recall) write a precise
   // reason instead, so this only fires for unhooked paths (`removal`).
   const commonsRows = await officials.find({ officeType: chamber.officeType, ...scope }).toArray();
-  const tombstones = commonsRows.filter((o) => o.state && o.characterId == null && o.nppId == null);
+  const tombstones = commonsRows.filter(
+    (o) => o.state && o.characterId == null && o.nppId == null && !o.legislativeAbstention
+  );
   const untracked: ElectedOfficial[] = [];
   for (const row of tombstones) {
     if (!(await findLiveVacancyForOfficial(db, row._id))) untracked.push(row);
@@ -295,7 +297,10 @@ async function processChamberByElections(
       const kept = untracked
         .filter((row) => row.state === state && (row.seatsHeld ?? 0) > 0)
         .reduce((n, row) => n + (row.seatsHeld as number), 0);
-      const deficit = (regionSeats[state] ?? 0) - seated - claimed - kept;
+      const declined = commonsRows
+        .filter((o) => o.state === state)
+        .reduce((n, o) => n + (o.legislativeAbstention?.seats ?? 0), 0);
+      const deficit = (regionSeats[state] ?? 0) - seated - claimed - kept - declined;
       rows.forEach((row, i) =>
         derivedSeats.set(row._id.toString(), i === 0 ? Math.max(1, deficit - (rows.length - 1)) : 1)
       );

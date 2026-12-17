@@ -35,6 +35,8 @@ import { validateRankedBallots } from "@/lib/elections/rules/prStv";
 import { getGameStateCollection } from "@/lib/db/collections";
 import { notifyGovernorOfSenateVacancy } from "@/lib/governors/senateVacancy";
 import { type FirstMinisterBonusContext } from "@/lib/elections/resolution/independenceDesireHook";
+import { isNationalLegislativeElection } from "@/lib/elections/rules/legislativeAbstention";
+import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 import { getExecutiveOfficeKeys } from "@/lib/elections/executiveOffice";
 import { getElectionMethod } from "@/lib/elections/electionMethod";
 import type { ElectionNewsOutcome } from "./electionNotifications";
@@ -81,7 +83,8 @@ export async function resolveOneGeneralElection(
   bgEligibleParties: ReadonlySet<string> | null = null,
   huMixedCandidateSeats?: Readonly<Record<string, number>>,
   bgOrdinaryCandidateSeats?: Readonly<Record<string, number>>,
-  devolutionBonusContext?: FirstMinisterBonusContext | null
+  devolutionBonusContext?: FirstMinisterBonusContext | null,
+  activeAbstentionParties?: ReadonlySet<string>
 ): Promise<OneElectionResult> {
   if (
     isNativeRussianAssemblyElection(election) ||
@@ -90,13 +93,25 @@ export async function resolveOneGeneralElection(
   )
     return { resolved: false, newsOutcomes: [] };
   const newsOutcomes: ElectionNewsOutcome[] = [];
+  const snapshotAbstention =
+    activeAbstentionParties !== undefined &&
+    election.legislativeAbstentionPartyIds === undefined &&
+    isNationalLegislativeElection(election)
+      ? [...activeAbstentionParties]
+      : undefined;
+  const abstentionParties = new Set(election.legislativeAbstentionPartyIds ?? snapshotAbstention);
 
   // Atomic lease: only one process resolves an election at a time, and a claim
   // left behind by a dead process becomes retakeable after the stale cutoff.
   const claimed = await electionsCollection(db).updateOne(
     resolutionClaimFilter(election._id, now),
     {
-      $set: { resolving: true, resolvingAt: now, updatedAt: now },
+      $set: {
+        resolving: true,
+        resolvingAt: now,
+        updatedAt: now,
+        ...(snapshotAbstention ? { legislativeAbstentionPartyIds: snapshotAbstention } : {}),
+      },
     }
   );
   if (claimed.modifiedCount === 0) {
@@ -391,6 +406,12 @@ export async function resolveOneGeneralElection(
       return result;
     }
 
+    const abstainingCandidates = new Set(
+      candidates
+        .filter((candidate) => abstentionParties.has(candidate.party))
+        .map((candidate) => candidate._id.toString())
+    );
+
     const {
       winners,
       isMultiSeat,
@@ -419,6 +440,7 @@ export async function resolveOneGeneralElection(
       survivingParty,
       candidates,
       totalVotesCast,
+      abstainingCandidates,
     });
 
     const canadianRidingResult = await freezeCanadianRidingResult({
@@ -448,6 +470,7 @@ export async function resolveOneGeneralElection(
 
       // Build filter for finding the incumbent
       const incumbentFilter: Record<string, unknown> = {
+        ...officialsCountryScope(election.countryId ?? "US"),
         officeType: election.electionType,
         state: election.state,
       };
@@ -466,7 +489,7 @@ export async function resolveOneGeneralElection(
           (incumbentCharId && incumbentCharId === winnerCharId) ||
           (incumbentNppId && incumbentNppId === winnerNppId);
 
-        if (!isSamePerson) {
+        if (!isSamePerson || abstainingCandidates.has(winners[0][0])) {
           // Build currentOffice filter for character/NPP update
           const officeFilter: Record<string, unknown> = {
             "currentOffice.type": election.electionType,
@@ -580,10 +603,12 @@ export async function resolveOneGeneralElection(
               await electedOfficialsCollection(db)
                 .find(
                   { state: election.state, electionId: election._id },
-                  { projection: { nppId: 1, characterId: 1 } }
+                  { projection: { nppId: 1, characterId: 1, legislativeAbstention: 1 } }
                 )
                 .toArray()
-            ).map((o) => (o.nppId ?? o.characterId)?.toString())
+            ).map(
+              (o) => o.legislativeAbstention?.candidateId ?? (o.nppId ?? o.characterId)?.toString()
+            )
           )
         : null;
     let classlessToRetire = classlessRetireSeats;
@@ -654,8 +679,29 @@ export async function resolveOneGeneralElection(
           };
       }
 
+      const abstaining = abstainingCandidates.has(candidateId);
       let firstRecording = true;
-      if (candidate.isNPP && candidate.nppId) {
+      if (abstaining) {
+        // The winner keeps any other office, including a different staggered seat.
+        const holderId = candidate.isNPP ? candidate.nppId : candidate.characterId;
+        if (holderId && !isSpecialCommonsElection(election.electionType)) {
+          const holders = candidate.isNPP ? nppsCollection(db) : charactersCollection(db);
+          await holders.updateOne(
+            {
+              _id: holderId,
+              "currentOffice.type": officeType.type,
+              "currentOffice.state": election.state,
+              ...(election.senateClass
+                ? { "currentOffice.senateClass": election.senateClass }
+                : {}),
+              ...(election.chamberClass
+                ? { "currentOffice.chamberClass": election.chamberClass }
+                : {}),
+            },
+            { $set: { currentOffice: null, updatedAt: now } }
+          );
+        }
+      } else if (candidate.isNPP && candidate.nppId) {
         // Clear previous position from electedOfficials if held a different office
         const npp = nppLookup.get(candidate.nppId.toString());
         officeType = carryForwardCommonsConstituency(officeType, npp?.currentOffice ?? null);
@@ -815,6 +861,7 @@ export async function resolveOneGeneralElection(
       // snap_shugiin → shugiin. All downstream queries look for the regular type.
       const officialOfficeKey = officeKeyForElectionType(election.electionType, election.countryId);
       const officialFilter: Record<string, unknown> = {
+        ...officialsCountryScope(election.countryId ?? "US"),
         officeType: officialOfficeKey,
         state: election.state,
       };
@@ -834,7 +881,7 @@ export async function resolveOneGeneralElection(
         ...(election.electionType === "sangiin" && election.chamberClass
           ? { chamberClass: election.chamberClass }
           : {}),
-        ...(isMultiSeat ? { seatsHeld: seats } : {}),
+        ...(isMultiSeat && !abstaining ? { seatsHeld: seats } : {}),
         electionId: election._id,
         ...("constituency" in officeType && officeType.constituency
           ? { constituency: officeType.constituency }
@@ -842,11 +889,18 @@ export async function resolveOneGeneralElection(
         ...("constituencyId" in officeType && officeType.constituencyId
           ? { constituencyId: officeType.constituencyId }
           : {}),
-        characterId: candidate.isNPP ? null : candidate.characterId,
-        characterName: candidate.characterName,
-        party: candidate.party,
-        isNPP: candidate.isNPP ?? false,
-        nppId: candidate.nppId ?? undefined,
+        ...(abstaining
+          ? {
+              characterId: null,
+              legislativeAbstention: { partyId: candidate.party, candidateId, seats },
+            }
+          : {
+              characterId: candidate.isNPP ? null : candidate.characterId,
+              characterName: candidate.characterName,
+              party: candidate.party,
+              isNPP: candidate.isNPP ?? false,
+              nppId: candidate.nppId ?? undefined,
+            }),
         electedAt: now,
         updatedAt: now,
       };
@@ -872,7 +926,9 @@ export async function resolveOneGeneralElection(
       } else if (seatedThisElection) {
         // By-election seating is additive, so a rerun would stack a second row.
         skipInsert = seatedThisElection.has(
-          (candidate.isNPP ? candidate.nppId : candidate.characterId)?.toString()
+          abstaining
+            ? candidateId
+            : (candidate.isNPP ? candidate.nppId : candidate.characterId)?.toString()
         );
       }
       if (!skipInsert) {
@@ -883,7 +939,7 @@ export async function resolveOneGeneralElection(
         } as ElectedOfficial);
       }
 
-      if (!candidate.isNPP && firstRecording) {
+      if (!abstaining && !candidate.isNPP && firstRecording) {
         const char = charLookup.get(candidate.characterId?.toString() ?? "");
         if (char) {
           const winnerVotes = effectiveVotes[candidateId] ?? 0;

@@ -4,7 +4,7 @@ import { getDb } from "@/lib/mongodb";
 import VacanciesPanel from "@/components/officials/VacanciesPanel";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { publicPageMetadata } from "@/lib/siteMetadata";
-import { isFilledOfficial } from "@/lib/governors/senateVacancy";
+import { canAppointToSenateSeat } from "@/lib/governors/senateVacancy";
 import { US_SENATE_2020 } from "@/lib/constants/historicalSeatsTables";
 import { statesCollection } from "@/lib/db/repositories/states";
 import type { Document } from "mongodb";
@@ -56,7 +56,7 @@ export default async function OfficialsPage() {
   // Build map of filled seats
   const filledSeats = new Map<string, boolean>();
   senateOfficials.forEach((off) => {
-    if (off.state && off.senateClass && isFilledOfficial(off)) {
+    if (off.state && off.senateClass && !canAppointToSenateSeat(off)) {
       filledSeats.set(`${off.state}-${off.senateClass}`, true);
     }
   });

@@ -150,6 +150,7 @@ async function materializeHuModernByElectionOpening(input: {
         session,
         projection: {
           constituencyId: 1,
+          legislativeAbstention: 1,
           hungarianAssemblyMandate: 1,
           characterId: 1,
           nppId: 1,
@@ -162,7 +163,8 @@ async function materializeHuModernByElectionOpening(input: {
     held
       .filter(
         (row) =>
-          (row.characterId || row.nppId) && row.hungarianAssemblyMandate?.tier === "constituency"
+          (row.characterId || row.nppId || row.legislativeAbstention) &&
+          row.hungarianAssemblyMandate?.tier === "constituency"
       )
       .map((row) => row.constituencyId)
   );

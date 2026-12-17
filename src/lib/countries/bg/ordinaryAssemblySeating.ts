@@ -15,6 +15,10 @@ import { GAME_STATE_PRE_ITERATION_FIELDS } from "@/lib/db/collections/gameState"
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
+import {
+  declineLegislativeMandate,
+  loadLegislativeAbstention,
+} from "@/lib/elections/rules/legislativeAbstention";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electionsCollection } from "@/lib/db/repositories/elections";
@@ -190,6 +194,8 @@ async function materializeBgOrdinaryAssembly(input: {
   );
   if (wanted.reduce((sum, row) => sum + row.seats, 0) !== 240)
     throw new Error("Bulgarian ordinary count does not conserve 240 mandates");
+  const abstainingParties = (await loadLegislativeAbstention(db, ["BG"], session)).get("BG");
+  const nomineesByOfficialId = new Map<string, string>();
   const seenOwners = new Set<string>();
   const officials: ElectedOfficial[] = [];
   for (const row of wanted) {
@@ -216,8 +222,10 @@ async function materializeBgOrdinaryAssembly(input: {
     )
       throw new Error("Bulgarian frozen winner is unavailable or has an incompatible office");
     seenOwners.add(ownerKey);
+    const officialId = stableId(`${receipt._id}:official:${row.id}`);
+    nomineesByOfficialId.set(officialId.toHexString(), row.id);
     officials.push({
-      _id: stableId(`${receipt._id}:official:${row.id}`),
+      _id: officialId,
       countryId: "BG",
       officeType: "assemblyDeputy",
       state: election.state,
@@ -265,10 +273,16 @@ async function materializeBgOrdinaryAssembly(input: {
     { countryId: "BG", officeType: "assemblyDeputy" },
     { session }
   );
-  await electedOfficialsCollection(db).insertMany(officials, { session });
-  if (officials.some((row) => row.isNPP))
+  const occupants = officials.map((official) =>
+    official.party && abstainingParties?.has(official.party)
+      ? declineLegislativeMandate(official, nomineesByOfficialId.get(official._id.toHexString())!)
+      : official
+  );
+  await electedOfficialsCollection(db).insertMany(occupants, { session });
+  const serving = occupants.filter((official) => !official.legislativeAbstention);
+  if (serving.some((row) => row.isNPP))
     await nppsCollection(db).bulkWrite(
-      officials
+      serving
         .filter((row) => row.isNPP)
         .map((row) => ({
           updateOne: {
@@ -287,9 +301,9 @@ async function materializeBgOrdinaryAssembly(input: {
         })),
       { session }
     );
-  if (officials.some((row) => !row.isNPP))
+  if (serving.some((row) => !row.isNPP))
     await charactersCollection(db).bulkWrite(
-      officials
+      serving
         .filter((row) => !row.isNPP)
         .map((row) => ({
           updateOne: {
@@ -332,7 +346,7 @@ async function materializeBgOrdinaryAssembly(input: {
             resolvedAtTurn: turn,
             updatedAt: now,
             resolvedTotalSeats: receipt.plan.regionCapacity[election.state],
-            resolvedSeatHolders: officials
+            resolvedSeatHolders: serving
               .filter((row) => row.state === election.state)
               .map((row) => ({
                 identity: `${row.isNPP ? "npp" : "player"}:${row.isNPP ? row.nppId : row.characterId}`,
@@ -395,10 +409,10 @@ async function materializeBgOrdinaryAssembly(input: {
     },
     { session }
   );
-  if (officials.some((row) => !row.isNPP))
+  if (serving.some((row) => !row.isNPP))
     await notificationsCollection<Document>(db).insertMany(
       players
-        .filter((player) => officials.some((row) => row.characterId?.equals(player._id)))
+        .filter((player) => serving.some((row) => row.characterId?.equals(player._id)))
         .map((player) => ({
           _id: stableId(`${receipt._id}:notice:${player._id.toHexString()}`),
           userId: player.userId,

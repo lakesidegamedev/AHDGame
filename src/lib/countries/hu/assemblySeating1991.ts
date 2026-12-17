@@ -13,6 +13,10 @@ import { settleHu1991Mandates } from "./rules/mandates1991";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
+import {
+  declineLegislativeMandate,
+  loadLegislativeAbstention,
+} from "@/lib/elections/rules/legislativeAbstention";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electionsCollection } from "@/lib/db/repositories/elections";
@@ -166,6 +170,7 @@ async function materializeHu1991AssemblySeating(input: {
   }
   const settled = settleHu1991Mandates(receipt.count, receipt.nominations, unavailable);
   const names = new Map(receipt.nominees.map((row) => [row.id, row.name]));
+  const abstainingParties = (await loadLegislativeAbstention(db, ["HU"], session)).get("HU");
   const officials: ElectedOfficial[] = settled.mandates.map((row) => ({
     _id: stableId(`${receipt._id}:person:${row.personId}`),
     countryId: "HU",
@@ -191,6 +196,11 @@ async function materializeHu1991AssemblySeating(input: {
       rootCandidateId: row.candidateId,
     },
   }));
+  const occupants = officials.map((official) =>
+    official.party && abstainingParties?.has(official.party)
+      ? declineLegislativeMandate(official, official.hungarianAssemblyMandate!.rootCandidateId)
+      : official
+  );
   const incumbents = await electedOfficialsCollection(db)
     .find(
       { countryId: "HU", officeType: { $in: ["assemblyDelegate", "assemblyDeputy"] } },
@@ -223,12 +233,13 @@ async function materializeHu1991AssemblySeating(input: {
     { countryId: "HU", officeType: { $in: ["assemblyDelegate", "assemblyDeputy"] } },
     { session }
   );
-  if (officials.length) await electedOfficialsCollection(db).insertMany(officials, { session });
+  if (officials.length) await electedOfficialsCollection(db).insertMany(occupants, { session });
   const owners = new Map<
     string,
     { ownerId: string; isNpc: boolean; state: string; party: string; seats: number }
   >();
   for (const row of settled.mandates) {
+    if (abstainingParties?.has(row.partyId)) continue;
     const key = `${row.isNpc ? "npc" : "player"}:${row.ownerId}`;
     const old = owners.get(key);
     owners.set(key, {
@@ -318,8 +329,8 @@ async function materializeHu1991AssemblySeating(input: {
                   settled.candidateSeats[row.id] ?? 0,
                 ])
             ),
-            resolvedSeatHolders: officials
-              .filter((row) => row.state === election.state)
+            resolvedSeatHolders: occupants
+              .filter((row) => row.state === election.state && !row.legislativeAbstention)
               .map((row) => ({
                 identity: `${row.isNPP ? "npp" : "player"}:${row.isNPP ? row.nppId : row.characterId}`,
                 party: row.party!,

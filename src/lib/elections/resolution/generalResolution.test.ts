@@ -160,6 +160,55 @@ beforeEach(async () => {
 // ── resolveOneGeneralElection ─────────────────────────────────────────────────
 
 describe("resolveOneGeneralElection", () => {
+  it.each([false, true])(
+    "certifies the Senate winner and leaves the seat vacant under a party policy (NPP: %s)",
+    async (isNPP) => {
+      const election = makeElection({ electionType: "senate", state: "TX", senateClass: 1 });
+      const nppId = isNPP ? new ObjectId() : undefined;
+      const winner = makeCandidate(election._id, { party: "1", isNPP, nppId });
+      const candidateId = winner._id.toHexString();
+      const tally = makeTally(election._id, { [candidateId]: 1000 });
+      db.collectionMocks.electionCandidates!.find.mockReturnValue(makeCursor([winner]));
+      db.collectionMocks.characters!.find.mockReturnValue(
+        makeCursor(isNPP ? [] : [{ _id: winner.characterId }])
+      );
+      db.collectionMocks.npps!.find.mockReturnValue(makeCursor(nppId ? [{ _id: nppId }] : []));
+      const result = await resolveOneGeneralElection(
+        db as unknown as Db,
+        election,
+        tally,
+        CURRENT_TURN,
+        NOW,
+        null,
+        undefined,
+        undefined,
+        undefined,
+        new Set(["1"])
+      );
+      expect(result.resolved).toBe(true);
+      expect(db.collectionMocks.electedOfficials!.insertOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          officeType: "senate",
+          senateClass: 1,
+          characterId: null,
+          legislativeAbstention: { partyId: "1", candidateId, seats: 1 },
+        })
+      );
+      const official = db.collectionMocks.electedOfficials!.insertOne.mock.calls[0][0];
+      expect(official).not.toHaveProperty("party");
+      expect(official).not.toHaveProperty("nppId");
+      expect(db.collectionMocks.electionVoteTallies!.updateOne).toHaveBeenCalledWith(
+        { electionId: election._id },
+        expect.objectContaining({
+          $set: expect.objectContaining({
+            finalized: true,
+            seatsEstimate: { [candidateId]: 1 },
+          }),
+        })
+      );
+    }
+  );
+
   it("persists the district receipt in the finalized House tally", async () => {
     const election = makeElection({ electionType: "house", state: "MT", totalSeats: 2 });
     const a = makeCandidate(election._id, { party: "1" }),

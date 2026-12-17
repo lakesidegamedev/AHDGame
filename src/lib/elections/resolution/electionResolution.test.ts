@@ -594,7 +594,8 @@ describe("electionResolution", () => {
             };
           if (name === "electionVoteTallies")
             return { find: () => ({ toArray: async () => tallies }) };
-          if (name === "electionCandidates") return { find: () => ({ toArray: async () => [] }) };
+          if (name === "electionCandidates" || name === "politicalParties")
+            return { find: () => ({ toArray: async () => [] }) };
           if (name === "states")
             return { find: () => ({ toArray: async () => huRegions1991 }), bulkWrite: stateWrites };
           if (name === "gameState")
@@ -657,7 +658,8 @@ describe("electionResolution", () => {
           if (name === "elections") return { find: () => ({ toArray: async () => elections }) };
           if (name === "electionVoteTallies")
             return { find: () => ({ toArray: async () => tallies }) };
-          if (name === "electionCandidates") return { find: () => ({ toArray: async () => [] }) };
+          if (name === "electionCandidates" || name === "politicalParties")
+            return { find: () => ({ toArray: async () => [] }) };
           if (name === "states") return { find: () => ({ toArray: async () => huRegions1991 }) };
           if (name === "gameState")
             return {

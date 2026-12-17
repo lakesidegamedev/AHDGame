@@ -57,6 +57,10 @@ import {
   type ElectionNewsOutcome,
 } from "@/lib/elections/resolution/electionNotifications";
 import { resolveOneGeneralElection } from "@/lib/elections/resolution/generalResolution";
+import {
+  isNationalLegislativeElection,
+  loadLegislativeAbstention,
+} from "@/lib/elections/rules/legislativeAbstention";
 import { loadFirstMinisterBonusContexts } from "@/lib/elections/resolution/independenceDesireHook";
 import { isSovereigntyRegion } from "@/lib/referendum/rules/sovereigntyRegions";
 import { logger } from "@/lib/observability/logger";
@@ -147,22 +151,29 @@ export async function resolveGeneralElections(
   const genericElectionIds = completedElections
     .filter((e) => !isNativeRussianAssemblyElection(e))
     .map((e) => e._id);
-  const [tallies, completedCandidates, gameStateDoc, devolutionBonusContexts] = await Promise.all([
-    electionVoteTalliesCollection(db)
-      .find({ electionId: { $in: electionIds } }, { projection: TALLY_WITH_LATEST_SNAPSHOT_ONLY })
-      .toArray(),
-    genericElectionIds.length
-      ? electionCandidatesCollection<Document>(db)
-          .find(
-            { electionId: { $in: genericElectionIds }, status: "active" },
-            { projection: { electionId: 1, isNPP: 1 } }
-          )
-          .toArray()
-          .catch(() => [])
-      : Promise.resolve([]),
-    (await getGameStateCollection(db)).findOne({ _id: "current" }),
-    loadFirstMinisterBonusContexts(db, sovereigntyRegions),
-  ]);
+  const legislativeCountries = [
+    ...new Set(
+      completedElections.filter(isNationalLegislativeElection).map((e) => e.countryId ?? "US")
+    ),
+  ];
+  const [tallies, completedCandidates, gameStateDoc, devolutionBonusContexts, abstentionByCountry] =
+    await Promise.all([
+      electionVoteTalliesCollection(db)
+        .find({ electionId: { $in: electionIds } }, { projection: TALLY_WITH_LATEST_SNAPSHOT_ONLY })
+        .toArray(),
+      genericElectionIds.length
+        ? electionCandidatesCollection<Document>(db)
+            .find(
+              { electionId: { $in: genericElectionIds }, status: "active" },
+              { projection: { electionId: 1, isNPP: 1 } }
+            )
+            .toArray()
+            .catch(() => [])
+        : Promise.resolve([]),
+      (await getGameStateCollection(db)).findOne({ _id: "current" }),
+      loadFirstMinisterBonusContexts(db, sovereigntyRegions),
+      loadLegislativeAbstention(db, legislativeCountries),
+    ]);
   const currentTurn = gameStateDoc?.currentTurn ?? 0;
   const tallyMap = new Map(tallies.map((t) => [t.electionId.toString(), t]));
   const bgFoundingRaces =
@@ -726,7 +737,8 @@ export async function resolveGeneralElections(
               undefined,
               election.state
                 ? (devolutionBonusContexts.get(election.state.toUpperCase()) ?? null)
-                : null
+                : null,
+              abstentionByCountry.get(election.countryId ?? "US")
             );
             return { election, result };
           } catch (err) {

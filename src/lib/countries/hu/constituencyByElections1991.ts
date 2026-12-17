@@ -185,6 +185,7 @@ async function materializeHu1991ByElectionOpening(input: {
           characterId: 1,
           nppId: 1,
           termEnds: 1,
+          legislativeAbstention: 1,
           hungarianAssemblyMandate: 1,
         },
       }
@@ -192,7 +193,7 @@ async function materializeHu1991ByElectionOpening(input: {
     .toArray();
   const held = new Set(
     officials
-      .filter((row) => row.characterId || row.nppId)
+      .filter((row) => row.characterId || row.nppId || row.legislativeAbstention)
       .filter((row) => row.hungarianAssemblyMandate?.tier === "constituency")
       .map((row) => row.constituencyId)
   );

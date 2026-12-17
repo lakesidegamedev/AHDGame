@@ -31,6 +31,8 @@ export type UKElectionType =
 export type ElectionStatus = "upcoming" | "active" | "completed" | "resolved" | "cancelled";
 
 export interface Election {
+  /** National parties that declined seats when general-election resolution began. */
+  legislativeAbstentionPartyIds?: string[];
   presidentialPolicyDebates?: Partial<
     Record<
       import("@/lib/debate/rules/presidentialPolicyDebates").PresidentialPolicyDebatePhase,
