@@ -5,7 +5,7 @@ import {
 } from "@/lib/utils/demographicAlignment";
 import type { TurnoutTargetSection } from "@/lib/demographics/turnoutTargets";
 import { buildPartyTurnoutTargetCatalog } from "@/lib/demographics/partyTurnoutTarget";
-import type { PartyData } from "./types";
+import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 import type { TreasuryAction } from "./treasuryReducer";
 import { fmt } from "./helpers";
 import { DEFAULT_LEGACY_COUNTRY_ID } from "@/lib/constants/countryClientConfig";

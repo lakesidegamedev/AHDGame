@@ -108,12 +108,36 @@ describe("PrimeRateCard hike range", () => {
         targetInflation={2}
       />
     );
-    expect(screen.getByText(/Hike max \+3\.00%/)).toBeTruthy();
+    expect(screen.getByText(/Hike max \+6\.00%/)).toBeTruthy();
+    expect(screen.getByText(/one change per 3 turns/)).toBeTruthy();
     expect(screen.getByText(/Inflation is 16\.0% against a 2\.0% target/)).toBeTruthy();
-    expect(screen.getByText(/Allowed range this change: 2\.25% to 7\.00%/)).toBeTruthy();
+    expect(screen.getByText(/Allowed range this change: 2\.25% to 10\.00%/)).toBeTruthy();
 
-    fireEvent.click(screen.getByText("+3.00"));
-    expect(screen.getAllByText("7.00%").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByText("+6.00"));
+    expect(screen.getAllByText("10.00%").length).toBeGreaterThan(0);
+    expect((screen.getByText("Confirm rate change") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("offers quick-pick cut steps and waives scrutiny copy when unwinding extreme rates in deflation", () => {
+    render(
+      <PrimeRateCard
+        {...baseProps({ primeRate: 29 })}
+        governance={allowedGovernance()}
+        inflationRate={-6}
+        expectedInflation={1.23}
+        targetInflation={2}
+        neutralPrimeRate={2.75}
+      />
+    );
+    expect(screen.getByText(/Cut max -12\.00%/)).toBeTruthy();
+    expect(screen.getByText(/one change per 2 turns/)).toBeTruthy();
+    expect(screen.getByText(/Allowed range this change: 17\.00% to 29\.75%/)).toBeTruthy();
+    expect(screen.queryByText(/add 10 scrutiny/)).toBeNull();
+    expect(screen.getByText("Cut by")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("-12.00"));
+    expect(screen.getAllByText("17.00%").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Aggressive cut/)).toBeNull();
     expect((screen.getByText("Confirm rate change") as HTMLButtonElement).disabled).toBe(false);
   });
 });

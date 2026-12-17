@@ -5,7 +5,7 @@ import type { ReactElement } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../../../../../../../messages/en/corporations.json";
 import { describe, expect, it, vi } from "vitest";
-import { render as renderView, screen } from "@testing-library/react";
+import { fireEvent, render as renderView, screen } from "@testing-library/react";
 import PlantPanel from "./PlantPanel";
 import type { PlantsData } from "../types";
 
@@ -293,46 +293,27 @@ describe("PlantPanel order that lands whole", () => {
 });
 
 describe("PlantPanel workforce", () => {
-  it("shows the sector's one-hop freight estimate at installed capacity", () => {
+  it("shows raw facilities worn per turn and per day in the Wear and tear tooltip and omits duplicate Build CTA", () => {
     render(
       <PlantPanel
-        plants={plants}
-        marketSupplies={[
-          {
-            commodity: "coal",
-            label: "Coal",
-            icon: "CO",
-            colors: "",
-            unit: "units",
-            units: 1_500,
-            rate: 1,
-            basePrice: 1,
-            globalPrice: 1,
-            nationalPrice: 1,
-            regionalPrice: 1,
-            marketPrice: 1,
-            weight: 100,
-            priceImpact: 0,
-          },
-        ]}
-        sectorType="extraction"
+        plants={{ ...plants, plantCount: 19_608, depreciationPerTurn: 0.0005 }}
+        sectorType="logistics"
         averageWageLevel={1}
-        isCeo={false}
+        isCeo
         busy={false}
         message=""
         onOpenBuild={noop}
         onCancelOrder={noop}
         onMothball={noop}
         onReactivate={noop}
+        onResize={noop}
       />
     );
 
-    expect(
-      screen.getByText(
-        /at full capacity and shipped all output one state away, it would need about 80 TEU per day/
-      )
-    ).toBeTruthy();
-    expect(screen.getByText(/Local sales use no freight; longer routes use more/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Open more depots/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /Mothball \(0%\)/i })).toBeTruthy();
+    fireEvent.mouseEnter(screen.getByLabelText("About Wear and tear"));
+    expect(screen.getByText(/About 9\.8 depots wear down each turn \(235\/day\)/)).toBeTruthy();
   });
 
   it("links the covering union with its emblem and shows the average wage level", () => {
@@ -523,6 +504,72 @@ describe("PlantPanel workforce", () => {
     expect(
       screen.getByText("Advertising campaigns counted: 0/day (25% media output factor)")
     ).toBeTruthy();
+  });
+});
+
+describe("PlantPanel shortage build speed-up", () => {
+  const queued = (extra: object = {}) =>
+    ({
+      ...plants,
+      buildQueue: [
+        {
+          orderIndex: 0,
+          startTurn: 100,
+          onlineTurn: 120,
+          turnsRemaining: 20,
+          smooth: true,
+          unitsPerTurn: 1,
+          unitsOrdered: 40,
+          unitsDelivered: 10,
+          costPaidAnchor: 1_000_000,
+          progress: 0.25,
+          accelerated: false,
+          acceleratedFromTurn: null,
+          ...extra,
+        },
+      ],
+    }) as unknown as PlantsData;
+
+  it("says why an order the speed-up touched finishes earlier than quoted", () => {
+    render(
+      <PlantPanel
+        plants={queued({ accelerated: true, acceleratedFromTurn: 140 })}
+        sectorType="manufacturing"
+        averageWageLevel={1}
+        isCeo={false}
+        busy={false}
+        message=""
+        onOpenBuild={noop}
+        onCancelOrder={noop}
+        onMothball={noop}
+        onReactivate={noop}
+      />
+    );
+
+    expect(
+      screen.getByText(
+        "Brought forward to turn 120 (was turn 140): this market is short of what these plants make, so the remaining build time was halved."
+      )
+    ).toBeTruthy();
+  });
+
+  it("stays quiet on an order the speed-up never touched", () => {
+    render(
+      <PlantPanel
+        plants={queued()}
+        sectorType="manufacturing"
+        averageWageLevel={1}
+        isCeo={false}
+        busy={false}
+        message=""
+        onOpenBuild={noop}
+        onCancelOrder={noop}
+        onMothball={noop}
+        onReactivate={noop}
+      />
+    );
+
+    expect(screen.queryByText(/Brought forward to turn/)).toBeNull();
   });
 });
 

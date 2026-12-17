@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { logWarning } from "@/lib/utils/errorLog";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { gameConfig } from "@/lib/seeds/reference/gameConfig";
 import { assertKnownSeedPreset, strictEraForPreset } from "@/lib/seeds/presetSelector";
 import { splitFreshWorldGameConfigFlags } from "@/lib/seeds/reference/featureFlagDefaults";

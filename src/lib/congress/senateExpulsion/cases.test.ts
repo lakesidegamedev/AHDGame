@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import {
   castSenateExpulsionVote,

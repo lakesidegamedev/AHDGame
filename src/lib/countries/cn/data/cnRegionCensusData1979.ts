@@ -5,7 +5,7 @@
  * era-neutral relative tiers, not RMB thresholds.
  */
 
-import type { CNRegionLayer1 } from "@/lib/seeds/cn/cnRegionCensusData";
+import type { CNRegionLayer1 } from "@/lib/countries/cn/data/cnRegionCensusData";
 
 export const cnRegionCensusData1979: Record<string, CNRegionLayer1> = {
   // Dongbei (Northeast) — Maoist showcase: Daqing oil, Anshan steel; the most

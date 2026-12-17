@@ -8,7 +8,10 @@ import {
   MERGER_AUTHORITY_SEAT_BY_COUNTRY,
   MERGER_REVIEW_BLOCK_MARGIN_PERCENT,
   MERGER_REVIEW_REMEDY_MARGIN_PERCENT,
+  MERGER_REVIEW_TURNS,
   autoResolveDecision,
+  canDecideMergerReview,
+  canRefileBlockedMerger,
   thresholdForLevel,
 } from "./constants";
 
@@ -82,5 +85,30 @@ describe("autoResolveDecision", () => {
   it("is pure — the same inputs always give the same answer", () => {
     const runs = new Set(Array.from({ length: 20 }, () => autoResolveDecision(68, 60)));
     expect(runs.size).toBe(1);
+  });
+});
+
+describe("merger review deadline and transition rules", () => {
+  it("gives the reviewing authority a 24-turn (24-hour) decision window", () => {
+    expect(MERGER_REVIEW_TURNS).toBe(24);
+  });
+
+  it("allows a seated authority to overturn blocked reviews, but never a deadline sweep", () => {
+    expect(canDecideMergerReview("pending", "cleared", true)).toBe(true);
+    expect(canDecideMergerReview("pending", "blocked", false)).toBe(true);
+    expect(canDecideMergerReview("blocked", "cleared", true)).toBe(true);
+    expect(canDecideMergerReview("blocked", "clearedWithRemedy", true)).toBe(true);
+    expect(canDecideMergerReview("blocked", "blocked", true)).toBe(false);
+    expect(canDecideMergerReview("blocked", "cleared", false)).toBe(false);
+    expect(canDecideMergerReview("cleared", "blocked", true)).toBe(false);
+    expect(canDecideMergerReview("clearedWithRemedy", "cleared", true)).toBe(false);
+  });
+
+  it("permits refiling only after a deadline auto-block, not an explicit authority block", () => {
+    expect(canRefileBlockedMerger({ status: "blocked", resolvedBy: "deadline" })).toBe(true);
+    expect(canRefileBlockedMerger({ status: "blocked", resolvedBy: "authority" })).toBe(false);
+    expect(canRefileBlockedMerger({ status: "blocked" })).toBe(false);
+    expect(canRefileBlockedMerger({ status: "pending" })).toBe(false);
+    expect(canRefileBlockedMerger({ status: "cleared", resolvedBy: "deadline" })).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { COUNTRY_CONFIGS, ALL_COUNTRY_IDS } from "@/lib/constants/countries";
-import { WEST_DE_REGION_CODES } from "@/lib/maps/germanyGeometry";
+import { WEST_DE_REGION_CODES } from "@/lib/countries/de/data/germanyGeometry";
 import { resolveCountryFlagCode } from "@/lib/constants/flags";
 
 /**

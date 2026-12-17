@@ -1,7 +1,7 @@
 import { boundSession } from "@/lib/db/sessionDb";
 import type { Db } from "mongodb";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import type { LedgerEntryInput } from "@/lib/ledger/types";
 import { currentBondPoolLedgerContext } from "@/lib/bonds/marketPoolLedger";
 import { emitLedgerEntries } from "@/lib/ledger/emit";

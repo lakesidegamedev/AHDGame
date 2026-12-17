@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import type { PublicCaucusOverview } from "@/lib/caucus/publicOverview";
 import { partyUrl } from "@/lib/urls";
+import { formatPercent } from "@/lib/ui/numbers";
+import { NppAbbr } from "@/components/elections/NppAbbr";
 
 export function PublicCaucusesTab({
   countryCode,
@@ -14,6 +17,7 @@ export function PublicCaucusesTab({
   partyId: string;
   selectedSlug: string | null;
 }) {
+  const translate = useTranslations("parties.publicCaucus");
   const root = `/api/country/${countryCode}/parties/${partyId}/caucus-overview`;
   const url = selectedSlug ? `${root}?caucus=${encodeURIComponent(selectedSlug)}` : root;
   const baseHref = `${partyUrl(countryCode, partyId)}?tab=caucuses`;
@@ -86,6 +90,63 @@ export function PublicCaucusesTab({
                 alt={`${selected.name} logo`}
                 className="h-20 w-20 shrink-0 rounded-lg object-contain sm:h-28 sm:w-28"
               />
+            )}
+          </div>
+          {selected.description && (
+            <div className="mt-5">
+              <h3 className="font-semibold">{translate("description")}</h3>
+              <p className="text-muted">{selected.description}</p>
+            </div>
+          )}
+          <div className="mt-5">
+            <h3 className="font-semibold">{translate("membership")}</h3>
+            <p className="text-muted">
+              {translate("membershipCount", {
+                count: selected.counts.total,
+                players: selected.counts.players,
+                npps: selected.counts.npps,
+              })}
+            </p>
+            <p className="text-muted">
+              {selected.counts.alignedTotal > 0
+                ? translate("share", {
+                    percent: formatPercent(
+                      (100 * selected.counts.total) / selected.counts.alignedTotal
+                    ),
+                    total: selected.counts.alignedTotal,
+                  })
+                : translate("noAligned")}
+            </p>
+          </div>
+          <div className="mt-5">
+            <h3 className="font-semibold">{translate("members")}</h3>
+            {selected.members === null ? (
+              <p className="text-muted">{translate("signIn")}</p>
+            ) : selected.members.length === 0 ? (
+              <p className="text-muted">{translate("empty")}</p>
+            ) : (
+              <ul>
+                {selected.members.map((member) => (
+                  <li key={`${member.isNPP ? "npp" : "character"}:${member.id}`}>
+                    <Link
+                      className="text-primary hover:underline"
+                      href={
+                        member.isNPP
+                          ? `/politicians/npp/${member.sequentialId ?? member.id}`
+                          : `/character/${member.sequentialId ?? member.id}`
+                      }
+                    >
+                      {member.name}
+                    </Link>
+                    {member.isNPP && (
+                      <>
+                        {" "}
+                        (<NppAbbr />)
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
           <h3 className="mb-2 mt-5 font-semibold">Policy positions</h3>

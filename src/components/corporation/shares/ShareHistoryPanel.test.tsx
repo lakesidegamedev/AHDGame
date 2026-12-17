@@ -5,7 +5,7 @@ import ShareHistoryPanel from "./ShareHistoryPanel";
 
 const { useShareHistory } = vi.hoisted(() => ({ useShareHistory: vi.fn() }));
 
-vi.mock("./hooks", () => ({ useShareHistory }));
+vi.mock("./hooks/useShareHistory", () => ({ useShareHistory }));
 vi.mock("@/components/time/LocalTime", () => ({ LocalTime: () => <time>Trade date</time> }));
 vi.mock("@/contexts/CurrencyContext", () => ({
   useCurrency: () => ({

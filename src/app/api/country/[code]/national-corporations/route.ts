@@ -9,7 +9,8 @@ import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporations";
-import type { Character, CorporateSector } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -27,7 +28,31 @@ export async function GET(_request: Request, { params }: RouteParams) {
     }
 
     const db = await getDb();
-    const corps = await corporationsCollection(db).find({ countryOwnerId: countryId }).toArray();
+    const corps = await corporationsCollection(db)
+      .find({ countryOwnerId: countryId })
+      .project<
+        Pick<
+          Corporation,
+          | "_id"
+          | "name"
+          | "isPrimaryNationalCorporation"
+          | "assignedSectorTypes"
+          | "liquidCapital"
+          | "liquidCurrencyCode"
+          | "ceoVacant"
+          | "ceoId"
+        >
+      >({
+        _id: 1,
+        name: 1,
+        isPrimaryNationalCorporation: 1,
+        assignedSectorTypes: 1,
+        liquidCapital: 1,
+        liquidCurrencyCode: 1,
+        ceoVacant: 1,
+        ceoId: 1,
+      })
+      .toArray();
 
     const corpIds = corps.map((c) => c._id);
     const sectors =

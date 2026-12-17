@@ -1,7 +1,7 @@
 import { withSessionDb } from "@/lib/db/sessionDb";
 import type { AnyBulkWriteOperation, Db, Document, ObjectId } from "mongodb";
 
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 
 import { assertMergeEligibility, MergeEligibilityError } from "@/lib/parties/mergeEligibility";
 import { withPartyTerritoryMutation } from "@/lib/parties/territoryMutation";
@@ -544,10 +544,20 @@ async function mergePartyIntoInTransaction(
         nationalCommitteeElectionsCollection<Document>(db).updateMany(openRaces, cancelRace),
       ]);
 
-      // 10. Update target party member count
+      // 10. Update target party member count and clear any ban entries for
+      //     absorbed members so no current member remains listed as banned.
       await politicalPartiesCollection(db).updateOne(
         { _id: targetParty._id },
-        { $set: { memberCount: newMemberCount, updatedAt: now } }
+        {
+          $set: { memberCount: newMemberCount, updatedAt: now },
+          ...(absorbedCharacterIds.length > 0
+            ? {
+                $pull: {
+                  expelledMembers: { characterId: { $in: absorbedCharacterIds } },
+                } as Record<string, unknown>,
+              }
+            : {}),
+        }
       );
     }
   );

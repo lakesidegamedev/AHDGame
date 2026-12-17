@@ -10,13 +10,7 @@ import { handleRouteError } from "@/lib/api/errors";
 import { getGameTime } from "@/lib/time/gameTime";
 import { isPrimaryEnded } from "@/lib/elections/phases";
 import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
-import type {
-  Character,
-  Election,
-  ElectionCandidate,
-  ElectedOfficial,
-  ElectionVoteTally,
-} from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { electionsCollection } from "@/lib/db/repositories/elections";
@@ -29,10 +23,12 @@ export async function GET() {
     const authUser = await getAuthUser();
 
     // Resolve character for auth-enriched fields
-    let character: Character | null = null;
-    if (authUser) {
-      character = await charactersCollection(db).findOne({ userId: new ObjectId(authUser.userId) });
-    }
+    const character = authUser
+      ? await charactersCollection(db).findOne(
+          { userId: new ObjectId(authUser.userId) },
+          { projection: { _id: 1, countryId: 1 } }
+        )
+      : null;
 
     const isAdmin = authUser?.isAdmin === true;
     const enabledCountries = isAdmin ? undefined : await getEnabledCountryIds();

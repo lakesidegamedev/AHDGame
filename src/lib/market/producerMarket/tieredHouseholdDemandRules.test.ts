@@ -146,10 +146,7 @@ describe("tieredHouseholdDemandRules", () => {
     expect(orders.length).toBeGreaterThan(0);
     expect(orders.some((o) => o.storeRouted === true)).toBe(true);
     expect(orders.some((o) => (o.demandStep ?? 0) > 0)).toBe(true);
-    for (const o of orders) {
-      expect(Number.isInteger(o.units)).toBe(true);
-      expect(o.units).toBeGreaterThanOrEqual(1);
-    }
+    expect(orders.every((o) => o.wholeUnits === true && o.units > 0)).toBe(true);
   });
 
   it("moves cash into bank deposits when rates rise above country neutral and withdraws when rates fall below neutral", () => {

@@ -84,6 +84,7 @@ describe("perpetualElections", () => {
     let mockResolvePrimaries: (now: Date) => Promise<void>;
     let mockBulkWrite: ReturnType<typeof vi.fn>;
     let mockFind: ReturnType<typeof vi.fn>;
+    let mockGameState: ReturnType<typeof vi.fn>;
 
     beforeEach(async () => {
       vi.clearAllMocks();
@@ -94,6 +95,7 @@ describe("perpetualElections", () => {
       mockFind = vi.fn().mockReturnValue({
         toArray: vi.fn().mockResolvedValue([]),
       });
+      mockGameState = vi.fn().mockResolvedValue(null);
 
       const { getDb } = await import("@/lib/mongodb");
       vi.mocked(getDb).mockResolvedValue({
@@ -101,9 +103,44 @@ describe("perpetualElections", () => {
           if (name === "elections") {
             return { find: mockFind, bulkWrite: mockBulkWrite };
           }
+          if (name === "gameState") return { findOne: mockGameState };
           return {};
         }),
       } as never);
+    });
+
+    it("locks the presidential method when an upcoming US race opens", async () => {
+      const now = new Date("2026-02-25T12:00:00Z");
+      const opening = {
+        _id: new ObjectId(),
+        electionType: "president",
+        countryId: "US",
+        status: "upcoming",
+        startTurn: 100,
+        endTurn: 200,
+      };
+      const active = { ...opening, _id: new ObjectId(), status: "active", startTurn: 90 };
+      mockGameState.mockResolvedValue({
+        usPresidentialAmendment: {
+          proposalId: "amendment",
+          method: "national_plurality",
+          ratifiedTurn: 99,
+        },
+      });
+      mockFind.mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([opening, active]),
+      });
+
+      const { advanceElectionTimers } = await import("@/lib/elections/scheduling");
+      await advanceElectionTimers(now, 100, mockResolvePrimaries);
+
+      const [ops] = mockBulkWrite.mock.calls[0];
+      expect(ops[0].updateOne.filter).toEqual({ _id: opening._id, status: "upcoming" });
+      expect(ops[0].updateOne.update.$set).toMatchObject({
+        status: "active",
+        usPresidentialMethod: "national_plurality",
+      });
+      expect(ops[1].updateOne.update.$set).not.toHaveProperty("usPresidentialMethod");
     });
 
     it("does not modify endTime/startTime/primaryEndTime (timers are absolute)", async () => {
@@ -1161,10 +1198,10 @@ describe("perpetualElections", () => {
       expect(mock.insertCalls.flat()).toHaveLength(0);
     });
 
-    it("spawns the next regular commons active-now with snap.endTurn + 240 end anchor right after snap resolves", async () => {
+    it("spawns the next regular commons active-now with snap.endTurn + 192 end anchor right after snap resolves", async () => {
       // Snap cycle 3 ended at LARP turn 348 (= currentTurn − 1, i.e. it just closed).
-      // Canonical post-snap cycle 4 endTurn = 348 + 240 = 588. The primary opens
-      // immediately (active now) rather than waiting for the canonical startTurn (540).
+      // Canonical post-snap cycle 4 endTurn = 348 + 192 = 540. The primary opens
+      // immediately (active now) rather than waiting for the canonical startTurn (492).
       const currentTurn = 349;
       const now = new Date("2026-04-01T00:00:00Z");
       const snapEnd = new Date(now.getTime() - 1 * MS); // turn 348 wallclock
@@ -1195,10 +1232,10 @@ describe("perpetualElections", () => {
       expect(inserted[0].status).toBe("active");
       expect(inserted[0].startTurn).toBe(currentTurn);
       expect(inserted[0].durationHours).toBe(48);
-      // endTurn = snap.endTurn (348) + 240 = 588 — snap-shift anchor preserved.
-      expect(inserted[0].endTurn).toBe(588);
+      // endTurn = snap.endTurn (348) + 192 = 540 — snap-shift anchor preserved.
+      expect(inserted[0].endTurn).toBe(540);
       expect(new Date(inserted[0].endTime!).getTime()).toBe(
-        now.getTime() + (588 - currentTurn) * MS
+        now.getTime() + (540 - currentTurn) * MS
       );
     });
 
@@ -1227,8 +1264,8 @@ describe("perpetualElections", () => {
       const { ensureUKElections } = await import("@/lib/elections/scheduling");
       await ensureUKElections(now);
       const inserted = mock.insertCalls.flat();
-      expect(inserted[0].endTurn).toBe(1468);
-      expect(inserted[0].electionYear).toBe(1982);
+      expect(inserted[0].endTurn).toBe(1420);
+      expect(inserted[0].electionYear).toBe(1981);
     });
 
     it("repairs an existing post-snap race's label without changing its deadline", async () => {
@@ -1301,12 +1338,11 @@ describe("perpetualElections", () => {
       await mountUKDb(mock);
       const { ensureUKElections } = await import("@/lib/elections/scheduling");
       await ensureUKElections(now);
-      expect(mock.insertCalls.flat()[0].shiftedScheduleEndTurn).toBe(1468);
+      expect(mock.insertCalls.flat()[0].shiftedScheduleEndTurn).toBe(1420);
     });
 
     it("keeps the snap-reset term clock for the Parliament after the post-snap one", async () => {
-      // The 1982 post-snap Parliament resolves. Its successor must land five
-      // years later (1987), not on the canonical 1990 cycle.
+      // Advance four years from the scheduled close of the older Parliament.
       const now = new Date("2026-10-09T14:00:00Z");
       const end = new Date(now.getTime() - MS);
       const resolved = {
@@ -1333,14 +1369,14 @@ describe("perpetualElections", () => {
       await ensureUKElections(now);
       const inserted = mock.insertCalls.flat();
       expect(inserted[0].cycle).toBe(8);
-      expect(inserted[0].endTurn).toBe(1707);
-      expect(inserted[0].electionYear).toBe(1987);
-      expect(inserted[0].shiftedScheduleEndTurn).toBe(1707);
+      expect(inserted[0].endTurn).toBe(1659);
+      expect(inserted[0].electionYear).toBe(1986);
+      expect(inserted[0].shiftedScheduleEndTurn).toBe(1659);
     });
 
     it("does NOT let an admin-accelerated regular commons drag the LARP calendar — cycle formula preserves canonical anchor", async () => {
       // Admin accelerated cycle 1 to resolve early at turn 100 (canonical was 267).
-      // Canonical cycle 2 must still end at 267 + 240 = 507 regardless of the admin edit.
+      // Canonical cycle 2 must still end at 267 + 192 = 459 regardless of the admin edit.
       const currentTurn = 101;
       const now = new Date("2026-04-01T00:00:00Z");
       const acceleratedEnd = new Date(now.getTime() - 1 * MS); // turn 100 wallclock
@@ -1369,10 +1405,10 @@ describe("perpetualElections", () => {
       // Primary opens immediately (active now); the calendar invariant is the endTurn.
       expect(inserted[0].status).toBe("active");
       expect(inserted[0].startTurn).toBe(currentTurn);
-      // Canonical cycle 2 endTurn = 267 + 240 = 507, ignoring admin acceleration
-      expect(inserted[0].endTurn).toBe(507);
+      // Canonical cycle 2 endTurn = 267 + 192 = 459, ignoring admin acceleration
+      expect(inserted[0].endTurn).toBe(459);
       expect(new Date(inserted[0].endTime!).getTime()).toBe(
-        now.getTime() + (507 - currentTurn) * MS
+        now.getTime() + (459 - currentTurn) * MS
       );
       expect(inserted[0].durationHours).toBe(48);
     });

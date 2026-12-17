@@ -31,7 +31,11 @@ import {
   buildRegionalProgramClaims,
   latestRegionalPoliciesByType,
 } from "@/lib/governmentFinance/regionalProgramClaims";
-import { settleRegionalBudget } from "@/lib/governmentFinance/rules/regionalSettlement";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { fiscalSupply } from "@/lib/appropriations/rules/programFunding";
+import { regionalFundedCosts } from "@/lib/appropriations/rules/regionalPolicies";
+import { computeSpendingMultiplier } from "@/lib/countries/uk/rules/regionalSpendingMultiplier";
+import { settleSuppliedRegionalBudget } from "@/lib/appropriations/rules/regionalSettlement";
 import { resolveAnnualRegionalGrantPool } from "@/lib/governmentFinance/grantTransfers";
 import type { ResetLawProgramDocument } from "@/lib/resetLegislation/program";
 import { buildResetRegionalProgramClaims } from "@/lib/resetLegislation/rules/regionalClaims";
@@ -215,47 +219,6 @@ function enactedRegionalPolicyCost(
 }
 
 /**
- * Compute a spending-derived target multiplier for value base drift.
- *
- * High spending relative to the centrist baseline pushes values up (investment
- * improves the area); low spending pushes them down (neglect erodes values).
- * Centrist option (#3, index 3) maps to multiplier 1.0.
- */
-function computeSpendingMultiplier(
-  spendingPolicies: StatePolicy[],
-  legTypeMap: Map<string, LegislationType>,
-  implementationByLegislationType?: ReadonlyMap<string, number>
-): number {
-  if (spendingPolicies.length === 0) return 1.0;
-
-  let totalWeight = 0;
-  let weightedSum = 0;
-
-  for (const policy of spendingPolicies) {
-    const legType = legTypeMap.get(policy.legislationTypeId);
-    if (!legType?.policyOptions) continue;
-    const optionIndex = legType.policyOptions.findIndex((o) => o.id === policy.policyOptionId);
-    if (optionIndex < 0) continue;
-
-    // Map option index to a multiplier: centrist (index 3) = 1.0
-    // 7 options: indices 0..6 map to multipliers 1.3, 1.2, 1.1, 1.0, 0.9, 0.8, 0.7
-    const optionCount = legType.policyOptions.length;
-    const centristIndex = Math.floor(optionCount / 2);
-    const deviation = centristIndex - optionIndex; // positive = left/high spending
-    const multiplier = 1.0 + deviation * 0.1;
-
-    const implementation = Math.max(
-      0,
-      Math.min(1, implementationByLegislationType?.get(policy.legislationTypeId) ?? 1)
-    );
-    weightedSum += 1 + (multiplier - 1) * implementation;
-    totalWeight += 1;
-  }
-
-  return totalWeight > 0 ? weightedSum / totalWeight : 1.0;
-}
-
-/**
  * Main turn processing function for UK regional budgets.
  *
  * Called once per turn. Fetches all UK regions, calculates budgets, detects
@@ -321,7 +284,25 @@ export async function processRegionalBudgets(
   const allLegTypeIds = [...new Set(allRegionalPolicies.map((p) => p.legislationTypeId))];
 
   const legTypes = await legislationTypesCollection(db)
-    .find({ _id: { $in: allLegTypeIds } })
+    .find(
+      { _id: { $in: allLegTypeIds } },
+      {
+        projection: {
+          administration: 1,
+          allowedScope: 1,
+          budgetCategory: 1,
+          countryScope: 1,
+          effectTarget: 1,
+          effectTargets: 1,
+          effectTargetsWeighted: 1,
+          isGrant: 1,
+          policyDomain: 1,
+          policyOptions: 1,
+          subCategory: 1,
+          taxRateChange: 1,
+        },
+      }
+    )
     .toArray();
   const materializedLegTypes = regionalFinanceEnabled ? withLawAdministration(legTypes) : legTypes;
   const legTypeMap = new Map(materializedLegTypes.map((lt) => [lt._id, lt]));
@@ -441,48 +422,60 @@ export async function processRegionalBudgets(
     const subsidyCosts = stateCostByStateId.get(region._id) ?? 0;
     enactedBillCosts += subsidyCosts;
 
+    const supply = fiscalSupply(
+      countryId,
+      existingBudget?.legislativeSupply,
+      turnNumber,
+      appropriationsStartTurn()
+    );
     const regionalSettlement =
-      regionalFinanceEnabled || regionResetPrograms.length > 0
-        ? settleRegionalBudget({
-            allowBorrowing: true,
-            availableBudget: budgetResult.totalBudget,
-            reservedNonProgramSpending: subsidyCosts,
-            claims: [
-              ...buildRegionalProgramClaims({
-                policies: spendingPolicies,
-                legislationTypes: materializedLegTypes,
-                annualCostByLegislationTypeId,
-                previousProgramIds: new Set(Object.keys(existingBudget?.programSettlements ?? {})),
-              }),
-              ...buildResetRegionalProgramClaims({
-                programs: regionResetPrograms,
-                previousProgramIds: new Set(Object.keys(existingBudget?.programSettlements ?? {})),
-              }),
-            ],
-          })
+      supply || regionalFinanceEnabled || regionResetPrograms.length > 0
+        ? settleSuppliedRegionalBudget(
+            {
+              allowBorrowing: true,
+              availableBudget: budgetResult.totalBudget,
+              reservedNonProgramSpending: subsidyCosts,
+              claims: [
+                ...buildRegionalProgramClaims({
+                  policies: spendingPolicies,
+                  legislationTypes: materializedLegTypes,
+                  annualCostByLegislationTypeId,
+                  previousProgramIds: new Set(
+                    Object.keys(existingBudget?.programSettlements ?? {})
+                  ),
+                }),
+                ...buildResetRegionalProgramClaims({
+                  programs: regionResetPrograms,
+                  previousProgramIds: new Set(
+                    Object.keys(existingBudget?.programSettlements ?? {})
+                  ),
+                }),
+              ],
+            },
+            supply,
+            existingBudget?.programSettlements
+          )
         : null;
-    const fundedBillCosts = regionalSettlement?.totalFunded ?? enactedBillCosts;
+    const fundedBillCosts =
+      supply && regionalSettlement
+        ? regionalFundedCosts(enactedBillCosts, regionalSettlement.programs, supply)
+        : (regionalSettlement?.totalFunded ?? enactedBillCosts);
     const unfundedBillCosts = Math.max(0, enactedBillCosts - fundedBillCosts);
 
     // d. Determine surplus/deficit
     const surplus = budgetResult.totalBudget - fundedBillCosts;
-    const isOverBudget = enactedBillCosts > budgetResult.totalBudget;
+    const isOverBudget = (supply ? fundedBillCosts : enactedBillCosts) > budgetResult.totalBudget;
     const previousTurnsOver = existingBudget?.turnsOverBudget ?? 0;
     const turnsOverBudget = isOverBudget ? previousTurnsOver + 1 : 0;
 
     // f. Drift property and commercial value bases
-    const implementationByLegislationType = regionalSettlement
-      ? new Map(
-          regionalSettlement.programs.map((program) => [
-            program.legislationTypeId,
-            program.implementationFactor,
-          ])
-        )
+    const settlementsByLaw = regionalSettlement
+      ? new Map(regionalSettlement.programs.map((program) => [program.legislationTypeId, program]))
       : undefined;
     const targetMultiplier = computeSpendingMultiplier(
       spendingPolicies,
       legTypeMap,
-      implementationByLegislationType
+      settlementsByLaw
     );
     const newPropertyValue = driftValueBase(
       propertyValuePerCapita,
@@ -509,7 +502,10 @@ export async function processRegionalBudgets(
       westminsterGrant: budgetResult.westminsterGrant,
       totalBudget: budgetResult.totalBudget,
       enactedBillCosts,
-      ...(regionalFinanceEnabled || resetLegislationV2Enabled || regionResetPrograms.length > 0
+      ...(supply ||
+      regionalFinanceEnabled ||
+      resetLegislationV2Enabled ||
+      regionResetPrograms.length > 0
         ? {
             fundedBillCosts,
             unfundedBillCosts,

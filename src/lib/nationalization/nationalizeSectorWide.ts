@@ -4,7 +4,7 @@ import { producerDebtAnchor } from "./rules/fundedOwnership";
 import { TIER_MULTIPLIER } from "./constants";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CorporationType } from "@/lib/constants/corporations";
 import {

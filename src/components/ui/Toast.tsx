@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 export type ToastVariant = "success" | "error" | "info" | "warning";
 
@@ -24,20 +24,16 @@ const variantStyles: Record<ToastVariant, string> = {
  */
 export function Toast({ message, variant = "success", duration = 4000, onClose }: ToastProps) {
   const [exiting, setExiting] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  const dismiss = () => {
-    if (exiting) return;
-    setExiting(true);
-    clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(onClose, 220);
-  };
+  const close = useEffectEvent(() => onClose());
 
   useEffect(() => {
-    timerRef.current = setTimeout(dismiss, duration);
-    return () => clearTimeout(timerRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [duration]);
+    if (exiting) {
+      const timer = setTimeout(() => close(), 220);
+      return () => clearTimeout(timer);
+    }
+    const timer = setTimeout(() => setExiting(true), duration);
+    return () => clearTimeout(timer);
+  }, [duration, exiting]);
 
   return (
     <div
@@ -51,7 +47,7 @@ export function Toast({ message, variant = "success", duration = 4000, onClose }
       <span className="flex-1">{message}</span>
       <button
         type="button"
-        onClick={dismiss}
+        onClick={() => setExiting(true)}
         aria-label="Dismiss notification"
         className="pointer-events-auto -mr-1 shrink-0 opacity-60 transition-opacity hover:opacity-100"
       >

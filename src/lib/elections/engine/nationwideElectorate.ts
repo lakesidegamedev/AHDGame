@@ -1,9 +1,7 @@
-import type {
-  State,
-  StateDemographics,
-  StateDemographicTurnout,
-  StatePartyOrg,
-} from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { Db } from "mongodb";
 import { getStatesCollection } from "@/lib/db/collections/states";
 import type { CountryId } from "@/lib/constants/countries";

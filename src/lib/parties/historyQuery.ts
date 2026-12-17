@@ -1,11 +1,11 @@
 import type { Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
+import type { CommitteeProposal } from "@/lib/db/types/committeeProposal";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type {
-  CommitteeProposal,
   PartyMembershipEvent,
   PartyMembershipEventReason,
-  PoliticalParty,
-} from "@/lib/db/types";
+} from "@/lib/db/types/partyMembershipEvent";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { committeeProposalsCollection } from "@/lib/db/repositories/committeeProposals";
 import { partyMembershipEventsCollection } from "@/lib/db/repositories/partyMembershipEvents";

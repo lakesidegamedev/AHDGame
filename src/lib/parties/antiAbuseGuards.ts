@@ -1,6 +1,8 @@
 import { customPartyMature } from "./rules/nppMaturation";
 import type { Db } from "mongodb";
-import type { Character, GameState, PoliticalParty, PurgeRejoinBlock } from "@/lib/db/types";
+import type { Character, PurgeRejoinBlock } from "@/lib/db/types/character";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { PURGE_REJOIN_COOLDOWN_TURNS } from "@/lib/constants/partyActions";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

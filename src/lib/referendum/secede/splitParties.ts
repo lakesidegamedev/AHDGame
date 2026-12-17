@@ -1,3 +1,9 @@
+import { statePartyCandidatesCollection } from "@/lib/db/repositories/statePartyCandidates";
+import { slateCandidatesCollection } from "@/lib/db/repositories/slateCandidates";
+import { partyPoliticalStrengthLedgerCollection } from "@/lib/db/repositories/partyPoliticalStrengthLedger";
+import { orgRegLedgerCollection } from "@/lib/db/repositories/orgRegLedger";
+import { billWhipsCollection } from "@/lib/db/repositories/billWhips";
+import { statePartyElectionsCollection } from "@/lib/db/repositories/statePartyElections";
 import { splitPartyOrgReserves } from "./rules/partyOrganization";
 /**
  * Reconcile a seceding region's parties to the new country's CONFIGURED MAJORS:
@@ -18,9 +24,6 @@ import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { TIER_LOSE_REGION_ORG_PCT } from "@/lib/parties/partyTier";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
-import type { Counter } from "@/lib/db/types/counter";
-import type { State } from "@/lib/db/types/state";
 import { populationWeights } from "./apportion";
 import { sovereigntyMemberRegionIds } from "../rules/sovereigntyRegions";
 import type { ObjectId } from "mongodb";
@@ -40,11 +43,11 @@ import { stateRegistrationPoolCollection } from "@/lib/db/repositories/stateRegi
 
 /** Region-party ledger collections dissolved on secession (the new country reseeds). */
 const REGION_PARTY_LEDGERS = [
-  "partyBudget",
-  "partyPoliticalStrengthLedger",
-  "orgRegLedger",
-  "billWhips",
-  "statePartyElections",
+  partyBudgetCollection,
+  partyPoliticalStrengthLedgerCollection,
+  orgRegLedgerCollection,
+  billWhipsCollection,
+  statePartyElectionsCollection,
 ] as const;
 
 export interface SplitPartiesResult {
@@ -147,8 +150,11 @@ export async function splitParties(
 
   // Snapshot both actor rosters before any party id changes can collide.
   const memberOps = async (collection: "characters" | "npps") => {
-    const members = await db
-      .collection(collection)
+    const roster =
+      collection === "characters"
+        ? charactersCollection<Document>(db)
+        : nppsCollection<Document>(db);
+    const members = await roster
       .find({ countryId: toCountryId }, { projection: { _id: 1, party: 1 } })
       .toArray();
     const ops = members.map((member) => ({
@@ -166,7 +172,7 @@ export async function splitParties(
       },
     }));
     if (ops.length && (plan.wholesale.length || plan.independentized.length))
-      await db.collection(collection).bulkWrite(ops);
+      await roster.bulkWrite(ops);
   };
   await memberOps("characters");
   await memberOps("npps");
@@ -372,8 +378,11 @@ export async function splitParties(
       }))
     );
   const remapRoster = async (collection: "statePartyCandidates" | "slateCandidates") => {
-    const rows = await db
-      .collection(collection)
+    const roster =
+      collection === "statePartyCandidates"
+        ? statePartyCandidatesCollection<Document>(db)
+        : slateCandidatesCollection<Document>(db);
+    const rows = await roster
       .find(
         {
           $or: [
@@ -388,7 +397,7 @@ export async function splitParties(
       )
       .toArray();
     if (rows.length)
-      await db.collection(collection).bulkWrite(
+      await roster.bulkWrite(
         rows.map((row) => ({
           updateOne: {
             filter: { _id: row._id },
@@ -425,7 +434,7 @@ export async function splitParties(
   // ── Dissolve the region's party-ledger history (the new country reseeds) ────
   for (const regionId of members) {
     for (const coll of REGION_PARTY_LEDGERS) {
-      await db.collection(coll).deleteMany({ stateId: regionId });
+      await coll<Document>(db).deleteMany({ stateId: regionId });
     }
   }
 

@@ -12,7 +12,7 @@
  * middle-heavy; Lehre/Berufsausbildung dominant qualification everywhere.
  */
 
-import type { DERegionLayer1 } from "@/lib/seeds/de/deRegionCensusData";
+import type { DERegionLayer1 } from "@/lib/countries/de/data/deRegionCensusData";
 
 export const deRegionCensusData1999: Record<string, DERegionLayer1> = {
   // ── Süden ──────────────────────────────────────────────────────────────────

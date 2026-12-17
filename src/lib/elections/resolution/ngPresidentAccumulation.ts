@@ -13,7 +13,10 @@
  */
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type { State, StatePartyOrg, ElectionVoteTally, ElectionCandidate } from "@/lib/db/types";
+import type { ElectionCandidate } from "@/lib/db/types/election";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { loadRegionalCampaignCells } from "@/lib/campaignTargeting/audience";
 import {
   combinedAds,

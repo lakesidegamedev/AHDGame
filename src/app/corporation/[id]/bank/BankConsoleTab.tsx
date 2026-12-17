@@ -94,39 +94,41 @@ export function BankConsoleTab({ corporationId, isCeo, liquidCurrencyCode, count
             liquidCurrencyCode={liquidCurrencyCode}
             countryId={countryId}
           />
-          {data.primaryUnderwritingEnabled && (
-            <section className="space-y-3 rounded-lg border border-border bg-surface p-4">
-              <div>
-                <h3 className="text-body-lg font-semibold">Funded underwriting receipts</h3>
-                <p className="mt-1 text-body-sm text-muted">
-                  Fees are recorded only after the market pays for equity or corporate bond units.
-                </p>
-              </div>
-              {data.underwritingReceipts?.length ? (
-                <ul className="divide-y divide-border">
-                  {[...data.underwritingReceipts].reverse().map((receipt) => (
-                    <li
-                      key={receipt.key}
-                      className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 text-body-sm"
-                    >
-                      <span>
-                        {receipt.issuerName} ·{" "}
-                        {receipt.instrumentType === "equity" ? "Shares" : "Corporate bond"} · T
-                        {receipt.turn}
-                      </span>
-                      <span className="tabular-nums">
-                        Gross{" "}
-                        {formatUnderwritingMoney(receipt.grossPlacedLocal, receipt.currencyCode)}
-                        {" · "}fee {formatUnderwritingMoney(receipt.feeLocal, receipt.currencyCode)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-body-sm text-muted">No funded placements yet.</p>
-              )}
-            </section>
-          )}
+          {data.primaryUnderwritingEnabled &&
+            (data.charter.type !== "retail" || (data.underwritingReceipts?.length ?? 0) > 0) && (
+              <section className="space-y-3 rounded-lg border border-border bg-surface p-4">
+                <div>
+                  <h3 className="text-body-lg font-semibold">Funded underwriting receipts</h3>
+                  <p className="mt-1 text-body-sm text-muted">
+                    Fees are recorded only after the market pays for equity or corporate bond units.
+                  </p>
+                </div>
+                {data.underwritingReceipts?.length ? (
+                  <ul className="divide-y divide-border">
+                    {[...data.underwritingReceipts].reverse().map((receipt) => (
+                      <li
+                        key={receipt.key}
+                        className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 text-body-sm"
+                      >
+                        <span>
+                          {receipt.issuerName} ·{" "}
+                          {receipt.instrumentType === "equity" ? "Shares" : "Corporate bond"} · T
+                          {receipt.turn}
+                        </span>
+                        <span className="tabular-nums">
+                          Gross{" "}
+                          {formatUnderwritingMoney(receipt.grossPlacedLocal, receipt.currencyCode)}
+                          {" · "}fee{" "}
+                          {formatUnderwritingMoney(receipt.feeLocal, receipt.currencyCode)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-body-sm text-muted">No funded placements yet.</p>
+                )}
+              </section>
+            )}
         </>
       ) : canMutate ? (
         <CharterIssueForm

@@ -2,7 +2,11 @@ import { committeeBallotClause } from "./leadershipVoterFilter";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getEligibleVoterSet } from "@/lib/parties/proposals";
-import type { NationalPartyElection, NationalPartyVote, PoliticalParty } from "@/lib/db/types";
+import type {
+  NationalPartyElection,
+  NationalPartyVote,
+} from "@/lib/db/types/nationalPartyElection";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { type CountryId } from "@/lib/constants/countries";
 import { applyOptionalCountryScope } from "./nationalPartyElectionScope";
 import { charactersCollection } from "@/lib/db/repositories/characters";

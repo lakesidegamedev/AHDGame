@@ -90,13 +90,20 @@ async function loadVoteContext(params: RouteParams["params"]): Promise<VoteConte
     return fail(403, "You cannot vote on approval of your own transaction.");
   }
 
-  // The target of a removal cannot vote on their own removal.
+  // The target of a removal or expulsion cannot vote on it.
   if (
     proposal.type === "removeOfficeHolder" &&
     proposal.removeOfficeHolder?.targetCharacterId &&
     characterId.equals(proposal.removeOfficeHolder.targetCharacterId)
   ) {
     return fail(403, "You cannot vote on your own removal");
+  }
+  if (
+    proposal.type === "expelMember" &&
+    proposal.expelMember?.targetCharacterId &&
+    characterId.equals(proposal.expelMember.targetCharacterId)
+  ) {
+    return fail(403, "You cannot vote on your own expulsion");
   }
 
   return {

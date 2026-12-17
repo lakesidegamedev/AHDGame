@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { errorResponse } from "@/lib/api/errors";
 
 /**

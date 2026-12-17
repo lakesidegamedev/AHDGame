@@ -8,7 +8,7 @@ vi.mock("@/lib/db/sessionDb", async (original) => ({
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 
 // National GDP per capita is a database read; pin it to the era baseline so
 // these tests keep exercising the pre-existing scalar of exactly 1.0.

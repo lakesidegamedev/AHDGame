@@ -7,12 +7,14 @@ import type { HazardTag } from "@/lib/db/types/crisis";
 import type { NormalAnchor } from "@/lib/era/metricCatalog";
 import type { AnchorBundle } from "@/lib/seeds/populationAnchors";
 import type { MetricPresetBundle } from "@/lib/seeds/metricPresets";
-import type { State, StateMetrics } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { RegionCensus } from "@/lib/seeds/regionCensusData";
 import type { EraId, ResetPresetId } from "@/lib/seeds/presetSelector";
 import type { CalibrationTarget } from "@/lib/seeds/calibration/types";
 import type { CabinetIdentity } from "@/lib/constants/cabinetIdentity";
-import type { CountryConfig, CountryId, EraCountryConfigOverride } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { CountryConfig, EraCountryConfigOverride } from "@/lib/constants/countryConfigTypes";
 import type { EconomyIdentity } from "@/lib/constants/economyIdentity";
 import type { ExecutiveSeal } from "@/lib/constants/executiveSeals";
 import type { ExecutiveSurfaceConfig } from "@/lib/constants/executiveSurface";
@@ -20,10 +22,10 @@ import type { IdentityText } from "@/lib/constants/institutionIdentity";
 import type { CostScaleAnchor } from "@/lib/budget/costs";
 import type { CabinetGroup } from "@/lib/constants/cabinetPositionGroups";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
-import type { CurrencyCode, MonetaryBaseline } from "@/lib/constants/currencies";
+import type { CurrencyCode, MonetaryBaseline } from "@/lib/constants/currencyCodes";
 import type { LegalStructureId } from "@/lib/constants/legalStructures";
 import type { GdpDenomination } from "@/lib/seeds/reference/gdpDenomination";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import type { Branch } from "@/lib/constants/military";
 import type { CountryCommandFlavor } from "@/lib/military/theaters";
 import type { EraMonetaryBaseline } from "@/lib/constants/monetaryEra";
@@ -34,19 +36,10 @@ import type { CensusLabelSet } from "@/lib/constants/regionCensusLabels";
 import type { TreasuryIdentity } from "@/lib/constants/treasuryIdentity";
 import type { LegislativeProcess } from "@/lib/legislature/process";
 import type { OrderOfBattleEntry } from "@/lib/seeds/reference/ordersOfBattle";
-import type { CountryElectionPhaseEntry } from "@/lib/turn/countryPhases";
 import type { MajorDefaultParty } from "@/lib/seeds/defaultPartyTiers";
-import type { SpawnElectionsHandler } from "@/lib/elections/scheduling/registry";
+import type { SpawnElectionsHandler } from "@/lib/elections/scheduling/types";
 import type { ShippingPreset } from "@/lib/world/eraRoster";
 import type { WorldEntityRegion } from "@/lib/world/worldEntityManifest";
-
-/*
- * The shape a country folder declares.
- *
- * Member types are defined here so no later phase references a type that does not
- * yet exist. Entry types are imported from their current homes rather than re-declared:
- * a second copy of a shape is a second thing to keep in sync.
- */
 
 /**
  * D2 -- identity and labels.
@@ -232,6 +225,12 @@ export interface CountryInstitutions {
   };
 }
 
+// Match the turn registry entry so country folders can declare phases independently.
+export interface CountryElectionPhaseEntry {
+  name: string;
+  fn: (gameNow: Date, currentTurn?: number) => Promise<unknown>;
+}
+
 /**
  * D3 -- elections.
  *
@@ -257,13 +256,6 @@ export interface CountryElections {
    */
   readonly majorDefaultParties?: MajorDefaultParty[];
   readonly billPhases?: unknown;
-  /**
-   * `{ name, fn }` per phase. The fn values are FUNCTIONS, so toEqual compares
-   * them by reference and the ordinary harness is blind -- see
-   * MOVED_THUNK_REGISTRIES. Typed as the registry's own entry type rather than a
-   * structural guess, because `fn: unknown` compiles in the folder and fails at
-   * the forwarder.
-   */
   readonly electionPhases?: CountryElectionPhaseEntry[];
   /**
    * ⚠️ OPTIONAL, BECAUSE SOME COUNTRIES APPORTION FROM THE LIVE REGIONS. East

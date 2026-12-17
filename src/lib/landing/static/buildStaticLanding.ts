@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getAuthUser } from "@/lib/auth";
 import { publicPageMetadata, SITE_BRAND, DEFAULT_SITE_DESCRIPTION } from "@/lib/siteMetadata";
@@ -8,7 +9,10 @@ import { formatNationList, nationKeywords, toEraId } from "@/lib/marketing/marke
 import { getMarketedWorldSafe } from "@/lib/marketing/marketedWorldServer";
 import { backgroundMacroFeatureIdsForPreset } from "@/lib/world/worldEntityMap";
 import { buildGovernmentTypeMap } from "@/lib/landing/governmentTypeMap";
-import { fetchDiscordInviteStats } from "@/lib/discord/inviteStats";
+import {
+  getCachedDiscordInviteStats,
+  refreshLandingDiscordInviteStats,
+} from "@/lib/discord/inviteStats";
 import { getEraConfig } from "@/components/landing/eraThemes";
 import { getEraFlavorCards } from "@/components/landing/flavorCards";
 import { globePosterBase } from "@/components/landing/globePosters";
@@ -23,9 +27,9 @@ export async function buildStaticLandingHtml(now: Date = new Date()): Promise<st
   const user = await getAuthUser();
   if (user) redirect("/profile");
 
-  const [snapshot, discordStats, world, t, tNav, tLayout, locale] = await Promise.all([
+  after(refreshLandingDiscordInviteStats);
+  const [snapshot, world, t, tNav, tLayout, locale] = await Promise.all([
     getCachedLandingData().catch(() => null),
-    fetchDiscordInviteStats().catch(() => null),
     getMarketedWorldSafe(),
     getTranslations("auth"),
     getTranslations("nav"),
@@ -82,7 +86,7 @@ export async function buildStaticLandingHtml(now: Date = new Date()): Promise<st
     government: Object.fromEntries(
       Object.entries(governmentTypes).map(([id, type]) => [id, type === "onePartyState"])
     ),
-    discord: discordStats,
+    discord: getCachedDiscordInviteStats(),
     flavorCards: getEraFlavorCards(seedYear),
     posterBase: globePosterBase(era.id, now),
     globe: buildGlobeConfig(era, new Set(macroIds), playerCounts),

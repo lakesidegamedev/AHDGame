@@ -3,6 +3,11 @@ import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (transactionDb: unknown) => unknown) => work(db),
+}));
+
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuth: vi.fn() }));
 vi.mock("@/lib/gameState", () => ({
@@ -527,7 +532,7 @@ describe("POST /api/country/[code]/central-bank/rate", () => {
 
     expect(res.status).toBe(200);
     expect(db.collection("centralBanks").updateOne).toHaveBeenCalledWith(
-      { _id: "UK" },
+      expect.objectContaining({ _id: "UK" }),
       expect.objectContaining({ $set: expect.objectContaining({ primeRate: 2.25 }) })
     );
   });
@@ -594,4 +599,20 @@ describe("POST /api/country/[code]/central-bank/rate", () => {
       if (status === 409) expect(db.collection("centralBanks").updateOne).not.toHaveBeenCalled();
     }
   );
+});
+
+it("returns a conflict and suppresses the webhook when the observed rate history changes", async () => {
+  const rateHistory = [{ newRate: 2 }];
+  await setup({ bank: makeMockBank({ rateHistory }) });
+  db.collection("centralBanks").updateOne.mockResolvedValue({ matchedCount: 0 });
+  const { POST } = await import("./route");
+  const { sendMultiCountryGameEvent } = await import("@/lib/discordWebhooks");
+  vi.mocked(sendMultiCountryGameEvent).mockClear();
+
+  expect((await POST(makeRequest({ rate: 2.25 }), ctx())).status).toBe(409);
+  expect(db.collection("centralBanks").updateOne).toHaveBeenCalledWith(
+    expect.objectContaining({ chairCharacterId, primeRate: 2, rateHistory }),
+    expect.anything()
+  );
+  expect(sendMultiCountryGameEvent).not.toHaveBeenCalled();
 });

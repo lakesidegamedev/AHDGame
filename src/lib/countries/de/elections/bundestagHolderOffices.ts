@@ -4,7 +4,9 @@
  * executive roles survive reconciliation through preserveExecutiveOffice.
  */
 import type { Db, AnyBulkWriteOperation, Filter } from "mongodb";
-import type { Character, ElectedOfficial, NPP, OfficeType } from "@/lib/db/types";
+import type { Character, OfficeType } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalytics";
 import { getExecutiveOfficeKeys } from "@/lib/elections/executiveOffice";
 import { preserveExecutiveOffice } from "@/lib/elections/resolution/generalResolutionHelpers";

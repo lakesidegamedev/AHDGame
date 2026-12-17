@@ -9,13 +9,15 @@ import { SubscribeButton } from "@/components/SubscribeButton";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { getPartyColor } from "@/lib/utils/politics";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
-import type { NewsCategory, NewsFeedType, ProfileBorderKey } from "@/lib/db/types";
+import type { NewsCategory, NewsFeedType } from "@/lib/db/types/newsPost";
+import type { ProfileBorderKey } from "@/lib/db/types/patreon";
 
 export interface SerializedPost {
   _id: string;
   authorId: string;
   authorSequentialId: number | null;
   authorName: string;
+  publisher?: { id: string; name: string };
   authorAvatarUrl: string | null;
   authorParty: string | null;
   authorBorderKey?: ProfileBorderKey | null;
@@ -317,6 +319,17 @@ export function NewsPost({
         )}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
+            {post.publisher && (
+              <>
+                <Link
+                  href={`/corporation/${post.publisher.id}`}
+                  className="font-semibold text-primary break-words hover:underline"
+                >
+                  {post.publisher.name}
+                </Link>
+                <span className="text-muted">by</span>
+              </>
+            )}
             {post.isSystem ? (
               <span className="font-medium text-primary">{post.authorName}</span>
             ) : (

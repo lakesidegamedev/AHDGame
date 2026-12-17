@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /** Hungary 1953 — Rákosi era; pop ~9.5M; GDP in millions of forint.
  *  Stalinist forced industrialization; Sztálinváros (Dunaújváros) steelworks; June 1953

@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { trRegions } from "./trRegions";
 import { allocatePopulationTotal } from "@/lib/seeds/rules/populationAllocation";
 import { scaleRegionalGdpToNational } from "@/lib/seeds/reference/rules/anchorBudget1991";

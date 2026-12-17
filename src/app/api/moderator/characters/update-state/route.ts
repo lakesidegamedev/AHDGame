@@ -6,7 +6,6 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { createModAuditLog } from "@/lib/modAuditLog";
 import { z } from "zod";
 import { MAX_REGION_ID_LENGTH } from "@/lib/constants/states";
-import type { State } from "@/lib/db/types";
 import { performRelocation } from "@/lib/character/performRelocation";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -55,7 +54,22 @@ export async function PATCH(request: Request) {
       return errorResponse(403, "Cannot perform actions on admin accounts");
     }
 
-    const character = await charactersCollection(db).findOne({ userId: user._id });
+    const character = await charactersCollection(db).findOne(
+      { userId: user._id },
+      {
+        projection: {
+          _id: 1,
+          name: 1,
+          homeState: 1,
+          countryId: 1,
+          currentOffice: 1,
+          party: 1,
+          partyJoinedAt: 1,
+          lastPartySwitchAt: 1,
+          careerHistory: 1,
+        },
+      }
+    );
     if (!character) {
       return errorResponse(404, `No character found for user '${username}'`);
     }
@@ -71,10 +85,13 @@ export async function PATCH(request: Request) {
     // Moderators move characters WITHIN their own country: scoping the lookup
     // to `character.countryId` both resolves the region and rejects
     // cross-country moves. This is the authoritative check on `homeState`.
-    const targetState = await statesCollection(db).findOne({
-      _id: homeState,
-      countryId: character.countryId,
-    });
+    const targetState = await statesCollection(db).findOne(
+      {
+        _id: homeState,
+        countryId: character.countryId,
+      },
+      { projection: { _id: 1, countryId: 1 } }
+    );
     if (!targetState) {
       // Name the country searched — "not found" is far more often the wrong
       // country picked than a bad id. See the admin twin of this route.

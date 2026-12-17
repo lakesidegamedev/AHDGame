@@ -14,7 +14,7 @@ import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
  */
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import type { Referendum } from "@/lib/db/types/referendum";
 import { getReferendumCollection } from "@/lib/db/collections/referendum";
 import { DECLINE_COOLDOWN_TURNS } from "@/lib/constants/referendum";

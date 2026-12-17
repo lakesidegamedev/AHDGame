@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { AD_MAX_COVERAGE_BONUS } from "./rules/coverage";
 import { processAdvertisingTurn } from "./settlementTurn";

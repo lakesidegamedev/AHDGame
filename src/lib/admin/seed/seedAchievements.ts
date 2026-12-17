@@ -1,6 +1,7 @@
 import { ObjectId, type Db } from "mongodb";
 import { logWarning } from "@/lib/utils/errorLog";
-import type { Achievement, User } from "@/lib/db/types";
+import type { Achievement } from "@/lib/db/types/achievement";
+import type { User } from "@/lib/db/types/user";
 import { getAchievementDocsForSeed } from "@/lib/seeds/achievements";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";

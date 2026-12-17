@@ -49,6 +49,7 @@ async function setup({
     toArray: async () => officials,
   });
   db.collectionMocks["politicalParties"]!.find.mockReturnValue({
+    project: vi.fn().mockReturnThis(),
     toArray: async () => parties,
   });
   db.collectionMocks["elections"]!.find.mockReturnValue({

@@ -1,4 +1,4 @@
-import type { MetricPresetBundle } from "@/lib/seeds/ng/ngMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/ng/data/ngMetricPresets";
 
 /**
  * 1953 Nigeria — British Crown Colony (Federation of Nigeria; independence 1960). Macpherson

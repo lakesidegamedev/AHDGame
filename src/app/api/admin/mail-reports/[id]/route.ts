@@ -6,7 +6,7 @@ import { requireModerator } from "@/lib/api/requireModerator";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { createNotification } from "@/lib/notifications";
-import type { PlayerMail, PlayerMailReport } from "@/lib/db/types";
+import type { PlayerMail, PlayerMailReport } from "@/lib/db/types/playerMail";
 import { withdrawAllCandidatesForUser } from "@/lib/elections/withdrawBannedCandidates";
 import { cleanupPartyElectionsForBannedUser } from "@/lib/elections/cleanupPartyElectionsForBannedUser";
 import { vacatePartyLeadershipForBannedUser } from "@/lib/elections/vacatePartyLeadershipForBannedUser";

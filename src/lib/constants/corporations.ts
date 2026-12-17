@@ -53,6 +53,7 @@ export {
   getSprawlModifier,
   getLogisticsShippingMultiplier,
   isSprawlExemptSectorType,
+  sprawlScaleForSectorType,
   computeAllMarginModifiers,
   sectorPolicyTargetMatches,
 } from "@/lib/corporations/rules/corporationEconomy";

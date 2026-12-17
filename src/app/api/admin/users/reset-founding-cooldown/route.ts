@@ -5,7 +5,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
 import type { Document } from "mongodb";

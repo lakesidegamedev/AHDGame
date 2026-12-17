@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { deRegions1953 } from "@/lib/seeds/de/deRegions1953";
+import { deRegions1953 } from "@/lib/countries/de/data/deRegions1953";
 import { DE_WAHLKREIS_SEATS } from "@/lib/constants/states";
 import { getCountryConfig } from "@/lib/constants/countries";
 

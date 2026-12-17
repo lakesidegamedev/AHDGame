@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { useInboxData } from "./useInboxData";
 import { InboxClient } from "./InboxClient";
-import type { InboxItem } from "@/lib/inbox";
+import type { InboxItem } from "@/lib/inbox/inboxItem";
 
 vi.mock("./useInboxData", () => ({ INBOX_NOTIFICATION_LIMIT: 100, useInboxData: vi.fn() }));
 vi.mock("@/hooks/useGameEvents", () => ({ useGameTurnStatus: () => ({ currentTurn: 12 }) }));
@@ -144,6 +144,26 @@ it("can focus notifications on urgent and actionable items", () => {
   fireEvent.click(screen.getByRole("checkbox", { name: "Priority only" }));
   expect(screen.queryByRole("button", { name: "Archive Title routine" })).toBeNull();
   expect(screen.getByRole("button", { name: "Archive Title urgent" })).toBeTruthy();
+});
+
+it("archives both sides of a mail thread from the player's inbox", async () => {
+  const thread: InboxItem = {
+    ...notif("thread"),
+    kind: "mail",
+    messages: [
+      { id: "sent1", from: "you", time: new Date().toISOString(), body: "hello" },
+      { id: "received1", from: "them", time: new Date().toISOString(), body: "reply" },
+    ],
+  };
+  mockUseInboxData.mockReturnValue(hookResult([thread], vi.fn()));
+  mockFetch(() => okJson({ success: true }));
+  render(<InboxClient />);
+  fireEvent.click(screen.getAllByText("Title thread")[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+  await waitFor(() => {
+    expect(global.fetch).toHaveBeenCalledWith("/api/mail/sent/sent1", { method: "DELETE" });
+    expect(global.fetch).toHaveBeenCalledWith("/api/mail/received1", { method: "DELETE" });
+  });
 });
 
 describe("InboxClient handleMarkAllRead", () => {

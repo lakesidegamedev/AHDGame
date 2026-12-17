@@ -9,7 +9,7 @@ import {
 import type { CountryId } from "@/lib/constants/countries";
 import type { CorporationType } from "@/lib/constants/corporations";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 
 const TYPE: CorporationType = "energy";
 const fx = new Map<CurrencyCode, number>([["USD" as CurrencyCode, 1]]);

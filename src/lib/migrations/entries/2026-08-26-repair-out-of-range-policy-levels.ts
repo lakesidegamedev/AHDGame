@@ -1,5 +1,7 @@
 import type { Db, Document, Filter } from "mongodb";
-import type { GovernorExecutiveOrder, LegislationType, StatePolicy } from "@/lib/db/types";
+import type { GovernorExecutiveOrder } from "@/lib/db/types/governorExecutiveOrder";
+import type { LegislationType } from "@/lib/db/types/legislation";
+import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import type { Migration, MigrationResult } from "../types";
 import { ladderBounds } from "@/lib/legislature/policyLadder";
 import { policyFieldsFromOption } from "@/lib/governorOffice/orders/revertPolicy";

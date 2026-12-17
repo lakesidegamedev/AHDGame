@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
+import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -68,6 +69,8 @@ export async function POST(request: Request, { params }: RouteParams) {
       // CEO check
       const ceoCheck = requireCeo(corporation, auth.user);
       if (ceoCheck) return ceoCheck;
+      const pause = await requireCorporationActionsEnabled(db);
+      if (pause) return pause;
 
       // Private corps only
       if (!corporation.isPrivate) {
@@ -88,10 +91,23 @@ export async function POST(request: Request, { params }: RouteParams) {
 
       // Load CEO character to get cash balance and home currency.
       if (!auth.user.activeCharacterId) return errorResponse(404, "Active character not found");
-      const character = await charactersCollection(db).findOne({
-        _id: new ObjectId(auth.user.activeCharacterId),
-        userId: new ObjectId(auth.user.userId),
-      });
+      const character = await charactersCollection(db).findOne(
+        {
+          _id: new ObjectId(auth.user.activeCharacterId),
+          userId: new ObjectId(auth.user.userId),
+        },
+        {
+          projection: {
+            _id: 1,
+            name: 1,
+            countryId: 1,
+            cashOnHand: 1,
+            "currencyBalances.personal": 1,
+            createdTurn: 1,
+            createdAt: 1,
+          },
+        }
+      );
       if (!character) {
         return errorResponse(404, "Character not found");
       }

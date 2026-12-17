@@ -1,7 +1,7 @@
 /**
  * Corporation-turn glue between last turn's state-scoped shipping money
  * (from the sourcing pass via sourcingNetworkLoad) and the per-sector
- * apportionment in `@/lib/logistics/freightBilling`.
+ * apportionment in `@/lib/logistics/rules/freightBilling`.
  *
  * This file derives each sector's billing-relevant physical units via
  * `computeSectorCommodityUnits` (the ledger's per-sector twin) and hands the
@@ -15,7 +15,7 @@ import {
   apportionFreightBilling,
   type FreightBillingApportionment,
   type FreightBillingSectorUnits,
-} from "@/lib/logistics/freightBilling";
+} from "@/lib/logistics/rules/freightBilling";
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import {
   fxRateForSectorHostFromMap,
@@ -42,6 +42,7 @@ import { eraForPreset } from "@/lib/seeds/presetSelector";
  * paid for it.
  */
 export function buildFreightBillingBySector(args: {
+  sharedCache?: Pick<import("./sectorTurnSharedCache").SectorTurnSharedCache, "strategyRatesFor">;
   lookups: Pick<
     CorporationLookups,
     | "preset"
@@ -106,28 +107,8 @@ export function buildFreightBillingBySector(args: {
         if (!stateCharges && !(stateRevenue > 0) && !ownRouteCharges && !groupRouteCharge) continue;
         const hostCode = resolveSectorHostCurrencyCode(sector, corp);
         const hostRate = fxRateForSectorHostFromMap(sector, corp, lookups.exchangeRatesByCurrency);
-        // Only the flow fields are read, so build that shape instead of
-        // copying the whole sector document once per billed sector.
         const units = computeSectorCommodityUnits(
-          {
-            _id: sector._id,
-            sectorType: sector.sectorType,
-            stateId: sector.stateId,
-            revenue: sector.revenue,
-            strategyId: sector.strategyId,
-            transitionFromStrategyId: sector.transitionFromStrategyId,
-            transitionStartTurn: sector.transitionStartTurn,
-            revenueAnchor: readCorpEconomicAnchor(sector.revenue, hostCode, hostRate),
-            producedUnits: sector.producedUnits,
-            capacityUnits: sector.operatingCapacityUnits ?? sector.capitalStock,
-            mothballed: sector.mothballed,
-            productionPolicyLevel: sector.productionPolicyLevel,
-            embargoSuspended: sector.embargoSuspended,
-            embargoExportExposure: sector.embargoExportExposure,
-            militaryDivertedFraction: sector.militaryDivertedFraction,
-            militaryDivertedTurn: sector.militaryDivertedTurn,
-            countryId: sector.countryId,
-          },
+          sector,
           currentTurn,
           {
             preset: lookups.preset,
@@ -138,6 +119,14 @@ export function buildFreightBillingBySector(args: {
             currentYear,
             commandEconomyEnabled,
             stateResourcesByState: lookups.stateResourceCapacityByState,
+          },
+          {
+            revenueAnchor: readCorpEconomicAnchor(sector.revenue, hostCode, hostRate),
+            capacityUnits: sector.operatingCapacityUnits ?? sector.capitalStock,
+            strategyRates:
+              plantsEnabled && sector.mothballed === true
+                ? undefined
+                : args.sharedCache?.strategyRatesFor(sector, currentTurn, false),
           }
         );
         // Zero-demand/zero-supply sectors still enter: the apportionment

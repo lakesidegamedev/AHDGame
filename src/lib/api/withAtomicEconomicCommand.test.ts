@@ -31,6 +31,31 @@ describe("atomic economic commands", () => {
     expect(f.memory.collection("wallets").docs.map((row) => row.cash)).toEqual([100, 0]);
     expect(announced).toBe(false);
   });
+  it("commits an explicit conflict and runs its effect after commit", async () => {
+    const f = fixture();
+    const observed: string[] = [];
+    const startSession = f.db.client.startSession.bind(f.db.client);
+    f.db.client.startSession = () => {
+      const session = startSession();
+      const withTransaction = session.withTransaction.bind(session);
+      session.withTransaction = async (work, options) => {
+        const result = await withTransaction(work, options);
+        observed.push("commit");
+        return result;
+      };
+      return session;
+    };
+    const response = await withAtomicEconomicCommand(f.db, async (db) => {
+      await db.collection("referrals").insertOne({ state: "pending" });
+      await afterCommit(db, () => observed.push("notification"));
+      return { committedConflict: new Response("under review", { status: 409 }) };
+    });
+
+    expect(response.status).toBe(409);
+    expect(f.memory.collection("referrals").docs).toHaveLength(1);
+    expect(observed).toEqual(["commit", "notification"]);
+  });
+
   it("does not mutate an active or abandoned processing snapshot", async () => {
     const f = fixture();
     await f.memory

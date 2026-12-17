@@ -1,7 +1,8 @@
 import type { Db } from "mongodb";
-import type { StatePartyOrg, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { UK_REGIONS } from "@/lib/constants/uk";
+import { UK_REGIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 

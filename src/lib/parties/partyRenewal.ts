@@ -17,7 +17,8 @@ import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { loadCountryTiers } from "@/lib/country/countryTier";
-import type { Election, PoliticalParty } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { PoliticalParty } from "@/lib/db/types/party";
 
 import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { PartyRenewalEvent, PartyRenewalState } from "@/lib/db/types/partyRenewal";

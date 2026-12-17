@@ -40,12 +40,12 @@ import {
   isPresidentialGovernmentType,
 } from "@/lib/constants/countries";
 import type { CountryId } from "@/lib/constants/countries";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { GameState } from "@/lib/db/types/gameState";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getFullSimulationCountryIds } from "@/lib/country/countryTier";
-import { isPlannedEconomy, plannedShare } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy, plannedShare } from "@/lib/economy/rules/commandEconomy";
 import { loadConditionsSignal } from "@/lib/turn/npp/billSponsorship";
 import { getNppAutonomyLevel, nppAutonomyAtLeast, nppAutonomyLevelAtLeast } from "./featureFlag";
 import { NPP_ENGINE_LEVEL } from "./engineVersion";

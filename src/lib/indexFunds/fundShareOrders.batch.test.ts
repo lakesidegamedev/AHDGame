@@ -12,6 +12,7 @@ import {
   cancelFundShareOrder,
   cancelFundShareOrdersBatch,
   placeFundQuotesBatch,
+  placeFacilityQuoteChunk,
   placeFundShareBuyOrder,
   placeFundShareSellOrder,
   type FundQuotePlacement,
@@ -84,12 +85,62 @@ describe("batched fund quote placement", () => {
     return { corp: corp(i), shares, limitPriceLocal: price };
   }
 
+  it("applies fractional bid debits in the same arithmetic order as individual bids", async () => {
+    const one = world();
+    const batch = world();
+    const fractional = [bid(0, 1, 0.01), bid(1, 1, 0.01)];
+    for (const order of fractional) await placeFundShareBuyOrder(one.db, order);
+    await placeFundQuotesBatch(
+      batch.db,
+      fund,
+      fractional.map((order) => ({ bid: order })),
+      new Map(),
+      { sequentialCashDebits: true }
+    );
+    expect(state(batch.memory)).toEqual(state(one.memory));
+
+    const facility = world();
+    await placeFundQuotesBatch(
+      facility.db,
+      fund,
+      fractional.map((order) => ({ bid: order })),
+      new Map()
+    );
+    expect(state(facility.memory).cash).toBe(100 - (0.01 + 0.01));
+  });
+
+  it("batches an ask with a retained bid and a bid with a retained ask", async () => {
+    const { db, memory } = world();
+    await placeFundShareBuyOrder(db, bid(0, 3, 10));
+    await placeFundShareSellOrder(db, { ...ask(1, 4, 12), fund });
+
+    const placed = await placeFacilityQuoteChunk(
+      db,
+      [{ fundId: FUND_ID, placements: [{ ask: ask(0, 3, 12) }, { bid: bid(1, 4, 10) }] }],
+      { turnLengthMinutes: 60, ratesByCurrency: new Map([["USD", 1]]) }
+    );
+
+    expect(placed?.[0].map((row) => [row.bid?.ok, row.ask?.ok])).toEqual([
+      [undefined, true],
+      [true, undefined],
+    ]);
+    expect(state(memory)).toMatchObject({
+      cash: 30,
+      orders: [
+        [String(CORPS[0]), "buy", 3, 10, 30, "open"],
+        [String(CORPS[1]), "sell", 4, 12, 0, "open"],
+        [String(CORPS[0]), "sell", 3, 12, 0, "open"],
+        [String(CORPS[1]), "buy", 4, 10, 40, "open"],
+      ],
+    });
+  });
+
   it("makes the same decisions, debits and orders as placing quotes one at a time", async () => {
     const one = world();
     const ledger: TxInput[] = [];
     for (const placement of placements) {
       const placedBid = await placeFundShareBuyOrder(one.db, {
-        ...placement.bid,
+        ...placement.bid!,
         ledgerSink: ledger,
         txSink: [],
       });
@@ -100,7 +151,7 @@ describe("batched fund quote placement", () => {
     const batch = world();
     const placed = await placeFundQuotesBatch(batch.db, fund, placements, new Map());
     expect(placed).not.toBeNull();
-    expect(placed!.results.map((r) => [r.bid.ok, r.ask?.ok])).toEqual([
+    expect(placed!.results.map((r) => [r.bid?.ok, r.ask?.ok])).toEqual([
       [true, true],
       [false, undefined],
       [true, false],

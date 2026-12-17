@@ -8,14 +8,17 @@ import { IE_GEOGRAPHY } from "@/lib/countries/ie/geography";
 import { CA_GEOGRAPHY } from "@/lib/countries/ca/geography";
 import { selectPresetBundle, selectPresetBundleOptional } from "@/lib/seeds/presetSelector";
 import { applyMetricPresetToMetrics, getRegionMetricPresets } from "@/lib/seeds/metricPresets";
-import { applyEra1953Adjustments } from "@/lib/seeds/reference/stateMetricsEra1953";
-import { stateMetrics1953 } from "@/lib/seeds/reference/stateMetrics1953";
-import { stateMetrics1979 } from "@/lib/seeds/reference/stateMetrics1979";
-import { stateMetrics1991, applyEra1991Adjustments } from "@/lib/seeds/reference/stateMetrics1991";
-import { stateMetrics1999 } from "@/lib/seeds/reference/stateMetrics1999";
-import { stateMetrics2007 } from "@/lib/seeds/reference/stateMetrics2007";
-import { stateMetrics2023 } from "@/lib/seeds/reference/stateMetrics2023";
-import { stateMetrics2027 } from "@/lib/seeds/reference/stateMetrics2027";
+import { applyEra1953Adjustments } from "@/lib/countries/us/data/usStateMetricsEra1953";
+import { stateMetrics1953 } from "@/lib/countries/us/data/usStateMetrics1953";
+import { stateMetrics1979 } from "@/lib/countries/us/data/usStateMetrics1979";
+import {
+  stateMetrics1991,
+  applyEra1991Adjustments,
+} from "@/lib/countries/us/data/usStateMetrics1991";
+import { stateMetrics1999 } from "@/lib/countries/us/data/usStateMetrics1999";
+import { stateMetrics2007 } from "@/lib/countries/us/data/usStateMetrics2007";
+import { stateMetrics2023 } from "@/lib/countries/us/data/usStateMetrics2023";
+import { stateMetrics2027 } from "@/lib/countries/us/data/usStateMetrics2027";
 import type { ModeledOpeningCountry } from "./rules";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { getRegionCensusData } from "@/lib/seeds/regionCensusData";

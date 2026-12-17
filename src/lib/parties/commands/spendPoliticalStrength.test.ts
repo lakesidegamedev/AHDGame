@@ -4,7 +4,7 @@ import { NATIONAL_GEOGRAPHY_SENTINEL, spendPoliticalStrength } from "./spendPoli
 import {
   PRESSURE_LADDER_INCREMENT,
   PRESSURE_LADDER_MAX_VALUE,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+} from "@/lib/politicalStrength/strengthConstants";
 
 interface FakeStateRow {
   _id: string;

@@ -11,7 +11,7 @@ import { checkRateLimit, rateLimitResponse, SAVINGS_WALLET_LIMITS } from "@/lib/
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
-import { isLineOfCreditEnabled } from "@/lib/lineOfCredit/featureFlag";
+import { loadBankingPolicy } from "@/lib/banking/policy";
 import { getGameState } from "@/lib/gameState";
 import { insertLocLedgerEntry } from "@/lib/lineOfCredit/ledger";
 import { ZOD_ACTIVE_CURRENCY_ENUM } from "@/lib/constants/currencies";
@@ -44,13 +44,16 @@ export async function POST(request: Request) {
 
     const baseDb = await getDb();
     return await withAtomicEconomicCommand(baseDb, async (db) => {
-      const [forexEnabled, locEnabled] = await Promise.all([
-        isForexEnabled(),
-        isLineOfCreditEnabled(),
-      ]);
+      const [forexEnabled, policy] = await Promise.all([isForexEnabled(), loadBankingPolicy(db)]);
 
-      if (!locEnabled) {
+      if (!policy.lineOfCredit) {
         return errorResponse(404, "Line of credit is not available");
+      }
+      if (policy.personalLocClosed) {
+        return errorResponse(
+          403,
+          "New personal central bank borrowing is closed. Apply at a commercial bank instead."
+        );
       }
       const character = await getCharacterByUserId(db, auth.user.userId);
       if (!character) {
@@ -114,7 +117,10 @@ export async function POST(request: Request) {
 
       const gameState = await getGameState(db);
       const turn = gameState?.currentTurn ?? 0;
-      const after = await charactersCollection(db).findOne({ _id: character._id });
+      const after = await charactersCollection(db).findOne(
+        { _id: character._id },
+        { projection: { lineOfCredit: 1 } }
+      );
       if (after?.lineOfCredit) {
         await insertLocLedgerEntry(db, {
           characterId: character._id,

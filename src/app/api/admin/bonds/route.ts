@@ -8,7 +8,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { withAdminAuth } from "@/lib/api/withAdminAuth";
 import { handleRouteError } from "@/lib/api/errors";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { corpCapitalToAnchor, loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";

@@ -25,7 +25,8 @@ import {
 } from "@/lib/livingConflict/globalResponse";
 import { loadCrisisV2Summaries, type CrisisV2Summary } from "@/lib/crises/queries/crisisV2View";
 import type { CampaignRequirementResult } from "@/lib/livingConflict/campaign";
-import type { CampaignCapabilitySnapshot } from "@/lib/db/types/livingConflictCampaign";
+import { loadConflictStates } from "@/lib/livingConflict/driver";
+import { emptyConflictState } from "@/lib/livingConflict/engine";
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { statesCollection } from "@/lib/db/repositories/states";
 
@@ -74,18 +75,6 @@ export async function GET(request: Request) {
 
     const crises = await crisesCollection(db).find(filter).toArray();
 
-    // Every crisis in this response is answered by the same character, so the
-    // capability snapshot is identical across all of them. Memoised per country
-    // so it is loaded at most once: otherwise each open global response repeats
-    // the same budget, approval and militaryUnits reads on a feed every player
-    // polls once a minute.
-    const capabilityByCountry = new Map<string, Promise<CampaignCapabilitySnapshot>>();
-    const responderCapability = (country: string): Promise<CampaignCapabilitySnapshot> => {
-      const pending = capabilityByCountry.get(country) ?? loadCampaignCapability(db, country);
-      capabilityByCountry.set(country, pending);
-      return pending;
-    };
-
     // A crisis is "local" to this character when its scope reaches them directly.
     const isLocalCrisis = (crisis: Crisis): boolean => {
       if (crisis.scope === "global") return true;
@@ -102,101 +91,116 @@ export async function GET(request: Request) {
 
     const v2ByCrisisId = await loadCrisisV2Summaries(db, crises, character._id);
 
-    // Enrich with interaction data
-    const enriched: ActiveCrisisForCharacter[] = await Promise.all(
-      crises.map(async (crisis: Crisis) => {
-        const interaction = crisis.interactionDefinition
-          ? (interactionByCrisisId.get(crisis._id.toString()) ?? null)
-          : null;
+    const enriched = crises.map((crisis): ActiveCrisisForCharacter => {
+      const interaction = crisis.interactionDefinition
+        ? (interactionByCrisisId.get(crisis._id.toString()) ?? null)
+        : null;
 
-        const storedCurrentNode = interaction
-          ? (interaction.decisionTree.find((n) => n.nodeId === interaction.currentNodeId) ?? null)
-          : null;
-        const currentNode =
-          storedCurrentNode && crisis.globalResponse && countryId
-            ? {
-                ...storedCurrentNode,
-                options: optionsForGlobalResponder(crisis, storedCurrentNode, countryId),
-              }
-            : storedCurrentNode;
+      const storedCurrentNode = interaction
+        ? (interaction.decisionTree.find((n) => n.nodeId === interaction.currentNodeId) ?? null)
+        : null;
+      const currentNode =
+        storedCurrentNode && crisis.globalResponse && countryId
+          ? {
+              ...storedCurrentNode,
+              options: optionsForGlobalResponder(crisis, storedCurrentNode, countryId),
+            }
+          : storedCurrentNode;
 
-        // Multi-responder (global choice) crises: each country's leader answers once. A leader whose country already responded cannot act.
-        const multiResponder = !!currentNode && isMultiResponderNode(crisis, currentNode);
-        const alreadyResponded =
-          multiResponder && countryId
-            ? (interaction!.leaderResponses ?? []).some((r) => r.countryId === countryId)
-            : false;
-
-        const canInteract =
-          currentNode && !interaction?.resolvedAt
-            ? canCharacterInteract(
-                currentNode,
-                characterRoles,
-                countryId,
-                crisisDecisionRegion(character)
-              ) &&
-              canRespondToCrisis(crisis, currentNode, countryId, crisisDecisionRegion(character)) &&
-              !alreadyResponded &&
-              (!crisis.globalResponse || !!globalResponseRoleFor(crisis, countryId))
-            : false;
-
-        const timeRemainingMinutes = interaction?.decisionDeadline
-          ? Math.max(0, Math.ceil((interaction.decisionDeadline.getTime() - Date.now()) / 60_000))
-          : null;
-
-        const hasContributed = interaction
-          ? interaction.contributors.some(
-              (c) => c.characterId.toString() === character._id.toString()
-            )
+      // Multi-responder (global choice) crises: each country's leader answers once. A leader whose country already responded cannot act.
+      const multiResponder = !!currentNode && isMultiResponderNode(crisis, currentNode);
+      const alreadyResponded =
+        multiResponder && countryId
+          ? (interaction!.leaderResponses ?? []).some((r) => r.countryId === countryId)
           : false;
 
-        // Only worth loading when the card will actually render the buttons.
-        const optionAvailability =
-          canInteract && currentNode && crisis.globalResponse && countryId
-            ? await optionAvailabilityForGlobalResponder(
-                db,
-                crisis,
-                countryId,
-                currentNode.options ?? [],
-                await responderCapability(countryId)
-              )
-            : null;
+      const canInteract =
+        currentNode && !interaction?.resolvedAt
+          ? canCharacterInteract(
+              currentNode,
+              characterRoles,
+              countryId,
+              crisisDecisionRegion(character)
+            ) &&
+            canRespondToCrisis(crisis, currentNode, countryId, crisisDecisionRegion(character)) &&
+            !alreadyResponded &&
+            (!crisis.globalResponse || !!globalResponseRoleFor(crisis, countryId))
+          : false;
 
-        // Covert campaign choices are redacted from every government but their
-        // author until they are exposed. The crisis page does this on its own
-        // interaction read; this feed carries the same document and has to
-        // agree, or the Actions poll becomes the cheaper way to read the ledger
-        // the crisis page hides.
-        // Fail closed on a character with no country: there is no viewer nation
-        // to compare against, so nothing can be judged theirs to read. The
-        // crisis page resolves that case to an empty list too.
-        const visibleInteraction =
-          interaction && interaction.leaderResponses?.length
-            ? {
-                ...interaction,
-                leaderResponses: countryId
-                  ? visibleGlobalResponses(interaction.leaderResponses, countryId)
-                  : [],
-              }
-            : interaction;
+      const timeRemainingMinutes = interaction?.decisionDeadline
+        ? Math.max(0, Math.ceil((interaction.decisionDeadline.getTime() - Date.now()) / 60_000))
+        : null;
 
-        return {
-          crisis,
-          interaction: visibleInteraction,
-          currentNode,
-          canInteract,
-          timeRemainingMinutes,
-          hasContributed,
-          optionAvailability,
-          v2: v2ByCrisisId.get(crisis._id.toString()) ?? null,
-        };
-      })
-    );
+      const hasContributed = interaction
+        ? interaction.contributors.some(
+            (c) => c.characterId.toString() === character._id.toString()
+          )
+        : false;
+
+      // Covert campaign choices are redacted from every government but their
+      // author until they are exposed. The crisis page does this on its own
+      // interaction read; this feed carries the same document and has to
+      // agree, or the Actions poll becomes the cheaper way to read the ledger
+      // the crisis page hides.
+      // Fail closed on a character with no country: there is no viewer nation
+      // to compare against, so nothing can be judged theirs to read. The
+      // crisis page resolves that case to an empty list too.
+      const visibleInteraction =
+        interaction && interaction.leaderResponses?.length
+          ? {
+              ...interaction,
+              leaderResponses: countryId
+                ? visibleGlobalResponses(interaction.leaderResponses, countryId)
+                : [],
+            }
+          : interaction;
+
+      return {
+        crisis,
+        interaction: visibleInteraction,
+        currentNode,
+        canInteract,
+        timeRemainingMinutes,
+        hasContributed,
+        optionAvailability: null,
+        v2: v2ByCrisisId.get(crisis._id.toString()) ?? null,
+      };
+    });
 
     const affecting = enriched
       .filter((e) => shouldShowCrisisOnActionsPage(e, isLocalCrisis(e.crisis)))
       .sort(compareActionsPageCrises)
       .map(sanitizeCrisisForActionsPage);
+
+    if (countryId) {
+      const actionable = affecting.flatMap((entry) => {
+        const conflictKey = entry.crisis.globalResponse?.conflictKey;
+        return entry.canInteract && entry.currentNode && conflictKey !== undefined
+          ? [{ entry, conflictKey, options: entry.currentNode.options ?? [] }]
+          : [];
+      });
+      if (actionable.length > 0) {
+        const [states, capability] = await Promise.all([
+          loadConflictStates(
+            db,
+            actionable.map(({ conflictKey }) => conflictKey)
+          ),
+          loadCampaignCapability(db, countryId),
+        ]);
+        await Promise.all(
+          actionable.map(async ({ entry, conflictKey, options }) => {
+            entry.optionAvailability = await optionAvailabilityForGlobalResponder(
+              db,
+              entry.crisis,
+              countryId,
+              options,
+              capability,
+              states.get(conflictKey) ?? emptyConflictState(conflictKey)
+            );
+          })
+        );
+      }
+    }
 
     // Region ids are state ids; the folded list shows their names.
     const regionIds = [...new Set(affecting.flatMap((e) => e.crisis.regionIds ?? []))];

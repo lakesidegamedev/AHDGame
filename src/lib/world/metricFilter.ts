@@ -1,4 +1,4 @@
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 
 /**
  * What the globe is coloured by. Lives here rather than beside the panel so

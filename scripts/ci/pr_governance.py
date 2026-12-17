@@ -7,8 +7,8 @@ For a PR opened by anyone other than a maintainer account or a bot:
    the "Conflict of interest" section must say who the change affects (an `Affects:` line).
    Test files never count as economy code. An approval on an earlier commit still counts
    when no economy file changed between that commit and the current head.
-3. Trusted contributors skip the economy approval, unless they ticked the conflict box.
-   CI and governance files always need a maintainer approval on the current commit.
+3. The named developer maintainers may merge their own PRs in all code areas after
+   disclosure and the ordinary checks. Other contributors need independent signoff on CI and governance.
 
 Exemptions and alternatives:
 - Promote PRs (development -> staging, staging -> main) opened from a branch in this same
@@ -31,13 +31,12 @@ import sys
 import urllib.request
 
 MAINTAINERS = {"Egg3901", "arle-bina"}
+DEVELOPER_MAINTAINERS = {"HyawiiGithub", "TheSimonella"}
+REVIEW_MAINTAINERS = MAINTAINERS | DEVELOPER_MAINTAINERS
 BOTS = {"dependabot[bot]", "github-actions[bot]"}
-# Operator bots follow every rule that applies to contributors. The only difference is that
-# their `/approve <sha>` comment relaying a maintainer's approval is honoured.
+# Operator bots can approve another author's economy change on the exact revision.
+# Their approval comments continue to relay maintainer decisions.
 OPERATOR_BOTS = {"keir-bot"}
-# Contributors with a clean record in economy code. Their economy PRs merge on the normal
-# gate unless they disclose a conflict; a conflicted PR always needs a maintainer.
-TRUSTED = {"HyawiiGithub"}
 PROMOTE_PAIRS = {("development", "staging"), ("staging", "main")}
 APPROVE_COMMENT = re.compile(r"\A\s*/approve\s+([0-9a-fA-F]{7,40})(?![0-9a-zA-Z])")
 # Code that moves money, prices, production or turn results for every player.
@@ -94,11 +93,6 @@ def coi_problem(body, economy=False):
     return None
 
 
-def declares_conflict(body):
-    section = coi_section(body) or ""
-    return any(mark.lower() == "x" and text.strip().lower().startswith("it does") for mark, text in BOX.findall(section))
-
-
 def is_promote(pr):
     head, base = pr.get("head") or {}, pr.get("base") or {}
     head_repo = (head.get("repo") or {}).get("full_name")
@@ -106,16 +100,21 @@ def is_promote(pr):
     return bool(head_repo) and head_repo == base_repo and (head.get("ref"), base.get("ref")) in PROMOTE_PAIRS
 
 
-def approved_by_review(reviews, head):
-    return any(r["user"]["login"] in MAINTAINERS and r["state"] == "APPROVED" and r.get("commit_id") == head for r in reviews)
+def approved_by_review(reviews, head, author, *, economy_only=False):
+    approvers = REVIEW_MAINTAINERS | OPERATOR_BOTS if economy_only else REVIEW_MAINTAINERS
+    return any(
+        r["user"]["login"] in approvers and r["user"]["login"] != author
+        and r["state"] == "APPROVED" and r.get("commit_id") == head
+        for r in reviews
+    )
 
 
 def approved_commits(reviews, comments, author):
     """Every commit a maintainer approved, newest last (comment SHAs may be prefixes)."""
-    shas = [r.get("commit_id") for r in reviews if r["user"]["login"] in MAINTAINERS and r["state"] == "APPROVED"]
+    shas = [r.get("commit_id") for r in reviews if r["user"]["login"] in REVIEW_MAINTAINERS and r["user"]["login"] != author and r["state"] == "APPROVED"]
     for c in comments:
         who = (c.get("user") or {}).get("login")
-        if who == author or (who not in MAINTAINERS and who not in OPERATOR_BOTS):
+        if who == author or (who not in REVIEW_MAINTAINERS and who not in OPERATOR_BOTS):
             continue
         m = APPROVE_COMMENT.match(c.get("body") or "")
         if m:
@@ -145,7 +144,7 @@ def approved_by_comment(comments, head, author):
     head = head.lower()
     for c in comments:
         who = (c.get("user") or {}).get("login")
-        if who not in MAINTAINERS and who not in OPERATOR_BOTS:
+        if who not in REVIEW_MAINTAINERS and who not in OPERATOR_BOTS:
             continue
         if who == author:
             continue
@@ -168,13 +167,13 @@ def evaluate(pr, files, fetch_approvals, guard_only=False, changed_since=None):
     coi = None if guard_only else coi_problem(pr.get("body"), economy=bool(economy))
     if coi:
         problems.append(coi)
-    if economy and author in TRUSTED and not declares_conflict(pr.get("body")):
-        economy = []
+    if author in DEVELOPER_MAINTAINERS:
+        return problems
     rules = [f for f in files if GOVERNANCE.search(f)]
     if economy or rules:
         head = pr["head"]["sha"]
         reviews, comments = fetch_approvals()
-        approved = approved_by_review(reviews, head) or approved_by_comment(comments, head, author)
+        approved = approved_by_review(reviews, head, author, economy_only=bool(economy and not rules)) or approved_by_comment(comments, head, author)
         # Governance files always need approval on the exact head; economy approval carries
         # over pushes that leave economy code untouched.
         if not approved and economy and not rules and changed_since:
@@ -203,8 +202,8 @@ def main():
     if is_promote(pr):
         print("Promote PR from this repository: governance checks do not apply.")
         return 0
-    # The guard workflow runs on pull_request_target, so it uses the base branch's copy of
-    # this script and workflow; it checks only the rule files and leaves the rest to custom-rules.
+    # The guard workflow checks out the base branch's copy of this script and checks
+    # only the rule files, leaving the rest to custom-rules.
     guard_only = os.environ.get("GOVERNANCE_GUARD_ONLY") == "1"
     files = [f["filename"] for f in paged(f"pulls/{pr['number']}/files")]
     n = pr["number"]

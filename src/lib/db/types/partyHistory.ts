@@ -1,4 +1,4 @@
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /**
  * Per-turn historical snapshot for party trends.

@@ -1,3 +1,4 @@
+import { withNoStore } from "@/lib/api/withNoStore";
 /**
  * GET /api/whitehouse/bills — Bills awaiting presidential action (enrolled)
  */
@@ -5,7 +6,6 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { Bill, ElectedOfficial } from "@/lib/db/types";
 import { resolvePresidentialCountry } from "@/lib/executive/presidentialCountry";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { billsCollection } from "@/lib/db/repositories/bills";
@@ -14,7 +14,7 @@ import { billsCollection } from "@/lib/db/repositories/bills";
 // Country-scoped via ?country= (default US).
 // Auth: requireAuth
 // Errors: 400, 401
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   try {
     const countryId = resolvePresidentialCountry(request);
     if (!countryId) {
@@ -62,3 +62,9 @@ export async function GET(request: Request) {
     return handleRouteError(error);
   }
 }
+
+export const GET = withNoStore(async (request: Request) => {
+  const response = await handleGET(request);
+  response.headers.set("Cache-Control", "private, no-store, no-transform");
+  return response;
+});

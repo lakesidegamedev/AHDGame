@@ -1,13 +1,13 @@
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
+import type { Character } from "@/lib/db/types/character";
+import type { Election } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
 import type {
-  Character,
-  Election,
-  NPP,
   RecruitmentSlate,
   RecruitmentSlatePriority,
   SlateCandidate,
-} from "@/lib/db/types";
+} from "@/lib/db/types/recruitmentSlate";
 import type { CountryId } from "@/lib/constants/countries";
 import { computeSlateAssignmentScore, isNppSlateCompliant } from "@/lib/slateAssignments";
 import { SLATE_ASSIGNMENT_CAP } from "@/lib/slateAssignmentCap";

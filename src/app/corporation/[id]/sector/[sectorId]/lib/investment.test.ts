@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { buildSectorPlantsSection } from "@/lib/corporations/queries/sectorDetailSections";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 import type { PlantsData } from "../types";
 import { buildReturnSummary, forecastBlocker } from "./investment";

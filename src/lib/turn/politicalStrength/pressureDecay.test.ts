@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { processPressureDecay } from "./pressureDecay";
-import { PRESSURE_DECAY_PER_TURN } from "./strengthConstants";
+import { PRESSURE_DECAY_PER_TURN } from "../../politicalStrength/strengthConstants";
 
 interface FakeRow {
   _id: string;

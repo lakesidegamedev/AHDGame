@@ -51,7 +51,8 @@ import {
   participatesInFloat,
   resolveMonetaryRegime,
 } from "@/lib/monetary/brettonWoods";
-import { isCommandEconomy, MARKETIZATION_SCHEDULE } from "@/lib/constants/commandEconomy";
+import { isCommandEconomy } from "@/lib/economy/rules/commandEconomy";
+import { MARKETIZATION_SCHEDULE } from "@/lib/constants/marketizationSchedule";
 import { rankReserveCurrencies } from "@/lib/centralBank/reserveCurrencyRanking";
 import { computeCurrencyVolumes } from "@/lib/currency/volumeTracker";
 import { isInBand } from "@/lib/currency/interventionCalculator";
@@ -161,8 +162,30 @@ export async function processForexTurn(
 
   const euroUnion = await reconcileEuroMonetaryUnion(db, currentTurn);
 
-  // Load all central bank data in one query
-  const banks = await centralBanksCollection(db).find({}).toArray();
+  // Retain pending interventions so a failed publication can resume.
+  const banks = await centralBanksCollection(db)
+    .find(
+      {},
+      {
+        projection: {
+          _id: 1,
+          countryId: 1,
+          primeRate: 1,
+          tradeGrowth: 1,
+          backgroundTradePressure: 1,
+          spreadFeeReserveBalances: 1,
+          forexRevenue: 1,
+          reserveBalance: 1,
+          chairCharacterId: 1,
+          chairInfamy: 1,
+          fxInterventionSettlement: 1,
+          lastFxInterventionTurn: 1,
+          inflationHistory: { $slice: -1 },
+          gdpGrowthHistory: { $slice: -1 },
+        },
+      }
+    )
+    .toArray();
   const bankMap = new Map(banks.map((b) => [b.countryId, b]));
 
   // Command-economy regime gate (default OFF). When on, command-era currencies

@@ -4,7 +4,8 @@
  * then applies the same portable residence and nomination rules as the ballot model.
  */
 import type { Db } from "mongodb";
-import type { Character, Election } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election } from "@/lib/db/types/election";
 import { type RussianDumaRepeatOpeningRecord } from "./dumaRepeatOpening";
 import { type RussianDumaResultRecord } from "./dumaElectionResult";
 import { russianDumaBoundRoot, loadRussianDumaAuthority } from "./dumaConvocationAuthority";

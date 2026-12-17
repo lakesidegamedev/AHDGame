@@ -1,4 +1,4 @@
-import type { PartyBudget } from "@/lib/db/types";
+import type { PartyBudget } from "@/lib/db/types/partyBudget";
 
 type TreasuryPlanSource = Pick<
   PartyBudget,

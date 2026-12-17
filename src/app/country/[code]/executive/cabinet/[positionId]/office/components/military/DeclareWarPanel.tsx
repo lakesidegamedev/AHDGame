@@ -3,7 +3,8 @@
 import { WikiHelpLink } from "@/components/wiki/WikiHelpLink";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useEffect, useState } from "react";
-import { SectionCard, Badge } from "../dossier";
+import { SectionCard } from "../dossier/SectionCard";
+import { Badge } from "../dossier/Badge";
 import { WAR_GOALS, WAR_DECLARATION_COOLDOWN_TURNS } from "@/lib/military/warGoals";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { useEnabledCountryIds } from "@/lib/hooks/useEnabledCountryIds";

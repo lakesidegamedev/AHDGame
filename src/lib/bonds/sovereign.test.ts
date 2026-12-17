@@ -18,11 +18,11 @@ import {
   issueScheduledSovereignBondSeries,
   issueAdminSovereignBondSeries,
   issueDepositInsuranceBackstopBond,
-  reconcileSovereignDebt,
   SOVEREIGN_BOND_TERM_PREMIUMS,
   shouldIssueQuarterlySovereignBondSeries,
   SOVEREIGN_ISSUANCE_INTERVAL_TURNS,
 } from "./sovereign";
+import { reconcileSovereignDebt } from "./sovereignDebtReconcile";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { getBankId } from "@/lib/centralBank/helpers";
 
@@ -881,6 +881,11 @@ describe("issueScheduledSovereignBondSeries", () => {
     db.collectionMocks["centralBanks"]!.findOne.mockResolvedValue({
       primeRate: opts.primeRate ?? 5.0,
     });
+    db.collectionMocks["centralBanks"]!.find.mockReturnValue({
+      toArray: async () => [
+        { _id: getBankId(COUNTRY_CONFIGS.US.id), primeRate: opts.primeRate ?? 5.0 },
+      ],
+    });
 
     db.collectionMocks["corporations"] = db.collection("corporations") as ReturnType<
       typeof db.collection
@@ -899,6 +904,14 @@ describe("issueScheduledSovereignBondSeries", () => {
       const maturityTurn = query.maturityTurn as Record<string, unknown> | undefined;
       if (maturityTurn?.$gte !== undefined) {
         return { toArray: async () => opts.rolloverBonds ?? [] };
+      }
+      if (query.$or) {
+        return {
+          toArray: async () => [
+            ...(opts.rolloverBonds ?? []),
+            ...(opts.existingBondThisTurn ? [opts.existingBondThisTurn] : []),
+          ],
+        };
       }
       return { toArray: async () => [] };
     });
@@ -946,6 +959,39 @@ describe("issueScheduledSovereignBondSeries", () => {
     expect(db.collectionMocks["federalBudget"]!.find).not.toHaveBeenCalled();
   });
 
+  it("skips scheduled issuance while the sovereign is locked out and resumes on expiry", async () => {
+    const now = new Date();
+    const locked = setupScheduledMocks({
+      budget: makeBudget({ marketAccessLockedUntilTurn: TURN + 1 }),
+    });
+    const open = setupScheduledMocks({ budget: makeBudget({ marketAccessLockedUntilTurn: TURN }) });
+
+    expect(await issueScheduledSovereignBondSeries(locked.db as unknown as Db, TURN, now)).toBe(0);
+    expect(locked.db.collectionMocks.bonds.insertOne).not.toHaveBeenCalled();
+    expect(await issueScheduledSovereignBondSeries(open.db as unknown as Db, TURN, now)).toBe(3);
+  });
+
+  it("prices fresh issues off the current default ceiling before the cache is corrected", async () => {
+    const normal = setupScheduledMocks({
+      budget: makeBudget({ debtToGdpRatio: 0, creditRating: "AAA" }),
+    });
+    const postDefault = setupScheduledMocks({
+      budget: makeBudget({
+        debtToGdpRatio: 0,
+        creditRating: "AAA",
+        sovereignCrisisState: "normal",
+        crisisChoice: "repudiate",
+        lastDefaultTurn: TURN - 166,
+      }),
+    });
+    await issueScheduledSovereignBondSeries(normal.db as unknown as Db, TURN, new Date());
+    await issueScheduledSovereignBondSeries(postDefault.db as unknown as Db, TURN, new Date());
+
+    const firstCoupon = (db: typeof normal.db) =>
+      (db.collectionMocks.bonds.insertOne.mock.calls[0]?.[0] as Bond).couponRate;
+    expect(firstCoupon(postDefault.db)).toBeGreaterThan(firstCoupon(normal.db));
+  });
+
   it("issues staggered tranches matching the default distribution", async () => {
     const { db, budget } = setupScheduledMocks({});
     // Deficit = $900B annual = $225B quarterly. No rollover.
@@ -991,6 +1037,7 @@ describe("issueScheduledSovereignBondSeries", () => {
       toArray: async () => [
         {
           _id: getBankId(COUNTRY_CONFIGS.US.id),
+          primeRate: 2,
           interestRateHistory: Array.from({ length: 48 }, (_, turn) => ({ turn, rate: 5 })),
         },
       ],
@@ -1062,6 +1109,38 @@ describe("issueScheduledSovereignBondSeries", () => {
       getNationalBudgetId(COUNTRY_CONFIGS.US.id),
       getNationalBudgetId(COUNTRY_CONFIGS.DE.id),
     ]);
+  });
+
+  it("shares the remaining pool cash across issuers of one currency", async () => {
+    const deBudget = makeBudget({
+      _id: getNationalBudgetId(COUNTRY_CONFIGS.DE.id),
+      countryId: COUNTRY_CONFIGS.DE.id,
+      currencyCode: "EUR",
+    });
+    const frBudget = makeBudget({
+      _id: getNationalBudgetId(COUNTRY_CONFIGS.FR.id),
+      countryId: COUNTRY_CONFIGS.FR.id,
+      currencyCode: "EUR",
+    });
+    const { db } = setupScheduledMocks({ budgets: [deBudget, frBudget] });
+    await db
+      .collection("bondMarketPools")
+      .updateOne({ _id: "EUR" }, { $set: { cashLocal: 4_000 } });
+
+    await issueScheduledSovereignBondSeries(db as unknown as Db, TURN, new Date());
+
+    const issued = db.collectionMocks["bonds"]!.insertOne.mock.calls.map(
+      ([doc]) => doc as Omit<Bond, "_id">
+    );
+    expect(issued.filter((bond) => bond.countryId === COUNTRY_CONFIGS.DE.id)).toHaveLength(3);
+    expect(issued.filter((bond) => bond.countryId === COUNTRY_CONFIGS.FR.id)).toHaveLength(3);
+    expect(issued.reduce((sum, bond) => sum + bond.publicFloat, 0)).toBe(3);
+    expect((await db.collection("bondMarketPools").findOne({ _id: "EUR" }))?.cashLocal).toBe(1_000);
+    expect(db.collectionMocks["centralBanks"]!.find).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks["corporations"]!.find).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks["bonds"]!.find.mock.calls.filter(([query]) => query.$or).length).toBe(
+      1
+    );
   });
 
   it("keeps 2027 French bond face, currency and primary pool in the EUR budget unit", async () => {

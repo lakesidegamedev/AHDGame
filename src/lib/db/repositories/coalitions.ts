@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { Coalition } from "../types";
+import type { Coalition } from "@/lib/db/types/coalition";
 import type { CollectionSource } from "./source";
 
 /**

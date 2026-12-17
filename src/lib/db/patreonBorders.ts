@@ -1,6 +1,6 @@
 import type { Db } from "@/lib/mongodb";
-import type { User } from "@/lib/db/types";
-import type { ProfileBorderKey } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
+import type { ProfileBorderKey } from "@/lib/db/types/patreon";
 import { ObjectId } from "mongodb";
 import { usersCollection } from "@/lib/db/repositories/users";
 

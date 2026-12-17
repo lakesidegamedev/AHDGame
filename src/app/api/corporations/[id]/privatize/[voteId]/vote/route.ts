@@ -12,7 +12,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getGameState } from "@/lib/gameState";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
-import type { CorporationPrivatizationVote } from "@/lib/db/types";
+import type { CorporationPrivatizationVote } from "@/lib/db/types/corporationPrivatizationVote";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporationPrivatizationVotesCollection } from "@/lib/db/repositories/corporationPrivatizationVotes";
 
@@ -63,9 +63,10 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(404, "Vote not found");
     }
 
-    const voterCharacter = await charactersCollection(db).findOne({
-      userId: new ObjectId(auth.user.userId),
-    });
+    const voterCharacter = await charactersCollection(db).findOne(
+      { userId: new ObjectId(auth.user.userId) },
+      { projection: { _id: 1 } }
+    );
     if (!voterCharacter) {
       return errorResponse(404, "Character not found");
     }

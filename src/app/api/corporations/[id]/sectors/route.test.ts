@@ -132,7 +132,7 @@ describe("POST /api/corporations/[id]/sectors", () => {
     const { makeNppCorpDecision } = await import("@/lib/turn/npp/makeCorpDecision");
     const { candidate, candidatesByCountry, uniformDemandSignals } =
       await import("@/lib/turn/npp/__fixtures__/marketCandidates");
-    const { ceoArchetypeModifiers } = await import("@/lib/turn/ceoArchetype");
+    const { ceoArchetypeModifiers } = await import("@/lib/npp/ceoArchetype");
     const { buildAutopilotProposalOps } = await import("@/lib/turn/npp/autopilotProposals");
     const { resolveOperatorPermissions } = await import("@/lib/corporations/rules/operatorPolicy");
     const corp = {

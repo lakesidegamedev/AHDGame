@@ -102,4 +102,61 @@ describe("suggested retool review", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(change).not.toHaveBeenCalled();
   });
+
+  it("renders signed negative profit deltas, funded projections, period toggle, and collapsible locked strategies", () => {
+    render(
+      <StrategyPanel
+        strategy={{
+          ...strategy,
+          availableStrategies: [
+            {
+              id: "software",
+              name: "Software",
+              description: "Current",
+              projectedMarginPct: 76.4,
+              projectedRevenuePerTurn: 146_000,
+              projectedMarginDelta: 0,
+              projectedRealizationDelta: 0,
+              projectedNetProfitDeltaPerTurn: 0,
+            },
+            {
+              id: "hardware",
+              name: "Hardware",
+              description: "Lower margin mix",
+              projectedMarginPct: 64.2,
+              projectedRevenuePerTurn: 120_000,
+              projectedMarginDelta: -12.2,
+              projectedRealizationDelta: -0.178,
+              projectedNetProfitDeltaPerTurn: -34_000,
+            },
+            {
+              id: "quantum",
+              name: "Quantum",
+              description: "Future",
+              locked: true,
+              lockReason: "research",
+            },
+          ],
+        }}
+        sector={{ sectorType: "technology", revenue: 400 } as never}
+        corporation={{ liquidCurrencyCode: "USD" } as never}
+        isCeo
+        strategyUpdating={false}
+        cancelTransitionLoading={false}
+        onStrategyChange={() => {}}
+        onCancelTransition={() => {}}
+      />
+    );
+
+    expect(screen.getByText("-34000")).toBeTruthy();
+    expect(screen.getByText("64.2%")).toBeTruthy();
+    // Locked strategy is collapsed by default and revealed on click.
+    expect(screen.queryByText("Quantum")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Show 1 locked strategy/i }));
+    expect(screen.getByText("Quantum")).toBeTruthy();
+
+    // Switching to Daily scales per-turn delta by 24.
+    fireEvent.click(screen.getByRole("tab", { name: "Daily" }));
+    expect(screen.getByText(String(-34_000 * 24))).toBeTruthy();
+  });
 });

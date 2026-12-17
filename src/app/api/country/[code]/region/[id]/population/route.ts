@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { State, StateMetrics, GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { RegionDemographics } from "@/lib/db/types/regionDemographics";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -29,7 +31,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const stateId = id;
     const db = await getDb();
 
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { _id: 1, name: 1, population: 1, houseDistricts: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "State not found");
     }

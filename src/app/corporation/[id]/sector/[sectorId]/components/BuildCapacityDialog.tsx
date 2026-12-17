@@ -7,12 +7,9 @@ import {
 import { useTranslations } from "next-intl";
 import InvestmentForecast from "./InvestmentForecast";
 import { buildReturnSummary, forecastBlocker, investmentForecastInput } from "../lib/investment";
-import {
-  OPERATING_RESERVE_TURNS,
-  runAfterBuild,
-  runAfterBuildMessage,
-} from "@/lib/corporations/rules/operatingReserve";
+import { runAfterBuild, runAfterBuildMessage } from "@/lib/corporations/rules/operatingReserve";
 import { plannedArrivalTurns } from "@/lib/corporations/buildDelivery";
+import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
 import { recommendSectorExpansion } from "@/lib/corporations/investment/expansion/rules";
 import ConstructionFinanceControls from "./ConstructionFinanceControls";
 import BuildMarketReadout from "@/components/corporation/BuildMarketReadout";
@@ -36,9 +33,14 @@ import {
   facilityVocabulary,
 } from "@/lib/constants/facilityVocabulary";
 import { plantSizeForSector, plantsFromUnitsForSector } from "@/lib/constants/facilityQuantum";
+import { MAX_BUILD_UNITS_PER_ORDER } from "@/lib/constants/capacityEconomy";
 import type { StateLabourPoolView } from "@/lib/labour/rules/stateLabourPool";
 import { poolOversubscribed } from "./StateLabourPool";
 import { freightLoadStatus } from "@/lib/logistics/freightVisibility";
+import {
+  isSourcingFreightState,
+  type SectorFreightState,
+} from "@/lib/logistics/rules/stateFreightView";
 
 import StrategySiteBuildDialog, { type StrategySiteActions } from "./StrategySiteBuildDialog";
 
@@ -49,8 +51,8 @@ interface BuildCapacityDialogProps {
   /** The state's shared labour pool, for the unfilled-jobs warning. */
   stateLabourMarket?: StateLabourPoolView | null;
   stateName?: string;
-  /** The target state's freight load and capacity, for the out-of-state shipping warning. */
-  freightState?: { observedLoad: number; capacity: number; turn: number | null } | null;
+  /** The target state's freight conditions, for the out-of-state shipping warning on sourcing worlds. */
+  freightState?: SectorFreightState | null;
   /** Drives the facility noun throughout the dialog. */
   sectorType: OperatingSectorType;
   sectorLabel: string;
@@ -64,9 +66,6 @@ interface BuildCapacityDialogProps {
   errorMessage: string;
   onWithdrawFinancing?: (claimId: string) => void;
   onSubmit: (units: number, financing?: ConstructionFinanceRequest) => void;
-  /** Set when the last build was refused for the operating reserve: confirms it past the reserve. */
-  onOverrideReserve?: () => void;
-  reserveOverrideUnits?: number;
 }
 
 /** Nobody builds this many at once; the cap only stops a stray paste locking the dialog. */
@@ -86,9 +85,9 @@ function stepMultiplier(e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boole
   return 1;
 }
 
-function clampCount(n: number): number {
+function clampCount(n: number, maxFacilities: number): number {
   if (!Number.isFinite(n) || n < 1) return 1;
-  return Math.min(MAX_FACILITIES, Math.floor(n));
+  return Math.min(maxFacilities, Math.floor(n));
 }
 
 /**
@@ -116,8 +115,6 @@ export default function BuildCapacityDialog({
   submitting,
   errorMessage,
   onSubmit,
-  onOverrideReserve,
-  reserveOverrideUnits,
   onWithdrawFinancing,
 }: BuildCapacityDialogProps) {
   const t = useTranslations("corporations.sectorInvestment");
@@ -141,19 +138,6 @@ export default function BuildCapacityDialog({
   const [countDraft, setCountDraft] = useState<string | null>(null);
   const invalidCount = countDraft !== null && count === 0;
 
-  /** Set the count from a control (not from typing) and drop any in-flight draft. */
-  function commitCount(next: number) {
-    setCount(clampCount(next));
-    setCountDraft(null);
-  }
-
-  /** Move by `base`, multiplied by whichever modifier keys are held. */
-  function nudge(base: number, e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) {
-    const delta = base * stepMultiplier(e);
-    setCount((c) => clampCount(c + delta));
-    setCountDraft(null);
-  }
-
   const vocab = facilityVocabulary(sectorType);
   const site = facilitySingular(sectorType);
   const sites = facilityPlural(sectorType);
@@ -162,6 +146,24 @@ export default function BuildCapacityDialog({
     sectorType,
     strategyId,
   });
+  const maxFacilities = Math.max(
+    1,
+    Math.min(MAX_FACILITIES, Math.floor(MAX_BUILD_UNITS_PER_ORDER / unitsPerFacility))
+  );
+
+  /** Set the count from a control (not from typing) and drop any in-flight draft. */
+  function commitCount(next: number) {
+    setCount(clampCount(next, maxFacilities));
+    setCountDraft(null);
+  }
+
+  /** Move by `base`, multiplied by whichever modifier keys are held. */
+  function nudge(base: number, e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) {
+    const delta = base * stepMultiplier(e);
+    setCount((c) => clampCount(c + delta, maxFacilities));
+    setCountDraft(null);
+  }
+
   const q = plants.buildQuote;
   const money = (anchor: number) => formatAmount(anchor);
 
@@ -182,10 +184,10 @@ export default function BuildCapacityDialog({
           units: safeUnits,
         })
       : q.dominanceMultiplier;
-    const construction =
-      q.perUnitAnchor *
-      safeUnits *
-      (q.dominanceMultiplier > 0 ? orderDominance / q.dominanceMultiplier : 1);
+    const dominanceScale = q.dominanceMultiplier > 0 ? orderDominance / q.dominanceMultiplier : 1;
+    const construction = q.perUnitAnchor * safeUnits * dominanceScale;
+    const financedConstruction =
+      (q.financedPerUnitAnchor ?? q.perUnitAnchor) * safeUnits * dominanceScale;
     const tollRatio = q.commodityToll
       ? worstTollRatioForOrder(q.commodityToll.models, safeUnits)
       : 0;
@@ -203,13 +205,31 @@ export default function BuildCapacityDialog({
       : null;
     const transferFee = construction * (q.fxSpreadRate ?? 0);
     const total = construction + transferFee;
+    const financedTransferFee = financedConstruction * (q.fxSpreadRate ?? 0);
+    const financedTotal = financedConstruction + financedTransferFee;
+    const materialCost =
+      q.materialPerUnitAnchor != null
+        ? Math.min(construction, q.materialPerUnitAnchor * safeUnits)
+        : construction;
+    const policyFees = Math.max(0, construction - materialCost);
     const workersNeeded = plants.laborIntensity * safeUnits;
+    const orderBuildTurns = pacedBuildTurns({
+      baseTurns: plants.buildTurns,
+      unitsOrdered: safeUnits,
+      plantUnits: unitsPerFacility,
+      queuedUndeliveredUnits: q.queuedUndeliveredUnits ?? 0,
+    });
     return {
       safeCount,
       safeUnits,
       construction,
+      financedConstruction,
+      materialCost,
+      policyFees,
       transferFee,
       total,
+      financedTotal,
+      orderBuildTurns,
       orderDominance,
       // What this order pays only because of the group's market share and
       // share of world demand: the build with both multipliers set to 1.
@@ -221,7 +241,11 @@ export default function BuildCapacityDialog({
     };
   }, [count, unitsPerFacility, q, plants]);
 
-  const arrivals = plannedArrivalTurns(preview.safeUnits, unitsPerFacility, plants.buildTurns);
+  const arrivals = plannedArrivalTurns(
+    preview.safeUnits,
+    unitsPerFacility,
+    preview.orderBuildTurns
+  );
   const foundingMultiplier = q.foundingMultiplier ?? 1;
   const foundingDiscountPercent =
     foundingMultiplier > 0 && foundingMultiplier < 1
@@ -266,12 +290,13 @@ export default function BuildCapacityDialog({
     financingChoice?.request && q.financing
       ? financingChoice.request.principal / (q.financing.localPerAnchor || 1)
       : 0;
-  const cashAfter = q.corpCapitalAnchor - Math.max(0, preview.total - financedAnchor);
+  const activeTotal = financingChoice ? preview.financedTotal : preview.total;
+  const cashAfter = q.corpCapitalAnchor - Math.max(0, activeTotal - financedAnchor);
   const afterBuild =
     affordable && preview.safeCount > 0 && (q.runningBillsAnchor ?? 0) > 0
       ? runAfterBuild({
           cash: q.corpCapitalAnchor,
-          cost: Math.max(0, preview.total - financedAnchor),
+          cost: Math.max(0, activeTotal - financedAnchor),
           billsPerTurn: q.runningBillsAnchor ?? 0,
           revenuePerTurn: q.runRevenueAnchor ?? 0,
         })
@@ -293,8 +318,8 @@ export default function BuildCapacityDialog({
     affordable &&
     (!financingChoice || !!financingChoice.request);
 
-  const returns = buildReturnSummary(plants, preview.safeUnits);
-  const firstOpeningTurns = arrivals?.firstInTurns ?? plants.buildTurns;
+  const returns = buildReturnSummary(plants, preview.safeUnits, preview.orderBuildTurns);
+  const firstOpeningTurns = arrivals?.firstInTurns ?? preview.orderBuildTurns;
   const marketRoomKnown = sectorType !== "logistics" && plants.measuredDemandGapUnits != null;
   const recommendation = Math.floor((plants.measuredDemandGapUnits ?? 0) / unitsPerFacility);
   const strategyRoom = plants.strategyBuildRoom;
@@ -320,12 +345,8 @@ export default function BuildCapacityDialog({
     showReadout && plants.buildDemand?.some((row) => row.capHiddenUnmet != null);
   const staffShort = workersDesired > 0 && plants.workers < workersDesired;
   const poolShort = !!stateLabourMarket && poolOversubscribed(stateLabourMarket);
-  const reserveRisk =
-    afterBuild !== null &&
-    (afterBuild.cutPercent > 0 ||
-      afterBuild.cashAfter < OPERATING_RESERVE_TURNS * (q.runningBillsAnchor ?? 0));
   const loanPending = financingChoice !== null && !financingChoice.request;
-  const freightStatus = freightState
+  const freightStatus = isSourcingFreightState(freightState)
     ? freightLoadStatus(freightState.observedLoad, freightState.capacity)
     : null;
   const freightShort = freightStatus !== null && freightStatus.status !== "normal";
@@ -398,7 +419,7 @@ export default function BuildCapacityDialog({
                   const entered = raw.trim();
                   const next = /^\d+$/.test(entered) ? Number(entered) : 0;
                   setCountDraft(raw);
-                  setCount(next > 0 && next <= MAX_FACILITIES ? next : 0);
+                  setCount(next > 0 && next <= maxFacilities ? next : 0);
                 }}
                 aria-invalid={invalidCount}
                 aria-describedby={invalidCount ? "build-count-error" : undefined}
@@ -439,7 +460,7 @@ export default function BuildCapacityDialog({
           </div>
           {invalidCount && (
             <p id="build-count-error" className="mt-2 text-body-sm text-error">
-              {t("invalidBuildCount", { max: MAX_FACILITIES })}
+              {t("invalidBuildCount", { max: maxFacilities })}
             </p>
           )}
           {sectorType !== "logistics" && (
@@ -454,7 +475,7 @@ export default function BuildCapacityDialog({
               {t("matchDemand", {
                 count: resourceSizingUnavailable
                   ? 0
-                  : Math.min(MAX_FACILITIES, sizing.demandFacilities),
+                  : Math.min(maxFacilities, sizing.demandFacilities),
               })}
             </button>
           )}
@@ -463,7 +484,7 @@ export default function BuildCapacityDialog({
               {matchDemandOff
                 ? sizingNote
                 : t("roomRecommended", {
-                    count: Math.min(MAX_FACILITIES, sizing.demandFacilities),
+                    count: Math.min(maxFacilities, sizing.demandFacilities),
                     facility: site,
                     facilities: sites,
                   })}
@@ -479,7 +500,7 @@ export default function BuildCapacityDialog({
         <dl className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-4">
           <Stat
             label={t("buildTotal")}
-            value={preview.safeCount > 0 ? money(preview.total) : t("notAvailable")}
+            value={preview.safeCount > 0 ? money(activeTotal) : t("notAvailable")}
             tone={affordable ? "default" : "error"}
           />
           <Stat
@@ -614,13 +635,12 @@ export default function BuildCapacityDialog({
               : t("warnLabour", { percent: fmtPct(labourStaffingFactor) })}
           </Warning>
         )}
-        {reserveRisk && afterBuild && (
+        {afterBuild && afterBuild.cutPercent > 0 && (
           <Warning testId="run-after-build">
             {runAfterBuildMessage({
               cashAfterText: money(afterBuild.cashAfter),
               cutPercent: afterBuild.cutPercent,
-              belowReserve:
-                afterBuild.cashAfter < OPERATING_RESERVE_TURNS * (q.runningBillsAnchor ?? 0),
+              belowReserve: false,
             })}
           </Warning>
         )}
@@ -640,17 +660,6 @@ export default function BuildCapacityDialog({
             {errorMessage}
           </p>
         )}
-        {errorMessage && onOverrideReserve && reserveOverrideUnits === preview.safeUnits && (
-          <Button
-            variant="secondary"
-            onClick={onOverrideReserve}
-            disabled={submitting}
-            isLoading={submitting}
-          >
-            {t("buildPastReserve")}
-          </Button>
-        )}
-
         <details
           className="group rounded-lg border border-card-border p-3"
           open={q.financing?.pendingRequest ? true : undefined}
@@ -713,6 +722,19 @@ export default function BuildCapacityDialog({
                   help={t("expansionDiscountHelp")}
                 />
               )}
+              {q.liveBomMultiplier != null && q.liveBomMultiplier !== 1 && (
+                <CostLeg
+                  label={t("liveBomAdjustment")}
+                  value={fmtMult(q.liveBomMultiplier)}
+                  help={
+                    (q.liveBomShare ?? 0) > 0 && (q.liveBomShare ?? 0) < 1
+                      ? t("liveBomAdjustmentRampHelp", {
+                          percent: Math.round((q.liveBomShare ?? 0) * 100),
+                        })
+                      : t("liveBomAdjustmentHelp")
+                  }
+                />
+              )}
               {q.buildPriceScaleMultiplier != null && q.buildPriceScaleMultiplier !== 1 && (
                 <CostLeg
                   label={t("buildPriceScale")}
@@ -723,6 +745,22 @@ export default function BuildCapacityDialog({
                   }
                   help={t("buildPriceScaleHelp")}
                 />
+              )}
+              {q.materialPerUnitAnchor != null && preview.safeUnits > 0 && (
+                <>
+                  <CostLeg
+                    label={t("materialSpendLabel")}
+                    value={formatFull(preview.materialCost)}
+                    help={t("materialSpendHelp")}
+                  />
+                  {preview.policyFees > 0 && (
+                    <CostLeg
+                      label={t("policyFeesLabel")}
+                      value={formatFull(preview.policyFees)}
+                      help={t("policyFeesHelp")}
+                    />
+                  )}
+                </>
               )}
               <div className="flex items-center justify-between border-t border-card-border pt-2">
                 <dt className="text-body-sm text-muted">{t("constructionSubtotal")}</dt>
@@ -771,6 +809,25 @@ export default function BuildCapacityDialog({
             {(sectorType === "logistics" || !matchDemandOff) && (
               <p className="text-body-sm text-muted">{sizingNote}</p>
             )}
+            {q.bomLines && q.bomLines.length > 0 && preview.safeCount > 0 && (
+              <div className="rounded-md border border-card-border/70 bg-background/40 p-2.5">
+                <p className="text-body-sm font-medium text-foreground">{t("bomHeading")}</p>
+                <p className="mt-0.5 text-body-sm text-muted">{t("bomHelp")}</p>
+                <dl className="mt-2 space-y-1 text-body-sm">
+                  {q.bomLines.map((line) => (
+                    <div key={line.commodity} className="flex items-center justify-between gap-2">
+                      <dt className="truncate text-muted">
+                        {COMMODITY_LABELS[line.commodity] ?? line.commodity}{" "}
+                        <span className="text-muted">({Math.round(line.weight * 100)}%)</span>
+                      </dt>
+                      <dd className="shrink-0 tabular-nums text-foreground">
+                        {formatFull(preview.materialCost * line.weight)}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
             {arrivals && (
               <p className="text-body-sm text-muted" data-testid="build-arrival">
                 {t("arrivalLinear", { turns: arrivals.lastInTurns })}
@@ -779,15 +836,20 @@ export default function BuildCapacityDialog({
             {open && q.financing && (
               <ConstructionFinanceControls
                 view={q.financing}
-                totalAnchor={preview.total}
-                constructionAnchor={preview.construction}
+                totalAnchor={preview.financedTotal}
+                cashTotalAnchor={preview.total}
+                constructionAnchor={preview.financedConstruction}
                 cashAnchor={q.corpCapitalAnchor}
                 onChange={setFinancingChoice}
                 busy={submitting}
                 onWithdraw={onWithdrawFinancing}
               />
             )}
-            <InvestmentForecast plants={plants} units={preview.safeUnits} />
+            <InvestmentForecast
+              plants={plants}
+              units={preview.safeUnits}
+              buildTurns={preview.orderBuildTurns}
+            />
           </div>
         </details>
       </div>

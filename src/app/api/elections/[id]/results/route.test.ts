@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUser: vi.fn(async () => null) }));
@@ -165,6 +166,63 @@ describe("GET /api/elections/[id]/results", () => {
     expect(body.election.finalHour).not.toBeNull();
     expect(body.election.finalHour.progress).toBeGreaterThan(0.4);
     expect(body.election.finalHour.progress).toBeLessThan(0.6);
+  });
+
+  it("keeps a finalized region's archived candidate and uses the siblings' own schedules", async () => {
+    const world = createInMemoryDb();
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(world as unknown as Db);
+    const race = {
+      _id: electionId,
+      countryId: "UK",
+      electionType: "commons",
+      cycle: 3,
+      totalSeats: 5,
+      state: "R1",
+      status: "resolved",
+      startTurn: 10,
+      endTurn: 18,
+    };
+    const later = { ...race, _id: new ObjectId(), state: "R2", status: "active", endTurn: 24 };
+    const pending = { ...race, _id: new ObjectId(), state: "R3", status: "completed", endTurn: 20 };
+    world.seed("elections", [race, later, pending]);
+    world.seed("gameState", [
+      { _id: "current", currentTurn: 20, nextScheduledTurn: new Date("2026-07-07T12:00:00Z") },
+    ]);
+    world.seed("electionVoteTallies", [
+      {
+        electionId,
+        totalVotes: { [candA.toString()]: 100, [candB.toString()]: 50 },
+        candidateNames: {
+          [candA.toString()]: "Archived candidate",
+          [candB.toString()]: "Other candidate",
+        },
+        candidateParties: { [candA.toString()]: "1", [candB.toString()]: "2" },
+        seatsEstimate: { [candA.toString()]: 1, [candB.toString()]: 4 },
+        finalized: true,
+      },
+    ]);
+
+    const res = await call();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.summary.totalVotes).toBe(150);
+    expect(body.candidates[0]).toMatchObject({
+      name: "Archived candidate",
+      totalVotes: 100,
+      seatsProjected: 1,
+    });
+    expect(body.national).toMatchObject({
+      totalSeats: 15,
+      majorityThreshold: 8,
+      regionsDeclared: 1,
+      seatBalance: { vacantSeats: 0, unallocatedSeats: 10, discrepancy: 0 },
+      regions: [
+        { electionId: electionId.toString(), declared: true, seatsByParty: { "1": 1, "2": 4 } },
+        { electionId: later._id.toString(), declared: false },
+        { electionId: pending._id.toString(), declared: false },
+      ],
+    });
   });
 
   it("reports admin status to admins", async () => {

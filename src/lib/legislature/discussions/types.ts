@@ -4,6 +4,7 @@ export const BILL_DISCUSSIONS_PAGE_SIZE = 10;
 
 /** Identifies which bill a discussion thread hangs off of. */
 export type BillDiscussionScope =
+  | { kind: "floor"; countryId: CountryId }
   | { kind: "national"; countryId: CountryId; billId: string }
   | { kind: "state"; countryId: CountryId; stateId: string; billId: string };
 

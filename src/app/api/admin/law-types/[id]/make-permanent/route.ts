@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import { writeAdminSeedFile, ADMIN_SEED_FILE } from "@/lib/admin/seedFileGenerator";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 

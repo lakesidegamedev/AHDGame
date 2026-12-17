@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { CountryId } from "@/lib/constants/countries";
 import { officeKeyForElectionType } from "@/lib/utils/electionLabels";
 import { impeachmentFilingWindow } from "./rules/filingWindow";

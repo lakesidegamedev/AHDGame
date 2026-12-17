@@ -4,7 +4,7 @@ import {
   getPledgeCatalogEntry,
   pledgeCatalogFor,
 } from "@/lib/countries/uk/manifesto/pledgeCatalog";
-import { UK_LAWS } from "@/lib/politicalLegislation/laws/ukLaws";
+import { UK_LAWS } from "@/lib/countries/uk/data/ukLaws";
 import { isPledgeKept, evaluateDelivery } from "@/lib/countries/uk/manifesto/manifestoPopularity";
 
 const lawById = new Map(UK_LAWS.map((l) => [l.id, l]));

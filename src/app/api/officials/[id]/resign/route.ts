@@ -58,7 +58,10 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       }
 
       // Check auth: must be the character holding the office OR admin
-      const character = await charactersHandle.findOne({ _id: official.characterId });
+      const character = await charactersHandle.findOne(
+        { _id: official.characterId },
+        { projection: { _id: 1, userId: 1, party: 1, currentOffice: 1, careerHistory: 1 } }
+      );
       if (!character) {
         return NextResponse.json(notFound("Character not found").toJson(), { status: 404 });
       }

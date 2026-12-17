@@ -4,7 +4,6 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { Character } from "@/lib/db/types";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { parseCharacterId } from "@/lib/utils/profileUrls";
 import { loadPortfolioForCharacter } from "@/lib/portfolio/loadCharacterPortfolio";
@@ -20,14 +19,29 @@ async function handleGET(_request: Request, { params }: RouteParams) {
     const parsed = parseCharacterId(id);
     if (!parsed) return errorResponse(400, "Invalid character ID");
     const [db, forexEnabled] = await Promise.all([getDb(), isForexEnabled()]);
-    let character: Character | null = null;
-
-    if (parsed.type === "sequential") {
-      character = await charactersCollection(db).findOne({ sequentialId: parsed.value });
-    } else {
-      // ObjectId lookup
-      character = await charactersCollection(db).findOne({ _id: new ObjectId(parsed.value) });
-    }
+    const character = await charactersCollection(db).findOne(
+      parsed.type === "sequential"
+        ? { sequentialId: parsed.value }
+        : { _id: new ObjectId(parsed.value) },
+      {
+        projection: {
+          _id: 1,
+          name: 1,
+          cashOnHand: 1,
+          savingsOnHand: 1,
+          currencyBalances: 1,
+          countryId: 1,
+          "lineOfCredit.balances": 1,
+          "lineOfCredit.arrears": 1,
+          initialIncomeTier: 1,
+          incomeTier: 1,
+          "demographics.wealth": 1,
+          pendingStockTaxReceipts: 1,
+          savingsInterestEarnedLifetime: 1,
+          savingsAccountsOpened: 1,
+        },
+      }
+    );
 
     if (!character) {
       return errorResponse(404, "Character not found");

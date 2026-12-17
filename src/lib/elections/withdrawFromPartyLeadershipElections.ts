@@ -4,7 +4,7 @@ import type {
   NationalPartyElection,
   NationalPartyCandidate,
   NationalPartyVote,
-} from "@/lib/db/types";
+} from "@/lib/db/types/nationalPartyElection";
 import { nationalPartyElectionsCollection } from "@/lib/db/repositories/nationalPartyElections";
 import { nationalPartyCandidatesCollection } from "@/lib/db/repositories/nationalPartyCandidates";
 import { nationalPartyVotesCollection } from "@/lib/db/repositories/nationalPartyVotes";

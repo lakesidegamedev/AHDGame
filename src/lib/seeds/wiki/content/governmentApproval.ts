@@ -91,7 +91,7 @@ Joint statements by [International Organizations](/wiki/international-organizati
 
 ### Country announcements
 
-On the Executive page, including the US White House page, the head of government, cabinet members and the vice president can send a country announcement. Each eligible sender can send one every 12 real hours. The message arrives as an in-game notification for player characters in the sender's country. Government approval changes from the head of government's national address follow the separate rule in the table above.
+From the Address tab on the Executive page, including the US White House page, the head of government can send a country announcement once every 12 real hours. The message arrives as an in-game notification for player characters in the country. Government approval changes from the head of government's national address follow the separate rule in the table above.
 
 ### The cabinet bill
 

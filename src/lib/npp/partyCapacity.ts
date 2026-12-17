@@ -1,5 +1,7 @@
 import type { Db, ObjectId } from "mongodb";
-import type { ActivityLog, Character, User } from "@/lib/db/types";
+import type { ActivityLog } from "@/lib/db/types/activityLog";
+import type { Character } from "@/lib/db/types/character";
+import type { User } from "@/lib/db/types/user";
 import type { CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";

@@ -1,8 +1,7 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId } from "mongodb";
 import type { AuthUserWithCharacter } from "@/lib/auth";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
-const createInMemoryDb = () => createTransactionalMemoryDb().memory;
 import { publishTender, submitBid, awardTender, cancelTender } from "./commands";
 import { acceptContractOffer } from "@/lib/extraction/commands/acceptContractOffer";
 import type { GovernmentTender } from "./types";
@@ -13,7 +12,8 @@ const owner = new ObjectId(),
   corporationId = new ObjectId();
 const ceo = { userId: owner.toHexString() } as AuthUserWithCharacter;
 const now = new Date("2026-10-30T12:00:00Z");
-let db: Db;
+let db: ReturnType<typeof createTransactionalMemoryDb>["db"];
+let memory: ReturnType<typeof createTransactionalMemoryDb>["memory"];
 function tender(countryId: "US" | "UK" | "JP" = "US"): GovernmentTender {
   return {
     _id: new ObjectId().toHexString(),
@@ -43,7 +43,7 @@ function tender(countryId: "US" | "UK" | "JP" = "US"): GovernmentTender {
   };
 }
 beforeEach(async () => {
-  db = createInMemoryDb() as unknown as Db;
+  ({ db, memory } = createTransactionalMemoryDb());
   await db.collection("gameConfig").insertOne({
     _id: "default" as never,
     governmentContractsEnabled: false,
@@ -51,6 +51,60 @@ beforeEach(async () => {
   });
 });
 describe("government contract server enforcement", () => {
+  it("denies a non-issuer without writing the award lease", async () => {
+    const t = tender();
+    const tenders = memory.collection("governmentTenders");
+    await tenders.insertOne({ ...t });
+    const acquire = vi.spyOn(tenders, "findOneAndUpdate");
+    const write = vi.spyOn(tenders, "updateOne");
+
+    await expect(
+      awardTender(db, t, corporationId.toHexString(), "Synthetic award reason", ceo, 11, now)
+    ).rejects.toMatchObject({ message: "You cannot award this tender.", status: 403 });
+    expect(acquire).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+  it("refuses an award before the window opens without writing the lease", async () => {
+    const t = tender();
+    const tenders = memory.collection("governmentTenders");
+    await tenders.insertOne({ ...t });
+    const acquire = vi.spyOn(tenders, "findOneAndUpdate");
+    const write = vi.spyOn(tenders, "updateOne");
+
+    await expect(
+      awardTender(db, t, corporationId.toHexString(), "Synthetic award reason", government, 5, now)
+    ).rejects.toMatchObject({ message: "The tender is not in its award window." });
+    expect(acquire).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+  it("rechecks the issuer after acquiring the lease and releases it on refusal", async () => {
+    const t = tender();
+    t.terms = { type: "defence", component: "ground", grade: 0, lots: 1, maximumPricePerLot: 100 };
+    const tenders = memory.collection("governmentTenders");
+    await tenders.insertOne({ ...t });
+    const official = {
+      userId: new ObjectId().toHexString(),
+      character: { _id: new ObjectId() },
+    } as AuthUserWithCharacter;
+    const cabinet = memory.collection("cabinetMembers");
+    const seat = {
+      countryId: "US",
+      positionId: "secretary_of_defense",
+      characterId: official.character!._id,
+    };
+    const authority = vi.spyOn(cabinet, "findOne").mockResolvedValueOnce(seat);
+    const acquire = vi.spyOn(tenders, "findOneAndUpdate");
+
+    await expect(
+      awardTender(db, t, corporationId.toHexString(), "Synthetic award reason", official, 11, now)
+    ).rejects.toMatchObject({ message: "You cannot award this tender.", status: 403 });
+    expect(authority).toHaveBeenCalledTimes(2);
+    expect(authority).toHaveBeenCalledBefore(acquire);
+    const saved = await tenders.findOne({ _id: t._id });
+    expect(saved).toMatchObject({ status: "open", awardLeaseRevision: 1 });
+    expect(saved).not.toHaveProperty("awardLeaseKey");
+    expect(saved).not.toHaveProperty("awardLeaseUntil");
+  });
   it.each(["US", "UK", "JP"] as const)("blocks new activity in %s", async (countryId) => {
     const t = tender(countryId);
     for (const terms of [
@@ -94,39 +148,62 @@ describe("government contract server enforcement", () => {
       (await db.collection("governmentTenders").findOne({ _id: t._id as never }))?.status
     ).toBe("open");
   });
-  it("does not create a new concession when an unfinished award resumes while disabled", async () => {
-    const t = tender(),
-      id = corporationId.toHexString();
-    t.status = "awarding";
-    t.winningCorporationId = id;
-    t.awardAttemptId = new ObjectId().toHexString();
-    t.bids[id] = {
-      corporationId: id,
-      corporationName: "Synthetic supplier",
-      userId: ceo.userId,
-      amount: 100,
-      submittedTurn: 2,
-      revision: 1,
-      withdrawn: false,
-    };
-    await db.collection("governmentTenders").insertOne(t as never);
-    await expect(
-      awardTender(db, t, id, "Synthetic award reason", government, 11, now)
-    ).rejects.toMatchObject({ message, status: 503 });
-    expect(await db.collection("extractionContracts").countDocuments({})).toBe(0);
-    expect(await db.collection("bankMoneyMoves").countDocuments({})).toBe(0);
-  });
+  it.each([false, true])(
+    "resumes a disabled tender only if its concession is already active (%s)",
+    async (alreadyActive) => {
+      const t = tender(),
+        id = corporationId.toHexString();
+      t.status = "awarding";
+      t.winningCorporationId = id;
+      t.awardAttemptId = new ObjectId().toHexString();
+      t.bids[id] = {
+        corporationId: id,
+        corporationName: "Synthetic supplier",
+        userId: ceo.userId,
+        amount: 100,
+        submittedTurn: 2,
+        revision: 1,
+        withdrawn: false,
+      };
+      await db.collection("governmentTenders").insertOne(t as never);
+      if (alreadyActive) {
+        await db.collection("extractionContracts").insertOne({
+          _id: new ObjectId(t.contractId),
+          status: "active",
+          signingFeeSettled: true,
+          signingFeeAttemptKey: t.awardAttemptId,
+        });
+      }
+
+      const award = awardTender(db, t, id, "Synthetic award reason", government, 35, now);
+      if (alreadyActive) {
+        await expect(award).resolves.toBe(t.contractId);
+        expect(await memory.collection("governmentTenders").findOne({ _id: t._id })).toMatchObject({
+          status: "awarded",
+        });
+      } else {
+        await expect(award).rejects.toMatchObject({ message, status: 503 });
+      }
+      expect(await db.collection("extractionContracts").countDocuments({})).toBe(
+        alreadyActive ? 1 : 0
+      );
+      expect(await db.collection("bankMoneyMoves").countDocuments({})).toBe(0);
+    }
+  );
   it("returns an already completed award without creating another contract while disabled", async () => {
     const t = tender(),
       id = corporationId.toHexString();
     t.status = "awarded";
     t.winningCorporationId = id;
+    t.awardLeaseUntil = new Date(now.getTime() + 1_000);
     await db.collection("governmentTenders").insertOne(t as never);
+    const acquire = vi.spyOn(memory.collection("governmentTenders"), "findOneAndUpdate");
     expect(await awardTender(db, t, id, "Synthetic award reason", government, 11, now)).toBe(
       t.contractId
     );
     expect(await db.collection("extractionContracts").countDocuments({})).toBe(0);
     expect(await db.collection("bankMoneyMoves").countDocuments({})).toBe(0);
+    expect(acquire).not.toHaveBeenCalled();
   });
   it("allows an existing bid to be withdrawn while disabled", async () => {
     const t = tender(),

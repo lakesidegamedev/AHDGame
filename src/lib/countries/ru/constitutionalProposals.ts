@@ -4,7 +4,9 @@
  * authorizeRussianConstitutionalMandate records only its bound enacted decision.
  */
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type { Bill, Character, GameState } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { Bill } from "@/lib/db/types/legislation";
 import { getCountryConfigForRuntime } from "@/lib/constants/countries";
 import { calendarTurn } from "@/lib/utils/gameDate";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";

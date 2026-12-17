@@ -48,12 +48,8 @@ export async function refreshResetMetricSnapshotsTurn(input: {
     (country) => resetSystemVersionsForCountry(gameState, ready, country).metrics === "v2"
   );
   if (activeCountries.length === 0) return { boards: 0, advanced: 0, replayed: 0 };
-  if (
-    !Number.isSafeInteger(turn) ||
-    turn !== gameState.currentTurn + 1 ||
-    !gameState.resetWorldId
-  ) {
-    throw new Error("Reset metric turn lacks its next turn or current world identity");
+  if (!Number.isSafeInteger(turn) || turn !== gameState.currentTurn || !gameState.resetWorldId) {
+    throw new Error("Reset metric turn lacks its committed turn or current world identity");
   }
   const sourceTurn = gameState.resetVersionSeeds?.metrics?.sourceTurn;
   if (!Number.isSafeInteger(sourceTurn)) {
@@ -230,7 +226,7 @@ export async function refreshResetMetricSnapshotsTurn(input: {
           },
         };
       }),
-      { ordered: true }
+      { ordered: false }
     );
     if (written.matchedCount !== pending.length) {
       throw new Error("Reset metric turn lost its world-bound compare-and-swap");

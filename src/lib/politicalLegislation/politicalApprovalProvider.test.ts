@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { POLITICAL_METRIC_FAMILIES } from "@/lib/politicalMetrics/families";
 import type { PoliticalMetricId } from "@/lib/politicalMetrics/types";
 import {

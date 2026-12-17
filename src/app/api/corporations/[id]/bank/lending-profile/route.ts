@@ -16,7 +16,10 @@ import { requireAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, notFound, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import {
+  resolveCorporation,
+  requireCeoOrDirectingParent,
+} from "@/lib/api/corporations/resolveQuery";
 import { isPrivateBankingEnabled } from "@/lib/banking/featureFlag";
 import { isLendingCharter } from "@/lib/banking/charterKinds";
 import {
@@ -25,7 +28,7 @@ import {
   demandShareForProfile,
   getLendingProfile,
   type CreditBandId,
-} from "@/lib/banking/creditBands";
+} from "@/lib/banking/rules/creditBands";
 import { MAX_NPC_FLOW_PER_TURN_FRACTION } from "@/lib/banking/rules/loans";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
@@ -90,8 +93,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
 
-    const ceoCheck = requireCeo(corporation, auth.user);
-    if (ceoCheck) return ceoCheck;
+    const ceoAuth = await requireCeoOrDirectingParent(db, corporation, auth.user);
+    if (!ceoAuth.ok) return ceoAuth.response;
 
     if (!isLendingCharter(corporation.bankCharter)) {
       return errorResponse(

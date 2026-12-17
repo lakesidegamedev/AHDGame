@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { projectPrimaryByState } from "./primaryProjection";
-import type { EnrichedCandidate } from "@/lib/elections/engine";
-import type { State, CensusGroupView, StateDemographicTurnout } from "@/lib/db/types";
+import type { EnrichedCandidate } from "@/lib/elections/engine/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
 import type { CampaignProjectionContext } from "@/lib/campaignTargeting/audience";
 import { DEMOGRAPHIC_TURNOUT_RATES } from "@/lib/seeds/demographicCategories";
 

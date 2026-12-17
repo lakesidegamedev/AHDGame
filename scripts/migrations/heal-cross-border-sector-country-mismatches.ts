@@ -42,7 +42,8 @@
 import { MongoClient, ObjectId } from "mongodb";
 import * as dotenv from "dotenv";
 import path from "path";
-import type { Corporation, CorporateSector, State } from "../../src/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
 import type { CountryId } from "../../src/lib/constants/countries";
 import {
   buildSectorStateCountryMap,

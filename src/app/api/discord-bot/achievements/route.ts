@@ -3,7 +3,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireBotToken } from "@/lib/api/requireBotToken";
 import { checkRateLimit, rateLimitResponse, BOT_READ_LIMITS } from "@/lib/api/rateLimit";
 import { lookupBotCharacter } from "@/lib/discord/botCharacterLookup";
-import type { Achievement, CharacterAchievement } from "@/lib/db/types";
+import type { Achievement, CharacterAchievement } from "@/lib/db/types/achievement";
 import { achievementsCollection } from "@/lib/db/repositories/achievements";
 import { characterAchievementsCollection } from "@/lib/db/repositories/characterAchievements";
 import { earnedAsName } from "@/lib/achievements/earnedAs";

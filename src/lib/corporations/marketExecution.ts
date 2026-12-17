@@ -1,4 +1,4 @@
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { SHARE_EXECUTION_PRICE_BAND_MAX_RATIO } from "@/lib/constants/corporations";
 
 export const MIN_ORDER_FLOW_FLOAT_FRACTION = 0.05;

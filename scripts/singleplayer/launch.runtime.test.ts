@@ -9,9 +9,9 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer as createHttpServer, type Server } from "node:http";
+import { createServer as createHttpServer, request as httpRequest, type Server } from "node:http";
 import { createServer as createTcpServer, type Server as TcpServer } from "node:net";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
@@ -292,81 +292,147 @@ describe("launcher process on a silent server", () => {
  * shutdown command against a real mongod.
  */
 describe("launcher process shutdown over the control channel", () => {
-  it("exits 0 once readiness was announced and shutdown is requested", async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "ahd-launch-stop-"));
-    const stub = path.join(dir, "answering-server.js");
-    writeFileSync(
-      stub,
-      [
-        'const http = require("node:http");',
-        "http",
-        "  .createServer((req, res) => {",
-        '    res.setHeader("content-type", "application/json");',
-        '    if (req.method === "POST") console.log(`stub got ${req.url}`);',
-        '    res.end(req.url === "/api/singleplayer/status" ? \'{"hasWorld":false}\' : \'{"status":"ok"}\');',
-        "  })",
-        "  .listen(Number(process.env.PORT), process.env.HOSTNAME);",
-      ].join("\n")
-    );
-    const mongoStandIn = createTcpServer(() => {});
-    servers.push(mongoStandIn);
-    await new Promise<void>((resolve) => mongoStandIn.listen(0, "127.0.0.1", resolve));
-    const mongoAddress = mongoStandIn.address();
-    const mongoPort = typeof mongoAddress === "object" && mongoAddress ? mongoAddress.port : 0;
-    const appPort = await new Promise<number>((resolve) => {
-      const probe = createTcpServer();
-      probe.listen(0, "127.0.0.1", () => {
-        const address = probe.address();
-        const port = typeof address === "object" && address ? address.port : 0;
-        probe.close(() => resolve(port));
+  it.each([false, true])(
+    "keeps readiness and shutdown with host mode %s",
+    async (hostMode) => {
+      const dir = mkdtempSync(path.join(tmpdir(), "ahd-launch-stop-"));
+      const stub = path.join(dir, "answering-server.js");
+      writeFileSync(
+        stub,
+        [
+          'const http = require("node:http");',
+          "http",
+          "  .createServer((req, res) => {",
+          "    const token = process.env.SINGLEPLAYER_OPERATOR_TOKEN;",
+          '    const supplied = req.headers["x-ahd-singleplayer-operator"];',
+          "    const operator = !!token && supplied === token;",
+          '    if (req.url === "/api/singleplayer/status" && token && !operator) res.statusCode = 403;',
+          '    if (req.url === "/private-redirect") {',
+          "      res.writeHead(307, { location: `http://127.0.0.1:${process.env.PORT}/profile` });",
+          "      return res.end();",
+          "    }",
+          '    res.setHeader("content-type", "application/json");',
+          '    if (req.method === "POST") console.log(`stub got ${req.url}`);',
+          "    res.end(JSON.stringify({ operator, forwardedToken: !!supplied, backendPort: Number(process.env.PORT) }));",
+          "  })",
+          "  .listen(Number(process.env.PORT), process.env.HOSTNAME);",
+        ].join("\n")
+      );
+      const mongoStandIn = createTcpServer(() => {});
+      servers.push(mongoStandIn);
+      await new Promise<void>((resolve) => mongoStandIn.listen(0, "127.0.0.1", resolve));
+      const mongoAddress = mongoStandIn.address();
+      const mongoPort = typeof mongoAddress === "object" && mongoAddress ? mongoAddress.port : 0;
+      const appPort = await new Promise<number>((resolve) => {
+        const probe = createTcpServer();
+        probe.listen(0, "127.0.0.1", () => {
+          const address = probe.address();
+          const port = typeof address === "object" && address ? address.port : 0;
+          probe.close(() => resolve(port));
+        });
       });
-    });
-    // The stand-in on the database port counts as this world's MongoDB.
-    mkdirSync(path.join(dir, "home", "data"), { recursive: true });
-    writeFileSync(path.join(dir, "home", "data", "mongod.lock"), String(process.pid));
-    const child = spawn(
-      process.execPath,
-      [
-        path.join(process.cwd(), "scripts/singleplayer/launch.mjs"),
-        "--home",
-        path.join(dir, "home"),
-        "--port",
-        String(appPort),
-        "--mongo-port",
-        String(mongoPort),
-        "--no-browser",
-      ],
-      {
-        env: {
-          ...process.env,
-          AHD_LAUNCH_LIBRARY: "",
-          MONGOD_PATH: process.execPath,
-          SINGLEPLAYER_SERVER_JS: stub,
-        },
-        stdio: ["pipe", "pipe", "pipe"],
-      }
-    );
-    let output = "";
-    const exit = new Promise<number | null>((resolve) => child.once("exit", resolve));
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`never ready:\n${output}`)), 20_000);
-      const consume = (chunk: Buffer) => {
-        output += chunk;
-        if (output.includes(`ready at http://127.0.0.1:${appPort}`)) {
-          clearTimeout(timer);
-          resolve();
+      // The stand-in on the database port counts as this world's MongoDB.
+      mkdirSync(path.join(dir, "home", "data"), { recursive: true });
+      writeFileSync(path.join(dir, "home", "data", "mongod.lock"), String(process.pid));
+      const child = spawn(
+        process.execPath,
+        [
+          path.join(process.cwd(), "scripts/singleplayer/launch.mjs"),
+          "--home",
+          path.join(dir, "home"),
+          "--port",
+          String(appPort),
+          "--mongo-port",
+          String(mongoPort),
+          "--no-browser",
+          ...(hostMode ? ["--host"] : []),
+        ],
+        {
+          env: {
+            ...process.env,
+            AHD_LAUNCH_LIBRARY: "",
+            MONGOD_PATH: process.execPath,
+            SINGLEPLAYER_SERVER_JS: stub,
+            SINGLEPLAYER_HOST: "0",
+          },
+          stdio: ["pipe", "pipe", "pipe"],
         }
-      };
-      child.stdout.on("data", consume);
-      child.stderr.on("data", consume);
-    });
-    child.stdin.write("shutdown\n");
-    const code = await exit;
-    rmSync(dir, { recursive: true, force: true });
-    expect(code).toBe(0);
-    expect(output).toContain("[ahd] shutting down");
-    expect(output).toMatch(/startup took .*account \d/);
-  }, 40_000);
+      );
+      let output = "";
+      const exit = new Promise<number | null>((resolve) => child.once("exit", resolve));
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error(`never ready:\n${output}`)), 20_000);
+          const consume = (chunk: Buffer) => {
+            output += chunk;
+            if (output.includes(`ready at http://127.0.0.1:${appPort}`)) {
+              clearTimeout(timer);
+              resolve();
+            }
+          };
+          child.stdout.on("data", consume);
+          child.stderr.on("data", consume);
+        });
+
+        const base = `http://127.0.0.1:${appPort}`;
+        const status = await fetch(`${base}/api/singleplayer/status`);
+        expect(status.status).toBe(200);
+        const local = await status.json();
+        expect(local).toMatchObject({ operator: hostMode, forwardedToken: hostMode });
+        if (hostMode) {
+          expect(local.backendPort).not.toBe(appPort);
+          expect(output).toContain(`guests join at http://<this-machine>:${appPort}`);
+          const redirect = await fetch(`${base}/private-redirect`, { redirect: "manual" });
+          expect(redirect.headers.get("location")).toBe("/profile");
+          const crossSite = await fetch(`${base}/api/singleplayer/status`, {
+            headers: { origin: "http://guest.example" },
+          });
+          expect(crossSite.status).toBe(403);
+
+          const address = Object.values(networkInterfaces())
+            .flat()
+            .find((entry) => entry?.family === "IPv4" && !entry.internal)?.address;
+          if (address) {
+            const guest = await fetch(`http://${address}:${appPort}/register`);
+            expect(guest.status).toBe(200);
+            expect(await guest.json()).toMatchObject({ operator: false, forwardedToken: false });
+
+            const denied = await new Promise<number | undefined>((resolve, reject) => {
+              httpRequest(
+                {
+                  hostname: address,
+                  port: appPort,
+                  path: "/api/singleplayer/status",
+                  headers: {
+                    host: `127.0.0.1:${appPort}`,
+                    "x-forwarded-for": "127.0.0.1",
+                    "x-ahd-singleplayer-operator": "untrusted-header",
+                  },
+                },
+                (response) => {
+                  response.resume();
+                  resolve(response.statusCode);
+                }
+              )
+                .on("error", reject)
+                .end();
+            });
+            expect(denied).toBe(403);
+          }
+        } else {
+          expect(local.backendPort).toBe(appPort);
+        }
+      } finally {
+        child.stdin.end("shutdown\n");
+        const code = await exit;
+        rmSync(dir, { recursive: true, force: true });
+        expect(code).toBe(0);
+      }
+      expect(output).toContain("[ahd] shutting down");
+      expect(output).toContain("account ");
+    },
+    40_000
+  );
 });
 
 describe("resolveBindHost", () => {

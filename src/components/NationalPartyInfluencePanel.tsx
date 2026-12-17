@@ -32,7 +32,7 @@ import {
   type NPPOption,
   type ActionOption,
 } from "./influence/types";
-import { UK_REGIONS } from "@/lib/constants/uk";
+import { UK_REGIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
 import { ELECTION_STATE_NAMES } from "@/app/elections/electionsHelpers";
 import { buildRaceBuckets } from "./influence/raceBuckets";
 import { getRelocationBlockReason } from "./influence/relocationBlockReason";

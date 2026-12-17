@@ -1,0 +1,38 @@
+name: Typecheck parity
+
+# Exercise the pinned JS compiler independently of the native preview used
+# in required CI. This workflow reports compiler disagreements for investigation.
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/typecheck-parity.yml"
+      - "scripts/ci/typecheck.mjs"
+      - "package.json"
+      - "package-lock.json"
+
+concurrency:
+  group: typecheck-parity-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      # --clean keeps this independent of any restored cache, and --tsc is the
+      # documented fallback path, so the job exercises it every night.
+      - name: Typecheck with the pinned JS compiler
+        run: npm run typecheck -- --tsc --clean
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144

@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { CharacterStats } from "@/lib/stats/statsConstants";
 import type { DebateStrategy, DebateRecord, DebateOutcome } from "@/lib/debate/debateScoring";
 

@@ -1,8 +1,8 @@
 import { electionRegionUrl } from "@/lib/urls";
-import type { ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
 import { isCloseRace } from "@/lib/elections/rules/closeRace";
 import { raceHref } from "@/lib/campaignManager/links";
-import { US_STATE_NAMES } from "@/lib/constants/usStateNames";
+import { US_STATE_NAMES } from "@/lib/countries/us/data/usStateNames";
 
 export type ElectionType =
   "senate" | "house" | "stateSenate" | "governor" | "president" | "commons" | "primeMinister";

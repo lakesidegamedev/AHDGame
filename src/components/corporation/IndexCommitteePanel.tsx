@@ -99,7 +99,7 @@ export default function IndexCommitteePanel({
 
   // Aborts on unmount: without it the response lands on a component nobody is
   // looking at, and in tests it rejects during happy-dom teardown.
-  const reload = useAbortableEffectFetch((signal) => load(signal), [load]);
+  const reload = useAbortableEffectFetch(load);
 
   async function file() {
     setLoading(true);

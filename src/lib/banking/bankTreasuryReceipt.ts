@@ -7,6 +7,10 @@ import {
   bankLotRedeemedAtMaturity,
 } from "@/lib/banking/rules/bankTreasury";
 import { sovereignPrimaryTransition } from "@/lib/bonds/rules/sovereignPrimary";
+import {
+  loadResetTreasuryCashTargets,
+  type ResetTreasuryCashTarget,
+} from "@/lib/resetFinance/treasuryTarget";
 import { BOND_MARKET_POOLS_COLLECTION } from "@/lib/db/types/bondMarketPool";
 import { primaryDocumentId } from "@/lib/bonds/sovereignPrimarySettlement";
 import { type Db, ObjectId } from "mongodb";
@@ -29,6 +33,7 @@ import {
   roundLocal,
   type BankTreasuryTradeResult,
   bankCashFloor,
+  type CashFloorContext,
 } from "./bankTreasuryShared";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -289,7 +294,8 @@ export function releaseReservationTransition(receipt: BankTreasuryTradeReceipt):
 export function cashTransition(
   receipt: BankTreasuryTradeReceipt,
   bond: Bond,
-  floorLocal: number
+  floorLocal: number,
+  resetTarget?: ResetTreasuryCashTarget
 ): BankingTransition {
   if (receipt.primary) {
     const primary = receipt.primary;
@@ -303,6 +309,7 @@ export function cashTransition(
       face: receipt.units * BOND_UNIT_FACE_VALUE,
       annualCoupon: primary.annualCoupon,
       treasuryCashLedgerEnabled: true,
+      ...(resetTarget ? { resetTarget } : {}),
     });
     transition.legs[0] = {
       kind: "debit",
@@ -686,37 +693,53 @@ export async function markBankTreasury(
   bankId: ObjectId,
   charter: BankCharter,
   turn: number,
-  options: { redeemedBondIds?: ReadonlySet<string> } = {}
+  options: {
+    redeemedBondIds?: ReadonlySet<string>;
+    bonds?: Bond[];
+    pools?: Awaited<ReturnType<typeof loadBondPoolsByCurrency>>;
+    skipWrite?: boolean;
+  } = {}
 ): Promise<number> {
-  const bonds = await bondsCollection(db)
-    .find({
-      issuerType: "sovereign",
-      matured: { $ne: true },
-      defaulted: { $ne: true },
-      holders: {
-        $elemMatch: {
-          bankId,
-          charteredTurn: charter.charteredTurn,
-          bankTreasuryTradeId: { $exists: false },
-          units: { $gt: 0 },
+  const bonds =
+    options.bonds ??
+    (await bondsCollection(db)
+      .find({
+        issuerType: "sovereign",
+        matured: { $ne: true },
+        defaulted: { $ne: true },
+        holders: {
+          $elemMatch: {
+            bankId,
+            charteredTurn: charter.charteredTurn,
+            bankTreasuryTradeId: { $exists: false },
+            units: { $gt: 0 },
+          },
         },
-      },
-    })
-    .toArray();
-  const pools = await loadBondPoolsByCurrency(db);
+      })
+      .toArray());
+  const pools = options.pools ?? (await loadBondPoolsByCurrency(db));
   let mark = 0;
-  for (const bond of bonds) {
-    if (bondPoolCurrency(bond) !== charter.currency) continue;
+  const heldBonds = bonds.filter((bond) => {
+    if (bondPoolCurrency(bond) !== charter.currency) return false;
+    if (activeHolderUnits(bond.holders ?? [], bankId, charter.charteredTurn) <= 0) return false;
     // Redeemed lots are cash in the vault already. Counting them here as well
     // inflated equity by their full value until the bond was retired.
-    if (options.redeemedBondIds?.has(bond._id.toHexString())) continue;
-    if (bankLotRedeemedAtMaturity(bond, bankId.toHexString(), charter.charteredTurn)) continue;
-    const quote = await loadBondQuote(db, bond, {
-      pools: new Map([[charter.currency, poolSnapshot(pools.get(charter.currency))]]),
-    });
-    mark += activeHolderUnits(bond.holders ?? [], bankId, charter.charteredTurn) * quote.bidPerUnit;
+    if (options.redeemedBondIds?.has(bond._id.toHexString())) return false;
+    return !bankLotRedeemedAtMaturity(bond, bankId.toHexString(), charter.charteredTurn);
+  });
+  const snapshot = poolSnapshot(pools.get(charter.currency));
+  const quotes = await Promise.all(
+    heldBonds.map((bond) =>
+      loadBondQuote(db, bond, { pools: new Map([[charter.currency, snapshot]]) })
+    )
+  );
+  for (const [index, bond] of heldBonds.entries()) {
+    mark +=
+      activeHolderUnits(bond.holders ?? [], bankId, charter.charteredTurn) *
+      quotes[index]!.bidPerUnit;
   }
   mark = roundLocal(mark, charter.currency);
+  if (options.skipWrite || mark === (charter.sovereignTreasuryMarkValue ?? 0)) return mark;
   await corporationsCollection(db).updateOne(
     {
       _id: bankId,
@@ -749,7 +772,9 @@ export async function updateReceipt(
 export async function runReceipt(
   db: Db,
   receipt: BankTreasuryTradeReceipt,
-  policy: BankingPolicySnapshot
+  policy: BankingPolicySnapshot,
+  skipMark = false,
+  cashFloorContext?: CashFloorContext
 ): Promise<BankTreasuryTradeResult> {
   if (!policy.bankTreasury)
     return {
@@ -927,7 +952,13 @@ export async function runReceipt(
 
   if (!receipt.primary) await ensurePoolExists(db, receipt.currency, receipt.createdAt);
   const overviewFloor = exactActive
-    ? await bankCashFloor(db, charter!, savingsReadsAuthoritative(policy, receipt.currency), bankId)
+    ? await bankCashFloor(
+        db,
+        charter!,
+        savingsReadsAuthoritative(policy, receipt.currency),
+        bankId,
+        cashFloorContext
+      )
     : {
         floorLocal: 0,
         requiredReserves: 0,
@@ -935,7 +966,11 @@ export async function runReceipt(
         nextTurnDueInterest: 0,
         liquidityAdvanceHeldLocal: 0,
       };
-  const transition = cashTransition(receipt, bond, overviewFloor.floorLocal);
+  const resetTarget =
+    receipt.primary && bond.countryId
+      ? (await loadResetTreasuryCashTargets(db, [bond.countryId])).get(bond.countryId)
+      : undefined;
+  const transition = cashTransition(receipt, bond, overviewFloor.floorLocal, resetTarget);
   const moved = await finishTransition(db, transition);
   if (moved.status === "rejected") {
     const released = await finishTransition(db, releaseReservationTransition(receipt));
@@ -983,11 +1018,13 @@ export async function runReceipt(
       };
     }
   }
-  const current = await corporationsCollection<BankState>(db).findOne(
-    { _id: bankId },
-    { projection: { bankCharter: 1 } }
-  );
-  if (current?.bankCharter) await markBankTreasury(db, bankId, current.bankCharter, receipt.turn);
+  if (!skipMark) {
+    const current = await corporationsCollection<BankState>(db).findOne(
+      { _id: bankId },
+      { projection: { bankCharter: 1 } }
+    );
+    if (current?.bankCharter) await markBankTreasury(db, bankId, current.bankCharter, receipt.turn);
+  }
   await updateReceipt(db, receipt, "completed");
   return {
     status: "completed",

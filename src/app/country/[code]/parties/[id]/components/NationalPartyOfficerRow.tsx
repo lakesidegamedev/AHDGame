@@ -1,7 +1,7 @@
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import { PARTY_SECTION_HEADING_CLASS } from "@/components/party/partyPageStyles";
 import { getPositionLabels, POSITION_DESC } from "./helpers";
-import type { PartyData } from "./types";
+import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 
 // Chair first: the cards look alike, so a centred chair read as out of order,
 // and on a phone it stacked second.
@@ -15,13 +15,22 @@ export function NationalPartyOfficerRow({ party }: { party: PartyData }) {
       <h2 id="leadership-title" className={`mb-4 ${PARTY_SECTION_HEADING_CLASS}`}>
         National leadership
       </h2>
+      {party.interimChair && (
+        <p className="mb-3 text-body-sm text-muted">
+          {party.interimChair.name} serves as interim chair until the scheduled chair election.
+        </p>
+      )}
       <ul role="list" className="grid gap-3 sm:grid-cols-3">
         {officerOrder.map((office) => {
           const officer = party[office];
           return (
             <li key={office} className="min-w-0 rounded-xl border border-card-border bg-card p-3">
               <OfficeholderPortrait
-                role={labels[office]}
+                role={
+                  office === "chair" && officer && party.interimChair?.id === officer.id
+                    ? `${labels[office]} (interim)`
+                    : labels[office]
+                }
                 holder={
                   officer && {
                     ...officer,

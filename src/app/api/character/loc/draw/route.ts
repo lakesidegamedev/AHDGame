@@ -10,9 +10,9 @@ import { handleRouteError, badRequest, errorResponse, statusResponse } from "@/l
 import { checkRateLimit, rateLimitResponse, SAVINGS_WALLET_LIMITS } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
-import { isLineOfCreditEnabled } from "@/lib/lineOfCredit/featureFlag";
+import { loadBankingPolicy } from "@/lib/banking/policy";
 import { buildLocSnapshot } from "@/lib/lineOfCredit/buildSnapshot";
 import { loadExchangeRatesMap } from "@/lib/lineOfCredit/netWorth";
 import { toInternalUnits } from "@/lib/lineOfCredit/locMath";
@@ -86,11 +86,8 @@ export async function POST(request: Request) {
     }
 
     const db = await getDb();
-    const [forexEnabled, locEnabled] = await Promise.all([
-      isForexEnabled(),
-      isLineOfCreditEnabled(),
-    ]);
-    if (!locEnabled || !forexEnabled) {
+    const [forexEnabled, policy] = await Promise.all([isForexEnabled(), loadBankingPolicy(db)]);
+    if (!policy.lineOfCredit || !forexEnabled) {
       return errorResponse(404, "Line of credit is not available");
     }
 
@@ -110,6 +107,12 @@ export async function POST(request: Request) {
       return statusResponse(
         replay.error ? 409 : 200,
         replay.error ? { error: replay.error } : replay.result
+      );
+    }
+    if (policy.personalLocClosed) {
+      return errorResponse(
+        403,
+        "New personal central bank borrowing is closed. Apply at a commercial bank instead."
       );
     }
     const loc = character.lineOfCredit;
@@ -205,7 +208,19 @@ export async function POST(request: Request) {
       },
     });
     if (settled.error) {
-      const freshCharacter = await charactersCollection(db).findOne({ _id: character._id });
+      const freshCharacter = await charactersCollection(db).findOne(
+        { _id: character._id },
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            cashOnHand: 1,
+            savingsOnHand: 1,
+            currencyBalances: 1,
+            lineOfCredit: 1,
+          },
+        }
+      );
       if (!freshCharacter?.lineOfCredit?.accountsOpened?.[c]) {
         return NextResponse.json(
           badRequest("Open an LOC account for this currency first").toJson(),

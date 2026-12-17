@@ -5,26 +5,28 @@ import {
   isPlannedEconomy,
   marketizationLevel,
   plannedShare,
+  computePolicyStance,
+  isSoeSpared,
+  internalRepressionFromReformism,
+  governmentReformismFromEconomicPosition,
+  marketizationDrift,
+  blendGovernmentReformism,
+  marketizationGravity,
+  commandEconomySoeSectors,
+} from "../economy/rules/commandEconomy";
+import {
   COMMAND_ECONOMY_REGIMES,
   COMMAND_CEILING,
   DUAL_TRACK_CEILING,
-  computePolicyStance,
-  isSoeSpared,
   NPP_DEFAULT_BUDGET_SOFTNESS,
   NPP_DEFAULT_INTERNAL_REPRESSION,
-  internalRepressionFromReformism,
   BUDGET_SOFTNESS_FOLD_THRESHOLD,
-  governmentReformismFromEconomicPosition,
-  marketizationDrift,
   MARKETIZATION_DRIFT_WEIGHTS,
-  blendGovernmentReformism,
   REFORMISM_PARTY_WEIGHT,
   REFORMISM_CABINET_WEIGHT,
-  marketizationGravity,
   MARKETIZATION_GRAVITY_RATE,
   MARKETIZATION_GRAVITY_MAX_STEP,
-  commandEconomySoeSectors,
-} from "./commandEconomy";
+} from "./commandEconomyTables";
 
 describe("isCommandEconomy", () => {
   it("is OFF by default — flag falsey always returns false", () => {

@@ -1,3 +1,4 @@
+import type { GeometryCollection, Topology } from "topojson-specification";
 import { CDN_GEO } from "@/lib/images/cdnUrls";
 import { FIPS_TO_STATE } from "./usStates";
 
@@ -57,12 +58,8 @@ export function loadUsStateGeo(): Promise<StateGeo[]> {
       import("topojson-client"),
       import("d3-geo"),
     ]);
-    const topo = topology as Parameters<typeof topojson.feature>[0] & {
-      objects: { states: Parameters<typeof topojson.feature>[1] };
-    };
-    const collection = topojson.feature(topo, topo.objects.states) as unknown as {
-      features: { id?: string | number }[];
-    };
+    const topo = topology as Topology<{ states: GeometryCollection }>;
+    const collection = topojson.feature(topo, topo.objects.states);
     const projection = d3
       .geoAlbersUsa()
       .scale(1070)
@@ -72,11 +69,10 @@ export function loadUsStateGeo(): Promise<StateGeo[]> {
     for (const feature of collection.features) {
       const id = FIPS_TO_STATE[String(feature.id ?? "").padStart(2, "0")];
       if (!id) continue;
-      const geo = feature as unknown as Parameters<typeof path>[0];
-      const d = path(geo);
+      const d = path(feature);
       if (!d) continue;
-      const [[x0, y0], [x1, y1]] = path.bounds(geo);
-      const c = path.centroid(geo);
+      const [[x0, y0], [x1, y1]] = path.bounds(feature);
+      const c = path.centroid(feature);
       out.push({
         id,
         d,

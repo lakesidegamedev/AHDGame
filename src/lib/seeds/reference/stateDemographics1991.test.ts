@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import type { CensusGroupView } from "@/lib/db/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
 import { applyEra1991DemographicAdjustments } from "./stateDemographics1991";
 
 function makeDemographics(overrides: Partial<CensusGroupView> = {}): CensusGroupView {

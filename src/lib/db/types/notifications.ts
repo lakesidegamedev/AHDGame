@@ -36,6 +36,7 @@ export const NOTIFICATION_TYPES = [
   "committee_lost",
   "committee_removed",
   "committee_candidacy",
+  "committee_leadership_vote_eligible",
   "bill_vote_open",
   "bill_passed_chamber",
   "crisis",
@@ -58,6 +59,7 @@ export const NOTIFICATION_TYPES = [
   "ceo_vote_offer",
   "ceo_resigned",
   "ceo_elected",
+  "ceo_ousted",
   "corp_sector_sold",
   "corp_sector_attacked",
   "corp_nationalization_notice",
@@ -65,6 +67,7 @@ export const NOTIFICATION_TYPES = [
   "corp_nationalization_risk",
   "corp_privatization_offered",
   "corp_privatization_resolved",
+  "corp_sba_available",
   "corp_credit_rating_change",
   "corp_bond_due_soon",
   "corp_bond_repaid",
@@ -89,6 +92,8 @@ export const NOTIFICATION_TYPES = [
   "corp_hostile_takeover_available",
   "party_whip_issued",
   "party_kicked",
+  "party_unbanned",
+  "party_expel_vote_opened",
   "party_join_request",
   "party_join_accepted",
   "party_join_declined",
@@ -172,6 +177,13 @@ export const NOTIFICATION_TYPES = [
   "ask_refund",
   "ask_correction",
   "ask_watch",
+  "board_vote_opened",
+  "board_election_opened",
+  "board_election_resolved",
+  "board_recall_resolved",
+  "board_chair_elected",
+  "board_agenda_resolved",
+  "shareholder_proposal_resolved",
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
@@ -199,6 +211,7 @@ export interface NotificationSnoozedEntry {
 export interface NotificationPreferences {
   /** Silence direct-message badges; delivery and inbox access stay available. Defaults to false. */
   muteMail?: boolean;
+  mutePageAlerts?: boolean;
   mutedTypes?: NotificationType[];
   snoozedTypes?: NotificationSnoozedEntry[];
 }

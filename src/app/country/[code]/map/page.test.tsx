@@ -38,6 +38,14 @@ describe("country map country validation", () => {
     );
   });
 
+  it.each([
+    ["us", "/usa-regions.json"],
+    ["uk", undefined],
+  ])("passes only the geometry preload needed by the %s map", async (code, url) => {
+    const page = await CountryMapPage({ params: Promise.resolve({ code }) });
+    expect(page.props.usaGeometryUrl).toBe(url);
+  });
+
   it("keeps runtime identity in metadata for a known country", async () => {
     const metadata = await generateMetadata({ params: Promise.resolve({ code: "us" }) });
     expect(metadata.title).toBe("United States Map | A House Divided");

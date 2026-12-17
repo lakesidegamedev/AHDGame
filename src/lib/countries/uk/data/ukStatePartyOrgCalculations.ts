@@ -3,7 +3,8 @@ import { UK_REGION_POLLING_2020 } from "@/lib/countries/uk/data/ukRegionPolling2
 import { UK_REGION_POLLING_2024 } from "@/lib/countries/uk/data/ukRegionPolling2024";
 import { UK_REGION_POLLING_1992 } from "@/lib/countries/uk/data/ukRegionPolling1992";
 import { UK_REGION_POLLING_1951 } from "@/lib/countries/uk/data/ukRegionPolling1951";
-import type { StatePartyOrg, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { organizationFromVoteShare } from "@/lib/parties/rules/voteShareOrganization";
 

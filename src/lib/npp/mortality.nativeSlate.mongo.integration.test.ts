@@ -1,7 +1,7 @@
 /** Shared financial owners are not the individual deputies on native slates. */
 import { BSON, MongoClient, ObjectId, type Db } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { nppAutonomyAtLeast } from "@/lib/nppAutonomy/featureFlag";
 import { processNppMortality } from "./mortality";
 vi.mock("@/lib/nppAutonomy/featureFlag", () => ({ nppAutonomyAtLeast: vi.fn() }));

@@ -24,20 +24,18 @@ export interface IntakeBeaconProperties {
 
 const sentOnce = new Set<string>();
 
-export function sendIntakeBeacon(
+export async function sendIntakeBeacon(
   event: IntakeBeaconEvent,
   properties: IntakeBeaconProperties = {}
 ) {
   try {
     // fetch with keepalive survives a navigation the same way sendBeacon does.
-    void fetch("/api/analytics/intake", {
+    await fetch("/api/analytics/intake", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ event, ...properties }),
       keepalive: true,
-      // Telemetry is best-effort and never surfaces to the player or the error tracker.
-      // eslint-disable-next-line local/no-silent-fetch-catch
-    }).catch(() => {});
+    });
   } catch {
     // Telemetry never affects intake.
   }
@@ -51,7 +49,7 @@ export function sendIntakeBeaconOnce(
 ) {
   if (sentOnce.has(key)) return;
   sentOnce.add(key);
-  sendIntakeBeacon(event, properties);
+  void sendIntakeBeacon(event, properties);
 }
 
 /** Map a free-form server error message to a short enumerated reason token. */

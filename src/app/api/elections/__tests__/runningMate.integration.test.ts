@@ -511,6 +511,7 @@ describe("Presidential running mate integration tests", () => {
         if (name === "politicalParties") {
           return {
             find: vi.fn().mockReturnValue({
+              project: vi.fn().mockReturnThis(),
               toArray: vi.fn().mockResolvedValue([]),
             }),
           };
@@ -602,6 +603,7 @@ describe("Presidential running mate integration tests", () => {
         if (name === "politicalParties") {
           return {
             find: vi.fn().mockReturnValue({
+              project: vi.fn().mockReturnThis(),
               toArray: vi.fn().mockResolvedValue([
                 {
                   countryId: "NG",

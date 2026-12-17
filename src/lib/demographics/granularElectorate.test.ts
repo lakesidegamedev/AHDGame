@@ -22,8 +22,8 @@ import type {
   Layer1PositionOverlay,
   Layer1TurnoutOverlay,
   CensusGroupView,
-  StateDemographicTurnout,
-} from "@/lib/db/types";
+} from "@/lib/db/types/demographics";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
 import type { EnrichedCandidate } from "@/lib/elections/engine/types";
 import { distributeVotesByGroupLevelAllocation } from "@/lib/elections/engine/voteDistribution";
 import { GRANULAR_DIMENSIONS } from "@/lib/demographics/granularCells";

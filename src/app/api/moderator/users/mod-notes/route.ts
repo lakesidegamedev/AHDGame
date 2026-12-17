@@ -6,7 +6,7 @@ import { requireModerator } from "@/lib/api/requireModerator";
 import { createModAuditLog } from "@/lib/modAuditLog";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
-import type { User, ModNote } from "@/lib/db/types";
+import type { User, ModNote } from "@/lib/db/types/user";
 import { usersCollection } from "@/lib/db/repositories/users";
 
 const addNoteSchema = z.object({

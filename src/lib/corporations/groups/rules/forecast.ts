@@ -50,10 +50,34 @@ export function estimateGroupSupply(
   );
   const receipts: GroupMarketReceipt[] = [];
   const cash = new Map(members.map((m) => [m.id, m.cashAvailableAnchor]));
+  const reservedByCommoditySeller = new Map<string, Map<string, number>>();
+  const sellerStats = new Map<
+    string,
+    {
+      memberId: string;
+      available: number;
+      unitPriceAnchor: number;
+      quote: number;
+      fill: number;
+      reserved: number;
+    }
+  >();
   for (const book of basis.books) {
+    const reservedForCommodity =
+      reservedByCommoditySeller.get(book.commodity) ?? new Map<string, number>();
+    reservedByCommoditySeller.set(book.commodity, reservedForCommodity);
     const result = coordinateGroupBook({
       ...book,
       turn,
+      sellers: book.sellers.map((s) => {
+        const prior = reservedForCommodity.get(s.sectorId) ?? 0;
+        if (!(prior > 0)) return s;
+        return {
+          ...s,
+          units: Math.max(0, s.units - prior),
+          physicalUnits: Math.max(0, s.physicalUnits - prior),
+        };
+      }),
       members: members.map((m) => ({ ...m, cashAvailableAnchor: cash.get(m.id) ?? 0 })),
     });
     receipts.push(...result.receipts);
@@ -62,15 +86,29 @@ export function estimateGroupSupply(
     for (const seller of book.sellers) {
       const row = rows.get(seller.memberId);
       if (!row) continue;
-      const fill = Math.max(0, Math.min(1, seller.openFill));
-      const quote =
-        Number.isFinite(seller.quoteFactor) && seller.quoteFactor > 0 ? seller.quoteFactor : 1;
       const units = result.reservedBySeller.get(seller.sectorId) ?? 0;
-      const available = Math.max(0, seller.units - seller.committedUnits);
-      row.independentRevenue += available * book.unitPriceAnchor * quote * fill;
-      row.coordinatedRevenue +=
-        Math.max(0, available - units) * book.unitPriceAnchor * quote * fill +
-        units * book.unitPriceAnchor;
+      reservedForCommodity.set(
+        seller.sectorId,
+        (reservedForCommodity.get(seller.sectorId) ?? 0) + units
+      );
+      const key = JSON.stringify([book.commodity, seller.sectorId]);
+      const existing = sellerStats.get(key);
+      if (existing) {
+        existing.reserved += units;
+      } else {
+        const fill = Math.max(0, Math.min(1, seller.openFill));
+        const quote =
+          Number.isFinite(seller.quoteFactor) && seller.quoteFactor > 0 ? seller.quoteFactor : 1;
+        const available = Math.max(0, seller.units - seller.committedUnits);
+        sellerStats.set(key, {
+          memberId: seller.memberId,
+          available,
+          unitPriceAnchor: book.unitPriceAnchor,
+          quote,
+          fill,
+          reserved: units,
+        });
+      }
     }
     for (const receipt of result.receipts) {
       const rebate = receipt.amountAnchor * (receipt.discount ?? 0);
@@ -87,6 +125,14 @@ export function estimateGroupSupply(
       if (publicFactor != null && publicFactor > 0 && benchmark > 0)
         buyer.operatingProfitDifference += receipt.amountAnchor * (publicFactor / benchmark - 1);
     }
+  }
+  for (const stat of sellerStats.values()) {
+    const row = rows.get(stat.memberId);
+    if (!row) continue;
+    row.independentRevenue += stat.available * stat.unitPriceAnchor * stat.quote * stat.fill;
+    row.coordinatedRevenue +=
+      Math.max(0, stat.available - stat.reserved) * stat.unitPriceAnchor * stat.quote * stat.fill +
+      stat.reserved * stat.unitPriceAnchor;
   }
   for (const row of rows.values()) {
     row.revenueDifference = row.coordinatedRevenue - row.independentRevenue;

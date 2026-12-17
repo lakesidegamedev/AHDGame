@@ -12,10 +12,18 @@
 const finiteOr = (value: unknown, fallback: number): number =>
   typeof value === "number" && Number.isFinite(value) ? value : fallback;
 
-/** Real growth plus positive inflation, as a percentage. */
+/** Capped deflation pass-through to nominal tax bases under consumer expectations mode. */
+export const DEFLATION_TAX_BASE_FLOOR_PCT = -4.0;
+
+/** Real growth plus inflation (floored at 0 by default, or deflationFloorPct when enabled). */
 export function nominalTaxBaseGrowthPct(
   realGrowthPct: number | null | undefined,
-  inflationPct: number | null | undefined
+  inflationPct: number | null | undefined,
+  options?: { deflationFloorPct?: number }
 ): number {
-  return finiteOr(realGrowthPct, 0) + Math.max(0, finiteOr(inflationPct, 0));
+  const floor =
+    typeof options?.deflationFloorPct === "number" && Number.isFinite(options.deflationFloorPct)
+      ? options.deflationFloorPct
+      : 0;
+  return finiteOr(realGrowthPct, 0) + Math.max(floor, finiteOr(inflationPct, 0));
 }

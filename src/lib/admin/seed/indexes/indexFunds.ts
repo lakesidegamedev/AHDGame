@@ -1,3 +1,4 @@
+import { TURN_QUEUE_INDEXES } from "./turnQueues";
 import type { Db } from "mongodb";
 import { ensureIndex } from "./helpers";
 
@@ -6,6 +7,10 @@ import { ensureIndex } from "./helpers";
 // src/lib/indexFunds/fundQueries.ts.
 export async function seedIndexFundIndexes(db: Db, log: (msg: string) => void) {
   log("Index fund indexes:");
+  for (const index of TURN_QUEUE_INDEXES) {
+    if (index.collection === "indexFundRedemptionQueue")
+      await ensureIndex(db, index.collection, index.keys, index.options, log);
+  }
   await ensureIndex(
     db,
     "indexFundCommands",
@@ -18,6 +23,17 @@ export async function seedIndexFundIndexes(db: Db, log: (msg: string) => void) {
     "indexFundCommands",
     { "subscription.fundId": 1, "subscription.characterId": 1, "subscription.status": 1 },
     { name: "indexFundCommands_viewer_subscriptions", background: true },
+    log
+  );
+  // Settlement takes a bounded batch of the oldest queued subscriptions per fund.
+  await ensureIndex(
+    db,
+    "indexFundCommands",
+    { "subscription.fundId": 1, createdAt: 1, _id: 1 },
+    {
+      name: "indexFundCommands_queued_fund_createdAt",
+      partialFilterExpression: { "subscription.status": "queued" },
+    },
     log
   );
 

@@ -2,90 +2,144 @@
 
 import { useEffect, useState } from "react";
 import type { CountryId } from "@/lib/constants/countriesCore";
+import { apiErrorText } from "@/lib/errors/catalog";
 
-export function CountryAnnouncement({ countryId }: { countryId: CountryId }) {
-  const [allowed, setAllowed] = useState(false);
+const TITLE_MAX_LENGTH = 120;
+const MESSAGE_MAX_LENGTH = 2000;
+
+export function CountryAnnouncement({
+  countryId,
+  authorized = false,
+}: {
+  countryId: CountryId;
+  /** Caller already verified the viewer is the sitting head of government. */
+  authorized?: boolean;
+}) {
+  const [fetchedAllowed, setFetchedAllowed] = useState(false);
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const url = `/api/country/${countryId.toLowerCase()}/executive/announcements`;
+
   useEffect(() => {
+    if (authorized) return;
     let active = true;
     fetch(url, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (active) setAllowed(data?.allowed === true);
+        if (active) setFetchedAllowed(data?.allowed === true);
       })
       .catch(() => {
-        if (active) setAllowed(false);
+        if (active) setFetchedAllowed(false);
       });
     return () => {
       active = false;
     };
-  }, [url]);
-  if (!allowed) return null;
+  }, [url, authorized]);
+
+  if (!authorized && !fetchedAllowed) return null;
+
+  const canSubmit = !busy && title.trim().length > 0 && message.trim().length > 0;
+
   return (
-    <section className="my-4 rounded-lg border border-card-border p-4">
-      <h2 className="text-body-lg font-semibold">Country announcement</h2>
-      <p className="text-body-sm">
-        Send a notification to players in your country. You can send one every 12 hours.
-      </p>
+    <section
+      className="rounded-xl border border-card-border bg-card p-5"
+      aria-label="Country announcement"
+    >
+      <div>
+        <h2 className="font-semibold text-foreground">Country announcement</h2>
+        <p className="mt-0.5 text-body-sm text-muted">
+          Send an in-game notification to players in your country. Available once every 12 hours.
+        </p>
+      </div>
       <form
-        className="mt-3 space-y-3"
+        className="mt-4 space-y-3"
         onSubmit={async (event) => {
           event.preventDefault();
+          if (!canSubmit) return;
           setBusy(true);
-          setStatus("");
+          setStatus(null);
           try {
             const response = await fetch(url, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ title, message }),
+              body: JSON.stringify({ title: title.trim(), message: message.trim() }),
             });
             if (response.ok) {
               setTitle("");
               setMessage("");
-              setStatus("Announcement sent.");
+              setStatus({ kind: "success", text: "Announcement sent." });
             } else {
-              const data = await response.json();
-              setStatus(data.error ?? "Could not send announcement.");
+              const data = await response.json().catch(() => ({}));
+              setStatus({
+                kind: "error",
+                text: apiErrorText(data, "Could not send announcement."),
+              });
             }
           } catch {
-            setStatus("Could not send announcement.");
+            setStatus({ kind: "error", text: "Could not send announcement." });
           } finally {
             setBusy(false);
           }
         }}
       >
-        <label className="block">
-          Title
+        <div>
+          <div className="mb-1 flex items-center justify-between text-body-sm text-muted">
+            <label htmlFor="country-announcement-title">Title</label>
+            <span className="tabular-nums">
+              {title.length}/{TITLE_MAX_LENGTH}
+            </span>
+          </div>
           <input
-            className="block w-full rounded border border-card-border bg-transparent p-2"
+            id="country-announcement-title"
+            className="block w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground placeholder:text-muted focus:border-primary focus:outline-none"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
+            placeholder="Brief headline for citizens"
             required
-            maxLength={120}
+            maxLength={TITLE_MAX_LENGTH}
+            disabled={busy}
           />
-        </label>
-        <label className="block">
-          Message
+        </div>
+        <div>
+          <div className="mb-1 flex items-center justify-between text-body-sm text-muted">
+            <label htmlFor="country-announcement-message">Message</label>
+            <span className="tabular-nums">
+              {message.length}/{MESSAGE_MAX_LENGTH}
+            </span>
+          </div>
           <textarea
-            className="block w-full rounded border border-card-border bg-transparent p-2"
+            id="country-announcement-message"
+            className="block w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground placeholder:text-muted focus:border-primary focus:outline-none"
             value={message}
             onChange={(event) => setMessage(event.target.value)}
+            placeholder="Write the message delivered to players in your country..."
+            rows={4}
             required
-            maxLength={2000}
+            maxLength={MESSAGE_MAX_LENGTH}
+            disabled={busy}
           />
-        </label>
-        <button
-          className="rounded border border-card-border px-4 py-2"
-          disabled={busy}
-          type="submit"
-        >
-          {busy ? "Sending..." : "Send announcement"}
-        </button>
-        {status && <p role="status">{status}</p>}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <button
+            className="rounded-lg bg-primary px-3 py-1.5 text-body font-medium text-primary-foreground hover:bg-primary/80 disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
+            disabled={!canSubmit}
+            type="submit"
+          >
+            {busy ? "Sending..." : "Send announcement"}
+          </button>
+          {status && (
+            <p
+              role="status"
+              className={`text-body-sm font-medium ${
+                status.kind === "success" ? "text-success" : "text-error"
+              }`}
+            >
+              {status.text}
+            </p>
+          )}
+        </div>
       </form>
     </section>
   );

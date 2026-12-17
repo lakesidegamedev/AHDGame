@@ -146,6 +146,25 @@ describe("resolveSectorLabourEconomics", () => {
     };
   }
 
+  it("keeps full payroll while skipping union state transitions", () => {
+    const input = economicsInput();
+    const full = resolveSectorLabourEconomics({ ...input, pendingStrikeEvents: [] });
+    const events: typeof input.pendingStrikeEvents = [];
+    const payroll = resolveSectorLabourEconomics({
+      ...input,
+      payrollOnly: true,
+      pendingStrikeEvents: events,
+    });
+    expect(payroll).toMatchObject({
+      maintenance: full.maintenance,
+      sectorLaborCost: full.sectorLaborCost,
+      wagePerWorker: full.wagePerWorker,
+    });
+    expect(payroll.newUnionization).toBeUndefined();
+    expect(payroll.newStrikeStartedAtTurn).toBeUndefined();
+    expect(events).toEqual([]);
+  });
+
   it("restores hardware payroll only for explicit plants, retaining wage floors and pay reporting", () => {
     const input = economicsInput(1.3);
     input.sector.sectorType = "technology";

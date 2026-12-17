@@ -3,7 +3,7 @@ import { electorateFromFixture } from "@/lib/demographics/electorateFixture";
 import { distributeVotesByGroupLevelAllocation } from "./voteDistribution";
 import { ORG_WEIGHT_EXPONENT } from "./electionFormulaFactors";
 import type { EnrichedCandidate, DistributeVotesOptions } from "./types";
-import type { DemographicCategory, CensusGroupView } from "@/lib/db/types";
+import type { DemographicCategory, CensusGroupView } from "@/lib/db/types/demographics";
 
 // ─── Test fixtures ──────────────────────────────────────────────────────────
 

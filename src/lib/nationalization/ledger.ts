@@ -1,7 +1,7 @@
 import { afterCommit } from "@/lib/db/sessionDb";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { NationalizationLedgerEntry } from "@/lib/db/types";
+import type { NationalizationLedgerEntry } from "@/lib/db/types/nationalizationLedger";
 import type { CountryId } from "@/lib/constants/countries";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import type { CurrencyCode } from "@/lib/constants/currencies";

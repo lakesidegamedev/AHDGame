@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { closeCeoTenure } from "./ceoHistory";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";

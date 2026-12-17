@@ -8,7 +8,9 @@ import {
   type CountryId,
 } from "@/lib/constants/countries";
 import { getRegionOfficialBuckets } from "@/lib/legislature/chamberOfficeType";
-import type { ElectedOfficial, State, User } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { State } from "@/lib/db/types/state";
+import type { User } from "@/lib/db/types/user";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -36,7 +38,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const db = await getDb();
 
     // Verify state exists
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { name: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "State not found");
     }
@@ -52,7 +57,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
 
     // Get the characters to find their user IDs
     const characters = await charactersCollection(db)
-      .find({ _id: { $in: characterIds } })
+      .find({ _id: { $in: characterIds } }, { projection: { _id: 1, userId: 1 } })
       .toArray();
 
     // Get user IDs from characters

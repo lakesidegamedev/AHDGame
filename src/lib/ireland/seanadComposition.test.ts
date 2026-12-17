@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { deriveSeanadComposition } from "./seanadComposition";
+import { deriveSeanadComposition } from "@/lib/countries/ie/data/seanadComposition";
 
 let db: MockDb;
 

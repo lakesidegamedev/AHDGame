@@ -12,15 +12,17 @@ import type { NPP } from "@/lib/db/types/npp";
 import { processNppUnionBehavior } from "./nppUnionBehavior";
 import {
   openBargainingCampaignFromLiveConditions,
-  persistBargainingCounter,
+  persistBargainingCounters,
   persistBargainingSettlement,
   persistUnionBargainingEscalation,
 } from "@/lib/unions/commands/bargaining";
 
 vi.mock("@/lib/unions/commands/bargaining", () => ({
+  bargainingMacroInputs: vi.fn().mockResolvedValue({ laborTightness: 50, lawSupport: 50 }),
+  costOfLivingByState: vi.fn().mockResolvedValue(new Map()),
   loadBargainingLastEnded: vi.fn().mockResolvedValue(new Map()),
   openBargainingCampaignFromLiveConditions: vi.fn().mockResolvedValue({ ok: true, status: 200 }),
-  persistBargainingCounter: vi.fn().mockResolvedValue({ ok: true, status: 200 }),
+  persistBargainingCounters: vi.fn().mockResolvedValue(0),
   persistBargainingMediationAction: vi.fn().mockResolvedValue({ ok: true, status: 200 }),
   persistBargainingSettlement: vi.fn().mockResolvedValue({ ok: true, status: 200 }),
   persistUnionBargainingEscalation: vi.fn().mockResolvedValue({ ok: true, status: 200 }),
@@ -103,7 +105,6 @@ function mockDb({
     }
     return {};
   });
-  const unionsUpdateMany = vi.fn().mockResolvedValue({});
   const sectorsFind = vi
     .fn()
     .mockImplementation(() => ({ toArray: () => Promise.resolve(sectors) }));
@@ -114,7 +115,6 @@ function mockDb({
         return {
           find: () => ({ toArray: () => Promise.resolve(unions) }),
           bulkWrite: unionsBulkWrite,
-          updateMany: unionsUpdateMany,
         };
       }
       if (name === "npps") {
@@ -143,7 +143,7 @@ function mockDb({
     },
   } as unknown as Db;
 
-  return { db, unionsBulkWrite, unionsUpdateMany, sectorsFind };
+  return { db, unionsBulkWrite, sectorsFind };
 }
 
 describe("processNppUnionBehavior", () => {
@@ -153,7 +153,7 @@ describe("processNppUnionBehavior", () => {
       ok: true,
       status: 200,
     });
-    vi.mocked(persistBargainingCounter).mockResolvedValue({ ok: true, status: 200 });
+    vi.mocked(persistBargainingCounters).mockResolvedValue(0);
     vi.mocked(persistBargainingSettlement).mockResolvedValue({ ok: true, status: 200 });
     vi.mocked(persistUnionBargainingEscalation).mockResolvedValue({ ok: true, status: 200 });
   });
@@ -215,6 +215,8 @@ describe("processNppUnionBehavior", () => {
           unionization: 1,
           wageLevel: 1,
           profitMargin: 1,
+          workerExpectationIndex: 1,
+          stateId: 1,
         },
       })
     );
@@ -306,17 +308,18 @@ describe("processNppUnionBehavior", () => {
       campaigns: [campaign],
     });
 
+    vi.mocked(persistBargainingCounters).mockResolvedValue(1);
     const result = await processNppUnionBehavior(db, 2);
 
     expect(result.counteroffersMade).toBe(1);
-    expect(persistBargainingCounter).toHaveBeenCalledWith(
+    expect(persistBargainingCounters).toHaveBeenCalledWith(
       db,
-      campaign,
-      "employer",
-      expect.any(Object),
+      [{ campaign, proposedBy: "employer", terms: expect.any(Object) }],
       2
     );
-    expect(vi.mocked(persistBargainingCounter).mock.calls[0][3].wageLevel).toBeLessThan(1.2);
+    expect(vi.mocked(persistBargainingCounters).mock.calls[0][1][0].terms.wageLevel).toBeLessThan(
+      1.2
+    );
   });
 
   it("lets an NPP-led union accept an adequate player CEO counteroffer", async () => {
@@ -527,16 +530,23 @@ describe("processNppUnionBehavior", () => {
       ownerId: new ObjectId(),
       ownerType: "npp",
     });
-    const { db, unionsUpdateMany } = mockDb({ unions: [ledUnion], npps: [] });
+    const { db, unionsBulkWrite } = mockDb({ unions: [ledUnion], npps: [] });
 
     await processNppUnionBehavior(db, 10);
 
-    expect(unionsUpdateMany).toHaveBeenCalledWith(
-      { _id: { $in: [ledUnion._id] } },
-      expect.objectContaining({
-        $set: expect.objectContaining({ ownerId: null }),
-        $unset: { ownerType: "" },
-      })
+    expect(unionsBulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: { _id: ledUnion._id, ownerId: expect.any(ObjectId), ownerType: "npp" },
+            update: {
+              $set: { ownerId: null, updatedAt: expect.any(Date) },
+              $unset: { ownerType: "" },
+            },
+          },
+        },
+      ],
+      { ordered: false }
     );
   });
 });

@@ -29,11 +29,28 @@ vi.mock("./scotusNppNominationTurn", () => ({
   processScotusNppNominations: vi.fn().mockResolvedValue({ nominated: 0 }),
 }));
 vi.mock("@/lib/billEnactment", () => ({ onBillEnacted: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("@/lib/congress/governmentVoteBreakdown", () => ({
-  computeCabinetNominationTally: vi
+vi.mock("@/lib/congress/governmentVoteBreakdown", () => {
+  const computeCabinetNominationTally = vi
     .fn()
-    .mockResolvedValue({ votesFor: 0, votesAgainst: 0, votesAbstain: 0 }),
-}));
+    .mockResolvedValue({ votesFor: 0, votesAgainst: 0, votesAbstain: 0 });
+  return {
+    computeCabinetNominationTally,
+    computeCabinetNominationTallies: vi.fn(
+      async (
+        _db: unknown,
+        _countryId: string,
+        nominations: Array<{ _id: { toString(): string } }>
+      ) =>
+        new Map(
+          await Promise.all(
+            nominations.map(
+              async (nom) => [nom._id.toString(), await computeCabinetNominationTally()] as const
+            )
+          )
+        )
+    ),
+  };
+});
 
 interface FakeSeat {
   _id: ObjectId;

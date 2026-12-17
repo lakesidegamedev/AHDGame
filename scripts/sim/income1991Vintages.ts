@@ -38,10 +38,10 @@ import { scoreMetric } from "@/lib/utils/metricScoring";
 import { ngRegions1991 } from "@/lib/countries/ng/data/ngRegions1991";
 import { cnRegions1991 } from "@/lib/countries/cn/data/cnRegions1991";
 import { trRegions1991 } from "@/lib/countries/tr/data/trRegions1991";
-import { ngStateMetrics } from "@/lib/seeds/ng/ngStateMetrics";
-import { cnStateMetrics } from "@/lib/seeds/cn/cnStateMetrics";
-import { trStateMetrics } from "@/lib/seeds/tr/trStateMetrics";
-import { applyEra1991Adjustments } from "@/lib/seeds/reference/stateMetrics1991";
+import { ngStateMetrics } from "@/lib/countries/ng/data/ngStateMetrics";
+import { cnStateMetrics } from "@/lib/countries/cn/data/cnStateMetrics";
+import { trStateMetrics } from "@/lib/countries/tr/data/trStateMetrics";
+import { applyEra1991Adjustments } from "@/lib/countries/us/data/usStateMetrics1991";
 import {
   INCOME_1991_PROXIES,
   INCOME_1991_REGIONAL,

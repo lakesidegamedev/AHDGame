@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { projectLawToLegislationType } from "../project";
 import { getCatalog, getCoreCatalog, getRegionalCatalog, getLaw } from "../catalog";
-import { US_STATE_TAX_BASELINES, US_STATE_TAX_LAWS } from "./usStateTaxLaws";
+import { US_STATE_TAX_BASELINES, US_STATE_TAX_LAWS } from "@/lib/countries/us/data/usStateTaxLaws";
 
 describe("US state tax regional sidecar", () => {
   it("is five regional tax sliders keyed to state budget rates", () => {

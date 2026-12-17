@@ -27,6 +27,7 @@ import { createSystemNewsPost } from "@/lib/news";
 import { sendNewsEvent } from "@/lib/discordWebhooks";
 import { buildSettledDispatch, type WarDispatch, type WarWireEvent } from "./warWire";
 import { loadPartyChoices, partyDisplayName } from "./peaceOffer";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * The stamp this sweep writes. Typed rather than inlined so the query filter and the
@@ -47,12 +48,12 @@ export async function postWarWire(dispatch: WarDispatch): Promise<void> {
   try {
     await createSystemNewsPost(dispatch.body, "general", { title: dispatch.title });
   } catch (err) {
-    console.error("[WarWire] news post failed:", err);
+    logger.error("WarWire", "News post failed", err);
   }
   try {
     await sendNewsEvent(dispatch.embed);
   } catch (err) {
-    console.error("[WarWire] world news webhook failed:", err);
+    logger.error("WarWire", "World news webhook failed", err);
   }
 }
 

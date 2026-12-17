@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SupplyDocketLink } from "./SupplyDocketLink";
 import { IncomeTaxRates } from "./IncomeTaxRates";
 import { BudgetSummaryCard } from "./BudgetSummaryCard";
 import type { StateBudget } from "@/lib/db/types/budget";
@@ -8,6 +9,7 @@ import { regionApiSubUrl } from "@/lib/urls";
 
 interface BudgetData {
   budget: StateBudget;
+  supplyDocketAvailable?: boolean;
   grantBreakdown: { program: string; amount: number }[];
   grantBreakdownNote?: string;
 }
@@ -89,6 +91,13 @@ export function StateBudgetSection({ stateId, countryId, regionCode }: StateBudg
   return (
     <div className="space-y-6">
       <h2 className="text-heading font-semibold">State budget - FY{budget.fiscalYear}</h2>
+
+      <SupplyDocketLink
+        countryId={countryId}
+        stateId={stateId}
+        enabled={Boolean(data.supplyDocketAvailable)}
+        inline
+      />
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4">

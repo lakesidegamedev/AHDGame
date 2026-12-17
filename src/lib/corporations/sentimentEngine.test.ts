@@ -5,6 +5,7 @@ import {
   pulseAppliesToCorp,
   computeSentimentMultiplier,
   getHqConfidenceSentiment,
+  indexSentimentPulses,
   HQ_CONFIDENCE_BASELINE,
   HQ_CONFIDENCE_SENTIMENT_CAP,
   SENTIMENT_CAP,
@@ -27,6 +28,28 @@ function makePulse(overrides: Partial<SentimentPulse> = {}): SentimentPulse {
 
 const NOW = new Date(0); // t=0 → 0 intervals elapsed
 const keys = (...pairs: string[]) => new Set(pairs);
+
+describe("indexSentimentPulses", () => {
+  it("keeps applicable candidates in source order without repeating a sector", () => {
+    const pulses = [
+      makePulse({ scope: "sector", sectorType: "energy" }),
+      makePulse({ scope: "corp", corpId: "corp1" }),
+      makePulse({ scope: "country", countryId: "US" }),
+      makePulse({ scope: "sector", countryId: "UK", sectorType: "energy" }),
+      makePulse({ scope: "sector", countryId: "US", sectorType: "energy" }),
+      makePulse({ scope: "all" }),
+      makePulse({ scope: "corp", corpId: "corp2" }),
+      makePulse({ scope: "country", countryId: "UK" }),
+    ];
+    const candidates = indexSentimentPulses(pulses)(
+      "corp1",
+      "US",
+      ["energy", "energy"],
+      keys("UK:energy")
+    );
+    expect(candidates).toEqual([pulses[0], pulses[1], pulses[2], pulses[3], pulses[5]]);
+  });
+});
 
 describe("getPulseImpact", () => {
   it("returns initialImpact at t=0 (0 intervals elapsed)", () => {
@@ -146,7 +169,7 @@ describe("pulseAppliesToCorp", () => {
     });
 
     it("hqRelation=foreign sector pulse is suppressed when issuer and corp HQ are FTA partners", () => {
-      // US corp operating in UK:energy — penalty pulse from UK should not apply
+      // US corp operating in UK:energy, penalty pulse from UK should not apply
       // because UK and US are bound by an active FTA.
       expect(
         pulseAppliesToCorp(
@@ -161,7 +184,7 @@ describe("pulseAppliesToCorp", () => {
     });
 
     it("hqRelation=foreign sector pulse still applies to non-FTA partners", () => {
-      // Chinese corp operating in UK:energy — no FTA, penalty pulse applies.
+      // Chinese corp operating in UK:energy, no FTA, penalty pulse applies.
       expect(
         pulseAppliesToCorp(
           foreignSectorPulse,
@@ -182,7 +205,7 @@ describe("pulseAppliesToCorp", () => {
     });
 
     it("hqRelation=domestic sector pulse is not affected by the FTA filter", () => {
-      // Domestic-side boost from UK to UK-HQ corps in UK:energy — still applies.
+      // Domestic-side boost from UK to UK-HQ corps in UK:energy, still applies.
       const domesticPulse = makePulse({
         scope: "sector",
         countryId: "UK",
@@ -250,7 +273,7 @@ describe("computeSentimentMultiplier", () => {
 
   it("excludes pulses that do not apply to this corp", () => {
     const pulses = [makePulse({ scope: "country", countryId: "UK", initialImpact: 0.15 })];
-    // US corp — UK pulse does not apply
+    // US corp, UK pulse does not apply
     expect(computeSentimentMultiplier(pulses, NOW, "corp1", "US", [])).toBe(1.0);
   });
 
@@ -295,7 +318,7 @@ describe("computeSentimentMultiplier", () => {
     );
     const ftaPairs = new Set([ftaPairKey("UK", "US")]);
 
-    // US corp operating in UK:energy — protected by FTA
+    // US corp operating in UK:energy, protected by FTA
     expect(
       computeSentimentMultiplier(
         pulses,
@@ -308,7 +331,7 @@ describe("computeSentimentMultiplier", () => {
       )
     ).toBe(1.0);
 
-    // CN corp operating in UK:energy — no FTA, hits the negative cap
+    // CN corp operating in UK:energy, no FTA, hits the negative cap
     expect(
       computeSentimentMultiplier(
         pulses,

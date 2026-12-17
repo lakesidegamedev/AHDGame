@@ -4,7 +4,7 @@
  */
 import { loadWestminsterGovernment } from "./westminsterGovernment";
 import type { Db, Filter } from "mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { DevolutionPolicy, GovernorOfficeState } from "@/lib/db/types/governorOfficeState";
 import { getNationalStateId } from "@/lib/policy/nationalStateId";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";

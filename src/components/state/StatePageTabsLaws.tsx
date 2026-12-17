@@ -12,7 +12,7 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { StateTaxRates } from "@/lib/db/types/budget";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { policyApiUrl, regionApiSubUrl, regionUrl } from "@/lib/urls";

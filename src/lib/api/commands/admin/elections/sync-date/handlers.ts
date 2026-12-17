@@ -10,7 +10,8 @@ import type { Filter } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { errorResponse } from "@/lib/api/errors";
 
-import type { Election, GameState } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
 import { SENATE_CLASSES, STATE_SENATE_SEATS, UK_REGIONAL_COUNCIL_SEATS } from "@/lib/constants";
 import {
   getJpShugiinSeats,
@@ -23,10 +24,10 @@ import {
   getCnNpcSeats,
   getCnPeoplesCongressSeats,
 } from "@/lib/constants/states";
-import { RU_NATIONALITIES_SEATS } from "@/lib/constants/ruSeats";
+import { RU_NATIONALITIES_SEATS } from "@/lib/countries/ru/data/ruSeats";
 import type { CountryId } from "@/lib/constants/countries";
 import { getCountryAccessFromDb } from "@/lib/countryAccess";
-import { getLandtagAnchor } from "@/lib/seeds/de/deLandtag";
+import { getLandtagAnchor } from "@/lib/countries/de/data/deLandtag";
 import { MS_PER_TURN, STARTING_YEAR } from "@/lib/constants/turnTime";
 import {
   cycleAnchorContextFromGameState,
@@ -359,7 +360,7 @@ export const POST = withAdminRoute(async (_auth) => {
     });
 
     // UK Commons — cycle 1 bootstrap: ends at July 2024 (turn 219).
-    // Cycle 2+ elections recur every 5 game-years; spawning gap handled by ensureUKElections.
+    // Subsequent elections use the regular Commons term.
     if (ukRegionIds.length > 0) {
       const commonsDur = DEFAULT_DURATIONS.commons;
       const commonsEndTimeH = anchors.ukCommons;

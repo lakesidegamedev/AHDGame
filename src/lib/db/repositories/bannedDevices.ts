@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { BannedDevice } from "../types";
+import type { BannedDevice } from "@/lib/db/types/bannedDevice";
 import type { CollectionSource } from "./source";
 
 /**

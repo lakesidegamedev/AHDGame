@@ -6,6 +6,7 @@ import { type CountryId } from "@/lib/constants/countriesCore";
 import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
 import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { formatMoney, formatPercent } from "@/lib/ui/numbers";
 import { sortByRegionLabel } from "@/lib/regionOptions";
 
 interface RegionRow {
@@ -53,10 +54,6 @@ function buildEqualAmounts(regions: RegionRow[], totalPool: number): Record<stri
 
 function roundAmount(value: number): number {
   return Math.round(value * 100) / 100;
-}
-
-function formatMoney(symbol: string, value: number): string {
-  return `${symbol}${Math.round(value).toLocaleString("en-US")}`;
 }
 
 export function ChancellorFundingPanel({
@@ -199,9 +196,10 @@ export function ChancellorFundingPanel({
   }
 
   const summaryLabel = amountMode ? "Remaining" : "Remaining Share";
+  const summaryAmount = remaining < -0.01 ? remaining : Math.abs(remaining);
   const summaryValue = amountMode
-    ? formatMoney(symbol, Math.abs(remaining))
-    : `${Math.abs(remaining).toFixed(1)}%`;
+    ? formatMoney(summaryAmount, { symbol })
+    : formatPercent(summaryAmount);
 
   return (
     <div className="rounded-xl border border-card-border bg-card p-6">
@@ -217,7 +215,7 @@ export function ChancellorFundingPanel({
           <div className="rounded-lg border border-card-border bg-card-elevated px-3 py-2">
             <div className="text-body-sm font-medium text-muted">Available pool</div>
             <div className="mt-1 text-body font-semibold tabular-nums text-foreground">
-              {formatMoney(symbol, totalPool)}
+              {formatMoney(totalPool, { symbol })}
             </div>
           </div>
           <div className="rounded-lg border border-card-border bg-card-elevated px-3 py-2">
@@ -225,7 +223,7 @@ export function ChancellorFundingPanel({
               {amountMode ? "Allocated" : "Assigned share"}
             </div>
             <div className="mt-1 text-body font-semibold tabular-nums text-foreground">
-              {amountMode ? formatMoney(symbol, totalDraft) : `${totalDraft.toFixed(1)}%`}
+              {amountMode ? formatMoney(totalDraft, { symbol }) : formatPercent(totalDraft)}
             </div>
           </div>
           <div className="rounded-lg border border-card-border bg-card-elevated px-3 py-2">
@@ -235,7 +233,6 @@ export function ChancellorFundingPanel({
                 remaining >= -0.01 ? "text-success" : "text-error"
               }`}
             >
-              {remaining < -0.01 ? "-" : ""}
               {summaryValue}
             </div>
           </div>
@@ -317,8 +314,8 @@ export function ChancellorFundingPanel({
                   <div className="text-body font-medium text-foreground">{region.regionName}</div>
                   <div className="mt-1 text-body-sm text-muted">
                     {amountMode
-                      ? `Projected grant ${formatMoney(symbol, draftValue)}`
-                      : `Current projected grant ${formatMoney(symbol, projectedValue)}`}
+                      ? `Projected grant ${formatMoney(draftValue, { symbol })}`
+                      : `Current projected grant ${formatMoney(projectedValue, { symbol })}`}
                   </div>
                 </div>
 
@@ -370,7 +367,7 @@ export function ChancellorFundingPanel({
                   <div className="flex items-center justify-between gap-2 md:block md:text-right">
                     <div className="text-body-sm font-medium text-muted md:hidden">Money value</div>
                     <div className="text-body font-semibold tabular-nums text-foreground">
-                      {formatMoney(symbol, projectedValue)}
+                      {formatMoney(projectedValue, { symbol })}
                     </div>
                   </div>
                 )}
@@ -378,7 +375,7 @@ export function ChancellorFundingPanel({
                 <div className="flex items-center justify-between gap-2 md:block md:text-right">
                   <div className="text-body-sm font-medium text-muted md:hidden">% of Pool</div>
                   <div className="text-body font-semibold tabular-nums text-foreground">
-                    {percent.toFixed(1)}%
+                    {formatPercent(percent)}
                   </div>
                 </div>
               </div>
@@ -406,8 +403,8 @@ export function ChancellorFundingPanel({
         {!isValid && (
           <span className="text-body text-error">
             {amountMode
-              ? `Entered funding must match the live pool (${formatMoney(symbol, totalPool)}).`
-              : `Shares must total 100% (currently ${totalDraft.toFixed(1)}%).`}
+              ? `Entered funding must match the live pool (${formatMoney(totalPool, { symbol })}).`
+              : `Shares must total 100% (currently ${formatPercent(totalDraft)}).`}
           </span>
         )}
         {feedback && (

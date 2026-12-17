@@ -10,7 +10,8 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseObjectId } from "@/lib/utils/objectId";
 import { parseJsonBody } from "@/lib/api/validate";
 import { sendFundsSchema } from "@/lib/api/schemas/send";
-import type { StatePartyOrg, AdminLog } from "@/lib/db/types";
+import type { AdminLog } from "@/lib/db/types/adminLog";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import {
   findPartyBySequentialId,
   getPartyIdString,

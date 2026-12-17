@@ -17,6 +17,7 @@ import { renderBrandedEmail } from "@/lib/emailTemplate";
 import { isPlaceholderEmail } from "@/lib/auth/placeholderEmail";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { passwordResetsCollection } from "@/lib/db/repositories/passwordResets";
+import { runtimeConfig } from "@/lib/config/runtime";
 
 /** Per-identifier limit: 3 requests per 15 minutes. Deliberately tighter than
  * the per-IP AUTH_LIMITS so one target account cannot be spammed with links. */
@@ -112,7 +113,7 @@ export async function POST(request: Request) {
     // OAuth-only accounts (no password field) are allowed through: completing
     // the reset simply sets a first password on the account.
     const { rawToken, doc } = await createPasswordReset(user._id);
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+    const baseUrl = runtimeConfig.publicBaseUrlOrDefault();
     const url = `${baseUrl}/reset-password?token=${rawToken}`;
 
     let emailed = false;

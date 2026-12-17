@@ -8,6 +8,7 @@ import {
   type TreasuryCashFlow,
   type TreasuryCashOptions,
 } from "@/lib/nationalization/treasuryLedger";
+import { cashCreditLegTarget, cashDebitLegTarget } from "@/lib/resetFinance/treasuryTarget";
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import { snapshotTreasuryCurrency } from "@/lib/ledger/balanceSnapshot";
 import type { BankingTransition } from "@/lib/banking/rules/boundary";
@@ -88,6 +89,12 @@ async function moveTreasury(
     const amount = Math.abs(delta);
     const currency =
       context.treasuryCurrencies.get(countryId) ?? snapshotTreasuryCurrency({ countryId });
+    const debitTarget = cashDebitLegTarget(
+      context.resetTreasuryTargets,
+      countryId,
+      { countryId: countryId as FederalBudget["countryId"] },
+      amount
+    );
     const transition: BankingTransition = {
       key: `treasury-spend:${witness.key}`,
       kind: "treasury_funded_expense",
@@ -97,12 +104,9 @@ async function moveTreasury(
         {
           kind: "debit",
           amount,
-          collection: "federalBudget",
-          filter: {
-            countryId: countryId as FederalBudget["countryId"],
-            treasuryCashLocal: { $gte: amount },
-          },
-          path: "treasuryCashLocal",
+          collection: debitTarget.collection,
+          filter: debitTarget.filter,
+          path: debitTarget.path,
           note: "Fund the Treasury expense from spendable cash",
         },
         { kind: "burn", amount, note: "Settle the Treasury expense outside government cash" },
@@ -237,6 +241,9 @@ export async function refundTreasurySpend(
   if (!landed) return;
   const currency =
     context.treasuryCurrencies.get(countryId) ?? snapshotTreasuryCurrency({ countryId });
+  const creditTarget = cashCreditLegTarget(context.resetTreasuryTargets, countryId, {
+    countryId: countryId as FederalBudget["countryId"],
+  });
   const settled = await settleTransition(db, {
     key: `treasury-spend-refund:${witness.key}`,
     kind: "treasury_funded_expense_refund",
@@ -246,9 +253,9 @@ export async function refundTreasurySpend(
       {
         kind: "credit",
         amount,
-        collection: "federalBudget",
-        filter: { countryId: countryId as FederalBudget["countryId"] },
-        path: "treasuryCashLocal",
+        collection: creditTarget.collection,
+        filter: creditTarget.filter,
+        path: creditTarget.path,
         note: "Return the refunded expense to spendable Treasury cash",
       },
       { kind: "mint", amount, note: "Reverse the settled expense burn" },

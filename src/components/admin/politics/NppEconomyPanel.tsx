@@ -4,6 +4,8 @@
 // (Economy tab → NPP Economy sub-tab).
 "use client";
 
+import { formatMoney } from "@/lib/ui/numbers";
+import { formatFundsCompact1dp } from "@/lib/utils/formattersCore";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState, useEffect, useCallback } from "react";
 
@@ -18,12 +20,6 @@ interface NppEconomyStats {
     totalActionPoints: number;
     avgDonorBaseLevel: number;
   };
-}
-
-function formatFunds(amount: number): string {
-  if (amount >= 1_000_000) return `$${(amount / 1_000_000).toFixed(1)}M`;
-  if (amount >= 1_000) return `$${(amount / 1_000).toFixed(1)}K`;
-  return `$${amount.toLocaleString()}`;
 }
 
 export function NppEconomyPanel() {
@@ -149,7 +145,9 @@ export function NppEconomyPanel() {
             <div className="flex items-center justify-between px-3 py-2">
               <span className="text-body-sm text-muted">Total NPP funds</span>
               <span className="text-body-sm font-medium tabular-nums">
-                {formatFunds(data.stats.totalFunds)}
+                {Math.abs(data.stats.totalFunds) >= 1_000
+                  ? formatFundsCompact1dp(data.stats.totalFunds)
+                  : formatMoney(data.stats.totalFunds)}
               </span>
             </div>
             <div className="flex items-center justify-between px-3 py-2">

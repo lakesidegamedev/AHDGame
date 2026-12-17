@@ -1,3 +1,4 @@
+import { requireGameActive } from "@/lib/api/requireCorporationActions";
 import { reserveExchangeQuote } from "@/lib/centralBank/rules/reserveExchange";
 // POST /api/country/[code]/central-bank/reserve-exchange - Convert central-bank reserve balances between currencies.
 // Auth: requireAuth
@@ -14,7 +15,7 @@ import { isSameCountry } from "@/lib/api/sameCountry";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { FOREX_ACTIVE_CURRENCIES, ZOD_ACTIVE_CURRENCY_ENUM } from "@/lib/constants/currencies";
 import { getBankId } from "@/lib/centralBank/helpers";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 
@@ -64,6 +65,8 @@ export async function POST(request: Request, context: RouteContext) {
     if (!myChar) throw forbidden("Character required");
 
     const db = await getDb();
+    const paused = await requireGameActive(db);
+    if (paused) return paused;
     const bankId = getBankId(countryId);
     const bank = await centralBanksCollection(db).findOne({ _id: bankId });
     if (!bank) throw notFound("Central bank not found");

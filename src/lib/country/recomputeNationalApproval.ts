@@ -1,6 +1,7 @@
 import type { Db } from "mongodb";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
-import type { StateMetrics, State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { getEraContext } from "@/lib/era/context";
 import {
   computeNationalAveragesFromMetrics,

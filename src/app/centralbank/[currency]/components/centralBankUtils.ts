@@ -13,6 +13,7 @@ export function formatNativeCurrency(amount: number, currency: CurrencyCode): st
       minimumFractionDigits: 0,
       maximumFractionDigits: 2,
     })}${suffix}`;
+  if (abs >= 1_000_000_000_000) return compact(abs, "T", 1_000_000_000_000);
   if (abs >= 1_000_000_000) return compact(abs, "B", 1_000_000_000);
   if (abs >= 1_000_000) return compact(abs, "M", 1_000_000);
   if (abs >= 10_000) return compact(abs, "K", 1_000);

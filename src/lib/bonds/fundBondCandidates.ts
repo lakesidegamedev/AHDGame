@@ -7,7 +7,8 @@
  * list a fresh read would return.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { Bond, IndexFund } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { CREDIT_RATINGS, type CreditRating } from "@/lib/db/types/centralBank";
@@ -127,7 +128,30 @@ export interface FundBondCandidateSource {
 
 export async function loadFundBondCandidateCache(db: Db): Promise<FundBondCandidateCache> {
   const bonds = await bondsCollection(db)
-    .find({ matured: false, defaulted: { $ne: true }, publicFloat: { $gt: 0 } })
+    .find(
+      { matured: false, defaulted: { $ne: true }, publicFloat: { $gt: 0 } },
+      {
+        projection: {
+          _id: 1,
+          issuerType: 1,
+          issuerName: 1,
+          countryId: 1,
+          corporationId: 1,
+          currencyCode: 1,
+          couponRate: 1,
+          maturityTurn: 1,
+          marketPrice: 1,
+          faceValue: 1,
+          publicFloat: 1,
+          totalIssued: 1,
+          matured: 1,
+          defaulted: 1,
+          sovereignMaturityClaim: 1,
+          "holders.fundId": 1,
+          "holders.units": 1,
+        },
+      }
+    )
     .toArray();
 
   const sovereignCountryIds = [

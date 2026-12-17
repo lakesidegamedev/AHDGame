@@ -3,12 +3,10 @@ import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { gunzipSync } from "node:zlib";
-import {
-  settleProducerMarket,
-  producerTrades,
-  type PurchaseOrder,
-} from "../../src/lib/market/producerMarket/rules";
+import { gunzipSync, zstdDecompressSync } from "node:zlib";
+import { Binary } from "mongodb";
+import { producerTrades, type PurchaseOrder } from "../../src/lib/market/producerMarket/rules";
+import { settleProducerMarketOnHost } from "../../src/lib/market/producerMarket/settleProducerMarketHost";
 import { routeEligibility } from "../../src/lib/market/producerMarket/routeRules";
 import {
   encodeReceipt,
@@ -68,15 +66,34 @@ function fixture(count: number) {
   };
 }
 
+function chunkPayloadBytes(payload: Binary | string): Buffer {
+  return typeof payload === "string" ? Buffer.from(payload, "base64") : Buffer.from(payload.buffer);
+}
+
+function decompressChunkPayload(payload: Binary | string): Buffer {
+  const bytes = chunkPayloadBytes(payload);
+  return bytes.length >= 4 &&
+    bytes[0] === 0x28 &&
+    bytes[1] === 0xb5 &&
+    bytes[2] === 0x2f &&
+    bytes[3] === 0xfd
+    ? zstdDecompressSync(bytes)
+    : gunzipSync(bytes);
+}
+
 function receiptSize(encoded: EncodedReceipt) {
   return {
     chunks: encoded.chunks.length,
     compressedBytes:
       Buffer.byteLength(encoded.payload) +
-      encoded.chunks.reduce((n, c) => n + Buffer.byteLength(c.payload), 0),
+      encoded.chunks.reduce(
+        (n, c) =>
+          n + (typeof c.payload === "string" ? Buffer.byteLength(c.payload) : c.payload.length()),
+        0
+      ),
     jsonBytes:
-      gunzipSync(Buffer.from(encoded.payload, "base64")).length +
-      encoded.chunks.reduce((n, c) => n + gunzipSync(Buffer.from(c.payload, "base64")).length, 0),
+      decompressChunkPayload(encoded.payload).length +
+      encoded.chunks.reduce((n, c) => n + decompressChunkPayload(c.payload).length, 0),
   };
 }
 
@@ -91,11 +108,11 @@ async function main() {
     const input = fixture(buyers);
     const oldStart = performance.now();
     const baseline = oldRules.settleProducerMarket(input) as ReturnType<
-      typeof settleProducerMarket
+      typeof settleProducerMarketOnHost
     >;
     const baselineMs = performance.now() - oldStart;
     const start = performance.now();
-    const candidate = settleProducerMarket(input);
+    const candidate = settleProducerMarketOnHost(input);
     const candidateMs = performance.now() - start;
     assert.deepEqual(
       candidate,

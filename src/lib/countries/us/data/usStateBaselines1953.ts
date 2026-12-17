@@ -35,7 +35,7 @@
  */
 
 import { clamp } from "@/lib/numeric/rules";
-import type { StateMetricBaseline } from "@/lib/db/types";
+import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import { getIncomeAnchor } from "@/lib/era/metricCatalog";
 
 /**

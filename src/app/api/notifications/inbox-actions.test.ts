@@ -239,6 +239,48 @@ describe("GET notification preferences", () => {
   });
 });
 
+describe("GET notification pagination", () => {
+  it.each([
+    ["offset=-1"],
+    ["offset=1.5"],
+    ["offset=5abc"],
+    ["offset=0x10"],
+    ["offset=1e2"],
+    ["offset=9007199254740992"],
+    ["limit="],
+    ["limit=0"],
+    ["limit=-1"],
+    ["limit=10junk"],
+    ["limit=2.5"],
+  ])("rejects malformed or out-of-range pagination (%s) before querying Mongo", async (query) => {
+    const { GET } = await import("./route");
+    db.collection.mockClear();
+    const response = await GET(new Request(`http://localhost/api/notifications?${query}`));
+
+    expect(response.status).toBe(400);
+    expect(db.collection).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["", 0, 50],
+    ["offset=7&limit=2", 7, 2],
+    ["offset=10&limit=101", 10, 100],
+  ])("passes bounded pagination to the facet (%s)", async (query, offset, limit) => {
+    const { GET } = await import("./route");
+    const response = await GET(new Request(`http://localhost/api/notifications?${query}`));
+
+    expect(response.status).toBe(200);
+    expect(db.collectionMocks.notifications!.aggregate).toHaveBeenCalledWith([
+      expect.objectContaining({ $match: expect.any(Object) }),
+      {
+        $facet: expect.objectContaining({
+          notifications: [{ $sort: { createdAt: -1 } }, { $skip: offset }, { $limit: limit }],
+        }),
+      },
+    ]);
+  });
+});
+
 describe("PATCH /api/notifications — bulk ids", () => {
   const patch = async (body: unknown) => {
     const { PATCH } = await import("./route");

@@ -8,7 +8,7 @@ export function GroupSupplyOffice({ corpId }: { corpId: string }) {
     { data, error, busy, save } = useGroupManagement(corpId);
   if (!data)
     return error ? (
-      <p role="alert" className="text-body text-red-400">
+      <p role="alert" className="text-body text-error">
         {error}
       </p>
     ) : null;
@@ -74,7 +74,7 @@ export function GroupSupplyOffice({ corpId }: { corpId: string }) {
         </p>
       )}
       {error && (
-        <p role="alert" className="text-body text-red-400">
+        <p role="alert" className="text-body text-error">
           {error}
         </p>
       )}

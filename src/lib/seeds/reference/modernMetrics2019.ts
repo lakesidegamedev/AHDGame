@@ -1,4 +1,4 @@
-import type { StateMetrics, StateMetricValue } from "@/lib/db/types";
+import type { StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import { ruStateMetrics2027 } from "@/lib/countries/ru/data/ruStateMetrics2027";
 import { huStateMetrics2027 } from "@/lib/countries/hu/data/huStateMetrics2027";
 import { roStateMetrics2027 } from "@/lib/countries/ro/data/roStateMetrics2027";

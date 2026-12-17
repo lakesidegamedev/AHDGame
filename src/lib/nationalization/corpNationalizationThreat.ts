@@ -1,5 +1,7 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Bill, Corporation, CorporateSector, PendingNationalization } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { PendingNationalization } from "@/lib/db/types/pendingNationalization";
 import type { BillStatus, NationalizeProvision } from "@/lib/db/types/legislation";
 import { inferCountryIdFromStateId } from "@/lib/congress/resolveBillCountryId";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";

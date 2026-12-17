@@ -3,7 +3,7 @@ import politicianImages from "@/data/npp-politician-images.json";
 import { selectPoliticianImage, weightedRandomEthnicity } from "./generator";
 import { portraitAvatarPath, portraitToken } from "./portraitTokens";
 import type { CountryId } from "@/lib/constants/countries";
-import type { NPPEthnicity, NPPGender } from "@/lib/db/types";
+import type { NPPEthnicity, NPPGender } from "@/lib/db/types/npp";
 
 interface PoliticianImage {
   id: string;

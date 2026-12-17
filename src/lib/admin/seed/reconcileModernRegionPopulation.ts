@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { getNationalBudgetSeedConfigsForPreset } from "@/lib/seeds/reference/budgets";
 import { apportionRegionPopulation } from "./rules/apportionRegionPopulation";
 import { statesCollection } from "@/lib/db/repositories/states";

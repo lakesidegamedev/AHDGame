@@ -19,7 +19,10 @@ import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { AuthUser, AuthUserWithCharacter } from "@/lib/auth";
-import type { Bill, Character, StateBill } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { StateBill } from "@/lib/db/types/stateBill";
+import { logger } from "@/lib/observability/logger";
 
 vi.mock("@/lib/db/runRequiredTransaction", () => ({
   runRequiredTransaction: vi.fn(async (body) => body({})),
@@ -184,7 +187,7 @@ describe("national bill vote → policy shift", () => {
       countryId: "US" as const,
       input: { action: "vote" as const, vote: "for" as const },
     };
-    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warning = vi.spyOn(logger, "warn").mockImplementation(() => {});
     try {
       const failed = await performNationalBillAction(db as unknown as Db, request);
       expect(failed.status).toBe(503);

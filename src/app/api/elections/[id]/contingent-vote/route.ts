@@ -12,7 +12,8 @@ import { assertSameCountry } from "@/lib/api/sameCountry";
 import { getGameTime } from "@/lib/time/gameTime";
 import { buildContingentHouseVoteView } from "@/lib/elections/contingentHouseVoteView";
 import { CONTINGENT_EXCLUDED_HOUSE_STATE } from "@/lib/elections/contingentConstants";
-import type { ElectedOfficial, ElectionVoteTally } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 

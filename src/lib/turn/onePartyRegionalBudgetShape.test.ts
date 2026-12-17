@@ -62,7 +62,7 @@ describe("one-party regional budget writes exactly one shape", () => {
 
   it("clears the foreign-shape fields it does not own", async () => {
     wire();
-    const { processOnePartyRegionalBudgets } = await import("./cnRegionalBudget");
+    const { processOnePartyRegionalBudgets } = await import("../countries/cn/cnRegionalBudget");
     await processOnePartyRegionalBudgets(db as unknown as Db, "CN", 600, "1953-default");
 
     const ops = db.collectionMocks.regionalBudgets!.bulkWrite.mock.calls[0]?.[0];
@@ -82,7 +82,7 @@ describe("one-party regional budget writes exactly one shape", () => {
 
   it("leaves the reader resolving the CN branch, not the stale DE one", async () => {
     wire();
-    const { processOnePartyRegionalBudgets } = await import("./cnRegionalBudget");
+    const { processOnePartyRegionalBudgets } = await import("../countries/cn/cnRegionalBudget");
     await processOnePartyRegionalBudgets(db as unknown as Db, "CN", 600, "1953-default");
 
     const ops = db.collectionMocks.regionalBudgets!.bulkWrite.mock.calls[0]?.[0];
@@ -112,7 +112,7 @@ describe("one-party regional budget writes exactly one shape", () => {
         .mockResolvedValue(
           domesticCorporateTax == null ? null : { taxRates: { domesticCorporateTax } }
         );
-      const { processOnePartyRegionalBudgets } = await import("./cnRegionalBudget");
+      const { processOnePartyRegionalBudgets } = await import("../countries/cn/cnRegionalBudget");
       await processOnePartyRegionalBudgets(db as unknown as Db, "CN", 600, "1953-default");
       return db.collectionMocks.regionalBudgets!.bulkWrite.mock.calls[0]?.[0][0].updateOne.update
         .$set.eitShare as number;
@@ -125,7 +125,7 @@ describe("one-party regional budget writes exactly one shape", () => {
 
   it("is a no-op for a country with no onePartyRegionalBudget config", async () => {
     wire();
-    const { processOnePartyRegionalBudgets } = await import("./cnRegionalBudget");
+    const { processOnePartyRegionalBudgets } = await import("../countries/cn/cnRegionalBudget");
     const out = await processOnePartyRegionalBudgets(
       db as unknown as Db,
       "UK",

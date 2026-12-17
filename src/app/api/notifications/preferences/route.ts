@@ -6,7 +6,7 @@ import { withNoStore } from "@/lib/api/withNoStore";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { notificationPreferenceActionSchema } from "@/lib/api/schemas/notifications";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import type { NotificationType, NotificationSnoozedEntry } from "@/lib/db/types/notifications";
 import { ObjectId } from "mongodb";
 import { usersCollection } from "@/lib/db/repositories/users";
@@ -39,6 +39,7 @@ export const GET = withNoStore(async () => {
     }
 
     return NextResponse.json({
+      mutePageAlerts: prefs.mutePageAlerts ?? false,
       muteMail: prefs.muteMail ?? false,
       mutedTypes: prefs.mutedTypes ?? [],
       snoozedTypes: activeSnoozed.map((s) => ({
@@ -74,14 +75,17 @@ export async function PUT(request: Request) {
     if (!dbUser) return errorResponse(404, "User not found");
 
     const prefs = dbUser.notificationPreferences ?? {};
-    if (parsed.data.action === "mail") {
+    if (parsed.data.action === "mail" || parsed.data.action === "pageAlerts") {
+      const field = parsed.data.action === "mail" ? "muteMail" : "mutePageAlerts";
       await usersCollection(db).updateOne(
         { _id: userId },
-        { $set: { "notificationPreferences.muteMail": parsed.data.muted } }
+        { $set: { [`notificationPreferences.${field}`]: parsed.data.muted } }
       );
       return NextResponse.json({
         success: true,
-        muteMail: parsed.data.muted,
+        muteMail: prefs.muteMail ?? false,
+        mutePageAlerts: prefs.mutePageAlerts ?? false,
+        [field]: parsed.data.muted,
         mutedTypes: prefs.mutedTypes ?? [],
         snoozedTypes: prefs.snoozedTypes ?? [],
       });
@@ -119,6 +123,7 @@ export async function PUT(request: Request) {
 
     return NextResponse.json({
       success: true,
+      mutePageAlerts: prefs.mutePageAlerts ?? false,
       muteMail: prefs.muteMail ?? false,
       mutedTypes,
       snoozedTypes,

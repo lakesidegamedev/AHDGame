@@ -21,11 +21,8 @@ beforeEach(() => {
 });
 
 it("spawns for a due country", async () => {
-  // countryGameStates.findOne (called inside processAutoDisasterSpawn) returns the country doc
-  // Turn 144 is exactly the cadence boundary from lastDisasterTurn=0 (144-turn cadence)
-  db.collectionMocks["countryGameStates"]!.findOne.mockResolvedValue({
-    _id: "BR",
-    lastDisasterTurn: 0,
+  db.collectionMocks.countryGameStates.find.mockReturnValue({
+    toArray: vi.fn().mockResolvedValue([{ _id: "BR", lastDisasterTurn: 0 }]),
   });
   // crises.findOne: no existing active auto-disaster
   db.collectionMocks["crises"]!.findOne.mockResolvedValue(null);
@@ -82,4 +79,23 @@ it("keeps measuring climate while crisis spawning is paused", async () => {
   );
   expect(getSimulatedCountryIds).not.toHaveBeenCalled();
   expect(db.collectionMocks.crises!.insertOne).not.toHaveBeenCalled();
+});
+
+it("checks all countries' cadence in one query and skips the director when none is due", async () => {
+  vi.mocked(getSimulatedCountryIds).mockResolvedValue(["US", "BR"]);
+  db.collectionMocks.countryGameStates.find.mockReturnValue({
+    toArray: vi.fn().mockResolvedValue([
+      { _id: "US", lastDisasterTurn: 90 },
+      { _id: "BR", lastDisasterTurn: 91 },
+    ]),
+  });
+
+  await processAutoDisasterTurn(db as never, 100, {});
+
+  expect(db.collectionMocks.countryGameStates.find).toHaveBeenCalledExactlyOnceWith(
+    { _id: { $in: ["US", "BR"] } },
+    { projection: { _id: 1, lastDisasterTurn: 1 } }
+  );
+  expect(db.collectionMocks.countryGameStates.findOne).not.toHaveBeenCalled();
+  expect(db.collectionMocks.crises.insertOne).not.toHaveBeenCalled();
 });

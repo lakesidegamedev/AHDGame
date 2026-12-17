@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { resolveBillProvisions } from "@/lib/congress/billEnrichment";
 import { getStateLegislatureBillDetail } from "@/lib/legislature/queries/stateBillQueries";
 

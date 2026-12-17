@@ -1,9 +1,7 @@
 import type { CountryId } from "@/lib/constants/countries";
-import {
-  buildPartyDisciplineAnalytics,
-  buildPartyOrgAnalytics,
-  buildPartySlateAnalytics,
-} from "@/lib/partyAnalytics";
+import { buildPartyDisciplineAnalytics } from "@/lib/partyAnalytics/discipline";
+import { buildPartyOrgAnalytics } from "@/lib/partyAnalytics/org";
+import { buildPartySlateAnalytics } from "@/lib/partyAnalytics/slate";
 import { buildPartyCaucusHealthSnapshot } from "@/lib/caucus/caucusHealth";
 import { partyUrl } from "@/lib/urls";
 import type { PartyAnalyticsPayload } from "@/lib/partyAnalytics/types";

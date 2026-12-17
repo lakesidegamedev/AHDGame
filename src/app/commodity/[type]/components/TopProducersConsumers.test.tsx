@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import TopProducersConsumers, {
-  governmentDemandNote,
-  unlistedDemand,
-} from "./TopProducersConsumers";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import TopProducersConsumers from "./TopProducersConsumers";
+import type { FundedCountryMarket } from "@/lib/market/producerMarket/fundedCountryViewRules";
+
+vi.mock("@/contexts/RegisteredCountriesContext", () => ({
+  useCountryDisplayName: () => (id: string) =>
+    ({ US: "United States", RU: "Russia", CN: "China" })[id] ?? id,
+}));
+vi.mock("@/components/CountryFlag", () => ({ CountryFlag: () => null }));
 
 const otherDemand = {
   name: "Other demand (including marketing)",
@@ -15,6 +19,81 @@ const otherDemand = {
 };
 
 afterEach(cleanup);
+
+describe("TopProducersConsumers ranked by order of magnitude", () => {
+  const usBook: FundedCountryMarket = {
+    supply: 100,
+    demand: 140,
+    spilloverRequested: 0,
+    filled: 100,
+    funded: 140,
+    imports: 0,
+    exports: 0,
+    supplyBy: { company: 90, wideEconomy: 10 },
+    demandBy: { company: 40, households: 90, publicBuyer: 10 },
+  };
+  const ruBook: FundedCountryMarket = {
+    supply: 50,
+    demand: 60,
+    spilloverRequested: 0,
+    filled: 50,
+    funded: 60,
+    imports: 0,
+    exports: 0,
+    supplyBy: { company: 50 },
+    demandBy: { company: 20, households: 40 },
+  };
+  const worldMarket: FundedCountryMarket = {
+    supply: 150,
+    demand: 200,
+    spilloverRequested: 0,
+    filled: 150,
+    funded: 200,
+    imports: 0,
+    exports: 0,
+    supplyBy: { company: 140, wideEconomy: 10 },
+    demandBy: { company: 60, households: 130, publicBuyer: 10 },
+  };
+
+  it("interleaves households by country with companies by volume and supports All/Households/Companies filtering", () => {
+    render(
+      <TopProducersConsumers
+        topProducers={[{ corpId: "p1", name: "Alpha Farms", units: 140 }]}
+        topConsumers={[{ corpId: "c1", name: "Big Food Co", units: 60 }]}
+        syntheticDemandSources={[]}
+        unit="tons"
+        commodity="food"
+        market={worldMarket}
+        fundedCountryBooks={{ US: usBook, RU: ruBook }}
+        settled
+      />
+    );
+
+    // Order in Top consumers: United States Households (90), Big Food Co (60), Russia Households (40), United States Government (10)
+    const usHh = screen.getByText("United States Households");
+    const corp = screen.getByText("Big Food Co");
+    const ruHh = screen.getByText("Russia Households");
+    const usGov = screen.getByText("United States Government");
+    expect(usHh.compareDocumentPosition(corp) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(corp.compareDocumentPosition(ruHh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(ruHh.compareDocumentPosition(usGov) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // No redundant list-totals footer or word-salad essays
+    expect(screen.queryByTestId("list-totals")).toBeNull();
+    expect(screen.queryByText(/Governments do not buy/)).toBeNull();
+
+    // Filter to Companies only
+    fireEvent.click(screen.getByRole("button", { name: "Companies" }));
+    expect(screen.getByText("Big Food Co")).toBeTruthy();
+    expect(screen.queryByText("United States Households")).toBeNull();
+
+    // Filter to Households only
+    fireEvent.click(screen.getByRole("button", { name: "Households" }));
+    expect(screen.getByText("United States Households")).toBeTruthy();
+    expect(screen.getByText("Russia Households")).toBeTruthy();
+    expect(screen.queryByText("Big Food Co")).toBeNull();
+  });
+});
 
 describe("advertising consumer display", () => {
   it("shows the residual even when there are no plant consumers", () => {
@@ -29,10 +108,10 @@ describe("advertising consumer display", () => {
     );
 
     expect(screen.getByText(otherDemand.name)).toBeTruthy();
-    expect(screen.getByText("80 campaigns")).toBeTruthy();
+    expect(screen.getAllByText("80 campaigns").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("preserves plant-only consumer volumes without promising separate local marketing totals", () => {
+  it("preserves plant-only consumer volumes", () => {
     render(
       <TopProducersConsumers
         topProducers={[]}
@@ -44,10 +123,8 @@ describe("advertising consumer display", () => {
       />
     );
 
-    expect(screen.getByText("20 campaigns")).toBeTruthy();
-    expect(screen.getByText(/plant inputs only; excludes marketing budgets/)).toBeTruthy();
-    expect(screen.queryByText(/shown separately/)).toBeNull();
-    expect(screen.queryByText(otherDemand.name)).toBeNull();
+    expect(screen.getAllByText("20 campaigns").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Plant inputs only/i)).toBeTruthy();
   });
 });
 
@@ -71,19 +148,14 @@ describe("marketing budget list", () => {
       />
     );
     expect(screen.getByText("Marketing budgets by company")).toBeTruthy();
-    expect(screen.getByText(/configured daily budgets/i)).toBeTruthy();
-    expect(screen.getByText(/not settled spending or recorded demand/i)).toBeTruthy();
-    expect(screen.getByText(/funding and delivery/i)).toBeTruthy();
-    expect(screen.getByText(/headquarters/i)).toBeTruthy();
     expect(screen.getByText("Advertiser 0").closest("a")?.getAttribute("href")).toBe(
       "/corporation/100"
     );
     expect(screen.getByText("₳1,000 per day (24 turns)")).toBeTruthy();
     expect(screen.queryByText("Advertiser 10")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText("Advertiser 10")).toBeTruthy();
     expect(screen.queryByText("Advertiser 0")).toBeNull();
-    // Scope changes reset pagination without hiding the only result.
     rerender(
       <TopProducersConsumers
         topProducers={[]}
@@ -97,6 +169,7 @@ describe("marketing budget list", () => {
     );
     expect(screen.getByText("Advertiser 0")).toBeTruthy();
   });
+
   it("shows an empty message only for a loaded advertising budget list", () => {
     const { rerender } = render(
       <TopProducersConsumers
@@ -126,108 +199,30 @@ describe("marketing budget list", () => {
 describe("producer list basis caption", () => {
   const producer = { corpId: "miner", name: "Miner One", units: 1200 };
 
-  function renderProducers(commodity: string) {
+  it("says mining figures are production capacity and hides the market total chip when unsettled", () => {
     render(
       <TopProducersConsumers
         topProducers={[producer]}
         topConsumers={[]}
         syntheticDemandSources={[]}
         unit="tonnes"
-        commodity={commodity}
+        commodity="iron"
       />
     );
-  }
-
-  it("says mining figures are capacity, not dug output", () => {
-    renderProducers("iron");
-    expect(screen.getByText(/share of the capacity listed here/i)).toBeTruthy();
+    expect(screen.getByText("Production capacity · share of listed companies")).toBeTruthy();
+    expect(screen.getAllByText(/1\.2K tonnes/)).toHaveLength(1);
   });
 
-  it("keeps the output-volume caption for manufactured goods", () => {
-    renderProducers("steel");
-    expect(
-      screen.getByText(
-        /Largest corporations by estimated output, with their share of the corporate output listed here/i
-      )
-    ).toBeTruthy();
-  });
-});
-
-describe("buyer fill notes", () => {
-  const households = { ...otherDemand, name: "Households", units: 100, receivedUnits: 67 };
-  const government = {
-    ...otherDemand,
-    name: "Government procurement",
-    units: 100,
-    receivedUnits: 59,
-  };
-
-  it("reconciles received units against supply and explains a short market", () => {
+  it("uses estimated output for manufactured goods when not settled", () => {
     render(
       <TopProducersConsumers
-        topProducers={[]}
+        topProducers={[producer]}
         topConsumers={[]}
-        syntheticDemandSources={[households, government]}
-        unit="visits"
-        commodity="healthcare_services"
-        marketSupply={130}
+        syntheticDemandSources={[]}
+        unit="tonnes"
+        commodity="steel"
       />
     );
-    expect(screen.getByText(/ordered 200 visits and received 126 visits/)).toBeTruthy();
-    expect(screen.getByText(/The rest of the 130 visits supplied/)).toBeTruthy();
-    expect(screen.getByText(/When supply is short, company plant orders/)).toBeTruthy();
-  });
-
-  it("skips the note when no buyer records received units", () => {
-    render(
-      <TopProducersConsumers
-        topProducers={[]}
-        topConsumers={[]}
-        syntheticDemandSources={[otherDemand]}
-        unit="visits"
-        commodity="healthcare_services"
-      />
-    );
-    expect(screen.queryByText(/These buyers ordered/)).toBeNull();
-  });
-});
-
-describe("unlistedDemand", () => {
-  const funded = [
-    { name: "Households", type: "system" as const, units: 30, receivedUnits: 20, description: "" },
-  ];
-  it("returns the remainder so listed buyers sum to recorded demand", () => {
-    expect(unlistedDemand(100, [{ units: 50 }], funded)).toEqual({ unlisted: 20, over: 0 });
-  });
-  it("reports overshoot instead of hiding it", () => {
-    expect(unlistedDemand(60, [{ units: 50 }], funded)).toEqual({ unlisted: 0, over: 20 });
-  });
-  it("stays silent without recorded buyer orders", () => {
-    expect(
-      unlistedDemand(100, [{ units: 50 }], [{ ...funded[0], receivedUnits: undefined }])
-    ).toBeNull();
-  });
-});
-
-describe("government demand note", () => {
-  it("says governments do not buy a good that is not in the demand table", () => {
-    expect(governmentDemandNote("fertilizers")).toMatch(/^Governments do not buy this good\./);
-    expect(governmentDemandNote("fertilizers")).toContain("healthcare");
-    expect(governmentDemandNote("fertilizers")).toContain("infrastructure");
-    expect(governmentDemandNote("ordnance")).toBeNull();
-    expect(governmentDemandNote("advertising")).toBeNull();
-  });
-
-  it("renders under Top consumers", () => {
-    render(
-      <TopProducersConsumers
-        topProducers={[]}
-        topConsumers={[]}
-        syntheticDemandSources={[otherDemand]}
-        unit="tons"
-        commodity="fertilizers"
-      />
-    );
-    expect(screen.getByText(/Governments do not buy this good/)).toBeTruthy();
+    expect(screen.getByText("Estimated output · share of listed companies")).toBeTruthy();
   });
 });

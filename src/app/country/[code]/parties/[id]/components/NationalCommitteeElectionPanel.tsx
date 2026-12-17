@@ -5,7 +5,7 @@ import { useState, useEffect } from "react";
 import { getMessageStyle } from "@/lib/utils/formatters";
 import { partyApiUrl } from "@/lib/urls";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
-import type { CommitteeElection } from "./types";
+import type { CommitteeElection } from "../../../../../../lib/parties/dto/partyView";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { ElectionClockBadge } from "./ElectionClockBadge";
 

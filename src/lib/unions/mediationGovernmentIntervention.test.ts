@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
-import type { BargainingCampaign } from "@/lib/db/types";
+import type { BargainingCampaign } from "@/lib/db/types/union";
 import {
   BARGAINING_MEDIATION_DELAY_TURNS,
   BARGAINING_MEDIATION_MIN_LAW_SUPPORT,

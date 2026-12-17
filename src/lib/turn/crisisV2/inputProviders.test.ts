@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   baselineProvider,
+  deflationRealRateGapProvider,
+  negativeRealRateGapProvider,
+  unemploymentRateProvider,
+  gdpGrowthProvider,
   bondYieldPressureProvider,
   growthGapProvider,
   policyRateGapProvider,
@@ -10,10 +14,18 @@ import {
 } from "./inputProviders";
 import type { CrisisInputContext } from "./registry";
 
-function makeCtx(data: Record<string, unknown[]>): CrisisInputContext {
+function makeCtx(
+  data: Record<string, unknown[]>,
+  onRead?: (name: string) => void
+): CrisisInputContext {
   const db = {
     collection: (name: string) => ({
-      find: () => ({ toArray: async () => data[name] ?? [] }),
+      find: () => ({
+        toArray: async () => {
+          onRead?.(name);
+          return data[name] ?? [];
+        },
+      }),
       findOne: async () => null,
     }),
   };
@@ -26,6 +38,57 @@ function makeCtx(data: Record<string, unknown[]>): CrisisInputContext {
 }
 
 describe("crisis input providers", () => {
+  it("shares rate and state reads within one provider context", async () => {
+    const reads: string[] = [];
+    const bank = { countryId: "US", primeRate: 4 };
+    const ctx = makeCtx(
+      {
+        centralBanks: [bank],
+        federalBudget: [{ countryId: "US", economicFactors: { expectedInflation: -1 } }],
+        macroMetrics: [
+          { _id: "tx", economic: { unemploymentRate: { value: 10 } } },
+          { _id: "oh", economic: { unemploymentRate: { value: 8 }, gdpGrowth: { value: 1 } } },
+        ],
+      },
+      (name) => reads.push(name)
+    );
+    const results = await Promise.all(
+      [
+        policyRateGapProvider,
+        deflationRealRateGapProvider,
+        negativeRealRateGapProvider,
+        unemploymentRateProvider,
+        unemploymentGapProvider,
+        gdpGrowthProvider,
+        growthGapProvider,
+      ].map((provider) => provider.load(ctx))
+    );
+    expect(results.map((map) => map.get("US"))).toEqual([0.5, 3.5, 0, 9, 3, 1, 1]);
+    expect(reads.filter((name) => name === "centralBanks")).toHaveLength(1);
+    expect(reads.filter((name) => name === "macroMetrics")).toHaveLength(1);
+    bank.primeRate = 5;
+    expect((await policyRateGapProvider.load({ ...ctx, turn: 6 })).get("US")).toBe(1.5);
+    expect(reads.filter((name) => name === "centralBanks")).toHaveLength(2);
+  });
+
+  it("lets a second rate provider read independently after a shared failure", async () => {
+    let calls = 0;
+    const ctx = makeCtx(
+      {
+        centralBanks: [{ countryId: "US", primeRate: 4 }],
+        federalBudget: [{ countryId: "US", economicFactors: { expectedInflation: 7 } }],
+      },
+      (name) => {
+        if (name === "centralBanks" && ++calls === 1) throw new Error("failed read");
+      }
+    );
+    const first = policyRateGapProvider.load(ctx);
+    const second = negativeRealRateGapProvider.load(ctx);
+    await expect(first).rejects.toThrow("failed read");
+    expect((await second).get("US")).toBe(3);
+    expect(calls).toBe(2);
+  });
+
   it("reads economic gaps from macroMetrics, not the political store", async () => {
     const ctx = makeCtx({
       macroMetrics: [

@@ -110,6 +110,20 @@ describe("foundingRecipeAvailable under technology diffusion", () => {
     expect(foundingRecipeAvailable("logistics", freightWorld, "NG")(freight)).toBe(false);
   });
 
+  it("lets NPP corporations use their own unlocked tech nodes when founding", () => {
+    const freight = SECTOR_STRATEGIES.logistics.find((r) => r.id === "autonomous_freight")!;
+    const node = TECH_TREE.logistics.find((candidate) => candidate.name === "Autonomous Freight")!;
+    const nppCompany = {
+      type: "logistics" as const,
+      ceoType: "npp" as const,
+      unlockedTechNodeIds: [node.id],
+    };
+    const freightWorld = { ...world, currentYear: 2032 };
+    expect(foundingRecipeAvailable("logistics", freightWorld, "NG", nppCompany)(freight)).toBe(
+      true
+    );
+  });
+
   it("keeps the calendar gate when no country is given", () => {
     expect(foundingRecipeAvailable("chemical_industries", world)(pharma)).toBe(true);
   });

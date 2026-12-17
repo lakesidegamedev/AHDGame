@@ -1,4 +1,4 @@
-import type { CensusGroupView } from "@/lib/db/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
 
 /**
  * German Bundesländer demographics using the 12 DE voter groups.

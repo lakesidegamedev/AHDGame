@@ -158,7 +158,7 @@ describe("UK cabinet year gating", () => {
     const { getCabinetMechanics, getCabinetPositionGroup } = await import("./cabinetMechanics");
     expect(getCabinetMechanics("UK", "agriculture_secretary")).toBeDefined();
     expect(getCabinetPositionGroup("UK", "agriculture_secretary")).toBe("Domestic");
-    const { UK_MINISTERIAL_ORDERS } = await import("./ukCabinetOrders");
+    const { UK_MINISTERIAL_ORDERS } = await import("../countries/uk/cabinet/orders");
     expect(UK_MINISTERIAL_ORDERS.agriculture_secretary).toHaveLength(2);
   });
 
@@ -186,7 +186,7 @@ describe("UK cabinet year gating", () => {
     const { getCabinetMechanics, getCabinetPositionGroup } = await import("./cabinetMechanics");
     expect(getCabinetMechanics("UK", "chief_whip")).toBeDefined();
     expect(getCabinetPositionGroup("UK", "chief_whip")).toBe("Centre");
-    const { UK_MINISTERIAL_ORDERS } = await import("./ukCabinetOrders");
+    const { UK_MINISTERIAL_ORDERS } = await import("../countries/uk/cabinet/orders");
     expect(UK_MINISTERIAL_ORDERS.chief_whip).toHaveLength(2);
   });
 });

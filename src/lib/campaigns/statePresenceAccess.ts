@@ -1,7 +1,9 @@
 import { ObjectId, type Db } from "mongodb";
 import { badRequest, forbidden, notFound } from "@/lib/api/errors";
 import { isCampaignManagerUser, isCampaignNomineeUser } from "@/lib/campaigns/access";
-import type { Campaign, Character, ElectionCandidate } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectionCandidate } from "@/lib/db/types/election";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";

@@ -37,7 +37,7 @@ export {
   sumInsuredPlayerDeposits,
   computeReserveRatioActual,
 } from "@/lib/banking/rules/insurance";
-import { INSURED_CAP_REFERENCE_USD } from "@/lib/banking/rules/insurance";
+import { insuredCapForWorld } from "@/lib/banking/rules/insurance";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { depositInsuranceFundsCollection } from "@/lib/db/repositories/depositInsuranceFunds";
 
@@ -74,41 +74,31 @@ export async function getInsuredCap(db: Db, currency: CurrencyCode): Promise<num
     loadWorldEraUnitScale(db),
     loadWorldPreset(db),
   ]);
-  const scale = eraUnitScale > 0 && Number.isFinite(eraUnitScale) ? eraUnitScale : 1;
-  const countryId = getCountryIdForCurrency(currency);
-  const rate = getGdpAnchorRate(countryId, preset);
-  const safeRate = rate > 0 && Number.isFinite(rate) ? rate : 1;
-  const anchor = INSURED_CAP_REFERENCE_USD / scale;
-  return Math.max(1, Math.round(anchor / safeRate));
+  return insuredCapForWorld(
+    eraUnitScale,
+    getGdpAnchorRate(getCountryIdForCurrency(currency), preset)
+  );
 }
 
-/**
- * Upsert the currency's deposit insurance fund. Sets era-anchored insuredCap
- * only on first touch ($setOnInsert).
- */
-export async function ensureFund(db: Db, currency: CurrencyCode): Promise<DepositInsuranceFund> {
-  const insuredCap = await getInsuredCap(db, currency);
-  const col = depositInsuranceFundsCollection(db);
-  await col.updateOne(
-    { _id: currency },
-    {
-      $setOnInsert: {
-        balance: 0,
-        insuredCap,
-        premiumsCollectedLifetime: 0,
-        payoutsLifetime: 0,
-        treasuryBackstopLifetime: 0,
-        insuredDepositExposureTurnsLifetime: 0,
-        measuredGrossClaimsSincePricingStart: 0,
-        measuredRecoveriesSincePricingStart: 0,
-        measuredPaidClaimsSincePricingStart: 0,
-      },
-    },
-    { upsert: true }
+/** Resolve the world's cap inputs once for the whole currency cohort. */
+export async function getInsuredCaps(
+  db: Db,
+  currencies: readonly CurrencyCode[]
+): Promise<Map<CurrencyCode, number>> {
+  if (currencies.length === 0) return new Map();
+  const [eraUnitScale, preset] = await Promise.all([
+    loadWorldEraUnitScale(db),
+    loadWorldPreset(db),
+  ]);
+  return new Map(
+    currencies.map((currency) => [
+      currency,
+      insuredCapForWorld(eraUnitScale, getGdpAnchorRate(getCountryIdForCurrency(currency), preset)),
+    ])
   );
-  const doc = await col.findOne({ _id: currency });
-  if (doc) return doc;
-  // Driver/mocks that do not materialize upserts still get a usable shape.
+}
+
+function initialFund(currency: CurrencyCode, insuredCap: number): DepositInsuranceFund {
   return {
     _id: currency,
     balance: 0,
@@ -121,6 +111,48 @@ export async function ensureFund(db: Db, currency: CurrencyCode): Promise<Deposi
     measuredRecoveriesSincePricingStart: 0,
     measuredPaidClaimsSincePricingStart: 0,
   };
+}
+
+/** Preserve existing funds and initialize all missing currencies in one batch. */
+export async function ensureFunds(
+  db: Db,
+  caps: ReadonlyMap<CurrencyCode, number>
+): Promise<Map<CurrencyCode, DepositInsuranceFund>> {
+  if (caps.size === 0) return new Map();
+  const col = depositInsuranceFundsCollection(db);
+  const currencies = [...caps.keys()];
+  const funds = await col.find({ _id: { $in: currencies } }).toArray();
+  const byId = new Map(funds.map((fund) => [fund._id, fund]));
+  const missing = currencies.filter((currency) => !byId.has(currency));
+  if (missing.length) {
+    await col.bulkWrite(
+      missing.map((currency) => {
+        const { _id, ...fields } = initialFund(currency, caps.get(currency)!);
+        return { updateOne: { filter: { _id }, update: { $setOnInsert: fields }, upsert: true } };
+      }),
+      { ordered: false }
+    );
+    const inserted = await col.find({ _id: { $in: missing } }).toArray();
+    for (const fund of inserted) byId.set(fund._id, fund);
+    for (const currency of missing)
+      if (!byId.has(currency)) byId.set(currency, initialFund(currency, caps.get(currency)!));
+  }
+  return byId;
+}
+
+/**
+ * Upsert the currency's deposit insurance fund. Sets era-anchored insuredCap
+ * only on first touch ($setOnInsert).
+ */
+export async function ensureFund(db: Db, currency: CurrencyCode): Promise<DepositInsuranceFund> {
+  const insuredCap = await getInsuredCap(db, currency);
+  const col = depositInsuranceFundsCollection(db);
+  const { _id, ...fields } = initialFund(currency, insuredCap);
+  await col.updateOne({ _id }, { $setOnInsert: fields }, { upsert: true });
+  const doc = await col.findOne({ _id: currency });
+  if (doc) return doc;
+  // Driver/mocks that do not materialize upserts still get a usable shape.
+  return initialFund(currency, insuredCap);
 }
 
 /**

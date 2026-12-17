@@ -4,6 +4,7 @@ import { loadPublicCaucusOverview } from "@/lib/caucus/publicOverview";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { getDb } from "@/lib/mongodb";
+import { getAuthUserWithCharacter } from "@/lib/auth";
 
 export async function GET(
   request: Request,
@@ -17,8 +18,10 @@ export async function GET(
     const party = await findPartyBySequentialId(db, id, countryId);
     if (!party) return errorResponse(404, "Party not found");
     const slug = new URL(request.url).searchParams.get("caucus");
+    const viewer = await getAuthUserWithCharacter();
     return NextResponse.json(
-      await loadPublicCaucusOverview(db, countryId, String(party.sequentialId), slug)
+      await loadPublicCaucusOverview(db, countryId, String(party.sequentialId), slug, !!viewer),
+      { headers: { "Cache-Control": "private, no-store" } }
     );
   } catch (error) {
     return handleRouteError(error);

@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /** Austria regions (1979; Kreisky's absolute-majority SPÖ era) — five
  *  macro-regions grouping the nine Bundesländer. pop ≈ 7.55M; gdp in millions

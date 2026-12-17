@@ -24,7 +24,12 @@ describe("GET /api/country/[code]/legislature/members (UK)", () => {
           };
         }
         if (name === "politicalParties") {
-          return { find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue(parties) }) };
+          return {
+            find: vi.fn().mockReturnValue({
+              project: vi.fn().mockReturnThis(),
+              toArray: vi.fn().mockResolvedValue(parties),
+            }),
+          };
         }
         // `states` (live lower-chamber sizing) projects then toArrays; empty →
         // the helper falls back to the config base (650 for UK). `gameState`
@@ -159,7 +164,12 @@ describe("GET /api/country/[code]/legislature/members (UK)", () => {
           };
         }
         if (name === "politicalParties") {
-          return { find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }) };
+          return {
+            find: vi.fn().mockReturnValue({
+              project: vi.fn().mockReturnThis(),
+              toArray: vi.fn().mockResolvedValue([]),
+            }),
+          };
         }
         if (name === "gameState") {
           return { findOne: vi.fn().mockResolvedValue({ preset: "1953-default" }) };

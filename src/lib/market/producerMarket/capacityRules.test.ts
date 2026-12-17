@@ -82,24 +82,28 @@ describe("owned producer capacity", () => {
       constructionLoanId: "loan",
       constructionClaimId: "claim",
     };
+    const buildQueue = [order];
     const next = advance({
       completedTurn: 6,
       ownedDailyUnits: 0,
       paidBookAnchor: 0,
-      buildQueue: [order],
+      buildQueue,
     });
     expect(next.capacityUnits).toBe(0);
     expect(next.deliveredDailyUnits).toBe(0);
     expect(next.deliveredPaidCostAnchor).toBe(0);
     expect(next.state.paidBookAnchor).toBe(0);
     expect(next.constructionInProgressAnchor).toBe(30);
-    expect(next.state.buildQueue).toEqual([order]);
+    expect(next.state.buildQueue).toBe(buildQueue);
     expect(next.state.buildQueue[0]).toBe(order);
 
     const firstDelivery = advance(next.state);
     expect(firstDelivery.deliveredDailyUnits).toBe(6);
     expect(firstDelivery.deliveredPaidCostAnchor).toBe(15);
     expect(firstDelivery.constructionInProgressAnchor).toBe(15);
+    const completed = advance(firstDelivery.state);
+    expect(completed.state.buildQueue).toEqual([]);
+    expect(completed.state.buildQueue).not.toBe(buildQueue);
   });
 
   it.each([
@@ -121,6 +125,7 @@ describe("owned producer capacity", () => {
     const opening = { completedTurn: 2, ownedDailyUnits: 240, paidBookAnchor: 100, buildQueue: [] };
     const active = advance(opening, 1, 3);
     const parked = advance(opening, 0, 3);
+    expect(active.state.buildQueue).toBe(opening.buildQueue);
     expect(parked.state).toEqual(active.state);
     expect(parked.activeUnits).toBe(0);
     expect(active.state.ownedDailyUnits).toBe(240 * (1 - CAPITAL_DEPRECIATION_PER_TURN));

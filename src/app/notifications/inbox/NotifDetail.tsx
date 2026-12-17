@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { InboxItem } from "@/lib/inbox";
+import type { InboxItem } from "@/lib/inbox/inboxItem";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
 import { formatGameMonth } from "@/lib/utils/gameDate";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";

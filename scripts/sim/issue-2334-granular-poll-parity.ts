@@ -13,7 +13,7 @@ import { targetedAdBonuses } from "@/lib/campaignTargeting/rules";
 import type { DistributeVotesOptions, EnrichedCandidate } from "@/lib/elections/engine/types";
 import { distributeVotesBySwingFlow } from "@/lib/elections/engine/voteDistributionSwingFlow";
 import { personalStatTenureRetentionForCandidate } from "@/lib/elections/rules/tenureRetention";
-import type { CensusGroupView } from "@/lib/db/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
 
 const SOURCE_REVISION = "98ffb6ded3a4110e94598e98ce582ad2c0ba9eeb";
 const stateId = "CT";

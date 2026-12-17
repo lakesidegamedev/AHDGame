@@ -19,10 +19,10 @@ type EraOfPreset<P> = P extends `${infer Year}-default` ? Year : never;
  */
 export type EraId = EraOfPreset<SeedPresetId>;
 
-/** Every era id, oldest first. Non-empty tuple so it can feed `z.enum`. */
-export const SEED_ERA_IDS = SEED_PRESET_IDS.map((preset) =>
-  preset.slice(0, 4)
-) as unknown as readonly [EraId, ...EraId[]];
+/** Every era id, oldest first. */
+export const SEED_ERA_IDS: readonly EraId[] = SEED_PRESET_IDS.map(
+  (preset) => preset.slice(0, 4) as EraId
+);
 
 export type ResetPresetId =
   | "1953-default"

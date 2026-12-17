@@ -1,6 +1,6 @@
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import { toStateMetricBaseline } from "@/lib/seeds/shared/stateMetricBaseline";
-import { deStateMetrics } from "@/lib/seeds/de/deStateMetrics";
+import { deStateMetrics } from "@/lib/countries/de/data/deStateMetrics";
 
 /**
  * German Bundesländer metric baselines — the "resting" value each metric

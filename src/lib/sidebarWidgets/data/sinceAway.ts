@@ -2,7 +2,7 @@ import { loadActiveCharacterNotificationClause } from "@/lib/notifications/activ
 import type { Db } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
-import type { Notification } from "@/lib/db/types";
+import type { Notification } from "@/lib/db/types/notifications";
 import type { PortfolioHistory } from "@/lib/db/types/portfolioHistory";
 import { categoryOf, type InboxCategory } from "@/lib/inbox/categories";
 import { notificationTypeFilter } from "@/lib/notifications/visibility";

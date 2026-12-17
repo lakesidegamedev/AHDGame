@@ -12,7 +12,7 @@ import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { buildAuctionListings } from "@/lib/nationalization/auctionListing";
 import { isForexEnabled } from "@/lib/currency/featureFlag";

@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
+import { TECH_INPUT_EFFICIENCY_CAP } from "@/lib/constants/techTree/effects";
 import {
-  TECH_INPUT_EFFICIENCY_CAP,
   autoGrantedNodeIds,
   getActiveTechDecadeIds,
   getTreeForType,
-} from "@/lib/constants/techTree";
+  getSectorTechEffectBreakdown,
+} from "@/lib/techTree/rules/selectors";
 import { resolveLegacyTechContext } from "@/lib/techTree/rules/legacyTech";
-import { getSectorTechEffectBreakdown } from "@/lib/techTree/rules/selectors";
 import { inputEfficiencyHeadroom } from "@/lib/techTree/rules/inputEfficiencyHeadroom";
 import { CAPACITY_ANCHOR_YEAR } from "@/lib/constants/capacityEconomy";
-import { ceoArchetypeModifiers } from "@/lib/turn/ceoArchetype";
+import { ceoArchetypeModifiers } from "@/lib/npp/ceoArchetype";
 import { maybePushNppTechUnlock, pickBestNppTechNode } from "./corpBehaviorConfig";
 import { makeNppCorpDecision, type NppPlantsContext } from "../nppCorporationBehavior";
 import type { Corporation, CorporateSector } from "@/lib/db/types";

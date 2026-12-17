@@ -25,7 +25,7 @@ import type {
   LegislationType,
   LegislationPolicyOption,
   PolicyOptionMetricEffect,
-} from "../src/lib/db/types";
+} from "@/lib/db/types/legislation";
 import type { MetricCategoryId } from "../src/lib/db/types/stateMetrics";
 import { getMetricDefinition } from "./seeds/metricDefinitions";
 import { MAX_EFFECT_PER_LAW, getPolicyDecayFactor } from "../src/shared/constants/formulas";

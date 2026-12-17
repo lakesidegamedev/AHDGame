@@ -70,7 +70,8 @@ export interface PoliticalMediaSettlementPlan {
     rawCurrencyCode?: string | null;
     localPerAnchor: number;
     amountLocal: number;
-    balancePath: "treasuryCashLocal" | "treasuryBalance";
+    balancePath: "treasuryCashLocal" | "treasuryBalance" | "cash";
+    resetWorldId?: string;
   };
 }
 
@@ -79,6 +80,7 @@ export interface PoliticalMediaOrderRecord {
   escrowBalanceAnchor: number;
   identity: PoliticalMediaOrderIdentity;
   settlementPlan?: PoliticalMediaSettlementPlan;
+  deliveryStatus?: "pending" | "confirmed";
   effectApplied?: boolean;
 }
 
@@ -87,6 +89,7 @@ export interface PoliticalMediaOrderForClearing {
   identity: PoliticalMediaOrderIdentity;
   settlementPlan?: PoliticalMediaSettlementPlan;
   status: PoliticalMediaOrderRecord["status"];
+  deliveryStatus?: PoliticalMediaOrderRecord["deliveryStatus"];
   effectApplied?: boolean;
 }
 
@@ -131,6 +134,7 @@ export interface BuiltSettlementMove {
   sellerLegIndex: number[];
   /** True when a credit target was gone, so the move stops before it and the order stays open. */
   truncated: boolean;
+  refundOnlyTruncation: boolean;
 }
 
 export /** A credit target, as the preflight remembers which ones were not there. */
@@ -226,11 +230,15 @@ function settlementMove(
     sellerIntent.push(index);
   }
   if (fallback && fallbackAnchor > 0) {
+    const reset = fallback.balancePath === "cash";
+    if (reset && !fallback.resetWorldId)
+      throw new Error("Missing treasury world for political advertising");
+    const collection = reset ? "resetNationalTreasuries" : "federalBudget";
     const rawCurrencyGuard = fallback.currencyCodePresent
       ? [{ currencyCode: { $exists: true } }, { currencyCode: fallback.rawCurrencyCode }]
       : [{ currencyCode: { $exists: false } }];
     intents.push({
-      target: creditTargetKey("federalBudget", fallback.budgetId),
+      target: creditTargetKey(collection, reset ? fallback.countryId : fallback.budgetId),
       leg: {
         kind: "credit",
         amount: fallback.amountLocal,
@@ -238,12 +246,14 @@ function settlementMove(
           currencyCode: fallback.currencyCode,
           localPerAnchor: fallback.localPerAnchor,
         },
-        collection: "federalBudget",
-        filter: {
-          _id: fallback.budgetId,
-          countryId: fallback.countryId,
-          $and: rawCurrencyGuard,
-        },
+        collection,
+        filter: reset
+          ? { _id: fallback.countryId, worldId: fallback.resetWorldId }
+          : {
+              _id: fallback.budgetId,
+              countryId: fallback.countryId,
+              $and: rawCurrencyGuard,
+            },
         path: fallback.balancePath,
         note: `credit local no-outlet broadcaster fund for political advertising order ${orderId}`,
       },
@@ -329,6 +339,7 @@ function settlementMove(
       : [];
   return {
     truncated: cut >= 0,
+    refundOnlyTruncation: refundAnchor > 0 && cut === intents.length - 1,
     move: {
       key:
         politicalMediaSettlementKey(orderId, plan.plannedTurn) +

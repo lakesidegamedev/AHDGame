@@ -18,6 +18,15 @@ export interface SectorTurnEnv {
   commandEconomyEnabled?: boolean;
   labour: LabourContext;
   market: MarketContext;
+  isFunded?: boolean;
+  fundedReceiptsBySectorId?: ReadonlyMap<
+    string,
+    import("@/lib/market/producerMarket/fundedSectorRules").FundedReceipt
+  >;
+  fundedValuationBySectorId?: Map<
+    string,
+    ReturnType<typeof import("@/lib/turn/corporation/fundedSectorValuation").fundedSectorValuation>
+  >;
   wageIndexByState: Map<string, WageIndexAccumulator>;
   automationIndexByState: Map<string, AutomationIndexAccumulator>;
   /**

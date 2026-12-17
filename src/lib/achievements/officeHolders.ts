@@ -4,7 +4,7 @@
  * was appointed and left (or reset) between visits never got the award.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { CharacterAchievement } from "@/lib/db/types";
+import type { CharacterAchievement } from "@/lib/db/types/achievement";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { getAchievementBySlug } from "./index";
 import { invalidateRarityCache } from "./cache";
@@ -15,17 +15,23 @@ import { loadCharacterNames, withCharacterName } from "./characterNames";
 
 export async function awardOfficeHolderAchievements(
   db: Db,
-  characters: ReadonlyArray<{ _id: ObjectId; userId: ObjectId }>
+  characters: ReadonlyArray<{ _id: ObjectId; userId: ObjectId }>,
+  preloaded?: {
+    cabinetRows: ReadonlyArray<{ characterId?: ObjectId | null }>;
+    chairRows: ReadonlyArray<{ chairCharacterId?: ObjectId | null }>;
+  }
 ): Promise<number> {
   try {
-    const [cabinetRows, chairRows] = await Promise.all([
-      getCabinetMembersCollection(db)
-        .find({ characterId: { $ne: null } }, { projection: { characterId: 1 } })
-        .toArray(),
-      centralBanksCollection(db)
-        .find({ chairCharacterId: { $ne: null } }, { projection: { chairCharacterId: 1 } })
-        .toArray(),
-    ]);
+    const [cabinetRows, chairRows] = preloaded
+      ? [preloaded.cabinetRows, preloaded.chairRows]
+      : await Promise.all([
+          getCabinetMembersCollection(db)
+            .find({ characterId: { $ne: null } }, { projection: { characterId: 1 } })
+            .toArray(),
+          centralBanksCollection(db)
+            .find({ chairCharacterId: { $ne: null } }, { projection: { chairCharacterId: 1 } })
+            .toArray(),
+        ]);
     const cabinetCharacterIds = new Set(
       cabinetRows.flatMap((m) => (m.characterId ? [m.characterId.toString()] : []))
     );

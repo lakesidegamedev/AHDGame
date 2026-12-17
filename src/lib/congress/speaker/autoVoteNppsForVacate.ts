@@ -1,6 +1,8 @@
 import type { Db } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
-import type { ElectedOfficial, NPP, SpeakerVacateMotion } from "@/lib/db/types";
+import type { SpeakerVacateMotion } from "@/lib/db/types/leadership";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import {
   loadVacateSpeakerContext,
   nppStance,

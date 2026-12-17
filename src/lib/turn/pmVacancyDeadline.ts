@@ -16,7 +16,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import { getCountryConfig, supportsSnapElections } from "@/lib/constants/countries";
 import { getParliamentaryCountryIds } from "@/lib/turn/parliamentaryGovernment";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
-import { triggerSnapElection } from "@/lib/turn/snapElection";
+import { triggerSnapElection } from "@/lib/elections/resolution/snapElection";
 import { logger } from "../observability/logger";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 

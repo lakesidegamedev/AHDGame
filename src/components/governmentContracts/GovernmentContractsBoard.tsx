@@ -2,10 +2,16 @@
 import { regionUrl } from "@/lib/urls";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import type { ContractType, TenderTab, TenderView } from "@/lib/governmentContracts/types";
+import type {
+  AwardedBoardSummary,
+  ContractType,
+  TenderTab,
+  TenderView,
+} from "@/lib/governmentContracts/types";
 import {
   PublishTenderForm,
   BidForm,
@@ -19,6 +25,12 @@ import {
   validContractQuote,
 } from "@/lib/governmentContracts/rules/presentation";
 import { apiErrorText } from "@/lib/errors/catalog";
+import type { DefenceBoardPostingView } from "@/lib/cabinet/defenceBoardView";
+import { RequirementsBoardPanel } from "./RequirementsBoardPanel";
+
+const ContractorShareChart = dynamic(() => import("./ContractorShareChart"));
+const AwardedValueChart = dynamic(() => import("./AwardedValueChart"));
+
 interface Listing {
   total: number;
   page: number;
@@ -26,6 +38,10 @@ interface Listing {
   totalPages: number;
   currentTurn: number;
   tenders: Omit<TenderView, "bids" | "canManage" | "bidCount">[];
+  /** Open requirements the ministry is posting for this country. Absent on extraction-only views. */
+  requirements?: DefenceBoardPostingView[];
+  /** Country-wide awarded figures, present only on the awarded tab. */
+  awardedSummary?: AwardedBoardSummary;
 }
 async function readJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, { signal, cache: "no-store" });
@@ -164,11 +180,14 @@ export function GovernmentContractsBoard({
           }}
         />
       )}
+      {listing?.requirements !== undefined && (
+        <RequirementsBoardPanel countryName={countryName} postings={listing.requirements} />
+      )}
       <nav
         aria-label={t("tabsLabel")}
         className="grid grid-cols-2 gap-1 rounded-xl border border-card-border bg-card p-1 sm:flex sm:overflow-x-auto"
       >
-        {(["active", "closed", "awarded", "canceled"] as TenderTab[]).map((key) => (
+        {(["active", "closed", "awarded", "contractors", "canceled"] as TenderTab[]).map((key) => (
           <Link
             key={key}
             href={href(key, type, 1)}
@@ -218,6 +237,12 @@ export function GovernmentContractsBoard({
         )}
       </div>
       {supplier !== "all" && <p className="text-body text-muted">{t("viewerFilterHint")}</p>}
+      {tab === "awarded" && listing?.awardedSummary && (
+        <AwardedSummary summary={listing.awardedSummary} />
+      )}
+      {tab === "contractors" && listing?.awardedSummary && (
+        <ContractorsSummary summary={listing.awardedSummary} />
+      )}
       {error ? (
         <div role="alert" className="rounded-xl border border-error/30 bg-card p-5">
           <p>{error}</p>
@@ -229,7 +254,7 @@ export function GovernmentContractsBoard({
         <p role="status" className="p-6 text-body text-muted">
           {t("loading")}
         </p>
-      ) : !listing.tenders.length ? (
+      ) : tab === "contractors" ? null : !listing.tenders.length ? (
         <div className="rounded-xl border border-card-border bg-card p-8 text-center">
           <h2 className="font-semibold">{t(`empty.${tab}`)}</h2>
           <p className="mt-2 text-body text-muted">
@@ -308,7 +333,7 @@ export function GovernmentContractsBoard({
             ))}
         </div>
       )}
-      {listing && (
+      {listing && tab !== "contractors" && (
         <nav
           aria-label={t("paginationLabel")}
           className="flex items-center justify-between gap-3 border-t border-card-border pt-4"
@@ -333,6 +358,144 @@ export function GovernmentContractsBoard({
         </nav>
       )}
     </section>
+  );
+}
+function AwardedSummary({ summary }: { summary: AwardedBoardSummary }) {
+  const [showCharts, setShowCharts] = useState(false);
+  const { contractors, ministerAwards, awards, awardedCount } = summary;
+  if (!contractors.length && !ministerAwards.length) return null;
+  return (
+    <div className="space-y-4">
+      {contractors.length > 0 && (
+        <section className="rounded-xl border border-card-border bg-card">
+          <div className="border-b border-card-border px-4 py-2.5">
+            <h2 className="text-body-lg font-semibold text-foreground">
+              Top contractors by value signed
+            </h2>
+            <p className="mt-0.5 text-body-sm text-muted">
+              All {awardedCount} awarded contracts in this country, grouped by corporation and
+              ranked by signed value in national budget units. Top 10 shown.
+            </p>
+          </div>
+          <ol className="divide-y divide-card-border">
+            {contractors.map((c, i) => (
+              <li
+                key={c.corporationId}
+                className="flex items-center justify-between gap-3 px-4 py-2.5"
+              >
+                <div className="flex min-w-0 items-baseline gap-3">
+                  <span className="tabular w-4 shrink-0 text-body-sm text-muted">{i + 1}</span>
+                  <div className="min-w-0">
+                    <div className="truncate text-body-sm font-medium text-foreground">
+                      {c.name}
+                    </div>
+                    <div className="text-body-sm text-muted">
+                      {c.orders} {c.orders === 1 ? "contract" : "contracts"}
+                    </div>
+                  </div>
+                </div>
+                <div className="tabular shrink-0 text-right text-body-sm text-foreground">
+                  {c.value.toLocaleString()}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      {ministerAwards.length > 0 && (
+        <section className="rounded-xl border border-card-border bg-card">
+          <div className="border-b border-card-border px-4 py-2.5">
+            <h2 className="text-body-lg font-semibold text-foreground">
+              Contracts made by the minister
+            </h2>
+            <p className="mt-0.5 text-body-sm text-muted">
+              Tenders the defence minister awarded to a corporation they own or hold a stake in.
+              Each carries a public disclosure and a favorability cost.
+            </p>
+          </div>
+          <ul className="divide-y divide-card-border">
+            {ministerAwards.map((award) => (
+              <li
+                key={award.tenderId}
+                className="flex items-center justify-between gap-3 px-4 py-2.5"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-body-sm font-medium text-foreground">
+                    {award.title}
+                  </div>
+                  <div className="text-body-sm text-muted">
+                    {award.corporationName} · {award.ministerName ?? "the minister"}
+                  </div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className="tabular text-body-sm text-foreground">
+                    {award.value.toLocaleString()}
+                  </div>
+                  <div className="text-body-sm text-muted">
+                    {award.favorabilityPenalty.toFixed(1)} favorability
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {contractors.length > 0 && (
+        <div className="flex items-center gap-2">
+          <button type="button" className={buttonClass} onClick={() => setShowCharts((v) => !v)}>
+            {showCharts ? "Hide charts" : "Show charts"}
+          </button>
+        </div>
+      )}
+      {showCharts && contractors.length > 0 && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <ContractorShareChart contractors={contractors} />
+          <AwardedValueChart awards={awards} />
+        </div>
+      )}
+    </div>
+  );
+}
+function ContractorsSummary({ summary }: { summary: AwardedBoardSummary }) {
+  const { contractors } = summary;
+  if (!contractors.length) return null;
+  const total = contractors.reduce((s, c) => s + c.value, 0);
+  return (
+    <div className="space-y-4">
+      <section className="rounded-xl border border-card-border bg-card">
+        <div className="border-b border-card-border px-4 py-2.5">
+          <h2 className="text-body-lg font-semibold text-foreground">
+            Top contractors by value signed
+          </h2>
+          <p className="mt-0.5 text-body-sm text-muted">
+            Top 10 corporations by total signed contract value. Total contracted across all shown:{" "}
+            {total.toLocaleString()}.
+          </p>
+        </div>
+        <ol className="divide-y divide-card-border">
+          {contractors.map((c, i) => (
+            <li
+              key={c.corporationId}
+              className="flex items-center justify-between gap-3 px-4 py-2.5"
+            >
+              <div className="flex min-w-0 items-baseline gap-3">
+                <span className="tabular w-4 shrink-0 text-body-sm text-muted">{i + 1}</span>
+                <div className="min-w-0">
+                  <div className="truncate text-body-sm font-medium text-foreground">{c.name}</div>
+                  <div className="text-body-sm text-muted">
+                    {c.orders} {c.orders === 1 ? "contract" : "contracts"}
+                  </div>
+                </div>
+              </div>
+              <div className="tabular shrink-0 text-right text-body-sm text-foreground">
+                {c.value.toLocaleString()}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <ContractorShareChart contractors={contractors} />
+    </div>
   );
 }
 function extractionMoney(amount: number, row: TenderView): string | null {

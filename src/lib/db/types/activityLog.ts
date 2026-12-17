@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
-import type { CurrencyCode } from "../../constants/currencies";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 
 // ─── Action types logged in turn summaries ────────────────────────────────────
 
@@ -88,6 +88,7 @@ export interface ActivityLogAuth {
   userAgent?: string;
   fingerprint?: string;
   trackingId?: string;
+  deviceKey?: string;
 }
 
 export interface ActivityLogProfileEvent {

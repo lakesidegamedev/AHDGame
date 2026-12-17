@@ -96,6 +96,7 @@ export const CLIENT_CATALOG_RULES: readonly ClientCatalogRule[] = [
     prefix: "/country",
     pattern: "/country/:code/legislature",
     namespaces: [
+      "appropriations",
       "elections",
       "layout",
       "legislation",
@@ -109,7 +110,7 @@ export const CLIENT_CATALOG_RULES: readonly ClientCatalogRule[] = [
   {
     prefix: "/country",
     pattern: "/country/:code/executive",
-    namespaces: ["governmentConfidence", "profile", "nav", "tutorial"],
+    namespaces: ["appropriations", "governmentConfidence", "profile", "nav", "tutorial"],
   },
   {
     prefix: "/country",
@@ -119,7 +120,12 @@ export const CLIENT_CATALOG_RULES: readonly ClientCatalogRule[] = [
   {
     prefix: "/country",
     pattern: "/country/:code/budget",
-    namespaces: ["nav", "tutorial"],
+    namespaces: ["appropriations", "nav", "tutorial"],
+  },
+  {
+    prefix: "/country",
+    pattern: "/country/:code/budget/appropriations",
+    namespaces: ["appropriations", "nav", "tutorial"],
   },
   {
     prefix: "/country",
@@ -170,6 +176,7 @@ export const CLIENT_CATALOG_RULES: readonly ClientCatalogRule[] = [
     prefix: "/country",
     pattern: "/country/:code/region/:id",
     namespaces: [
+      "appropriations",
       "corporations",
       "elections",
       "layout",
@@ -184,6 +191,7 @@ export const CLIENT_CATALOG_RULES: readonly ClientCatalogRule[] = [
   {
     prefix: "/country",
     namespaces: [
+      "appropriations",
       "corporations",
       "economyHistory",
       "elections",
@@ -210,7 +218,7 @@ export const CLIENT_CATALOG_RULES: readonly ClientCatalogRule[] = [
   { prefix: "/centralbank", namespaces: ["centralBank", "nav", "tutorial"] },
   { prefix: "/settings", namespaces: ["settings", "nav", "tutorial"] },
   // Lists and read-only rosters: their copy is server-rendered.
-  { prefix: "/congress", namespaces: ["legislation", "nav", "tutorial"] },
+  { prefix: "/congress", namespaces: ["appropriations", "legislation", "nav", "tutorial"] },
   { prefix: "/unions", namespaces: ["nav", "tutorial"] },
   { prefix: "/politicians", namespaces: ["nav", "tutorial"] },
   { prefix: "/news", namespaces: ["nav", "tutorial"] },

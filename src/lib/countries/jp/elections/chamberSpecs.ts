@@ -1,5 +1,6 @@
 import type { AnyBulkWriteOperation } from "mongodb";
-import type { CountryGameState, Election, ElectionStatus } from "@/lib/db/types";
+import type { Election, ElectionStatus } from "@/lib/db/types/election";
+import type { CountryGameState } from "@/lib/db/types/gameState";
 import { getJpSangiinSeats, getJpShugiinSeats } from "../data/jpSeats";
 import { getElectionMethod } from "@/lib/elections/electionMethod";
 import { defineChamberSpec, type ChamberHooks } from "@/lib/elections/scheduling/chamberSpec";

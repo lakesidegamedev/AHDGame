@@ -1,13 +1,13 @@
 import { ObjectId } from "mongodb";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type {
   BargainingCampaign,
   BargainingMandate,
   BargainingOffer,
   BargainingParty,
   CollectiveAgreement,
-  CorporateSector,
   Union,
-} from "@/lib/db/types";
+} from "@/lib/db/types/union";
 import { WAGE_LEVEL_MAX, WAGE_LEVEL_MIN } from "@/lib/labour/laborCost";
 import {
   isValidContributionRate,

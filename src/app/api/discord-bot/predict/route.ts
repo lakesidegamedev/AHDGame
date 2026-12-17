@@ -12,13 +12,10 @@ import {
   getLiveUpperChamberSeats,
 } from "@/lib/legislature/lowerChamberSeats";
 import { getChamberName, raceToElectionTypes, raceToOfficeType, validRaces } from "./races";
-import type {
-  Election,
-  ElectedOfficial,
-  ElectionCandidate,
-  ElectionVoteTally,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { electionsCollection } from "@/lib/db/repositories/elections";
@@ -86,15 +83,23 @@ export async function GET(request: Request) {
     const db = await getDb();
 
     const [officials, parties, activeElections] = await Promise.all([
-      electedOfficialsCollection(db)
-        .find({
+      electedOfficialsCollection<
+        Omit<ElectedOfficial, "countryId"> & { countryId?: CountryId | null }
+      >(db)
+        .find<ElectedOfficial>({
           officeType,
-          // { countryId: null } matches both missing field and explicit null — catches all untagged officials
-          $or: [{ countryId: country as CountryId }, { countryId: null as unknown as CountryId }],
+          // A null filter matches both missing fields and explicit nulls.
+          $or: [{ countryId: country as CountryId }, { countryId: null }],
         })
         .toArray(),
       politicalPartiesCollection(db)
         .find({ countryId: country as CountryId })
+        .project<Pick<PoliticalParty, "_id" | "sequentialId" | "name" | "color">>({
+          _id: 1,
+          sequentialId: 1,
+          name: 1,
+          color: 1,
+        })
         .toArray(),
       electionsCollection(db)
         .find({
@@ -107,7 +112,7 @@ export async function GET(request: Request) {
 
     // Party metadata lookup
     const partyMeta = new Map<string, { name: string; color: string }>(
-      parties.map((p: PoliticalParty) => [
+      parties.map((p) => [
         String(p.sequentialId),
         { name: p.name, color: getPartyHex(String(p.sequentialId), p.color) },
       ])

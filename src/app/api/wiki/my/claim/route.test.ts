@@ -46,11 +46,14 @@ describe("corporation wiki claim", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ slug: "corp-931", created: false });
-    expect(corpFindOne).toHaveBeenCalledWith({
-      ceoId: characterId,
-      userId,
-      sequentialId: 931,
-    });
+    expect(corpFindOne).toHaveBeenCalledWith(
+      {
+        ceoId: characterId,
+        userId,
+        sequentialId: 931,
+      },
+      { projection: { sequentialId: 1, name: 1 } }
+    );
   });
 
   it("rejects a request for a corporation the caller does not lead", async () => {
@@ -65,10 +68,13 @@ describe("corporation wiki claim", () => {
 
     expect(response.status).toBe(403);
     expect(pageFindOne).not.toHaveBeenCalled();
-    expect(corpFindOne).toHaveBeenCalledWith({
-      ceoId: characterId,
-      userId,
-      sequentialId: 112,
-    });
+    expect(corpFindOne).toHaveBeenCalledWith(
+      {
+        ceoId: characterId,
+        userId,
+        sequentialId: 112,
+      },
+      { projection: { sequentialId: 1, name: 1 } }
+    );
   });
 });

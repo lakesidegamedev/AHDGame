@@ -89,29 +89,29 @@
  */
 
 import type { CountryPolicyConfig } from "./basePolicies";
-import { states1991 } from "./states1991";
-import { ukRegions1991 } from "@/lib/seeds/uk/ukRegions1991";
-import { deRegions1991 } from "@/lib/seeds/de/deRegions1991";
+import { states1991 } from "../../countries/us/data/usStates1991";
+import { ukRegions1991 } from "@/lib/countries/uk/data/ukRegions1991";
+import { deRegions1991 } from "@/lib/countries/de/data/deRegions1991";
 import { jpRegions1991 } from "@/lib/countries/jp/data/jpRegions1991";
-import { cnRegions1991 } from "@/lib/seeds/cn/cnRegions1991";
-import { ieRegions1991 } from "@/lib/seeds/ie/ieRegions1991";
+import { cnRegions1991 } from "@/lib/countries/cn/data/cnRegions1991";
+import { ieRegions1991 } from "@/lib/countries/ie/data/ieRegions1991";
 // FR/IT/ES/SE/TR have no dedicated 1991 region bundles — the 1991 preset seeds
 // their modern region files via the selectPresetBundle 2019-default fallback
 // (see seedFR.ts etc.), so the policy configs reference the same region arrays.
-import { frRegions } from "@/lib/seeds/fr/frRegions";
-import { itRegions } from "@/lib/seeds/it/itRegions";
-import { esRegions } from "@/lib/seeds/es/esRegions";
-import { seRegions } from "@/lib/seeds/se/seRegions";
-import { trRegions } from "@/lib/seeds/tr/trRegions";
-import { grRegions } from "@/lib/seeds/gr/grRegions";
-import { atRegions } from "@/lib/seeds/at/atRegions";
-import { fiRegions } from "@/lib/seeds/fi/fiRegions";
-import { plRegions } from "@/lib/seeds/pl/plRegions";
-import { csRegions } from "@/lib/seeds/cs/csRegions";
-import { huRegions } from "@/lib/seeds/hu/huRegions";
-import { roRegions } from "@/lib/seeds/ro/roRegions";
-import { bgRegions } from "@/lib/seeds/bg/bgRegions";
-import { yuRegions } from "@/lib/seeds/yu/yuRegions";
+import { frRegions } from "@/lib/countries/fr/data/frRegions";
+import { itRegions } from "@/lib/countries/it/data/itRegions";
+import { esRegions } from "@/lib/countries/es/data/esRegions";
+import { seRegions } from "@/lib/countries/se/data/seRegions";
+import { trRegions } from "@/lib/countries/tr/data/trRegions";
+import { grRegions } from "@/lib/countries/gr/data/grRegions";
+import { atRegions } from "@/lib/countries/at/data/atRegions";
+import { fiRegions } from "@/lib/countries/fi/data/fiRegions";
+import { plRegions } from "@/lib/countries/pl/data/plRegions";
+import { csRegions } from "@/lib/countries/cs/data/csRegions";
+import { huRegions } from "@/lib/countries/hu/data/huRegions";
+import { roRegions } from "@/lib/countries/ro/data/roRegions";
+import { bgRegions } from "@/lib/countries/bg/data/bgRegions";
+import { yuRegions } from "@/lib/countries/yu/data/yuRegions";
 import { easternBlocPolicyConfig } from "@/lib/seeds/shared/easternBlocLegislation";
 
 /** Opening transition positions. The shared law catalog supplies option meanings;

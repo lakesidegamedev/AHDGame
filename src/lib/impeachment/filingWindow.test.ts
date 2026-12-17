@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { loadImpeachmentFilingWindow } from "./filingWindow";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 
 describe("verified election wins for impeachment protection", () => {
   let memory: ReturnType<typeof createInMemoryDb>;

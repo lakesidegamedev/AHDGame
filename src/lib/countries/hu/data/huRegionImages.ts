@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Hungary's six regions (Wikimedia Commons via
  * the stable Special:FilePath redirect), keyed by region id (= `states._id`,
- * matching `src/lib/seeds/hu/huRegions.ts` / `huRegions1953.ts`).
+ * matching `src/lib/countries/hu/data/huRegions.ts` / `huRegions1953.ts`).
  */
 const HU_REGION_IMAGES: Record<string, string> = {
   // Budapest — Parliament Building on the Danube.

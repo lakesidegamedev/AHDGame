@@ -10,7 +10,7 @@ import { applyExperimentalUiCookie } from "@/lib/api/experimentalUiCookie";
 import { navCustomization } from "@/lib/navigation/navCustomization";
 import { widgetLayout } from "@/lib/sidebarWidgets/widgetCatalog";
 import { widgetWatchlist } from "@/lib/sidebarWidgets/watchlist";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { usersCollection } from "@/lib/db/repositories/users";
 
 // PATCH /api/settings/experimental-features: Opts the authenticated user in or out of

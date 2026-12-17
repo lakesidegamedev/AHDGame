@@ -22,7 +22,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { getDeModel, deLayer1Model, deGroupIds } from "./de";
+import { getDeModel, deLayer1Model, deGroupIds } from "@/lib/countries/de/layer1Model";
 import { modelRegionLean } from "./modelRegionLean";
 import { getDisplayLean } from "@/lib/utils/demographics";
 import type { EraId } from "@/lib/seeds/presetSelector";

@@ -6,7 +6,7 @@
  * anything else that must price a build the way the server charges it.
  */
 import type { Db } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import {
   COMMODITY_BASE_PRICES,
   COMMODITY_LABELS,
@@ -16,7 +16,7 @@ import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import { undeliveredUnits } from "@/lib/corporations/buildDelivery";
 import type { CommodityTollModel } from "@/lib/corporations/rules/commodityDominanceRamp";
 import { isCountryBookCommodity } from "@/lib/market/rules/commodityMarketScope";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import {
   commodityDominanceMarket,
   commodityDominanceRatio,

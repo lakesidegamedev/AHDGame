@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import LoginPageClient from "./LoginPageClient";
 import { isMissingRequiredEnvError } from "@/lib/config/validatedEnv";
 import { getDb } from "@/lib/mongodb";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { normalizeMaintenanceMode } from "@/lib/maintenanceStatus";
 import { isMarginOfVictoryLogin } from "@/lib/auth/lakesideLoginReturn";
 import { computeIntakeStatus } from "@/lib/auth/intakeStatus";

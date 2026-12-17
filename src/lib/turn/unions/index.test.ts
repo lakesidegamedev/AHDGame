@@ -410,6 +410,18 @@ describe("processUnionsTurn", () => {
     expect(organizerFilter.unionId.$nin).toContainEqual(suspended._id);
   });
 
+  it("keeps NPP leaders in dues without reading characters or users for inactivity", async () => {
+    const union = makeUnion({ ownerType: "npp" });
+    const { db, unionsBulkWrite } = mockDb({ unions: [union], sectors: [makeSector(union._id)] });
+    const reads = vi.spyOn(db, "collection");
+    const result = await processUnionsTurn(db);
+    expect(result.vacatedForInactivity).toBe(0);
+    expect(result.unionsProcessed).toBe(1);
+    expect(unionsBulkWrite).toHaveBeenCalledOnce();
+    expect(reads.mock.calls.map(([name]) => name)).not.toContain("characters");
+    expect(reads.mock.calls.map(([name]) => name)).not.toContain("users");
+  });
+
   it("code-review fix #5: auto-vacates leadership for a leader inactive beyond INACTIVE_CEO_TURN_THRESHOLD, excludes it from dues/approval", async () => {
     const union = makeUnion();
     const { db, unionsBulkWrite, unionsUpdateMany, charactersUpdateMany } = mockDb({

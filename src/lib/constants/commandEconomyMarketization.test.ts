@@ -13,9 +13,8 @@ import {
   isPlannedEconomy,
   plannedShare,
   commandEconomySoeSectors,
-  COMMAND_CEILING,
-  DUAL_TRACK_CEILING,
-} from "./commandEconomy";
+} from "../economy/rules/commandEconomy";
+import { COMMAND_CEILING, DUAL_TRACK_CEILING } from "./commandEconomyTables";
 import { SOE_PERF_BASELINE } from "@/lib/economy/soe";
 
 beforeEach(() => clearStoredMarketizationLevels());

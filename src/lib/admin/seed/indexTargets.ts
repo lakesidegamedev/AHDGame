@@ -94,7 +94,7 @@ export const INDEX_TARGETS = [
   {
     id: "indexesObservability",
     label: "Indexes — Observability",
-    description: "gameHealthSnapshots (TTL + query indexes)",
+    description: "Game health, wire TTL, and bounded history maintenance indexes",
   },
   {
     id: "indexesFinancialTxLog",
@@ -224,6 +224,12 @@ export const INDEX_TARGETS = [
     label: "Indexes — Money Flow",
     description:
       "TTL + status indexes on nonAtomicMoneyFlowReceipts, the idempotency receipts behind crash-safe money flows. Without the TTL every keyed transfer leaves a receipt document behind forever.",
+  },
+  {
+    id: "indexesIndustryConcentrationHistory",
+    label: "Indexes — Industry Concentration History",
+    description:
+      "industryConcentrationHistory: the unique (turn, countryId, sectorType) upsert key and the per-country latest-turn read behind the competition authority watchlist.",
   },
   {
     id: "indexesCasino",

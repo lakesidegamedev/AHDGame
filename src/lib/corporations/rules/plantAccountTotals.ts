@@ -36,6 +36,8 @@ export type PlantAccountInput = {
   fundedParts?: {
     idleUpkeepAnchor: number;
     siteRunningAnchor: number;
+    overproductionMaintenanceAnchor?: number;
+    productionWear?: number;
     minorInputPremiumAnchor: number;
     inventoryWriteOffAnchor: number;
     managementOverheadAnchor: number | null;

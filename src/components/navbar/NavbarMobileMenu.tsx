@@ -35,8 +35,10 @@ import type {
   NavbarGovernorOffice,
   NavbarHomeState,
   NavbarJusticeOffice,
+  NavbarCentralBankOffice,
   NavbarUser,
 } from "./navbarTypes";
+import { centralBankOfficeLabelKey } from "@/lib/navigation/centralBankOfficeNavEntry";
 import { viewerIsSingleplayerOwner, visibleStaffNavItems } from "./staffNavItems";
 import type { NavbarAction, NavbarState } from "./useNavbarState";
 import { campaignManagerHref } from "@/lib/campaignManager/links";
@@ -73,6 +75,7 @@ export interface NavbarMobileMenuProps {
   activeElection?: NavbarActiveElection;
   cabinetOffice?: NavbarCabinetOffice;
   justiceOffice?: NavbarJusticeOffice;
+  centralBankOffice?: NavbarCentralBankOffice;
   governorOffice?: NavbarGovernorOffice;
   activePresidentElectionId?: string;
   activePresidentElectionSeatId?: string;
@@ -135,6 +138,7 @@ export function NavbarMobileMenu({
   activeElection,
   cabinetOffice,
   justiceOffice,
+  centralBankOffice,
   governorOffice,
   activePresidentElectionId,
   activePresidentElectionSeatId,
@@ -477,6 +481,16 @@ export function NavbarMobileMenu({
                     className={`flex items-center rounded-lg px-3 py-2 text-body transition-colors hover:bg-white/5 ${isNavActive(pathname, scotusJusticeOfficeUrl(justiceOffice.countryCode)) ? "bg-white/5 font-medium" : "text-muted"}`}
                   >
                     {t("menus.nation.justiceOffice")}
+                  </Link>
+                )}
+
+                {centralBankOffice && (
+                  <Link
+                    href={centralBankOffice.href}
+                    onClick={onClose}
+                    className={`flex items-center rounded-lg px-3 py-2 text-body transition-colors hover:bg-white/5 ${isNavActive(pathname, centralBankOffice.href.split("?")[0]!) ? "bg-white/5 font-medium" : "text-muted"}`}
+                  >
+                    {t(centralBankOfficeLabelKey(centralBankOffice))}
                   </Link>
                 )}
 

@@ -24,7 +24,7 @@ export default function FinancialVisibilityNotice({
           <EyeOff className="h-4 w-4 text-muted" aria-hidden />
         </span>
         <div>
-          <h2 className="text-body-md font-semibold text-foreground">{copy.title}</h2>
+          <h2 className="text-body font-semibold text-foreground">{copy.title}</h2>
           <p className="mt-1 text-body-sm text-muted">{copy.body}</p>
         </div>
       </div>

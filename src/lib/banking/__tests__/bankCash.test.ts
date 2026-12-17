@@ -8,6 +8,7 @@ vi.mock("@/lib/audit/recordAudit", () => ({ recordAudit: vi.fn(), recordAuditBul
 import {
   getCashReserves,
   injectBankCapital,
+  maybeAutoUpstreamBankProfit,
   requiredReserves,
   upstreamBankCash,
   upstreamCapacity,
@@ -27,7 +28,7 @@ function charter(over: Partial<BankCharter> = {}): BankCharter {
     // Cash-backed household book. Player pointer deposits live in totalDeposits
     // but never credited cashReserves; equity and the reserve floor key off this.
     npcDeposits: 1_000_000,
-    // 500k cash + 800k loans − 1M cash-backed deposits = 200k equity: enough that
+    // 500k cash + 800k loans - 1M cash-backed deposits = 200k equity: enough that
     // the reserve requirement, not equity, is the binding ceiling on the default
     // fixture. Equity-bound cases set their own numbers.
     totalLoans: 800_000,
@@ -66,15 +67,15 @@ describe("reserve arithmetic", () => {
 
   it("caps the payout at book equity, not just the reserve surplus", () => {
     // Reserves sit well above the 20% requirement, but the deposits they back
-    // are not the owner's money. Equity = 500k cash + 100k loans − 1M deposits
-    // = −400k, so nothing may be upstreamed even though 300k looks 'surplus'.
+    // are not the owner's money. Equity = 500k cash + 100k loans - 1M deposits
+    // = -400k, so nothing may be upstreamed even though 300k looks 'surplus'.
     expect(upstreamCapacity(charter({ totalLoans: 100_000 }), 0.2)).toBe(0);
     // With loans covering more of the deposit liability the owner has real
-    // equity: 500k + 850k − 1M = 350k. The bank keeps the capital that clears the
+    // equity: 500k + 850k - 1M = 350k. The bank keeps the capital that clears the
     // stress test on its 850k of loans (127.5k loss + 6% of 722.5k = 170.85k), so
     // 179.15k may leave, inside the 300k reserve surplus.
     expect(upstreamCapacity(charter({ totalLoans: 850_000 }), 0.2)).toBe(179_150);
-    // 500k + 700k − 1M = 200k of equity, 140.7k of it kept: 59.3k.
+    // 500k + 700k - 1M = 200k of equity, 140.7k of it kept: 59.3k.
     expect(upstreamCapacity(charter({ totalLoans: 700_000 }), 0.2)).toBeCloseTo(59_300, 6);
     // Equity with ample loans: the reserve surplus binds again.
     expect(upstreamCapacity(charter({ totalLoans: 2_000_000 }), 0.2)).toBe(300_000);
@@ -83,7 +84,7 @@ describe("reserve arithmetic", () => {
   it("counts borrowed cash as a liability, not distributable capital", () => {
     // A bank that drew emergency liquidity holds the cash but owes it back;
     // upstreaming it would hand the owner the central bank's money. 500k cash +
-    // 800k loans − (1M deposits + 300k window) = 0 equity.
+    // 800k loans - (1M deposits + 300k window) = 0 equity.
     expect(upstreamCapacity(charter({ discountWindowDebt: 300_000 }), 0.2)).toBe(0);
     expect(upstreamCapacity(charter({ interbankDebt: 300_000 }), 0.2)).toBe(0);
     expect(upstreamCapacity(charter({ cbMarginDebt: 300_000 }), 0.2)).toBe(0);
@@ -92,7 +93,7 @@ describe("reserve arithmetic", () => {
   it("blocks extraction from an NPC-deposit-inflated reserve base (ticket #1088)", () => {
     // The Hagemeyer case: a days-old retail bank handed a ~1.3B NPC deposit
     // base, ~1.02B reserves, 124M loans. Reserve surplus looks like hundreds of
-    // millions, but book equity is negative — none of it is the owner's.
+    // millions, but book equity is negative, so none of it is the owner's.
     const hagemeyer = charter({
       cashReserves: 1_020_159_685,
       npcDeposits: 1_303_882_142,
@@ -151,6 +152,20 @@ describe("injectBankCapital and upstreamBankCash through the journal", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+  });
+
+  it("loads the capital snapshot once for automatic upstreaming and keeps the receipt key", async () => {
+    const memory = world({ totalLoans: 2_000_000 });
+    const readBank = vi.spyOn(memory.collection("corporations"), "findOne");
+    const snapshotReads = () => readBank.mock.calls.filter((args) => args.length === 1);
+    expect(await maybeAutoUpstreamBankProfit(memory as unknown as Db, corpId, 13, 20_000, 50)).toBe(
+      10_000
+    );
+    expect(snapshotReads()).toHaveLength(1);
+    expect(corp(memory).bankCharter.lastAutoUpstreamTurn).toBe(13);
+    expect(memory.collection("bankMoneyMoves").docs[0]._id).toBe(
+      `bank_cash_upstream:${corpId.toHexString()}:12:auto-upstream`
+    );
   });
 
   it("moves cash across and books the memo, exactly once", async () => {

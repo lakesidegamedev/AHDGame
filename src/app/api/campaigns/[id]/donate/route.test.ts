@@ -31,6 +31,9 @@ vi.mock("@/lib/mongodb", () => ({
   })),
 }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuthWithCharacter: vi.fn() }));
+import { POST } from "./route";
+import { getDb } from "@/lib/mongodb";
+import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 
 let db: MockDb;
 
@@ -108,10 +111,8 @@ function makeRequest(body: Record<string, unknown>) {
 }
 
 async function setupRoute() {
-  const { getDb } = await import("@/lib/mongodb");
   vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
 
-  const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
   vi.mocked(requireAuthWithCharacter).mockResolvedValue({ ok: true, user: makeMockUser() } as any);
 
   // Pre-initialize collections so collectionMocks entries exist
@@ -140,8 +141,7 @@ async function setupRoute() {
   db.collectionMocks["elections"]!.findOne.mockResolvedValue({ countryId: "US" });
 }
 
-beforeEach(async () => {
-  vi.resetModules();
+beforeEach(() => {
   vi.clearAllMocks();
   db = createMockDb();
 });
@@ -150,7 +150,6 @@ describe("POST /api/campaigns/[id]/donate — character donation", () => {
   it("deducts funds from character and adds to campaign with donation log entry", async () => {
     await setupRoute();
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ amount: 1000 }), { params });
 
@@ -187,7 +186,6 @@ describe("POST /api/campaigns/[id]/donate — party donation", () => {
   it("deducts from party treasury and adds to campaign with party donation log entry", async () => {
     await setupRoute();
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ amount: 5000, partyId: mockPartyId }), { params });
 
@@ -230,7 +228,6 @@ describe("POST /api/campaigns/[id]/donate — party donation unauthorized", () =
       makeMockParty({ chairId: differentChairId })
     );
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ amount: 1000, partyId: mockPartyId }), { params });
 
@@ -248,7 +245,6 @@ describe("POST /api/campaigns/[id]/donate — vice chair authorized", () => {
       makeMockParty({ chairId: otherChairId, viceChairId: mockCharacterId })
     );
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ amount: 5000, partyId: mockPartyId }), { params });
 
@@ -267,7 +263,6 @@ describe("POST /api/campaigns/[id]/donate — treasurer authorized", () => {
       makeMockParty({ chairId: otherChairId, treasurerId: mockCharacterId })
     );
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ amount: 5000, partyId: mockPartyId }), { params });
 
@@ -293,7 +288,6 @@ describe("POST /api/campaigns/[id]/donate — inactive officer profile authorize
       makeMockParty({ chairId: new ObjectId(), treasurerId: inactiveOfficerId })
     );
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ amount: 5000, partyId: mockPartyId }), { params });
 
@@ -314,7 +308,6 @@ describe("POST /api/campaigns/[id]/donate — non-officer rejected", () => {
       makeMockParty({ chairId: a, viceChairId: b, treasurerId: c })
     );
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ amount: 1000, partyId: mockPartyId }), { params });
 
@@ -334,7 +327,6 @@ describe("POST /api/campaigns/[id]/donate — wrong-party officer rejected", () 
       makeMockParty({ sequentialId: 2, chairId: mockCharacterId })
     );
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ amount: 1000, partyId: "2" }), { params });
 
@@ -351,7 +343,6 @@ describe("POST /api/campaigns/[id]/donate — insufficient funds (character)", (
     // Override character to have less funds than the donation amount
     db.collectionMocks["characters"]!.findOne.mockResolvedValue(makeMockCharacter({ funds: 500 }));
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ amount: 1000 }), { params });
 
@@ -369,7 +360,6 @@ describe("POST /api/campaigns/[id]/donate — insufficient party treasury", () =
       makeMockParty({ treasury: 1000 })
     );
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ amount: 1_000_000, partyId: mockPartyId }), { params });
 
@@ -385,7 +375,6 @@ describe("POST /api/campaigns/[id]/donate — campaign not found", () => {
 
     db.collectionMocks["campaigns"]!.findOne.mockResolvedValue(null);
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ amount: 1000 }), { params });
 
@@ -406,7 +395,6 @@ describe("POST /api/campaigns/[id]/donate - fallback insufficient funds", () => 
       modifiedCount: 0,
     });
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ amount: 5_000, partyId: mockPartyId }), { params });
 
@@ -427,7 +415,6 @@ describe("POST /api/campaigns/[id]/donate - fallback missing campaign", () => {
       modifiedCount: 0,
     });
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ amount: 5_000, partyId: mockPartyId }), { params });
 
@@ -455,7 +442,6 @@ describe("POST /api/campaigns/[id]/donate - character fallback insufficient fund
       modifiedCount: 0,
     });
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ amount: 5_000 }), { params });
 
@@ -473,7 +459,6 @@ describe("POST /api/campaigns/[id]/donate - character fallback missing campaign"
       modifiedCount: 0,
     });
 
-    const { POST } = await import("./route");
     const params = Promise.resolve({ id: mockCampaignId.toString() });
     const res = await POST(makeRequest({ amount: 5_000 }), { params });
 

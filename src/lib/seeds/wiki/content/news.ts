@@ -2,9 +2,9 @@ export const newsContent = `# News
 
 News is the one place where everyone can see what you say. Players write articles and place paid sponsored posts, and the game itself posts big public events such as resolved wars and court rulings. It is for being seen: it does not change your political numbers (sponsored posts do cost actions and personal cash), so use it for reputation, recruiting and rivalry, not as a campaign action.
 
-## The two tabs
+## The three tabs
 
-Open **News** in the nav. There are two tabs: free **articles** and **sponsored posts**. System posts appear when the engine has something the whole country or world should see. They are different from your private [Notification Center](/wiki/notifications) and from [Mail](/wiki/mail).
+Open **News** in the nav. There are three tabs: **News** for free player articles, **Wire Service** for automated National Wire Service dispatches (with category filters), and **Sponsored** for paid posts. Wire dispatches appear when the engine has something the whole country or world should see. They are different from your private [Notification Center](/wiki/notifications) and from [Mail](/wiki/mail).
 
 ![News and events feed with the News and Sponsored tabs and the Post news button](/wiki-images/screens/news-feed.webp)
 
@@ -43,7 +43,7 @@ In short: write an article with **Post news** at the top of the News page, place
 
 ## System posts
 
-The engine writes news for large public events: resolved wars, some court outcomes, central-bank chair changes and similar. You cannot edit them. World-scope flavor events such as the Olympics or a World's Fair also land for a host country. Elections, signed and vetoed bills, sovereign defaults and recessions also post here, and [World Events](/wiki/world-events) supply many of the flavor items.
+The engine writes National Wire Service dispatches on the **Wire Service** tab for large public events: resolved wars, some court outcomes, central-bank chair changes and similar. You cannot edit them. World-scope flavor events such as the Olympics or a World's Fair also land for a host country. Elections, signed and vetoed bills, sovereign defaults and recessions also post there, and [World Events](/wiki/world-events) supply many of the flavor items.
 
 Applies in every world and era; system posts and wire items depend on which systems are active there, for example wars and central banks. Last checked 2026-10-29, version 1.18.0. News has no separate design page; every rule is in the table above. Related: [Mail](/wiki/mail), [Notification Center](/wiki/notifications).
 `;

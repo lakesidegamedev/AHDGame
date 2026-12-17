@@ -18,7 +18,9 @@ import { parseBoundedIntParam } from "@/lib/api/validate";
 import { handleRouteError } from "@/lib/api/errors";
 import { getGameTime } from "@/lib/time/gameTime";
 import { isPrimaryEnded } from "@/lib/elections/phases";
-import type { ElectionCandidate, ElectionVoteTally, PrimarySnapshot } from "@/lib/db/types";
+import type { ElectionCandidate } from "@/lib/db/types/election";
+import type { PrimarySnapshot } from "@/lib/db/types/primarySnapshot";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 
 // ─── Response shape ───────────────────────────────────────────────────────────
 

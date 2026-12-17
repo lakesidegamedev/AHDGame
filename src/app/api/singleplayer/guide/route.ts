@@ -4,7 +4,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireSingleplayer } from "@/lib/api/requireSingleplayer";
 import { parseJsonBody } from "@/lib/api/validate";
 import { withNoStore } from "@/lib/api/withNoStore";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { getDb } from "@/lib/mongodb";
 import { loadSingleplayerGuide } from "@/lib/singleplayerGuideServer";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

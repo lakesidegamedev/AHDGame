@@ -10,7 +10,7 @@
  * race wire can grow separately.
  */
 
-import type { PrimaryStateActionKind } from "@/lib/db/types";
+import type { PrimaryStateActionKind } from "@/lib/db/types/primaryStateAction";
 
 /** Pick a random element from an array. */
 function pick<T>(arr: T[]): T {

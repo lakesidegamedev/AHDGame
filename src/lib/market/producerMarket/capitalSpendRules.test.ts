@@ -65,4 +65,116 @@ describe("construction work as demand", () => {
     const total = Object.values(CAPITAL_GOODS_BASKET).reduce((a, b) => a + (b ?? 0), 0);
     expect(total).toBeCloseTo(1);
   });
+
+  it("circulates full costPaidAnchor for regular calendar orders and respects explicit zero-budget conversions", () => {
+    const dominantOrder = {
+      costPaidAnchor: 1_000,
+      materialBudgetAnchor: 200,
+      startTurn: 10,
+      onlineTurn: 14,
+      smooth: true,
+    };
+    const slices = [11, 12, 13, 14].map((t) => buildWorkThisTurn(dominantOrder, t));
+    expect(slices).toEqual([250, 250, 250, 250]);
+    expect(slices.reduce((a, b) => a + b, 0)).toBeCloseTo(1_000);
+
+    const zeroBudgetConversion = {
+      costPaidAnchor: 500,
+      materialBudgetAnchor: 0,
+      startTurn: 10,
+      onlineTurn: 12,
+      smooth: true,
+    };
+    expect(buildWorkThisTurn(zeroBudgetConversion, 11)).toBe(0);
+  });
+
+  it("keeps local services separate when construction sites share a basket", () => {
+    const site = (countryId: string, stateId: string, costPaidAnchor: number) => ({
+      countryId,
+      stateId,
+      buildQueue: [{ costPaidAnchor, startTurn: 2, onlineTurn: 3 }],
+    });
+    const funding = investmentBuyerFunding(
+      [
+        site("US", "TX", 8),
+        site("CA", "ON", 4),
+        site("US", "NY", 12),
+        site("US", "TX", 4),
+        site("CA", "", 8),
+      ],
+      3,
+      { steel: 0.25, construction_services: 0.75, iron: 0, software: -1 }
+    );
+    expect(funding).toEqual([
+      {
+        countryId: "CA",
+        fundingLocal: 6,
+        lines: [
+          { commodity: "construction_services", book: "state:ON", amountLocal: 3 },
+          { commodity: "steel", book: "world", amountLocal: 3 },
+        ],
+      },
+      {
+        countryId: "US",
+        fundingLocal: 24,
+        lines: [
+          { commodity: "construction_services", book: "state:NY", amountLocal: 9 },
+          { commodity: "construction_services", book: "state:TX", amountLocal: 9 },
+          { commodity: "steel", book: "world", amountLocal: 6 },
+        ],
+      },
+    ]);
+  });
+
+  it("routes capex demand through each sector's specific BOM and reconciles totals", () => {
+    const [us] = investmentBuyerFunding(
+      [
+        {
+          countryId: "US",
+          stateId: "TX",
+          sectorType: "construction",
+          buildQueue: [
+            {
+              costPaidAnchor: 500,
+              materialBudgetAnchor: 100,
+              startTurn: 0,
+              onlineTurn: 1,
+              smooth: true,
+            },
+          ],
+        },
+        {
+          countryId: "US",
+          stateId: "NY",
+          sectorType: "financial",
+          buildQueue: [
+            {
+              costPaidAnchor: 100,
+              materialBudgetAnchor: 100,
+              startTurn: 0,
+              onlineTurn: 1,
+              smooth: true,
+            },
+          ],
+        },
+      ],
+      1
+    );
+
+    expect(us.fundingLocal).toBeCloseTo(600, 6);
+    const lineSum = us.lines.reduce((sum, l) => sum + l.amountLocal, 0);
+    expect(lineSum).toBeCloseTo(us.fundingLocal, 6);
+    // Construction order requests zero construction_services; only the NY financial order requests it.
+    expect(
+      us.lines.find((l) => l.commodity === "construction_services" && l.book === "state:TX")
+    ).toBeUndefined();
+    expect(
+      us.lines.find((l) => l.commodity === "construction_services" && l.book === "state:NY")
+        ?.amountLocal
+    ).toBeCloseTo(16, 6);
+    // 500 * 0.34 (construction) + 100 * 0.06 (financial) = 176.
+    expect(us.lines.find((l) => l.commodity === "vehicles")?.amountLocal).toBeCloseTo(176, 6);
+    // 500 * 0.08 (construction) + 100 * 0.34 (financial) = 74.
+    expect(us.lines.find((l) => l.commodity === "software")?.amountLocal).toBeCloseTo(74, 6);
+  });
 });

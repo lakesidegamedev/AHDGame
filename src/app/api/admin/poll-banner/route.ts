@@ -13,7 +13,7 @@ import {
   POLL_BANNER_MESSAGE_MAX,
   POLL_BANNER_URL_MAX,
 } from "@/lib/pollBanner";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 /**

@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { applyEra1991Adjustments } from "@/lib/seeds/reference/stateMetrics1991";
-import { ieStateMetrics } from "@/lib/seeds/ie/ieStateMetrics";
+import { applyEra1991Adjustments } from "@/lib/countries/us/data/usStateMetrics1991";
+import { ieStateMetrics } from "@/lib/countries/ie/data/ieStateMetrics";
 import { jpStateMetrics } from "@/lib/countries/jp/data/jpStateMetrics";
-import { brStateMetrics } from "@/lib/seeds/br/brStateMetrics";
-import { cnStateMetrics } from "@/lib/seeds/cn/cnStateMetrics";
-import { ukStateMetrics } from "@/lib/seeds/uk/ukStateMetrics";
-import { iePopulationAnchors1991 } from "@/lib/seeds/ie/iePopulationAnchors";
+import { brStateMetrics } from "@/lib/countries/br/data/brStateMetrics";
+import { cnStateMetrics } from "@/lib/countries/cn/data/cnStateMetrics";
+import { ukStateMetrics } from "@/lib/countries/uk/data/ukStateMetrics";
+import { iePopulationAnchors1991 } from "@/lib/countries/ie/data/iePopulationAnchors";
 import { jpPopulationAnchors1991 } from "@/lib/countries/jp/data/jpPopulationAnchors";
-import { brPopulationAnchors1991 } from "@/lib/seeds/br/brPopulationAnchors";
-import { cnPopulationAnchors1991 } from "@/lib/seeds/cn/cnPopulationAnchors";
-import { ukPopulationAnchors1991 } from "@/lib/seeds/uk/ukPopulationAnchors";
+import { brPopulationAnchors1991 } from "@/lib/countries/br/data/brPopulationAnchors";
+import { cnPopulationAnchors1991 } from "@/lib/countries/cn/data/cnPopulationAnchors";
+import { ukPopulationAnchors1991 } from "@/lib/countries/uk/data/ukPopulationAnchors";
 
 /**
  * Regression: the seed-metric constants must carry `countryId` so that

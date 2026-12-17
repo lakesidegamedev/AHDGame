@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
-import type { Campaign, Election, ElectionCandidate } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import { isCampaignEligibleElection } from "@/lib/campaigns/isCampaignEligible";
 import { ensureCampaignForCandidate } from "@/lib/campaigns/createInitialCampaign";
 import { electionsCollection } from "@/lib/db/repositories/elections";

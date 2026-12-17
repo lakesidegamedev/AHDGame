@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export type PartyMembershipEventReason =
   "join" | "leave" | "purge" | "create_party" | "admin" | "cleanup";
@@ -13,7 +13,7 @@ export interface PartyMembershipEvent {
   userId?: ObjectId | null;
   actorId?: ObjectId | null;
   actorName?: string | null;
-  actorRole?: "self" | "chair" | "admin" | "system";
+  actorRole?: "self" | "chair" | "committee" | "admin" | "system";
   oldPartyId: string | null;
   newPartyId: string | null;
   reason: PartyMembershipEventReason;

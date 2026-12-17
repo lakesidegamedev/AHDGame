@@ -8,6 +8,7 @@ import {
   Annotation,
   ZoomableGroup,
 } from "react-simple-maps";
+import { useTranslations } from "next-intl";
 import { fetchJson } from "@/lib/observability/fetchJson";
 
 export interface RegionCell {
@@ -345,7 +346,30 @@ export function featureCentroid(geo: GeoFeature): [number, number] {
  * Opt-in, default-off extensions: `projection`/`projectionConfig`,
  * `splitMode`/`splitData`, and `zoomable`.
  */
-export function RegionalGeoMap({
+export function RegionalGeoMap(props: RegionalGeoMapProps) {
+  const { features, sourceUrl } = props;
+  return <RegionalGeoMapContent key={features ? undefined : sourceUrl} {...props} />;
+}
+
+function GeometryLoadError({ onRetry }: { onRetry: () => void }) {
+  const t = useTranslations("elections.atlas");
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center">
+      <p role="alert" className="text-body-sm text-muted">
+        {t("geometryLoadError")}
+      </p>
+      <button
+        type="button"
+        className="rounded-lg border border-card-border bg-card px-4 py-2 text-body-sm"
+        onClick={onRetry}
+      >
+        {t("retry")}
+      </button>
+    </div>
+  );
+}
+
+function RegionalGeoMapContent({
   sourceUrl,
   features,
   regionCodes,
@@ -373,28 +397,46 @@ export function RegionalGeoMap({
   const [localZoom, setLocalZoom] = useState(1);
   const zoom = controlledZoom ?? localZoom;
   const [panCenter, setPanCenter] = useState<[number, number] | null>(null);
+  const [previousResetKey, setPreviousResetKey] = useState(resetKey);
+  if (previousResetKey !== resetKey) {
+    setPreviousResetKey(resetKey);
+    setPanCenter(null);
+  }
   const containerRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const [tooltipHeight, setTooltipHeight] = useState(300);
-  const [geojson, setGeojson] = useState<GeoFC | null>(null);
+  const [geometry, setGeometry] = useState<GeoFC | "error" | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [hovered, setHovered] = useState<string | null>(null);
   const [tooltipContent, setTooltipContent] = useState<string[]>([]);
-  const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
+  const [tooltipPos, setTooltipPos] = useState<{
+    x: number;
+    y: number;
+    mapWidth: number;
+    visibleTop: number;
+    visibleBottom: number;
+  } | null>(null);
   const [gradients, setGradients] = useState<
     Record<string, { x1: number; y1: number; x2: number; y2: number }>
   >({});
 
   useEffect(() => {
-    // Pre-merged features supplied (multi-shard) or no URL → nothing to fetch.
     if (features || !sourceUrl) return;
-    let alive = true;
-    fetchJson<GeoFC>(sourceUrl, { feature: "regional-geo-map" })
-      .then((d) => alive && setGeojson(d))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [sourceUrl, features]);
+    const controller = new AbortController();
+    fetchJson<GeoFC>(sourceUrl, { feature: "regional-geo-map", signal: controller.signal })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (data?.type !== "FeatureCollection" || !Array.isArray(data.features)) {
+          setGeometry("error");
+        } else {
+          setGeometry(data);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setGeometry("error");
+      });
+    return () => controller.abort();
+  }, [sourceUrl, features, attempt]);
 
   const highlightedSet = Array.isArray(highlightedRegions)
     ? new Set(highlightedRegions)
@@ -403,9 +445,9 @@ export function RegionalGeoMap({
   // Memoize the rendered subset + fitted projection so react-simple-maps doesn't
   // re-parse geometry every render (the roster prop is rebuilt by the parent).
   const rosterKey = regionCodes.join(",");
-  const sourceFeatures = features ?? geojson?.features;
+  const sourceFeatures = features ?? (geometry === "error" ? undefined : geometry?.features);
   const shown = useMemo<GeoFC>(() => {
-    const codeSet = new Set(regionCodes);
+    const codeSet = new Set(rosterKey ? rosterKey.split(",") : []);
     return {
       type: "FeatureCollection",
       features:
@@ -419,7 +461,6 @@ export function RegionalGeoMap({
           .map(dropDegenerateRings)
           .filter((f): f is GeoFeature => f !== null) ?? [],
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceFeatures, rosterKey]);
   const fit = useMemo(() => computeFitProjection(shown, width, height), [shown, width, height]);
   // Non-Mercator projections (AlbersUsa) position themselves — use the given
@@ -454,10 +495,6 @@ export function RegionalGeoMap({
     return () => el.removeEventListener("dblclick", stop, true);
   }, [zoomable]);
 
-  useEffect(() => {
-    setPanCenter(null);
-  }, [resetKey]);
-
   const handleMoveEnd = useCallback(
     ({ coordinates, zoom: nextZoom }: { coordinates: [number, number]; zoom: number }) => {
       setPanCenter(coordinates);
@@ -470,19 +507,18 @@ export function RegionalGeoMap({
   const handleMouseMove = (e: React.MouseEvent) => {
     const rect = containerRef.current?.getBoundingClientRect();
     if (rect) {
-      const y = e.clientY - rect.top;
-      setTooltipPos({ x: e.clientX - rect.left, y });
+      setTooltipPos({
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+        mapWidth: rect.width,
+        visibleTop: Math.max(8, -rect.top + 8),
+        visibleBottom: Math.min(rect.height, window.innerHeight - rect.top) - 8,
+      });
     }
   };
   useLayoutEffect(() => {
     if (hovered && tooltipRef.current) setTooltipHeight(tooltipRef.current.offsetHeight);
   }, [hovered, tooltipContent, renderTooltip]);
-  const mapBounds = containerRef.current?.getBoundingClientRect();
-  const visibleTop = Math.max(8, -(mapBounds?.top ?? 0) + 8);
-  const visibleBottom =
-    mapBounds && typeof window !== "undefined"
-      ? Math.min(mapBounds.height, window.innerHeight - mapBounds.top) - 8
-      : height - 8;
 
   const geoLayers = (
     <Geographies geography={shown}>
@@ -525,6 +561,10 @@ export function RegionalGeoMap({
                     setTooltipPos({
                       x: box.left - container.left + box.width / 2,
                       y: box.top - container.top,
+                      mapWidth: container.width,
+                      visibleTop: Math.max(8, -container.top + 8),
+                      visibleBottom:
+                        Math.min(container.height, window.innerHeight - container.top) - 8,
                     });
                   setTooltipContent([data?.label ?? code, ...(data?.tooltip ?? [])]);
                 }}
@@ -713,6 +753,14 @@ export function RegionalGeoMap({
           geoLayers
         )}
       </ComposableMap>
+      {geometry === "error" && (
+        <GeometryLoadError
+          onRetry={() => {
+            setGeometry(null);
+            setAttempt((n) => n + 1);
+          }}
+        />
+      )}
 
       {hovered && tooltipPos && (renderTooltip || tooltipContent.length > 0) && (
         <div
@@ -720,11 +768,11 @@ export function RegionalGeoMap({
           role="tooltip"
           className={`pointer-events-none absolute z-10 w-[260px] max-w-full rounded-xl border p-3 text-body-sm ${renderTooltip ? "border-card-border bg-card text-foreground shadow-panel" : "border-slate-600 bg-slate-950/95 shadow-2xl backdrop-blur"}`}
           style={{
-            left: Math.max(
-              0,
-              Math.min(tooltipPos.x + 12, (containerRef.current?.clientWidth ?? 280) - 272)
+            left: Math.max(0, Math.min(tooltipPos.x + 12, tooltipPos.mapWidth - 272)),
+            top: Math.max(
+              tooltipPos.visibleTop,
+              Math.min(tooltipPos.y + 12, tooltipPos.visibleBottom - tooltipHeight)
             ),
-            top: Math.max(visibleTop, Math.min(tooltipPos.y + 12, visibleBottom - tooltipHeight)),
           }}
         >
           {renderTooltip ? (

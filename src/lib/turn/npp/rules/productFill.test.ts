@@ -9,7 +9,7 @@ import {
 import { computeBuildCost, CAPACITY_ANCHOR_YEAR } from "@/lib/constants/capacityEconomy";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 import { plantPressure } from "@/lib/market/producerMarket/shortageGrowthRules";
-import { ceoArchetypeModifiers } from "../../ceoArchetype";
+import { ceoArchetypeModifiers } from "../../../npp/ceoArchetype";
 import { makeNppCorpDecision } from "../makeCorpDecision";
 import { getNppCashFloorAnchor } from "../nppCashReserve";
 import { bestProductSellThrough, gateFill, wholeSellThrough } from "./productFill";

@@ -1,4 +1,4 @@
-import type { DemographicCategory } from "@/lib/db/types";
+import type { DemographicCategory } from "@/lib/db/types/demographics";
 
 /**
  * The 12 United States voter groups the calibration model scores. A single

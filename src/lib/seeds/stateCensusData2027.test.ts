@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { states2027 } from "./reference/states2027";
-import { stateCensusData2027 } from "./stateCensusData2027";
+import { states2027 } from "../countries/us/data/usStates2027";
+import { stateCensusData2027 } from "../countries/us/data/usStateCensusData2027";
 
 const COMPOSITION_DIMENSIONS = ["race", "education", "wealth", "age"] as const;
 

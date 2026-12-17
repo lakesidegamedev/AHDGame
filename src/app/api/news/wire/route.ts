@@ -10,7 +10,8 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
-import type { NewsPost, State } from "@/lib/db/types";
+import type { NewsPost } from "@/lib/db/types/newsPost";
+import type { State } from "@/lib/db/types/state";
 import { formatSectorTypeSlugsInText } from "@/lib/utils/formatSectorTypeSlugsInText";
 import { OPERATING_SECTOR_TYPE_LABELS } from "@/lib/constants/corporations";
 import { BOND_MATURITY_LABELS, type BondMaturityTurns } from "@/lib/db/types/bond";

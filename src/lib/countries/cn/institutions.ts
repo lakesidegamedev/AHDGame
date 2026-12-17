@@ -1,7 +1,7 @@
 import type { CountryInstitutions } from "../contract";
-import { CN_CABINET_POSITIONS } from "@/lib/constants/cnCabinet";
-import { CN_MINISTERIAL_ORDERS } from "@/lib/constants/cnCabinetOrders";
-import { CN_CABINET_MECHANICS } from "@/lib/constants/cnCabinetMechanics";
+import { CN_CABINET_POSITIONS } from "@/lib/countries/cn/cabinet/cnCabinet";
+import { CN_MINISTERIAL_ORDERS } from "@/lib/countries/cn/cabinet/cnCabinetOrders";
+import { CN_CABINET_MECHANICS } from "@/lib/countries/cn/cabinet/cnCabinetMechanics";
 import {
   CN_CABINET_GROUPS,
   CN_CABINET_SEAT_IDS,

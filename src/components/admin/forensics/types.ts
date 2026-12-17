@@ -6,6 +6,8 @@
 // testable without mounting React.
 
 import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencies";
+import { formatCurrencyCodeAmount } from "@/lib/currency/formatCurrencyCodeAmount";
+import { formatMoney, formatMoneyDelta } from "@/lib/ui/numbers";
 
 export type AuditCategory =
   | "money"
@@ -205,7 +207,7 @@ export function isFiniteNumber(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v);
 }
 
-/** "wire.send" -> "Wire send" — a human label alongside the mono verb chip. */
+/** Human label for an audit action, such as "Wire send". */
 export function humanizeAction(action: string): string {
   const parts = action.split(/[._]/).filter(Boolean);
   if (parts.length === 0) return action;
@@ -221,8 +223,13 @@ export function currencySymbol(code?: string): string {
 /** Signed money string, e.g. "-$1,250" / "+₳500". */
 export function formatAmount(amount: number, currencyCode?: string, explicitSign = true): string {
   const symbol = currencySymbol(currencyCode);
-  const sign = amount < 0 ? "-" : explicitSign ? "+" : "";
-  return `${sign}${symbol}${Math.abs(amount).toLocaleString("en-US")}`;
+  if (!Number.isFinite(amount) || Number.isInteger(amount)) {
+    return explicitSign ? formatMoneyDelta(amount, { symbol }) : formatMoney(amount, { symbol });
+  }
+
+  const magnitude = formatCurrencyCodeAmount(Math.abs(amount), "").trimEnd();
+  const sign = magnitude === "0" ? "" : amount < 0 ? "-" : explicitSign ? "+" : "";
+  return `${sign}${symbol}${magnitude}`;
 }
 
 export function formatTimestamp(ts: string): string {
@@ -298,9 +305,7 @@ export function numericDelta(delta: AuditDelta): number | null {
 }
 
 /**
- * A compact, domain-aware one-line summary of a record — the thing a moderator
- * reads instead of raw JSON. Money/market rows lead with the signed amount,
- * governance/admin rows read as sentences.
+ * Money and market summaries include the signed amount for quick scanning.
  */
 export function summarizeRecord(r: ActionAuditRecord): string {
   const actor = describeActor(r.actor);

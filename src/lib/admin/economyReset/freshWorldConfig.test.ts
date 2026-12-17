@@ -74,7 +74,8 @@ describe("fresh plants world configuration", () => {
       equityLiquidityFacilityEnabled: false,
       nppMarketCoverageEnabled: false,
       producerShortageBuildFactor: 0.25,
-      producerPriceMaxMove: 0.02,
+      producerPriceMaxMove: 0.04,
+      producerScarcityMaxMove: 0.025,
       producerPriceMaxMultiplier: 3,
       // The legacy-to-plants governor ramp is complete; unset, it would fall
       // back to the 240-turn default and re-impose running dominance tolls.

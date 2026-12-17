@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { nppFoundCorporation } from "./nppFoundCorporation";
 vi.mock("./shareCashLedger", () => ({ witnessNppFoundingCash: async () => {} }));
 vi.mock("@/lib/admin/spawnNppCorporation", () => ({

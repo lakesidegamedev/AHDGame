@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { ALL_COUNTRY_IDS } from "@/lib/constants/countries";
-import type { DemographicCategory, CensusGroupView } from "@/lib/db/types";
+import type { DemographicCategory, CensusGroupView } from "@/lib/db/types/demographics";
 import { stateCensusData2027 } from "@/lib/countries/us/data/usStateCensusData2027";
 import { demographicCategories } from "@/lib/seeds/calibration/groupModelCategories";
 import { buildModelRegionDemographics, getCountryLayer1Model } from "@/lib/seeds/international";

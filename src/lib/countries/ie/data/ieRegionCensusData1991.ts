@@ -4,7 +4,7 @@
  * Directional vs 2019: higher irish share, lower third_level, higher rural share, strongest in Border and Western regions.
  */
 
-import type { IERegionLayer1 } from "@/lib/seeds/ie/ieRegionCensusData";
+import type { IERegionLayer1 } from "@/lib/countries/ie/data/ieRegionCensusData";
 
 export const ieRegionCensusData1991: Record<string, IERegionLayer1> = {
   // ── Leinster ─────────────────────────────────────────────────────────────

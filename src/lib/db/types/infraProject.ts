@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export type ProjectStatus = "construction" | "operational";
 export type BuildFundingLevel = "slowed" | "standard" | "crashed";

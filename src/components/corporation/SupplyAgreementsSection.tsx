@@ -1,7 +1,6 @@
 "use client";
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
-import { SupplyOfferBoard } from "./SupplyOfferBoard";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
@@ -15,8 +14,6 @@ import {
   CONTRACT_SHORTFALL_PENALTY,
   SUPPLY_AGREEMENT_DURATION_MAX_TURNS,
   SUPPLY_AGREEMENT_DURATION_MIN_TURNS,
-  AI_SUPPLIER_MAX_DISCOUNT,
-  SUPPLY_AGREEMENT_PRICE_BAND,
 } from "@/lib/db/types/supplyAgreement";
 import { useToast } from "@/contexts/ToastContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -306,18 +303,21 @@ export default function SupplyAgreementsSection({
     return () => clearTimeout(handle);
   }, [buyerQuery, selectedBuyer, corpId]);
 
-  async function handleAction(agreementId: string, action: "accept" | "cancel") {
+  async function handleAction(
+    agreementId: string,
+    body: { action: "accept"; reviewedRevision: number } | { action: "cancel" }
+  ) {
     setBusyId(agreementId);
     try {
       const res = await fetch(`/api/corporations/${corpId}/supply-agreements/${agreementId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         showToast(
-          action === "accept"
+          body.action === "accept"
             ? t("negotiation.offerAccepted")
             : typeof data.message === "string"
               ? data.message
@@ -568,7 +568,7 @@ export default function SupplyAgreementsSection({
         : status.code;
     const blocking = status.code === "buyerCannotReceive" || status.code === "supplierProducedNone";
     return (
-      <p className={`text-body-sm ${blocking ? "text-danger" : "text-warning"}`} role="status">
+      <p className={`text-body-sm ${blocking ? "text-error" : "text-warning"}`} role="status">
         {t(`delivery.${role}.${key}`, values)}
       </p>
     );
@@ -601,9 +601,13 @@ export default function SupplyAgreementsSection({
         proposedByCorpId: a.proposedByCorpId,
         volumeCap: a.volumeCap,
         pricePremium: a.pricePremium,
+        priceMode: a.priceMode,
+        fixedUnitPrice: a.fixedUnitPrice,
         exclusive: a.exclusive,
         ...(a.durationTurns !== undefined ? { durationTurns: a.durationTurns } : {}),
       };
+    const displayedTerms = a.status === "pending" ? currentOffer : a;
+    const displayedDuration = displayedTerms.durationTurns ?? a.durationTurns;
     const offerHistory = a.offers ?? [currentOffer];
     const canRespond = a.status === "pending" && currentOffer.proposedByCorpId !== corpId;
     const canAccept = canRespond;
@@ -644,19 +648,23 @@ export default function SupplyAgreementsSection({
           <span>
             Volume cap:{" "}
             <span className="font-medium text-foreground tabular-nums">
-              {formatUnits(a.volumeCap)}/day
+              {formatUnits(displayedTerms.volumeCap)}/day
             </span>
           </span>
           <span>
             Price:{" "}
-            <span className="font-medium text-foreground">{priceSummary(a, a.commodity)}</span>
+            <span className="font-medium text-foreground">
+              {priceSummary(displayedTerms, a.commodity)}
+            </span>
           </span>
-          {!a.priceMode && <span className="basis-full">{t("priceModes.legacyNote")}</span>}
+          {!displayedTerms.priceMode && (
+            <span className="basis-full">{t("priceModes.legacyNote")}</span>
+          )}
           <span>
             {t("negotiation.term")}:{" "}
             <span className="font-medium text-foreground">
-              {a.durationTurns
-                ? t("negotiation.turns", { count: a.durationTurns })
+              {displayedDuration
+                ? t("negotiation.turns", { count: displayedDuration })
                 : t("negotiation.openEnded")}
             </span>
           </span>
@@ -744,13 +752,13 @@ export default function SupplyAgreementsSection({
             <div
               className={`rounded-lg border p-2.5 text-body-sm ${
                 (a.lastShortfallUnits ?? 0) > 0
-                  ? "border-danger/40 bg-danger/10"
+                  ? "border-error/40 bg-error/10"
                   : "border-success/40 bg-success/10"
               }`}
             >
               <p
                 className={`font-semibold ${
-                  (a.lastShortfallUnits ?? 0) > 0 ? "text-danger" : "text-success"
+                  (a.lastShortfallUnits ?? 0) > 0 ? "text-error" : "text-success"
                 }`}
               >
                 {(a.lastShortfallUnits ?? 0) > 0
@@ -808,7 +816,9 @@ export default function SupplyAgreementsSection({
               <button
                 type="button"
                 disabled={busyId === a._id}
-                onClick={() => handleAction(a._id, "accept")}
+                onClick={() =>
+                  handleAction(a._id, { action: "accept", reviewedRevision: currentOffer.revision })
+                }
                 className="inline-flex h-7 items-center rounded-md border border-success bg-success px-2.5 text-body-sm font-medium text-white transition-colors hover:bg-success/90 disabled:opacity-50"
               >
                 {busyId === a._id ? t("negotiation.working") : t("negotiation.accept")}
@@ -838,7 +848,7 @@ export default function SupplyAgreementsSection({
               <button
                 type="button"
                 disabled={busyId === a._id}
-                onClick={() => handleAction(a._id, "cancel")}
+                onClick={() => handleAction(a._id, { action: "cancel" })}
                 className="inline-flex h-7 items-center rounded-md border border-card-border px-2.5 text-body-sm font-medium text-foreground transition-colors hover:bg-card-elevated disabled:opacity-50"
               >
                 {busyId === a._id ? t("negotiation.working") : t("negotiation.cancel")}
@@ -1260,7 +1270,7 @@ export default function SupplyAgreementsSection({
         </form>
       )}
 
-      <SupplyOfferBoard key={corpId} corpId={corpId} onRespond={openResponse} />
+      <p className="text-body-sm text-muted">{t("directDeskNote")}</p>
 
       {loading ? (
         <p className="text-body-sm text-muted">Loading agreements…</p>

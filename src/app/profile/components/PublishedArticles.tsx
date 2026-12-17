@@ -7,7 +7,13 @@ export function PublishedArticles({
   articles,
 }: {
   authorId: string;
-  articles: readonly { id: string; title: string | null; content: string; createdAt: string }[];
+  articles: readonly {
+    id: string;
+    title: string | null;
+    content: string;
+    publisher?: { id: string; name: string };
+    createdAt: string;
+  }[];
 }) {
   return (
     <section aria-label="Published articles">
@@ -27,6 +33,14 @@ export function PublishedArticles({
                     ? `${article.content.slice(0, 120).trimEnd()}…`
                     : article.content)}
               </Link>
+              {article.publisher && (
+                <Link
+                  href={`/corporation/${article.publisher.id}`}
+                  className="mr-2 text-body-sm font-medium text-primary hover:underline"
+                >
+                  {article.publisher.name}
+                </Link>
+              )}
               <GameMonthTime className="text-body-sm text-muted" value={article.createdAt} />
             </li>
           ))}

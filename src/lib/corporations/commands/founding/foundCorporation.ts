@@ -21,7 +21,9 @@ import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { getEraFoundingBounds, getEraFounderShares } from "@/lib/constants/sectorSeedEra";
 import type { foundCorporationSchema } from "@/lib/api/schemas/corporations";
 import { randomBrandColor } from "@/lib/corporations/brandColor";
-import type { Character, Corporation } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
+import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rules";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { openCeoTenure } from "@/lib/corporations/ceoHistory";
 import {
@@ -48,7 +50,7 @@ import { emitTx } from "@/lib/financialTxLog/emit";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { getGameState } from "@/lib/gameState";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
-import { autoGrantedNodeIds } from "@/lib/constants/techTree";
+import { autoGrantedNodeIds } from "@/lib/techTree/rules/selectors";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { getPersonalBalance, getHomeCurrency } from "@/lib/currency/characterFunds";
 import { atomicallyDebitCharacterCash } from "@/lib/financialTxLog/atomicCashGuard";
@@ -280,6 +282,8 @@ async function foundCorporationInTransaction({
   const {
     corpStartingCapital,
     totalPlayerCost,
+    foundingFeeLocal,
+    extraCapitalLocal,
     extraCapitalOverBaselineAnchor,
     confidencePremiumLocal,
   } = computeFoundingCosts({
@@ -288,9 +292,6 @@ async function foundCorporationInTransaction({
     confidenceMultiplier,
     preset: worldPreset,
   });
-  // Founding fee + extra commitment in local currency, for the breakdown message.
-  const foundingFeeLocal = Math.round(eraBounds.fee * foundingRate);
-  const extraCapitalLocal = Math.round(extraCapitalOverBaselineAnchor * foundingRate);
   // Check against home-currency liquid (same bucket we'll deduct from) so we
   // don't pass a player whose wealth is mostly in savings or foreign currency
   // and then drive their liquid GBP negative on deduct.
@@ -554,6 +555,8 @@ async function foundCorporationInTransaction({
     logisticsStrength: 0,
     ceoSalary: 0,
     totalShares: totalSharesAtFounding,
+    boardSeatCount: boardSeatCount(totalSharesAtFounding),
+    boardOfDirectors: initialBoardSeats(boardSeatCount(totalSharesAtFounding), foundedAtTurn),
     sharePrice: publicSharePriceAtFounding,
     shareholders: [
       {

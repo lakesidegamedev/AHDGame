@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import {
   computeSeatShareFromTally,

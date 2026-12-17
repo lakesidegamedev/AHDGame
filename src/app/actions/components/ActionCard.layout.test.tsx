@@ -156,12 +156,15 @@ describe("ActionCard layout", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("keeps a blocked card readable and says why", () => {
+  it("keeps a blocked card readable and says why", async () => {
     const { container } = renderCard("campaign", {
       character: makeCharacter({ countryId: "US", actions: 0, funds: 1_000_000 }),
     });
     expect(container.firstElementChild?.className).not.toContain("opacity-");
     expect(screen.getByText("Insufficient actions.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Campaign" })).toHaveProperty("disabled", true);
+    expect(await screen.findByRole("button", { name: "Campaign" })).toHaveProperty(
+      "disabled",
+      true
+    );
   });
 });

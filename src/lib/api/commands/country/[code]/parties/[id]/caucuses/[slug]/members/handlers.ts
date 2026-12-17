@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { claimNppPartyAdmission } from "@/lib/npp/party/admission";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
@@ -14,7 +16,9 @@ import {
   CAUCUS_NPP_RECRUIT_MIN_RELATIONSHIP,
 } from "@/lib/constants/partyOrg";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
-import type { CaucusMembership, NPP, NPPRelationship } from "@/lib/db/types";
+import type { CaucusMembership } from "@/lib/db/types/caucus";
+import type { NPP } from "@/lib/db/types/npp";
+import type { NPPRelationship } from "@/lib/db/types/nppInfluence";
 import { isSameCountry } from "@/lib/api/sameCountry";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
@@ -65,15 +69,30 @@ function getNppOfficeLabel(npp: NPP): string | null {
   return titleCaseLabel(npp.currentOffice.type);
 }
 
+function getRecruitmentCooldown(
+  latestRecruitment: CaucusMembership | null,
+  currentTurn: number,
+  now: Date
+) {
+  const joinedAtTurn = latestRecruitment?.joinedAtTurn;
+  if (typeof joinedAtTurn === "number") {
+    return {
+      turnsRemaining: Math.max(0, joinedAtTurn + CAUCUS_NPP_RECRUIT_COOLDOWN_TURNS - currentTurn),
+      until: null,
+    };
+  }
+
+  const joinedAt = latestRecruitment?.joinedAt;
+  const deadline = joinedAt ? joinedAt.getTime() + CAUCUS_NPP_RECRUIT_COOLDOWN_MS : 0;
+  return { turnsRemaining: 0, until: deadline > now.getTime() ? new Date(deadline) : null };
+}
+
 function buildRecruitability(args: {
   relationshipScore: number;
   activeCaucusId: ObjectId | null;
   targetCaucusId: ObjectId;
   retiredAt: Date | null;
-  latestCaucusRecruitAt: Date | null;
-  latestCaucusRecruitTurn: number | null;
-  currentTurn: number | null;
-  now: Date;
+  cooldown: ReturnType<typeof getRecruitmentCooldown>;
 }): {
   eligible: boolean;
   status: RecruitableNppStatus;
@@ -82,16 +101,7 @@ function buildRecruitability(args: {
   error: string | null;
   statusCode: number;
 } {
-  const {
-    relationshipScore,
-    activeCaucusId,
-    targetCaucusId,
-    retiredAt,
-    latestCaucusRecruitAt,
-    latestCaucusRecruitTurn,
-    currentTurn,
-    now,
-  } = args;
+  const { relationshipScore, activeCaucusId, targetCaucusId, retiredAt, cooldown } = args;
 
   if (activeCaucusId?.toString() === targetCaucusId.toString()) {
     return {
@@ -137,23 +147,16 @@ function buildRecruitability(args: {
     };
   }
 
-  // Turn-first cooldown gate (freezes on pause); falls back to the wall-clock
-  // window for memberships that pre-date `joinedAtTurn`. The displayed
-  // `cooldownUntil` Date is derived from the recruit timestamp when available.
-  const onCooldown =
-    typeof latestCaucusRecruitTurn === "number" && typeof currentTurn === "number"
-      ? currentTurn < latestCaucusRecruitTurn + CAUCUS_NPP_RECRUIT_COOLDOWN_TURNS
-      : !!latestCaucusRecruitAt &&
-        latestCaucusRecruitAt.getTime() + CAUCUS_NPP_RECRUIT_COOLDOWN_MS > now.getTime();
-  if (onCooldown) {
+  if (cooldown.turnsRemaining > 0 || cooldown.until) {
+    const duration = cooldown.until
+      ? `${CAUCUS_NPP_RECRUIT_COOLDOWN_MS / (60 * 60 * 1000)}-hour`
+      : `${CAUCUS_NPP_RECRUIT_COOLDOWN_TURNS}-turn`;
     return {
       eligible: false,
       status: "cooldown",
-      statusLabel: "Caucus on 12-turn cooldown",
-      cooldownUntil: latestCaucusRecruitAt
-        ? new Date(latestCaucusRecruitAt.getTime() + CAUCUS_NPP_RECRUIT_COOLDOWN_MS)
-        : null,
-      error: "This caucus is on a 12-turn NPP recruitment cooldown.",
+      statusLabel: `Caucus on ${duration} cooldown`,
+      cooldownUntil: cooldown.until,
+      error: `This caucus is on a ${duration} NPP recruitment cooldown.`,
       statusCode: 409,
     };
   }
@@ -244,12 +247,7 @@ export async function GET(
       else membershipsByNpp.set(key, [membership]);
     }
 
-    const latestCaucusRecruitAt = latestCaucusRecruitment?.joinedAt ?? null;
-    const caucusCooldownUntil =
-      latestCaucusRecruitAt &&
-      latestCaucusRecruitAt.getTime() + CAUCUS_NPP_RECRUIT_COOLDOWN_MS > now.getTime()
-        ? new Date(latestCaucusRecruitAt.getTime() + CAUCUS_NPP_RECRUIT_COOLDOWN_MS)
-        : null;
+    const cooldown = getRecruitmentCooldown(latestCaucusRecruitment, currentTurn, now);
 
     const items = npps
       .map((npp): RecruitableNppOption | null => {
@@ -267,10 +265,7 @@ export async function GET(
           activeCaucusId: null,
           targetCaucusId: caucus._id,
           retiredAt: npp.retiredAt,
-          latestCaucusRecruitAt,
-          latestCaucusRecruitTurn: latestCaucusRecruitment?.joinedAtTurn ?? null,
-          currentTurn,
-          now,
+          cooldown,
         });
 
         const option: RecruitableNppOption = {
@@ -302,7 +297,8 @@ export async function GET(
       items,
       minimumRelationship: CAUCUS_NPP_RECRUIT_MIN_RELATIONSHIP,
       cooldownHours: CAUCUS_NPP_RECRUIT_COOLDOWN_MS / (60 * 60 * 1000),
-      cooldownUntil: caucusCooldownUntil?.toISOString() ?? null,
+      cooldownUntil: cooldown.until?.toISOString() ?? null,
+      cooldownTurnsRemaining: cooldown.turnsRemaining,
     });
   } catch (error) {
     return handleRouteError(error);
@@ -421,10 +417,7 @@ export async function POST(
         activeCaucusId: activeMembership?.caucusId ?? target.factionId ?? null,
         targetCaucusId: caucus._id,
         retiredAt: target.retiredAt,
-        latestCaucusRecruitAt: latestCaucusRecruitment?.joinedAt ?? null,
-        latestCaucusRecruitTurn: latestCaucusRecruitment?.joinedAtTurn ?? null,
-        currentTurn,
-        now,
+        cooldown: getRecruitmentCooldown(latestCaucusRecruitment, currentTurn, now),
       });
       if (!recruitability.eligible) {
         return errorResponse(recruitability.statusCode, recruitability.error, {
@@ -437,60 +430,84 @@ export async function POST(
       }
     }
 
-    // Reactivate or insert the membership row.
-    const now = new Date();
-    const currentTurn = await getCurrentTurn(db);
-    const existing = await caucusMembershipsCollection(db).findOne({
-      caucusId: caucus._id,
-      memberId: memberOid,
-    });
-    if (existing && existing.status === "active") {
-      return errorResponse(409, "Already a member of this caucus.", {
-        extra: { membershipId: existing._id.toString() },
-      });
-    }
-    if (existing) {
-      await caucusMembershipsCollection(db).updateOne(
-        { _id: existing._id },
-        {
-          $set: {
-            status: "active",
-            joinedAt: now,
-            joinedAtTurn: currentTurn,
-            leftAt: null,
-            role: "member",
-            updatedAt: now,
-          },
-        }
-      );
-    } else {
-      await caucusMembershipsCollection(db).insertOne({
-        _id: new ObjectId(),
+    const membershipNow = new Date();
+    const membershipTurn = await getCurrentTurn(db);
+    const newMembershipId = new ObjectId();
+
+    // The party admission write serializes this membership against a concurrent
+    // NPP party change; both writes must share this transaction.
+    const writeMembership = async (writeDb: Db) => {
+      if (memberType === "npp") {
+        const claimed = await claimNppPartyAdmission(writeDb, {
+          nppId: memberOid,
+          countryId,
+          partyId,
+          caucusId: caucus._id,
+        });
+        if (!claimed)
+          return errorResponse(
+            409,
+            "NPP party or caucus membership changed. Refresh and try again."
+          );
+      }
+      // Reactivate or insert the membership row.
+      const now = membershipNow;
+      const currentTurn = membershipTurn;
+      const existing = await caucusMembershipsCollection(writeDb).findOne({
         caucusId: caucus._id,
-        countryId,
-        partyId,
-        memberType,
         memberId: memberOid,
-        role: "member",
-        status: "active",
-        invitedAt: isChair && !memberOid.equals(callerId) ? now : null,
-        joinedAt: now,
-        joinedAtTurn: currentTurn,
-        leftAt: null,
-        complianceScore: -1,
-        createdAt: now,
-        updatedAt: now,
       });
-    }
+      if (existing && existing.status === "active") {
+        return errorResponse(409, "Already a member of this caucus.", {
+          extra: { membershipId: existing._id.toString() },
+        });
+      }
+      if (existing) {
+        await caucusMembershipsCollection(writeDb).updateOne(
+          { _id: existing._id },
+          {
+            $set: {
+              status: "active",
+              joinedAt: now,
+              joinedAtTurn: currentTurn,
+              leftAt: null,
+              role: "member",
+              updatedAt: now,
+            },
+          }
+        );
+      } else {
+        await caucusMembershipsCollection(writeDb).insertOne({
+          _id: newMembershipId,
+          caucusId: caucus._id,
+          countryId,
+          partyId,
+          memberType,
+          memberId: memberOid,
+          role: "member",
+          status: "active",
+          invitedAt: isChair && !memberOid.equals(callerId) ? now : null,
+          joinedAt: now,
+          joinedAtTurn: currentTurn,
+          leftAt: null,
+          complianceScore: -1,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
 
-    // Stamp factionId on the appropriate collection so roster filters and the
-    // by-faction prediction view can index without a join.
-    const collectionName = memberType === "character" ? "characters" : "npps";
-    await db
-      .collection(collectionName)
-      .updateOne({ _id: memberOid }, { $set: { factionId: caucus._id, updatedAt: now } });
+      // Stamp factionId on the appropriate collection so roster filters and the
+      // by-faction prediction view can index without a join.
+      const collectionName = memberType === "character" ? "characters" : "npps";
+      await writeDb
+        .collection(collectionName)
+        .updateOne({ _id: memberOid }, { $set: { factionId: caucus._id, updatedAt: now } });
 
-    return NextResponse.json({ success: true });
+      return NextResponse.json({ success: true });
+    };
+    return memberType === "npp"
+      ? await withSessionDb(db, writeMembership)
+      : await writeMembership(db);
   } catch (error) {
     return handleRouteError(error);
   }

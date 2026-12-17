@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { legislationTypes } from "./legislationTypes";
 import { LAW_COUNTRY_IDS } from "@/lib/politicalLegislation/types";
-import type { LegislationType, LegislationPolicyOption } from "@/lib/db/types";
+import type { LegislationType, LegislationPolicyOption } from "@/lib/db/types/legislation";
 
 /** Countries whose legacy stateMetrics were demolished in favour of politicalMetrics. */
 const DEMOLISHED_COUNTRY_SCOPES = new Set<string>(LAW_COUNTRY_IDS);

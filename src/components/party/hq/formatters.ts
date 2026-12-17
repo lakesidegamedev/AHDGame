@@ -1,6 +1,11 @@
-/** Legacy dollar display used by the party HQ, drawer, and table. */
+import { formatMoney, formatScore } from "@/lib/ui/numbers";
+
 export function fmtMoney(v: number): string {
-  if (v >= 1_000_000) return `$${(v / 1_000_000).toFixed(1)}M`;
-  if (v >= 1_000) return `$${(v / 1_000).toFixed(0)}K`;
-  return `$${v.toFixed(0)}`;
+  if (!Number.isFinite(v)) return formatMoney(v);
+  if (v <= -0.5) {
+    return `$${formatScore(v, 0).replaceAll(",", "")}`;
+  }
+  if (v >= 1_000_000) return `$${formatScore(v / 1_000_000, 1).replaceAll(",", "")}M`;
+  if (v >= 1_000) return `${formatMoney(v / 1_000)}K`;
+  return formatMoney(v);
 }

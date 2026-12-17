@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { Tariff } from "../types";
+import type { Tariff } from "@/lib/db/types/tariff";
 import type { CollectionSource } from "./source";
 
 /**

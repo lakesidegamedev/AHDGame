@@ -3,7 +3,7 @@ import {
   ngMetricPresets2019,
   ngMetricPresets1991,
   NG_AUTHORED_METRIC_PATHS,
-} from "@/lib/seeds/ng/ngMetricPresets";
+} from "@/lib/countries/ng/data/ngMetricPresets";
 import { metricCategories } from "@/lib/constants/metricDefinitions";
 
 // NG is played as six geopolitical zones (see ngRegions / ngStateMetrics).

@@ -28,7 +28,7 @@ import {
 import { isVotingMember, votingMembers } from "@/lib/internationalOrganizations/orgMembership";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import { getHeadOfGovernmentCharacterId } from "@/lib/api/headOfGovernment";
+import { getHeadOfGovernmentCharacterIds } from "@/lib/api/headOfGovernment";
 import {
   getDiplomaticActionsRemaining,
   spendDiplomaticAction,
@@ -122,7 +122,10 @@ export async function POST(
     // Validate candidate: must be a sitting head of government OR foreign minister
     // of a member country.
     const candidateId = new ObjectId(body.data.candidateCharacterId);
-    const candidate = await charactersCollection(db).findOne({ _id: candidateId });
+    const candidate = await charactersCollection(db).findOne(
+      { _id: candidateId },
+      { projection: { name: 1 } }
+    );
     if (!candidate) {
       return NextResponse.json(badRequest("Candidate character not found.").toJson(), {
         status: 400,
@@ -136,36 +139,28 @@ export async function POST(
     const memberCountries = (await votingMembers(db, orgId)).filter(
       (id): id is CountryId => id in COUNTRY_CONFIGS
     );
-    const memberSet = new Set(memberCountries);
+    const foreignMinisterSeats = memberCountries.flatMap((countryId) => {
+      const positionId = FOREIGN_AFFAIRS_POSITION_BY_COUNTRY[countryId];
+      return positionId ? [{ countryId, positionId }] : [];
+    });
+    const [foreignMinisters, headsOfGovernment] = await Promise.all([
+      foreignMinisterSeats.length > 0
+        ? getCabinetMembersCollection(db)
+            .find({ $or: foreignMinisterSeats }, { projection: { countryId: 1, characterId: 1 } })
+            .toArray()
+        : [],
+      getHeadOfGovernmentCharacterIds(db, memberCountries),
+    ]);
+    const foreignMinisterByCountry = new Map(
+      foreignMinisters.map(({ countryId, characterId }) => [countryId, characterId])
+    );
+    const candidateCountryId = memberCountries.find(
+      (countryId) =>
+        candidateId.equals(foreignMinisterByCountry.get(countryId)) ||
+        candidateId.equals(headsOfGovernment.get(countryId))
+    );
 
-    let eligible = false;
-    let candidateCountryId: CountryId | null = null;
-
-    for (const memberCountry of memberCountries) {
-      const fmPositionId = FOREIGN_AFFAIRS_POSITION_BY_COUNTRY[memberCountry];
-      if (fmPositionId) {
-        const cabinetCol = await getCabinetMembersCollection(db);
-        const fmMember = await cabinetCol.findOne({
-          countryId: memberCountry,
-          positionId: fmPositionId,
-        });
-        if (fmMember && fmMember.characterId?.toString() === candidateId.toString()) {
-          eligible = true;
-          candidateCountryId = memberCountry;
-          break;
-        }
-      }
-      // Parliamentary PMs live in governmentFormations, not officials, so we
-      // delegate to the shared head-of-government lookup.
-      const hogCharId = await getHeadOfGovernmentCharacterId(db, memberCountry);
-      if (hogCharId && hogCharId.toString() === candidateId.toString()) {
-        eligible = true;
-        candidateCountryId = memberCountry;
-        break;
-      }
-    }
-
-    if (!eligible || !candidateCountryId || !memberSet.has(candidateCountryId)) {
+    if (!candidateCountryId) {
       return NextResponse.json(
         badRequest(
           "Candidate must be a sitting head of government or foreign minister of a member country."

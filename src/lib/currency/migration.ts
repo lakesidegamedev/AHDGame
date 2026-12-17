@@ -27,6 +27,14 @@ import { tradeHistoryCollection } from "@/lib/db/repositories/tradeHistory";
 
 const BATCH_SIZE = 500;
 
+interface LegacyCharacterBalance {
+  _id: unknown;
+  countryId: CountryId;
+  funds: number;
+  cashOnHand?: number;
+  currencyBalances?: unknown;
+}
+
 // ── Character balance migration ─────────────────────────────────────────────────
 
 export interface MigrationResult {
@@ -56,7 +64,13 @@ export async function migrateCharacterBalances(
   const col = charactersCollection<Document>(db);
   const cursor = col
     .find({})
-    .project({ _id: 1, countryId: 1, funds: 1, cashOnHand: 1, currencyBalances: 1 })
+    .project<LegacyCharacterBalance>({
+      _id: 1,
+      countryId: 1,
+      funds: 1,
+      cashOnHand: 1,
+      currencyBalances: 1,
+    })
     .batchSize(BATCH_SIZE);
 
   let processed = 0;
@@ -71,14 +85,11 @@ export async function migrateCharacterBalances(
     }
 
     // Guard: skip characters with countryId not in COUNTRY_CURRENCY_MAP
-    if (!COUNTRY_CURRENCY_MAP[doc.countryId as CountryId]) {
+    if (!COUNTRY_CURRENCY_MAP[doc.countryId]) {
       skipped++;
       continue;
     }
-    const op = buildCharacterUpdateOp(
-      doc as unknown as { _id: unknown; countryId: CountryId; funds: number; cashOnHand?: number },
-      preset
-    );
+    const op = buildCharacterUpdateOp(doc, preset);
     batch.push(op);
 
     if (batch.length >= BATCH_SIZE) {
@@ -105,15 +116,7 @@ export async function migrateCharacterBalances(
  * `migrateCorporationLiquidCapital` applies to corp liquidCapital so
  * characters and corporations stay consistent post-migration.
  */
-function buildCharacterUpdateOp(
-  doc: {
-    _id: unknown;
-    countryId: CountryId;
-    funds: number;
-    cashOnHand?: number;
-  },
-  preset?: string
-) {
+function buildCharacterUpdateOp(doc: LegacyCharacterBalance, preset?: string) {
   // Preset-aware home currency: 2027 euro members migrate into EUR, every
   // other preset (or an omitted preset) resolves through the era-blind map.
   const homeCurrency =
@@ -281,11 +284,9 @@ export async function updateCentralBanks(db: Db, preset: string): Promise<void> 
  */
 export async function migrateCorporationLiquidCapital(db: Db): Promise<MigrationResult> {
   // Load exchange rates (seeded in prior step)
-  const rateEntries = await exchangeRatesCollection<Document>(db).find({}).toArray();
+  const rateEntries = await exchangeRatesCollection(db).find({}).toArray();
   const rateByCountry = new Map(
-    (rateEntries as unknown as { countryId: string; rate: number; currencyCode: string }[]).map(
-      (r) => [r.countryId, { rate: r.rate, currencyCode: r.currencyCode }]
-    )
+    rateEntries.map((r) => [r.countryId, { rate: r.rate, currencyCode: r.currencyCode }])
   );
 
   const col = corporationsCollection(db);

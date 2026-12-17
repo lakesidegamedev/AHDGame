@@ -4,7 +4,7 @@ import {
   PL_CABINET_POSITIONS,
   YU_CABINET_POSITIONS,
 } from "./easternBlocCabinet";
-import { DD_CABINET_POSITIONS } from "./ddCabinet";
+import { DD_CABINET_POSITIONS } from "@/lib/countries/dd/cabinet/ddCabinet";
 import { isSeatActive, PERPETUAL_YEAR } from "@/lib/cabinet/rosterEra";
 import type { CabinetPositionDef } from "./cabinetMechanics";
 

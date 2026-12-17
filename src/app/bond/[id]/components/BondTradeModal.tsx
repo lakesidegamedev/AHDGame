@@ -32,6 +32,7 @@ export function BondTradeModal({
   bond,
   bondId,
   userContext,
+  initialSide = "buy",
   autoConvertEnabled = true,
   onAutoConvertChange,
   onClose,
@@ -40,6 +41,7 @@ export function BondTradeModal({
   bond: BondDetail;
   bondId: string;
   userContext: BondUserContext;
+  initialSide?: "buy" | "sell";
   autoConvertEnabled?: boolean;
   onAutoConvertChange?: (enabled: boolean) => void;
   onClose: () => void;
@@ -58,7 +60,7 @@ export function BondTradeModal({
   const { euroMonetaryUnion } = useWorldFlags();
   const unitsInputId = useId();
   const pendingTrades = useRef(new Map<string, string>());
-  const [side, setSide] = useState<"buy" | "sell">("buy");
+  const [side, setSide] = useState<"buy" | "sell">(initialSide);
   const [account, setAccount] = useState<"character" | "corporation" | "investmentBank">(
     "character"
   );
@@ -193,7 +195,7 @@ export function BondTradeModal({
   const totalCostAnchor = toInternalFrom(totalCost, bondCurrency);
   const notEnoughToSell = side === "sell" && units > heldUnits;
   const depthShort = side === "sell" && marketDepthUnits != null && units > marketDepthUnits;
-  const floatShort = side === "buy" && account !== "investmentBank" && units > bond.publicFloat;
+  const floatShort = side === "buy" && units > bond.publicFloat;
   const selectedPayBalance =
     account === "character" && personalBalances ? (personalBalances[selectedPayCurrency] ?? 0) : 0;
   const corpLiquidBalanceLocal =
@@ -373,14 +375,11 @@ export function BondTradeModal({
           upperBound: bond.publicFloat,
           canAfford: canAffordBuyUnits,
         });
+  // Every buy account spends the same public float, so the pool's remaining
+  // units cap the field whichever account pays.
   const maxAllowedUnits =
     side === "buy"
-      ? Math.max(
-          0,
-          account === "investmentBank"
-            ? maxAffordableBuyUnits
-            : Math.min(bond.publicFloat, maxAffordableBuyUnits)
-        )
+      ? Math.max(0, Math.min(bond.publicFloat, maxAffordableBuyUnits))
       : Math.min(heldUnits, marketDepthUnits ?? heldUnits);
 
   const budgetLabel =
@@ -826,7 +825,7 @@ export function BondTradeModal({
                   ? "Units to buy"
                   : `Units to sell · ${heldUnits.toLocaleString("en-US")} held`}
               </label>
-              {side === "buy" && account !== "investmentBank" && (
+              {side === "buy" && (
                 <span className="text-body-sm text-muted tabular-nums">
                   {bond.publicFloat.toLocaleString("en-US")} in float
                 </span>

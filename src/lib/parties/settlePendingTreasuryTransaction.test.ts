@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { NextResponse } from "next/server";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import type { PendingTreasuryTransaction, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PendingTreasuryTransaction } from "@/lib/db/types/pendingTreasuryTransaction";
 import { settlePendingTreasuryTransaction } from "./settlePendingTreasuryTransaction";
 import { executeSendToMember } from "@/lib/treasury/executeSendToMember";
 

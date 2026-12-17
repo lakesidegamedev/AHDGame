@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useHydrated } from "@/hooks/useHydrated";
 import { createPortal } from "react-dom";
 
 const WIDTH_PX: Record<string, number> = {
@@ -8,6 +9,8 @@ const WIDTH_PX: Record<string, number> = {
   "w-[240px]": 240,
   "w-[250px]": 250,
   "w-[300px]": 300,
+  "w-52": 208,
+  "w-56": 224,
   "w-60": 240,
 };
 
@@ -29,16 +32,19 @@ export interface AnchoredDropdownPanelProps {
  * Fixed-position dropdown portaled to document.body so navbar overflow
  * containers cannot clip it. Computes max-height from remaining viewport space.
  */
-export function AnchoredDropdownPanel({
+export function AnchoredDropdownPanel({ open = true, ...props }: AnchoredDropdownPanelProps) {
+  const hydrated = useHydrated();
+  return open && hydrated ? <OpenDropdownPanel {...props} /> : null;
+}
+
+function OpenDropdownPanel({
   anchorRef,
   panelRef,
-  open = true,
   align,
   width = "w-[250px]",
   padded = true,
   children,
-}: AnchoredDropdownPanelProps) {
-  const [mounted] = useState(() => typeof document !== "undefined");
+}: Omit<AnchoredDropdownPanelProps, "open">) {
   const [position, setPosition] = useState<{ top: number; left: number; maxHeight: number } | null>(
     null
   );
@@ -46,13 +52,6 @@ export function AnchoredDropdownPanel({
   const resolvedPanelRef = panelRef ?? internalPanelRef;
 
   useLayoutEffect(() => {
-    if (!open) {
-      /* eslint-disable react-hooks/set-state-in-effect -- reset position when the panel closes */
-      setPosition(null);
-      /* eslint-enable react-hooks/set-state-in-effect */
-      return;
-    }
-
     let raf = 0;
     const updatePosition = () => {
       const anchor = anchorRef.current;
@@ -88,9 +87,9 @@ export function AnchoredDropdownPanel({
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [open, anchorRef, align, width]);
+  }, [anchorRef, align, width]);
 
-  if (!mounted || !open || !position) return null;
+  if (!position) return null;
 
   return createPortal(
     <div

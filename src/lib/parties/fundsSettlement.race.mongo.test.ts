@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { MongoClient, ObjectId, type Db } from "mongodb";
 import { NextResponse } from "next/server";
-import type { PendingTreasuryTransaction, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PendingTreasuryTransaction } from "@/lib/db/types/pendingTreasuryTransaction";
 import {
   REAL_MONGO_ENABLED,
   startIsolatedMongod,

@@ -209,6 +209,66 @@ describe("manufacturing development cash settlement", () => {
     );
   });
 
+  it("settles an obligation pushed after the projected corporation snapshot", async () => {
+    const buyerId = new ObjectId();
+    const sellerId = new ObjectId();
+    const buyer = corporation(buyerId);
+    const seller = corporation(sellerId);
+    const obligation = createMediaProductAdvertisingObligation({
+      buyerCorporationId: buyerId.toHexString(),
+      projectId: "same-turn-ad",
+      turn: 5,
+      amountAnchor: 10,
+      buyerCurrencyCode: "USD",
+      buyerLocalPerAnchor: 1,
+      buyerDenomination: productAdvertisingDenominationWitness(buyer),
+      sellers: [
+        {
+          corporationId: sellerId.toHexString(),
+          deliveredValueAnchor: 10,
+          currencyCode: "USD",
+          localPerAnchor: 1,
+          ...productAdvertisingDenominationWitness(seller),
+        },
+      ],
+    });
+    expect(obligation).not.toBeNull();
+    const db = createInMemoryDb();
+    db.seed("corporations", [{ ...buyer }, { ...seller }]);
+    const result = await applyOperatingCashThenDevelopmentCash({
+      db: db as never,
+      operations: [],
+      turn: 5,
+      corporations: [buyer, seller],
+      corpById: new Map([
+        [buyerId.toHexString(), buyer],
+        [sellerId.toHexString(), seller],
+      ]),
+      snapshots: [snapshot(buyerId, 1000), snapshot(sellerId, 1000)],
+      exchangeRatesByCurrency: new Map([["USD", 1]]),
+      bondsByCorpId: new Map(),
+      sectorsByCorp: new Map(),
+      mediaProductSlatesEnabled: true,
+      advertisingFieldsProjected: true,
+      mediaAdvertisingPushedBuyerIds: [buyerId.toHexString()],
+      applyOperatingCashWrites: async () => {
+        await db
+          .collection("corporations")
+          .updateOne(
+            { _id: buyerId },
+            { $push: { mediaProductAdvertisingObligationsV1: obligation! } }
+          );
+      },
+    });
+    expect(result).toEqual({ paidReceipts: 0, paidAmountAnchor: 0 });
+    expect((await db.collection("corporations").findOne({ _id: buyerId }))?.liquidCapital).toBe(
+      990
+    );
+    expect((await db.collection("corporations").findOne({ _id: sellerId }))?.liquidCapital).toBe(
+      1010
+    );
+  });
+
   const mongoUri = process.env.AHD_PRODUCT_DEVELOPMENT_MONGO_TEST_URI;
   it.skipIf(!mongoUri)(
     "guards a concurrent cash loss and a retry after development receipt consumption in Mongo",

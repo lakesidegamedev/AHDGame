@@ -9,7 +9,7 @@ import {
 } from "./factorLedger";
 import { distributeVotesBySwingFlow } from "./voteDistributionSwingFlow";
 import type { EnrichedCandidate } from "./types";
-import type { DemographicCategory, CensusGroupView } from "@/lib/db/types";
+import type { DemographicCategory, CensusGroupView } from "@/lib/db/types/demographics";
 
 // Archetype ids the ledger must NEVER read or emit (buckets only).
 const ARCHETYPE_IDS = [

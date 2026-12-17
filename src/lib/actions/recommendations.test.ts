@@ -2,7 +2,10 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
 import { REST_ACTION_COST } from "@/lib/actions";
-import type { Character, PartyBudget, PoliticalParty, StatePartyOrg } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PartyBudget } from "@/lib/db/types/partyBudget";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { fundraiseYieldAnchor } from "@/lib/actions/rules";
 import { orgBuildCashPrice } from "@/lib/politicalStrength/buildOrgFunding";
 import { BUILD_ORG_BASE_PS_COST } from "@/lib/politicalStrength/strengthConstants";

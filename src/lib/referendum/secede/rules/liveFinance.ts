@@ -4,6 +4,7 @@ import type {
   ResetDepartmentAccountSnapshot,
 } from "@/lib/resetFinance/rules/liveDepartmentAccount";
 import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import { readMetricEffectMultiplier } from "@/lib/appropriations/rules/effectStrength";
 import type { DepartmentDefinition } from "@/lib/governmentFinance/departmentCatalog";
 
 export function splitLiveDepartmentAccounts(
@@ -79,7 +80,24 @@ export function splitLiveDepartmentAccounts(
       const previous = target.lastProgramDelivery[family];
       const combinedRequested = (previous?.requested ?? 0) + requested;
       const combinedOutlaid = (previous?.outlaid ?? 0) + outlaid;
+      const splitStrength =
+        outlaid > 0
+          ? readMetricEffectMultiplier(
+              delivery.implementationFactor,
+              delivery.metricEffectMultiplier
+            )
+          : 0;
+      const priorStrength = previous
+        ? readMetricEffectMultiplier(previous.implementationFactor, previous.metricEffectMultiplier)
+        : 0;
       target.lastProgramDelivery[family] = {
+        ...(combinedRequested > 0 &&
+          (previous?.metricEffectMultiplier !== undefined ||
+            delivery.metricEffectMultiplier !== undefined) && {
+            metricEffectMultiplier:
+              (priorStrength * (previous?.requested ?? 0) + splitStrength * requested) /
+              combinedRequested,
+          }),
         requested: combinedRequested,
         outlaid: combinedOutlaid,
         implementationFactor:
@@ -88,6 +106,9 @@ export function splitLiveDepartmentAccounts(
             : delivery.implementationFactor,
       };
       row.lastProgramDelivery[family] = {
+        ...(delivery.metricEffectMultiplier !== undefined && {
+          metricEffectMultiplier: delivery.outlaid > outlaid ? delivery.metricEffectMultiplier : 0,
+        }),
         requested: delivery.requested - requested,
         outlaid: delivery.outlaid - outlaid,
         implementationFactor: delivery.implementationFactor,

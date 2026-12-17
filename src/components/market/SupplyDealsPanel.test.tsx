@@ -181,4 +181,39 @@ describe("SupplyDealsPanel controls", () => {
     expect(note.textContent).toMatch(/computer-run/);
     expect(note.textContent).toMatch(/capped at \+20%/);
   });
+
+  it("takes a market offer with a requestId, replaying the same one after a failed reply", async () => {
+    const takes: Record<string, unknown>[] = [];
+    let attempts = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push(url);
+        if (url.includes("/supply-listings/take")) {
+          takes.push(JSON.parse(String(init?.body)));
+          attempts += 1;
+          return attempts === 1
+            ? new Response(JSON.stringify({ error: "Server unavailable" }), { status: 503 })
+            : new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }
+        const body = url.startsWith("/api/supply-offers") ? response : { commodities: [] };
+        return new Response(JSON.stringify(body), { status: 200 });
+      })
+    );
+    response = {
+      ...response,
+      offers: [offer("a", "sell", 50)],
+      myCorporations: [{ id: "trader-1", name: "First buyer" }],
+    };
+
+    render(<SupplyDealsPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Take offer" }));
+    await waitFor(() => expect(takes).toHaveLength(1));
+    expect(takes[0]).toEqual({ requestId: expect.any(String), listingId: "a", volume: 50 });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Take offer" }));
+    await waitFor(() => expect(takes).toHaveLength(2));
+    expect(takes[1]).toEqual(takes[0]);
+    await screen.findByText(/Agreement started/);
+  });
 });

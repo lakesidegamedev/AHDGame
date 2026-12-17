@@ -13,6 +13,7 @@ import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import type { StockListing, SortField, SortDir } from "../types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { finitePriceChange, isTradableListing } from "@/lib/stockExchange/listingEligibility";
+import { dividendYieldPerTurn } from "@/lib/stockExchange/rules/dividendYield";
 
 export type PriceChangeTimeframe = "1h" | "24h" | "48h";
 
@@ -202,23 +203,44 @@ function getSortTicker(row: Row): string | undefined {
   return isSoEGroup(row) ? undefined : row.listing.tickerSymbol;
 }
 
+export interface ServerStockListPagination {
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+  loading?: boolean;
+  sortField: SortField;
+  sortDir: SortDir;
+  search: string;
+  onPageChange: (page: number) => void;
+  onSortChange: (field: SortField, dir: SortDir) => void;
+  onSearchChange: (search: string) => void;
+}
+
 export function StockList({
   listings,
   timeframe = "48h",
   owned,
+  serverPagination,
 }: {
   listings: StockListing[];
   timeframe?: PriceChangeTimeframe;
   /** Viewer share positions by corporation id (and sequential id). */
   owned?: Map<string, { shares: number; pnl: number | null }>;
+  serverPagination?: ServerStockListPagination;
 }) {
   const { formatAmount, formatListingPrice } = useCurrency();
   const countryName = useCountryDisplayName();
-  const [sortField, setSortField] = useState<SortField>("marketCap");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
-  const [filter, setFilter] = useState("");
-  const [page, setPage] = useState(1);
+  const [sortFieldState, setSortFieldState] = useState<SortField>("marketCap");
+  const [sortDirState, setSortDirState] = useState<SortDir>("desc");
+  const [filterState, setFilterState] = useState("");
+  const [pageState, setPageState] = useState(1);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+
+  const serverManaged = !!serverPagination;
+  const sortField = serverPagination ? serverPagination.sortField : sortFieldState;
+  const sortDir = serverPagination ? serverPagination.sortDir : sortDirState;
+  const filter = serverPagination ? serverPagination.search : filterState;
 
   const toggleGroup = (countryId: string) => {
     setExpandedGroups((prev) => {
@@ -232,7 +254,7 @@ export function StockList({
   const sortedRows = useMemo(() => {
     let filtered = listings;
 
-    if (filter) {
+    if (!serverManaged && filter) {
       const lower = filter.toLowerCase();
       filtered = filtered.filter(
         (l) =>
@@ -295,20 +317,35 @@ export function StockList({
     });
 
     return rows;
-  }, [listings, sortField, sortDir, filter, timeframe, countryName]);
+  }, [listings, serverManaged, sortField, sortDir, filter, timeframe, countryName]);
 
-  const totalCount = sortedRows.length;
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const activePageSize = serverPagination ? serverPagination.pageSize : PAGE_SIZE;
+  const totalCount = serverPagination ? serverPagination.totalCount : sortedRows.length;
+  const totalPages = serverPagination
+    ? Math.max(1, serverPagination.totalPages)
+    : Math.max(1, Math.ceil(totalCount / activePageSize));
   // Clamp page to valid range (handles implicit reset when filter/sort changes shrink results)
-  const safePage = Math.min(page, totalPages);
-  const paginatedRows = sortedRows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const safePage = Math.min(serverPagination ? serverPagination.page : pageState, totalPages);
+  const paginatedRows = serverPagination
+    ? sortedRows
+    : sortedRows.slice((safePage - 1) * activePageSize, safePage * activePageSize);
 
   const handleSort = (field: SortField) => {
-    if (field === sortField) {
-      setSortDir(sortDir === "desc" ? "asc" : "desc");
+    const nextDir: SortDir = field === sortField ? (sortDir === "desc" ? "asc" : "desc") : "desc";
+    if (serverPagination) {
+      serverPagination.onSortChange(field, nextDir);
+      return;
+    }
+    setSortFieldState(field);
+    setSortDirState(nextDir);
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, nextPage));
+    if (serverPagination) {
+      serverPagination.onPageChange(clamped);
     } else {
-      setSortField(field);
-      setSortDir("desc");
+      setPageState(clamped);
     }
   };
 
@@ -453,6 +490,26 @@ export function StockList({
             ? formatListingPrice(listing.sharePrice, listing.liquidCurrencyCode as CurrencyCode)
             : formatListingPrice(listing.sharePriceAnchor ?? listing.sharePrice)}
         </div>
+        {(() => {
+          if (!listing.dividendRate) {
+            return <div className="text-body-sm text-muted">No dividend</div>;
+          }
+          const yieldPct = dividendYieldPerTurn({
+            incomePerDay: listing.income,
+            dividendRate: listing.dividendRate,
+            totalShares: listing.totalShares,
+            sharePrice: listing.sharePrice,
+          });
+          if (yieldPct == null) return null;
+          return (
+            <div
+              className="text-body-sm text-muted"
+              title="Dividend paid per turn as a share of the price"
+            >
+              {(yieldPct * 100).toFixed(2)}% yield
+            </div>
+          );
+        })()}
       </td>
       <td className="px-4 py-3 text-right">
         {renderPriceChangeBadge(getPriceChangeValue(listing, timeframe), listingTradable(listing))}
@@ -658,7 +715,11 @@ export function StockList({
             type="text"
             placeholder="Search corporations..."
             value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+            onChange={(e) =>
+              serverPagination
+                ? serverPagination.onSearchChange(e.target.value)
+                : setFilterState(e.target.value)
+            }
             className="w-full rounded-lg border border-card-border bg-card px-3 py-2 text-body pl-9 focus:border-primary/60 focus:outline-none focus:ring-1 focus:ring-primary/20 transition-all"
           />
           <svg
@@ -731,12 +792,15 @@ export function StockList({
                   Float
                   <Tooltip content="Shares available for immediate purchase. Zero means no shares are on the open market." />
                 </th>
-                <th className="px-4 py-3 text-muted text-body-sm font-medium text-right">
+                <th className="relative px-4 py-3 text-muted text-body-sm font-medium text-right">
                   <span className="sr-only">Trade</span>
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-card-border">
+            <tbody
+              aria-busy={serverPagination?.loading || undefined}
+              className={`divide-y divide-card-border ${serverPagination?.loading ? "opacity-60 transition-opacity" : ""}`}
+            >
               {sortedRows.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="px-4 py-8 text-center text-muted">
@@ -755,14 +819,14 @@ export function StockList({
         {totalPages > 1 && (
           <div className="flex flex-col gap-3 border-t border-card-border bg-card-elevated/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-body-sm text-muted tabular-nums">
-              Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, totalCount)}{" "}
-              of {totalCount}
+              Showing {(safePage - 1) * activePageSize + 1}–
+              {Math.min(safePage * activePageSize, totalCount)} of {totalCount}
             </p>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={safePage <= 1}
+                onClick={() => handlePageChange(safePage - 1)}
+                disabled={safePage <= 1 || serverPagination?.loading}
                 className="rounded-lg border border-card-border bg-card px-3 py-1.5 text-body-sm font-semibold text-foreground transition-colors hover:bg-card-elevated disabled:pointer-events-none disabled:opacity-40"
               >
                 Previous
@@ -772,8 +836,8 @@ export function StockList({
               </span>
               <button
                 type="button"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={safePage >= totalPages}
+                onClick={() => handlePageChange(safePage + 1)}
+                disabled={safePage >= totalPages || serverPagination?.loading}
                 className="rounded-lg border border-card-border bg-card px-3 py-1.5 text-body-sm font-semibold text-foreground transition-colors hover:bg-card-elevated disabled:pointer-events-none disabled:opacity-40"
               >
                 Next

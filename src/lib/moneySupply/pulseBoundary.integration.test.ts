@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { snapshotMoneySupply } from "./snapshot";
-import { MONEY_ACCOUNTING_VERSION } from "./calculate";
+import { MONEY_ACCOUNTING_VERSION } from "./rules/calculate";
 
 /**
  * Snapshot-level proof for the v3 observed-M2 boundary (issue #2021).
@@ -132,9 +132,9 @@ describe("pulse boundary across snapshot turns", () => {
     const legacy = row(first, "36:HUF");
     expect(legacy.m2).toBe(6_124_000_000);
     expect(legacy.accountingVersion).toBe(2);
-    // One full window later the flat economy reads as flat, not destroyed.
+    // Treasury-only balances cannot establish a private growth rate.
     const second = await observe(db, 60);
-    expect(row(second, "60:HUF").annualizedM2GrowthPct).toBe(0);
+    expect(row(second, "60:HUF").annualizedM2GrowthPct).toBeNull();
   });
 
   it("keeps QE-parked and equity cash inside M2 for a market currency", async () => {

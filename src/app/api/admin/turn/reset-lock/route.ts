@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { notFound, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { invalidateGameStateCache } from "@/lib/gameState";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { createAdminLog } from "@/lib/adminLog";
 import { getProcessingLockState } from "@/lib/turn/processingLock";
 import { hasAppliedNextTurnEvidence } from "@/simulation/engine/turnResumeBootstrap";

@@ -63,16 +63,16 @@ const rich = new Map([
 ]);
 
 describe("applyOversupplyCut", () => {
-  it("brings financial services supply to last turn's sales times 1.05", () => {
+  it("trims financial services supply smoothly toward last turn's sales times 1.10, capped at 15% per turn", () => {
     const { fintech, bank } = glutWorld();
-    // Planned 600 + 600 = 1200; last turn 1200 offered, 700 sold.
+    // Planned 600 + 600 = 1200; last turn 1200 offered, 700 sold -> floored at 0.85 (1020).
     const scales = applyOversupplyCut(
       [fintech, bank],
       new Map([["financial_services", { offered: 1200, taken: 700 }]]),
       rich
     );
-    expect(scales.get("financial_services")).toBeCloseTo(735 / 1200, 6);
-    expect(supplyOf([fintech, bank])).toBeCloseTo(735, 6);
+    expect(scales.get("financial_services")).toBeCloseTo(0.85, 6);
+    expect(supplyOf([fintech, bank])).toBeCloseTo(1020, 6);
   });
 
   it("never cuts software or the run of a plant that also makes software", () => {
@@ -87,6 +87,21 @@ describe("applyOversupplyCut", () => {
     // A plant that makes only financial services runs less, so it buys fewer inputs.
     expect(bank.outputMultiplier).toBeLessThan(1);
     expect(bank.outputs[0].unitsPerOutput).toBe(1);
+  });
+
+  it("protects only the healthy product when the same plant supplies two glutted goods", () => {
+    const { fintech, bank } = glutWorld();
+    applyOversupplyCut(
+      [fintech, bank],
+      new Map([
+        ["financial_services", { offered: 1200, taken: 700, healthy: ["fintech", "fintech"] }],
+        ["software", { offered: 400, taken: 100, healthy: [] }],
+      ]),
+      rich
+    );
+    expect(fintech.outputs[0].unitsPerOutput).toBe(0.6);
+    expect(fintech.outputs[1].unitsPerOutput).toBeCloseTo(0.34);
+    expect(bank.outputMultiplier).toBeCloseTo(0.85);
   });
 
   it("does not cut when the glut has ended", () => {
@@ -139,12 +154,35 @@ describe("applyOversupplyCut", () => {
     });
     expect(scales.get("financial_services")).toBe(1);
     expect(supplyOf([fintech, bank])).toBe(1200);
-    // Fully served buyers: the same numbers still cut.
+    // Fully served buyers: the same numbers still trim smoothly at the 0.85 floor.
     const served = glutWorld();
     applyOversupplyCut([served.fintech, served.bank], last, rich, {
       "financial_services|world": 1,
     });
-    expect(supplyOf([served.fintech, served.bank])).toBeCloseTo(735, 6);
+    expect(supplyOf([served.fintech, served.bank])).toBeCloseTo(1020, 6);
+  });
+
+  it("keeps all company costs and scale order when only some products can be cut", () => {
+    const { bank } = glutWorld();
+    const software = plan("other", "bankCo", 2000, [output("software", 1)]);
+    const history = new Map([
+      ["software", { offered: 2000, taken: 2000 }],
+      ["financial_services", { offered: 600, taken: 300 }],
+      ["freight", { offered: 400, taken: 200 }],
+    ]);
+    const scales = applyOversupplyCut([bank, software], history, new Map([["bankCo", 160000]]));
+    // Cash covers the bank alone, but both sites draw from that same account.
+    expect([...scales]).toStrictEqual([
+      ["software", 1],
+      ["financial_services", 1],
+      ["freight", 1],
+    ]);
+    expect(bank.outputMultiplier).toBe(1);
+    const protectedSales = { ...history.get("financial_services")!, healthy: ["bank"] };
+    history.set("financial_services", protectedSales);
+    const protectedScales = applyOversupplyCut([bank, software], history, rich);
+    expect(protectedScales.get("financial_services")).toBe(0.85);
+    expect(bank.outputMultiplier).toBe(1);
   });
 
   it("leaves other goods and markets with no history alone", () => {

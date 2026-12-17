@@ -15,7 +15,8 @@ import {
   resolveTransactionApprovalMode,
 } from "./pendingTreasuryTransactions";
 import { PENDING_TXN_EXPIRY_TURNS } from "./proposalConstants";
-import type { PendingTreasuryTransaction, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PendingTreasuryTransaction } from "@/lib/db/types/pendingTreasuryTransaction";
 
 function makeParty(
   seed: Partial<PoliticalParty> = {}

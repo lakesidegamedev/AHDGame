@@ -22,28 +22,35 @@ import { turnoutForElection } from "@/lib/campaignTargeting/rules";
  */
 
 import { getDb } from "@/lib/mongodb";
-import { ObjectId } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 
-import type { State, VoteTurnSnapshot } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
+import type { VoteTurnSnapshot } from "@/lib/db/types/voteTally";
 import { UNIT_LEAN } from "@/lib/constants/states";
 import { loadApportionment } from "@/lib/elections/apportionment";
+import { fetchEnrichedCandidates } from "@/lib/elections/engine/candidateEnrichment";
 import {
-  fetchEnrichedCandidates,
   turnVoteWeight,
   resolveTurnWindow,
+  ELECTION_DAY_TURNS,
+  RAMP_TURNS,
+} from "@/lib/elections/engine/voteCalculations";
+import {
   PARTY_STRENGTH_BY_OFFICE,
-} from "@/lib/elections/engine";
-import { ELECTION_DAY_TURNS, RAMP_TURNS } from "@/lib/elections/engine/voteCalculations";
+  PRESIDENTIAL_SPOILER_RATE,
+} from "@/lib/elections/engine/constants";
 import { distributeVotesBySwingFlow } from "@/lib/elections/engine/voteDistributionSwingFlow";
 import {
   createLedgerSink,
   assembleNationalLedger,
   type FactorLedgerSnapshot,
 } from "@/lib/elections/engine/factorLedger";
-import { PRESIDENTIAL_SPOILER_RATE } from "@/lib/elections/engine/constants";
 import { type CountryId } from "@/lib/constants/countries";
 import { getCountryState } from "@/lib/countryState";
-import { getAllStateApprovalsForElection } from "@/lib/utils/getStateApprovalForElection";
+import {
+  getAllStateApprovalsForElection,
+  loadStateApprovalsForElection,
+} from "@/lib/utils/getStateApprovalForElection";
 import { resolvePresidentApproval } from "@/lib/elections/engine/presidentialCoattail";
 import {
   democraticHealthPressure,
@@ -59,11 +66,12 @@ import {
 } from "@/lib/elections/engine/economicReferendum";
 import { loadReferendumInputs } from "@/lib/elections/referendumInputs";
 import { loadResponseCredit } from "@/lib/elections/responseCredit";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { getPresidentialConsecutiveTerms } from "@/lib/elections/resolution/presidentialTenureLedger";
 
 import { BASE_APPROVAL } from "@/lib/utils/governmentApproval";
 import { getStateLean } from "@/lib/utils/demographics";
-import type { StatePartyOrg } from "@/lib/db/types";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import {
   scalePoolToRegistered,
   capTurnSliceToRemainingElectorate,
@@ -269,9 +277,9 @@ export async function accumulatePresidentVoteTurn(
   now: Date,
   calibration?: PresidentVoteTurnCalibration,
   /** "early": the half-hour results tick banks half of this turn's slice. */
-  options?: { slice?: "early" }
+  options?: { slice?: "early"; db?: Db }
 ): Promise<PresidentVoteTurnDryRun | void> {
-  const db = await getDb();
+  const db = options?.db ?? (await getDb());
 
   const [tally, candidates, election] = await Promise.all([
     electionVoteTalliesCollection(db).findOne({ electionId }),
@@ -325,7 +333,7 @@ export async function accumulatePresidentVoteTurn(
       stateRegistrationPoolCollection(db)
         .find({ stateId: { $in: uniqueStateIds } })
         .toArray(),
-      getAllStateApprovalsForElection(),
+      options?.db ? loadStateApprovalsForElection(db) : getAllStateApprovalsForElection(),
     ]);
 
   // Seeded snapshots for the granular substrate's legislation lean-drift fold.
@@ -380,6 +388,7 @@ export async function accumulatePresidentVoteTurn(
   const enriched = await fetchEnrichedCandidates(candidates, {
     includePartyPositions: true,
     countryId: (election.countryId ?? "US") as CountryId,
+    ...(options?.db ? { db } : {}),
   });
 
   // Major-party nominees carry their party's recognition into the general:
@@ -674,9 +683,13 @@ export async function accumulatePresidentVoteTurn(
       : [];
   let referendum: ReferendumResult | undefined;
   if (referendumScale !== 0 && referendumIncumbentCandidateIds.length > 0) {
-    const [miseryInputs, responseCredit] = await Promise.all([
+    const [miseryInputs, responseCredit, referendumConfig] = await Promise.all([
       loadReferendumInputs(db, electionCountryId),
       loadResponseCredit(db, electionCountryId, turnNumber),
+      gameConfigCollection(db).findOne(
+        { _id: "default" },
+        { projection: { consumerInflationExpectationsEnabled: 1 } }
+      ),
     ]);
     const referendumYear =
       eraYear.year ?? (gsDoc?.preset ? getStartingYearForPreset(gsDoc.preset) : null);
@@ -688,7 +701,11 @@ export async function accumulatePresidentVoteTurn(
             ? MONETARY_BASELINES[electionCountryId]?.targetInflation
             : undefined));
     referendum = computeEconomicReferendum(
-      { ...miseryInputs, inflationTargetPct: eraInflationTarget },
+      {
+        ...miseryInputs,
+        inflationTargetPct: eraInflationTarget,
+        strongerPriceInstability: referendumConfig?.consumerInflationExpectationsEnabled === true,
+      },
       incumbentConsecutiveTerms,
       gsDoc?.preset,
       responseCredit

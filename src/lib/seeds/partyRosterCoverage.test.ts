@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { selectPartyRosterForPreset } from "./ensureDefaultParties";
-import { frParties } from "./fr/frParties";
-import { itParties } from "./it/itParties";
-import { esParties } from "./es/esParties";
-import { seParties } from "./se/seParties";
-import { trParties } from "./tr/trParties";
-import { grParties } from "./gr/grParties";
-import { atParties } from "./at/atParties";
-import { fiParties } from "./fi/fiParties";
-import { ngParties } from "./ng/ngParties";
-import { brParties } from "./br/brParties";
+import { frParties } from "../countries/fr/data/frParties";
+import { itParties } from "../countries/it/data/itParties";
+import { esParties } from "../countries/es/data/esParties";
+import { seParties } from "../countries/se/data/seParties";
+import { trParties } from "../countries/tr/data/trParties";
+import { grParties } from "../countries/gr/data/grParties";
+import { atParties } from "@/lib/countries/at/data/atParties";
+import { fiParties } from "../countries/fi/data/fiParties";
+import { ngParties } from "../countries/ng/data/ngParties";
+import { brParties } from "../countries/br/data/brParties";
 
 const PRESETS = [
   "1953-default",

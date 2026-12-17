@@ -1,25 +1,21 @@
 import { statePopulationUpdate } from "@/lib/admin/seed/rules/statePopulationUpdate";
 import { withCampaignRules } from "@/lib/campaignTargeting/rules";
 import { ObjectId, type Db } from "mongodb";
-import type {
-  State,
-  PoliticalParty,
-  StateDemographics,
-  StateDemographicTurnout,
-  StatePartyOrg,
-  StateMetrics,
-  Election,
-  ElectedOfficial,
-  NPP,
-  NPPGender,
-  NPPEthnicity,
-} from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { Election } from "@/lib/db/types/election";
+import type { NPP, NPPGender, NPPEthnicity } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { resolveSeedPartyTier } from "@/lib/seeds/defaultPartyTiers";
 import { selectPoliticianImage, weightedRandomEthnicity } from "@/lib/npp/generator";
 import { getMajorPartiesForRegion } from "@/lib/constants/countries";
 import { UK_REGIONAL_COUNCIL_SEATS } from "@/lib/constants";
-import { getSeatIdFromElection } from "@/lib/seats";
+import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import { electionToLarpYear } from "@/lib/utils/formatters";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -62,7 +58,7 @@ export async function seedUKRegions(
 }
 
 export async function seedUKParties(db: Db, log: (msg: string) => void, preset?: string) {
-  const { ukParties } = await import("@/lib/seeds/uk/ukParties");
+  const { ukParties } = await import("@/lib/countries/uk/data/ukParties");
   const { isPartyValidForPreset, prunePresetMismatchedDefaultParties } =
     await import("@/lib/seeds/ensureDefaultParties");
 
@@ -115,7 +111,7 @@ export async function seedUKParties(db: Db, log: (msg: string) => void, preset?:
 }
 
 export async function seedNIParties(db: Db, log: (msg: string) => void) {
-  const { ukParties } = await import("@/lib/seeds/uk/ukParties");
+  const { ukParties } = await import("@/lib/countries/uk/data/ukParties");
   const { isPartyValidForPreset, prunePresetMismatchedDefaultParties } =
     await import("@/lib/seeds/ensureDefaultParties");
   // Respect the live preset gate — the DUP (founded 1971) must not be
@@ -174,8 +170,8 @@ export async function seedUKDemographics(
     await stateDemographicTurnoutCollection<Document>(db).deleteMany({ countryId: "UK" });
   }
   const { default: ukRegionDemographicsStatic } =
-    await import("@/lib/seeds/uk/ukRegionDemographics");
-  const { ukDemographicTurnout } = await import("@/lib/seeds/uk/ukDemographicTurnout");
+    await import("@/lib/countries/uk/data/ukRegionDemographics");
+  const { ukDemographicTurnout } = await import("@/lib/countries/uk/data/ukDemographicTurnout");
   const { calculateStateLeanForCache } = await import("@/lib/demographics/cachedStateLean");
   const is1991 = preset === "1991-default";
   const { ukRegionDemographics1991 } = is1991
@@ -256,7 +252,8 @@ export async function seedUKStatePartyOrg(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateUKStatePartyOrgs } = await import("@/lib/seeds/uk/ukStatePartyOrgCalculations");
+  const { calculateUKStatePartyOrgs } =
+    await import("@/lib/countries/uk/data/ukStatePartyOrgCalculations");
   const now = new Date();
   const orgs = await calculateUKStatePartyOrgs(db, activePreset);
   for (const org of orgs) {
@@ -290,17 +287,16 @@ export async function ensureMissingUKStatePartyOrgRows(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateUKStatePartyOrgs } = await import("@/lib/seeds/uk/ukStatePartyOrgCalculations");
+  const { calculateUKStatePartyOrgs } =
+    await import("@/lib/countries/uk/data/ukStatePartyOrgCalculations");
   const now = new Date();
   const orgs = await calculateUKStatePartyOrgs(db, activePreset);
 
   // ── Insert missing expected rows ──────────────────────────────────────────
   const ids = orgs.map((o) => o._id);
   const existing = await statePartyOrgCollection(db)
-    // _id is a string composite ("REGION_partyId") — cast for the typed filter.
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    .find({ _id: { $in: ids as any } } as any)
-    /* eslint-enable @typescript-eslint/no-explicit-any */
+    .find({ _id: { $in: ids } })
+
     .project<{ _id: string }>({ _id: 1 })
     .toArray();
   const existingIds = new Set(existing.map((r) => String(r._id)));
@@ -350,11 +346,7 @@ export async function seedUKStateMetrics(
   preset?: string
 ) {
   if (reset) {
-    // UK_REGION_IDS is string[] — MongoDB filter $in accepts string[] but the typed collection's
-    // _id infers as ObjectId in the UpdateFilter, requiring a cast here
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    await macroMetricsCollection<Document>(db).deleteMany({ _id: { $in: UK_REGION_IDS as any } });
-    /* eslint-enable @typescript-eslint/no-explicit-any */
+    await macroMetricsCollection(db).deleteMany({ _id: { $in: UK_REGION_IDS } });
   }
 
   // Resolve preset (explicit arg wins, else gameState, else 2019-default).
@@ -364,15 +356,15 @@ export async function seedUKStateMetrics(
   }
   const is1991 = activePreset === "1991-default";
 
-  const { ukStateMetrics } = await import("@/lib/seeds/uk/ukStateMetrics");
-  const { applyEra1991Adjustments } = await import("@/lib/seeds/reference/stateMetrics1991");
+  const { ukStateMetrics } = await import("@/lib/countries/uk/data/ukStateMetrics");
+  const { applyEra1991Adjustments } = await import("@/lib/countries/us/data/usStateMetrics1991");
   // There was no 1953 branch here at all, only 1991 — so a 1953 UK seeded its
   // MODERN metrics (London at medianIncome 42,000, costOfLiving 145,
   // lifeExpectancy 81.5, broadbandAccess 97). seedUKBaselines already handled
   // all three eras, so the decay targets were 1953 while the metrics were 2021
   // and the country spent hundreds of turns gliding down; anything outside the
   // adjusted set stayed modern for the life of the world.
-  const { applyEra1953Adjustments } = await import("@/lib/seeds/reference/stateMetricsEra1953");
+  const { applyEra1953Adjustments } = await import("@/lib/countries/us/data/usStateMetricsEra1953");
   const is1953Metrics = activePreset === "1953-default";
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
@@ -415,24 +407,22 @@ export async function seedUKBaselines(
   preset: string
 ) {
   if (reset) {
-    // UK_REGION_IDS is string[] — untyped collection filter requires cast for string _id array
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await stateBaselinesCollection<Document>(db).deleteMany({ _id: { $in: UK_REGION_IDS as any } });
+    await stateBaselinesCollection(db).deleteMany({ _id: { $in: UK_REGION_IDS } });
   }
-  const { ukStateBaselines } = await import("@/lib/seeds/uk/ukStateBaselines");
+  const { ukStateBaselines } = await import("@/lib/countries/uk/data/ukStateBaselines");
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
   const is1991 = preset === "1991-default";
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1991BaselineAdjustments } = is1991
-    ? await import("@/lib/seeds/reference/stateBaselines1991")
+    ? await import("@/lib/countries/us/data/usStateBaselines1991")
     : { applyEra1991BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   for (const raw of ukStateBaselines) {
     const adjusted = is1991
@@ -446,14 +436,8 @@ export async function seedUKBaselines(
     const overlay = getRegionMetricPresets("UK", String(raw._id), preset);
     const baseline = overlay ? applyMetricPresetToBaseline(adjusted, overlay) : adjusted;
     const { _id, ...baselineData } = baseline;
-    // _id is a string region key — untyped collection filter requires cast
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    await stateBaselinesCollection<Document>(db).updateOne(
-      { _id: _id as any },
-      { $set: baselineData },
-      { upsert: true }
-    );
-    /* eslint-enable @typescript-eslint/no-explicit-any */
+
+    await stateBaselinesCollection(db).updateOne({ _id }, { $set: baselineData }, { upsert: true });
   }
   log(`Seeded ${ukStateBaselines.length} UK region baselines (preset: ${preset})`);
 }
@@ -936,7 +920,7 @@ export async function seedUKGovernors2020(db: Db, reset: boolean, log: (msg: str
     );
   }
 
-  const { UK_FIRST_MINISTERS_2020 } = await import("@/lib/constants/historicalSeats");
+  const { UK_FIRST_MINISTERS_2020 } = await import("@/lib/constants/historicalSeatsTables");
   const { seedFromSeats } = await import("@/lib/npp/seedHistorical");
   const result = await seedFromSeats(db, UK_FIRST_MINISTERS_2020, "winners", {
     presetId: "2019-default",

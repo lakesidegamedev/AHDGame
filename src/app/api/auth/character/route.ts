@@ -74,6 +74,7 @@ async function handleGET(request?: Request) {
     const characterQuery = userDoc?.activeCharacterId
       ? { _id: userDoc.activeCharacterId, userId: new ObjectId(userId) }
       : { userId: new ObjectId(userId) };
+    // full-read(characters): The response exposes the complete current character document.
     const character = await charactersCollection(db).findOne(characterQuery);
 
     if (!character) {

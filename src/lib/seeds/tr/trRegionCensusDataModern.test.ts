@@ -13,7 +13,7 @@ import {
 } from "@/lib/countries/tr/data/trRegionCensusDataModern";
 import { getRegionCensusData } from "@/lib/seeds/regionCensusData";
 import { TR_GEOGRAPHY } from "@/lib/countries/tr/geography";
-import { trRegions } from "@/lib/seeds/tr/trRegions";
+import { trRegions } from "@/lib/countries/tr/data/trRegions";
 import { getTrModel } from "@/lib/countries/tr/layer1Model";
 
 const ids = trRegions.map((region) => region._id);

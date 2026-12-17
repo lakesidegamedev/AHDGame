@@ -10,9 +10,12 @@
  * its decision onto the shared `seatPresidentialExecutive` seating or a run-off
  * spawn.
  */
+import { logger } from "@/lib/observability/logger";
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type { Election, ElectionCandidate, ElectionVoteTally, Campaign } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { seatPresidentialExecutive } from "@/lib/elections/resolution/presidentExecutiveSeating";
 import {
   resolveNigeriaPresidentialResult,
@@ -141,9 +144,10 @@ export async function resolveNGPresidentElection(
     tally.totalVotesByUnit ?? {}
   );
   if (decision.outcome === "indeterminate") {
-    console.warn(
-      `[Turn] NG president election ${election._id}: indeterminate (no zone votes yet) — retry next turn`
-    );
+    logger.warn("Turn", "NG president election indeterminate; retrying next turn", {
+      electionId: election._id.toString(),
+      reason: "no zone votes yet",
+    });
     return false;
   }
 
@@ -157,15 +161,20 @@ export async function resolveNGPresidentElection(
     winnerCandidateId = decision.runoffCandidateIds.reduce((best, id) =>
       (totals[id] ?? 0) > (totals[best] ?? 0) ? id : best
     );
-    console.log(
-      `[Turn] NG president election ${election._id}: no zone-spread winner — run-off resolved to leading finalist ${winnerCandidateId}`
+    logger.info(
+      "Turn",
+      "NG president run-off resolved to leading finalist without a zone-spread winner",
+      { electionId: election._id.toString(), winnerCandidateId }
     );
   }
 
   const winnerCandidate = candidateMap.get(winnerCandidateId);
   if (!winnerCandidate) {
-    console.error(
-      `[Turn] NG president election ${election._id}: winner ${winnerCandidateId} has no ElectionCandidate — retry next turn`
+    logger.error(
+      "Turn",
+      "NG president winner has no ElectionCandidate; retrying next turn",
+      undefined,
+      { electionId: election._id.toString(), winnerCandidateId }
     );
     return false;
   }
@@ -187,10 +196,10 @@ export async function resolveNGPresidentElection(
       turn: currentTurn,
     });
   } catch (err) {
-    console.error(
-      `[Turn] NG president election ${election._id}: executive seating failed — will retry next turn`,
-      err
-    );
+    logger.error("Turn", "NG president seating failed; retrying next turn", err, {
+      electionId: election._id.toString(),
+      winnerCandidateId,
+    });
     await electionVoteTalliesCollection(db).updateOne(
       { electionId: election._id },
       { $set: { executiveSeatingPending: true, updatedAt: now } }
@@ -248,8 +257,9 @@ export async function resolveNGPresidentElection(
     });
   }
 
-  console.log(
-    `[Turn] NG president election ${election._id} resolved — candidate ${winnerCandidateId} seated`
-  );
+  logger.info("Turn", "NG president election resolved and winner seated", {
+    electionId: election._id.toString(),
+    winnerCandidateId,
+  });
   return true;
 }

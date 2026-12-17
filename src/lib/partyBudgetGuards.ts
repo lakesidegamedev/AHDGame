@@ -1,6 +1,6 @@
 import type { Collection, Db, Filter } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { PartyBudget } from "@/lib/db/types";
+import type { PartyBudget } from "@/lib/db/types/partyBudget";
 import type { TreasuryPresetId } from "@/lib/treasury/partyTreasuryPresets";
 import { partyBudgetCollection } from "@/lib/db/repositories/partyBudget";
 

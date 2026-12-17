@@ -4,7 +4,7 @@ import {
   ORG_BUILD_UNITS_PER_CLICK,
   ORG_LEGACY_UNITS_PER_PERCENT_MAX,
 } from "@/lib/constants/partyOrg";
-import type { StatePartyOrg } from "@/lib/db/types";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import {
   deriveOrganizationShares,
   resolveOrganizationUnits,

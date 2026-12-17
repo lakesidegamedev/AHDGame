@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { campaignAnchorToLocal } from "@/lib/campaigns/rules/currency";
@@ -22,9 +23,12 @@ import { pillClass } from "@/components/ui/selectedState";
 
 const FLIPFLOP_AXIS_LABELS = { economic: "Economic", social: "Social" } as const;
 import type { ActionCardProps, LoadingActionCardProps } from "../actionsTypes";
-import ActionExecuteRow from "./ActionExecuteRow";
 import { Delta } from "@/components/ui/Figure";
 import { formatMoney } from "@/lib/ui/numbers";
+
+const ActionExecuteRow = dynamic(() => import("./ActionExecuteRow"), {
+  loading: () => <div className="h-8 w-24 animate-pulse rounded bg-card-elevated" aria-hidden />,
+});
 
 const CARD_FRAME =
   "relative flex flex-col overflow-hidden rounded-xl border border-card-border bg-card transition-colors hover:border-foreground/20";

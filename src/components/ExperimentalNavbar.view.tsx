@@ -5,6 +5,7 @@ import type { ExperimentalNavbarViewContext } from "./ExperimentalNavbar";
 
 import { createPortal } from "react-dom";
 
+import { PageAlertBadge } from "./navbar/PageAlerts";
 import Link from "@/components/navbar/NavigationLink";
 import Image from "next/image";
 
@@ -35,7 +36,7 @@ import { PixelNavIcon } from "@/components/navbar/PixelNavIcon";
 
 import { ExperimentalMobileMenu } from "@/components/navbar/ExperimentalMobileMenu";
 
-import { pixelIconForLink } from "@/components/navbar/desktopNavModel";
+import { menuDestinations, pixelIconForLink } from "@/components/navbar/desktopNavModel";
 
 import { NavMailLink } from "@/components/navbar/NavMailLink";
 import { MobileDock } from "@/components/navbar/MobileDock";
@@ -54,6 +55,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
     characterProfile,
     charterEntry,
     clientShell,
+    phoneApp,
     closeAll,
     countryName,
     currentParty,
@@ -78,6 +80,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
     imperialCharacter,
     isImperialMode,
     justiceOffice,
+    centralBankOffice,
     megaPanel,
     mobileDock,
     mobileMenuOpen,
@@ -125,6 +128,30 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
     worldMenu,
     worldSubItems,
   } = context;
+
+  const notifications = showProfile ? (
+    <Link
+      href="/notifications"
+      aria-label={
+        unreadCount > 0
+          ? t("notifications.ariaUnread", { count: unreadCount })
+          : t("common.notifications")
+      }
+      aria-current={isNavActive(pathname, "/notifications") ? "page" : undefined}
+      title={t("common.notifications")}
+      className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-card-border bg-card text-muted transition-colors hover:text-foreground"
+    >
+      <PixelNavIcon name="bell" className="h-4 w-4" />
+      {unreadCount > 0 && (
+        <span
+          aria-hidden="true"
+          className="absolute -right-1 -top-1 min-w-[1.1rem] rounded-full border-2 border-card bg-primary px-1 text-center text-body-sm font-bold leading-4 text-primary-foreground"
+        >
+          {unreadBadgeLabel(unreadCount)}
+        </span>
+      )}
+    </Link>
+  ) : null;
 
   return (
     <>
@@ -193,6 +220,8 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                     <NavIcon name={item.icon} />
                   );
                   if (item.key) {
+                    const menu =
+                      context.desktopMenus[item.key as keyof typeof context.desktopMenus];
                     const isOpen = open === item.key;
                     return (
                       <div
@@ -210,6 +239,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                         >
                           {tabIcon}
                           <NavItemLabel>{item.label}</NavItemLabel>
+                          {menu && <PageAlertBadge hrefs={menuDestinations(menu)} />}
                           <NavItemChevron open={isOpen} />
                         </button>
                         {isOpen &&
@@ -438,6 +468,8 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                   <NavMailLink className="h-9 w-9 rounded-lg border border-card-border bg-card text-muted hover:text-foreground" />
                 )}
 
+                {notifications}
+
                 {/* Wallet */}
                 {showProfile && (
                   <Link
@@ -564,22 +596,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                 {showProfile && (
                   <NavMailLink className="h-9 w-9 rounded-lg border border-card-border bg-card text-foreground" />
                 )}
-                <Link
-                  href="/notifications"
-                  aria-label={
-                    unreadCount
-                      ? `${t("common.notifications")} (${unreadCount})`
-                      : t("common.notifications")
-                  }
-                  className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-card-border bg-card text-foreground transition-colors hover:bg-white/5"
-                >
-                  <PixelNavIcon name="bell" className="h-4 w-4" />
-                  {unreadCount > 0 && (
-                    <span className="absolute -right-1 -top-1 min-w-[1.1rem] rounded-full border-2 border-card bg-primary px-1 text-center text-body-sm font-bold leading-4 text-primary-foreground">
-                      {unreadBadgeLabel(unreadCount)}
-                    </span>
-                  )}
-                </Link>
+                {notifications}
                 <button
                   type="button"
                   onClick={() => {
@@ -605,6 +622,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                 {showProfile && (
                   <NavMailLink className="h-9 w-9 rounded-lg border border-card-border bg-card text-foreground" />
                 )}
+                {notifications}
                 {showProfile && user && (
                   <button
                     type="button"
@@ -612,13 +630,15 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                       void captureProductEvent("navigation_profile_opened", {
                         variant: experimentVariant,
                       });
-                      if (navigationVariant === "a")
+                      if (navigationVariant === "a" && !phoneApp)
                         void captureProductEvent("navigation_menu_opened", { variant: "control" });
                       setMobileProfileOpen((value) => !value);
-                      setMobileMenuOpen(navigationVariant !== "b");
+                      setMobileMenuOpen(navigationVariant !== "b" && !phoneApp);
                     }}
                     aria-label={t("common.profile")}
-                    aria-expanded={navigationVariant === "b" ? mobileProfileOpen : mobileMenuOpen}
+                    aria-expanded={
+                      navigationVariant === "b" || phoneApp ? mobileProfileOpen : mobileMenuOpen
+                    }
                     // No clipping or own border: the avatar draws its supporter frame
                     // around itself, and the clip cut it to a sliver (ticket 1386).
                     className="relative flex h-9 w-9 items-center justify-center rounded-lg"
@@ -673,6 +693,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
             <ExperimentalMobileMenu
               navigationVariant={navigationVariant}
               profileOnly={false}
+              dockNavigation={phoneApp}
               navItems={navItems}
               pathname={pathname}
               mobileSubOpen={mobileSubOpen}
@@ -698,6 +719,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
               activeElection={activeElection}
               cabinetOffice={cabinetOffice}
               justiceOffice={justiceOffice}
+              centralBankOffice={centralBankOffice}
               governorOffice={governorOffice}
               stateLegislatureLabel={stateLegislatureLabel}
               pageCountry={pageCountry}
@@ -717,9 +739,9 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
           )}
         </div>
       </nav>
-      {(navigationVariant === "b" || mobileDock) &&
-        mobilePortalReady &&
-        (mobileMenuOpen || mobileProfileOpen) &&
+      {mobilePortalReady &&
+        (((navigationVariant === "b" || mobileDock) && (mobileMenuOpen || mobileProfileOpen)) ||
+          (phoneApp && mobileProfileOpen)) &&
         createPortal(
           <div className="fixed inset-0 z-[70] lg:hidden" data-feedback-ignore="true">
             <button
@@ -763,6 +785,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
               <ExperimentalMobileMenu
                 navigationVariant="b"
                 profileOnly={mobileProfileOpen}
+                dockNavigation={phoneApp || mobileDock}
                 navItems={navItems}
                 pathname={pathname}
                 mobileSubOpen={mobileSubOpen}
@@ -788,6 +811,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                 activeElection={activeElection}
                 cabinetOffice={cabinetOffice}
                 justiceOffice={justiceOffice}
+                centralBankOffice={centralBankOffice}
                 governorOffice={governorOffice}
                 stateLegislatureLabel={stateLegislatureLabel}
                 pageCountry={pageCountry}

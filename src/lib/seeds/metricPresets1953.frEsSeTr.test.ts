@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { getRegionMetricPresets } from "@/lib/seeds/metricPresets";
-import { frRegionCensusData1953 } from "@/lib/seeds/fr/frRegionCensusData1953";
+import { frRegionCensusData1953 } from "@/lib/countries/fr/data/frRegionCensusData1953";
 import { esRegionCensusData1953 } from "@/lib/seeds/es/esRegionCensusData1953";
 import { seRegionCensusData1953 } from "@/lib/seeds/se/seRegionCensusData1953";
 import { trRegionCensusData1953 } from "@/lib/seeds/tr/trRegionCensusData1953";

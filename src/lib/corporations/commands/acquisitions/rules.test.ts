@@ -129,6 +129,30 @@ describe("acquisition balance sheet and bank loans", () => {
     expect(sheet.minimumPriceAnchor).toBe(300_000);
   });
 
+  it("keeps bond, IMF, and bank principal distinct while preserving the original floor", () => {
+    const sheet = acquisitionBalanceSheet({
+      ...base,
+      facilityDebtLocal: 60_000,
+      facilityFxRate: 2,
+      issuedBonds: [
+        { principalLocal: 100_000, fxRate: 1 },
+        { principalLocal: 80_000, fxRate: 4 },
+      ],
+      bankLoans: [{ outstandingLocal: 100_000, fxRate: 2 }],
+    });
+    expect(sheet.bondDebtAnchor).toBe(120_000);
+    expect(sheet.facilityDebtAnchor).toBe(30_000);
+    expect(sheet.debtAnchor).toBe(150_000);
+    expect(sheet.bankLoanDebtAnchor).toBe(50_000);
+    expect(sheet.minimumPriceAnchor).toBe(300_000);
+  });
+
+  it("rejects an invalid bond FX rate instead of silently understating debt", () => {
+    expect(() =>
+      acquisitionBalanceSheet({ ...base, issuedBonds: [{ principalLocal: 1000, fxRate: 0 }] })
+    ).toThrow(/incomplete financial values/);
+  });
+
   it("floors at zero when the loans exceed the assets", () => {
     const sheet = acquisitionBalanceSheet({
       ...base,

@@ -22,6 +22,7 @@ export function balanceSheetSegments(
     ["fund", "Index fund holdings", a.fundHoldingsValue],
     ["imf", "IMF facility loans", a.imfFacilityReceivablesValue],
     ["tech", "Technology", a.techAssetValue],
+    ["other", "Other estimated assets", a.otherAssetValue],
   ];
   const assets = assetLines
     .filter((line): line is [string, string, number] => isPositive(line[2]))
@@ -34,7 +35,7 @@ export function balanceSheetSegments(
       tone: SERIES_ORDER[i % SERIES_ORDER.length],
     }));
 
-  const { totalDebt, bondCount } = sheet.liabilities;
+  const { totalDebt, bondCount, bankLoanCount, debtBreakdown } = sheet.liabilities;
   const claims: LedgerSegment[] = [];
   if (isPositive(sheet.equity.bookValue)) {
     claims.push({
@@ -46,13 +47,64 @@ export function balanceSheetSegments(
     });
   }
   if (isPositive(totalDebt)) {
-    claims.push({
-      key: "debt",
-      label: `Bond debt, ${bondCount} ${bondCount === 1 ? "issue" : "issues"}`,
-      value: totalDebt,
-      display: fmt(totalDebt),
-      tone: "error",
-    });
+    const bondsVal = debtBreakdown?.bonds ?? 0;
+    const loansVal = debtBreakdown?.loans ?? 0;
+    const arrearsVal = debtBreakdown?.arrears ?? 0;
+    const imfVal = debtBreakdown?.imf ?? 0;
+    const hasSplit = debtBreakdown !== undefined && bondsVal + loansVal + arrearsVal + imfVal > 0;
+
+    if (hasSplit) {
+      if (isPositive(bondsVal)) {
+        claims.push({
+          key: "bond-debt",
+          label: `Bond debt, ${bondCount} ${bondCount === 1 ? "issue" : "issues"}`,
+          value: bondsVal,
+          display: fmt(bondsVal),
+          tone: "error",
+        });
+      }
+      if (isPositive(loansVal)) {
+        claims.push({
+          key: "bank-loans",
+          label:
+            typeof bankLoanCount === "number" && bankLoanCount > 0
+              ? `Bank loans, ${bankLoanCount} ${bankLoanCount === 1 ? "loan" : "loans"}`
+              : "Bank loans",
+          value: loansVal,
+          display: fmt(loansVal),
+          tone: "gold",
+        });
+      }
+      if (isPositive(arrearsVal)) {
+        claims.push({
+          key: "payables",
+          label: "Operating and tax payables",
+          value: arrearsVal,
+          display: fmt(arrearsVal),
+          tone: "muted",
+        });
+      }
+      if (isPositive(imfVal)) {
+        claims.push({
+          key: "imf-debt",
+          label: "IMF facility principal",
+          value: imfVal,
+          display: fmt(imfVal),
+          tone: "info",
+        });
+      }
+    } else {
+      claims.push({
+        key: "debt",
+        label:
+          bondCount > 0
+            ? `Bond debt, ${bondCount} ${bondCount === 1 ? "issue" : "issues"}`
+            : "Outstanding debt",
+        value: totalDebt,
+        display: fmt(totalDebt),
+        tone: "error",
+      });
+    }
   }
   return { assets, claims };
 }

@@ -8,7 +8,7 @@ import {
   bondRelianceValuationPenalty,
   rateLimitPrice,
   type SharePriceInput,
-} from "./sharePriceFormula";
+} from "../../corporations/sharePriceFormula";
 import { SHARE_PRICE_MAX_TURN_MOVE } from "@/lib/constants/corporations";
 import {
   MIN_SHARE_PRICE,

@@ -1,12 +1,13 @@
+import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 import type { Db } from "mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { CountryState } from "@/lib/db/types/countryState";
 import { COUNTRY_CONFIGS, COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { getAllCountryAccess } from "@/lib/countryAccess";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
-import { liveNationalGdpUnits, resolveRatioGdp } from "@/lib/budget/gdpDenominator";
+import { liveNationalGdpUnits, resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -128,13 +129,14 @@ export async function queryCountryBudget(db: Db, country: string) {
   const countryId = country.toUpperCase() as CountryId;
   if (!COUNTRY_CONFIGS[countryId]) return null;
 
-  const [budget, states] = await Promise.all([
+  const [budget, states, targets] = await Promise.all([
     federalBudgetCollection(db).findOne({
       _id: getNationalBudgetId(countryId),
     }),
     statesCollection<Pick<State, "gdp">>(db)
       .find({ countryId }, { projection: { gdp: 1 } })
       .toArray(),
+    loadResetTreasuryCashTargets(db, [countryId]),
   ]);
   if (!budget) return { found: false, countryId };
 
@@ -164,6 +166,7 @@ export async function queryCountryBudget(db: Db, country: string) {
     balance,
     balancePctGdp: ratioGdp > 0 ? Math.round((balance / ratioGdp) * 10_000) / 100 : null,
     treasuryBalance: finiteOrNull(budget.treasuryBalance),
+    treasuryCashLocal: finiteOrNull(targets.get(countryId)?.cashLocal ?? budget.treasuryCashLocal),
     debt: {
       principal: finiteOrNull(budget.debt?.principal),
       interestRate: finiteOrNull(budget.debt?.interestRate),

@@ -1,3 +1,4 @@
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { loadWorkforceSkillByState } from "@/lib/politicalLegislation/workforceSkillLoader";
 import { sectorEconomicRevenue } from "@/lib/corporations/sectorRevenueBasis";
 import { NextResponse } from "next/server";
@@ -26,6 +27,7 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { runtimeConfig } from "@/lib/config/runtime";
 
 const PAGE_SIZE = 10;
 
@@ -81,7 +83,31 @@ export async function GET(request: Request) {
     // Can't use db-level .sort({ revenue: -1 }) — sector.revenue is per-corp local
     // (v0.2.6), so comparing raw magnitudes mixes currencies. Fetch all, resolve
     // FX per corp, sort by anchor revenue, paginate in memory.
-    const allSectors = await corporateSectorsCollection(db).find(laneFilter).toArray();
+    const allSectors = await corporateSectorsCollection(db)
+      .find(laneFilter)
+      .project<
+        Pick<
+          CorporateSector,
+          | "_id"
+          | "corporationId"
+          | "stateId"
+          | "countryId"
+          | "revenue"
+          | "realizedRevenue"
+          | "currentGrowthRate"
+          | "growthRate"
+        >
+      >({
+        _id: 1,
+        corporationId: 1,
+        stateId: 1,
+        countryId: 1,
+        revenue: 1,
+        realizedRevenue: 1,
+        currentGrowthRate: 1,
+        growthRate: 1,
+      })
+      .toArray();
 
     const totalItems = allSectors.length;
     const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
@@ -169,7 +195,7 @@ export async function GET(request: Request) {
     const start = (clampedPage - 1) * PAGE_SIZE;
     const pageItems = rankedSectors.slice(start, start + PAGE_SIZE);
 
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+    const baseUrl = runtimeConfig.publicBaseUrlOrDefault();
     const sectorResults = pageItems.map(({ sector: s, revenueAnchor, liquidCurrencyCode }) => {
       const corp = corpMap.get(s.corporationId.toString());
       return {

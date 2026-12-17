@@ -19,6 +19,8 @@ import { SharePurchaseOrdersView } from "./SharePurchaseOrdersView";
 export function renderSharePurchaseModalView(context: SharePurchaseModalViewContext): ReactNode {
   const {
     activeBudget,
+    bankCashInternal,
+    bankCurrency,
     atMarketSide,
     autoConvertEnabled,
     buyAsCorp,
@@ -36,6 +38,7 @@ export function renderSharePurchaseModalView(context: SharePurchaseModalViewCont
     corpId,
     corpLimitAfterEscrow,
     corporation,
+    crossOwnershipCapMsg,
     dialogProps,
     error,
     estimatedFxFeeAnchor,
@@ -238,6 +241,15 @@ export function renderSharePurchaseModalView(context: SharePurchaseModalViewCont
 
           {/* ─── Body ────────────────────────────────────────────────────────── */}
           <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 space-y-4">
+            {crossOwnershipCapMsg && (buyAsCorp || limitAsCorp) && (
+              <div
+                role="status"
+                className="rounded-lg border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-body-sm text-foreground"
+              >
+                <span className="font-semibold">Competition Act cross-ownership cap: </span>
+                {crossOwnershipCapMsg}
+              </div>
+            )}
             {myHoldingTerms &&
               ((mode === "float" &&
                 atMarketSide === "sell" &&
@@ -301,6 +313,8 @@ export function renderSharePurchaseModalView(context: SharePurchaseModalViewCont
                 equityMarketPoolActive={corporation.equityMarketPoolActive === true}
                 personalCashAnchor={personalCashAnchor}
                 myCorpLiquidInternal={myCorpLiquidInternal}
+                bankCashInternal={bankCashInternal}
+                bankCurrency={bankCurrency}
                 myCorpLiquidCurrency={myCorpLiquidCurrency}
                 floatAvailable={floatAvailable}
                 maxBuyableShares={maxBuyableShares}

@@ -132,6 +132,8 @@ export function spendingPowerTopUps(input: {
   startTurn: number;
   rampTurns?: number;
   share?: number;
+  /** Optional per-country spending-power share overrides (e.g. M4 demand-scale ramp). */
+  shareByCountry?: ReadonlyMap<string, number>;
 }): SpendingPowerRow[] {
   const ramp = spendingPowerRamp(input);
   if (!(ramp > 0)) return [];
@@ -140,6 +142,7 @@ export function spendingPowerTopUps(input: {
     const state = input.stateById.get(w.stateId);
     const rate = input.localPerAnchorByCountry.get(w.countryId);
     if (!state || !(rate && rate > 0) || state.medianIncomeLocal == null) continue;
+    const countryShare = input.shareByCountry?.get(w.countryId);
     const target = spendingPowerTarget({
       population: state.population,
       medianIncomeAnchor: state.medianIncomeLocal / rate,
@@ -148,7 +151,7 @@ export function spendingPowerTopUps(input: {
         population: state.population,
         workingAgePopulation: state.workingAgePopulation,
       }),
-      share: input.share,
+      share: countryShare ?? input.share,
     });
     const income = input.incomeByWallet.get(w.accountId) ?? 0;
     const wanted = Math.max(0, target - (Number.isFinite(income) ? income : 0)) * ramp;

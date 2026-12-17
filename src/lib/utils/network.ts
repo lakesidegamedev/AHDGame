@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { timingSafeCompare } from "@/lib/api/timingSafeCompare";
 import { servicesConfig } from "@/lib/config/services";
+import { runtimeConfig } from "@/lib/config/runtime";
 
 // Loose IPv4/IPv6 shape check - just enough to reject empty strings, header
 // injection garbage, and multi-token junk that split(",") missed.
@@ -112,7 +113,7 @@ export function clientIpFromRequest(request: Request): string {
  * Get the base URL for redirects. Prefers NEXT_PUBLIC_BASE_URL, falls back to request origin.
  */
 export function getBaseUrl(request?: Request): string {
-  const envBase = process.env.NEXT_PUBLIC_BASE_URL;
+  const envBase = runtimeConfig.publicBaseUrl();
   if (envBase && envBase.startsWith("http")) {
     return envBase.replace(/\/$/, "");
   }

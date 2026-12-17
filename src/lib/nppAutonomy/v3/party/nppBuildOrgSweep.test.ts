@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { BUILD_ORG_BASE_PS_COST } from "@/lib/turn/politicalStrength/strengthConstants";
+import { BUILD_ORG_BASE_PS_COST } from "@/lib/politicalStrength/strengthConstants";
 import { clearOrgBuildSizeCache } from "@/lib/politicalStrength/orgBuildStateSize";
 import type { CountryId } from "@/lib/constants/countries";
 

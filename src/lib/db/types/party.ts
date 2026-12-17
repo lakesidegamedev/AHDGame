@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export type PartyLeadershipTitleKey = "chair" | "viceChair" | "treasurer";
 export type PartyLeadershipTitles = Partial<Record<PartyLeadershipTitleKey, string | null>>;
@@ -27,6 +27,7 @@ export interface ShadowCabinetAppointment {
 }
 
 export interface PoliticalParty {
+  stateProxyBuildRevision?: number;
   _id: ObjectId;
   /** Sequential ID for URLs - unique per country (e.g., /parties/1?country=us) */
   sequentialId: number;
@@ -41,6 +42,10 @@ export interface PoliticalParty {
   economicPosition: number;
   socialPosition: number;
   chairId: ObjectId | null;
+  /** Open only following a successful committee vote removing the chair. */
+  interimChairVacancy?: { removalId: ObjectId; openedAtTurn: number } | null;
+  /** Committee choice for the remainder of the current chair-election cycle. */
+  interimChair?: { characterId: ObjectId; vacancyId: ObjectId; electionId: ObjectId } | null;
   viceChairId: ObjectId | null;
   treasurerId: ObjectId | null;
   /** Optional display-only titles; absent or null values use the country default. */
@@ -161,6 +166,8 @@ export interface PoliticalParty {
   leadershipElectionMethod?: "party" | "committee" | "influence";
   /** Custom election duration in turns (168–420). Falls back to NATIONAL_ELECTION_DURATION_TURNS when unset. */
   customElectionDurationTurns?: number;
+  /** UK short duration for future national officer elections only. */
+  customUkLeadershipDurationTurns?: number;
   /**
    * Per-axis lockedUntilTurn for `positionShift` CommitteeProposals.
    * When a positionShift on an axis passes, that axis is locked for
@@ -268,6 +275,12 @@ export interface PoliticalParty {
    */
   pendingJoinRequests?: PartyJoinRequest[];
   /**
+   * Characters permanently banned from rejoining this party after expulsion
+   * (either by Chair purge or National Committee vote). Remains in force
+   * until explicitly revoked by the Chair or a committee unban vote.
+   */
+  expelledMembers?: PartyExpelledMember[];
+  /**
    * Shadow Cabinet appointments. When this party's
    * chair is the resolved Leader of the Opposition, they may name characters to
    * shadow versions of the country's cabinet posts. Keyed by cabinet position
@@ -293,4 +306,20 @@ export interface PartyJoinRequest {
   /** Requesting character's display name at request time (survives rename). */
   characterName: string;
   requestedAt: Date;
+}
+
+/**
+ * A character permanently banned from rejoining a party after expulsion.
+ * Keyed on `characterId`; removed only when the Chair or National Committee
+ * explicitly lifts the ban.
+ */
+export interface PartyExpelledMember {
+  characterId: ObjectId;
+  /** Display name at expulsion time so the ban roster renders without extra joins. */
+  characterName: string;
+  expelledAtTurn: number;
+  expelledAt: Date;
+  method: "purge" | "committee";
+  expelledByCharacterId?: ObjectId | null;
+  reason?: string;
 }

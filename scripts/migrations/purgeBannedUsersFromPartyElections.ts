@@ -35,7 +35,10 @@
 import { MongoClient, type Db, type ObjectId } from "mongodb";
 import * as dotenv from "dotenv";
 import * as path from "path";
-import type { Character, PoliticalParty, StatePartyOrg, User } from "../../src/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { User } from "@/lib/db/types/user";
 
 dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
 

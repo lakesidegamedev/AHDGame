@@ -55,4 +55,24 @@ describe("MergerReviewPanel (corporation side)", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/merger-reviews"));
     expect(container.textContent).toBe("");
   });
+
+  it("explains a deadline auto-block to the CEO without showing officeholder buttons", async () => {
+    vi.stubGlobal(
+      "fetch",
+      mockFetch({
+        involving: [
+          {
+            ...involving[0],
+            status: "blocked",
+            resolvedBy: "deadline",
+          },
+        ],
+      })
+    );
+    render(<MergerReviewPanel />);
+
+    expect(await screen.findByText("Blocked at deadline")).toBeTruthy();
+    expect(screen.getByText(/resubmit the deal for a new review/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Clear$/ })).toBeNull();
+  });
 });

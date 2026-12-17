@@ -6,6 +6,8 @@ import { fullMixBuildRoom } from "./buildDemandCapacity";
 export type ProductVerdict =
   /** Paid orders went unfilled and at least one new site would serve them. */
   | "waiting"
+  /** Paid orders went unfilled, with room for less than a whole new site. */
+  | "partial-room"
   /** Orders went unfilled, but idle or queued capacity already covers them. */
   | "idle-covers"
   /** Every paid order was filled. */
@@ -32,6 +34,7 @@ export type ReadoutSummary = "all-waiting" | "some-waiting" | "none-waiting" | "
 export interface MarketReadout {
   products: ProductReadout[];
   summary: ReadoutSummary;
+  hasUnfilledOrders: boolean;
   /** Sites that would sell every output they make. */
   fullMixFacilities: number | null;
 }
@@ -41,7 +44,8 @@ function verdictFor(row: BuildDemandRow, facilities: number | null): ProductVerd
   if (row.funded <= 0) return "no-orders";
   if (row.unmet <= 0) return "covered";
   if (facilities == null) return "unknown";
-  return facilities >= 1 ? "waiting" : "idle-covers";
+  if (facilities >= 1) return "waiting";
+  return (row.capacityUnits ?? 0) > 0 ? "partial-room" : "idle-covers";
 }
 
 /**
@@ -82,6 +86,7 @@ export function buildMarketReadout(
   return {
     products,
     summary,
+    hasUnfilledOrders: products.some((product) => (product.unmet ?? 0) > 0),
     fullMixFacilities: fullMix == null ? null : Math.floor(fullMix / perFacility),
   };
 }

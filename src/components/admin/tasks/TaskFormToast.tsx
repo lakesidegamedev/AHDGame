@@ -2,7 +2,7 @@
 
 import { InlineError } from "@/components/ui/InlineError";
 import { useState } from "react";
-import type { Task, TaskType, TaskPriority } from "@/lib/db/types";
+import type { Task, TaskType, TaskPriority } from "@/lib/db/types/task";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 function parseTags(input: string): string[] {

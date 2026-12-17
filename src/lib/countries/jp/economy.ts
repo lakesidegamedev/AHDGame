@@ -3,7 +3,7 @@ import type { OperatingSectorType } from "@/lib/constants/corporations";
 import type { LegalStructureId } from "@/lib/constants/legalStructures";
 import type { CurrencyCode, MonetaryBaseline } from "@/lib/constants/currencies";
 import type { EraMonetaryBaseline } from "@/lib/constants/monetaryEra";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import type { CountryEconomy } from "../contract";
 
 /**

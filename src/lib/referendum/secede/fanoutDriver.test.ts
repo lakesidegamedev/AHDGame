@@ -3,7 +3,7 @@ import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { applyFanout, buildFanoutContext } from "./fanoutDriver";
 import { SECEDE_FANOUT } from "./fanoutPolicy";
-import { scoRegions } from "@/lib/seeds/sco/scoRegions";
+import { scoRegions } from "@/lib/countries/sco/data/scoRegions";
 
 const ctx = buildFanoutContext("SCO", scoRegions);
 const scopeFor = (c: string) => SECEDE_FANOUT.find((s) => s.collection === c)!;

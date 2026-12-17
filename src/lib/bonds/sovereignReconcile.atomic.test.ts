@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reconcileSovereignDebt } from "./sovereign";
+import { reconcileSovereignDebt } from "./sovereignDebtReconcile";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 

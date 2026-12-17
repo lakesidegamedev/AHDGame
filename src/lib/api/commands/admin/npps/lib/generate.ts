@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { generateNPP, calculateQualityBonus, calculateNPPsToGenerate } from "@/lib/npp/generator";
-import type { NPP, Election, ElectionCandidate } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
 import type { CountryId } from "@/lib/constants/countries";
 import type { Db } from "@/lib/mongodb";
 import { getNextSequentialId } from "@/lib/db/sequentialId";

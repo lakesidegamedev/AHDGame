@@ -55,7 +55,7 @@ describe("country sovereign status", () => {
     render(<SovereignPanels />);
 
     // Every panel still renders its own content from the shared answer.
-    expect(await screen.findByText("Sovereign recovery — In progress")).toBeTruthy();
+    expect(await screen.findByText("Sovereign debt recovery")).toBeTruthy();
     await waitFor(() => expect(screen.getByText("1.10")).toBeTruthy());
 
     const sovereignCalls = fetchMock.mock.calls.filter(([url]) =>
@@ -76,11 +76,41 @@ describe("country sovereign status", () => {
     first.unmount();
 
     render(<SovereignRecoveryProgressPanel countryCode="US" />);
-    expect(await screen.findByText("Sovereign recovery — In progress")).toBeTruthy();
+    expect(await screen.findByText("Sovereign debt recovery")).toBeTruthy();
 
     expect(
       fetchMock.mock.calls.filter(([url]) => String(url).includes("/sovereign-status"))
     ).toHaveLength(1);
+  });
+
+  it("shows lingering credit and approval effects after fiscal recovery", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              ...payload(),
+              crisisState: "normal",
+              recoveryStartedAt: null,
+              aftermath: {
+                creditCeiling: "BB",
+                nextCreditStepTurn: 628,
+                expiresTurn: 964,
+                approvalPoints: -8.54,
+                gdpTurnsRemaining: 0,
+              },
+            })
+          )
+      )
+    );
+
+    render(<SovereignRecoveryProgressPanel countryCode="US" />);
+
+    expect(await screen.findByText("Sovereign default aftermath")).toBeTruthy();
+    expect(screen.getByText("BB until turn 628")).toBeTruthy();
+    expect(screen.getByText("-8.54 points, fading by turn 964")).toBeTruthy();
+    expect(screen.queryByText("Recovery floor")).toBeNull();
   });
 
   it("reports a failed read as no payload, so each panel keeps its own empty state", async () => {

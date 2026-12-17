@@ -15,7 +15,7 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { getDb } from "@/lib/mongodb";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { runWithDbSession, afterCommit } from "@/lib/db/sessionDb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
@@ -65,7 +65,7 @@ import { isUsResidentPoliticalRegion } from "@/lib/elections/statehoodAdmission"
 import {
   loadUsPoliticalStateIds,
   unplayableTerritoryHomeError,
-} from "@/lib/elections/usPoliticalHome";
+} from "@/lib/countries/us/politicalHome";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";

@@ -2,10 +2,8 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { ObjectId, type Db, type Document } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { getCountryIdForCurrency } from "@/lib/constants/currencies";
-import { getBankId } from "@/lib/centralBank/helpers";
 import type { SettlementResult } from "@/lib/banking/settlementJournal";
 import type { LocLedgerEntry } from "@/lib/db/types/locLedger";
 import type { TxInput } from "@/lib/financialTxLog/emit";
@@ -26,6 +24,8 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+
+export { locInterestCredits } from "./locInterestCredits";
 
 export interface LocEffect {
   locAfter?: Character["lineOfCredit"];
@@ -378,15 +378,6 @@ async function resumeLocRecord(
     status: "applied",
     appliedLegs: plan.effect.flows.map((_, i) => i),
   });
-}
-
-export function locInterestCredits(amounts: Partial<Record<CurrencyCode, number>>) {
-  return Object.entries(amounts)
-    .filter(([, amount]) => (amount ?? 0) > 0)
-    .map(([currency, amount]) => ({
-      bankId: getBankId(getCountryIdForCurrency(currency as CurrencyCode)),
-      increments: { reserveBalance: amount! },
-    }));
 }
 
 /** Prioritize durable bank owners, then the indexed queue, within one fixed budget. */

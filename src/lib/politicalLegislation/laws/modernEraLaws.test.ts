@@ -23,8 +23,8 @@ import {
 import { CN_LAWS } from "@/lib/countries/cn/data/cnLaws";
 import { DE_LAWS } from "@/lib/countries/de/data/deLaws";
 import { JP_LAWS } from "@/lib/countries/jp/data/jpLaws";
-import { UK_LAWS } from "./ukLaws";
-import { US_LAWS } from "./usLaws";
+import { UK_LAWS } from "../../countries/uk/data/ukLaws";
+import { US_LAWS } from "../../countries/us/data/usLaws";
 
 const BOOKS = {
   US: US_MODERN_ERA_LAWS,

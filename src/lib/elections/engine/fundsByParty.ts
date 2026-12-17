@@ -16,7 +16,7 @@
  */
 
 import type { Db, ObjectId } from "mongodb";
-import type { Campaign } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 
 /**

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { findMergedRegionMetricsManyForDisplay } from "@/lib/macroMetrics/displayMerge";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
-import type { MetricCategoryId, StateMetrics } from "@/lib/db/types";
+import type { MetricCategoryId, StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { State } from "@/lib/db/types/state";
 import { NATIONAL_SCOPE } from "@/lib/constants/nationalScope";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";

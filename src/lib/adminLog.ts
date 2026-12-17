@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/mongodb";
-import type { AdminLogCategory, AdminLogAction } from "@/lib/db/types";
+import type { AdminLogCategory, AdminLogAction } from "@/lib/db/types/adminLog";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
 import type { Document } from "mongodb";

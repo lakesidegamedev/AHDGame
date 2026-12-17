@@ -29,16 +29,24 @@ const ACTIONABLE_STATUSES = new Set([
 ]);
 
 function summarizeWhips(
-  existingWhips: Array<{ direction: string; attemptNumber: number; issuedByRole?: string }>
+  existingWhips: Array<{
+    direction: string;
+    attemptNumber: number;
+    issuedByRole?: string;
+    amendmentRevision?: number;
+  }>
 ): string {
   return existingWhips
     .slice()
     .sort((left, right) => left.attemptNumber - right.attemptNumber)
-    .map((whip) =>
-      whip.issuedByRole
+    .map((whip) => {
+      const base = whip.issuedByRole
         ? `${whip.direction.toUpperCase()} by ${whip.issuedByRole}`
-        : whip.direction.toUpperCase()
-    )
+        : whip.direction.toUpperCase();
+      return whip.amendmentRevision !== undefined
+        ? `${base} (Amendment #${whip.amendmentRevision})`
+        : base;
+    })
     .join(", ");
 }
 

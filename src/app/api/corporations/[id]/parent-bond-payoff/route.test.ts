@@ -681,3 +681,374 @@ describe("POST /api/corporations/[id]/parent-bond-payoff — unsupported transac
     expect(vi.mocked(emitTxBulk)).not.toHaveBeenCalled();
   });
 });
+
+describe("POST /api/corporations/[id]/parent-bond-payoff: conservation, funding split, and guards", () => {
+  it("excludes self-held units from debit, credits bond market pool for publicFloat, and pays institutional fund/NPP holders", async () => {
+    const parentCorpId = new ObjectId();
+    const targetCorpId = new ObjectId();
+    const fundId = new ObjectId();
+    const nppId = new ObjectId();
+    const bondId = new ObjectId();
+
+    const target = {
+      _id: targetCorpId,
+      name: "Prairie Lantern Mining & Resources",
+      countryId: "US",
+      liquidCapital: 900_000,
+      liquidCurrencyCode: "USD",
+    };
+    const parent = {
+      _id: parentCorpId,
+      name: "Parent Holdings",
+      countryId: "US",
+      liquidCapital: 100_000_000,
+      liquidCurrencyCode: "USD",
+    };
+
+    const { resolveCorporation, corporationQueryFromParamId } =
+      await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(resolveCorporation).mockResolvedValue({ ok: true, corporation: target } as never);
+    vi.mocked(corporationQueryFromParamId).mockReturnValue({ _id: parentCorpId } as never);
+    db.collectionMocks["corporations"]!.findOne.mockResolvedValue(parent as never);
+
+    // 10 total units ($10,000): 2 self-held (cancelled), 3 publicFloat ($3,000),
+    // 3 index fund ($3,000), 2 NPP ($2,000). Net external payoff = $8,000.
+    db.collectionMocks["bonds"]!.find.mockReturnValue(
+      makeCursor([
+        {
+          _id: bondId,
+          corporationId: targetCorpId,
+          currencyCode: "USD",
+          matured: false,
+          defaulted: false,
+          couponRate: 5,
+          totalIssued: 10_000,
+          publicFloat: 3,
+          holders: [
+            { corporationId: targetCorpId, units: 2 },
+            { fundId, units: 3 },
+            { nppId, units: 2 },
+          ],
+        },
+      ])
+    );
+    db.collectionMocks["exchangeRates"]!.find.mockReturnValue(
+      makeCursor([{ currencyCode: "USD", rate: 1 }])
+    );
+    db.collection("indexFunds").find.mockReturnValue(
+      makeCursor([{ _id: fundId, name: "US Index Fund", anchorCurrencyCode: "USD" }])
+    );
+    db.collection("indexFunds").bulkWrite.mockResolvedValue({
+      matchedCount: 1,
+      modifiedCount: 1,
+    } as never);
+    db.collection("npps").bulkWrite.mockResolvedValue({
+      matchedCount: 1,
+      modifiedCount: 1,
+    } as never);
+
+    const req = new Request(
+      `http://localhost/api/corporations/${targetCorpId.toString()}/parent-bond-payoff`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ parentCorporationId: parentCorpId.toString() }),
+      }
+    );
+    const { POST } = await import("./route");
+    const res = await POST(req, { params: Promise.resolve({ id: targetCorpId.toString() }) });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      paid: number;
+      paidByParent: number;
+      paidBySubsidiary: number;
+    };
+    expect(body.paid).toBe(8_000);
+    expect(body.paidByParent).toBe(8_000);
+    expect(body.paidBySubsidiary).toBe(0);
+
+    // Parent debited exactly net external face ($8,000), excluding the $2,000 self-held slice.
+    const corpUpdate = db.collectionMocks["corporations"]!.updateOne.mock.calls[0];
+    expect((corpUpdate![1] as { $inc: { liquidCapital: number } }).$inc.liquidCapital).toBe(-8_000);
+
+    // Bond market pool credited $3,000 for publicFloat units.
+    const poolUpdate = db.collectionMocks["bondMarketPools"]!.updateOne.mock.calls[0];
+    expect(poolUpdate).toBeDefined();
+    expect((poolUpdate![1] as { $inc: { cashLocal: number } }).$inc.cashLocal).toBe(3_000);
+
+    // Index fund credited $3,000 and NPP credited $2,000 via bulkWrite.
+    expect(db.collectionMocks["indexFunds"]!.bulkWrite).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks["npps"]!.bulkWrite).toHaveBeenCalledTimes(1);
+    const nppOps = db.collectionMocks["npps"]!.bulkWrite.mock.calls[0]![0] as Array<{
+      updateOne: { update: { $inc: { nppInvestmentCashAnchor: number } } };
+    }>;
+    expect(nppOps[0]!.updateOne.update.$inc.nppInvestmentCashAnchor).toBe(2_000);
+    const { emitTxBulk } = await import("@/lib/financialTxLog/emit");
+    const allEntries = vi.mocked(emitTxBulk).mock.calls.flatMap((c) => c[1] as unknown[]);
+    expect(
+      allEntries.some(
+        (e) =>
+          (e as { subjectType?: string; amount?: number }).subjectType === "fund" &&
+          (e as { amount?: number }).amount === 3_000
+      )
+    ).toBe(true);
+  });
+
+  it("splits debit across subsidiary and parent when fundingSource is subsidiary_first", async () => {
+    const parentCorpId = new ObjectId();
+    const targetCorpId = new ObjectId();
+    const charId = new ObjectId();
+
+    const target = {
+      _id: targetCorpId,
+      name: "Prairie Lantern Mining & Resources",
+      countryId: "US",
+      liquidCapital: 4_000,
+      liquidCurrencyCode: "USD",
+    };
+    const parent = {
+      _id: parentCorpId,
+      name: "Parent Holdings",
+      countryId: "US",
+      liquidCapital: 10_000,
+      liquidCurrencyCode: "USD",
+    };
+
+    const { resolveCorporation, corporationQueryFromParamId } =
+      await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(resolveCorporation).mockResolvedValue({ ok: true, corporation: target } as never);
+    vi.mocked(corporationQueryFromParamId).mockReturnValue({ _id: parentCorpId } as never);
+    db.collectionMocks["corporations"]!.findOne.mockImplementation(
+      async (query: { _id?: ObjectId }) => {
+        if (query._id?.equals(targetCorpId)) return target;
+        return parent;
+      }
+    );
+    db.collectionMocks["bonds"]!.find.mockReturnValue(
+      makeCursor([
+        {
+          _id: new ObjectId(),
+          corporationId: targetCorpId,
+          currencyCode: "USD",
+          matured: false,
+          defaulted: false,
+          couponRate: 6,
+          totalIssued: 7_000,
+          holders: [{ characterId: charId, units: 7 }],
+        },
+      ])
+    );
+    db.collectionMocks["exchangeRates"]!.find.mockReturnValue(
+      makeCursor([{ currencyCode: "USD", rate: 1 }])
+    );
+    db.collectionMocks["characters"]!.find.mockReturnValue({
+      project: vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([{ _id: charId, countryId: "US", name: "Alice" }]),
+      }),
+    });
+
+    const req = new Request(
+      `http://localhost/api/corporations/${targetCorpId.toString()}/parent-bond-payoff`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          parentCorporationId: parentCorpId.toString(),
+          fundingSource: "subsidiary_first",
+        }),
+      }
+    );
+    const { POST } = await import("./route");
+    const res = await POST(req, { params: Promise.resolve({ id: targetCorpId.toString() }) });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      paid: number;
+      paidBySubsidiary: number;
+      paidByParent: number;
+    };
+    expect(body.paid).toBe(7_000);
+    expect(body.paidBySubsidiary).toBe(4_000);
+    expect(body.paidByParent).toBe(3_000);
+    expect(body.paidBySubsidiary + body.paidByParent).toBe(body.paid);
+
+    const debitCalls = db.collectionMocks["corporations"]!.updateOne.mock.calls;
+    expect(debitCalls).toHaveLength(2);
+    expect((debitCalls[0]![0] as { _id: ObjectId })._id.equals(targetCorpId)).toBe(true);
+    expect((debitCalls[0]![1] as { $inc: { liquidCapital: number } }).$inc.liquidCapital).toBe(
+      -4_000
+    );
+    expect((debitCalls[1]![0] as { _id: ObjectId })._id.equals(parentCorpId)).toBe(true);
+    expect((debitCalls[1]![1] as { $inc: { liquidCapital: number } }).$inc.liquidCapital).toBe(
+      -3_000
+    );
+  });
+
+  it("rejects subsidiary_first when the target subsidiary has encumbered cash", async () => {
+    const parentCorpId = new ObjectId();
+    const targetCorpId = new ObjectId();
+    const target = {
+      _id: targetCorpId,
+      name: "Encumbered Sub",
+      countryId: "US",
+      liquidCapital: 10_000,
+      liquidCurrencyCode: "USD",
+      pendingOperatingCash: 500,
+    };
+    const parent = {
+      _id: parentCorpId,
+      name: "Parent Holdings",
+      countryId: "US",
+      liquidCapital: 100_000,
+      liquidCurrencyCode: "USD",
+    };
+
+    const { resolveCorporation, corporationQueryFromParamId } =
+      await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(resolveCorporation).mockResolvedValue({ ok: true, corporation: target } as never);
+    vi.mocked(corporationQueryFromParamId).mockReturnValue({ _id: parentCorpId } as never);
+    db.collectionMocks["corporations"]!.findOne.mockImplementation(
+      async (query: { _id?: ObjectId }) => {
+        if (query._id?.equals(targetCorpId)) return target;
+        return parent;
+      }
+    );
+    db.collectionMocks["bonds"]!.find.mockReturnValue(
+      makeCursor([
+        {
+          _id: new ObjectId(),
+          corporationId: targetCorpId,
+          currencyCode: "USD",
+          matured: false,
+          defaulted: false,
+          couponRate: 6,
+          totalIssued: 5_000,
+          publicFloat: 5,
+          holders: [],
+        },
+      ])
+    );
+    db.collectionMocks["exchangeRates"]!.find.mockReturnValue(
+      makeCursor([{ currencyCode: "USD", rate: 1 }])
+    );
+
+    const req = new Request(
+      `http://localhost/api/corporations/${targetCorpId.toString()}/parent-bond-payoff`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          parentCorporationId: parentCorpId.toString(),
+          fundingSource: "subsidiary_first",
+        }),
+      }
+    );
+    const { POST } = await import("./route");
+    const res = await POST(req, { params: Promise.resolve({ id: targetCorpId.toString() }) });
+    expect(res.status).toBe(400);
+    expect(db.collectionMocks["corporations"]!.updateOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks["bonds"]!.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("blocks payoff with 409 while a turn is actively processing", async () => {
+    const parentCorpId = new ObjectId();
+    const targetCorpId = new ObjectId();
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      isProcessing: true,
+      processingHeartbeatAt: new Date(),
+    });
+
+    const req = new Request(
+      `http://localhost/api/corporations/${targetCorpId.toString()}/parent-bond-payoff`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ parentCorporationId: parentCorpId.toString() }),
+      }
+    );
+    const { POST } = await import("./route");
+    const res = await POST(req, { params: Promise.resolve({ id: targetCorpId.toString() }) });
+    expect(res.status).toBe(409);
+    expect(db.collectionMocks["bonds"]!.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("includes reserved corporate share orders when checking parent ownership", async () => {
+    const parentCorpId = new ObjectId();
+    const targetCorpId = new ObjectId();
+    const target = {
+      _id: targetCorpId,
+      name: "Reserved Sub",
+      countryId: "US",
+      liquidCapital: 0,
+      liquidCurrencyCode: "USD",
+      totalShares: 100,
+      shareholders: [{ corporationId: parentCorpId, shares: 30 }],
+    };
+    const parent = {
+      _id: parentCorpId,
+      name: "Parent Holdings",
+      countryId: "US",
+      liquidCapital: 100_000,
+      liquidCurrencyCode: "USD",
+    };
+
+    const { resolveCorporation, corporationQueryFromParamId } =
+      await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(resolveCorporation).mockResolvedValue({ ok: true, corporation: target } as never);
+    vi.mocked(corporationQueryFromParamId).mockReturnValue({ _id: parentCorpId } as never);
+    db.collectionMocks["corporations"]!.findOne.mockResolvedValue(parent as never);
+    db.collection("shareOrders").find.mockReturnValue(
+      makeCursor([
+        {
+          corporationId: targetCorpId,
+          type: "sell",
+          status: "open",
+          placerCorporationId: parentCorpId,
+          sharesRemaining: 35,
+        },
+      ])
+    );
+    db.collectionMocks["bonds"]!.find.mockReturnValue(
+      makeCursor([
+        {
+          _id: new ObjectId(),
+          corporationId: targetCorpId,
+          currencyCode: "USD",
+          matured: false,
+          defaulted: false,
+          couponRate: 5,
+          totalIssued: 2_000,
+          publicFloat: 2,
+          holders: [],
+        },
+      ])
+    );
+    db.collectionMocks["exchangeRates"]!.find.mockReturnValue(
+      makeCursor([{ currencyCode: "USD", rate: 1 }])
+    );
+
+    const { acquirerOwnershipPercent } = await import("@/lib/corporations/corporateOwnership");
+    vi.mocked(acquirerOwnershipPercent).mockImplementationOnce((_pid, corp) => {
+      const held = (corp.shareholders ?? []).reduce((sum, h) => sum + (h.shares ?? 0), 0);
+      return (held / (corp.totalShares ?? 100)) * 100;
+    });
+
+    const req = new Request(
+      `http://localhost/api/corporations/${targetCorpId.toString()}/parent-bond-payoff`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ parentCorporationId: parentCorpId.toString() }),
+      }
+    );
+    const { POST } = await import("./route");
+    const res = await POST(req, { params: Promise.resolve({ id: targetCorpId.toString() }) });
+    expect(res.status).toBe(200);
+    expect(vi.mocked(acquirerOwnershipPercent)).toHaveBeenCalledWith(
+      parentCorpId,
+      expect.objectContaining({
+        shareholders: [expect.objectContaining({ corporationId: parentCorpId, shares: 65 })],
+      })
+    );
+  });
+});

@@ -30,7 +30,7 @@ function hostOf(headerValue: string | null): string | null {
 
 function allowedOriginHosts(): Set<string> {
   const hosts = new Set<string>();
-  const base = hostOf(process.env.NEXT_PUBLIC_BASE_URL ?? null);
+  const base = hostOf(runtimeConfig.publicBaseUrl() ?? null);
   if (base) hosts.add(base);
   for (const raw of (runtimeConfig.allowedOrigins() ?? "").split(",")) {
     const trimmed = raw.trim();

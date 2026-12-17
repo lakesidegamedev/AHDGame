@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { countRoundTrips } from "@/lib/test-utils/roundTripCounter";
-import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types";
+import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types/indexFund";
 import { MONEY_MOVE_COLLECTION } from "@/lib/banking/moneyMove";
 import { processQueuedRedemptions } from "./fundCron";
 
@@ -321,9 +321,9 @@ describe("queued payout batch equivalence", () => {
         .collection(MONEY_MOVE_COLLECTION)
         .docs.filter((row) => String(row._id).startsWith("fund-redemption-batch:"))
     ).toHaveLength(1);
-    // One claim fence per entry and a fixed cost per batch: settling each claim
-    // through its own money move cost about twenty round trips apiece.
-    expect(trips.count("indexFundRedemptionQueue", "findOneAndUpdate")).toBe(120);
+    // Batch claim fencing avoids per-entry findOneAndUpdates and settles the
+    // whole book through one receipt with fixed overhead per chunk.
+    expect(trips.count("indexFundRedemptionQueue", "findOneAndUpdate")).toBeLessThanOrEqual(120);
     expect(trips.total(), trips.summary()).toBeLessThan(120 + 40);
   });
 

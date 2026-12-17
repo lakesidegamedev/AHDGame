@@ -6,7 +6,7 @@
 
 import type { Db } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { BankingPolicySnapshot } from "./rules/policy";
 import {
   capturePrimaryUnderwritingCurrencySnapshot,

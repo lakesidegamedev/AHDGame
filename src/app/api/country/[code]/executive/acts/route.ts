@@ -13,7 +13,8 @@ import {
   type LedgerBillInput,
 } from "@/lib/executive/actsLedger";
 import { getExecutiveSurface } from "@/lib/constants/executiveSurface";
-import type { Bill, GovernorExecutiveOrder } from "@/lib/db/types";
+import type { GovernorExecutiveOrder } from "@/lib/db/types/governorExecutiveOrder";
+import type { Bill } from "@/lib/db/types/legislation";
 import type { CabinetMember, CabinetNomination } from "@/lib/db/types/cabinet";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import type { Document } from "mongodb";

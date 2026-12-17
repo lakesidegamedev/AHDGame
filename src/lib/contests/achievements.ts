@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
-import type { Achievement, CharacterAchievement } from "@/lib/db/types";
+import type { Achievement, CharacterAchievement } from "@/lib/db/types/achievement";
 import { invalidateRarityCache } from "@/lib/achievements/cache";
 import { getContestRoundsCollection } from "./collection";
 import { contestAchievementMilestones, type ContestPlacing } from "./rules/history";

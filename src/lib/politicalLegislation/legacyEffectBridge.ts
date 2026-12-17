@@ -51,7 +51,7 @@
  */
 import { getMetricDefinition } from "@/lib/constants/metricDefinitions";
 import { metricQualityRange } from "@/lib/corporations/sectorMetricMarginProfiles";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { MIN_CRISIS_DURATION_TURNS } from "@/lib/crises/crisisDuration";
 import { ADAPTER_TIER1 } from "./marginAdapter";
 

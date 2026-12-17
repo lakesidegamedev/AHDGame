@@ -6,7 +6,7 @@ import {
   INDEX_FUND_SEED_CASH_ANCHOR,
   INDEX_FUND_SEED_RESERVE_UNITS,
 } from "@/lib/indexFunds/unitAccounting";
-import type { IndexFund, IndexFundPosition } from "@/lib/db/types";
+import type { IndexFund, IndexFundPosition } from "@/lib/db/types/indexFund";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { indexFundPositionsCollection } from "@/lib/db/repositories/indexFundPositions";
 

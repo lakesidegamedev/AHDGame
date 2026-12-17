@@ -1,6 +1,7 @@
 /** Fund creation eligibility is shared by the command and the bank's action menu. */
 import type { Db } from "mongodb";
-import type { Corporation, GameState } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { GameState } from "@/lib/db/types/gameState";
 import { fundBankCharter, fundSponsorEligibility } from "./rules/eligibility";
 import { FUND_CHARTER_FEE_ANCHOR, FUND_MIN_SEED_CAPITAL_ANCHOR } from "./constants";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";

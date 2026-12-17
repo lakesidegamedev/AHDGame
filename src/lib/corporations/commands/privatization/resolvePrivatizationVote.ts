@@ -10,14 +10,11 @@ import {
 } from "@/lib/corporations/rules/holdingTerms";
 import { pendingStockTaxReceipt } from "@/lib/corporations/rules/stockTaxReceipt";
 import { buildPersonalBalanceInc } from "@/lib/currency/characterFunds";
-import type {
-  Character,
-  Corporation,
-  CorporationPrivatizationVote,
-  IndexFund,
-  NPP,
-  Shareholder,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation, Shareholder } from "@/lib/db/types/corporation";
+import type { CorporationPrivatizationVote } from "@/lib/db/types/corporationPrivatizationVote";
+import type { IndexFund } from "@/lib/db/types/indexFund";
+import type { NPP } from "@/lib/db/types/npp";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { PRIVATIZATION_FAILED_COOLDOWN_TURNS } from "@/lib/constants/corporations";
 import { shareholderVotingPower } from "@/lib/corporations/superShares";

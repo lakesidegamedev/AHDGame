@@ -13,7 +13,7 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
-import type { Union } from "@/lib/db/types";
+import type { Union } from "@/lib/db/types/union";
 import { organizeUnderground } from "@/lib/unions/commands/organizeUnderground";
 import { unionsCollection } from "@/lib/db/repositories/unions";
 

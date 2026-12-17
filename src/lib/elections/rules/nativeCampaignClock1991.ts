@@ -3,7 +3,7 @@
  * updates derived dates while retaining their rounds, receipts and status;
  * malformed native bounds stay untouched for their country's campaign owner.
  */
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { frozenBgAssemblyTurns } from "@/lib/countries/bg/rules/assemblyClock1991";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 

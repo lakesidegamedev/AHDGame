@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { migration } from "./2026-08-30-purge-retired-ru-metric-regions";
+import { migration } from "@/lib/countries/ru/data/2026-08-30-purge-retired-ru-metric-regions";
 
 function setup(count: number) {
   const db = createMockDb() as unknown as MockDb;

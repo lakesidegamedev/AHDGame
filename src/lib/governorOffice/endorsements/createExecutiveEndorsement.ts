@@ -2,7 +2,7 @@ import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import type { Db, ObjectId } from "mongodb";
 import { ObjectId as MongoObjectId } from "mongodb";
-import type { ExecutiveEndorsement } from "@/lib/db/types";
+import type { ExecutiveEndorsement } from "@/lib/db/types/executiveEndorsement";
 import { getExecutiveEndorseableElectionTypes, type CountryId } from "@/lib/constants/countries";
 import { GOVERNOR_ENDORSEMENT_ACTION_COST } from "@/lib/constants/governorOffice";
 import { getNationalStateId } from "@/lib/policy/nationalStateId";

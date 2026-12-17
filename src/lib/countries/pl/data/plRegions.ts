@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 /** Poland regions (1979; Gierek era, Solidarity imminent) — eight historic
  *  macro-regions grouping the voivodeships. pop ≈ 35.5M; gdp in millions of
  *  złoty. houseDistricts = Sejm seats, apportioned by population (sum = 460,

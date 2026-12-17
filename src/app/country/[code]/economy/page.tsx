@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { isCountryId } from "@/lib/country/countryIds";
+import { getEconomyIdentity } from "@/lib/constants/economyIdentity";
 import { publicPageMetadata } from "@/lib/siteMetadata";
 import { EconomyOutlookClient } from "./EconomyOutlookClient";
 
@@ -21,6 +23,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   });
 }
 
-export default function EconomicOutlookPage() {
-  return <EconomyOutlookClient />;
+export default async function EconomicOutlookPage({ params }: PageProps) {
+  const { code } = await params;
+  const normalizedCode = code.toUpperCase();
+  const countryId = isCountryId(normalizedCode) ? normalizedCode : "US";
+  return <EconomyOutlookClient countryId={countryId} identity={getEconomyIdentity(countryId)} />;
 }

@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { leadershipEligibilityFilters } from "./leadershipVoterFilter";
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import { applyOptionalCountryScope } from "@/lib/elections/party/nationalPartyElectionScope";
@@ -12,17 +13,19 @@ import type {
   NationalCommitteeElection,
   NationalCommitteeVote,
   NationalCommitteeCandidate,
-  PoliticalParty,
-} from "@/lib/db/types";
+} from "@/lib/db/types/nationalCommitteeElection";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { NationalPartyElectionPosition } from "@/lib/db/types/nationalPartyElection";
 import type { CountryId } from "@/lib/constants/countries";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
-import { createTurnBackedWindow } from "@/lib/time/turnBackedWindow";
+import { createTurnBackedWindow, hasTurnBackedWindowClosed } from "@/lib/time/turnBackedWindow";
 import { insertManyIgnoringDuplicateKey } from "@/lib/elections/duplicateKey";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nationalCommitteeCandidatesCollection } from "@/lib/db/repositories/nationalCommitteeCandidates";
 import { nationalCommitteeVotesCollection } from "@/lib/db/repositories/nationalCommitteeVotes";
 import { nationalCommitteeElectionsCollection } from "@/lib/db/repositories/nationalCommitteeElections";
+import { nationalPartyElectionsCollection } from "@/lib/db/repositories/nationalPartyElections";
 
 export const COMMITTEE_ELECTION_DURATION_TURNS = 168; // 168 turns = 1 week
 export const COMMITTEE_SIZE = 6; // Maximum committee members
@@ -139,7 +142,9 @@ export async function createMissingCommitteeElections(
   );
 
   if (toCreate.length > 0) {
-    console.log(`[NationalCommitteeElections] Created ${toCreate.length} missing elections`);
+    logger.info("NationalCommitteeElections", "Created missing elections", {
+      createdCount: toCreate.length,
+    });
   }
 
   return toCreate.length;
@@ -269,6 +274,26 @@ async function processCompletedCommitteeElectionsInTransaction(
     parties.map((p) => [`${p.countryId ?? "US"}:${String(p.sequentialId)}`, p])
   );
 
+  const committeePartyQueries = parties
+    .filter((p) => p.leadershipElectionMethod === "committee")
+    .map((p) => ({
+      partyId: String(p.sequentialId),
+      countryId: p.countryId ?? "US",
+    }));
+  const openLeadershipPositionsByParty = new Map<string, NationalPartyElectionPosition[]>();
+  if (committeePartyQueries.length > 0) {
+    const openNationalElections = await nationalPartyElectionsCollection(db)
+      .find({ status: "voting", $or: committeePartyQueries })
+      .toArray();
+    for (const open of openNationalElections) {
+      if (hasTurnBackedWindowClosed(open, currentTurn)) continue;
+      const key = `${open.countryId ?? "US"}:${open.partyId}`;
+      const positions = openLeadershipPositionsByParty.get(key) ?? [];
+      if (!positions.includes(open.position)) positions.push(open.position);
+      openLeadershipPositionsByParty.set(key, positions);
+    }
+  }
+
   const electionOps: {
     updateOne: { filter: { _id: ObjectId }; update: { $set: Record<string, unknown> } };
   }[] = [];
@@ -320,7 +345,10 @@ async function processCompletedCommitteeElectionsInTransaction(
       });
     }
 
+    const openLeadershipPositions = openLeadershipPositionsByParty.get(partyKey) ?? [];
     for (const winner of winners) {
+      const newlySeated = !previousCommitteeIds.some((prevId) => prevId.equals(winner.characterId));
+      const ballotPositions = newlySeated ? openLeadershipPositions : [];
       notifications.push(
         afterCommit(db, () =>
           notifyCommitteeElected(
@@ -328,7 +356,8 @@ async function processCompletedCommitteeElectionsInTransaction(
             partyId,
             electionCountryId,
             winner.characterName,
-            winner.voteCount
+            winner.voteCount,
+            ballotPositions
           )
         )
       );
@@ -354,10 +383,11 @@ async function processCompletedCommitteeElectionsInTransaction(
         )
       );
     }
-    console.log(
-      `[NationalCommitteeElections] ${electionCountryId}:${partyId} committee: ` +
-        `${winners.length} elected (${winners.map((w) => `${w.characterName}:${w.voteCount}`).join(", ")})`
-    );
+    logger.info("NationalCommitteeElections", "Committee winners elected", {
+      countryId: electionCountryId,
+      partyId,
+      winners: winners.map(({ characterName, voteCount }) => ({ characterName, voteCount })),
+    });
   }
 
   await nationalCommitteeElectionsCollection(db).bulkWrite(electionOps);
@@ -376,7 +406,9 @@ async function processCompletedCommitteeElectionsInTransaction(
   await Promise.all(notifications);
 
   if (endedElections.length > 0) {
-    console.log(`[NationalCommitteeElections] Resolved ${endedElections.length} elections`);
+    logger.info("NationalCommitteeElections", "Resolved ended elections", {
+      resolvedCount: endedElections.length,
+    });
   }
 
   return endedElections.length;
@@ -411,7 +443,11 @@ export async function processNationalCommitteeElections(
     await reconcileAllCoalitionChairs(db, effectiveNow);
     return { electionsCreated, electionsCompleted };
   } catch (error) {
-    console.error("[NationalCommitteeElections] Error:", error);
+    logger.error(
+      "NationalCommitteeElections",
+      "National committee election processing failed",
+      error
+    );
     return { electionsCreated: 0, electionsCompleted: 0 };
   }
 }
@@ -449,7 +485,8 @@ async function notifyCommitteeElected(
   partyId: string,
   countryId: CountryId,
   characterName: string,
-  voteCount: number
+  voteCount: number,
+  openLeadershipPositions: NationalPartyElectionPosition[] = []
 ): Promise<void> {
   const db = await getDb();
   const char = await charactersCollection(db).findOne({ _id: characterId });
@@ -468,6 +505,33 @@ async function notifyCommitteeElected(
       `with ${voteCount} votes. You now serve on this governing body.`,
     metadata: { partyId, countryId, voteCount },
   });
+
+  if (openLeadershipPositions.length > 0) {
+    const labels = openLeadershipPositions.map((p) => getPartyRoleLabel(countryId, p));
+    const positionList =
+      labels.length === 1
+        ? labels[0]
+        : `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`;
+    const title =
+      labels.length === 1
+        ? `${labels[0]} Election Open to Your Vote`
+        : "National Leadership Elections Open to Your Vote";
+    await createNotification({
+      userId: char.userId,
+      type: "committee_leadership_vote_eligible",
+      title,
+      message:
+        `You have been elected to the ${partyName} ${committeeLabel}. ` +
+        `Your party elects its national leadership by committee, so you can now vote in the open ${positionList} ` +
+        `${labels.length === 1 ? "election" : "elections"}. Cast your vote on the party page.`,
+      metadata: {
+        partyId,
+        countryId,
+        positions: openLeadershipPositions,
+        recipientCharacterId: char._id.toString(),
+      },
+    });
+  }
 }
 
 async function notifyCommitteeLost(

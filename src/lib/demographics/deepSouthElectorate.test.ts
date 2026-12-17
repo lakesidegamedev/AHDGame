@@ -21,7 +21,7 @@
  */
 import { describe, it, expect, beforeEach } from "vitest";
 import "@/lib/seeds/stateDemographics";
-import type { Layer1PositionOverlay, CensusGroupView } from "@/lib/db/types";
+import type { Layer1PositionOverlay, CensusGroupView } from "@/lib/db/types/demographics";
 import type { EnrichedCandidate } from "@/lib/elections/engine/types";
 import {
   buildGranularElectorateSubstrate,
@@ -31,7 +31,7 @@ import {
 } from "./granularElectorate";
 import { deriveGranularCellsGeneric, type GenericGranularDimInput } from "./granularCells";
 import { SOUTHERN_REALIGNMENT_CHECKPOINT } from "./eraCheckpoints";
-import { stateCensusData1953 } from "@/lib/seeds/stateCensusData1953";
+import { stateCensusData1953 } from "@/lib/countries/us/data/usStateCensusData1953";
 import { getConditionedOffsetsForYear } from "@/lib/seeds/eraPositionsForYear";
 import { conditionedOffsetsAtAnchor } from "@/lib/seeds/demographicCategories";
 

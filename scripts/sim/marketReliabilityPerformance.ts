@@ -4,7 +4,7 @@ import { performance } from "node:perf_hooks";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { routeEligibility } from "../../src/lib/market/producerMarket/routeRules";
-import { settleProducerMarket } from "../../src/lib/market/producerMarket/rules";
+import { settleProducerMarketOnHost } from "../../src/lib/market/producerMarket/settleProducerMarketHost";
 
 function equivalent(a: unknown, b: unknown, path = "result"): void {
   if (typeof a === "number" && typeof b === "number") {
@@ -75,7 +75,7 @@ async function main() {
     const oldResult = beforeMarket.settleProducerMarket(input);
     const beforeClearingMs = performance.now() - oldStart;
     const clearStart = performance.now();
-    const result = settleProducerMarket(input);
+    const result = settleProducerMarketOnHost(input);
     const clearingMs = performance.now() - clearStart;
     equivalent(result, oldResult);
     assert(calls <= 40 * 39, "Route checks must scale with country pairs, not plants");

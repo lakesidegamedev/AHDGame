@@ -6,7 +6,7 @@
  * creates the preset's default budget on first encounter so the country
  * starts accruing fiscal history immediately.
  */
-import type { Db } from "mongodb";
+import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import type { CountryId } from "@/lib/constants/countries";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
@@ -15,6 +15,24 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 
 /** Per-process dedup so the unexpected-miss warning fires once, not every turn. */
 const warnedUnexpectedMisses = new Set<string>();
+
+function warnUnexpectedMiss(countryId: CountryId, preset: string): void {
+  const dedupKey = `${preset}:${countryId}`;
+  if (warnedUnexpectedMisses.has(dedupKey)) return;
+  warnedUnexpectedMisses.add(dedupKey);
+  console.warn(
+    `[ensureFederalBudget] no default budget seed for ${countryId} under preset "${preset}"; ` +
+      `cannot self-heal (unexpected; see #2073 monetary coverage)`
+  );
+}
+
+function warnSeededDefault(countryId: string, budgetId: string, preset: string): void {
+  console.warn(
+    `[ensureFederalBudget] ${countryId} had a centralBanks doc but no federalBudget ` +
+      `(_id="${budgetId}") — seeded default from preset "${preset}". This world was ` +
+      `likely bootstrapped via a partial seed path; check scripts/seed-sandbox.ts.`
+  );
+}
 
 export async function ensureFederalBudget(
   db: Db,
@@ -32,14 +50,7 @@ export async function ensureFederalBudget(
   if (!defaultBudget) {
     // Preset-aware central-bank seeding (#2073) keeps known currency-only
     // countries out of this path. A miss here is therefore always unexpected.
-    const dedupKey = `${preset}:${countryId}`;
-    if (!warnedUnexpectedMisses.has(dedupKey)) {
-      warnedUnexpectedMisses.add(dedupKey);
-      console.warn(
-        `[ensureFederalBudget] no default budget seed for ${countryId} under preset "${preset}"; ` +
-          `cannot self-heal (unexpected; see #2073 monetary coverage)`
-      );
-    }
+    warnUnexpectedMiss(countryId, preset);
     return null;
   }
 
@@ -51,21 +62,11 @@ export async function ensureFederalBudget(
     { $setOnInsert: { ...budgetData, updatedAt: new Date() } },
     { upsert: true }
   );
-  console.warn(
-    `[ensureFederalBudget] ${countryId} had a centralBanks doc but no federalBudget ` +
-      `(_id="${budgetId}") — seeded default from preset "${preset}". This world was ` +
-      `likely bootstrapped via a partial seed path; check scripts/seed-sandbox.ts.`
-  );
+  warnSeededDefault(countryId, budgetId, preset);
   return (await getFederalBudgetCollection(db)).findOne({ _id: budgetId });
 }
 
-/**
- * Self-heal many countries at once. One projected `_id` read finds the budgets
- * that exist; only the missing ones go through `ensureFederalBudget`, so the
- * healing write and its warning are exactly the single-country path. On the
- * normal turn nothing is missing and this is one round trip instead of one
- * read per country.
- */
+/** Seed missing country budgets with one existence read and one guarded batch. */
 export async function ensureFederalBudgets(
   db: Db,
   countryIds: readonly CountryId[],
@@ -83,11 +84,33 @@ export async function ensureFederalBudgets(
         .toArray()
     ).map((budget) => String(budget._id))
   );
-  await Promise.all(
-    unique
-      .filter((_, index) => !present.has(budgetIds[index]!))
-      .map((countryId) => ensureFederalBudget(db, countryId, preset))
-  );
+  const missing = unique.filter((_, index) => !present.has(budgetIds[index]!));
+  if (missing.length === 0) return;
+  const { getInitialNationalBudgetsForPreset } = await import("@/lib/seeds/reference/budgets");
+  const defaults = getInitialNationalBudgetsForPreset(preset);
+  const updates: AnyBulkWriteOperation<FederalBudget>[] = [];
+  const seededTargets: Array<{ countryId: CountryId; budgetId: string }> = [];
+  for (const countryId of missing) {
+    const seed = defaults.find((budget) => budget.countryId === countryId);
+    if (!seed) {
+      warnUnexpectedMiss(countryId, preset);
+      continue;
+    }
+    const { _id, ...budgetData } = seed;
+    updates.push({
+      updateOne: {
+        filter: { _id },
+        update: { $setOnInsert: { ...budgetData, updatedAt: new Date() } },
+        upsert: true,
+      },
+    });
+    seededTargets.push({ countryId, budgetId: String(_id) });
+  }
+  if (updates.length)
+    await (await getFederalBudgetCollection(db)).bulkWrite(updates, { ordered: false });
+  for (const target of seededTargets) {
+    warnSeededDefault(target.countryId, target.budgetId, preset);
+  }
 }
 
 /**

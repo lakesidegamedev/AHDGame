@@ -22,9 +22,8 @@ import {
   getSectorTechEffects,
   getActiveTechDecadeIds,
   isTechNodeEffectExpired,
-  SLOT_PARENT,
-  type TechCorpView,
-} from "./selectors";
+} from "../../techTree/rules/selectors";
+import { SLOT_PARENT, type TechCorpView } from "./selectorsTables";
 
 const FUNDS = { rdScore: 999, cashAvailable: 1e12, cashCost: 0 };
 // Every node counts in full: the world starts in the earliest decade.

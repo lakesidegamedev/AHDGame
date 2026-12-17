@@ -75,8 +75,11 @@ describe("settleCrisisConsequences", () => {
     );
     expect(result).toEqual({ approvalWrites: 1, electionShifts: 1 });
     expect(approvalUpdates[0].filter).toMatchObject({ _id: "US" });
-    const delta = JSON.stringify(approvalUpdates[0].update);
-    expect(delta).toContain("-");
+    const write = JSON.stringify(approvalUpdates[0].update);
+    expect(write).toContain("nationalCrisisApproval");
+    expect(write).toContain(president.toString());
+    expect(write).toContain('"expiresAtTurn":88');
+    expect(write).not.toContain("approvalAdjustment");
     const ops = (modifierWrites.mock.calls[0] as unknown as [unknown[]])[0] as {
       updateOne: {
         update: {

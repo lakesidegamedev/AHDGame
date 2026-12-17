@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation, CorporateSector, GameState, SectorBuildOrder } from "@/lib/db/types";
+import type { Corporation, CorporateSector, SectorBuildOrder } from "@/lib/db/types/corporation";
+import type { GameState } from "@/lib/db/types/gameState";
 import { getSectorStrategies } from "@/lib/constants/sectorStrategies";
 import { STRATEGY_BUILD_SITE_PREFIX } from "@/lib/corporations/sectorLocation";
-import { getStrategyAvailability } from "@/lib/constants/techTree";
+import { getStrategyAvailability } from "@/lib/constants/techTree/strategyAvailability";
 import { DEFAULT_PROFIT_MARGIN } from "@/lib/constants/corporations";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import {

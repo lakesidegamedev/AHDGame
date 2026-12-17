@@ -1,5 +1,7 @@
 import type { Db } from "mongodb";
-import type { Election, ElectionVoteTally, State } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { State } from "@/lib/db/types/state";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { buildHuMixedPlan, type HuMixedPlan } from "./rules/mixedElectionPlan";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electionsCollection } from "@/lib/db/repositories/elections";

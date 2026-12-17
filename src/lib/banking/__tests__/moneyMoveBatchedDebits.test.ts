@@ -62,6 +62,67 @@ function fixture(count = 40) {
 }
 
 describe("independent debit batches", () => {
+  it("keeps credits behind both disjoint debit collections", async () => {
+    const memory = createInMemoryDb();
+    memory.seed("corporations", [
+      { _id: "company:1", balance: 0 },
+      { _id: "company:2", balance: 0 },
+      { _id: "company:payee", balance: 0 },
+    ]);
+    memory.seed("producerEconomyAccounts", [
+      { _id: "producer:1", balance: 10 },
+      { _id: "producer:2", balance: 10 },
+      { _id: "producer:payee", balance: 0 },
+    ]);
+    const legs: MoneyMove["legs"] = [
+      ...[1, 2].map((n) => ({
+        kind: "debit" as const,
+        collection: "corporations",
+        filter: { _id: `company:${n}` },
+        path: "balance",
+        amount: 5,
+        note: "producer debit",
+      })),
+      ...[1, 2].map((n) => ({
+        kind: "debit" as const,
+        collection: "producerEconomyAccounts",
+        filter: { _id: `producer:${n}` },
+        path: "balance",
+        amount: 5,
+        note: "producer debit",
+      })),
+      {
+        kind: "credit",
+        collection: "corporations",
+        filter: { _id: "company:payee" },
+        path: "balance",
+        amount: 10,
+        note: "producer credit",
+      },
+      {
+        kind: "credit",
+        collection: "producerEconomyAccounts",
+        filter: { _id: "producer:payee" },
+        path: "balance",
+        amount: 10,
+        note: "producer credit",
+      },
+    ];
+    const move: MoneyMove = {
+      key: "mixed-producer:1",
+      kind: "funded-producers",
+      record: { batchIndependentDebits: true },
+      legs,
+    };
+    expect((await applyMoneyMove(memory as never, move)).status).toBe("partial");
+    expect(
+      memory.collection("corporations").docs.find((row) => row._id === "company:payee")!.balance
+    ).toBe(0);
+    expect(
+      memory.collection("producerEconomyAccounts").docs.find((row) => row._id === "producer:payee")!
+        .balance
+    ).toBe(0);
+  });
   it("settles many independently funded purchases in a bounded number of database calls", async () => {
     const f = fixture();
     expect((await applyMoneyMove(f.db, f.move)).status).toBe("applied");

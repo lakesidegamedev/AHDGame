@@ -15,7 +15,7 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { z } from "zod";
 import type { Filter } from "mongodb";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { normalizeDiscordInviteUrl } from "@/lib/discord/invite";
 import { canActAsChair } from "@/lib/parties/actingChair";

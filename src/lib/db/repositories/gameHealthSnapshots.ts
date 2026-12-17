@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { GameHealthSnapshot } from "../types";
+import type { GameHealthSnapshot } from "@/lib/db/types/gameHealthSnapshot";
 import type { CollectionSource } from "./source";
 
 /**

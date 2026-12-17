@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import {
   getStateRoster,
   STATE_ROSTER_DEFAULT_PAGE_SIZE,
@@ -31,7 +31,10 @@ export async function GET(request: Request, { params }: RouteParams) {
     const stateId = id;
 
     const db = await getDb();
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { _id: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "State not found");
     }

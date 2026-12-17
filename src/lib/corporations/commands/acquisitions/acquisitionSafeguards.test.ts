@@ -9,7 +9,7 @@ import {
 import { referenceValuation } from "./referenceValuation";
 import { executeAgreedAcquisition } from "./executeAgreedAcquisition";
 import { controllerTransferBarrierError } from "./controllerTransferBarrier";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 vi.mock("@/lib/currency/featureFlag", () => ({ isForexEnabled: vi.fn().mockResolvedValue(false) }));
 vi.mock("@/lib/currency/corporationCapital", async (original) => ({
@@ -130,6 +130,40 @@ it("returns a fair acquisition's float payout to its funding pool exactly once",
   expect(
     (await w.db.collection("equityMarketPools").findOne({ _id: "USD" as never }))?.cashLocal
   ).toBe(1000 + expected);
+});
+
+it("separates cross-currency bond principal from IMF debt without changing the price floor", async () => {
+  const w = buildAcquisitionWorld({ price: 5_000_000 });
+  await w.db
+    .collection("corporations")
+    .updateOne({ _id: w.tgt }, { $set: { imfFacilityPrincipalOutstanding: 500_000 } });
+  w.memory.seed("bonds", [
+    {
+      _id: new ObjectId(),
+      corporationId: w.tgt,
+      currencyCode: "USD",
+      matured: false,
+      totalIssued: 1_000_000,
+      marketPrice: 1,
+      holders: [],
+    },
+    {
+      _id: new ObjectId(),
+      corporationId: w.tgt,
+      currencyCode: "GBP",
+      matured: false,
+      totalIssued: 2_000_000,
+      marketPrice: 1,
+      holders: [],
+    },
+  ]);
+  const value = await referenceValuation(w.db, await target(w));
+  expect(value.bondDebtAnchor).toBe(2_000_000);
+  expect(value.facilityDebtAnchor).toBe(500_000);
+  expect(value.debtAnchor).toBe(2_500_000);
+  expect(value.minimumPriceAnchor).toBe(2_500_000);
+  const result = await executeAgreedAcquisition({ db: w.db, offer: w.offer, currentTurn: 200 });
+  expect(result).toMatchObject({ ok: false, status: 400 });
 });
 
 it("nets issued debt against the assets of a subsidiary target", async () => {

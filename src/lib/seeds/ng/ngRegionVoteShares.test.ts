@@ -3,7 +3,7 @@ import {
   NG_REGION_VOTE_SHARES_1953,
   NG_REGION_VOTE_SHARES_1991,
   NG_REGION_VOTE_SHARES_2019,
-} from "./ngRegionVoteShares";
+} from "@/lib/countries/ng/data/ngRegionVoteShares";
 
 const ZONES = [
   "NORTH_WEST",

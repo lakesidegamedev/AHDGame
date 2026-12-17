@@ -62,6 +62,11 @@ const extractionRecipe = {
 };
 
 describe("scaledCommodityRates", () => {
+  it("reuses rates when every matching factor is neutral", () => {
+    const rates = { freight: 0.25 };
+    expect(scaledCommodityRates(rates, {})).toBe(rates);
+    expect(scaledCommodityRates(rates, { freight: 1, energy: 2 })).toBe(rates);
+  });
   it("scales the same rates, in the same order, as the entry-array form", () => {
     const factors = { vehicles: 1.08, electronics: 0.94, steel: 1.15, energy: 0.9 };
     for (const recipe of [manufacturerRecipe, extractionRecipe]) {

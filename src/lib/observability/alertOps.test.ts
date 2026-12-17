@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const fetchMock = vi.fn((_url?: unknown, _opts?: unknown) => Promise.resolve());
+const fetchMock = vi.fn((_url?: unknown, _opts?: unknown) =>
+  Promise.resolve(new Response(null, { status: 204 }))
+);
 
 vi.stubGlobal("fetch", fetchMock);
 
@@ -43,13 +45,26 @@ describe("observability/alertOps", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("swallows fetch failures silently", async () => {
-    fetchMock.mockRejectedValueOnce(new Error("network down"));
+  it("logs network failures without exposing the webhook URL", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    fetchMock.mockRejectedValueOnce(
+      new Error("network down: https://discord.com/api/webhooks/test")
+    );
     alertOps(new Error("fatal thing"), { level: "fatal" });
-    // Should not throw — just silently fail
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    // Wait for the promise to settle
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(log).toHaveBeenCalledExactlyOnceWith("[ops-alert] Webhook delivery failed", {});
+    log.mockRestore();
+  });
+
+  it("logs HTTP rejection without exposing the response body", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    fetchMock.mockResolvedValueOnce(new Response("redact this body", { status: 403 }));
+    alertOps(new Error("fatal thing"), { level: "fatal" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(log).toHaveBeenCalledExactlyOnceWith("[ops-alert] Webhook delivery failed", {
+      status: 403,
+    });
+    log.mockRestore();
   });
 
   it("truncates long error messages", () => {

@@ -1,8 +1,10 @@
+import { logger } from "@/lib/observability/logger";
 import { withCampaignRules } from "@/lib/campaignTargeting/rules";
-import type { Election, GameState } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
 import { getUkCommonsSeats } from "@/lib/constants/states";
 import { loadApportionment } from "@/lib/elections/apportionment";
-import { getSeatIdFromElection } from "@/lib/seats";
+import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
 import { pickNextCanonicalCycle, turnToWallClock } from "@/lib/elections/canonicalCycle";
 import {
@@ -83,9 +85,10 @@ export async function spawnHouseElection(db: Db, fromElection: Election, now: Da
     ctx,
   });
   if (!spawn) {
-    console.warn(
-      `[spawnHouseElection] no canonical cycle within gate for ${fromElection.state} after cycle ${fromElection.cycle}`
-    );
+    logger.warn("spawnHouseElection", "No canonical cycle within gate", {
+      state: fromElection.state,
+      previousCycle: fromElection.cycle,
+    });
     return;
   }
 
@@ -130,21 +133,19 @@ export async function spawnHouseElection(db: Db, fromElection: Election, now: Da
   const inserted = await electionsCollection(db).insertOne(
     withCampaignRules(newElection) as Election
   );
-  console.log(
-    `[Turn] House election spawned for ${fromElection.state} cycle ${spawn.cycle} status=${status} — id ${inserted.insertedId}`
-  );
+  logger.info("Turn", "House election spawned", {
+    state: fromElection.state,
+    cycle: spawn.cycle,
+    status,
+    electionId: inserted.insertedId.toString(),
+  });
 }
 
 /**
  * Spawn the next Commons election on the canonical LARP schedule. Called
  * from `generalResolution` when a regular or snap Commons cycle resolves.
  *
- * A snap resets the term clock: a resolving `snap_commons` anchors the next
- * regular at its endTurn + one term, and a regular spawned on that shifted
- * clock carries `shiftedScheduleEndTurn` so its own successor keeps counting
- * from it. Regular-to-regular transitions on the canonical calendar stay
- * canonical, so admin-accelerated prior cycles do NOT drag the calendar
- * forward. See `planNextLowerChamberCycle`.
+ * The scheduled deadline anchors the next term. A called snap resets the clock.
  */
 export async function spawnCommonsElection(
   db: Db,
@@ -172,19 +173,16 @@ export async function spawnCommonsElection(
     endTimeToTurn: (endTime) => endTimeToLarpTurn(endTime, now, currentTurn),
   });
   if (!plan) {
-    console.warn(
-      `[spawnCommonsElection] no canonical cycle within gate for ${fromElection.state} after cycle ${fromElection.cycle}`
-    );
+    logger.warn("spawnCommonsElection", "No canonical cycle within gate", {
+      state: fromElection.state,
+      previousCycle: fromElection.cycle,
+    });
     return;
   }
   const { spawn } = plan;
 
   const canonical = DEFAULT_DURATIONS.commons;
-  // Open the primary immediately: Commons' 5-year cycle (240 turns) far exceeds
-  // its 48h `durationHours`, so the canonical `startTurn` would otherwise land a
-  // long "Opens in X turns" dead zone after the prior general ends. Mirror
-  // `spawnBundestagElection` — the primary fills the gap while `primaryEndTurn` /
-  // `endTurn` stay canonical so the general still lands on its real-world year.
+  // Open the primary immediately so players can campaign throughout the term.
   const primaryEndTime = turnToWallClock(spawn.primaryEndTurn, now, currentTurn);
   const endTime = turnToWallClock(spawn.endTurn, now, currentTurn);
   const status: "active" | "upcoming" = "active";
@@ -222,7 +220,10 @@ export async function spawnCommonsElection(
   const inserted = await electionsCollection(db).insertOne(
     withCampaignRules(newElection) as Election
   );
-  console.log(
-    `[Turn] Commons election spawned for ${fromElection.state} cycle ${spawn.cycle} status=${status} — id ${inserted.insertedId}`
-  );
+  logger.info("Turn", "Commons election spawned", {
+    state: fromElection.state,
+    cycle: spawn.cycle,
+    status,
+    electionId: inserted.insertedId.toString(),
+  });
 }

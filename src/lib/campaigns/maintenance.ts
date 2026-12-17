@@ -1,4 +1,4 @@
-import type { Campaign } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
 import type { DowngradeEntry } from "./autoDowngrade";
 import {
   getMaintenanceCost,

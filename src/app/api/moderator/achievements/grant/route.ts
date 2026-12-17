@@ -37,7 +37,10 @@ export async function POST(request: Request) {
     const earnedAs = parsed.data.earnedAs || undefined;
     const db = await getDb();
 
-    const character = await charactersCollection(db).findOne({ _id: new ObjectId(characterId) });
+    const character = await charactersCollection(db).findOne(
+      { _id: new ObjectId(characterId) },
+      { projection: { userId: 1, name: 1 } }
+    );
     if (!character) {
       return errorResponse(404, "Character not found");
     }

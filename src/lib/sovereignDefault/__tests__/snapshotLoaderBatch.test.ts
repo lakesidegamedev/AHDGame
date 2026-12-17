@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { loadCountrySovereignSnapshot, loadCountrySovereignSnapshots } from "../snapshotLoader";
 
@@ -159,6 +160,23 @@ function countingDb(memory: ReturnType<typeof createInMemoryDb>) {
 describe("loadCountrySovereignSnapshots", () => {
   const countries = ["US", "UK", "FR", "DE", "ZZ"];
 
+  it("keeps the auction issuance and budget from the same transaction", async () => {
+    const memory = world();
+    const { db, reads } = countingDb(memory);
+    const budget = await federalBudgetCollection(db).findOne({ _id: "federal" });
+    if (!budget) throw new Error("Missing test budget");
+    const expected = await loadCountrySovereignSnapshot(db, "US", TURN);
+    reads.length = 0;
+    const value = await loadCountrySovereignSnapshot(db, "US", TURN, {
+      budget,
+      requiredIssuance: 123000,
+    });
+    expect(value).toEqual({ ...expected, requiredIssuance: 123000 });
+    expect(reads).not.toContain("federalBudget");
+    expect(reads).not.toContain("bondMarketPools");
+    expect(reads.filter((name) => name === "bonds")).toHaveLength(1);
+  });
+
   it("assembles the same snapshot the single-country loader does, for every country", async () => {
     const memory = world();
     const db = memory as unknown as Db;
@@ -207,6 +225,40 @@ describe("loadCountrySovereignSnapshots", () => {
     expect(batched.reads).toHaveLength(6);
     expect(new Set(batched.reads).size).toBe(6);
     expect(single.reads.length).toBeGreaterThan(20);
+  });
+
+  it("includes foreign denominations and missing issuers in the shared rollover read", async () => {
+    const memory = world();
+    const active = { issuerType: "sovereign", matured: false, defaulted: false };
+    memory.seed("bonds", [
+      { ...active, countryId: "FR", currencyCode: "GBP", maturityTurn: TURN, totalIssued: 100 },
+      { ...active, currencyCode: "GBP", maturityTurn: TURN + 1, totalIssued: 200 },
+      {
+        ...active,
+        countryId: "ZZ",
+        currencyCode: "GBP",
+        maturityTurn: TURN + 11,
+        totalIssued: 300,
+      },
+      {
+        ...active,
+        countryId: "UK",
+        currencyCode: "GBP",
+        maturityTurn: TURN + 12,
+        totalIssued: 400,
+      },
+      { ...active, countryId: "UK", currencyCode: "GBP", maturityTurn: TURN - 1, totalIssued: 500 },
+      { ...active, currencyCode: "GBP", maturityTurn: TURN, totalIssued: -800 },
+      { ...active, defaulted: true, currencyCode: "GBP", maturityTurn: TURN, totalIssued: 900 },
+    ]);
+    const { db, reads } = countingDb(memory);
+    const rollover = new Map<string, number>();
+    const snapshots = await loadCountrySovereignSnapshots(db, ["UK"], TURN, rollover);
+    expect(rollover).toEqual(new Map([["GBP", 600]]));
+    expect(reads.filter((name) => name === "bonds")).toHaveLength(1);
+    expect(snapshots.get("UK")).toEqual(
+      await loadCountrySovereignSnapshot(memory as unknown as Db, "UK", TURN)
+    );
   });
 
   it("returns nulls without reading when no requested code is a real country", async () => {

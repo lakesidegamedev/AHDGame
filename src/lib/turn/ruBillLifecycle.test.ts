@@ -8,7 +8,7 @@ vi.mock("@/lib/db/sessionDb", () => ({
 import { ObjectId, type Db } from "mongodb";
 import { describe, expect, it, vi } from "vitest";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import { processRussian1991Bills } from "./ruBillLifecycle";
+import { processRussian1991Bills } from "../countries/ru/billLifecycle";
 
 vi.mock("@/lib/notifications", () => ({
   createNotifications: vi.fn().mockResolvedValue(undefined),

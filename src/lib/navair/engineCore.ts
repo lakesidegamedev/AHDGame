@@ -50,7 +50,7 @@ interface MissionWeights {
   desc: string;
 }
 
-const NAVAL_MISSIONS = R.NAVAL_MISSIONS as unknown as Record<string, MissionWeights>;
+const NAVAL_MISSIONS: Readonly<Record<string, MissionWeights | undefined>> = R.NAVAL_MISSIONS;
 
 /** Naval mission weights, or undefined when the mission is not a naval one. */
 function navalMission(mission: NavairMission | null | undefined): MissionWeights | undefined {

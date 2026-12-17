@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { editorConfigFromSeed } from "./derive";
 import { computeDerivedComposition } from "./preview";
 import { censusStateLean } from "@/lib/demographics/censusLean";
-import { stateCensusData } from "@/lib/seeds/stateCensusData";
+import { stateCensusData } from "@/lib/countries/us/data/usStateCensusData";
 import type { Layer1Config } from "@/lib/seeds/stateDemographics";
 
 const CFG = (stateCensusData as unknown as Record<string, Layer1Config>).CA;

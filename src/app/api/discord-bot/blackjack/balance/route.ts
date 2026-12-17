@@ -43,10 +43,13 @@ export async function GET(request: Request) {
     }
 
     const [character, forexEnabled, state] = await Promise.all([
-      charactersCollection(db).findOne({
-        userId: user._id,
-        ...(user.activeCharacterId ? { _id: user.activeCharacterId } : {}),
-      }),
+      charactersCollection(db).findOne(
+        {
+          userId: user._id,
+          ...(user.activeCharacterId ? { _id: user.activeCharacterId } : {}),
+        },
+        { projection: { _id: 1, name: 1, countryId: 1, cashOnHand: 1, currencyBalances: 1 } }
+      ),
       isForexEnabled(),
       gameStateCollection(db).findOne({ _id: "current" }, { projection: { preset: 1 } }),
     ]);

@@ -11,7 +11,10 @@
  * so "against" is the conservative default whenever there is no usable signal.
  */
 import type { Db } from "@/lib/mongodb";
-import type { ElectedOfficial, NPP, PoliticalParty, SpeakerVacateMotion } from "@/lib/db/types";
+import type { SpeakerVacateMotion } from "@/lib/db/types/leadership";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { resolvePartyTier } from "@/lib/parties/partyTier";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";

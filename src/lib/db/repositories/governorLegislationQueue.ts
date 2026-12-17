@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { GovernorQueuedBill } from "../types";
+import type { GovernorQueuedBill } from "@/lib/db/types/governorQueuedBill";
 import type { CollectionSource } from "./source";
 
 /**

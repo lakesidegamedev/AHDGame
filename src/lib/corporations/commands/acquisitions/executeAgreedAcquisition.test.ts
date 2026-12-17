@@ -61,29 +61,77 @@ describe("executeAgreedAcquisition", () => {
     }
   );
 
-  it("blocks acquiring a target with outstanding bonds", async () => {
+  it("assumes the target’s bonds and retires only the buyer-held units on replay", async () => {
     const w = buildAcquisitionWorld();
-    w.memory.seed("bonds", [{ _id: new ObjectId(), corporationId: w.tgt, matured: false }]);
-    const r = await executeAgreedAcquisition({
+    const bondId = new ObjectId();
+    const now = new Date("2040-01-01T00:00:00Z");
+    w.memory.seed("gameState", [{ _id: "current", worldEpochId: "same-world", currentTurn: 200 }]);
+    const outside = { characterId: w.charA, units: 3 };
+    w.memory.seed("bonds", [
+      {
+        _id: bondId,
+        corporationId: w.tgt,
+        issuerName: "TargetCo",
+        currencyCode: "GBP",
+        faceValue: 1_000,
+        totalIssued: 10_000,
+        unsoldUnits: 1,
+        publicFloat: 5,
+        holders: [{ corporationId: w.acq, units: 2 }, outside],
+        couponRate: 6.5,
+        maturityTurn: 320,
+        matured: false,
+        updatedAt: now,
+      },
+    ]);
+    const request = { db: w.db, offer: w.offer as never, currentTurn: 200 };
+    expect(await executeAgreedAcquisition(request)).toMatchObject({ ok: true });
+    expect(await executeAgreedAcquisition(request)).toMatchObject({ ok: true });
+    expect((await readBalances(w)).targetGone).toBe(true);
+    expect(await w.memory.collection("bonds").findOne({ _id: bondId })).toMatchObject({
+      corporationId: w.acq,
+      currencyCode: "GBP",
+      totalIssued: 8_000,
+      publicFloat: 5,
+      holders: [outside],
+      couponRate: 6.5,
+      maturityTurn: 320,
+    });
+    expect(
+      await w.memory.collection("acquisitionSettlements").findOne({ _id: w.offerId })
+    ).toMatchObject({
+      shellDeleted: true,
+      bondManifest: { bonds: [expect.objectContaining({ buyerUnitsRetired: 2, cashToBuyer: 0 })] },
+    });
+  });
+
+  it("refuses a reserved bond before the buyer pays", async () => {
+    const w = buildAcquisitionWorld();
+    w.memory.seed("bonds", [
+      {
+        _id: new ObjectId(),
+        corporationId: w.tgt,
+        totalIssued: 1_000,
+        publicFloat: 0,
+        matured: false,
+        holders: [{ characterId: w.charA, units: 1, saleIntentId: new ObjectId() }],
+      },
+    ]);
+    const result = await executeAgreedAcquisition({
       db: w.db,
       offer: w.offer as never,
       currentTurn: 200,
     });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toMatch(/outstanding bonds/i);
-    const balances = await readBalances(w);
-    expect(balances.targetGone).toBe(false);
-    expect(balances.acquirer).toBe(ACQUIRER_CASH);
-    expect(
-      await w.memory.collection("acquisitionSettlements").countDocuments({ _id: w.offerId })
-    ).toBe(0);
+    expect(result).toMatchObject({ ok: false, status: 409 });
+    expect(await readBalances(w)).toMatchObject({ targetGone: false, acquirer: ACQUIRER_CASH });
   });
 
-  it("blocks acquiring a target that holds equity in other corporations", async () => {
+  it("transfers a target's cross-corporation equity to the acquirer on merge", async () => {
     const w = buildAcquisitionWorld();
+    const elsewhereId = new ObjectId();
     w.memory.seed("corporations", [
       {
-        _id: new ObjectId(),
+        _id: elsewhereId,
         name: "ElsewhereCo",
         liquidCapital: 0,
         countryId: "US",
@@ -95,8 +143,18 @@ describe("executeAgreedAcquisition", () => {
       offer: w.offer as never,
       currentTurn: 200,
     });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toMatch(/equity in other corporations/i);
+    expect(r.ok).toBe(true);
+    const elsewhere = await w.memory.collection("corporations").findOne({ _id: elsewhereId });
+    expect(
+      (elsewhere?.shareholders as Array<{ corporationId: ObjectId }>)?.some((h) =>
+        h.corporationId?.equals(w.acq)
+      )
+    ).toBe(true);
+    expect(
+      (elsewhere?.shareholders as Array<{ corporationId: ObjectId }>)?.some((h) =>
+        h.corporationId?.equals(w.tgt)
+      )
+    ).toBe(false);
   });
 
   it("blocks when the acquirer cannot afford the price (no assets moved)", async () => {

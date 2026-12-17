@@ -10,7 +10,7 @@
 import type { Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import type { NppCeoTrackRecord } from "@/lib/db/types/npp";
 import { buildCeoAffiliations, type NppCorpCeoAffiliation } from "@/lib/admin/nppCorpCeoSelection";
 import { nppAutonomyAtLeast } from "@/lib/nppAutonomy/featureFlag";

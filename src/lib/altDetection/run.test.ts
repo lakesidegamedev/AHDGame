@@ -212,6 +212,7 @@ const NOW = new Date("2026-07-21T12:00:00Z");
 const RECENT = new Date("2026-07-21T10:00:00Z");
 const RECENT_ACCOUNT = new Date("2026-07-20T12:00:00Z");
 const SHARED_FINGERPRINT = "fp-shared-hardware-hash-abc123";
+const SHARED_DEVICE_KEY = "dk-shared-device-key-abc123";
 
 const operatorId = new ObjectId();
 const burnerId = new ObjectId();
@@ -226,6 +227,7 @@ function baseSeed(): Record<string, Doc[]> {
         isBanned: false,
         createdAt: RECENT_ACCOUNT,
         registrationFingerprint: SHARED_FINGERPRINT,
+        deviceKey: SHARED_DEVICE_KEY,
         fingerprintHistory: [],
       },
       {
@@ -234,6 +236,7 @@ function baseSeed(): Record<string, Doc[]> {
         isBanned: false,
         createdAt: RECENT_ACCOUNT,
         registrationFingerprint: SHARED_FINGERPRINT,
+        deviceKey: SHARED_DEVICE_KEY,
         fingerprintHistory: [],
       },
       {
@@ -569,6 +572,8 @@ describe("runAltScoring — scenario", () => {
     const staleAt = new Date(NOW.getTime() - 31 * 24 * 60 * 60 * 1000);
     seed.users[0].registrationFingerprint = "fp-operator-now-distinct";
     seed.users[1].registrationFingerprint = "fp-burner-now-distinct";
+    seed.users[0].deviceKey = "dk-operator-now-distinct";
+    seed.users[1].deviceKey = "dk-burner-now-distinct";
     seed.altLinks = [
       {
         _id: new ObjectId(),

@@ -49,6 +49,26 @@ describe("loadCorporationDetailView", () => {
     db.collection("corporationHistory");
   });
 
+  it("starts sector reads while the open listing read is pending", async () => {
+    const listings = Promise.withResolvers<[]>();
+    db.collection("shareListings").find.mockReturnValue({ toArray: () => listings.promise });
+    const detail = loadCorporationDetailView({
+      db: db as unknown as Db,
+      corporation: makeCorporation({ shareholders: [], publicFloat: 0 }),
+      currentTurn: 10,
+    });
+    try {
+      expect(db.collectionMocks.corporateSectors.find).toHaveBeenCalled();
+    } finally {
+      listings.resolve([]);
+    }
+
+    const result = await detail;
+    expect(result.sectors).toEqual([]);
+    expect(result.financials).not.toHaveProperty("arrears");
+    expect(result.financials).not.toHaveProperty("lastTurnReconciliation");
+  });
+
   it.each([
     ["JP", "jp_gk", true],
     ["US", "us_llc", true],
@@ -222,14 +242,7 @@ describe("loadCorporationDetailView", () => {
     expect(result.corporation._id).toBe(corporation._id.toString());
     expect(result.corporation.name).toBe("Test Corp");
     expect(result.corporation.headquartersStateName).toBe("California");
-    expect(result.corporation.shareholders).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          characterId: ceo._id.toString(),
-          name: "CEO Player",
-        }),
-      ])
-    );
+    expect(result.corporation.shareholders).toEqual([]);
     expect(result.ceo).toEqual(
       expect.objectContaining({
         characterId: ceo._id.toString(),
@@ -255,6 +268,7 @@ describe("loadCorporationDetailView", () => {
       currentTurn: 10,
       viewerUserId: ceo.userId!.toString(),
     });
+    expect(ownerView.financials.lastTurnReconciliation).toBeNull();
     expect(ownerView.financials.arrears).toEqual({
       turn: 10,
       paidLastTurn: 75,

@@ -8,7 +8,7 @@
  * so regional gaps survive. Greece in 1991: real GDP grew roughly 3 percent
  * and standardized unemployment was about 7 percent (OECD Economic Outlook).
  */
-import type { MetricPresetBundle } from "@/lib/seeds/ie/ieMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/ie/data/ieMetricPresets";
 import { grStateMetrics } from "./grStateMetrics";
 
 const BASE_NATIONAL_UNEMPLOYMENT = 3.9;

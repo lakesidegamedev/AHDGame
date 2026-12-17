@@ -1,0 +1,12 @@
+[package]
+name = "producer-market-wasm"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+producer-market-core = { path = "../producer-market-core", default-features = false }
+wasm-bindgen = "=0.2.126"

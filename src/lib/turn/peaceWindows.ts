@@ -1,4 +1,5 @@
 import { withTurnValueSettlement } from "./withTurnValueSettlement";
+import { assertPreloadedSettlementWorld, readIdleTurnSettlement } from "./generalTenure";
 import type { Db, Filter } from "mongodb";
 import type { ConflictDoc } from "@/lib/db/types/conflict";
 import { getConflictsCollection } from "@/lib/db/collections/conflicts";
@@ -13,20 +14,36 @@ import { resolveConflict } from "@/lib/military/resolveConflict";
  */
 export async function resolvePeaceWindows(
   db: Db,
-  currentTurn: number
+  currentTurn: number,
+  expectedWorldId?: string
 ): Promise<{ resolved: number }> {
-  return withTurnValueSettlement(db, "peace-window-expiry", currentTurn, (db) =>
-    settlePeaceWindows(db, currentTurn)
-  );
+  const phase = "peace-window-expiry";
+  const due: Filter<ConflictDoc> = {
+    status: "terms_pending",
+    "termsWindow.closesTurn": { $lte: currentTurn },
+  };
+  if (!(await getConflictsCollection(db).findOne(due, { projection: { _id: 1 } }))) {
+    return (
+      (await readIdleTurnSettlement<{ resolved: number }>(
+        db,
+        phase,
+        currentTurn,
+        expectedWorldId
+      )) ?? { resolved: 0 }
+    );
+  }
+  return withTurnValueSettlement(db, phase, currentTurn, async (db) => {
+    await assertPreloadedSettlementWorld(db, expectedWorldId);
+    return settlePeaceWindows(db, currentTurn, due);
+  });
 }
 
-async function settlePeaceWindows(db: Db, currentTurn: number): Promise<{ resolved: number }> {
-  const lapsed = await getConflictsCollection(db)
-    .find({
-      status: "terms_pending",
-      "termsWindow.closesTurn": { $lte: currentTurn },
-    } as Filter<ConflictDoc>)
-    .toArray();
+async function settlePeaceWindows(
+  db: Db,
+  currentTurn: number,
+  due: Filter<ConflictDoc>
+): Promise<{ resolved: number }> {
+  const lapsed = await getConflictsCollection(db).find(due).toArray();
 
   const valid = lapsed.filter(
     (conflict) =>

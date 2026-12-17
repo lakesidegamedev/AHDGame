@@ -36,7 +36,18 @@ function world(canadianLaw = false) {
 }
 it("never applies US national law to a Canadian province", async () => {
   const { db, memory } = world();
+  const demographicsRead = vi.spyOn(memory.collection("stateDemographics"), "find");
   await processAllStateDemographics(db, undefined, 100);
+  expect(demographicsRead).toHaveBeenCalledWith(
+    {},
+    expect.objectContaining({
+      projection: expect.objectContaining({
+        categoryWeights: 1,
+        layer1PositionOverrides: 1,
+        layer1TurnoutOverrides: 1,
+      }),
+    })
+  );
   expect(memory.collection("stateDemographics").docs[0].layer1TurnoutOverrides).toBeDefined();
   expect(memory.collection("stateDemographics").docs[1].layer1TurnoutOverrides).toBeUndefined();
 });

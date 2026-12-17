@@ -8,7 +8,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getSuggestionsCollection } from "@/lib/db/collections/suggestions";
 import { getSuggestionReactionsCollection } from "@/lib/db/collections/suggestionReactions";
-import type { SuggestionReaction } from "@/lib/db/types";
+import type { SuggestionReaction } from "@/lib/db/types/suggestion";
 
 const reactSchema = z.object({
   reaction: z.enum(["like", "dislike"]),

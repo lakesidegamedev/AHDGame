@@ -1,5 +1,12 @@
 {
   "nav": {
+    "pageAlerts": {
+      "title": "Benachrichtigungen",
+      "unread": "{count} ungelesen",
+      "delete": "{title} löschen",
+      "clear": "Alle als gelesen markieren",
+      "error": "Die Benachrichtigungen konnten nicht aktualisiert werden. Bitte erneut versuchen."
+    },
     "common": {
       "profile": "Profil",
       "actions": "Aktionen",
@@ -78,6 +85,10 @@
         "nationalDetailsFor": "Nationale Details: {country}",
         "cabinetOffice": "Kabinettsposten",
         "justiceOffice": "Richteramt",
+        "federalReserve": "Federal Reserve",
+        "federalReserveFomc": "Federal Reserve (FOMC)",
+        "centralBankSeat": "Zentralbank",
+        "centralBankCommittee": "Zentralbankrat",
         "myParty": "Meine Partei",
         "myPoliticalOperations": "Meine politischen Operationen",
         "sections": {
@@ -199,6 +210,7 @@
       "pageDescription": "Finde Personen, Ämter, Gesetze, Unternehmen, Märkte und Wiki-Seiten im Spiel.",
       "submit": "Suchen",
       "resultsRegion": "Suchergebnisse",
+      "searchAll": "Alle Ergebnisse für „{query}“ anzeigen",
       "topMatches": "Beste Treffer",
       "readyTitle": "Wonach suchst du?",
       "emptyQueryDescription": "Suche nach Namen, Orten, Ämtern, Gesetzen, Unternehmen und Märkten.",
@@ -501,6 +513,7 @@
         "myUnion": "Deine Gewerkschaft",
         "cabinetOffice": "Deine Aufgaben im Kabinett",
         "justiceOffice": "Deine richterlichen Aufgaben",
+        "centralBankSeat": "Dein geldpolitischer Arbeitsbereich",
         "governorOffice": "Deine regionalen Aufgaben",
         "stockMarket": "Aktien und Marktgeschehen",
         "legislature": "Kammern, Gesetze und Abstimmungen",

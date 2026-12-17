@@ -8,7 +8,7 @@ import { CampaignSongPlayer } from "@/components/CampaignSongPlayer";
 import { getCountryFlagUrlForEra } from "@/lib/constants/flags";
 import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
 import { PROFILE_HERO_OVERLAP_CLASSES } from "@/lib/constants/profileHeroLayout";
-import type { ProfileBorderKey } from "@/lib/db/types";
+import type { ProfileBorderKey } from "@/lib/db/types/patreon";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 
 interface ImperialCorporation {

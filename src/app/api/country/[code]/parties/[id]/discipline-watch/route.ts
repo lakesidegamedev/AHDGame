@@ -4,7 +4,7 @@ import { requireAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { COUNTRY_CONFIGS, getOfficeTypeConfig, type CountryId } from "@/lib/constants/countries";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 
 /**
@@ -58,6 +58,17 @@ export async function GET(
         party: partyId,
         retiredAt: null,
         "personality.loyalty": { $lt: threshold },
+      })
+      .project<NPP>({
+        _id: 1,
+        sequentialId: 1,
+        name: 1,
+        homeState: 1,
+        "currentOffice.type": 1,
+        "personality.loyalty": 1,
+        "personality.ambition": 1,
+        "personality.stubbornness": 1,
+        factionId: 1,
       })
       .sort({ "personality.loyalty": 1 })
       .limit(50)

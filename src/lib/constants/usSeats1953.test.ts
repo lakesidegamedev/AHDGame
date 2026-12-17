@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { US_HOUSE_1953, US_SENATE_1953, US_GOVERNOR_1953 } from "./historicalSeats";
+import { US_HOUSE_1953, US_SENATE_1953, US_GOVERNOR_1953 } from "./historicalSeatsTables";
 import { HOUSE_SEATS_1953, SENATE_CLASSES_BY_STATE } from "./states";
-import { states1953 } from "@/lib/seeds/reference/states1953";
+import { states1953 } from "@/lib/countries/us/data/usStates1953";
 
 const SOLID_SOUTH = ["AL", "AR", "FL", "GA", "LA", "MS", "NC", "SC", "TN", "TX", "VA"];
 const STATES_1953 = Object.keys(HOUSE_SEATS_1953); // 48 contiguous states (no AK/HI)

@@ -8,7 +8,6 @@ import {
   SPREAD_FEE_RESERVE_RATIO,
   type CurrencyCode,
 } from "@/lib/constants/currencies";
-import { sectorFxSpreadBetween } from "@/lib/currency/sectorFxSpread";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { quoteConstructionSale, type ConstructionSaleQuote } from "./rules/constructionSale";
 import { acquireConstructionLoanLock, releaseConstructionLoanLock } from "./constructionLoanLock";
@@ -18,6 +17,7 @@ import {
 } from "./constructionServiceLease";
 import { releaseCompletedConstructionFunding } from "./constructionFundingLease";
 import { sectorMergeStrategyRefusal } from "@/lib/corporations/sectorMergeStrategy";
+import { securedSaleFeeLocal } from "@/lib/corporations/sectorSalePurchaseQuote";
 import { foldSoldSiteIntoSurvivor, securedSaleMergeRefusal } from "./constructionSaleMerge";
 import { ensureFund } from "./insurance";
 import { resumeSettlement, settleTransition } from "./settlementJournal";
@@ -158,12 +158,12 @@ export async function buySecuredConstructionProperty(input: {
       getCorpFxRate(db, buyer),
       getCorpFxRate(db, seller),
     ]);
-    const spread = sectorFxSpreadBetween(
+    const feeLocal = securedSaleFeeLocal({
+      priceAnchor: sector.forSale.priceAnchor,
       buyerCurrency,
-      claim.currency as CurrencyCode,
-      sector.forSale.priceAnchor
-    );
-    const feeLocal = Math.round(spread.spreadAnchor * buyerRate);
+      securedCurrency: claim.currency as CurrencyCode,
+      buyerRate,
+    });
     const feeLegs: TransitionLeg[] = [];
     if (feeLocal > 0) {
       const sourceId = getBankId(CURRENCY_ANCHOR_COUNTRY[buyerCurrency]);

@@ -10,11 +10,11 @@
 import type { Db } from "mongodb";
 import { BOND_UNIT_FACE_VALUE, perTurnCouponPayment } from "@/lib/constants/bonds";
 import { getSecurityTelemetryCollection } from "@/lib/db/collections/researchTelemetry";
-import type { Bond } from "@/lib/db/types/bond";
+import { decodeBondSnapshots, decodeCorporationSnapshots } from "@/lib/db/sectorSnapshot";
 import { type BondMarketPool } from "@/lib/db/types/bondMarketPool";
 import type { ShareOrder } from "@/lib/db/types/corporation";
 import type { ShareTradeHistory } from "@/lib/db/types/shareTradeHistory";
-import type { LongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
+import type { LongHorizonWorld } from "@/lib/telemetry/longHorizon/telemetry";
 import {
   bondUnitsByHolderClass,
   buildSecurityTelemetryRow,
@@ -39,19 +39,20 @@ const EXECUTION_KINDS = ["market_buy", "market_sell", "limit_fill", "peer_fill",
 
 export async function buildSecurityTelemetryRowForTurn(
   db: Db,
-  ctx: LongHorizonContext,
+  ctx: LongHorizonWorld,
   turn: number,
   observedAt: Date
 ): Promise<SecurityTelemetryRow> {
   const [corporations, history, trades, orders, bonds, pools, rates] = await Promise.all([
     corporationsCollection(db)
-      .find(
+      .find<Buffer>(
         { hiddenFromExchange: { $ne: true }, isPrivate: { $ne: true } },
         {
+          raw: true,
+          batchSize: 5_000,
           projection: {
             countryId: 1,
             sharePrice: 1,
-            fundamentalSharePrice: 1,
             totalShares: 1,
             publicFloat: 1,
             liquidCurrencyCode: 1,
@@ -60,18 +61,19 @@ export async function buildSecurityTelemetryRowForTurn(
           },
         }
       )
-      .toArray(),
+      .toArray()
+      .then(decodeCorporationSnapshots),
     corporationHistoryCollection(db)
       .find(
         { turn },
         {
+          batchSize: 5_000,
           projection: {
+            _id: 0,
             corporationId: 1,
             revenue: 1,
             income: 1,
             dividendPaidPerTurn: 1,
-            currencyCode: 1,
-            fxRateAtWrite: 1,
           },
         }
       )
@@ -79,14 +81,16 @@ export async function buildSecurityTelemetryRowForTurn(
     shareTradeHistoryCollection(db)
       .find(
         { turn, kind: { $in: EXECUTION_KINDS as ShareTradeHistory["kind"][] } },
-        { projection: { corporationId: 1, shares: 1, totalAnchor: 1 } }
+        { batchSize: 10_000, projection: { _id: 0, corporationId: 1, shares: 1, totalAnchor: 1 } }
       )
       .toArray(),
     shareOrdersCollection(db)
       .find(
         { status: "open", sharesRemaining: { $gt: 0 } },
         {
+          batchSize: 5_000,
           projection: {
+            _id: 0,
             corporationId: 1,
             type: 1,
             pricePerShare: 1,
@@ -97,25 +101,41 @@ export async function buildSecurityTelemetryRowForTurn(
       )
       .toArray(),
     bondsCollection(db)
-      .find({ matured: { $ne: true } })
-      .project<Bond>({
-        issuerType: 1,
-        countryId: 1,
-        corporationId: 1,
-        currencyCode: 1,
-        couponRate: 1,
-        maturityTurn: 1,
-        marketPrice: 1,
-        totalIssued: 1,
-        publicFloat: 1,
-        centralBankHoldings: 1,
-        defaulted: 1,
-        matured: 1,
-        holders: 1,
-      })
+      .find<Buffer>(
+        { matured: { $ne: true } },
+        {
+          raw: true,
+          batchSize: 10_000,
+          projection: {
+            issuerType: 1,
+            countryId: 1,
+            currencyCode: 1,
+            couponRate: 1,
+            maturityTurn: 1,
+            marketPrice: 1,
+            totalIssued: 1,
+            publicFloat: 1,
+            centralBankHoldings: 1,
+            defaulted: 1,
+            matured: 1,
+            "holders.fundId": 1,
+            "holders.nppId": 1,
+            "holders.bankId": 1,
+            "holders.corporationId": 1,
+            "holders.characterId": 1,
+            "holders.imperialCharacterId": 1,
+            "holders.units": 1,
+          },
+        }
+      )
+      .toArray()
+      .then(decodeBondSnapshots),
+    bondMarketPoolsCollection<BondMarketPool>(db)
+      .find({}, { projection: { cashLocal: 1, targetCashLocal: 1 } })
       .toArray(),
-    bondMarketPoolsCollection<BondMarketPool>(db).find({}).toArray(),
-    exchangeRatesCollection(db).find({}).toArray(),
+    exchangeRatesCollection(db)
+      .find({}, { projection: { _id: 0, currencyCode: 1, rate: 1 } })
+      .toArray(),
   ]);
 
   const fxByCurrency = new Map<string, number>(
@@ -261,7 +281,7 @@ export async function buildSecurityTelemetryRowForTurn(
 /** Record the securities row for `turn`. Idempotent per (world, turn). */
 export async function appendSecurityTelemetry(
   db: Db,
-  ctx: LongHorizonContext,
+  ctx: LongHorizonWorld,
   turn: number,
   observedAt: Date = new Date()
 ): Promise<number> {

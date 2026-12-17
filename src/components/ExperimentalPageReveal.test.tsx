@@ -9,11 +9,11 @@ vi.mock("next/navigation", () => ({
   usePathname: () => pathname,
 }));
 
-// The real effect paints into a canvas, which happy-dom does not implement.
-// These tests cover when the page is covered, when it decodes, and that the
-// cover never sticks, not the drawing.
+// The canvas is mocked so the tests can observe the cover and decode lifecycle.
 const calls: string[] = [];
 let setupFails = false;
+let animation: Promise<void>;
+let motion: EventTarget & { matches: boolean };
 vi.mock("ascii-reveal/core", () => ({
   createAsciiReveal: () => {
     if (setupFails) throw new Error("Animation unavailable");
@@ -25,7 +25,7 @@ vi.mock("ascii-reveal/core", () => ({
       },
       reveal: () => {
         calls.push("reveal");
-        return Promise.resolve();
+        return animation;
       },
       update: () => undefined,
       destroy: () => calls.push("destroy"),
@@ -58,6 +58,9 @@ async function finishLoadingEffect() {
 beforeEach(() => {
   calls.length = 0;
   setupFails = false;
+  animation = Promise.resolve();
+  motion = Object.assign(new EventTarget(), { matches: false });
+  vi.stubGlobal("matchMedia", () => motion);
   resetRevealHydrationForTests();
   vi.useFakeTimers();
 });
@@ -65,6 +68,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("readyToReveal", () => {
@@ -148,15 +152,17 @@ describe("ExperimentalPageReveal", () => {
       <Page enabled content={<div className="animate-pulse" aria-hidden />} />
     );
     expect(host()?.hasAttribute(REVEAL_WAITING_ATTR)).toBe(true);
+    expect(host()?.inert).toBe(true);
     await finishLoadingEffect();
     expect(calls).toEqual(["shimmer:true"]);
 
     rerender(<Page enabled content={<p>Your profile and holdings</p>} />);
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(QUIET_MS + 100);
     });
     expect(calls).toEqual(["shimmer:true", "shimmer:false", "hide:instant", "reveal"]);
     expect(host()?.hasAttribute(REVEAL_WAITING_ATTR)).toBe(false);
+    expect(host()?.inert).toBe(false);
   });
 
   it("covers an in-app navigation from its first paint, then decodes", async () => {
@@ -171,23 +177,25 @@ describe("ExperimentalPageReveal", () => {
     await finishLoadingEffect();
 
     rerender(<Page enabled content={<p>Corporation two overview</p>} />);
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(QUIET_MS + 100);
     });
     expect(calls.slice(-3)).toEqual(["shimmer:false", "hide:instant", "reveal"]);
     expect(host()).toBe(covered);
     expect(host()?.hasAttribute(REVEAL_WAITING_ATTR)).toBe(false);
+    expect(host()?.inert).toBe(false);
   });
 
   it("lifts the cover at the cap even if the page never settles", async () => {
     pathname = "/profile";
     render(<Page enabled content={<div className="animate-pulse" aria-hidden />} />);
     await finishLoadingEffect();
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(MAX_WAIT_MS + 100);
     });
     expect(calls).toContain("reveal");
     expect(host()?.hasAttribute(REVEAL_WAITING_ATTR)).toBe(false);
+    expect(host()?.inert).toBe(false);
   });
 
   it("lifts the cover if effect setup fails", async () => {
@@ -196,6 +204,7 @@ describe("ExperimentalPageReveal", () => {
     render(<Page enabled content={<div className="animate-pulse" aria-hidden />} />);
     await finishLoadingEffect();
     expect(host()?.hasAttribute(REVEAL_WAITING_ATTR)).toBe(false);
+    expect(host()?.inert).toBe(false);
   });
 
   it("leaves the page visible when the module takes too long to load", async () => {
@@ -205,8 +214,51 @@ describe("ExperimentalPageReveal", () => {
       vi.advanceTimersByTime(MAX_WAIT_MS);
     });
     expect(host()?.hasAttribute(REVEAL_WAITING_ATTR)).toBe(false);
+    expect(host()?.inert).toBe(false);
     await finishLoadingEffect();
     expect(calls).toEqual([]);
+  });
+
+  it("keeps the page interactive when reduced motion is enabled", async () => {
+    pathname = "/profile";
+    motion.matches = true;
+    render(<Page enabled content={<div className="animate-pulse" aria-hidden />} />);
+    expect(host()?.hasAttribute(REVEAL_WAITING_ATTR)).toBe(false);
+    expect(host()?.inert).toBe(false);
+    await finishLoadingEffect();
+    expect(calls).toEqual([]);
+  });
+
+  it("clears the cover and inert state when reduced motion interrupts the shimmer", async () => {
+    pathname = "/profile";
+    render(<Page enabled content={<div className="animate-pulse" aria-hidden />} />);
+    await finishLoadingEffect();
+    expect(host()?.inert).toBe(true);
+    motion.matches = true;
+    motion.dispatchEvent(new Event("change"));
+    expect(host()?.inert).toBe(false);
+    expect(host()?.hasAttribute(REVEAL_WAITING_ATTR)).toBe(false);
+    expect(calls).toEqual(["shimmer:true", "destroy"]);
+  });
+
+  it("releases the previous page when navigation aborts an in-progress decode", async () => {
+    pathname = "/profile";
+    animation = new Promise(() => undefined);
+    const { rerender } = render(
+      <Page enabled content={<div className="animate-pulse" aria-hidden />} />
+    );
+    const previousHost = host();
+    await finishLoadingEffect();
+    await act(async () => {
+      vi.advanceTimersByTime(MAX_WAIT_MS + 100);
+    });
+    expect(calls).toContain("reveal");
+    expect(previousHost?.inert).toBe(true);
+    pathname = "/corporation/2";
+    rerender(<Page enabled content={<button type="button">Corporation details</button>} />);
+    expect(previousHost?.hasAttribute(REVEAL_WAITING_ATTR)).toBe(false);
+    expect(previousHost?.inert).toBe(false);
+    expect(calls.at(-1)).toBe("destroy");
   });
 
   it("does not cover a page that is already showing when it re-renders", () => {

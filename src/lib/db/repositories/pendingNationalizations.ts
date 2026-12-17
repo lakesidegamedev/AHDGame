@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { PendingNationalization } from "../types";
+import type { PendingNationalization } from "@/lib/db/types/pendingNationalization";
 import type { CollectionSource } from "./source";
 
 /**

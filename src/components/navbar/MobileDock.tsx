@@ -15,7 +15,13 @@ import Link from "@/components/navbar/NavigationLink";
 import { useTranslations } from "next-intl";
 import { captureProductEvent } from "@/lib/analytics/capture";
 import { PixelNavIcon } from "./PixelNavIcon";
-import { pixelIconForLink, type DesktopNavLink, type DesktopNavMenu } from "./desktopNavModel";
+import { PageAlertBadge } from "./PageAlerts";
+import {
+  menuDestinations,
+  pixelIconForLink,
+  type DesktopNavLink,
+  type DesktopNavMenu,
+} from "./desktopNavModel";
 import type { DockSheetKey } from "./mobileDockBuilder";
 
 export const MOBILE_DOCK_HEIGHT_VAR = "--mobile-dock-height";
@@ -178,6 +184,13 @@ export function MobileDock({ tabs, openSheet, onOpenSheet, sheets }: MobileDockP
           {tabs.map((tab) => {
             const lit = tab.sheet ? openSheet === tab.sheet : tab.active && !openSheet;
             const className = `relative flex h-full w-full min-w-0 flex-col items-center justify-center gap-1 px-1 text-body-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary ${lit ? "text-foreground" : "text-muted hover:text-foreground"}`;
+            const alertDestinations = tab.href
+              ? [tab.href]
+              : tab.sheet
+                ? (sheets[tab.sheet]?.sections.flatMap((section) =>
+                    menuDestinations(section.menu)
+                  ) ?? [])
+                : [];
             const content = (
               <>
                 {lit && (
@@ -186,7 +199,12 @@ export function MobileDock({ tabs, openSheet, onOpenSheet, sheets }: MobileDockP
                     className="absolute inset-x-[22%] top-0 h-0.5 rounded-full bg-primary"
                   />
                 )}
-                <span className="flex h-5 items-center">{tab.icon}</span>
+                <span className="relative flex h-5 items-center">
+                  {tab.icon}
+                  <span className="absolute -top-1 left-full">
+                    <PageAlertBadge hrefs={alertDestinations} />
+                  </span>
+                </span>
                 <span className="block max-w-full truncate">{tab.label}</span>
               </>
             );
@@ -197,6 +215,7 @@ export function MobileDock({ tabs, openSheet, onOpenSheet, sheets }: MobileDockP
                 {tab.href ? (
                   <Link
                     href={tab.href}
+                    showPageAlert={false}
                     aria-current={tab.active ? "page" : undefined}
                     className={className}
                     onClick={() => {

@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Union, UnionOrganizer } from "@/lib/db/types";
+import type { Union, UnionOrganizer } from "@/lib/db/types/union";
 import { unionsCollection } from "@/lib/db/repositories/unions";
 import { unionOrganizersCollection } from "@/lib/db/repositories/unionOrganizers";
 

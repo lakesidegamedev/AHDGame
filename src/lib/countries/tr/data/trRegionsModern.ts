@@ -3,7 +3,7 @@
  * Population, seat, and GDP values are separately allocated to existing game anchors.
  * The data retains the game's eight stable macro-region IDs and boundaries.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { allocatePopulationTotal } from "@/lib/seeds/rules/populationAllocation";
 import { trRegions } from "./trRegions";
 

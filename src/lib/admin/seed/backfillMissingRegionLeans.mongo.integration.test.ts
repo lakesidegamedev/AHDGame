@@ -1,7 +1,7 @@
 /** Missing seed caches qualify against synthetic regions on isolated Mongo. */
 import { BSON, MongoClient, ObjectId } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { StateDemographics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
 import { backfillMissingRegionLeans } from "./backfillMissingRegionLeans";
 import { jpRegions1991 } from "@/lib/countries/jp/data/jpRegions1991";
 import { jpRegionDemographics1991 } from "@/lib/countries/jp/data/jpRegionDemographics1991";

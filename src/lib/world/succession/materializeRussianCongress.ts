@@ -3,8 +3,11 @@
  * Russian Congress, retires Union political mandates and reopens ordinary
  * government formation in the same transaction as the territorial settlement.
  */
+import { noConfidenceVotesCollection } from "@/lib/db/repositories/noConfidenceVotes";
 import { ObjectId, type AnyBulkWriteOperation, type ClientSession, type Db } from "mongodb";
-import type { Character, ElectedOfficial, NPP } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { invalidateCachedCountryState } from "@/lib/countryState/cache";
 import { PM_VACANCY_DEADLINE_TURNS } from "@/lib/constants/turnTime";
 import type { FederationStateTransferPlan } from "./territoryTransferPlan";
@@ -223,14 +226,12 @@ export async function materializeProvisionalRussianCongress(input: {
     { $set: { status: "cancelled", updatedAt: now } },
     { session }
   );
-  for (const collection of ["pmAppointmentVotes", "noConfidenceVotes"])
-    await db
-      .collection(collection)
-      .updateMany(
-        { countryId: "RU", status: "active" },
-        { $set: { status: "cancelled", closedAt: now, updatedAt: now } },
-        { session }
-      );
+  for (const collection of [pmAppointmentVotesCollection, noConfidenceVotesCollection])
+    await collection<Document>(db).updateMany(
+      { countryId: "RU", status: "active" },
+      { $set: { status: "cancelled", closedAt: now, updatedAt: now } },
+      { session }
+    );
   await cabinetMembersCollection<Document>(db).deleteMany({ countryId: "RU" }, { session });
   await ukCabinetCooldownsCollection<Document>(db).deleteMany({ countryId: "RU" }, { session });
   await governmentFormationsCollection(db).updateOne(
@@ -381,10 +382,10 @@ async function preserveEstablishedRussianConstitution(input: {
     );
   }
   for (const [collection, ids] of [
-    ["characters", retiredPlayers],
-    ["npps", retiredNpps],
+    [charactersCollection, retiredPlayers],
+    [nppsCollection, retiredNpps],
   ] as const) {
-    await db.collection(collection).updateMany(
+    await collection<Document>(db).updateMany(
       {
         countryId: "RU",
         $or: [
@@ -428,25 +429,21 @@ async function preserveEstablishedRussianConstitution(input: {
       commandStance: null,
       pmVacancyDeadlineTurn: appliedOnTurn + PM_VACANCY_DEADLINE_TURNS,
     });
-    for (const collection of ["pmAppointmentVotes", "noConfidenceVotes"]) {
-      await db
-        .collection(collection)
-        .updateMany(
-          { countryId: "RU", status: "active", office: { $ne: "headOfState" } },
-          { $set: { status: "cancelled", closedAt: now, updatedAt: now } },
-          { session }
-        );
+    for (const collection of [pmAppointmentVotesCollection, noConfidenceVotesCollection]) {
+      await collection<Document>(db).updateMany(
+        { countryId: "RU", status: "active", office: { $ne: "headOfState" } },
+        { $set: { status: "cancelled", closedAt: now, updatedAt: now } },
+        { session }
+      );
     }
     await cabinetMembersCollection<Document>(db).deleteMany({ countryId: "RU" }, { session });
     await ukCabinetCooldownsCollection<Document>(db).deleteMany({ countryId: "RU" }, { session });
-    for (const collection of ["characters", "npps"]) {
-      await db
-        .collection(collection)
-        .updateMany(
-          { countryId: "RU", "currentOffice.type": "parliamentaryCabinet" },
-          { $set: { currentOffice: null, updatedAt: now } },
-          { session }
-        );
+    for (const collection of [charactersCollection, nppsCollection]) {
+      await collection<Document>(db).updateMany(
+        { countryId: "RU", "currentOffice.type": "parliamentaryCabinet" },
+        { $set: { currentOffice: null, updatedAt: now } },
+        { session }
+      );
     }
   }
   // A direct presidency or an absent legislature cannot retain a Union head-of-state ballot.

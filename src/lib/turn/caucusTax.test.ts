@@ -5,7 +5,7 @@ vi.mock("@/lib/db/sessionDb", async (original) => ({
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { bulkOps, createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn(),
@@ -33,6 +33,13 @@ describe("processCaucusTax", () => {
 
   beforeEach(async () => {
     db = createMockDb();
+    for (const name of ["characters", "npps"]) {
+      db.collection(name).bulkWrite.mockImplementation(async (ops: unknown[]) => ({
+        matchedCount: ops.length,
+        modifiedCount: ops.length,
+      }));
+    }
+
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
     vi.clearAllMocks();
   });
@@ -40,7 +47,7 @@ describe("processCaucusTax", () => {
   function setupCollection<T>(name: string, data: T[]) {
     db.collection(name);
     if (name === "caucuses")
-      db.collectionMocks[name]!.findOne.mockImplementation(
+      db.collectionMocks[name]!.findOneAndUpdate.mockImplementation(
         async (filter: { _id?: ObjectId }) =>
           data.find((row) => String((row as { _id: ObjectId })._id) === String(filter._id)) ?? null
       );
@@ -106,7 +113,7 @@ describe("processCaucusTax", () => {
     // 10% of $10,000 income = $1,000 tax, in LOCAL USD
     expect(result.totalTaxed).toBe(1_000);
 
-    const updateCall = db.collectionMocks["characters"]!.updateOne.mock.calls[0] as
+    const updateCall = bulkOps(db.collectionMocks["characters"]!.bulkWrite)[0] as
       [Record<string, unknown>, { $inc: Record<string, number> }] | undefined;
     expect(updateCall).toBeDefined();
     const [filter, update] = updateCall!;
@@ -169,7 +176,7 @@ describe("processCaucusTax", () => {
     expect(result.membersTaxed).toBe(1);
     expect(result.totalTaxed).toBe(expectedTax);
 
-    const update = db.collectionMocks["characters"]!.updateOne.mock.calls[0]?.[1] as {
+    const update = bulkOps(db.collectionMocks["characters"]!.bulkWrite)[0]?.[1] as {
       $inc: Record<string, number>;
     };
     expect(update.$inc).toEqual({ "currencyBalances.campaign": -expectedTax });
@@ -219,7 +226,7 @@ describe("processCaucusTax", () => {
 
     expect(result.membersTaxed).toBe(0);
     expect(result.totalTaxed).toBe(0);
-    expect(db.collectionMocks["characters"]!.updateOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks["characters"]!.bulkWrite).not.toHaveBeenCalled();
   });
 
   // Regression test for #2816: the caucus treasury must be credited only by
@@ -266,13 +273,13 @@ describe("processCaucusTax", () => {
     vi.mocked(projectCharacterGeneration).mockReturnValue(10_000);
 
     // The $gte-guarded debit fails to match (balance drained concurrently).
-    db.collectionMocks["characters"]!.updateOne = vi
+    db.collectionMocks["characters"]!.bulkWrite = vi
       .fn()
       .mockResolvedValue({ modifiedCount: 0, matchedCount: 0 });
 
     const result = await processCaucusTax(true, 100);
 
-    expect(db.collectionMocks["characters"]!.updateOne).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks["characters"]!.bulkWrite).toHaveBeenCalledTimes(1);
     expect(result.membersTaxed).toBe(0);
     expect(result.totalTaxed).toBe(0);
     // No treasury credit and no debit tx entry for the failed debit.
@@ -330,7 +337,7 @@ describe("processCaucusTax", () => {
 
     expect(result.membersTaxed).toBe(0);
     expect(result.totalTaxed).toBe(0);
-    expect(db.collectionMocks["characters"]!.updateOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks["characters"]!.bulkWrite).not.toHaveBeenCalled();
     expect(
       db.collectionMocks["caucuses"]!.updateOne.mock.calls.map((call) => call[1])
     ).not.toContainEqual(expect.objectContaining({ $inc: { treasury: expect.any(Number) } }));
@@ -381,7 +388,7 @@ describe("processCaucusTax", () => {
     expect(result.membersTaxed).toBe(1);
     expect(result.totalTaxed).toBe(1_000);
 
-    const [filter, update] = db.collectionMocks["characters"]!.updateOne.mock.calls[0] as [
+    const [filter, update] = bulkOps(db.collectionMocks["characters"]!.bulkWrite)[0] as [
       Record<string, unknown>,
       { $inc: Record<string, number> },
     ];
@@ -438,7 +445,7 @@ describe("processCaucusTax", () => {
     const result = await processCaucusTax(true, 100);
 
     expect(result).toMatchObject({ membersTaxed: 1, totalTaxed: 100 });
-    const [filter, update] = db.collectionMocks.npps!.updateOne.mock.calls[0] as [
+    const [filter, update] = bulkOps(db.collectionMocks.npps!.bulkWrite)[0] as [
       Record<string, unknown>,
       { $inc: Record<string, number> },
     ];
@@ -486,12 +493,11 @@ describe("processCaucusTax", () => {
       { _id: "US-CA", countryId: "US", population: 100_000, gdp: 1_000_000 },
     ]);
     vi.mocked(projectCharacterGeneration).mockReturnValue(10_000);
-    db.collectionMocks.caucuses!.updateOne.mockRejectedValueOnce(new Error("write failed"));
+    db.collectionMocks.caucuses!.findOneAndUpdate.mockRejectedValueOnce(new Error("write failed"));
 
     const result = await processCaucusTax(true, 100);
 
     expect(result).toMatchObject({ membersTaxed: 0, totalTaxed: 0 });
-    expect(db.collectionMocks.characters!.updateOne).not.toHaveBeenCalled();
     expect(db.collectionMocks.characters!.bulkWrite).not.toHaveBeenCalled();
     expect(emitTxBulk).not.toHaveBeenCalled();
   });

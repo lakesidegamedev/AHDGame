@@ -26,6 +26,7 @@ export function matchesCongressBillStatusFilter(
 ): boolean {
   if (filter === "all") return true;
   if (filter === "active") return CONGRESS_VOTING_STATUSES.has(status);
+  if (filter === "failed" && status === "floor_denied") return true;
   return status === filter;
 }
 

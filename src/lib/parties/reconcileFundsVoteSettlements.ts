@@ -3,7 +3,7 @@
  * Open ready rows are retried after a restart or a temporary refusal.
  */
 import type { Db, ObjectId } from "mongodb";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { logger } from "@/lib/observability/logger";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

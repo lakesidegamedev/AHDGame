@@ -11,7 +11,7 @@
  * separate `DD` country. Berlin holds the ~1.95M West Berlin figure, not the
  * whole divided city.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const deRegions1979: State[] = [
   // ── Süden (West) ───────────────────────────────────────────────────────────

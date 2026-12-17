@@ -483,7 +483,7 @@ describe("amend and accept on a pending offer", () => {
     db.collectionMocks.supplyAgreements.updateOne.mockImplementation((filter, update) =>
       memory.collection("supplyAgreements").updateOne(filter, update)
     );
-    const response = await patch({ action: "accept" }, publisher());
+    const response = await patch({ action: "accept", reviewedRevision: 1 }, publisher());
     expect(response.status).toBe(409);
     expect(memory.collection("supplyAgreements").docs[0]).toMatchObject({
       status: "pending",
@@ -504,7 +504,7 @@ describe("amend and accept on a pending offer", () => {
   });
   it("notifies the offer author on accept and blocks related parties", async () => {
     db.collection("supplyAgreements").findOne.mockResolvedValue(pending(takerId));
-    const accepted = await patch({ action: "accept" }, publisher() as never);
+    const accepted = await patch({ action: "accept", reviewedRevision: 1 }, publisher() as never);
     expect(accepted.status).toBe(200);
     const { createNotification } = await import("@/lib/notifications");
     expect(createNotification).toHaveBeenCalledWith(
@@ -514,13 +514,17 @@ describe("amend and accept on a pending offer", () => {
     db.collection("corporations").find.mockReturnValue(
       createAsyncIterableCursor([publisher({ userId: takerUser }), taker()])
     );
-    expect((await patch({ action: "accept" }, publisher() as never)).status).toBe(403);
+    expect(
+      (await patch({ action: "accept", reviewedRevision: 1 }, publisher() as never)).status
+    ).toBe(403);
   });
 
   it("gates accept on the feature flag but still lets a party cancel", async () => {
     db.collection("supplyAgreements").findOne.mockResolvedValue(pending(takerId));
     db.collection("gameConfig").findOne.mockResolvedValue({ supplyAgreementsEnabled: false });
-    expect((await patch({ action: "accept" }, publisher() as never)).status).toBe(403);
+    expect(
+      (await patch({ action: "accept", reviewedRevision: 1 }, publisher() as never)).status
+    ).toBe(403);
     expect((await patch({ action: "cancel" }, taker())).status).toBe(200);
   });
 });

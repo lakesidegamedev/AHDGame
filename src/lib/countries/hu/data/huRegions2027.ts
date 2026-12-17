@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /* Hungary regions (2027). Anchored to KSH 1 Jan 2026 population (9.488M)
  * and revised 2025 GDP (HUF 87,045.554 billion). Regional figures are

@@ -10,7 +10,7 @@
  */
 import type { CabinetPositionMechanics } from "./cabinetMechanicsTypes";
 import { DD_CABINET_MECHANICS } from "./ddCabinetMechanics";
-import { DD_CABINET_POSITIONS } from "./ddCabinet";
+import { DD_CABINET_POSITIONS } from "@/lib/countries/dd/cabinet/ddCabinet";
 import { PERPETUAL_YEAR } from "@/lib/cabinet/rosterEra";
 
 /** Local mirror of CabinetPositionDef to avoid a circular import with cabinetMechanics. */

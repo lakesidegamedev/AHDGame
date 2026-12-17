@@ -6,12 +6,9 @@ import assert from "node:assert/strict";
 import { distributeVotesBySwingFlow } from "@/lib/elections/engine/voteDistributionSwingFlow";
 import type { EnrichedCandidate, DistributeVotesOptions } from "@/lib/elections/engine/types";
 import type { CountryId } from "@/lib/constants/countries";
-import type {
-  DemographicCategory,
-  CensusGroupView,
-  StatePartyOrg,
-  StateRegistrationPool,
-} from "@/lib/db/types";
+import type { DemographicCategory, CensusGroupView } from "@/lib/db/types/demographics";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { StateRegistrationPool } from "@/lib/db/types/stateRegistrationPool";
 import { planStateRegDriftDecay } from "@/lib/turn/partyOrg/regDriftDecay";
 import {
   accountabilityDrain,

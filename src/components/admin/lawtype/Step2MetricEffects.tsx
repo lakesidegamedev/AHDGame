@@ -1,6 +1,6 @@
 "use client";
 
-import type { LegislationEffectTargetV2 } from "@/lib/db/types";
+import type { LegislationEffectTargetV2 } from "@/lib/db/types/legislation";
 import { METRIC_OPTIONS } from "./constants";
 
 interface Step2MetricEffectsProps {

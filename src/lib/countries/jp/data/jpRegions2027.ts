@@ -11,7 +11,7 @@
  * constant. Per-region figures above reflect those assumptions, not computed
  * outputs.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const jpRegions2027: State[] = [
   {

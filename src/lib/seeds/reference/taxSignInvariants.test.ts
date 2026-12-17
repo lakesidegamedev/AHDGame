@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { legislationTypes } from "./legislationTypes";
 import { getMetricDefinition } from "@/lib/constants/metricDefinitions";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 
 /**
  * Economic sign invariants for tax legislation, validated against the runtime

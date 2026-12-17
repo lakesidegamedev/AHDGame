@@ -43,7 +43,7 @@ describe("funded build demand", () => {
     ).toBe(90);
     expect(rows.find((r) => r.commodity === "software" && r.scope === "national")?.unmet).toBe(0);
   });
-  it("shows only the region for local services, not a foreign or national deficit", () => {
+  it("books all four domestic services nationally on their country book", () => {
     const rows = fundedBuildDemand({
       ...input,
       supply: { healthcare_services: 1, real_estate_services: 1 },
@@ -51,8 +51,10 @@ describe("funded build demand", () => {
       regions: [{ stateId: "SCO", commodity: "healthcare_services", funded: 2, filled: 1 }],
     });
     expect(rows).toMatchObject([
-      { scope: "regional", funded: 48, delivered: 24, unmet: 24 },
-      { scope: "regional", unmet: 0 },
+      { scope: "regional", commodity: "healthcare_services", funded: 48, delivered: 24, unmet: 24 },
+      { scope: "national", commodity: "healthcare_services", unmet: 90 },
+      { scope: "regional", commodity: "real_estate_services", unmet: 0 },
+      { scope: "national", commodity: "real_estate_services", unmet: 90 },
     ]);
   });
   it("keeps older missing regional measurements unknown instead of calling them oversupply", () => {

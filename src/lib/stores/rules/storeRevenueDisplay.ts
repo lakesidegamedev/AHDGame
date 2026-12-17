@@ -7,7 +7,7 @@
  * compliance, management overhead and revenue effects are charged on that, and
  * counting the resold goods there would multiply them. Pure, no database.
  */
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 
 /**
  * Wholesale value of the goods a store resold on its last settled turn, as a

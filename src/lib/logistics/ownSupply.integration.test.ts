@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildOwnRoutes } from "./ownRoutes";
+import { buildOwnRoutes } from "./rules/ownRoutes";
 import { runSourcingPass } from "./sourcing";
 import { buildSourcingDocs } from "./sourcingLedger";
 import { computeClearingFactors } from "@/lib/market/clearing";

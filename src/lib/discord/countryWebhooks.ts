@@ -6,7 +6,7 @@ import {
   getBroadcastElectionTypes,
   type BroadcastElectionType,
 } from "@/lib/legislature/broadcastElectionTypes";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 

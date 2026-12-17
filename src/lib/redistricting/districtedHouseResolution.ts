@@ -1,7 +1,7 @@
 import type { Db, AnyBulkWriteOperation } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { CongressionalDistrict } from "@/lib/db/types/congressionalDistrict";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getPartyPool, type Pool } from "./pools";
 import {
   computePartyBaselines,

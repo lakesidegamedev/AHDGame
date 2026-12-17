@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SENATE_CLASSES_BY_STATE } from "@/lib/constants/states";
-import { US_CONGRESS_PROJECTION_2027 } from "./usCongressProjection2027";
-import { US_SENATE_2027 } from "./usSenate2027";
+import { US_CONGRESS_PROJECTION_2027 } from "@/lib/countries/us/data/usCongressProjection2027";
+import { US_SENATE_2027 } from "@/lib/countries/us/data/usSenate2027";
 
 describe("US_SENATE_2027", () => {
   it("matches the dated provisional opening", () => {

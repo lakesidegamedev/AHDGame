@@ -15,6 +15,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import type { FederalBudget, SovereignCrisisState } from "@/lib/db/types/budget";
 import type { SovereignCrisisDecision } from "@/lib/db/types/sovereignCrisisDecision";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { snapshotBudgetProjection } from "./snapshotBudgetProjection";
 import { loadCountrySovereignSnapshot } from "./snapshotLoader";
 import { computeMarketDemand } from "./marketDemand";
 import { computeRequiredIssuance } from "./requiredIssuance";
@@ -99,7 +100,16 @@ async function evaluateSovereignAuctionWork(
   realtimeMs: number
 ): Promise<EvaluationSummary | null> {
   const budgetId = getNationalBudgetId(countryCode);
-  const budget = await federalBudgetCollection(db).findOne({ _id: budgetId });
+  const budget = await federalBudgetCollection(db).findOne(
+    { _id: budgetId },
+    {
+      projection: {
+        ...snapshotBudgetProjection,
+        lastPrimaryFillRatio: 1,
+        failedAuctionConsecutiveCount: 1,
+      },
+    }
+  );
   if (!budget) return null;
 
   const currentState: SovereignCrisisState = budget.sovereignCrisisState ?? "normal";
@@ -123,7 +133,10 @@ async function evaluateSovereignAuctionWork(
   const required = await computeRequiredIssuance(db, countryCode, currentTurn);
   if (required <= 0) return null;
 
-  const snapshot = await loadCountrySovereignSnapshot(db, countryCode, currentTurn);
+  const snapshot = await loadCountrySovereignSnapshot(db, countryCode, currentTurn, {
+    budget,
+    requiredIssuance: required,
+  });
   if (!snapshot) return null;
 
   const demand = computeMarketDemand(snapshot);

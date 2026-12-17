@@ -23,7 +23,7 @@ import {
   type CandidateDistributionInfo,
 } from "@/lib/utils/subdivisionResults";
 import { allocateSeats } from "@/lib/elections/resolution/seatAllocation";
-import type { ElectionVoteTally } from "@/lib/db/types";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { getPartyHex } from "@/lib/utils/politics";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

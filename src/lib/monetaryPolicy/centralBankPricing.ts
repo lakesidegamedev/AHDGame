@@ -1,7 +1,8 @@
 import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import * as Sentry from "@sentry/nextjs";
 import type { Db } from "mongodb";
-import type { Character, GameConfig } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";

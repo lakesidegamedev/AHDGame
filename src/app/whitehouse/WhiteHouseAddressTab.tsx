@@ -7,6 +7,7 @@ import {
 } from "@/app/country/[code]/region/[id]/office/tabs/AddressTab";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { CardSkeleton, Skeleton } from "@/components/ui";
+import { CountryAnnouncement } from "./CountryAnnouncement";
 
 interface AddressResponse {
   countryId: CountryId;
@@ -69,17 +70,20 @@ export function WhiteHouseAddressTab({ countryId }: Props) {
   }
 
   return (
-    <AddressTab
-      scope="national"
-      countryId={data.countryId}
-      stateId={data.stateId}
-      mostRecentAddress={data.mostRecentAddress}
-      addressAvailableAtTurn={data.addressAvailableAtTurn}
-      currentTurn={data.currentTurn}
-      viewerIsHolder={data.viewerIsLeader}
-      viewerIsAdmin={data.viewerIsAdmin}
-      gubernatorialActions={data.gubernatorialActions}
-      onAddressDelivered={fetchData}
-    />
+    <div className="space-y-4">
+      <AddressTab
+        scope="national"
+        countryId={data.countryId}
+        stateId={data.stateId}
+        mostRecentAddress={data.mostRecentAddress}
+        addressAvailableAtTurn={data.addressAvailableAtTurn}
+        currentTurn={data.currentTurn}
+        viewerIsHolder={data.viewerIsLeader}
+        viewerIsAdmin={data.viewerIsAdmin}
+        gubernatorialActions={data.gubernatorialActions}
+        onAddressDelivered={fetchData}
+      />
+      {data.viewerIsLeader && <CountryAnnouncement countryId={data.countryId} authorized />}
+    </div>
   );
 }

@@ -27,7 +27,7 @@ export const PUBLIC_CARRY_RELEASE_SHARE = 0.5;
  * kept for next turn alongside what this turn leaves unspent.
  */
 export function releaseCarriedLines<
-  T extends { commodity: string; book: string; amountLocal: number },
+  T extends { commodity: string; book: string; stateId?: string; amountLocal: number },
 >(
   lines: readonly T[],
   carry: LineCarry | undefined,
@@ -37,7 +37,7 @@ export function releaseCarriedLines<
   const share = Number.isFinite(releaseShare) && releaseShare > 0 ? Math.min(1, releaseShare) : 0;
   const held: LineCarry = {};
   const out = lines.map((l) => {
-    const key = carryLineKey(l.commodity, l.book);
+    const key = carryLineKey(l.commodity, l.book, l.stateId);
     const extra = positive(carry?.[key]);
     if (!(extra > 0)) return { ...l };
     const released = Math.min(extra, share * positive(l.amountLocal));

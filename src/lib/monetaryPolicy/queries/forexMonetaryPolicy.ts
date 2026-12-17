@@ -7,7 +7,7 @@ import type { Db } from "mongodb";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getSeedCurrencyCode } from "@/lib/constants/currencies";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
-import type { TurnSnapshot } from "@/lib/db/types";
+import type { TurnSnapshot } from "@/lib/db/types/centralBank";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 
 export async function loadForexMonetaryPolicy(params: { db: Db }) {

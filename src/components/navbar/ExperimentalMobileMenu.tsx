@@ -7,6 +7,7 @@
  * presentation: all open/close state lives in the navbar and is passed down.
  */
 
+import { NavThemePicker } from "./NavThemePicker";
 import { buildCampaignNavItems, isCampaignNavActive } from "./campaignNav";
 import { unreadBadgeLabel } from "@/lib/inbox/badgeLabel";
 import React from "react";
@@ -58,11 +59,16 @@ import type {
   NavLinkRef,
 } from "./experimentalNavTypes";
 import { campaignManagerHref } from "@/lib/campaignManager/links";
+import {
+  centralBankOfficeLabelKey,
+  type CentralBankOfficeNavEntry,
+} from "@/lib/navigation/centralBankOfficeNavEntry";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 export interface ExperimentalMobileMenuProps {
   navigationVariant?: "a" | "b";
   profileOnly?: boolean;
+  dockNavigation?: boolean;
   navItems: ExperimentalNavItem[];
   pathname: string;
   mobileSubOpen: Partial<Record<MobileSubKey, boolean>>;
@@ -86,6 +92,7 @@ export interface ExperimentalMobileMenuProps {
   activeElection?: { id: string; seatId?: string; label: string };
   cabinetOffice?: { positionId: string; positionName: string; countryCode: string };
   justiceOffice?: { countryCode: string; seatNumber: number };
+  centralBankOffice?: CentralBankOfficeNavEntry;
   governorOffice?: { stateId: string; stateName: string; countryCode: string };
   stateLegislatureLabel: string;
   pageCountry: string;
@@ -107,6 +114,7 @@ export interface ExperimentalMobileMenuProps {
 export function ExperimentalMobileMenu({
   navigationVariant = "a",
   profileOnly = false,
+  dockNavigation = false,
   navItems,
   pathname,
   mobileSubOpen,
@@ -129,6 +137,7 @@ export function ExperimentalMobileMenu({
   activeElection,
   cabinetOffice,
   justiceOffice,
+  centralBankOffice,
   governorOffice,
   stateLegislatureLabel,
   pageCountry,
@@ -157,11 +166,15 @@ export function ExperimentalMobileMenu({
   if (profileOnly && user) {
     const links = [
       { href: "/profile", label: t("common.profile"), icon: "Profile" },
-      {
-        href: "/notifications",
-        label: `${t("common.notifications")}${unreadCount ? ` (${unreadBadgeLabel(unreadCount)})` : ""}`,
-        icon: "News",
-      },
+      ...(!dockNavigation
+        ? [
+            {
+              href: "/notifications",
+              label: `${t("common.notifications")}${unreadCount ? ` (${unreadBadgeLabel(unreadCount)})` : ""}`,
+              icon: "News",
+            },
+          ]
+        : []),
       { href: "/settings", label: t("common.settings"), icon: "Staff" },
       { href: "/portfolio?tab=currency", label: t("common.wallet"), icon: "Nation" },
     ];
@@ -249,6 +262,7 @@ export function ExperimentalMobileMenu({
             {t("common.signOut")}
           </button>
         )}
+        <NavThemePicker />
         <MobileVersionLink onClose={onClose} />
       </div>
     );
@@ -269,8 +283,10 @@ export function ExperimentalMobileMenu({
         <UniversalSearch onNavigate={onClose} />
       </div>
 
+      {dockNavigation && <NavThemePicker />}
+
       {/* Profile card — top of the drawer so it's the first thing you hit. */}
-      {navigationVariant === "a" && showProfile && user && (
+      {navigationVariant === "a" && showProfile && user && !dockNavigation && (
         <div className="mb-3.5 overflow-hidden rounded-xl border border-card-border bg-card">
           <div className="relative">
             <div className="relative h-20 overflow-hidden">
@@ -384,6 +400,7 @@ export function ExperimentalMobileMenu({
               handleSwitchImperial={handleSwitchImperial}
             />
           )}
+          <NavThemePicker />
           <MobileVersionLink onClose={onClose} />
         </div>
       )}
@@ -402,6 +419,12 @@ export function ExperimentalMobileMenu({
         }
       >
         {navItems.map((item) => {
+          if (
+            dockNavigation &&
+            (item.key === "campaign" || item.key === "state" || item.key === "nation")
+          ) {
+            return null;
+          }
           const active =
             item.key === "campaign"
               ? isCampaignNavActive(pathname)
@@ -592,6 +615,15 @@ export function ExperimentalMobileMenu({
                             className="flex items-center rounded-lg px-3 py-2 text-body text-muted transition-colors hover:bg-white/5"
                           >
                             {t("menus.nation.justiceOffice")}
+                          </Link>
+                        )}
+                        {centralBankOffice && (
+                          <Link
+                            href={centralBankOffice.href}
+                            onClick={onClose}
+                            className="flex items-center rounded-lg px-3 py-2 text-body text-muted transition-colors hover:bg-white/5"
+                          >
+                            {t(centralBankOfficeLabelKey(centralBankOffice))}
                           </Link>
                         )}
                         {currentParty && (

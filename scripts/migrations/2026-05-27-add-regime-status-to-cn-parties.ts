@@ -6,7 +6,7 @@
  * carry the field; this migration backfills existing CN parties on
  * already-seeded databases.
  *
- * Mapping (by sequentialId, set in `src/lib/seeds/cn/cnParties.ts`):
+ * Mapping (by sequentialId, set in `src/lib/countries/cn/data/cnParties.ts`):
  *   1 -> "ruling"    (CCP)
  *   2 -> "approved"  (CDL)
  *   3 -> "approved"  (CNDCA)

@@ -8,7 +8,7 @@
  */
 
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CorporationType } from "@/lib/constants/corporations";
 import type { MergerOverlapFinding } from "@/lib/db/types/mergerReview";
 import { computeMarketSharePercent } from "../marketShare";
@@ -45,10 +45,15 @@ async function dealSides(
   const acquirerIds = controlGroupMemberIds(roots, alone.acquirerIds[0]);
   const inAcquirerGroup = new Set(acquirerIds);
   // Target-side members already in the acquirer's group are not a second holder.
+  // When every target-side member is already in that group the deal is an
+  // internal reorganisation: the group's share of every industry is unchanged,
+  // so there is no separate target side to combine with. Returning the target
+  // alone here would count it twice and measure the group's existing share as
+  // if the merger had created it.
   const targetIds = controlGroupMemberIds(roots, alone.targetIds[0]).filter(
     (id) => !inAcquirerGroup.has(id)
   );
-  return { acquirerIds, targetIds: targetIds.length > 0 ? targetIds : alone.targetIds };
+  return { acquirerIds, targetIds };
 }
 
 export interface MergerConcentration {
@@ -76,6 +81,11 @@ export async function computeMergerConcentration(
   plantsEnabled: boolean = false
 ): Promise<MergerConcentration> {
   const { acquirerIds, targetIds } = await dealSides(db, acquirer, target);
+  // An intra-group merger (every target-side member already in the acquirer's
+  // group) concentrates nothing: the group held those sectors before the deal.
+  if (targetIds.length === 0) {
+    return { overlaps: [], leadSectorType: null, combinedSharePercent: 0 };
+  }
 
   // Industries either side operates in ANYWHERE — filtered to the reviewing
   // country by the rollup itself, which only reads that country's states.

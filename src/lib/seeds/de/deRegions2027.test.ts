@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { deRegions2027 } from "./deRegions2027";
-import { deRegions2023 } from "./deRegions2023";
+import { deRegions2027 } from "../../countries/de/data/deRegions2027";
+import { deRegions2023 } from "../../countries/de/data/deRegions2023";
 import { DE_WAHLKREIS_SEATS, DE_LANDTAG_SEATS } from "@/lib/constants/states";
 
 describe("deRegions2027", () => {

@@ -1,6 +1,7 @@
 /** Historical party-name filing in an empty start uses real isolated Mongo. */
 import { MongoClient, ObjectId, type Db } from "mongodb";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
+import { GOVERNANCE_WRITE_GUARD_INDEXES } from "@/lib/admin/seed/indexes/writeGuardSpecs";
 import { draftCharter } from "./draftCharter";
 const uri = process.env.FEDERATION_TEST_MONGO_URI;
 describe.skipIf(!uri)("1991 empty-start historical party names on isolated Mongo", () => {
@@ -32,6 +33,10 @@ describe.skipIf(!uri)("1991 empty-start historical party names on isolated Mongo
     await db
       .collection<{ _id: string; [key: string]: unknown }>("countryGameStates")
       .insertOne({ _id: "UK", enabledForPlayers: true });
+    for (const [collection, keys, options] of GOVERNANCE_WRITE_GUARD_INDEXES) {
+      if (collection === "partyCharters")
+        await db.collection(collection).createIndex(keys, options);
+    }
     return { db, founders };
   }
   function file(db: Db, founders: ObjectId[]) {
@@ -66,6 +71,45 @@ describe.skipIf(!uri)("1991 empty-start historical party names on isolated Mongo
       await db.dropDatabase();
     }
   });
+  it.each([
+    ["name", { proposedName: "  COMMON GROUND PARTY  ", proposedAbbr: "OTHER" }],
+    ["abbreviation", { proposedName: "Other Party", proposedAbbr: " cgp " }],
+  ] as const)("reserves a normalized %s once across concurrent filings", async (field, second) => {
+    const { db, founders } = await fixture();
+    try {
+      const first = {
+        countryId: "UK" as const,
+        proposedName: "Common Ground Party",
+        proposedAbbr: "CGP",
+        platform: { economic: 0, social: 0 },
+        foundersCharacterIds: founders,
+        proposedBy: founders[0]!,
+      };
+      const results = await Promise.allSettled([
+        draftCharter(first, db),
+        draftCharter({ ...first, ...second }, db),
+      ]);
+      expect(
+        results.filter((result) => result.status === "fulfilled" && result.value.ok)
+      ).toHaveLength(1);
+      const rejected = results.find((result) => result.status === "rejected");
+      if (rejected?.status === "rejected") {
+        expect(rejected.reason).toMatchObject({
+          status: 409,
+          details: { reason: `${field}-taken` },
+        });
+      } else {
+        expect(results).toContainEqual({
+          status: "fulfilled",
+          value: { ok: false, reason: `${field}-taken` },
+        });
+      }
+      expect(await db.collection("partyCharters").countDocuments()).toBe(1);
+    } finally {
+      await db.dropDatabase();
+    }
+  });
+
   it.each(["default", "background", "existingParty"])(
     "keeps the %s reservation or collision protection",
     async (mode) => {

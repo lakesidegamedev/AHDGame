@@ -2,7 +2,7 @@ import type { ObjectId } from "mongodb";
 import type { SoeMandate } from "./corporation";
 import type { CorporationType } from "../../constants/corporations";
 import type { CountryId } from "../../constants/countries";
-import type { ExtractableResource } from "../../constants/commodities";
+import type { CommodityType, ExtractableResource } from "../../constants/commodities";
 
 /**
  * A capacity build order sitting in a sector's `buildQueue` (plants tier, P3a).
@@ -34,6 +34,13 @@ export interface SectorBuildOrder {
    * cancellation refund. 0 for the free growth-ramp flip-compensation order.
    */
   costPaidAnchor: number;
+  /**
+   * Physical capital-goods portion of `costPaidAnchor` (excludes non-material
+   * dominance and financing surcharges). Drives `investmentBuyerFunding` so
+   * antitrust tolls never conjure extra physical commodity demand. Absent on
+   * legacy orders, which fall back to `costPaidAnchor`.
+   */
+  materialBudgetAnchor?: number;
   /** Turn the order was placed. */
   startTurn: number;
   /** First turn on which the capacity converts into `capitalStock`. */
@@ -44,6 +51,13 @@ export interface SectorBuildOrder {
    * order is accelerated at most once.
    */
   accelerated?: boolean;
+  /**
+   * The `onlineTurn` this order carried before the shortage speed-up rewrote
+   * it, stamped once alongside `accelerated`. The sector page shows it so a
+   * player quoted a later completion can see why the order landed early
+   * rather than having appeared to vanish from the queue.
+   */
+  acceleratedFromTurn?: number;
   /**
    * Marks orders placed under the per-turn delivery model. Every order with a
    * positive window delivers linearly across `[startTurn, onlineTurn]` whether
@@ -65,6 +79,36 @@ export interface SectorBuildOrder {
   /** Paid, secured construction loan. Absent on ordinary cash-funded orders. */
   constructionLoanId?: string;
   constructionClaimId?: string;
+  /**
+   * When `"material_v1"`, progress advances strictly from cleared physical BOM
+   * deliveries rather than an unconditional calendar countdown. Absent on
+   * legacy orders, which finish on their calendar schedule.
+   */
+  capexMode?: "material_v1";
+  /** Cumulative capacity units already delivered into `capitalStock` from cleared materials. */
+  unitsDelivered?: number;
+  /** Maximum capacity units per turn this order may procure materials for (site pacing ceiling). */
+  maxUnitsPerTurn?: number;
+  /** Frozen physical BOM units required to build 100% of this order. */
+  bomTotal?: Partial<Record<CommodityType, number>>;
+  /** Cumulative physical BOM units delivered to this order from market clearing. */
+  bomDelivered?: Partial<Record<CommodityType, number>>;
+  /** Remaining escrowed anchor cash reserved strictly for buying BOM materials. */
+  escrowAnchor?: number;
+  /** Initial escrowed anchor cash at placement (live BOM cost plus contingency buffer). */
+  initialEscrowAnchor?: number;
+  /** Cumulative anchor cash paid to market suppliers for this order's materials. */
+  spentOnMaterialsAnchor?: number;
+  /** Non-material dominance, rate, and permitting fees paid outside material escrow. */
+  nonMaterialFeesAnchor?: number;
+  /** Cumulative book basis already transferred from CIP into `capacityBookAnchor`. */
+  bookReleasedAnchor?: number;
+  /** True when remaining `escrowAnchor` was insufficient to fund the last turn's material request. */
+  awaitingFunding?: boolean;
+  /** Core BOM commodity with the lowest cumulative delivery ratio on the last settled turn. */
+  bottleneckCommodity?: CommodityType | null;
+  /** Owning country Treasury that funded this order (SOE growth grant); completion refunds return there instead of corp cash. */
+  escrowRefundTreasuryCountryId?: string;
 }
 
 /** One recorded taking of a sector, kept so a court reversal can undo it. */
@@ -141,6 +185,12 @@ export interface CorporateSector {
       import("@/lib/market/producerMarket/rules").ProducerQuotePolicy
     >
   >;
+  /** Stock-holding retail site configuration (range, pricing mode, cover, loss leader). */
+  retailConfig?: import("@/lib/stores/rules/stock/sectorConfig").RetailSectorConfig;
+  /** Persisted shelf inventory, shopper memory, and last reconciled store ledger. */
+  retailStockState?: import("@/lib/stores/rules/stock/sectorConfig").RetailSectorStockState;
+  /** Producer toggle: true (or absent) auto-sells output to the shared retail wholesale pool; false = DTC + contracts only. */
+  sellToRetailPool?: boolean;
   _id: ObjectId;
   /** Recoverable defence award or factory-allocation operation holding this plant. */
   contractMutationOwner?: string;
@@ -518,6 +568,12 @@ export interface CorporateSector {
    */
   stockpileUnsold?: boolean;
   /**
+   * CEO opt-in on storable sectors: keep active capacity running at 100% even
+   * through gluts or losses to build warehouse stock. Separate from
+   * `stockpileUnsold` so existing stockpiling sectors keep normal run limits.
+   */
+  runFullToStockpile?: boolean;
+  /**
    * Inventory pile, units per storable output commodity (daily unit basis,
    * same as producedUnits). Spoils per COMMODITY_SPOILAGE_PER_TURN, carries a
    * flat per-turn cost, and sells down when the fresh offer fully clears -
@@ -849,6 +905,12 @@ export interface CorporateSector {
    * the boundary and only needs the opex-anchor heal.
    */
   retoolRescaleApplied?: boolean;
+  /**
+   * Turn on which this extraction sector's capacity stock and nameplate were
+   * permanently rebased onto the post-extraction-rebalance 100% basis. Guards
+   * crash recovery from ever rebasing a sector twice.
+   */
+  extractionRebalanceBasisAppliedTurn?: number;
   /** Turn after which a new strategy change is allowed (transition end + cooldown) */
   transitionCooldownUntilTurn?: number | null;
   /**
@@ -957,6 +1019,8 @@ export interface CorporateSector {
     pledged?: boolean;
     /** When the listing was created */
     listedAt: Date;
+    /** Turn the listing was created (used by NPP abandonment timeout without wall-clock coupling). */
+    listedTurn?: number;
     /**
      * Asking price in ₳ (anchor), fixed when the seller lists the sector.
      */

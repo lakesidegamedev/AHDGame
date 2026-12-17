@@ -1,4 +1,5 @@
-import type { CountryId } from "../../constants/countries";
+import type { NationalCrisisApproval } from "@/lib/approval/nationalCrisisApproval";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { ActiveModifier } from "../../utils/approvalModifiers";
 
 /**
@@ -21,6 +22,7 @@ export interface GovernmentApproval {
   approvalRawRating?: number;
   /** Durable additive decisions, kept separate from recomputed performance. */
   approvalAdjustment?: number;
+  nationalCrisisApproval?: NationalCrisisApproval;
   /** Atomic country snapshot receipt; repeat runs do not advance smoothing. */
   lastSnapshotTurn?: number;
   /** Political base and regional contribution consumed by this snapshot. */

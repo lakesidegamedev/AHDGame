@@ -1,4 +1,4 @@
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 
 /** Fully-qualified node id, e.g. "economic.gdpGrowth". */
 export type NodeId = string;

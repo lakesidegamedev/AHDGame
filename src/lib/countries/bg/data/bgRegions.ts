@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 /**
  * Bulgaria regions (1979; Zhivkov era) — five regions: the Sofia capital
  * basin, the Danubian Plain north of the Balkan range, the Black Sea coast,

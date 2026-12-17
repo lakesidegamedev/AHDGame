@@ -5,7 +5,7 @@
  * dropping both the influence multiplier and the fundraising-stat scaling).
  */
 import { describe, it, expect } from "vitest";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { CARDS } from "./actionsConstants";
 import { formatFundsCompact } from "@/lib/utils/formatters";
 import {

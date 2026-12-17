@@ -9,7 +9,7 @@
  * manufacturing ~30% of GDP; defense ~14% of GDP; agriculture ~8% of GDP;
  * labor union density ~35%; life expectancy ~68.8 years.
  */
-import type { StateMetrics, StateMetricValue } from "@/lib/db/types";
+import type { StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import { states1953 } from "./usStates1953";
 import { withUniformMetricSet } from "@/lib/seeds/shared/uniformStateMetrics";
 

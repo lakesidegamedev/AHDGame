@@ -44,7 +44,7 @@ interface RouteParams {
 }
 
 /** Shared guard: valid country, real defence seat, caller holds it (or is admin). */
-async function requireDefenceHolder(code: string, positionId: string) {
+export async function requireDefenceHolder(code: string, positionId: string) {
   const auth = await requireAuth();
   if (!auth.ok) return { error: auth.response } as const;
 

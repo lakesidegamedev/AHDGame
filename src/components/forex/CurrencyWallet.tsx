@@ -12,7 +12,10 @@ import Link from "next/link";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { SavingsWalletBlock } from "@/components/forex/SavingsWalletBlock";
 import { formatFundsCompact } from "@/lib/utils/formatters";
-import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
+import {
+  formatCurrencyFaceAmount,
+  formatSavingsAccrual,
+} from "@/lib/currency/formatCurrencyFaceAmount";
 import { currencyCentralBankUrl } from "@/lib/urls";
 
 /**
@@ -303,7 +306,7 @@ export function CurrencyWallet({ wallet, variant, onSavingsUpdated }: Props) {
                             <div>
                               Accrued, not yet credited:{" "}
                               <span className="font-semibold text-success/90">
-                                {formatCurrencyFaceAmount(pendingUncredited, currency)}
+                                {formatSavingsAccrual(pendingUncredited, currency)}
                               </span>
                             </div>
                           )}
@@ -312,8 +315,8 @@ export function CurrencyWallet({ wallet, variant, onSavingsUpdated }: Props) {
                             accrualThisTurn > 0 &&
                             turnsUntilCredit != null && (
                               <div>
-                                ~{formatCurrencyFaceAmount(accrualThisTurn, currency)} this turn ·
-                                credited to balance in {turnsUntilCredit} turn
+                                {formatSavingsAccrual(accrualThisTurn, currency)} estimated this
+                                turn · credited to balance in {turnsUntilCredit} turn
                                 {turnsUntilCredit === 1 ? "" : "s"} (every 12)
                               </div>
                             )}

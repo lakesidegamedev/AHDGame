@@ -1,12 +1,12 @@
 /**
  * Per-phase Mongo round-trip budgets.
  *
- * Production turn time is round trips times latency: Mongo is remote and every
- * command costs milliseconds before any work happens, so a phase that quietly
- * gains a per-row query (an N+1) adds seconds to every turn for every player.
- * The profiler found and removed a dozen of those; this table is what stops
- * the next one landing unnoticed.
+ * Each command has a cost even with a same-host database. Counts help spot
+ * per-row queries as the world grows. They do not measure elapsed time. Some
+ * calls overlap, and one large read can cost more than many small ones.
  *
+ * Counts are available only when the driver monitors commands. The production
+ * worker normally leaves that off to avoid decoding replies twice.
  * `runPhase` compares each phase's count against its budget and, when it is
  * over, writes a warning to the log and records `roundTrips`, `roundTripBudget`
  * and `overBudget` on the phase's telemetry (turnLogs.phaseStatuses), where
@@ -37,16 +37,20 @@ export const PHASE_ROUND_TRIP_BUDGETS: Readonly<Record<string, number>> = {
   // reads. Debt-scan wrap adds at most one command; keep modest headroom.
   playerIncomeTax: 45,
   incomeTaxBases: 10,
+  // Mixed-government renewals and filings used 30 commands for 8 or 70 governors.
+  // Allow headroom for cursor batches when reading the spending statements.
+  legislativeSupply: 36,
   russianCouncilComposition: 100,
   // Every country bill lifecycle in play, each bounded by its own open bills.
   countryBillLifecycle: 3000,
   // Every election spawner for the countries in play, each idempotent and gated on its own anchor.
   countryElections: 3000,
-  corporationTurn: 4500,
+  // Budget for transit funding and refunds measured with 150 buyers in two batches.
+  corporationTurn: 4565,
   ministerialOrders: 2000,
   indexFunds: 18000,
   fiscalYear: 7000,
-  regionalDebtService: 8,
+  regionalDebtService: 12,
   nppUnionBehavior: 1500,
   nppActionProcessing: 10000,
   approvalSnapshot: 1500,

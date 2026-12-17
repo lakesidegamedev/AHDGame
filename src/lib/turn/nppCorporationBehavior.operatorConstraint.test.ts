@@ -12,7 +12,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { makeNppCorpDecision, type CommodityPriceRatioFn } from "./nppCorporationBehavior";
-import { ceoArchetypeModifiers } from "./ceoArchetype";
+import { ceoArchetypeModifiers } from "../npp/ceoArchetype";
 import type { NppCorpDecision, NppCorpDecisionContext } from "./npp/corpDecisionTypes";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 import type { MarketCandidate } from "./npp/marketCandidates";

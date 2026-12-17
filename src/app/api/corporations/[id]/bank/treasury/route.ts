@@ -5,7 +5,10 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, notFound, errorResponse } from "@/lib/api/errors";
-import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import {
+  resolveCorporation,
+  requireCeoOrDirectingParent,
+} from "@/lib/api/corporations/resolveQuery";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 import { loadBankingPolicy } from "@/lib/banking/policy";
@@ -64,8 +67,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     const resolved = await resolveCorporation(db, (await params).id);
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
-    const ceoCheck = requireCeo(corporation, auth.user);
-    if (ceoCheck) return ceoCheck;
+    const ceoAuth = await requireCeoOrDirectingParent(db, corporation, auth.user);
+    if (!ceoAuth.ok) return ceoAuth.response;
     const charter = corporation.bankCharter;
     if (charter?.status !== "active") {
       return errorResponse(400, "An active bank charter is required.");

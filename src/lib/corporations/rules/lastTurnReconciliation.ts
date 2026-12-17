@@ -157,6 +157,7 @@ const LINE_GROUPS: Record<string, { key: string; label: string }> = {
   stock_self_issue: { key: "share_issue", label: "Share issue proceeds" },
   ipo_proceeds: { key: "share_issue", label: "Share issue proceeds" },
   bond_issuance: { key: "bond_issue", label: "Bond issue proceeds" },
+  bank_loan_origination: { key: "bank_loan_proceeds", label: "Bank loan proceeds" },
   bank_loan_repayment: { key: "bank_loan_repay", label: "Bank loan repayments" },
   bond_maturity: { key: "bond_repay", label: "Bond repayments" },
   bond_buyback: { key: "bond_repay", label: "Bond repayments" },

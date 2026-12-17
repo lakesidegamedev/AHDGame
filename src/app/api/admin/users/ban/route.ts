@@ -12,7 +12,7 @@ import { vacatePartyLeadershipForBannedUser } from "@/lib/elections/vacatePartyL
 import { stripPartyMembershipForBannedUser } from "@/lib/account/stripPartyMembershipForBannedUser";
 import { loadUserCharacterAndCeoCorpIds } from "@/lib/account/loadUserCharacterAndCeoCorpIds";
 import { syncSuspiciousFlagsForBanState } from "@/lib/account/syncSuspiciousFlagsForBanState";
-import type { BannedDeviceKind } from "@/lib/db/types";
+import type { BannedDeviceKind } from "@/lib/db/types/bannedDevice";
 import { invalidateCachedUser } from "@/lib/auth/userDocCache";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";

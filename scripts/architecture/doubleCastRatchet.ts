@@ -83,10 +83,15 @@ export function findRegressions(baseline: CastCounts, current: CastCounts): Regr
 }
 
 /** Lower each entry to the current count. Never raises a count or adds a file. */
-export function lowerBaseline(baseline: CastCounts, current: CastCounts): CastCounts {
+export function lowerBaseline(
+  baseline: CastCounts,
+  current: CastCounts,
+  files?: readonly string[]
+): CastCounts {
+  const selected = files?.length ? new Set(files) : null;
   const out: CastCounts = {};
   for (const [file, base] of Object.entries(baseline)) {
-    const lowered = Math.min(base, current[file] ?? 0);
+    const lowered = selected && !selected.has(file) ? base : Math.min(base, current[file] ?? 0);
     if (lowered > 0) out[file] = lowered;
   }
   return out;

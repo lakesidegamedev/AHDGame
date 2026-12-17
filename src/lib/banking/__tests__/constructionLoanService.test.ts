@@ -43,7 +43,7 @@ describe("funded construction pledge release", () => {
     ]);
     const { transition, decision } = loanServiceTransition({
       loan,
-      turn: 147,
+      turn: 148,
       borrowerAvailable: 1000,
       bankId: String(bankId),
       creditTarget: {

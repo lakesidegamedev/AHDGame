@@ -80,7 +80,10 @@ export async function PUT(request: Request, { params }: RouteParams) {
       return errorResponse(409, "This order is closed, so its production lines cannot be changed.");
     }
 
-    const sector = await corporateSectorsCollection(db).findOne({ _id: contract.sectorId });
+    const sector = await corporateSectorsCollection(db).findOne(
+      { _id: contract.sectorId },
+      { projection: { _id: 1, strategyId: 1 } }
+    );
     if (!sector) {
       return errorResponse(409, "This contract's plant no longer exists.");
     }

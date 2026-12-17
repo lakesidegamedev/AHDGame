@@ -28,9 +28,11 @@ export default function FreightNetworkPanel({ data }: { data: CommodityDetail })
   const unavailableStates = rows.filter((row) => row.fullCapacityOneHopEstimate == null).length;
 
   return (
-    <section className="mb-6 overflow-hidden rounded-xl border border-card-border bg-card">
-      <div className="border-b border-card-border px-5 py-4">
-        <h2 className="text-heading font-bold text-foreground">{t("title")}</h2>
+    <details className="mb-6 rounded-xl border border-card-border bg-card open:overflow-hidden">
+      <summary className="cursor-pointer rounded-xl px-5 py-3 text-body font-semibold text-foreground hover:bg-background/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+        {t("title")}
+      </summary>
+      <div className="border-t border-card-border px-5 py-3">
         <p className="mt-1 text-body text-muted">
           {t("explanation")}
           {unavailableStates > 0 && t("unavailableStates", { count: unavailableStates })}
@@ -59,13 +61,13 @@ export default function FreightNetworkPanel({ data }: { data: CommodityDetail })
                 <td className="py-2 text-right tabular-nums text-foreground">
                   {row.fullCapacityOneHopEstimate == null
                     ? t("estimateUnavailable")
-                    : formatUnits(row.fullCapacityOneHopEstimate, "TEU/day")}
+                    : formatUnits(row.fullCapacityOneHopEstimate, "TEU/turn")}
                 </td>
                 <td className="py-2 text-right tabular-nums text-muted">
-                  {formatUnits(row.observedLoad, "TEU/day")}
+                  {formatUnits(row.observedLoad, "TEU/turn")}
                 </td>
                 <td className="py-2 text-right tabular-nums text-muted">
-                  {formatUnits(row.capacity, "TEU/day")}
+                  {formatUnits(row.capacity, "TEU/turn")}
                 </td>
               </tr>
             ))}
@@ -74,18 +76,18 @@ export default function FreightNetworkPanel({ data }: { data: CommodityDetail })
                 {unavailableStates > 0 ? t("subtotal") : t("total")}
               </td>
               <td className="py-2 text-right tabular-nums text-foreground">
-                {formatUnits(totals.estimate, "TEU/day")}
+                {formatUnits(totals.estimate, "TEU/turn")}
               </td>
               <td className="py-2 text-right tabular-nums text-muted">
-                {formatUnits(totals.load, "TEU/day")}
+                {formatUnits(totals.load, "TEU/turn")}
               </td>
               <td className="py-2 text-right tabular-nums text-muted">
-                {formatUnits(totals.capacity, "TEU/day")}
+                {formatUnits(totals.capacity, "TEU/turn")}
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-    </section>
+    </details>
   );
 }

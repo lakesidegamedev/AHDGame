@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { TR_GEO_URL, TR_LABEL_OVERRIDES, TR_REGION_CODES, isTurkeyRegion } from "./trGeometry";
-import { trRegions } from "@/lib/seeds/tr/trRegions";
-import { trRegions1953 } from "@/lib/seeds/tr/trRegions1953";
+import {
+  TR_GEO_URL,
+  TR_LABEL_OVERRIDES,
+  TR_REGION_CODES,
+  isTurkeyRegion,
+} from "@/lib/countries/tr/data/trGeometry";
+import { trRegions } from "@/lib/countries/tr/data/trRegions";
+import { trRegions1953 } from "@/lib/countries/tr/data/trRegions1953";
 
 describe("trGeometry", () => {
   it("codes exactly match the TR seed roster (both eras)", () => {

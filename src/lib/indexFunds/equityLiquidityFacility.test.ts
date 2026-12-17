@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 
 const orderMocks = vi.hoisted(() => ({
   cancelFundShareOrder: vi.fn(),
@@ -8,7 +9,8 @@ const orderMocks = vi.hoisted(() => ({
   placeFundShareSellOrder: vi.fn(),
   // These cases pin the one-order-at-a-time path, which the batched helpers
   // fall back to when they decline. fundShareOrders tests cover the batches.
-  cancelFundShareOrdersBatch: vi.fn().mockResolvedValue(false),
+  cancelFacilityQuoteChunk: vi.fn().mockResolvedValue(false),
+  placeFacilityQuoteChunk: vi.fn().mockResolvedValue(null),
   placeFundQuotesBatch: vi.fn().mockResolvedValue(null),
 }));
 const ledgerMocks = vi.hoisted(() => ({
@@ -33,6 +35,35 @@ import {
   type EquityLiquidityListing,
 } from "./equityLiquidityFacility";
 import { equityLiquidityBidHeadroom } from "./equityLiquidity/rules";
+import { getIndexFundHeavyPasses } from "./fundCron";
+
+describe("index fund heavy pass cadence", () => {
+  it.each([
+    [1, true, true],
+    [2, true, true],
+    [3, false, true],
+    [4, true, false],
+  ])(
+    "selects the scheduled passes on turn %i",
+    (currentTurn, deployBondReserves, refreshEquityQuotes) => {
+      expect(getIndexFundHeavyPasses({ currentTurn })).toEqual({
+        deployBondReserves,
+        refreshEquityQuotes,
+      });
+    }
+  );
+
+  it("allows callers to run both passes regardless of parity", () => {
+    expect(getIndexFundHeavyPasses({ currentTurn: 4, heavyPassCadence: "every-turn" })).toEqual({
+      deployBondReserves: true,
+      refreshEquityQuotes: true,
+    });
+    expect(getIndexFundHeavyPasses()).toEqual({
+      deployBondReserves: true,
+      refreshEquityQuotes: true,
+    });
+  });
+});
 
 function fund(corporationIds: ObjectId[]): IndexFund {
   return {
@@ -71,7 +102,16 @@ function listing(corporationId: ObjectId): EquityLiquidityListing {
 }
 
 function facilityDb(
-  priorOrders: Array<{ _id: ObjectId; placerFundId?: ObjectId }> = [],
+  priorOrders: Array<{
+    _id: ObjectId;
+    placerFundId?: ObjectId;
+    corporationId?: ObjectId;
+    type?: "buy" | "sell";
+    shares?: number;
+    sharesRemaining?: number;
+    pricePerShare?: number;
+    escrowAnchor?: number;
+  }> = [],
   openAsks: Array<{ placerFundId: ObjectId; corporationId: ObjectId; sharesRemaining: number }> = []
 ): {
   db: Db;
@@ -89,6 +129,7 @@ function facilityDb(
           find: findShareOrders,
         };
       }
+      if (name === "indexFunds") return { find: () => ({ toArray: async () => [] }) };
       if (name === "equityLiquidityFacilitySnapshots") return { replaceOne };
       throw new Error(`Unexpected collection ${name}`);
     }),
@@ -159,8 +200,8 @@ describe("planEquityLiquidityQuotes", () => {
     expect(plans[0]).toMatchObject({
       fundId: provider._id,
       corporationId,
-      bidPriceLocal: 98,
-      askPriceLocal: 102,
+      bidPriceLocal: 99,
+      askPriceLocal: 101,
       bidShares: 500,
       askShares: 500,
     });
@@ -219,6 +260,113 @@ describe("planEquityLiquidityQuotes", () => {
 });
 
 describe("refreshEquityLiquidityFacility", () => {
+  it("retains an open quote pair within the price tolerance", async () => {
+    const corporationId = new ObjectId();
+    const provider = fund([corporationId]);
+    const target = planEquityLiquidityQuotes({
+      funds: [provider],
+      listings: [listing(corporationId)],
+      totalListings: 10,
+      turn: 62,
+    })[0]!;
+    const escrowAnchor = target.bidShares * target.bidPriceLocal;
+    const { db } = facilityDb([
+      {
+        _id: new ObjectId(),
+        placerFundId: provider._id,
+        corporationId,
+        type: "buy",
+        shares: target.bidShares,
+        sharesRemaining: target.bidShares,
+        pricePerShare: target.bidPriceLocal * 1.01,
+        escrowAnchor,
+      },
+      {
+        _id: new ObjectId(),
+        placerFundId: provider._id,
+        corporationId,
+        type: "sell",
+        shares: target.askShares,
+        sharesRemaining: target.askShares,
+        pricePerShare: target.askPriceLocal,
+      },
+    ]);
+    const snapshot = await refreshEquityLiquidityFacility({
+      db,
+      turn: 63,
+      enabled: true,
+      funds: [{ ...provider, cashAnchor: provider.cashAnchor - escrowAnchor }],
+      listings: [listing(corporationId)],
+      totalListings: 10,
+    });
+    expect(snapshot.priorQuotesCancelled).toBe(0);
+    expect(snapshot.quotePairsPlaced).toBe(1);
+    expect(orderMocks.cancelFundShareOrder).not.toHaveBeenCalled();
+    expect(orderMocks.placeFundShareBuyOrder).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    "retains the bid while refreshing a changed ask (chunk applied %s)",
+    async (batched) => {
+      const corporationId = new ObjectId();
+      const provider = fund([corporationId]);
+      const target = planEquityLiquidityQuotes({
+        funds: [provider],
+        listings: [listing(corporationId)],
+        totalListings: 10,
+        turn: 62,
+      })[0]!;
+      const escrowAnchor = target.bidShares * target.bidPriceLocal;
+      const oldAskId = new ObjectId();
+      const { db } = facilityDb([
+        {
+          _id: new ObjectId(),
+          placerFundId: provider._id,
+          corporationId,
+          type: "buy",
+          shares: target.bidShares,
+          sharesRemaining: target.bidShares,
+          pricePerShare: target.bidPriceLocal,
+          escrowAnchor,
+        },
+        {
+          _id: oldAskId,
+          placerFundId: provider._id,
+          corporationId,
+          type: "sell",
+          shares: target.askShares,
+          sharesRemaining: target.askShares,
+          pricePerShare: target.askPriceLocal * 1.02,
+        },
+      ]);
+      orderMocks.placeFundShareSellOrder.mockResolvedValue({ ok: true, orderId: new ObjectId() });
+      if (batched) {
+        orderMocks.placeFacilityQuoteChunk.mockResolvedValueOnce([[{ ask: { ok: true } }]]);
+      }
+      const snapshot = await refreshEquityLiquidityFacility({
+        db,
+        turn: 63,
+        enabled: true,
+        funds: [{ ...provider, cashAnchor: provider.cashAnchor - escrowAnchor }],
+        listings: [listing(corporationId)],
+        totalListings: 10,
+      });
+      expect(snapshot.priorQuotesCancelled).toBe(1);
+      expect(snapshot.quotePairsPlaced).toBe(1);
+      expect(orderMocks.cancelFundShareOrder).toHaveBeenCalledWith(
+        db,
+        oldAskId,
+        63,
+        expect.any(Object)
+      );
+      expect(orderMocks.placeFundShareBuyOrder).not.toHaveBeenCalled();
+      expect(orderMocks.placeFacilityQuoteChunk).toHaveBeenCalledOnce();
+      expect(orderMocks.placeFacilityQuoteChunk.mock.calls[0][1][0].placements[0]).toEqual({
+        ask: expect.objectContaining({ shares: target.askShares }),
+      });
+      expect(orderMocks.placeFundShareSellOrder).toHaveBeenCalledTimes(batched ? 0 : 1);
+    }
+  );
   it("shares one threshold snapshot across cancellations and replacements", async () => {
     const corporationId = new ObjectId();
     const priorOrderId = new ObjectId();
@@ -401,7 +549,7 @@ describe("refreshEquityLiquidityFacility", () => {
     ]);
   });
 
-  it("preloads existing ask reservations for quote placement", async () => {
+  it("leaves ask reservation reads to the order transaction", async () => {
     const corporationId = new ObjectId();
     const provider = fund([corporationId]);
     const { db, findShareOrders } = facilityDb(
@@ -420,8 +568,8 @@ describe("refreshEquityLiquidityFacility", () => {
       totalListings: 10,
     });
 
-    expect(findShareOrders).toHaveBeenCalledTimes(2);
-    expect(orderMocks.placeFundShareSellOrder.mock.calls[0][1].reservedOpenShares).toBe(25);
+    expect(findShareOrders).toHaveBeenCalledTimes(1);
+    expect(orderMocks.placeFundShareSellOrder).toHaveBeenCalledOnce();
   });
 
   it("flushes one receipt batch and one journal batch for every quoting fund", async () => {
@@ -625,7 +773,7 @@ describe("refreshEquityLiquidityFacility", () => {
       quotePairsFailed: 1,
       bidQuotesPlaced: 1,
       askQuotesPlaced: 0,
-      bidDepthAnchor: 49_000,
+      bidDepthAnchor: 49_500,
       askDepthAnchor: 0,
     });
   });
@@ -652,10 +800,82 @@ describe("refreshEquityLiquidityFacility", () => {
       quotePairsFailed: 0,
       bidQuotesPlaced: 1,
       askQuotesPlaced: 1,
-      bidDepthAnchor: 49_000,
-      askDepthAnchor: 51_000,
+      bidDepthAnchor: 49_500,
+      askDepthAnchor: 50_500,
       stressLossAtRiskAnchor: 5_000,
       participatingFunds: 1,
     });
+  });
+});
+
+describe("facility quote chunks", () => {
+  it("commits escrow and issuer fences across funds, then refunds the same escrow", async () => {
+    const { placeFacilityQuoteChunk, cancelFacilityQuoteChunk } =
+      await vi.importActual<typeof import("./fundShareOrders")>("./fundShareOrders");
+    const { db, memory } = createTransactionalMemoryDb();
+    const issuer = listing(new ObjectId()).corporation;
+    const providers = [fund([issuer._id]), fund([issuer._id])];
+    memory.seed("corporations", [issuer]);
+    memory.seed("indexFunds", providers as unknown as Record<string, unknown>[]);
+    const groups = providers.map((provider, i) => ({
+      fundId: provider._id,
+      placements: [
+        {
+          bid: {
+            fund: provider,
+            corp: issuer,
+            shares: 2 + i,
+            limitPriceLocal: 10,
+            fxRate: 1,
+            turn: 8,
+          },
+        },
+      ],
+    }));
+
+    const refused = await placeFacilityQuoteChunk(
+      db,
+      [
+        groups[0],
+        {
+          ...groups[1],
+          placements: [
+            {
+              bid: {
+                ...groups[1].placements[0].bid,
+                corp: { ...issuer, liquidCurrencyCode: "CAD" },
+              },
+            },
+          ],
+        },
+      ],
+      { turnLengthMinutes: 60 }
+    );
+    expect(refused).toBeNull();
+    expect(memory.collection("shareOrders").docs).toHaveLength(0);
+    expect(memory.collection("indexFunds").docs.map((row) => row.cashAnchor)).toEqual([
+      10_000_000, 10_000_000,
+    ]);
+
+    const placed = await placeFacilityQuoteChunk(db, groups, { turnLengthMinutes: 60 });
+    expect(placed?.map((rows) => rows[0].bid?.ok)).toEqual([true, true]);
+    expect(memory.collection("corporations").docs[0].shareMarketRevision).toBe(2);
+    expect(memory.collection("indexFunds").docs.map((row) => row.cashAnchor)).toEqual([
+      9_999_980, 9_999_970,
+    ]);
+
+    const cancellationGroups = providers.map((provider, i) => ({
+      fund: provider,
+      orderIds: [placed![i][0].bid!.orderId!],
+    }));
+    await cancelFacilityQuoteChunk(db, cancellationGroups, 8, { turnLengthMinutes: 60 });
+    await cancelFacilityQuoteChunk(db, cancellationGroups, 8, { turnLengthMinutes: 60 });
+    expect(memory.collection("shareOrders").docs.map((row) => row.status)).toEqual([
+      "cancelled",
+      "cancelled",
+    ]);
+    expect(memory.collection("indexFunds").docs.map((row) => row.cashAnchor)).toEqual([
+      10_000_000, 10_000_000,
+    ]);
   });
 });

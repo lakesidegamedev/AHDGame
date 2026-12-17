@@ -5,7 +5,7 @@ vi.mock("@/lib/db/sessionDb", async (original) => ({
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { bulkOps, createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { ExtractionContract } from "@/lib/db/types/extractionContract";
 import { resetCorpFxRateCacheForTests } from "@/lib/currency/corporationCapital";
 import { royaltyDueAnchor } from "./contractSettlement";
@@ -269,18 +269,22 @@ describe("settleExtractionContracts", () => {
   });
 
   it("expires a contract at term end without charging a royalty that turn", async () => {
-    setContractQueries(db, [], [makeContract({ expiresTurn: 13 })]);
+    const expired = [makeContract({ expiresTurn: 13 }), makeContract({ expiresTurn: 12 })];
+    setContractQueries(db, [], expired);
     seedCommon(db);
 
     const settle = await loadFn();
     const result = await settle(db as unknown as Db, 13, NOW);
 
-    expect(result.contractsExpired).toBe(1);
+    expect(result.contractsExpired).toBe(2);
     expect(result.royaltiesPaid).toBe(0);
     // No corp debit on the expiry turn.
     expect(db.collectionMocks["corporations"]!.updateOne).not.toHaveBeenCalled();
     const notif = db.collectionMocks["notifications"]!.insertMany.mock.calls[0][0];
     expect(notif[0].type).toBe("contract_expired");
+    const bulk = db.collectionMocks.extractionContracts!.bulkWrite;
+    expect(bulk).toHaveBeenCalledTimes(1);
+    expect(bulkOps(bulk).map(([filter]) => filter._id)).toEqual(expired.map(({ _id }) => _id));
   });
 
   it("closes a contract whose corporation no longer exists", async () => {

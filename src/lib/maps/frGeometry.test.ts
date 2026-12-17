@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { FR_GEO_URL, FR_LABEL_OVERRIDES, FR_REGION_CODES, isFranceRegion } from "./frGeometry";
-import { frRegions } from "@/lib/seeds/fr/frRegions";
-import { frRegions1953 } from "@/lib/seeds/fr/frRegions1953";
+import {
+  FR_GEO_URL,
+  FR_LABEL_OVERRIDES,
+  FR_REGION_CODES,
+  isFranceRegion,
+} from "@/lib/countries/fr/data/frGeometry";
+import { frRegions } from "@/lib/countries/fr/data/frRegions";
+import { frRegions1953 } from "@/lib/countries/fr/data/frRegions1953";
 
 describe("frGeometry", () => {
   it("codes exactly match the FR seed roster (both eras)", () => {

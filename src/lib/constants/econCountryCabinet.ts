@@ -5,7 +5,7 @@
  * so finance, diplomacy, trade, defence, and ministerial governance resolve a
  * real office instead of falling back to the head of government.
  */
-import { NG_CABINET_MECHANICS } from "./ngCabinetMechanics";
+import { NG_CABINET_MECHANICS } from "@/lib/countries/ng/cabinet/ngCabinetMechanics";
 
 export const ECON_COUNTRY_CABINET_POSITIONS = [
   { id: "minister_of_finance", yearEnabled: 1775, name: "Minister of Finance", order: 0 },

@@ -12,7 +12,9 @@ import type { MilitaryCommand, CommanderRef, ThreatLevel } from "@/lib/military/
 import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
 import type { ConflictAssignment } from "@/lib/military/assignments";
 import { useMilitaryState } from "../useMilitaryState";
-import { SectionCard, Tile, Badge } from "../../dossier";
+import { SectionCard } from "../../dossier/SectionCard";
+import { Tile } from "../../dossier/Tile";
+import { Badge } from "../../dossier/Badge";
 import { CommandRoster } from "./CommandRoster";
 import { RegionAssignment } from "./RegionAssignment";
 import { CommandDetailPanel } from "./CommandDetailPanel";

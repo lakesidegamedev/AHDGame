@@ -3,6 +3,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { gameHealthSnapshotsCollection } from "@/lib/db/repositories/gameHealthSnapshots";
+import { readAdminStorageHealth } from "@/lib/observability/storageHealth";
 import type { Document } from "mongodb";
 
 /**
@@ -10,7 +11,7 @@ import type { Document } from "mongodb";
  * Auth: requireAdmin()
  * Errors: 403, 404
  */
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const auth = await requireAdmin();
     if (!auth.ok) return auth.response;
@@ -21,6 +22,10 @@ export async function GET() {
       { sort: { turn: -1 } }
     );
 
+    if (new URL(request.url).searchParams.get("storage") === "1") {
+      const storage = await readAdminStorageHealth(db);
+      return NextResponse.json({ snapshot, storage }, { headers: { "Cache-Control": "no-store" } });
+    }
     if (!snapshot) {
       return errorResponse(404, "No snapshots available");
     }

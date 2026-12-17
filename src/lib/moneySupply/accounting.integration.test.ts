@@ -3,7 +3,7 @@ import { ObjectId, type Db } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 const createInMemoryDb = () => createTransactionalMemoryDb().memory;
 import { snapshotMoneySupply } from "./snapshot";
-import { MONEY_ACCOUNTING_VERSION } from "./calculate";
+import { MONEY_ACCOUNTING_VERSION } from "./rules/calculate";
 import { executeMonetaryOperation } from "./operations";
 import { processSavingsInterestTurn } from "@/lib/turn/savingsInterestTurn";
 import { monetizeUnsoldSovereignUnits } from "@/lib/bonds/primaryMarket";

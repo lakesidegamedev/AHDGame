@@ -1,4 +1,8 @@
-import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
+import {
+  chairSeatEligibleForConfirmedNomination,
+  isFedChairCountry,
+} from "@/lib/centralBank/rules/fedChair";
+import { shouldDeferSeatInstallation } from "@/lib/centralBank/rules/fomcSeatSchedule";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { type Db, type ObjectId } from "mongodb";
 import { withSessionDb } from "@/lib/db/sessionDb";
@@ -16,7 +20,6 @@ import {
   sameObjectId,
   nomineeSeatedOnBoard,
 } from "./fedChairAdmission";
-import { sameChairAppointment } from "./rules/fedChair";
 
 export async function respondFedChair(
   db: Db,
@@ -31,16 +34,16 @@ export async function respondFedChair(
     const banks = centralBanksCollection(tx);
     const bank = await banks.findOne({ _id: "US" });
     const pending = bank?.chairSelectionPending;
-    if (
-      accept &&
-      !pending &&
-      bank?.chairCharacterId?.equals(characterId) &&
-      bank.fomcBoard?.some((seat) => seat.isChair && seat.characterId?.equals(characterId))
-    ) {
+    if (accept && !pending) {
+      const seatedReplay =
+        bank?.chairCharacterId?.equals(characterId) &&
+        bank.fomcBoard?.some((seat) => seat.isChair && seat.characterId?.equals(characterId));
       const completed = await fomcNominationsCollection(tx).findOne({
         countryId: "US",
         nomineeCharacterId: characterId,
-        status: "confirmed",
+        status: seatedReplay
+          ? { $in: ["confirmed", "confirmed_pending_term"] }
+          : "confirmed_pending_term",
         makeChair: true,
       });
       if (completed) return { ok: true };
@@ -66,10 +69,19 @@ export async function respondFedChair(
     if (
       !nom?.chairAppointment ||
       !chair ||
-      nomineeSeatedOnBoard(bank?.fomcBoard, nom.nomineeCharacterId, nom.nomineeNppId) ||
-      !sameChairAppointment(nom.chairAppointment, chairAppointmentIdentity(chair))
+      nomineeSeatedOnBoard(
+        bank?.fomcBoard,
+        nom.nomineeCharacterId,
+        nom.nomineeNppId,
+        chair.seatId
+      ) ||
+      !chairSeatEligibleForConfirmedNomination(
+        nom.chairAppointment,
+        chairAppointmentIdentity(chair)
+      )
     )
       return { ok: false, error: "The chair appointment has changed" };
+    let deferredEffectiveTurn: number | null = null;
     if (accept) {
       const character = await charactersCollection(tx).findOne({ _id: characterId });
       const active = character?.userId ? await getCharacterByUserId(tx, character.userId) : null;
@@ -83,12 +95,27 @@ export async function respondFedChair(
         incompatible.has(characterId.toString())
       )
         return { ok: false, error: "You are no longer eligible for this appointment" };
-      if (!(await installConfirmedSeat(tx, nom, now, effectiveTurn, incompatible)))
+      const schedule = shouldDeferSeatInstallation(chair, effectiveTurn);
+      if (schedule.defer) {
+        deferredEffectiveTurn = schedule.effectiveTurn;
+      } else if (!(await installConfirmedSeat(tx, nom, now, effectiveTurn, incompatible))) {
         throw new Error("Fed chair installation failed");
+      }
     }
+    const nextStatus = !accept
+      ? "withdrawn"
+      : deferredEffectiveTurn != null
+        ? "confirmed_pending_term"
+        : "confirmed";
     const closed = await noms.updateOne(
       { _id: nom._id, status: "awaiting_choice" },
-      { $set: { status: accept ? "confirmed" : "withdrawn", updatedAt: now } }
+      {
+        $set: {
+          status: nextStatus,
+          ...(deferredEffectiveTurn != null ? { effectiveTurn: deferredEffectiveTurn } : {}),
+          updatedAt: now,
+        },
+      }
     );
     if (closed.matchedCount !== 1) throw new Error("Fed chair nomination changed during response");
     const cleared = await banks.updateOne(

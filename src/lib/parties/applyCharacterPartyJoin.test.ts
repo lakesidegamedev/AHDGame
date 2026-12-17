@@ -10,7 +10,8 @@ import { describe, expect, it, vi, beforeEach, type Mock } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { applyCharacterPartyJoin } from "./applyCharacterPartyJoin";
-import type { Character, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
 
 vi.mock("@/lib/utils/electionCandidacy", () => ({
   withdrawFromMismatchedPrimaries: vi.fn().mockResolvedValue({ withdrawnCount: 0 }),

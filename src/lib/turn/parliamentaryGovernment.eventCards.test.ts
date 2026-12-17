@@ -20,7 +20,7 @@ vi.mock("@/lib/discordWebhooks", () => ({
 vi.mock("@/lib/notifications", () => ({
   createNotifications: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/countries/uk/confidence/resetConfidenceGauge", () => ({
+vi.mock("@/lib/countries/uk/confidence/confidenceGaugeStore", () => ({
   resetConfidenceGauge: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/congress/governmentVoteBreakdown", async (importOriginal) => {
@@ -133,7 +133,7 @@ describe("parliamentary public event card contract", () => {
   it("publishes the appointment notice and exact government-formation tally card", async () => {
     const { sendCountryGameEvent, DISCORD_COLORS } = await import("@/lib/discordWebhooks");
     const { resetConfidenceGauge } =
-      await import("@/lib/countries/uk/confidence/resetConfidenceGauge");
+      await import("@/lib/countries/uk/confidence/confidenceGaugeStore");
     setVote(appointmentVote(false), true);
     await setTally(200, 100);
 
@@ -171,7 +171,7 @@ describe("parliamentary public event card contract", () => {
 
   it("does not reset confidence when the incumbent survives a confidence motion", async () => {
     const { resetConfidenceGauge } =
-      await import("@/lib/countries/uk/confidence/resetConfidenceGauge");
+      await import("@/lib/countries/uk/confidence/confidenceGaugeStore");
     setVote(appointmentVote(true), true);
     await setTally(200, 100);
 
@@ -250,7 +250,7 @@ describe("parliamentary public event card contract", () => {
   ])("does no publication or government write after losing the $status claim", async (scenario) => {
     const { sendCountryGameEvent } = await import("@/lib/discordWebhooks");
     const { resetConfidenceGauge } =
-      await import("@/lib/countries/uk/confidence/resetConfidenceGauge");
+      await import("@/lib/countries/uk/confidence/confidenceGaugeStore");
     setVote(
       {
         ...appointmentVote(scenario.confidence),

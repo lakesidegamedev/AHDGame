@@ -9,15 +9,15 @@
 
 import { convertLayer1Census } from "@/lib/seeds/international/convertLayer1Census";
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
-import { ukRegionCensusData } from "@/lib/seeds/uk/ukRegionCensusData";
-import { ukRegionCensusData1953 } from "@/lib/seeds/uk/ukRegionCensusData1953";
-import { ukRegionCensusData1979 } from "@/lib/seeds/uk/ukRegionCensusData1979";
-import { ukRegionCensusData1991 } from "@/lib/seeds/uk/ukRegionCensusData1991";
-import { ukRegionCensusData1999 } from "@/lib/seeds/uk/ukRegionCensusData1999";
-import { ukRegionCensusData2007 } from "@/lib/seeds/uk/ukRegionCensusData2007";
-import { ukRegionCensusData2023 } from "@/lib/seeds/uk/ukRegionCensusData2023";
-import { ukRegionCensusData2027 } from "@/lib/seeds/uk/ukRegionCensusData2027";
-import type { UKRegionLayer1 } from "@/lib/seeds/uk/ukRegionCensusData";
+import { ukRegionCensusData } from "@/lib/countries/uk/data/ukRegionCensusData";
+import { ukRegionCensusData1953 } from "@/lib/countries/uk/data/ukRegionCensusData1953";
+import { ukRegionCensusData1979 } from "@/lib/countries/uk/data/ukRegionCensusData1979";
+import { ukRegionCensusData1991 } from "@/lib/countries/uk/data/ukRegionCensusData1991";
+import { ukRegionCensusData1999 } from "@/lib/countries/uk/data/ukRegionCensusData1999";
+import { ukRegionCensusData2007 } from "@/lib/countries/uk/data/ukRegionCensusData2007";
+import { ukRegionCensusData2023 } from "@/lib/countries/uk/data/ukRegionCensusData2023";
+import { ukRegionCensusData2027 } from "@/lib/countries/uk/data/ukRegionCensusData2027";
+import type { UKRegionLayer1 } from "@/lib/countries/uk/data/ukRegionCensusData";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { ukRegionalContext1991 } from "./rules/regionalContext1991";
 import { UK_SOCIAL_ATTITUDES_1991 } from "./data/ukSocialAttitudes1991";

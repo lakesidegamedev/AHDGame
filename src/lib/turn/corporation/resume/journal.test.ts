@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ObjectId, type Db, type Document } from "mongodb";
+import { BSON, ObjectId, type Db, type Document } from "mongodb";
 import {
   applyJournaledOps,
   CorporationTurnStepRefusedError,
+  readJournal,
   runJournaledStep,
   runJournaledStepWithOutput,
   type JournalContext,
@@ -42,7 +43,8 @@ function fakeDb(): Db {
         let cur = row;
         for (const p of parts.slice(0, -1)) cur = cur[p] ??= {};
         const list = (cur[parts.at(-1)!] ??= []) as unknown[];
-        if (!list.includes(v)) list.push(v);
+        const values = v && typeof v === "object" && "$each" in v ? (v.$each as unknown[]) : [v];
+        for (const value of values) if (!list.includes(value)) list.push(value);
       }
       rows.set(f._id, row);
     },
@@ -100,6 +102,46 @@ describe("applyJournaledOps", () => {
       again.push(c);
     });
     expect(again).toEqual([]);
+  });
+
+  it("replays disjoint chunks together and keeps shared document writes ordered", async () => {
+    const db = fakeDb();
+    const ctx: JournalContext = { db, stage: 2, turn: 6 };
+    const repeated = new ObjectId();
+    const independent = new ObjectId();
+    const collection = db.collection<Document & { _id: string }>("corporationTurnJournal");
+    await collection.insertMany([
+      {
+        _id: "legacy:6",
+        turn: 6,
+        steps: { sectorWrites: { chunks: 3, applied: [], replayable: true } },
+      },
+      ...[op(repeated, 1), op(independent, 2), op(repeated, 3)].map((operation, index) => ({
+        _id: `legacy:6:sectorWrites:${index}`,
+        payload: BSON.EJSON.stringify([operation]),
+      })),
+    ]);
+
+    let concurrent = 0;
+    let peak = 0;
+    const finished: number[] = [];
+    await applyJournaledOps(
+      ctx,
+      "sectorWrites",
+      [] as ReturnType<typeof op>[],
+      async ([operation]) => {
+        concurrent++;
+        peak = Math.max(peak, concurrent);
+        await Promise.resolve();
+        finished.push(operation.updateOne.update.$inc.cash);
+        concurrent--;
+      },
+      { parallelById: true }
+    );
+
+    expect(peak).toBe(2);
+    expect(finished).toEqual([1, 2, 3]);
+    expect((await readJournal(ctx))?.steps.sectorWrites?.applied).toEqual([0, 1, 2]);
   });
 
   it("refuses to replay a plan that could not be stamped", async () => {

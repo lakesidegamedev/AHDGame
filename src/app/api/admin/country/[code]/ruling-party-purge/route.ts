@@ -20,8 +20,11 @@ import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { parseJsonBody } from "@/lib/api/validate";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { PurgeEvent, PurgeSeverity } from "@/lib/turn/rulingPartyPriorities";
-import { PURGE_SEVERITY_DELTA } from "@/lib/turn/rulingPartyPriorities";
+import {
+  type PurgeEvent,
+  type PurgeSeverity,
+  PURGE_SEVERITY_DELTA,
+} from "@/lib/onePartyState/rulingPartyPriorities";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { rulingPartyPurgeEventsCollection } from "@/lib/db/repositories/rulingPartyPurgeEvents";
 

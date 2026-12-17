@@ -178,6 +178,8 @@ export interface ConflictRecordView {
    */
   arrearsRatio?: number;
   readinessTier?: string | null;
+  /** The viewer nation's unmet materiel reserve share, which suppresses readiness too. */
+  arsenalSuppression?: number;
 }
 
 const STATUS_COLOR: Record<string, string> = {
@@ -305,6 +307,9 @@ function settlementTermText(term: PeaceTerm, rulingPartyName?: string | null): s
   }
   if (term.kind === "demilitarisation") {
     return `New defence procurement was frozen for ${term.turns} turns.`;
+  }
+  if (term.kind === "region_cession") {
+    return `${term.cedingCountry} ceded ${term.regionName} to ${term.receivingCountry}.`;
   }
   return "Germany was reunified on East German terms, as one state under a single government.";
 }
@@ -733,6 +738,7 @@ export function ConflictRecord({ conflict: c }: { conflict: ConflictRecordView }
                   unopposed,
                   arrearsRatio: c.arrearsRatio,
                   readinessTier: c.readinessTier,
+                  arsenalSuppression: c.arsenalSuppression,
                 }}
               />
             )}

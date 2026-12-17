@@ -97,9 +97,11 @@ export interface JurisdictionState {
   commandEconomy: boolean;
   /**
    * Inflation minus target (pp) for the anchor country, when the shell knows
-   * it. Drives the widened hike cap; absent means the ordinary cap applies.
+   * it. Drives widened hike/cut caps and crisis cooldowns; absent means ordinary caps apply.
    */
   inflationGap?: number | null;
+  /** Neutral prime rate (%) for the anchor country. */
+  neutralRate?: number | null;
   lastVacancyNoticeAtTurn: number | null;
 }
 

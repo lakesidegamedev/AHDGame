@@ -4,7 +4,7 @@
  * currency. No database access here so the numbers are easy to test.
  */
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { ManufacturingProductEligibilityOptions } from "../rules/manufacturingEligibility";
 import {
   VENTURE_BOOST_TURNS,

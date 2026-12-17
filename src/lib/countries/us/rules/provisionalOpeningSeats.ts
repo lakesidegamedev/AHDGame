@@ -1,5 +1,5 @@
 /** Provisional results seed party allocations, with explicit modeled gap filling. */
-import type { HistoricalSeat } from "@/lib/constants/historicalSeats";
+import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
 import { largestRemainderAllocate } from "@/lib/redistricting/budget";
 
 export function openingParty(code: string): HistoricalSeat["party"] {

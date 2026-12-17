@@ -15,14 +15,10 @@ import { removeWithdrawnCandidateFromTally } from "./tallyCleaner";
 import { MongoClient, ObjectId } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { Db } from "mongodb";
-import type {
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  CensusGroupView,
-  State,
-  DemographicCategory,
-} from "@/lib/db/types";
+import type { CensusGroupView, DemographicCategory } from "@/lib/db/types/demographics";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { State } from "@/lib/db/types/state";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import type { EnrichedCandidate } from "./types";
 
 // ─── Module mocks ─────────────────────────────────────────────────────────────

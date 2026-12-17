@@ -397,4 +397,48 @@ describe("GET /api/country/[code]/region/[id]/party/[partyId]/build-org/preview"
     expect(db.collectionMocks["partyPoliticalStrengthLedger"]!.insertOne).not.toHaveBeenCalled();
     expect(db.collectionMocks["partyStrengthPressure"]!.updateOne).not.toHaveBeenCalled();
   });
+  it("quotes the selected vacant state pool for the national chair and otherwise defaults to national", async () => {
+    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireAuthWithCharacter).mockResolvedValue({
+      ok: true,
+      user: {
+        userId: new ObjectId().toString(),
+        isAdmin: false,
+        character: { _id: stateChairId, name: "Chair", party: "1", countryId: "US" },
+      },
+    } as never);
+    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
+    vi.mocked(findPartyBySequentialId).mockResolvedValue({
+      _id: new ObjectId(),
+      sequentialId: 1,
+      treasury: 50_000_000,
+      countryId: "US",
+      chairId: stateChairId,
+    } as never);
+    db.collectionMocks["statePartyOrg"]!.findOne.mockResolvedValue({
+      _id: spenderRowId,
+      stateId,
+      partyId,
+      countryId: "US",
+      organization: 20,
+      politicalStrength: 10,
+      treasury: 10_000_000,
+      chairId: null,
+      viceChairId: null,
+      treasurerId: null,
+    });
+    const { GET } = await import("./route");
+    const context = { params: Promise.resolve({ code: "us", id: stateId, partyId }) };
+    const state = await (
+      await GET(new Request("http://localhost/preview?psPool=state"), context)
+    ).json();
+    expect(state).toMatchObject({
+      ok: true,
+      scope: "state",
+      eligibleScopes: { state: true, national: true },
+    });
+    const national = await (await GET(new Request("http://localhost/preview"), context)).json();
+    expect(national).toMatchObject({ ok: true, scope: "national-targeted" });
+    expect(national.cashPrice).toBeGreaterThan(state.cashPrice);
+  });
 });

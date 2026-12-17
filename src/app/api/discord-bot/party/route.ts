@@ -7,12 +7,14 @@ import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { buildCharacterHref } from "@/lib/utils/profileUrls";
 import { partyUrl } from "@/lib/urls";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
-import type { PoliticalParty, Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 // GET /api/discord-bot/party — Returns party details and top members by influence, looked up by sequential ID and country.
 // Auth: requireAdminOrApiKey
@@ -47,10 +49,23 @@ export async function GET(request: Request) {
 
     const db = await getDb();
 
-    const party = await politicalPartiesCollection(db).findOne({
-      sequentialId: Number(partyId),
-      countryId: country as CountryId,
-    });
+    const party = await politicalPartiesCollection(db).findOne(
+      { sequentialId: Number(partyId), countryId: country as CountryId },
+      {
+        projection: {
+          _id: 1,
+          sequentialId: 1,
+          chairId: 1,
+          name: 1,
+          abbreviation: 1,
+          color: 1,
+          economicPosition: 1,
+          socialPosition: 1,
+          memberCount: 1,
+          treasury: 1,
+        },
+      }
+    );
 
     if (!party) {
       return NextResponse.json({ found: false });
@@ -62,7 +77,18 @@ export async function GET(request: Request) {
     // Filter by both party sequentialId AND countryId to avoid cross-country matches
     const [topMembers, chairDoc] = await Promise.all([
       charactersCollection(db)
-        .find({ party: partySeqStr, countryId: country as CountryId })
+        .find(
+          { party: partySeqStr, countryId: country as CountryId },
+          {
+            projection: {
+              _id: 1,
+              sequentialId: 1,
+              name: 1,
+              currentOffice: 1,
+              politicalInfluence: 1,
+            },
+          }
+        )
         .sort({ politicalInfluence: -1 })
         .limit(5)
         .toArray(),

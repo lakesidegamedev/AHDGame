@@ -139,11 +139,24 @@ export function AdministrationTable({
   }
 
   function seatActions(position: Position): ReactNode {
-    if (!data?.isPresident) return null;
+    const buttons: ReactNode[] = [];
+    // The holder's own action. Fire below is the President's, so a viewer who
+    // neither sits in this seat nor leads the executive gets no controls at all.
+    if (data?.myPositionId === position.id) {
+      buttons.push(
+        <RowButton
+          key="resign"
+          disabled={cabinet.submitting}
+          onClick={() => cabinet.handleResign(position.id)}
+        >
+          {cabinet.submitting ? "..." : "Resign"}
+        </RowButton>
+      );
+    }
+    if (!data?.isPresident) return buttons.length > 0 ? buttons : null;
     const directSeat = position.appointedWithoutConfirmation === true;
     const nominateLabel = directSeat ? "Appoint" : "Nominate";
     const actingAllowed = data.actingEnabled && !directSeat;
-    const buttons: ReactNode[] = [];
     if (position.member) {
       buttons.push(
         <RowButton
@@ -221,7 +234,7 @@ export function AdministrationTable({
               <th scope="col" className="px-3 py-2 font-medium">
                 Status
               </th>
-              <th scope="col" className="px-4 py-2 text-right font-medium">
+              <th scope="col" className="relative px-4 py-2 text-right font-medium">
                 <span className="sr-only">Actions</span>
               </th>
             </tr>

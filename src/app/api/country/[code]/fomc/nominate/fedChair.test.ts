@@ -112,3 +112,80 @@ it.each(["president", "cabinet"])("refuses an NPP already holding %s", async (of
   expect((await POST(req, context())).status).toBe(400);
   expect(f.memory.collection("fomcNominations").docs).toHaveLength(0);
 });
+
+it("allows pre-expiry Fed Chair renewal and re-nominating the incumbent within 48 turns, while blocking earlier", async () => {
+  const f = fixture();
+  const incumbent = new ObjectId();
+  const incumbentUser = new ObjectId();
+  f.memory.collection("characters").docs.push({
+    _id: incumbent,
+    userId: incumbentUser,
+    countryId: "US",
+    name: "Sitting Chair",
+  });
+  f.memory.collection("users").docs.push({ _id: incumbentUser, activeCharacterId: incumbent });
+
+  // Too early: term expires turn 100, currentTurn is 10 -> opens turn 52.
+  f.memory.collection("centralBanks").docs[0].fomcBoard = [
+    {
+      seatId: "seat-1",
+      isChair: true,
+      occupantType: "player",
+      characterId: incumbent,
+      nppId: null,
+      appointedAtTurn: 1,
+      termExpiresAtTurn: 100,
+    },
+  ];
+  const earlyRes = await POST(request(), context());
+  expect(earlyRes.status).toBe(400);
+  expect(await earlyRes.json()).toMatchObject({
+    error: expect.stringContaining("turn 52"),
+  });
+
+  // Within the 48-turn renewal window (turn 10 vs expiry turn 40): re-nominating incumbent succeeds.
+  f.memory.collection("centralBanks").docs[0].fomcBoard = [
+    {
+      seatId: "seat-1",
+      isChair: true,
+      occupantType: "player",
+      characterId: incumbent,
+      nppId: null,
+      appointedAtTurn: 1,
+      termExpiresAtTurn: 40,
+    },
+  ];
+  const reNomReq = new Request("http://localhost/api/country/US/fomc/nominate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      seatId: "seat-1",
+      alignment: "hawk",
+      nomineeCharacterId: incumbent.toString(),
+    }),
+  });
+  const okRes = await POST(reNomReq, context());
+  expect(okRes.status).toBe(200);
+  expect(f.memory.collection("fomcNominations").docs).toHaveLength(1);
+});
+
+it("always allows nominating a replacement over a caretaker NPP Fed Chair", async () => {
+  const f = fixture();
+  f.memory.collection("centralBanks").docs[0].fomcBoard = [
+    {
+      seatId: "seat-1",
+      isChair: true,
+      occupantType: "npp",
+      characterId: null,
+      nppId: new ObjectId(),
+      appointedAtTurn: 5,
+      termExpiresAtTurn: 197,
+    },
+  ];
+  f.memory.collection("centralBanks").docs[0].chairMode = "npp";
+  f.memory.collection("centralBanks").docs[0].chairTermExpiresAtTurn = 197;
+
+  const res = await POST(request(), context());
+  expect(res.status).toBe(200);
+  expect(f.memory.collection("fomcNominations").docs).toHaveLength(1);
+});

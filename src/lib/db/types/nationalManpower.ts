@@ -1,4 +1,4 @@
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { ReinforceMode } from "@/lib/military/manpower";
 
 /** A nation's replacement-manpower pool and how it feeds units. */

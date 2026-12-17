@@ -11,14 +11,19 @@ import type { SectorBuildOrder } from "@/lib/db/types";
 import { foundingStarterUnits, sectorEntryFeeAnchor } from "@/lib/corporations/foundingPlant";
 import {
   computeBuildCost,
-  MAX_BUILD_UNITS_PER_ORDER,
   CAPACITY_BUILD_TURNS,
   revenuePerCapacityUnit,
 } from "@/lib/constants/capacityEconomy";
+import { pacedBuildTurns } from "@/lib/corporations/rules/capexPacing";
+import {
+  materialBuildOrderFromCost,
+  toMaterialBuildOrderFields,
+} from "@/lib/corporations/rules/materialCapex";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 import {
   NPP_FOUNDING_DEPLOY_FRACTION,
   NPP_EXTRACTION_FOUNDING_MAX_FACILITIES,
+  NPP_MAX_BUILD_UNITS_PER_ORDER,
   EXPANSION_COST,
 } from "@/lib/turn/npp/nppCorporationTuning";
 import { foundingUnmetSizing } from "@/lib/turn/npp/rules/marketSaturation";
@@ -34,6 +39,7 @@ import type { Corporation } from "@/lib/db/types";
 
 /** Prices and, when affordable, founds a new sector; returns the updated cash and entry state. */
 export function decideNppFounding({
+  foundingCapexLimitLocal,
   foundingBlockEntered,
   plants,
   foundingTarget,
@@ -54,6 +60,7 @@ export function decideNppFounding({
   demandClaims,
   cashLocal,
 }: {
+  foundingCapexLimitLocal: number;
   foundingBlockEntered: boolean;
   plants: NppPlantsContext | undefined;
   foundingTarget: MarketCandidate | null;
@@ -98,8 +105,7 @@ export function decideNppFounding({
           ? computeBuildCost({
               sectorType: foundingTarget.sectorType as CorporationType,
               units: 1,
-              // Greenfield entry uses the sector-type default strategy.
-              strategyId: null,
+              strategyId: foundingStrategyId ?? null,
               year: plants.year,
               preset: plants.preset,
               eraUnitScale: plants.eraUnitScale,
@@ -113,9 +119,34 @@ export function decideNppFounding({
               acumen: NEUTRAL_STAT,
               hostCostOfLivingIndex: plants.costOfLivingOf(foundingTarget.stateId),
               founding: true,
+              liveBomPriceIndex: plants.liveBomPriceIndexOf?.(
+                foundingTarget.sectorType as CorporationType,
+                foundingTarget.countryId
+              ),
+              liveBomShare: plants.capexLiveBomShare,
             })
           : null;
-      const perUnitFoundingAnchor = foundingUnitQuote?.totalAnchor ?? 0;
+      const foundingLivePrices = plants.materialCapexEnabled
+        ? plants.livePricesOf?.(foundingTarget.countryId)
+        : undefined;
+      const perUnitMaterialInit =
+        plants.materialCapexEnabled && foundingUnitQuote
+          ? materialBuildOrderFromCost({
+              sectorType: foundingTarget.sectorType as CorporationType,
+              unitsOrdered: 1,
+              plantUnits: starterUnits,
+              buildTurns: 1,
+              cost: foundingUnitQuote,
+              livePrices: foundingLivePrices,
+              eraUnitScale: plants.eraUnitScale,
+            })
+          : null;
+      const perUnitFoundingAnchor = perUnitMaterialInit
+        ? perUnitMaterialInit.costPaidAnchor
+        : (foundingUnitQuote?.totalAnchor ?? 0);
+      const perUnitFoundingMaterialAnchor = perUnitMaterialInit
+        ? perUnitMaterialInit.materialBudgetAnchor
+        : (foundingUnitQuote?.materialCostAnchor ?? perUnitFoundingAnchor);
       // Charged in the corp's own currency: fee + build are ₳, liquidCapital is not.
       const entryFeeAnchor = sectorEntryFeeAnchor(plants.preset);
       const entryCapital =
@@ -130,7 +161,10 @@ export function decideNppFounding({
       const entryFeeLocal = toCorpLocal(entryFeeAnchor);
       const deployBudgetLocal = Math.max(
         0,
-        (entryCapital - effectiveCashFloor - entryFeeLocal) * NPP_FOUNDING_DEPLOY_FRACTION
+        Math.min(
+          foundingCapexLimitLocal - entryFeeLocal,
+          (entryCapital - effectiveCashFloor - entryFeeLocal) * NPP_FOUNDING_DEPLOY_FRACTION
+        )
       );
       const affordableUnits =
         perUnitFoundingLocal > 0 ? Math.floor(deployBudgetLocal / perUnitFoundingLocal) : 0;
@@ -147,7 +181,14 @@ export function decideNppFounding({
             strategyId: foundingStrategyId,
             aggregate: exceptionalShortageEntry ? "max" : "mean",
           });
-      const unmetSizing = foundingUnmetSizing({ unmetUnits, starterUnits });
+      const uncoveredTarget =
+        placementSignals?.activeMarketBuckets != null &&
+        !placementSignals.activeMarketBuckets.has(foundingTarget.key);
+      const unmetSizing = foundingUnmetSizing({
+        unmetUnits,
+        starterUnits,
+        uncovered: uncoveredTarget,
+      });
       // NPP entrants share a per-turn budget of new capacity in the cell and
       // need a price signal that has held; player autopilot is not paced.
       const paced = corp.ceoType === "npp";
@@ -175,7 +216,7 @@ export function decideNppFounding({
         starterUnits > 0
           ? Math.max(
               starterUnits,
-              Math.floor(Math.min(sizeCap, affordableUnits, MAX_BUILD_UNITS_PER_ORDER))
+              Math.floor(Math.min(sizeCap, affordableUnits, NPP_MAX_BUILD_UNITS_PER_ORDER))
             )
           : 0;
       // Whole plants: the founding order is a whole number of starter plants.
@@ -185,6 +226,7 @@ export function decideNppFounding({
           : sizedUnits;
       const buildAnchor = perUnitFoundingAnchor * buildUnits;
       const foundingCost = toCorpLocal(entryFeeAnchor + buildAnchor);
+      const withinCap = foundingCost <= foundingCapexLimitLocal;
       entryDiagnostic = {
         ...entryDiagnostic,
         targetUnmetDemandUnits: unmetUnits ?? undefined,
@@ -203,8 +245,12 @@ export function decideNppFounding({
       // first-rejecting-gate outcome the branch takes.
       noteFoundingCapacityOutcome(foundingOutcome, {
         affordable:
-          buildUnits > 0 && !unmetBlocksEntry && entryCapital - foundingCost >= effectiveCashFloor,
+          buildUnits > 0 &&
+          !unmetBlocksEntry &&
+          withinCap &&
+          entryCapital - foundingCost >= effectiveCashFloor,
         creditPath:
+          withinCap &&
           exceptionalShortageEntry &&
           starterUnits > 0 &&
           !unmetBlocksEntry &&
@@ -219,10 +265,31 @@ export function decideNppFounding({
         },
       });
       if (foundingOutcome.affordable) {
-        const buildTurns = Math.max(
-          1,
-          CAPACITY_BUILD_TURNS(foundingTarget.sectorType as CorporationType, true)
-        );
+        const buildTurns = pacedBuildTurns({
+          baseTurns: Math.max(
+            1,
+            CAPACITY_BUILD_TURNS(foundingTarget.sectorType as CorporationType, true)
+          ),
+          unitsOrdered: buildUnits,
+          plantUnits: starterUnits,
+        });
+        const starterMaterialInit =
+          plants.materialCapexEnabled && foundingUnitQuote
+            ? materialBuildOrderFromCost({
+                sectorType: foundingTarget.sectorType as CorporationType,
+                unitsOrdered: buildUnits,
+                plantUnits: starterUnits,
+                buildTurns,
+                cost: {
+                  materialCostAnchor: foundingUnitQuote.materialCostAnchor * buildUnits,
+                  nonMaterialFeesAnchor: foundingUnitQuote.nonMaterialFeesAnchor * buildUnits,
+                  liveBomMultiplier: foundingUnitQuote.liveBomMultiplier,
+                  hostPriceMultiplier: foundingUnitQuote.hostPriceMultiplier,
+                },
+                livePrices: foundingLivePrices,
+                eraUnitScale: plants.eraUnitScale,
+              })
+            : null;
         // Nameplate priced off the units built, as the player founding path does.
         const nameplateAnchor =
           buildUnits *
@@ -242,14 +309,17 @@ export function decideNppFounding({
           profitMargin: 35,
           starterOrder: {
             unitsOrdered: buildUnits,
-            // Greenfield: priced at the sector-type default, same as the quote.
-            strategyId: null,
-            costPaidAnchor: buildAnchor,
+            strategyId: foundingStrategyId ?? null,
+            costPaidAnchor: starterMaterialInit ? starterMaterialInit.costPaidAnchor : buildAnchor,
+            materialBudgetAnchor: starterMaterialInit
+              ? starterMaterialInit.materialBudgetAnchor
+              : perUnitFoundingMaterialAnchor * buildUnits,
             startTurn: ctx.turn,
             onlineTurn: ctx.turn + buildTurns,
             smooth: true,
             deliveryBaseFraction: 0,
             ...(plants?.wholePlants ? { plantUnits: starterUnits } : {}),
+            ...(starterMaterialInit ? toMaterialBuildOrderFields(starterMaterialInit) : {}),
           },
         });
         demandClaims.push({
@@ -289,11 +359,15 @@ export function decideNppFounding({
       const entryCapital =
         liquidCapital +
         (exceptionalShortageEntry && borrowAllowed ? (ctx.shortageEntryCreditLocal ?? 0) : 0);
+      const withinCap = foundingCost <= foundingCapexLimitLocal;
       // Legacy (non-plants) founding has no per-unit quote; the observation
       // records the affordability facts with an explicit zero price.
       noteFoundingCapacityOutcome(foundingOutcome, {
-        affordable: entryCapital - foundingCost >= effectiveCashFloor,
-        creditPath: exceptionalShortageEntry && !isStateOwned(corp) && !corp.imfBailoutActive,
+        affordable:
+          foundingCost <= foundingCapexLimitLocal &&
+          entryCapital - foundingCost >= effectiveCashFloor,
+        creditPath:
+          withinCap && exceptionalShortageEntry && !isStateOwned(corp) && !corp.imfBailoutActive,
         sizeBlocked: false,
         quote: {
           unitPriceAnchor: 0,

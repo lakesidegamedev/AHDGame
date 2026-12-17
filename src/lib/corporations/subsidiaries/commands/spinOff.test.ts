@@ -4,9 +4,15 @@ vi.mock("@/lib/db/withAtomicResult", () => ({
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { CEO_INITIAL_SHARES } from "@/lib/constants/corporations";
+import { AUTOPILOT_MODIFIERS } from "@/lib/corporations/autopilot";
+import { makeNppCorpDecision } from "@/lib/turn/npp/makeCorpDecision";
+
+vi.mock("../nppCeoSelection", () => ({
+  pickOrCreateNppCeoForNewCorp: vi.fn(async () => new ObjectId()),
+}));
 
 vi.mock("@/lib/financialTxLog/emit", () => ({ emitTx: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/nationalization/treasury", () => ({
@@ -19,7 +25,7 @@ import { emitTx } from "@/lib/financialTxLog/emit";
 import { creditTreasuryProceedsPaired } from "@/lib/nationalization/treasury";
 import { spinOff } from "./spinOff";
 import { spinOffCostAnchor } from "../constants";
-import { autoGrantedNodeIds } from "@/lib/constants/techTree";
+import { autoGrantedNodeIds } from "@/lib/techTree/rules/selectors";
 
 const parentId = new ObjectId();
 const callerUserId = new ObjectId(); // parent owner + parent CEO's user
@@ -116,6 +122,64 @@ describe("spinOff", () => {
     // CEO is the appointed human, userId is that human (not the parent).
     expect(doc.ceoType).toBe("character");
     expect(doc.userId.equals(candidateUserId)).toBe(true);
+  });
+
+  it("holds an NPP spin-off's founding budgets until its own first result", async () => {
+    const inheritedSector = {
+      ...sector(sectorA, 900_000_000),
+      realizedRevenue: 500_000_000,
+      profitMargin: 30,
+    };
+    db.collection("corporateSectors").find = vi.fn().mockReturnValue({
+      toArray: async () => [inheritedSector],
+    });
+    const result = await spinOff(db as unknown as Db, {
+      ...baseInput,
+      parent: parentCorp({ liquidCapital: 10_000_000_000 }),
+      appointedCeoType: "npp",
+      appointedCeoCharacterId: undefined,
+      startingCashLocal: 500_000_000,
+    });
+    expect(result.ok).toBe(true);
+    const insert = vi.mocked(db.collection("corporations").insertOne);
+    const subsidiary = insert.mock.calls[0][0] as unknown as Corporation;
+    expect(subsidiary).toMatchObject({
+      ceoType: "npp",
+      marketingBudget: 0,
+      logisticsBudget: 0,
+      rdBudget: 0,
+    });
+    const decide = (
+      corp: Corporation,
+      turn: number,
+      settledBudgetBasis?: { revenue: number; incomePreDividends: number }
+    ) =>
+      makeNppCorpDecision(
+        {
+          corp,
+          sectors: [{ ...inheritedSector, corporationId: subsidiary._id }],
+          turn,
+          now: baseInput.now,
+          modifiers: AUTOPILOT_MODIFIERS,
+          settledBudgetBasis,
+        },
+        new Map(),
+        new Set<string>(),
+        () => null
+      ).updates;
+
+    const before = decide(subsidiary, baseInput.turn + 1);
+    expect(before).not.toHaveProperty("marketingBudget");
+    expect(before).not.toHaveProperty("logisticsBudget");
+    expect(before).not.toHaveProperty("rdBudget");
+    expect(decide(subsidiary, baseInput.turn + 5)).not.toHaveProperty("marketingBudget");
+
+    expect(
+      decide(subsidiary, baseInput.turn + 5, { revenue: 1_000_000, incomePreDividends: 300_000 })
+    ).toMatchObject({ marketingBudget: 960_000, logisticsBudget: 720_000, rdBudget: 384_000 });
+    expect(
+      decide({ ...subsidiary, earningsHistory: [0] }, baseInput.turn + 5).marketingBudget
+    ).toBeGreaterThan(0);
   });
 
   it("grants the passed-decade baseline tech a newly founded corp gets (S#363)", async () => {

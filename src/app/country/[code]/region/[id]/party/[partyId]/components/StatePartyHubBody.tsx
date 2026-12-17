@@ -68,7 +68,7 @@ import { StatePartyLeadershipPanel } from "./StatePartyLeadershipPanel";
 import { StatePartyMetricsPanel } from "./StatePartyMetricsPanel";
 import { fmt } from "./helpers";
 import type { MainTab, StatePartyData, UserData } from "./types";
-import type { StatePartyAnalyticsPayload } from "@/lib/partyAnalytics";
+import type { StatePartyAnalyticsPayload } from "@/lib/partyAnalytics/types";
 import type { useStatePartyTreasuryActions } from "./useStatePartyTreasuryActions";
 import { NppAbbr } from "@/components/elections/NppAbbr";
 

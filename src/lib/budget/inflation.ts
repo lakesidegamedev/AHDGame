@@ -21,6 +21,8 @@
 
 import { ObjectId, type Db } from "mongodb";
 import type { FederalBudget } from "@/lib/db/types/budget";
+import { computeEffectivePrimeRate } from "./rules/effectivePrimeRate";
+export { computeEffectivePrimeRate };
 import { fractionalAlpha } from "@/lib/turn/subhour/stepFraction";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { GameState } from "@/lib/db/types/gameState";
@@ -28,14 +30,27 @@ import type { State } from "@/lib/db/types/state";
 import { nationalOutputGap } from "@/lib/metricEngine/outputTrend";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { Tariff } from "@/lib/db/types/tariff";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { CountryId } from "@/lib/constants/countries";
-import { isCommandEconomy } from "@/lib/constants/commandEconomy";
+import { isCommandEconomy } from "@/lib/economy/rules/commandEconomy";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
 import { MONETARY_BASELINES } from "@/lib/constants/currencies";
 import { getEraMonetaryBaseline, getEraTrendGdpGrowth } from "@/lib/constants/monetaryEra";
 import { transmissionMultiplier } from "@/lib/centralBank/credibility";
+import {
+  computeToolkitPolicyPressurePp,
+  resolveEffectiveInflationTarget,
+} from "@/lib/centralBank/rules/policyTarget";
+import { defaultReserveRequirement } from "@/lib/banking/rules/reserves";
+import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
+import {
+  calculateInflationV2WithBreakdown,
+  classifyInflationRegime,
+  type InflationRegime,
+} from "@/lib/budget/rules/inflationRegimeV2";
+
+export { classifyInflationRegime, type InflationRegime };
 import { computeCountryTariffPressure } from "@/lib/tariffs/tariffEffects";
 import { TARIFF_INFLATION_BASELINE } from "@/lib/tariffs/rules/tariffInflationExposure";
 import { buildFtaCoverageLookup, loadActiveFtaPairs } from "@/lib/tariffs/ftaOverrides";
@@ -89,11 +104,6 @@ const OUTPUT_GAP_COEFF_DOWN = 0.2;
  *  a 0.5% prime from t214 to t317 and still spent two long spells on the -2% floor. */
 const MONETARY_COEFF_LOW = 0.8; // below neutral → stimulative
 const MONETARY_COEFF_HIGH = 1.2; // above neutral → deflationary (1.5× low rate)
-
-/** Number of turns over which a rate change propagates to full effect on inflation.
- *  A change made this turn contributes 1/LAG_TURNS of its effect; a change made
- *  LAG_TURNS ago contributes its full effect. */
-const MONETARY_LAG_TURNS = 12;
 
 /** Fiscal coefficient: each 1 pp of deficit/GDP → this much inflation.
  *  Surpluses are mildly deflationary (weaker coefficient). */
@@ -176,12 +186,13 @@ const COMMODITY_PRESSURE_COEFF_UP = 10.0;
 const COMMODITY_PRESSURE_COEFF_DOWN = 10.0;
 /**
  * Bounds on the annualized commodity signal before the coefficient, so a country
- * in an acute supply crisis contributes at most +3pp (and a collapsing basket at
- * most -1.5pp) rather than an unbounded shock. FR on prod runs ~+36%/yr and
- * clamps here.
+ * in an acute supply crisis contributes at most +3pp (and a broadly falling
+ * basket at most -2pp) rather than an unbounded shock. Downward stickiness is
+ * preserved via the asymmetric floor while still letting broad commodity
+ * disinflation visibly cool CPI without risking the -2% deflation floor.
  */
 const COMMODITY_PRESSURE_CLAMP_UP = 0.3;
-const COMMODITY_PRESSURE_CLAMP_DOWN = -0.15;
+const COMMODITY_PRESSURE_CLAMP_DOWN = -0.2;
 
 /**
  * Forex depreciation cost-push coefficients.
@@ -317,6 +328,10 @@ export interface InflationInputs {
    * Defaults to 0.0 when not yet available.
    */
   commodityPressure: number;
+  /** Physical demand/supply shortage pressure index (used when regimeV2Enabled is true). */
+  shortagePressure?: number;
+  /** Enable toggleable Inflation & Hyperinflation V2 engine. Absent/false keeps V1 byte-identical. */
+  regimeV2Enabled?: boolean;
   /**
    * Forex depreciation pressure: rate / baseRate - 1.
    * Positive = currency has depreciated since calibration (inflationary — imports cost more).
@@ -371,50 +386,12 @@ export interface InflationInputs {
    * Omitted or 1 is the ordinary turn and computes exactly as before.
    */
   stepFraction?: number;
-}
-
-/** Fraction of the spot rate that takes effect immediately (before lag). */
-const SPOT_RATE_IMMEDIATE_WEIGHT = 0.3;
-
-/**
- * Compute the effective prime rate for inflation purposes.
- *
- * The spot rate contributes 30% immediately — a rate cut or hike has a
- * meaningful same-turn effect. The remaining 70% comes from a trailing
- * weighted average of recent history (up to MONETARY_LAG_TURNS entries),
- * where older entries carry more weight because they've had more time to
- * propagate through the economy.
- *
- * After 12 turns at a constant rate, effective ≈ spot (both components agree).
- *
- * Falls back to the spot rate when no history is available.
- */
-export function computeEffectivePrimeRate(spotRate: number, history?: number[]): number {
-  if (!history || history.length === 0) return spotRate;
-
-  // Take at most the last MONETARY_LAG_TURNS entries (most recent last)
-  const window = history.slice(-MONETARY_LAG_TURNS);
-  const n = window.length;
-
-  // Trailing weighted average: older entries (further from now) get more weight
-  // because they've had more time to propagate. Minimum weight of 1/LAG so even
-  // the most recent history entry contributes something to the trailing component.
-  let weightedSum = 0;
-  let totalWeight = 0;
-  for (let i = 0; i < n; i++) {
-    const turnsAgo = n - 1 - i;
-    const propagation = Math.max(
-      1 / MONETARY_LAG_TURNS,
-      Math.min(1, turnsAgo / MONETARY_LAG_TURNS)
-    );
-    weightedSum += window[i] * propagation;
-    totalWeight += propagation;
-  }
-
-  const trailingAvg = totalWeight > 0 ? weightedSum / totalWeight : spotRate;
-
-  // Blend: 30% spot (immediate signal) + 70% trailing (lagged propagation)
-  return SPOT_RATE_IMMEDIATE_WEIGHT * spotRate + (1 - SPOT_RATE_IMMEDIATE_WEIGHT) * trailingAvg;
+  /** Enables adaptive two-sided consumer expectations and real-rate monetary stance. */
+  consumerExpectationsEnabled?: boolean;
+  /** Persisted consumer expected annual CPI (%). */
+  expectedInflation?: number;
+  /** Signed consecutive turns outside the price-stability band. */
+  offTargetInflationStreak?: number;
 }
 
 /**
@@ -438,6 +415,8 @@ export interface InflationBreakdown {
   wage: number;
   /** Cost-push from commodity prices vs base prices */
   commodity: number;
+  /** Physical commodity shortage pressure (V2 regime only). */
+  shortage?: number;
   /** Cost-push from currency depreciation (forex) */
   forex: number;
   /** Demand-pull from net savings outflow */
@@ -448,6 +427,8 @@ export interface InflationBreakdown {
   policy: number;
   /** Excess annualized M2 growth over real GDP growth. */
   moneySupply?: number;
+  /** Unanchored inflation expectations / hyperinflation spiral (V2 regime only). */
+  expectations?: number;
   /** Net stabilization adjustment: smoothing, mean reversion, limits and rounding. */
   inertia: number;
 }
@@ -460,6 +441,40 @@ export function calculateInflationWithBreakdown(inputs: InflationInputs): {
   rate: number;
   breakdown: InflationBreakdown;
 } {
+  if (inputs.regimeV2Enabled === true || inputs.consumerExpectationsEnabled === true) {
+    const primeIn = finiteOr(inputs.primeRate, finiteOr(inputs.neutralPrimeRate, NEUTRAL_RATE));
+    const historyIn = inputs.primeRateHistory?.filter(
+      (rate): rate is number => typeof rate === "number" && Number.isFinite(rate)
+    );
+    const v2 = calculateInflationV2WithBreakdown({
+      targetInflation: inputs.targetInflation,
+      neutralPrimeRate: inputs.neutralPrimeRate,
+      unemployment: inputs.unemployment,
+      gdpGrowth: inputs.gdpGrowth,
+      primeRate: primeIn,
+      effectivePrimeRate: computeEffectivePrimeRate(primeIn, historyIn),
+      surplusToGdp: inputs.surplusToGdp,
+      tariffRate: inputs.tariffRate,
+      wageGrowth: inputs.wageGrowth,
+      commodityPressure: inputs.commodityPressure,
+      shortagePressure: inputs.shortagePressure,
+      forexPressure: inputs.forexPressure,
+      savingsPressure: inputs.savingsPressure,
+      previousInflation: inputs.previousInflation,
+      outputGap: inputs.outputGap,
+      outputGapWeight: inputs.outputGapWeight,
+      policyStancePressure: inputs.policyStancePressure,
+      moneySupplyGrowthPct: inputs.moneySupplyGrowthPct,
+      moneyGrowthCoeff: inputs.moneyGrowthCoeff,
+      centralBankScrutiny: inputs.centralBankScrutiny,
+      stepFraction: inputs.stepFraction,
+      consumerExpectationsEnabled: inputs.consumerExpectationsEnabled === true,
+      expectedInflation: inputs.expectedInflation,
+      offTargetInflationStreak: inputs.offTargetInflationStreak,
+    });
+    return { rate: v2.rate, breakdown: v2.breakdown };
+  }
+
   const targetInflationInput = finiteOr(inputs.targetInflation, BASE_TARGET);
   const neutralPrimeRateInput = finiteOr(inputs.neutralPrimeRate, NEUTRAL_RATE);
   const unemploymentInput = finiteOr(inputs.unemployment, NAIRU);
@@ -727,7 +742,9 @@ export async function calculateCountryInflation(
   /** Current-turn measured exposure rate. Omitted retains the legacy fallback for non-turn callers. */
   tariffRateOverride?: number,
   /** Share of a turn's step (the :30 half tick passes 0.5). Omitted = a full turn. */
-  stepFraction?: number
+  stepFraction?: number,
+  /** Physical commodity shortage pressure index (active when inflationRegimeV2Enabled is true). */
+  shortagePressure = 0.0
 ): Promise<number> {
   // `typeof NaN === "number"`, so `?? fallback` does not catch NaN that slipped
   // into a persisted field. Any NaN reaching the inflation math recurses every
@@ -745,12 +762,19 @@ export async function calculateCountryInflation(
   const [gameState, gc] = await Promise.all([
     gameStateCollection(db).findOne(
       { _id: "current" },
-      { projection: { currentYear: 1, startingYear: 1, currentTurn: 1 } }
+      { projection: { currentYear: 1, startingYear: 1, currentTurn: 1, preset: 1 } }
     ),
     // Command-economy CPI is administered (held at the era target), not market-driven.
     gameConfigCollection(db).findOne(
       { _id: "default" },
-      { projection: { commandEconomyEnabled: 1, moneySupplyEnabled: 1 } }
+      {
+        projection: {
+          commandEconomyEnabled: 1,
+          moneySupplyEnabled: 1,
+          inflationRegimeV2Enabled: 1,
+          consumerInflationExpectationsEnabled: 1,
+        },
+      }
     ),
   ]);
   const currentYear = gameState?.currentYear;
@@ -851,8 +875,23 @@ export async function calculateCountryInflation(
 
   // 6. Previous inflation for inertia
   const previousInflation = finiteOr(budget.economicFactors?.inflationRate, 2.5);
-  const targetInflation = getInflationTarget(countryId, currentYear);
+  const eraTargetInflation = getInflationTarget(countryId, currentYear);
+  const targetInflation = resolveEffectiveInflationTarget(
+    eraTargetInflation,
+    centralBank?.targetInflationOverride
+  );
   const neutralPrimeRate = getNeutralPrimeRate(countryId, currentYear);
+  const effectivePolicyPressure = computeToolkitPolicyPressurePp({
+    basePolicyStancePressure: finiteOr(policyStancePressure, 0),
+    bankReserveRequirement: centralBank?.bankReserveRequirement,
+    baselineReserveRequirement: defaultReserveRequirement(getEraUnitScale(gameState?.preset)),
+    iorbRate: centralBank?.iorbRate,
+    overnightRepoBalance: centralBank?.overnightRepoBalance,
+    externalBroadMoney: centralBank?.externalBroadMoney,
+    primeRate,
+    forwardGuidance: centralBank?.forwardGuidance,
+    credibilityMultiplier: transmissionMultiplier(centralBankScrutiny),
+  });
 
   const newRate = calculateInflation({
     targetInflation,
@@ -865,9 +904,14 @@ export async function calculateCountryInflation(
     tariffRate,
     wageGrowth,
     commodityPressure: finiteOr(commodityPressure, 0),
+    shortagePressure: finiteOr(shortagePressure, 0),
+    regimeV2Enabled: gc?.inflationRegimeV2Enabled === true,
+    consumerExpectationsEnabled: gc?.consumerInflationExpectationsEnabled === true,
+    expectedInflation: finiteOr(budget.economicFactors?.expectedInflation, previousInflation),
+    offTargetInflationStreak: finiteOr(budget.economicFactors?.offTargetInflationStreak, 0),
     forexPressure: finiteOr(forexPressure, 0),
     savingsPressure: finiteOr(savingsPressure, 0),
-    policyStancePressure: finiteOr(policyStancePressure, 0),
+    policyStancePressure: effectivePolicyPressure,
     // A missing observation means no signal. Zero is a real observation of
     // frozen M2 and would spuriously subtract GDP growth on annual callers.
     moneySupplyGrowthPct: isMoneySupplyEnabledFromConfig(gc)

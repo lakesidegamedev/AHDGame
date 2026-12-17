@@ -123,6 +123,27 @@ it("does not substitute parity for a missing live currency quote", async () => {
   });
 });
 
+it("skips a dormant order and prices eligible fills in FIFO order against committed volume", async () => {
+  const f = setup();
+  const orders = f.memory.collection("currencyOrders");
+  const original = orders.docs[0];
+  const amount = 100_000_000;
+  await orders.updateOne({ _id: f.order }, { $set: { amount } });
+  await orders.insertMany([
+    { ...original, _id: new ObjectId(), amount, createdAt: new Date(-1), limitRate: 2 },
+    { ...original, _id: new ObjectId(), amount, createdAt: new Date(1) },
+  ]);
+  const startSession = vi.spyOn(f.db.client, "startSession");
+  const ownerLookup = vi.spyOn(f.memory.collection("characters"), "find");
+  const result = await f.run();
+  const trades = f.memory.collection("tradeHistory").docs;
+
+  expect(result.ordersFilled).toBe(2);
+  expect(startSession).toHaveBeenCalledTimes(2);
+  expect(ownerLookup).toHaveBeenCalledTimes(1);
+  expect(Number(trades[1].spread)).toBeGreaterThan(Number(trades[0].spread));
+});
+
 it("preserves expiry claims for missing owners and rolls back an interrupted wallet refund batch", async () => {
   const f = setup(),
     other = new ObjectId(),

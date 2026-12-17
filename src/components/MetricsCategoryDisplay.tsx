@@ -2,7 +2,7 @@
 
 import { MetricCard } from "./MetricCard";
 import { RegionalMetricCard } from "@/components/metrics/RegionalMetricCard";
-import type { MetricCategoryId, StateMetricValue } from "@/lib/db/types";
+import type { MetricCategoryId, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import { regionMetricUrl } from "@/lib/urls";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
 import { type CountryId } from "@/lib/constants/countriesCore";

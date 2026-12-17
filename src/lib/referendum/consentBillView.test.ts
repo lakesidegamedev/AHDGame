@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { consentBillOutcome, buildConsentBillViews } from "./consentBillView";
 
 function bill(partial: Partial<Bill>): Bill {

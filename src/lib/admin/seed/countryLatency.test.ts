@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { COUNTRY_ORDER, COUNTRY_CONFIGS } from "@/lib/constants/countries";
-import { RESET_PRESETS } from "@/lib/constants/historicalSeats";
+import { RESET_PRESETS } from "@/lib/constants/historicalSeatsTables";
 
 /**
  * Byelorussia (BLR) and the Baltics (BAL) are constituent Soviet union

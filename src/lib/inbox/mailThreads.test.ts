@@ -32,6 +32,7 @@ describe("groupMailIntoThreads", () => {
     const threads = groupMailIntoThreads(inbox, sent, "me");
     expect(threads).toHaveLength(1);
     expect(threads[0].messages.map((m) => m.from)).toEqual(["you", "them"]);
+    expect(threads[0].messages.map((m) => m.id)).toEqual(["s1", "i1"]);
     expect(threads[0].subject).toBe("floor strategy");
     expect(threads[0].unread).toBe(true);
   });

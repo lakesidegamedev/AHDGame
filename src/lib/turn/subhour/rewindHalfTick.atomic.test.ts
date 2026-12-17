@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { rewindHalfTick } from "./rewindHalfTick";
+import { withSubhourAdmission } from "./admission";
 function fixture() {
   const f = createTransactionalMemoryDb();
   f.memory.seed("states", [
@@ -30,6 +31,23 @@ function fixture() {
   return f;
 }
 describe("half-tick rewind publication", () => {
+  it("can rewind published macro stamps after a partially applied half-hour tick fails", async () => {
+    const { db, memory } = fixture();
+    memory.seed("gameState", [{ _id: "current", currentTurn: 9, isActive: true }]);
+    const now = new Date("2026-10-09T20:30:00Z");
+    await expect(
+      withSubhourAdmission("halfHour", now, db, async () => {
+        throw new Error("market snapshot failed");
+      })
+    ).rejects.toThrow("market snapshot failed");
+    expect(memory.collection("gameState").docs[0]).toMatchObject({ isProcessing: false });
+
+    const result = await rewindHalfTick(db, 10);
+    expect(result.rewound).toMatchObject({ states: 1, exchangeRates: 1 });
+    expect((await db.collection("states").findOne({}))?.gdp).toBe(1000);
+    expect((await db.collection("exchangeRates").findOne({}))?.rate).toBe(1);
+  });
+
   it.each(["states", "exchangeRates"])(
     "a landed %s failure cannot leave a partial rewind",
     async (collection) => {

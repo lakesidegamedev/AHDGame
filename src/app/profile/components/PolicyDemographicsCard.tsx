@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { PoliticalCompass, type CompassMarker } from "@/components/PoliticalCompass";
 import { DetailedPolicyDisplay } from "@/components/DetailedPolicyDisplay";
-import type { CharacterDemographics } from "@/lib/db/types";
+import type { CharacterDemographics } from "@/lib/db/types/character";
 import { buildDemographicsRows } from "@/lib/utils/profileDemographics";
 import { CountryFlag } from "@/components/CountryFlag";
 import { SectionHeader } from "./ProfileMeters";

@@ -13,8 +13,14 @@
  * Pure: last receipt and streak in, share to retire this turn out.
  */
 
+import { offtakeUnits, type CaptiveProduct } from "./captiveDeliveryRules";
+
 /** Consecutive zero-sales turns a plant may run before any capacity retires. */
 export const IDLE_RETIRE_GRACE_TURNS = 6;
+/** Consecutive low-sale turns before an AI/NPC plant retires chronically unused excess. */
+export const CHRONIC_LOW_USE_GRACE_TURNS = 12;
+/** Active-capacity utilization below which an AI/NPC plant counts as chronically underused. */
+export const CHRONIC_LOW_USE_MAX_UTIL = 0.25;
 /** Share of the unjustified capacity retired each turn. */
 export const IDLE_RETIRE_RATE = 0.04;
 /** Room above last sales that is kept. */
@@ -26,17 +32,27 @@ export function idleRetireFraction(input: {
   mothballed: boolean;
   /** Consecutive settled turns with no sales, before this turn. */
   zeroSalesTurns: number | undefined;
+  /** Consecutive settled turns with low sell-through, before this turn. */
+  lowSaleTurns?: number | undefined;
+  /** Only AI/NPC plants retire chronically underused capacity while still selling. */
+  isNpc?: boolean;
   /** Units sold last turn. */
   soldUnits: number;
   /** Units the plant could run at last turn (capacity x active share). */
   activeUnits: number;
 }): number {
   const streak = input.zeroSalesTurns ?? 0;
-  if (!(streak > IDLE_RETIRE_GRACE_TURNS)) return 0;
+  const sold = Number.isFinite(input.soldUnits) ? Math.max(0, input.soldUnits) : 0;
+  const chronicNpcIdle =
+    input.isNpc === true &&
+    !input.mothballed &&
+    (input.lowSaleTurns ?? 0) >= CHRONIC_LOW_USE_GRACE_TURNS &&
+    input.activeUnits > 0 &&
+    sold / input.activeUnits < CHRONIC_LOW_USE_MAX_UTIL;
+  if (!(streak > IDLE_RETIRE_GRACE_TURNS) && !chronicNpcIdle) return 0;
   // A mothballed plant runs nothing and sells nothing: only the probe share is kept.
   if (input.mothballed) return IDLE_RETIRE_RATE * (1 - IDLE_RETIRE_PROBE_SHARE);
   if (!(input.activeUnits > 0)) return 0;
-  const sold = Number.isFinite(input.soldUnits) ? Math.max(0, input.soldUnits) : 0;
   const justified = Math.min(
     1,
     Math.max(IDLE_RETIRE_PROBE_SHARE, (sold * (1 + IDLE_RETIRE_HEADROOM)) / input.activeUnits)
@@ -67,26 +83,51 @@ export function idleRetireActive(
  * window, as the transition review suggests, gets the full grace after it
  * before any parked capacity retires.
  */
+export interface IdleRetireSectorOptions {
+  windowEndTurn?: number;
+  isNpc?: boolean;
+  captive?: boolean;
+}
+
 export function idleRetireSectorShare(
   sector: {
     mothballed?: boolean;
     producerZeroSalesTurns?: number;
-    producerSettlement?: { turn: number; soldUnits: number; activeUnits: number } | null;
+    fundedLowSaleTurns?: number;
+    producerSettlement?: {
+      turn: number;
+      soldUnits: number;
+      activeUnits: number;
+      products?: readonly CaptiveProduct[] | null;
+    } | null;
   },
   currentTurn: number,
-  windowEndTurn?: number
+  options: IdleRetireSectorOptions = {}
 ): number {
+  const { windowEndTurn, isNpc, captive } = options;
   const receipt = sector.producerSettlement;
   if (!receipt || receipt.turn !== currentTurn - 1) return 0;
   const mothballed = sector.mothballed === true;
-  const streak =
+  const soldUnits = captive
+    ? offtakeUnits({
+        soldUnits: receipt.soldUnits,
+        products: receipt.products ?? undefined,
+      })
+    : receipt.soldUnits;
+  const rawStreak =
     mothballed && windowEndTurn != null
       ? Math.min(sector.producerZeroSalesTurns ?? 0, Math.max(0, currentTurn - windowEndTurn))
       : sector.producerZeroSalesTurns;
+  // When captive deliveries count as sales, any non-mothballed plant with
+  // own-site offtake on the prior turn is not on a zero-sales streak (including
+  // plants whose stored streak drifted upward before captive offtake was counted).
+  const streak = captive && !mothballed && soldUnits > 0 ? 0 : rawStreak;
   return idleRetireFraction({
     mothballed,
     zeroSalesTurns: streak,
-    soldUnits: receipt.soldUnits,
+    lowSaleTurns: sector.fundedLowSaleTurns,
+    isNpc,
+    soldUnits,
     activeUnits: receipt.activeUnits,
   });
 }

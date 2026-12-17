@@ -257,12 +257,17 @@ export function updateScarcityMultiplierFunded(
   previous: number | null | undefined,
   supplyUnits: number,
   demandUnits: number,
-  pace: { maxMove?: number; maxMultiplier?: number } = {}
+  pace: { maxMove?: number; scarcityMaxMove?: number; maxMultiplier?: number } = {}
 ): number {
-  const maxMove =
-    typeof pace.maxMove === "number" && pace.maxMove > 0 && pace.maxMove <= 1
-      ? pace.maxMove
-      : FUNDED_SCARCITY_MAX_MOVE;
+  const configuredMove =
+    typeof pace.scarcityMaxMove === "number" &&
+    pace.scarcityMaxMove > 0 &&
+    pace.scarcityMaxMove <= 1
+      ? pace.scarcityMaxMove
+      : typeof pace.maxMove === "number" && pace.maxMove > 0 && pace.maxMove <= 1
+        ? pace.maxMove
+        : FUNDED_SCARCITY_MAX_MOVE;
+  const maxMove = configuredMove;
   const ceiling =
     typeof pace.maxMultiplier === "number" && pace.maxMultiplier >= 1
       ? pace.maxMultiplier

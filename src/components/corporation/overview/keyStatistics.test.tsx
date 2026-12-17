@@ -202,6 +202,67 @@ describe("recordedRevenueSplit", () => {
   it("is null for a loss, as the forecast split is", () => {
     expect(recordedRevenueSplit({ ...statement, retained: -5 })).toBeNull();
   });
+
+  it("keeps the recorded turn split when non-operating inflows exceed tax", () => {
+    const split = recordedRevenueSplit({
+      revenue: 10_281,
+      costs: 5_082,
+      tax: 166,
+      otherNet: 769,
+      dividendPaid: 0,
+      retained: 5_802,
+    })!;
+    expect(split).not.toBeNull();
+    expect(split.interestAndTax).toBe(0);
+    expect(split.costs + split.interestAndTax + split.dividends + split.retained).toBe(10_281);
+  });
+
+  it("is null when retained earnings exceed recorded revenue", () => {
+    expect(
+      recordedRevenueSplit({
+        revenue: 1_000,
+        costs: 400,
+        tax: 50,
+        otherNet: 900,
+        dividendPaid: 0,
+        retained: 1_450,
+      })
+    ).toBeNull();
+  });
+});
+
+describe("KeyStatistics forecast reconciliation", () => {
+  it("shows forecast net income beside recorded net income when unpaid bond coupons create a gap", () => {
+    const perTurn = (n: number) => n * 24;
+    render(
+      <KeyStatistics
+        {...props({
+          financials: {
+            ...financials,
+            totalRevenue: perTurn(10_300),
+            operatingIncome: perTurn(6_500),
+            income: perTurn(9_300),
+            bondCouponIncome: perTurn(3_500),
+            realizedIncome: perTurn(5_800),
+            realizedDividendPaid: 0,
+            realizedIncomeTurn: 577,
+            realizedBondCouponIncome: 0,
+            realizedBondCouponExpected: perTurn(3_450),
+          } as KeyStatisticsProps["financials"],
+          basis: {
+            netIncome: perTurn(5_800),
+            dividendPaid: 0,
+            retained: perTurn(5_800),
+            isRealized: true,
+          },
+        })}
+      />
+    );
+    expect(screen.getByText("recorded, turn 577")).toBeTruthy();
+    expect(screen.getByText("Net income, forecast/turn")).toBeTruthy();
+    expect(screen.getByText("+$9300")).toBeTruthy();
+    expect(screen.getByText("includes $3450 unpaid coupons")).toBeTruthy();
+  });
 });
 
 describe("KeyStatistics for a private corporation", () => {

@@ -8,9 +8,9 @@ import {
   finishedYears,
   initialsOf,
   raceScope,
-  sortRaces,
   type CmRace,
-} from "./index";
+} from "./raceIndex";
+import { sortRaces } from "./standing";
 import { cand, election } from "./__fixtures__/election";
 
 const ctx = { currentTurn: 10, nationalChamberKeys: ["senate", "house"] };

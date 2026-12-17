@@ -1,5 +1,5 @@
 import type { CorporationType } from "@/lib/constants/corporations";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { CommodityType } from "@/lib/constants/commodities";
 
 export type NppMarketEntryReason =

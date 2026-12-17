@@ -7,6 +7,7 @@ import {
   processNppChairAutoRate,
   processNppCurrencyDefence,
   isStandingAdviceDue,
+  type NppChairTurnInputs,
 } from "../nppChairAutoRate";
 import { NPP_CHAIR_RATE_FLOOR, RATE_HISTORY_MAX } from "@/lib/db/types/centralBank";
 import { computeNppChairActivityTarget } from "@/lib/nppAutonomy/rules/chairRateTarget";
@@ -144,8 +145,13 @@ describe("computeNppChairRateStep", () => {
   it("never hikes past the policy-rate ceiling", () => {
     expect(
       computeNppChairRateStep({ currentRate: 24, targetRate: 80, inflationGap: 70 })
+    ).toBeCloseTo(12, 6);
+    expect(
+      computeNppChairRateStep({ currentRate: 99, targetRate: 120, inflationGap: 70 })
     ).toBeCloseTo(1, 6);
-    expect(computeNppChairRateStep({ currentRate: 25, targetRate: 80, inflationGap: 70 })).toBe(0);
+    expect(computeNppChairRateStep({ currentRate: 100, targetRate: 120, inflationGap: 70 })).toBe(
+      0
+    );
   });
 
   it("closes a 16% and a 64% inflation gap in a handful of moves, not years", () => {
@@ -264,7 +270,8 @@ describe("processNppChairAutoRate", () => {
     } as any;
     await processNppChairAutoRate(db, bank, "US" as any, 50, null, false, 2019);
     const op = updateOne.mock.calls[0] as unknown as [unknown, { $set: { primeRate: number } }];
-    expect(op[1].$set.primeRate).toBe(12.5);
+    // At 64% CPI (62pp gap), hyperinflation tier widens single-move hike cap to +12.0pp.
+    expect(op[1].$set.primeRate).toBe(21.5);
   });
 
   it("is a no-op within the cooldown window", async () => {
@@ -475,9 +482,9 @@ describe("processNppChairAutoRate", () => {
     expect(pushed.$each[0].changedBy).toBe(SYSTEM_RATE_ACTOR);
   });
 
-  it("paces standing-advice moves by the normal cooldown", async () => {
-    const { db, updateOne } = mockRateDb(
-      { economicFactors: { inflationRate: 15 } },
+  it("paces standing-advice moves by the normal cooldown and shortens in crisis inflation", async () => {
+    const { db: normalDb, updateOne: normalUpdate } = mockRateDb(
+      { economicFactors: { inflationRate: 10 } },
       { economic: { gdpGrowth: { value: 9 } } }
     );
     const recent = {
@@ -486,8 +493,8 @@ describe("processNppChairAutoRate", () => {
       chairMode: "npp",
       lastStandingAdviceTurn: 26,
     } as any;
-    await processNppChairAutoRate(db, recent, "UK" as any, 30, 1991, false, 1991);
-    expect(updateOne).not.toHaveBeenCalled();
+    await processNppChairAutoRate(normalDb, recent, "UK" as any, 30, 1991, false, 1991);
+    expect(normalUpdate).not.toHaveBeenCalled();
 
     const due = {
       _id: "UK" as any,
@@ -495,8 +502,16 @@ describe("processNppChairAutoRate", () => {
       chairMode: "npp",
       lastStandingAdviceTurn: 24,
     } as any;
-    await processNppChairAutoRate(db, due, "UK" as any, 30, 1991, false, 1991);
-    expect(updateOne).toHaveBeenCalledTimes(1);
+    await processNppChairAutoRate(normalDb, due, "UK" as any, 30, 1991, false, 1991);
+    expect(normalUpdate).toHaveBeenCalledTimes(1);
+
+    // At 15% inflation (11pp over UK 1991 4% target), emergency cooldown shortens to 3 turns.
+    const { db: crisisDb, updateOne: crisisUpdate } = mockRateDb(
+      { economicFactors: { inflationRate: 15 } },
+      { economic: { gdpGrowth: { value: 9 } } }
+    );
+    await processNppChairAutoRate(crisisDb, recent, "UK" as any, 30, 1991, false, 1991);
+    expect(crisisUpdate).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -668,6 +683,66 @@ describe("processNppCurrencyDefence — engine 6.13 (v6)", () => {
     expect(policy.ceiling).toBeCloseTo(1.365, 6);
     expect(policy.floor).toBeCloseTo(1.17, 6);
     expect(policy.setByCharacterName).toBe("Chair NPP (autonomous chair)");
+  });
+
+  it("plans rate and band writes from the same preload without database calls", async () => {
+    const collection = vi.fn(() => {
+      throw new Error("Unexpected database access");
+    });
+    const db = { collection } as never;
+    const inputs: NppChairTurnInputs = {
+      budget: undefined,
+      nationalMetrics: undefined,
+      regions: [],
+      exchangeRate: fallen,
+      autonomyLevel: "v6",
+      chairName: "Chair NPP",
+      bankUpdates: [],
+      exchangeRateUpdates: [],
+    };
+    await processNppChairAutoRate(
+      db,
+      { ...bank, primeRate: 3 },
+      "US",
+      50,
+      null,
+      false,
+      2019,
+      undefined,
+      inputs
+    );
+    expect(await processNppCurrencyDefence(db, bank, "US", 50, 2019, undefined, inputs)).toBe(
+      "set"
+    );
+
+    expect(inputs.bankUpdates).toEqual([
+      expect.objectContaining({
+        filter: expect.objectContaining({ primeRate: 3 }),
+        update: expect.objectContaining({
+          $push: {
+            rateHistory: {
+              $each: [
+                expect.objectContaining({
+                  changedByName: "Chair NPP (autonomous chair)",
+                }),
+              ],
+              $slice: -RATE_HISTORY_MAX,
+            },
+          },
+        }),
+      }),
+    ]);
+    expect(inputs.exchangeRateUpdates).toEqual([
+      expect.objectContaining({
+        filter: { _id: "US", interventionPolicy: null },
+        update: {
+          $set: expect.objectContaining({
+            interventionPolicy: expect.objectContaining({ setByCharacterId: chairNppId }),
+          }),
+        },
+      }),
+    ]);
+    expect(collection).not.toHaveBeenCalled();
   });
 
   it("does nothing below v6", async () => {

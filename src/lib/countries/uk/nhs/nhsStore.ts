@@ -1,7 +1,7 @@
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { Db } from "mongodb";
-import type { UKNhsState } from "@/lib/db/types/ukNhsState";
+import type { UKNhsState } from "@/lib/countries/uk/db/nhsStateTypes";
 import {
   NHS_QUALITY_START,
   NHS_BASELINE_HEALTHCARE_SHARE,

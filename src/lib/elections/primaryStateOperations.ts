@@ -14,14 +14,11 @@ import {
   presenceSpendThisTurn,
 } from "@/lib/campaigns/presenceBuiltThisTurn";
 import type { Db } from "mongodb";
-import type {
-  Character,
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  CharacterStateOrg,
-  PrimaryStateAction,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CharacterStateOrg } from "@/lib/db/types/characterStateOrg";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { PrimaryStateAction } from "@/lib/db/types/primaryStateAction";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { isPrimaryEnded } from "@/lib/elections/phases";
 import { getGameTime } from "@/lib/time/gameTime";
 import { buildPrimaryViewerCampaign } from "@/lib/elections/primaryPartyDetail";
@@ -48,7 +45,7 @@ import type {
   StateOperationsView,
   StatePresenceRow,
 } from "@/lib/elections/dto/stateOperations";
-import type { Campaign } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";

@@ -14,7 +14,8 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { bulkFetchCharacterNames } from "@/lib/db/characterLookup";
-import type { Character, Union } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Union } from "@/lib/db/types/union";
 import type { UnionLeaderVote, UnionOrganizer } from "@/lib/db/types/union";
 import { voteUnionLeader } from "@/lib/unions/commands/voteUnionLeader";
 import {

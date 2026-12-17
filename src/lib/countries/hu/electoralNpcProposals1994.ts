@@ -4,7 +4,9 @@
  * deputies keep the choice, and a rejected NPC bill is not automatically retried.
  */
 import type { Db } from "mongodb";
-import type { ElectedOfficial, GameState, NPP } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { loadHu1994ElectoralDecision, openHu1994ElectoralProposal } from "./electoralProposals1994";
 import { hu1994DecisionAvailability, supportsHu1994NpcAmendment } from "./rules/electoralLaw";

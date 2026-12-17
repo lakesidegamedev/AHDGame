@@ -7,7 +7,7 @@
  * mechanics take in ddCabinetMechanics.ts, and it keeps DD from drifting.
  */
 import type { MinisterialOrderConfig } from "@/lib/constants/cabinetMechanicsTypes";
-import { RU_MINISTERIAL_ORDERS } from "@/lib/constants/ruCabinetOrders";
+import { RU_MINISTERIAL_ORDERS } from "@/lib/countries/ru/cabinet/ruCabinetOrders";
 
 const { premier, ...sharedCouncilOrders } = RU_MINISTERIAL_ORDERS;
 

@@ -1,7 +1,9 @@
 import { getDb } from "@/lib/mongodb";
 import { type CountryId } from "@/lib/constants/countries";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
-import type { Character, NPP, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { PoliticianData } from "@/lib/politicians/types";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";

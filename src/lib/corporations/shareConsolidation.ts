@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { Corporation, Shareholder } from "@/lib/db/types";
+import type { Corporation, Shareholder } from "@/lib/db/types/corporation";
 
 /**
  * Whether the corporation may undergo CEO-driven share structure changes (split / reverse split).

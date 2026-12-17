@@ -27,7 +27,7 @@ import type { AuthWithCharacterResult } from "@/lib/api/requireAuth";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { getSeedCurrencyCode } from "@/lib/constants/currencies";
 import { getPresetMonetaryScope } from "@/lib/monetaryPolicy/presetMonetaryScope";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 
 vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn(),
@@ -848,16 +848,18 @@ describe("POST /api/forex/orders/[orderId]/fill — spread fee", () => {
     });
     db.collectionMocks.tradeHistory.insertOne.mockRejectedValueOnce(new Error("history failed"));
     vi.mocked(reverseSpreadFee).mockRejectedValueOnce(new Error("fee reversal failed"));
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     const res = await fill(orderId);
 
     expect(res.status).toBe(500);
     expect(reverseSpreadFee).not.toHaveBeenCalled();
-    expect(consoleError.mock.calls.flat()).toEqual(
-      expect.arrayContaining([expect.objectContaining({ message: "history failed" })])
+    expect(consoleWarn.mock.calls.flat()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ error: expect.objectContaining({ message: "history failed" }) }),
+      ])
     );
-    consoleError.mockRestore();
+    consoleWarn.mockRestore();
   });
 });
 

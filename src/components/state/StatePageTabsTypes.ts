@@ -1,12 +1,9 @@
 import type { BucketProfileSection } from "@/lib/demographics/bucketProfile";
 import React from "react";
-import type {
-  State,
-  ElectedOfficial,
-  Character,
-  StateDemographics,
-  OfficeType,
-} from "@/lib/db/types";
+import type { Character, OfficeType } from "@/lib/db/types/character";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { State } from "@/lib/db/types/state";
 import type { Layer1Config } from "@/lib/seeds/stateDemographics";
 import type { IntlRegionCensus } from "@/lib/seeds/regionCensusData";
 import type { CountryId } from "@/lib/constants/countries";

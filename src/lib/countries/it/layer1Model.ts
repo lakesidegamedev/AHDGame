@@ -12,8 +12,11 @@
  */
 import { convertLayer1Census } from "@/lib/seeds/international/convertLayer1Census";
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
-import { itRegionCensusData, type ITRegionLayer1 } from "@/lib/seeds/it/itRegionCensusData";
-import { itRegionCensusData1953 } from "@/lib/seeds/it/itRegionCensusData1953";
+import {
+  itRegionCensusData,
+  type ITRegionLayer1,
+} from "@/lib/countries/it/data/itRegionCensusData";
+import { itRegionCensusData1953 } from "@/lib/countries/it/data/itRegionCensusData1953";
 import type { EraId } from "@/lib/seeds/presetSelector";
 
 const IT_GROUP_IDS = [

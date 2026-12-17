@@ -30,6 +30,8 @@ const SIM_MONGODB_URI = process.env.SIM_MONGODB_URI;
 const EXCLUDED_COLLECTIONS = new Set([
   "actionAuditLog",
   "actionLogs",
+  "actionLogArchives",
+  "actionArchiveReceipts",
   "activityLog",
   "adminLog",
   "adminLogs",

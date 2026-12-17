@@ -15,7 +15,7 @@ import {
   resolveRussianCouncilCohort,
   type RussianCouncilCohortBallot,
 } from "./rules/councilCohort";
-import type { Election, ElectionCandidate } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 const session = { inTransaction: () => true } as ClientSession;
 async function scenario() {
   const mem = createInMemoryDb();

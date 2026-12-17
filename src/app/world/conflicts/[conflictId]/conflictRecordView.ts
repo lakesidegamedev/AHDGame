@@ -97,6 +97,11 @@ export interface RecordExtras {
    * It scales the same baseline, so the record must quote against it too.
    */
   readinessTier?: string | null;
+  /**
+   * The viewer nation's unmet materiel reserve share (0..1). Like the arrears, it moves the
+   * baseline every recovery figure here is quoted against.
+   */
+  arsenalSuppression?: number;
   /** `command` only — the viewer's live forces at this front. */
   ownForces?: ForceRow[];
   /** `command` only — a coarse read of the opposing force, never a number. */
@@ -224,10 +229,12 @@ export interface SideForce {
 export function recoveringCount(
   units: Pick<MilitaryUnit, "readiness" | "posture">[],
   arrearsRatio = 0,
-  readinessTier?: string | null
+  readinessTier?: string | null,
+  arsenalSuppression = 0
 ): number {
   return units.filter(
-    (u) => u.readiness < readinessBaselineOf(u.posture, arrearsRatio, readinessTier)
+    (u) =>
+      u.readiness < readinessBaselineOf(u.posture, arrearsRatio, readinessTier, arsenalSuppression)
   ).length;
 }
 
@@ -241,13 +248,17 @@ export function forceReadiness(
    */
   arrearsRatio = 0,
   /** The owning country's department-wide readiness tier, which scales the same baseline. */
-  readinessTier?: string | null
+  readinessTier?: string | null,
+  /** The owning country's unmet materiel reserve share, which suppresses it too. */
+  arsenalSuppression = 0
 ): { readiness: number; recovery: { perTurn: number; turnsToFull: number } | null } | null {
   if (units.length === 0) return null;
   const readiness = Math.round(units.reduce((s, u) => s + u.readiness, 0) / units.length);
   const target = Math.round(
-    units.reduce((s, u) => s + readinessBaselineOf(u.posture, arrearsRatio, readinessTier), 0) /
-      units.length
+    units.reduce(
+      (s, u) => s + readinessBaselineOf(u.posture, arrearsRatio, readinessTier, arsenalSuppression),
+      0
+    ) / units.length
   );
   // Already at (or above) baseline: nothing to recover, and promising a gain that
   // will not arrive is worse than saying nothing.

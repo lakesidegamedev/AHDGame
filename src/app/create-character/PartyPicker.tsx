@@ -23,7 +23,7 @@ const REGIME_BADGE: Record<"ruling" | "approved" | "banned", { label: string; cl
 interface PartyPickerProps {
   countryId: string;
   homeState: string;
-  value: string;
+  value: string | null;
   onChange: (partyId: string) => void;
   majorParties: PartyOption[];
   communityParties: PartyOption[];

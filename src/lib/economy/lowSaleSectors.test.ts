@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { countLowSaleSectors } from "./lowSaleSectors";
 
 const settled = (turn: number, offered: number, sold: number, own = 0) =>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import type { Task, TaskType, TaskStatus, TaskPriority } from "@/lib/db/types";
+import type { Task, TaskType, TaskStatus, TaskPriority } from "@/lib/db/types/task";
 import type { TaskLesson, LessonCategory } from "@/lib/db/types/taskLesson";
 import { TaskFormToast } from "@/components/admin/tasks/TaskFormToast";
 import { TaskDetailModal } from "@/components/admin/tasks/TaskDetailModal";

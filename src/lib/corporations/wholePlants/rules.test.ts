@@ -16,7 +16,7 @@ import {
   undeliveredUnits,
   unitsDeliveredThisTurn,
 } from "@/lib/corporations/buildDelivery";
-import type { SectorBuildOrder } from "@/lib/db/types";
+import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 
 const SIZE = 25;
 

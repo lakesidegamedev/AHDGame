@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { StateDemographics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
 import { buildModelRegionDemographics } from "@/lib/seeds/international";
 import {
   getSuccessor1991Model,

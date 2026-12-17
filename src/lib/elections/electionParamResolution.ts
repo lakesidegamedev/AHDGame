@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { isHexObjectIdString } from "@/lib/utils/objectIdHex";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 
@@ -18,7 +18,7 @@ export function isElectionRouteSeatId(id: string): boolean {
 async function findElectionForSeatId(db: Db, seatId: string): Promise<Election | null> {
   const elections = await electionsCollection(db)
     .find({ seatId })
-    .sort({ cycle: -1 })
+    .sort(seatId === "US-president" ? { cycle: -1, specialPresidentRound: -1 } : { cycle: -1 })
     .limit(10)
     .toArray();
   return (

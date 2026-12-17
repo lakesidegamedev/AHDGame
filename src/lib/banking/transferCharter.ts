@@ -1,7 +1,7 @@
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import { isDeepStrictEqual } from "node:util";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { BankCharter } from "@/lib/db/types/bank";
 
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -170,18 +170,32 @@ async function drainOrphans(
   liveFingerprint: string,
   now: Date
 ): Promise<void> {
-  if (orphans.length === 0) return;
+  const candidates = orphans.filter(
+    (orphan) => !(sameId(orphan.to, ownId) && orphan.fingerprint === liveFingerprint)
+  );
+  if (candidates.length === 0) return;
   const corps = corporationsCollection(db);
-  for (const orphan of orphans) {
-    if (sameId(orphan.to, ownId) && orphan.fingerprint === liveFingerprint) continue;
-    const holder = await corps.findOne({ _id: orphan.to }, { projection: { bankCharter: 1 } });
+  const ids = Array.from(new Map(candidates.map((o) => [o.to.toString(), o.to])).values());
+  const holders = await corps
+    .find({ _id: { $in: ids } }, { projection: { bankCharter: 1 } })
+    .toArray();
+  const holderById = new Map(holders.map((h) => [h._id.toString(), h]));
+  const ops = candidates.flatMap((orphan) => {
+    const holder = holderById.get(orphan.to.toString());
     if (!holder?.bankCharter || charterFingerprint(holder.bankCharter) !== orphan.fingerprint) {
-      continue;
+      return [];
     }
-    await corps.updateOne(
-      { _id: orphan.to, ...fingerprintFilter(holder.bankCharter) },
-      { $unset: { bankCharter: "" }, $set: { updatedAt: now } }
-    );
+    return [
+      {
+        updateOne: {
+          filter: { _id: orphan.to, ...fingerprintFilter(holder.bankCharter) },
+          update: { $unset: { bankCharter: "" as const }, $set: { updatedAt: now } },
+        },
+      },
+    ];
+  });
+  if (ops.length > 0) {
+    await corps.bulkWrite(ops);
   }
 }
 

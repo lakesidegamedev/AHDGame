@@ -46,19 +46,14 @@ import { loadApportionment } from "@/lib/elections/apportionment";
 import { notFound } from "@/lib/api/errors";
 import { buildActiveVisibleNppEndorsementFilter } from "@/lib/nppEndorsements";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
-import type {
-  Campaign,
-  CampaignActivity,
-  CampaignFieldOffice,
-  Character,
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  NPP,
-  NPPEndorsement,
-  PlayerEndorsement,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { Campaign, CampaignActivity } from "@/lib/db/types/campaign";
+import type { CampaignFieldOffice } from "@/lib/db/types/campaignFieldOffice";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { NPPEndorsement, PlayerEndorsement } from "@/lib/db/types/nppInfluence";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { ObjectId, type Db } from "mongodb";
 import { loadOppositionTargets } from "@/lib/campaigns/oppositionTargets";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -175,9 +170,8 @@ export async function getCampaignDetail(
       : Promise.resolve(false),
     getPartyTreasuryAccess(db, campaign, election, user, detailPreset),
   ]);
-  // Running mate gets owner-level view (canSeeExact) but a narrower action
-  // set, enforced by client and server route gates, not here.
-  const canSeeExact = isManager || isNominee || isAdmin || isRunningMate;
+  const isManagerOrNominee = isManager || isNominee;
+  const canSeeExact = isManagerOrNominee || isAdmin || isRunningMate;
   const isSameParty =
     user?.character?.party === campaign.party &&
     (user?.character?.countryId ?? "US") === electionCountryId;
@@ -256,6 +250,7 @@ export async function getCampaignDetail(
     accessLevel,
     countryId: electionCountryId,
     isArchived: campaign.status === "archived",
+    isManagerOrNominee,
     isRunningMate,
     ...(runningMateSurrogate ? { runningMateSurrogate } : {}),
     currencyCode: campaignCurrencyCode,

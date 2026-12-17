@@ -48,6 +48,16 @@ describe("Regional party proposal request validation", () => {
     expect((await post({ ...body, proposeViaPartyNpp: "true" } as never)).status).toBe(400);
     expect(proposeStateBill).not.toHaveBeenCalled();
   });
+  it("passes the confirmed state party payer choice to the command", async () => {
+    expect((await post({ ...body, expectStatePartyStrength: true } as typeof body)).status).toBe(
+      200
+    );
+    expect(proposeStateBill).toHaveBeenCalledWith({}, "UK", "sco", user, {
+      ...body,
+      expectStatePartyStrength: true,
+    });
+    expect((await post({ ...body, expectStatePartyStrength: "yes" } as never)).status).toBe(400);
+  });
   it("requires authentication", async () => {
     vi.mocked(requireAuth).mockResolvedValue({
       ok: false,

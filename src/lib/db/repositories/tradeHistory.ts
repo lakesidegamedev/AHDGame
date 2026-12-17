@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { TradeHistoryEntry } from "../types";
+import type { TradeHistoryEntry } from "@/lib/db/types/tradeHistory";
 import type { CollectionSource } from "./source";
 
 /**

@@ -4,7 +4,7 @@
  * after a failed election, retaining the original registered electorate.
  */
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type { ElectionCandidate } from "@/lib/db/types";
+import type { ElectionCandidate } from "@/lib/db/types/election";
 import { calendarTurn, turnToGameMonth } from "@/lib/utils/gameDate";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
 import { planRussianPresidentialBallot } from "./rules/presidentialSchedule";

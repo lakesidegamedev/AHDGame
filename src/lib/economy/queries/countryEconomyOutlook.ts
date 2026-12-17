@@ -12,23 +12,21 @@ import { readNationalMetricRollup } from "@/lib/resetMetrics/readNationalRollup"
  */
 
 import type { Db } from "mongodb";
-import type {
-  GameConfig,
-  State,
-  StockExchangeSnapshot,
-  ExchangeRate,
-  TurnSnapshot,
-} from "@/lib/db/types";
+import type { TurnSnapshot } from "@/lib/db/types/centralBank";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { State } from "@/lib/db/types/state";
+import type { StockExchangeSnapshot } from "@/lib/db/types/stockExchangeSnapshot";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { getExchangeApiKey } from "@/lib/constants/exchangeRegistry";
+import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getMonetaryPolicyScope } from "@/lib/centralBank/helpers";
 import { getGameState } from "@/lib/gameState";
 import { getInflationTarget, getNeutralPrimeRate } from "@/lib/budget/inflation";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import { loadBudgetDisplayAccounts } from "@/lib/publicFinance/queries/budgetDisplayAccounts";
-import { resolveRatioGdp } from "@/lib/budget/gdpDenominator";
+import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 import { populationWeightedAverage } from "@/lib/metrics/populationWeightedAverage";
 import { aggregateExchangeTotals } from "@/lib/stockExchange/aggregate";
 import { aggregateNationalGdp } from "@/lib/utils/nationalGdp";
@@ -47,6 +45,7 @@ import {
   HOUSEHOLD_PRICE_INDEX_BASELINE,
 } from "@/lib/economy/householdPriceIndex";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { buildDebtOutlook, type DebtOutlook } from "@/lib/economy/debtOutlook";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
@@ -127,6 +126,8 @@ export interface CountryEconomyOutlook {
     concentration: number;
     status: ConcentrationStatus;
   };
+  /** Compact debt read for the comparison panel; null without a positive debt ratio. */
+  debt: DebtOutlook | null;
   /**
    * Command / dual-track shortage-economy readouts. Null for market economies
    * and when the feature flag is off with no persisted fields (byte-identical UI).
@@ -276,6 +277,7 @@ export async function buildCountryEconomyOutlook(
   const debtInputs = budget && ratioGdp > 0 ? sovereignInputsFromBudget(budget) : null;
   const debtRate = debtInputs ? explainSovereignRate(debtInputs) : null;
   const debtPath = debtRate?.path ?? null;
+  const debtOutlook = debtInputs && debtRate ? buildDebtOutlook(debtInputs, debtRate) : null;
 
   const publishedBoard = await readResetMetricBoard(db, countryId);
   const publishedObservations =
@@ -367,6 +369,15 @@ export async function buildCountryEconomyOutlook(
       concentration: clampConcentration(budget?.stateOwnershipConcentration ?? 0),
       status: concentrationStatus(budget?.stateOwnershipConcentration ?? 0),
     },
+    debt: debtOutlook
+      ? {
+          ...debtOutlook,
+          effectiveRatePct: round2(debtOutlook.effectiveRatePct),
+          projectedDebtToGdpPct: round2(debtOutlook.projectedDebtToGdpPct),
+          stabilisingPrimaryBalancePct: round2(debtOutlook.stabilisingPrimaryBalancePct),
+          basisRatePct: round2(debtOutlook.basisRatePct),
+        }
+      : null,
     plannedEconomy,
     currentYear,
     commandEconomyEnabled,

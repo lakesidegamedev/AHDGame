@@ -1,3 +1,4 @@
+import { writeCrisisApprovalPressure } from "@/lib/approval/nationalCrisisApproval";
 import { getCorporationsCollection } from "@/lib/db/collections/corporations";
 import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 import { getStatesCollection } from "@/lib/db/collections/states";
@@ -24,6 +25,7 @@ export interface IntentTargets {
   /** Names the crisis whose demand modifiers are written. */
   crisisId?: ObjectId;
   turn?: number;
+  temporaryApproval?: boolean;
   /** Response role per country, for restrictions that name a target role. */
   rolesByCountry?: Readonly<Record<string, string>>;
 }
@@ -472,7 +474,23 @@ export async function routeEffectIntents(
             .map(([sectorType, points]) => ({ sectorType, points: Math.max(-100, points) })),
         };
 
-  if (approvalDelta !== 0) legacy.push(approvalEffect(approvalDelta));
+  const { crisisId, turn } = targets;
+  const scopedApproval = targets.temporaryApproval === true && approvalDelta !== 0;
+  if (scopedApproval) {
+    if (!crisisId || turn === undefined) throw new Error("Missing crisis approval scope");
+    if (targets.stateIds.length > 0) {
+      await writeCrisisApprovalPressure(
+        db,
+        targets.countryIds,
+        crisisId,
+        "intent",
+        turn,
+        approvalDelta
+      );
+    }
+  } else if (approvalDelta !== 0) {
+    legacy.push(approvalEffect(approvalDelta));
+  }
   if (targets.stateIds.length > 0 && legacy.length > 0) {
     await applyCrisisEffects(db, legacy, targets.stateIds, targets.countryIds);
   }
@@ -488,6 +506,7 @@ export async function routeEffectIntents(
 
   const handled =
     legacy.length +
+    (scopedApproval && targets.stateIds.length > 0 ? 1 : 0) +
     gdpFractions.length +
     cutPoints.size +
     demandPct.size +

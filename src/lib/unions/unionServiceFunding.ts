@@ -2,7 +2,7 @@
  * Union service effects use prepaid turn receipts. loadFundedUnionServices never
  * infers payment from cash left after settlement or from the newly selected slate.
  */
-import type { Union } from "@/lib/db/types";
+import type { Union } from "@/lib/db/types/union";
 import type { UnionServiceId } from "./unionServices";
 import { paidUnionServices } from "./rules";
 

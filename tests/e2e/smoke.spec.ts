@@ -13,7 +13,7 @@ test.describe("Smoke tests", () => {
       timeout: 10_000,
     });
     await expect(page.getByLabel(/email or username/i)).toBeVisible();
-    await expect(page.getByLabel(/password/i)).toBeVisible();
+    await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /^sign in$/i })).toBeVisible();
     await expect(page).toHaveScreenshot("login-page.png");
   });
@@ -46,7 +46,7 @@ test.describe("Smoke tests", () => {
 
     await page.goto("/login");
     await page.getByLabel(/email or username/i).fill(email);
-    await page.getByLabel(/password/i).fill(password);
+    await page.getByLabel("Password", { exact: true }).fill(password);
     await page.getByRole("button", { name: /^sign in$/i }).click();
 
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });

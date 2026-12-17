@@ -4,7 +4,10 @@
  * preserving Congress and its officeholders until a replacement is certified and seated.
  */
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type { CountryGameState, Election, State, StateRegistrationPool } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { CountryGameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
+import type { StateRegistrationPool } from "@/lib/db/types/stateRegistrationPool";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
 import { calendarTurn, turnToGameMonth } from "@/lib/utils/gameDate";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";

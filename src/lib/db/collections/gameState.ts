@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { GameState } from "../types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 
 /**

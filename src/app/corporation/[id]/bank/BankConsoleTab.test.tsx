@@ -372,7 +372,7 @@ describe("last turn earnings (issue 1748)", () => {
     // Overview tab is the default: loans/interbank earn 120 + 10; coupons add 7; paid = 40 + 0 + 5.
     expect(await screen.findByText("Last turn earnings")).toBeTruthy();
     expect(screen.getByText("Interest earned")).toBeTruthy();
-    expect(screen.getByText("Sovereign bond coupons")).toBeTruthy();
+    expect(screen.getByText("Bond coupons")).toBeTruthy();
     expect(screen.getByText("Treasury realized gain / loss")).toBeTruthy();
     expect(screen.getByText("Interest paid")).toBeTruthy();
     expect(screen.getByText("Net interest")).toBeTruthy();

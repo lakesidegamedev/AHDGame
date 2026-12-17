@@ -12,7 +12,7 @@ export async function getProfileArticles(db: Db, authorId: ObjectId) {
         isSystem: { $ne: true },
         feedType: { $ne: "advertisement" },
       }),
-      { projection: { title: 1, content: 1, createdAt: 1 } }
+      { projection: { title: 1, content: 1, createdAt: 1, publisher: 1 } }
     )
     .sort({ createdAt: -1 })
     .limit(3)
@@ -21,6 +21,7 @@ export async function getProfileArticles(db: Db, authorId: ObjectId) {
     id: post._id.toHexString(),
     title: post.title?.trim() || null,
     content: post.content,
+    ...(post.publisher ? { publisher: post.publisher } : {}),
     createdAt: post.createdAt.toISOString(),
   }));
 }

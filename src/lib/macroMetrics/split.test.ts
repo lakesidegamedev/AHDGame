@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb, bulkOps } from "@/lib/test-utils/mockDb";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { mergeRegionMetrics } from "./merge";
 import { isMacroMetricPath, toMacroPath } from "./paths";
 import { DROPPED_POLITICAL_CATEGORIES, splitMetricsDoc, writeSplitMetrics } from "./split";

@@ -8,7 +8,7 @@ import {
   resolveHouseIncumbentTenures,
   preloadLegislativeIncumbencies,
 } from "./singleSeatIncumbency";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 
 function senateElection(overrides: Partial<Election> = {}): Election {
   return {

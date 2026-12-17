@@ -11,7 +11,9 @@
  * project more seats for than against is not introduced, and the sponsor tries
  * its next-best bill instead.
  */
-import type { LegislationType, NPP, StateDemographics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { LegislationType } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
 import {
   computeCrossPressureForces,
   computePartyLineForce,

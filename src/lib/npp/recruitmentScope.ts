@@ -4,7 +4,7 @@
  * activePartyNppFilter optionally restricts the count to one home region.
  */
 import type { Filter } from "mongodb";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 
 export function activePartyNppFilter(

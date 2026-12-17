@@ -7,7 +7,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { createModAuditLog } from "@/lib/modAuditLog";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { isR2Enabled, deleteFileByUrl } from "@/lib/r2";
 import { usersCollection } from "@/lib/db/repositories/users";
 

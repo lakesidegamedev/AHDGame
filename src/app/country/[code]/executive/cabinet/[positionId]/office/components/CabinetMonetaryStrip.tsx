@@ -1,5 +1,5 @@
 import type { MonetaryView } from "../useCabinetOffice";
-import { Tile } from "./dossier";
+import { Tile } from "./dossier/Tile";
 
 export function CabinetMonetaryStrip({ m }: { m: MonetaryView }) {
   const pct = (n: number | null) => (n == null ? "N/A" : `${n.toFixed(2)}%`);

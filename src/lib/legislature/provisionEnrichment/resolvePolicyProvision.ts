@@ -1,6 +1,6 @@
 import { corporateTaxApprovalPreview } from "./corporateTaxApprovalPreview";
 import type { Db } from "mongodb";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import { computeProvisionEffectChips } from "@/lib/legislature/provisionEffects";
 import { optionIntensity } from "@/lib/legislature/optionIntensity";
 import { effectTargetLabelFromMetricId } from "@/lib/legislature/metricLabels";

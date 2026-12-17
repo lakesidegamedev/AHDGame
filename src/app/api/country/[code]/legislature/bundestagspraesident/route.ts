@@ -33,13 +33,13 @@ import {
   isPartyEligible,
   POLICY_BY_ROLE,
 } from "@/lib/congress/leadership/rolePolicy";
+import type { Character } from "@/lib/db/types/character";
 import type {
   BundestagspraesidentElection,
   BundestagspraesidentNomination,
-  Character,
   CongressLeader,
-  ElectedOfficial,
-} from "@/lib/db/types";
+} from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -72,9 +72,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
     let myParty: string | null = null;
     let isSittingMdB = false;
     if (authUser) {
-      const char = await charactersCollection(db).findOne({
-        userId: new ObjectId(authUser.userId),
-      });
+      const char = await charactersCollection(db).findOne(
+        { userId: new ObjectId(authUser.userId) },
+        { projection: { _id: 1, party: 1 } }
+      );
       if (char) {
         myCharacterId = char._id.toString();
         myParty = char.party ?? null;

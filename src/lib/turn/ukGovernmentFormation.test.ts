@@ -19,9 +19,10 @@ vi.mock("@/lib/db/sessionDb", () => ({
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { Db } from "mongodb";
+import { tallyCommonsSeatsByParty } from "../countries/uk/governmentFormation";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 const snapSpy = vi.fn().mockResolvedValue({ electionsSpawned: 1 });
-vi.mock("@/lib/turn/snapElection", () => ({
+vi.mock("@/lib/elections/resolution/snapElection", () => ({
   triggerSnapElection: (...a: unknown[]) => snapSpy(...a),
 }));
 
@@ -59,10 +60,7 @@ const NOW = new Date("2025-06-15T12:00:00Z");
 // ---------------------------------------------------------------------------
 
 describe("tallyCommonsSeatsByParty", () => {
-  // Dynamic import of ukGovernmentFormation can exceed default 5s when the module graph is cold.
   it("sums seats by party from electedOfficials", async () => {
-    const { tallyCommonsSeatsByParty } = await import("./ukGovernmentFormation");
-
     db.collectionMocks["electedOfficials"]!.find.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([
         { party: "1", seatsHeld: 340, officeType: "commons", countryId: "UK" },
@@ -87,7 +85,7 @@ describe("tallyCommonsSeatsByParty", () => {
       { officeType: "commons", countryId: "UK" },
       { projection: { party: 1, seatsHeld: 1 } }
     );
-  }, 20_000);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -96,12 +94,12 @@ describe("tallyCommonsSeatsByParty", () => {
 
 describe("getLargestParty", () => {
   it("returns party with most seats", async () => {
-    const { getLargestParty } = await import("./ukGovernmentFormation");
+    const { getLargestParty } = await import("../countries/uk/governmentFormation");
     expect(getLargestParty({ "1": 340, "2": 200, "3": 100 })).toBe("1");
   });
 
   it("returns null for empty map", async () => {
-    const { getLargestParty } = await import("./ukGovernmentFormation");
+    const { getLargestParty } = await import("../countries/uk/governmentFormation");
     expect(getLargestParty({})).toBeNull();
   });
 });
@@ -112,7 +110,7 @@ describe("getLargestParty", () => {
 
 describe("updateGovernmentSeats", () => {
   it("updates seatsByParty and detects lost majority for majority government", async () => {
-    const { updateGovernmentSeats } = await import("./ukGovernmentFormation");
+    const { updateGovernmentSeats } = await import("../countries/uk/governmentFormation");
 
     // Existing government: majority formed with 340 seats
     db.collectionMocks["governmentFormations"]!.findOne.mockResolvedValue({
@@ -151,7 +149,7 @@ describe("updateGovernmentSeats", () => {
   });
 
   it("calculates coalition seats dynamically from coalitions collection", async () => {
-    const { updateGovernmentSeats } = await import("./ukGovernmentFormation");
+    const { updateGovernmentSeats } = await import("../countries/uk/governmentFormation");
 
     // Coalition government: parties 1 and 2 together have 330 seats
     db.collectionMocks["governmentFormations"]!.findOne.mockResolvedValue({
@@ -196,7 +194,7 @@ describe("updateGovernmentSeats", () => {
   });
 
   it("does not set lostMajority for minority governments", async () => {
-    const { updateGovernmentSeats } = await import("./ukGovernmentFormation");
+    const { updateGovernmentSeats } = await import("../countries/uk/governmentFormation");
 
     db.collectionMocks["governmentFormations"]!.findOne.mockResolvedValue({
       _id: "UK",
@@ -230,7 +228,7 @@ describe("updateGovernmentSeats", () => {
   });
 
   it("seeds the document when no government doc exists and no legacy PM found", async () => {
-    const { updateGovernmentSeats } = await import("./ukGovernmentFormation");
+    const { updateGovernmentSeats } = await import("../countries/uk/governmentFormation");
 
     db.collectionMocks["governmentFormations"]!.findOne.mockResolvedValue(null);
     // Pre-initialize and mock legacy collections
@@ -291,7 +289,7 @@ describe("updateGovernmentSeats per-turn gauges (ticket #858)", () => {
     // Regression: both ticks lived inside the one-time seed function, which the
     // existing-doc branch returned before reaching, so on a live world neither
     // collection was ever written.
-    const { updateGovernmentSeats } = await import("./ukGovernmentFormation");
+    const { updateGovernmentSeats } = await import("../countries/uk/governmentFormation");
     existingGovernment();
     await updateGovernmentSeats();
 
@@ -311,7 +309,7 @@ describe("updateGovernmentSeats per-turn gauges (ticket #858)", () => {
   it.each([null, { governmentConfidenceEnabled: false }])(
     "keeps NHS processing but freezes confidence and dissolution for %j",
     async (config) => {
-      const { updateGovernmentSeats } = await import("./ukGovernmentFormation");
+      const { updateGovernmentSeats } = await import("../countries/uk/governmentFormation");
       existingGovernment();
       db.collectionMocks.gameConfig.findOne.mockResolvedValue(config);
       db.collectionMocks.ukGovernment.findOne.mockResolvedValue({
@@ -336,7 +334,7 @@ describe("updateGovernmentSeats per-turn gauges (ticket #858)", () => {
   );
 
   it("dissolves Parliament through the snap path when the gauge bottoms out and the flag is on", async () => {
-    const { updateGovernmentSeats } = await import("./ukGovernmentFormation");
+    const { updateGovernmentSeats } = await import("../countries/uk/governmentFormation");
     existingGovernment();
     db.collectionMocks["governmentApprovals"]!.findOne.mockResolvedValue({
       _id: "UK",
@@ -363,7 +361,7 @@ describe("updateGovernmentSeats per-turn gauges (ticket #858)", () => {
   });
 
   it("does not dissolve when the flag is off, even at the floor", async () => {
-    const { updateGovernmentSeats } = await import("./ukGovernmentFormation");
+    const { updateGovernmentSeats } = await import("../countries/uk/governmentFormation");
     existingGovernment();
     db.collectionMocks["governmentApprovals"]!.findOne.mockResolvedValue({
       _id: "UK",
@@ -381,7 +379,7 @@ describe("updateGovernmentSeats per-turn gauges (ticket #858)", () => {
 
 describe("resetGovernmentAfterElection", () => {
   it("resets government to pending with fresh seat data and increments cycle", async () => {
-    const { resetGovernmentAfterElection } = await import("./ukGovernmentFormation");
+    const { resetGovernmentAfterElection } = await import("../countries/uk/governmentFormation");
 
     // Existing doc — cycle 3
     db.collectionMocks["governmentFormations"]!.findOne.mockResolvedValue({
@@ -426,7 +424,7 @@ describe("resetGovernmentAfterElection", () => {
   });
 
   it("starts cycle at 1 when no existing doc", async () => {
-    const { resetGovernmentAfterElection } = await import("./ukGovernmentFormation");
+    const { resetGovernmentAfterElection } = await import("../countries/uk/governmentFormation");
 
     db.collectionMocks["governmentFormations"]!.findOne.mockResolvedValue(null);
 
@@ -450,7 +448,7 @@ describe("resetGovernmentAfterElection", () => {
   });
 
   it("cancels active pmAppointmentVotes and noConfidenceVotes", async () => {
-    const { resetGovernmentAfterElection } = await import("./ukGovernmentFormation");
+    const { resetGovernmentAfterElection } = await import("../countries/uk/governmentFormation");
 
     db.collectionMocks["governmentFormations"]!.findOne.mockResolvedValue({
       _id: "UK",
@@ -484,7 +482,7 @@ describe("resetGovernmentAfterElection", () => {
   });
 
   it("clears cabinetMembers and ukCabinetCooldowns", async () => {
-    const { resetGovernmentAfterElection } = await import("./ukGovernmentFormation");
+    const { resetGovernmentAfterElection } = await import("../countries/uk/governmentFormation");
 
     db.collectionMocks["governmentFormations"]!.findOne.mockResolvedValue({
       _id: "UK",

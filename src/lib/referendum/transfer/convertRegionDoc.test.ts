@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { convertRegionDoc, populationShareSeats } from "./convertRegionDoc";
+import { populationShareSeats } from "@/lib/country/populationShareSeats";
+import { convertRegionDoc } from "./convertRegionDoc";
 
 function cursorOf<T>(docs: T[]) {
   const c = {
@@ -48,6 +49,23 @@ describe("convertRegionDoc seeded-target handling", () => {
     });
     const call = db.collectionMocks["states"].updateOne.mock.calls[0];
     expect(call[1].$set.votingSystem).toBe("fptp");
+  });
+
+  it("admits a ceded region to US statehood from the treaty year", async () => {
+    await convertRegionDoc(db as unknown as Db, {
+      regionId: "CA_BC",
+      toCountryId: "US",
+      province: "West",
+      votingSystem: "fptp",
+      accession: { fromCountryId: "CA", turn: 694, year: 2041, regionType: "state" },
+    });
+    const call = db.collectionMocks["states"].updateOne.mock.calls[0];
+    expect(call[1].$set).toMatchObject({
+      countryId: "US",
+      regionType: "state",
+      admittedYear: 2041,
+      regionalAccession: { fromCountryId: "CA", turn: 694 },
+    });
   });
 
   it("still defaults to Ireland's PR-STV for the referendum path", async () => {

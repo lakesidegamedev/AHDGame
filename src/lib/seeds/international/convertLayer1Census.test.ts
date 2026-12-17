@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { convertLayer1Census } from "./convertLayer1Census";
+import { censusRecords, convertLayer1Census } from "./convertLayer1Census";
 
 const region = () => ({
   ethnicity: { majority: 0, minority: -0 },
@@ -7,6 +7,25 @@ const region = () => ({
   education: { university: Infinity },
   income: { low: 50 },
   urbanization: { urban: 75 },
+});
+
+describe("censusRecords", () => {
+  it("retains the census, region and dimension references", () => {
+    interface Distribution {
+      majority: number;
+      minority: number;
+    }
+    interface CensusRegion {
+      ethnicity: Distribution;
+    }
+    const source: Record<string, CensusRegion> = {
+      first: { ethnicity: { majority: 75, minority: 25 } },
+    };
+    const result = censusRecords(source);
+    expect(result).toBe(source);
+    expect(result.first).toBe(source.first);
+    expect(result.first.ethnicity).toBe(source.first.ethnicity);
+  });
 });
 
 describe("convertLayer1Census", () => {

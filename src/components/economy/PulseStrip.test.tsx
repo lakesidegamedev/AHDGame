@@ -83,7 +83,7 @@ describe("PulseStrip", () => {
     ).toBeTruthy();
   });
 
-  it("renders em-dashes when hero values are missing", () => {
+  it("renders placeholders when hero values are missing", () => {
     render(
       <PulseStrip
         countryId="US"
@@ -97,6 +97,6 @@ describe("PulseStrip", () => {
         }}
       />
     );
-    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText("-").length).toBeGreaterThanOrEqual(3);
   });
 });

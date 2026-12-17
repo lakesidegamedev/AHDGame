@@ -12,15 +12,7 @@
 // migrations (src/lib/migrations/registry.ts).
 
 import { defect as orphanNullPartySeats } from "./defects/AHD-951-orphan-null-party-seats";
-import { defect as duplicateSectors } from "./defects/AHD-duplicate-sectors";
-import { defect as defenceProcurementOveraward } from "./defects/AHD-defence-procurement-overaward";
-import { defect as privateMarketCapHistory } from "./defects/AHD-private-market-cap-history";
-import { defect as ukVatRevenueGap } from "./defects/AHD-1102-uk-vat-revenue-gap";
-import { defect as brlForcedMaturityRestitution } from "./defects/AHD-1124-brl-forced-maturity-restitution";
-import { defect as trRepudiationRestitution } from "./defects/AHD-1266-tr-repudiation-restitution";
 import { defect as commandEconomyPrivateSectorOwnership } from "./defects/AHD-command-economy-private-sector-ownership";
-import { defect as tinkyStaleVoteExcess } from "./defects/AHD-tinky-stale-vote-excess";
-import { defect as usMarineLotProgress } from "./defects/AHD-1171-us-marine-lot-progress";
 import { defect as defenceSupplierWindfall } from "./defects/AHD-defence-supplier-windfall";
 import { defect as vfBankRestitution } from "./defects/AHD-1267-vf-bank-restitution";
 import { defect as injectedBankRestoration } from "./defects/AHD-1694-injected-bank-restoration";
@@ -28,39 +20,18 @@ import { defect as greenbaumRestoration } from "./defects/AHD-1694-greenbaum-res
 import { defect as monroeBankRestoration } from "./defects/AHD-1749-monroe-bank-restoration";
 import { defect as greenbaumBankRestoration1910 } from "./defects/AHD-1910-greenbaum-bank-restoration";
 import { defect as mergedStateExtraction } from "./defects/AHD-1271-merged-state-extraction";
-import { defect as natCorpSplitSectorType } from "./defects/AHD-1271-natcorp-split-sector-type";
-import { defect as mergedPartyOrg } from "./defects/AHD-1372-merged-party-org";
 import { defect as freightOverbillingRestitution } from "./defects/AHD-1448-freight-overbilling-restitution";
 import { defect as sovereignMaturityStrandedPayout } from "./defects/AHD-sovereign-maturity-stranded-payout";
-import { defect as sovereignMaturityUnfundedRollover } from "./defects/AHD-sovereign-maturity-unfunded-rollover";
 import { defect as sovereignCouponArrears } from "./defects/AHD-sovereign-coupon-arrears";
 import { defect as sovereignRolloverWall } from "./defects/AHD-sovereign-rollover-wall";
 import { defect as wholePlantsConversion } from "./defects/AHD-whole-plants-conversion";
-import { defect as openingBondCash } from "./defects/AHD-2027-bond-pool-opening-cash";
 import type { Defect } from "./types";
 
 export const DEFECTS: Defect[] = [
   //, vacate bug stranded seatsHeld on holder-less blocs; tallies skip
   // null-party rows so the seats read as vacant.
   orphanNullPartySeats,
-  // Cross-border sectors stamped with the owner's HQ country; a later takeover
-  // then created a parallel row for the same (corporation, state, type).
-  duplicateSectors,
-  defenceProcurementOveraward,
-  privateMarketCapHistory,
-  // The Poon Choi Act was law for 67 turns while a tax-slider
-  // enactment bug left UK sales tax and tariffs at 0.
-  ukVatRevenueGap,
-  // BR's 1953 inflation target was the Vargas CPI, so the Taylor
-  // rule chased 10% inflation and BRL ran away. Bond maturities are compulsory,
-  // so holders were force-converted out of BRL at the corrupted rate.
-  brlForcedMaturityRestitution,
-  // Turn-568 TR repudiation double-charged holder cash on top
-  // of the paper loss. Repays the second charge to the 19 debited holders.
-  trRepudiationRestitution,
   commandEconomyPrivateSectorOwnership,
-  tinkyStaleVoteExcess,
-  usMarineLotProgress,
   defenceSupplierWindfall,
   // Pre-fix hostile merger deleted Vermont Finance's live bank with the
   // shell. Restitutes Hunt Oil's owner residual and the household book
@@ -86,13 +57,6 @@ export const DEFECTS: Defect[] = [
   // absorbs. Reunification left the eleven western Laender with no extraction
   // sector and the Ruhr, the Saar and the Niedersachsen gas fields unreachable.
   mergedStateExtraction,
-  // Same ticket, third shape: split-off National Corporations inherited the
-  // sovereign issuer's `type: "financial"` instead of the sector they operate.
-  natCorpSplitSectorType,
-  // Older party mergers left their regional Org/Reg rows live.
-  // Modern mergers delete them; this releases the legacy Reg shares and
-  // removes the stale regional organizations.
-  mergedPartyOrg,
   // Canonical freight billing charged a full day's bill every
   // hourly turn. Credits overcharged buyers once; haulers keep their surplus.
   freightOverbillingRestitution,
@@ -100,9 +64,6 @@ export const DEFECTS: Defect[] = [
   // central bank by country id or a deleted holder stayed partial forever;
   // this re-points any that still strand.
   sovereignMaturityStrandedPayout,
-  // Matured sovereign bonds a short Treasury neither repaid nor refinanced.
-  // Reports the overdue backlog and stamps the estimated funding figures.
-  sovereignMaturityUnfundedRollover,
   // Maturity refinancing split each sovereign series into one bond per
   // maturing claim and path, so walls of thousands of identical bonds formed.
   // Folds every plain series into one bond; moves no money.
@@ -114,7 +75,6 @@ export const DEFECTS: Defect[] = [
   // Whole plants: one-time recount of every sector to whole plants before
   // gameConfig.wholePlantsStage is switched on; part-plants are credited.
   wholePlantsConversion,
-  openingBondCash,
 ];
 
 export function getDefect(id: string): Defect | undefined {

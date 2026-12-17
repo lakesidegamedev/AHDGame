@@ -4,7 +4,10 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, notFound, errorResponse } from "@/lib/api/errors";
-import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import {
+  resolveCorporation,
+  requireCeoOrDirectingParent,
+} from "@/lib/api/corporations/resolveQuery";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { isPrivateBankingEnabled } from "@/lib/banking/featureFlag";
 import { setBlacklist } from "@/lib/banking/blacklist";
@@ -49,8 +52,8 @@ export async function PUT(request: Request, { params }: RouteParams) {
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
 
-    const ceoCheck = requireCeo(corporation, auth.user);
-    if (ceoCheck) return ceoCheck;
+    const ceoAuth = await requireCeoOrDirectingParent(db, corporation, auth.user);
+    if (!ceoAuth.ok) return ceoAuth.response;
 
     const result = await setBlacklist(db, corporation._id, {
       corporationIds: parsed.data.corporationIds,

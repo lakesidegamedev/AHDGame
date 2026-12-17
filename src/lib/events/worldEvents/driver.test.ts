@@ -259,6 +259,24 @@ describe("processWorldEventsTurn (World Events v1 Phase 1 scheduler)", () => {
     }
   );
 
+  it("skips Civil Defense Fever after the Cold War even with an older scheduled definition", async () => {
+    const civilDefense = makeDefinition({
+      kind: "worldEvents.civilDefenseFever",
+      requiresCountryIds: ["US"],
+    });
+    db.collectionMocks.eventDefinitions!.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([civilDefense]),
+    });
+    db.collectionMocks.coldWarTension!.findOne.mockResolvedValue({ value: 100 });
+    db.collectionMocks.countryModifiers!.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([]),
+    });
+
+    await processWorldEventsTurn(db as never, 100, { currentYear: 2033 });
+
+    expect(createCrisisFromTemplate).not.toHaveBeenCalled();
+  });
+
   it("offers ordinary events while scheduled crisis openings are paused", async () => {
     const bankRun = makeDefinition({
       kind: "worldEvents.bankRun",

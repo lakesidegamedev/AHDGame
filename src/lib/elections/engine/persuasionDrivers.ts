@@ -82,28 +82,21 @@ export function approvalAdjustedIncumbencyBudget(
   return executiveIncumbencyBudget(approval, pivot);
 }
 
-/**
- * Pick the best representative candidate for a given party in the enriched
- * list. For FPTP families this is the only candidate; for proportional /
- * multi-seat families, prefer the highest-Support candidate as the
- * party's "face" for the persuasion-driver calculation. Defensive: returns
- * undefined when no candidate is found (caller treats as neutral).
- */
-function representative(
-  partyId: string,
-  enriched: EnrichedCandidate[]
-): EnrichedCandidate | undefined {
-  let best: EnrichedCandidate | undefined;
-  let bestSupport = -Infinity;
+function representativeSupport(candidate: EnrichedCandidate | undefined): number {
+  if (!candidate) return -Infinity;
+  const support = candidate.support;
+  return typeof support === "number" ? support : 0;
+}
+
+function indexRepresentatives(enriched: EnrichedCandidate[]): Map<string, EnrichedCandidate> {
+  const representatives = new Map<string, EnrichedCandidate>();
   for (const ec of enriched) {
-    if (ec.party !== partyId) continue;
-    const support = typeof ec.support === "number" ? ec.support : 0;
-    if (support > bestSupport) {
-      bestSupport = support;
-      best = ec;
+    // Strict improvement preserves roster order when Support ties.
+    if (representativeSupport(ec) > representativeSupport(representatives.get(ec.party))) {
+      representatives.set(ec.party, ec);
     }
   }
-  return best;
+  return representatives;
 }
 
 /**
@@ -114,9 +107,10 @@ function representative(
  *
  * Returns 0 when either party has no representative (no candidate filed).
  */
-function supportDeltaDriver(pj: string, pi: string, enriched: EnrichedCandidate[]): number {
-  const candJ = representative(pj, enriched);
-  const candI = representative(pi, enriched);
+function supportDeltaDriver(
+  candJ: EnrichedCandidate | undefined,
+  candI: EnrichedCandidate | undefined
+): number {
   if (!candJ || !candI) return 0;
   const supportJ = typeof candJ.support === "number" ? candJ.support : 50;
   const supportI = typeof candI.support === "number" ? candI.support : 50;
@@ -135,13 +129,10 @@ function supportDeltaDriver(pj: string, pi: string, enriched: EnrichedCandidate[
  * off-center states preserve the [-1, +1] bound.
  */
 function policyDistanceDriver(
-  pj: string,
-  pi: string,
-  enriched: EnrichedCandidate[],
+  candJ: EnrichedCandidate | undefined,
+  candI: EnrichedCandidate | undefined,
   options: DistributeVotesOptions | undefined
 ): number {
-  const candJ = representative(pj, enriched);
-  const candI = representative(pi, enriched);
   if (!candJ || !candI) return 0;
 
   const medianEP = options?.medianVoter?.ep ?? 0;
@@ -268,11 +259,23 @@ export function persuasionDrivers(
   enriched: EnrichedCandidate[],
   options?: DistributeVotesOptions
 ): number {
-  const support = supportDeltaDriver(pj, pi, enriched);
-  const policy = policyDistanceDriver(pj, pi, enriched, options);
-  const money = moneyDriver(pj, pi, options);
-  const incumbency = incumbencyDriver(pj, pi, options);
-  return clamp(support + policy + money + incumbency, -1, 1);
+  return buildPersuasionDriver(enriched, options)(pj, pi);
+}
+
+export function buildPersuasionDriver(
+  enriched: EnrichedCandidate[],
+  options?: DistributeVotesOptions
+): (pj: string, pi: string) => number {
+  const representatives = indexRepresentatives(enriched);
+  return (pj, pi) => {
+    const candJ = representatives.get(pj);
+    const candI = representatives.get(pi);
+    const support = supportDeltaDriver(candJ, candI);
+    const policy = policyDistanceDriver(candJ, candI, options);
+    const money = moneyDriver(pj, pi, options);
+    const incumbency = incumbencyDriver(pj, pi, options);
+    return clamp(support + policy + money + incumbency, -1, 1);
+  };
 }
 
 /**
@@ -306,11 +309,14 @@ export function getPersuasionDriverBreakdown(
   // shield/drag is +/-10 pp (tenure fatigue can push the net lower);
   // Support delta is +/-30 pp.
   const scale = 100;
+  const representatives = indexRepresentatives(enriched);
+  const candJ = representatives.get(pj);
+  const candI = representatives.get(pi);
   return [
-    { label: "Candidate Support", contributionPct: supportDeltaDriver(pj, pi, enriched) * scale },
+    { label: "Candidate Support", contributionPct: supportDeltaDriver(candJ, candI) * scale },
     {
       label: "Policy alignment",
-      contributionPct: policyDistanceDriver(pj, pi, enriched, options) * scale,
+      contributionPct: policyDistanceDriver(candJ, candI, options) * scale,
     },
     { label: "Money", contributionPct: moneyDriver(pj, pi, options) * scale },
     { label: "Incumbency", contributionPct: incumbencyDriver(pj, pi, options) * scale },

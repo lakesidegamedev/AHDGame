@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { BLEND, FONT } from "@/components/blend/tokens";
-import type { PollingSeries } from "@/lib/campaignManager/rules";
+import type { PollingSeries } from "@/lib/campaignManager/rules/standing";
 import { useElementWidth } from "../useElementWidth";
 
 export interface PollingChartLine {

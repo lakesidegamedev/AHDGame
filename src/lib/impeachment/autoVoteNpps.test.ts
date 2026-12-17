@@ -60,6 +60,17 @@ function mockImpeachmentDb(
   } as MockDb["collectionMocks"][string];
 }
 
+type BulkOp = {
+  updateOne: {
+    filter: Record<string, unknown>;
+    update: { $set?: Record<string, unknown>; $inc?: Record<string, number> };
+  };
+};
+
+function bulkOps(db: MockDb): BulkOp[] {
+  return db.collectionMocks.impeachments.bulkWrite.mock.calls[0][0] as BulkOp[];
+}
+
 function houseImpeachment(overrides: Partial<Impeachment> = {}): Impeachment {
   return {
     _id: new ObjectId(),
@@ -116,34 +127,40 @@ describe("autoVoteNppsForImpeachmentStage", () => {
 
     await autoVoteNppsForImpeachmentStage(db as unknown as Db, impeachment);
 
-    expect(db.collectionMocks.impeachments.updateOne).toHaveBeenCalledWith(
+    expect(bulkOps(db)).toEqual([
       {
-        _id: impeachmentId,
-        stage: "house",
-        [`houseVotes.npp_${governmentNppId.toString()}`]: { $exists: false },
+        updateOne: {
+          filter: {
+            _id: impeachmentId,
+            stage: "house",
+            [`houseVotes.npp_${governmentNppId.toString()}`]: { $exists: false },
+          },
+          update: {
+            $set: {
+              [`houseVotes.npp_${governmentNppId.toString()}`]: "nay",
+              updatedAt: expect.any(Date),
+            },
+            $inc: { houseVotesAgainst: 300 },
+          },
+        },
       },
       {
-        $set: {
-          [`houseVotes.npp_${governmentNppId.toString()}`]: "nay",
-          updatedAt: expect.any(Date),
+        updateOne: {
+          filter: {
+            _id: impeachmentId,
+            stage: "house",
+            [`houseVotes.npp_${oppositionNppId.toString()}`]: { $exists: false },
+          },
+          update: {
+            $set: {
+              [`houseVotes.npp_${oppositionNppId.toString()}`]: "aye",
+              updatedAt: expect.any(Date),
+            },
+            $inc: { houseVotesFor: 133 },
+          },
         },
-        $inc: { houseVotesAgainst: 300 },
-      }
-    );
-    expect(db.collectionMocks.impeachments.updateOne).toHaveBeenCalledWith(
-      {
-        _id: impeachmentId,
-        stage: "house",
-        [`houseVotes.npp_${oppositionNppId.toString()}`]: { $exists: false },
       },
-      {
-        $set: {
-          [`houseVotes.npp_${oppositionNppId.toString()}`]: "aye",
-          updatedAt: expect.any(Date),
-        },
-        $inc: { houseVotesFor: 133 },
-      }
-    );
+    ]);
   });
 
   it("does NOT auto-aye an opposition bloc ideologically near the target", async () => {
@@ -174,23 +191,24 @@ describe("autoVoteNppsForImpeachmentStage", () => {
     // rng always high: the uncertain close vote lands on abstain, never aye.
     await autoVoteNppsForImpeachmentStage(db as unknown as Db, impeachment, () => 0.9);
 
-    expect(db.collectionMocks.impeachments.updateOne).toHaveBeenCalledWith(
-      expect.objectContaining({ _id: impeachment._id }),
-      expect.objectContaining({
-        $set: expect.objectContaining({
-          [`houseVotes.npp_${nearNppId.toString()}`]: "abstain",
-        }),
-        $inc: { houseVotesAbstain: 12 },
-      })
-    );
-    expect(db.collectionMocks.impeachments.updateOne).not.toHaveBeenCalledWith(
-      expect.objectContaining({ _id: impeachment._id }),
-      expect.objectContaining({
-        $set: expect.objectContaining({
-          [`houseVotes.npp_${nearNppId.toString()}`]: "aye",
-        }),
-      })
-    );
+    expect(bulkOps(db)).toEqual([
+      {
+        updateOne: {
+          filter: {
+            _id: impeachment._id,
+            stage: "house",
+            [`houseVotes.npp_${nearNppId.toString()}`]: { $exists: false },
+          },
+          update: {
+            $set: {
+              [`houseVotes.npp_${nearNppId.toString()}`]: "abstain",
+              updatedAt: expect.any(Date),
+            },
+            $inc: { houseVotesAbstain: 12 },
+          },
+        },
+      },
+    ]);
   });
 
   it("makes ideologically-close opposition votes deterministic via the injected rng", async () => {
@@ -222,7 +240,7 @@ describe("autoVoteNppsForImpeachmentStage", () => {
 
     const ayeDb = buildDb();
     await autoVoteNppsForImpeachmentStage(ayeDb as unknown as Db, houseImpeachment(), () => 0.4);
-    expect(ayeDb.collectionMocks.impeachments.updateOne.mock.calls[0][1].$set).toMatchObject({
+    expect(bulkOps(ayeDb)[0]!.updateOne.update.$set).toMatchObject({
       [nppKey]: "aye",
     });
 
@@ -232,7 +250,7 @@ describe("autoVoteNppsForImpeachmentStage", () => {
       houseImpeachment(),
       () => 0.6
     );
-    expect(abstainDb.collectionMocks.impeachments.updateOne.mock.calls[0][1].$set).toMatchObject({
+    expect(bulkOps(abstainDb)[0]!.updateOne.update.$set).toMatchObject({
       [nppKey]: "abstain",
     });
   });
@@ -259,14 +277,9 @@ describe("autoVoteNppsForImpeachmentStage", () => {
 
     await autoVoteNppsForImpeachmentStage(db as unknown as Db, impeachment, () => 0.1);
 
-    expect(db.collectionMocks.impeachments.updateOne).toHaveBeenCalledWith(
-      expect.objectContaining({ _id: impeachment._id }),
-      expect.objectContaining({
-        $set: expect.objectContaining({
-          [`houseVotes.npp_${minorNppId.toString()}`]: "abstain",
-        }),
-      })
-    );
+    expect(bulkOps(db)[0]!.updateOne.update.$set).toMatchObject({
+      [`houseVotes.npp_${minorNppId.toString()}`]: "abstain",
+    });
   });
 
   it("abstains partyless blocs", async () => {
@@ -290,15 +303,126 @@ describe("autoVoteNppsForImpeachmentStage", () => {
 
     await autoVoteNppsForImpeachmentStage(db as unknown as Db, impeachment);
 
-    expect(db.collectionMocks.impeachments.updateOne).toHaveBeenCalledWith(
-      expect.objectContaining({ _id: impeachment._id }),
-      expect.objectContaining({
-        $set: expect.objectContaining({
-          [`houseVotes.npp_${independentNppId.toString()}`]: "abstain",
-        }),
-        $inc: { houseVotesAbstain: 4 },
-      })
-    );
+    expect(bulkOps(db)[0]!.updateOne.update).toEqual({
+      $set: expect.objectContaining({
+        [`houseVotes.npp_${independentNppId.toString()}`]: "abstain",
+      }),
+      $inc: { houseVotesAbstain: 4 },
+    });
+  });
+
+  it("re-grades a cast ballot when the target party changes", async () => {
+    const db = createMockDb();
+    const nppId = new ObjectId();
+    const nppKey = `npp_${nppId.toString()}`;
+    mockImpeachmentDb(db, {
+      targetParty: "1",
+      targetStance: { economic: 0, social: 0 },
+      parties: [
+        { sequentialId: 1, tier: "major", isDefault: true },
+        { sequentialId: 2, tier: "major", isDefault: true },
+      ],
+      npps: [{ _id: nppId, policies: { economic: 3, social: 3 } }],
+      officials: [
+        {
+          countryId: "US",
+          officeType: "house",
+          isNPP: true,
+          nppId,
+          party: "2",
+          seatsHeld: 12,
+        },
+      ],
+    });
+    const stale = houseImpeachment({
+      houseVotes: { [nppKey]: "nay" },
+      houseVotesAgainst: 12,
+    });
+
+    await autoVoteNppsForImpeachmentStage(db as unknown as Db, stale, () => 0.4);
+
+    expect(bulkOps(db)).toEqual([
+      {
+        updateOne: {
+          filter: { _id: stale._id, stage: "house", [`houseVotes.${nppKey}`]: "nay" },
+          update: {
+            $set: { [`houseVotes.${nppKey}`]: "aye", updatedAt: expect.any(Date) },
+            $inc: { houseVotesFor: 12, houseVotesAgainst: -12 },
+          },
+        },
+      },
+    ]);
+  });
+
+  it("keeps a ballot that is voting its party's standing whip line", async () => {
+    const db = createMockDb();
+    const nppId = new ObjectId();
+    const nppKey = `npp_${nppId.toString()}`;
+    mockImpeachmentDb(db, {
+      targetParty: "1",
+      targetStance: { economic: 0, social: 0 },
+      parties: [{ sequentialId: 1, tier: "major", isDefault: true }],
+      npps: [{ _id: nppId, policies: { economic: 0, social: 0 } }],
+      officials: [
+        {
+          countryId: "US",
+          officeType: "house",
+          isNPP: true,
+          nppId,
+          party: "1",
+          seatsHeld: 9,
+        },
+      ],
+    });
+    db.collectionMocks.billWhips = {
+      ...db.collection("billWhips"),
+      find: vi.fn().mockReturnValue({
+        project: vi.fn().mockReturnThis(),
+        toArray: vi.fn().mockResolvedValue([{ partyId: "1", direction: "for" }]),
+      }),
+    } as MockDb["collectionMocks"][string];
+    const whipped = houseImpeachment({
+      houseVotes: { [nppKey]: "aye" },
+      houseVotesFor: 9,
+    });
+
+    await autoVoteNppsForImpeachmentStage(db as unknown as Db, whipped, () => 0.1);
+
+    expect(db.collectionMocks.impeachments.bulkWrite).not.toHaveBeenCalled();
+  });
+
+  it("grades a close bloc the same way on every pass without an injected rng", async () => {
+    const nppId = new ObjectId();
+    const nppKey = `houseVotes.npp_${nppId.toString()}`;
+    const impeachment = houseImpeachment();
+    const run = async () => {
+      const db = createMockDb();
+      mockImpeachmentDb(db, {
+        targetParty: "1",
+        targetStance: { economic: 0, social: 0 },
+        parties: [
+          { sequentialId: 1, tier: "major", isDefault: true },
+          { sequentialId: 2, tier: "major", isDefault: true },
+        ],
+        npps: [{ _id: nppId, policies: { economic: 1, social: -1 } }],
+        officials: [
+          {
+            countryId: "US",
+            officeType: "house",
+            isNPP: true,
+            nppId,
+            party: "2",
+            seatsHeld: 5,
+          },
+        ],
+      });
+      await autoVoteNppsForImpeachmentStage(db as unknown as Db, impeachment);
+      return bulkOps(db)[0]!.updateOne.update.$set![nppKey];
+    };
+
+    const first = await run();
+    const second = await run();
+    expect(first).toBe(second);
   });
 
   it("prevents a two-seat player vote from advancing over the NPP House majority", async () => {

@@ -19,7 +19,8 @@
 
 import { euroTradeCurrency, type EuroMonetaryUnion } from "./euro/rules";
 import type { Db } from "mongodb";
-import type { ExchangeRate, TradeHistoryEntry } from "@/lib/db/types";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { TradeHistoryEntry } from "@/lib/db/types/tradeHistory";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { VOLUME_LOOKBACK_TURNS, FOREX_ACTIVE_CURRENCIES } from "@/lib/constants/currencies";
 import type { VolumeInputs } from "./rateCalculation";

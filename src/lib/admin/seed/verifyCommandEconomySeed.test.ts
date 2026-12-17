@@ -86,7 +86,7 @@ describe("verifyCommandEconomySeed", () => {
 
   it("passes a correctly split command country", async () => {
     const ruReport = await (async () => {
-      const { commandEconomySoeSectors } = await import("@/lib/constants/commandEconomy");
+      const { commandEconomySoeSectors } = await import("@/lib/economy/rules/commandEconomy");
       const expected = commandEconomySoeSectors("RU");
       wire(db, {
         states: [{ countryId: "RU" }],
@@ -103,7 +103,7 @@ describe("verifyCommandEconomySeed", () => {
   });
 
   it("reports a partial split without calling it fatal", async () => {
-    const { commandEconomySoeSectors } = await import("@/lib/constants/commandEconomy");
+    const { commandEconomySoeSectors } = await import("@/lib/economy/rules/commandEconomy");
     const expected = [...commandEconomySoeSectors("RU")];
     wire(db, {
       states: [{ countryId: "RU" }],

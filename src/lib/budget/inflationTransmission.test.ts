@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
-import type { FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { calculateCountryInflation } from "./inflation";
 

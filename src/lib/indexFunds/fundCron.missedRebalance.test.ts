@@ -9,7 +9,7 @@ import { ObjectId, type Db } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 const createInMemoryDb = () => createTransactionalMemoryDb().memory;
 import { getDb } from "@/lib/mongodb";
-import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types";
+import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types/indexFund";
 import { runIndexFundCron } from "./fundCron";
 import { getAllFundDefinitions } from "./fundDefinitions";
 import { getFundById } from "./fundQueries";

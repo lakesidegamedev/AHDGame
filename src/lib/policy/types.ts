@@ -1,7 +1,8 @@
 // Response types for /api/country/[code]/policy. Shared with UI consumers via
 // lib so they don't reach into the route file.
 
-import type { Tariff, Subsidy } from "@/lib/db/types";
+import type { Subsidy } from "@/lib/db/types/subsidy";
+import type { Tariff } from "@/lib/db/types/tariff";
 
 export interface PolicyMetricEffect {
   category: string;

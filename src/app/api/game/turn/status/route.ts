@@ -1,17 +1,17 @@
 import { isSingleplayer } from "@/lib/singleplayer";
 import { NextResponse } from "next/server";
-import { conditionalJson } from "@/lib/api/conditionalJson";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getTurnStatusSnapshot } from "@/lib/turn/turnStatusSnapshot";
 import { getProcessingLockState } from "@/lib/turn/processingLock";
 import { computeTurnProcessingProgress, formatTurnPhaseLabel } from "@/lib/turn/turnProgress";
 import { economyPauseStatus } from "@/lib/turn/economyPause";
 import { gameIterationId } from "@/lib/analytics/gameEventEnvelope";
+import { nextScheduledTurnAfter, resolveTurnCronMinute } from "@/lib/cron/turnCronMinute";
 
 // GET /api/game/turn/status — Returns the current game turn, year, active status, and next scheduled turn time.
 // Auth: public
 // Errors: 404
-export async function GET(request: Request) {
+export async function GET(_request: Request) {
   try {
     const gameState = await getTurnStatusSnapshot();
 
@@ -19,23 +19,11 @@ export async function GET(request: Request) {
       return errorResponse(404, "Game state not initialized");
     }
 
-    // Compute when the next Vercel Cron fire is (UTC).
-    // Normal mode: top of the next hour. Fast mode: next :00 or :30 boundary.
+    // Next scheduled fire (UTC) from the one schedule helper the turn cron
+    // itself uses, so a world on TURN_CRON_MINUTE=30 does not publish :00 and
+    // make its own turns look late to players and status monitors.
     const now = new Date();
-    const nextCron = new Date(now);
-    nextCron.setUTCSeconds(0, 0);
-    if (gameState.fastMode) {
-      const mins = nextCron.getUTCMinutes();
-      if (mins < 30) {
-        nextCron.setUTCMinutes(30);
-      } else {
-        nextCron.setUTCMinutes(0);
-        nextCron.setUTCHours(nextCron.getUTCHours() + 1);
-      }
-    } else {
-      nextCron.setUTCMinutes(0, 0, 0);
-      nextCron.setUTCHours(nextCron.getUTCHours() + 1);
-    }
+    const nextCron = nextScheduledTurnAfter(now, resolveTurnCronMinute(), gameState.fastMode);
 
     const processingLockState =
       gameState.isProcessing === true ? getProcessingLockState(gameState, now) : null;
@@ -94,14 +82,13 @@ export async function GET(request: Request) {
       playerRandomEventsEnabled: gameState.playerRandomEventsEnabled ?? false,
       fastMode: gameState.fastMode ?? false,
     };
-    // During processing, keep no-store so clients see turn_start promptly.
-    // Otherwise attach a strong ETag: even where the edge does not honor
-    // s-maxage, a bodyless 304 on unchanged polls cuts origin egress to ~0.
-    if (singleplayer || gameState.isProcessing) {
-      return NextResponse.json(payload, { headers: { "Cache-Control": "no-store, no-transform" } });
-    }
-    return conditionalJson(request, payload, {
-      cacheControl: "public, max-age=15, s-maxage=30, stale-while-revalidate=60",
+    // Always no-store. The CDN overrides a public max-age with its own browser
+    // TTL (four hours on this zone), so a short "15 second" cache silently
+    // became a four-hour frozen turn status: the countdown and the processing
+    // overlay stopped updating. `no-store` is the directive the edge leaves
+    // alone, and this payload is small, so a live read beats a stale clock.
+    return NextResponse.json(payload, {
+      headers: { "Cache-Control": "no-store, no-transform" },
     });
   } catch (error) {
     return handleRouteError(error);

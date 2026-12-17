@@ -769,7 +769,6 @@ export function ProposeBillModal(props: Parameters<typeof LegacyProposeBillModal
         chambers={[
           { value: "house", label: "House" },
           { value: "senate", label: "Senate" },
-          { value: "joint", label: "Joint" },
         ]}
         initialChamber={initial}
         adminOverride={props.adminOverride}

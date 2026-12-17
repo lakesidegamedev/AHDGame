@@ -15,6 +15,7 @@ function campaignWith(briefing: CampaignBriefing | undefined): CampaignData {
     accessLevel: "owner",
     countryId: "US",
     isArchived: false,
+    isManagerOrNominee: true,
     isRunningMate: false,
     currencyCode: "USD",
     fxRate: 1,

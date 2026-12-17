@@ -1,3 +1,4 @@
+import { scaledSupplyPrograms } from "@/lib/appropriations/rules/programFunding";
 import { applyAusterityCap, type SpendingShape } from "@/lib/sovereignDefault/austerity";
 
 /** Consolidation cuts primary spending, never a contractual bond coupon. */
@@ -11,6 +12,7 @@ export function financialAusteritySpending(
     Math.max(0, revenue - debtInterest)
   );
   return {
+    ...scaledSupplyPrograms(spending.supplyPrograms, primary.scaleFactor),
     byCategory: primary.scaledByCategory,
     stateGrants: primary.scaledStateGrants,
     debtInterest,

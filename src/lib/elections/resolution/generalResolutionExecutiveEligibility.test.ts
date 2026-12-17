@@ -11,7 +11,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Election, ElectionVoteTally } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/notifications", () => ({
@@ -30,7 +31,7 @@ vi.mock("@/lib/elections/resolution/electionSpawning", () => ({
   spawnHouseElection: vi.fn().mockResolvedValue(undefined),
   spawnCommonsElection: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/turn/partyOrg", () => ({
+vi.mock("@/lib/turn/partyOrg/presence", () => ({
   updatePartyPresence: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/achievements", () => ({

@@ -16,8 +16,6 @@ import type {
   FiscalConsolidationRecord,
   FiscalConsolidationState,
 } from "@/lib/db/types/budget";
-import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
-import type { PoliticalParty } from "@/lib/db/types/party";
 import type { ActiveModifier } from "@/lib/utils/approvalModifiers";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -197,6 +195,14 @@ export function applyFiscalStabilizer(input: {
   const nextSpending = normalizeFederalSpending({
     ...spending,
     byCategory: applyCategoryScale(spending.byCategory ?? {}, cutFactors),
+    ...(spending.supplyPrograms
+      ? {
+          supplyPrograms: spending.supplyPrograms.map((line) => ({
+            ...line,
+            annual: line.annual * (cutFactors[line.category] ?? 1),
+          })),
+        }
+      : {}),
   });
   set["fiscalConsolidation.categoryScale"] = plan.categoryScale;
   set["fiscalConsolidation.lastPackage"] = record;

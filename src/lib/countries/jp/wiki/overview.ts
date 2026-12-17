@@ -67,7 +67,7 @@ Rules shared with every country are in [Election Mechanics](/wiki/election-mecha
 
 The PM is appointed through a confidence vote in the **Shūgiin only** (the Sangiin does not vote on PM selection):
 
-1. After Shūgiin elections resolve, a party chair or coalition chair whose bloc holds 233+ seats (or at least 72 on the minority route in step 4) proposes a PM from among their bloc's members. The bloc needs at least one player member.
+1. After Shūgiin elections resolve, any seated player Shūgiin member may nominate any seated player member, including an independent. Each member may have one active nomination. Qualifying party and coalition chairs may also nominate from their bloc under the existing chair rules.
 2. A confidence vote among all 465 Shūgiin members is held.
 3. If it passes (more ayes than nays), the nominee becomes PM and appoints all cabinet members directly. See the [Cabinet Guide](/wiki/cabinet-guide).
 4. **Minority government**: any party or coalition chair holding at least 72 Shūgiin seats (15.38% of the chamber, rounded up) can propose a PM and call a confidence vote, even when a rival bloc has 233+. The Shūgiin votes the bid up or down.

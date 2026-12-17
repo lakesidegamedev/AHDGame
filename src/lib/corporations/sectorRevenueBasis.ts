@@ -1,4 +1,4 @@
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 
 /**
  * The revenue figure valuation/NPV math should use for a sector, in the sector's

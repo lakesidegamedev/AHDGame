@@ -1,3 +1,4 @@
+import { requireGameActive } from "@/lib/api/requireCorporationActions";
 import { effectiveInterventionPolicy } from "@/lib/currency/intervention/rules";
 // GET: returns current exchange rates + public order book
 // POST: execute a market order (instant market maker trade)
@@ -22,10 +23,8 @@ import {
 import {
   nonConvertibleCurrencyMessage,
   nonConvertibleTradeCurrency,
-} from "@/lib/constants/commandEconomy";
+} from "@/lib/economy/rules/commandEconomy";
 import type { CountryId } from "@/lib/constants/countries";
-import type { ExchangeRate, CurrencyOrder, GameConfig, GameState, User } from "@/lib/db/types";
-import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { rankReserveCurrencies } from "@/lib/centralBank/reserveCurrencyRanking";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
@@ -164,6 +163,8 @@ export async function POST(request: Request) {
 
     const { fromCurrency, toCurrency, amount } = parsed.data;
     const db = await getDb();
+    const paused = await requireGameActive(db);
+    if (paused) return paused;
     const gs = await gameStateCollection(db).findOne({ _id: "current" });
     const currentTurn = gs?.currentTurn ?? 0;
 
@@ -209,7 +210,9 @@ export async function POST(request: Request) {
       const characterQuery = userDoc?.activeCharacterId
         ? { _id: userDoc.activeCharacterId, userId: new ObjectId(auth.user.userId) }
         : { userId: new ObjectId(auth.user.userId) };
-      const character = await charactersCollection(db).findOne(characterQuery);
+      const character = await charactersCollection(db).findOne(characterQuery, {
+        projection: { _id: 1, countryId: 1, name: 1 },
+      });
       if (!character) {
         return errorResponse(404, "Character not found");
       }

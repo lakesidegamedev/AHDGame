@@ -49,8 +49,14 @@ export function ElectionComparisonPanel({
   partyColors?: Record<string, string>;
   countryId?: CountryId;
 }) {
-  // When the poll was taken during a race, use group-level allocation totals (matches the election engine).
   const useInRaceTotals = inRaceVoteShare && Object.keys(inRaceVoteShare.opponentVotes).length > 0;
+  if (!useInRaceTotals) {
+    return (
+      <p className="rounded-lg border border-card-border bg-card p-5 text-body-sm text-muted">
+        No current vote estimate is available for this race yet.
+      </p>
+    );
+  }
 
   const myVotes = useInRaceTotals ? inRaceVoteShare.myVotes : myPotentialVoters;
   const entries: Entry[] = [
@@ -83,7 +89,6 @@ export function ElectionComparisonPanel({
   ];
   const grandTotal = entries.reduce((a, e) => a + e.votes, 0) || 1;
   const share = (v: number) => (v / grandTotal) * 100;
-  const myShare = share(myVotes);
   const rivals = entries.slice(1);
   const topRival = rivals.reduce<Entry | null>(
     (best, e) => (!best || e.votes > best.votes ? e : best),
@@ -98,12 +103,12 @@ export function ElectionComparisonPanel({
       className="rounded-lg border border-card-border bg-card p-5 sm:p-6"
     >
       <h2 id="poll-race-heading" className="text-heading font-semibold">
-        {useInRaceTotals ? "Estimated vote share" : "Vote potential"}
+        Current vote estimate
       </h2>
       <p className="mt-1 text-body-sm text-muted">
         {type} election in {formatRaceRegion(electionContext.state, countryId)}.{" "}
         {useInRaceTotals
-          ? "Group-level allocation, the same as the election engine."
+          ? "Estimated vote split at current conditions."
           : "Rival figures come from reachable voters. Commission a poll during the race for an estimated share."}
       </p>
 
@@ -114,7 +119,7 @@ export function ElectionComparisonPanel({
           </span>
           <span className="tabular-nums text-foreground">
             {" "}
-            by {formatNum(Math.abs(lead))} votes
+            by {formatNum(Math.abs(lead))} estimated votes
           </span>
         </p>
       )}
@@ -206,8 +211,7 @@ export function ElectionComparisonPanel({
       </ul>
 
       <p className="mt-4 text-body-sm text-muted">
-        These shares come from the internal poll model (turnout, reach, appeal, party organization),
-        not official vote counts.
+        These are estimates of incoming votes, not votes already counted.
       </p>
 
       {electionContext.lastElection && (

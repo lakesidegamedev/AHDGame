@@ -16,7 +16,7 @@ import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
  * rings.
  */
 import type { Db } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
 import { resolveOwnedUnion } from "./unionActions";

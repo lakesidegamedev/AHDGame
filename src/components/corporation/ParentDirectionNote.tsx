@@ -1,11 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { CorporationDetail } from "./CorporationPageTypes";
-import { RenameCorporationSection } from "./ceo/CeoCorporationSettingsModal";
 import { useState } from "react";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS } from "@/lib/constants/sectorStrategyTypes";
+
+const RenameCorporationSection = dynamic(
+  () => import("./ceo/RenameCorporationSection").then((m) => m.RenameCorporationSection),
+  { ssr: false }
+);
 
 interface ParentDirectionNoteProps {
   corpId: string;
@@ -100,12 +105,18 @@ export function ParentDirectionNote({
           <span
             role="status"
             className={
-              message.type === "error" ? "text-body-sm text-red-500" : "text-body-sm text-muted"
+              message.type === "error" ? "text-body-sm text-error" : "text-body-sm text-muted"
             }
           >
             {message.text}
           </span>
         )}
+        <Link
+          href={`${parentHref}/group#directions`}
+          className="rounded border border-card-border px-3 py-1.5 text-body-sm font-medium text-foreground hover:bg-background"
+        >
+          Group console
+        </Link>
         <label className="cursor-pointer rounded border border-card-border px-3 py-1.5 text-body-sm font-medium text-foreground hover:bg-background">
           {uploading ? "Uploading..." : "Change logo"}
           <input

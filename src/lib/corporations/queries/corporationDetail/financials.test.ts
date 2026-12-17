@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { MAX_DIVIDEND_RATE } from "@/lib/constants/corporations";
 import { getLegalStructureForCorp } from "@/lib/corporations/legalStructure";
 import { computeDividendDistribution } from "./financials";

@@ -31,6 +31,7 @@ export const LEADER_BADGE_SHORT: Record<string, string> = {
 
 export const STATUS_LABELS: Record<string, string> = {
   proposed: "Proposed",
+  floor_denied: "Floor Vote Declined",
   active: "Voting Open",
   passed_origin: "Passed Chamber",
   active_other: "2nd Chamber",

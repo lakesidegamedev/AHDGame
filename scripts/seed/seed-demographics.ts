@@ -18,7 +18,8 @@
 import { connectDb, closeDb } from "../utils/db";
 import { stateDemographics } from "../../src/lib/seeds/stateDemographics";
 import { calculateStateLeanForCache } from "../../src/lib/demographics/cachedStateLean";
-import type { State, CensusGroupView } from "../../src/lib/db/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
+import type { State } from "@/lib/db/types/state";
 
 async function main() {
   console.log("Seed: Demographics (state demographics)\n");

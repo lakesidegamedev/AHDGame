@@ -35,12 +35,34 @@ export interface RecipeInputCost {
  * minor inputs, and an input with no use in the recipe is never minor.
  */
 export function minorInputs(inputs: readonly RecipeInputCost[]): boolean[] {
-  const weights = inputs.map((i) =>
-    i.unitsPerOutput > 0 ? i.unitsPerOutput * Math.max(0, i.unitValue) : 0
-  );
-  const total = weights.reduce((a, b) => a + b, 0);
-  if (!(total > 0) || !Number.isFinite(total)) return inputs.map(() => false);
-  return inputs.map((i, k) => i.unitsPerOutput > 0 && weights[k] / total <= MINOR_INPUT_COST_SHARE);
+  return recipeCostShares(inputs, (item) => item.unitValue).minor;
+}
+
+/** Keep all recipe positions for reservations. Only positive inputs share the cost. */
+export function recipeCostShares<T extends { unitsPerOutput: number }>(
+  inputs: readonly T[],
+  price: (item: T) => number
+) {
+  const shares = new Array<number>(inputs.length);
+  const minor = new Array<boolean>(inputs.length);
+  let total = 0;
+  let count = 0;
+  for (let k = 0; k < inputs.length; k++) {
+    const item = inputs[k];
+    if (item.unitsPerOutput > 0) {
+      count++;
+      shares[k] = item.unitsPerOutput * Math.max(0, price(item));
+      total += shares[k];
+    } else shares[k] = 0;
+  }
+  const priced = total > 0 && Number.isFinite(total);
+  for (let k = 0; k < inputs.length; k++) {
+    if (inputs[k].unitsPerOutput > 0) {
+      shares[k] = total > 0 ? shares[k] / total : 1 / count;
+      minor[k] = priced && shares[k] <= MINOR_INPUT_COST_SHARE;
+    } else minor[k] = false;
+  }
+  return { shares, minor };
 }
 
 /**
@@ -78,13 +100,11 @@ export function makeDoOutput(plan: number, inputs: readonly MakeDoInput[]): numb
   if (!(plan > 0)) return 0;
   const used = inputs.filter((i) => i.unitsPerOutput > 0);
   if (used.length === 0) return plan;
-  const weights = used.map((i) => Math.max(0, i.unitsPerOutput * Math.max(0, i.unitValue)));
-  const total = weights.reduce((a, b) => a + b, 0);
-  const minor = minorInputs(used);
+  const { shares, minor } = recipeCostShares(used, (item) => item.unitValue);
   let cut = 0;
   used.forEach((i, k) => {
     if (minor[k]) return;
-    const share = total > 0 ? weights[k] / total : 1 / used.length;
+    const share = shares[k];
     const fill = Number.isFinite(i.fill) ? Math.max(0, Math.min(1, i.fill)) : 0;
     cut += share * (1 - fill);
   });

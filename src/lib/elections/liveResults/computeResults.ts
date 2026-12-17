@@ -12,6 +12,14 @@
 
 import type { NationalParty, NationalProjection, ResultsUnit, ResultsUnitCandidate } from "./types";
 
+export function seatAllocationGap(seats: number, allocatedSeats: number) {
+  const remaining = seats - allocatedSeats;
+  return {
+    unallocatedSeats: Math.max(0, remaining),
+    discrepancy: Math.min(0, remaining),
+  };
+}
+
 /** Margin (percentage points) a leader needs before a reporting unit is called. */
 export const CALL_MARGIN_PCT = 5;
 

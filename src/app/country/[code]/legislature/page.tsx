@@ -1,8 +1,13 @@
+import { BillDiscussionPanel } from "@/components/bills/BillDiscussionPanel";
+import { SupplyDocketLink } from "@/components/budget/SupplyDocketLink";
+import { SupplyExpirationBanner } from "@/components/budget/SupplyExpirationBanner";
 import { NationalImpeachmentAction } from "@/components/legislation/NationalImpeachmentAction";
 import { NationalPartyBillAction } from "@/components/legislation/NationalPartyBillAction";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { CHAMBER_HERO } from "@/app/congress/components/CongressConstants";
+import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
+import { loadNationalSupplyExpirationSummary } from "@/lib/appropriations/expiration";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getDb } from "@/lib/mongodb";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
@@ -47,12 +52,14 @@ async function ruLegislaturePresentation(): Promise<{
   name: string;
   seats: number;
   generic: boolean;
+  ruColdWarRepublicRegions: boolean;
 }> {
   const db = await getDb();
   const [preset, country] = await Promise.all([
     getGameStatePreset(db),
     countryGameStatesCollection<{
       _id: string;
+      ruColdWarRepublicRegions?: boolean;
       ruSovietSuccessionSinceTurn?: number;
       ruProvisionalCongressSeats?: number;
       ruPresidencySinceTurn?: number;
@@ -65,7 +72,14 @@ async function ruLegislaturePresentation(): Promise<{
   const seats = generic
     ? await getLiveLowerChamberSeats(db, "RU")
     : config.legislature.lowerChamber.seats;
-  return { name: config.legislature.name, seats, generic };
+  return {
+    name: config.legislature.name,
+    seats,
+    generic,
+    ruColdWarRepublicRegions:
+      country?.ruColdWarRepublicRegions === true &&
+      (preset === "1953-default" || preset === "1979-default"),
+  };
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -107,17 +121,39 @@ export default async function LegislaturePage({ params, searchParams }: PageProp
   const requestedChamber = showUsCongress ? (await searchParams).chamber : undefined;
   const initialChamber = Array.isArray(requestedChamber) ? requestedChamber[0] : requestedChamber;
   const photo = CHAMBER_HERO[initialChamber === "house" ? "house" : "senate"].image;
+  const appropriationsEnabled = (await resolveAppropriationsStartTurn()) !== null;
+  const supplyExpiration =
+    !showUsCongress && appropriationsEnabled
+      ? await loadNationalSupplyExpirationSummary(await getDb(), id)
+      : null;
   return (
     <>
       {showUsCongress && <link rel="preload" href={photo} as="image" fetchPriority="high" />}
+      <SupplyDocketLink countryId={id} enabled={appropriationsEnabled} />
+      {supplyExpiration && (
+        <div className="mx-auto max-w-7xl px-4 pb-2 sm:px-6 lg:px-8">
+          <SupplyExpirationBanner expiration={supplyExpiration} />
+        </div>
+      )}
       <NationalPartyBillAction countryId={id} />
       <NationalImpeachmentAction countryId={id} />
+      <details className="mx-auto max-w-7xl px-4 pb-3 sm:px-6 lg:px-8" key={id}>
+        <summary className="cursor-pointer rounded-lg border border-card-border bg-card px-4 py-3 font-semibold hover:text-primary">
+          Public floor discussion
+        </summary>
+        <BillDiscussionPanel
+          general
+          apiBase={`/api/congress/bills/floor-${id}`}
+          chamberLabel={ru?.name ?? bgName ?? COUNTRY_CONFIGS[id].legislature.name}
+        />
+      </details>
       {showUsCongress ? (
         <USLegislatureClient />
       ) : (
         <LegislatureClient
           countryId={id}
           legislatureName={ru?.name ?? bgName}
+          ruColdWarSeats={ru?.ruColdWarRepublicRegions ? ru.seats : undefined}
           generic={ru?.generic}
           hungarianElectoralDecisions={hungarianElectoralDecisions}
           bulgarianConstitutionalDecision={

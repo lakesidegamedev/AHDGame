@@ -11,7 +11,8 @@
  * route re-checks the live dial. NOT a write-path gate.
  */
 
-import { COMMAND_CEILING, scheduledMarketizationLevel } from "@/lib/constants/commandEconomy";
+import { COMMAND_CEILING } from "@/lib/constants/commandEconomyTables";
+import { scheduledMarketizationLevel } from "@/lib/economy/rules/commandEconomy";
 
 /** Dual-track and above permits private enterprise; fully command does not. */
 export function isPrivateEnterprisePermittedAtLevel(level: number): boolean {

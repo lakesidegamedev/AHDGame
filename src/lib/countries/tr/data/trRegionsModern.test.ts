@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { seedTRRegions } from "@/lib/admin/seed/seedTR";
 import { TR_GEOGRAPHY } from "../geography";
 import { NATIONAL_FIGURES_2027 } from "@/lib/seeds/reference/nationalFigures2027";

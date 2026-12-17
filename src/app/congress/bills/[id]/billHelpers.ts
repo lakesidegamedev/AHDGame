@@ -1,5 +1,6 @@
 export const STATUS_LABELS: Record<string, string> = {
   proposed: "Proposed",
+  floor_denied: "Floor Vote Declined",
   active: "Voting Open",
   passed_origin: "Passed Chamber",
   active_other: "Second Chamber Vote",
@@ -72,4 +73,10 @@ export const JP_CABINET_TIMELINE_STEPS = [
   { key: "signed", label: "Signed / Enacted", dateField: "enactedAt" },
 ];
 
-export const TERMINAL_STATUSES = ["failed", "withdrawn", "vetoed", "override_failed"];
+export const TERMINAL_STATUSES = [
+  "floor_denied",
+  "failed",
+  "withdrawn",
+  "vetoed",
+  "override_failed",
+];

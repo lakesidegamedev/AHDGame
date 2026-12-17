@@ -40,7 +40,7 @@ interface PlannerFixture {
 interface RecordedDecision {
   selected: ForeignPolicyChoice | null;
   alternatives: ForeignPolicyChoice[];
-  /** Ballots are cast alongside `selected`, not instead of it (#1257). */
+  /** Ballots cast alongside `selected`, not instead of it. */
   ballots: ForeignPolicyChoice[];
   acted: boolean;
   mode: "shadow" | "active";
@@ -151,16 +151,7 @@ function membership(countryId: "FR" | "IT" | "RU" | "US", organizationId = "NATO
   };
 }
 
-/**
- * An aid package: a MAJORITY ballot, which is what an autonomous government
- * actually votes on.
- *
- * These tests used a membership proposal until ticket #1257 established that an
- * admission is decided by the player-enabled members alone — and the planner
- * only ever runs for countries that are not player-enabled, so it no longer
- * casts a ballot it could never have counted. Aid keeps what the tests are
- * really about: the vote follows the country's opinion of the subject.
- */
+/** Aid package majority ballot (autonomous non-player governments vote on these directly). */
 function pendingAid(recipient: "IT" | "RU") {
   return {
     _id: new ObjectId(),
@@ -208,8 +199,7 @@ describe("processAutonomousForeignPolicy", () => {
       acted: false,
       decisionRecorded: true,
     });
-    // The vote is a BALLOT, not the country's one strategic action — it no
-    // longer has to out-rank a tariff to be cast (#1257).
+    // Ballots are independent of the country's single ranked strategic action slot.
     expect(recordedDecision(db).ballots[0]).toMatchObject({
       type: "vote_org_yes",
       targetCountryId: "IT",
@@ -274,9 +264,7 @@ describe("processAutonomousForeignPolicy", () => {
   });
 
   it("does not table sanctions against a country it shares the organization with", async () => {
-    // The planner drew every sanctions org from `sharedOrganizations`, so the
-    // target was a fellow member by construction. Greece spent two turns tabling
-    // Warsaw Pact sanctions against Russia and China (ticket #1285).
+    // Sanctions are only tabled against non-members, never co-members of shared orgs.
     const db = setup({
       alignments: [alignment("FR", 100, 0), alignment("RU", 0, 100)],
       // COMECON, not NATO: sanctions are an `economic`/`bloc` power, and NATO
@@ -661,8 +649,7 @@ describe("processAutonomousForeignPolicy", () => {
 
     const result = await processAutonomousForeignPolicy(db as unknown as Db, "FR", 16, now);
 
-    // Nothing here but the ballot, so there is no strategic action to select —
-    // and the ballot is cast anyway, which is the point of #1257.
+    // Even with no strategic action selected, the ballot still casts.
     expect(result).toMatchObject({ mode: "active", decisionRecorded: true, ballotsCast: 1 });
     expect(firstRecordedDecision(db).ballots[0]).toMatchObject({
       type: "vote_org_no",
@@ -705,21 +692,8 @@ describe("processAutonomousForeignPolicy", () => {
   });
 
   it("casts a ballot in the same turn as a higher-scoring strategic action", async () => {
-    // THE DISCRIMINATING CASE for ticket #1257.
-    //
-    // A hostile Russia makes tariffs and embargoes available, and those outscore
-    // an organisation vote. A country plans once every six turns and executes one
-    // ranked choice, so while ballots competed for that slot the vote simply lost
-    // — four contested chances across a 24-turn ballot, and Poland and
-    // Czechoslovakia spent every one of theirs elsewhere. Under unanimity that is
-    // a permanent veto: China closed 5-of-7 and North Korea 2-of-7 in the Warsaw
-    // Pact with not one "no" cast against either.
-    //
-    // Voting is not a strategic expenditure, so both must happen this turn.
-    //
-    // The aid names Italy, not Russia, deliberately: an aid package to Russia
-    // would soften France's opinion of it and disarm the very tariffs and
-    // embargoes this test needs the ballot to be competing against.
+    // Ballots are not strategic expenditure, so a ballot still casts alongside
+    // higher-scoring tariffs/embargoes; aid names Italy so Russia hostility stays intact.
     const db = setup({
       mode: "active",
       stage: "war",
@@ -754,11 +728,7 @@ describe("processAutonomousForeignPolicy", () => {
   });
 
   it("does not cast a ballot on an admission, whose roll it can never be on", async () => {
-    // Ticket #1257. An admission is decided by the player-enabled members alone,
-    // and the planner only ever runs for a country that is NOT player-enabled
-    // (isNppAutonomyActive is defined that way). So this ballot could never have
-    // been counted; writing it only put consent on the proposal for the panels
-    // to show beside a tally that ignored it.
+    // Admissions are decided by player-enabled members only, so autonomous planners never vote on them.
     const db = setup({
       mode: "active",
       alignments: [alignment("FR", 100, 0), alignment("IT", 80, 0)],

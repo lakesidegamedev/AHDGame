@@ -5,14 +5,15 @@ import { getAuthUser } from "@/lib/auth";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { parseJsonBody } from "@/lib/api/validate";
-import { issueBondSchema } from "@/lib/api/schemas/bonds";
+import { corporateCreditSchema } from "@/lib/api/schemas/bonds";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getGameState } from "@/lib/gameState";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
-import type { Corporation, Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { getTurnReferenceData } from "@/lib/corporations/turnReferenceData";
-import { withCorpLock } from "@/lib/corporations/corpMoneyLock";
+import { afterCommit, unboundDb, withSessionDb } from "@/lib/db/sessionDb";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { wholeBondUnits } from "@/lib/bonds/rules/issuanceUnits";
 import { bondPoolCurrency } from "@/lib/bonds/marketPool";
@@ -34,12 +35,15 @@ import {
   MIN_BOND_ISSUANCE_PER_ISSUE,
   effectiveBondIssuanceWindow,
   calculateCreditScore,
+  deflationCreditSpreadPct,
   getBondCouponRate,
 } from "@/lib/constants/bonds";
+import { loadCountryExpectedInflationForBonds } from "@/lib/bonds/expectedInflationSpread";
 import { indexFundOwnershipFraction } from "@/lib/corporations/indexOwnership";
 import {
   computeCorporateCreditAtTurn,
   corporateBondMaturityLiquidity,
+  corporateCashArrearsAnchor,
   sumCorporateSectorNpv,
   sumCorporateSectorPerTurnIncome,
   sumCorporateSectorAnnualRevenue,
@@ -55,6 +59,11 @@ import { loadCorpExitEquityAnchor } from "@/lib/bonds/corpExitEquity";
 import { logWireEvent, wireHeadlineBond } from "@/lib/wireEvent";
 import { shouldRedactCorporation } from "@/lib/corporations/redaction";
 import { isSittingCeoOfControllingParent } from "@/lib/corporations/reservedCorporateHoldings";
+import { canDirectSubsidiaryAsParent } from "@/lib/corporations/subsidiaries/authorization";
+import { changeSba, sbaCreditDetails } from "@/lib/banking/sbaLine";
+import { namedLoanInstalment } from "@/lib/banking/rules/loans";
+import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
+import type { BankLoan } from "@/lib/db/types/bank";
 import { BOND_MATURITY_LABELS } from "@/lib/db/types/bond";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { getCountryConfig } from "@/lib/constants/countries";
@@ -99,16 +108,26 @@ export async function GET(request: Request, { params }: RouteParams) {
     // Load bonds + sectors + per-turn reference data in parallel.
     // centralBanks come from the shared per-turn cache so a burst of corp-
     // detail requests in the same turn shares a single DB round-trip.
-    const [bonds, sectors, refData, fxByCurrency, marketMode] = await Promise.all([
-      bondsCollection(db)
-        .find({ corporationId: corporation._id })
-        .sort({ createdAt: -1 })
-        .toArray(),
-      corporateSectorsCollection(db).find({ corporationId: corporation._id }).toArray(),
-      getTurnReferenceData(db, currentTurn),
-      loadValuationFxRates(db),
-      getMarketSystemModeForDb(db),
-    ]);
+    const [bonds, sectors, refData, fxByCurrency, marketMode, rawCorpLoans, expectedInflation] =
+      await Promise.all([
+        bondsCollection(db)
+          .find({ corporationId: corporation._id })
+          .sort({ createdAt: -1 })
+          .toArray(),
+        corporateSectorsCollection(db).find({ corporationId: corporation._id }).toArray(),
+        getTurnReferenceData(db, currentTurn),
+        loadValuationFxRates(db),
+        getMarketSystemModeForDb(db),
+        bankLoansCollection(db)
+          .find({
+            borrowerType: "corporation",
+            borrowerId: corporation._id,
+            status: { $in: ["pending", "current", "arrears", "defaulted"] },
+          })
+          .sort({ originatedTurn: -1 })
+          .toArray(),
+        loadCountryExpectedInflationForBonds(db, corporation.countryId),
+      ]);
     const { centralBanks } = refData;
     // This GET is the PREVIEW for the POST below (it quotes the coupon the CEO
     // is about to lock in for the bond's whole life). Both halves read the mode
@@ -147,6 +166,25 @@ export async function GET(request: Request, { params }: RouteParams) {
     );
 
     const penaltyActive = isBondDefaultCreditPenaltyActive(corporation, currentTurn);
+    const cashArrearsAnchor = corporateCashArrearsAnchor({
+      operatingByCurrency: corporation.operatingCashArrearsByCurrency,
+      federalTaxByCountryAnchor: corporation.federalTaxArrearsAnchorByCountry,
+      fxByCurrency,
+    });
+    const bankLoanDebtAnchor = rawCorpLoans.reduce((sum, loan) => {
+      if (!["current", "arrears", "defaulted"].includes(loan.status) || !(loan.outstanding > 0)) {
+        return sum;
+      }
+      return (
+        sum +
+        corpCapitalToAnchor(loan.outstanding, loan.currency, fxByCurrency.get(loan.currency) ?? 1)
+      );
+    }, 0);
+    const imfDebtAnchor =
+      corporation.imfBailoutActive === true
+        ? Math.max(0, corporation.imfFacilityPrincipalOutstanding ?? 0)
+        : 0;
+    const otherLiabilitiesAnchor = cashArrearsAnchor + bankLoanDebtAnchor + imfDebtAnchor;
 
     const creditPack = computeCorporateCreditAtTurn({
       liquidCapitalAnchor,
@@ -163,6 +201,7 @@ export async function GET(request: Request, { params }: RouteParams) {
       bonds,
       corporationId: corporation._id,
       currentTurn,
+      otherLiabilitiesAnchor,
       bondDefaultCreditPenaltyUntilTurn: corporation.bondDefaultCreditPenaltyUntilTurn,
       // Ticket #1138: this route DISPLAYS, it does not advance the model. Passing
       // the stored snapshot as `previousCompositeScore` blended it a second time
@@ -192,18 +231,26 @@ export async function GET(request: Request, { params }: RouteParams) {
     const centralBank = centralBanks.find((bank) => bank.countryId === countryId);
     const primeRate =
       centralBank?.primeRate ?? getCountryConfig(countryId)?.centralBank?.defaultPrimeRate ?? 0.05;
-    const effectiveCouponRate = getBondCouponRate(primeRate, creditRating.rating, 96);
+    const deflationSpreadPct = deflationCreditSpreadPct(expectedInflation);
+    const effectiveCouponRate = getBondCouponRate(
+      primeRate,
+      creditRating.rating,
+      96,
+      expectedInflation
+    );
     const couponRatesByDuration = {
       96: effectiveCouponRate,
-      240: getBondCouponRate(primeRate, creditRating.rating, 240),
-      336: getBondCouponRate(primeRate, creditRating.rating, 336),
+      240: getBondCouponRate(primeRate, creditRating.rating, 240, expectedInflation),
+      336: getBondCouponRate(primeRate, creditRating.rating, 336, expectedInflation),
     };
 
-    // Check if user is CEO (for issuance UI)
+    // Check if user is CEO or directing parent CEO (for debt/loan management UI)
     let isCeo = false;
+    let canManageDebt = false;
     const user = await getAuthUser();
     if (user) {
       isCeo = isCeoActor(corporation, user);
+      canManageDebt = isCeo || (await canDirectSubsidiaryAsParent(db, user, corporation));
     }
     const modViewEnabled =
       !user?.isAdmin &&
@@ -325,7 +372,7 @@ export async function GET(request: Request, { params }: RouteParams) {
     );
     // Effective ceiling is capped by realizable (exit-basis) equity,
     // so headroom cannot exceed what filterInsolventCorps would count.
-    const { exitEquityAnchor } = await loadCorpExitEquityAnchor(db, {
+    const exitEquityPack = await loadCorpExitEquityAnchor(db, {
       liquidCapitalAnchor,
       sectors,
       corporationId: corporation._id,
@@ -335,6 +382,63 @@ export async function GET(request: Request, { params }: RouteParams) {
       plantsEnabled,
       currentTurn,
     });
+    const exitEquityAnchor = exitEquityPack.exitEquityAnchor;
+
+    const lenderBankIds = [
+      ...new Set(rawCorpLoans.map((loan) => loan.bankCorporationId.toString())),
+    ].map((hex) => new ObjectId(hex));
+    const lenderBanks =
+      lenderBankIds.length > 0
+        ? await corporationsCollection(db)
+            .find({ _id: { $in: lenderBankIds } })
+            .project<Pick<Corporation, "_id" | "name" | "sequentialId">>({
+              _id: 1,
+              name: 1,
+              sequentialId: 1,
+            })
+            .toArray()
+        : [];
+    const lenderBankMap = new Map(lenderBanks.map((bank) => [bank._id.toString(), bank]));
+
+    const bankLoans = rawCorpLoans
+      .filter((l) => !l.sbaLine)
+      .map((loan: BankLoan) => {
+        const bank = lenderBankMap.get(loan.bankCorporationId.toString());
+        const instalment =
+          loan.status === "current" || loan.status === "arrears"
+            ? namedLoanInstalment(loan, currentTurn + 1)
+            : null;
+        const loanFx = fxByCurrency.get(loan.currency) ?? 1;
+        const outstandingAnchor = corpCapitalToAnchor(loan.outstanding, loan.currency, loanFx);
+        return {
+          id: loan._id.toString(),
+          bankCorporationId: loan.bankCorporationId.toString(),
+          bankName: bank?.name ?? "Private bank",
+          bankSequentialId: bank?.sequentialId ?? null,
+          currency: loan.currency,
+          principal: loan.principal,
+          outstanding: loan.outstanding,
+          outstandingAnchor: Math.round(outstandingAnchor * 100) / 100,
+          unpaidInterest: loan.unpaidInterest ?? 0,
+          ratePercent: loan.ratePercent,
+          originatedTurn: loan.originatedTurn,
+          requestedTurn: loan.requestedTurn ?? null,
+          termTurns: loan.termTurns,
+          turnsRemaining:
+            loan.status === "pending"
+              ? loan.termTurns
+              : (instalment?.remainingTurns ??
+                Math.max(0, loan.originatedTurn + loan.termTurns - currentTurn)),
+          maturityTurn: loan.originatedTurn + loan.termTurns,
+          perTurnInterest: instalment ? Math.round(instalment.interestDue * 100) / 100 : 0,
+          perTurnPrincipal: instalment ? Math.round(instalment.principalDue * 100) / 100 : 0,
+          perTurnPayment: instalment ? Math.round(instalment.paymentDue * 100) / 100 : 0,
+          status: loan.status,
+          arrearsTurns: loan.arrearsTurns ?? 0,
+          isConstruction: !!loan.constructionCollateral,
+        };
+      });
+    const bondDebtAnchor = Math.max(0, totalDebt - otherLiabilitiesAnchor);
 
     // Effective issuance window enforced by POST: the flat minimum is
     // clamped to corp headroom so min never exceeds max.
@@ -449,6 +553,9 @@ export async function GET(request: Request, { params }: RouteParams) {
         effectiveCouponRate,
         couponRatesByDuration,
         primeRate,
+        ...(expectedInflation !== undefined
+          ? { expectedInflation, deflationCreditSpreadPct: deflationSpreadPct }
+          : {}),
       },
       creditDiagnostics: {
         totalEquity,
@@ -462,6 +569,22 @@ export async function GET(request: Request, { params }: RouteParams) {
         untilTurn: corporation.bondDefaultCreditPenaltyUntilTurn ?? null,
       },
       totalDebt,
+      ...(isCeo ? await sbaCreditDetails(db, corporation, currentTurn) : { sbaLine: null }),
+      bankLoans,
+      debtBreakdown: {
+        bonds: Math.round(bondDebtAnchor),
+        loans: Math.round(bankLoanDebtAnchor),
+        arrears: Math.round(cashArrearsAnchor),
+        imf: Math.round(imfDebtAnchor),
+      },
+      exitEquityBreakdown: {
+        cashNetOfArrears: Math.round(exitEquityPack.cashAfterLiabilitiesAnchor),
+        sectorAssets: Math.round(
+          exitEquityPack.sectorExitAnchor + exitEquityPack.constructionInProgressAnchor
+        ),
+        heldBonds: Math.round(exitEquityPack.heldBondFaceAnchor),
+        total: Math.round(exitEquityAnchor),
+      },
       maxPerIssuance: Math.round(maxPerIssuance),
       maxAllowedIssuance: Math.round(maxAllowedIssuance),
       minIssuance: Math.round(minIssuance),
@@ -475,6 +598,7 @@ export async function GET(request: Request, { params }: RouteParams) {
       issuanceLimitedBy,
       primaryMarket,
       isCeo,
+      canManageDebt,
       cooldownTurnsRemaining,
       currentTurn,
     });
@@ -485,7 +609,7 @@ export async function GET(request: Request, { params }: RouteParams) {
 
 /**
  * POST /api/corporations/[id]/bonds
- * Issue a new bond. CEO only, with 24-turn cooldown.
+ * Manage the company SBA line or issue a bond as CEO.
  */
 export async function POST(request: Request, { params }: RouteParams) {
   try {
@@ -496,12 +620,11 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (!rateLimit.ok) return rateLimitResponse(rateLimit.retryAfter);
 
     const { id } = await params;
-    const parsed = await parseJsonBody(request, issueBondSchema);
+    const parsed = await parseJsonBody(request, corporateCreditSchema);
     if (!parsed.success) {
       return errorResponse(parsed.status, parsed.error);
     }
 
-    const { faceValue, maturityTurns } = parsed.data;
     const db = await getDb();
 
     // Issuing corporate bonds is a corporation action: blocked while an admin
@@ -517,6 +640,23 @@ export async function POST(request: Request, { params }: RouteParams) {
     const ceoCheck = requireCeo(corporation, auth.user);
     if (ceoCheck) return ceoCheck;
 
+    if ("action" in parsed.data) {
+      const state = await getGameState(db);
+      if (!state) return errorResponse(409, "Cannot confirm current turn.");
+      const result = await changeSba(
+        db,
+        corporation._id,
+        state.currentTurn,
+        (c) => isCeoActor(c, auth.user),
+        parsed.data
+      );
+      if ("error" in result) return errorResponse(409, result.error!);
+      return NextResponse.json(result);
+    }
+    const { faceValue, maturityTurns } = parsed.data;
+    if (corporation.acquisitionSettlementId) {
+      return errorResponse(409, "Wait for the acquisition to settle before issuing bonds.");
+    }
     if (corporation.imfBailoutActive) {
       return errorResponse(
         400,
@@ -556,12 +696,31 @@ export async function POST(request: Request, { params }: RouteParams) {
     // this route passed LOCAL bond sums alongside ₳ liquidCapitalAnchor, producing
     // wildly inflated credit-score drift on new non-USD bond issuances and
     // setting the wrong coupon rate for the bond's entire lifetime.
-    const [existingBonds, sectors, refData, fxByCurrency, postMarketMode] = await Promise.all([
+    const [
+      existingBonds,
+      sectors,
+      refData,
+      fxByCurrency,
+      postMarketMode,
+      postCorpLoans,
+      postExpectedInflation,
+    ] = await Promise.all([
       bondsCollection(db).find({ corporationId: corporation._id, matured: false }).toArray(),
       corporateSectorsCollection(db).find({ corporationId: corporation._id }).toArray(),
       getTurnReferenceData(db, currentTurn),
       loadValuationFxRates(db),
       getMarketSystemModeForDb(db),
+      bankLoansCollection<Pick<BankLoan, "outstanding" | "currency" | "status">>(db)
+        .find(
+          {
+            borrowerType: "corporation",
+            borrowerId: corporation._id,
+            status: { $in: ["current", "arrears", "defaulted"] },
+          },
+          { projection: { outstanding: 1, currency: 1, status: 1 } }
+        )
+        .toArray(),
+      loadCountryExpectedInflationForBonds(db, corporation.countryId),
     ]);
     const { centralBanks } = refData;
     // Same mode + same basis the GET preview quoted — the equity headroom the
@@ -584,7 +743,22 @@ export async function POST(request: Request, { params }: RouteParams) {
       corporation,
       postCorpFxRate
     );
-    const existingDebt = sumNonMaturedBondPrincipal(existingBonds, fxByCurrency);
+    const postBankLoanDebtAnchor = postCorpLoans.reduce((sum, loan) => {
+      if (!(loan.outstanding > 0)) return sum;
+      return (
+        sum +
+        corpCapitalToAnchor(loan.outstanding, loan.currency, fxByCurrency.get(loan.currency) ?? 1)
+      );
+    }, 0);
+    const postCashArrearsAnchor = corporateCashArrearsAnchor({
+      operatingByCurrency: corporation.operatingCashArrearsByCurrency,
+      federalTaxByCountryAnchor: corporation.federalTaxArrearsAnchorByCountry,
+      fxByCurrency,
+    });
+    const existingDebt =
+      sumNonMaturedBondPrincipal(existingBonds, fxByCurrency) +
+      postBankLoanDebtAnchor +
+      postCashArrearsAnchor;
     // Mirrors `computeCorporateCreditAtTurn`'s equity identity (liquid + NPV +
     // CIP) that the GET preview reports. Pre-fix this line dropped the CIP leg,
     // so a mid-build corp was quoted a debt ceiling it could not actually use.
@@ -733,7 +907,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     const couponRate = getBondCouponRate(
       primeRate,
       creditResult.rating,
-      maturityTurns as BondMaturityTurns
+      maturityTurns as BondMaturityTurns,
+      postExpectedInflation
     );
 
     const now = new Date();
@@ -754,155 +929,197 @@ export async function POST(request: Request, { params }: RouteParams) {
     // afford and wants at par. The corp is funded for those units only; the
     // rest places turn by turn as the pool's cash allows. A world with no pool
     // for this currency (seeds, pre-migration) keeps the old full funding.
-    const poolCurrency = bondPoolCurrency({ currencyCode: corpCurrencyCode ?? undefined });
-    const pool = await readPoolForPrimary(db, poolCurrency);
-    const underwritingResolution = corporation.primaryUnderwritingMandate
-      ? await resolvePrimaryUnderwritingOffer(
-          db,
-          await loadBankingPolicy(db),
-          corporation,
-          (corpCurrencyCode ?? "USD") as CurrencyCode,
-          "corporate_bond",
-          currentTurn
-        )
-      : null;
-    const underwritingOffer = underwritingResolution?.offer;
-    let placedUnits = totalUnits;
-    if (pool) {
-      const plan = planCorporateUnderwriting({
-        requestedUnits: totalUnits,
-        poolCashLocal: pool.cashLocal,
-        poolM2Local: pool.m2Local,
-        poolLiquidityTargetLocal: pool.liquidityTargetLocal,
-        rating: creditResult.rating,
-        pricePerUnitLocal: BOND_UNIT_FACE_VALUE,
-      });
-      placedUnits = plan.placedUnits;
-      if (placedUnits > 0 && !underwritingOffer) {
-        const paid = await debitPoolForPrimary(
-          db,
-          poolCurrency,
-          placedUnits,
-          BOND_UNIT_FACE_VALUE,
-          now
-        );
-        if (paid <= 0) placedUnits = 0;
+    return withSessionDb(db, async (db) => {
+      // The merger claims this same corporation row before moving any obligations.
+      const issuer = await corporationsCollection(db).updateOne(
+        { _id: corporation._id, acquisitionSettlementId: { $exists: false } },
+        { $inc: { currencySettlementRevision: 1 } }
+      );
+      if (issuer.matchedCount !== 1) {
+        return errorResponse(409, "Wait for the acquisition to settle before issuing bonds.");
       }
-    }
-    const unsoldUnits = totalUnits - placedUnits;
-    const placedFaceValueLocal = placedUnits * BOND_UNIT_FACE_VALUE;
-    const primaryFillRatio = totalUnits > 0 ? placedUnits / totalUnits : 1;
-    const underwrittenBondId = underwritingOffer ? new ObjectId() : undefined;
-    const frozenUnderwritingOffer =
-      underwritingOffer && underwrittenBondId
-        ? { ...underwritingOffer, instrumentId: underwrittenBondId }
-        : undefined;
-
-    const bondDoc: Omit<Bond, "_id"> = {
-      corporationId: corporation._id,
-      faceValue: BOND_UNIT_FACE_VALUE,
-      couponRate,
-      maturityTurns: maturityTurns as BondMaturityTurns,
-      issuedAtTurn: currentTurn,
-      maturityTurn: currentTurn + maturityTurns,
-      marketPrice: 1.0, // Issued at par
-      totalIssued: placedFaceValueLocal,
-      publicFloat: placedUnits,
-      requestedUnits: totalUnits,
-      unsoldUnits,
-      ...(frozenUnderwritingOffer ? { primaryUnderwriting: frozenUnderwritingOffer } : {}),
-      primaryFillRatio,
-      holders: [],
-      defaulted: false,
-      defaultedAtTurn: null,
-      matured: false,
-      // Corporate bonds denominate in the issuing corp's home currency.
-      currencyCode: corpCurrencyCode,
-      restructureHaircutPercent: null,
-      restructureExtendedMaturityTurn: null,
-      originalMaturityTurn: null,
-      originalTotalIssued: null,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    // Proceeds for the placed units go to liquidCapital, which is itself LOCAL.
-    const faceValueInCorpCapital = placedFaceValueLocal;
-
-    let insertedBondId: ObjectId;
-    let underwritingFill: { gross: number; fee: number; net: number } | null = null;
-    if (underwritingOffer && underwritingResolution && placedUnits > 0 && pool) {
-      insertedBondId = underwrittenBondId!;
-      const frozenOffer = frozenUnderwritingOffer!;
-      const publishedBond = {
-        _id: insertedBondId,
-        ...bondDoc,
-        primaryUnderwriting: frozenOffer,
-      };
-      const settlement = await settlePrimaryUnderwritingFill(db, {
-        bank: underwritingResolution.bank,
-        issuer: corporation,
-        issuerCurrencyCode: (corpCurrencyCode ?? "USD") as CurrencyCode,
-        offer: frozenOffer,
-        instrumentId: insertedBondId,
-        grossPlacedLocal: placedFaceValueLocal,
-        turn: currentTurn,
-        now,
-        poolCollection: "bondMarketPools",
-        instrumentProjection: {
-          collection: "bonds",
-          insert: publishedBond,
-          note: "Publish only the corporate bond units funded by the primary fill",
-        },
-      });
-      if (settlement.status !== "applied" && settlement.status !== "replayed") {
-        return errorResponse(
-          settlement.status === "partial" ? 202 : 409,
-          "The funded bond placement is settling. Retry after its journal completes.",
-          { extra: { settlementStatus: settlement.status } }
-        );
-      }
-      underwritingFill = {
-        gross: placedFaceValueLocal,
-        fee: Math.round(placedFaceValueLocal * underwritingOffer.feeRate * 100) / 100,
-        net:
-          placedFaceValueLocal -
-          Math.round(placedFaceValueLocal * underwritingOffer.feeRate * 100) / 100,
-      };
-    } else {
-      const insertResult = underwrittenBondId
-        ? await bondsCollection(db).insertOne({ _id: underwrittenBondId, ...bondDoc })
-        : await bondsCollection(db).insertOne(bondDoc as Bond);
-      insertedBondId = insertResult.insertedId;
-      // Serialize the treasury credit against other same-corp money ops (e.g.
-      // a hostile takeover firing on this corp at the same instant) so the two
-      // writes can't interleave and drop one.
-      if (faceValueInCorpCapital > 0) {
-        await withCorpLock(corporation._id, () =>
-          corporationsCollection(db).updateOne(
-            { _id: corporation._id },
-            { $inc: { liquidCapital: faceValueInCorpCapital }, $set: { updatedAt: now } }
+      const poolCurrency = bondPoolCurrency({ currencyCode: corpCurrencyCode ?? undefined });
+      const pool = await readPoolForPrimary(db, poolCurrency);
+      const underwritingResolution = corporation.primaryUnderwritingMandate
+        ? await resolvePrimaryUnderwritingOffer(
+            db,
+            await loadBankingPolicy(db),
+            corporation,
+            (corpCurrencyCode ?? "USD") as CurrencyCode,
+            "corporate_bond",
+            currentTurn
           )
-        );
+        : null;
+      const underwritingOffer = underwritingResolution?.offer;
+      let placedUnits = totalUnits;
+      if (pool) {
+        const plan = planCorporateUnderwriting({
+          requestedUnits: totalUnits,
+          poolCashLocal: pool.cashLocal,
+          poolM2Local: pool.m2Local,
+          poolLiquidityTargetLocal: pool.liquidityTargetLocal,
+          rating: creditResult.rating,
+          pricePerUnitLocal: BOND_UNIT_FACE_VALUE,
+        });
+        placedUnits = plan.placedUnits;
+        if (placedUnits > 0 && !underwritingOffer) {
+          const paid = await debitPoolForPrimary(
+            db,
+            poolCurrency,
+            placedUnits,
+            BOND_UNIT_FACE_VALUE,
+            now
+          );
+          if (paid <= 0) placedUnits = 0;
+        }
       }
-    }
+      const unsoldUnits = totalUnits - placedUnits;
+      const placedFaceValueLocal = placedUnits * BOND_UNIT_FACE_VALUE;
+      const primaryFillRatio = totalUnits > 0 ? placedUnits / totalUnits : 1;
+      const underwrittenBondId = underwritingOffer ? new ObjectId() : undefined;
+      const frozenUnderwritingOffer =
+        underwritingOffer && underwrittenBondId
+          ? { ...underwritingOffer, instrumentId: underwrittenBondId }
+          : undefined;
 
-    void emitTx(db, {
-      type: "bond_issuance",
-      turn: currentTurn,
-      createdAt: now,
-      subjectType: "corporation",
-      subjectId: corporation._id,
-      subjectName: corporation.name,
-      amount: underwritingFill?.net ?? faceValueInCorpCapital,
-      currencyCode: (corpCurrencyCode ?? "USD") as CurrencyCode,
-      meta: {
-        bondId: insertedBondId.toString(),
-        units: placedUnits,
+      const bondDoc: Omit<Bond, "_id"> = {
+        corporationId: corporation._id,
+        faceValue: BOND_UNIT_FACE_VALUE,
+        couponRate,
+        maturityTurns: maturityTurns as BondMaturityTurns,
+        issuedAtTurn: currentTurn,
+        maturityTurn: currentTurn + maturityTurns,
+        marketPrice: 1.0, // Issued at par
+        totalIssued: placedFaceValueLocal,
+        publicFloat: placedUnits,
         requestedUnits: totalUnits,
         unsoldUnits,
+        ...(frozenUnderwritingOffer ? { primaryUnderwriting: frozenUnderwritingOffer } : {}),
+        primaryFillRatio,
+        holders: [],
+        defaulted: false,
+        defaultedAtTurn: null,
+        matured: false,
+        // Corporate bonds denominate in the issuing corp's home currency.
+        currencyCode: corpCurrencyCode,
+        restructureHaircutPercent: null,
+        restructureExtendedMaturityTurn: null,
+        originalMaturityTurn: null,
+        originalTotalIssued: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      // Proceeds for the placed units go to liquidCapital, which is itself LOCAL.
+      const faceValueInCorpCapital = placedFaceValueLocal;
+
+      let insertedBondId: ObjectId;
+      let underwritingFill: { gross: number; fee: number; net: number } | null = null;
+      if (underwritingOffer && underwritingResolution && placedUnits > 0 && pool) {
+        insertedBondId = underwrittenBondId!;
+        const frozenOffer = frozenUnderwritingOffer!;
+        const publishedBond = {
+          _id: insertedBondId,
+          ...bondDoc,
+          primaryUnderwriting: frozenOffer,
+        };
+        const settlement = await settlePrimaryUnderwritingFill(db, {
+          bank: underwritingResolution.bank,
+          issuer: corporation,
+          issuerCurrencyCode: (corpCurrencyCode ?? "USD") as CurrencyCode,
+          offer: frozenOffer,
+          instrumentId: insertedBondId,
+          grossPlacedLocal: placedFaceValueLocal,
+          turn: currentTurn,
+          now,
+          poolCollection: "bondMarketPools",
+          instrumentProjection: {
+            collection: "bonds",
+            insert: publishedBond,
+            note: "Publish only the corporate bond units funded by the primary fill",
+          },
+        });
+        if (settlement.status !== "applied" && settlement.status !== "replayed") {
+          return errorResponse(
+            settlement.status === "partial" ? 202 : 409,
+            "The funded bond placement is settling. Retry after its journal completes.",
+            { extra: { settlementStatus: settlement.status } }
+          );
+        }
+        underwritingFill = {
+          gross: placedFaceValueLocal,
+          fee: Math.round(placedFaceValueLocal * underwritingOffer.feeRate * 100) / 100,
+          net:
+            placedFaceValueLocal -
+            Math.round(placedFaceValueLocal * underwritingOffer.feeRate * 100) / 100,
+        };
+      } else {
+        const insertResult = underwrittenBondId
+          ? await bondsCollection(db).insertOne({ _id: underwrittenBondId, ...bondDoc })
+          : await bondsCollection(db).insertOne(bondDoc as Bond);
+        insertedBondId = insertResult.insertedId;
+        if (faceValueInCorpCapital > 0) {
+          await corporationsCollection(db).updateOne(
+            { _id: corporation._id },
+            { $inc: { liquidCapital: faceValueInCorpCapital }, $set: { updatedAt: now } }
+          );
+        }
+      }
+
+      afterCommit(db, () => {
+        void emitTx(unboundDb(db), {
+          type: "bond_issuance",
+          turn: currentTurn,
+          createdAt: now,
+          subjectType: "corporation",
+          subjectId: corporation._id,
+          subjectName: corporation.name,
+          amount: underwritingFill?.net ?? faceValueInCorpCapital,
+          currencyCode: (corpCurrencyCode ?? "USD") as CurrencyCode,
+          meta: {
+            bondId: insertedBondId.toString(),
+            units: placedUnits,
+            requestedUnits: totalUnits,
+            unsoldUnits,
+            couponRate,
+            maturityTurns,
+            ...(underwritingFill
+              ? {
+                  grossPlacedLocal: underwritingFill.gross,
+                  underwritingFeeLocal: underwritingFill.fee,
+                  issuerNetLocal: underwritingFill.net,
+                }
+              : {}),
+          },
+        });
+
+        const matLabel =
+          BOND_MATURITY_LABELS[maturityTurns as BondMaturityTurns] ?? `${maturityTurns}T`;
+        logWireEvent(
+          "bond_issued",
+          wireHeadlineBond(
+            corporation.name,
+            actualFaceValueAnchor,
+            matLabel,
+            couponRate.toFixed(1)
+          ),
+          { href: `/corporation/${corporation.sequentialId ?? corporation._id}` }
+        );
+      });
+
+      return NextResponse.json({
+        success: true,
+        bondId: insertedBondId.toString(),
+        faceValue: actualFaceValueAnchor,
         couponRate,
         maturityTurns,
+        maturityTurn: currentTurn + maturityTurns,
+        creditRating: creditResult.rating,
+        units: totalUnits,
+        unitsPlaced: placedUnits,
+        unitsUnsold: unsoldUnits,
+        fillRatio: Math.round(primaryFillRatio * 10_000) / 10_000,
+        proceeds: underwritingFill?.net ?? placedFaceValueLocal,
         ...(underwritingFill
           ? {
               grossPlacedLocal: underwritingFill.gross,
@@ -910,37 +1127,7 @@ export async function POST(request: Request, { params }: RouteParams) {
               issuerNetLocal: underwritingFill.net,
             }
           : {}),
-      },
-    });
-
-    const matLabel =
-      BOND_MATURITY_LABELS[maturityTurns as BondMaturityTurns] ?? `${maturityTurns}T`;
-    logWireEvent(
-      "bond_issued",
-      wireHeadlineBond(corporation.name, actualFaceValueAnchor, matLabel, couponRate.toFixed(1)),
-      { href: `/corporation/${corporation.sequentialId ?? corporation._id}` }
-    );
-
-    return NextResponse.json({
-      success: true,
-      bondId: insertedBondId.toString(),
-      faceValue: actualFaceValueAnchor,
-      couponRate,
-      maturityTurns,
-      maturityTurn: currentTurn + maturityTurns,
-      creditRating: creditResult.rating,
-      units: totalUnits,
-      unitsPlaced: placedUnits,
-      unitsUnsold: unsoldUnits,
-      fillRatio: Math.round(primaryFillRatio * 10_000) / 10_000,
-      proceeds: underwritingFill?.net ?? placedFaceValueLocal,
-      ...(underwritingFill
-        ? {
-            grossPlacedLocal: underwritingFill.gross,
-            underwritingFeeLocal: underwritingFill.fee,
-            issuerNetLocal: underwritingFill.net,
-          }
-        : {}),
+      });
     });
   } catch (error) {
     return handleRouteError(error);

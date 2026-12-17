@@ -5,7 +5,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { partyDonateSchema } from "@/lib/api/schemas/settings";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { isBannedParty } from "@/lib/turn/onePartyConstraints";
 import { getCountryState } from "@/lib/countryState";
@@ -84,7 +84,19 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     // Check authorization: must be a member of this party
     const [character, forexEnabled] = await Promise.all([
-      charactersCollection(db).findOne({ _id: authUser.character._id }),
+      charactersCollection(db).findOne(
+        { _id: authUser.character._id },
+        {
+          projection: {
+            _id: 1,
+            party: 1,
+            countryId: 1,
+            name: 1,
+            funds: 1,
+            "currencyBalances.campaign": 1,
+          },
+        }
+      ),
       isForexEnabled(),
     ]);
 

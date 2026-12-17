@@ -5,7 +5,8 @@
  * unfilled.
  */
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type { State, StateDemographics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { State } from "@/lib/db/types/state";
 import { censusCachedStateLean } from "@/lib/demographics/cachedStateLean";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { stateDemographicsCollection } from "@/lib/db/repositories/stateDemographics";

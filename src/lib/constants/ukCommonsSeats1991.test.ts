@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ukRegions1991 } from "@/lib/seeds/uk/ukRegions1991";
+import { ukRegions1991 } from "@/lib/countries/uk/data/ukRegions1991";
 import { getCountryConfig } from "@/lib/constants/countries";
 import { seatsForCountry } from "@/lib/constants/presetSeatGroups";
 import {

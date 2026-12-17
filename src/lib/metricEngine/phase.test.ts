@@ -1006,7 +1006,9 @@ describe("runMetricEngine — P2/D7 plants-mode realized-revenue sector signal",
     expect(value).toBeLessThanOrEqual(15); // …but bounded by the node ceiling
   });
 
-  it("reads a founding-window revenue ramp from a near-empty base as neutral, not a boom", async () => {
+  it("saturates >100% expansions monotonically at the share-weighted ceiling while damping tiny founding bases", async () => {
+    // Mature owned base (100,000 vs 500 background) surging past +100% saturates at
+    // the share-weighted +15% ceiling rather than dropping to +0.5%.
     seedWorld({
       mode: "plants",
       revenue: 100_000,
@@ -1016,8 +1018,21 @@ describe("runMetricEngine — P2/D7 plants-mode realized-revenue sector signal",
     });
     const { metricOps } = captureOps();
     await runMetricEngine(db as unknown as Db, 10);
-    const value = metricOps[0].updateOne.update.$set["economic.sectorGrowth.value"];
-    expect(value).toBeCloseTo(0.5, 6);
+    const matureValue = metricOps[0].updateOne.update.$set["economic.sectorGrowth.value"];
+    expect(matureValue).toBeCloseTo((15 * 100_000 + 0.5 * 500) / 100_500, 3);
+
+    // Tiny founding base (5 vs 500 background, <1% share) jumping 50x stays gentle.
+    seedWorld({
+      mode: "plants",
+      revenue: 5,
+      currentGrowthRate: 3,
+      prevRealized: 0.1,
+      prevRealizedTurn: 9,
+    });
+    const { metricOps: foundingOps } = captureOps();
+    await runMetricEngine(db as unknown as Db, 10);
+    const foundingValue = foundingOps[0].updateOne.update.$set["economic.sectorGrowth.value"];
+    expect(foundingValue).toBeCloseTo((15 * 5 + 0.5 * 500) / 505, 3);
   });
 
   it("persists the host-currency snapshot + unit tag under plants (ticket #1084)", async () => {

@@ -14,7 +14,7 @@ import {
   resolveLeadershipActionBonus,
   resolvePositionNiBonus,
   type CeoNiTier,
-} from "./positionNiBonus";
+} from "./positionNiBonus/rules";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { loadPartyChairOrganizations } from "./positionNiBonus/partyChair";
 

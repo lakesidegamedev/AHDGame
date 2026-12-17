@@ -1,4 +1,4 @@
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { PoliticalMetricId } from "@/lib/politicalMetrics/types";
 
 /**

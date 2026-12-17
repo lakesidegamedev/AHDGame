@@ -10,32 +10,35 @@ import {
   type ReconstructionResult,
 } from "../calibration/electionBaselines";
 import type { EraId } from "@/lib/seeds/presetSelector";
-import { getPresetSeats } from "@/lib/constants/historicalSeats";
+import { getPresetSeats } from "@/lib/seats/rules/historicalSeats";
 import { getNationalBudgetSeedConfigsForPreset } from "@/lib/seeds/reference/budgets";
-import { generateStatePartyOrg } from "@/lib/seeds/reference/statePartyOrg";
+import { generateStatePartyOrg } from "@/lib/countries/us/data/usStatePartyOrg";
 // Vote-share tables for non-US org-seeding audit (see [3] below).
 // External files: imported and checked directly for non-empty.
 // Inline tables (DE 2021, JP 2021, BR 1991/2019, NG 2019): represented by
 // { _inline: true } sentinel — confirms the table exists without needing a
 // re-export from the calc file.
-import { UK_REGION_POLLING_1951 } from "../uk/ukRegionPolling1951";
-import { UK_REGION_POLLING_1992 } from "../uk/ukRegionPolling1992";
-import { UK_REGION_POLLING_2020 } from "../uk/ukRegionPolling2020";
-import { DE_LAND_VOTE_SHARES_1990 } from "../de/deLandVoteShares1990";
+import { UK_REGION_POLLING_1951 } from "@/lib/countries/uk/data/ukRegionPolling1951";
+import { UK_REGION_POLLING_1992 } from "@/lib/countries/uk/data/ukRegionPolling1992";
+import { UK_REGION_POLLING_2020 } from "@/lib/countries/uk/data/ukRegionPolling2020";
+import { DE_LAND_VOTE_SHARES_1990 } from "@/lib/countries/de/data/deLandVoteShares1990";
 import { JP_REGION_VOTE_SHARES_1990 } from "@/lib/countries/jp/data/jpRegionVoteShares1990";
 import {
   IE_REGION_VOTE_SHARES_1953,
   IE_REGION_VOTE_SHARES_1989,
   IE_REGION_VOTE_SHARES_2024,
-} from "../ie/ieRegionVoteShares";
-import { CN_REGION_ORG_1991, CN_REGION_ORG_2019 } from "../cn/cnStatePartyOrgCalculations";
+} from "@/lib/countries/ie/data/ieRegionVoteShares";
+import {
+  CN_REGION_ORG_1991,
+  CN_REGION_ORG_2019,
+} from "@/lib/countries/cn/data/cnStatePartyOrgCalculations";
 import {
   NG_REGION_VOTE_SHARES_1953,
   NG_REGION_VOTE_SHARES_1991,
-} from "../ng/ngStatePartyOrgCalculations";
+} from "@/lib/countries/ng/data/ngStatePartyOrgCalculations";
 import { JP_REGION_VOTE_SHARES_1953 } from "@/lib/countries/jp/data/jpStatePartyOrgCalculations";
-import { BR_REGION_VOTE_SHARES_1953 } from "../br/brStatePartyOrgCalculations";
-import { DE_LAND_VOTE_SHARES_1953 } from "../de/deLandVoteShares1953";
+import { BR_REGION_VOTE_SHARES_1953 } from "@/lib/countries/br/data/brStatePartyOrgCalculations";
+import { DE_LAND_VOTE_SHARES_1953 } from "@/lib/countries/de/data/deLandVoteShares1953";
 
 /**
  * REUSABLE DYNAMIC SEED-READINESS AUDIT
@@ -121,27 +124,42 @@ function soft(pass: boolean, msg: string): void {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Reference-file discovery (dynamic). import.meta.glob auto-detects era files,
-// so adding e.g. states1999.ts lights up its completeness cell with no edits.
+// so each discovered era file contributes to the readiness table.
 // ─────────────────────────────────────────────────────────────────────────────
-const CENSUS_FILES = import.meta.glob("../*.ts");
+const US_FILES = import.meta.glob("../../countries/us/data/*.ts");
 const REF_FILES = import.meta.glob("../reference/*.ts");
 const REG_FILES = import.meta.glob("../registration/*.ts");
 
 const COUNTRY_FILES: Record<string, Record<string, () => Promise<unknown>>> = {
-  UK: import.meta.glob("../uk/*.ts"),
-  DE: import.meta.glob("../de/*.ts"),
+  UK: {
+    ...import.meta.glob("../uk/*.ts"),
+    ...import.meta.glob("../../countries/uk/data/*.ts"),
+  },
+  DE: {
+    ...import.meta.glob("../de/*.ts"),
+    ...import.meta.glob("../../countries/de/data/*.ts"),
+  },
   /**
-   * ⚠️ Japan's seed data moved to the country folder in D6, so this glob points
-   * outside seeds/. It is a BUILD-TIME glob, not an import path -- it contains
-   * no "seeds/jp" substring, so the sweep that repointed 73 importers could not
-   * see it, and an empty glob reports every Japan artifact as missing rather
-   * than failing to resolve.
+   * Japan's seed data moved to the country folder, so this glob points
+   * outside seeds/. It is a build-time glob, not an import path.
    */
   JP: import.meta.glob("../../countries/jp/data/*.ts"),
-  IE: import.meta.glob("../ie/*.ts"),
-  BR: import.meta.glob("../br/*.ts"),
-  CN: import.meta.glob("../cn/*.ts"),
-  NG: import.meta.glob("../ng/*.ts"),
+  IE: {
+    ...import.meta.glob("../ie/*.ts"),
+    ...import.meta.glob("../../countries/ie/data/*.ts"),
+  },
+  BR: {
+    ...import.meta.glob("../br/*.ts"),
+    ...import.meta.glob("../../countries/br/data/*.ts"),
+  },
+  CN: {
+    ...import.meta.glob("../cn/*.ts"),
+    ...import.meta.glob("../../countries/cn/data/*.ts"),
+  },
+  NG: {
+    ...import.meta.glob("../ng/*.ts"),
+    ...import.meta.glob("../../countries/ng/data/*.ts"),
+  },
 };
 /**
  * Glob keys are relative to THIS directory, and Japan's are no longer
@@ -166,28 +184,31 @@ function hasCountryFileFixed(cc: string, base: string): boolean {
 function eraFile(base: string, era: EraId): string {
   return era === "2019" ? `${base}.ts` : `${base}${era}.ts`;
 }
-function hasCensus(era: EraId): boolean {
-  return `../${eraFile("stateCensusData", era)}` in CENSUS_FILES;
+function hasUsFile(base: string, era: EraId): boolean {
+  return `../../countries/us/data/${eraFile(base, era)}` in US_FILES;
 }
 function hasRef(base: string, era: EraId): boolean {
   return `../reference/${eraFile(base, era)}` in REF_FILES;
 }
-function hasReg(base: string, era: EraId): boolean {
-  return `../registration/${eraFile(base, era)}` in REG_FILES;
+function hasRegistrationLanes(era: EraId): boolean {
+  return (
+    `../registration/${eraFile("registrationLanes", era)}` in REG_FILES ||
+    hasUsFile("usRegistrationLanes", era)
+  );
 }
 
 type ArtifactSpec = Record<string, (era: EraId) => boolean>;
 
 const COUNTRY_ARTIFACTS: Record<string, ArtifactSpec> = {
   US: {
-    census: (e) => hasCensus(e),
+    census: (e) => hasUsFile("usStateCensusData", e),
     electionBaseline: (e) => getElectionBaseline("US", e) !== undefined,
     calibrationTarget: (e) => getTarget("US", e) !== undefined,
-    regions: (e) => hasRef("states", e),
-    stateMetrics: (e) => hasRef("stateMetrics", e),
+    regions: (e) => hasUsFile("usStates", e),
+    stateMetrics: (e) => hasUsFile("usStateMetrics", e),
     sectorWeights: (e) => hasRef("sectorSeedWeights", e),
     basePolicies: (e) => hasRef("basePolicies", e),
-    registrationLanes: (e) => hasReg("registrationLanes", e),
+    registrationLanes: hasRegistrationLanes,
     seats: (e) => {
       try {
         return getPresetSeats(PRESET_OF[e]).length > 0;
@@ -742,32 +763,31 @@ const METRIC_IMPORT: Partial<
   Record<EraId, () => Promise<{ metrics: Array<Record<string, unknown>> }>>
 > = {
   "1979": async () => ({
-    metrics: (await import("@/lib/seeds/reference/stateMetrics1979"))
+    metrics: (await import("@/lib/countries/us/data/usStateMetrics1979"))
       .stateMetrics1979 as unknown as Array<Record<string, unknown>>,
   }),
   "1991": async () => ({
-    metrics: (await import("@/lib/seeds/reference/stateMetrics1991"))
+    metrics: (await import("@/lib/countries/us/data/usStateMetrics1991"))
       .stateMetrics1991 as unknown as Array<Record<string, unknown>>,
   }),
   "1999": async () => ({
-    metrics: (await import("@/lib/seeds/reference/stateMetrics1999"))
+    metrics: (await import("@/lib/countries/us/data/usStateMetrics1999"))
       .stateMetrics1999 as unknown as Array<Record<string, unknown>>,
   }),
   "2007": async () => ({
-    metrics: (await import("@/lib/seeds/reference/stateMetrics2007"))
+    metrics: (await import("@/lib/countries/us/data/usStateMetrics2007"))
       .stateMetrics2007 as unknown as Array<Record<string, unknown>>,
   }),
   "2019": async () => ({
-    metrics: (await import("@/lib/seeds/reference/stateMetrics")).stateMetrics as unknown as Array<
-      Record<string, unknown>
-    >,
+    metrics: (await import("@/lib/countries/us/data/usStateMetrics"))
+      .stateMetrics as unknown as Array<Record<string, unknown>>,
   }),
   "2023": async () => ({
-    metrics: (await import("@/lib/seeds/reference/stateMetrics2023"))
+    metrics: (await import("@/lib/countries/us/data/usStateMetrics2023"))
       .stateMetrics2023 as unknown as Array<Record<string, unknown>>,
   }),
   "2027": async () => ({
-    metrics: (await import("@/lib/seeds/reference/stateMetrics2027"))
+    metrics: (await import("@/lib/countries/us/data/usStateMetrics2027"))
       .stateMetrics2027 as unknown as Array<Record<string, unknown>>,
   }),
 };
@@ -820,37 +840,37 @@ const STATES_IMPORT: Partial<
   Record<EraId, () => Promise<{ states: Array<Record<string, unknown>> }>>
 > = {
   "1979": async () => ({
-    states: (await import("@/lib/seeds/reference/states1979")).states1979 as unknown as Array<
+    states: (await import("@/lib/countries/us/data/usStates1979")).states1979 as unknown as Array<
       Record<string, unknown>
     >,
   }),
   "1991": async () => ({
-    states: (await import("@/lib/seeds/reference/states1991")).states1991 as unknown as Array<
+    states: (await import("@/lib/countries/us/data/usStates1991")).states1991 as unknown as Array<
       Record<string, unknown>
     >,
   }),
   "1999": async () => ({
-    states: (await import("@/lib/seeds/reference/states1999")).states1999 as unknown as Array<
+    states: (await import("@/lib/countries/us/data/usStates1999")).states1999 as unknown as Array<
       Record<string, unknown>
     >,
   }),
   "2007": async () => ({
-    states: (await import("@/lib/seeds/reference/states2007")).states2007 as unknown as Array<
+    states: (await import("@/lib/countries/us/data/usStates2007")).states2007 as unknown as Array<
       Record<string, unknown>
     >,
   }),
   "2019": async () => ({
-    states: (await import("@/lib/seeds/reference/states")).states as unknown as Array<
+    states: (await import("@/lib/countries/us/data/usStates")).states as unknown as Array<
       Record<string, unknown>
     >,
   }),
   "2023": async () => ({
-    states: (await import("@/lib/seeds/reference/states2023")).states2023 as unknown as Array<
+    states: (await import("@/lib/countries/us/data/usStates2023")).states2023 as unknown as Array<
       Record<string, unknown>
     >,
   }),
   "2027": async () => ({
-    states: (await import("@/lib/seeds/reference/states2027")).states2027 as unknown as Array<
+    states: (await import("@/lib/countries/us/data/usStates2027")).states2027 as unknown as Array<
       Record<string, unknown>
     >,
   }),
@@ -887,34 +907,34 @@ describe("[6] Structural invariants — chambers, budgets, demographics", () => 
   };
   const CENSUS_IMPORT: Partial<Record<EraId, () => Promise<Record<string, unknown>>>> = {
     "1979": async () =>
-      (await import("@/lib/seeds/stateCensusData1979")).stateCensusData1979 as Record<
+      (await import("@/lib/countries/us/data/usStateCensusData1979")).stateCensusData1979 as Record<
         string,
         unknown
       >,
     "1991": async () =>
-      (await import("@/lib/seeds/stateCensusData1991")).stateCensusData1991 as Record<
+      (await import("@/lib/countries/us/data/usStateCensusData1991")).stateCensusData1991 as Record<
         string,
         unknown
       >,
     "1999": async () =>
-      (await import("@/lib/seeds/stateCensusData1999")).stateCensusData1999 as Record<
+      (await import("@/lib/countries/us/data/usStateCensusData1999")).stateCensusData1999 as Record<
         string,
         unknown
       >,
     "2007": async () =>
-      (await import("@/lib/seeds/stateCensusData2007")).stateCensusData2007 as Record<
+      (await import("@/lib/countries/us/data/usStateCensusData2007")).stateCensusData2007 as Record<
         string,
         unknown
       >,
     "2019": async () =>
       (await import("@/lib/seeds/stateDemographics")).stateCensusData as Record<string, unknown>,
     "2023": async () =>
-      (await import("@/lib/seeds/stateCensusData2023")).stateCensusData2023 as Record<
+      (await import("@/lib/countries/us/data/usStateCensusData2023")).stateCensusData2023 as Record<
         string,
         unknown
       >,
     "2027": async () =>
-      (await import("@/lib/seeds/stateCensusData2027")).stateCensusData2027 as Record<
+      (await import("@/lib/countries/us/data/usStateCensusData2027")).stateCensusData2027 as Record<
         string,
         unknown
       >,

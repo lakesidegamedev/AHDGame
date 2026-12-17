@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { MongoClient, type Document } from "mongodb";
-import type { GameConfig } from "../../src/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { runMigrations } from "../../src/lib/migrations/runner";
 import type { Migration } from "../../src/lib/migrations/types";
 import { migration as configMigration } from "../../src/lib/migrations/entries/2026-08-08-adopt-reference-gameconfig-gates";

@@ -1,14 +1,9 @@
 /**
  * Per-phase Mongo round-trip profiler.
  *
- * Round-trip COUNT ranks turn phases the same locally as in production,
- * unlike wall clock: local Mongo is ~0.05ms/call, so a phase doing thousands
- * of serial queries looks fast locally but is dominated by latency in prod.
- *
- * Counts commands per turn phase, bracketed by `runPhase` (turnPhaseRuntime)
- * and attributed to whichever phase is open. Attribution is approximate (a
- * phase awaiting concurrent work can overlap the next) but well within the
- * order-of-magnitude gaps that reveal N+1s.
+ * Count driver commands per turn phase to detect changes in query volume.
+ * Serial calls accumulate latency even on one host. Parallel commands can
+ * overlap, and payload size, query plans and application CPU also affect time.
  *
  * Reports phase and collection, not call site: this runs inside the driver's
  * event emitter, so stack frames are all driver internals. Grep for the
@@ -27,11 +22,8 @@ import { workerConfig } from "@/lib/config/worker";
 /**
  * Per phase: how many commands were issued, and how many documents came back.
  *
- * Both matter and they rank differently. Round trips are what production pays
- * for (remote Mongo, latency per call). Documents returned are what
- * singleplayer pays for (local Mongo, BSON deserialization per document). A
- * phase can be cheap on one and ruinous on the other: one aggregate returning
- * 61,398 documents is a single round trip.
+ * Track volume as well as command count. One read can return thousands of
+ * documents, and a cursor can require several getMore commands.
  */
 type PhaseCounts = {
   total: number;
@@ -64,9 +56,9 @@ interface ProfilerState {
   monitoringObserved: boolean;
 }
 
-declare global {
-  var _ahdRoundTripProfiler: ProfilerState | undefined;
-}
+type GlobalWithRoundTripProfiler = typeof globalThis & {
+  _ahdRoundTripProfiler?: ProfilerState;
+};
 
 /**
  * State lives on globalThis, not in module scope.
@@ -78,13 +70,12 @@ declare global {
  * zero. Same reason `mongodb.ts` hangs its client promise off globalThis.
  */
 function state(): ProfilerState {
-  globalThis._ahdRoundTripProfiler ??= {
+  return ((globalThis as GlobalWithRoundTripProfiler)._ahdRoundTripProfiler ??= {
     counts: new Map(),
     currentPhase: null,
     enabled: null,
     monitoringObserved: false,
-  };
-  return globalThis._ahdRoundTripProfiler;
+  });
 }
 
 /**

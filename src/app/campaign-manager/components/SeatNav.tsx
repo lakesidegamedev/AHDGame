@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { BLEND, FONT } from "@/components/blend/tokens";
-import type { SeatCycle } from "@/lib/campaignManager/rules";
+import type { SeatCycle } from "@/lib/campaignManager/rules/seatHistory";
 
 const STEP = {
   minHeight: 28,

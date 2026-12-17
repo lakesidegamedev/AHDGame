@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 interface InfoTooltipProps {
@@ -24,7 +24,7 @@ interface AnchorRect {
 
 /**
  * Mobile-friendly tooltip using a portal.
- * - Desktop: shows on hover (mouseenter/mouseleave)
+ * - Desktop: shows on hover or keyboard focus
  * - Mobile: tap to open, tap trigger or outside to close
  */
 export function InfoTooltip({ trigger, children, width = 256, className }: InfoTooltipProps) {
@@ -32,7 +32,22 @@ export function InfoTooltip({ trigger, children, width = 256, className }: InfoT
   const triggerRef = useRef<HTMLSpanElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [mounted] = useState(() => typeof window !== "undefined");
+  const touchWasOpen = useRef<boolean | null>(null);
+  const tooltipId = useId();
+  const descriptionId = anchor ? tooltipId : undefined;
+  const focusableTrigger =
+    isValidElement<{
+      "aria-describedby"?: string;
+      disabled?: boolean;
+      href?: string;
+      tabIndex?: number;
+    }>(trigger) &&
+    typeof trigger.type === "string" &&
+    !trigger.props.disabled &&
+    (trigger.props.tabIndex ?? 0) >= 0 &&
+    (trigger.type === "button" ||
+      (trigger.type === "a" && Boolean(trigger.props.href)) ||
+      trigger.props.tabIndex !== undefined);
 
   function getRect(): AnchorRect | null {
     if (!triggerRef.current) return null;
@@ -47,7 +62,9 @@ export function InfoTooltip({ trigger, children, width = 256, className }: InfoT
   }
 
   function close(delay = 120) {
-    leaveTimer.current = setTimeout(() => setAnchor(null), delay);
+    if (leaveTimer.current) clearTimeout(leaveTimer.current);
+    if (delay === 0) setAnchor(null);
+    else leaveTimer.current = setTimeout(() => setAnchor(null), delay);
   }
 
   function handleMouseEnter() {
@@ -55,14 +72,21 @@ export function InfoTooltip({ trigger, children, width = 256, className }: InfoT
   }
 
   function handleMouseLeave() {
+    if (
+      triggerRef.current?.contains(document.activeElement) &&
+      document.activeElement?.matches(":focus-visible")
+    )
+      return;
     close();
   }
 
   function handleClick(e: React.MouseEvent) {
     e.stopPropagation();
     e.preventDefault();
-    if (anchor) {
-      setAnchor(null);
+    const wasOpen = e.detail > 0 ? (touchWasOpen.current ?? Boolean(anchor)) : Boolean(anchor);
+    touchWasOpen.current = null;
+    if (wasOpen) {
+      close(0);
     } else {
       open();
     }
@@ -73,7 +97,13 @@ export function InfoTooltip({ trigger, children, width = 256, className }: InfoT
     e.stopPropagation();
   }
 
-  // Close on outside click
+  useEffect(
+    () => () => {
+      if (leaveTimer.current) clearTimeout(leaveTimer.current);
+    },
+    []
+  );
+
   useEffect(() => {
     if (!anchor) return;
     function onOutside(e: MouseEvent | TouchEvent) {
@@ -82,11 +112,16 @@ export function InfoTooltip({ trigger, children, width = 256, className }: InfoT
       if (tooltipRef.current?.contains(target)) return;
       setAnchor(null);
     }
+    function onEscape(e: KeyboardEvent) {
+      if (e.key === "Escape" && !e.defaultPrevented) close(0);
+    }
     document.addEventListener("mousedown", onOutside);
     document.addEventListener("touchstart", onOutside);
+    document.addEventListener("keydown", onEscape);
     return () => {
       document.removeEventListener("mousedown", onOutside);
       document.removeEventListener("touchstart", onOutside);
+      document.removeEventListener("keydown", onEscape);
     };
   }, [anchor]);
 
@@ -126,6 +161,8 @@ export function InfoTooltip({ trigger, children, width = 256, className }: InfoT
 
   const tooltip = anchor && (
     <div
+      id={tooltipId}
+      role="tooltip"
       ref={tooltipRef}
       style={{ position: "fixed", top, bottom, left, width, zIndex: 9999 }}
       className="rounded-xl border border-card-border bg-card shadow-modal p-3 text-body-sm pointer-events-auto"
@@ -164,19 +201,39 @@ export function InfoTooltip({ trigger, children, width = 256, className }: InfoT
   );
 
   return (
-    <span
-      ref={triggerRef}
-      tabIndex={0}
-      className={`relative inline-block cursor-help touch-manipulation min-h-[24px] min-w-[24px] ${className ?? ""}`}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-      onFocus={open}
-      onBlur={() => close(0)}
-      onClick={handleClick}
-      onTouchStart={handleTouchStart}
-    >
-      {trigger}
-      {mounted && typeof document !== "undefined" && anchor && createPortal(tooltip, document.body)}
-    </span>
+    <>
+      <span
+        ref={triggerRef}
+        tabIndex={focusableTrigger ? undefined : 0}
+        aria-describedby={focusableTrigger ? undefined : descriptionId}
+        className={`relative inline-block cursor-help touch-manipulation min-h-[24px] min-w-[24px] ${className ?? ""}`}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        onFocus={open}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) close(0);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && anchor) {
+            e.stopPropagation();
+            close(0);
+          }
+        }}
+        onClick={handleClick}
+        onPointerDown={(e) => {
+          touchWasOpen.current = e.pointerType === "touch" ? Boolean(anchor) : null;
+        }}
+        onTouchStart={handleTouchStart}
+      >
+        {focusableTrigger
+          ? cloneElement(trigger, {
+              "aria-describedby":
+                [trigger.props["aria-describedby"], descriptionId].filter(Boolean).join(" ") ||
+                undefined,
+            })
+          : trigger}
+      </span>
+      {tooltip && createPortal(tooltip, document.body)}
+    </>
   );
 }

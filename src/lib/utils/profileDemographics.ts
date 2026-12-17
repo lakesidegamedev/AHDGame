@@ -6,7 +6,7 @@ import type {
   CharacterRace,
   CharacterWealth,
   CharacterEducation,
-} from "@/lib/db/types";
+} from "@/lib/db/types/character";
 
 const GENDER_LABELS: Record<CharacterGender, string> = {
   male: "Male",

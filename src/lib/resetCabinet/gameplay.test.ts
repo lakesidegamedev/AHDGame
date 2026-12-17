@@ -21,7 +21,7 @@ import { loadPoliticalMacroInputs } from "@/lib/politicalLegislation/politicalMa
 import { loadResetApprovalModifiers } from "@/lib/resetMetrics/loadApprovalModifiers";
 import { buildOpeningMetricSnapshots1991 } from "@/lib/resetMetrics/seedOpening1991";
 import { computeWhipForce } from "@/lib/turn/npp/crossPressure";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { METRIC_REGISTRY_SORTED } from "@/lib/metricEngine/registry";
 
 const game = {

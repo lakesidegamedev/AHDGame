@@ -1,21 +1,44 @@
+export interface ProducerSupplyShare {
+  offerId: string;
+  share: number;
+}
+
 /** Lazy pro-rata stock at one price. Direct withdrawals retain the same physical stock. */
 export class ProducerSupplyPool {
-  private readonly weights = new Map<string, number>();
+  private readonly indexById = new Map<string, number>();
+  private readonly ids: string[] = [];
+  private readonly weights: number[] = [];
+  private readonly marks: number[] = [];
+  private readonly sold: number[] = [];
+  private shares?: readonly ProducerSupplyShare[];
   private weight = 0;
   private correction = 0;
   private factor = 1;
   private soldPerWeight = 0;
-  private readonly marks = new Map<string, number>();
-  private readonly sold = new Map<string, number>();
   activeCount = 0;
   hasPooledSales = false;
 
   add(id: string, units: number): void {
-    if (!Number.isFinite(units) || units < 0 || this.factor !== 1 || this.weights.has(id))
+    if (!Number.isFinite(units) || units < 0 || this.factor !== 1 || this.indexById.has(id))
       throw new Error("Invalid producer supply opening");
-    this.weights.set(id, units);
-    this.marks.set(id, 0);
-    this.sold.set(id, 0);
+    const idx = this.ids.length;
+    this.indexById.set(id, idx);
+    this.ids.push(id);
+    this.weights.push(units);
+    this.marks.push(0);
+    this.sold.push(0);
+    this.shares = undefined;
+    this.addWeight(units);
+    if (units > 0) this.activeCount++;
+  }
+
+  /** Fast indexed append for routed cohort pools that never look up by id. */
+  addUnchecked(id: string, units: number): void {
+    if (!Number.isFinite(units) || units < 0 || this.factor !== 1)
+      throw new Error("Invalid producer supply opening");
+    this.ids.push(id);
+    this.weights.push(units);
+    this.shares = undefined;
     this.addWeight(units);
     if (units > 0) this.activeCount++;
   }
@@ -25,18 +48,29 @@ export class ProducerSupplyPool {
   }
 
   remaining(id: string): number {
-    return this.weights.get(id)! * this.factor;
+    const idx = this.indexById.get(id)!;
+    return this.weights[idx] * this.factor;
+  }
+
+  remainingAt(idx: number): number {
+    return this.weights[idx] * this.factor;
+  }
+
+  pooledSoldAt(idx: number): number {
+    return this.weights[idx] * this.soldPerWeight;
   }
 
   setRemaining(id: string, units: number): void {
-    this.settleSold(id);
-    const before = this.remaining(id);
+    const idx = this.indexById.get(id)!;
+    this.settleSoldAt(idx);
+    const before = this.weights[idx] * this.factor;
     if (!Number.isFinite(units) || units < 0 || units > before)
       throw new Error("Invalid producer stock withdrawal");
     if (before > 0 && units === 0) this.activeCount--;
-    const prior = this.weights.get(id)!;
+    const prior = this.weights[idx];
     const next = this.factor > 0 ? units / this.factor : 0;
-    this.weights.set(id, next);
+    this.weights[idx] = next;
+    this.shares = undefined;
     if (this.activeCount > 0) {
       this.addWeight(-prior);
       this.addWeight(next);
@@ -46,15 +80,29 @@ export class ProducerSupplyPool {
     }
   }
 
-  pooledSold(id: string): number {
-    this.settleSold(id);
-    return this.sold.get(id)!;
+  /** Pooled withdrawals scale every seller equally, so their shares can be reused. */
+  supplyShares(): readonly ProducerSupplyShare[] {
+    if (this.shares) return this.shares;
+    const total = this.weight + this.correction;
+    const shares: ProducerSupplyShare[] = [];
+    for (let i = 0; i < this.weights.length; i++) {
+      const w = this.weights[i];
+      if (w > 0) shares.push({ offerId: this.ids[i], share: w / total });
+    }
+    this.shares = shares;
+    return shares;
   }
 
-  private settleSold(id: string): void {
-    const units = this.weights.get(id)! * (this.soldPerWeight - this.marks.get(id)!);
-    this.sold.set(id, this.sold.get(id)! + units);
-    this.marks.set(id, this.soldPerWeight);
+  pooledSold(id: string): number {
+    const idx = this.indexById.get(id)!;
+    this.settleSoldAt(idx);
+    return this.sold[idx];
+  }
+
+  private settleSoldAt(idx: number): void {
+    const units = this.weights[idx] * (this.soldPerWeight - this.marks[idx]);
+    this.sold[idx] += units;
+    this.marks[idx] = this.soldPerWeight;
   }
 
   private addWeight(value: number): void {

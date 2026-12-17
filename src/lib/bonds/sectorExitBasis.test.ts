@@ -8,7 +8,7 @@ import {
   sumSectorBookValueAnchor,
 } from "@/lib/corporations/sectorProfitBasis";
 import { CAPACITY_ANCHOR_YEAR } from "@/lib/constants/capacityEconomy";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 
 const CORP_ID = new ObjectId();
 const PRIME_MAP = new Map<string, number>([["US", 5]]);

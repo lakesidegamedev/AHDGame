@@ -201,4 +201,27 @@ describe("POST /api/country/[code]/parties/[id]/join-requests", () => {
       expect(vi.mocked(applyCharacterPartyJoin)).not.toHaveBeenCalled();
     });
   });
+
+  it("refuses to accept a join request from a permanently banned character", async () => {
+    db.collectionMocks["politicalParties"]!.findOne.mockResolvedValue(
+      party({
+        expelledMembers: [
+          {
+            characterId: requesterId,
+            characterName: "Jo Requester",
+            expelledAtTurn: 950,
+            expelledAt: new Date("2026-12-01"),
+            method: "purge",
+          },
+        ],
+      })
+    );
+
+    const res = await call({ action: "accept", characterId: requesterId.toString() });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/banned from this party/i);
+
+    const { applyCharacterPartyJoin } = await import("@/lib/parties/applyCharacterPartyJoin");
+    expect(vi.mocked(applyCharacterPartyJoin)).not.toHaveBeenCalled();
+  });
 });

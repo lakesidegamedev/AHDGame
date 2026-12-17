@@ -400,4 +400,49 @@ describe("resolveProspects", () => {
       expect(result.finderRightsGranted).toBe(0);
     });
   });
+
+  it("applies geology-scaled yields and reports units per day when extraction rebalance is active", async () => {
+    const survey = makeSurvey({ stateId: "TX", countryId: "US", resource: "oil" });
+    setFind(db, "prospectingSurveys", [survey]);
+    setFind(db, "stateResourceCapacity", [
+      {
+        _id: new ObjectId(),
+        stateId: "TX",
+        countryId: "US",
+        resources: { oil: 1_350_000 },
+        updatedAt: NOW,
+      },
+    ]);
+    setFind(db, "corporations", [
+      { _id: survey.corporationId, userId: new ObjectId(), name: "Acme Oil" },
+    ]);
+    setFind(db, "states", []);
+    setFind(db, "corporateSectors", []);
+    setFind(db, "commodityPrices", []);
+    setFind(db, "exchangeRates", []);
+
+    const resolveProspects = await loadFn();
+    const legacy = await resolveProspects(
+      db as unknown as Db,
+      13,
+      NOW,
+      fixedRng([0, 0]),
+      undefined,
+      {
+        extractionRebalanceShare: 0,
+      }
+    );
+    const rebalanced = await resolveProspects(
+      db as unknown as Db,
+      13,
+      NOW,
+      fixedRng([0, 0]),
+      undefined,
+      { extractionRebalanceShare: 1 }
+    );
+
+    expect(rebalanced.totalCapacityAdded).toBeGreaterThan(legacy.totalCapacityAdded);
+    const notifs = db.collectionMocks["notifications"]!.insertMany.mock.calls.at(-1)?.[0];
+    expect(notifs?.[0]?.message).toContain("units per day");
+  });
 });

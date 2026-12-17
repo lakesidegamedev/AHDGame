@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { bgRegions2027 } from "./data/bgRegions2027";
 import { bgAssemblySeatMapForPreset } from "./elections";
 

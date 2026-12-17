@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { coverableSoeShortfallAnchor, estimateSoeOperatingLossAnchor } from "./soeOperations";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import type { CurrencyCode } from "@/lib/constants/currencies";

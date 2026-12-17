@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { CampaignFieldOffice } from "@/lib/db/types";
+import type { CampaignFieldOffice } from "@/lib/db/types/campaignFieldOffice";
 import { campaignFieldOfficesCollection } from "@/lib/db/repositories/campaignFieldOffices";
 
 const FIELD_OFFICE_UNIQUE_SUBDIVISION_INDEX = "campaignFieldOffices_campaign_subdivision";

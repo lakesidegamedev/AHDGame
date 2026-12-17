@@ -1,5 +1,5 @@
 import type { CountryLayer1Model } from "./types";
-import type { CensusGroupView, StateDemographicGroup } from "@/lib/db/types";
+import type { CensusGroupView, StateDemographicGroup } from "@/lib/db/types/demographics";
 import type { CountryId } from "@/lib/constants/countries";
 
 function clampLean(v: number): number {

@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { GameConfig } from "../types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 
 /**
  * Typed `gameConfig` collection (singleton doc `_id: "default"`).

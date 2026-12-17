@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import type { Migration, MigrationResult } from "../types";
 import { legislationTypes } from "@/lib/seeds/reference/legislationTypes";
 import { POLITICAL_LEGISLATION_RETAINED_OLD_IDS } from "@/lib/politicalMetrics/pipelinePreset";

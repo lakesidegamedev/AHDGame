@@ -3,6 +3,8 @@ import {
   advanceEmployment,
   EMPTY_EMPLOYMENT_POLICY,
   employmentStaffingTightness,
+  initializeEmployment,
+  measureCorporateLaborPool,
   type EmploymentInput,
   type EmploymentState,
 } from "./employment";
@@ -32,6 +34,17 @@ function project(start: EmploymentInput, turns: number) {
 }
 
 describe("regional employment accounting", () => {
+  it("measures tightness from the combined pool and counts fresh zero demand as measured", () => {
+    const hiring = initializeEmployment(1_000, 20, 300, 10);
+    const noCorporateDemand = initializeEmployment(10_000, 10, 0, 10);
+    const stale = initializeEmployment(10_000, 10, 0, 9);
+
+    expect(measureCorporateLaborPool([hiring, noCorporateDemand, stale, undefined], 10)).toEqual({
+      laborTightness: 0.2,
+      laborCoverage: 0.5,
+    });
+  });
+
   it.each([0, 20_000, 90_000, 240_000])(
     "does not drift at steady partial corporate coverage %s",
     (corporateDemand) => {

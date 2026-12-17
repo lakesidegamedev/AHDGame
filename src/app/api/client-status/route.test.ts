@@ -267,11 +267,88 @@ describe("GET /api/client-status", () => {
       const { body } = await getWithLayout("minimal");
       expect(body.actions).toBe(10);
       expect(body.funds).toBe(100);
+      expect(body.cashOnHand).toBe(50);
+      expect(body.personalHomeLiquid).toBe(50);
       expect(body.campaignIncomeBreakdown).toBeNull();
       expect(body.corpNav).toBeNull();
       expect(body.electionStats).toBeNull();
       expect(body.dividendIncome).toBe(0);
       expect(body.bondIncome).toBe(0);
+    });
+
+    it("projects the selected character with all liquid currencies and revalidates the response", async () => {
+      const userId = new ObjectId();
+      const seeds = seedIndependentCharacter(userId);
+      const character = seeds.characters.findOne!;
+      seeds.users.findOne = { ...seeds.users.findOne, activeCharacterId: character._id };
+      seeds.characters.findOne = {
+        ...character,
+        avatarUrl: "/avatar.png",
+        countryId: "UK",
+        currencyBalances: { campaign: 75, personal: { USD: 80, GBP: 30 }, savings: { USD: 42 } },
+        donorBaseLevel: 3,
+        politicalInfluence: 14,
+        favorability: 7,
+      };
+      seeds.exchangeRates.find = [
+        { _id: "US", currencyCode: "USD", rate: 2 },
+        { _id: "UK", currencyCode: "GBP", rate: 0.5 },
+      ];
+      const { requireBasicAuth } = await import("@/lib/api/requireAuth");
+      vi.mocked(requireBasicAuth).mockResolvedValue({
+        ok: true,
+        user: { userId: userId.toHexString() },
+      } as never);
+      const { getDb } = await import("@/lib/mongodb");
+      vi.mocked(getDb).mockResolvedValue(createFakeDb(seeds, ops));
+
+      const url = "http://localhost/api/client-status?layout=minimal";
+      const response = await GET(new Request(url));
+      expect(response.status).toBe(200);
+      expect(ops.filter((op) => op.collection === "characters")).toEqual([
+        {
+          collection: "characters",
+          op: "findOne",
+          filter: { _id: character._id, userId },
+          options: {
+            projection: {
+              _id: 1,
+              name: 1,
+              avatarUrl: 1,
+              actions: 1,
+              "stats.energy": 1,
+              funds: 1,
+              cashOnHand: 1,
+              countryId: 1,
+              "currencyBalances.campaign": 1,
+              "currencyBalances.personal": 1,
+              donorBaseLevel: 1,
+              politicalInfluence: 1,
+              favorability: 1,
+            },
+          },
+        },
+      ]);
+      expect(await response.json()).toMatchObject({
+        characterId: String(character._id),
+        avatarUrl: "/avatar.png",
+        actionCap: 250,
+        hoardThreshold: 125,
+        funds: 75,
+        campaignFundsStored: 75,
+        cashOnHand: 100,
+        personalHomeLiquid: 30,
+        homeCurrency: "GBP",
+        donorBaseLevel: 3,
+        politicalInfluence: 14,
+        favorability: 7,
+      });
+
+      const etag = response.headers.get("etag");
+      expect(etag).toBeTruthy();
+      const revalidated = await GET(new Request(url, { headers: { "If-None-Match": etag! } }));
+      expect(revalidated.status).toBe(304);
+      expect(revalidated.headers.get("etag")).toBe(etag);
     });
 
     it("imperial dividend/bond lookups stay scoped to the imperial holder", async () => {
@@ -434,7 +511,10 @@ describe("GET /api/client-status", () => {
           findOne: {
             ...character,
             politicalInfluence: 40,
+            politicalInfluenceDecayMultiplier: 2,
             favorability: 70,
+            infamy: 30,
+            governmentFavorabilityDrain: 0.375,
             nationalInfluence: 12.5,
             // Written by the last action refresh: the Speaker tier.
             positionNiBonus: 2,
@@ -505,13 +585,13 @@ describe("GET /api/client-status", () => {
       expect(perTurn.marketCap).toBe(2_000);
       expect(perTurn.liquidCapital).toBe(-100);
       expect(perTurn.voteShare).toBe(5);
-      // The profile page's rates: influence decay, net national influence
-      // (gain plus the Speaker tier less 1% decay), favorability cooling.
-      expect(perTurn.politicalInfluence).toBeCloseTo(-calculatePoliticalInfluenceDecay(40));
+      expect(perTurn.politicalInfluence).toBeCloseTo(-calculatePoliticalInfluenceDecay(40, 2));
       expect(perTurn.nationalInfluence).toBeCloseTo(
         calculateNetNationalInfluencePerTurn(12.5, 40, 2)
       );
-      expect(perTurn.favorability).toBeCloseTo(-calculateFavorabilityAboveThresholdPenalty(70));
+      expect(perTurn.favorability).toBeCloseTo(
+        -(calculateFavorabilityAboveThresholdPenalty(70) + 0.5 + 0.375)
+      );
       expect(perTurn.funds).toBe(
         (body.campaignIncomeBreakdown as { netPerTurn: number }).netPerTurn
       );

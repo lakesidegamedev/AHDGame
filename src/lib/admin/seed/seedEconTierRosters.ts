@@ -6,8 +6,10 @@ import {
   getUpperChamberOfficeType,
 } from "@/lib/legislature/chamberOfficeType";
 import { seedFromSeats, type SeedMode } from "@/lib/npp/seedHistorical";
-import type { HistoricalSeat } from "@/lib/constants/historicalSeats";
-import type { PoliticalParty, State, StatePartyOrg } from "@/lib/db/types";
+import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { buildProportionalChamberSeats } from "@/lib/seeds/proportionalChamberSeats";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -163,10 +165,10 @@ export async function seedEconTierRostersForCountry(
   // Default parties actually seeded for this preset, in ascending sequentialId
   // (≈ seed order, so the first two are the majors — same convention as
   // challengerSupply's top-2 default parties).
-  const parties = (await politicalPartiesCollection(db)
-    .find({ countryId, isDefault: true }, { projection: { sequentialId: 1, name: 1 } })
+  const parties = await politicalPartiesCollection(db)
+    .find<RosterParty>({ countryId, isDefault: true }, { projection: { sequentialId: 1, name: 1 } })
     .sort({ sequentialId: 1 })
-    .toArray()) as unknown as RosterParty[];
+    .toArray();
   if (parties.length === 0) return empty;
 
   const regions = await statesCollection(db)

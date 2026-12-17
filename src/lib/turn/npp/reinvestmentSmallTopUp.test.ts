@@ -8,7 +8,7 @@ import {
 } from "./__fixtures__/marketCandidates";
 import { computeBuildCost, CAPACITY_ANCHOR_YEAR } from "@/lib/constants/capacityEconomy";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
-import { ceoArchetypeModifiers } from "../ceoArchetype";
+import { ceoArchetypeModifiers } from "../../npp/ceoArchetype";
 import { makeNppCorpDecision } from "./makeCorpDecision";
 import { groupOperator } from "@/lib/corporations/groups/operator";
 import type { GroupDirection } from "@/lib/corporations/groups/managementTypes";

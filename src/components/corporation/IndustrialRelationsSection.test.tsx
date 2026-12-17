@@ -88,7 +88,12 @@ describe("IndustrialRelationsSection", () => {
     render(<IndustrialRelationsSection corpId="corp1" />);
 
     expect(await screen.findByText("Industrial Workers")).toBeTruthy();
-    expect(screen.getByText("1.15×")).toBeTruthy();
+    expect(screen.getByText("1.15x")).toBeTruthy();
+    // Counteroffer inputs stay tucked behind the Counteroffer toggle until clicked.
+    expect(screen.queryByLabelText("Counter wage")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Counteroffer" }));
+    expect(screen.getByLabelText("Counter wage")).toBeTruthy();
+
     fireEvent.click(screen.getByRole("button", { name: "Accept offer" }));
 
     await waitFor(() => {
@@ -98,8 +103,8 @@ describe("IndustrialRelationsSection", () => {
       );
     });
 
-    // Attribution: the employer reads the observable inputs behind leverage,
-    // but never the union's strike fund or its internal strike ballot.
+    // Leverage inputs expand on click without exposing the union's strike fund.
+    fireEvent.click(screen.getByRole("button", { name: /Leverage/ }));
     expect(screen.getByText("Labour market")).toBeTruthy();
     expect(screen.getByText("Labour law")).toBeTruthy();
     expect(screen.getByText("Coverage")).toBeTruthy();

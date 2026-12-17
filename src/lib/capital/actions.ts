@@ -9,7 +9,7 @@
  * API route handler, not here.
  */
 
-import type { CapitalActionType } from "@/lib/db/types";
+import type { CapitalActionType } from "@/lib/db/types/politicalCapital";
 
 export interface CapitalActionConfig {
   type: CapitalActionType;

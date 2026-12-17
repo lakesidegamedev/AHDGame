@@ -1,3 +1,13 @@
+import { pendingFloorChamber, seatedPlayerFloorLeader } from "@/lib/congress/floorLeadership";
+import {
+  loadNationalSupplyExpirationSummary,
+  resolveOmnibusBillDetailExtras,
+} from "@/lib/appropriations/expiration";
+import { enrichSupplyStatementWithBonuses } from "@/lib/appropriations/programBonuses";
+import {
+  resolveNationalBudgetProfile,
+  usesNationalOmnibus,
+} from "@/lib/appropriations/rules/countryBudgetProfile";
 import { v2VotePosition } from "@/lib/resetLegislation/rules/politicalPositions";
 import { billVotePositions } from "@/lib/legislature/votePositions";
 /**
@@ -13,14 +23,11 @@ import { getGovernmentFormationsCollection } from "@/lib/db/collections/governme
 import { getEnabledCountryIds } from "@/lib/countryAccess";
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { COUNTRY_CONFIGS, type CountryId, type CountryConfig } from "@/lib/constants/countries";
-import type {
-  Bill,
-  BillStatus,
-  Character,
-  ElectedOfficial,
-  NPP,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Bill, BillStatus } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { isPolicyProvision, type AxisPositions } from "@/lib/db/types/legislation";
 import { buildVoteShiftPreview } from "@/lib/legislature/voteShiftPreview";
 import { formatEmbargoProvisionLabel } from "@/lib/legislature/embargoProvisionLabel";
@@ -77,6 +84,9 @@ import {
 } from "@/lib/legislature/nationalBillScope";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
+import { isUkConfidenceCountry } from "@/lib/countries/uk/confidence/billConfidenceCountry";
 import { mayRuleByDecree } from "@/lib/singleplayerHeadOfState";
 import { loadBillLegislationTypes } from "@/lib/legislature/queries/loadBillLegislationTypes";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -267,7 +277,7 @@ export async function listNationalLegislatureBills(
   const [bills, total, parties] = await Promise.all([
     billsCollection(db)
       .find(billFilter)
-      .project<Bill>({ fullText: 0 })
+      .project<Bill>({ fullText: 0, supplyStatement: 0 })
       .sort({ proposedAt: -1 })
       .skip(skip)
       .limit(BILL_PAGE_LIMIT)
@@ -695,8 +705,16 @@ export async function listNationalLegislatureBills(
       }),
       requiresExecutiveAction: billRequiresExecutiveAction(bill),
       failedAt: bill.failedAt?.toISOString() ?? null,
+      ...(bill.amendmentRevision !== undefined
+        ? { amendmentRevision: bill.amendmentRevision }
+        : {}),
+      ...(bill.pingPongRound !== undefined ? { pingPongRound: bill.pingPongRound } : {}),
     };
   });
+
+  const supplyExpiration = usesNationalOmnibus({ countryId })
+    ? await loadNationalSupplyExpirationSummary(db, countryId, undefined, preset)
+    : null;
 
   return {
     bills: billDisplays,
@@ -705,6 +723,7 @@ export async function listNationalLegislatureBills(
     hasActiveBill,
     blockedProvisions,
     proposalWarnings,
+    ...(supplyExpiration ? { supplyExpiration } : {}),
     total,
     page: safePage,
     limit: BILL_PAGE_LIMIT,
@@ -1131,5 +1150,77 @@ export async function getNationalBillDetail(
       : undefined,
     canVote: previewChamberOpen && (detail.canVoteOrigin || detail.canVoteOther),
   });
-  return { ...detail, whipCounts, voteShiftPreview };
+  const [ukGovernment, ukClock] =
+    isUkConfidenceCountry(country) && (viewerCharacterObjectId || bill.confidenceDesignation)
+      ? await Promise.all([
+          getGovernmentFormationsCollection(db).findOne({ _id: "UK", status: "formed" }),
+          gameStateCollection(db).findOne(
+            { _id: "current" },
+            { projection: { currentTurn: 1, isProcessing: 1, processingTargetTurn: 1 } }
+          ),
+        ])
+      : [null, null];
+  const designation = bill.confidenceDesignation;
+  const confidenceMatterActive = Boolean(
+    designation &&
+    bill.status === "active" &&
+    ukGovernment?.pmCharacterId?.equals(designation.pmCharacterId) &&
+    ukGovernment.formedAt?.getTime() === designation.formedAt.getTime() &&
+    ukGovernment.formedTurn === designation.formedTurn
+  );
+  const floorChamber = pendingFloorChamber(bill);
+  const [floorLeader, omnibusExtras, enrichedSupplyStatement] = await Promise.all([
+    floorChamber && viewerCharacterObjectId
+      ? seatedPlayerFloorLeader(db, floorChamber)
+      : Promise.resolve(null),
+    resolveOmnibusBillDetailExtras(
+      db,
+      bill,
+      country,
+      viewerCharacterObjectId,
+      Boolean(authUser?.isAdmin)
+    ),
+    detail.supplyStatement
+      ? enrichSupplyStatementWithBonuses(db, { countryId: country }, detail.supplyStatement)
+      : Promise.resolve(undefined),
+  ]);
+  const budgetProfile =
+    bill.category === "appropriations" && usesNationalOmnibus({ countryId: country })
+      ? resolveNationalBudgetProfile(country, config)
+      : undefined;
+  return {
+    ...detail,
+    ...(enrichedSupplyStatement ? { supplyStatement: enrichedSupplyStatement } : {}),
+    ...(budgetProfile ? { budgetProfile } : {}),
+    whipCounts,
+    voteShiftPreview,
+    canAmendOmnibus: omnibusExtras.canAmendOmnibus,
+    ...(omnibusExtras.amendOmnibusBlockedReason
+      ? { amendOmnibusBlockedReason: omnibusExtras.amendOmnibusBlockedReason }
+      : {}),
+    ...(omnibusExtras.supplyExpiration ? { supplyExpiration: omnibusExtras.supplyExpiration } : {}),
+    confidenceMatter: Boolean(bill.confidenceDesignation),
+    confidenceMatterActive,
+    canDesignateConfidence: Boolean(
+      ukGovernment?.formedAt &&
+      ukGovernment.pmCharacterId?.equals(viewerCharacterObjectId) &&
+      isHouseMember &&
+      ukClock &&
+      !ukClock.isProcessing &&
+      ukClock.processingTargetTurn == null &&
+      bill.votingEndsOnTurn != null &&
+      bill.votingEndsOnTurn - ukClock.currentTurn >= 1 &&
+      !isVotingDeadlinePassed(
+        bill.votingEndsAt,
+        new Date(),
+        bill.votingEndsOnTurn,
+        ukClock.currentTurn
+      ) &&
+      bill.status === "active" &&
+      bill.currentChamber === "commons" &&
+      !bill.confidenceDesignation
+    ),
+    awaitingFloorLeadership: !!floorChamber,
+    canOpenFloorVote: !!floorLeader && floorLeader.equals(viewerCharacterObjectId),
+  };
 }

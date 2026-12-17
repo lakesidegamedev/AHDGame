@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { Button } from "@/components/ui";
+import { InfoTooltip } from "@/components/InfoTooltip";
 import type { ForexSpreadView } from "@/app/centralbank/[currency]/components/CentralBankInterventionTab";
 
 interface Props {
@@ -16,9 +17,8 @@ interface Props {
 }
 
 /**
- * Chair lever: scale the spread fee charged when this currency is sold, 0.5×–1.5×
- * of normal, once per cooldown. Includes the macro explainer for why a chair
- * might raise or lower it.
+ * Chair lever: scale the spread fee charged when this currency is sold (0.5x to 1.5x).
+ * Tradeoff details sit in a tooltip so the control stays compact and actionable.
  */
 export function ForexSpreadStrengthControl({
   countryId,
@@ -35,7 +35,7 @@ export function ForexSpreadStrengthControl({
   const locked = !forexSpread.canEdit || onCooldown;
   const dirty = Math.abs(value - forexSpread.strength) > 1e-9;
   const pct = Math.round(value * 100);
-  const feePctOfTrade = (1 * value).toFixed(2); // relative multiplier label
+  const feeMultiplier = value.toFixed(2);
 
   async function save() {
     setSubmitting(true);
@@ -62,20 +62,44 @@ export function ForexSpreadStrengthControl({
   }
 
   return (
-    <div className="rounded-xl border border-card-border bg-card p-5">
-      <div className="mb-1 flex items-baseline justify-between gap-3">
-        <h2 className="text-body-lg font-semibold text-foreground">
-          Spread fee strength {currencyCode ? `· ${currencyCode}` : ""}
-        </h2>
-        <span className="text-heading font-semibold tabular-nums text-foreground">{pct}%</span>
+    <section className="min-w-0">
+      <div className="mb-2.5 flex min-h-8 flex-wrap items-center justify-between gap-2 border-b border-card-border pb-1.5">
+        <div className="flex items-center gap-2">
+          <span className="h-3 w-[3px] shrink-0 rounded-full bg-primary/80" aria-hidden />
+          <h2 className="text-body font-semibold text-foreground">
+            Spread fee strength {currencyCode ? `· ${currencyCode}` : ""}
+          </h2>
+          <InfoTooltip
+            trigger={
+              <span className="inline-flex h-4 w-4 cursor-help items-center justify-center rounded-full border border-card-border text-body-sm text-muted">
+                ?
+              </span>
+            }
+            width={300}
+          >
+            <div className="space-y-2 text-body-sm text-muted">
+              <p>
+                Scales the spread fee charged when {currencyCode ?? "this currency"} is sold (
+                {forexSpread.min * 100}% to {forexSpread.max * 100}% of normal, cooldown{" "}
+                {forexSpread.cooldownTurns} turns).
+              </p>
+              <p>
+                <strong className="text-foreground">Lower ({forexSpread.min * 100}%):</strong>{" "}
+                cheaper to trade, boosts volume and reserve-currency appeal, earns less fee revenue.
+              </p>
+              <p>
+                <strong className="text-foreground">Higher ({forexSpread.max * 100}%):</strong>{" "}
+                earns more FX fees and reserves, slows speculative flows, reduces liquidity.
+              </p>
+            </div>
+          </InfoTooltip>
+        </div>
+        <span className="font-mono text-body font-semibold tabular-nums text-foreground">
+          {pct}%
+        </span>
       </div>
-      <p className="max-w-3xl text-body-sm text-muted">
-        Sets the fee charged when {currencyCode ?? "your currency"} is sold, from{" "}
-        {forexSpread.min * 100}% to {forexSpread.max * 100}% of normal. 100% is the default. You can
-        change it once every {forexSpread.cooldownTurns} turns.
-      </p>
 
-      <div className="mt-4">
+      <div>
         <input
           type="range"
           min={forexSpread.min}
@@ -86,55 +110,27 @@ export function ForexSpreadStrengthControl({
           onChange={(e) => setValue(Number(e.target.value))}
           className="w-full accent-primary disabled:opacity-50"
         />
-        <div className="mt-1 flex justify-between gap-3 text-body-sm text-muted">
-          <span>{forexSpread.min * 100}% · cheaper, more volume</span>
+        <div className="mt-1 flex justify-between font-mono text-body-sm text-muted">
+          <span>{forexSpread.min * 100}% · higher volume</span>
           <span>100%</span>
-          <span className="text-right">{forexSpread.max * 100}% · pricier, more reserves</span>
+          <span>{forexSpread.max * 100}% · higher reserves</span>
         </div>
       </div>
 
-      {/* What each direction does */}
-      <div className="mt-5 grid gap-6 sm:grid-cols-2">
-        <div>
-          <p className="text-body font-semibold text-foreground">
-            Lower, toward {forexSpread.min * 100}%
-          </p>
-          <p className="mt-1 text-body-sm text-muted">
-            Cheaper to trade {currencyCode ?? "your currency"}, so more people trade it. That makes
-            it easier to buy and sell in size, and makes other countries more willing to hold it as
-            a reserve, which can push it up the leading-currency ranks and steady its value. The
-            cost: your central bank earns less fee revenue on each trade. Real life: a financial hub
-            that keeps costs low to pull money in.
-          </p>
-        </div>
-        <div>
-          <p className="text-body font-semibold text-foreground">
-            Raise, toward {forexSpread.max * 100}%
-          </p>
-          <p className="mt-1 text-body-sm text-muted">
-            Pricier to trade {currencyCode ?? "your currency"}, so your central bank earns more fees
-            and foreign reserves on each trade. The cost makes it harder for fast money to rush in
-            and out. The downside: traders may avoid your currency, so it gets harder to buy and
-            sell in size. Real life: a tax on currency trades, used to calm speculation and build up
-            reserves.
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-body-sm text-muted">
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 pt-0.5">
+        <span className="text-body-sm text-muted">
           {onCooldown
-            ? `On cooldown for another ${forexSpread.turnsRemaining} turn(s).`
+            ? `Cooldown: ${forexSpread.turnsRemaining}t remaining`
             : !forexSpread.canEdit
-              ? "Only the chair can adjust this."
-              : `Effective fee: ${feePctOfTrade}× the base spread on each ${currencyCode ?? ""} sale.`}
-        </p>
-        <Button onClick={save} disabled={locked || submitting || !dirty}>
-          {submitting ? "Saving…" : "Set strength"}
+              ? "Chair-only control"
+              : `Effective fee: ${feeMultiplier}x base spread`}
+        </span>
+        <Button size="sm" onClick={save} disabled={locked || submitting || !dirty}>
+          {submitting ? "Saving..." : "Set strength"}
         </Button>
       </div>
       {success && <p className="mt-2 text-body-sm text-success">{success}</p>}
       <InlineError error={error} className="mt-2 text-body-sm text-error" />
-    </div>
+    </section>
   );
 }

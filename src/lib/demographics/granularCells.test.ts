@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Layer1Config } from "@/lib/seeds/stateDemographics";
 import { getEraPositions, DEMOGRAPHIC_TURNOUT_RATES } from "@/lib/seeds/demographicCategories";
-import { stateCensusData } from "@/lib/seeds/stateCensusData";
+import { stateCensusData } from "@/lib/countries/us/data/usStateCensusData";
 import {
   deriveGranularCells,
   deriveGranularCellsGeneric,

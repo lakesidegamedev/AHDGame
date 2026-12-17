@@ -123,7 +123,7 @@ export function ChairCard({
           <div className="flex min-w-0 items-center gap-3">
             <Avatar url={chair.avatarUrl} name={chair.name} size="h-12 w-12" />
             <div className="min-w-0 flex-1">
-              <span className="block break-words text-body-lg font-semibold text-foreground">
+              <span className="block break-words text-body font-semibold text-foreground">
                 {chair.name}
               </span>
               <span className="block text-body-sm text-muted">Autonomous chair (AI)</span>
@@ -149,7 +149,7 @@ export function ChairCard({
             <div className="min-w-0 flex-1">
               <Link
                 href={`/character/${chair.sequentialId ?? chair.characterId}`}
-                className="block break-words text-body-lg font-semibold text-foreground underline-offset-4 hover:underline"
+                className="block break-words text-body font-semibold text-foreground underline-offset-4 hover:underline"
               >
                 {chair.name}
               </Link>
@@ -164,7 +164,7 @@ export function ChairCard({
         )
       ) : (
         <div>
-          <p className="text-body-lg text-muted">Vacant</p>
+          <p className="text-body text-muted">Vacant</p>
           <p className="text-body-sm text-muted">Awaiting appointment</p>
         </div>
       )}
@@ -236,7 +236,7 @@ export function ChairCard({
                 Aggressive rate cuts and failed FX intervention can add separate event scrutiny.
               </p>
             </InfoTooltip>
-            <span className={`text-body-lg font-semibold tabular-nums ${colorClass}`}>
+            <span className={`font-mono text-body font-semibold tabular-nums ${colorClass}`}>
               {infamy.toFixed(1)}
             </span>
           </div>

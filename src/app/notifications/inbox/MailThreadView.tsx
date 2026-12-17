@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import type { InboxItem } from "@/lib/inbox";
+import type { InboxItem } from "@/lib/inbox/inboxItem";
 import type { MailMessage } from "@/lib/inbox/mailThreads";
 import { Avatar } from "./Avatar";
 import { Button } from "@/components/ui/Button";
@@ -32,19 +32,6 @@ export function MailThreadView({ item, onArchive, onSent }: MailThreadViewProps)
   const [reporting, setReporting] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const rateLimitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Reset local state when switching threads — otherwise optimistic sends leak
-  // into the next conversation the user opens. Only key off thread id so inbox
-  // refetches do not wipe an in-progress draft.
-  useEffect(() => {
-    setMessages(item.messages ?? []);
-    setDraft("");
-    setSending(false);
-    setRateLimited(false);
-    setReported(false);
-    setReporting(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset keys off thread id only; adding item.messages would wipe an in-progress draft on every inbox refetch
-  }, [item.id]);
 
   const latestReceivedMailId = useMemo(
     () => [...(item.messages ?? [])].reverse().find((m) => m.from === "them" && m.id)?.id,

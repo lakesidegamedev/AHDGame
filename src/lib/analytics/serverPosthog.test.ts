@@ -53,7 +53,10 @@ describe("server PostHog batching and outcome claims", () => {
     vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", "phc_test");
   });
 
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
 
   it("keeps uncommitted turn outcomes isolated from concurrent request flushes", async () => {
     const analytics = await import("./serverPosthog");
@@ -130,6 +133,53 @@ describe("server PostHog batching and outcome claims", () => {
     expect(sdk.capture).toHaveBeenCalledTimes(1);
   });
 
+  it("discards overflowing turn buffers and ignores captures that finish after rollback", async () => {
+    const analytics = await import("./serverPosthog");
+    const { db, bulkWrite, findOne } = fakeDb();
+    let finishRead!: (value: object) => void;
+    findOne.mockReturnValueOnce(new Promise((resolve) => (finishRead = resolve)));
+    let capture!: Promise<void>;
+    await analytics.withServerTurnAnalytics(async () => {
+      capture = analytics.captureServerGameEvent({ ...outcome(db), iteration: undefined });
+      for (let index = 0; index < 520; index++) {
+        await analytics.captureServerGameEvent(outcome(db, `rollback:${index}`));
+      }
+    });
+    finishRead({ iteration: outcome(db).iteration });
+    await capture;
+    await analytics.flushServerPosthog();
+
+    expect(analytics.getServerPosthogQueueStats()).toMatchObject({
+      pending: 0,
+      droppedScoped: 8,
+      droppedPending: 0,
+    });
+    expect(bulkWrite).not.toHaveBeenCalled();
+    expect(sdk.capture).not.toHaveBeenCalled();
+  });
+
+  it("applies pending capacity when committing a full turn buffer", async () => {
+    const analytics = await import("./serverPosthog");
+    const { db } = fakeDb();
+    await analytics.captureServerGameEvent(outcome(db, "request"));
+    await analytics.withServerTurnAnalytics(async () => {
+      for (let index = 0; index < 512; index++) {
+        await analytics.captureServerGameEvent(outcome(db, `turn:${index}`));
+      }
+      analytics.markServerTurnAnalyticsCommitted();
+    });
+    expect(analytics.getServerPosthogQueueStats()).toMatchObject({
+      pending: 512,
+      droppedPending: 1,
+      droppedScoped: 0,
+    });
+
+    await analytics.flushServerPosthog();
+    expect(sdk.capture).toHaveBeenCalledTimes(512);
+    expect(sdk.capture.mock.calls[0][0].properties.$insert_id).toBe("request");
+    expect(sdk.capture.mock.lastCall?.[0].properties.$insert_id).toBe("turn:510");
+  });
+
   it("batches multiple outcome claims in one database command and suppresses duplicate items", async () => {
     const { captureServerGameEvent, flushServerPosthog } = await import("./serverPosthog");
     const { db, bulkWrite } = fakeDb();
@@ -172,7 +222,7 @@ describe("server PostHog batching and outcome claims", () => {
     expect(sdk.capture).toHaveBeenCalledTimes(2);
   });
 
-  it("serializes overlapping flushes and preserves events queued during a flush", async () => {
+  it("coalesces overlapping flushes and preserves events queued during a flush", async () => {
     const analytics = await import("./serverPosthog");
     const { db, bulkWrite } = fakeDb();
     let release!: () => void;
@@ -186,10 +236,91 @@ describe("server PostHog batching and outcome claims", () => {
     await Promise.resolve();
     await analytics.captureServerGameEvent(outcome(db, "election:2"));
     const second = analytics.flushServerPosthog();
+    expect(second).toBe(first);
+    for (let index = 0; index < 20; index++) {
+      expect(analytics.flushServerPosthog()).toBe(first);
+    }
     release();
     await Promise.all([first, second]);
     expect(bulkWrite).toHaveBeenCalledTimes(2);
     expect(sdk.capture).toHaveBeenCalledTimes(2);
+    expect(sdk.flush).toHaveBeenCalledTimes(2);
+  });
+
+  it("allows one follow-up flush for direct SDK captures during an active flush", async () => {
+    const analytics = await import("./serverPosthog");
+    let release!: () => void;
+    sdk.flush.mockReturnValueOnce(new Promise<void>((resolve) => (release = resolve)));
+
+    const first = analytics.flushServerPosthog();
+    expect(analytics.flushServerPosthog()).toBe(first);
+    await Promise.resolve();
+    expect(sdk.flush).toHaveBeenCalledTimes(1);
+
+    analytics.getServerPosthogClient()?.capture({ distinctId: "test", event: "sdk_only" });
+    expect(analytics.flushServerPosthog()).toBe(first);
+    release();
+    await first;
+    expect(sdk.flush).toHaveBeenCalledTimes(2);
+  });
+
+  it("bounds callers and pending events while the SDK is stalled", async () => {
+    vi.useFakeTimers();
+    const analytics = await import("./serverPosthog");
+    const { db, bulkWrite } = fakeDb();
+    let release!: () => void;
+    let started!: () => void;
+    const ready = new Promise<void>((resolve) => (started = resolve));
+    sdk.flush.mockImplementationOnce(() => {
+      started();
+      return new Promise<void>((resolve) => (release = resolve));
+    });
+    await analytics.captureServerGameEvent(outcome(db, "first"));
+    const flight = analytics.flushServerPosthog();
+    await ready;
+    for (let index = 0; index < 520; index++) {
+      await analytics.captureServerGameEvent(outcome(db, `queued:${index}`));
+    }
+    expect(analytics.getServerPosthogQueueStats()).toMatchObject({
+      pending: 512,
+      droppedPending: 8,
+    });
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    await flight;
+    expect(analytics.flushServerPosthog()).toBe(flight);
+    expect(sdk.flush).toHaveBeenCalledTimes(1);
+    expect(bulkWrite).toHaveBeenCalledTimes(1);
+    expect(analytics.getServerPosthogQueueStats().eventDeferrals).toBe(512);
+
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    await analytics.flushServerPosthog();
+    expect(bulkWrite).toHaveBeenCalledTimes(2);
+    expect(sdk.capture).toHaveBeenCalledTimes(513);
+    expect(sdk.capture.mock.lastCall?.[0].properties.$insert_id).toBe("queued:511");
+    expect(analytics.getServerPosthogQueueStats().pending).toBe(0);
+  });
+
+  it("leaves new events for the next flush after using the drain budget", async () => {
+    const analytics = await import("./serverPosthog");
+    const { db } = fakeDb();
+    let nextEvent = 0;
+    sdk.flush.mockImplementation(async () => {
+      await analytics.captureServerGameEvent(outcome(db, `next:${nextEvent++}`));
+    });
+    await analytics.captureServerGameEvent(outcome(db, "first"));
+    await analytics.flushServerPosthog();
+    expect(sdk.flush).toHaveBeenCalledTimes(2);
+    expect(analytics.getServerPosthogQueueStats()).toMatchObject({
+      pending: 1,
+      eventDeferrals: 1,
+    });
+
+    sdk.flush.mockResolvedValue(undefined);
+    await analytics.flushServerPosthog();
+    expect(sdk.capture.mock.lastCall?.[0].properties.$insert_id).toBe("next:1");
+    expect(analytics.getServerPosthogQueueStats().pending).toBe(0);
   });
 
   it("contains claim failures and still emits events without a deduplication key", async () => {
@@ -217,6 +348,29 @@ describe("server PostHog batching and outcome claims", () => {
     await analytics.captureServerGameEvent({ ...outcome(db, "election:2"), flush: true });
     expect(sdk.capture).toHaveBeenCalledTimes(2);
     expect(sdk.flush).toHaveBeenCalledTimes(2);
+  });
+
+  it("defers untouched items when the sink fails and still flushes SDK-only events", async () => {
+    const analytics = await import("./serverPosthog");
+    const { db } = fakeDb();
+    sdk.flush.mockImplementationOnce(async () => {
+      await analytics.captureServerGameEvent(outcome(db, "later"));
+      throw new Error("network unavailable");
+    });
+    await analytics.captureServerGameEvent(outcome(db, "first"));
+    await analytics.flushServerPosthog();
+    expect(analytics.getServerPosthogQueueStats()).toMatchObject({
+      pending: 1,
+      eventDeferrals: 1,
+    });
+
+    await analytics.flushServerPosthog();
+    expect(sdk.capture.mock.lastCall?.[0].properties.$insert_id).toBe("later");
+    expect(analytics.getServerPosthogQueueStats().pending).toBe(0);
+
+    await analytics.flushServerPosthog();
+    expect(sdk.flush).toHaveBeenCalledTimes(3);
+    expect(sdk.capture).toHaveBeenCalledTimes(2);
   });
 
   it("shares one projected iteration read for an entire same-turn batch", async () => {

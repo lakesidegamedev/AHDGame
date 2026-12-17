@@ -29,13 +29,16 @@ describe("dispatchStatusMeta", () => {
       override_shugiin: { tone: "warning", live: true },
       passed_origin: { tone: "info", live: false },
       enrolled: { tone: "info", live: false },
+      ratifying: { tone: "info", live: true },
       signed: { tone: "success", live: false },
+      ratified: { tone: "success", live: false },
       failed: { tone: "error", live: false },
       vetoed: { tone: "neutral", live: false },
       override_failed: { tone: "neutral", live: false },
       withdrawn: { tone: "error", live: false },
       filibustered: { tone: "error", live: false },
       proposed: { tone: "muted", live: false },
+      floor_denied: { tone: "muted", live: false },
     };
 
     for (const [status, expected] of Object.entries(EXPECTED)) {

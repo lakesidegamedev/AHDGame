@@ -8,13 +8,9 @@ import {
 } from "@/lib/notifications";
 import { NATIONAL_ELECTION_DURATION_TURNS } from "@/lib/elections/party/nationalPartyElectionConstants";
 import { getBannedCharacterIds } from "@/lib/utils/bannedCharacters";
-import type {
-  Caucus,
-  CaucusChairCandidate,
-  CaucusChairElection,
-  CaucusMembership,
-  Character,
-} from "@/lib/db/types";
+import type { Caucus, CaucusMembership } from "@/lib/db/types/caucus";
+import type { CaucusChairCandidate, CaucusChairElection } from "@/lib/db/types/caucusChairElection";
+import type { Character } from "@/lib/db/types/character";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nationalPartyElectionsCollection } from "@/lib/db/repositories/nationalPartyElections";
 import { caucusesCollection } from "@/lib/db/repositories/caucuses";

@@ -5,7 +5,7 @@ import {
   INFRA_DISCRETIONARY_BASELINE,
   INFRA_DISCRETIONARY_CAP,
   INFRA_UPKEEP_UNIT,
-} from "@/lib/constants/cabinetInfra";
+} from "@/lib/constants/cabinetInfraTables";
 import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 
 /**

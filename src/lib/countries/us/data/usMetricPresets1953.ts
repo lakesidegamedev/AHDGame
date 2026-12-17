@@ -1,4 +1,4 @@
-import type { MetricPresetBundle } from "@/lib/seeds/reference/usMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/us/data/usMetricPresets";
 
 /**
  * 1953 United States — Eisenhower's first year. Korean War armistice (July 1953); Cold War

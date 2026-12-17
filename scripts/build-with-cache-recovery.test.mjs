@@ -300,3 +300,36 @@ test("map cleanup errors identify the failed stage and stop before pruning", asy
   assert.match(log, /"stage":"build","event":"failed"/);
   assert.doesNotMatch(log, /prune-production-dependencies/);
 });
+
+test("postcss loader IPC timeout triggers one cache recovery retry", async (t) => {
+  const h = fixture(t);
+  const postcssTimeout =
+    "Error: Node.js subprocess crashed while evaluating loaders [postcss]: failed to receive message\n- timeout while receiving message from process";
+  const result = await h.invoke({ FAIL: "first", DIAGNOSTIC: postcssTimeout });
+  assert.equal(result.code, 0);
+  assert.equal(h.attempts(), 2);
+  assert.equal(h.marker("turbopack"), false);
+  assert.equal(h.marker("fetch-cache"), true);
+});
+
+test("old build logs are pruned to keep only the newest 15 while ignoring unrelated files", async (t) => {
+  const h = fixture(t);
+  const { utimesSync } = await import("node:fs");
+  const logDir = join(h.cwd, ".next/cache/build-logs");
+  mkdirSync(logDir, { recursive: true });
+  writeFileSync(join(logDir, "keep-me.txt"), "keep");
+  for (let i = 0; i < 20; i++) {
+    const filePath = join(logDir, `build-old-${String(i).padStart(2, "0")}.log`);
+    writeFileSync(filePath, `log ${i}`);
+    const ts = new Date(1_700_000_000_000 + i * 1000);
+    utimesSync(filePath, ts, ts);
+  }
+  const result = await h.invoke();
+  assert.equal(result.code, 0);
+  const files = readdirSync(logDir);
+  const buildLogs = files.filter((f) => /^build-.*\.log$/.test(f));
+  assert.equal(buildLogs.length, 15);
+  assert.equal(files.includes("keep-me.txt"), true);
+  assert.equal(files.includes("build-old-00.log"), false);
+  assert.equal(files.includes("build-old-19.log"), true);
+});

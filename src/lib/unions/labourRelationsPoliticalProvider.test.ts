@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
-import type { BargainingCampaign, Union } from "@/lib/db/types";
+import type { BargainingCampaign, Union } from "@/lib/db/types/union";
 import {
   LABOUR_DISPUTE_DECAY,
   LABOUR_POLITICAL_CAPS,

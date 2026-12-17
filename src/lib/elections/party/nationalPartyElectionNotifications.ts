@@ -1,7 +1,8 @@
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { createNotification, createNotifications } from "@/lib/notifications";
-import type { NationalPartyElectionPosition, PoliticalParty } from "@/lib/db/types";
+import type { NationalPartyElectionPosition } from "@/lib/db/types/nationalPartyElection";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { type CountryId } from "@/lib/constants/countries";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import { charactersCollection } from "@/lib/db/repositories/characters";

@@ -11,7 +11,7 @@ import {
   wikiPageHref,
   type WikiSearchHit,
 } from "./WikiSiteHeader";
-import type { ClientNavBootstrap } from "@/contexts/AuthDataContext";
+import type { AuthMeUser, ClientNavBootstrap } from "@/contexts/AuthDataContext";
 
 const pushMock = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -22,7 +22,7 @@ vi.mock("next/navigation", () => ({
 
 const { authState } = vi.hoisted(() => ({
   authState: {
-    user: null as Record<string, unknown> | null,
+    user: null as AuthMeUser | null,
     loading: false,
     navData: null as ClientNavBootstrap | null,
     refetch: vi.fn(),

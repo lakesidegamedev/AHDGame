@@ -29,6 +29,37 @@ describe("GET /api/corporations/buyer-search", () => {
     expect(db.collectionMocks.corporations!.find).not.toHaveBeenCalled();
   });
 
+  it("pins a case-insensitive exact ticker ahead of a full page of names without duplicates", async () => {
+    const { GET } = await import("./route");
+    const target = { _id: new ObjectId(), name: "Atlantic Energy", tickerSymbol: "ATL" };
+    const names = Array.from({ length: 10 }, (_, i) => ({
+      _id: new ObjectId(),
+      name: "Atlas " + i,
+    }));
+    const corps = db.collectionMocks.corporations!;
+    corps.findOne.mockResolvedValue(target);
+    corps.find.mockReturnValue({
+      limit: vi.fn().mockReturnThis(),
+      toArray: vi.fn().mockResolvedValueOnce(names).mockResolvedValueOnce([names[0], target]),
+    });
+    const excluded = new ObjectId();
+    const res = await GET(req("q=atl&exclude=" + excluded));
+    expect(corps.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tickerSymbol: "ATL",
+        _id: { $ne: excluded },
+        countryOwnerId: { $exists: false },
+        $or: expect.any(Array),
+      }),
+      expect.anything()
+    );
+    const { results } = await res.json();
+    expect(results).toHaveLength(10);
+    expect(results[0].ticker).toBe("ATL");
+    const second = await GET(req("q=ATL"));
+    expect((await second.json()).results).toHaveLength(2);
+  });
+
   it("treats a missing ceoType as a player-run seat (ticket 1105)", async () => {
     const { GET } = await import("./route");
     await GET(req("q=Creek"));
@@ -44,7 +75,19 @@ describe("GET /api/corporations/buyer-search", () => {
           },
         ],
         name: { $regex: "Creek", $options: "i" },
-      })
+      }),
+      {
+        projection: {
+          _id: 1,
+          name: 1,
+          tickerSymbol: 1,
+          countryId: 1,
+          ceoType: 1,
+          caretakerCeo: 1,
+          countryOwnerId: 1,
+          ownershipState: 1,
+        },
+      }
     );
   });
 
@@ -161,5 +204,70 @@ describe("GET /api/corporations/buyer-search", () => {
     const res = await GET(req("q=Creek"));
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toEqual({ results: [] });
+  });
+
+  it("filters to independent active player-run corps when playerOnly and excludeSubsidiaries are set", async () => {
+    const excludeA = new ObjectId();
+    const excludeB = new ObjectId();
+    const playerId = new ObjectId();
+    const nppId = new ObjectId();
+    const subId = new ObjectId();
+    db.collectionMocks.corporations!.find.mockReturnValue({
+      limit: vi.fn().mockReturnThis(),
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: playerId,
+          name: "Creek Holdings",
+          tickerSymbol: "CRK",
+          countryId: "US",
+          ceoType: "character",
+          userId: new ObjectId(),
+        },
+        {
+          _id: nppId,
+          name: "Creek AI Corp",
+          tickerSymbol: "CAI",
+          countryId: "US",
+          ceoType: "npp",
+        },
+        {
+          _id: subId,
+          name: "Creek Sub",
+          tickerSymbol: null,
+          countryId: "US",
+          ceoType: "character",
+          userId: new ObjectId(),
+          subsidiaryFormalizedAtTurn: 50,
+        },
+      ]),
+    });
+
+    const { GET } = await import("./route");
+    const res = await GET(
+      req(
+        `q=Creek&exclude=${excludeA.toHexString()},${excludeB.toHexString()}&playerOnly=true&excludeSubsidiaries=true`
+      )
+    );
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.corporations!.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        _id: { $nin: [excludeA, excludeB] },
+        suspended: { $ne: true },
+        ceoVacant: { $ne: true },
+        subsidiaryFormalizedAtTurn: { $exists: false },
+      }),
+      expect.any(Object)
+    );
+    await expect(res.json()).resolves.toEqual({
+      results: [
+        {
+          id: playerId.toString(),
+          name: "Creek Holdings",
+          ticker: "CRK",
+          countryId: "US",
+          nppRun: false,
+        },
+      ],
+    });
   });
 });

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireSingleplayer } from "@/lib/api/requireSingleplayer";
 import { handleRouteError } from "@/lib/api/errors";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { MAX_WORLD_SIM_TURNS } from "@/lib/singleplayerWorld";
 import { getSingleplayerConfig } from "@/lib/singleplayerServer";
 import { getEnabledCountryIds } from "@/lib/countryAccess";

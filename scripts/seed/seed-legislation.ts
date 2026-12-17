@@ -10,7 +10,7 @@
 
 import { connectDb, closeDb } from "../utils/db";
 import { legislationTypes } from "../seeds/legislationTypes";
-import type { LegislationType } from "../../src/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 
 const RESET_COMMITTEES = process.argv.includes("--reset-committees");
 

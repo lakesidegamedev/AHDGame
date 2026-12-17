@@ -1,5 +1,5 @@
 /** Game health distinguishes executed failures from work blocked by an earlier failure. */
-import type { TurnPhaseTelemetryMap } from "@/lib/db/types";
+import type { TurnPhaseTelemetryMap } from "@/lib/db/types/turnPhaseTelemetry";
 
 export function gameHealthPhaseCounts(snapshot: {
   turnProcessing?: { errorCount?: number; phaseStatuses?: TurnPhaseTelemetryMap };

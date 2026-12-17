@@ -8,6 +8,7 @@ import {
   FINGERPRINT_COMMONNESS_CEILING,
   isDegenerateFingerprint,
 } from "@/lib/utils/degenerateFingerprints";
+import { isDisposableEmailDomain } from "@/lib/utils/disposableEmail";
 import { anchorComponentsMatch } from "@/lib/turn/suspiciousDetection";
 import {
   analyzeSessionInterleave,
@@ -95,6 +96,7 @@ export interface AltCandidateFacet {
   userId: ObjectId;
   username?: string;
   isBanned?: boolean;
+  banReason?: string;
   // identity (definitive)
   discordId?: string;
   googleId?: string;
@@ -103,7 +105,11 @@ export interface AltCandidateFacet {
    * (`providerLinkHistory` plus the current ids). Raw ids never appear here. */
   providerSubjects?: Partial<Record<"apple" | "discord" | "google", string[]>>;
   deviceKey?: string;
+  /** All known deviceKeys observed in the lookback window (current + auth history). */
+  deviceKeys?: string[];
   trackingId?: string;
+  /** All known trackingIds observed in the lookback window (current + auth history). */
+  trackingIds?: string[];
   /** All known fingerprint hashes (registration + last + history). */
   fingerprints: string[];
   fingerprintComponents?: StoredFingerprintComponents;
@@ -263,37 +269,7 @@ function normalizeLocalPart(local: string): string {
 
 const GMAIL_DOMAINS = new Set(["gmail.com", "googlemail.com"]);
 
-/** Small built-in list of well-known disposable/burner email providers.
- * Not exhaustive (a maintained external list would catch more), but covers
- * the common ones burner-account operators reach for. */
-const DISPOSABLE_EMAIL_DOMAINS = new Set([
-  "mailinator.com",
-  "guerrillamail.com",
-  "guerrillamail.info",
-  "10minutemail.com",
-  "10minutemail.net",
-  "tempmail.com",
-  "temp-mail.org",
-  "throwawaymail.com",
-  "yopmail.com",
-  "trashmail.com",
-  "getnada.com",
-  "sharklasers.com",
-  "dispostable.com",
-  "fakeinbox.com",
-  "mintemail.com",
-  "moakt.com",
-  "maildrop.cc",
-  "mailnesia.com",
-  "spamgourmet.com",
-  "discard.email",
-  "mohmal.com",
-]);
-
-/** True if `domain` (lowercased) is a known disposable/burner email provider. */
-export function isDisposableEmailDomain(domain: string): boolean {
-  return DISPOSABLE_EMAIL_DOMAINS.has(domain.toLowerCase());
-}
+export { isDisposableEmailDomain };
 
 /**
  * Normalize an email into the alias-collapsed identity it actually resolves
@@ -494,19 +470,51 @@ export const ALT_SIGNAL_REGISTRY: SignalDefinition[] = [
   {
     type: "deviceKey_exact",
     defaultWeight: 0.93,
-    description: "Same localStorage device key (survives cookie clears).",
+    description: "Same localStorage device key (current or retained within lookback window).",
     evaluate: (a, b, weight, now) => {
-      if (!a.deviceKey || !b.deviceKey || a.deviceKey !== b.deviceKey) return null;
-      return { weight, evidence: "Shared device key", detectedAt: now };
+      const aKeys = new Set<string>([
+        ...(a.deviceKeys ?? []),
+        ...(a.deviceKey ? [a.deviceKey] : []),
+      ]);
+      const bKeys = new Set<string>([
+        ...(b.deviceKeys ?? []),
+        ...(b.deviceKey ? [b.deviceKey] : []),
+      ]);
+      if (aKeys.size === 0 || bKeys.size === 0) return null;
+      const shared = [...aKeys].filter((k) => bKeys.has(k));
+      if (shared.length === 0) return null;
+      const currentMatch = Boolean(a.deviceKey && b.deviceKey && a.deviceKey === b.deviceKey);
+      return {
+        weight,
+        evidence: currentMatch ? "Shared device key" : "Shared historical device key (auth log)",
+        detectedAt: now,
+      };
     },
   },
   {
     type: "trackingId_exact",
     defaultWeight: 0.9,
-    description: "Same browser tracking cookie.",
+    description: "Same browser tracking cookie (current or retained within lookback window).",
     evaluate: (a, b, weight, now) => {
-      if (!a.trackingId || !b.trackingId || a.trackingId !== b.trackingId) return null;
-      return { weight, evidence: "Shared browser tracking cookie", detectedAt: now };
+      const aIds = new Set<string>([
+        ...(a.trackingIds ?? []),
+        ...(a.trackingId ? [a.trackingId] : []),
+      ]);
+      const bIds = new Set<string>([
+        ...(b.trackingIds ?? []),
+        ...(b.trackingId ? [b.trackingId] : []),
+      ]);
+      if (aIds.size === 0 || bIds.size === 0) return null;
+      const shared = [...aIds].filter((k) => bIds.has(k));
+      if (shared.length === 0) return null;
+      const currentMatch = Boolean(a.trackingId && b.trackingId && a.trackingId === b.trackingId);
+      return {
+        weight,
+        evidence: currentMatch
+          ? "Shared browser tracking cookie"
+          : "Shared historical browser tracking cookie (auth log)",
+        detectedAt: now,
+      };
     },
   },
   {

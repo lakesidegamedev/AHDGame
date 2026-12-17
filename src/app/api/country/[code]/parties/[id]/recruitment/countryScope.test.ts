@@ -153,10 +153,12 @@ describe.each([
     };
     db.collection("states").findOne.mockResolvedValue(state);
     db.collection("states").find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
       toArray: vi.fn().mockResolvedValue([state]),
     } as never);
     db.collection("statePartyOrg").findOne.mockResolvedValue(org);
     db.collection("statePartyOrg").find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
       toArray: vi.fn().mockResolvedValue([org]),
     } as never);
     for (const name of ["statePartyOrg", "politicalParties"]) {

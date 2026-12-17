@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { hasTheVotes, projectChamberVote, type WhipCountInput } from "./whipCount";
 
 const npp = (party: string, economic: number): NPP =>

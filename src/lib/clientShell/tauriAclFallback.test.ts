@@ -44,7 +44,8 @@ describe("tauriAclRefusedCommand", () => {
         "Non-Error promise rejection captured with value: Command plugin:shell|open not allowed by ACL"
       )
     ).toBe(true);
-    expect(isTauriAclRefusalMessage("Command plugin:shell|open not allowed by ACL")).toBe(false);
+    expect(isTauriAclRefusalMessage("Command plugin:shell|open not allowed by ACL")).toBe(true);
+    expect(isTauriAclRefusalMessage("Command plugin:fs|read_file not allowed by ACL")).toBe(false);
   });
 });
 

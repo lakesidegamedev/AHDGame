@@ -7,7 +7,7 @@
  * trade volume moves it at most 5% (VOLUME_PRESSURE_CAP), and it stays within 50%
  * to 150% of the base rate (RATE_FLOOR_MULTIPLIER, RATE_CEILING_MULTIPLIER).
  */
-import type { CountryId } from "./countries";
+import type { CountryId } from "./countriesCoreTables";
 import type { SeedPresetId } from "./turnTime";
 import { FISCAL_ANCHORS_1991 } from "./fiscalAnchors1991";
 import { BGN_PER_EUR } from "@/lib/currency/rules/euroAdoption";
@@ -42,9 +42,9 @@ import { WAL_ECONOMY } from "@/lib/countries/wal/economy";
 import { BLR_ECONOMY } from "@/lib/countries/blr/economy";
 import { UKR_ECONOMY } from "@/lib/countries/ukr/economy";
 import { BAL_ECONOMY } from "@/lib/countries/bal/economy";
-import type { CurrencyCode } from "./currencyCodes";
+import type { CurrencyCode, CurrencyCyclePressureRegime, MonetaryBaseline } from "./currencyCodes";
 
-export type { CurrencyCode } from "./currencyCodes";
+export type { CurrencyCode, CurrencyCyclePressureRegime, MonetaryBaseline } from "./currencyCodes";
 export {
   CURRENCY_ANCHOR_COUNTRY,
   CURRENCY_SYMBOLS,
@@ -165,7 +165,7 @@ export const FOREX_SPREAD_STRENGTH_COOLDOWN_TURNS = 48;
 
 // Tiers scaled up 3.64× from the original 0.275%/0.175%/0.10% so the headline
 // (instant/market) spread is 1%, preserving the relative tier discounts.
-export const MARKET_MAKER_SPREAD = 0.01; // 1%
+export const MARKET_MAKER_SPREAD = 0.004; // 0.4%
 export const LIMIT_ORDER_SPREAD = 0.0064; // ~0.64% (proportional limit-order discount)
 export const DIRECT_TRADE_SPREAD = 0.0036; // ~0.36% (proportional direct-trade discount)
 
@@ -181,9 +181,6 @@ export const RATE_NOISE_MAX = 0.004; // ±0.4% per-turn jitter (bumped from ±0.
 // the macro target (moderate ≈ 3%, slight ≈ 1.4%), so a currency with strong
 // fundamentals pulling the other way generally overcomes the cycle.
 export const CYCLE_PRESSURE_TURNS = 12;
-
-export type CurrencyCyclePressureRegime =
-  "moderate_strengthen" | "slight_strengthen" | "neutral" | "slight_weaken" | "moderate_weaken";
 
 export const CYCLE_PRESSURE_REGIMES: readonly CurrencyCyclePressureRegime[] = [
   "moderate_strengthen",
@@ -659,11 +656,6 @@ export const ECONOMIC_BASELINES: Partial<Record<CountryId, EconomicBaseline>> = 
  * low-inflation/low-rate regime; emerging markets retain higher nominal neutral
  * rates without making crisis-level inflation (e.g. Nigeria's 20%+) "normal".
  */
-export interface MonetaryBaseline {
-  targetInflation: number;
-  neutralPrimeRate: number;
-}
-
 export const MONETARY_BASELINES: Record<CountryId, MonetaryBaseline> = {
   US: US_ECONOMY.monetary.baseline,
   UK: UK_ECONOMY.monetary.baseline,

@@ -233,7 +233,7 @@ export default function RunMeter({
                     trigger={
                       <span className="flex min-w-0 items-center gap-2 text-body-sm">
                         <span className={`h-2 w-2 shrink-0 rounded-full ${s.fill}`} aria-hidden />
-                        <span className="truncate border-b border-dotted border-muted/40 text-foreground">
+                        <span className="border-b border-dotted border-muted/40 text-foreground">
                           {s.label}
                         </span>
                       </span>

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import type { Feature, Geometry } from "geojson";
 import {
   SVG_W as DEFAULT_SVG_W,
   SVG_H as DEFAULT_SVG_H,
@@ -74,10 +75,9 @@ function featureOwnerKey(id: string): string {
   return WORLD_COUNTRY_ISO_TO_ID[id] ?? id;
 }
 
-function featureCountryId(feature: {
-  id?: unknown;
-  properties?: { ownerCountryId?: CountryId };
-}): CountryId | undefined {
+type WorldMapFeature = Feature<Geometry, { ownerCountryId?: CountryId; name?: string } | null>;
+
+function featureCountryId(feature: WorldMapFeature): CountryId | undefined {
   const id = feature.id != null ? String(feature.id) : "";
   if (id.startsWith("bi:")) return feature.properties?.ownerCountryId;
   return WORLD_COUNTRY_ISO_TO_ID[id];
@@ -98,8 +98,7 @@ interface MapSVGContentProps {
   graticuleRef: React.RefObject<SVGPathElement | null>;
   warBorderPathRef?: React.RefObject<SVGPathElement | null>;
   pathRefsMap: React.MutableRefObject<Map<string, SVGPathElement>>;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  features: any[];
+  features: WorldMapFeature[];
   warBorderInitialD?: string;
   paths: Map<string, string | null>;
   hovered: string | null;

@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /** Finland regions (1979; late Kekkonen era) — six macro-regions grouping the
  *  historical provinces. pop ≈ 4.77M; gdp in millions of markka.

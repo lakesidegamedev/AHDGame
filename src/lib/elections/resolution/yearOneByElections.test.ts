@@ -12,7 +12,7 @@ vi.mock("@/lib/db/collections/electedOfficials", () => ({
     find: () => ({ toArray: async () => rows }),
   }),
 }));
-vi.mock("@/lib/db/collections/ukByElection", () => ({
+vi.mock("@/lib/countries/uk/db/ukByElection", () => ({
   getUkCommonsVacanciesCollection: () => ({ findOne: findVacancy }),
 }));
 vi.mock("@/lib/countries/uk/elections/commonsVacancyShell", () => ({

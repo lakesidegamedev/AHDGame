@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { BargainingCampaign } from "@/lib/db/types";
+import type { BargainingCampaign } from "@/lib/db/types/union";
 import { OVERTIME_BAN_OUTPUT_FACTOR } from "@/lib/unions/bargaining";
 import { bargainingCampaignsCollection } from "@/lib/db/repositories/bargainingCampaigns";
 

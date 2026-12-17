@@ -3,7 +3,7 @@
  * russianAssemblyPrimaryAdvanceLimit serializes persisted ballot identities once
  * for the shared portable rules used by the turn resolver and candidate display.
  */
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { russianDumaPrimaryAdvanceLimit } from "./rules/assemblyScope";
 import { russianCouncilPrimaryAdvanceLimit } from "./rules/councilScope";
 export function russianAssemblyPrimaryAdvanceLimit(

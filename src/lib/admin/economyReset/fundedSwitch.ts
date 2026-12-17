@@ -10,16 +10,14 @@
  * checked before anything is written. Prices go back to base first. Running it again on a switched world is a
  * no-op success, which is what makes a resumed apply safe.
  */
-import type { Db, Document, UpdateFilter } from "mongodb";
-import type { GameConfig } from "@/lib/db/types/gameConfig";
-import type { GameState } from "@/lib/db/types/gameState";
+import type { Db, Document } from "mongodb";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { normalizeOpeningPrices } from "@/lib/market/producerMarket/openingPriceApply";
 
 /** Funded rules a rebuilt economy starts with, keyed from its last legacy turn. */
-export function fundedSwitchGameConfigUpdate(currentTurn: number): UpdateFilter<GameConfig> {
+export function fundedSwitchGameConfigUpdate(currentTurn: number) {
   if (!Number.isSafeInteger(currentTurn) || currentTurn < 0)
     throw new Error("The funded switch needs a whole, non-negative turn number");
   return {
@@ -105,8 +103,8 @@ export async function applyFundedSwitch(
   });
 
   const update = fundedSwitchGameConfigUpdate(currentTurn);
-  const set = (update.$set ?? {}) as unknown as Record<string, unknown>;
-  const liveFromTurn = set.producerMarketLiveFromTurn as number;
+  const set = update.$set;
+  const liveFromTurn = set.producerMarketLiveFromTurn;
   const config = await gameConfigCollection<{ _id: string } & Document>(db).findOne(
     { _id: "default" },
     { projection: Object.fromEntries(Object.keys(set).map((key) => [key, 1])) }

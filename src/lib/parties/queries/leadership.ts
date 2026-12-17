@@ -21,12 +21,14 @@ import type {
   NationalCommitteeCandidate,
   NationalCommitteeElection,
   NationalCommitteeVote,
+} from "@/lib/db/types/nationalCommitteeElection";
+import type {
   NationalPartyCandidate,
   NationalPartyElection,
   NationalPartyElectionPosition,
   NationalPartyVote,
-  PoliticalParty,
-} from "@/lib/db/types";
+} from "@/lib/db/types/nationalPartyElection";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type {
   CommitteeData,
   CommitteeElection,

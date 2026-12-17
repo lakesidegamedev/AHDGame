@@ -1,8 +1,9 @@
+import { ObjectId } from "mongodb";
 import { describe, it, expect } from "vitest";
 import { makeStrictInMemoryStore } from "@/lib/test-utils/inMemoryStore";
 import { adhocId, compileAdhocDefect, validateAdhocSpec } from "./adhoc";
 import { runApply, runPlan } from "./runner";
-import type { AdhocSpec } from "./types";
+import type { AdhocSpec, HealContext } from "./types";
 
 function makeSpec(overrides: Partial<AdhocSpec> = {}): AdhocSpec {
   return {
@@ -79,6 +80,30 @@ describe("validateAdhocSpec", () => {
   it("reports every problem at once rather than the first", () => {
     const spec = makeSpec({ description: "x", collection: "healRuns", expectedMax: 0 });
     expect(problemFields(spec).sort()).toEqual(["collection", "description", "expectedMax"]);
+  });
+
+  it("validates extended-JSON $oid wrappers in filter and action.set", () => {
+    const oidHex = "6b114f2f0ee304cd1ab888ef";
+    expect(
+      validateAdhocSpec(
+        makeSpec({
+          filter: { corporationId: { $oid: oidHex } },
+          action: { kind: "set", set: { "holders.0.corporationId": { $oid: oidHex } } },
+        })
+      )
+    ).toEqual([]);
+
+    expect(
+      problemFields(
+        makeSpec({
+          filter: { corporationId: { $oid: "not-an-oid" } },
+          action: {
+            kind: "set",
+            set: { holders: [{ corporationId: { $oid: oidHex, extra: 1 } }] },
+          },
+        })
+      ).sort()
+    ).toEqual(["action.set.holders[0].corporationId", "filter.corporationId"]);
   });
 });
 
@@ -192,5 +217,86 @@ describe("ad-hoc through the runner", () => {
     const run = store.cols.healRuns[0] as { planSummary: string; defectId: string };
     expect(run.defectId).toMatch(/^ADHOC-campaigns-/);
     expect(run.planSummary).toContain("clear the stuck flag");
+  });
+
+  it("hydrates $oid values in filter and $set to BSON ObjectId instances and verifies BSON type", async () => {
+    const targetHex = "6b114f2f0ee304cd1ab888ef";
+    const bondHex = "6b1acf5a7baf16c2cf941fd0";
+    const store = makeStrictInMemoryStore({
+      gameState: IDLE,
+      bonds: [
+        {
+          _id: bondHex,
+          holders: [{ corporationId: targetHex, units: 19 }],
+        },
+      ],
+    });
+
+    const spec = makeSpec({
+      description: "convert string corporationId on bond holder row to ObjectId",
+      collection: "bonds",
+      filter: { _id: bondHex },
+      action: {
+        kind: "set",
+        set: {
+          "holders.0.corporationId": { $oid: targetHex },
+          nestedIds: [{ id: { $oid: targetHex } }],
+        },
+      },
+      expectedMax: 1,
+    });
+
+    const defect = compileAdhocDefect(spec);
+    const planned = await runPlan(store.db, defect, { env: "sandbox", operator: "tester" });
+    expect(planned.token).not.toBeNull();
+
+    const applied = await runApply(store.db, defect, {
+      env: "sandbox",
+      tokenId: planned.token!.id,
+      operator: "tester",
+    });
+    expect(applied.ok).toBe(true);
+
+    const updated = store.cols.bonds[0] as {
+      holders: Array<{ corporationId: unknown }>;
+      nestedIds: Array<{ id: unknown }>;
+    };
+    expect(updated.holders[0].corporationId).toBeInstanceOf(ObjectId);
+    expect((updated.holders[0].corporationId as ObjectId).toHexString()).toBe(targetHex);
+    expect(updated.nestedIds[0].id).toBeInstanceOf(ObjectId);
+
+    const ctx: HealContext = { env: "sandbox", dryRun: true, now: new Date() };
+
+    // Mutate stored value back to a plain string — verify() must reject the type mismatch.
+    updated.holders[0].corporationId = targetHex;
+    const mismatchVerify = await defect.verify(store.db, ctx);
+    expect(mismatchVerify.ok).toBe(false);
+    expect(mismatchVerify.remaining).toBe(1);
+
+    // Inspect detect() passes a real ObjectId instance inside filter to Mongo find().
+    const seenFilters: unknown[] = [];
+    const filterDefect = compileAdhocDefect(
+      makeSpec({
+        description: "query by ObjectId filter",
+        collection: "bonds",
+        filter: { "holders.corporationId": { $oid: targetHex } },
+        action: { kind: "set", set: { note: "ok" } },
+      })
+    );
+    const spyDb = {
+      collection: () => ({
+        find: (f: unknown) => {
+          seenFilters.push(f);
+          return {
+            limit: () => ({ toArray: async () => [] }),
+            toArray: async () => [],
+          };
+        },
+      }),
+    };
+    await filterDefect.detect(spyDb as never, ctx);
+    expect(
+      (seenFilters[0] as { "holders.corporationId": unknown })["holders.corporationId"]
+    ).toBeInstanceOf(ObjectId);
   });
 });

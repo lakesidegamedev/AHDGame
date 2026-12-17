@@ -1,10 +1,8 @@
 import type { Db, ObjectId } from "mongodb";
 import { ObjectId as MongoObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import { getHeadOfGovernmentCharacterId } from "@/lib/api/headOfGovernment";
-import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
+import { isSittingLeader } from "@/lib/governorOffice/isSittingLeader";
 import { charactersCollection } from "@/lib/db/repositories/characters";
-import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { notificationsCollection } from "@/lib/db/repositories/notifications";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { plainDashes } from "@/lib/notifications";
@@ -12,15 +10,7 @@ import { plainDashes } from "@/lib/notifications";
 const COOLDOWN_MS = 12 * 60 * 60 * 1000;
 
 export async function canAnnounce(db: Db, countryId: CountryId, characterId: ObjectId) {
-  const head = await getHeadOfGovernmentCharacterId(db, countryId);
-  if (head?.equals(characterId)) return true;
-  const cabinet = await getCabinetMembersCollection(db).findOne({ countryId, characterId });
-  if (cabinet) return true;
-  return !!(await electedOfficialsCollection(db).findOne({
-    countryId,
-    characterId,
-    officeType: "vicePresident",
-  }));
+  return isSittingLeader(db, countryId, characterId);
 }
 
 export async function sendAnnouncement(
@@ -72,6 +62,7 @@ export async function sendAnnouncement(
           read: false,
           createdAt: now,
           metadata: {
+            type: "executive_announcement",
             recipientCharacterId: recipient._id.toString(),
             senderCharacterId: sender._id.toString(),
             senderName: sender.name,

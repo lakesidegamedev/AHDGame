@@ -54,6 +54,13 @@ export async function seedFinancialTxLogIndexes(db: Db, log: (msg: string) => vo
     { name: "financialTxLog_subjectId_id", sparse: true, background: true },
     log
   );
+  await ensureIndex(
+    db,
+    "financialTxLog",
+    { subjectType: 1, subjectId: 1, turn: -1 },
+    { name: "financialTxLog_subjectType_subjectId_turn", background: true },
+    log
+  );
   // Counterparty mirror of the subject index. `stampEntityDeleted` filters on
   // counterpartyId when a corporation or character is deleted; without this
   // it scans the whole log (4.2M rows, 9 s per deletion in an aged sandbox).

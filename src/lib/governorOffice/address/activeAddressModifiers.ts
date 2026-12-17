@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { GovernorAddress } from "@/lib/db/types";
+import type { GovernorAddress } from "@/lib/db/types/governorAddress";
 import type { CountryId } from "@/lib/constants/countries";
 import type { ActiveModifier } from "@/lib/utils/approvalModifiers";
 import { getNationalStateId } from "@/lib/policy/nationalStateId";

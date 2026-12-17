@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
-import type { ElectionCandidate, PoliticalParty, PrimarySnapshot } from "@/lib/db/types";
+import type { ElectionCandidate } from "@/lib/db/types/election";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PrimarySnapshot } from "@/lib/db/types/primarySnapshot";
 import { buildPollingData, computeSeatEstimates, primaryLeadersByParty } from "./buildPollingData";
 import { allocateSeats } from "@/lib/elections/resolution/seatAllocation";
 

@@ -7,11 +7,13 @@ import {
   getEstateArchetype,
   fundingDef,
   driftCondition,
+  resolveEstatePortfolio,
+} from "@/lib/cabinet/rules/estates";
+import {
   TIER_MULTIPLIER,
   ESTATE_EFFECT,
   ESTATE_UPKEEP_UNIT,
-  resolveEstatePortfolio,
-} from "@/lib/constants/cabinetEstates";
+} from "@/lib/constants/cabinetEstatesTables";
 import { getCabinetEstatesCollection } from "@/lib/db/collections/cabinetEstates";
 import { getCabinetMechanics } from "@/lib/constants/cabinetMechanics";
 import { resolveMetricPath } from "@/lib/cabinet/resolveMetricPath";

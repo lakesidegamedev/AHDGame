@@ -317,3 +317,49 @@ describe("protected pipeline projection", () => {
     expect(f.memory.collection(MONEY_MOVE_COLLECTION).docs).toHaveLength(0);
   });
 });
+
+describe("protected projection batches", () => {
+  it.each([false, true])("batches bond projections and retries a CAS miss=%s", async (miss) => {
+    const f = setup();
+    const ids = [new ObjectId(), new ObjectId(), new ObjectId(), new ObjectId()];
+    f.memory.seed(
+      "bonds",
+      ids.map((_id) => ({ _id, total: 0 }))
+    );
+    f.transition.projections = ids.map((id) => ({
+      collection: "bonds",
+      filter: { _id: oid(id.toHexString()) },
+      update: { $inc: { total: 100 } },
+      note: "add to target total",
+    }));
+    const bonds = f.memory.collection("bonds");
+    const writeBonds = bonds.bulkWrite.bind(bonds);
+    const bondWrites = vi.spyOn(bonds, "bulkWrite");
+    if (miss)
+      bondWrites.mockImplementationOnce((ops) => {
+        bonds.docs[0].settlementProjectionRevision = 4;
+        return writeBonds(ops);
+      });
+    const journal = f.memory.collection(MONEY_MOVE_COLLECTION);
+    const read = vi.spyOn(journal, "findOne");
+
+    expect(await settleTransition(f.db, f.transition)).toMatchObject({
+      status: "applied",
+      appliedProjections: [0, 1, 2, 3],
+      newlyAppliedProjections: [0, 1, 2, 3],
+    });
+    if (!miss) expect(read).not.toHaveBeenCalled();
+    expect(bondWrites).toHaveBeenCalledTimes(2);
+    expect(bondWrites.mock.calls[0][0]).toHaveLength(4);
+    expect(bondWrites).toHaveBeenCalledWith(expect.any(Array), { ordered: false });
+    for (const [i, doc] of bonds.docs.entries()) {
+      expect(doc).toMatchObject({
+        total: 100,
+        settlementProjectionRevision: i === 0 && miss ? 5 : 1,
+        settledKeys: [`${f.transition.key}#${i}`],
+      });
+      expect(doc.pendingSettlementProjection).toBeUndefined();
+    }
+    expect((await recoverProjections(f.db, f.transition.key)).newlyAppliedProjections).toEqual([]);
+  });
+});

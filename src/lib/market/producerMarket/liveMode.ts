@@ -138,3 +138,61 @@ export async function readProducerPathClaim(
   );
   return claim?.path ?? null;
 }
+
+/** Resolves the producer path commodity pricing must use, preventing legacy fallback on funded worlds. */
+export function resolveCommodityPriceProducerPath(input: {
+  claim: ProducerPath | null;
+  turn: number;
+  liveFromTurn: unknown;
+  latched: boolean;
+  /** Sim-only macro-only profiles skip corporationTurn on purpose and price from macro state. */
+  allowUnclaimedLegacy?: boolean;
+}): ProducerPath | null {
+  if (input.claim != null) return input.claim;
+  if (input.allowUnclaimedLegacy) return null;
+  const configured =
+    typeof input.liveFromTurn === "number" && Number.isSafeInteger(input.liveFromTurn)
+      ? input.liveFromTurn
+      : null;
+  if (input.latched) {
+    if (configured == null || input.turn < configured)
+      throw new Error(
+        "Funded producer market already ran for this world; it cannot return to legacy"
+      );
+    return "funded";
+  }
+  if (configured != null && input.turn >= configured) return "funded";
+  return null;
+}
+
+/** Reads the turn's claim, falling back to config and the funded latch only when no claim exists. */
+export async function readCommodityPriceProducerPath(
+  db: Db,
+  input: {
+    worldEpoch: string | null | undefined;
+    turn: number;
+    liveFromTurn: unknown;
+    allowUnclaimedLegacy?: boolean;
+  }
+): Promise<ProducerPath | null> {
+  const claim = await readProducerPathClaim(db, input.worldEpoch, input.turn);
+  if (claim != null || !input.worldEpoch) return claim;
+  if (input.allowUnclaimedLegacy) return null;
+  const fromConfig = resolveCommodityPriceProducerPath({
+    claim: null,
+    turn: input.turn,
+    liveFromTurn: input.liveFromTurn,
+    latched: false,
+  });
+  if (fromConfig === "funded") return "funded";
+  const latch = await producerEconomyTurnsCollection<Document>(db).findOne(
+    { worldEpoch: input.worldEpoch },
+    { projection: { _id: 1 } }
+  );
+  return resolveCommodityPriceProducerPath({
+    claim: null,
+    turn: input.turn,
+    liveFromTurn: input.liveFromTurn,
+    latched: latch != null,
+  });
+}

@@ -40,6 +40,13 @@ describe("double cast ratchet", () => {
       { file: "b.ts", baseline: 0, current: 1 },
     ]);
   });
+  it("only lowers selected files when paths are supplied", () => {
+    expect(
+      lowerBaseline({ "a.ts": 2, "b.ts": 3, "c.ts": 1 }, { "a.ts": 1 }, ["a.ts", "c.ts"])
+    ).toEqual({ "a.ts": 1, "b.ts": 3 });
+    expect(lowerBaseline(baseline, { "a.ts": 5 }, ["a.ts", "new.ts"])).toEqual(baseline);
+    expect(lowerBaseline(baseline, {}, [])).toEqual({});
+  });
   it("lowers counts, drops cleaned files, never raises or adds", () => {
     expect(lowerBaseline({ ...baseline, "c.ts": 1 }, { "a.ts": 5, "new.ts": 9 })).toEqual({
       "a.ts": 2,

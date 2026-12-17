@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { BillWhip, WhipIssuerRole } from "@/lib/db/types";
+import type { BillWhip, WhipIssuerRole } from "@/lib/db/types/billWhip";
 
 const WHIP_ISSUER_ROLE_LABELS: Record<WhipIssuerRole, string> = {
   chair: "Chair",

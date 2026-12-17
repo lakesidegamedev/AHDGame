@@ -1,7 +1,8 @@
 import * as Sentry from "@sentry/nextjs";
 import type { Collection, Db } from "mongodb";
 import type { FinancialTxLogEntry, FinancialSuspectFlag } from "@/lib/db/types/financialTxLog";
-import type { PortfolioHistory, SystemSettings } from "@/lib/db/types";
+import type { PortfolioHistory } from "@/lib/db/types/portfolioHistory";
+import type { SystemSettings } from "@/lib/db/types/systemSettings";
 import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";

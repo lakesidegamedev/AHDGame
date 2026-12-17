@@ -83,7 +83,7 @@ export const EASTERN_BLOC_COMPOSITION = {
     ],
     civicMultiplier: 0.9,
   },
-} as const;
+} satisfies CountryLayer1Model["composition"];
 
 type DimPositions = Record<string, { economicLean: number; socialLean: number }>;
 
@@ -234,8 +234,8 @@ export function makeEasternBlocModel(
       income: profile.income,
       urbanization: profile.urbanization,
     },
-    composition: EASTERN_BLOC_COMPOSITION as unknown as CountryLayer1Model["composition"],
-    defaultLeans: DEFAULT_LEANS as unknown as CountryLayer1Model["defaultLeans"],
+    composition: EASTERN_BLOC_COMPOSITION,
+    defaultLeans: DEFAULT_LEANS,
     census,
   };
 }

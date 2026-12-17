@@ -5,13 +5,9 @@ import { withAtomicResult } from "@/lib/db/withAtomicResult";
  * offers; settlement writes a temporary collective agreement.
  */
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type {
-  BargainingCampaign,
-  Character,
-  CollectiveAgreement,
-  CorporateSector,
-  Union,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { BargainingCampaign, Union } from "@/lib/db/types/union";
 import {
   labourTightnessScoreFromTightness,
   nationalTightnessWorkerWeighted,
@@ -33,7 +29,6 @@ import {
   openBargainingCampaign,
   proposeBargainingMediation,
   respondToBargainingMediation,
-  settleBargainingCampaign,
   settleMediatedBargainingCampaign,
   validateBargainingMandate,
   validateBargainingTerms,
@@ -43,9 +38,6 @@ import { strikeCallCost, STRIKE_CALL_MIN_UNIONIZATION } from "@/lib/unions/union
 import { realWageIndex } from "@/lib/labour/unionization";
 import { STRIKE_EXPECTATION_GAP_THRESHOLD } from "@/lib/labour/strikes";
 import { rejectIfTurnProcessing, resolveOwnedUnion, type UnionActionResult } from "./unionActions";
-// Cycle with `./ratifySettlement` is deliberate and safe: that module settles
-// through `persistBargainingSettlement` here, this one opens a ballot there,
-// and both references are resolved at call time, never at module init.
 import { openSettlementRatification } from "./ratifySettlement";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -55,16 +47,14 @@ import { unionsCollection } from "@/lib/db/repositories/unions";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { bargainingCampaignsCollection } from "@/lib/db/repositories/bargainingCampaigns";
 import { collectiveAgreementsCollection } from "@/lib/db/repositories/collectiveAgreements";
+import {
+  campaignResult,
+  persistBargainingSettlement,
+  persistSettlementOutcome,
+  restoreEscalationExpectations,
+} from "./bargainingSettlement";
 
-function campaignResult(campaign: BargainingCampaign): Extract<UnionActionResult, { ok: true }> {
-  return {
-    ok: true,
-    status: 200,
-    campaignId: campaign._id.toString(),
-    campaignStatus: campaign.status,
-    currentOffer: campaign.currentOffer,
-  };
-}
+export { persistBargainingSettlement, restoreEscalationExpectations } from "./bargainingSettlement";
 
 /**
  * State cost-of-living for every state the locals sit in. The grievance term
@@ -212,6 +202,8 @@ export interface BargainingPhasePreload {
   employerKnownToExist: boolean;
   noActiveAgreement: boolean;
   lastEndedAtTurn: ReadonlyMap<string, number>;
+  locals?: readonly MandateLocal[];
+  costOfLivingByState?: Map<string, number>;
 }
 
 export function bargainingPairKey(unionId: ObjectId, employerId: ObjectId): string {
@@ -342,16 +334,17 @@ export async function openBargainingCampaignFromLiveConditions(
     preloaded?.employerKnownToExist
       ? Promise.resolve({ _id: employerId })
       : corporationsCollection(db).findOne({ _id: employerId }, { projection: { _id: 1 } }),
-    corporateSectorsCollection(db)
-      .find(
-        {
-          corporationId: employerId,
-          countryId: union.countryId,
-          sectorType: union.sectorType,
-        },
-        { projection: MANDATE_LOCAL_PROJECTION }
-      )
-      .toArray(),
+    preloaded?.locals ??
+      corporateSectorsCollection(db)
+        .find(
+          {
+            corporationId: employerId,
+            countryId: union.countryId,
+            sectorType: union.sectorType,
+          },
+          { projection: MANDATE_LOCAL_PROJECTION }
+        )
+        .toArray(),
     preloaded?.noActiveAgreement
       ? Promise.resolve(null)
       : collectiveAgreementsCollection(db).findOne({
@@ -412,7 +405,8 @@ export async function openBargainingCampaignFromLiveConditions(
     treasury: union.treasury,
     laborTightness: macro.laborTightness,
     lawSupport: macro.lawSupport,
-    costOfLivingByState: await memoCostOfLiving(db, sectors, readCache),
+    costOfLivingByState:
+      preloaded?.costOfLivingByState ?? (await memoCostOfLiving(db, sectors, readCache)),
   });
   const now = new Date();
   const campaign = openBargainingCampaign({
@@ -479,14 +473,27 @@ export async function persistBargainingCounter(
     now: new Date(),
   });
   if ("ok" in next) return { ...next, status: 400 };
-  const result = await bargainingCampaignsCollection(db).updateOne(
-    {
+  const { filter, update } = bargainingCounterWrite(campaign, next, currentTurn);
+  const result = await bargainingCampaignsCollection(db).updateOne(filter, update);
+  if (result.modifiedCount === 0) {
+    return { ok: false, status: 409, error: "Campaign state changed. Reload and try again." };
+  }
+  return campaignResult(next);
+}
+
+function bargainingCounterWrite(
+  campaign: BargainingCampaign,
+  next: BargainingCampaign,
+  currentTurn: number
+) {
+  return {
+    filter: {
       _id: campaign._id,
       status: campaign.status,
       "currentOffer.revision": campaign.currentOffer.revision,
       "ratification.status": campaign.ratification?.status ?? { $exists: false },
     },
-    {
+    update: {
       $set: {
         currentOffer: next.currentOffer,
         lastActionTurn: next.lastActionTurn,
@@ -500,12 +507,27 @@ export async function persistBargainingCounter(
         }),
       },
       $push: { offers: next.currentOffer },
-    }
-  );
-  if (result.modifiedCount === 0) {
-    return { ok: false, status: 409, error: "Campaign state changed. Reload and try again." };
-  }
-  return campaignResult(next);
+    },
+  };
+}
+
+export async function persistBargainingCounters(
+  db: Db,
+  counters: readonly {
+    campaign: BargainingCampaign;
+    proposedBy: "union" | "employer";
+    terms: BargainingTerms;
+  }[],
+  currentTurn: number
+): Promise<number> {
+  const now = new Date();
+  const ops = counters.flatMap(({ campaign, proposedBy, terms }) => {
+    const next = counterBargainingOffer({ campaign, proposedBy, terms, currentTurn, now });
+    return "ok" in next ? [] : [{ updateOne: bargainingCounterWrite(campaign, next, currentTurn) }];
+  });
+  if (ops.length === 0) return 0;
+  const result = await bargainingCampaignsCollection(db).bulkWrite(ops, { ordered: false });
+  return result.modifiedCount;
 }
 
 async function persistBargainingDispute(
@@ -530,110 +552,6 @@ async function persistBargainingDispute(
     return { ok: false, status: 409, error: "Campaign state changed. Reload and try again." };
   }
   return campaignResult(next);
-}
-
-/**
- * Put shop-floor expectations back where they were before this campaign forced
- * them up. Escalation raises `workerExpectationIndex` above the strike trigger
- * to start a strike on demand; left in place after the campaign ends, that one
- * payment buys a local that re-strikes on its own after every cooldown, for
- * free, forever.
- */
-export async function restoreEscalationExpectations(
-  db: Db,
-  campaign: Pick<BargainingCampaign, "escalationExpectations">,
-  session?: ClientSession
-): Promise<number> {
-  const recorded = campaign.escalationExpectations ?? [];
-  if (recorded.length === 0) return 0;
-  const result = await corporateSectorsCollection(db).bulkWrite(
-    recorded.map((entry) => ({
-      updateOne: {
-        filter: { _id: entry.sectorId },
-        update:
-          entry.previousExpectationIndex == null
-            ? { $unset: { workerExpectationIndex: "" } }
-            : { $set: { workerExpectationIndex: entry.previousExpectationIndex } },
-      },
-    })),
-    { session }
-  );
-  return result.modifiedCount;
-}
-
-async function persistSettlementOutcome(
-  db: Db,
-  campaign: BargainingCampaign,
-  settled: {
-    campaign: BargainingCampaign;
-    agreement: CollectiveAgreement;
-  },
-  currentTurn: number
-): Promise<UnionActionResult> {
-  const claimCampaign = async (session?: ClientSession) => {
-    const result = await bargainingCampaignsCollection(db).updateOne(
-      {
-        _id: campaign._id,
-        status: campaign.status,
-        "currentOffer.revision": campaign.currentOffer.revision,
-        ...(campaign.mediation && { "mediation.updatedAt": campaign.mediation.updatedAt }),
-      },
-      {
-        $set: {
-          status: "settled",
-          settledAgreementId: settled.agreement._id,
-          endedAtTurn: currentTurn,
-          lastActionTurn: currentTurn,
-          updatedAt: settled.campaign.updatedAt,
-          ...(settled.campaign.mediation && { mediation: settled.campaign.mediation }),
-        },
-      },
-      { session }
-    );
-    if (result.modifiedCount === 0) throw new Error("CAMPAIGN_CHANGED");
-  };
-  const insertAgreement = (session?: ClientSession) =>
-    collectiveAgreementsCollection(db).insertOne(settled.agreement, { session });
-  // The agreement is the wage floor; it is NOT written into `sector.wageLevel`.
-  // Writing it there makes the raise permanent, because nothing lowers the
-  // field again when the agreement expires — the union would ratchet pay up
-  // one campaign at a time and the term length would mean nothing. The
-  // corporation turn applies the floor on top of the employer's own wage level
-  // for exactly as long as the agreement is active.
-
-  try {
-    await runWithDbSession(db, async (session) => {
-      await claimCampaign(session);
-      await insertAgreement(session);
-      await restoreEscalationExpectations(db, campaign, session);
-    });
-  } catch (error) {
-    if (error instanceof Error && error.message === "CAMPAIGN_CHANGED") {
-      return { ok: false, status: 409, error: "Campaign state changed. Reload and try again." };
-    }
-    throw error;
-  }
-  return {
-    ...campaignResult(settled.campaign),
-    agreementId: settled.agreement._id.toString(),
-    expiresAtTurn: settled.agreement.expiresAtTurn,
-  };
-}
-
-export async function persistBargainingSettlement(
-  db: Db,
-  campaign: BargainingCampaign,
-  acceptedBy: "union" | "employer",
-  currentTurn: number
-): Promise<UnionActionResult> {
-  const settled = settleBargainingCampaign({
-    campaign,
-    acceptedBy,
-    currentTurn,
-    now: new Date(),
-  });
-  if (!settled.ok) return { ...settled, status: 400 };
-  return persistSettlementOutcome(db, campaign, settled, currentTurn);
 }
 
 export async function persistBargainingMediationAction(

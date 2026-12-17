@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireModerator } from "@/lib/api/requireModerator";
 import { handleRouteError } from "@/lib/api/errors";
-import type { ModAuditLogEntry } from "@/lib/db/types";
+import type { ModAuditLogEntry } from "@/lib/db/types/modAuditLog";
 import { modAuditLogCollection } from "@/lib/db/repositories/modAuditLog";
 
 // GET /api/moderator/audit-log — list mod action audit log.

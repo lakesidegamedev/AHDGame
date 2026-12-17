@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { PartyOrgDisplay } from "@/components/state/StatePageTabsTypes";
 import { getStateLean } from "@/lib/utils/demographics";
 

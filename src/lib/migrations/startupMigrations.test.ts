@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 
 const { runMigrationsMock } = vi.hoisted(() => ({
@@ -24,6 +24,10 @@ const db = { collection: vi.fn(() => ({ findOne })) } as unknown as Db;
 beforeEach(() => {
   runMigrationsMock.mockClear();
   findOne.mockReset().mockResolvedValue(null);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("runRequiredStartupMigrations", () => {
@@ -78,6 +82,10 @@ describe("runRequiredStartupMigrations", () => {
       "2026-11-21-faq-party-leadership",
       "wartime-crisis-description",
       "crisis-fade-descriptions",
+      "2026-12-01-funded-price-pace-decouple",
+      "2026-12-14-unify-reset-treasury-cash",
+      "2026-12-14-recover-treasury-receipts",
+      "2026-12-16-founding-limit-wiki",
     ]);
     expect(REQUIRED_STARTUP_MIGRATIONS.every((migration) => migration.idempotent)).toBe(true);
     expect(runMigrationsMock).toHaveBeenNthCalledWith(1, db, {
@@ -92,6 +100,27 @@ describe("runRequiredStartupMigrations", () => {
     });
     expect(REQUIRED_STARTUP_INDEX_MIGRATIONS.every((migration) => migration.idempotent)).toBe(true);
     expect(runMigrationsMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    "2026-12-01-cabinet-directives-index",
+    "2026-12-01-npp-public-positions-index",
+    "2026-12-16-turn-report-indexes",
+    "2026-12-16-turn-queue-indexes",
+    "2026-12-16-turn-history-indexes",
+  ])("recreates %s after resets", async (migrationId) => {
+    await runRequiredStartupMigrations(db);
+    expect(REQUIRED_STARTUP_INDEX_MIGRATIONS.map((migration) => migration.id)).toContain(
+      migrationId
+    );
+    expect(runMigrationsMock).toHaveBeenNthCalledWith(
+      2,
+      db,
+      expect.objectContaining({
+        only: expect.arrayContaining([migrationId]),
+        force: true,
+      })
+    );
   });
 
   it("recreates the ledger turn-order index on every boot, past its marker", async () => {
@@ -128,5 +157,20 @@ describe("runRequiredStartupMigrations", () => {
     findOne.mockResolvedValue({ preset: "2027-default", currentTurn: 55 });
     await runRequiredStartupMigrations(db);
     expect(runMigrationsMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("gates appropriations sponsor and period index migrations behind AHD_APPROPRIATIONS_START_TURN", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "");
+    await runRequiredStartupMigrations(db);
+    const offOnly = runMigrationsMock.mock.calls[1]?.[1]?.only as string[];
+    expect(offOnly).not.toContain("2026-12-07-federal-appropriations-sponsors");
+    expect(offOnly).not.toContain("2026-12-07-appropriations-period-indexes");
+
+    runMigrationsMock.mockClear();
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    await runRequiredStartupMigrations(db);
+    const onOnly = runMigrationsMock.mock.calls[1]?.[1]?.only as string[];
+    expect(onOnly).toContain("2026-12-07-federal-appropriations-sponsors");
+    expect(onOnly).toContain("2026-12-07-appropriations-period-indexes");
   });
 });

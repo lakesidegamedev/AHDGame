@@ -1,5 +1,7 @@
 "use client";
 
+import type { Topology, GeometryCollection } from "topojson-specification";
+
 import { useState, useEffect, useRef } from "react";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { WorldTradeLedger } from "@/lib/trade/queries/worldTradeLedger";
@@ -47,22 +49,18 @@ export default function MapView({ ledger }: { ledger: WorldTradeLedger }) {
     cancelledRef.current = false;
     async function load() {
       try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const [d3, topojson]: [any, any] = await Promise.all([
-          import("d3-geo"),
-          import("topojson-client"),
-        ]);
+        const [d3, topojson] = await Promise.all([import("d3-geo"), import("topojson-client")]);
         if (cancelledRef.current) return;
         const resp = await fetch(WORLD_GEO_URL);
-        const topo = await resp.json();
+        const topo: Topology<{ countries: GeometryCollection }> = await resp.json();
         if (cancelledRef.current) return;
         const geojson = topojson.feature(topo, topo.objects.countries);
         const proj = d3.geoEqualEarth().fitSize([SVG_W, SVG_H], { type: "Sphere" });
         const pathGen = d3.geoPath(proj);
         const nextPaths: Array<{ id: string; d: string }> = [];
         const nextCentroids = new Map<string, [number, number]>();
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        for (const f of geojson.features as any[]) {
+
+        for (const f of geojson.features) {
           const id = String(f.id);
           const d = pathGen(f);
           if (d) nextPaths.push({ id, d });
@@ -77,8 +75,8 @@ export default function MapView({ ledger }: { ledger: WorldTradeLedger }) {
         // Europe inset: a projection zoomed to the clustered European playable
         // countries. All features are reprojected through it (neighbours show as
         // dim context) and clipped to the inset box at render time.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const europeFeatures = (geojson.features as any[]).filter((f) =>
+
+        const europeFeatures = geojson.features.filter((f) =>
           EUROPE_INSET.has(ISO_NUMERIC_TO_COUNTRY[String(f.id)] ?? "")
         );
         const nextInsetPaths: Array<{ id: string; d: string }> = [];
@@ -92,8 +90,8 @@ export default function MapView({ ledger }: { ledger: WorldTradeLedger }) {
             { type: "FeatureCollection", features: europeFeatures }
           );
           const insetGen = d3.geoPath(insetProj);
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          for (const f of geojson.features as any[]) {
+
+          for (const f of geojson.features) {
             const id = String(f.id);
             const d = insetGen(f);
             if (d) nextInsetPaths.push({ id, d });

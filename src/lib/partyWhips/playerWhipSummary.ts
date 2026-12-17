@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { BillWhip, PlayerWhipMode, WhipIssuerRole } from "@/lib/db/types";
+import type { BillWhip, PlayerWhipMode, WhipIssuerRole } from "@/lib/db/types/billWhip";
 import { resolveWhipIssuerRoleKey } from "./issuerRole";
 
 export type PlayerWhipIssuerRole = WhipIssuerRole;

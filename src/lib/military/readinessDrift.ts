@@ -57,11 +57,20 @@ export const ARREARS_READINESS_WEIGHT = 0.35;
 export function readinessBaselineOf(
   posture: string,
   arrearsRatio = 0,
-  tier?: string | null
+  tier?: string | null,
+  arsenalSuppression = 0
 ): number {
   const base =
     POSTURE_READINESS_BASELINE[posture as Posture] ?? POSTURE_READINESS_BASELINE.standard;
   const tierMult = TIER_FORCE_MODIFIER[tier ?? "standard"]?.readinessMult ?? 1;
   const ratio = Math.min(1, Math.max(0, arrearsRatio));
-  return Math.min(100, Math.round(base * tierMult * (1 - ratio * ARREARS_READINESS_WEIGHT)));
+  // `arsenalSuppression` is the share of readiness the unmet materiel reserve costs. It
+  // scales the same target arrears do, so a country that fills its store climbs back
+  // without any repair action. Floored at half the baseline: a bad input must never drive
+  // the target to zero and strand a formation there.
+  const suppression = Math.min(0.5, Math.max(0, arsenalSuppression));
+  return Math.min(
+    100,
+    Math.round(base * tierMult * (1 - ratio * ARREARS_READINESS_WEIGHT) * (1 - suppression))
+  );
 }

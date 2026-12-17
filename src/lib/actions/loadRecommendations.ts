@@ -5,7 +5,11 @@ import { generateRecommendations, type ActionRecommendation } from "@/lib/action
 import { hasVotedOnAnyBill } from "@/lib/onboarding/checklist";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
-import type { Character, State, PartyBudget, PoliticalParty, StatePartyOrg } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PartyBudget } from "@/lib/db/types/partyBudget";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { ElectionCandidate } from "@/lib/db/types/election";
 import { type CountryId } from "@/lib/constants/countries";
 import { findPartyBudgetForScope } from "@/lib/partyBudgetGuards";

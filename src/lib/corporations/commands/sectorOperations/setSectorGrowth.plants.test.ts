@@ -75,7 +75,7 @@ describe("setSectorGrowth — retired at plants", () => {
     for (const body of [{ targetGrowthRate: 8, preview: true }, { targetGrowthRate: 8 }]) {
       const res = await setSectorGrowth(req(body), { params });
       expect(res.status).toBe(400);
-      expect((await res.json()).error).toMatch(/Build capacity/);
+      expect((await res.json()).error).toMatch(/Build plants/);
     }
     expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
   });

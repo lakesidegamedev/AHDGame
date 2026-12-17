@@ -5,7 +5,7 @@ import {
   CONFIDENCE_FORCED_LIQUIDATION_PENALTY,
   computeConfidence,
   type ConfidenceInput,
-} from "../confidence";
+} from "../rules/confidence";
 
 function baseInput(overrides: Partial<ConfidenceInput> = {}): ConfidenceInput {
   return {

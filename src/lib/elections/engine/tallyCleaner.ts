@@ -6,7 +6,8 @@
 
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Election, ElectionVoteTally } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { RU_1991_ECONOMIC_REGION_POPULATION } from "@/lib/countries/ru/data/ruPopulation1991";
 import { invalidateSuspendEndorsementsForWithdrawnCandidate } from "@/lib/campaigns/suspendEndorseLifecycle";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";

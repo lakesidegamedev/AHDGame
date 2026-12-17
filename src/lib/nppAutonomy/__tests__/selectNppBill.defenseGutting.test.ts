@@ -23,7 +23,8 @@
  * real dovish lean — the Austria/Ireland case) must still be able to.
  */
 import { describe, expect, it } from "vitest";
-import type { LegislationPolicyOption, LegislationType, NPP } from "@/lib/db/types";
+import type { LegislationPolicyOption, LegislationType } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
 import { selectNppBill, type ConditionsSignal } from "../selectNppBill";
 
 // The real 5-option armed-forces ladder from us.defense.armedForces.primary

@@ -14,8 +14,10 @@
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { SectorBuildOrder } from "@/lib/db/types";
 import { deliveredFraction } from "@/lib/corporations/buildDelivery";
+import { minAcceleratedRemainingTurns } from "@/lib/corporations/rules/capexPacing";
+import { isMaterialBuildOrder } from "@/lib/corporations/rules/materialCapex";
 
-export const SHORTAGE_BUILD_UNMET_THRESHOLD = 0.25;
+export const SHORTAGE_BUILD_UNMET_THRESHOLD = 0.1;
 export const SHORTAGE_BUILD_TIME_FACTOR = 0.5;
 
 /** Output-rate-weighted unmet share of the books a sector sells into, 0..1. */
@@ -48,15 +50,28 @@ export function acceleratedBuildWindow(
   factor: number = SHORTAGE_BUILD_TIME_FACTOR
 ): { startTurn: number; onlineTurn: number } | null {
   if (order.accelerated === true) return null;
+  // Material-gated orders enable double-shift material procurement (`accelerated: true`)
+  // without rewriting calendar dates or conjuring undelivered materials.
+  if (isMaterialBuildOrder(order)) {
+    const deliveredNow = deliveredFraction(order, currentTurn);
+    if (!(deliveredNow < 1)) return null;
+    return { startTurn: order.startTurn, onlineTurn: order.onlineTurn };
+  }
   const remaining = order.onlineTurn - currentTurn;
   if (!(remaining > 1)) return null;
-  const onlineTurn = currentTurn + Math.max(1, Math.ceil(remaining * factor));
+  const deliveredNow = deliveredFraction(order, currentTurn);
+  const minRemaining = minAcceleratedRemainingTurns({
+    unitsOrdered: order.unitsOrdered,
+    plantUnits: order.plantUnits,
+    undeliveredFraction: 1 - deliveredNow,
+  });
+  const onlineTurn = currentTurn + Math.max(minRemaining, Math.ceil(remaining * factor));
   if (!(onlineTurn < order.onlineTurn)) return null;
   if (!(order.onlineTurn - order.startTurn > 0)) {
     // No ramp window: nothing delivered yet, only the landing turn moves.
     return { startTurn: order.startTurn, onlineTurn };
   }
-  const f = deliveredFraction(order, currentTurn);
+  const f = deliveredNow;
   if (!(f < 1)) return null;
   // Solve (currentTurn - s') / (onlineTurn - s') = ramp for s', where ramp is
   // the share of the linear window done once any re-anchored base is removed.
@@ -103,6 +118,9 @@ export function shortageBuildSpeedupOps(args: {
             "buildQueue.$[o].startTurn": next.startTurn,
             "buildQueue.$[o].onlineTurn": next.onlineTurn,
             "buildQueue.$[o].accelerated": true,
+            // The completion turn the player was quoted, kept so the sector
+            // page can say what was brought forward.
+            "buildQueue.$[o].acceleratedFromTurn": order.onlineTurn,
             updatedAt: now,
           },
         },
@@ -144,7 +162,9 @@ export function fundedShortageBuildOps(args: {
   return args.sectors.flatMap((s) => {
     const pressure = s.pressure;
     if (s.mothballed === true || !(typeof pressure === "number" && pressure > 1)) return [];
-    const outstanding = (s.buildQueue ?? []).filter((o) => o.onlineTurn > args.currentTurn);
+    const outstanding = (s.buildQueue ?? []).filter(
+      (o) => isMaterialBuildOrder(o) || o.onlineTurn > args.currentTurn
+    );
     if (outstanding.length === 0) return [];
     return shortageBuildSpeedupOps({
       sectorId: s._id,

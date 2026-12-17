@@ -1,16 +1,13 @@
+import { logger } from "@/lib/observability/logger";
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { applyFinancialFiscalResponse } from "./financialCrisisFiscalResponse";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import type { Crisis, CrisisDecisionOption, CrisisInteraction } from "@/lib/db/types/crisis";
-import type {
-  Bill,
-  BillChamber,
-  BargainingCampaign,
-  Character,
-  CollectiveAgreement,
-  CorporateSector,
-  Union,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { Bill, BillChamber } from "@/lib/db/types/legislation";
+import type { BargainingCampaign, CollectiveAgreement, Union } from "@/lib/db/types/union";
 import type { NationalizeProvision } from "@/lib/db/types/legislation";
 import type { DocketCase } from "@/lib/db/types/scotus";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
@@ -52,6 +49,7 @@ import {
 import { announceVietnamMove } from "@/lib/crises/vietnamWire";
 import { ALL_CRISIS_TEMPLATES } from "@/lib/crises/templates";
 import { createCrisisFromTemplate } from "@/lib/crises/createCrisisFromTemplate";
+import { isTemplateAllowedInYear } from "@/lib/crises/crisisEraWindow";
 import { WARSAW_PACT_SATELLITE_COUNTRY_IDS } from "@/lib/crises/warsawPactSatellites";
 import { runUnionBanStrikeResponse } from "@/lib/crises/unionBanStrike";
 import { applyWarEmergencyResponse } from "@/lib/crises/warEmergencyResponse";
@@ -66,7 +64,6 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-import { billsCollection } from "@/lib/db/repositories/bills";
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { unionsCollection } from "@/lib/db/repositories/unions";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
@@ -129,7 +126,7 @@ async function executiveNationalize(ctx: CrisisActionContext, sectorType: string
     .find({ countryId: ctx.countryId as CountryId, ...laneFilter(sectorType) })
     .toArray();
   if (sectors.length === 0) {
-    console.warn(`[crisis] executiveNationalize: no ${sectorType} sectors in ${ctx.countryId}`);
+    logger.warn("crisis", `executiveNationalize: no ${sectorType} sectors in ${ctx.countryId}`);
     return;
   }
 
@@ -170,13 +167,14 @@ async function executiveNationalize(ctx: CrisisActionContext, sectorType: string
       takenSectorIds.push(result.resultingSectorId);
       taken++;
     } catch (err) {
-      console.error(`[crisis] executive taking of sector ${sector._id.toString()} failed:`, err);
+      logger.error("crisis", `executive taking of sector ${sector._id.toString()} failed:`, err);
     }
   }
 
   if (taken === 0) {
-    console.warn(
-      `[crisis] executiveNationalize: no eligible ${sectorType} targets in ${ctx.countryId}`
+    logger.warn(
+      "crisis",
+      `executiveNationalize: no eligible ${sectorType} targets in ${ctx.countryId}`
     );
     return;
   }
@@ -229,8 +227,9 @@ async function spawnNationalizationChallenge(
   // SCOTUS is US-only. A challenge in any other country has no
   // bench to hear it.
   if (!countryHasFeature("usLib", ctx.countryId)) {
-    console.warn(
-      `[crisis] scotusChallenge skipped: SCOTUS docket is US-only (country ${ctx.countryId}).`
+    logger.warn(
+      "crisis",
+      `scotusChallenge skipped: SCOTUS docket is US-only (country ${ctx.countryId}).`
     );
     return;
   }
@@ -316,7 +315,7 @@ async function emergencyNationalizeBill(
   const country = ctx.countryId as CountryId;
   const config = COUNTRY_CONFIGS[country];
   if (!config) {
-    console.warn(`[crisis] emergencyNationalizeBill: unknown country ${ctx.countryId}`);
+    logger.warn("crisis", `emergencyNationalizeBill: unknown country ${ctx.countryId}`);
     return;
   }
   const label = sectorLabelFor(sectorType);
@@ -365,7 +364,7 @@ async function emergencyNationalizeBill(
     updatedAt: now,
   };
 
-  await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+  await insertOpenBill(db, bill);
   await logWireEvent(
     "crisis_outcome",
     `EMERGENCY BILL: ${ctx.countryId} moves to nationalize the ${label} industry`
@@ -393,7 +392,7 @@ async function concessionBill(
   const country = ctx.countryId as CountryId;
   const config = COUNTRY_CONFIGS[country];
   if (!config) {
-    console.warn(`[crisis] concessionBill: unknown country ${ctx.countryId}`);
+    logger.warn("crisis", `concessionBill: unknown country ${ctx.countryId}`);
     return;
   }
   const chamberKey = config.legislature.lowerChamber.key as BillChamber;
@@ -434,7 +433,7 @@ async function concessionBill(
     updatedAt: now,
   };
 
-  await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+  await insertOpenBill(db, bill);
   await logWireEvent("crisis_outcome", `BILL INTRODUCED: ${ctx.countryId} moves on "${title}"`);
 }
 
@@ -533,8 +532,9 @@ async function openCrisisDispute(
       if ("ok" in disputed) continue;
 
       await bargainingCampaignsCollection(db).replaceOne({ _id: disputed._id }, disputed);
-      console.log(
-        `[crisis] openBargaining: opened a ${sectorType} dispute in ${ctx.countryId} for the government to broker`
+      logger.info(
+        "crisis",
+        `openBargaining: opened a ${sectorType} dispute in ${ctx.countryId} for the government to broker`
       );
       return disputed;
     }
@@ -560,7 +560,7 @@ async function openBargaining(ctx: CrisisActionContext, sectorType: string): Pro
     .find({ countryId: ctx.countryId as CountryId, ...laneFilter(sectorType) })
     .toArray();
   if (unions.length === 0) {
-    console.warn(`[crisis] openBargaining: no union for ${sectorType} in ${ctx.countryId}`);
+    logger.warn("crisis", `openBargaining: no union for ${sectorType} in ${ctx.countryId}`);
     return;
   }
 
@@ -570,8 +570,9 @@ async function openBargaining(ctx: CrisisActionContext, sectorType: string): Pro
   });
   const campaign = existing ?? (await openCrisisDispute(ctx, unions, sectorType));
   if (!campaign) {
-    console.warn(
-      `[crisis] openBargaining: no dispute to mediate for ${sectorType} in ${ctx.countryId}, and none could be opened`
+    logger.warn(
+      "crisis",
+      `openBargaining: no dispute to mediate for ${sectorType} in ${ctx.countryId}, and none could be opened`
     );
     return;
   }
@@ -582,8 +583,9 @@ async function openBargaining(ctx: CrisisActionContext, sectorType: string): Pro
     governmentIntervention: true,
   });
   if (!availability.available) {
-    console.warn(
-      `[crisis] openBargaining: mediation unavailable (${availability.reason}) for campaign ${campaign._id.toString()}`
+    logger.warn(
+      "crisis",
+      `openBargaining: mediation unavailable (${availability.reason}) for campaign ${campaign._id.toString()}`
     );
     return;
   }
@@ -596,7 +598,7 @@ async function openBargaining(ctx: CrisisActionContext, sectorType: string): Pro
     ctx.currentTurn
   );
   if (!result.ok) {
-    console.warn(`[crisis] openBargaining: mediation request rejected: ${result.error}`);
+    logger.warn("crisis", `openBargaining: mediation request rejected: ${result.error}`);
     return;
   }
 
@@ -629,7 +631,7 @@ async function settleWageFloor(ctx: CrisisActionContext, sectorType: string): Pr
     )
     .toArray();
   if (sectors.length === 0) {
-    console.warn(`[crisis] settleWageFloor: no ${sectorType} sectors in ${ctx.countryId}`);
+    logger.warn("crisis", `settleWageFloor: no ${sectorType} sectors in ${ctx.countryId}`);
     return;
   }
 
@@ -685,8 +687,13 @@ async function spawnFollowUpCrisis(
 
   const template = ALL_CRISIS_TEMPLATES[action.templateKey];
   if (!template) {
-    console.warn(`[crisis] spawnFollowUpCrisis: unknown template ${action.templateKey}`);
+    logger.warn("crisis", `spawnFollowUpCrisis: unknown template ${action.templateKey}`);
     return;
+  }
+
+  if (template.fromYear != null || template.untilYear != null) {
+    const gameState = await getGameState(db);
+    if (!isTemplateAllowedInYear(template, gameState?.currentYear)) return;
   }
 
   let targetCountryId: string;
@@ -751,7 +758,7 @@ async function vietnamSupport(ctx: CrisisActionContext): Promise<void> {
   const { db } = ctx;
   const side = vietnamSideForCountry(ctx.countryId);
   if (!side) {
-    console.warn(`[crisis] vietnamSupport: ${ctx.countryId} is not on the Vietnam ladder`);
+    logger.warn("crisis", `vietnamSupport: ${ctx.countryId} is not on the Vietnam ladder`);
     return;
   }
 
@@ -810,7 +817,7 @@ async function vietnamDeescalate(ctx: CrisisActionContext): Promise<void> {
   const { db } = ctx;
   const side = vietnamSideForCountry(ctx.countryId);
   if (!side) {
-    console.warn(`[crisis] vietnamDeescalate: ${ctx.countryId} is not on the Vietnam ladder`);
+    logger.warn("crisis", `vietnamDeescalate: ${ctx.countryId} is not on the Vietnam ladder`);
     return;
   }
 
@@ -978,8 +985,9 @@ export async function runCrisisOptionAction(ctx: CrisisActionContext): Promise<C
         break;
     }
   } catch (err) {
-    console.error(
-      `[crisis] option action ${action.kind} failed for crisis ${ctx.crisis._id.toString()}:`,
+    logger.error(
+      "crisis",
+      `option action ${action.kind} failed for crisis ${ctx.crisis._id.toString()}:`,
       err
     );
   }

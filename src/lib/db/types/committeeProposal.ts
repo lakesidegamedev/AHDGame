@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /** Axes a position shift can be proposed on. Both are read by the engines. */
 export type PositionShiftAxis = "economic" | "social";
@@ -30,7 +30,10 @@ export interface CommitteeProposal {
     | "transactionApprovalMode"
     | "fundsApprovalPolicy"
     | "fundsTransactionVote"
-    | "campaignerAppointment";
+    | "campaignerAppointment"
+    | "interimChairAppointment"
+    | "expelMember"
+    | "unbanMember";
   status: "open" | "passed" | "rejected" | "expired";
   /** Always the proposing party's ObjectId */
   partyId: ObjectId;
@@ -71,7 +74,7 @@ export interface CommitteeProposal {
   /** Populated for type === "electionMethod" */
   electionMethod?: { method: "party" | "committee" | "influence" };
   /** Populated for type === "electionDuration" */
-  electionDuration?: { durationTurns: number };
+  electionDuration?: { durationTurns: number; leadershipOnly?: boolean };
   /**
    * Populated for type === "removeOfficeHolder".
    *
@@ -109,6 +112,11 @@ export interface CommitteeProposal {
    * has to be able to fill vacated slots immediately.
    */
   campaignerAppointment?: { targetCharacterId: ObjectId };
+  interimChairAppointment?: {
+    targetCharacterId: ObjectId;
+    vacancyId: ObjectId;
+    electionId: ObjectId;
+  };
   /**
    * Populated for type === "transactionApprovalMode".
    *
@@ -128,6 +136,16 @@ export interface CommitteeProposal {
     } | null;
   };
   fundsTransactionVote?: { transactionId: ObjectId; amount: number; targetCharacterId: ObjectId };
+  /**
+   * Populated for type === "expelMember". Expels a regular member from the
+   * party and places a permanent rejoin ban until revoked by Chair or committee.
+   */
+  expelMember?: { targetCharacterId: ObjectId; reason?: string };
+  /**
+   * Populated for type === "unbanMember". Lifts a permanent expulsion ban on
+   * this party so the target character may rejoin.
+   */
+  unbanMember?: { targetCharacterId: ObjectId };
 
   /** Proposing committee votes — used by all proposal types */
   proposingVotes: CommitteeProposalVote[];

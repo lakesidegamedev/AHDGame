@@ -10,8 +10,8 @@ import { withdrawAllCandidatesForUser } from "@/lib/elections/withdrawBannedCand
 import { cleanupPartyElectionsForBannedUser } from "@/lib/elections/cleanupPartyElectionsForBannedUser";
 import { vacatePartyLeadershipForBannedUser } from "@/lib/elections/vacatePartyLeadershipForBannedUser";
 import { stripPartyMembershipForBannedUser } from "@/lib/account/stripPartyMembershipForBannedUser";
-import type { User } from "@/lib/db/types";
 import { loadUserCharacterAndCeoCorpIds } from "@/lib/account/loadUserCharacterAndCeoCorpIds";
+import { clearAccountBan } from "@/lib/account/clearAccountBan";
 import { syncSuspiciousFlagsForBanState } from "@/lib/account/syncSuspiciousFlagsForBanState";
 import { invalidateCachedUser } from "@/lib/auth/userDocCache";
 import { usersCollection } from "@/lib/db/repositories/users";
@@ -70,27 +70,11 @@ export async function POST(request: Request) {
       await cleanupPartyElectionsForBannedUser(db, objectId);
       await vacatePartyLeadershipForBannedUser(db, objectId);
       await stripPartyMembershipForBannedUser(db, objectId);
+      invalidateCachedUser(userId);
+      await syncSuspiciousFlagsForBanState(db, objectId, true);
     } else {
-      await usersCollection(db).updateOne(
-        { _id: objectId },
-        {
-          $set: { isBanned: false, updatedAt: new Date() },
-          $unset: {
-            banReason: "",
-            bannedAt: "",
-            bannedShareReleaseProcessedAt: "",
-            bannedShareReleaseCorporationIds: "",
-          },
-        }
-      );
+      await clearAccountBan(db, objectId);
     }
-
-    // Drop the cached user doc so ban takes effect on the next request instead
-    // of waiting out the userDocCache TTL.
-    invalidateCachedUser(userId);
-
-    // Resolve suspicious flags on ban; restore ban-resolved flags on unban.
-    await syncSuspiciousFlagsForBanState(db, objectId, ban);
 
     await createModAuditLog({
       moderatorId: moderator.userId,

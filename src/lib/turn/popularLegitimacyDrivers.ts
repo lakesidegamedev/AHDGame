@@ -9,8 +9,10 @@
  * worst-case totals around -4 on a disaster turn.
  */
 import { clamp } from "@/lib/numeric/rules";
-import type { PopularMoodAxisProfile } from "@/lib/constants/popularMoodProfiles";
-import { POPULAR_MOOD_AXES } from "@/lib/constants/popularMoodProfiles";
+import {
+  type PopularMoodAxisProfile,
+  POPULAR_MOOD_AXES,
+} from "@/lib/countries/cn/data/popularMoodProfiles";
 import { POPULAR_RECOVERY_RATE, POPULAR_RECOVERY_TARGET } from "./popularLegitimacy";
 import { repressionLegitimacyCost } from "@/lib/economy/commandEconomyState";
 

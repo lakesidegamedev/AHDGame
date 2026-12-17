@@ -10,7 +10,7 @@
  * the coastal export surge well advanced). `houseDistricts`/`stateSenateSeats`
  * are structural.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const cnRegions2007: State[] = [
   {

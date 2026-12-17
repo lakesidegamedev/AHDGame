@@ -1,4 +1,4 @@
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { CEO_INITIAL_SHARES, MIN_SHARE_PRICE } from "@/lib/constants/corporations";
 import { getEraFounderShares } from "@/lib/constants/sectorSeedEra";
 import { GOLDEN_SHARE_MAX, RENATIONALIZE_COOLDOWN_TURNS } from "./constants";

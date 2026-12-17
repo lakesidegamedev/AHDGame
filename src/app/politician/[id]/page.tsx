@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import { notFound, redirect } from "next/navigation";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { getDb } from "@/lib/mongodb";
 import {
   buildCharacterHref,

@@ -18,7 +18,9 @@ import {
   type NodeStatus,
   type DoctrineState,
 } from "@/lib/military/doctrineTree";
-import { SectionCard, Badge, Meter } from "../dossier";
+import { SectionCard } from "../dossier/SectionCard";
+import { Badge } from "../dossier/Badge";
+import { Meter } from "../dossier/Meter";
 import { useDoctrineState } from "./useDoctrineState";
 import { ActingLockNote, useActingLock } from "../ActingLock";
 

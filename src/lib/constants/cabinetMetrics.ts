@@ -1,6 +1,6 @@
 // src/lib/constants/cabinetMetrics.ts
 
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { getCabinetMechanics } from "./cabinetMechanics";
 import { COUNTRY_CONFIGS } from "./countries";
 import { getMetricDefinition } from "./metricDefinitions";
@@ -304,7 +304,7 @@ export const CABINET_METRIC_MAPPINGS: CabinetMetricMapping[] = [
         category: "environment",
         metricId: "airQuality",
         label: "Air Quality",
-        higherIsBetter: true,
+        higherIsBetter: false,
         format: "index",
         range: { min: 0, max: 100 },
       },
@@ -642,7 +642,7 @@ export const CABINET_METRIC_MAPPINGS: CabinetMetricMapping[] = [
         category: "environment",
         metricId: "airQuality",
         label: "Air Quality",
-        higherIsBetter: true,
+        higherIsBetter: false,
         format: "index",
         range: { min: 0, max: 100 },
       },

@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 
 export type FinancialTxType =
   | "producer_market_settlement"
@@ -150,6 +150,7 @@ export type FinancialTxType =
   // Admin / system
   | "admin_transfer"
   | "referral_reward"
+  | "wallet_stimulus"
   | "onboarding_reward" // one-time new-player checklist completion payout
   | "starting_capital" // endowment written onto a newly created character
   | "contest_prize" // weekly contest winner's cash prize

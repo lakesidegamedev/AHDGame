@@ -1,4 +1,4 @@
-import type { HistoricalSeat } from "@/lib/constants/historicalSeats";
+import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
 export const US_SENATE_BASE_2027: HistoricalSeat[] = [
   { state: "AL", officeType: "senate", party: "republican", senateClass: 2 },
   { state: "AL", officeType: "senate", party: "republican", senateClass: 3 },

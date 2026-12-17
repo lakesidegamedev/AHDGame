@@ -122,7 +122,7 @@ function parseResponse(raw: IpApiResponse, queriedIp: string): IpDetails {
     isVpn: raw.proxy ?? false,
     isProxy: raw.proxy ?? false,
     isHosting: raw.hosting ?? false,
-    raw: raw as unknown as Record<string, unknown>,
+    raw: { ...raw },
   };
 }
 

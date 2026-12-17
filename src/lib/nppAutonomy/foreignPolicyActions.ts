@@ -2,7 +2,7 @@ import { ObjectId, type Db } from "mongodb";
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import type { CountryId } from "@/lib/constants/countries";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import type { ProposalVoteRecord } from "@/lib/db/types/internationalOrganization";
 
 import { proposeOrganizationLegislation } from "@/lib/internationalOrganizations/commands/proposeLegislation";

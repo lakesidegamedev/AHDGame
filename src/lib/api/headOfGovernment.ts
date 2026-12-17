@@ -9,8 +9,8 @@ import {
 } from "@/lib/constants/countries";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getCountryState, primeCountryStates } from "@/lib/countryState";
+import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
-import type { ParliamentaryGovernment } from "@/lib/db/types/parliamentaryGovernment";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { parliamentaryGovernmentsCollection } from "@/lib/db/repositories/parliamentaryGovernments";
@@ -67,7 +67,12 @@ export async function getHeadOfGovernmentCharacterId(
 /** Resolve country heads together, sharing country-state, formation, and president reads. */
 export async function getHeadOfGovernmentCharacterIds(
   db: Db,
-  countryIds: readonly CountryId[]
+  countryIds: readonly CountryId[],
+  preloaded?: {
+    preset?: string;
+    formations: ReadonlyMap<string, Pick<GovernmentFormation, "pmCharacterId">>;
+    presidents: ReadonlyArray<Pick<ElectedOfficial, "countryId" | "characterId">>;
+  }
 ): Promise<Map<CountryId, ObjectId | null>> {
   const uniqueCountryIds = [...new Set(countryIds)];
   if (uniqueCountryIds.length === 0) return new Map();
@@ -82,7 +87,10 @@ export async function getHeadOfGovernmentCharacterIds(
   const presidentialCountries = uniqueCountryIds.filter(
     (countryId) => runtimeByCountry.get(countryId)?.governmentType === "presidential"
   );
-  const preset = presidentialCountries.length ? await getGameStatePreset(db) : undefined;
+  const preset =
+    preloaded || presidentialCountries.length === 0
+      ? preloaded?.preset
+      : await getGameStatePreset(db);
   const separatePmCountries = new Set(
     presidentialCountries.filter(
       (countryId) =>
@@ -100,27 +108,37 @@ export async function getHeadOfGovernmentCharacterIds(
   );
 
   const [formations, presidents] = await Promise.all([
-    formationCountries.length
+    !preloaded && formationCountries.length
       ? getGovernmentFormationsCollection(db)
-          .find({ _id: { $in: formationCountries } })
+          .find({ _id: { $in: formationCountries } }, { projection: { pmCharacterId: 1 } })
           .toArray()
       : Promise.resolve([]),
-    presidentCountries.length
+    !preloaded && presidentCountries.length
       ? electedOfficialsCollection(db)
-          .find({
-            countryId: { $in: presidentCountries },
-            officeType: "president",
-            characterId: { $ne: null },
-          })
+          .find(
+            {
+              countryId: { $in: presidentCountries },
+              officeType: "president",
+              characterId: { $ne: null },
+            },
+            { projection: { _id: 0, countryId: 1, characterId: 1 } }
+          )
           .toArray()
       : Promise.resolve([]),
   ]);
-  const formationByCountry = new Map(formations.map((formation) => [formation._id, formation]));
+  const formationByCountry =
+    preloaded?.formations ?? new Map(formations.map((formation) => [formation._id, formation]));
+  const presidentCountrySet = new Set(presidentCountries);
   const presidentByCountry = new Map<CountryId, ObjectId>();
-  for (const president of presidents) {
-    const countryId = president.countryId as CountryId;
-    if (president.characterId && !presidentByCountry.has(countryId)) {
-      presidentByCountry.set(countryId, president.characterId);
+  for (const president of preloaded?.presidents ?? presidents) {
+    const { countryId, characterId } = president;
+    if (
+      countryId &&
+      characterId &&
+      presidentCountrySet.has(countryId) &&
+      !presidentByCountry.has(countryId)
+    ) {
+      presidentByCountry.set(countryId, characterId);
     }
   }
 
@@ -129,7 +147,7 @@ export async function getHeadOfGovernmentCharacterIds(
   );
   const legacyGovernments = legacyCountries.length
     ? await parliamentaryGovernmentsCollection(db)
-        .find({ _id: { $in: legacyCountries } })
+        .find({ _id: { $in: legacyCountries } }, { projection: { pmCharacterId: 1 } })
         .toArray()
     : [];
   const legacyByCountry = new Map(

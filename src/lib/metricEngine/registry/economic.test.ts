@@ -103,6 +103,42 @@ describe("sectorGrowthNode (the cyclical signal — old gdpGrowth logic)", () =>
     );
   });
 
+  it("keeps booming industrial regions monotone above +100% YoY while keeping tiny founding bases gentle", () => {
+    // Mature industrial region (50% owned share) crossing +100% YoY physical growth:
+    // +95% and +137% both saturate at +15% owned signal rather than collapsing to +0.5%.
+    const mature95 = payload({
+      owned: [{ revenue: 500, currentGrowthRate: 0 }],
+      background: [{ revenue: 500 }],
+      plantsEnabled: true,
+      revenueEmaNow: 1950,
+      revenueTrendBaseline: { value: 1000, spanTurns: 48 },
+      outputEmaNow: 1950,
+      outputTrendBaseline: { value: 1000, spanTurns: 48 },
+    });
+    const mature137 = payload({
+      ...mature95,
+      revenueEmaNow: 2370,
+      outputEmaNow: 2370,
+    });
+    const g95 = sectorGrowthNode.compute!(ctx({ providers: { sectorRevenueTax: mature95 } }));
+    const g137 = sectorGrowthNode.compute!(ctx({ providers: { sectorRevenueTax: mature137 } }));
+    expect(g95).toBeCloseTo(0.5 * 15 + 0.5 * 0.5, 6);
+    expect(g137).toBeCloseTo(g95, 6);
+
+    // Newly founded region (1% owned share) ramping +6,300% stays gentle via share weighting.
+    const founding = payload({
+      owned: [{ revenue: 10, currentGrowthRate: 0 }],
+      background: [{ revenue: 990 }],
+      plantsEnabled: true,
+      revenueEmaNow: 4_180_000,
+      revenueTrendBaseline: { value: 65_000, spanTurns: 32 },
+      outputEmaNow: 4_180_000,
+      outputTrendBaseline: { value: 65_000, spanTurns: 32 },
+    });
+    const gFounding = sectorGrowthNode.compute!(ctx({ providers: { sectorRevenueTax: founding } }));
+    expect(gFounding).toBeCloseTo(0.01 * 15 + 0.99 * 0.5, 6);
+  });
+
   it("computes the revenue-weighted, tax-adjusted sector growth as the sim target", () => {
     // (1000*3 + 500*0.5)/1500 = 2.1667 ; US neutral tax (fed0/state6) → gap 0
     const out = evalNode(

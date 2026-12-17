@@ -1,14 +1,31 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import type { Db } from "mongodb";
+import { MongoServerError, type Db } from "mongodb";
 import {
   REFERENCE_REBUILD_CLEARED_COLLECTIONS,
   REFERENCE_REBUILD_KEPT_COLLECTIONS,
   clearReferenceForRebuild,
+  dropRetiredCollections,
 } from "./referenceRebuildClear";
 import { getCollectionCategory, getReferenceCollectionNames } from "./seedManifest";
 
 describe("reference rebuild clear", () => {
+  it("ignores an absent retired collection", async () => {
+    const drop = vi
+      .fn()
+      .mockRejectedValue(new MongoServerError({ code: 26, errmsg: "ns not found" }));
+    const db = { dropCollection: drop } as unknown as Db;
+    await expect(dropRetiredCollections(db)).resolves.toBeUndefined();
+    expect(drop).toHaveBeenCalledOnce();
+  });
+
+  it("propagates a storage error when dropping a retired collection", async () => {
+    const error = new MongoServerError({ code: 13, errmsg: "unauthorized" });
+    const drop = vi.fn().mockRejectedValue(error);
+    const db = { dropCollection: drop } as unknown as Db;
+    await expect(dropRetiredCollections(db)).rejects.toBe(error);
+  });
+
   it("lists only reference collections, never preserved or runtime ones", () => {
     // Runtime collections are already dropped by the teardown sweep, and a
     // preserved collection (accounts, archives, audit trails) must survive.

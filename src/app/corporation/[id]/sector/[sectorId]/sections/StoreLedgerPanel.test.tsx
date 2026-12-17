@@ -1,10 +1,22 @@
 /**
  * @vitest-environment happy-dom
  */
-import { render, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { render as rtlRender, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
+import enCorporations from "../../../../../../../messages/en/corporations.json";
 import { storeLedgerView } from "@/lib/stores/rules/storeLedgerView";
+import { buildStockStoreLedgerView } from "@/lib/stores/rules/stock/liveAdapter";
 import StoreLedgerPanel from "./StoreLedgerPanel";
+
+function render(ui: ReactElement) {
+  return rtlRender(
+    <NextIntlClientProvider locale="en" messages={enCorporations}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 
 vi.mock("@/contexts/CurrencyContext", () => ({
   useCurrency: () => ({ formatAmount: (value: number) => `M${Math.round(value)}` }),
@@ -61,5 +73,45 @@ describe("StoreLedgerPanel", () => {
     render(<StoreLedgerPanel ledger={ledger} />);
     expect(screen.getByText("Food Products")).toBeTruthy();
     expect(screen.getByText("Electronics & Semiconductors")).toBeTruthy();
+  });
+
+  it("renders reconciled stock-holding ledger rows that sum strictly to operating profit", () => {
+    const stockLedger = buildStockStoreLedgerView({
+      turn: 42,
+      turnsPerDay: 24,
+      ledger: {
+        storeId: "s-1",
+        salesRevenue: 240,
+        legacyMarkupEarned: 12,
+        costOfGoodsSold: 140,
+        spoilageWriteOff: 8,
+        fixedRunningCost: 14,
+        variableRunningCost: 16,
+        outsideFreightCost: 10,
+        complexityCost: 4,
+        scopeAdjustment: -6,
+        freightUnitsLocal: 18,
+        freightUnitsInterstate: 6,
+        profit: 66,
+        openingStockValue: 300,
+        purchases: 150,
+        closingStockValue: 302,
+        unitsSold: { food: 40, consumer_goods: 20 },
+        unitsSpoiled: { food: 2 },
+        unitsBought: { food: 42, consumer_goods: 20 },
+        openingUnits: { food: 80, consumer_goods: 40 },
+        closingUnits: { food: 80, consumer_goods: 40 },
+      },
+    });
+
+    render(<StoreLedgerPanel stockLedger={stockLedger} />);
+
+    expect(screen.getByText("Store shelf ledger, per turn")).toBeTruthy();
+    expect(screen.getByText("Shelf sales revenue").nextSibling?.textContent).toBe("M240");
+    expect(screen.getByText("Transition pass-through markup").nextSibling?.textContent).toBe("M12");
+    expect(screen.getByText("Single-sector focus credit").nextSibling?.textContent).toBe("M6");
+    expect(screen.getByText("Operating profit").nextSibling?.textContent).toBe("M66");
+    const rowSum = stockLedger.rows.reduce((sum, r) => sum + r.value, 0);
+    expect(rowSum).toBeCloseTo(stockLedger.operatingProfit, 6);
   });
 });

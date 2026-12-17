@@ -1,6 +1,6 @@
 /** Accepted income diversion and residual wallet payout share a character receipt. */
 import { ObjectId, type Db } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { FOREX_ACTIVE_CURRENCIES, getCountryIdForCurrency } from "@/lib/constants/currencies";
 import type { LocGarnishmentSource } from "@/lib/db/types/locLedger";

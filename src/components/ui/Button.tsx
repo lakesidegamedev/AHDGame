@@ -73,7 +73,8 @@ export function Button({
           />
         </svg>
       ) : (
-        children
+        // Remove the label as a single element even if a browser translator changed its text nodes.
+        <span className="contents">{children}</span>
       )}
     </button>
   );

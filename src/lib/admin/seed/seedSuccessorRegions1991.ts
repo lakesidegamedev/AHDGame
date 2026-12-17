@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { sovietUnionRegions1991 } from "@/lib/countries/ru/data/sovietUnionRegions1991";
 import { plRegions1991 } from "@/lib/countries/pl/data/plRegions1991";
 import { csRegions1991 } from "@/lib/countries/cs/data/csRegions1991";

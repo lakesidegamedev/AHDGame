@@ -42,7 +42,8 @@ export async function PATCH(request: Request) {
     const character = await charactersCollection(db).findOne(
       userDoc?.activeCharacterId
         ? { _id: userDoc.activeCharacterId, userId: userObjectId }
-        : { userId: userObjectId }
+        : { userId: userObjectId },
+      { projection: { _id: 1 } }
     );
 
     if (!character) {

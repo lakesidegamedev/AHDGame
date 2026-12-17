@@ -9,7 +9,7 @@ import {
   useShareHistory,
   type ShareHistoryEntry,
   type ShareHistoryStructureChangeHolder,
-} from "./hooks";
+} from "./hooks/useShareHistory";
 
 interface ShareHistoryPanelProps {
   corpId: string;

@@ -14,6 +14,8 @@
 
 export const NPP_ACQUISITION_PREMIUM_MULTIPLIER = 1.1;
 
+export const ACQUISITION_OFFER_DURATION_TURNS = 24;
+
 /** Minimal shape the classifier needs; deliberately not the full Corporation. */
 export interface NppAcquisitionTargetLike {
   ceoType?: "character" | "imperial" | "npp";
@@ -95,6 +97,29 @@ export function acquisitionBlockedAsNewThisTurn(
   return target.foundedAtTurn === currentTurn || target.lastIpoTurn === currentTurn;
 }
 
+/**
+ * Refuses a player-run deal that would move a company's money to the buyer
+ * for less than it holds, or that buys a company founded or floated this turn.
+ */
+export function playerTargetDealFailure(
+  target: AcquisitionAgeTargetLike & { name: string },
+  valuation: { minimumPriceAnchor: number },
+  priceAnchor: number,
+  currentTurn: number
+): { error: string; minimumPriceAnchor?: number } | null {
+  if (acquisitionBlockedAsNewThisTurn(target, currentTurn))
+    return {
+      error: "A corporation founded or floated this turn cannot be acquired until next turn.",
+    };
+  const minimum = valuation.minimumPriceAnchor;
+  if (priceAnchor < minimum)
+    return {
+      error: `The price must be at least ₳${minimum.toLocaleString("en-US")}, what ${target.name} holds in cash and assets.`,
+      minimumPriceAnchor: minimum,
+    };
+  return null;
+}
+
 /** Portable investment/debt accounting. All FX rates are local units per anchor. */
 export function acquisitionBalanceSheet(input: {
   cashAnchor: number;
@@ -117,6 +142,8 @@ export function acquisitionBalanceSheet(input: {
 }): {
   portfolioAnchor: number;
   debtAnchor: number;
+  bondDebtAnchor: number;
+  facilityDebtAnchor: number;
   bankLoanDebtAnchor: number;
   minimumPriceAnchor: number;
 } {
@@ -133,9 +160,12 @@ export function acquisitionBalanceSheet(input: {
       0
     ) +
     input.heldShares.reduce((sum, p) => sum + convert(p.shares * p.sharePrice, p.fxRate), 0);
-  const debtAnchor =
-    convert(input.facilityDebtLocal, input.facilityFxRate) +
-    input.issuedBonds.reduce((sum, p) => sum + convert(p.principalLocal, p.fxRate), 0);
+  const facilityDebtAnchor = convert(input.facilityDebtLocal, input.facilityFxRate);
+  const bondDebtAnchor = input.issuedBonds.reduce(
+    (sum, p) => sum + convert(p.principalLocal, p.fxRate),
+    0
+  );
+  const debtAnchor = facilityDebtAnchor + bondDebtAnchor;
   const bankLoanDebtAnchor = (input.bankLoans ?? []).reduce(
     (sum, p) => sum + convert(Math.max(0, p.outstandingLocal), p.fxRate),
     0
@@ -154,6 +184,8 @@ export function acquisitionBalanceSheet(input: {
   return {
     portfolioAnchor,
     debtAnchor,
+    bondDebtAnchor,
+    facilityDebtAnchor,
     bankLoanDebtAnchor,
     minimumPriceAnchor: playerAcquisitionMinimumPrice({
       cashAnchor: input.cashAnchor,

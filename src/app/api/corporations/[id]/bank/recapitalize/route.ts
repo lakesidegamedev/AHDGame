@@ -9,16 +9,16 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
-import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import {
+  resolveCorporation,
+  requireCeoOrDirectingParent,
+} from "@/lib/api/corporations/resolveQuery";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
-import {
-  assessCapital,
-  borrowingsFromCharter,
-  capitalShortfall,
-} from "@/lib/banking/capitalAdequacy";
+import { assessCapital, capitalShortfall } from "@/lib/banking/rules/capitalAdequacy";
+import { borrowingsFromCharter } from "@/lib/banking/rules/balanceSheet";
 import { isPrivateBankingEnabled } from "@/lib/banking/featureFlag";
 import { injectBankCapital } from "@/lib/banking/bankCash";
 
@@ -46,8 +46,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (!resolved.ok) return resolved.response;
     const corp = resolved.corporation;
 
-    const ceoCheck = requireCeo(corp, auth.user);
-    if (ceoCheck) return ceoCheck;
+    const ceoAuth = await requireCeoOrDirectingParent(db, corp, auth.user);
+    if (!ceoAuth.ok) return ceoAuth.response;
 
     const charter = corp.bankCharter;
     if (!charter || charter.status !== "active")

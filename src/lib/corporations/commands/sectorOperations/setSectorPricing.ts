@@ -7,8 +7,11 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { clampPricingPosture } from "@/lib/market/clearing";
 import { isMarketSystemMode, marketAtLeast, getMarketSystemMode } from "@/lib/market/featureFlag";
-import type { CorporateSector, GameConfig } from "@/lib/db/types";
-import { supportsCostPlusPricing, validCostPlusBasis } from "@/lib/market/costPlusPricing/rules";
+import {
+  hasFundedCostPlusReceipt,
+  supportsCostPlusPricing,
+  validCostPlusBasis,
+} from "@/lib/market/costPlusPricing/rules";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { setSectorPricingSchema } from "@/lib/api/schemas/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -66,17 +69,16 @@ export async function setSectorPricing(request: Request, { params }: RouteParams
       pricingMode === "costPlus"
         ? await gameConfigCollection(db).findOne(
             { _id: "default" },
-            { projection: { explicitPlantCostsEnabled: 1 } }
+            { projection: { explicitPlantCostsEnabled: 1, producerMarketLiveFromTurn: 1 } }
           )
         : null;
+    const fundedMode = typeof config?.producerMarketLiveFromTurn === "number";
+    const costPlusConfigReady = config?.explicitPlantCostsEnabled === true || fundedMode;
 
     const sector = await corporateSectorsCollection(db).findOne(
       { _id: new ObjectId(sectorId), corporationId: corporation._id },
       {
-        projection:
-          config?.explicitPlantCostsEnabled === true
-            ? {}
-            : { pricingMode: 0, costPlusCostBasis: 0 },
+        projection: costPlusConfigReady ? {} : { pricingMode: 0, costPlusCostBasis: 0 },
       }
     );
 
@@ -86,13 +88,16 @@ export async function setSectorPricing(request: Request, { params }: RouteParams
 
     if (pricingMode === "costPlus") {
       if (
-        config?.explicitPlantCostsEnabled !== true ||
+        !costPlusConfigReady ||
         !marketAtLeast(mode, "plants") ||
         !supportsCostPlusPricing(sector.sectorType)
       ) {
         return errorResponse(400, "Cost-plus pricing is not available for this sector");
       }
-      if (!validCostPlusBasis(sector.costPlusCostBasis)) {
+      if (
+        !validCostPlusBasis(sector.costPlusCostBasis) &&
+        !hasFundedCostPlusReceipt(sector.producerSettlement)
+      ) {
         return errorResponse(
           400,
           "Cost-plus pricing needs a producing turn with recorded operating costs"

@@ -3,7 +3,9 @@ import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { withAdminAuth } from "@/lib/api/withAdminAuth";
 import { parseBoundedIntParam } from "@/lib/api/validate";
-import type { User, Character, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { User } from "@/lib/db/types/user";
 import {
   eligibleIdentitySignals,
   type IdentitySignalEligibility,

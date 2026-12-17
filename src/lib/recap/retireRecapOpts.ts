@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
-import type { Character, GameState } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { GameState } from "@/lib/db/types/gameState";
 import type { GameIteration } from "@/lib/db/types/gameState";
 import type { CharacterRecap } from "./types";
 import { buildSoloRecap } from "./buildSeasonRecaps";

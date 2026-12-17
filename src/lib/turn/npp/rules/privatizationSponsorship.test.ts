@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMMAND_CEILING, DUAL_TRACK_CEILING } from "@/lib/constants/commandEconomy";
+import { COMMAND_CEILING, DUAL_TRACK_CEILING } from "@/lib/constants/commandEconomyTables";
 import { REPRIVATIZE_COOLDOWN_TURNS } from "@/lib/nationalization/constants";
 import {
   NPP_PRIVATIZATION_DUAL_TRACK,

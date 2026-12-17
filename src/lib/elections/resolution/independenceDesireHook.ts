@@ -13,7 +13,9 @@
  */
 import type { Db } from "mongodb";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
-import type { ElectedOfficial, GovernorOfficeState, PoliticalParty } from "@/lib/db/types";
+import type { GovernorOfficeState } from "@/lib/db/types/governorOfficeState";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { DevolutionPolicy } from "@/lib/db/types/governorOfficeState";
 import { getRegionalExecutiveOfficeKey, type CountryId } from "@/lib/constants/countries";
 import { applyFirstMinisterHighDesireBonus } from "@/lib/elections/rules/highDesireElectionBonus";

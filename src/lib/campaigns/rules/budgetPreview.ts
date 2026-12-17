@@ -1,4 +1,4 @@
-import type { Campaign } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
 import { calculateCampaignIncome } from "../income";
 import { calculateMaintenanceCosts } from "../maintenance";
 import { getMaintenanceCost, getTreeMaintenanceCost, type UpgradeCategory } from "../upgradeCosts";

@@ -23,7 +23,8 @@ import { GG_TURNOUT_MOD_CAP } from "@/lib/constants/referendum";
 import type { Db, Filter, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { Referendum, ReferendumStatus } from "@/lib/db/types/referendum";
-import type { Bill, StateDemographics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { Bill } from "@/lib/db/types/legislation";
 import { getReferendumCollection } from "@/lib/db/collections/referendum";
 import { applyReferendumOutcome } from "@/lib/referendum/outcome";
 import {

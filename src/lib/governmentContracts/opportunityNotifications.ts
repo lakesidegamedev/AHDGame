@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
-import type { CorporateSector, Notification } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { Notification } from "@/lib/db/types/notifications";
 import { isNppOwned } from "@/lib/corporations/nppOwned";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";

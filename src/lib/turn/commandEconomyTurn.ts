@@ -10,7 +10,6 @@ import {
   isPlannedLevel,
   plannedShareAtLevel,
   scheduledMarketizationLevel,
-  DUAL_TRACK_CEILING,
   hydrateStoredMarketizationLevels,
   marketizationDrift,
   driftMarketizationLevel,
@@ -18,9 +17,12 @@ import {
   governmentReformismFromEconomicPosition,
   blendGovernmentReformism,
   marketizationGravity,
+} from "@/lib/economy/rules/commandEconomy";
+import {
+  DUAL_TRACK_CEILING,
   NPP_DEFAULT_REFORMISM,
   NPP_DEFAULT_INTERNAL_REPRESSION,
-} from "@/lib/constants/commandEconomy";
+} from "@/lib/constants/commandEconomyTables";
 import {
   accumulateOverhang,
   shortageIndexFrom,

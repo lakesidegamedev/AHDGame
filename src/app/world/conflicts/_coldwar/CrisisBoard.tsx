@@ -23,7 +23,7 @@ import {
 } from "./crisis";
 import type { Side } from "./proxyWar";
 
-const mono = "'IBM Plex Mono',monospace";
+const mono = "var(--font-cold-war-mono, monospace)";
 const headingFont = "var(--font-geist-sans),system-ui,sans-serif";
 
 type Wire = { who: string; c: string; t: string };

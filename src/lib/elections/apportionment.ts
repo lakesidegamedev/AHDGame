@@ -13,7 +13,7 @@ import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import { admittedStateIdsAsOf } from "./statehoodAdmission";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { statesCollection } from "@/lib/db/repositories/states";
-import type { Document } from "mongodb";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { SOVEREIGNTY_REGIONS } from "@/lib/referendum/rules/sovereigntyRegions";
 import {
   departedRegions,
@@ -185,19 +185,22 @@ export async function loadApportionment(
 ): Promise<Apportionment> {
   // One read covers the US states and any successor country that has seceded.
   const successors = successorCountryIds(SOVEREIGNTY_REGIONS, "US");
-  const rows = (await statesCollection<Document>(db)
-    .find(
-      { countryId: { $in: ["US", ...successors] } },
+  const presetStates = Object.keys(getHouseSeats(preset));
+  const rows = await statesCollection(db)
+    .find<{ _id: string; countryId?: string; houseDistricts?: number; admittedYear?: number }>(
+      {
+        $or: [
+          { countryId: { $in: ["US", ...successors] } },
+          { _id: { $in: presetStates }, regionalAccession: { $exists: true } },
+        ],
+      },
       { projection: { _id: 1, countryId: 1, houseDistricts: 1, admittedYear: 1 } }
     )
-    .toArray()) as unknown as Array<{
-    _id: string;
-    countryId?: string;
-    houseDistricts?: number;
-    admittedYear?: number;
-  }>;
+    .toArray();
   const successorSet: ReadonlySet<string> = new Set(successors);
-  const usStates = rows.filter((row) => !successorSet.has(row.countryId ?? ""));
+  const usStates = rows.filter(
+    (row) => countryHasFeature("usElections", row.countryId) || row.countryId === undefined
+  );
   const seated = new Set(
     rows.flatMap((row) =>
       row.countryId != null && successorSet.has(row.countryId) ? [row.countryId] : []
@@ -213,7 +216,15 @@ export async function loadApportionment(
   // this consistent with the DC/ME-NE gates above.
   const admitted = admittedStateIdsAsOf(usStates, resolveApportionmentYear(preset, year));
   const departed = stateIdsOfDeparted(departedRegions(SOVEREIGNTY_REGIONS, "US", seated));
-  return buildApportionment(live, preset, year, admitted, departed);
+  const ceded = rows
+    .filter(
+      (row) =>
+        row.countryId != null &&
+        !countryHasFeature("usElections", row.countryId) &&
+        presetStates.includes(row._id)
+    )
+    .map((row) => row._id);
+  return buildApportionment(live, preset, year, admitted, [...new Set([...departed, ...ceded])]);
 }
 
 /**

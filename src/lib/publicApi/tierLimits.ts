@@ -11,7 +11,7 @@
  */
 import { ObjectId } from "mongodb";
 import { BOT_READ_LIMITS } from "@/lib/api/rateLimit";
-import { isPatreonActive, type PatreonTier } from "@/lib/db/types";
+import { isPatreonActive, type PatreonTier } from "@/lib/db/types/patreon";
 import { getDb } from "@/lib/mongodb";
 import { usersCollection } from "@/lib/db/repositories/users";
 import type { Document } from "mongodb";

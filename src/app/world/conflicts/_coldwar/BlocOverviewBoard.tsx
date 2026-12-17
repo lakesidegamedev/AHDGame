@@ -20,7 +20,7 @@ import { ClassificationStrip } from "./ClassificationStrip";
 import { WorldBlocMap } from "./WorldBlocMap";
 import { NationDetailPanel } from "./NationDetailPanel";
 
-const mono = "'IBM Plex Mono',monospace";
+const mono = "var(--font-cold-war-mono, monospace)";
 const headingFont = "var(--font-geist-sans),system-ui,sans-serif";
 
 type Selected = { name: string; bloc: BlocId } | null;

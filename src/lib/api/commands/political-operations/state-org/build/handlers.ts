@@ -16,10 +16,7 @@ import {
 import { loadCampaignFxRate } from "@/lib/currency/campaignFxRate";
 import { runWithDbSession } from "@/lib/db/sessionDb";
 import { getGameTime } from "@/lib/time/gameTime";
-import {
-  loadUsPoliticalStateIds,
-  unplayableTerritoryHomeError,
-} from "@/lib/elections/usPoliticalHome";
+import { loadUsPoliticalStateIds, unplayableTerritoryHomeError } from "@/lib/countries/us/politicalHome";
 import { isUsResidentPoliticalRegion } from "@/lib/elections/statehoodAdmission";
 import {
   resolvePresenceSubject,

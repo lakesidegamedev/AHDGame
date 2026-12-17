@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CareerEvent } from "@/lib/db/types";
+import type { CareerEvent } from "@/lib/db/types/character";
 import {
   getExecutiveTermLimit,
   getExecutiveTermsServed,
@@ -69,6 +69,43 @@ describe("executiveTermLimits", () => {
         legacyPresidentHistory[0],
         legacyPresidentHistory[0],
       ],
+    };
+    expect(hasReachedExecutiveTermLimit(character, "US")).toBe(true);
+  });
+
+  it("excludes a short partial succession term from the US limit while retaining total served", () => {
+    const character = {
+      executiveTermsServed: { US: 1 },
+      careerHistory: [{ ...legacyPresidentHistory[1], shortPartialTerm: true }],
+    };
+    expect(getExecutiveTermsServed(character, "US")).toBe(1);
+    expect(hasReachedExecutiveTermLimit(character, "US")).toBe(false);
+  });
+
+  it("lets a US successor who served a short partial term run twice more before the cap", () => {
+    const successor = {
+      executiveTermsServed: { US: 1 },
+      careerHistory: [{ ...legacyPresidentHistory[1], shortPartialTerm: true }],
+    };
+    const afterOneWin = {
+      ...successor,
+      executiveTermsServed: { US: 2 },
+      careerHistory: [...(successor.careerHistory ?? []), legacyPresidentHistory[0]],
+    };
+    expect(hasReachedExecutiveTermLimit(successor, "US")).toBe(false);
+    expect(hasReachedExecutiveTermLimit(afterOneWin, "US")).toBe(false);
+    const afterTwoWins = {
+      ...afterOneWin,
+      executiveTermsServed: { US: 3 },
+      careerHistory: [...(afterOneWin.careerHistory ?? []), legacyPresidentHistory[0]],
+    };
+    expect(hasReachedExecutiveTermLimit(afterTwoWins, "US")).toBe(true);
+  });
+
+  it("still counts a long partial term as a full term", () => {
+    const character = {
+      executiveTermsServed: { US: 2 },
+      careerHistory: [{ ...legacyPresidentHistory[1] }, legacyPresidentHistory[0]],
     };
     expect(hasReachedExecutiveTermLimit(character, "US")).toBe(true);
   });

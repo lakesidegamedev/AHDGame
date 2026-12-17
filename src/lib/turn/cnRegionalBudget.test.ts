@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calculateCNRegionalBudget } from "./cnRegionalBudget";
+import { calculateCNRegionalBudget } from "../countries/cn/cnRegionalBudget";
 
 describe("calculateCNRegionalBudget", () => {
   it("calculates EIT share at standard 25% rate", () => {

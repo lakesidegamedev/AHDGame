@@ -1,3 +1,5 @@
+import { activeNewsCharacter } from "@/lib/news/activeNewsCharacter";
+import { resolveMediaByline } from "@/lib/news/mediaBylines";
 import { emitTxStrict } from "@/lib/financialTxLog/emit";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
@@ -13,7 +15,8 @@ import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getHomeCurrency, getPersonalBalance } from "@/lib/currency/characterFunds";
 import { isTrustedNewsImageUrl } from "@/lib/news/trustedImageUrl";
 import { ObjectId, type Db } from "mongodb";
-import type { Character, NewsFeedType, NewsPost, NewsReaction } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NewsFeedType, NewsPost, NewsReaction } from "@/lib/db/types/newsPost";
 import type { NewsPostView, NewsReplyView } from "@/lib/news/dto/newsView";
 import { serializeNewsPost, serializeNewsReply } from "@/lib/news/dto/newsView";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -23,12 +26,15 @@ import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 import type { Document } from "mongodb";
 import { newsReactionsCollection } from "@/lib/db/repositories/newsReactions";
 import { userSubscriptionsCollection } from "@/lib/db/repositories/userSubscriptions";
+import { invalidateNewsFeedCache } from "@/lib/news/queries/newsQueries";
+import { logger } from "@/lib/observability/logger";
 
 interface CreateNewsPostInput {
   userId: string;
   title?: string;
   content: string;
   feedType: NewsFeedType;
+  publisherId?: string;
   imageUrl?: string;
 }
 
@@ -52,19 +58,6 @@ interface ReactToNewsPostInput {
   reaction: "agree" | "disagree";
 }
 
-async function activeNewsCharacter(db: Db, userId: string) {
-  const id = new ObjectId(userId);
-  const user = await usersCollection(db).findOne(
-    { _id: id },
-    { projection: { activeCharacterId: 1, activeCharacterType: 1 } }
-  );
-  if (user?.activeCharacterType === "imperial") return null;
-  return charactersCollection(db).findOne({
-    userId: id,
-    ...(user?.activeCharacterId ? { _id: user.activeCharacterId } : {}),
-  });
-}
-
 export async function createNewsPost(
   db: Db,
   input: CreateNewsPostInput
@@ -79,13 +72,17 @@ export async function createNewsPost(
 
 async function createNewsPostInTransaction(
   db: Db,
-  { userId, title, content, feedType, imageUrl: imageUrlRaw }: CreateNewsPostInput,
+  { userId, title, content, feedType, publisherId, imageUrl: imageUrlRaw }: CreateNewsPostInput,
   submittedAt: Date
 ): Promise<{ post: NewsPostView }> {
   const character = await activeNewsCharacter(db, userId);
   if (!character) {
     throw forbidden("Character required to post");
   }
+
+  if (publisherId && feedType !== "article")
+    throw badRequest("Company bylines are for articles only.");
+  const publisher = publisherId ? await resolveMediaByline(db, character, publisherId) : undefined;
 
   const forexEnabled = await isForexEnabled();
   const homeCurrency = getHomeCurrency(character, await getGameStatePresetOrDefault(db));
@@ -156,6 +153,7 @@ async function createNewsPostInTransaction(
   const post: Omit<NewsPost, "_id"> = {
     authorId: character._id,
     authorName: character.name,
+    ...(publisher ? { publisher } : {}),
     authorAvatarUrl: character.avatarUrl,
     authorParty: character.party,
     feedType,
@@ -260,6 +258,7 @@ export async function editNewsPost(
     throw badRequest("Your post contains prohibited language and cannot be submitted.");
   }
 
+  if (post.publisher) await resolveMediaByline(db, character, post.publisher.id);
   const nextTitle = title && title.length > 0 ? title : undefined;
   const now = new Date();
 
@@ -297,6 +296,7 @@ export async function editNewsPost(
 
   const postBorderMap = await fetchBordersByUserIds(db, [new ObjectId(userId)]);
   const postBorder = postBorderMap.get(userId);
+  invalidateNewsFeedCache(unboundDb(db));
 
   return {
     post: serializeNewsPost(
@@ -357,7 +357,7 @@ export async function createNewsReply(
     const { checkNewsReplyAchievements } = await import("@/lib/achievements/triggers");
     await checkNewsReplyAchievements(new ObjectId(userId), character._id);
   } catch (error) {
-    console.error("Achievement check failed:", error);
+    logger.error("news", "Achievement check failed", error);
   }
 
   const replyBorders = await fetchBordersByUserIds(db, [new ObjectId(userId)]);
@@ -442,6 +442,7 @@ export async function reactToNewsPost(
   await newsPostsCollection<Document>(db).updateOne({ _id: postOid }, { $inc: update });
 
   const updatedPost = await newsPostsCollection(db).findOne({ _id: postOid });
+  invalidateNewsFeedCache(unboundDb(db));
   return {
     reactions: updatedPost?.reactions ?? { agree: 0, disagree: 0 },
     userReaction,
@@ -462,7 +463,7 @@ async function finishNewsPost(
       const { checkNewsPostAchievements } = await import("@/lib/achievements/triggers");
       await checkNewsPostAchievements(new ObjectId(userId), character._id);
     } catch (error) {
-      console.error("Achievement check failed:", error);
+      logger.error("news", "Achievement check failed", error);
     }
     void autoReactFromDiscordLinkedUser(externalDb, userId, resultId, now);
     void sendNewsDiscordWebhook(externalDb, character, post, resultId, now);
@@ -471,6 +472,7 @@ async function finishNewsPost(
 
   const postBorderMap = await fetchBordersByUserIds(db, [new ObjectId(userId)]);
   const postBorder = postBorderMap.get(userId);
+  invalidateNewsFeedCache(unboundDb(db));
 
   return {
     post: serializeNewsPost(
@@ -567,7 +569,7 @@ async function sendNewsDiscordWebhook(
 
     const embed: DiscordEmbed = {
       author: {
-        name: `${character.name}${partyName ? ` (${partyName})` : ""}`,
+        name: `${post.publisher ? post.publisher.name + " by " : ""}${character.name}${partyName ? ` (${partyName})` : ""}`,
         ...(avatarUrl ? { icon_url: avatarUrl } : {}),
       },
       title: isAd ? (post.title ?? "Sponsored Post") : (post.title ?? "New News Post!"),
@@ -627,7 +629,7 @@ async function notifySubscribers(
       )
     );
   } catch (error) {
-    console.error("[news POST] Failed to notify subscribers:", error);
+    logger.error("news POST", "Failed to notify subscribers", error);
   }
 }
 

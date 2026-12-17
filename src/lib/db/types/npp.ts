@@ -1,8 +1,8 @@
 import type { ObjectId } from "mongodb";
 import type { PolicyPositions } from "./character";
 import type { OfficeType, LineOfCreditState } from "./character";
-import type { CountryId } from "../../constants/countries";
-import type { CurrencyCode } from "../../constants/currencies";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { OperatingSectorType } from "../../constants/corporations";
 
 export interface NPPPersonality {
@@ -26,6 +26,10 @@ export interface NppCeoSectorRecord {
   relMarginPp: number;
   /** Turn of the last sample, so a replayed record pass is a no-op. */
   lastTurn: number;
+  /** Cumulative parent/board mandate KPI goals achieved in this lane. */
+  kpisMet?: number;
+  /** Cumulative parent/board mandate KPI goals missed in this lane. */
+  kpisMissed?: number;
 }
 
 /**
@@ -39,6 +43,10 @@ export type NPPGender = "male" | "female";
 export type NPPEthnicity = "white" | "black" | "hispanic" | "asian" | "other";
 
 export interface NPP {
+  /** Serializes party-affiliated admissions against a party transfer. */
+  partyAdmissionRevision?: number;
+  /** Most recent autonomous party change, measured in game turns. */
+  lastPartySwitchTurn?: number;
   impeachmentFilingRevision?: number;
   /** Original turn whose stance drift is already reflected in the policy vector. */
   lastStanceDriftTurn?: number;

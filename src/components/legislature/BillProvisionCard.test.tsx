@@ -8,7 +8,7 @@ vi.mock("@/components/PositionBadges", () => ({ PositionBadges: () => null }));
 vi.mock("@/components/legislation/PolicyEffectIndicators", () => ({
   PolicyEffectIndicators: () => null,
 }));
-vi.mock("@/components/legislature/dispatch", () => ({
+vi.mock("@/components/legislature/dispatch/primitives", () => ({
   CurrentToProposed: () => <div>Current to proposed</div>,
 }));
 vi.mock("@/app/congress/bills/[id]/components/NationalizationProvisionDetailCard", () => ({

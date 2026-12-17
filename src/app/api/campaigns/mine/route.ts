@@ -1,3 +1,4 @@
+import { withNoStore } from "@/lib/api/withNoStore";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUserWithCharacter } from "@/lib/auth"; // Optional auth — intentionally uses getAuthUserWithCharacter()
@@ -11,7 +12,7 @@ import { getViewerCampaigns } from "@/lib/campaigns/queries/campaignQueries";
 // GET /api/campaigns/mine — Returns the current user's own campaign and their party's campaign for the active election.
 // Auth: public
 // Errors: 400
-export async function GET() {
+async function handleGET() {
   try {
     const user = await getAuthUserWithCharacter();
     const db = await getDb();
@@ -21,3 +22,9 @@ export async function GET() {
     return handleRouteError(error);
   }
 }
+
+export const GET = withNoStore(async () => {
+  const response = await handleGET();
+  response.headers.set("Cache-Control", "private, no-store, no-transform");
+  return response;
+});

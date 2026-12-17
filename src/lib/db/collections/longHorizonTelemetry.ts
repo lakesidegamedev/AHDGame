@@ -2,7 +2,7 @@ import type { Db } from "mongodb";
 import type {
   ApprovalTelemetryPoint,
   MacroTelemetryPoint,
-} from "@/lib/db/types/longHorizonTelemetry";
+} from "@/lib/telemetry/longHorizon/rules";
 
 export const APPROVAL_TELEMETRY_COLLECTION = "approvalTelemetry";
 export const MACRO_TELEMETRY_COLLECTION = "macroTelemetry";

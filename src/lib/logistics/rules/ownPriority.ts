@@ -1,4 +1,4 @@
-import type { SourcingOwnRoute } from "../ownRoutes";
+import type { SourcingOwnRoute } from "./ownRoutes";
 
 /** Own routes may reclaim local market fill only after a haul succeeds. */
 export function ownRouteAvailable(spare: number, localFill: number, ownFirst: boolean): number {

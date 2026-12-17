@@ -1,9 +1,6 @@
 /**
- * Per-country marketization trajectories, split out of `commandEconomy` so a
- * client that only needs to know WHICH countries are on a planned schedule does
- * not pull the whole command-economy model (and the SOE sector stack behind it)
- * into its bundle. `commandEconomy` re-exports this map, and
- * `marketizationSchedule.test.ts` pins the two together.
+ * The marketization rules and client views share this schedule. Client views
+ * can read the planned countries without importing the command-economy model.
  */
 import type { CountryId } from "@/lib/constants/countries";
 

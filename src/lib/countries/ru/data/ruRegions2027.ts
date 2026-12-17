@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { apportionSeats } from "@/lib/seeds/reference/rules/apportionSeats";
 import { RU_ALL_AGE_CENSUS_2021 } from "./ruAdultCensus2021";
 

@@ -218,6 +218,7 @@ export function SubsidiaryManagementCard({
         <SpinOffModal
           corporationId={corporation._id}
           sectors={sectors}
+          subsidiaries={corporation.subsidiaries}
           cooldownTurnsRemaining={corporation.spinOffCooldownTurnsRemaining ?? 0}
           onClose={() => setShowSpinOff(false)}
           onSpunOff={() => {

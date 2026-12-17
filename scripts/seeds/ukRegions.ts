@@ -10,7 +10,7 @@
  * Population/GDP data approximated from 2019 UK statistics
  */
 
-import type { State } from "../../src/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const ukRegions: State[] = [
   {

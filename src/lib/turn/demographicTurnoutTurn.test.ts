@@ -19,6 +19,9 @@ import type {
   PartyBudget,
 } from "@/lib/db/types";
 import { ObjectId } from "mongodb";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { partyBudgetCollection } from "@/lib/db/repositories/partyBudget";
+import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { Db } from "mongodb";
 
@@ -177,6 +180,59 @@ describe("demographicTurnoutTurn", () => {
       } as never);
     });
 
+    it("skips roster and registration reads when a scoped idle budget replaces legacy spending", async () => {
+      const db = createMockDb();
+      const legacy = {
+        _id: new ObjectId(),
+        partyId: "1",
+        scope: "national",
+        gotvBudgetPerTurn: 100,
+      };
+      const replacement = { ...legacy, _id: new ObjectId(), countryId: "US", gotvBudgetPerTurn: 0 };
+      const world = db as unknown as Db;
+      partyBudgetCollection(world);
+      politicalPartiesCollection(world);
+      gameStateCollection(world);
+      db.collectionMocks.partyBudget.find.mockReturnValue({
+        toArray: async () => [legacy, replacement],
+      });
+      db.collectionMocks.politicalParties.find.mockReturnValue({
+        toArray: async () => [{ countryId: "US", sequentialId: 1 }],
+      });
+      db.collectionMocks.gameState.findOne.mockResolvedValue({
+        _id: "current",
+        currentTurn: 100,
+        worldEpochId: "epoch",
+        resetWorldId: "reset",
+        preset: "1953-default",
+      });
+
+      const run = (options?: { expectedWorldId: string; resetWorldId: string; preset: string }) =>
+        processPartyGOTV(
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          100,
+          world,
+          options
+        );
+      const fallback = await run();
+      const preloaded = await run({
+        expectedWorldId: "epoch",
+        resetWorldId: "reset",
+        preset: "1953-default",
+      });
+      expect(preloaded).toEqual(fallback);
+      expect(preloaded.budgets).toEqual([replacement]);
+      for (const name of ["characters", "npps", "electedOfficials", "stateRegistrationPool"]) {
+        expect(db.collectionMocks[name], name).toBeUndefined();
+      }
+    });
+
     it("boosts eligible demographics based on party position", async () => {
       const mockBudget = {
         _id: new ObjectId(),
@@ -186,7 +242,7 @@ describe("demographicTurnoutTurn", () => {
         stateId: "PA",
         gotvBudgetPerTurn: 100,
         gotvBudgetPercent: 0,
-        // Explicit target required by processPartyGOTV — without these, GOTV does nothing
+        // Explicit target required by processPartyGOTV - without these, GOTV does nothing
         gotvTargetCategory: "wealth",
         gotvTargetGroup: "high",
         suppressionBudgetPercent: 0,
@@ -245,7 +301,7 @@ describe("demographicTurnoutTurn", () => {
     });
 
     // Regression test: the national-scope bulkWrite used to filter by
-    // { slug: partyId } — a field that doesn't exist on PoliticalParty —
+    // { slug: partyId } - a field that doesn't exist on PoliticalParty -
     // so national party treasury was never actually deducted for GOTV
     // spending. Fixed by filtering on (countryId, sequentialId).
     it("deducts national GOTV spend from politicalParties with (countryId, sequentialId) filter", async () => {
@@ -340,6 +396,21 @@ describe("demographicTurnoutTurn", () => {
         100
       );
 
+      expect(db.collectionMocks["statePartyOrg"]!.find.mock.calls[0][1].projection).toMatchObject({
+        treasury: 1,
+        stateTaxRate: 1,
+        organization: 1,
+        registration: 1,
+      });
+      expect(
+        db.collectionMocks["politicalParties"]!.find.mock.calls[0][1].projection
+      ).toMatchObject({
+        treasury: 1,
+        nationalTaxRate: 1,
+        economicPosition: 1,
+        socialPosition: 1,
+      });
+
       const bulkCalls = db.collectionMocks["politicalParties"]!.bulkWrite.mock.calls;
       expect(bulkCalls.length).toBeGreaterThan(0);
       const ops = bulkCalls[0][0] as Array<{
@@ -354,7 +425,7 @@ describe("demographicTurnoutTurn", () => {
         countryId: partyCountry,
         sequentialId: Number(partyId),
       });
-      // No `slug` key — the regression.
+      // No `slug` key - the regression.
       expect(op!.updateOne.filter).not.toHaveProperty("slug");
       // Treasury decrement is negative.
       expect(op!.updateOne.update.$inc.treasury).toBeLessThan(0);

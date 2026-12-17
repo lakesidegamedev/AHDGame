@@ -3,14 +3,19 @@ import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
-import type { NPP, NPPDisplay } from "@/lib/db/types";
+import type { NPP, NPPDisplay } from "@/lib/db/types/npp";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 
 /**
  * Convert NPP to display format
  */
-function toNPPDisplay(npp: NPP): NPPDisplay {
+function toNPPDisplay(
+  npp: Pick<
+    NPP,
+    "_id" | "name" | "party" | "homeState" | "currentOffice" | "politicalInfluence" | "favorability"
+  >
+): NPPDisplay {
   return {
     id: npp._id.toString(),
     name: npp.name,
@@ -64,7 +69,23 @@ export async function GET(request: Request) {
 
     // Fetch NPPs
     const npps = await nppsCollection(db)
-      .find(query)
+      .find(query, {
+        projection: {
+          _id: 1,
+          name: 1,
+          party: 1,
+          homeState: 1,
+          "currentOffice.type": 1,
+          "currentOffice.state": 1,
+          "currentOffice.seatsHeld": 1,
+          "currentOffice.senateClass": 1,
+          "currentOffice.constituency": 1,
+          "currentOffice.chamberClass": 1,
+          "currentOffice.positionId": 1,
+          politicalInfluence: 1,
+          favorability: 1,
+        },
+      })
       .sort({ politicalInfluence: -1, name: 1 })
       .skip(offset)
       .limit(limit)

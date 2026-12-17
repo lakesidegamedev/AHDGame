@@ -19,7 +19,7 @@ import { errorResponse } from "@/lib/api/errors";
 import { setCharacterGateCookie } from "@/lib/auth/characterGateCookie";
 import { MongoServerError, ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { computeIntakeStatus } from "@/lib/auth/intakeStatus";
 import { accountAgeBand, authProviderOf, captureIntakeEvent } from "@/lib/analytics/intakeEvents";
 import type { createCharacterSchema } from "@/lib/api/schemas/settings";
@@ -37,7 +37,7 @@ import { getWealthBonus, type WealthLevel } from "@/lib/constants/characterWealt
 import { getEraNominalAmount } from "@/lib/constants/sectorSeedEra";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { type CountryId } from "@/lib/constants/countries";
-import type { SingleplayerConfig } from "@/lib/db/types";
+import type { SingleplayerConfig } from "@/lib/db/types/gameState";
 import { isSingleplayer } from "@/lib/singleplayer";
 import {
   getSingleplayerHeadOfStateOfficeType,
@@ -55,7 +55,7 @@ import {
 import {
   loadUsPoliticalStateIds,
   unplayableTerritoryHomeError,
-} from "@/lib/elections/usPoliticalHome";
+} from "@/lib/countries/us/politicalHome";
 import { isUsResidentPoliticalRegion } from "@/lib/elections/statehoodAdmission";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { canCharacterJoinParty } from "@/lib/parties/partyFrontier";

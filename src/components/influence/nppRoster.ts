@@ -1,4 +1,4 @@
-import type { InfluenceType } from "@/lib/db/types";
+import type { InfluenceType } from "@/lib/db/types/nppInfluence";
 import type { NPPStats } from "./types";
 
 export interface RosterNpp {

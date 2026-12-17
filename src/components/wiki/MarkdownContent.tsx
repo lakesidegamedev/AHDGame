@@ -212,7 +212,7 @@ export function MarkdownContent({ content }: { content: string; headings?: TocHe
             return <WikiGuideScreenshot name={guideMatch[1] ?? ""} alt={alt ?? ""} />;
           }
           return (
-            /* eslint-disable-next-line @next/next/no-img-element -- user content URLs aren't known at build time; next/image requires configured domains */
+            /* eslint-disable-next-line @next/next/no-img-element -- wiki images have unknown dimensions; preserve the intrinsic size and aspect ratio */
             <img
               src={srcStr}
               alt={alt ?? ""}
