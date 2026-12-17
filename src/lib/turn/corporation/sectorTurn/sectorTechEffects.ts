@@ -26,18 +26,29 @@ export function createSectorTechEffectsResolver(
   const { lookups, techTreesEnabled, currentYear } = env;
   const legacy = legacyTechContextFromLookups(lookups ?? {});
   const byCorp = new WeakMap<Corporation, Map<boolean, AggregatedTechEffects>>();
-  // Many companies receive the same list of starting technologies. Sort
-  // and deduplicate only unfamiliar lists, then share an id across equivalent
-  // orderings. Scope the ids to this turn's resolver.
+  // Starting technologies repeat across companies. Try the first list
+  // with the same length and final node, then compare every id. Keep a
+  // private copy so a reused input array cannot change an earlier match.
+  const firstBySuffix = new Map<string, { ids: string[]; id: number }>();
   const techSets = new Map<string, number>();
-  const techSetId = (ids: Corporation["unlockedTechNodeIds"]) => {
-    const key = JSON.stringify(ids ?? []);
-    const seen = techSets.get(key);
-    if (seen !== undefined) return seen;
+  const techSetId = (unlocked: Corporation["unlockedTechNodeIds"]) => {
+    const ids = unlocked ?? [];
+    const key = `${ids.length}:${ids[ids.length - 1] ?? ""}`;
+    const seen = firstBySuffix.get(key);
+    if (seen) {
+      let i = 0;
+      while (i < ids.length && seen.ids[i] === ids[i]) i++;
+      if (i === ids.length) return seen.id;
+    }
+    // Callers can supply duplicate or reordered node ids.
+    const ordered = JSON.stringify(ids);
+    const prior = techSets.get(ordered);
+    if (prior !== undefined) return prior;
     const normalized = JSON.stringify([...new Set(ids)].sort());
     const id = techSets.get(normalized) ?? techSets.size;
     techSets.set(normalized, id);
-    techSets.set(key, id);
+    techSets.set(ordered, id);
+    if (!seen) firstBySuffix.set(key, { ids: ids.slice(), id });
     return id;
   };
   const baseBySignature = new Map<string, AggregatedTechEffects>();
@@ -79,15 +90,7 @@ export function createSectorTechEffectsResolver(
       }
       effects = base;
     }
-    let adjusted = adjustedByBase.get(effects);
-    if (!adjusted) {
-      adjusted = new Map();
-      adjustedByBase.set(effects, adjusted);
-    }
     const strategyKey = `${sector.sectorType}|${sector.strategyId ?? ""}`;
-    const key = `${strategyKey}|${sector.countryId ?? ""}|${sector.capacityVintageYear ?? ""}`;
-    const cached = adjusted.get(key);
-    if (cached) return cached;
     let sunsetPenalty = sunsetByStrategy.get(strategyKey);
     if (sunsetPenalty === undefined) {
       const strategy = SECTOR_STRATEGIES[sector.sectorType]?.find(
@@ -100,6 +103,17 @@ export function createSectorTechEffectsResolver(
       sunsetByStrategy.set(strategyKey, sunsetPenalty);
     }
     const context = lookups?.energyTransition;
+
+    // Without a transition policy only the strategy sunset can change these rates.
+    if ((!context || currentYear == null) && sunsetPenalty === 0) return effects;
+    let adjusted = adjustedByBase.get(effects);
+    if (!adjusted) {
+      adjusted = new Map();
+      adjustedByBase.set(effects, adjusted);
+    }
+    const key = `${strategyKey}|${sector.countryId ?? ""}|${sector.capacityVintageYear ?? ""}`;
+    const cached = adjusted.get(key);
+    if (cached) return cached;
     let transition = transitionBySector.get(key);
     if (!transition) {
       transition =
