@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-// Ticket #2014, iteration 3, T699 snapshot. No connection or write path.
+// Offline snapshot inputs; no database access.
 const budget = {
   cash: 12_573_489_169_416.57,
   face: 4_371_257_012_000,
