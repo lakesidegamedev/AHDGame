@@ -35,7 +35,7 @@ import {
 } from "@/lib/banking/loanServiceBatch";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
-import { SETTLEMENT_HISTORY_EXCLUDED } from "@/lib/banking/settlementHistory";
+import { NAMED_LOAN_SERVICE_FIELDS } from "@/lib/banking/settlementHistory";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 
 export type LoanServiceResult = {
@@ -291,7 +291,7 @@ export async function serviceNamedLoanBook(
             lastProcessedTurn: { $ne: turn },
             ...loanCharterEpochFilter(charteredTurn),
           },
-          { projection: SETTLEMENT_HISTORY_EXCLUDED, batchSize: 4_000 }
+          { projection: NAMED_LOAN_SERVICE_FIELDS, batchSize: 4_000 }
         )
         .toArray();
   if (loans.length === 0) return total;
@@ -314,51 +314,35 @@ export async function serviceNamedLoanBook(
   const corporationIds = new Map<string, ObjectId>();
   for (const loan of loans) {
     if (!loan.borrowerId) continue;
-    if (loan.borrowerType === "character")
-      characterIds.set(String(loan.borrowerId), loan.borrowerId);
-    else if (loan.borrowerType === "corporation")
-      corporationIds.set(String(loan.borrowerId), loan.borrowerId);
+    const id = String(loan.borrowerId);
+    if (loan.borrowerType === "character" && !preloadedBorrowers?.characters.has(id))
+      characterIds.set(id, loan.borrowerId);
+    if (loan.borrowerType === "corporation" && !preloadedBorrowers?.corporations.has(id))
+      corporationIds.set(id, loan.borrowerId);
   }
   const [preloadChars, preloadCorps] = await Promise.all([
-    [...characterIds.values()].filter((id) => !preloadedBorrowers?.characters.has(String(id)))
-      .length
+    characterIds.size
       ? charactersCollection(db)
           .find(
-            {
-              _id: {
-                $in: [...characterIds.values()].filter(
-                  (id) => !preloadedBorrowers?.characters.has(String(id))
-                ),
-              },
-            },
-            { projection: { name: 1, "currencyBalances.personal": 1 } }
+            { _id: { $in: [...characterIds.values()] } },
+            { batchSize: 2_000, projection: { name: 1, "currencyBalances.personal": 1 } }
           )
           .toArray()
       : Promise.resolve([]),
-    [...corporationIds.values()].filter((id) => !preloadedBorrowers?.corporations.has(String(id)))
-      .length
+    corporationIds.size
       ? corporationsCollection(db)
           .find(
+            { _id: { $in: [...corporationIds.values()] } },
             {
-              _id: {
-                $in: [...corporationIds.values()].filter(
-                  (id) => !preloadedBorrowers?.corporations.has(String(id))
-                ),
-              },
-            },
-            { projection: { name: 1, liquidCapital: 1, liquidCurrencyCode: 1, countryId: 1 } }
+              batchSize: 2_000,
+              projection: { name: 1, liquidCapital: 1, liquidCurrencyCode: 1, countryId: 1 },
+            }
           )
           .toArray()
       : Promise.resolve([]),
   ]);
-  const charById = new Map([
-    ...(preloadedBorrowers?.characters ?? []),
-    ...preloadChars.map((row) => [String(row._id), row] as const),
-  ]);
-  const corpById = new Map([
-    ...(preloadedBorrowers?.corporations ?? []),
-    ...preloadCorps.map((row) => [String(row._id), row] as const),
-  ]);
+  const charById = new Map(preloadChars.map((row) => [String(row._id), row]));
+  const corpById = new Map(preloadCorps.map((row) => [String(row._id), row]));
   const borrowerState = new Map<
     string,
     { available: number; name: string; currencyMatches?: boolean }
@@ -368,7 +352,8 @@ export async function serviceNamedLoanBook(
     const key = borrowerKeyOf(loan);
     if (borrowerState.has(key)) continue;
     if (loan.borrowerType === "character") {
-      const ch = charById.get(String(loan.borrowerId));
+      const id = String(loan.borrowerId);
+      const ch = charById.get(id) ?? preloadedBorrowers?.characters.get(id);
       // A missing document falls back to the per-loan read, which returns the
       // same zero but keeps a mocked/partial collection from inventing a
       // borrower state that the real code would not have.
@@ -378,7 +363,8 @@ export async function serviceNamedLoanBook(
         name: ch.name ?? "Borrower",
       });
     } else if (loan.borrowerType === "corporation") {
-      const corporation = corpById.get(String(loan.borrowerId));
+      const id = String(loan.borrowerId);
+      const corporation = corpById.get(id) ?? preloadedBorrowers?.corporations.get(id);
       if (!corporation) continue;
       borrowerState.set(key, {
         available: Math.max(0, corporation.liquidCapital ?? 0),
@@ -612,7 +598,7 @@ export async function serviceNamedLoanBook(
         await bankLoans
           .find(
             { _id: { $in: batchIds }, constructionSettlementOwner: key },
-            { projection: SETTLEMENT_HISTORY_EXCLUDED, batchSize: 1_000 }
+            { projection: NAMED_LOAN_SERVICE_FIELDS, batchSize: 1_000 }
           )
           .toArray()
       ).map((loan) => [String(loan._id), loan])
