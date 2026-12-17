@@ -75,6 +75,8 @@ export interface NppCorpDecisionContext {
    * dominates; 1 for the sector leader and healthy sectors. Absent reads as 1.
    */
   challengerBoostOf?: (sectorType: string, ownCorporationId: string) => number;
+  /** Only a dry run for a site the CEO would have to approve. */
+  previewAutopilotFounding?: boolean;
   /** Resolved NPP operator permissions; absent derives them from the corporation. */
   operator?: import("@/lib/corporations/rules/operatorPolicy").OperatorPermissions;
   /**

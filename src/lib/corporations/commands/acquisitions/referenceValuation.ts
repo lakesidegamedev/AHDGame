@@ -40,6 +40,10 @@ export interface ReferenceValuation {
   portfolioAnchor: number;
   bankEquityAnchor: number;
   debtAnchor: number;
+  /** Issued corporate bond principal, converted using each bond's currency. */
+  bondDebtAnchor: number;
+  /** Outstanding IMF facility principal in anchor units. */
+  facilityDebtAnchor: number;
   /** Bank loans the target owes (₳), netted from the floor but not from `debtAnchor`. */
   bankLoanDebtAnchor: number;
   minimumPriceAnchor: number;
@@ -115,46 +119,52 @@ export async function referenceValuation(db: Db, target: Corporation): Promise<R
       currency ? (fxByCurrency.get(currency) ?? 1) : 1
     );
   }
-  const { portfolioAnchor, debtAnchor, bankLoanDebtAnchor, minimumPriceAnchor } =
-    acquisitionBalanceSheet({
-      cashAnchor: liquidCapitalAnchor,
-      sectorsAnchor: sectorNpvAnchor,
-      bankEquityAnchor,
-      fundsAnchor: funds.valueAnchor,
-      receivablesAnchor: receivables.totalPrincipal,
-      facilityDebtLocal: target.imfFacilityPrincipalOutstanding ?? 0,
-      facilityFxRate: targetFxRate,
-      issuedBonds: bonds
-        .filter((b) => b.corporationId?.equals(target._id))
-        .map((b) => ({ principalLocal: b.totalIssued, fxRate: bondRate(b) })),
-      bankLoans: bankLoans.map((loan) => ({
-        outstandingLocal: loan.outstanding,
-        fxRate: fxByCurrency.get(loan.currency) ?? 1,
-      })),
-      heldBonds: bonds
-        .filter((b) => !b.corporationId?.equals(target._id))
-        .flatMap((b) =>
-          (b.holders ?? [])
-            .filter((h) => h.corporationId?.equals(target._id))
-            .map((h) => ({
-              units: h.units,
-              faceValue: BOND_UNIT_FACE_VALUE,
-              marketPrice: b.marketPrice,
-              fxRate: bondRate(b),
-            }))
-        ),
-      heldShares: heldCorps
-        .filter((c) => !c._id.equals(target._id))
-        .flatMap((c) =>
-          (c.shareholders ?? [])
-            .filter((h) => h.corporationId?.equals(target._id))
-            .map((h) => ({
-              shares: h.shares,
-              sharePrice: getPublicShareQuote(c),
-              fxRate: fxRateForCorpFromMap(c, fxByCurrency),
-            }))
-        ),
-    });
+  const {
+    portfolioAnchor,
+    debtAnchor,
+    bondDebtAnchor,
+    facilityDebtAnchor,
+    bankLoanDebtAnchor,
+    minimumPriceAnchor,
+  } = acquisitionBalanceSheet({
+    cashAnchor: liquidCapitalAnchor,
+    sectorsAnchor: sectorNpvAnchor,
+    bankEquityAnchor,
+    fundsAnchor: funds.valueAnchor,
+    receivablesAnchor: receivables.totalPrincipal,
+    facilityDebtLocal: target.imfFacilityPrincipalOutstanding ?? 0,
+    facilityFxRate: targetFxRate,
+    issuedBonds: bonds
+      .filter((b) => b.corporationId?.equals(target._id))
+      .map((b) => ({ principalLocal: b.totalIssued, fxRate: bondRate(b) })),
+    bankLoans: bankLoans.map((loan) => ({
+      outstandingLocal: loan.outstanding,
+      fxRate: fxByCurrency.get(loan.currency) ?? 1,
+    })),
+    heldBonds: bonds
+      .filter((b) => !b.corporationId?.equals(target._id))
+      .flatMap((b) =>
+        (b.holders ?? [])
+          .filter((h) => h.corporationId?.equals(target._id))
+          .map((h) => ({
+            units: h.units,
+            faceValue: BOND_UNIT_FACE_VALUE,
+            marketPrice: b.marketPrice,
+            fxRate: bondRate(b),
+          }))
+      ),
+    heldShares: heldCorps
+      .filter((c) => !c._id.equals(target._id))
+      .flatMap((c) =>
+        (c.shareholders ?? [])
+          .filter((h) => h.corporationId?.equals(target._id))
+          .map((h) => ({
+            shares: h.shares,
+            sharePrice: getPublicShareQuote(c),
+            fxRate: fxRateForCorpFromMap(c, fxByCurrency),
+          }))
+      ),
+  });
   const sharePriceAnchor = corpLiquidCapitalToAnchor(target.sharePrice ?? 0, target, targetFxRate);
   const valuationAnchor = computeWholeCorpValuation({
     sharePrice: sharePriceAnchor,
@@ -169,6 +179,8 @@ export async function referenceValuation(db: Db, target: Corporation): Promise<R
     portfolioAnchor,
     bankEquityAnchor,
     debtAnchor,
+    bondDebtAnchor,
+    facilityDebtAnchor,
     bankLoanDebtAnchor,
     minimumPriceAnchor,
   };

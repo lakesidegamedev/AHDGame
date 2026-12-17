@@ -1114,6 +1114,7 @@ async function processNppCorporationDecisions(
         const shadow = makeNppCorpDecision(
           {
             ...decisionContext,
+            previewAutopilotFounding: operator.actions.found === "ask",
             operator: {
               ...operator,
               actions: {

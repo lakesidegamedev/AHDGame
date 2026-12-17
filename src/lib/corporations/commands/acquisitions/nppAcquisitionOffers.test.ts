@@ -148,14 +148,13 @@ describe("proposeAcquisitionOffer against NPP targets (#217)", () => {
   it("surfaces executor guard failures and flips the offer to rejected", async () => {
     vi.mocked(executeAgreedAcquisition).mockResolvedValueOnce({
       ok: false,
-      error:
-        "The target has outstanding bonds; acquiring an indebted corporation is not yet supported (have it repay or refinance first).",
+      error: "The target has an unresolved bond settlement.",
       status: 400,
     });
     const r = await propose(targetFixture(), 1_100_000);
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.error).toMatch(/outstanding bonds/);
+    expect(r.error).toContain("unresolved bond settlement");
     expect(r.status).toBe(400);
     const sets = db.collectionMocks.acquisitionOffers!.updateOne.mock.calls.map((c) => c[1]);
     expect(sets.some((u) => (u as { $set: { status: string } }).$set.status === "rejected")).toBe(

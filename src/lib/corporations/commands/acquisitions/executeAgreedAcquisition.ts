@@ -1,3 +1,4 @@
+import { assumeMergerBondsAndDeleteTarget, mergerBondRefusal } from "./assumeMergerBonds";
 import { assumeExtractionContracts } from "@/lib/extraction/assumeExtractionContracts";
 import { referenceValuation } from "./referenceValuation";
 import { controllerTransferBarrierError } from "./controllerTransferBarrier";
@@ -226,11 +227,11 @@ async function runAgreedAcquisition(
         error: `The acquisition price must be at least ₳${floor.minimumPriceAnchor.toLocaleString("en-US")} to cover the target's net assets.`,
         status: 400,
       };
-    if (!subsidiary && (floor.debtAnchor > 0 || (target.liquidCapital ?? 0) < 0))
+    if (!subsidiary && (floor.facilityDebtAnchor > 0 || (target.liquidCapital ?? 0) < 0))
       return {
         ok: false,
         error:
-          "The target has outstanding bonds or financing liabilities. Repay them before merging, or acquire it as a subsidiary.",
+          "The target has outstanding IMF financing or an overdrawn treasury. Repay the balance before merging, or acquire it as a subsidiary.",
         status: 400,
       };
   }
@@ -262,21 +263,11 @@ async function runAgreedAcquisition(
     );
     if (!eligibility.ok) return { ok: false, error: eligibility.error, status: eligibility.status };
   } else {
-    // v1 scope guards — defer bond assumption. Cross-holding equity now
-    // transfers at settlement (non-acquirer issuers to the acquirer; the
-    // acquirer's own shares to its public float). Bonds, funds and IMF
-    // receivables remain deferred: no transfer machinery exists for them yet.
-    const openBonds = await bondsCollection(db).countDocuments({
-      corporationId: target._id,
-      matured: false,
-    });
-    if (openBonds > 0)
-      return {
-        ok: false,
-        error:
-          "The target has outstanding bonds; acquiring an indebted corporation is not yet supported (have it repay or refinance first).",
-        status: 400,
-      };
+    if (!priorSettlement) {
+      const bondRefusal = await mergerBondRefusal(db, target, acquirer);
+      if (bondRefusal) return { ok: false, error: bondRefusal, status: 409 };
+    }
+    // External investment assets still follow their own transfer requirements.
     const heldBonds = await bondsCollection(db).countDocuments({
       "holders.corporationId": target._id,
       corporationId: { $ne: target._id },
@@ -380,6 +371,12 @@ async function runAgreedAcquisition(
   const targetClaim = await corps.updateOne(
     {
       _id: target._id,
+      ...(subsidiary
+        ? {}
+        : {
+            primaryUnderwritingIncomingFunding: { $exists: false },
+            headquartersRelocationBondFunding: { $exists: false },
+          }),
       $or: [
         { acquisitionSettlementId: { $exists: false } },
         { acquisitionSettlementId: offer._id },
@@ -840,8 +837,10 @@ async function runAgreedAcquisition(
       now,
       strict: true,
     });
-    await corps.deleteOne({ _id: target._id });
-    await markAcquisitionProgress(db, offer._id, { shellDeleted: true });
+    if (!(await assumeMergerBondsAndDeleteTarget(db, settlement, target, acquirer, now))) {
+      await corps.deleteOne({ _id: target._id });
+      await markAcquisitionProgress(db, offer._id, { shellDeleted: true });
+    }
     settlement.shellDeleted = true;
 
     // A conditional clearance becomes a live divestiture order only now that the
