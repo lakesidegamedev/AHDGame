@@ -3,9 +3,9 @@ import type { Db } from "mongodb";
 import { validateDeclareWar } from "../validateDeclareWar";
 import { WAR_DECLARATION_COOLDOWN_TURNS } from "../warGoals";
 
-const enabledSpy = vi.fn().mockResolvedValue(true);
+const accessSpy = vi.fn();
 vi.mock("@/lib/countryAccess", () => ({
-  isCountryEnabledForPlayers: (...a: unknown[]) => enabledSpy(...a),
+  getAllCountryAccess: (...args: unknown[]) => accessSpy(...args),
 }));
 
 const truceSpy = vi.fn().mockResolvedValue(null);
@@ -25,17 +25,19 @@ vi.mock("@/lib/military/allianceBar", () => ({
  * BOTH countries; the stub hands back whatever it is given so a test can assert the
  * predicate, not the Mongo filter.
  */
-function stubDb(live: unknown = null, bills: unknown[] = []): Db {
+function stubDb(live: unknown = null, bills: unknown[] = [], mapped = ["US", "CN"]): Db {
   const conflicts = live == null ? [] : Array.isArray(live) ? live : [live];
   return {
     collection: (name: string) =>
-      name === "bills"
-        ? {
-            find: () => ({
-              sort: () => ({ limit: () => ({ toArray: async () => bills }) }),
-            }),
-          }
-        : { find: () => ({ toArray: async () => conflicts }) },
+      name === "states"
+        ? { distinct: async () => mapped }
+        : name === "bills"
+          ? {
+              find: () => ({
+                sort: () => ({ limit: () => ({ toArray: async () => bills }) }),
+              }),
+            }
+          : { find: () => ({ toArray: async () => conflicts }) },
   } as unknown as Db;
 }
 
@@ -44,7 +46,10 @@ const good = { targetCountry: "CN", warGoal: "punitive" };
 beforeEach(() => {
   // clearAllMocks resets calls but NOT implementations, so both of these must be
   // re-armed or a test that arms a truce would leak into the next one.
-  enabledSpy.mockResolvedValue(true);
+  accessSpy.mockResolvedValue({
+    US: { registered: true, econOnly: false },
+    CN: { registered: true, econOnly: false },
+  });
   truceSpy.mockResolvedValue(null);
   allianceSpy.mockResolvedValue(null);
 });
@@ -205,19 +210,21 @@ describe("alliance bar", () => {
   });
 });
 
-describe("target must be open to players", () => {
-  it("refuses a country an admin has not enabled", async () => {
-    // COUNTRY_CONFIGS also holds sub-national entities (SCO, WAL) and countries
-    // not yet switched on; a war there would have no other side to play.
-    enabledSpy.mockResolvedValue(false);
-    const r = await validateDeclareWar(stubDb(), good, "US");
-    expect(r.ok).toBe(false);
-    expect((r as { error: string }).error).toMatch(/not open to players/i);
+describe("target eligibility", () => {
+  it("allows a registered and mapped economy-only country", async () => {
+    accessSpy.mockResolvedValue({ CN: { registered: true, econOnly: true } });
+    expect(await validateDeclareWar(stubDb(), good, "US")).toEqual({ ok: true });
   });
 
-  it("reads the flag for the TARGET, not the declarer", async () => {
-    await validateDeclareWar(stubDb(), good, "US");
-    expect(enabledSpy).toHaveBeenCalledWith(expect.anything(), "CN");
+  it("refuses a mapped but unregistered country", async () => {
+    accessSpy.mockResolvedValue({ CN: { registered: false, econOnly: true } });
+    const result = await validateDeclareWar(stubDb(), good, "US");
+    expect(result).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it("requires mapped territory in the target, independent of the declarer", async () => {
+    const result = await validateDeclareWar(stubDb(null, [], ["US"]), good, "US");
+    expect(result).toMatchObject({ ok: false, status: 400 });
   });
 });
 
