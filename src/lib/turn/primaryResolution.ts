@@ -94,10 +94,13 @@ import { resolveGoverningPartyIds } from "@/lib/government/governingPartyIds";
 import { isMidtermOppositionBoostEligible } from "@/lib/elections/engine/midtermOppositionBoost";
 import { finaliseManifestosAtElectionCall } from "@/lib/countries/uk/manifesto/manifestoLifecycle";
 import {
-  isManifestoCampaignLead,
+  loadNationalManifestoLeads,
   manifestoCampaignId,
 } from "@/lib/elections/manifestos/campaignId";
-import { usesPublicCampaignManifestos } from "@/lib/elections/manifestos/campaigns";
+import {
+  usesNationalManifesto,
+  usesPublicCampaignManifestos,
+} from "@/lib/elections/manifestos/campaigns";
 import { nppAutonomyAtLeast } from "@/lib/nppAutonomy/featureFlag";
 import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import { getStandingPlatformsForCountry } from "@/lib/countries/uk/conference/conferenceCommands";
@@ -270,6 +273,8 @@ export async function resolvePrimariesIfNeeded(
         counts.set(candidate.party, (counts.get(candidate.party) ?? 0) + 1);
     }
   };
+  const nationalManifestoLeads = await loadNationalManifestoLeads(db, pastPrimary);
+  const finalizedManifestoIds: ObjectId[] = [];
   for (const election of pastPrimary) {
     const eid = (election._id as ObjectId).toString();
     const candidates = candidatesByElection.get(eid) ?? [];
@@ -281,7 +286,8 @@ export async function resolvePrimariesIfNeeded(
       usesPublicCampaignManifestos(manifestoCountry) &&
       !election.manifestosFinalizedAt &&
       !tally?.primaryResults &&
-      (await isManifestoCampaignLead(db, manifestoCountry, election))
+      (!usesNationalManifesto(manifestoCountry) ||
+        nationalManifestoLeads.get(String(manifestoId)) === eid)
     ) {
       const eligibleParties = parties.filter(
         (party) => (party.countryId ?? COUNTRY_CONFIGS.US.id) === manifestoCountry
@@ -303,9 +309,7 @@ export async function resolvePrimariesIfNeeded(
         parties: manifestoParties,
         now,
       });
-      await (
-        await getElectionsCollection(db)
-      ).updateOne({ _id: election._id }, { $set: { manifestosFinalizedAt: now } });
+      finalizedManifestoIds.push(election._id);
     }
     if (candidates.length === 0) {
       const boundary =
@@ -394,6 +398,12 @@ export async function resolvePrimariesIfNeeded(
       continue;
     }
     resolvingElections.push({ election, candidates, partyCounts, maxAdvancing });
+  }
+
+  if (finalizedManifestoIds.length > 0) {
+    await (
+      await getElectionsCollection(db)
+    ).updateMany({ _id: { $in: finalizedManifestoIds } }, { $set: { manifestosFinalizedAt: now } });
   }
 
   const allResolvingCandidates = resolvingElections.flatMap((r) => r.candidates);

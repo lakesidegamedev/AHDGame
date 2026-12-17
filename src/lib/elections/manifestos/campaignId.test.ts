@@ -1,8 +1,8 @@
-import { ObjectId } from "mongodb";
-import { describe, expect, it } from "vitest";
+import { ObjectId, type Db } from "mongodb";
+import { describe, expect, it, vi } from "vitest";
 import { getLaw } from "@/lib/politicalLegislation/catalog";
 import { NATIONAL_PLEDGE_CATALOG } from "./nationalPledges";
-import { manifestoCampaignId } from "./campaignId";
+import { loadNationalManifestoLeads, manifestoCampaignId } from "./campaignId";
 
 describe("shared manifesto campaigns", () => {
   const election = { _id: new ObjectId(), electionType: "caCommons", endTurn: 120 };
@@ -22,6 +22,23 @@ describe("shared manifesto campaigns", () => {
     expect(
       manifestoCampaignId("CA", { ...election, electionType: "provincialLegislature" })
     ).toBeNull();
+  });
+
+  it("finds the same Canadian lead when constituencies resolve in separate batches", async () => {
+    const first = { ...election, countryId: "CA" as const };
+    const second = { ...first, _id: new ObjectId() };
+    const find = vi.fn().mockReturnValue({ toArray: async () => [first, second] });
+    const db = { collection: () => ({ find }) } as unknown as Db;
+    const lead = await loadNationalManifestoLeads(db, [second]);
+
+    expect(find).toHaveBeenCalledExactlyOnceWith(
+      {
+        $or: [{ countryId: "CA", electionType: "caCommons", endTurn: 120 }],
+        status: { $ne: "cancelled" },
+      },
+      expect.objectContaining({ sort: { _id: 1 } })
+    );
+    expect(lead.get(String(manifestoCampaignId("CA", second)))).toBe(String(first._id));
   });
 
   it("keeps presidential races on their own election id", () => {
