@@ -157,6 +157,31 @@ describe("background country trade lines", () => {
     ).toEqual({ offers: [], orders: [] });
   });
 
+  it("checks each exporting country once and keeps globally sorted offer IDs", () => {
+    const order = france.orders[0];
+    const offers = [
+      { id: "z", commodity: order.commodity, sellerCountry: "DE" },
+      { id: "b", commodity: order.commodity, sellerCountry: "US" },
+      { id: "a", commodity: order.commodity, sellerCountry: "DE" },
+      { id: "x", commodity: order.commodity, sellerCountry: "IT" },
+      { id: "w", commodity: order.commodity, sellerCountry: "IT" },
+      { id: "c", commodity: order.commodity, sellerCountry: "FR" },
+    ];
+    const calls: string[] = [];
+    const result = backgroundOrderEligibility(
+      [order, { ...order, id: "another" }],
+      offers,
+      (_commodity, seller) => {
+        calls.push(seller);
+        return seller !== "IT";
+      }
+    );
+    expect(calls.sort()).toEqual(["DE", "IT", "US"]);
+    expect(result.get(order.id)).toEqual(["a", "b", "z"]);
+    expect(result.get("another")).toBe(result.get(order.id));
+    expect(offers.map((offer) => offer.id)).toEqual(["z", "b", "a", "x", "w", "c"]);
+  });
+
   it("never lets a background country buy its own offer, and respects closed routes", () => {
     const orders = [
       { ...france.orders[0] },
