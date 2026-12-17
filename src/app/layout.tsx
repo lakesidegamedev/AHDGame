@@ -45,7 +45,6 @@ import { CDN_LOGO_URL } from "@/lib/images/cdnStaticUrls";
 import { SITE_BRAND, SITE_SUBTITLE, buildSiteDescription, getSiteUrl } from "@/lib/siteMetadata";
 import { nationKeywords } from "@/lib/marketing/marketedWorld";
 import { getMarketedWorldSafe } from "@/lib/marketing/marketedWorldServer";
-import { getEraConfig } from "@/components/landing/eraThemes";
 import { verifyAuth } from "@/lib/auth";
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
 import { getCachedMaintenanceStatus, isMaintenanceBypassPath } from "@/lib/maintenanceStatus";
@@ -196,8 +195,8 @@ export default async function RootLayout({
     getTranslations("layout"),
     getMarketedWorldSafe(),
   ]);
-  // A broadcast-era world (1991) types its name into the navbar on load.
-  const typedWordmark = Boolean(getEraConfig(world.seedYear).broadcast);
+  // Animated typing was for the 1991 iteration only; render the wordmark statically.
+  const typedWordmark = false;
   const userAgent = requestHeaders.get("user-agent") ?? "";
   // Both the Capacitor app and the AHDClient mobile shell: no ad slots, no
   // consent prompts, no cookie banner inside an app webview.
