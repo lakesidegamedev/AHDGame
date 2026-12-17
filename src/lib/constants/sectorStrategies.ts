@@ -73,3 +73,42 @@ export function getEffectiveStrategyRates(
     options
   );
 }
+
+/**
+ * Share read-only rates within a pass. The turn, preset and hardware relief
+ * window are fixed for the lifetime of this lookup. Switching plants can
+ * have different starting recipes and dates even with the same target.
+ */
+export function createStrategyRatesLookup(
+  turn: number,
+  preset?: string,
+  hardwareInputReliefStartTurn?: number | null
+) {
+  const ratesByType = new Map<string, Map<string, EffectiveStrategyRates>>();
+  return (sector: {
+    sectorType: string;
+    strategyId?: string | null;
+    transitionFromStrategyId?: string | null;
+    transitionStartTurn?: number | null;
+  }) => {
+    const id = sector.strategyId ?? "standard";
+    let byStrategy: Map<string, EffectiveStrategyRates> | undefined;
+    if (sector.transitionFromStrategyId == null) {
+      byStrategy = ratesByType.get(sector.sectorType);
+      if (!byStrategy) ratesByType.set(sector.sectorType, (byStrategy = new Map()));
+      const cached = byStrategy.get(id);
+      if (cached) return cached;
+    }
+    const rates = getEffectiveStrategyRates(
+      sector.sectorType,
+      id,
+      sector.transitionFromStrategyId,
+      sector.transitionStartTurn,
+      turn,
+      preset,
+      hardwareInputReliefStartTurn
+    );
+    byStrategy?.set(id, rates);
+    return rates;
+  };
+}

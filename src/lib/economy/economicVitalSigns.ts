@@ -9,6 +9,7 @@ import type { NppMarketEntryFunnel } from "@/lib/db/types/marketFormation";
 import type { LedgerReconciliation } from "@/lib/ledger/types";
 import type { BalanceSnapshot } from "@/lib/ledger/types";
 import type { CommoditySourcingDoc } from "@/lib/logistics/sourcingLedger";
+import { createStrategyRatesLookup } from "@/lib/constants/sectorStrategies";
 import { computeSectorCommodityUnits } from "@/lib/corporations/corpCommodityFlows";
 import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
@@ -594,12 +595,18 @@ export async function snapshotEconomicVitalSigns(
     preset: inputReliefWorld?.preset,
     hardwareInputReliefStartTurn: inputReliefWorld?.hardwareInputReliefStartTurn,
   };
+  const ratesFor = createStrategyRatesLookup(
+    turn,
+    flowContext.preset,
+    flowContext.hardwareInputReliefStartTurn
+  );
   for (const sector of sectors) {
     const corporationId = sector.corporationId.toString();
     const ownershipRootId = groupMembership.rootByCorpId.get(corporationId) ?? corporationId;
     const currencyCode = COUNTRY_CURRENCY_MAP[sector.countryId];
     const fxRate = fxByCurrency.get(currencyCode) ?? 1;
     const { supply, demand } = computeSectorCommodityUnits(sector, turn, flowContext, {
+      strategyRates: sector.mothballed === true ? undefined : ratesFor(sector),
       revenueAnchor: fxRate > 0 ? sector.revenue / fxRate : sector.revenue,
       capacityUnits: sector.operatingCapacityUnits ?? sector.capitalStock,
     });

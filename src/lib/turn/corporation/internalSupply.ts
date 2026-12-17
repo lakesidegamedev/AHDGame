@@ -2,6 +2,7 @@
  * Own-group sourcing turn context. Uses current full economic ownership and
  * the same physical input demand basis as supply agreements, without new reads.
  */
+import { createStrategyRatesLookup } from "@/lib/constants/sectorStrategies";
 import {
   computeSupplyAgreementSectorDemand,
   type SupplyAgreementDemandSector,
@@ -56,12 +57,18 @@ export function buildInternalSupplyContext(args: {
   // Indexed by corporation so each agreement scans only its buyer's sectors
   // instead of every sector in the world.
   const buyersByCorpId = new Map<string, InternalSupplyBuyer[]>();
+  const ratesFor = createStrategyRatesLookup(
+    args.turn,
+    args.lookups.preset,
+    args.lookups.hardwareInputReliefStartTurn
+  );
   for (const s of args.sectors) {
     const buyer: InternalSupplyBuyer = {
       sectorId: s.sectorId,
       corporationId: s.corporationId,
       stateId: s.stateId,
       demand: computeSupplyAgreementSectorDemand({
+        ratesFor,
         preset: args.lookups.preset,
         hardwareInputReliefStartTurn: args.lookups.hardwareInputReliefStartTurn,
         sector: s,
