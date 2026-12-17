@@ -4,6 +4,8 @@ import type { OperatingSectorType } from "../../constants/corporations";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { BillVoteSnapshot } from "./voteSnapshot";
 import type { FiledSupplyPlan, PolicyShiftLedgerEntry, ResetLawProvision } from "./legislation";
+import type { DistrictSquares } from "./congressionalDistrict";
+import type { RedistrictCaps } from "@/lib/redistricting/caps";
 
 export type StateBillStatus =
   | "proposed"
@@ -74,8 +76,18 @@ export type StateBillProvision =
   | StateBillEndSubsidyProvision
   | ResetLawProvision;
 
+export type RedistrictVoteOutcome = "enacted" | "rejected" | "map_changed" | "map_illegal";
+
 export interface StateBill {
   usPresidentialAmendmentId?: ObjectId;
+  redistricting?: {
+    censusYear: number;
+    firstDistrictId: string;
+    before: DistrictSquares[];
+    proposed: DistrictSquares[];
+    caps: RedistrictCaps;
+    outcome?: RedistrictVoteOutcome;
+  };
   supplyPlan?: FiledSupplyPlan;
   supplyStatement?: SupplyStatement;
   supplyOutcome?: "enacted" | "ineligible";

@@ -1,6 +1,7 @@
 "use client";
 
 import { SupplyBillTerms } from "@/components/budget/SupplyBillTerms";
+import { DistrictCompositionSummary } from "@/components/redistricting/DistrictCompositionSummary";
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState, useEffect, useCallback } from "react";
@@ -262,6 +263,54 @@ function StateBillDetailContent() {
               outcome={bill.supplyOutcome}
               statement={bill.supplyStatement}
             />
+          )}
+          {bill.redistricting && (
+            <section className="space-y-2">
+              <DistrictCompositionSummary
+                districts={bill.redistricting.proposed}
+                before={bill.redistricting.before}
+                caps={bill.redistricting.caps}
+                title="Congressional district map"
+              />
+              <details className="rounded-lg border border-card-border bg-card px-4 py-3 text-body-sm">
+                <summary className="cursor-pointer font-medium">District changes</summary>
+                <table className="mt-2 w-full text-left">
+                  <thead>
+                    <tr>
+                      <th>District</th>
+                      <th>Before</th>
+                      <th>Proposed</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bill.redistricting.proposed.map(({ left, right, grey }, i) => {
+                      const before = bill.redistricting!.before[i];
+                      return (
+                        <tr key={i} className="border-t border-card-border">
+                          <td>{i + 1}</td>
+                          <td>
+                            {before.left} left, {before.grey} swing, {before.right} right
+                          </td>
+                          <td>
+                            {left} left, {grey} swing, {right} right
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </details>
+              {bill.redistricting.outcome === "map_changed" && (
+                <p className="text-body-sm text-muted">
+                  The map or census changed while voting was open.
+                </p>
+              )}
+              {bill.redistricting.outcome === "map_illegal" && (
+                <p className="text-body-sm text-muted">
+                  The proposed map no longer meets the state’s redistricting rules.
+                </p>
+              )}
+            </section>
           )}
           <BillProvisionsSection provisions={bill.provisions} billCountry={bill.countryId}>
             <BillEffectsSection provisions={bill.provisions} />

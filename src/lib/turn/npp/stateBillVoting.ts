@@ -176,7 +176,13 @@ export async function processStateBillVoting(ctx: NPPContext): Promise<number> {
         }
       }
 
-      const rawVerdict = verdictFromForces(forces);
+      // On a map, unwhipped NPP legislators default to their governor's party line.
+      const rawVerdict =
+        bill.redistricting && !applicableWhip
+          ? bill.sponsorParty && npp.party === bill.sponsorParty
+            ? "for"
+            : "against"
+          : verdictFromForces(forces);
       let vote: "for" | "against" | "abstain" = rawVerdict;
       if (isOverrideVote(bill) && vote === "abstain") {
         vote = "against";
