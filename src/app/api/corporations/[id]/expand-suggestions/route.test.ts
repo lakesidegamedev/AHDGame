@@ -680,6 +680,58 @@ describe("GET /api/corporations/[id]/expand-suggestions entry verdict (plants)",
     return { row: (data.suggestions as Row[])[0], data };
   }
 
+  it("does not inspect restrictions for an already-operated market", async () => {
+    seedPlantsMarket();
+    const cursor = (rows: unknown[]) => ({
+      project: vi.fn().mockReturnThis(),
+      toArray: vi.fn().mockResolvedValue(rows),
+    });
+    db.collectionMocks.corporateSectors.find
+      .mockReturnValueOnce(cursor([{ _id: new ObjectId(), stateId: "CA" }]) as never)
+      .mockReturnValueOnce(cursor([]) as never);
+    const store = await import("@/lib/corporations/foreignOperations/store");
+    const spy = vi.spyOn(store, "activeForeignOperationsRestrictionsForHosts");
+    try {
+      const { row } = await firstRow();
+      expect(row.entry).toMatchObject({ canEnter: false, reason: "already_operating" });
+      expect(spy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ hostCountryIds: [] })
+      );
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("explains a restriction inherited from the current controlling parent", async () => {
+    seedPlantsMarket();
+    const child = new ObjectId();
+    const parent = new ObjectId();
+    await corpOverride({ _id: child });
+    db.collection("foreignOperationsRestrictions");
+    db.collectionMocks.foreignOperationsRestrictions.find.mockReturnValue({
+      toArray: vi
+        .fn()
+        .mockResolvedValue([
+          { hostCountryId: "US", corporationId: parent, sectorType: "real_estate" },
+        ]),
+    });
+    const control = await import("@/lib/corporations/foreignOperationsControlLoader");
+    const spy = vi
+      .spyOn(control, "loadForeignOperationsControllers")
+      .mockResolvedValue(new Map([[child.toString(), [child.toString(), parent.toString()]]]));
+    try {
+      const { row } = await firstRow();
+      expect(row.entry).toMatchObject({
+        canEnter: false,
+        reason: "foreign_restricted",
+        message: expect.stringMatching(/restricts your company/i),
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("marks an affordable market enterable and reports room to build", async () => {
     seedPlantsMarket();
     const { row, data } = await firstRow();

@@ -14,7 +14,8 @@ vi.mock("@/lib/db/runRequiredTransaction", async (original) => ({
   runRequiredTransaction: (body: (session: ClientSession) => Promise<unknown>) =>
     transaction.run(body),
 }));
-import { commitSiteCashMutation } from "./siteCashMutation";
+import { commitSiteCashMutation, ForeignOperationRestricted } from "./siteCashMutation";
+import { foreignOperationsRestrictionId } from "./foreignOperations/store";
 
 let memory: InMemoryDb;
 const corpId = new ObjectId();
@@ -62,6 +63,33 @@ beforeEach(() => {
 
 const clientDb = (db: Db | InMemoryDb) => Object.assign(db, { client: {} }) as unknown as Db;
 describe("site cash transaction boundaries", () => {
+  it("rechecks an active restriction inside the cash and site transaction", async () => {
+    memory.seed("states", [{ _id: "CA", countryId: "US" }]);
+    memory.seed("foreignOperationsRestrictions", [
+      {
+        _id: foreignOperationsRestrictionId("US", "energy", corpId),
+        hostCountryId: "US",
+        sectorType: "energy",
+        corporationId: corpId,
+        createdBy: new ObjectId(),
+        createdTurn: 0,
+      },
+    ]);
+    memory.seed("shareOrders", []);
+    memory.seed("shareListings", []);
+    const operation = {
+      corporation,
+      chargeLocal: 200,
+      now,
+      newOperation: { stateId: "CA", sectorType: "energy" as const },
+      site: { insert: { _id: new ObjectId(), corporationId: corpId } },
+    };
+    await expect(commitSiteCashMutation(clientDb(memory), operation)).rejects.toBeInstanceOf(
+      ForeignOperationRestricted
+    );
+    expect(memory.collection("corporations").docs[0].liquidCapital).toBe(1000);
+    expect(memory.collection("corporateSectors").docs).toHaveLength(1);
+  });
   it.each([false, true])(
     "rolls back an interruption at the property write (after=%s)",
     async (afterWrite) => {
