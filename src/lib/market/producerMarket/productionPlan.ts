@@ -145,7 +145,9 @@ export function idleUpkeep(p: ProductionPlan): number {
 export function producerRunBudget(
   plans: readonly ProductionPlan[],
   /** Price per input unit; absent = the bid ceiling. */
-  inputUnitPrice?: (recipe: ProductionPlan["inputs"][number]) => number
+  inputUnitPrice?: (recipe: ProductionPlan["inputs"][number]) => number,
+  /** Validated opening units by producer ID and commodity. Missing balances are zero. */
+  openingInputs?: ReadonlyMap<string, ReadonlyMap<string, number>>
 ): {
   fixedBills: Map<string, number>;
   variableNeed: Map<string, number>;
@@ -156,9 +158,12 @@ export function producerRunBudget(
     const full = p.capacityUnits * p.activeFraction * p.outputMultiplier;
     const idle = idleUpkeep(p);
     let spend = p.labourCost + (p.otherOperatingCost - idle);
+    const owned = openingInputs?.get(p.id);
     for (const recipe of p.inputs) {
-      let stock = 0;
-      for (const row of p.inputStock) if (row.commodity === recipe.commodity) stock += row.units;
+      let stock = owned?.get(recipe.commodity) ?? 0;
+      if (!openingInputs) {
+        for (const row of p.inputStock) if (row.commodity === recipe.commodity) stock += row.units;
+      }
       spend +=
         Math.max(0, full * recipe.unitsPerOutput - stock) *
         (inputUnitPrice ? inputUnitPrice(recipe) : recipe.maximumUnitPrice);

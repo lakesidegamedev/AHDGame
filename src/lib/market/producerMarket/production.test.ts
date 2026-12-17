@@ -43,6 +43,29 @@ const accounts = [
 ];
 
 describe("plant opening checks", () => {
+  it("keeps all opening balances available after a cash limit scales the plan", () => {
+    const inputStock = [
+      { commodity: "energy", units: 25, value: 10 },
+      { commodity: "energy", units: 0, value: 0 },
+      { commodity: "energy", units: 75, value: 30 },
+    ];
+    // After 10 upkeep, cash covers half of 20 wages plus 100 missing energy.
+    // The opening stock is enough for that entire half run.
+    const result = advanceProducerEconomy({
+      turn: 1,
+      accounts: [{ id: "corp", cash: 70 }, ...accounts.slice(1)],
+      producers: [plant({ inputStock })],
+    });
+    expect(result.producers[0]).toMatchObject({
+      producedUnits: 50,
+      plannedUnits: 50,
+      purchases: 0,
+      inputsConsumed: 40,
+      labourPaid: 10,
+    });
+    expect(inputStock.map((row) => row.units)).toEqual([25, 0, 75]);
+  });
+
   it("allows sibling plants to share recipes and rejects duplicates within a plant", () => {
     const first = plant({ id: "a" });
     const second = plant({ id: "b" });
