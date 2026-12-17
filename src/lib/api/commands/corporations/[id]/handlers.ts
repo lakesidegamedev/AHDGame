@@ -10,6 +10,11 @@ import { getGameState } from "@/lib/gameState";
 import { getAuthUser } from "@/lib/auth";
 import { viewerHoldsShares } from "@/lib/corporations/viewerShareholding";
 import { loadCorporationDetailView } from "@/lib/corporations/queries/corporationDetail";
+import {
+  canAppointCorporateOfficers,
+  CORPORATE_OFFICER_ROLES,
+  isCorporateOfficer,
+} from "@/lib/corporations/rules/corporateOfficers";
 import { loadCorporationDefenceContracts } from "@/lib/corporations/queries/corporationDefenceContracts";
 import { resolveGameYear } from "@/lib/era/era";
 import {
@@ -148,6 +153,10 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
     }
 
     (detail.corporation as Record<string, unknown>).canManageAcquisitions = canManageAcquisitions;
+    (detail.corporation as Record<string, unknown>).showCorporateOfficers =
+      !!authUser &&
+      (canAppointCorporateOfficers(corporation, authUser) ||
+        CORPORATE_OFFICER_ROLES.some((role) => isCorporateOfficer(corporation, authUser, role)));
 
     // Surface any open privatization vote so the corp page can mount the panel.
     // Must be nested inside `corporation` — the page sets state from data.corporation,

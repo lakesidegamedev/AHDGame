@@ -1,10 +1,11 @@
+import { withCorporateOfficerOrCeo } from "@/lib/api/corporations/corporateOfficerAuth";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { setSectorStockpileSchema } from "@/lib/api/schemas/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -46,46 +47,51 @@ export async function setSectorStockpile(request: Request, { params }: RoutePara
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
 
-    const ceoCheck = requireCeo(corporation, auth.user);
-    if (ceoCheck) return ceoCheck;
+    return await withCorporateOfficerOrCeo(
+      db,
+      corporation,
+      auth.user,
+      "operations",
+      async (db, corporation) => {
+        if (!ObjectId.isValid(sectorId)) {
+          return errorResponse(400, "Invalid sector ID");
+        }
 
-    if (!ObjectId.isValid(sectorId)) {
-      return errorResponse(400, "Invalid sector ID");
-    }
+        const sector = await corporateSectorsCollection(db).findOne({
+          _id: new ObjectId(sectorId),
+          corporationId: corporation._id,
+        });
 
-    const sector = await corporateSectorsCollection(db).findOne({
-      _id: new ObjectId(sectorId),
-      corporationId: corporation._id,
-    });
+        if (!sector) {
+          return errorResponse(404, "Sector not found");
+        }
 
-    if (!sector) {
-      return errorResponse(404, "Sector not found");
-    }
+        const runFullToStockpile =
+          reqRunFull !== undefined
+            ? reqRunFull
+            : reqStockpile === false
+              ? false
+              : sector.runFullToStockpile === true;
+        const stockpileUnsold =
+          reqStockpile !== undefined
+            ? reqStockpile
+            : reqRunFull === true
+              ? true
+              : sector.stockpileUnsold === true;
 
-    const runFullToStockpile =
-      reqRunFull !== undefined
-        ? reqRunFull
-        : reqStockpile === false
-          ? false
-          : sector.runFullToStockpile === true;
-    const stockpileUnsold =
-      reqStockpile !== undefined
-        ? reqStockpile
-        : reqRunFull === true
-          ? true
-          : sector.stockpileUnsold === true;
+        const update: Record<string, unknown> = {
+          stockpileUnsold,
+          updatedAt: new Date(),
+        };
+        if (reqRunFull !== undefined || reqStockpile === false) {
+          update.runFullToStockpile = runFullToStockpile;
+        }
 
-    const update: Record<string, unknown> = {
-      stockpileUnsold,
-      updatedAt: new Date(),
-    };
-    if (reqRunFull !== undefined || reqStockpile === false) {
-      update.runFullToStockpile = runFullToStockpile;
-    }
+        await corporateSectorsCollection(db).updateOne({ _id: sector._id }, { $set: update });
 
-    await corporateSectorsCollection(db).updateOne({ _id: sector._id }, { $set: update });
-
-    return NextResponse.json({ success: true, stockpileUnsold, runFullToStockpile });
+        return NextResponse.json({ success: true, stockpileUnsold, runFullToStockpile });
+      }
+    );
   } catch (error) {
     return handleRouteError(error);
   }

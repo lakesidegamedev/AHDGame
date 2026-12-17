@@ -1,10 +1,11 @@
+import { withCorporateOfficerOrCeo } from "@/lib/api/corporations/corporateOfficerAuth";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { clampPricingPosture } from "@/lib/market/clearing";
 import { isMarketSystemMode, marketAtLeast, getMarketSystemMode } from "@/lib/market/featureFlag";
 import {
@@ -25,7 +26,7 @@ interface RouteParams {
  * POST /api/corporations/[id]/sectors/[sectorId]/pricing
  * Set the CEO's pricing posture for a sector (marketSystemMode >= "clearing").
  * Posture is the posted price relative to market, −20%…+20%; null reverts to
- * automatic positioning. CEO only. No cooldown — repricing is a market move,
+ * automatic positioning. Available to the CEO or operations officer. No cooldown — repricing is a market move,
  * not a construction project.
  */
 export async function setSectorPricing(request: Request, { params }: RouteParams) {
@@ -58,74 +59,79 @@ export async function setSectorPricing(request: Request, { params }: RouteParams
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
 
-    const ceoCheck = requireCeo(corporation, auth.user);
-    if (ceoCheck) return ceoCheck;
+    return await withCorporateOfficerOrCeo(
+      db,
+      corporation,
+      auth.user,
+      "operations",
+      async (db, corporation) => {
+        if (!ObjectId.isValid(sectorId)) {
+          return errorResponse(400, "Invalid sector ID");
+        }
 
-    if (!ObjectId.isValid(sectorId)) {
-      return errorResponse(400, "Invalid sector ID");
-    }
+        const config =
+          pricingMode === "costPlus"
+            ? await gameConfigCollection(db).findOne(
+                { _id: "default" },
+                { projection: { explicitPlantCostsEnabled: 1, producerMarketLiveFromTurn: 1 } }
+              )
+            : null;
+        const fundedMode = typeof config?.producerMarketLiveFromTurn === "number";
+        const costPlusConfigReady = config?.explicitPlantCostsEnabled === true || fundedMode;
 
-    const config =
-      pricingMode === "costPlus"
-        ? await gameConfigCollection(db).findOne(
-            { _id: "default" },
-            { projection: { explicitPlantCostsEnabled: 1, producerMarketLiveFromTurn: 1 } }
-          )
-        : null;
-    const fundedMode = typeof config?.producerMarketLiveFromTurn === "number";
-    const costPlusConfigReady = config?.explicitPlantCostsEnabled === true || fundedMode;
-
-    const sector = await corporateSectorsCollection(db).findOne(
-      { _id: new ObjectId(sectorId), corporationId: corporation._id },
-      {
-        projection: costPlusConfigReady ? {} : { pricingMode: 0, costPlusCostBasis: 0 },
-      }
-    );
-
-    if (!sector) {
-      return errorResponse(404, "Sector not found");
-    }
-
-    if (pricingMode === "costPlus") {
-      if (
-        !costPlusConfigReady ||
-        !marketAtLeast(mode, "plants") ||
-        !supportsCostPlusPricing(sector.sectorType)
-      ) {
-        return errorResponse(400, "Cost-plus pricing is not available for this sector");
-      }
-      if (
-        !validCostPlusBasis(sector.costPlusCostBasis) &&
-        !hasFundedCostPlusReceipt(sector.producerSettlement)
-      ) {
-        return errorResponse(
-          400,
-          "Cost-plus pricing needs a producing turn with recorded operating costs"
+        const sector = await corporateSectorsCollection(db).findOne(
+          { _id: new ObjectId(sectorId), corporationId: corporation._id },
+          {
+            projection: costPlusConfigReady ? {} : { pricingMode: 0, costPlusCostBasis: 0 },
+          }
         );
-      }
-      if (pricingPosture === null) {
-        return errorResponse(400, "Choose a markup for cost-plus pricing");
-      }
-    }
 
-    const clamped = pricingPosture == null ? null : clampPricingPosture(pricingPosture);
+        if (!sector) {
+          return errorResponse(404, "Sector not found");
+        }
 
-    await corporateSectorsCollection(db).updateOne(
-      { _id: sector._id, corporationId: corporation._id },
-      {
-        $set: {
+        if (pricingMode === "costPlus") {
+          if (
+            !costPlusConfigReady ||
+            !marketAtLeast(mode, "plants") ||
+            !supportsCostPlusPricing(sector.sectorType)
+          ) {
+            return errorResponse(400, "Cost-plus pricing is not available for this sector");
+          }
+          if (
+            !validCostPlusBasis(sector.costPlusCostBasis) &&
+            !hasFundedCostPlusReceipt(sector.producerSettlement)
+          ) {
+            return errorResponse(
+              400,
+              "Cost-plus pricing needs a producing turn with recorded operating costs"
+            );
+          }
+          if (pricingPosture === null) {
+            return errorResponse(400, "Choose a markup for cost-plus pricing");
+          }
+        }
+
+        const clamped = pricingPosture == null ? null : clampPricingPosture(pricingPosture);
+
+        await corporateSectorsCollection(db).updateOne(
+          { _id: sector._id, corporationId: corporation._id },
+          {
+            $set: {
+              pricingPosture: clamped,
+              ...(pricingMode !== undefined ? { pricingMode } : {}),
+              updatedAt: new Date(),
+            },
+          }
+        );
+
+        return NextResponse.json({
+          success: true,
           pricingPosture: clamped,
           ...(pricingMode !== undefined ? { pricingMode } : {}),
-          updatedAt: new Date(),
-        },
+        });
       }
     );
-
-    return NextResponse.json({
-      success: true,
-      pricingPosture: clamped,
-      ...(pricingMode !== undefined ? { pricingMode } : {}),
-    });
   } catch (error) {
     return handleRouteError(error);
   }

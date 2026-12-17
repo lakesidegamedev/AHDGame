@@ -35,6 +35,13 @@ import {
 } from "@/lib/corporations/board/expandedRules";
 import { totalVotingPower, shareholderVotingPower } from "@/lib/corporations/superShares";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import {
+  activeCorporateOfficer,
+  canAppointCorporateOfficers,
+  CORPORATE_OFFICER_ROLES,
+  isCorporateOfficer,
+} from "@/lib/corporations/rules/corporateOfficers";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import {
   loadBoardHolders,
@@ -59,7 +66,7 @@ interface RouteParams {
   params: Promise<{ id: string }>;
 }
 
-export async function GET(_request: Request, { params }: RouteParams) {
+export async function GET(request: Request, { params }: RouteParams) {
   try {
     const auth = await requireAuth();
     if (!auth.ok) return auth.response;
@@ -69,6 +76,55 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const resolved = await resolveCorporation(db, id);
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
+
+    if (new URL(request.url).searchParams.get("view") === "officers") {
+      const canAppoint = canAppointCorporateOfficers(corporation, auth.user);
+      const canManageFinance = isCorporateOfficer(corporation, auth.user, "finance");
+      const canManageOperations = isCorporateOfficer(corporation, auth.user, "operations");
+      if (!canAppoint && !canManageFinance && !canManageOperations) {
+        return errorResponse(403, "You do not manage corporate officer appointments or duties.");
+      }
+      const appointments = CORPORATE_OFFICER_ROLES.map((role) => {
+        const officer = activeCorporateOfficer(corporation, role);
+        return {
+          role,
+          officer: officer
+            ? { characterId: officer.characterId.toHexString(), name: officer.name }
+            : null,
+        };
+      });
+      const sites = canManageOperations
+        ? await corporateSectorsCollection(db)
+            .find(
+              { corporationId: corporation._id },
+              { projection: { displayName: 1, sectorType: 1, stateId: 1 } }
+            )
+            .sort({ stateId: 1, sectorType: 1 })
+            .toArray()
+        : [];
+      return NextResponse.json(
+        {
+          appointments,
+          canAppoint,
+          finance: canManageFinance
+            ? {
+                currency: corporation.liquidCurrencyCode ?? null,
+                marketingBudget: corporation.marketingBudget ?? 0,
+                logisticsBudget: corporation.logisticsBudget ?? 0,
+                rdBudget: corporation.rdBudget ?? 0,
+                escrowFundingPerTurn: corporation.escrowFundingPerTurn ?? 0,
+                dividendRate: corporation.dividendRate ?? 0,
+              }
+            : null,
+          sites: sites.map((site) => ({
+            id: site._id.toHexString(),
+            name: site.displayName ?? `${site.stateId} · ${site.sectorType}`,
+          })),
+          canManageOperations,
+        },
+        { headers: { "Cache-Control": "private, no-store" } }
+      );
+    }
 
     const character = auth.user.character ?? null;
 

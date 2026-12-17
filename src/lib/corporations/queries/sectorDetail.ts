@@ -13,6 +13,7 @@ import { buildSectorDetailIdentity } from "./sectorDetail/identity";
 import { loadSectorOperatingContext } from "./sectorDetail/operations";
 import { buildSectorDetailPayload } from "./sectorDetail/payload";
 import { loadSectorDetailContext } from "./sectorDetailContext";
+import { isCorporateOfficer } from "@/lib/corporations/rules/corporateOfficers";
 import { buildSectorDetailPlantsTier } from "./sectorDetailPlantsTier";
 import { RUN_REPORT_STAGE_PROJECTION } from "./sectorRunReport";
 
@@ -101,6 +102,7 @@ export async function sectorDetailForViewer(
     }
 
     const isCeo = !!user && requireCeo(corporation, user) === null;
+    const isOperationsOfficer = !!user && isCorporateOfficer(corporation, user, "operations");
 
     // Stage 3: editorial stance (when media-editorial is enabled) + full world/sibling context.
     // Start editorialStance before loadSectorDetailContext so corporations.findOne call order stays stable.
@@ -117,6 +119,7 @@ export async function sectorDetailForViewer(
         user,
         request,
         isCeo,
+        isOperationsOfficer,
         corporation,
         db,
         sector,
@@ -223,7 +226,7 @@ export async function sectorDetailForViewer(
       isCeo,
       signedIn: !!user,
     });
-    return NextResponse.json(payload);
+    return NextResponse.json({ ...payload, isOperationsOfficer });
   } catch (error) {
     return handleRouteError(error);
   }

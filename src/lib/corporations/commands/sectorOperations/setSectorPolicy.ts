@@ -1,3 +1,4 @@
+import { withCorporateOfficerOrCeo } from "@/lib/api/corporations/corporateOfficerAuth";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -5,7 +6,7 @@ import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { clampProductionPolicy } from "@/lib/utils/productionPolicy";
 
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -20,7 +21,7 @@ interface RouteParams {
  * POST /api/corporations/[id]/sectors/[sectorId]/policy
  * Set the CEO-directed production policy target for a sector.
  * The active level trends toward this target at 1 point per turn.
- * CEO only. No cooldown.
+ * Available to the CEO or operations officer. No cooldown.
  */
 export async function setSectorPolicy(request: Request, { params }: RouteParams) {
   try {
@@ -49,33 +50,38 @@ export async function setSectorPolicy(request: Request, { params }: RouteParams)
       if (!resolved.ok) return resolved.response;
       const { corporation } = resolved;
 
-      const ceoCheck = requireCeo(corporation, auth.user);
-      if (ceoCheck) return ceoCheck;
+      return await withCorporateOfficerOrCeo(
+        db,
+        corporation,
+        auth.user,
+        "operations",
+        async (db, corporation) => {
+          // Resolve sector
+          if (!ObjectId.isValid(sectorId)) {
+            return errorResponse(400, "Invalid sector ID");
+          }
 
-      // Resolve sector
-      if (!ObjectId.isValid(sectorId)) {
-        return errorResponse(400, "Invalid sector ID");
-      }
+          const sector = await corporateSectorsCollection(db).findOne({
+            _id: new ObjectId(sectorId),
+            corporationId: corporation._id,
+          });
 
-      const sector = await corporateSectorsCollection(db).findOne({
-        _id: new ObjectId(sectorId),
-        corporationId: corporation._id,
-      });
+          if (!sector) {
+            return errorResponse(404, "Sector not found");
+          }
 
-      if (!sector) {
-        return errorResponse(404, "Sector not found");
-      }
+          const clamped = clampProductionPolicy(productionPolicy);
 
-      const clamped = clampProductionPolicy(productionPolicy);
+          const changed = await corporateSectorsCollection(db).updateOne(
+            { _id: sector._id, corporationId: corporation._id },
+            { $set: { productionPolicy: clamped, updatedAt: new Date() } }
+          );
 
-      const changed = await corporateSectorsCollection(db).updateOne(
-        { _id: sector._id, corporationId: corporation._id },
-        { $set: { productionPolicy: clamped, updatedAt: new Date() } }
+          if (changed.matchedCount !== 1)
+            return errorResponse(409, "Sector ownership changed. Refresh and try again.");
+          return NextResponse.json({ success: true, productionPolicy: clamped });
+        }
       );
-
-      if (changed.matchedCount !== 1)
-        return errorResponse(409, "Sector ownership changed. Refresh and try again.");
-      return NextResponse.json({ success: true, productionPolicy: clamped });
     });
   } catch (error) {
     return handleRouteError(error);
