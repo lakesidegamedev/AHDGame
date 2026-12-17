@@ -444,9 +444,12 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
   // Serialize officials — pick the country's regional chief executive
   // (governor in US/JP, Minister-President in DE, First Minister or
   // Mayor of London in UK).
-  const regionalExecutiveLabel = getRegionalBillAssentTitleForState(countryId, stateId);
   const regionalExecutiveOfficeKey = getRegionalExecutiveOfficeKey(countryId);
   const governor = officials.find((o) => o.officeType === regionalExecutiveOfficeKey) ?? null;
+  const regionalExecutiveLabel =
+    countryId === COUNTRY_CONFIGS.US.id && governor?.isActing
+      ? "Acting Governor"
+      : getRegionalBillAssentTitleForState(countryId, stateId);
   const governorDisplayName = governor?.characterName;
   const viewerCharacterId = userData?.character?._id;
   const senateVacancies =

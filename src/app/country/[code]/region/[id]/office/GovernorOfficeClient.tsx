@@ -69,6 +69,7 @@ interface Props {
    */
   bannerSrc: string | null;
   regionalTitle: string;
+  lieutenantGovernor?: { name: string | null; canAppoint: boolean };
   /** Plural for the regional executive's orders ("Executive Orders", "Orders in Council"). */
   ordersLabel: string;
   officeHolderName: string | null;
