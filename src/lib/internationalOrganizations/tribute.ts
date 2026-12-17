@@ -303,12 +303,14 @@ async function chargeOrganizationTributeWork(
           path: source.path,
           note: "Fund tribute from treasury cash",
         });
-        projections.push({
-          collection: "federalBudget",
-          filter: { countryId: move.sourceTreasuryCountry },
-          update: { $inc: { treasuryBalance: -source.amount } },
-          note: "Update signed fiscal position after tribute",
-        });
+        if (source.collection === "federalBudget") {
+          projections.push({
+            collection: "federalBudget",
+            filter: { countryId: move.sourceTreasuryCountry },
+            update: { $inc: { treasuryBalance: -source.amount } },
+            note: "Update signed fiscal position after tribute",
+          });
+        }
         funded += destination.amount;
       }
       // Preserve the credit amounts and their addition order against the fund balance.
