@@ -41,6 +41,7 @@ import { nppsCollection } from "@/lib/db/repositories/npps";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets";
+import { getGovernorOutreachOptions } from "@/lib/governorOffice/legislation/outreach";
 
 export interface StateLegislatureBillsPage {
   blockedProvisions: { legislationTypeId: string; policyOptionId: string }[];
@@ -360,16 +361,25 @@ export async function getStateLegislatureBillDetail(
       : [];
   const legislationTypeMap = new Map(legislationTypes.map((type) => [type._id, type]));
 
-  let myCharacterId: string | null = null;
-  let myPolicies: AxisPositions | undefined;
-  if (authUser) {
-    const character = await charactersCollection(db).findOne(
-      { userId: new ObjectId(authUser.userId) },
-      { projection: { _id: 1, policies: 1 } }
-    );
-    myCharacterId = character?._id.toString() ?? null;
-    myPolicies = character?.policies;
-  }
+  const viewerCharacter = authUser
+    ? await charactersCollection(db).findOne(
+        {
+          userId: new ObjectId(authUser.userId),
+          ...(authUser.activeCharacterId && ObjectId.isValid(authUser.activeCharacterId)
+            ? { _id: new ObjectId(authUser.activeCharacterId) }
+            : {}),
+        },
+        { projection: { _id: 1, policies: 1, party: 1 } }
+      )
+    : null;
+  const myCharacterId = viewerCharacter?._id.toString() ?? null;
+  const myPolicies: AxisPositions | undefined = viewerCharacter?.policies;
+  const governorOutreachOptions = await getGovernorOutreachOptions(
+    db,
+    countryId,
+    bill,
+    viewerCharacter
+  );
 
   const subNationalOffice = getSubNationalLegislatureKey(countryId);
 
@@ -665,6 +675,17 @@ export async function getStateLegislatureBillDetail(
       canVote: canVote && bill.status === "active",
     }),
     canGovernorAction,
+    ...(governorOutreachOptions ? { governorOutreachOptions } : {}),
+    ...(bill.governorOutreach
+      ? {
+          governorOutreach: {
+            governorName: bill.governorOutreach.governorName,
+            nppName: bill.governorOutreach.nppName,
+            direction: bill.governorOutreach.direction,
+            persuaded: bill.governorOutreach.persuaded,
+          },
+        }
+      : {}),
     ...(bill.vetoMessage ? { vetoMessage: bill.vetoMessage } : {}),
   };
 }
