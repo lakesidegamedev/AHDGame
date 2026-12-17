@@ -1,5 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import type { SharePurchaseModalViewContext } from "./SharePurchaseModal";
 import { SaleTaxPreview } from "./SaleTaxPreview";
 import { InlineError } from "@/components/ui/InlineError";
@@ -47,6 +48,9 @@ export function renderSharePurchaseModalView(context: SharePurchaseModalViewCont
     floatInsufficient,
     formatPrice,
     handleBuyAtMarket,
+    requestStakeReview,
+    stakeReviewAvailable,
+    stakeReviewStatus,
     handlePlaceLimitOrder,
     handleSellAtMarket,
     holdingTerm,
@@ -248,6 +252,16 @@ export function renderSharePurchaseModalView(context: SharePurchaseModalViewCont
               >
                 <span className="font-semibold">Competition Act cross-ownership cap: </span>
                 {crossOwnershipCapMsg}
+                {mode === "float" &&
+                  atMarketSide === "buy" &&
+                  buyAsCorp &&
+                  stakeReviewAvailable && (
+                    <StakeReviewAction
+                      onRequest={requestStakeReview}
+                      disabled={loading || quantity <= 0 || floatInsufficient}
+                      status={stakeReviewStatus}
+                    />
+                  )}
               </div>
             )}
             {myHoldingTerms &&
@@ -520,5 +534,25 @@ export function renderSharePurchaseModalView(context: SharePurchaseModalViewCont
         </div>
       )}
     </>
+  );
+}
+
+function StakeReviewAction({
+  onRequest,
+  disabled,
+  status,
+}: {
+  onRequest: () => void;
+  disabled: boolean;
+  status: "pending" | "cleared" | "notRequired" | null;
+}) {
+  const t = useTranslations("corporations.stakeReview");
+  return (
+    <div className="mt-2 space-y-2">
+      <Button type="button" disabled={disabled} onClick={onRequest}>
+        {t("request")}
+      </Button>
+      <p>{t(status ?? "help")}</p>
+    </div>
   );
 }

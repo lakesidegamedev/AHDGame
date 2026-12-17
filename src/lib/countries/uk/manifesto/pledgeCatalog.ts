@@ -1,4 +1,5 @@
 import type { PledgeCatalogEntry } from "@/lib/db/types/manifesto";
+import { NATIONAL_PLEDGE_CATALOG } from "@/lib/elections/manifestos/nationalPledges";
 
 /**
  * Curated UK manifesto pledge catalog.
@@ -99,14 +100,16 @@ export const UK_PLEDGE_CATALOG: PledgeCatalogEntry[] = [
   },
 ];
 
+const ALL_PLEDGES = [...UK_PLEDGE_CATALOG, ...NATIONAL_PLEDGE_CATALOG];
+
 /** Lookup a catalog entry by id. */
 export function getPledgeCatalogEntry(id: string): PledgeCatalogEntry | undefined {
-  return UK_PLEDGE_CATALOG.find((e) => e.id === id);
+  return ALL_PLEDGES.find((e) => e.id === id);
 }
 
 /** Catalog entries available for a country (+ optional era). */
 export function pledgeCatalogFor(countryId: string, era?: string): PledgeCatalogEntry[] {
-  return UK_PLEDGE_CATALOG.filter(
+  return ALL_PLEDGES.filter(
     (e) => e.countryId === countryId && (!e.eras || !era || e.eras.includes(era))
   );
 }

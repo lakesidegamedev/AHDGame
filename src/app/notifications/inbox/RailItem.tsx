@@ -23,12 +23,17 @@ interface RailItemProps {
 export function RailItem({ item, selected, compact, onSelect, onArchive }: RailItemProps) {
   const category = categoryVisualFor(item);
   const urgency = URGENCY_VISUALS[item.urgency];
-  const eyebrow = item.label;
+  const eyebrow = item.pendingVote
+    ? item.type === "party_whip_issued"
+      ? "Party request pending"
+      : "Vote pending"
+    : item.label;
 
   return (
     <div className="relative">
       <button
         type="button"
+        id={"inbox-row-" + item.id}
         onClick={onSelect}
         className={[
           "group relative w-full overflow-hidden text-left transition-colors",
@@ -61,10 +66,8 @@ export function RailItem({ item, selected, compact, onSelect, onArchive }: RailI
           {/* Content */}
           <div className="min-w-0 flex-1">
             {/* Type + time row */}
-            <div className="flex items-center gap-2">
-              <span
-                className={`truncate text-body-sm font-bold uppercase tracking-[0.14em] ${category.text}`}
-              >
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className={`text-body-sm font-bold uppercase tracking-wide ${category.text}`}>
                 {eyebrow}
               </span>
               {item.kind === "mail" && item.counterpartName && (
@@ -89,7 +92,9 @@ export function RailItem({ item, selected, compact, onSelect, onArchive }: RailI
               <p
                 className={[
                   "line-clamp-2 text-body leading-snug",
-                  item.unread ? "font-semibold text-foreground" : "font-normal text-muted",
+                  item.unread || item.pendingVote
+                    ? "font-semibold text-foreground"
+                    : "font-normal text-muted",
                 ].join(" ")}
               >
                 {item.title}
@@ -102,19 +107,21 @@ export function RailItem({ item, selected, compact, onSelect, onArchive }: RailI
                 <p className="line-clamp-2 text-body-sm leading-relaxed text-muted">
                   {previewSentence(item.body)}
                 </p>
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-body-sm font-semibold uppercase tracking-wide ${item.action ? URGENCY_VISUALS[item.urgency].wash : urgency.wash} ${item.action ? URGENCY_VISUALS[item.urgency].border : urgency.border} ${item.action ? URGENCY_VISUALS[item.urgency].text : urgency.text}`}
-                  >
-                    {item.action ? "Needs you" : urgency.label}
-                  </span>
-                  {item.meta?.[0] && (
-                    <span className="truncate text-body-sm text-muted">
-                      <span className="font-medium text-foreground/70">{item.meta[0][0]}:</span>{" "}
-                      {item.meta[0][1]}
+                {!item.pendingVote && (
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-body-sm font-semibold uppercase tracking-wide ${item.action ? URGENCY_VISUALS[item.urgency].wash : urgency.wash} ${item.action ? URGENCY_VISUALS[item.urgency].border : urgency.border} ${item.action ? URGENCY_VISUALS[item.urgency].text : urgency.text}`}
+                    >
+                      {item.action ? "Needs you" : urgency.label}
                     </span>
-                  )}
-                </div>
+                    {item.meta?.[0] && (
+                      <span className="truncate text-body-sm text-muted">
+                        <span className="font-medium text-foreground/70">{item.meta[0][0]}:</span>{" "}
+                        {item.meta[0][1]}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -123,7 +130,7 @@ export function RailItem({ item, selected, compact, onSelect, onArchive }: RailI
       {onArchive && (
         <button
           type="button"
-          className="absolute right-2 top-2 rounded p-2 text-muted hover:bg-card-elevated hover:text-foreground"
+          className="absolute right-0 top-1 rounded p-4 lg:right-2 lg:top-2 lg:p-2 text-muted hover:bg-card-elevated hover:text-foreground"
           aria-label={`Archive ${item.title}`}
           title="Archive"
           onClick={onArchive}

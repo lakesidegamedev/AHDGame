@@ -3,6 +3,7 @@
  * web dock (useMobileDockModel) and GET /api/mobile-dock share one source of truth
  * for the tabs, the sheet sections and the visibility rules.
  */
+import { INBOX_ACTIONS_PATH } from "@/lib/inbox/limits";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { countryUrl, regionUrl } from "@/lib/urls";
 import type { DesktopNavLink, DesktopNavMenu } from "./desktopNavModel";
@@ -85,6 +86,7 @@ export interface MobileDockInput {
   isImperialMode: boolean;
   singleplayer: boolean;
   unreadCount: number;
+  pendingVotes?: number;
   profileDisplayName: string;
   switchableCountries: CountryId[];
   /** The navbar's menus, already in the player's saved order. */
@@ -111,6 +113,7 @@ export function buildMobileDock({
   isImperialMode,
   singleplayer,
   unreadCount,
+  pendingVotes = 0,
   profileDisplayName,
   switchableCountries,
   menus,
@@ -219,6 +222,16 @@ export function buildMobileDock({
       "/notifications",
       { icon: "bell" }
     ),
+    ...(pendingVotes > 0 && !isImperialMode
+      ? [
+          link(
+            "pendingVotes",
+            t("pageAlerts.pendingVotes", { count: pendingVotes }),
+            INBOX_ACTIONS_PATH,
+            { icon: "bell" }
+          ),
+        ]
+      : []),
     link("portfolio", t("dock.portfolio"), "/portfolio", { icon: "bank" }),
     link("wallet", t("common.wallet"), "/portfolio?tab=currency", { icon: "bank" }),
     link("settings", t("common.settings"), "/settings", { icon: "gear" }),

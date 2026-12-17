@@ -2,7 +2,7 @@ import type { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /**
- * UK manifesto model (electoral).
+ * Party manifesto model.
  *
  * A manifesto is a party's set of pledges for a single election. The leader
  * authors it and it LOCKS at election call (dissolution): immutable through
@@ -49,7 +49,7 @@ export interface PledgeCatalogEntry {
   salienceByGroup?: Record<string, number>;
   /** Default salience where no per-group value is set. 0..1. */
   baseSalience: number;
-  /** Country this catalog entry belongs to (UK for now). */
+  /** Country this catalog entry belongs to. */
   countryId: CountryId;
   /** Optional era gating (era anchor keys). Omitted = all eras. */
   eras?: string[];
@@ -77,7 +77,7 @@ export interface Pledge {
 }
 
 /**
- * One document per party per election.
+ * One document per party per election campaign.
  * Collection: "manifestos"
  */
 export interface Manifesto {
@@ -92,7 +92,7 @@ export interface Manifesto {
   authorCharacterId: ObjectId | null;
   /** True for AI-generated manifestos (still judged on delivery). */
   isNPP: boolean;
-  /** Set when the election is called; immutable thereafter. */
+  /** Immutable once locked. */
   lockedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;

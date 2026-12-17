@@ -82,14 +82,10 @@ interface RouteParams {
  * running off at their original rate rather than pretending they were rated.
  */
 function buildHouseholdBook(
-  loans: BankLoan[],
+  bulk: BankLoan[],
   charter: BankCharter | null | undefined,
   inputs?: { lendingRatePercent: number; fundingCapacity: number }
 ) {
-  const bulk = loans.filter(
-    (loan) =>
-      loan.borrowerType === "npcBulk" && (loan.status === "current" || loan.status === "arrears")
-  );
   // Where the next banking turn steers each band, from the same helper the
   // turn enforces: an open band at zero with a positive target is building, a
   // closed band with a balance is running off, and the gap between outstanding
@@ -306,21 +302,27 @@ async function handleGET(_request: Request, { params }: RouteParams) {
       rates = await getEffectiveBankRates(db, charter);
     }
 
-    // Only this charter's book. A bank that was revoked and chartered again
-    // keeps the same corporation id, so an unscoped read showed the previous
-    // charter's loans (and folded them into the household funding inputs)
-    // even though the turn and the charter's own totalLoans ignore them.
-    const loans =
-      hasActiveCharter && charter
-        ? await bankLoansCollection(db)
-            .find({
-              bankCorporationId: corporation._id,
-              ...loanCharterEpochFilter(charter.charteredTurn),
-            })
-            .sort({ originatedTurn: -1 })
-            .limit(200)
-            .toArray()
-        : [];
+    let loans: BankLoan[] = [];
+    let householdLoans: BankLoan[] = [];
+    if (hasActiveCharter && charter) {
+      const bankLoans = bankLoansCollection(db);
+      const charterLoans = {
+        bankCorporationId: corporation._id,
+        ...loanCharterEpochFilter(charter.charteredTurn),
+      };
+      // The history list has a page limit. Outstanding household tranches can
+      // stay active long after their origination falls outside that list.
+      [loans, householdLoans] = await Promise.all([
+        bankLoans.find(charterLoans).sort({ originatedTurn: -1 }).limit(200).toArray(),
+        bankLoans
+          .find({
+            ...charterLoans,
+            borrowerType: "npcBulk",
+            status: { $in: ["current", "arrears"] },
+          })
+          .toArray(),
+      ]);
+    }
 
     const interbankLoans =
       hasActiveCharter && propTradingEnabled
@@ -479,13 +481,10 @@ async function handleGET(_request: Request, { params }: RouteParams) {
     // already lent outside the household book. The turn reads live depositors;
     // the console reads the balance sheet, so this is the same derivation from
     // console-visible inputs, not a second formula.
-    const npcOutstanding = loans
-      .filter(
-        (loan) =>
-          loan.borrowerType === "npcBulk" &&
-          (loan.status === "current" || loan.status === "arrears")
-      )
-      .reduce((sum, loan) => sum + Math.max(0, loan.outstanding ?? 0), 0);
+    const npcOutstanding = householdLoans.reduce(
+      (sum, loan) => sum + Math.max(0, loan.outstanding ?? 0),
+      0
+    );
     const householdTargetInputs =
       sheet && rates
         ? {
@@ -504,7 +503,7 @@ async function handleGET(_request: Request, { params }: RouteParams) {
     // Per-band targets mirror the turn's funding derivation (deposit base
     // after reserves, less non-household loans) from console-visible inputs,
     // so each row shows where the stance is steering it, not just where it is.
-    const householdBook = buildHouseholdBook(loans, charter, householdTargetInputs);
+    const householdBook = buildHouseholdBook(householdLoans, charter, householdTargetInputs);
 
     // What is about to kill this bank, and which lever moves it. Only
     // meaningful for a charter that actually takes deposits.
@@ -539,7 +538,7 @@ async function handleGET(_request: Request, { params }: RouteParams) {
             reserveRatio: reserveRatio ?? 0,
             rates,
             sheet,
-            loans,
+            loans: [...loans.filter((loan) => loan.borrowerType !== "npcBulk"), ...householdLoans],
             interbankLoans,
             weakestTermLever: weakestTerm
               ? { key: weakestTerm.key, lever: weakestTerm.lever }

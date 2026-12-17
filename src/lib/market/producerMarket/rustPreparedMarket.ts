@@ -367,6 +367,7 @@ export class PreparedRustMarket {
     }
     return {
       bySlot,
+      buyersBySlot: source,
       orderResults: {
         get(id: string, receiptIndex?: number) {
           const result = receiptIndex === undefined ? undefined : receiptResults[receiptIndex];

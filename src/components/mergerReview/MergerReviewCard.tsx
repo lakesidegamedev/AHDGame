@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 
 /**
  * One merger-review card, shared by the two surfaces that show referrals.
@@ -25,6 +26,7 @@ export interface MergerReviewSummary {
   thresholdPercent: number;
   /** Concentration (Competition Act) or a foreign takeover (Foreign Investment Act screening). */
   reason?: "concentration" | "foreignScreening";
+  crossOwnership?: { maxShares: number; totalShares: number };
   status: "pending" | "cleared" | "clearedWithRemedy" | "blocked";
   resolvedBy?: "authority" | "deadline";
   openedAtTurn: number;
@@ -66,8 +68,11 @@ export function MergerReviewCard({ review, onDecide, busy = false }: Props) {
   const canDecideCard = Boolean(
     onDecide && (review.status === "pending" || review.status === "blocked")
   );
-  const availableDecisions: readonly MergerDecision[] =
-    review.status === "blocked"
+  const availableDecisions: readonly MergerDecision[] = review.crossOwnership
+    ? review.status === "blocked"
+      ? ["cleared"]
+      : ["cleared", "blocked"]
+    : review.status === "blocked"
       ? ["cleared", "clearedWithRemedy"]
       : ["cleared", "clearedWithRemedy", "blocked"];
 
@@ -80,7 +85,9 @@ export function MergerReviewCard({ review, onDecide, busy = false }: Props) {
         <span className="text-body-sm text-muted">{statusLabel}</span>
       </div>
       <p className="mt-1 text-body-sm text-muted">
-        {review.reason === "foreignScreening" ? (
+        {review.crossOwnership ? (
+          <StakeReviewDetails review={review} />
+        ) : review.reason === "foreignScreening" ? (
           <>
             A takeover by a group controlled from abroad, screened under the {review.countryId}{" "}
             Foreign Investment Act. Referred to the {review.seatName}.
@@ -93,7 +100,7 @@ export function MergerReviewCard({ review, onDecide, busy = false }: Props) {
           </>
         )}
       </p>
-      {review.status === "pending" && (
+      {review.status === "pending" && !review.crossOwnership && (
         <p className="mt-1 text-body-sm text-muted">
           A decision is due by turn {review.decideByTurn}. If the seat says nothing, this deal is{" "}
           <span className="font-semibold text-foreground">
@@ -120,7 +127,7 @@ export function MergerReviewCard({ review, onDecide, busy = false }: Props) {
       )}
       {canDecideCard && onDecide && (
         <div className="mt-3 space-y-2">
-          {review.status === "blocked" && (
+          {review.status === "blocked" && !review.crossOwnership && (
             <p className="text-body-sm text-muted">
               You can overturn this block by clearing the merger below.
             </p>
@@ -149,5 +156,21 @@ export function MergerReviewCard({ review, onDecide, busy = false }: Props) {
         </div>
       )}
     </li>
+  );
+}
+
+function StakeReviewDetails({ review }: { review: MergerReviewSummary }) {
+  const t = useTranslations("corporations.stakeReview");
+  if (!review.crossOwnership) return null;
+  return (
+    <>
+      {t("case", {
+        shares: review.crossOwnership.maxShares,
+        stake: review.crossOwnership.maxShares / review.crossOwnership.totalShares,
+        marketShare: review.combinedSharePercent / 100,
+        sector: review.leadSectorType,
+      })}
+      {review.status === "pending" ? ` ${t("noDefault")}` : ""}
+    </>
   );
 }

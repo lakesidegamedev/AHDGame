@@ -1,3 +1,4 @@
+import { migration as primeMinisterSuccessionLaws } from "./entries/2026-12-17-prime-minister-succession-laws";
 import { migration as foundingLimitWiki } from "./entries/2026-12-16-founding-limit-wiki";
 import { migration as turnHistoryIndexes } from "./entries/2026-12-16-turn-history-indexes";
 import { migration as turnQueueIndexes } from "./entries/2026-12-16-turn-queue-indexes";
@@ -467,6 +468,7 @@ export const MIGRATIONS: Migration[] = [
   turnQueueIndexes,
   turnHistoryIndexes,
   foundingLimitWiki,
+  primeMinisterSuccessionLaws,
 ];
 
 // D13 rollback drill - registered but deliberately OUTSIDE the normal chain.

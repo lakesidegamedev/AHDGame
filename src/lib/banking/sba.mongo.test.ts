@@ -1,5 +1,5 @@
 import { describe, beforeAll, afterAll, it, expect, vi } from "vitest";
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type Db, type CommandStartedEvent } from "mongodb";
 import {
   REAL_MONGO_ENABLED,
   startIsolatedMongod,
@@ -124,7 +124,19 @@ describe.runIf(REAL_MONGO_ENABLED)("SBA settlement", () => {
     await db.collection("notifications").deleteMany({});
     expect(await notifySbaEligibility(db, 5)).toBe(0);
     const draw = { action: "draw", amount: 300, rate: 4.5, version: 0, turn: 5 } as const;
-    const results = await Promise.all([1, 2].map(() => changeSba(db, id, 5, () => true, draw)));
+    const lineLookups: string[] = [];
+    const trace = (event: CommandStartedEvent) => {
+      const { find, filter } = event.command;
+      if (find === "bankLoans" && id.equals(filter?._id))
+        lineLookups.push(filter.sbaLine === true ? "quote" : "authorize");
+    };
+    fixture.client.on("commandStarted", trace);
+    const results = await Promise.all(
+      [1, 2].map(() => changeSba(db, id, 5, () => true, draw))
+    ).finally(() => fixture.client.off("commandStarted", trace));
+    // A retried transaction must read again. A quote inside that attempt already has the line.
+    expect(lineLookups.length).toBeGreaterThanOrEqual(2);
+    expect(lineLookups).not.toContain("quote");
     expect(results.filter((x) => "amount" in x)).toHaveLength(1);
     expect((await firms.findOne({ _id: id }))?.liquidCapital).toBe(350);
     expect((await cb.findOne({ _id: authority }))?.sbaOutstanding).toBe(300);

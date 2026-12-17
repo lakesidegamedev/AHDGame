@@ -188,6 +188,18 @@ describe("InboxClient handleMarkAllRead", () => {
     };
   }
 
+  it("clears the unread count without clearing a live vote on mark all read", async () => {
+    const vote: InboxItem = { ...notif("active"), type: "bill_vote_open", pendingVote: true };
+    mockUseInboxData.mockReturnValue(hookResult([vote], vi.fn()));
+    mockFetch(() => okJson({ success: true }));
+    render(<InboxClient />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mark all read" }));
+    await waitFor(() => expect(patchCalls()).toHaveLength(1));
+    expect(screen.getByText("Vote pending")).toBeTruthy();
+    expect(document.body.textContent).toContain("1 item needs your input");
+    expect(document.body.textContent).toContain("0 unread");
+  });
+
   it("success: marks a long unread list read in one request, with no error", async () => {
     const refetch = vi.fn();
     const items = Array.from({ length: 27 }, (_, i) => notif(`n${i}`));
@@ -410,4 +422,30 @@ describe("InboxClient selection", () => {
       expect(document.querySelector('[aria-current="true"]')?.textContent).toContain("Title n5");
     });
   });
+});
+
+it("keeps a read vote actionable and returns to a filtered inbox after the decision", async () => {
+  const id = "0123456789abcdef01234567";
+  const vote: InboxItem = {
+    ...notif(id),
+    type: "bill_vote_open",
+    category: "legislation",
+    unread: false,
+    pendingVote: true,
+    source: { label: "View bill", href: "/congress/bills/7" },
+  };
+  mockUseInboxData.mockReturnValue(hookResult([vote], vi.fn()));
+  const view = render(<InboxClient />);
+  expect(screen.getByText("Vote pending")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "View bill" }).getAttribute("href")).toBe(
+    "/congress/bills/7?inbox=" + id + "&segment=action&category=all"
+  );
+  view.unmount();
+  mockSearch = "fromBill=" + id + "&segment=action&category=legislation";
+  mockUseInboxData.mockReturnValue(
+    hookResult([{ ...vote, pendingVote: false, action: false }], vi.fn())
+  );
+  render(<InboxClient />);
+  expect(screen.queryByText("Vote pending")).toBeNull();
+  expect(screen.queryByText(vote.title)).toBeNull();
 });

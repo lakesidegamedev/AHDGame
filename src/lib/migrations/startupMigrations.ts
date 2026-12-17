@@ -1,3 +1,4 @@
+import { migration as primeMinisterSuccessionLaws } from "./entries/2026-12-17-prime-minister-succession-laws";
 import { migration as foundingLimitWiki } from "./entries/2026-12-16-founding-limit-wiki";
 import { migration as turnHistoryIndexes } from "./entries/2026-12-16-turn-history-indexes";
 import { migration as turnQueueIndexes } from "./entries/2026-12-16-turn-queue-indexes";
@@ -81,6 +82,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
  * safely separated during a deploy.
  */
 export const REQUIRED_STARTUP_MIGRATIONS: readonly Migration[] = [
+  primeMinisterSuccessionLaws,
   dualCandidacyGuards,
   nationalizationSiteIdentity,
   // The Competition, Subsidiary Limits and Foreign Investment Acts must exist

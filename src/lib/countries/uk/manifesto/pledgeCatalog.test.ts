@@ -49,7 +49,9 @@ describe("UK pledge catalog integrity", () => {
     expect(getPledgeCatalogEntry("uk.nhs.universal")?.label).toContain("NHS");
     expect(getPledgeCatalogEntry("nope")).toBeUndefined();
     expect(pledgeCatalogFor("UK").length).toBe(UK_PLEDGE_CATALOG.length);
-    expect(pledgeCatalogFor("US").length).toBe(0);
+    expect(pledgeCatalogFor("US").length).toBeGreaterThan(0);
+    expect(pledgeCatalogFor("CA").length).toBeGreaterThan(0);
+    expect(pledgeCatalogFor("JP")).toEqual([]);
   });
 });
 

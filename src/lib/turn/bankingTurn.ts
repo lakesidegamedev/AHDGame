@@ -490,7 +490,10 @@ async function runBankingTurn(
                 lastProcessedTurn: { $ne: turn },
                 borrowerType: { $in: ["character", "corporation"] },
               },
-              { projection: { bankCorporationId: 1, borrowerId: 1, borrowerType: 1 } }
+              {
+                batchSize: 4_000,
+                projection: { _id: 0, bankCorporationId: 1, borrowerId: 1, borrowerType: 1 },
+              }
             )
             .toArray()
         : [];

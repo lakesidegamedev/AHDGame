@@ -184,7 +184,7 @@ function useExpandMarketModalContext({
     plantsMode || Boolean(initialSectorType)
   );
   const [suggestionError, setSuggestionError] = useState("");
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [selectedIndex, setActiveIndex] = useState<number | null>(null);
   // Multi-select country filter. Empty = all countries (global top markets).
   // Selecting one or more re-queries the server for the top markets WITHIN those
   // countries, so options outside the global top-N are revealed.
@@ -242,10 +242,9 @@ function useExpandMarketModalContext({
             return;
           }
           const nextSuggestions: Suggestion[] = data.suggestions ?? [];
-          const initialIndex = pinStateId
-            ? nextSuggestions.findIndex((suggestion) => suggestion.stateId === pinStateId)
-            : 0;
-          setActiveIndex(Math.max(0, initialIndex));
+          const requestedState = onlyStateId || pinStateId;
+          const index = nextSuggestions.findIndex((s) => s.stateId === requestedState);
+          setActiveIndex(index < 0 ? null : index);
           setSuggestions(nextSuggestions);
           setCountrySharedDemand(data.countrySharedDemand === true);
           setCountryDemandEstimates(
@@ -276,7 +275,7 @@ function useExpandMarketModalContext({
                 }
               : null
           );
-          const target = nextSuggestions[0];
+          const target = nextSuggestions[index];
           const canReview =
             target &&
             !target.ownedSectorId &&
@@ -299,6 +298,8 @@ function useExpandMarketModalContext({
 
   function handleFetchSuggestions(...args: Parameters<typeof fetchSuggestions>) {
     setLoadingSuggestions(true);
+    setSuggestions([]);
+    setConfirming(false);
     setSuggestionError("");
     return fetchSuggestions(...args);
   }
@@ -384,7 +385,6 @@ function useExpandMarketModalContext({
     await handleFetchSuggestions(selectedType, suggestionMode, countryFilters, next);
   }
 
-  const activeSuggestion = suggestions[activeIndex] ?? suggestions[0] ?? null;
   // Room to build: the same figure the state board shows for this market.
   const roomFor = (s: Suggestion): number | null =>
     s.buildDemand
@@ -392,6 +392,22 @@ function useExpandMarketModalContext({
       : (s.roomToBuildUnits ??
         (countrySharedDemand ? countryDemandEstimates[s.countryId] : undefined) ??
         null);
+  const bestFitIndex =
+    plantsMode && suggestionMode === "unowned"
+      ? suggestions.findIndex((s) => {
+          const room = roomFor(s);
+          return (
+            canEnterNow(s) &&
+            !s.ownedSectorId &&
+            room != null &&
+            Number.isFinite(room) &&
+            room > 0 &&
+            room >= (foundingQuote?.starterUnits ?? 0)
+          );
+        })
+      : -1;
+  const activeIndex = selectedIndex ?? (plantsMode ? bestFitIndex : 0);
+  const activeSuggestion = suggestions[activeIndex] ?? null;
   const activeDemandUnits = activeSuggestion ? roomFor(activeSuggestion) : null;
   const activeStateId = activeSuggestion?.stateId;
   const canPreview = Boolean(
@@ -510,6 +526,7 @@ function useExpandMarketModalContext({
       activeCanEnter,
       activeDemandUnits,
       activeIndex,
+      bestFitIndex,
       activeSuggestion,
       availableCountries,
       canEnterNow,

@@ -126,6 +126,8 @@ export interface Election {
   startTurn?: number;
   endTurn?: number;
   primaryEndTurn?: number;
+  /** National party manifestos have been finalized for this campaign. */
+  manifestosFinalizedAt?: Date;
   usPrimaryNomination?: {
     boundary: string;
     winnerIds: string[];

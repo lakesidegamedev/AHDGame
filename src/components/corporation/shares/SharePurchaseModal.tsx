@@ -119,6 +119,10 @@ function useSharePurchaseModalContext({
   const [atMarketSide, setAtMarketSide] = useState<OrderSide>("buy");
   const [limitAsCorp, setLimitAsCorp] = useState(false);
   const [crossOwnershipCapMsg, setCrossOwnershipCapMsg] = useState<string | null>(null);
+  const [stakeReviewAvailable, setStakeReviewAvailable] = useState(false);
+  const [stakeReviewStatus, setStakeReviewStatus] = useState<
+    "pending" | "cleared" | "notRequired" | null
+  >(null);
 
   useEffect(() => {
     if (!myCorporation || myCorporation.id === corpId) return;
@@ -127,8 +131,15 @@ function useSharePurchaseModalContext({
       try {
         const res = await fetch(`/api/corporations/${corpId}/cross-ownership-cap`);
         if (!res.ok || !alive) return;
-        const d = (await res.json()) as { capped?: boolean; message?: string };
-        if (alive) setCrossOwnershipCapMsg(d.capped && d.message ? d.message : null);
+        const d = (await res.json()) as {
+          capped?: boolean;
+          message?: string;
+          reviewAvailable?: boolean;
+        };
+        if (alive) {
+          setCrossOwnershipCapMsg(d.capped && d.message ? d.message : null);
+          setStakeReviewAvailable(d.reviewAvailable === true);
+        }
       } catch {
         // Advisory notice only; command-side guard remains authoritative.
       }
@@ -670,6 +681,35 @@ function useSharePurchaseModalContext({
   }
 
   // ─── API handlers ─────────────────────────────────────────────────────────────
+  async function requestStakeReview() {
+    if (!buyAsCorp || quantity <= 0 || floatInsufficient || loading) return;
+    setError("");
+    setStakeReviewStatus(null);
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/corporations/${corpId}/shares/buy`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shares: quantity,
+          buyAsCorporation: true,
+          requestCompetitionReview: true,
+        }),
+      });
+      const data = (await res.json()) as {
+        reviewStatus?: typeof stakeReviewStatus;
+        error?: string;
+      };
+      if (!res.ok || !data.reviewStatus)
+        setError(apiErrorText(data, "Could not file for competition review"));
+      else setStakeReviewStatus(data.reviewStatus);
+    } catch {
+      setError("Network error");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handleBuyAtMarket(confirmReserve = false) {
     if (!canSubmitFloat) return;
     setError("");
@@ -891,6 +931,9 @@ function useSharePurchaseModalContext({
       floatInsufficient,
       formatPrice,
       handleBuyAtMarket,
+      requestStakeReview,
+      stakeReviewAvailable,
+      stakeReviewStatus,
       handlePlaceLimitOrder,
       handleSellAtMarket,
       holdingTerm,

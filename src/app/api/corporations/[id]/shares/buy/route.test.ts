@@ -439,3 +439,74 @@ describe("POST /api/corporations/[id]/shares/buy — buyAsCorporation", () => {
     );
   });
 });
+
+it("files a capped US stake without placing a trade or debiting cash", async () => {
+  await setup();
+  const userId = new ObjectId();
+  const ceoId = new ObjectId();
+  const buyerId = new ObjectId();
+  const targetId = new ObjectId();
+  const buyer = { _id: buyerId, name: "Buyer", countryId: "US", ceoId, liquidCapital: 50_000 };
+  const target = {
+    _id: targetId,
+    name: "Target",
+    countryId: "US",
+    totalShares: 1000,
+    publicFloat: 500,
+    sharePrice: 10,
+    shareholders: [],
+  };
+  const { requireBasicAuth } = await import("@/lib/api/requireAuth");
+  const { resolveCorporation } = await import("@/lib/api/corporations/resolveQuery");
+  const { creditSharesToCorp } = await import("@/lib/corporations/shareholderOps");
+  vi.mocked(requireBasicAuth).mockResolvedValue({
+    ok: true,
+    user: { userId: userId.toHexString() },
+  } as never);
+  vi.mocked(resolveCorporation).mockResolvedValue({ ok: true, corporation: target } as never);
+  db.collection("characters").findOne.mockResolvedValue({ _id: ceoId });
+  db.collection("users").findOne.mockResolvedValue({ _id: userId, activeCharacterId: ceoId });
+  const corps = db.collection("corporations");
+  corps.findOne.mockResolvedValue(buyer);
+  corps.find.mockReturnValue({ toArray: async () => [buyer, target] });
+  db.collection("corporateSectors").find.mockReturnValue({
+    toArray: async () => [
+      { corporationId: buyerId, sectorType: "telecommunications", realizedRevenue: 80 },
+      { corporationId: targetId, sectorType: "telecommunications", realizedRevenue: 20 },
+    ],
+  });
+  db.collection("statePolicies").find.mockReturnValue({
+    toArray: async () => [
+      {
+        stateId: "federal",
+        legislationTypeId: "us.economy.competition.primary",
+        policyOptionIndex: 2,
+      },
+    ],
+  });
+  const { POST } = await import("./route");
+  const request = (file: boolean) =>
+    new Request("http://localhost/buy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        shares: 250,
+        buyAsCorporation: true,
+        ...(file ? { requestCompetitionReview: true } : {}),
+      }),
+    });
+  const params = { params: Promise.resolve({ id: targetId.toHexString() }) };
+  expect((await POST(request(false), params)).status).toBe(409);
+  const res = await POST(request(true), params);
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ reviewStatus: "pending" });
+  expect(db.collection("mergerReviews").insertOne).toHaveBeenCalledWith(
+    expect.objectContaining({
+      trigger: "crossOwnership",
+      status: "pending",
+      crossOwnership: expect.objectContaining({ maxShares: 250 }),
+    })
+  );
+  expect(creditSharesToCorp).not.toHaveBeenCalled();
+  expect(corps.findOneAndUpdate).not.toHaveBeenCalled();
+});

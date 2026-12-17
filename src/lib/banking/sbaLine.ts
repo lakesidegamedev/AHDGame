@@ -38,10 +38,23 @@ export async function sbaCreditDetails(db: Db, corp: Corporation, turn: number) 
 }
 
 export async function quoteSba(db: Db, corp: Corporation, turn: number, inputs?: QuoteInputs) {
+  return quoteWithLine(db, corp, turn, inputs);
+}
+
+async function quoteWithLine(
+  db: Db,
+  corp: Corporation,
+  turn: number,
+  inputs?: QuoteInputs,
+  checkedLine?: BankLoan | null
+) {
   const currency = resolveCorpLiquidCurrencyCode(corp);
   if (!currency) return null;
   const id = corp._id;
-  const row = await bankLoansCollection(db).findOne({ _id: id, sbaLine: true, borrowerId: id });
+  const row =
+    checkedLine === undefined
+      ? await bankLoansCollection(db).findOne({ _id: id, sbaLine: true, borrowerId: id })
+      : checkedLine;
   const offer = inputs ? inputs.offer : await loadSbaOffer(db, corp, currency, turn);
   if (!offer && !row?.outstanding) return null;
   const drawn = row?.outstanding ?? 0;
@@ -128,7 +141,17 @@ export async function changeSba(
       return { error: "Treasury currency mismatch." };
     if (!automatic && (request.turn !== turn || request.version !== (row?.sbaVersion ?? 0)))
       return { error: "Refresh the company credit quote." };
-    const quote = draw ? await quoteSba(tx, corp, turn) : null;
+    // The line (including absence) was read and authorized inside this transaction.
+    // Retry attempts re-read it. Preserve the exact lookup for non-boolean legacy flags.
+    const quote = draw
+      ? await quoteWithLine(
+          tx,
+          corp,
+          turn,
+          undefined,
+          row && row.sbaLine !== true ? undefined : row
+        )
+      : null;
     if (draw && (!quote || (!automatic && quote.rate !== request.rate)))
       return { error: "Refresh the company credit quote." };
     if (automatic && row?.sbaLastPaymentTurn === turn) return { error: "Already acted this turn." };

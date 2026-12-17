@@ -91,6 +91,13 @@ export async function decideMergerReview(
 ): Promise<LifecycleResult<{ review: MergerReview }>> {
   const { review, decision, currentTurn, decidedByCharacterId, decisionNote } = input;
   const byAuthority = Boolean(decidedByCharacterId);
+  if (review.crossOwnership && (!byAuthority || decision === "clearedWithRemedy")) {
+    return {
+      ok: false,
+      error: "A share-stake referral requires a player ruling to clear or block it.",
+      status: 400,
+    };
+  }
   if (!canDecideMergerReview(review.status, decision, byAuthority)) {
     const error =
       review.status === "blocked" && decision === "blocked"
@@ -121,13 +128,17 @@ export async function decideMergerReview(
   // Atomic claim on the current status transition so concurrent decisions or
   // the deadline sweep cannot race and both resolve the same review.
   const claim = await mergerReviewsCollection<MergerReview>(db).updateOne(
-    { _id: review._id, status: review.status },
+    {
+      _id: review._id,
+      status: review.status,
+      ...(review.crossOwnership ? { updatedAt: review.updatedAt } : {}),
+    },
     Object.keys(unset).length > 0 ? { $set: set, $unset: unset } : { $set: set }
   );
   if (claim.matchedCount === 0)
     return { ok: false, error: "This review has already been decided", status: 409 };
 
-  if (decision === "blocked") {
+  if (decision === "blocked" && !review.crossOwnership) {
     // Route open offers through resolveAcquisitionOfferStatus so any offer
     // holding an in-progress settlement compensates cleanly before closing.
     const pendingOffers = await acquisitionOffersCollection<AcquisitionOffer>(db)
@@ -162,7 +173,17 @@ export async function decideMergerReview(
       : decision === "clearedWithRemedy"
         ? `${review.acquirerName}'s acquisition of ${review.targetName} may proceed, on condition that the combined firm divests its ${review.leadSectorType} business within ${MERGER_REMEDY_TURNS} turns of completion.`
         : `${review.acquirerName}'s acquisition of ${review.targetName} was cleared.`;
-  await notifyParties(db, decided, headline, body);
+  if (review.crossOwnership) {
+    const action = decision === "cleared" ? "cleared" : "blocked";
+    await notifyParties(
+      db,
+      decided,
+      `Share stake ${action}`,
+      `The Attorney General ${action} ${review.acquirerName}'s request to hold up to ${review.crossOwnership.maxShares.toLocaleString("en-US")} shares in ${review.targetName}. No trade was placed.`
+    );
+  } else {
+    await notifyParties(db, decided, headline, body);
+  }
 
   recordAudit({
     source: byAuthority ? "api" : "turn",
@@ -197,7 +218,11 @@ export async function resolveDueMergerReviews(
   currentTurn: number
 ): Promise<{ resolved: number }> {
   const due = await mergerReviewsCollection<MergerReview>(db)
-    .find({ status: "pending", decideByTurn: { $lte: currentTurn } })
+    .find({
+      status: "pending",
+      decideByTurn: { $lte: currentTurn },
+      crossOwnership: { $exists: false },
+    })
     .toArray();
   let resolved = 0;
   for (const review of due) {
