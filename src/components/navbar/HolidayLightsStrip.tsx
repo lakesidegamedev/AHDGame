@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { useHolidaySeason } from "@/lib/ui/holidaySeason";
+import { useHolidayEffectsActive } from "@/lib/ui/holidaySeason";
 
 const MULTICOLOR_BULBS = [
   { fill: "#ef4444", glow: "#f87171" },
@@ -126,7 +126,7 @@ export function HolidayLightsStrip({
   variant = "navbar",
   holidayActive,
 }: HolidayLightsStripProps) {
-  const seasonalActive = useHolidaySeason();
+  const seasonalActive = useHolidayEffectsActive();
   const isHoliday = holidayActive ?? seasonalActive;
 
   if (!isHoliday) return null;

@@ -14,6 +14,7 @@ import type { ElectionCandidate, Election } from "@/lib/db/types/election";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { State } from "@/lib/db/types/state";
 import type { User } from "@/lib/db/types/user";
+import { isPatreonActive, resolveVisibleProfileBorder } from "@/lib/db/types/patreon";
 import type { CountryId } from "@/lib/constants/countries";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -113,7 +114,17 @@ export async function GET(request: Request) {
 
     type UserProjection = Pick<
       User,
-      "_id" | "discordId" | "discordUsername" | "discordAvatar" | "isBanned"
+      | "_id"
+      | "discordId"
+      | "discordUsername"
+      | "discordAvatar"
+      | "isBanned"
+      | "patreonTier"
+      | "patreonExpiresAt"
+      | "patreonProfileBorder"
+      | "patreonHighlightColor"
+      | "role"
+      | "isAdmin"
     >;
 
     // Build unique party lookups by countryId + sequentialId
@@ -155,6 +166,12 @@ export async function GET(request: Request) {
           discordUsername: 1,
           discordAvatar: 1,
           isBanned: 1,
+          patreonTier: 1,
+          patreonExpiresAt: 1,
+          patreonProfileBorder: 1,
+          patreonHighlightColor: 1,
+          role: 1,
+          isAdmin: 1,
         })
         .toArray(),
       electionCandidatesCollection(db)
@@ -278,6 +295,12 @@ export async function GET(request: Request) {
           // Absolutise relative upload paths so Discord embeds can fetch them
           // (locally-stored avatars are persisted as `/api/uploads/avatars/…`).
           avatarUrl: toAbsoluteUploadUrl(char.avatarUrl, BASE_URL),
+          borderKey: resolveVisibleProfileBorder(user?.patreonProfileBorder, {
+            tier: user?.patreonTier ?? null,
+            isActive: isPatreonActive(user?.patreonTier ?? null, user?.patreonExpiresAt ?? null),
+            isAdmin: Boolean(user?.role === "admin" || user?.isAdmin),
+          }),
+          tintColor: user?.patreonHighlightColor ?? null,
           discordAvatarUrl:
             user?.discordId && user?.discordAvatar
               ? getDiscordAvatarUrl(user.discordId, user.discordAvatar)
