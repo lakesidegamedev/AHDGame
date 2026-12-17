@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Skeleton } from "@/components/ui";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { AntitrustCourtDocket } from "./AntitrustCourtDocket";
 
 interface DocketCaseRow {
@@ -89,7 +90,9 @@ export function DocketHistoryTab({ countryCode }: { countryCode: string }) {
 
   return (
     <div className="space-y-6">
-      {countryCode.toUpperCase() === "US" && <AntitrustCourtDocket />}
+      {countryHasFeature("supremeCourtDocket", countryCode.toUpperCase()) && (
+        <AntitrustCourtDocket />
+      )}
       <section className="space-y-3">
         <h2 className="text-body-lg font-semibold text-foreground">Upcoming cases</h2>
         {upcomingCases.length === 0 && (

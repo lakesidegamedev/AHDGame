@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatShares } from "@/lib/ui/numbers";
 
 export interface CourtAntitrustPair {
   respondentId: string;
@@ -100,7 +101,7 @@ export function AntitrustCourtPanel({
             {item.status === "ordered" && "Divestiture ordered. Sale pending."}
             {item.status === "enforced" &&
               (item.sharesDivested
-                ? `${item.sharesDivested.toLocaleString()} shares divested.`
+                ? `${formatShares(item.sharesDivested)} shares divested.`
                 : "Order satisfied. No shares remained to sell.")}
             {item.tally &&
               ` ${item.tally.order} for divestiture, ${item.tally.dismiss} for dismissal.`}

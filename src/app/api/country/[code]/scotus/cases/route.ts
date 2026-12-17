@@ -36,7 +36,9 @@ export async function GET(request: Request, context: RouteContext) {
     const view = new URL(request.url).searchParams.get("view");
     if (view === "antitrust") {
       const { code } = await context.params;
-      if (code.toUpperCase() !== "US") return errorResponse(404, "Court docket not found.");
+      if (!countryHasFeature("supremeCourtDocket", code.toUpperCase())) {
+        return errorResponse(404, "Court docket not found.");
+      }
       const auth = await requireAuth();
       if (!auth.ok) return auth.response;
       const state = await getGameStateCore();
@@ -84,7 +86,9 @@ const actionSchema = z.discriminatedUnion("action", [
 export async function POST(request: Request, context: RouteContext) {
   try {
     const { code } = await context.params;
-    if (code.toUpperCase() !== "US") return errorResponse(404, "Court docket not found.");
+    if (!countryHasFeature("supremeCourtDocket", code.toUpperCase())) {
+      return errorResponse(404, "Court docket not found.");
+    }
     const auth = await requireHumanSessionWithCharacter(request);
     if (!auth.ok) return auth.response;
     const limited = checkRateLimit(`scotus-antitrust:${auth.user.userId}`, 20, 60_000);
