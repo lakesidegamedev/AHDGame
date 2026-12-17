@@ -21,6 +21,7 @@ import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { ukCabinetCooldownsCollection } from "@/lib/db/repositories/ukCabinetCooldowns";
 import { restoreParliamentarySeats } from "@/lib/parliament/restoreParliamentarySeats";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { currentPrimeMinisterMandate } from "@/lib/legislature/primeMinisterSuccessionLaw";
 
 /**
  * Clears the PM for this country and restarts the 96-turn vacancy clock.
@@ -71,6 +72,7 @@ async function unformGovernmentAndVacatePMInTransaction(
 
   const isJapan = countryId === (COUNTRY_CONFIGS.JP?.id ?? "JP");
   const keepCaretakerCabinet = reason === "snap" || isJapan;
+  const mandate = currentPrimeMinisterMandate(countryId, existing);
   await govCol.updateOne(
     { _id: countryId },
     {
@@ -93,6 +95,7 @@ async function unformGovernmentAndVacatePMInTransaction(
         // the auto-snap loop (expired clock never re-armed → watcher fires
         // every turn). Matches existing NC-pass and reset-else-branch behavior.
         pmVacancyDeadlineTurn: currentTurn + PM_VACANCY_DEADLINE_TURNS,
+        ...(mandate ? { primeMinisterMandate: mandate } : {}),
         ...(keepCaretakerCabinet
           ? { caretaker: openCaretaker(currentTurn, existing.pmName ?? null) }
           : {}),

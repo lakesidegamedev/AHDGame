@@ -28,6 +28,7 @@ import { isNppAutonomyActive } from "./featureFlag";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { primeMinisterSuccessionUpdate } from "@/lib/legislature/primeMinisterSuccessionLaw";
 
 /**
  * Seat an NPP Prime Minister for `countryId` when government formation has
@@ -131,6 +132,7 @@ export async function appointNppPrimeMinister(
         ? "coalition"
         : "majority"
       : "minority";
+  const succession = await primeMinisterSuccessionUpdate(db, countryId, gov, null, npp._id);
 
   await govCol.updateOne(
     { _id: countryId },
@@ -156,6 +158,7 @@ export async function appointNppPrimeMinister(
         snapElectionsUsed: 0,
         lastSnapElectionTurn: null,
         updatedAt: now,
+        ...succession,
       },
     }
   );

@@ -1,5 +1,5 @@
 /**
- * PM vacancy deadline watcher.
+ * Automatic parliamentary dissolutions.
  *
  * Runs once per turn for every parliamentary country. If a country's
  * governmentFormations.status is "pending" and the current turn is past
@@ -19,6 +19,7 @@ import { getGovernmentFormationsCollection } from "@/lib/db/collections/governme
 import { triggerSnapElection } from "@/lib/elections/resolution/snapElection";
 import { logger } from "../observability/logger";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
+import { supportsPrimeMinisterSuccessionLaw } from "@/lib/legislature/primeMinisterSuccessionLaw";
 
 export interface ProcessPMVacancyDeadlinesResult {
   autoSnapsFired: CountryId[];
@@ -42,18 +43,22 @@ export async function processPMVacancyDeadlines(
 
     const gov = await getGovernmentFormationsCollection(db).findOne({ _id: countryId });
     if (!gov) continue;
-    if (gov.status !== "pending") continue;
-    if (gov.pmVacancyDeadlineTurn == null) continue;
-    if (currentTurn < gov.pmVacancyDeadlineTurn) continue;
+    const statutory =
+      supportsPrimeMinisterSuccessionLaw(countryId) && gov.pmSuccessionElectionRequired === true;
+    const vacancyExpired =
+      gov.status === "pending" &&
+      gov.pmVacancyDeadlineTurn != null &&
+      currentTurn >= gov.pmVacancyDeadlineTurn;
+    if (!statutory && !vacancyExpired) continue;
 
     try {
       const snap = await triggerSnapElection(db, countryId, gameNow, {
-        reason: "auto-snap",
+        reason: statutory ? "succession-law" : "auto-snap",
         bypassLimits: true,
       });
       if (snap.electionsSpawned > 0) autoSnapsFired.push(countryId);
     } catch (err) {
-      logger.error("Turn", `Auto-snap failed for ${countryId}`, err);
+      logger.error("Turn", `Automatic dissolution failed for ${countryId}`, err);
     }
   }
 

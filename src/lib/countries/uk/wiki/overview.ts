@@ -26,6 +26,8 @@ Two mechanics have no US equivalent.
 
 **Snap elections.** A sitting PM can call an early Commons election before the four-year maximum. It resets all regions at once and runs as a 48-hour sprint. A PM can call at most 2 snaps per appointment, with a 336-turn (2 real weeks) cooldown after the first, and cannot call one while a no-confidence vote or the post-election confidence motion is open. Calling a snap vacates the PM seat and clears the cabinet, so the winner is chosen through government formation afterward. If no PM is seated within 96 turns, a snap is triggered automatically. The [Snap Elections](/wiki/snap-elections) guide covers the mechanics and costs in detail.
 
+Parliament can pass the **Prime Minister Succession and Elections Act** to require an early Commons election when it confirms a different Prime Minister during the same parliament. The first government after a Commons election forms as usual.
+
 How well the government is regarded is computed from the country's own metrics and the national effects layered on them (a war, a national address, international statements, the state of the cabinet), not from the PM's favorability. See [Government Approval](/wiki/government-approval).
 
 When a bill passes the Commons, it receives Royal Assent automatically. Most bills are enacted immediately; about 28% are held for a turn or two of Lords revision first. There is no presidential veto and no executive signature step.

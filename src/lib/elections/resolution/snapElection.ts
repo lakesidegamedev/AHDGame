@@ -15,7 +15,7 @@ import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
  *   6. Vacates the PM and unforms the government (96-turn vacancy clock).
  *   7. Updates government cycle/seat counters.
  *
- * Gates are enforced unless `bypassLimits: true` (auto-snap and admin tools
+ * Gates are enforced unless `bypassLimits: true` (automatic dissolutions and admin tools
  * bypass; PM-triggered snaps do not). PM snaps also fail if an active
  * `noConfidenceVotes` doc exists, and UK PM snaps wait for an active
  * post-Commons confidence motion.
@@ -75,7 +75,7 @@ export const SNAP_ELECTION_COOLDOWN_TURNS = 336;
  * gate, spends none of the head of government's snap allowance, and leaves the
  * LARP calendar on its canonical dates.
  */
-export type SnapReason = "pm-trigger" | "auto-snap" | "admin" | "regime-change";
+export type SnapReason = "pm-trigger" | "auto-snap" | "admin" | "regime-change" | "succession-law";
 
 export interface TriggerSnapOptions {
   reason: SnapReason;
@@ -192,6 +192,7 @@ async function triggerSnapElectionInTransaction(
   // needed rather than something to fix: the check would otherwise refuse a country
   // that has already been converted, on the strength of what it used to be.
   const imposed = opts.reason === "regime-change";
+  const statutory = opts.reason === "succession-law";
   if (!imposed && !supportsSnapElections(config)) {
     throw new SnapElectionError(`Snap elections are not allowed in ${countryId}`);
   }
@@ -268,17 +269,19 @@ async function triggerSnapElectionInTransaction(
     { countryId, electionType: snapElectionType, status: { $in: ["active", "upcoming"] } },
     { projection: { _id: 1 } }
   );
+  const unchanged = (): TriggerSnapResult => ({
+    electionsSpawned: 0,
+    snapElectionsUsed: snapUsed,
+    snapElectionsRemaining: Math.max(0, SNAP_ELECTION_LIMIT - snapUsed),
+    snapElectionType,
+    currentTurn,
+  });
+  if (statutory && (!gov.pmSuccessionElectionRequired || liveVacancySnap)) return unchanged();
+
   if (liveVacancySnap && opts.reason !== "auto-snap")
     throw new SnapElectionError("A snap election is already in progress for this chamber");
 
   if (opts.reason === "auto-snap") {
-    const unchanged = (): TriggerSnapResult => ({
-      electionsSpawned: 0,
-      snapElectionsUsed: snapUsed,
-      snapElectionsRemaining: Math.max(0, SNAP_ELECTION_LIMIT - snapUsed),
-      snapElectionType,
-      currentTurn,
-    });
     if (!shouldStartVacancySnap(!!liveVacancySnap, gov.lastSnapElectionTurn, currentTurn)) {
       return unchanged();
     }
@@ -456,13 +459,11 @@ async function triggerSnapElectionInTransaction(
   //    that an auto-snap fired; the only difference is that the limit was
   //    not enforced on entry.
   //
-  //    An IMPOSED snap is the exception: `snapElectionsUsed` is a budget the head
-  //    of government spends on strategic dissolutions, and a settlement forced on
-  //    the country from outside must not spend it. The turn is still stamped, so
-  //    operators can still see that a snap fired here.
+  //    Constitutional succession and an imposed settlement use no personal
+  //    snap allowance. Keep the turn stamp for both.
   const snapTrackingUpdate = {
     $set: {
-      ...(imposed ? {} : { snapElectionsUsed: snapUsed + 1 }),
+      ...(imposed || statutory ? {} : { snapElectionsUsed: snapUsed + 1 }),
       lastSnapElectionTurn: currentTurn,
       updatedAt: now,
     },
@@ -484,19 +485,23 @@ async function triggerSnapElectionInTransaction(
       // crediting them for it would misdescribe what happened to the country.
       title: imposed
         ? `${chamberName} Dissolved Under a Peace Settlement`
-        : `${config.executiveTitle} Dissolves ${chamberName}`,
+        : statutory
+          ? `${chamberName} Dissolved After Prime Minister Succession`
+          : `${config.executiveTitle} Dissolves ${chamberName}`,
       description: imposed
         ? `The terms of a peace settlement dissolve the ${chamberName} and call fresh elections. All active legislation has been cancelled.`
-        : opts.reason === "auto-snap"
-          ? `**No ${config.executiveTitle}** was appointed within the ${chamberName} vacancy window. The ${chamberName} is automatically dissolved and a snap election called.`
-          : `**${opts.actorName ?? config.executiveTitle}** has dissolved the ${chamberName} and called a snap election. All active legislation has been cancelled.`,
+        : statutory
+          ? `The succession law requires fresh ${chamberName} elections after a new prime minister takes office mid-term.`
+          : opts.reason === "auto-snap"
+            ? `**No ${config.executiveTitle}** was appointed within the ${chamberName} vacancy window. The ${chamberName} is automatically dissolved and a snap election called.`
+            : `**${opts.actorName ?? config.executiveTitle}** has dissolved the ${chamberName} and called a snap election. All active legislation has been cancelled.`,
       color: DISCORD_COLORS.govCollapsed,
       footer: { text: "A House Divided" },
       timestamp: now.toISOString(),
     }).catch(() => {})
   );
 
-  const usedAfter = imposed ? snapUsed : snapUsed + 1;
+  const usedAfter = imposed || statutory ? snapUsed : snapUsed + 1;
   return {
     electionsSpawned: snapElections.length,
     snapElectionsUsed: usedAfter,
