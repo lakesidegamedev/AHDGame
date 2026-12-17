@@ -80,8 +80,11 @@ function sectionsFor(section: DockSectionSpec): MobileDockSection[] {
     const links = items.flatMap((item) => linkFor(item) ?? []);
     return links.length ? [{ id: `${section.id}:${id}`, title, links }] : [];
   };
+  const overviewRepeated =
+    !!menu.overview.href &&
+    menu.groups.some((group) => group.items.some((item) => item.href === menu.overview.href));
   return [
-    ...make("overview", section.title ?? menu.title, [menu.overview]),
+    ...(overviewRepeated ? [] : make("overview", section.title ?? menu.title, [menu.overview])),
     ...make("shortcuts", section.shortcutsLabel, menu.shortcuts),
     ...menu.groups.flatMap((group) => make(group.id, group.label, group.items)),
   ];

@@ -47,7 +47,12 @@ function renderIcon(icon: DockIconSpec): ReactNode {
  * mobileDockBuilder (which GET /api/mobile-dock also uses). This adds the
  * React-only parts: icons, the country switcher and the search field.
  */
-export function useMobileDockModel({ enabled, onClose, search, ...input }: MobileDockModelInput): {
+export function useMobileDockModel({
+  enabled,
+  onClose,
+  search: _search,
+  ...input
+}: MobileDockModelInput): {
   tabs: DockTab[];
   sheets: Partial<Record<DockSheetKey, DockSheet>>;
 } {
@@ -89,8 +94,6 @@ export function useMobileDockModel({ enabled, onClose, search, ...input }: Mobil
             </Link>
           ))}
         </div>
-      ) : key === "more" ? (
-        <div className="mb-1">{search}</div>
       ) : undefined,
       sections: sheet.sections.map(({ id, title, menu }) => ({ id, title, menu })),
     };

@@ -175,8 +175,9 @@ export function ExperimentalMobileMenu({
             },
           ]
         : []),
-      { href: "/settings", label: t("common.settings"), icon: "Staff" },
+      { href: "/portfolio", label: t("dock.portfolio"), icon: "Nation" },
       { href: "/portfolio?tab=currency", label: t("common.wallet"), icon: "Nation" },
+      { href: "/settings", label: t("common.settings"), icon: "Staff" },
     ];
     return (
       <div

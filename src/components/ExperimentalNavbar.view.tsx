@@ -75,6 +75,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
     handleSwitchCharacter,
     handleSwitchImperial,
     hasActiveReferendumCampaign,
+    hasBottomDock,
     helpMenu,
     homeState,
     imperialCharacter,
@@ -583,13 +584,20 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                 }`}
               />
             </Link>
-            {mobileDock ? (
+            {hasBottomDock ? (
               <div className="ml-auto flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setDockSheet((cur) => (cur === "more" ? null : "more"))}
+                  onClick={() => {
+                    setDockSheet(null);
+                    setMobileProfileOpen(false);
+                    setSearchOpen((v) => !v);
+                  }}
                   aria-label={t("common.search")}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-card-border bg-card text-foreground transition-colors hover:bg-white/5"
+                  aria-expanded={searchOpen}
+                  className={`flex h-9 w-9 items-center justify-center rounded-lg border border-card-border bg-card transition-colors hover:bg-white/5 ${
+                    searchOpen ? "text-primary" : "text-foreground"
+                  }`}
                 >
                   <PixelNavIcon name="search" className="h-4 w-4" />
                 </button>
@@ -601,6 +609,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                   type="button"
                   onClick={() => {
                     setDockSheet(null);
+                    setSearchOpen(false);
                     setMobileProfileOpen((value) => !value);
                   }}
                   aria-label={t("common.profile")}
@@ -688,6 +697,12 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
             )}
           </div>
 
+          {hasBottomDock && searchOpen && (
+            <div className="border-t border-card-border/60 px-3.5 py-2 lg:hidden">
+              <UniversalSearch open={searchOpen} onNavigate={() => setSearchOpen(false)} />
+            </div>
+          )}
+
           {/* ── Mobile menu panel ────────────────────────────────────────── */}
           {navigationVariant === "a" && mobileMenuOpen && (
             <ExperimentalMobileMenu
@@ -740,7 +755,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
         </div>
       </nav>
       {mobilePortalReady &&
-        (((navigationVariant === "b" || mobileDock) && (mobileMenuOpen || mobileProfileOpen)) ||
+        (((navigationVariant === "b" || hasBottomDock) && (mobileMenuOpen || mobileProfileOpen)) ||
           (phoneApp && mobileProfileOpen)) &&
         createPortal(
           <div className="fixed inset-0 z-[70] lg:hidden" data-feedback-ignore="true">
@@ -785,7 +800,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
               <ExperimentalMobileMenu
                 navigationVariant="b"
                 profileOnly={mobileProfileOpen}
-                dockNavigation={phoneApp || mobileDock}
+                dockNavigation={phoneApp || hasBottomDock}
                 navItems={navItems}
                 pathname={pathname}
                 mobileSubOpen={mobileSubOpen}

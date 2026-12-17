@@ -275,12 +275,15 @@ export function NavbarWrapper({
   singleplayer = false,
   clientShell = false,
   phoneApp = false,
+  nativeStatusDock = false,
   typedWordmark = false,
 }: {
   singleplayer?: boolean;
   clientShell?: boolean;
   /** The AHDClient phone app, which draws its own bottom tab bar. */
   phoneApp?: boolean;
+  /** True when the phone app attached its native bottom dock and status strip. */
+  nativeStatusDock?: boolean;
   displayMode?: "focused" | "classic";
   initialPageCountry?: CountryId | null;
   /** Type the site name in on load, in mono (1991 worlds). */
@@ -683,6 +686,7 @@ export function NavbarWrapper({
               navCustomization={navData?.user?.navCustomization}
               clientShell={clientShell}
               phoneApp={phoneApp}
+              nativeStatusDock={nativeStatusDock}
               typedWordmark={typedWordmark}
               user={
                 state.user ?? (singleplayer ? { username: "Admin", singleplayer: true } : undefined)

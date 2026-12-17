@@ -103,6 +103,44 @@ function pathActive(pathname: string, href: string): boolean {
  * nation, Campaign (Actions and the Campaign Manager), then More. Every
  * destination the standard phone menu offers stays reachable from a sheet.
  */
+function overviewInGroups(menu: DesktopNavMenu): boolean {
+  const href = menu.overview.href;
+  if (!href) return false;
+  return menu.groups.some((group) => group.items.some((item) => item.href === href));
+}
+
+/**
+ * Remove duplicate links within a dock menu and any links already shown in a
+ * primary tab or a more specific sheet. Preserves group order and drops empty
+ * groups.
+ */
+function dedupeDockMenu(menu: DesktopNavMenu, dropHrefs?: ReadonlySet<string>): DesktopNavMenu {
+  const seen = new Set<string>(dropHrefs);
+  if (menu.overview.href && !overviewInGroups(menu)) {
+    seen.add(menu.overview.href);
+  }
+  const keep = (items: DesktopNavLink[]) =>
+    items.filter((item) => {
+      if (!item.href) return true;
+      if (seen.has(item.href)) return false;
+      seen.add(item.href);
+      return true;
+    });
+  return {
+    ...menu,
+    shortcuts: keep(menu.shortcuts),
+    groups: menu.groups
+      .map((group) => ({ ...group, items: keep(group.items) }))
+      .filter((group) => group.items.length > 0),
+  };
+}
+
+function menuHrefsById(menu: DesktopNavMenu | undefined, ids: ReadonlySet<string>): string[] {
+  if (!menu) return [];
+  const all = [menu.overview, ...menu.shortcuts, ...menu.groups.flatMap((group) => group.items)];
+  return all.flatMap((item) => (item.href && ids.has(item.id) ? [item.href] : []));
+}
+
 export function buildMobileDock({
   t,
   pathname,
@@ -112,9 +150,9 @@ export function buildMobileDock({
   myCorporationId,
   isImperialMode,
   singleplayer,
-  unreadCount,
+  unreadCount: _unreadCount,
   pendingVotes = 0,
-  profileDisplayName,
+  profileDisplayName: _profileDisplayName,
   switchableCountries,
   menus,
 }: MobileDockInput): MobileDockSpec {
@@ -185,6 +223,11 @@ export function buildMobileDock({
   const switchLabel = t("dock.switchCountry");
   const shortcutsLabel = t("desktop.shortcuts");
   const sheets: Partial<Record<DockSheetKey, DockSheetSpec>> = {};
+  const nationDropForState = new Set(menuHrefsById(menus.nation, new Set(["cabinetOffice"])));
+  const worldDrop = new Set<string>([
+    ...(companyHref ? [companyHref] : ["/market"]),
+    ...menuHrefsById(menus.nation, new Set(["cabinetOffice", "map"])),
+  ]);
   if (!isImperialMode)
     sheets.campaign = {
       title: t("campaignMenu.label"),
@@ -195,7 +238,9 @@ export function buildMobileDock({
     sheets.state = {
       title: homeState.name,
       switchLabel,
-      sections: [{ id: "state", menu: menus.state, shortcutsLabel }],
+      sections: [
+        { id: "state", menu: dedupeDockMenu(menus.state, nationDropForState), shortcutsLabel },
+      ],
     };
   if (menus.nation)
     sheets.nation = {
@@ -210,18 +255,13 @@ export function buildMobileDock({
               current: country === pageCountry,
             }))
           : undefined,
-      sections: [{ id: "nation", menu: menus.nation, shortcutsLabel }],
+      sections: [{ id: "nation", menu: dedupeDockMenu(menus.nation), shortcutsLabel }],
     };
 
-  const youLinks: DesktopNavLink[] = [
-    link(
-      "notifications",
-      unreadCount
-        ? `${t("common.notifications")} (${unreadCount > 9 ? "9+" : unreadCount})`
-        : t("common.notifications"),
-      "/notifications",
-      { icon: "bell" }
-    ),
+  // Profile, Notifications, Portfolio, Wallet and Settings live in the top
+  // utility bar (bell + avatar menu) on both mobile web and the phone app.
+  // Keep only non-duplicated extras here.
+  const extrasLinks: DesktopNavLink[] = [
     ...(pendingVotes > 0 && !isImperialMode
       ? [
           link(
@@ -232,9 +272,6 @@ export function buildMobileDock({
           ),
         ]
       : []),
-    link("portfolio", t("dock.portfolio"), "/portfolio", { icon: "bank" }),
-    link("wallet", t("common.wallet"), "/portfolio?tab=currency", { icon: "bank" }),
-    link("settings", t("common.settings"), "/settings", { icon: "gear" }),
     ...(!singleplayer
       ? [link("contests", t("common.contests"), "/contests", { icon: "star" })]
       : []),
@@ -245,21 +282,21 @@ export function buildMobileDock({
     switchLabel,
     sections: [
       {
-        id: "you",
-        title: t("dock.you"),
+        id: "extras",
+        title: t("dock.more"),
         shortcutsLabel,
         menu: {
-          title: t("dock.you"),
-          overview: link("profile", profileDisplayName || t("common.profile"), "/profile", {
-            icon: "star",
-          }),
+          title: t("dock.more"),
+          overview: extrasLinks[0]!,
           shortcuts: [],
-          groups: [{ id: "you", label: t("common.profile"), items: youLinks }],
+          groups: [{ id: "extras", label: t("dock.more"), items: extrasLinks }],
         },
       },
       ...(["world", "help", "staff"] as const).flatMap((key) => {
         const menu = menus[key];
-        return menu ? [{ id: key, title: menu.title, menu, shortcutsLabel }] : [];
+        if (!menu) return [];
+        const cleaned = dedupeDockMenu(menu, key === "world" ? worldDrop : undefined);
+        return [{ id: key, title: cleaned.title, menu: cleaned, shortcutsLabel }];
       }),
     ],
   };
