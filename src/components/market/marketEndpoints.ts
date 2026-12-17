@@ -10,7 +10,8 @@
  */
 import type { BondListing, SortDir, SortField } from "@/app/country/[code]/stockmarket/types";
 import type { FundListItem } from "@/components/indexFunds/types";
-import type { CorporationType } from "@/lib/constants/corporationsClient";
+import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import {
   OFFER_SORT_DEFAULT_DIR,
   type OfferView,
@@ -90,8 +91,17 @@ export const STOCKS_PREVIEW_URL = `${STOCKS_URL}&preview=5`;
 export const BONDS_PREVIEW_URL = `${BONDS_URL}?preview=5`;
 export const FUNDS_URL = "/api/investment-funds?exchange=global";
 
-export const sectorsUrl = (page: number) =>
-  `/api/sectors?view=forSale&sort=revenue&dir=desc&page=${page}`;
+export function sectorsUrl(page: number, filters?: { country?: string; type?: string }) {
+  const params = new URLSearchParams({
+    view: "forSale",
+    sort: "revenue",
+    dir: "desc",
+    page: String(page),
+  });
+  if (filters?.country) params.set("country", filters.country);
+  if (filters?.type) params.set("type", filters.type);
+  return `/api/sectors?${params}`;
+}
 
 export const SUPPLY_PAGE_SIZE = 20;
 
@@ -139,7 +149,7 @@ export interface FundsResponse {
 /** One sector offered for sale, as the sectors tab renders it. */
 export interface SectorForSale {
   id: string;
-  sectorType: CorporationType;
+  sectorType: OperatingSectorType;
   sectorTypeLabel: string;
   stateName: string;
   countryName: string;
@@ -159,4 +169,8 @@ export interface SectorsForSaleResponse {
   totalItems: number;
   sectors: SectorForSale[];
   counts: { unowned: number; owned: number; forSale: number };
+  filters: {
+    countries: { value: CountryId; label: string; flag: string }[];
+    sectorTypes: { value: OperatingSectorType; label: string }[];
+  };
 }

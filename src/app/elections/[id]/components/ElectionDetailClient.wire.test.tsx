@@ -6,7 +6,8 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { renderWithElectionsMessages as render } from "@/lib/test-utils/renderWithElectionsMessages";
+import { cleanup, waitFor } from "@testing-library/react";
 import type { ElectionDetail } from "./ElectionDetailTypes";
 
 const auth = vi.hoisted(() => ({ signedIn: true }));
