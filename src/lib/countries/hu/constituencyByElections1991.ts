@@ -6,10 +6,8 @@
 import { createHash } from "node:crypto";
 import { ObjectId, type ClientSession, type Db } from "mongodb";
 import type { Election, ElectionCandidate } from "@/lib/db/types/election";
-import {
-  declineLegislativeMandate,
-  loadLegislativeAbstention,
-} from "@/lib/elections/rules/legislativeAbstention";
+import { declineLegislativeMandate } from "@/lib/elections/rules/legislativeAbstention";
+import { loadLegislativeAbstention } from "@/lib/elections/legislativeAbstention";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";

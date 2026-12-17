@@ -23,10 +23,8 @@ import { russianDumaElectionResultsCollection } from "@/lib/db/repositories/russ
 import { russianAssemblyOfficeArchivesCollection } from "@/lib/db/repositories/russianAssemblyOfficeArchives";
 export const RUSSIAN_ASSEMBLY_SEATINGS_COLLECTION = "russianAssemblySeatings";
 export const RUSSIAN_ASSEMBLY_ARCHIVES_COLLECTION = "russianAssemblyOfficeArchives";
-import {
-  declineLegislativeMandate,
-  loadLegislativeAbstention,
-} from "@/lib/elections/rules/legislativeAbstention";
+import { declineLegislativeMandate } from "@/lib/elections/rules/legislativeAbstention";
+import { loadLegislativeAbstention } from "@/lib/elections/legislativeAbstention";
 
 export interface RussianAssemblySeatingRecord {
   _id: string;

@@ -11,10 +11,8 @@ import {
   type HuModernByElectionCount,
 } from "./rules/constituencyByElection2011";
 import type { Election, ElectionCandidate } from "@/lib/db/types/election";
-import {
-  declineLegislativeMandate,
-  loadLegislativeAbstention,
-} from "@/lib/elections/rules/legislativeAbstention";
+import { declineLegislativeMandate } from "@/lib/elections/rules/legislativeAbstention";
+import { loadLegislativeAbstention } from "@/lib/elections/legislativeAbstention";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { yearOfTurn } from "@/lib/utils/gameDate";

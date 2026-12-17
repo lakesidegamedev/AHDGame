@@ -4,10 +4,8 @@
  * commits list transfers atomically and journals unavailable winners for retry.
  */
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import {
-  declineLegislativeMandate,
-  loadLegislativeAbstention,
-} from "@/lib/elections/rules/legislativeAbstention";
+import { declineLegislativeMandate } from "@/lib/elections/rules/legislativeAbstention";
+import { loadLegislativeAbstention } from "@/lib/elections/legislativeAbstention";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
 import {

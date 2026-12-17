@@ -15,10 +15,8 @@ import type { Character } from "@/lib/db/types/character";
 import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import type { GameState } from "@/lib/db/types/gameState";
 import type { NPP } from "@/lib/db/types/npp";
-import {
-  declineLegislativeMandate,
-  loadLegislativeAbstention,
-} from "@/lib/elections/rules/legislativeAbstention";
+import { declineLegislativeMandate } from "@/lib/elections/rules/legislativeAbstention";
+import { loadLegislativeAbstention } from "@/lib/elections/legislativeAbstention";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";

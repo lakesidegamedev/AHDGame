@@ -57,10 +57,8 @@ import {
   type ElectionNewsOutcome,
 } from "@/lib/elections/resolution/electionNotifications";
 import { resolveOneGeneralElection } from "@/lib/elections/resolution/generalResolution";
-import {
-  isNationalLegislativeElection,
-  loadLegislativeAbstention,
-} from "@/lib/elections/rules/legislativeAbstention";
+import { isNationalLegislativeElection } from "@/lib/elections/rules/legislativeAbstention";
+import { loadLegislativeAbstention } from "@/lib/elections/legislativeAbstention";
 import { loadFirstMinisterBonusContexts } from "@/lib/elections/resolution/independenceDesireHook";
 import { isSovereigntyRegion } from "@/lib/referendum/rules/sovereigntyRegions";
 import { logger } from "@/lib/observability/logger";
