@@ -31,6 +31,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
   try {
     const auth = await requireAuthWithCharacter();
     if (!auth.ok) return auth.response;
+    if (auth.user.isBanned) return errorResponse(403, "Account is banned.");
     const { code, id } = await params;
     if (code.toUpperCase() !== "US") return errorResponse(404, "Office not found.");
     const state = canonicalRegionId("US", id).toUpperCase();
@@ -54,6 +55,7 @@ export async function POST(request: Request, { params }: RouteParams) {
   try {
     const auth = await requireAuthWithCharacter();
     if (!auth.ok) return auth.response;
+    if (auth.user.isBanned) return errorResponse(403, "Account is banned.");
     const { code, id } = await params;
     if (code.toUpperCase() !== "US") return errorResponse(404, "Office not found.");
     const parsed = await parseJsonBody(request, appointmentSchema);

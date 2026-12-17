@@ -5,6 +5,7 @@ import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { usersCollection } from "@/lib/db/repositories/users";
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
 
 export type LieutenantGovernorKind = "character" | "npp";
@@ -12,6 +13,7 @@ type Appointment = NonNullable<ElectedOfficial["lieutenantGovernor"]>;
 type Candidate = {
   _id: ObjectId;
   name: string;
+  userId?: ObjectId;
   party: string;
   homeState: string;
   countryId?: string;
@@ -34,6 +36,15 @@ function candidates(db: Db, kind: LieutenantGovernorKind) {
   return kind === "character" ? charactersCollection<Candidate>(db) : nppsCollection<Candidate>(db);
 }
 
+async function bannedNomineeUsers(db: Db, rows: readonly Pick<Candidate, "userId">[]) {
+  const userIds = rows.flatMap(({ userId }) => (userId ? [userId] : []));
+  if (!userIds.length) return new Set<string>();
+  const banned = await usersCollection(db)
+    .find({ _id: { $in: userIds }, isBanned: true }, { projection: { _id: 1 } })
+    .toArray();
+  return new Set(banned.map((user) => user._id.toString()));
+}
+
 export function electedGovernorFilter(state: string, actorId: ObjectId): Filter<ElectedOfficial> {
   return {
     ...officialsCountryScope("US"),
@@ -49,10 +60,13 @@ export async function listLieutenantGovernorCandidates(db: Db, state: string) {
   const residents = await Promise.all(
     kinds.map(async (kind) => {
       const rows = await candidates(db, kind)
-        .find(eligibleResidents(state, kind), { projection: { name: 1 } })
+        .find(eligibleResidents(state, kind), { projection: { name: 1, userId: 1 } })
         .sort({ name: 1, _id: 1 })
         .toArray();
-      return rows.map((row) => ({ id: row._id.toString(), name: row.name, kind }));
+      const banned = kind === "character" ? await bannedNomineeUsers(db, rows) : new Set<string>();
+      return rows
+        .filter((row) => !row.userId || !banned.has(row.userId.toString()))
+        .map((row) => ({ id: row._id.toString(), name: row.name, kind }));
     })
   );
   return residents.flat();
@@ -87,7 +101,7 @@ export async function setLieutenantGovernor(
       _id: holderId,
       ...eligibleResidents(input.state, kind),
     });
-    if (!nominee)
+    if (!nominee || (kind === "character" && (await bannedNomineeUsers(db, [nominee])).size))
       return {
         ok: false as const,
         status: 409,
@@ -124,7 +138,11 @@ export async function seatActingLieutenantGovernor(db: Db, governor: ElectedOffi
       ...eligibleResidents(state, appointment.kind),
     };
     const nominee = await roster.findOne(nomineeFilter);
-    if (!nominee) return { ok: false };
+    if (
+      !nominee ||
+      (appointment.kind === "character" && (await bannedNomineeUsers(db, [nominee])).size)
+    )
+      return { ok: false };
     const isNPP = appointment.kind === "npp";
     const seated = await electedOfficialsCollection(db).updateOne(
       {

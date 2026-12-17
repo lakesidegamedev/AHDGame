@@ -60,6 +60,17 @@ describe("lieutenant governors", () => {
     });
   });
 
+  it("does not appoint a resident whose account is banned", async () => {
+    const w = world();
+    const userId = new ObjectId();
+    w.memory.seed("users", [{ _id: userId, isBanned: true }]);
+    await w.db.collection("characters").updateOne({ _id: w.appointeeId }, { $set: { userId } });
+    expect(await setLieutenantGovernor(w.db, w.args)).toMatchObject({ ok: false, status: 409 });
+    expect(await w.db.collection("electedOfficials").findOne({ _id: w.seatId })).not.toHaveProperty(
+      "lieutenantGovernor"
+    );
+  });
+
   it("seats an acting governor and still opens exactly one special election", async () => {
     const w = world();
     await setLieutenantGovernor(w.db, w.args);
