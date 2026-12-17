@@ -33,6 +33,7 @@ import { chargeOrgBuildFunds } from "@/lib/parties/commands/chargeOrgBuildFunds"
 import { resolveOrgBuildSizeMultiplier } from "@/lib/politicalStrength/orgBuildStateSize";
 import { computeBuildOrgPreview } from "@/lib/turn/politicalStrength/computeBuildOrgPreview";
 import { buildOrganizationBucket } from "@/lib/parties/commands/buildOrganizationBucket";
+import { organizationOpeningRefusal } from "@/lib/parties/rules/organizationOpening";
 import { ORG_BUILD_UNITS_PER_CLICK } from "@/lib/constants/partyOrg";
 import { partyStrengthPressureCollection } from "@/lib/db/repositories/partyStrengthPressure";
 import { orgRegLedgerCollection } from "@/lib/db/repositories/orgRegLedger";
@@ -94,6 +95,12 @@ async function buildOnce(
   const upperRegionId = regionId.toUpperCase();
   const rootDb = await getDb();
   return withAtomicEconomicCommand(rootDb, async (db) => {
+    const gameState = await getGameState(db);
+    const openingRefusal = organizationOpeningRefusal(
+      gameState?.currentTurn,
+      gameState?.preIteration?.active
+    );
+    if (openingRefusal) return errorResponse(409, openingRefusal);
     // Resolve spender party + its state-party row. The row MAY be absent: the
     // seed deliberately omits some (Land, party) pairs that don't organize
     // there historically (e.g. CDU stays out of Bayern under the CDU/CSU Union
@@ -156,7 +163,6 @@ async function buildOnce(
     }
 
     const ownId = String(spenderParty.sequentialId);
-    const gameState = await getGameState(db);
     const currentTurn = gameState?.currentTurn ?? 0;
     const now = new Date();
 
@@ -368,6 +374,7 @@ async function buildOnce(
             spenderParty: (await findPartyBySequentialId(db, partyId, countryId)) ?? spenderParty,
             authUser,
             preferredScope: scope,
+            world: gameState,
           }),
         }
       : { previewScope: scope };
