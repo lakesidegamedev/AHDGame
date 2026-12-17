@@ -571,10 +571,6 @@ export default async function ConflictRecordPage({
   const verdict = verdictOf({
     control: doc.control,
     controlStart,
-    partisanResistancePct:
-      doc.type === "interstate" && !isConflictConcluded(doc.status)
-        ? 100 * partisanResistance(doc.control, hostSideOf(doc.hostCountry, doc.sideA, doc.sideB))
-        : 0,
     sideALabel: doc.sideA.label,
     sideBLabel: doc.sideB.label,
     hostCountry: hostName,
@@ -725,6 +721,10 @@ export default async function ConflictRecordPage({
     belligerents: belligerentRoll(doc),
     hostIsBelligerent,
     verdict: verdict.headline,
+    partisanResistancePct:
+      doc.type === "interstate" && !isConflictConcluded(doc.status)
+        ? 100 * partisanResistance(doc.control, hostSideOf(doc.hostCountry, doc.sideA, doc.sideB))
+        : 0,
     verdictDetail: verdict.detail,
     opening: openingLine({
       controlStart,

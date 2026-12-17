@@ -275,14 +275,21 @@ export async function applyLegislationEffect(
             allianceBarBetween(db, countryId, p.targetCountry),
             listWarDeclarationTargets(db),
           ]);
-          if (alliedNow) {
+          const eligibleTarget = eligibleTargets.some(
+            ({ countryId }) => countryId === p.targetCountry
+          );
+          if (alliedNow || !eligibleTarget) {
             // Logged because the divergence is otherwise invisible: the bill is still
             // marked passed and still announces itself as passed, and only the absence
             // of a conflict would say the war never opened.
             console.warn(
-              `[legislationEffects] declaration ${String(bill._id)} dropped: ${countryId} and ${p.targetCountry} are now both in ${alliedNow}`
+              `[legislationEffects] declaration ${String(bill._id)} dropped: ${
+                alliedNow
+                  ? `${countryId} and ${p.targetCountry} are now both in ${alliedNow}`
+                  : `${p.targetCountry} has no active territory`
+              }`
             );
-          } else if (eligibleTargets.some(({ countryId }) => countryId === p.targetCountry)) {
+          } else {
             await declareWar(db, {
               declarer: countryId,
               defender: p.targetCountry,
@@ -290,10 +297,6 @@ export async function applyLegislationEffect(
               billId: String(bill._id),
               currentTurn: await enactmentTurn(),
             });
-          } else {
-            console.warn(
-              `[legislationEffects] declaration ${String(bill._id)} dropped: ${p.targetCountry} has no active territory`
-            );
           }
         } else if (p.type === "join_conflict") {
           // Up to 48 turns of world state separate the bloc's vote from this
