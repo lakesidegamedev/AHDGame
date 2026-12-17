@@ -1,3 +1,10 @@
+import type {
+  BatchDelivery,
+  BatchLegTarget,
+  LegReceipt,
+  LegTarget,
+  MoneyMoveOptions,
+} from "./moneyMoveDelivery";
 import {
   cashTargetKey,
   individualCashPreflightRows,
@@ -43,7 +50,7 @@ import { runInLanes } from "@/lib/turn/settlementLanes";
  */
 
 import { isDeepStrictEqual } from "node:util";
-import { ObjectId, type Collection, type Db, type Filter } from "mongodb";
+import { ObjectId, type Db, type Filter } from "mongodb";
 import {
   legsNet,
   netTolerance,
@@ -360,12 +367,6 @@ export async function completeMoneyMove(
   );
 }
 
-interface MoneyMoveOptions {
-  onCreditsAcknowledged?: () => void;
-  /** Reuse complete pre-claim target metadata for individual legs of a fresh transfer. */
-  reuseCashPreflight?: boolean;
-}
-
 /**
  * Claim the key, then move the money.
  *
@@ -536,22 +537,6 @@ function invalidLegInc(leg: Pick<MoneyMoveLeg, "kind" | "path" | "set" | "inc">)
     )
   );
 }
-interface LegReceipt {
-  key: string;
-  index: number;
-  generation: number;
-  outcome: "applied" | "rejected";
-  error?: string;
-}
-interface LegTarget {
-  _id: unknown;
-  settledKeys?: string[];
-  pendingMoneyMoveReceipt?: LegReceipt;
-  moneyMoveRevision?: number;
-}
-
-type BatchLegTarget = Omit<LegTarget, "_id"> & { _id: string | number | ObjectId };
-
 function isBatchLegTargetId(id: unknown): id is BatchLegTarget["_id"] {
   return typeof id === "string" || typeof id === "number" || id instanceof ObjectId;
 }
@@ -805,13 +790,6 @@ async function applyLeg(
 
 /** Below this many eligible credit legs a move keeps the per-leg path. */
 export const BATCHED_CREDIT_MIN_LEGS = 2;
-
-interface BatchDelivery {
-  collection: string;
-  targets: Collection<BatchLegTarget> | null;
-  delivered: Set<number>;
-  receipts: Map<number, LegReceipt>;
-}
 
 /**
  * Deliver a run of independent cash legs in fixed round trips instead of
