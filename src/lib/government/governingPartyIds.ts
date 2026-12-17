@@ -15,7 +15,9 @@ export async function resolveGoverningPartyIdsFromDocuments(
     GovernmentFormation,
     "governingPartyId" | "coalitionPartyIds" | "coalitionId"
   > | null,
-  parlGov: Pick<ParliamentaryGovernment, "governingPartyId" | "coalitionPartyIds"> | null
+  parlGov: Pick<ParliamentaryGovernment, "governingPartyId" | "coalitionPartyIds"> | null,
+  /** Preloaded coalition docs; when set the per-country coalition read is skipped. */
+  coalitions?: ReadonlyArray<Coalition>
 ): Promise<Set<string>> {
   const governingPartyId = govFormation?.governingPartyId ?? parlGov?.governingPartyId ?? null;
   if (!governingPartyId) return new Set();
@@ -25,12 +27,13 @@ export async function resolveGoverningPartyIdsFromDocuments(
     return new Set([governingPartyId, ...explicitPartners]);
   }
 
+  const byCountry =
+    coalitions?.filter((coalition) => coalition.countryId === countryId) ??
+    (await coalitionsCollection(db).find({ countryId }).toArray());
+
   const coalitionId = govFormation?.coalitionId;
   if (coalitionId != null) {
-    const coalition = await coalitionsCollection(db).findOne({
-      sequentialId: coalitionId,
-      countryId,
-    });
+    const coalition = byCountry.find((row) => row.sequentialId === coalitionId);
     if (coalition?.members?.length) {
       return new Set([
         governingPartyId,
@@ -42,8 +45,7 @@ export async function resolveGoverningPartyIdsFromDocuments(
   // Some minority formations store their supporting bloc only in `coalitions`.
   // A coalition led by the governing party is part of the government; an
   // opposition-led coalition is not.
-  const coalitions = await coalitionsCollection(db).find({ countryId }).toArray();
-  const governingCoalition = coalitions.find(
+  const governingCoalition = byCountry.find(
     (coalition) =>
       coalition.members?.length > 0 &&
       String(coalition.members[0]?.partySequentialId) === governingPartyId

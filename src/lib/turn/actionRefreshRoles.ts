@@ -20,6 +20,7 @@ import { getPoliticalPartiesCollection } from "@/lib/db/collections/politicalPar
 import { getCorporationsCollection } from "@/lib/db/collections/corporations";
 import { governmentFormationsCollection } from "@/lib/db/repositories/governmentFormations";
 import { parliamentaryGovernmentsCollection } from "@/lib/db/repositories/parliamentaryGovernments";
+import { coalitionsCollection } from "@/lib/db/repositories/coalitions";
 
 /** CEOs of the largest listed corporations in a country earn the major tier. */
 export const MAJOR_CEO_RANK = 10;
@@ -91,7 +92,11 @@ export async function loadOppositionRoles(
     lowerOfficeByCountry.set(countryId, getLowerChamberOfficeType(countryId));
   }
   const lowerOfficeTypes = [...new Set(lowerOfficeByCountry.values())];
-  const [officials, partyDocs] = await Promise.all([
+  // Coalition docs are read once for the whole cohort and filtered in memory
+  // below, instead of one `find({ countryId })` per country inside the
+  // opposition resolvers.
+  const [coalitions, officials, partyDocs] = await Promise.all([
+    coalitionsCollection(db).find({ countryId: { $in: countryIds } }).toArray(),
     sharedRows?.officials ??
       (await getElectedOfficialsCollection(db))
         .find(
@@ -148,7 +153,8 @@ export async function loadOppositionRoles(
         seatTallyByCountry.get(key) ?? {},
         partiesByCountry.get(key) ?? new Map(),
         formationByCountry.get(key) ?? null,
-        parlGovByCountry.get(key) ?? null
+        parlGovByCountry.get(key) ?? null,
+        coalitions
       );
       if (!opposition?.chairId) return;
       leaderIds.add(opposition.chairId.toString());
