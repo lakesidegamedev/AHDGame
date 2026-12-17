@@ -8,6 +8,11 @@ import { regionUrl } from "@/lib/urls";
 import { corporationWikiSlug } from "@/lib/wiki/playerPages";
 import type { CEO, CorporationDetail } from "../CorporationPageTypes";
 
+const OFFICER_LABELS = {
+  finance: "Finance officer",
+  operations: "Operations officer",
+} as const;
+
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
@@ -166,6 +171,11 @@ export function MastheadIdentity({
             </Link>
           )}
         </Fact>
+        {corporation.officers?.map((officer) => (
+          <Fact key={officer.role} label={OFFICER_LABELS[officer.role]}>
+            <span className="truncate">{officer.name}</span>
+          </Fact>
+        ))}
         {corporation.parentCorporation && (
           <Fact label={corporation.isFormalizedSubsidiary ? "Subsidiary of" : "Majority owner"}>
             <Link

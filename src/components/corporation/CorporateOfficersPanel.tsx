@@ -17,7 +17,16 @@ type OfficerView = {
   sites: { id: string; name: string }[];
 };
 
-const roleTitles = { finance: "Finance officer", operations: "Operations officer" };
+const roleInfo: Record<CorporateOfficerRole, { title: string; description: string }> = {
+  finance: {
+    title: "Finance officer",
+    description: "Sets operating budgets, buyback escrow funding, and the dividend rate.",
+  },
+  operations: {
+    title: "Operations officer",
+    description: "Builds plants and manages production, pricing, wages, inventory, and strategies.",
+  },
+};
 const financeFields: { key: FinanceField; label: string }[] = [
   { key: "marketingBudget", label: "Marketing budget" },
   { key: "logisticsBudget", label: "Logistics budget" },
@@ -153,7 +162,8 @@ export function CorporateOfficersPanel({ corporationId }: { corporationId: strin
       {view?.appointments.map(({ role: office, officer }) => (
         <div key={office} className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="font-medium">{roleTitles[office]}</p>
+            <p className="font-medium">{roleInfo[office].title}</p>
+            <p className="text-body-sm text-muted">{roleInfo[office].description}</p>
             <p className="text-muted">{officer?.name ?? "Vacant"}</p>
           </div>
           {view.canAppoint && (
@@ -188,7 +198,7 @@ export function CorporateOfficersPanel({ corporationId }: { corporationId: strin
         <div className="space-y-2 border-t border-card-border pt-3">
           <form onSubmit={searchCharacters} className="flex flex-wrap items-end gap-2">
             <label className="min-w-52 flex-1">
-              Appoint {roleTitles[role].toLowerCase()}
+              Appoint {roleInfo[role].title.toLowerCase()}
               <input
                 className={inputClass}
                 value={search}

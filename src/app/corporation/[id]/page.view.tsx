@@ -312,8 +312,6 @@ export function renderCorporationDetailPageView(
             />
           )}
 
-          {corporation.showCorporateOfficers && <CorporateOfficersPanel corporationId={id} />}
-
           {corporation.isPrivate &&
             corporation.countryId &&
             (() => {
@@ -743,13 +741,18 @@ export function renderCorporationDetailPageView(
                   )}
 
                   {tab === "board" && (
-                    <BoardTab
-                      corporation={corporation}
-                      corpId={id}
-                      isCeo={isCeo}
-                      myCharacterId={myCharacterId}
-                      onRefresh={fetchCorporation}
-                    />
+                    <div className="space-y-6">
+                      {corporation.showCorporateOfficers && (
+                        <CorporateOfficersPanel corporationId={id} />
+                      )}
+                      <BoardTab
+                        corporation={corporation}
+                        corpId={id}
+                        isCeo={isCeo}
+                        myCharacterId={myCharacterId}
+                        onRefresh={fetchCorporation}
+                      />
+                    </div>
                   )}
 
                   {tab === "ceo" && isCeo && financials && (

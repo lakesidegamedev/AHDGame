@@ -10,7 +10,13 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { LoyaltyLabel } from "@/lib/market/brandLoyalty";
 import type { FillRateBand } from "@/lib/corporations/financialFogOfWar";
 import type { BuildQueueSummary } from "@/lib/corporations/sectorBuildQueue";
-import type { CorpAutopilotAdvisoryKind } from "@/lib/db/types/corporation";
+import type { CorpAutopilotAdvisoryKind, CorporateOfficerRole } from "@/lib/db/types/corporation";
+
+export interface CorporateOfficerSummary {
+  role: CorporateOfficerRole;
+  name: string;
+  characterId: string;
+}
 
 export interface ShareholderInfo {
   /** Owner-only purchase ages and cost basis. */
@@ -506,6 +512,7 @@ export interface CorporationDetail {
   /** Viewer is the controlling parent's CEO of this AI-run subsidiary: may retool and set the logo. */
   canDirectAsParent?: boolean;
   showCorporateOfficers?: boolean;
+  officers?: CorporateOfficerSummary[];
   /** Viewer is CEO of this (parent-eligible) corp and may spin off a sector into a new subsidiary. */
   canSpinOff?: boolean;
   /**
