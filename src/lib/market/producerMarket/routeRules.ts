@@ -70,14 +70,17 @@ export function createRouteEligibility(offers: readonly RouteOffer[], open: Rout
   return (commodity: string, buyerCountry: string): readonly string[] | undefined => {
     const key = `${commodity}|${buyerCountry}`;
     if (cache.has(key)) return cache.get(key);
-    const ids: string[] = [];
-    let closed = false;
-    for (const [seller, offerIds] of sorted.get(commodity) ?? []) {
-      if (seller === buyerCountry || open(commodity, seller, buyerCountry)) {
-        for (const id of offerIds) ids.push(id);
-      } else closed = true;
+    // Unrestricted routes never need a materialized list of offer IDs.
+    const sellers = sorted.get(commodity) ?? [];
+    const reachable: string[][] = [];
+    for (const [seller, offerIds] of sellers)
+      if (seller === buyerCountry || open(commodity, seller, buyerCountry))
+        reachable.push(offerIds);
+    let list: string[] | undefined;
+    if (reachable.length !== sellers.length) {
+      list = [];
+      for (const offers of reachable) for (const id of offers) list.push(id);
     }
-    const list = closed ? ids : undefined;
     cache.set(key, list);
     return list;
   };
