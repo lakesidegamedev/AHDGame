@@ -5,7 +5,7 @@ import {
   OPERATING_SECTOR_CHOICES,
   type OperatingSectorType,
 } from "@/lib/constants/corporationsClient";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCore";
 
 type Company = { id: string; name: string; ticker: string | null; countryId: string | null };
 type Restriction = {
