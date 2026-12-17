@@ -40,8 +40,11 @@ import {
 import { effectiveExtractionOutputScale } from "@/lib/extraction/rules/extractionRebalance";
 import { effectiveExtractionResourceSupplyScale } from "@/lib/extraction/rules/extractionCapacityRebase";
 import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
-import { plannedEconomyMediaSupplyFactor } from "@/lib/constants/sectorStrategies";
-import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
+import {
+  plannedEconomyMediaSupplyFactor,
+  createStrategyRatesLookup,
+  getEffectiveStrategyRates,
+} from "@/lib/constants/sectorStrategies";
 import type { CorporationType } from "@/lib/constants/corporations";
 import { impliedOutputUnits } from "@/lib/market/capital";
 import { realizedOutputFraction } from "@/lib/extraction/realizedOutputFraction";
@@ -371,6 +374,7 @@ export function accumulatePlantsUnits(
   turn: number,
   ledgerBasePrices: Record<CommodityType, number>
 ): Map<CommodityType, PlantsUnits> {
+  const ratesFor = createStrategyRatesLookup(turn);
   const plantsUnitsByCommodity = new Map<CommodityType, PlantsUnits>();
   for (const sector of sectorData) {
     if (sector.sectorType === "extraction" || sector.mothballed) continue;
@@ -403,13 +407,7 @@ export function accumulatePlantsUnits(
       }
       continue;
     }
-    const rates = getEffectiveStrategyRates(
-      sector.sectorType,
-      sector.strategyId ?? "standard",
-      sector.transitionFromStrategyId,
-      sector.transitionStartTurn,
-      turn
-    );
+    const rates = ratesFor(sector);
     const supplyRates = rates.supply ?? {};
     const produced =
       plantsSupplyScaledUnits({ ...scaleArgs, producedUnits: sector.producedUnits }) ?? 0;

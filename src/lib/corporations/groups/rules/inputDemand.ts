@@ -1,7 +1,10 @@
 /** Input demand uses the market ledger recipe, production utilization and era unit scale. */
 import { plantUtilizationForInputs } from "@/lib/corporations/rules/energyProductivityRamp";
 import { plantThroughputMultiplier } from "@/lib/corporations/rules/plantThroughput";
-import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
+import {
+  createStrategyRatesLookup,
+  getEffectiveStrategyRates,
+} from "@/lib/constants/sectorStrategies";
 import { getInputMultiplier } from "@/lib/utils/productionPolicy";
 import {
   COMMODITY_BASE_PRICES,
@@ -25,6 +28,7 @@ export function computeSupplyAgreementSectorDemand(args: {
   preset?: string;
   hardwareInputReliefStartTurn?: number;
   sector: SupplyAgreementDemandSector;
+  ratesFor?: ReturnType<typeof createStrategyRatesLookup>;
   currentTurn: number;
   unitScale: number;
   plantsEnabled: boolean;
@@ -33,15 +37,17 @@ export function computeSupplyAgreementSectorDemand(args: {
   const sector = args.sector;
   if (args.plantsEnabled && sector.mothballed === true) return units;
   const unitScale = Number.isFinite(args.unitScale) && args.unitScale > 0 ? args.unitScale : 1;
-  const rates = getEffectiveStrategyRates(
-    sector.sectorType,
-    sector.strategyId ?? "standard",
-    sector.transitionFromStrategyId,
-    sector.transitionStartTurn,
-    args.currentTurn,
-    args.preset,
-    args.hardwareInputReliefStartTurn
-  );
+  const rates =
+    args.ratesFor?.(sector) ??
+    getEffectiveStrategyRates(
+      sector.sectorType,
+      sector.strategyId ?? "standard",
+      sector.transitionFromStrategyId,
+      sector.transitionStartTurn,
+      args.currentTurn,
+      args.preset,
+      args.hardwareInputReliefStartTurn
+    );
   const utilization =
     args.plantsEnabled &&
     typeof sector.producedUnits === "number" &&
@@ -85,8 +91,14 @@ export function computeSupplyAgreementBuyerDemand(args: {
 }): Map<string, Map<string, number>> {
   const result = new Map<string, Map<string, number>>();
 
+  const ratesFor = createStrategyRatesLookup(
+    args.currentTurn,
+    args.preset,
+    args.hardwareInputReliefStartTurn
+  );
   for (const sector of args.sectors) {
     const demand = computeSupplyAgreementSectorDemand({
+      ratesFor,
       preset: args.preset,
       hardwareInputReliefStartTurn: args.hardwareInputReliefStartTurn,
       sector,

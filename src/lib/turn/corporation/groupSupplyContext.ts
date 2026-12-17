@@ -6,7 +6,10 @@ import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
 import { CEO_ARCHETYPE_MODIFIERS } from "@/lib/npp/ceoArchetype";
 import { groupOperator } from "@/lib/corporations/groups/operator";
 import { computeSupplyAgreementSectorDemand } from "@/lib/corporations/groups/rules/inputDemand";
-import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
+import {
+  createStrategyRatesLookup,
+  getEffectiveStrategyRates,
+} from "@/lib/constants/sectorStrategies";
 import { FREIGHT_CLASS_BY_COMMODITY, freightTeuPerUnitHop } from "@/lib/logistics/freightClass";
 import {
   COMMODITY_BASE_PRICES,
@@ -144,6 +147,11 @@ export function buildGroupSupplyContext(
     : lookups.tradeRoutes === null
       ? () => true
       : undefined;
+  const ratesFor = createStrategyRatesLookup(
+    turn,
+    lookups.preset,
+    lookups.hardwareInputReliefStartTurn
+  );
   for (const [corpId, sectors] of lookups.sectorsByCorp) {
     const corp = lookups.corpById.get(corpId);
     if (!corp || corp.suspended) continue;
@@ -159,6 +167,7 @@ export function buildGroupSupplyContext(
         fxRateForCurrencyFromMap(sectorCurrencyCode, lookups.exchangeRatesByCurrency)
       );
       const demand = computeSupplyAgreementSectorDemand({
+        ratesFor,
         preset: lookups.preset,
         hardwareInputReliefStartTurn: lookups.hardwareInputReliefStartTurn,
         sector: {

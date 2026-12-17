@@ -27,6 +27,7 @@ import {
 } from "./brandLoyaltyTurn";
 import { fundedTakenShare } from "@/lib/turn/npp/rules/fundedSellThrough";
 import {
+  createStrategyRatesLookup,
   getEffectiveStrategyRates,
   plannedEconomyMediaSupplyFactor,
 } from "@/lib/constants/sectorStrategies";
@@ -263,6 +264,11 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
     // corporate mean fill in a market whose flows cleared 88%).
     const clearingInputs: SectorClearingInput[] = [];
     const contractTargetSectors: ContractProductionTargetSector[] = [];
+    const ratesFor = createStrategyRatesLookup(
+      turn ?? 0,
+      lookups.preset,
+      lookups.hardwareInputReliefStartTurn
+    );
     const fundedBuyerDemand = new Map<string, Map<string, number>>();
     const supplyAgreementDemandSectors: Array<SupplyAgreementDemandSector & { sectorId: string }> =
       [];
@@ -346,6 +352,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
             supplyAgreementDemandSectors.push(demandSector);
           if (buyerScopes) {
             const units = computeSupplyAgreementSectorDemand({
+              ratesFor,
               sector: demandSector,
               preset: lookups.preset,
               hardwareInputReliefStartTurn: lookups.hardwareInputReliefStartTurn,
