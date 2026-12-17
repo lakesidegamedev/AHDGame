@@ -1,12 +1,10 @@
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireBotToken } from "@/lib/api/requireBotToken";
 import { checkRateLimit, rateLimitResponse, BOT_FINANCIAL_LIMITS } from "@/lib/api/rateLimit";
 import type { CorporateSector } from "@/lib/db/types/corporation";
-import type { State } from "@/lib/db/types/state";
-import type { User } from "@/lib/db/types/user";
 import {
   OPERATING_SECTOR_TYPE_LABELS,
   isOperatingSectorType,
@@ -14,7 +12,11 @@ import {
 } from "@/lib/constants/corporations";
 
 import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
-import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
+import {
+  COUNTRY_CURRENCY_MAP,
+  CURRENCY_ANCHOR_COUNTRY,
+  type CurrencyCode,
+} from "@/lib/constants/currencies";
 import {
   fxRateForCorpFromMap,
   fxRateForSectorHostFromMap,
@@ -26,6 +28,8 @@ import {
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import { shareRevenueOf } from "@/lib/corporations/rules/marketShareBasis";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { charactersCollection } from "@/lib/db/repositories/characters";
+import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { usersCollection } from "@/lib/db/repositories/users";
@@ -37,6 +41,56 @@ const COUNTRY_IDS: CountryId[] = [...COUNTRY_ORDER];
 function roundMarketSharePercent(revenue: number, totalMarket: number): number {
   if (totalMarket <= 0) return 0;
   return Math.min(100, Math.round((revenue / totalMarket) * 10000) / 100);
+}
+
+const DISPLAY_MODE_PREFERENCES = new Set(["local", "home", "internal"]);
+
+function explicitDisplayCurrency(preference: string | undefined): string | null {
+  if (!preference || DISPLAY_MODE_PREFERENCES.has(preference)) return null;
+  return preference in CURRENCY_ANCHOR_COUNTRY ? preference : null;
+}
+
+async function suggestedCurrencyForDiscordUser(db: Db, discordId: string): Promise<string | null> {
+  const linkedUser = await usersCollection(db).findOne(
+    { discordId },
+    {
+      projection: {
+        _id: 1,
+        accountCountryId: 1,
+        activeCharacterId: 1,
+        activeCharacterType: 1,
+        activeImperialCharacterId: 1,
+      },
+    }
+  );
+  if (!linkedUser) return null;
+  type CurrencyCharacter = { countryId?: string; displayCurrencyPreference?: string };
+  let character: CurrencyCharacter | null = null;
+  if (linkedUser.activeCharacterType === "imperial" && linkedUser.activeImperialCharacterId) {
+    character = (await imperialCharactersCollection(db).findOne(
+      { _id: linkedUser.activeImperialCharacterId, userId: linkedUser._id },
+      { projection: { countryId: 1, displayCurrencyPreference: 1 } }
+    )) as CurrencyCharacter | null;
+  } else {
+    character = (await charactersCollection(db).findOne(
+      {
+        ...(linkedUser.activeCharacterId
+          ? { _id: linkedUser.activeCharacterId, userId: linkedUser._id }
+          : { userId: linkedUser._id }),
+      },
+      { projection: { countryId: 1, displayCurrencyPreference: 1 } }
+    )) as CurrencyCharacter | null;
+  }
+  const preferred = explicitDisplayCurrency(character?.displayCurrencyPreference);
+  if (preferred) return preferred;
+  if (character?.countryId) {
+    const home = COUNTRY_CURRENCY_MAP[character.countryId as CountryId];
+    if (home) return home;
+  }
+  if (linkedUser.accountCountryId) {
+    return COUNTRY_CURRENCY_MAP[linkedUser.accountCountryId] ?? null;
+  }
+  return null;
 }
 
 // GET /api/discord-bot/marketshare — Returns corporate market share for a given sector type, optionally scoped by country or state.
@@ -77,17 +131,10 @@ export async function GET(request: Request) {
 
     const db = await getDb();
 
-    // Look up the Discord user's home country currency for default display in the bot.
-    let suggestedCurrencyCode: string | null = null;
-    if (discordIdParam) {
-      const linkedUser = await usersCollection(db).findOne(
-        { discordId: discordIdParam },
-        { projection: { accountCountryId: 1 } }
-      );
-      if (linkedUser?.accountCountryId) {
-        suggestedCurrencyCode = COUNTRY_CURRENCY_MAP[linkedUser.accountCountryId] ?? null;
-      }
-    }
+    // Look up the Discord user's linked character currency for default display in the bot.
+    const suggestedCurrencyCode = discordIdParam
+      ? await suggestedCurrencyForDiscordUser(db, discordIdParam)
+      : null;
 
     const allStates = await statesCollection(db)
       .find({})

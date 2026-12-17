@@ -267,6 +267,9 @@ function DockSectionView({
     item.onSelect?.();
     onNavigate();
   };
+  const overviewRepeated =
+    !!menu.overview.href &&
+    menu.groups.some((group) => group.items.some((item) => item.href === menu.overview.href));
   return (
     <section className="mt-2">
       {section.title && (
@@ -274,7 +277,7 @@ function DockSectionView({
           {section.title}
         </h3>
       )}
-      <DockCard item={menu.overview} wide onSelect={select} />
+      {!overviewRepeated && <DockCard item={menu.overview} wide onSelect={select} />}
       {menu.shortcuts.length > 0 && (
         <DockGroup label={t("desktop.shortcuts")} items={menu.shortcuts} mine onSelect={select} />
       )}

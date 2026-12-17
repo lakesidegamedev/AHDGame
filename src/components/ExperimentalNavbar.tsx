@@ -125,6 +125,8 @@ export interface ExperimentalNavbarProps {
   clientShell?: boolean;
   /** The AHDClient phone app, which draws its own bottom tab bar. */
   phoneApp?: boolean;
+  /** True when the phone app attached its native bottom dock and status strip. */
+  nativeStatusDock?: boolean;
   /** Type the site name in on load, in mono (1991 worlds). */
   typedWordmark?: boolean;
   user?: NavLinkRef;
@@ -161,6 +163,7 @@ function useExperimentalNavbarContext({
   navCustomization: savedCustomization,
   clientShell = false,
   phoneApp = false,
+  nativeStatusDock = false,
   typedWordmark = false,
   user,
   showProfile = false,
@@ -278,9 +281,12 @@ function useExperimentalNavbarContext({
   );
 
   // The dock replaces the menu button only for signed-in players with a character.
-  // The phone app has its own bottom tab bar; two docks stacked would leave
-  // little room for the page. The app keeps the standard phone menu.
+  // The phone app draws its own native bottom tab bar; when it is attached
+  // (nativeStatusDock), the top bar also drops the duplicate hamburger menu and
+  // keeps only the slim utility icons (Search, Mail, Notifications, Profile).
+  // Older phone app builds without the native dock keep the hamburger fallback.
   const mobileDock = mobileLayout === "dock" && showProfile && !!user && !phoneApp;
+  const hasBottomDock = mobileDock || (nativeStatusDock && showProfile && !!user);
   const [sheetPath, setSheetPath] = useState(pathname);
   if (sheetPath !== pathname) {
     setSheetPath(pathname);
@@ -304,7 +310,7 @@ function useExperimentalNavbarContext({
 
   useEffect(() => {
     const drawerOpen =
-      (navigationVariant === "b" || mobileDock) && (mobileMenuOpen || mobileProfileOpen);
+      (navigationVariant === "b" || hasBottomDock) && (mobileMenuOpen || mobileProfileOpen);
     if (!drawerOpen && !(phoneApp && mobileProfileOpen)) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -319,7 +325,7 @@ function useExperimentalNavbarContext({
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", onEscape);
     };
-  }, [navigationVariant, mobileDock, phoneApp, mobileMenuOpen, mobileProfileOpen]);
+  }, [navigationVariant, hasBottomDock, phoneApp, mobileMenuOpen, mobileProfileOpen]);
 
   const toggle = useCallback((key: Exclude<OpenKey, null>) => {
     setExpandedNationSections({});
@@ -1067,6 +1073,7 @@ function useExperimentalNavbarContext({
       justiceOffice,
       centralBankOffice,
       desktopMenus,
+      hasBottomDock,
       megaPanel,
       mobileDock,
       mobileMenuOpen,

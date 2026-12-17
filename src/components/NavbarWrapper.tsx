@@ -275,12 +275,15 @@ export function NavbarWrapper({
   singleplayer = false,
   clientShell = false,
   phoneApp = false,
+  nativeStatusDock = false,
   typedWordmark = false,
 }: {
   singleplayer?: boolean;
   clientShell?: boolean;
   /** The AHDClient phone app, which draws its own bottom tab bar. */
   phoneApp?: boolean;
+  /** True when the phone app attached its native bottom dock and status strip. */
+  nativeStatusDock?: boolean;
   displayMode?: "focused" | "classic";
   initialPageCountry?: CountryId | null;
   /** Type the site name in on load, in mono (1991 worlds). */
@@ -313,6 +316,19 @@ export function NavbarWrapper({
   const hasSession = useHasSession();
   const [state, dispatch] = useReducer(navbarWrapperReducer, initialState);
   const [navigationVariant, setNavigationVariant] = useState<"a" | "b">("a");
+
+  useEffect(() => {
+    const target = window as Window & { __ahdNavigate?: (href: string) => boolean };
+    const navigate = (href: string) => {
+      if (typeof href !== "string" || !href.startsWith("/") || href.startsWith("//")) return false;
+      router.push(href);
+      return true;
+    };
+    target.__ahdNavigate = navigate;
+    return () => {
+      if (target.__ahdNavigate === navigate) delete target.__ahdNavigate;
+    };
+  }, [router]);
 
   useEffect(() => {
     if (!experimentUserId || !experimentEligible) return;
@@ -670,7 +686,7 @@ export function NavbarWrapper({
 
   return (
     <PageAlerts key={alertIdentity} {...alertProps}>
-      <NavbarTopFlair bootLoading={navBootLoading} />
+      <NavbarTopFlair bootLoading={navBootLoading} showLabel={!phoneApp && !clientShell} />
       {state.isLoading && !useLightweightNav ? (
         navPlaceholder
       ) : (
@@ -683,6 +699,7 @@ export function NavbarWrapper({
               navCustomization={navData?.user?.navCustomization}
               clientShell={clientShell}
               phoneApp={phoneApp}
+              nativeStatusDock={nativeStatusDock}
               typedWordmark={typedWordmark}
               user={
                 state.user ?? (singleplayer ? { username: "Admin", singleplayer: true } : undefined)

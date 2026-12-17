@@ -133,16 +133,11 @@ describe("phone navigation dock", () => {
     expect(nation.some((href) => href.includes("treasury"))).toBe(true);
   });
 
-  it("keeps personal, world, help and staff destinations under More", () => {
+  it("keeps world, help, staff and extras under More without duplicating top-bar account links or tabs", () => {
     renderNav();
     const more = sheetHrefs("More");
     expect(more).toEqual(
       expect.arrayContaining([
-        "/profile",
-        "/notifications",
-        "/portfolio",
-        "/portfolio?tab=currency",
-        "/settings",
         "/contests",
         "/changelog",
         "/world",
@@ -157,6 +152,17 @@ describe("phone navigation dock", () => {
         "/control",
       ])
     );
+    for (const topBarHref of [
+      "/profile",
+      "/notifications",
+      "/portfolio",
+      "/portfolio?tab=currency",
+      "/settings",
+      "/api/corporations/mine",
+    ]) {
+      expect(more).not.toContain(topBarHref);
+    }
+    expect(new Set(more).size).toBe(more.length);
   });
 
   it("moves the menu button out of the top bar and keeps the profile menu on the avatar", () => {
@@ -166,7 +172,16 @@ describe("phone navigation dock", () => {
     expect(screen.getByTestId("profile-menu")).toBeTruthy();
   });
 
-  it("leaves the bottom edge to the phone app's own tab bar", () => {
+  it("drops both the HTML dock and the duplicate hamburger when the phone app attaches its native dock", () => {
+    renderNav({ phoneApp: true, nativeStatusDock: true });
+    expect(screen.queryByRole("navigation", { name: en.nav.dock.label })).toBeNull();
+    expect(screen.queryByRole("button", { name: en.nav.common.openMenu })).toBeNull();
+    expect(screen.getAllByRole("button", { name: en.nav.common.search })).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: en.nav.common.profile }));
+    expect(screen.getByTestId("profile-menu")).toBeTruthy();
+  });
+
+  it("keeps the hamburger fallback for older phone app builds without a native dock", () => {
     renderNav({ phoneApp: true });
     expect(screen.queryByRole("navigation", { name: en.nav.dock.label })).toBeNull();
     expect(screen.getByRole("button", { name: en.nav.common.openMenu })).toBeTruthy();
