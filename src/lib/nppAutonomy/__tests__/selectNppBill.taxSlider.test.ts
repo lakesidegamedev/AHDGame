@@ -9,7 +9,7 @@ import type { LegislationType } from "@/lib/db/types/legislation";
 import type { NPP } from "@/lib/db/types/npp";
 import { selectNppBill, type ConditionsSignal } from "../selectNppBill";
 
-function sliderType(id: string, policyDomain = "tax"): LegislationType {
+function sliderType(id: string, policyDomain = "tax", taxType = "incomeTax"): LegislationType {
   return {
     _id: id,
     name: `Tax ${id}`,
@@ -19,7 +19,7 @@ function sliderType(id: string, policyDomain = "tax"): LegislationType {
     positions: [],
     taxSlider: {
       scope: "federal",
-      taxType: "incomeTax",
+      taxType,
       minRate: 0,
       maxRate: 60,
       step: 1,
@@ -48,6 +48,17 @@ describe("selectNppBill — tax sliders", () => {
     );
     expect(left?.taxSliderDirection).toBe(1);
     expect(left?.option.economic).toBeLessThan(0);
+  });
+
+  it("a left-leaning NPC proposes lowering the low-income rate", () => {
+    const selection = selectNppBill(
+      [sliderType("low", "tax", "incomeTaxLow")],
+      { policies: { economic: -4, social: 0 } } as NPP,
+      noUrgency
+    );
+
+    expect(selection?.taxSliderDirection).toBe(-1);
+    expect(selection?.option.economic).toBeLessThan(0);
   });
 
   it("a centrist NPC with no fiscal stance skips slider bills", () => {

@@ -21,6 +21,7 @@ import {
   narrowCandidateSlate,
   type NppBehaviorPolicy,
 } from "@/lib/singleplayerDifficulty/rules/behavior";
+import { taxIncreaseEconomicDirection } from "@/lib/resetLegislation/rules/taxPosition";
 import { canonicalizeLegislationTypeId } from "@/lib/legislationTypeAliases";
 
 // ── Urgency signal: macro + metrics → domain urgency map ──────────────────────
@@ -513,19 +514,20 @@ export interface NppBillSelection {
 /**
  * The direction an NPC wants a tax slider moved: the government's fiscal
  * stance for fiscal bills when one is active (tighten = hike), otherwise the
- * NPC's economic lean (left hikes, right cuts). Null = no move wanted.
+ * NPC's economic lean matched against the tax bracket. Null = no move wanted.
  */
 function taxSliderDirectionFor(
   npp: NPP,
   fiscalStance: { direction: -1 | 0 | 1; intensity: number } | undefined,
-  isFiscalBill: boolean
+  isFiscalBill: boolean,
+  increaseEconomicDirection: -1 | 1
 ): -1 | 1 | null {
   if (fiscalStance && fiscalStance.direction !== 0 && isFiscalBill) {
     return fiscalStance.direction;
   }
   const economic = npp.policies?.economic ?? 0;
-  if (economic > 0) return -1;
-  if (economic < 0) return 1;
+  if (economic > 0) return increaseEconomicDirection;
+  if (economic < 0) return increaseEconomicDirection === 1 ? -1 : 1;
   return null;
 }
 
@@ -625,18 +627,18 @@ export function selectNppBill(
     const isFiscalForSlider = FISCAL_TIGHTENING_DOMAINS.has(
       legType.policyDomain?.toLowerCase() ?? ""
     );
+    const increaseEconomicDirection = taxIncreaseEconomicDirection(legType.taxSlider?.taxType);
     const sliderDirection = legType.taxSlider
-      ? taxSliderDirectionFor(npp, fiscalStance, isFiscalForSlider)
+      ? taxSliderDirectionFor(npp, fiscalStance, isFiscalForSlider, increaseEconomicDirection)
       : null;
+    const sliderEconomic = (sliderDirection ?? 0) * increaseEconomicDirection * 2.5;
     const sliderPseudoOption: LegislationPolicyOption | null = sliderDirection
       ? {
           id: "slider",
           name: "Rate Adjustment",
-          stance: sliderDirection < 0 ? "right" : "left",
+          stance: sliderEconomic > 0 ? "right" : "left",
           effectDirection: sliderDirection,
-          // Moderate force in the NPC's preferred direction: cuts read
-          // rightward, hikes leftward (mirrors taxSliderNpcEconomic's sign).
-          economic: -sliderDirection * 2.5,
+          economic: sliderEconomic,
           social: 0,
         }
       : null;

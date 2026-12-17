@@ -25,6 +25,7 @@ import { snapshotBillPolicyProvisions } from "@/lib/congress/billProposal";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import {
   resolveTaxSliderProvisionFields,
+  currentTaxSliderRate,
   taxSliderNotchRate,
 } from "@/lib/politicalLegislation/taxSlider";
 import { buildActiveNationalBillFilter } from "@/lib/legislature/nationalBillScope";
@@ -158,9 +159,7 @@ export async function proposeNppNationalBill(
       { _id: budgetId },
       { projection: { taxRates: 1 } }
     );
-    const currentRate =
-      (budget?.taxRates as Record<string, number> | undefined)?.[legType.taxSlider.taxType] ??
-      legType.taxSlider.baselineRate;
+    const currentRate = currentTaxSliderRate(legType.taxSlider, budget?.taxRates);
     const targetRate = taxSliderNotchRate(
       legType.taxSlider,
       currentRate,

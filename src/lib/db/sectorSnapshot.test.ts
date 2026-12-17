@@ -34,6 +34,20 @@ describe("projected sector snapshots", () => {
     compare(rows);
   });
 
+  it("checks the entire field name and terminator across repeated field sequences", () => {
+    const names = ["price", "prices", "pride", "pr", "précis", "price", "", "p", "price"];
+    compare(
+      names.map((name, i) => ({
+        lead: i,
+        [name]: i + 1,
+        tail: [
+          { lead: true, price: i },
+          { lead: false, [name]: i + 2 },
+        ],
+      }))
+    );
+  });
+
   it("returns ordinary objects for wide projections with varying field order", () => {
     const fields = Array.from({ length: 96 }, (_, i) => [`projectedSectorMetric${i}`, i / 3]);
     const wide = Object.fromEntries(fields);
