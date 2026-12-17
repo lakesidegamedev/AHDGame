@@ -218,9 +218,8 @@ export function buildNationalDetailsSections(
           labelKey: "menus.nation.policy",
           href: policyUrl(countryId),
         },
-        // SCOTUS is a US-only mechanic (#3581) — same country-literal
-        // convention as the executive surface / CountryOverviewClient.
-        ...(countryHasFeature("usUi", config.id)
+        ...(countryHasFeature("supremeCourtDocket", config.id) ||
+        countryHasFeature("japanSupremeCourt", config.id)
           ? [
               {
                 id: "scotus" as const,
