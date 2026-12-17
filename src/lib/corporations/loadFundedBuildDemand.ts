@@ -11,21 +11,29 @@ import type {
   FundedRegionalBookRow,
 } from "@/lib/market/producerMarket/fundedBookRules";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
-import { fundedBuildDemand } from "./rules/fundedBuildDemand";
+import { fundedBuildDemand, indexFundedBuildBooks } from "./rules/fundedBuildDemand";
 import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producerMarketOutcomes";
 
-/** One small indexed summary read, never decode full producer receipts on a page. */
-export async function loadFundedBuildDemand(
+type FundedBuildDemandResult = {
+  turn: number;
+  rows: (
+    supply: Parameters<typeof fundedBuildDemand>[0]["supply"],
+    stateId: string,
+    countryId: string
+  ) => ReturnType<typeof fundedBuildDemand>;
+};
+
+// Settled outcome docs for a given (worldEpochId, currentTurn) do not change within a turn.
+const fundedDemandCache = new WeakMap<
+  Db,
+  { key: string; promise: Promise<FundedBuildDemandResult | null> }
+>();
+
+async function loadFundedBuildDemandUncached(
   db: Db,
-  observed?: Pick<GameState, "currentTurn" | "worldEpochId"> | null,
-  includeCapEstimates = false
-) {
-  const state =
-    observed ??
-    (await (
-      await getGameStateCollection(db)
-    ).findOne({ _id: "current" }, { projection: { currentTurn: 1, worldEpochId: 1 } }));
-  if (!state?.worldEpochId) return null;
+  state: Pick<GameState, "currentTurn" | "worldEpochId">,
+  includeCapEstimates: boolean
+): Promise<FundedBuildDemandResult | null> {
   const doc = await producerMarketOutcomesCollection<{
     _id: string;
     turn: number;
@@ -52,6 +60,9 @@ export async function loadFundedBuildDemand(
         .toArray()
     : [];
   const capGaps = new Map(capPrices.map((p) => [p.commodity, p.buildDemandCapGap!]));
+  const countries = doc.books ?? [];
+  const regions = doc.regionalBuildBooks;
+  const bookIndex = indexFundedBuildBooks(countries, regions);
 
   return {
     turn: doc.turn,
@@ -64,10 +75,36 @@ export async function loadFundedBuildDemand(
         supply,
         stateId,
         countryId,
-        countries: doc.books ?? [],
-        regions: doc.regionalBuildBooks,
+        countries,
+        regions,
+        bookIndex,
         regionalUnitScale: TURNS_PER_DAY,
         capGaps,
       }),
   };
+}
+
+/** One small indexed summary read, never decode full producer receipts on a page. */
+export async function loadFundedBuildDemand(
+  db: Db,
+  observed?: Pick<GameState, "currentTurn" | "worldEpochId"> | null,
+  includeCapEstimates = false
+): Promise<FundedBuildDemandResult | null> {
+  const state =
+    observed ??
+    (await (
+      await getGameStateCollection(db)
+    ).findOne({ _id: "current" }, { projection: { currentTurn: 1, worldEpochId: 1 } }));
+  if (!state?.worldEpochId || typeof state.currentTurn !== "number") return null;
+
+  const key = `${state.worldEpochId}:${state.currentTurn}:${includeCapEstimates ? "1" : "0"}`;
+  const existing = fundedDemandCache.get(db);
+  if (existing && existing.key === key) return existing.promise;
+
+  const promise = loadFundedBuildDemandUncached(db, state, includeCapEstimates).catch((err) => {
+    if (fundedDemandCache.get(db)?.promise === promise) fundedDemandCache.delete(db);
+    throw err;
+  });
+  fundedDemandCache.set(db, { key, promise });
+  return promise;
 }

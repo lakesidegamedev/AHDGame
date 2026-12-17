@@ -2,6 +2,7 @@ import type { Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
+import { type LegacyTechContext } from "@/lib/techTree/rules/legacyTech";
 import { loadLegacyTechContext } from "@/lib/corporations/techTree/legacyTechContext";
 import { loadStrengthUpkeepStage, upkeptDominanceShield } from "@/lib/corporations/strengthUpkeep";
 
@@ -24,14 +25,18 @@ export async function loadFoundingTechEffects(
   db: Db,
   corporation: Pick<Corporation, "type" | "unlockedTechNodeIds" | "techDecadeLane">,
   sectorType: OperatingSectorType,
-  currentYear: number
+  currentYear: number,
+  preloadedLegacy?: LegacyTechContext
 ): Promise<FoundingTechEffects> {
   const techView = {
     type: corporation.type,
     unlockedTechNodeIds: corporation.unlockedTechNodeIds,
     techDecadeLane: corporation.techDecadeLane,
   };
-  const legacy = await loadLegacyTechContext(db);
+  const [legacy, strengthUpkeepStage] = await Promise.all([
+    preloadedLegacy ? Promise.resolve(preloadedLegacy) : loadLegacyTechContext(db),
+    loadStrengthUpkeepStage(db),
+  ]);
   const effects = getSectorTechEffects(techView, sectorType, legacy);
   return {
     expansionDiscount: effects.expansionDiscount ?? 0,
@@ -40,7 +45,7 @@ export async function loadFoundingTechEffects(
       techView,
       sectorType,
       currentYear,
-      await loadStrengthUpkeepStage(db),
+      strengthUpkeepStage,
       legacy
     ),
   };

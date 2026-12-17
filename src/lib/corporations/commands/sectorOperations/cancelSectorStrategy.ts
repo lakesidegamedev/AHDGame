@@ -1,4 +1,5 @@
 import { withCorporateOfficerOrCeo } from "@/lib/api/corporations/corporateOfficerAuth";
+import { invalidateSectorSnapshotCache } from "@/lib/corporations/sectorSnapshotCache";
 import { isCorporateOfficer } from "@/lib/corporations/rules/corporateOfficers";
 import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
 import { requireSpendableCorporateCash } from "@/lib/api/corporations/requireSpendableCash";
@@ -273,6 +274,7 @@ export async function cancelSectorStrategy(request: Request, { params }: RoutePa
         },
       });
       if (!changed) return errorResponse(409, "The sector or treasury changed. Get a new quote.");
+      invalidateSectorSnapshotCache(db);
 
       return NextResponse.json({
         success: true,

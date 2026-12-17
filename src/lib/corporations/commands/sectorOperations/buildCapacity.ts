@@ -1,4 +1,5 @@
 import { withCorporateOfficerOrCeo } from "@/lib/api/corporations/corporateOfficerAuth";
+import { invalidateSectorSnapshotCache } from "@/lib/corporations/sectorSnapshotCache";
 import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
 import { ownerRestartFields } from "@/lib/corporations/commands/sectorOperations/ownerRestart";
 import { rejectWhileTurnProcessing } from "./turnGuard";
@@ -461,9 +462,11 @@ export async function buildCapacity(request: Request, { params }: RouteParams) {
               borrowerId: corporation._id,
               turn: currentTurn,
             });
-            return cancelled.ok
-              ? NextResponse.json({ success: true, ...cancelled })
-              : errorResponse(409, cancelled.error);
+            if (cancelled.ok) {
+              invalidateSectorSnapshotCache(db);
+              return NextResponse.json({ success: true, ...cancelled });
+            }
+            return errorResponse(409, cancelled.error);
           }
           if (!order) {
             return errorResponse(404, "No such build order");
@@ -556,6 +559,7 @@ export async function buildCapacity(request: Request, { params }: RouteParams) {
               message: `Cancelled a ${Math.round(cancelledUnits)}-unit build in ${sector.stateId}`,
             },
           }).catch(() => {});
+          invalidateSectorSnapshotCache(db);
           return NextResponse.json({
             success: true,
             refunded: refundInCorpCapital,
@@ -646,6 +650,7 @@ export async function buildCapacity(request: Request, { params }: RouteParams) {
               fundsChange: -body.amountLocal,
             },
           }).catch(() => {});
+          invalidateSectorSnapshotCache(db);
           return NextResponse.json({
             success: true,
             orderIndex: body.orderIndex,
@@ -1374,6 +1379,7 @@ export async function placeCapacityBuild(
       corporation
     );
     if (placed === "existing") {
+      invalidateSectorSnapshotCache(db);
       return succeed(200, { success: true, newSiteId: sector._id.toHexString() });
     }
     if (placed === "restricted")
@@ -1428,6 +1434,8 @@ export async function placeCapacityBuild(
       fundsChange: -costInCorpCapital,
     },
   }).catch(() => {});
+
+  invalidateSectorSnapshotCache(db);
 
   return succeed(
     201,

@@ -123,6 +123,7 @@ export async function loadBuildRoomContext(
       ? loadLatestStoreSales(db, world.worldEpochId, world.currentTurn)
       : null,
   ]);
+  const nationalCapacityMemo = new Map<string, number | null>();
   const demandRows = (
     supply: Partial<Record<CommodityType, number>>,
     stateId: string,
@@ -137,6 +138,8 @@ export async function loadBuildRoomContext(
           stateId,
           countryId,
           producers: capacity?.producers ?? [],
+          producerIndex: capacity?.producerIndex,
+          nationalCapacityMemo,
         })
       : undefined;
   const globalBalances = new Map<CommodityType, Balance>(
