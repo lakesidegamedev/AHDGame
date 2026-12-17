@@ -287,17 +287,19 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/internationalOrganizations/cashLedger.ts",
     owner: "settleOrganizationFundedCashMove",
     argument: "input.destination.collection",
-    scopeHash: "07d2efe40aa5441d53b7b27e024063c45c2963ee7633d3877f57bd23ec139ab1",
+    scopeHash: "d1be6c853037325a883cfb48518fb583a2e611df8671d89e190f51aad3030699",
     count: 1,
-    reason: "The persisted transaction or recovery record carries its destination collection.",
+    reason:
+      "Organisation cash moves resolve only the fund or the country’s active or legacy treasury.",
   },
   {
     file: "src/lib/internationalOrganizations/cashLedger.ts",
     owner: "settleOrganizationFundedCashMove",
     argument: "input.source.collection",
-    scopeHash: "07d2efe40aa5441d53b7b27e024063c45c2963ee7633d3877f57bd23ec139ab1",
+    scopeHash: "d1be6c853037325a883cfb48518fb583a2e611df8671d89e190f51aad3030699",
     count: 1,
-    reason: "The persisted transaction or recovery record carries its destination collection.",
+    reason:
+      "Organisation cash moves resolve only the fund or the country’s active or legacy treasury.",
   },
   {
     file: "src/lib/lineOfCredit/settlement.ts",
