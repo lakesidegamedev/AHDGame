@@ -1,5 +1,9 @@
 "use client";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import {
+  operatingLimitPayload,
+  type CorporateOperatingLimitDraft,
+} from "@/components/bills/CorporateOperatingLimitEditor";
 import { renderGuidedLegislationModalView } from "./GuidedLegislationModal.view";
 
 import { observedDirection } from "./guidedLegislationFormat";
@@ -96,6 +100,7 @@ interface LegacyTaxType {
 }
 
 type DraftProvision =
+  | { kind: "operating_limit"; row: CorporateOperatingLimitDraft }
   | { kind: "embargo"; row: EmbargoProvisionInput }
   | { kind: "tariff"; row: TariffProvisionInput }
   | { kind: "union_law"; provision: UnionLawProvision }
@@ -189,7 +194,9 @@ function categoryForDraft(
 ): BillCategory {
   const categories = new Set(
     draft.map((provision) =>
-      provision.kind === "embargo" || provision.kind === "tariff"
+      provision.kind === "embargo" ||
+      provision.kind === "tariff" ||
+      provision.kind === "operating_limit"
         ? "trade"
         : provision.kind === "tax"
           ? "tax"
@@ -259,7 +266,8 @@ function useGuidedLegislationModalContext({
   const enabledCountryIds = useEnabledCountryIds();
   const canOfferTrade = scope === "national" && offerTrade && !queue;
   const canOfferTariffs = canOfferTrade && countryHasFeature("guidedTariffs", countryId);
-  const [tradeMode, setTradeMode] = useState<"embargo" | "tariff">("embargo");
+  const [tradeMode, setTradeMode] = useState<"embargo" | "tariff" | "operating_limit">("embargo");
+  const [operatingLimit, setOperatingLimit] = useState<CorporateOperatingLimitDraft>({});
   const [tariffRows, setTariffRows] = useState<TariffProvisionInput[]>([
     { scopeType: "economy_wide", rate: 10 },
   ]);
@@ -494,6 +502,15 @@ function useGuidedLegislationModalContext({
   }
 
   function beginAnother() {
+    const existingLimit = draft.find((p) => p.kind === "operating_limit");
+    if (existingLimit) {
+      setTradeMode("operating_limit");
+      setOperatingLimit(existingLimit.row);
+      setPath("domain");
+      setDomain(TRADE_DOMAIN);
+      setStep("family");
+      return;
+    }
     if (draft.some((p) => p.kind === "embargo")) {
       setTradeMode("embargo");
       setEmbargoRows(draft.flatMap((p) => (p.kind === "embargo" ? [{ ...p.row }] : [])));
@@ -647,6 +664,7 @@ function useGuidedLegislationModalContext({
     try {
       const provisions = (isCustomBill ? [] : draft).map((provision) => {
         if (provision.kind === "embargo") return embargoToPayload(provision.row);
+        if (provision.kind === "operating_limit") return operatingLimitPayload(provision.row);
         if (provision.kind === "tariff") return tariffToPayload(provision.row);
         if (provision.kind === "union_law") return provision.provision;
         if (provision.kind === "law") {
@@ -755,6 +773,8 @@ function useGuidedLegislationModalContext({
       draft,
       embargoRows,
       tariffRows,
+      operatingLimit,
+      setOperatingLimit,
       tradeMode,
       enabledCountryIds,
       family,

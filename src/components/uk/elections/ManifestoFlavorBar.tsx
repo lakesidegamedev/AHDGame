@@ -23,10 +23,12 @@ export function ManifestoFlavorBar({
   countryCode,
   electionId,
   data,
+  authoringClosed = false,
 }: {
   countryCode: string;
   electionId: string;
   data: CountryManifestos | null;
+  authoringClosed?: boolean;
 }) {
   const endpoint = `/api/country/${countryCode}/elections/${electionId}/manifesto`;
   const manifesto = data?.manifestos[electionId] ?? null;
@@ -45,14 +47,14 @@ export function ManifestoFlavorBar({
 
   const toggle = useCallback(
     (id: string) => {
-      if (locked) return;
+      if (locked || authoringClosed) return;
       setSelected((prev) => {
         if (prev.includes(id)) return prev.filter((p) => p !== id);
         if (prev.length >= maxPledges) return prev;
         return [...prev, id];
       });
     },
-    [locked, maxPledges]
+    [locked, authoringClosed, maxPledges]
   );
 
   const submit = useCallback(
@@ -80,14 +82,37 @@ export function ManifestoFlavorBar({
 
   // Nothing to show until we know the viewer's role.
   if (!data) return null;
+  const announced =
+    data.published?.[electionId]?.filter(({ partyId }) => partyId !== data.party?.id) ?? [];
+  const pledgeLabels = new Map(data.catalog.map(({ id, label }) => [id, label]));
+  const publishedPledges = announced.length ? (
+    <dl className="space-y-2 text-body-sm">
+      {announced.map(({ partyId, partyName, pledges }) => (
+        <div key={partyId}>
+          <dt className="font-semibold text-foreground">{partyName}</dt>
+          <dd className="text-muted">
+            {pledges
+              .map((pledge) => pledgeLabels.get(pledge))
+              .filter(Boolean)
+              .join(" · ")}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  ) : null;
 
   if (!data.isPartyLeader) {
+    if (data.published && !publishedPledges) return null;
     return (
       <div className="rounded-2xl border border-card-border bg-card p-5 shadow-card">
         <h3 className="text-caption font-semibold text-muted">Election manifesto</h3>
-        <p className="mt-2 text-body-sm text-muted">
-          Only the party leader sets the manifesto for this campaign.
-        </p>
+        <div className="mt-2">
+          {publishedPledges ?? (
+            <p className="text-body-sm text-muted">
+              Only the party leader sets the manifesto for this campaign.
+            </p>
+          )}
+        </div>
       </div>
     );
   }
@@ -105,7 +130,9 @@ export function ManifestoFlavorBar({
         <p className="text-body-sm text-muted">
           {locked
             ? "Manifesto locked for this campaign."
-            : "Choose the pledges you'll run on. Keeping them rewards you; breaking them costs you."}
+            : authoringClosed
+              ? "Manifesto filing has closed for this campaign."
+              : "Choose the pledges you'll run on. Keeping them rewards you; breaking them costs you."}
         </p>
         <div className="ml-3 flex shrink-0 items-center gap-1" aria-hidden>
           {Array.from({ length: maxPledges }).map((_, i) => (
@@ -122,7 +149,7 @@ export function ManifestoFlavorBar({
       <div className="space-y-1.5">
         {data.catalog.map((entry) => {
           const active = selected.includes(entry.id);
-          const disabled = locked || (!active && selected.length >= maxPledges);
+          const disabled = locked || authoringClosed || (!active && selected.length >= maxPledges);
           return (
             <button
               key={entry.id}
@@ -157,8 +184,9 @@ export function ManifestoFlavorBar({
       </div>
 
       {error ? <p className="text-body-sm text-danger">{error}</p> : null}
+      {publishedPledges}
 
-      {!locked && (
+      {!locked && !authoringClosed && (
         <div className="flex items-center gap-2 pt-1">
           <button
             type="button"

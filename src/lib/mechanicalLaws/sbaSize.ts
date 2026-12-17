@@ -26,7 +26,8 @@ type Peer = Pick<
 >;
 export function rankSbaCompanies(
   companies: readonly Peer[],
-  rates: ReadonlyMap<CurrencyCode, number>
+  rates: ReadonlyMap<CurrencyCode, number>,
+  onlyId?: string
 ) {
   const rows = [];
   for (const c of companies) {
@@ -38,10 +39,10 @@ export function rankSbaCompanies(
     const group: SmallBusinessRank["group"] = c.ceoType === "npp" ? "npp" : "player";
     rows.push({ id: c._id.toString(), group, capAnchor: corpCapitalToAnchor(cap, currency, fx) });
   }
-  return smallBusinessRanks(rows);
+  return smallBusinessRanks(rows, onlyId);
 }
 
-export async function loadSbaRanks(db: Db, group: SmallBusinessRank["group"]) {
+export async function loadSbaRanks(db: Db, group: SmallBusinessRank["group"], onlyId?: string) {
   const [rows, rates] = await Promise.all([
     corporationsCollection(db)
       .find(
@@ -51,6 +52,7 @@ export async function loadSbaRanks(db: Db, group: SmallBusinessRank["group"]) {
           caretakerCeo: { $exists: false },
         },
         {
+          batchSize: 2048,
           projection: {
             _id: 1,
             countryId: 1,
@@ -66,5 +68,5 @@ export async function loadSbaRanks(db: Db, group: SmallBusinessRank["group"]) {
       .toArray(),
     loadValuationFxRates(db),
   ]);
-  return rankSbaCompanies(rows, rates);
+  return rankSbaCompanies(rows, rates, onlyId);
 }

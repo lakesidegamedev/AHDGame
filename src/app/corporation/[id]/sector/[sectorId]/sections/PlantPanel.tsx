@@ -152,6 +152,15 @@ export default function PlantPanel({
       }`}
     >
       {/* Header */}
+      {plants.operatingLimit && (
+        <p className="mb-4 rounded-lg border border-warning/40 px-3 py-2 text-body-sm">
+          This site can use up to {plants.operatingLimit.percent}% of its installed capacity until
+          turn {plants.operatingLimit.expiresTurn}.{" "}
+          <Link className="underline" href={`/congress/bills/${plants.operatingLimit.billId}`}>
+            View operating limit bill
+          </Link>
+        </p>
+      )}
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 text-heading font-bold text-foreground">

@@ -1315,6 +1315,7 @@ async function completeFundedPublication(
           storeSales: settled.result.storeSales,
           clearingPrices,
           stateCountryByStateId,
+          operatingLimitsBySite: context.lookups.operatingLimitsBySite,
         })
       )
     );

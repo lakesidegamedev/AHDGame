@@ -1286,6 +1286,9 @@ export async function buildCorporationLookups(
     eraUnitScale,
     corporations,
     sectorsByCorp,
+    ...(productInputs.operatingLimitsBySite?.size
+      ? { operatingLimitsBySite: productInputs.operatingLimitsBySite }
+      : {}),
     productLinesV2Enabled: options?.productLinesV2Enabled === true,
     manufacturingProductByCorpId,
     mediaProductSlatesEnabled: options?.mediaProductSlatesEnabled === true,

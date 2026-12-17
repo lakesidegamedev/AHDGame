@@ -21,6 +21,7 @@ export interface CountryManifestos {
   party: { id: string; name: string } | null;
   /** Keyed by election id; `null` where the caller's party has written none. */
   manifestos: Record<string, ManifestoView | null>;
+  published?: Record<string, Array<{ partyId: string; partyName: string; pledges: string[] }>>;
 }
 
 /**
@@ -84,6 +85,9 @@ export function useCountryManifestos(
             isPartyLeader: first.isPartyLeader,
             party: first.party,
             manifestos: Object.assign({}, ...responses.map((r) => r.manifestos)),
+            ...(first.published
+              ? { published: Object.assign({}, ...responses.map((r) => r.published)) }
+              : {}),
           },
         });
       } catch (err) {

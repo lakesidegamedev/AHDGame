@@ -16,6 +16,7 @@ import { PolicyEffectIndicators } from "@/components/legislation/PolicyEffectInd
 import { LawProvisionComparison } from "@/components/bills/LawProvisionComparison";
 import { TaxRateSliderControl } from "@/components/legislation/TaxRateSliderControl";
 import { TariffProvisionEditor } from "@/components/bills/TariffProvisionEditor";
+import { CorporateOperatingLimitEditor } from "@/components/bills/CorporateOperatingLimitEditor";
 import { EmbargoProvisionEditor } from "@/components/bills/EmbargoProvisionEditor";
 import { SubsidySectorSelect } from "@/components/bills/SubsidySectorSelect";
 import { NationalizationProvisionEditor } from "@/components/bills/NationalizationProvisionEditor";
@@ -45,6 +46,8 @@ export function renderLegacyProposeBillModalView(
     countryId,
     currentPolicies,
     embargoRows,
+    operatingLimit,
+    setOperatingLimit,
     enabledCountryIds,
     error,
     handleSubmit,
@@ -250,9 +253,9 @@ export function renderLegacyProposeBillModalView(
                     aria-label="Trade restriction type"
                     className="inline-flex rounded-lg border border-card-border bg-card p-1"
                   >
-                    {(["tariff", "embargo"] as const).map((st) => (
+                    {(["tariff", "embargo", "operating_limit"] as const).map((st) => (
                       <button
-                        key={st}
+                        key={st === "operating_limit" ? "Corporate operating limit" : st}
                         type="button"
                         role="tab"
                         aria-selected={tradeSubType === st}
@@ -264,7 +267,13 @@ export function renderLegacyProposeBillModalView(
                     ))}
                   </div>
                 </div>
-                {tradeSubType === "embargo" ? (
+                {tradeSubType === "operating_limit" ? (
+                  <CorporateOperatingLimitEditor
+                    countryId={countryId}
+                    value={operatingLimit}
+                    onChange={setOperatingLimit}
+                  />
+                ) : tradeSubType === "embargo" ? (
                   <EmbargoProvisionEditor
                     value={embargoRows}
                     onChange={setEmbargoRows}

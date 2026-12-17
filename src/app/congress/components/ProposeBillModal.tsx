@@ -1,4 +1,8 @@
 "use client";
+import {
+  operatingLimitPayload,
+  type CorporateOperatingLimitDraft,
+} from "@/components/bills/CorporateOperatingLimitEditor";
 import { renderLegacyProposeBillModalView } from "./ProposeBillModal.view";
 
 import { apiErrorText } from "@/lib/errors/catalog";
@@ -223,7 +227,10 @@ function useLegacyProposeBillModalContext({
     { scopeType: "economy_wide", rate: 10 },
   ]);
   // Trade bills split into two provision families; the sub-type picks the builder.
-  const [tradeSubType, setTradeSubType] = useState<"tariff" | "embargo">("tariff");
+  const [tradeSubType, setTradeSubType] = useState<"tariff" | "embargo" | "operating_limit">(
+    "tariff"
+  );
+  const [operatingLimit, setOperatingLimit] = useState<CorporateOperatingLimitDraft>({});
   const [embargoRows, setEmbargoRows] = useState<EmbargoProvisionInput[]>([
     { action: "embargo", targetCountry: "", commodity: "all", direction: "both", mode: "block" },
   ]);
@@ -512,7 +519,13 @@ function useLegacyProposeBillModalContext({
       }
       provisionPayload = toNatPayload(natRows);
     } else if (isTradeCat) {
-      if (tradeSubType === "embargo") {
+      if (tradeSubType === "operating_limit") {
+        if (!operatingLimit.company) {
+          showToast("Select a foreign company.", "error");
+          return;
+        }
+        provisionPayload = [operatingLimitPayload(operatingLimit)];
+      } else if (tradeSubType === "embargo") {
         const err = validateEmbargoRows(embargoRows);
         if (err) {
           setError(err);
@@ -676,6 +689,8 @@ function useLegacyProposeBillModalContext({
       countryId,
       currentPolicies,
       embargoRows,
+      operatingLimit,
+      setOperatingLimit,
       enabledCountryIds,
       error,
       handleSubmit,

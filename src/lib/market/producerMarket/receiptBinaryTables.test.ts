@@ -109,7 +109,8 @@ describe("binary receipt tables", () => {
     ]) {
       const rows = Array.from({ length: 129 }, (_, id) => ({
         id,
-        eligibleOfferIds: lists[id % 2],
+        // Include distinct arrays with identical encoded bytes as well as shared lists.
+        eligibleOfferIds: id < 2 ? [...lists[id % 2]] : lists[id % 2],
       }));
       const chunks = encodeBinaryTable(rows, undefined, undefined, "orders", references)!;
       const expected = {

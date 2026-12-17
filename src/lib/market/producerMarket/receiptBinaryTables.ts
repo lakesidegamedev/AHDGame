@@ -53,10 +53,10 @@ function sameShape<T>(left: readonly T[], right: readonly T[]): boolean {
 }
 
 type SegmentReference = { segment: number; index: number };
-type EncodedList = SegmentReference & { json: string; byteLength: number; bytes?: Buffer };
+type EncodedList = SegmentReference & { json: string; byteLength: number };
 
-// Route lists recur in many dictionaries. Keep their encoded bytes separate
-// so a large list never has to be flattened into each header string.
+// A route can recur in many dictionaries. Write its cached JSON directly
+// into the header so the reference table retains just one copy per list.
 function receiptDictionaryHeader(
   prefix: string,
   lists: readonly EncodedList[],
@@ -75,10 +75,7 @@ function receiptDictionaryHeader(
   for (let i = 0; i < lists.length; i++) {
     if (i > 0) header[offset++] = 44;
     const list = lists[i];
-    if (list.byteLength >= 4096) {
-      list.bytes ??= Buffer.from(list.json);
-      offset += list.bytes.copy(header, offset);
-    } else offset += header.write(list.json, offset, "utf8");
+    offset += header.write(list.json, offset, "utf8");
   }
   offset += header.write(suffix, offset, "utf8");
   if (offset !== size) throw new Error("Producer receipt dictionary size mismatch");
