@@ -9,19 +9,17 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import type { AcquisitionOffer } from "@/lib/db/types/acquisitionOffer";
+import { acquisitionOutcomeOf } from "./rules/subsidiaryOutcome";
 
 type Admission = NonNullable<AcquisitionOffer["foreignOperationAdmission"]>;
 type Outcome =
   | { ok: true; admission: Admission; replayed: boolean }
   | { ok: false; status: number; error: string };
 
-/**
- * Prepare only: callers must also protect the pinned sites throughout settlement.
- * This function is not yet a substitute for the acquisition's full lifecycle.
- */
+/** Claim an accepted acquisition and admit its sites before the first payout. */
 export async function prepareForeignMergerAdmission(
   db: Db,
-  input: { offerId: ObjectId; acquirerId: ObjectId; targetId: ObjectId }
+  input: { offerId: ObjectId; acquirerId: ObjectId; targetId: ObjectId; subsidiary?: boolean }
 ): Promise<Outcome> {
   return withAtomicResult(db, async (tx): Promise<Outcome> => {
     const fence = await fenceEconomicTurn(tx);
@@ -39,8 +37,8 @@ export async function prepareForeignMergerAdmission(
       acquirerCorporationId: input.acquirerId,
       targetCorporationId: input.targetId,
     });
-    if (!offer || offer.outcome === "subsidiary")
-      return { ok: false, status: 409, error: "The merger offer changed." };
+    if (!offer || (acquisitionOutcomeOf(offer) === "subsidiary") !== (input.subsidiary === true))
+      return { ok: false, status: 409, error: "The acquisition offer changed." };
     const corporations = corporationsCollection(tx);
     const [target, acquirer] = await Promise.all([
       corporations.findOne({ _id: input.targetId }, { projection: { acquisitionSettlementId: 1 } }),
@@ -50,13 +48,13 @@ export async function prepareForeignMergerAdmission(
       return { ok: false, status: 409, error: "The acquiring corporation no longer exists." };
     if (!target)
       return { ok: false, status: 409, error: "The target corporation no longer exists." };
-    if (offer.foreignOperationAdmission) {
+    if (offer.foreignOperationAdmission && target.acquisitionSettlementId?.equals(input.offerId)) {
       const admission = offer.foreignOperationAdmission;
       if (
         admission.version !== 1 ||
         !admission.acquirerCorporationId.equals(input.acquirerId) ||
         !admission.targetCorporationId.equals(input.targetId) ||
-        !target.acquisitionSettlementId?.equals(input.offerId)
+        (admission.subsidiary === true) !== (input.subsidiary === true)
       )
         return {
           ok: false,
@@ -65,33 +63,14 @@ export async function prepareForeignMergerAdmission(
         };
       return { ok: true, admission, replayed: true };
     }
-    const sectors = await corporateSectorsCollection(tx)
-      .find(
-        { corporationId: input.targetId },
-        { projection: { _id: 1, stateId: 1, sectorType: 1 } }
-      )
-      .toArray();
-    const regionIds = [...new Set(sectors.map((site) => site.stateId))];
-    const regions = await statesCollection(tx)
-      .find({ _id: { $in: regionIds } }, { projection: { _id: 1, countryId: 1 } })
-      .toArray();
-    const byRegion = new Map(regions.map((region) => [region._id, region.countryId]));
-    if (regionIds.some((id) => !byRegion.has(id)))
-      return { ok: false, status: 409, error: "An operating region is unavailable." };
-    const sites = sectors
-      .map((site) => ({
-        siteId: site._id,
-        stateId: site.stateId,
-        countryId: byRegion.get(site.stateId)!,
-        sectorType: site.sectorType,
-      }))
-      .sort((a, b) => a.siteId.toString().localeCompare(b.siteId.toString()));
+    const sites = await loadForeignAcquisitionSites(tx, input.targetId);
+    if (!sites) return { ok: false, status: 409, error: "An operating region is unavailable." };
     if (
       await foreignAcquisitionBlocked(tx, {
         corporationId: input.acquirerId,
         currentTurn: clock.currentTurn,
-        markets: sectors.map((site) => ({
-          hostCountryId: byRegion.get(site.stateId)!,
+        markets: sites.map((site) => ({
+          hostCountryId: site.countryId,
           sectorType: site.sectorType,
         })),
       })
@@ -104,12 +83,18 @@ export async function prepareForeignMergerAdmission(
     const claim = await corporations.updateOne(
       {
         _id: input.targetId,
+        ...(input.subsidiary
+          ? {}
+          : {
+              primaryUnderwritingIncomingFunding: { $exists: false },
+              headquartersRelocationBondFunding: { $exists: false },
+            }),
         $or: [
           { acquisitionSettlementId: { $exists: false } },
           { acquisitionSettlementId: input.offerId },
         ],
       },
-      { $set: { acquisitionSettlementId: input.offerId } }
+      { $set: { acquisitionSettlementId: input.offerId, updatedAt: new Date() } }
     );
     if (claim.matchedCount !== 1)
       return { ok: false, status: 409, error: "Another acquisition owns the target." };
@@ -117,16 +102,35 @@ export async function prepareForeignMergerAdmission(
       version: 1,
       acquirerCorporationId: input.acquirerId,
       targetCorporationId: input.targetId,
+      ...(input.subsidiary ? { subsidiary: true } : {}),
       sites,
     };
     const pinned = await offers.updateOne(
-      { _id: input.offerId, status: "accepted", foreignOperationAdmission: { $exists: false } },
+      { _id: input.offerId, status: "accepted" },
       { $set: { foreignOperationAdmission: admission } }
     );
     if (pinned.matchedCount !== 1)
       return { ok: false, status: 409, error: "The merger offer changed." };
     return { ok: true, admission, replayed: false };
   });
+}
+
+export async function loadForeignAcquisitionSites(db: Db, targetId: ObjectId) {
+  const sectors = await corporateSectorsCollection(db)
+    .find({ corporationId: targetId }, { projection: { _id: 1, stateId: 1, sectorType: 1 } })
+    .toArray();
+  const regionIds = [...new Set(sectors.map((site) => site.stateId))];
+  const regions = await statesCollection(db)
+    .find({ _id: { $in: regionIds } }, { projection: { _id: 1, countryId: 1 } })
+    .toArray();
+  const byRegion = new Map(regions.map((region) => [region._id, region.countryId]));
+  if (regionIds.some((id) => !byRegion.has(id))) return null;
+  return sectors.map((site) => ({
+    siteId: site._id,
+    stateId: site.stateId,
+    countryId: byRegion.get(site.stateId)!,
+    sectorType: site.sectorType,
+  }));
 }
 
 /** Before payout begins, the claimed target must still have exactly these sites. */

@@ -1044,17 +1044,17 @@ async function processNppCorporationDecisions(
         ceoAlignment: corp.ceoPay?.alignment,
         compensationTier: corp.operatorPolicy?.compensationTier,
         cohortStepTurns: parity?.modulus ?? 1,
-        ...(foreignMarkets
-          ? {
-              foreignOperationAllowed: (
-                stateId: string,
-                sectorType: import("@/lib/constants/corporations").OperatingSectorType
-              ) => {
+        foreignOperationAllowed:
+          corp.acquisitionSettlementId || foreignMarkets
+            ? (stateId, sectorType) => {
                 const country = countryOfState.get(stateId);
-                return !!country && !foreignMarkets.has(JSON.stringify([country, sectorType]));
-              },
-            }
-          : {}),
+                return (
+                  !corp.acquisitionSettlementId &&
+                  !!country &&
+                  !foreignMarkets?.has(JSON.stringify([country, sectorType]))
+                );
+              }
+            : undefined,
         groupDirection: groupMembership?.eligibleManagementRoots?.has(
           groupMembership.rootByCorpId.get(corp._id.toString()) ?? ""
         )

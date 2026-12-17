@@ -174,6 +174,8 @@ export async function convertSectorIndustry(request: Request, { params }: RouteP
       const { corporation } = resolved;
       const ceoCheck = requireCeo(corporation, auth.user);
       if (ceoCheck) return ceoCheck;
+      if (corporation.acquisitionSettlementId)
+        return errorResponse(409, "This company is settling an acquisition. Try again shortly.");
       const sector = await corporateSectorsCollection(db).findOne(
         { _id: new ObjectId(sectorId), corporationId: corporation._id },
         { projection: { stateId: 1 } }

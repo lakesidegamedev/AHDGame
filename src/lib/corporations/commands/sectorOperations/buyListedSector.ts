@@ -183,6 +183,8 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
       }
 
       if (!saleRetry) {
+        if (buyer.acquisitionSettlementId || seller.acquisitionSettlementId)
+          return errorResponse(409, "A company is settling an acquisition. Try again shortly.");
         const turn = await getCurrentTurn(db);
         const transferRestriction = await controllerTransferBarrierError(
           db,

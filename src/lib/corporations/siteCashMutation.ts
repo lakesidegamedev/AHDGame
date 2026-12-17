@@ -93,6 +93,7 @@ export async function commitSiteCashMutation(
         {
           _id: input.corporation._id,
           ...corporateCashSnapshotGuard(input.corporation),
+          ...(input.newOperation ? { acquisitionSettlementId: { $exists: false } } : {}),
           ...(input.autopilotFoundProposalId
             ? {
                 "autopilot.proposals.found.id": input.autopilotFoundProposalId,
