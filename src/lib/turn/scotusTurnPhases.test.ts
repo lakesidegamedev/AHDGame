@@ -14,6 +14,9 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+vi.mock("@/lib/countries/us/antitrustCourt/settlement", () => ({
+  processAntitrustCourtCases: vi.fn(),
+}));
 vi.mock("./scotusTenureTurn", () => ({ processScotusTenureTurn: vi.fn() }));
 vi.mock("./scotusDocketTurn", () => ({ processScotusDocketTurn: vi.fn() }));
 vi.mock("./scotusSurpriseCaseTurn", () => ({ processScotusSurpriseCaseTurn: m.surprise }));

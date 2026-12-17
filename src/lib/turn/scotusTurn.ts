@@ -12,6 +12,7 @@
  */
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
+import { processAntitrustCourtCases } from "@/lib/countries/us/antitrustCourt/settlement";
 import { processScotusTenureTurn, type ScotusTenureTurnResult } from "./scotusTenureTurn";
 import { processScotusDocketTurn, type ScotusDocketTurnResult } from "./scotusDocketTurn";
 import {
@@ -43,6 +44,7 @@ export async function processScotusTurn(
 ): Promise<ScotusTurnResult> {
   const database = db ?? (await getDb());
   const tenure = await processScotusTenureTurn(currentTurn, database);
+  await processAntitrustCourtCases(database, currentTurn, now);
   const docket = await processScotusDocketTurn(currentTurn, database);
   const surpriseCase = await processScotusSurpriseCaseTurn(
     currentTurn,

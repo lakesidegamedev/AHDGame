@@ -51,11 +51,16 @@ export function validateTaxSliderProposal(
 
 /**
  * §5.1b NPC force override: the provision-level economic value synthesized from
- * the DELTA — clamp((currentRate − proposedRate) / scale, −5, +5) with
- * scale = (maxRate − minRate) / 10. Cuts read rightward (+), hikes leftward (−).
+ * the delta, the tax bracket and the slider range. The direction of the rate
+ * change is stored separately so it still controls enactment and duplicates.
  */
 export { taxSliderNpcEconomic } from "@/lib/resetLegislation/rules/taxPosition";
 import { taxSliderNpcEconomic } from "@/lib/resetLegislation/rules/taxPosition";
+import {
+  capitalGainsTaxRate,
+  capitalGainsTierForTaxKey,
+  type CapitalGainsTaxRates,
+} from "@/lib/budget/rules/capitalGainsTaxRates";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
@@ -103,6 +108,19 @@ export function taxSliderNotchRate(
   return snapped;
 }
 
+/** Reads this rate using the same legacy tier fallbacks as tax collection. */
+export function currentTaxSliderRate(
+  slider: Pick<NonNullable<LegislationType["taxSlider"]>, "taxType" | "baselineRate">,
+  rates: CapitalGainsTaxRates | undefined
+): number {
+  if (!rates) return slider.baselineRate;
+  const incomeTier = incomeTierForTaxKey(slider.taxType);
+  if (incomeTier) return incomeTaxRate(rates, incomeTier);
+  const gainsTier = capitalGainsTierForTaxKey(slider.taxType);
+  if (gainsTier) return capitalGainsTaxRate(rates, gainsTier);
+  return (rates as Record<string, number | undefined>)[slider.taxType] ?? slider.baselineRate;
+}
+
 /**
  * Server-side slider resolution for both propose routes: reads the CURRENT
  * effective rate from federalBudget.taxRates (national sliders) or
@@ -130,22 +148,14 @@ export async function resolveTaxSliderProvisionFields(
       { _id: stateId, countryId: countryId.toUpperCase() as CountryId },
       { projection: { taxRates: 1 } }
     );
-    currentRate =
-      (incomeTierForTaxKey(slider.taxType) && stateBudget?.taxRates
-        ? incomeTaxRate(stateBudget.taxRates, incomeTierForTaxKey(slider.taxType)!)
-        : (stateBudget?.taxRates as Record<string, number> | undefined)?.[slider.taxType]) ??
-      slider.baselineRate;
+    currentRate = currentTaxSliderRate(slider, stateBudget?.taxRates);
   } else {
     const budgetId = getNationalBudgetId(countryId as CountryId);
     const budget = await federalBudgetCollection(db).findOne(
       { _id: budgetId },
       { projection: { taxRates: 1 } }
     );
-    currentRate =
-      (incomeTierForTaxKey(slider.taxType) && budget?.taxRates
-        ? incomeTaxRate(budget.taxRates, incomeTierForTaxKey(slider.taxType)!)
-        : (budget?.taxRates as Record<string, number> | undefined)?.[slider.taxType]) ??
-      slider.baselineRate;
+    currentRate = currentTaxSliderRate(slider, budget?.taxRates);
   }
 
   // Clients may omit the encoded option id; derive it before validating so the
