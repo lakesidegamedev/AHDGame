@@ -171,7 +171,7 @@ export async function settleOrganizationFundedCashMove(
     ],
     projections: [
       ...fundedOrganizationCashWitnesses(input, context),
-      ...(input.sourceTreasuryCountry
+      ...(input.sourceTreasuryCountry && input.source.collection === "federalBudget"
         ? [
             {
               collection: "federalBudget",
@@ -181,7 +181,7 @@ export async function settleOrganizationFundedCashMove(
             },
           ]
         : []),
-      ...(input.destinationTreasuryCountry
+      ...(input.destinationTreasuryCountry && input.destination.collection === "federalBudget"
         ? [
             {
               collection: "federalBudget",

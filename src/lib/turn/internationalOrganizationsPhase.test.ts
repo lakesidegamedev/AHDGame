@@ -805,124 +805,163 @@ describe("internationalOrganizationsPhase", () => {
       expect.objectContaining({ $set: expect.objectContaining({ status: "elected" }) })
     );
   });
-  it("settles affordable cross-organization dues and tribute once and sends tight cash to fallback", async () => {
-    const collections = await import("@/lib/db/collections");
-    const { getAllCountryAccess } = await import("@/lib/countryAccess");
-    const { chargeOrganizationDues } =
-      await import("@/lib/internationalOrganizations/organizationFund");
-    const { loadUsdGdpByCountry } =
-      await import("@/lib/internationalOrganizations/queries/worldOrganizations");
-    const { loadGdpUsdMillionsByEntity } =
-      await import("@/lib/internationalOrganizations/entityGdp");
-    stubQuietCollections(collections);
-    vi.mocked(getAllCountryAccess).mockResolvedValue(accessSilencing("TR") as never);
-    vi.mocked(loadUsdGdpByCountry)
-      .mockResolvedValueOnce(
-        new Map([
-          ["US", 48],
-          ["CA", 48],
-          ["TR", 48],
-        ])
-      )
-      .mockResolvedValueOnce(
-        new Map([
-          ["US", 48],
-          ["CA", 48],
-          ["TR", 48],
-        ])
+  it.each([false, true])(
+    "settles cross-organization contributions once (active reset treasury: %s)",
+    async (resetTreasury) => {
+      const collections = await import("@/lib/db/collections");
+      const { getAllCountryAccess } = await import("@/lib/countryAccess");
+      const { chargeOrganizationDues } =
+        await import("@/lib/internationalOrganizations/organizationFund");
+      const { loadUsdGdpByCountry } =
+        await import("@/lib/internationalOrganizations/queries/worldOrganizations");
+      const { loadGdpUsdMillionsByEntity } =
+        await import("@/lib/internationalOrganizations/entityGdp");
+      stubQuietCollections(collections);
+      vi.mocked(getAllCountryAccess).mockResolvedValue(accessSilencing("TR") as never);
+      vi.mocked(loadUsdGdpByCountry)
+        .mockResolvedValueOnce(
+          new Map([
+            ["US", 48],
+            ["CA", 48],
+            ["TR", 48],
+          ])
+        )
+        .mockResolvedValueOnce(
+          new Map([
+            ["US", 48],
+            ["CA", 48],
+            ["TR", 48],
+          ])
+        );
+      vi.mocked(loadGdpUsdMillionsByEntity)
+        .mockResolvedValueOnce(new Map([["TR", 0.48]]))
+        .mockResolvedValueOnce(new Map([["TR", 0.48]]));
+      vi.mocked(chargeOrganizationDues).mockResolvedValue(0);
+      const { db, memory } = createTransactionalMemoryDb();
+      memory.seed("gameState", [
+        {
+          _id: "current",
+          currentTurn: 9,
+          worldEpochId: "test",
+          preset: "1953-default",
+          ...(resetTreasury ? { resetWorldId: "test-world" } : {}),
+        },
+      ]);
+      if (resetTreasury) {
+        const { RESET_V2_SEED_REVISION } = await import("@/lib/resetVersions/rules");
+        await db.collection("gameState").updateOne(
+          { _id: "current" as never },
+          {
+            $set: {
+              metricsSystemVersion: "v2",
+              cabinetSystemVersion: "v2",
+              resetVersionSeeds: Object.fromEntries(
+                (["metrics", "cabinet"] as const).map((system) => [
+                  system,
+                  {
+                    worldId: "test-world",
+                    revision: RESET_V2_SEED_REVISION[system],
+                    sourceTurn: 1,
+                    completedAt: "verified",
+                    verificationHash: "hash",
+                    countries: ["US"],
+                  },
+                ])
+              ),
+            },
+          }
+        );
+        memory.seed("resetNationalTreasuries", [
+          { _id: "US", countryId: "US", worldId: "test-world", cash: 120 },
+        ]);
+      }
+      memory.seed("gameConfig", [
+        { _id: "default", treasuryCashLedgerEnabled: true, ledgerShadow: true },
+      ]);
+      memory.seed(
+        "exchangeRates",
+        ["USD", "CAD", "TRY"].map((currencyCode) => ({ currencyCode, rate: 1 }))
       );
-    vi.mocked(loadGdpUsdMillionsByEntity)
-      .mockResolvedValueOnce(new Map([["TR", 0.48]]))
-      .mockResolvedValueOnce(new Map([["TR", 0.48]]));
-    vi.mocked(chargeOrganizationDues).mockResolvedValue(0);
-    const { db, memory } = createTransactionalMemoryDb();
-    memory.seed("gameState", [
-      { _id: "current", currentTurn: 9, worldEpochId: "test", preset: "1953-default" },
-    ]);
-    memory.seed("gameConfig", [
-      { _id: "default", treasuryCashLedgerEnabled: true, ledgerShadow: true },
-    ]);
-    memory.seed(
-      "exchangeRates",
-      ["USD", "CAD", "TRY"].map((currencyCode) => ({ currencyCode, rate: 1 }))
-    );
-    memory.seed("federalBudget", [
-      {
-        _id: "us",
-        countryId: "US",
-        currencyCode: "USD",
-        treasuryCashLocal: 120,
-        treasuryBalance: -100,
-      },
-      {
-        _id: "ca",
-        countryId: "CA",
-        currencyCode: "CAD",
-        treasuryCashLocal: 59,
-        treasuryBalance: 0,
-      },
-      {
-        _id: "tr",
-        countryId: "TR",
-        currencyCode: "TRY",
-        treasuryCashLocal: 1_000,
-        treasuryBalance: 0,
-      },
-    ]);
-    memory.seed(
-      "organizationFunds",
-      ["UN", "NATO"].map((organizationId) => ({
-        _id: new ObjectId(),
-        organizationId,
-        currencyCountryId: "US",
-        duesRateAnnual: 0.00006,
-        balanceLocal: 0,
-      }))
-    );
-    memory.seed("organizationMemberships", [
-      { organizationId: "UN", countryId: "US" },
-      { organizationId: "NATO", countryId: "US" },
-      { organizationId: "UN", countryId: "CA" },
-      { organizationId: "NATO", countryId: "TR" },
-    ]);
-    vi.mocked(collections.getOrganizationMembershipsCollection).mockResolvedValue(
-      db.collection("organizationMemberships") as never
-    );
+      memory.seed("federalBudget", [
+        {
+          _id: "us",
+          countryId: "US",
+          currencyCode: "USD",
+          treasuryCashLocal: resetTreasury ? 31 : 120,
+          treasuryBalance: -100,
+        },
+        {
+          _id: "ca",
+          countryId: "CA",
+          currencyCode: "CAD",
+          treasuryCashLocal: 59,
+          treasuryBalance: 0,
+        },
+        {
+          _id: "tr",
+          countryId: "TR",
+          currencyCode: "TRY",
+          treasuryCashLocal: 1_000,
+          treasuryBalance: 0,
+        },
+      ]);
+      memory.seed(
+        "organizationFunds",
+        ["UN", "NATO"].map((organizationId) => ({
+          _id: new ObjectId(),
+          organizationId,
+          currencyCountryId: "US",
+          duesRateAnnual: 0.00006,
+          balanceLocal: 0,
+        }))
+      );
+      memory.seed("organizationMemberships", [
+        { organizationId: "UN", countryId: "US" },
+        { organizationId: "NATO", countryId: "US" },
+        { organizationId: "UN", countryId: "CA" },
+        { organizationId: "NATO", countryId: "TR" },
+      ]);
+      vi.mocked(collections.getOrganizationMembershipsCollection).mockResolvedValue(
+        db.collection("organizationMemberships") as never
+      );
 
-    const debits = vi.spyOn(memory.collection("federalBudget"), "bulkWrite");
-    const credits = vi.spyOn(memory.collection("organizationFunds"), "bulkWrite");
-    const ledger = vi.spyOn(memory.collection("ledgerEntries"), "insertMany");
-    const receipts = vi.spyOn(memory.collection("bankMoneyMoves"), "insertMany");
-    for (let attempt = 0; attempt < 2; attempt++) {
-      await expect(processInternationalOrganizationsTurn(db, 10)).resolves.toMatchObject({
-        duesCharged: 2,
-        tributeCharged: 1,
+      const debits = vi.spyOn(memory.collection("federalBudget"), "bulkWrite");
+      const credits = vi.spyOn(memory.collection("organizationFunds"), "bulkWrite");
+      const ledger = vi.spyOn(memory.collection("ledgerEntries"), "insertMany");
+      const receipts = vi.spyOn(memory.collection("bankMoneyMoves"), "insertMany");
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await expect(processInternationalOrganizationsTurn(db, 10)).resolves.toMatchObject({
+          duesCharged: 2,
+          tributeCharged: 1,
+        });
+      }
+      for (const write of [debits, credits, ledger, receipts])
+        expect(write).toHaveBeenCalledTimes(1);
+      const aliases = memory
+        .collection("bankMoneyMoves")
+        .docs.filter((row) =>
+          ["organization_dues", "organization_tribute"].includes(String(row.kind))
+        );
+      expect(aliases.map((row) => row._id)).toEqual([
+        "organization-dues:10:UN:US",
+        "organization-dues:10:NATO:US",
+        "organization-tribute:10:NATO:TR",
+      ]);
+      expect(memory.collection("ledgerEntries").docs).toHaveLength(6);
+      expect(await db.collection("federalBudget").findOne({ countryId: "US" })).toMatchObject({
+        treasuryCashLocal: resetTreasury ? 31 : 0,
+        treasuryBalance: resetTreasury ? -100 : -220,
       });
-    }
-    for (const write of [debits, credits, ledger, receipts]) expect(write).toHaveBeenCalledTimes(1);
-    const aliases = memory
-      .collection("bankMoneyMoves")
-      .docs.filter((row) =>
-        ["organization_dues", "organization_tribute"].includes(String(row.kind))
+      if (resetTreasury) expect(memory.collection("resetNationalTreasuries").docs[0]?.cash).toBe(0);
+      expect(chargeOrganizationDues).toHaveBeenCalledTimes(2);
+      expect(chargeOrganizationDues).toHaveBeenLastCalledWith(
+        db,
+        "UN",
+        [{ countryId: "CA", gdpUsd: 48_000_000 }],
+        expect.anything()
       );
-    expect(aliases.map((row) => row._id)).toEqual([
-      "organization-dues:10:UN:US",
-      "organization-dues:10:NATO:US",
-      "organization-tribute:10:NATO:TR",
-    ]);
-    expect(memory.collection("ledgerEntries").docs).toHaveLength(6);
-    expect(await db.collection("federalBudget").findOne({ countryId: "US" })).toMatchObject({
-      treasuryCashLocal: 0,
-      treasuryBalance: -220,
-    });
-    expect(chargeOrganizationDues).toHaveBeenCalledTimes(2);
-    expect(chargeOrganizationDues).toHaveBeenLastCalledWith(
-      db,
-      "UN",
-      [{ countryId: "CA", gdpUsd: 48_000_000 }],
-      expect.anything()
-    );
-  });
+    }
+  );
 
   it("bills voting members dues and leaves everyone else to tribute", async () => {
     const collections = await import("@/lib/db/collections");

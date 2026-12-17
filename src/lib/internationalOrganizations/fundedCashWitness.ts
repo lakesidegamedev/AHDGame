@@ -25,7 +25,7 @@ export function fundedOrganizationCashWitnesses(
         amount: cash.amount,
         rate: cash.localPerAnchor,
         turn,
-        signedPositionOwned: true,
+        signedPositionOwned: cash.collection === "federalBudget",
         incoming,
         reason: "organization_fund_cash",
         txType: "org_cash",

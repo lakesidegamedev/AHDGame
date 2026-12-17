@@ -10,6 +10,7 @@ import { RESET_V2_SEED_REVISION } from "@/lib/resetVersions/rules";
 import { getDb } from "@/lib/mongodb";
 import { resetLedgerShadowFlagCache } from "@/lib/ledger/featureFlag";
 import { payOrganizationAid } from "@/lib/internationalOrganizations/aid";
+import { chargeOrganizationDues } from "@/lib/internationalOrganizations/organizationFund";
 import { processTreasuryTurn } from "@/lib/turn/treasuryTurn";
 import {
   commitSovereignPrimary,
@@ -161,7 +162,7 @@ describe("unified resetNationalTreasuries cash ledger (Ticket #1991)", () => {
     expect(after.cashRedemptionCountries?.has("CA")).toBe(false);
   });
 
-  it("credits organization aid directly to resetNationalTreasuries.cash while leaving legacy treasuryCashLocal at 0", async () => {
+  it("credits organization aid only to the active treasury", async () => {
     const { memory, db } = createCanadaUnifiedWorld(606);
     memory.seed("organizationFunds", [
       {
@@ -185,7 +186,7 @@ describe("unified resetNationalTreasuries cash ledger (Ticket #1991)", () => {
     // 1000 USD * 1.5 CAD/USD = 1500 CAD credited directly into resetNationalTreasuries.cash
     expect(caReset?.cash).toBe(51_500);
     expect(caBudget?.treasuryCashLocal).toBe(0);
-    expect(caBudget?.treasuryBalance).toBe(11_500);
+    expect(caBudget?.treasuryBalance).toBe(10_000);
 
     // Replay is idempotent and does not double-credit.
     const replayOk = await payOrganizationAid(db, "UN", "CA", 1_000, {
@@ -196,6 +197,33 @@ describe("unified resetNationalTreasuries cash ledger (Ticket #1991)", () => {
       .collection("resetNationalTreasuries")
       .docs.find((row) => row._id === "CA");
     expect(caResetAfter?.cash).toBe(51_500);
+  });
+
+  it("debits organization dues only from the active treasury", async () => {
+    const { memory, db } = createCanadaUnifiedWorld(606);
+    memory.seed("organizationFunds", [
+      {
+        _id: new ObjectId(),
+        organizationId: "UN",
+        currencyCountryId: "CA",
+        balanceLocal: 2_000,
+        duesRateAnnual: 0.00006,
+      },
+    ]);
+    const members = [{ countryId: "CA" as const, gdpUsd: 48_000_000 }];
+    const collected = await chargeOrganizationDues(db, "UN", members);
+    expect(collected).toBeGreaterThan(0);
+    await chargeOrganizationDues(db, "UN", members);
+    expect(memory.collection("resetNationalTreasuries").docs[0]?.cash).toBeCloseTo(
+      50_000 - collected
+    );
+    expect(memory.collection("organizationFunds").docs[0]?.balanceLocal).toBeCloseTo(
+      2_000 + collected
+    );
+    expect(memory.collection("federalBudget").docs[0]).toMatchObject({
+      treasuryBalance: 10_000,
+      treasuryCashLocal: 0,
+    });
   });
 
   it("settles sovereign bond coupons from resetNationalTreasuries.cash even when federalBudget.treasuryCashLocal is 0", async () => {
