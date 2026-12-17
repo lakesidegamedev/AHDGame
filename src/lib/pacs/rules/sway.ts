@@ -1,3 +1,5 @@
+import type { SwayBallotField } from "@/lib/db/types/politicalGroup";
+
 export type SwayOutcome =
   | "pending"
   | "completed"
@@ -5,6 +7,47 @@ export type SwayOutcome =
   | "refunded_broken"
   | "refunded_expired"
   | "expired_unaccepted";
+
+const BALLOT_OPEN_STATUSES: Record<SwayBallotField, ReadonlySet<string>> = {
+  votes: new Set(["proposed", "active", "active_both", "cabinet_review", "override_shugiin"]),
+  otherChamberVotes: new Set(["active_other", "active_both"]),
+  vetoOverrideVotes: new Set(["veto_override"]),
+};
+
+export interface SwayBallotDeadlineInput {
+  status: string;
+  ballotField: SwayBallotField;
+  votingEndsAt?: Date | string | null;
+  votingEndsOnTurn?: number | null;
+  otherChamberVotingEndsAt?: Date | string | null;
+  otherChamberVotingEndsOnTurn?: number | null;
+  overrideVotingEndsAt?: Date | string | null;
+  overrideVotingEndsOnTurn?: number | null;
+  currentTurn: number;
+  now: Date;
+}
+
+export function isSwayBallotClosed(input: SwayBallotDeadlineInput): boolean {
+  if (!BALLOT_OPEN_STATUSES[input.ballotField]?.has(input.status)) return true;
+  const deadlineAt =
+    input.ballotField === "otherChamberVotes"
+      ? input.otherChamberVotingEndsAt
+      : input.ballotField === "vetoOverrideVotes"
+        ? input.overrideVotingEndsAt
+        : input.votingEndsAt;
+  const deadlineTurn =
+    input.ballotField === "otherChamberVotes"
+      ? input.otherChamberVotingEndsOnTurn
+      : input.ballotField === "vetoOverrideVotes"
+        ? input.overrideVotingEndsOnTurn
+        : input.votingEndsOnTurn;
+  if (typeof deadlineTurn === "number" && Number.isFinite(deadlineTurn)) {
+    return input.currentTurn >= deadlineTurn;
+  }
+  if (!deadlineAt) return false;
+  const ms = typeof deadlineAt === "string" ? Date.parse(deadlineAt) : deadlineAt.getTime();
+  return !Number.isNaN(ms) && ms <= input.now.getTime();
+}
 
 export const SWAY_OPEN_BILL_STATUSES: ReadonlySet<string> = new Set([
   "proposed",
@@ -71,17 +114,17 @@ export function classifySwayOutcome(input: {
   direction: "for" | "against";
   status: "pending" | "active" | "completed" | "refunded" | "broken" | "rejected" | "expired";
   vote: "for" | "against" | "abstain" | null | undefined;
-  billClosed: boolean;
+  ballotClosed: boolean;
 }): SwayOutcome {
   if (input.status === "pending") {
-    return input.billClosed ? "expired_unaccepted" : "pending";
+    return input.ballotClosed ? "expired_unaccepted" : "pending";
   }
   if (input.status !== "active") return "pending";
+  if (!input.ballotClosed) return "pending";
   if (input.vote) {
     if (input.vote === input.direction) return "completed";
     return input.mode === "conditional" ? "refunded_broken" : "broken";
   }
-  if (!input.billClosed) return "pending";
   return input.mode === "conditional" ? "refunded_expired" : "completed";
 }
 

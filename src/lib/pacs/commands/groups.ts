@@ -27,6 +27,7 @@ import {
   type ContributionWeight,
 } from "../rules/contributions";
 import { headVoteTally, totalVotingPower, winningHeadCandidate } from "../rules/governance";
+import { isSponsoredGroup } from "../sponsorControl";
 
 export interface CreatePoliticalGroupInput {
   name: string;
@@ -413,6 +414,11 @@ export async function castPoliticalGroupHeadVote(
   const group = await findPoliticalGroup(db, groupId);
   const rules = pacRulesForCountry(group.countryId);
   if (!rules.enabled) throw forbidden("Political groups are not enabled in this country.");
+  if (isSponsoredGroup(group.kind)) {
+    throw forbidden(
+      "Sponsored PAC leadership follows its sponsor and is not set by a member vote."
+    );
+  }
   if (!ObjectId.isValid(input.candidateCharacterId)) {
     throw badRequest("candidateCharacterId must be a valid character id.");
   }

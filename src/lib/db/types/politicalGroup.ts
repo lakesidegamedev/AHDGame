@@ -119,6 +119,8 @@ export interface PoliticalGroupRelationship {
   updatedAt: Date;
 }
 
+export type SwayBallotField = "votes" | "otherChamberVotes" | "vetoOverrideVotes";
+
 export type BillSwayOfferMode = "conditional" | "upfront";
 export type BillSwayOfferDirection = "for" | "against";
 export type BillSwayOfferStatus =
@@ -132,6 +134,9 @@ export interface BillSwayOffer {
   targetKind: "character" | "npp";
   targetId: ObjectId;
   targetName: string;
+  /** The specific ballot this offer is tied to. */
+  ballotField: SwayBallotField;
+  ballotOfficeType?: string;
   direction: BillSwayOfferDirection;
   mode: BillSwayOfferMode;
   amount: number;

@@ -138,4 +138,57 @@ describe("PAC group commands", () => {
     } | null;
     expect(updatedGroup?.headCharacterId?.toString()).toBe(candidateId.toString());
   });
+
+  it("rejects member head votes on sponsored PACs", async () => {
+    const memory = createInMemoryDb();
+    const now = new Date("2026-01-01T00:00:00Z");
+    const groupId = new ObjectId();
+    const memberId = new ObjectId();
+    const chairId = new ObjectId();
+    memory.seed("politicalGroups", [
+      {
+        _id: groupId,
+        sourceKey: "party:us:9",
+        name: "Sponsored PAC",
+        countryId: "US",
+        kind: "party",
+        policyArea: "party",
+        sponsorPartyId: "9",
+        headCharacterId: chairId,
+        treasury: 0,
+        actionBudget: 10,
+        disbursementPct: 0,
+        scrutiny: 0,
+        restrictedUntilTurn: null,
+        unallocatedReceipts: 0,
+        raceSpend: {},
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    memory.seed("characters", [{ _id: memberId, name: "Member", countryId: "US" }]);
+    memory.seed("politicalGroupMemberships", [
+      {
+        _id: new ObjectId(),
+        groupId,
+        countryId: "US",
+        characterId: memberId,
+        characterName: "Member",
+        joinedTurn: 1,
+        joinedAt: now,
+      },
+    ]);
+    const db = memory as unknown as Db;
+    await expect(
+      castPoliticalGroupHeadVote(
+        db,
+        { _id: memberId, name: "Member", countryId: "US" } as never,
+        groupId,
+        {
+          voter: "character",
+          candidateCharacterId: memberId.toString(),
+        }
+      )
+    ).rejects.toThrow(/Sponsored PAC/);
+  });
 });

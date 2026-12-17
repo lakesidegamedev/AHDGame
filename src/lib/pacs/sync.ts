@@ -5,6 +5,7 @@ import { unionsCollection } from "@/lib/db/repositories/unions";
 import { politicalGroupsCollection } from "@/lib/db/repositories/politicalGroups";
 import { pacRulesForCountry } from "./rules/config";
 import { establishedGroupTemplates } from "./rules/defaults";
+import { partySponsorHead, unionSponsorHead } from "./sponsorControl";
 
 export async function syncCountryPoliticalGroups(
   db: Db,
@@ -86,6 +87,10 @@ export async function syncCountryPoliticalGroups(
         updateOne: {
           filter: { sourceKey },
           update: {
+            $set: {
+              headCharacterId: partySponsorHead(party),
+              updatedAt: now,
+            },
             $setOnInsert: {
               sourceKey,
               name: `${party.name} PAC`,
@@ -94,14 +99,12 @@ export async function syncCountryPoliticalGroups(
               policyArea: "party",
               description: `Party-sponsored PAC for ${party.name}.`,
               sponsorPartyId: String(party.sequentialId),
-              headCharacterId: party.chairId ?? party.viceChairId ?? null,
               treasury: 0,
               actionBudget: rules.defaultActionBudget,
               disbursementPct: 0,
               scrutiny: 0,
               unallocatedReceipts: 0,
               createdAt: now,
-              updatedAt: now,
             },
           },
           upsert: true,
@@ -111,11 +114,14 @@ export async function syncCountryPoliticalGroups(
 
     for (const union of unions) {
       const sourceKey = `union:${union._id.toHexString()}`;
-      const headCharacterId = union.ownerId && union.ownerType !== "npp" ? union.ownerId : null;
       operations.push({
         updateOne: {
           filter: { sourceKey },
           update: {
+            $set: {
+              headCharacterId: unionSponsorHead(union),
+              updatedAt: now,
+            },
             $setOnInsert: {
               sourceKey,
               name: `${union.name} PAC`,
@@ -124,14 +130,12 @@ export async function syncCountryPoliticalGroups(
               policyArea: union.sectorType,
               description: `Union-sponsored PAC for ${union.name}.`,
               sponsorUnionId: union._id,
-              headCharacterId,
               treasury: 0,
               actionBudget: rules.defaultActionBudget,
               disbursementPct: 0,
               scrutiny: 0,
               unallocatedReceipts: 0,
               createdAt: now,
-              updatedAt: now,
             },
           },
           upsert: true,

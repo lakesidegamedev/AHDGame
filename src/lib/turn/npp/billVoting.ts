@@ -616,7 +616,10 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
         }
       }
 
-      const offersForNpp = swayOffersByBill.get(bill._id.toString())?.get(nppIdStr);
+      const offersForNpp = swayOffersByBill
+        .get(bill._id.toString())
+        ?.get(nppIdStr)
+        ?.filter((offer) => offer.ballotField === officialField);
       if (offersForNpp?.length) {
         const lobbyingForce = consolidateSwayForce(
           offersForNpp,

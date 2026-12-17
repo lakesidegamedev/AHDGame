@@ -25,6 +25,7 @@ interface GroupCard {
   votingPower: number;
   isMember: boolean;
   isHead: boolean;
+  sponsored: boolean;
   rulesEnabled: boolean;
 }
 

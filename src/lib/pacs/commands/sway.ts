@@ -7,7 +7,9 @@ import type {
   BillSwayOffer,
   BillSwayOfferDirection,
   BillSwayOfferMode,
+  SwayBallotField,
 } from "@/lib/db/types/politicalGroup";
+import { resolveBillVoteField, type BillVoteField } from "@/lib/congress/billVoteField";
 import {
   billSwayOffersCollection,
   politicalGroupLedgerCollection,
@@ -35,38 +37,72 @@ import { loadPacPriceContext, pacLocalPerAnchor } from "../pricing";
 import { anchorToLocalAmount, localToAnchorAmount, pacRulesForCountry } from "../rules/config";
 import { canSpendActionBudget } from "../rules/spending";
 import { isRestrictedAtTurn, scrutinyAppearanceAfterAction } from "../rules/scrutiny";
-import { isBillOpenForSway, relationshipBlocksOffer, swayForceForOffer } from "../rules/sway";
+import {
+  isBillOpenForSway,
+  isSwayBallotClosed,
+  relationshipBlocksOffer,
+  swayForceForOffer,
+} from "../rules/sway";
+
+type OfferVoteTarget = Pick<BillSwayOffer, "targetKind" | "targetId"> & {
+  ballotField?: SwayBallotField;
+};
+
+function billBallotVotes(bill: Bill, field: BillVoteField) {
+  if (field === "otherChamberVotes") return bill.otherChamberVotes;
+  if (field === "vetoOverrideVotes") return bill.vetoOverrideVotes;
+  return bill.votes;
+}
 
 function getBillVoteMap(
   bill: Bill,
-  offer: Pick<BillSwayOffer, "targetKind" | "targetId">
-): { vote: "for" | "against" | "abstain" | null; exists: boolean } {
+  offer: OfferVoteTarget
+): {
+  vote: "for" | "against" | "abstain" | null;
+  exists: boolean;
+  ballotField: BillVoteField;
+} {
+  const ballotField = offer.ballotField ?? resolveBillVoteField(bill);
   const key =
     offer.targetKind === "npp"
       ? `npp_${offer.targetId.toHexString()}`
       : offer.targetId.toHexString();
-  const maps = [bill.votes, bill.otherChamberVotes, bill.vetoOverrideVotes] as const;
-  for (const map of maps) {
-    const value = map?.[key];
-    if (value === "for" || value === "against" || value === "abstain") {
-      return { vote: value, exists: true };
-    }
+  const value = billBallotVotes(bill, ballotField)?.[key];
+  if (value === "for" || value === "against" || value === "abstain") {
+    return { vote: value, exists: true, ballotField };
   }
-  return { vote: null, exists: false };
+  return { vote: null, exists: false, ballotField };
 }
 
 export function billSwayVoteForTarget(
   bill: Bill,
-  offer: Pick<BillSwayOffer, "targetKind" | "targetId">
+  offer: OfferVoteTarget
 ): "for" | "against" | "abstain" | null {
   return getBillVoteMap(bill, offer).vote;
 }
 
-export function billSwayTargetHasVoted(
-  bill: Bill,
-  offer: Pick<BillSwayOffer, "targetKind" | "targetId">
-): boolean {
+export function billSwayTargetHasVoted(bill: Bill, offer: OfferVoteTarget): boolean {
   return getBillVoteMap(bill, offer).exists;
+}
+
+export function billSwayBallotClosed(
+  bill: Bill,
+  ballotField: SwayBallotField | undefined,
+  currentTurn: number,
+  now: Date
+): boolean {
+  return isSwayBallotClosed({
+    status: bill.status,
+    ballotField: ballotField ?? resolveBillVoteField(bill),
+    votingEndsAt: bill.votingEndsAt,
+    votingEndsOnTurn: bill.votingEndsOnTurn,
+    otherChamberVotingEndsAt: bill.otherChamberVotingEndsAt,
+    otherChamberVotingEndsOnTurn: bill.otherChamberVotingEndsOnTurn,
+    overrideVotingEndsAt: bill.overrideVotingEndsAt,
+    overrideVotingEndsOnTurn: bill.overrideVotingEndsOnTurn,
+    currentTurn,
+    now,
+  });
 }
 
 export function billIsClosedForSway(bill: Pick<Bill, "status">): boolean {
@@ -77,7 +113,7 @@ export async function resolveBillSwayTargets(db: Db, bill: Bill) {
   const countryId = resolveNppBillCountryId(bill);
   const state = await getGameStateCore(db);
   const layout = await loadRuntimeCountryOffices(db, countryId, state?.preset);
-  const { officeTypes } = resolveNppBillVoterOffices(bill, state?.preset, layout);
+  const { officeTypes, lowerOfficeType } = resolveNppBillVoterOffices(bill, state?.preset, layout);
   if (officeTypes.length === 0) return [];
   const officials = await electedOfficialsCollection(db)
     .find(
@@ -117,21 +153,6 @@ export async function resolveBillSwayTargets(db: Db, bill: Bill) {
   ]);
   const charByName = new Map(characters.map((row) => [row._id.toString(), row.name]));
   const nppById = new Map(npps.map((row) => [row._id.toString(), row]));
-  const voterKeys = [
-    ...new Set(
-      officials.flatMap((row) => {
-        if (row.isNPP && row.nppId) return [`npp_${row.nppId.toHexString()}`];
-        if (row.characterId) return [row.characterId.toHexString()];
-        return [];
-      })
-    ),
-  ];
-  const voted = new Set<string>();
-  for (const key of voterKeys) {
-    if (bill.votes?.[key] || bill.otherChamberVotes?.[key] || bill.vetoOverrideVotes?.[key]) {
-      voted.add(key);
-    }
-  }
   const seen = new Set<string>();
   const targets: Array<{
     kind: "character" | "npp";
@@ -141,6 +162,7 @@ export async function resolveBillSwayTargets(db: Db, bill: Bill) {
     officeType: string;
     seatsHeld: number;
     hasVoted: boolean;
+    ballotField: BillVoteField;
   }> = [];
   for (const row of officials) {
     const kind = row.isNPP ? ("npp" as const) : ("character" as const);
@@ -154,6 +176,10 @@ export async function resolveBillSwayTargets(db: Db, bill: Bill) {
       kind === "npp"
         ? (npp?.name ?? "NPP legislator")
         : (row.characterName ?? charByName.get(targetId.toString()) ?? "Legislator");
+    const ballotField = resolveBillVoteField(bill, {
+      voterOfficeType: row.officeType,
+      lowerOfficeType,
+    });
     targets.push({
       kind,
       id: targetId.toString(),
@@ -161,7 +187,8 @@ export async function resolveBillSwayTargets(db: Db, bill: Bill) {
       party: row.party ?? npp?.party ?? null,
       officeType: row.officeType,
       seatsHeld: row.seatsHeld ?? 1,
-      hasVoted: voted.has(key),
+      hasVoted: Boolean(billBallotVotes(bill, ballotField)?.[key]),
+      ballotField,
     });
   }
   return targets;
@@ -347,6 +374,9 @@ export async function createSwayOffer(
   );
   if (!target) throw badRequest("That legislator cannot be lobbied on this bill.");
   if (target.hasVoted) throw conflict("That legislator has already voted on this bill.");
+  if (billSwayBallotClosed(bill, target.ballotField, time.currentTurn, now)) {
+    throw conflict("That ballot is no longer open for lobbying.");
+  }
   const pricing = await loadPacPriceContext(db);
   const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
   const minLocal = anchorToLocalAmount(rules.minSwayOfferAnchor, localPerAnchor);
@@ -424,6 +454,8 @@ export async function createSwayOffer(
     targetKind: input.targetKind,
     targetId,
     targetName: target.name,
+    ballotField: target.ballotField,
+    ballotOfficeType: target.officeType,
     direction: input.direction,
     mode: input.mode,
     amount: input.amount,
@@ -574,12 +606,12 @@ export async function respondToSwayOffer(
   if (offer.status !== "pending") throw conflict("This sway offer has already been handled.");
   const bill = await billsCollection(db).findOne({ _id: billId });
   if (!bill) throw notFound("Bill not found.");
-  if (!isBillOpenForSway(bill.status)) {
+  if (billSwayBallotClosed(bill, offer.ballotField, time.currentTurn, now)) {
     await offers.updateOne(
       { _id: offer._id, status: "pending" },
       { $set: { status: "expired", resolvedTurn: time.currentTurn, updatedAt: now } }
     );
-    throw conflict("This bill is no longer open for lobbying.");
+    throw conflict("This ballot is no longer open for lobbying.");
   }
   if (action === "reject") {
     await offers.updateOne(
@@ -742,14 +774,17 @@ export async function listBillSwayOffers(
   return { offers: rows, pendingForViewer };
 }
 
+export interface SwayVotingOffer {
+  direction: "for" | "against";
+  force: number;
+  ballotField: SwayBallotField;
+}
+
 export async function loadSwayOffersForVoting(
   db: Db,
   bills: readonly Bill[]
-): Promise<Map<string, Map<string, Array<{ direction: "for" | "against"; force: number }>>>> {
-  const result = new Map<
-    string,
-    Map<string, Array<{ direction: "for" | "against"; force: number }>>
-  >();
+): Promise<Map<string, Map<string, SwayVotingOffer[]>>> {
+  const result = new Map<string, Map<string, SwayVotingOffer[]>>();
   if (bills.length === 0) return result;
   let offers: BillSwayOffer[] = [];
   try {
@@ -766,20 +801,26 @@ export async function loadSwayOffersForVoting(
   } catch {
     return result;
   }
+  const billById = new Map(bills.map((bill) => [bill._id.toString(), bill]));
   for (const offer of offers) {
+    const bill = billById.get(offer.billId.toString());
+    if (!bill) continue;
     const billKey = offer.billId.toString();
     const nppKey = offer.targetId.toString();
+    const ballotField = offer.ballotField ?? resolveBillVoteField(bill);
     let billMap = result.get(billKey);
     if (!billMap) {
       billMap = new Map();
       result.set(billKey, billMap);
     }
     const list = billMap.get(nppKey) ?? [];
-    if (list.some((entry) => entry.direction === offer.direction)) {
-      const existing = list.find((entry) => entry.direction === offer.direction)!;
+    const existing = list.find(
+      (entry) => entry.direction === offer.direction && entry.ballotField === ballotField
+    );
+    if (existing) {
       existing.force += offer.force;
     } else {
-      list.push({ direction: offer.direction, force: offer.force });
+      list.push({ direction: offer.direction, force: offer.force, ballotField });
     }
     billMap.set(nppKey, list);
   }

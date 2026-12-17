@@ -17,6 +17,7 @@ import { anchorToLocalAmount, pacRulesForCountry } from "./rules/config";
 import { votingPowerShares, type ContributionWeight } from "./rules/contributions";
 import { headVoteTally, totalVotingPower, winningHeadCandidate } from "./rules/governance";
 import { isRestrictedAtTurn } from "./rules/scrutiny";
+import { isSponsoredGroup } from "./sponsorControl";
 
 export async function listPoliticalGroupCards(
   db: Db,
@@ -92,6 +93,7 @@ export async function listPoliticalGroupCards(
       votingPower: contributionByGroup.get(group._id.toString())?.total ?? 0,
       isMember: Boolean(viewerMembership?.groupId.equals(group._id)),
       isHead: viewerCharacterId ? isPoliticalGroupHead(group, viewerCharacterId) : false,
+      sponsored: isSponsoredGroup(group.kind),
       rulesEnabled: rules.enabled,
     };
   });
@@ -262,6 +264,7 @@ export async function getPoliticalGroupDetail(
       restrictedUntilTurn: group.restrictedUntilTurn ?? null,
       unallocatedReceipts: group.unallocatedReceipts,
       alignedSectorTypes: group.alignedSectorTypes ?? [],
+      sponsored: isSponsoredGroup(group.kind),
       createdAt: group.createdAt,
       updatedAt: group.updatedAt,
     },

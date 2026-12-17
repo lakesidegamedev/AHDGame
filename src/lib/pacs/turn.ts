@@ -24,6 +24,8 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { billsCollection } from "@/lib/db/repositories/bills";
+import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { unionsCollection } from "@/lib/db/repositories/unions";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
@@ -42,8 +44,9 @@ import {
 import { headVoteTally, totalVotingPower, winningHeadCandidate } from "./rules/governance";
 import { decayScrutiny } from "./rules/scrutiny";
 import { corporateTargetDonation, nextActionBudget } from "./rules/spending";
-import { classifySwayOutcome, isBillOpenForSway } from "./rules/sway";
-import { billSwayVoteForTarget } from "./commands/sway";
+import { classifySwayOutcome } from "./rules/sway";
+import { billSwayBallotClosed, billSwayVoteForTarget } from "./commands/sway";
+import { isSponsoredGroup, partySponsorHead, unionSponsorHead } from "./sponsorControl";
 
 export interface PoliticalGroupsTurnResult {
   groupsProcessed: number;
@@ -146,6 +149,66 @@ async function settlePoliticalGroupsTurn(
       },
     ])
   );
+
+  const sponsoredGroups = groups.filter((group) => isSponsoredGroup(group.kind));
+  if (sponsoredGroups.length > 0) {
+    const partyGroups = sponsoredGroups.filter((group) => group.kind === "party");
+    const unionGroups = sponsoredGroups.filter((group) => group.kind === "union");
+    const partyCountries = [...new Set(partyGroups.map((group) => group.countryId))];
+    const partySequentialIds = [
+      ...new Set(
+        partyGroups.map((group) => Number(group.sponsorPartyId)).filter((id) => Number.isFinite(id))
+      ),
+    ];
+    const unionIds = unionGroups
+      .map((group) => group.sponsorUnionId)
+      .filter((id): id is ObjectId => Boolean(id));
+    const [parties, unions] = await Promise.all([
+      partyGroups.length > 0
+        ? politicalPartiesCollection(db)
+            .find(
+              {
+                countryId: { $in: partyCountries },
+                sequentialId: { $in: partySequentialIds },
+              },
+              {
+                projection: {
+                  _id: 1,
+                  countryId: 1,
+                  sequentialId: 1,
+                  chairId: 1,
+                  viceChairId: 1,
+                },
+              }
+            )
+            .toArray()
+        : [],
+      unionIds.length > 0
+        ? unionsCollection(db)
+            .find({ _id: { $in: unionIds } }, { projection: { _id: 1, ownerId: 1, ownerType: 1 } })
+            .toArray()
+        : [],
+    ]);
+    const partyByKey = new Map(
+      parties.map((party) => [`${party.countryId}:${party.sequentialId}`, party])
+    );
+    const unionById = new Map(unions.map((union) => [union._id.toString(), union]));
+    for (const groupState of groupStates.values()) {
+      if (!isSponsoredGroup(groupState.group.kind)) continue;
+      const group = groupState.group;
+      if (group.kind === "party") {
+        const party = group.sponsorPartyId
+          ? partyByKey.get(`${group.countryId}:${group.sponsorPartyId}`)
+          : undefined;
+        groupState.headCharacterId = party ? partySponsorHead(party) : null;
+      } else if (group.kind === "union") {
+        const union = group.sponsorUnionId
+          ? unionById.get(group.sponsorUnionId.toString())
+          : undefined;
+        groupState.headCharacterId = union ? unionSponsorHead(union) : null;
+      }
+    }
+  }
 
   const [contributions, memberships, corporationTargets, headVotes, offers, relationships] =
     await Promise.all([
@@ -262,6 +325,12 @@ async function settlePoliticalGroupsTurn(
               countryId: 1,
               stateId: 1,
               currentChamber: 1,
+              votingEndsAt: 1,
+              votingEndsOnTurn: 1,
+              otherChamberVotingEndsAt: 1,
+              otherChamberVotingEndsOnTurn: 1,
+              overrideVotingEndsAt: 1,
+              overrideVotingEndsOnTurn: 1,
               votes: 1,
               otherChamberVotes: 1,
               vetoOverrideVotes: 1,
@@ -553,6 +622,7 @@ async function settlePoliticalGroupsTurn(
   for (const [groupId, votes] of headVotesByGroup.entries()) {
     const groupState = groupStates.get(groupId);
     if (!groupState) continue;
+    if (isSponsoredGroup(groupState.group.kind)) continue;
     const rules = pacRulesForCountry(groupState.group.countryId);
     const eligibleCandidates = membersByGroup.get(groupId) ?? new Set<string>();
     const weights = contributionWeightsByGroup.get(groupId) ?? [];
@@ -580,13 +650,13 @@ async function settlePoliticalGroupsTurn(
     const groupState = groupStates.get(offer.groupId.toString());
     if (!bill || !groupState) continue;
     const vote = billSwayVoteForTarget(bill, offer);
-    const billClosed = !isBillOpenForSway(bill.status);
+    const ballotClosed = billSwayBallotClosed(bill, offer.ballotField, currentTurn, now);
     const outcome = classifySwayOutcome({
       mode: offer.mode,
       direction: offer.direction,
       status: offer.status,
       vote,
-      billClosed,
+      ballotClosed,
     });
     if (outcome === "pending") continue;
     const rules = pacRulesForCountry(offer.countryId);
@@ -597,7 +667,7 @@ async function settlePoliticalGroupsTurn(
           status: "expired",
           resolvedTurn: currentTurn,
           updatedAt: now,
-          resolutionNote: "bill closed before acceptance",
+          resolutionNote: "ballot closed before acceptance",
         },
       });
       offersResolved++;
@@ -630,7 +700,7 @@ async function settlePoliticalGroupsTurn(
           status: "completed",
           resolvedTurn: currentTurn,
           updatedAt: now,
-          resolutionNote: vote ? "voted as offered" : "bill closed",
+          resolutionNote: vote ? "voted as offered" : "ballot closed without a vote",
         },
       });
       if (vote) {
@@ -686,7 +756,7 @@ async function settlePoliticalGroupsTurn(
           status: "refunded",
           resolvedTurn: currentTurn,
           updatedAt: now,
-          resolutionNote: outcome === "refunded_broken" ? "pledge broken" : "bill closed",
+          resolutionNote: outcome === "refunded_broken" ? "pledge broken" : "ballot closed",
         },
       });
       offersResolved++;

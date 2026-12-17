@@ -281,7 +281,9 @@ export async function applyWhipVotesToBill(
         caucusWhip: null,
       },
     });
-    const offersForNpp = swayOffersForBill?.get(nppIdStr);
+    const offersForNpp = swayOffersForBill
+      ?.get(nppIdStr)
+      ?.filter((offer) => offer.ballotField === officialField);
     if (offersForNpp?.length) {
       const lobbyingForce = consolidateSwayForce(
         offersForNpp,

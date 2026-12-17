@@ -28,6 +28,7 @@ import {
 import {
   classificationForOffer,
   consolidateSwayForce,
+  isSwayBallotClosed,
   relationshipAfterSwayOutcome,
   relationshipBlocksOffer,
   relationshipMultiplier,
@@ -251,14 +252,23 @@ describe("pac bill sway rules", () => {
     expect(resisted).toBe(12);
   });
 
-  it("classifies conditional and upfront offer outcomes", () => {
+  it("waits for the named ballot to close before settling an offer", () => {
     expect(
       classificationForOffer({
         mode: "conditional",
         direction: "for",
         status: "active",
         vote: "for",
-        billClosed: false,
+        ballotClosed: false,
+      })
+    ).toBe("pending");
+    expect(
+      classificationForOffer({
+        mode: "conditional",
+        direction: "for",
+        status: "active",
+        vote: "for",
+        ballotClosed: true,
       })
     ).toBe("completed");
     expect(
@@ -267,7 +277,7 @@ describe("pac bill sway rules", () => {
         direction: "for",
         status: "active",
         vote: "against",
-        billClosed: false,
+        ballotClosed: true,
       })
     ).toBe("refunded_broken");
     expect(
@@ -276,7 +286,7 @@ describe("pac bill sway rules", () => {
         direction: "for",
         status: "active",
         vote: "against",
-        billClosed: false,
+        ballotClosed: true,
       })
     ).toBe("broken");
     expect(
@@ -285,7 +295,7 @@ describe("pac bill sway rules", () => {
         direction: "for",
         status: "active",
         vote: null,
-        billClosed: true,
+        ballotClosed: true,
       })
     ).toBe("refunded_expired");
     expect(
@@ -294,9 +304,60 @@ describe("pac bill sway rules", () => {
         direction: "for",
         status: "pending",
         vote: null,
-        billClosed: true,
+        ballotClosed: true,
       })
     ).toBe("expired_unaccepted");
+  });
+
+  it("closes only the ballot named by the offer when its status or deadline ends", () => {
+    const now = new Date("2026-01-02T00:00:00Z");
+    expect(
+      isSwayBallotClosed({
+        status: "active",
+        ballotField: "votes",
+        votingEndsOnTurn: 5,
+        currentTurn: 4,
+        now,
+      })
+    ).toBe(false);
+    expect(
+      isSwayBallotClosed({
+        status: "active",
+        ballotField: "votes",
+        votingEndsOnTurn: 5,
+        currentTurn: 5,
+        now,
+      })
+    ).toBe(true);
+    expect(
+      isSwayBallotClosed({
+        status: "active_other",
+        ballotField: "votes",
+        otherChamberVotingEndsOnTurn: 10,
+        currentTurn: 4,
+        now,
+      })
+    ).toBe(true);
+    expect(
+      isSwayBallotClosed({
+        status: "active_both",
+        ballotField: "otherChamberVotes",
+        votingEndsOnTurn: 2,
+        otherChamberVotingEndsOnTurn: 8,
+        currentTurn: 4,
+        now,
+      })
+    ).toBe(false);
+    expect(
+      isSwayBallotClosed({
+        status: "active_both",
+        ballotField: "votes",
+        votingEndsOnTurn: 2,
+        otherChamberVotingEndsOnTurn: 8,
+        currentTurn: 4,
+        now,
+      })
+    ).toBe(true);
   });
 
   it("updates relationships for completion, broken pledges, and blocks low scores", () => {

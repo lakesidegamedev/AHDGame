@@ -43,6 +43,7 @@ interface GroupDetail {
     restrictedUntilTurn: number | null;
     unallocatedReceipts: number;
     alignedSectorTypes: string[];
+    sponsored: boolean;
   };
   rules: {
     enabled: boolean;
@@ -915,69 +916,80 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
       )}
 
       <section className="rounded-xl border border-card-border bg-card p-4">
-        <h2 className="text-body-lg font-semibold text-foreground">Lobby head vote</h2>
-        <p className="mt-1 text-body-sm text-muted">
-          Rolling dollar-weighted member vote. Any candidate with more than{" "}
-          {formatPercent(rules.headChangeThreshold * 100, 0)} of voting power becomes head.
-        </p>
-        {headVotes.candidates.length > 0 && (
-          <ul className="mt-2 space-y-1 text-body-sm">
-            {headVotes.candidates.map((candidate) => (
-              <li key={candidate.candidateCharacterId} className="flex justify-between gap-2">
-                <span>
-                  {candidate.name}
-                  {candidate.candidateCharacterId === headVotes.currentHeadCharacterId
-                    ? " (head)"
-                    : ""}
-                </span>
-                <span className="text-muted tabular-nums">
-                  {formatPercent(candidate.share * 100, 1)} ({formatCount(candidate.weight)})
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {viewer && (
-          <div className="mt-3 space-y-2">
-            {myCorps.some((corp) => corp.contributed > 0) && (
-              <select
-                value={headVoter}
-                onChange={(event) => setHeadVoter(event.target.value)}
-                className="rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
-              >
-                <option value="character">Vote as myself</option>
-                {myCorps
-                  .filter((corp) => corp.contributed > 0)
-                  .map((corp) => (
-                    <option key={corp.corporationId} value={`corp:${corp.corporationId}`}>
-                      Vote for {corp.name}
-                    </option>
-                  ))}
-              </select>
+        <h2 className="text-body-lg font-semibold text-foreground">Lobby leadership</h2>
+        {group.sponsored ? (
+          <p className="mt-1 text-body-sm text-muted">
+            This PAC is sponsored by its party or union. Its head follows the current sponsor
+            leadership and is not set by a member vote.
+          </p>
+        ) : (
+          <>
+            <p className="mt-1 text-body-sm text-muted">
+              Rolling dollar-weighted member vote. Any candidate with more than{" "}
+              {formatPercent(rules.headChangeThreshold * 100, 0)} of voting power becomes head.
+            </p>
+            {headVotes.candidates.length > 0 && (
+              <ul className="mt-2 space-y-1 text-body-sm">
+                {headVotes.candidates.map((candidate) => (
+                  <li key={candidate.candidateCharacterId} className="flex justify-between gap-2">
+                    <span>
+                      {candidate.name}
+                      {candidate.candidateCharacterId === headVotes.currentHeadCharacterId
+                        ? " (head)"
+                        : ""}
+                    </span>
+                    <span className="text-muted tabular-nums">
+                      {formatPercent(candidate.share * 100, 1)} ({formatCount(candidate.weight)})
+                    </span>
+                  </li>
+                ))}
+              </ul>
             )}
-            <div className="flex flex-wrap gap-2">
-              {detail.members.map((member) => (
-                <Button
-                  key={member.characterId}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    const corpId = headVoter.startsWith("corp:") ? headVoter.slice(5) : undefined;
-                    void runAction(`Voted for ${member.name} as lobby head.`, () =>
-                      postJson(`/api/pacs/${id}/head-vote`, "POST", {
-                        voter: corpId ? "corporation" : "character",
-                        corporationId: corpId,
-                        candidateCharacterId: member.characterId,
-                      })
-                    );
-                  }}
-                  variant="secondary"
-                >
-                  Vote {member.name}
-                </Button>
-              ))}
-            </div>
-          </div>
+            {viewer && (
+              <div className="mt-3 space-y-2">
+                {myCorps.some((corp) => corp.contributed > 0) && (
+                  <select
+                    value={headVoter}
+                    onChange={(event) => setHeadVoter(event.target.value)}
+                    className="rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
+                  >
+                    <option value="character">Vote as myself</option>
+                    {myCorps
+                      .filter((corp) => corp.contributed > 0)
+                      .map((corp) => (
+                        <option key={corp.corporationId} value={`corp:${corp.corporationId}`}>
+                          Vote for {corp.name}
+                        </option>
+                      ))}
+                  </select>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {detail.members.map((member) => (
+                    <Button
+                      key={member.characterId}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        const corpId = headVoter.startsWith("corp:")
+                          ? headVoter.slice(5)
+                          : undefined;
+                        void runAction(`Voted for ${member.name} as lobby head.`, () =>
+                          postJson(`/api/pacs/${id}/head-vote`, "POST", {
+                            voter: corpId ? "corporation" : "character",
+                            corporationId: corpId,
+                            candidateCharacterId: member.characterId,
+                          })
+                        );
+                      }}
+                      variant="secondary"
+                    >
+                      Vote {member.name}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
         )}
       </section>
 
