@@ -4,10 +4,13 @@ import { configuredBuildCommit } from "@/lib/config/deployment";
 import { runStartupPreflight } from "@/lib/config/preflight";
 import { isCronWorkerProcess, shouldStartHostedBackgroundServices } from "@/lib/startupMode";
 import { markTurnWorkerProcess, startTurnRequestPolling } from "@/lib/turn/turnWorkerHandoff";
+import { requestTurnShutdownDrain, waitForActiveTurnDrain } from "@/lib/turn/turnShutdownDrain";
 
+const TURN_DRAIN_TIMEOUT_MS = 20_000;
 const SHUTDOWN_TIMEOUT_MS = 2500;
-/** The prod worker container stops after 30s; leave room for the lock release. */
-const DEFERRED_WORK_SHUTDOWN_MS = 25_000;
+/** The prod worker container stops after 30s; leave room for lock release and drain. */
+const TOTAL_SHUTDOWN_BUDGET_MS = 26_000;
+const MIN_DEFERRED_WORK_SHUTDOWN_MS = 2_000;
 
 export async function main(): Promise<void> {
   if (!isCronWorkerProcess(process.env)) {
@@ -45,25 +48,41 @@ export async function main(): Promise<void> {
   const shutdown = async (signal: NodeJS.Signals) => {
     if (stopping) return;
     stopping = true;
+    const shutdownStartedAt = Date.now();
     stopPolling?.();
-    console.log(`[turn-worker] ${signal} received, stopping cron and releasing any turn lock`);
+    requestTurnShutdownDrain(signal);
+    console.log(
+      `[turn-worker] ${signal} received, stopping cron and waiting up to ${TURN_DRAIN_TIMEOUT_MS}ms for active turn phase boundary`
+    );
     try {
       stopCronJobs();
     } catch (err) {
       console.error("[turn-worker] stopCronJobs failed:", err);
     }
-    try {
-      await Promise.race([
-        releaseLocalProcessingLock(signal),
-        new Promise((resolve) => setTimeout(resolve, SHUTDOWN_TIMEOUT_MS)),
-      ]);
-    } catch (err) {
-      console.error("[turn-worker] lock release failed:", err);
+    const drained = await waitForActiveTurnDrain(TURN_DRAIN_TIMEOUT_MS);
+    if (drained) {
+      console.log("[turn-worker] active turn drained cleanly at phase boundary");
+    } else {
+      console.warn(
+        "[turn-worker] active turn did not reach a phase boundary in time; falling back to lock abandon"
+      );
+      try {
+        await Promise.race([
+          releaseLocalProcessingLock(signal),
+          new Promise((resolve) => setTimeout(resolve, SHUTDOWN_TIMEOUT_MS)),
+        ]);
+      } catch (err) {
+        console.error("[turn-worker] lock release failed:", err);
+      }
     }
     const { drainDeferredTurnWorkWithin, pendingDeferredTurnWork } =
       await import("@/lib/turn/deferredTurnWork");
     if (pendingDeferredTurnWork() > 0) {
-      const finished = await drainDeferredTurnWorkWithin(DEFERRED_WORK_SHUTDOWN_MS);
+      const remainingMs = Math.max(
+        MIN_DEFERRED_WORK_SHUTDOWN_MS,
+        TOTAL_SHUTDOWN_BUDGET_MS - (Date.now() - shutdownStartedAt)
+      );
+      const finished = await drainDeferredTurnWorkWithin(remainingMs);
       console.log(`[turn-worker] deferred turn work ${finished ? "finished" : "abandoned"}`);
     }
     process.exit(0);
