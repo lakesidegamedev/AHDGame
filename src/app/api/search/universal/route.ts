@@ -1,3 +1,5 @@
+import { getTranslations } from "next-intl/server";
+import type { SearchResult } from "@/lib/search/types";
 import { NextResponse } from "next/server";
 import { withNoStore } from "@/lib/api/withNoStore";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -52,6 +54,21 @@ async function handleGET(request: Request) {
     }
 
     const results = await runUniversalSearch({ query, isResultsPage, isAdmin, isModerator });
+    if (searchParams.get("view") === "dock" && results.length) {
+      // Preserve the highest ranked match and the game order within each type.
+      const t = await getTranslations("nav.search.types");
+      const groups = new Map<SearchResult["type"], SearchResult[]>();
+      for (const result of results) {
+        const group = groups.get(result.type);
+        if (group) group.push(result);
+        else groups.set(result.type, [result]);
+      }
+      return NextResponse.json({
+        results: [...groups.values()].flatMap((group) =>
+          group.map((row) => ({ ...row, groupTitle: t(row.type) }))
+        ),
+      });
+    }
     return NextResponse.json({ results });
   } catch (error) {
     return handleRouteError(error);

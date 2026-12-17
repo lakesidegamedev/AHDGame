@@ -1,3 +1,4 @@
+import { inboxVoteFlags } from "@/lib/notifications/inboxVotes";
 import { notificationTypeFilter } from "@/lib/notifications/visibility";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
@@ -119,7 +120,17 @@ export const GET = withNoStore(async (request: Request) => {
     const profileScopeCharacters = await charactersCollection(db)
       .find(
         { userId: { $in: queryUserIds } },
-        { projection: { _id: 1, name: 1, userId: 1, avatarUrl: 1, createdAt: 1 } }
+        {
+          projection: {
+            _id: 1,
+            name: 1,
+            userId: 1,
+            avatarUrl: 1,
+            createdAt: 1,
+            countryId: 1,
+            party: 1,
+          },
+        }
       )
       .toArray();
     const allowedCharacterIds = new Set(profileScopeCharacters.map((c) => c._id.toString()));
@@ -132,18 +143,12 @@ export const GET = withNoStore(async (request: Request) => {
     const query: Record<string, unknown> = { userId: { $in: queryUserIds }, ...visibility };
     // Default view is the active character's own inbox; an explicit profile
     // filter (a character id, or "all") overrides it.
+    const own = profileScopeCharacters.filter((c) => c.userId.equals(userId));
+    const scope =
+      profileParam === null ? resolveActiveCharacterScope(own, ctx.activeCharacterId) : null;
     const scopeClause =
       profileParam === null
-        ? characterScopeClause(
-            userId,
-            await withOwnedCorporations(
-              db,
-              resolveActiveCharacterScope(
-                profileScopeCharacters.filter((c) => c.userId.equals(userId)),
-                ctx.activeCharacterId
-              )
-            )
-          )
+        ? characterScopeClause(userId, await withOwnedCorporations(db, scope))
         : null;
     if (scopeClause) query.$and = [scopeClause];
     if (profileResolution.characterId) {
@@ -207,7 +212,11 @@ export const GET = withNoStore(async (request: Request) => {
           { $match: query },
           {
             $facet: {
-              notifications: [{ $sort: { createdAt: -1 } }, { $skip: offset }, { $limit: limit }],
+              notifications: [
+                { $sort: { createdAt: -1, _id: -1 } },
+                { $skip: offset },
+                { $limit: limit },
+              ],
               total: [{ $count: "count" }],
               // The scoped unread badge is the same match with `read: false`;
               // folding it into this facet removes a second pass over the
@@ -221,6 +230,11 @@ export const GET = withNoStore(async (request: Request) => {
 
     const result = listResult[0];
     const notifications = result?.notifications ?? [];
+    const active = scope ? own.find((c) => c._id.toString() === scope.characterId) : own[0];
+    const votes =
+      active && profileParam === null && include.includes("pendingVotes")
+        ? await inboxVoteFlags(db, notifications, userId, active, new Date())
+        : null;
     const total = result?.total[0]?.count ?? 0;
     const unreadForScope = result?.unread?.[0]?.count ?? 0;
 
@@ -256,6 +270,7 @@ export const GET = withNoStore(async (request: Request) => {
         const meta = rid ? nameByCharacterId.get(rid) : undefined;
         return {
           ...n,
+          ...(votes?.has(n._id.toString()) ? { pendingVote: votes.get(n._id.toString()) } : {}),
           _id: n._id.toString(),
           userId: n.userId.toString(),
           ...(meta ? { profileLabel: meta.name, avatarUrl: meta.avatarUrl } : {}),

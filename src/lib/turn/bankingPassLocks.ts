@@ -3,7 +3,7 @@ import type { Corporation, BankCharter, Character } from "@/lib/db/types";
 import type { BankLoan } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { charactersCollection } from "@/lib/db/repositories/characters";
-import { SETTLEMENT_HISTORY_EXCLUDED } from "@/lib/banking/settlementHistory";
+import { NAMED_LOAN_SERVICE_FIELDS } from "@/lib/banking/settlementHistory";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
@@ -69,6 +69,7 @@ export async function loadBankPassLocksAndDepositors(
           })),
         },
         {
+          batchSize: 2_000,
           projection: {
             _id: 1,
             name: 1,
@@ -90,7 +91,7 @@ export async function loadBankPassLocksAndDepositors(
           status: { $in: ["current", "arrears"] },
           lastProcessedTurn: { $ne: turn },
         },
-        { projection: SETTLEMENT_HISTORY_EXCLUDED, batchSize: 4_000 }
+        { projection: NAMED_LOAN_SERVICE_FIELDS, batchSize: 4_000 }
       )
       .toArray(),
   ]);
@@ -140,7 +141,7 @@ export async function loadBankPassLocksAndDepositors(
       ? charactersCollection(db)
           .find(
             { _id: { $in: [...characterIds.values()] } },
-            { projection: { name: 1, "currencyBalances.personal": 1 } }
+            { batchSize: 2_000, projection: { name: 1, "currencyBalances.personal": 1 } }
           )
           .toArray()
       : Promise.resolve([]),
@@ -148,7 +149,10 @@ export async function loadBankPassLocksAndDepositors(
       ? corporationsCollection(db)
           .find(
             { _id: { $in: [...corporationIds.values()] } },
-            { projection: { name: 1, liquidCapital: 1, liquidCurrencyCode: 1, countryId: 1 } }
+            {
+              batchSize: 2_000,
+              projection: { name: 1, liquidCapital: 1, liquidCurrencyCode: 1, countryId: 1 },
+            }
           )
           .toArray()
       : Promise.resolve([]),

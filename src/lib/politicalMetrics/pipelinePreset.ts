@@ -2,6 +2,7 @@
  * Which countries run on the political-legislation book, and the mechanical
  * old-catalog ids that sit beside it.
  */
+import { PRIME_MINISTER_SUCCESSION_LAW_IDS } from "@/lib/legislature/primeMinisterSuccessionLaw";
 import { MECHANICAL_RETAINED_IDS } from "@/lib/mechanicalLaws/legislation";
 import {
   REDISTRICT_AUTHORITY_LAW,
@@ -43,4 +44,5 @@ export const POLITICAL_LEGISLATION_RETAINED_OLD_IDS: ReadonlySet<string> = new S
   // Subsidiary Limits and Foreign Investment laws: mechanical, read by game
   // code, and with no new-generation counterpart in these four countries.
   ...MECHANICAL_RETAINED_IDS,
+  ...Object.values(PRIME_MINISTER_SUCCESSION_LAW_IDS),
 ]);

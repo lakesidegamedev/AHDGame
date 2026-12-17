@@ -1368,6 +1368,7 @@ export function advanceProducerEconomy(
       storeResale: storeResaleRunUnits((id) => orderResults.get(id)?.cost),
       orderResults,
       resultsBySlot: lookups?.bySlot,
+      buyersBySlot: lookups?.buyersBySlot,
       buyerById,
       planPlanningInputs,
       payments,

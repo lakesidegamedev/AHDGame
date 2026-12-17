@@ -174,31 +174,6 @@ export async function GET(request: Request, { params }: RouteParams) {
       resolvePresetIdFromGameState(gameStateDoc),
       gameStateDoc?.hardwareInputReliefStartTurn
     ).supply;
-    const buildRoom = await loadBuildRoomContext(db);
-    const candidateOutputMultiplier = buildAdviceOutputMultiplier({
-      sector: { sectorType },
-      supply: supplyMix,
-      owner: corporation,
-      techEnabled: gameStateDoc?.sectorTechTreesEnabled === true,
-      legacyTech: await loadLegacyTechContext(db, {
-        startingYear: gameStateDoc?.startingYear,
-      }),
-      turn: currentTurn,
-      preset: resolvePresetIdFromGameState(gameStateDoc),
-    });
-    const countrySharedDemand = supplyMixSharesCountryDemand(supplyMix, buildRoom?.funded);
-    const demandGapUnitsByState = new Map<string, number>();
-    const demandGapUnitsByCountry = new Map<string, number>();
-    const demandGapUnitsFor = (stateId: string, countryId: string): number => {
-      const cache = countrySharedDemand ? demandGapUnitsByCountry : demandGapUnitsByState;
-      const key = countrySharedDemand ? countryId : stateId;
-      const cached = cache.get(key);
-      if (cached !== undefined) return cached;
-      const gap = buildRoom.demandGapUnits(supplyMix, stateId, countryId);
-      cache.set(key, gap);
-      return gap;
-    };
-
     const { ObjectId } = await import("mongodb");
     const liquidCapital = corporation.liquidCapital ?? 0;
     const fxByCurrency = await loadFxRatesByCurrency(db);
@@ -346,8 +321,40 @@ export async function GET(request: Request, { params }: RouteParams) {
       ...new Set(eligibleStates.map((s) => s.countryId).filter(Boolean)),
     ].sort();
     const ownedStateMap = new Map(ownedSectors.map((s) => [s.stateId, s._id.toString()]));
+    const candidates = eligibleStates.filter((state) => {
+      if (countrySet.size && !countrySet.has(state.countryId)) return false;
+      const owned = ownedStateMap.has(state._id);
+      return ownership === "all" || (ownership === "owned" ? owned : !owned);
+    });
+    stateIds = candidates.map((state) => state._id);
+    const [buildRoom, legacyTech] = await Promise.all([
+      loadBuildRoomContext(db, { world: gameStateDoc, supply: supplyMix, markets: candidates }),
+      loadLegacyTechContext(db, { startingYear: gameStateDoc?.startingYear }),
+    ]);
+    const candidateOutputMultiplier = buildAdviceOutputMultiplier({
+      sector: { sectorType },
+      supply: supplyMix,
+      owner: corporation,
+      techEnabled: gameStateDoc?.sectorTechTreesEnabled === true,
+      legacyTech,
+      turn: currentTurn,
+      preset: resolvePresetIdFromGameState(gameStateDoc),
+    });
+    const countrySharedDemand = supplyMixSharesCountryDemand(supplyMix, buildRoom?.funded);
+    const demandGapUnitsByState = new Map<string, number>();
+    const demandGapUnitsByCountry = new Map<string, number>();
+    const demandGapUnitsFor = (stateId: string, countryId: string): number => {
+      const cache = countrySharedDemand ? demandGapUnitsByCountry : demandGapUnitsByState;
+      const key = countrySharedDemand ? countryId : stateId;
+      const cached = cache.get(key);
+      if (cached !== undefined) return cached;
+      const gap = buildRoom.demandGapUnits(supplyMix, stateId, countryId);
+      cache.set(key, gap);
+      return gap;
+    };
+
     const restrictions = await activeForeignOperationsRestrictionsForHosts(db, {
-      hostCountryIds: eligibleStates
+      hostCountryIds: candidates
         .filter((state) => !ownedStateMap.has(state._id))
         .map((state) => state.countryId) as CountryId[],
       sectorType,
@@ -407,7 +414,7 @@ export async function GET(request: Request, { params }: RouteParams) {
       // Prime rate is per COUNTRY and cost of living per STATE, and both move
       // the build price, so a single blended quote would be wrong in most
       // states. One lookup per unique country, one bulk lookup for the states.
-      const uniqueCountryIds = [...new Set(states.map((s) => s.countryId))];
+      const uniqueCountryIds = [...new Set(candidates.map((s) => s.countryId))];
       const [
         nationalShareByCountry,
         primeRateByCountry,
@@ -462,7 +469,7 @@ export async function GET(request: Request, { params }: RouteParams) {
         ])
       );
 
-      for (const state of states) {
+      for (const state of candidates) {
         quoteByState.set(
           state._id,
           quoteFoundingEntry({
@@ -500,7 +507,7 @@ export async function GET(request: Request, { params }: RouteParams) {
         ? await loadCountryQueuedUnits(
             db,
             marketFilter,
-            eligibleStates.map((s) => s.countryId),
+            candidates.map((s) => s.countryId),
             buildQueueTurn
           )
         : new Map<string, number>();
@@ -599,17 +606,6 @@ export async function GET(request: Request, { params }: RouteParams) {
         };
       })
       .filter((s): s is NonNullable<typeof s> => s !== null)
-      // Ownership + country filters apply BEFORE the top-N slice, so a selected
-      // country's (or owned/new) best markets surface even if they were outside
-      // the global top-N.
-      .filter((s) =>
-        ownership === "owned"
-          ? s.ownedSectorId !== null
-          : ownership === "unowned"
-            ? s.ownedSectorId === null
-            : true
-      )
-      .filter((s) => countrySet.size === 0 || countrySet.has(s.countryId))
       .sort((a, b) =>
         mode === "playerCorp"
           ? b.totalCompetitorRevenue - a.totalCompetitorRevenue

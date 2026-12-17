@@ -31,6 +31,8 @@ export function sizeBuildDemand(input: {
     if (!Number.isFinite(outputPerUnit) || outputPerUnit <= 0) {
       return { ...row, capacityUnits: null };
     }
+    // Idle capacity can only reduce a measured gap, never open one.
+    if (row.unmet == null || row.unmet === 0) return { ...row, capacityUnits: row.unmet };
     const producers = input.producers
       .filter(
         (p) =>
@@ -43,8 +45,7 @@ export function sizeBuildDemand(input: {
         queued: p.queued,
         weight: commodityMixWeight(p.supply, COMMODITY_BASE_PRICES, row.commodity),
       }));
-    const remaining =
-      row.unmet == null ? null : expansionGapAfterExistingCapacity(row.unmet, producers);
+    const remaining = expansionGapAfterExistingCapacity(row.unmet, producers);
     return {
       ...row,
       capacityUnits: remaining != null ? remaining / outputPerUnit : null,

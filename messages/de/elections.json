@@ -189,6 +189,11 @@
       "stateSenate": "Staatssenat"
     },
     "campaignTargeting": {
+      "review": "Aktion prüfen",
+      "total": "Gesamtkosten",
+      "canvassSpend": "{actions, plural, one {# persönliche Aktion} other {# persönliche Aktionen}}, {funds}",
+      "missingAudience": "Diese Zielgruppe ist nicht mehr verfügbar. Wähle eine andere Zielgruppe.",
+      "regionChanged": "Die Region hat sich geändert. Aktualisiere die Vorschau.",
       "fundingSource": "Zahlen mit",
       "personalFunding": "Persönliche Aktionen und Mittel",
       "raceFunding": "{office} ({region}) · {actions} Wahlkampfaktionen · {funds} in der Kasse",

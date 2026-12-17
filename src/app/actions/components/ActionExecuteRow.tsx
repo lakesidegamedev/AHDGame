@@ -5,6 +5,7 @@ import { campaignLocalRate, getCampaignCurrency } from "@/lib/campaigns/rules/cu
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import { useId, useState, useMemo } from "react";
 import { createPortal } from "react-dom";
+import { Modal } from "@/components/ui/Modal";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import {
   BATCHABLE_ACTION_TYPES,
@@ -222,8 +223,8 @@ export default function ActionExecuteRow({
     executingKey === execKey || executingKey === execKey5 || executingKey === execKey10;
 
   const btnBase = compact
-    ? "rounded-md px-2.5 py-1.5 text-body-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-    : "rounded-lg px-3 py-2 text-body font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+    ? "min-h-12 lg:min-h-0 rounded-md px-2.5 py-1.5 text-body-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+    : "min-h-12 lg:min-h-0 rounded-lg px-3 py-2 text-body font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
 
   const primary =
     isBusy && executingKey === execKey
@@ -305,61 +306,53 @@ export default function ActionExecuteRow({
         pendingConfirm?.ok &&
         typeof document !== "undefined" &&
         createPortal(
-          <div
-            className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4"
-            onClick={() => setConfirmCount(null)}
+          <Modal
+            open
+            onClose={() => setConfirmCount(null)}
+            title={`${actionLabel} ${confirmCount} times?`}
           >
-            <div
-              className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border border-card-border bg-card p-5 shadow-modal"
-              onClick={(e) => e.stopPropagation()}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="batch-confirm-title"
-            >
-              <h2 id="batch-confirm-title" className="text-heading font-semibold text-foreground">
-                {actionLabel} {confirmCount} times?
-              </h2>
-              <p className="mt-2 text-body-sm text-muted">
-                This will spend{" "}
-                <span className="font-semibold text-foreground">
-                  {pendingConfirm.totalActionPoints} action points
-                </span>{" "}
-                total and change campaign funds by{" "}
-                <span
-                  className={`font-semibold ${pendingConfirm.netFundsChange >= 0 ? "text-success" : "text-error"}`}
-                >
-                  {pendingConfirm.netFundsChange >= 0 ? "+" : ""}
+            <p className="mb-3 break-words text-body font-medium text-foreground">
+              {character.name}
+            </p>
+            <dl className="divide-y divide-card-border rounded-lg border border-card-border px-3 text-body">
+              <div className="flex flex-wrap justify-between gap-2 py-3">
+                <dt className="text-muted">Action points</dt>
+                <dd className="font-semibold tabular-nums">{pendingConfirm.totalActionPoints}</dd>
+              </div>
+              <div className="flex flex-wrap justify-between gap-2 py-3">
+                <dt className="text-muted">Campaign funds</dt>
+                <dd className="font-semibold tabular-nums [overflow-wrap:anywhere]">
+                  {pendingConfirm.netFundsChange > 0 ? "+" : ""}
                   {formatCurrencyFaceAmount(
                     pendingConfirm.netFundsChange * campaignRate,
-                    getCampaignCurrency(character.countryId ?? "US", preset)
+                    campaignCurrencyCode
                   )}
-                </span>
-                .
-              </p>
-              {escalation && <p className="mt-2 text-body-sm text-muted">{escalation}</p>}
-              <div className="mt-5 flex flex-wrap justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setConfirmCount(null)}
-                  className="rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-body font-semibold text-foreground hover:bg-card-muted transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const c = confirmCount;
-                    setConfirmCount(null);
-                    onExecute(actionType, c);
-                  }}
-                  disabled={isBusy}
-                  className="rounded-lg bg-primary px-4 py-2 text-body font-semibold text-primary-foreground hover:bg-primary-dark transition-colors disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
-                >
-                  {actionLabel} {confirmCount} times
-                </button>
+                </dd>
               </div>
+            </dl>
+            {escalation && <p className="mt-2 text-body-sm text-muted">{escalation}</p>}
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setConfirmCount(null)}
+                className="min-h-12 rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-body font-semibold text-foreground hover:bg-card-muted transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const c = confirmCount;
+                  setConfirmCount(null);
+                  onExecute(actionType, c);
+                }}
+                disabled={blocked || isBusy || (confirmCount === 5 ? !can5 : !can10)}
+                className="min-h-12 rounded-lg bg-primary px-4 py-2 text-body font-semibold text-primary-foreground hover:bg-primary-dark transition-colors disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
+              >
+                {actionLabel} {confirmCount} times
+              </button>
             </div>
-          </div>,
+          </Modal>,
           document.body
         )}
     </>

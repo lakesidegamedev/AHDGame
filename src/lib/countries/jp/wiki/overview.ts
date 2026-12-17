@@ -78,6 +78,8 @@ The PM has no fixed term and serves until losing a confidence vote ([No-Confiden
 
 The PM can **dissolve the Shūgiin** and call a snap election, a mechanic Japan shares with the UK and Germany, but not the US. The [Snap Elections](/wiki/snap-elections) page covers the shared rules.
 
+The Diet can pass the **Prime Minister Succession and Elections Act** to require a Shūgiin election when it confirms a different Prime Minister during the same parliament. The first government after a Shūgiin election forms as usual.
+
 ![Snap election cycle from the limits on dissolving the Shugiin to the vacated PM seat, 48 hour snap elections, a confidence vote, and an automatic snap if no PM is seated in time.](/wiki-images/diagrams/jp-overview-snap-cycle.svg)
 
 - **Who:** sitting PM only

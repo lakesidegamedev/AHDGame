@@ -3,6 +3,7 @@ import actions from "./actionCatalog.json";
 import type { ResetCountry } from "@/lib/resetLegislation/fundingOwner";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { CA_RESET_CABINET_ACTIONS } from "@/lib/countries/ca/cabinet/v2Actions";
+import { US_HOUSING_CABINET_ACTIONS } from "@/lib/countries/us/cabinet/housingActions";
 
 export type ActionCostClass = "Ops" | "Staff" | "Surge";
 export type ActionScope = "Nat" | "Vet" | "NI" | "SCT" | "WAL";
@@ -175,6 +176,7 @@ const administrativeActions: ResetCabinetAction[] = completePortfolioActions
 export const resetCabinetActions: readonly ResetCabinetAction[] = [
   ...completePortfolioActions,
   ...administrativeActions,
+  ...US_HOUSING_CABINET_ACTIONS,
 ];
 
 export function resetActionsForSeat(
