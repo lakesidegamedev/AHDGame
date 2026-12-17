@@ -3,8 +3,9 @@ import { maxPrincipalFromIncome } from "./lendingMath";
 import { perTurnInterestOn, ARREARS_DEFAULT_TURNS } from "./loans";
 import { SMALL_BUSINESS_MIN_LOAN_RATE_PERCENT } from "@/lib/mechanicalLaws/rules";
 
-export const SBA_MAX_USD = 5_000_000;
-export const SBA_STRESS_TERM = 24;
+export const SBA_MAX_USD = 25_000_000;
+export const SBA_STARTER_MAX_USD = 5_000_000;
+export const SBA_STRESS_TERM = 72;
 export interface SbaOffer {
   excludedLenders?: string[];
   benchmark: number;
@@ -52,6 +53,8 @@ export function sbaRates(benchmark: number, relief: number, posted = benchmark) 
 
 export function sbaRoom(input: {
   equity: number;
+  equityCap: number;
+  marketCap: number;
   debt: number;
   income: number;
   committed: number;
@@ -67,11 +70,15 @@ export function sbaRoom(input: {
     ratePercent: rate,
     termTurns: SBA_STRESS_TERM,
   });
-  const starter = Math.max(0, 0.05 * equity - debt);
-  return Math.max(
-    0,
-    Math.floor(Math.min(currencyLimit - drawn, 0.25 * equity - debt, Math.max(starter, cashFlow)))
+  // Only earnings-backed draws can use market value or the higher ceiling.
+  const starter = Math.min(
+    0.05 * equity - debt,
+    currencyLimit * (SBA_STARTER_MAX_USD / SBA_MAX_USD) - drawn
   );
+  const valueRoom = Math.max(0.25 * equity, 0.05 * input.marketCap) - debt;
+  // The credit-tier limit already deducts existing debt.
+  const earned = Math.min(valueRoom, input.equityCap, cashFlow);
+  return Math.max(0, Math.floor(Math.min(currencyLimit - drawn, Math.max(starter, earned))));
 }
 
 export function sbaPayment(

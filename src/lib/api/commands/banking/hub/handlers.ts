@@ -457,6 +457,7 @@ async function handleGET() {
         creditRatingSnapshot: 1,
         shareholders: 1,
         totalShares: 1,
+        sharePrice: 1,
         bankCharter: 1,
         ownershipState: 1,
         superShareMultiplier: 1,
