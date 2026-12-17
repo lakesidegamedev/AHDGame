@@ -982,7 +982,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                     bankApiBasePath={bankApiBasePath}
                     onChanged={fetchData}
                     governanceEndpoint={
-                      data.committeeDead
+                      data.committeeDead || data.fomcEnabled === false
                         ? `/api/country/${countryId.toLowerCase()}/fomc`
                         : undefined
                     }

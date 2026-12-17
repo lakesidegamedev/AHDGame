@@ -5,6 +5,10 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAdmin", () => ({ requireAdmin: vi.fn() }));
 vi.mock("@/lib/adminLog", () => ({ createAdminLog: vi.fn(async () => undefined) }));
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: Db, work: (db: Db) => Promise<unknown>) => work(db),
+}));
 
 function makePatchRequest(body: Record<string, unknown>) {
   return new Request("http://localhost/api/admin/config/market", {
@@ -960,6 +964,35 @@ describe("GET/PATCH /api/admin/config/market: materialCapexEnabled", () => {
         }),
       },
       { upsert: true }
+    );
+  });
+
+  it("GET defaults fomcEnabled to true when absent", async () => {
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({ _id: "default" });
+
+    const { GET } = await import("./route");
+    const res = await GET();
+    const body = (await res.json()) as { fomcEnabled: boolean };
+
+    expect(body.fomcEnabled).toBe(true);
+  });
+
+  it("PATCH disables meetings and cancels any in-flight US vote", async () => {
+    db.collection("centralBanks");
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({ _id: "default" });
+
+    const { PATCH } = await import("./route");
+    const res = await PATCH(makePatchRequest({ fomcEnabled: false }));
+
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.gameConfig!.updateOne).toHaveBeenCalledWith(
+      { _id: "default" },
+      { $set: expect.objectContaining({ fomcEnabled: false }) },
+      { upsert: true }
+    );
+    expect(db.collectionMocks.centralBanks!.updateOne).toHaveBeenCalledWith(
+      { _id: "US" },
+      { $set: { activeFomcMeeting: null, updatedAt: expect.any(Date) } }
     );
   });
 });

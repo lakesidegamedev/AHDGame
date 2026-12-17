@@ -76,6 +76,8 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   nppFragileMarketSupplyEnabled: true,
   lineOfCreditEnabled: true,
   moneySupplyEnabled: true,
+  // US FOMC committee meetings. Off hands direct rate setting to the Federal Chair.
+  fomcEnabled: true,
   // Opt-in Inflation & Hyperinflation V2 regime: starts off (Legacy V1) until explicitly toggled by an admin.
   inflationRegimeV2Enabled: false,
   // Opt-in adaptive consumer expectations & stronger macro price-instability penalties.

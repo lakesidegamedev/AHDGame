@@ -15,7 +15,7 @@ import { getEraMonetaryBaseline } from "@/lib/constants/monetaryEra";
 import { syncEuroMonetaryPolicy } from "@/lib/currency/euro/service";
 import type { Db, UpdateOneModel } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { CentralBank } from "@/lib/db/types/centralBank";
+import { FOMC_COMMITTEE_COUNTRY_IDS, type CentralBank } from "@/lib/db/types/centralBank";
 
 import type { State } from "@/lib/db/types/state";
 import { nationalOutputGap } from "@/lib/metricEngine/outputTrend";
@@ -42,6 +42,7 @@ import type { MoneySupplySnapshot } from "@/lib/db/types/moneySupply";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { boardCanCarryMotions } from "@/lib/centralBank/fomc";
+import { isFomcEnabled } from "@/lib/centralBank/rules/fomcSystem";
 import {
   capScrutinyGain,
   resolveRecoveryDelta,
@@ -120,6 +121,9 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
         | "primeRate"
         | "lastRateChangeTurn"
         | "lastStandingAdviceTurn"
+        | "rateChangesThisTerm"
+        | "fomcTermStartedAtTurn"
+        | "chairTermExpiresAtTurn"
         | "fomcBoard"
         | "governmentControlled"
         | "chairNppId"
@@ -146,6 +150,9 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
       primeRate: 1,
       lastRateChangeTurn: 1,
       lastStandingAdviceTurn: 1,
+      rateChangesThisTerm: 1,
+      fomcTermStartedAtTurn: 1,
+      chairTermExpiresAtTurn: 1,
       fomcBoard: 1,
       governmentControlled: 1,
       chairNppId: 1,
@@ -254,7 +261,13 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
     ),
     gameConfigCollection(db).findOne(
       { _id: "default" },
-      { projection: { commandEconomyEnabled: 1, consumerInflationExpectationsEnabled: 1 } }
+      {
+        projection: {
+          commandEconomyEnabled: 1,
+          consumerInflationExpectationsEnabled: 1,
+          fomcEnabled: 1,
+        },
+      }
     ),
   ]);
   const budgetById = new Map(budgets.map((b) => [b._id.toString(), b]));
@@ -269,6 +282,7 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
   const startingYear =
     gameState?.startingYear ?? getStartingYearForPreset(gameState?.preset ?? DEFAULT_SEED_PRESET);
   const commandEconomyEnabled = chairGameConfig?.commandEconomyEnabled === true;
+  const fomcEnabled = isFomcEnabled(chairGameConfig);
   const consumerExpectationsEnabled =
     chairGameConfig?.consumerInflationExpectationsEnabled === true;
 
@@ -607,7 +621,13 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
       if (delegated || (bank.monetaryAuthorityId && bank.monetaryAuthorityId !== bank._id))
         continue;
       if (sharedPolicyInputsMissing) continue;
-      if (bank.fomcBoard && bank.fomcBoard.length > 0 && boardCanCarryMotions(bank.fomcBoard)) {
+      // A functioning committee and an autonomous chair must not both set rates.
+      if (
+        fomcEnabled &&
+        bank.fomcBoard &&
+        bank.fomcBoard.length > 0 &&
+        boardCanCarryMotions(bank.fomcBoard)
+      ) {
         continue;
       }
       const inputs: NppChairTurnInputs = {
@@ -619,6 +639,8 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
         chairName: chairNameById.get(String(bank.chairNppId)),
         consumerExpectationsEnabled,
         allowAutonomousUnseated: isAutonomousUnseated,
+        enforceFomcRateBudget:
+          !fomcEnabled && FOMC_COMMITTEE_COUNTRY_IDS.has(bank._id) && !!bank.fomcBoard?.length,
         bankUpdates: rateUpdates,
         exchangeRateUpdates,
       };

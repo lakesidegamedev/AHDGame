@@ -94,6 +94,7 @@ import {
 } from "@/lib/centralBank/helpers";
 import { isBankGovernmentControlledLive } from "@/lib/centralBank/governance";
 import { boardCanCarryMotions } from "@/lib/centralBank/fomc";
+import { isFomcEnabled } from "@/lib/centralBank/rules/fomcSystem";
 import { isNationalIssuer } from "@/lib/extraction/contractIssuerAuth";
 import { buildFullReservePortfolioSummary } from "@/lib/centralBank/reservePortfolio";
 import {
@@ -398,6 +399,7 @@ export async function loadCountryCentralBankDetail(params: {
           moneySupplyEnabled: 1,
           inflationRegimeV2Enabled: 1,
           consumerInflationExpectationsEnabled: 1,
+          fomcEnabled: 1,
         },
       }
     ),
@@ -820,8 +822,11 @@ export async function loadCountryCentralBankDetail(params: {
 
   const interventionPolicy = policyFx ? effectiveInterventionPolicy(policyFx) : null;
 
+  const fomcEnabled = isFomcEnabled(gameConfig);
   const hasBoard = (policyBank.fomcBoard?.length ?? 0) > 0 && !governmentControlled;
   const hasFunctionalBoard = hasBoard && boardCanCarryMotions(policyBank.fomcBoard ?? []);
+  const committeeSeated = fomcEnabled && hasFunctionalBoard;
+  const committeeDead = fomcEnabled && hasBoard && !hasFunctionalBoard;
 
   return {
     ok: true as const,
@@ -838,10 +843,12 @@ export async function loadCountryCentralBankDetail(params: {
       // the card must send players to the committee room instead of a dead POST.
       // Only a board with no seated governors is dead for this purpose; the
       // chair holds the rate directly until at least one governor is confirmed.
-      committeeSeated: hasFunctionalBoard,
+      committeeSeated,
       // A committee exists on the bank but has no seated governors, so the
       // chair sets the rate directly in the interim. Lets the page explain why.
-      committeeDead: hasBoard && !boardCanCarryMotions(policyBank.fomcBoard ?? []),
+      committeeDead,
+      // False means FOMC rate meetings are disabled and the chair sets the rate directly.
+      fomcEnabled,
       currentSavingsPressure: bank.currentSavingsPressure ?? 0,
       currentInflation: displayInflation,
       expectedInflation: expectedInflationValue,
