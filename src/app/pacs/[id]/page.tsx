@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, use } from "react";
+import { useCallback, useEffect, useReducer, useState, use } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui";
 import { apiErrorText } from "@/lib/errors/catalog";
@@ -128,6 +128,66 @@ interface AdQuoteTarget {
   cost: number;
   maxCount: number;
   available: boolean;
+}
+
+interface AdFormState {
+  adCandidates: AdCandidate[];
+  adCandidateId: string;
+  adDirection: "support" | "oppose";
+  adCount: string;
+  quotingAds: boolean;
+  adQuoteTargets: AdQuoteTarget[];
+  adTargetKey: string;
+}
+
+const emptyAdQuote = { adQuoteTargets: [], adTargetKey: "" };
+const initialAdForm: AdFormState = {
+  adCandidates: [],
+  adCandidateId: "",
+  adDirection: "support",
+  adCount: "1",
+  quotingAds: false,
+  ...emptyAdQuote,
+};
+
+type AdFormAction =
+  | { type: "candidatesLoaded"; candidates: AdCandidate[] }
+  | { type: "candidateChanged"; id: string }
+  | { type: "directionChanged"; direction: AdFormState["adDirection"] }
+  | { type: "countChanged"; count: string }
+  | { type: "quoteRequested" }
+  | { type: "quoteLoaded"; targets: AdQuoteTarget[] }
+  | { type: "quoteFinished" }
+  | { type: "targetSelected"; key: string }
+  | { type: "purchaseCompleted" };
+
+function adFormReducer(state: AdFormState, action: AdFormAction): AdFormState {
+  switch (action.type) {
+    case "candidatesLoaded":
+      return { ...state, adCandidates: action.candidates };
+    case "candidateChanged":
+      return { ...state, adCandidateId: action.id, ...emptyAdQuote };
+    case "directionChanged":
+      return { ...state, adDirection: action.direction, ...emptyAdQuote };
+    case "countChanged":
+      return { ...state, adCount: action.count, ...emptyAdQuote };
+    case "quoteRequested":
+      return { ...state, ...emptyAdQuote, quotingAds: true };
+    case "quoteLoaded": {
+      const first = action.targets.find((target) => target.available);
+      return {
+        ...state,
+        adQuoteTargets: action.targets,
+        adTargetKey: first ? `${first.dimension}:${first.bucket}` : "",
+      };
+    }
+    case "quoteFinished":
+      return { ...state, quotingAds: false };
+    case "targetSelected":
+      return { ...state, adTargetKey: action.key };
+    case "purchaseCompleted":
+      return { ...state, ...emptyAdQuote };
+  }
 }
 
 function CorpControls({
@@ -311,13 +371,10 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
   const [swayMode, setSwayMode] = useState<"conditional" | "upfront">("conditional");
   const [swayAmount, setSwayAmount] = useState("");
 
-  const [adCandidates, setAdCandidates] = useState<AdCandidate[]>([]);
-  const [adCandidateId, setAdCandidateId] = useState("");
-  const [adDirection, setAdDirection] = useState<"support" | "oppose">("support");
-  const [quotingAds, setQuotingAds] = useState(false);
-  const [adCount, setAdCount] = useState("1");
-  const [adQuoteTargets, setAdQuoteTargets] = useState<AdQuoteTarget[]>([]);
-  const [adTargetKey, setAdTargetKey] = useState("");
+  const [
+    { adCandidates, adCandidateId, adDirection, adCount, quotingAds, adQuoteTargets, adTargetKey },
+    dispatchAdForm,
+  ] = useReducer(adFormReducer, initialAdForm);
 
   const [headVoter, setHeadVoter] = useState("character");
 
@@ -359,7 +416,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
       }
       if (candidatesResponse.ok) {
         const json = (await candidatesResponse.json()) as { candidates: AdCandidate[] };
-        setAdCandidates(json.candidates ?? []);
+        dispatchAdForm({ type: "candidatesLoaded", candidates: json.candidates ?? [] });
       }
     } catch {
       // Secondary panels can stay empty if their options fail to load.
@@ -422,17 +479,11 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
     }
   }
 
-  function clearAdQuote() {
-    setAdQuoteTargets([]);
-    setAdTargetKey("");
-  }
-
   async function quoteAds() {
     if (!adCandidateId) return;
     const candidate = adCandidates.find((row) => row.candidateId === adCandidateId);
     if (!candidate) return;
-    clearAdQuote();
-    setQuotingAds(true);
+    dispatchAdForm({ type: "quoteRequested" });
     try {
       const params = new URLSearchParams({
         candidateId: adCandidateId,
@@ -447,13 +498,11 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
         return;
       }
       const targets = (json.targets as AdQuoteTarget[]) ?? [];
-      setAdQuoteTargets(targets);
-      const first = targets.find((target) => target.available);
-      setAdTargetKey(first ? `${first.dimension}:${first.bucket}` : "");
+      dispatchAdForm({ type: "quoteLoaded", targets });
     } catch {
       setActionMessage("Could not quote ads.");
     } finally {
-      setQuotingAds(false);
+      dispatchAdForm({ type: "quoteFinished" });
     }
   }
 
@@ -760,10 +809,9 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                 value={adCandidateId}
                 aria-label="Candidate"
                 disabled={busy || quotingAds}
-                onChange={(event) => {
-                  setAdCandidateId(event.target.value);
-                  clearAdQuote();
-                }}
+                onChange={(event) =>
+                  dispatchAdForm({ type: "candidateChanged", id: event.target.value })
+                }
                 className="rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
               >
                 <option value="">Select a candidate</option>
@@ -777,10 +825,12 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                 value={adDirection}
                 aria-label="Ad direction"
                 disabled={busy || quotingAds}
-                onChange={(event) => {
-                  setAdDirection(event.target.value as "support" | "oppose");
-                  clearAdQuote();
-                }}
+                onChange={(event) =>
+                  dispatchAdForm({
+                    type: "directionChanged",
+                    direction: event.target.value as AdFormState["adDirection"],
+                  })
+                }
                 className="rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
               >
                 <option value="support">Support</option>
@@ -791,10 +841,9 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                 <input
                   value={adCount}
                   disabled={busy || quotingAds}
-                  onChange={(event) => {
-                    setAdCount(event.target.value);
-                    clearAdQuote();
-                  }}
+                  onChange={(event) =>
+                    dispatchAdForm({ type: "countChanged", count: event.target.value })
+                  }
                   inputMode="numeric"
                   className="ml-2 w-24 rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
                 />
@@ -816,7 +865,9 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
               <select
                 value={adTargetKey}
                 aria-label="Ad audience"
-                onChange={(event) => setAdTargetKey(event.target.value)}
+                onChange={(event) =>
+                  dispatchAdForm({ type: "targetSelected", key: event.target.value })
+                }
                 disabled={adQuoteTargets.length === 0}
                 className="rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-foreground sm:col-span-2"
               >
@@ -848,8 +899,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                       count: Number(adCount),
                       direction: adDirection,
                     });
-                    setAdQuoteTargets([]);
-                    setAdTargetKey("");
+                    dispatchAdForm({ type: "purchaseCompleted" });
                   });
                 }}
               >
