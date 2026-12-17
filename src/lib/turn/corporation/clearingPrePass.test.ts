@@ -94,6 +94,48 @@ function makeSectorWorld() {
 }
 
 describe("runClearingPrePass with clearing enabled", () => {
+  it("attributes only cleared media deliveries to their outlet and state", () => {
+    const { corp, sector, lookups } = makeSectorWorld();
+    Object.assign(corp, { editorialStance: { economic: 4, social: -3 } });
+    const outlet = {
+      ...sector,
+      _id: "station",
+      sectorType: "media",
+      countryId: "US",
+      stateId: "US-CA",
+      producedUnits: 1_000,
+    };
+    Object.assign(lookups, {
+      sectorsByCorp: new Map([
+        [
+          "corp1",
+          [sector, outlet, { ...outlet, _id: "closed", stateId: "US-NY", mothballed: true }],
+        ],
+      ]),
+      stateCountryMap: new Map([["US-CA", "US"]]),
+      globalCommodityBalances: new Map([["advertising", { supply: 1_000, demand: 1_000 }]]),
+      editorialAudienceLeanByState: new Map(),
+    });
+    const market = { clearingEnabled: true, plantsEnabled: true } as MarketContext;
+    runClearingPrePass(makeInput({ lookups, market, fundedProducerTurn: true }));
+    expect([...market.clearingBySectorId!.keys()]).toEqual(["station"]);
+    expect(market.editorialOutletsByState).toEqual(
+      new Map([
+        [
+          "US-CA",
+          [
+            {
+              corporationId: "corp1",
+              audienceShare: 1,
+              attentionUnits: 100,
+              stance: { economic: 4, social: -3 },
+            },
+          ],
+        ],
+      ])
+    );
+  });
+
   it("limits funded clearing to media and reserves only named buyer demand", () => {
     const { sector, lookups } = makeSectorWorld();
     Object.assign(sector, { capitalStock: 100 });

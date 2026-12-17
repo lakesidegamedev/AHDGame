@@ -48,6 +48,7 @@ export async function loadSectorDetailContext({
   user,
   request,
   isCeo,
+  isOperationsOfficer = false,
   corporation,
   db,
   sector,
@@ -55,6 +56,7 @@ export async function loadSectorDetailContext({
   user: AuthUser | null;
   request: Request;
   isCeo: boolean;
+  isOperationsOfficer?: boolean;
   corporation: Corporation;
   db: Db;
   sector: WithId<CorporateSector>;
@@ -296,6 +298,7 @@ export async function loadSectorDetailContext({
 
   const shouldRedact =
     !isParentCeo &&
+    !isOperationsOfficer &&
     shouldRedactCorporation(
       corporation,
       user?.userId ?? undefined,
@@ -311,7 +314,7 @@ export async function loadSectorDetailContext({
   // build a jittered quarterly estimate from, so this takes the stricter
   // path of hiding the figures outright rather than approximating them.
   const isPublicCorp = !corporation.isPrivate && !corporation.countryOwnerId;
-  const isInsider = isCeo || isParentCeo || viewerIsAdmin;
+  const isInsider = isCeo || isOperationsOfficer || isParentCeo || viewerIsAdmin;
   const publicFinancialFog = isPublicCorp && !shouldRedact && !isInsider;
 
   // Resolve viewer's home-currency FX rate so we can convert liquidCapital → ₳

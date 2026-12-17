@@ -50,6 +50,7 @@ export interface SectorPageState {
   /** True when this world runs the plants market tier (drives the whole layout). */
   plantsEnabled: boolean;
   isCeo: boolean;
+  isOperationsOfficer: boolean;
   /** Set when the viewer is the controlling parent's CEO of this AI-run subsidiary. */
   parentDirection: ParentDirection | null;
   labourEnabled: boolean;
@@ -110,6 +111,7 @@ export type SectorPageAction =
   | { type: "SET_PLANTS"; value: PlantsData | null }
   | { type: "SET_PLANTS_ENABLED"; value: boolean }
   | { type: "SET_IS_CEO"; value: boolean }
+  | { type: "SET_IS_OPERATIONS_OFFICER"; value: boolean }
   | { type: "SET_PARENT_DIRECTION"; value: ParentDirection | null }
   | { type: "SET_STRATEGY"; value: StrategyData | null }
   | { type: "SET_LOADING"; value: boolean }
@@ -165,6 +167,7 @@ const initialState: SectorPageState = {
   plants: null,
   plantsEnabled: false,
   isCeo: false,
+  isOperationsOfficer: false,
   parentDirection: null,
   labourEnabled: false,
   labourFullEnabled: false,
@@ -241,6 +244,8 @@ export function sectorPageReducer(
       return { ...state, commodities: action.value };
     case "SET_IS_CEO":
       return { ...state, isCeo: action.value };
+    case "SET_IS_OPERATIONS_OFFICER":
+      return { ...state, isOperationsOfficer: action.value };
     case "SET_PARENT_DIRECTION":
       return { ...state, parentDirection: action.value };
     case "SET_STRATEGY":

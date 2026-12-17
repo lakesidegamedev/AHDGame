@@ -8,6 +8,8 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { getDb } from "@/lib/mongodb";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { getGameState } from "@/lib/gameState";
+import { appointCorporateOfficer } from "@/lib/corporations/commands/appointCorporateOfficer";
+import { CORPORATE_OFFICER_ROLES } from "@/lib/corporations/rules/corporateOfficers";
 import { chairTermExpired } from "@/lib/corporations/board/rules";
 import {
   isEligibleToPropose,
@@ -35,6 +37,11 @@ import {
 } from "@/lib/corporations/board/votingStructureRules";
 
 const BoardActionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("appoint_officer"),
+    role: z.enum(CORPORATE_OFFICER_ROLES),
+    characterId: z.string().nullable(),
+  }),
   z.object({
     action: z.literal("run_for_seat"),
     seat: z.number().int().min(0),
@@ -188,6 +195,15 @@ export async function handleBoardPost(
 
     const parsed = await parseJsonBody(request, BoardActionSchema);
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
+    if (parsed.data.action === "appoint_officer") {
+      return await appointCorporateOfficer(
+        db,
+        id,
+        auth.user,
+        parsed.data.role,
+        parsed.data.characterId
+      );
+    }
 
     const gameState = await getGameState();
     const currentTurn = gameState?.currentTurn ?? 0;

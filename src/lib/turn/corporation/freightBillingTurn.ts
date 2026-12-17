@@ -18,7 +18,7 @@ import {
 } from "@/lib/logistics/rules/freightBilling";
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import {
-  fxRateForSectorHostFromMap,
+  fxRateForCurrencyFromMap,
   resolveSectorHostCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -106,7 +106,7 @@ export function buildFreightBillingBySector(args: {
         const groupRouteCharge = groupRouteStatesByCorp.get(corpId)?.has(sector.stateId);
         if (!stateCharges && !(stateRevenue > 0) && !ownRouteCharges && !groupRouteCharge) continue;
         const hostCode = resolveSectorHostCurrencyCode(sector, corp);
-        const hostRate = fxRateForSectorHostFromMap(sector, corp, lookups.exchangeRatesByCurrency);
+        const hostRate = fxRateForCurrencyFromMap(hostCode, lookups.exchangeRatesByCurrency);
         const units = computeSectorCommodityUnits(
           sector,
           currentTurn,

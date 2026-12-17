@@ -12,6 +12,7 @@ import BackButton from "@/components/BackButton";
 
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporationsClient";
 import { CorporationMasthead } from "@/components/corporation/CorporationMasthead";
+import { CorporateOfficersPanel } from "@/components/corporation/CorporateOfficersPanel";
 import { EditorialStancePanel } from "@/components/corporation/EditorialStancePanel";
 import AdminViewLabel from "@/components/corporation/AdminViewLabel";
 
@@ -302,6 +303,8 @@ export function renderCorporationDetailPageView(
               onRefresh={fetchCorporation}
             />
           )}
+
+          {corporation.showCorporateOfficers && <CorporateOfficersPanel corporationId={id} />}
 
           {corporation.isPrivate &&
             corporation.countryId &&

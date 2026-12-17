@@ -3,6 +3,7 @@ import type { User } from "@/lib/db/types/user";
 import { cleanupShareMarketActivityForCharacters } from "@/lib/corporations/cleanupShareMarketActivity";
 import { releaseCharacterHeldSharesToFloat } from "@/lib/corporations/releaseCharacterHeldSharesToFloat";
 import { isUserActive, INACTIVE_SHAREHOLDER_TURN_THRESHOLD } from "@/lib/players/playerActivity";
+import { characterShareProjection } from "@/lib/corporations/characterShareProjection";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
@@ -57,7 +58,10 @@ export async function processInactiveShareholderShares(
   const corps = await corporationsCollection(db)
     .find(
       { "shareholders.characterId": { $exists: true } },
-      { projection: { _id: 1, ceoId: 1, userId: 1, shareholders: 1 } }
+      {
+        batchSize: 2500,
+        projection: { _id: 1, ceoId: 1, userId: 1, shareholders: characterShareProjection },
+      }
     )
     .toArray();
   if (corps.length === 0) return emptyResult();
