@@ -21,6 +21,7 @@ import { countRoundTrips } from "@/lib/test-utils/roundTripCounter";
 import { BOND_UNIT_FACE_VALUE, type Bond } from "@/lib/db/types/bond";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { KeyedQueue } from "@/lib/turn/settlementLanes";
+import { upcomingSovereignFace, SOVEREIGN_ISSUANCE_INTERVAL_TURNS } from "./rules/sovereignCash";
 import { BASE_DEMAND } from "@/lib/sovereignDefault/constants";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import type { PartialTxEntry } from "@/lib/turn/bondTurnLedger";
@@ -427,7 +428,7 @@ async function runMaturityPhase(
   world: World,
   mode: "perBond" | "wave",
   turn = TURN,
-  options: { batchNovation?: boolean; consolidateRollover?: boolean } = {}
+  options: { fundedQuarter?: boolean; batchNovation?: boolean; consolidateRollover?: boolean } = {}
 ): Promise<{ settled: Map<string, PartialTxEntry[] | null>; trips: number; summary: string }> {
   const counter = countRoundTrips(world.memory);
   const dueBonds = await world.db
@@ -444,7 +445,15 @@ async function runMaturityPhase(
       {}
     )
     .toArray();
-  const live = await loadSovereignMaturityWave(world.db, dueBonds);
+  const live = await loadSovereignMaturityWave(
+    world.db,
+    dueBonds,
+    undefined,
+    undefined,
+    options.fundedQuarter
+      ? upcomingSovereignFace(world.bonds, turn + SOVEREIGN_ISSUANCE_INTERVAL_TURNS)
+      : undefined
+  );
   const build = (bond: Bond): SovereignMaturityPlan | null =>
     world.plans.get(bond._id.toHexString()) ?? null;
   const { maturityPlans, waveLegs } = planSovereignMaturityWave(dueBonds, build);
@@ -489,7 +498,7 @@ async function runMaturityPhase(
           bondCcy: countryOf(bond).currency,
           budgetsWithBankClaims: new Set(live.budgetsWithBankClaims),
           liveTargets,
-          maturityWave: options.batchNovation ? live : undefined,
+          maturityWave: options.batchNovation || options.fundedQuarter ? live : undefined,
           frozenQuote: preFrozen?.get(bond._id.toHexString()),
           consolidateRollover: options.consolidateRollover,
         })
@@ -512,7 +521,7 @@ async function runMaturityPhase(
           bondCcy: countryOf(bond).currency,
           budgetsWithBankClaims: new Set(live.budgetsWithBankClaims),
           liveTargets,
-          maturityWave: options.batchNovation ? live : undefined,
+          maturityWave: options.batchNovation || options.fundedQuarter ? live : undefined,
           consolidateRollover: options.consolidateRollover,
         })
       );
@@ -768,6 +777,46 @@ describe("sovereign maturity wave", () => {
     ]);
     expect(waveReceipts.every((doc) => doc.status === "applied")).toBe(true);
   }, 120_000);
+
+  it.each([true, false])(
+    "pays pool and holders from ample cash, batch %s",
+    async (batchNovation) => {
+      const world = seedWorld(
+        [2, 3].map((publicFloat) => ({
+          countryIndex: 0,
+          holders: [{ kind: "character" as const, units: 1 }],
+          publicFloat,
+        }))
+      );
+      const pool = world.memory.collection("bondMarketPools").docs[0]!;
+      pool.appetiteByCountry = { US: BASE_DEMAND };
+      const budget = world.memory.collection("federalBudget").docs[0]!;
+      budget.debt = { principal: 7_000 };
+      budget.spending = { total: 1_000_280, debtInterest: 280 };
+      const holderCash = () =>
+        world.memory
+          .collection("characters")
+          .docs.reduce((sum, row) => sum + Number(row.cashOnHand), 0);
+      const cashBefore = holderCash();
+      const before = Number(budget.treasuryCashLocal);
+      const options = { batchNovation, fundedQuarter: true, consolidateRollover: batchNovation };
+      const paid = await runMaturityPhase(world, "wave", TURN, options);
+      expect(paid.settled.size).toBe(2);
+      expect(holderCash() - cashBefore).toBeCloseTo(2_000);
+      expect(world.memory.collection("bonds").docs).toHaveLength(2);
+      expect(world.memory.collection("bondMarketPools").docs[0]?.cashLocal).toBe(5_000);
+      expect(world.memory.collection("federalBudget").docs[0]?.treasuryCashLocal).toBe(
+        before - 7_000
+      );
+      expect(world.memory.collection("federalBudget").docs[0]).toMatchObject({
+        debt: { principal: 0 },
+        spending: { debtInterest: 0, total: 1_000_000 },
+      });
+      const after = economicState(world);
+      await runMaturityPhase(world, "wave", TURN, options);
+      expect(economicState(world)).toEqual(after);
+    }
+  );
 
   it("batches two pool novations into one replacement and pays the residual claims", async () => {
     const specs: BondSpec[] = [
