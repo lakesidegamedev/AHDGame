@@ -1,3 +1,4 @@
+import { pillClass } from "@/components/ui/selectedState";
 import { useDeadlineLabel } from "./useDeadlineLabel";
 import { VoteShiftPreview } from "@/components/bills/VoteShiftPreview";
 import type { VoteShiftPreview as VoteShiftPreviewData } from "@/lib/legislature/voteShiftPreview";
@@ -121,15 +122,7 @@ export function VoteBar({
               key={v}
               onClick={() => onVote(v)}
               aria-pressed={myVote === v}
-              className={`min-h-12 flex-1 rounded-lg border py-2 text-body font-medium transition-colors capitalize ${
-                myVote === v
-                  ? v === "for"
-                    ? "border-success/50 bg-success/20 text-success"
-                    : v === "against"
-                      ? "border-error/50 bg-error/20 text-error"
-                      : "border-card-border bg-card-elevated text-muted"
-                  : "border-card-border bg-card text-muted hover:text-foreground hover:border-foreground/20"
-              }`}
+              className={`min-h-12 flex-1 border px-1 py-2 text-body disabled:opacity-50 ${pillClass(myVote === v)} ${myVote === v ? "border-primary" : "border-card-border"}`}
             >
               {v === "for" ? "✓ For" : v === "against" ? "✗ Against" : "– Abstain"}
             </button>

@@ -6,6 +6,7 @@
  * segment chips, and grouping into "This turn / Earlier".
  */
 
+import { pillClass } from "@/components/ui/selectedState";
 import { useReducer, useMemo, useEffect, useRef, useState, useCallback } from "react";
 import { billFromInbox } from "@/lib/inbox/billReturn";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
@@ -647,16 +648,7 @@ export function InboxClient() {
                   setMobileReader(false);
                   setShowHistory(false);
                 }}
-                className={[
-                  "flex min-h-12 min-w-0 items-center justify-center rounded-lg border px-1 py-1 sm:rounded-full sm:px-3.5 lg:min-h-0 text-body font-medium transition-colors motion-reduce:transition-none",
-                  active
-                    ? seg === "action"
-                      ? "border-primary/50 bg-primary/15 text-primary"
-                      : "border-primary/30 bg-primary/10 text-primary"
-                    : seg === "action"
-                      ? "border-card-border bg-card text-muted hover:border-primary/20 hover:text-foreground"
-                      : "border-card-border bg-card text-muted hover:border-primary/20 hover:text-foreground",
-                ].join(" ")}
+                className={`flex min-h-12 min-w-0 items-center justify-center border px-1 py-1 sm:px-3.5 lg:min-h-0 text-body motion-reduce:transition-none ${pillClass(active)} ${active ? "border-primary" : "border-card-border"}`}
               >
                 {segmentLabel(seg)}
                 {(seg === "action" || (seg !== "all" && count > 0)) && (
@@ -690,11 +682,7 @@ export function InboxClient() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setCategoryFilter(cat)}
-                      className={`min-h-12 lg:min-h-0 rounded-full border px-3 py-1 text-body-sm font-medium transition-colors ${
-                        active
-                          ? "border-primary/30 bg-primary/10 text-primary"
-                          : "border-card-border bg-card text-muted hover:text-foreground"
-                      }`}
+                      className={`min-h-12 lg:min-h-0 border px-3 py-1 text-body-sm ${pillClass(active)} ${active ? "border-primary" : "border-card-border"}`}
                     >
                       {cat === "all" ? "All categories" : CATEGORY_VISUALS[cat].label}
                     </button>

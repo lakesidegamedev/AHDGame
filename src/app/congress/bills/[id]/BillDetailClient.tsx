@@ -1,5 +1,6 @@
 "use client";
 
+import { pillClass } from "@/components/ui/selectedState";
 import { SupplyBillTerms } from "@/components/budget/SupplyBillTerms";
 import { SupplyExpirationBanner } from "@/components/budget/SupplyExpirationBanner";
 import { OmnibusAmendmentPanel } from "@/components/budget/OmnibusAmendmentPanel";
@@ -423,11 +424,7 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
                         aria-pressed={bill.myOverrideVote === "for"}
                         onClick={() => sendVote({ action: "veto_override_vote", vote: "for" })}
                         disabled={voting}
-                        className={`min-h-12 flex-1 rounded-lg border py-2 text-body font-medium transition-colors disabled:opacity-50 ${
-                          bill.myOverrideVote === "for"
-                            ? "border-amber-500/60 bg-amber-500/25 text-amber-300"
-                            : "border-amber-500/30 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20"
-                        }`}
+                        className={`min-h-12 flex-1 border px-1 py-2 text-body disabled:opacity-50 ${pillClass(bill.myOverrideVote === "for")} ${bill.myOverrideVote === "for" ? "border-primary" : "border-card-border"}`}
                       >
                         ↑ Vote to override
                       </button>
@@ -435,11 +432,7 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
                         aria-pressed={bill.myOverrideVote === "against"}
                         onClick={() => sendVote({ action: "veto_override_vote", vote: "against" })}
                         disabled={voting}
-                        className={`min-h-12 flex-1 rounded-lg border py-2 text-body font-medium transition-colors disabled:opacity-50 ${
-                          bill.myOverrideVote === "against"
-                            ? "border-card-border/60 bg-card text-foreground"
-                            : "border-card-border bg-card/50 text-muted hover:text-foreground hover:bg-card"
-                        }`}
+                        className={`min-h-12 flex-1 border px-1 py-2 text-body disabled:opacity-50 ${pillClass(bill.myOverrideVote === "against")} ${bill.myOverrideVote === "against" ? "border-primary" : "border-card-border"}`}
                       >
                         ↓ Sustain veto
                       </button>
@@ -550,15 +543,7 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
                                 disabled={voting}
                                 onClick={() => handleVote(false, v)}
                                 aria-pressed={bill.myVote === v}
-                                className={`min-h-12 flex-1 rounded-lg border py-2.5 text-body font-medium capitalize transition-colors disabled:opacity-50 ${
-                                  bill.myVote === v
-                                    ? v === "for"
-                                      ? "border-success/50 bg-success/15 text-success"
-                                      : v === "against"
-                                        ? "border-error/50 bg-error/15 text-error"
-                                        : "border-card-border bg-card-elevated text-foreground"
-                                    : "border-card-border bg-card text-muted hover:border-foreground/20 hover:text-foreground"
-                                }`}
+                                className={`min-h-12 flex-1 border px-1 py-2 text-body disabled:opacity-50 ${pillClass(bill.myVote === v)} ${bill.myVote === v ? "border-primary" : "border-card-border"}`}
                               >
                                 {v === "for" ? "Aye" : v === "against" ? "No" : "Abstain"}
                               </button>
