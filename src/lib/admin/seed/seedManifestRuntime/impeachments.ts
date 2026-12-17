@@ -29,6 +29,11 @@ export const RUNTIME_IMPEACHMENTS: CollectionEntry[] = [
     category: "runtime",
     notes: "UK judicial-review cases spawned by the turn pipeline (ukJrSurpriseTurn).",
   },
+  {
+    name: "japanSupremeCourt",
+    category: "runtime",
+    notes: "Japan’s judicial bench, appeals and decisions. Reset with the world.",
+  },
 
   {
     name: "manifestos",

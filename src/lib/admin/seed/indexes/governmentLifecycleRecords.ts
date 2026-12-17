@@ -163,6 +163,11 @@ const GOVERNMENT_LIFECYCLE_RECORDS_INDEXES: readonly {
     key: { countryId: 1 },
     options: { name: "ukJudicialReviewCases_countryId" },
   },
+  {
+    collection: "japanSupremeCourt",
+    key: { kind: 1, status: 1, closesTurn: 1 },
+    options: { name: "japanSupremeCourt_openDocket" },
+  },
 ];
 
 export async function seedGovernmentLifecycleRecordsIndexes(db: Db, log: (msg: string) => void) {

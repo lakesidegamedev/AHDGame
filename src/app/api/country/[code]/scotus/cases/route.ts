@@ -2,6 +2,10 @@
 // Auth: requireBasicAuth
 // Errors: 400, 401, 404
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import {
+  readJapanSupremeCourt,
+  writeJapanSupremeCourt,
+} from "@/lib/countries/jp/supremeCourt/http";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -33,9 +37,10 @@ interface RouteContext {
 
 export async function GET(request: Request, context: RouteContext) {
   try {
+    const { code } = await context.params;
+    if (countryHasFeature("japanSupremeCourt", code.toUpperCase())) return readJapanSupremeCourt();
     const view = new URL(request.url).searchParams.get("view");
     if (view === "antitrust") {
-      const { code } = await context.params;
       if (!countryHasFeature("supremeCourtDocket", code.toUpperCase())) {
         return errorResponse(404, "Court docket not found.");
       }
@@ -54,7 +59,6 @@ export async function GET(request: Request, context: RouteContext) {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
 
-    const { code } = await context.params;
     const countryId = code.toUpperCase() as CountryId;
     if (!COUNTRY_CONFIGS[countryId]) {
       return errorResponse(404, "Country not found");
@@ -86,6 +90,8 @@ const actionSchema = z.discriminatedUnion("action", [
 export async function POST(request: Request, context: RouteContext) {
   try {
     const { code } = await context.params;
+    if (countryHasFeature("japanSupremeCourt", code.toUpperCase()))
+      return writeJapanSupremeCourt(request);
     if (!countryHasFeature("supremeCourtDocket", code.toUpperCase())) {
       return errorResponse(404, "Court docket not found.");
     }

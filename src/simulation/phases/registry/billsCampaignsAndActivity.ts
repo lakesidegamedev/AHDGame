@@ -5,6 +5,7 @@ import { processCabinetNominationLifecycle } from "@/lib/cabinetNominationLifecy
 import { processFomcNominationLifecycle } from "@/lib/fomcNominationLifecycle";
 import { processScotusTurn } from "@/lib/turn/scotusTurn";
 import { processUkJrSurpriseTurn } from "@/lib/countries/uk/judicialReviewTurn";
+import { resolveJapanCourtTurn } from "@/lib/countries/jp/supremeCourt/turn";
 import { processUkLeadershipChallengeTurn } from "@/lib/countries/uk/ukLeadershipChallengeTurn";
 import { processUkPartyConferenceTurn } from "@/lib/countries/uk/ukPartyConferenceTurn";
 import { processSocialAxisDrift } from "@/lib/turn/socialAxisDrift";
@@ -103,7 +104,16 @@ export function getBillsCampaignsAndActivityPhases(
             () => processStateBillTimers(realNow, undefined, billLifecycleContext),
           ],
           ["cabinetNominations", () => processCabinetNominationLifecycle(realNow)],
-          ["scotusTurn", () => processScotusTurn(gameState.currentTurn, realNow, db)],
+          [
+            "scotusTurn",
+            async () => {
+              const [unitedStates] = await waitForPoliticalWork([
+                processScotusTurn(gameState.currentTurn, realNow, db),
+                resolveJapanCourtTurn(db, gameState.currentTurn, realNow),
+              ] as const);
+              return unitedStates;
+            },
+          ],
           ["ukJrSurpriseTurn", () => processUkJrSurpriseTurn(gameState.currentTurn, db)],
           ["fomcNominations", () => processFomcNominationLifecycle(realNow)],
           [
