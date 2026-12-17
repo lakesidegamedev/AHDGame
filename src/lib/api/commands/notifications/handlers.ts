@@ -212,7 +212,11 @@ export const GET = withNoStore(async (request: Request) => {
           { $match: query },
           {
             $facet: {
-              notifications: [{ $sort: { createdAt: -1 } }, { $skip: offset }, { $limit: limit }],
+              notifications: [
+                { $sort: { createdAt: -1, _id: -1 } },
+                { $skip: offset },
+                { $limit: limit },
+              ],
               total: [{ $count: "count" }],
               // The scoped unread badge is the same match with `read: false`;
               // folding it into this facet removes a second pass over the

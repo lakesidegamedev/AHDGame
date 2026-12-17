@@ -197,7 +197,8 @@ export function InboxClient() {
   const { items, loading, error, refetch } = useInboxData();
   const searchParams = useSearchParams();
   const returnId = searchParams?.get("fromBill") ?? null;
-  const returnedSegment = returnId ? searchParams.get("segment") : null;
+  const actionLink = searchParams?.get("segment") === "action";
+  const returnedSegment = returnId || actionLink ? searchParams?.get("segment") : null;
   const returnedCategory = returnId ? searchParams.get("category") : null;
   const mailLink = searchParams?.get("tab") === "mail";
   const deepLinkId = searchParams?.get("id") ?? null;
@@ -225,7 +226,7 @@ export function InboxClient() {
           "",
       }
     : null;
-  const [showHistory, setShowHistory] = useState(Boolean(returnId));
+  const [showHistory, setShowHistory] = useState(Boolean(returnId || actionLink));
   const [priorityOnly, setPriorityOnly] = useState(false);
   const filterPriority = state.seg === "notifs" && priorityOnly;
   // Mobile: false = rail visible, true = reading pane visible (full-screen).
@@ -305,7 +306,7 @@ export function InboxClient() {
   const [defaultSegSettled, setDefaultSegSettled] = useState(false);
   if (!loading && !defaultSegSettled) {
     setDefaultSegSettled(true);
-    if (!returnId && !mailLink && !deepLinkId && state.seg === "action") {
+    if (!actionLink && !returnId && !mailLink && !deepLinkId && state.seg === "action") {
       const seg = defaultInboxSegment(counts);
       if (seg !== "action") dispatch({ type: "SET_SEG", seg });
     }

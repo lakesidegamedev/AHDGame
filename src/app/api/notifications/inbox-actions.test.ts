@@ -274,7 +274,11 @@ describe("GET notification pagination", () => {
       expect.objectContaining({ $match: expect.any(Object) }),
       {
         $facet: expect.objectContaining({
-          notifications: [{ $sort: { createdAt: -1 } }, { $skip: offset }, { $limit: limit }],
+          notifications: [
+            { $sort: { createdAt: -1, _id: -1 } },
+            { $skip: offset },
+            { $limit: limit },
+          ],
         }),
       },
     ]);

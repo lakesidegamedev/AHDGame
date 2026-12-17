@@ -11,7 +11,8 @@ import {
 } from "@/lib/inbox/inboxItem";
 import { groupMailIntoThreads, type SerializedMail } from "@/lib/inbox/mailThreads";
 
-export const INBOX_NOTIFICATION_LIMIT = 100;
+import { INBOX_NOTIFICATION_LIMIT } from "@/lib/inbox/limits";
+export { INBOX_NOTIFICATION_LIMIT };
 
 export interface InboxCounts {
   all: number;

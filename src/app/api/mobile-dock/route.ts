@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import { loadPageAlerts } from "@/lib/notifications/loadPageAlerts";
+import { loadDockAlerts } from "@/lib/notifications/loadPageAlerts";
 import { NextResponse } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { getDb } from "@/lib/mongodb";
@@ -91,13 +91,14 @@ export async function GET(request: Request) {
     }
 
     const db = await getDb();
-    const [enabledCountries, preset, nameOverrides, t, alerts] = await Promise.all([
-      getEnabledCountryIds().catch(() => COUNTRY_ORDER),
-      getGameStatePreset(db).catch(() => null),
-      loadCountryNameOverrides(db).catch(() => ({})),
-      getTranslations("nav"),
-      loadPageAlerts(db, new ObjectId(nav.user.id)),
-    ]);
+    const [enabledCountries, preset, nameOverrides, t, { alerts, pendingVotes }] =
+      await Promise.all([
+        getEnabledCountryIds().catch(() => COUNTRY_ORDER),
+        getGameStatePreset(db).catch(() => null),
+        loadCountryNameOverrides(db).catch(() => ({})),
+        getTranslations("nav"),
+        loadDockAlerts(db, new ObjectId(nav.user.id)),
+      ]);
     const nt = t as unknown as NavTranslator;
     const activePreset = preset ?? DEFAULT_SEED_PRESET;
     const countryName = (id: CountryId) =>
@@ -203,6 +204,7 @@ export async function GET(request: Request) {
       isImperialMode: nav.isImperialMode,
       singleplayer: nav.user.singleplayer === true,
       unreadCount: nav.unreadCount,
+      pendingVotes,
       profileDisplayName: nav.characterName ?? nav.user.username ?? "",
       switchableCountries: enabledCountries,
       menus: ordered,

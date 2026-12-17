@@ -1,6 +1,7 @@
 {
   "nav": {
     "pageAlerts": {
+      "pendingVotes": "{count, plural, one {# vote to review} other {# votes to review}}",
       "title": "Notifications",
       "unread": "{count} unread",
       "delete": "Delete {title}",

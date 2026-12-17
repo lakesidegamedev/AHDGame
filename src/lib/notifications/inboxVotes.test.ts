@@ -1,6 +1,7 @@
 import { ObjectId } from "mongodb";
 import { expect, it } from "vitest";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
+import { loadDockAlerts, profileVoteCount } from "./loadPageAlerts";
 import { inboxVoteFlags } from "./inboxVotes";
 import type { Notification } from "@/lib/db/types/notifications";
 import { needsInboxAction, notificationToInboxItem } from "@/lib/inbox/inboxItem";
@@ -23,7 +24,7 @@ it("keeps a read vote pending and reconciles a vote from another device using cu
     currentChamber: "senate",
     votingEndsOnTurn: 82,
   };
-  memory.seed("bills", [bill]);
+  const bills = memory.seed("bills", [bill]);
   const row: Notification = {
     _id: new ObjectId(),
     userId,
@@ -45,6 +46,36 @@ it("keeps a read vote pending and reconciles a vote from another device using cu
   };
   const flags = async (rows: Notification[]) =>
     inboxVoteFlags(db, rows, userId, active, new Date());
+  const user = { _id: userId, activeCharacterId: characterId };
+  const users = memory.seed("users", [user]);
+  memory.seed("characters", [{ ...active, userId, createdAt: new Date(0) }]);
+  const notifications = memory.seed("notifications", [
+    row,
+    { ...duplicate, read: true },
+    other,
+    snoozed,
+  ]);
+  expect(await profileVoteCount(db, userId, characterId)).toBe(1);
+  expect(await loadDockAlerts(db, userId)).toEqual({ alerts: [], pendingVotes: 1 });
+  expect(await profileVoteCount(db, userId, new ObjectId())).toBe(0);
+  users.docs[0] = { ...user, notificationPreferences: { mutedTypes: ["bill_vote_open"] } };
+  expect(await profileVoteCount(db, userId, characterId)).toBe(0);
+  users.docs[0] = { ...user, activeCharacterType: "imperial" };
+  expect(await profileVoteCount(db, userId, characterId)).toBe(0);
+  users.docs[0] = user;
+  const previous = notifications.docs;
+  const length = previous.length;
+  memory.seed(
+    "notifications",
+    Array.from({ length: 100 }, (_, index) => ({
+      ...row,
+      _id: new ObjectId(),
+      type: "crisis",
+      createdAt: new Date(row.createdAt.getTime() + index + 1),
+    }))
+  );
+  expect(await profileVoteCount(db, userId, characterId)).toBe(0);
+  previous.splice(length);
   const open = await flags([row, duplicate, other, snoozed]);
   expect(open.get(row._id.toString())).toBe(true);
   expect(open.get(other._id.toString())).toBeUndefined();
@@ -58,11 +89,13 @@ it("keeps a read vote pending and reconciles a vote from another device using cu
   const grouped = await flags([row, whip]);
   expect(grouped.get(whip._id.toString())).toBe(true);
   expect(grouped.get(row._id.toString())).toBe(false);
-  memory.seed("bills", [{ ...bill, votes: { [characterId.toString()]: "against" } }]);
+  bills.docs[0] = { ...bill, votes: { [characterId.toString()]: "against" } };
+  expect(await profileVoteCount(db, userId, characterId)).toBe(0);
+  expect((await loadDockAlerts(db, userId)).pendingVotes).toBe(0);
   const answered = await flags([row, whip]);
   expect(answered.get(row._id.toString())).toBe(false);
   expect(answered.get(whip._id.toString())).toBe(true);
-  memory.seed("bills", [{ ...bill, votingEndsOnTurn: 81 }]);
+  bills.docs[0] = { ...bill, votingEndsOnTurn: 81 };
   expect([...(await flags([row, whip])).values()]).toEqual([false, false]);
 });
 
