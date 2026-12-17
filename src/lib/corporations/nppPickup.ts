@@ -1,3 +1,5 @@
+import { loadForeignOperationsControllers } from "@/lib/corporations/foreignOperationsControlLoader";
+import { activeForeignOperationsRestrictions } from "@/lib/corporations/foreignOperations/store";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { MongoServerError, ObjectId, type Db } from "mongodb";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
@@ -101,13 +103,28 @@ export async function chooseNppPickupReceiver(
     };
   }
 
+  const currentTurn = await getCurrentTurn(db);
+  const restrictions = await activeForeignOperationsRestrictions(db, {
+    hostCountryId: hostCountry as CountryId,
+    sectorType: laneOf(sector),
+    currentTurn,
+  });
+  let eligibleCandidates = candidates;
+  if (restrictions.length) {
+    const restrictedIds = new Set(restrictions.map((row) => row.corporationId.toString()));
+    const controllers = await loadForeignOperationsControllers(db, candidates);
+    eligibleCandidates = candidates.filter(
+      (id) => !controllers.get(id.toString())?.some((controller) => restrictedIds.has(controller))
+    );
+  }
+
   const [inCountry] = await sectors
     .aggregate<{ _id: ObjectId; rows: number }>([
       {
         $match: {
           ...laneFilter(sector),
           countryId: hostCountry,
-          corporationId: { $in: candidates },
+          corporationId: { $in: eligibleCandidates },
         },
       },
       { $group: { _id: "$corporationId", rows: { $sum: 1 } } },
@@ -140,7 +157,7 @@ export async function chooseNppPickupReceiver(
     headquartersState: sector.stateId,
     currencyCode,
     preset,
-    foundedAtTurn: await getCurrentTurn(db),
+    foundedAtTurn: currentTurn,
     now,
   });
   nppCorpIds.push(shell.corpId);
@@ -285,6 +302,7 @@ export async function disposeLeavingSectors(
       countryOwnerId: { $exists: false },
       ownershipState: { $ne: "stateOwned" },
       suspended: { $ne: true },
+      acquisitionSettlementId: { $exists: false },
     });
     const hostByState = new Map(
       (

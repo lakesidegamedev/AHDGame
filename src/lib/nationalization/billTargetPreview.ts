@@ -27,6 +27,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { activeSpecialEconomicZone, isProtectedZoneSite } from "./specialEconomicZone";
 
 export interface SectorPreviewAffectedCorp {
   corporationId: string;
@@ -88,6 +89,7 @@ export async function computeSectorNationalizationPreview(
   let totalCompensationAnchor = 0;
 
   if (scope !== "unowned" && f > 0) {
+    const zone = await activeSpecialEconomicZone(db, countryId);
     const sectors = await corporateSectorsCollection(db)
       .find({ countryId, ...laneFilter })
       .toArray();
@@ -111,8 +113,11 @@ export async function computeSectorNationalizationPreview(
       if (scope === "npp_unowned" && corp.ceoType !== "npp") continue;
       if (isWithinRenationalizeCooldown(corp, currentTurn)) continue;
       let corpAnchor = 0;
+      let sectorCount = 0;
       const regions = new Set<string>();
       for (const sec of corpSectors) {
+        if (isProtectedZoneSite(zone, corp, sec)) continue;
+        sectorCount++;
         corpAnchor += applyTier(
           // Steady-state valuation so the previewed treasury cost matches the
           // payout the engine pays (excludes discretionary growth cost).
@@ -135,12 +140,13 @@ export async function computeSectorNationalizationPreview(
         );
         regions.add(sec.stateId);
       }
+      if (sectorCount === 0) continue;
       totalCompensationAnchor += corpAnchor;
       affectedCorps.push({
         corporationId: corpKey,
         name: corp.name,
         regionCount: regions.size,
-        sectorCount: corpSectors.length,
+        sectorCount,
         estCompensationLocal: toCountryLocal(corpAnchor),
       });
     }

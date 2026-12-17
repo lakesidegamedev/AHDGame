@@ -20,6 +20,9 @@ vi.mock("@/lib/db/sessionDb", async (original) => ({
     work: (tx: import("mongodb").Db) => Promise<unknown>
   ) => work(db),
 }));
+vi.mock("@/lib/corporations/foreignOperations/admission", () => ({
+  foreignOperationBlocked: vi.fn().mockResolvedValue(false),
+}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MongoServerError, ObjectId } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";

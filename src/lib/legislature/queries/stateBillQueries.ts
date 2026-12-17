@@ -612,6 +612,17 @@ export async function getStateLegislatureBillDetail(
     summary: bill.summary,
     ...(bill.supplyPlan ? { supplyPlan: bill.supplyPlan, supplyOutcome: bill.supplyOutcome } : {}),
     ...(bill.supplyStatement ? { supplyStatement: bill.supplyStatement } : {}),
+    ...(bill.redistricting
+      ? {
+          redistricting: {
+            censusYear: bill.redistricting.censusYear,
+            before: bill.redistricting.before,
+            proposed: bill.redistricting.proposed,
+            caps: bill.redistricting.caps,
+            outcome: bill.redistricting.outcome,
+          },
+        }
+      : {}),
     ...(bill.adminProposed ? { adminProposed: true } : {}),
     sponsorId: bill.sponsorId?.toString() ?? null,
     ...(sponsorSequentialId != null ? { sponsorSequentialId } : {}),

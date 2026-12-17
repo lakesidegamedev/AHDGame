@@ -1,3 +1,4 @@
+import { loadNppForeignOperationMarkets } from "./npp/foreignOperationMarkets";
 import { loadLatestStoreSales } from "@/lib/stores/loadStoreSales";
 import {
   resolveCapexLivePriceMap,
@@ -534,6 +535,12 @@ async function processNppCorporationDecisions(
   const { open: openStates, blocked } = openMarketPartition;
   const candidatesByCountry = indexCandidateBuckets(indexStateIdsByCountry(openStates));
   const countryOfState = new Map(states.map((state) => [state._id, state.countryId]));
+  const foreignMarketsByCorp = await loadNppForeignOperationMarkets(
+    db,
+    turn,
+    nppCorps,
+    preloaded?.corporations
+  );
   // Funded-market transition window, for AI use of the free conversion.
   const transitionFirstFundedTurn =
     strategyGate?.producerOpening &&
@@ -1027,6 +1034,7 @@ async function processNppCorporationDecisions(
       const corpFxRate = (corpCurrency && fxByCurrency.get(corpCurrency)) || 1;
       const entryCohortEligible = glutStaggerEligible(corp._id.toString(), turn);
       const criticalLogisticsEligible = criticalLogisticsStaggerEligible(corp._id.toString(), turn);
+      const foreignMarkets = foreignMarketsByCorp.get(corp._id.toString());
       const lane = corporationLane(corp);
       const nppTrack = corp.ceoId ? trackRecordByNppId.get(corp.ceoId.toString()) : undefined;
       const effectiveCeoLevel = corp.ceoPay?.level ?? ceoLevel(lane ? nppTrack?.[lane] : undefined);
@@ -1036,6 +1044,17 @@ async function processNppCorporationDecisions(
         ceoAlignment: corp.ceoPay?.alignment,
         compensationTier: corp.operatorPolicy?.compensationTier,
         cohortStepTurns: parity?.modulus ?? 1,
+        foreignOperationAllowed:
+          corp.acquisitionSettlementId || foreignMarkets
+            ? (stateId, sectorType) => {
+                const country = countryOfState.get(stateId);
+                return (
+                  !corp.acquisitionSettlementId &&
+                  !!country &&
+                  !foreignMarkets?.has(JSON.stringify([country, sectorType]))
+                );
+              }
+            : undefined,
         groupDirection: groupMembership?.eligibleManagementRoots?.has(
           groupMembership.rootByCorpId.get(corp._id.toString()) ?? ""
         )

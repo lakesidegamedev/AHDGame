@@ -136,6 +136,12 @@ const MARKET_AND_TREASURY_RECORDS_INDEXES: readonly {
     key: { sourceCountry: 1, targetCountry: 1, expiresTurn: 1 },
     options: { name: "tradeEmbargoes_source_target_expiry" },
   },
+  // The corporation turn reads standing and still-active restrictions together.
+  {
+    collection: "foreignOperationsRestrictions",
+    key: { expiresTurn: 1 },
+    options: { name: "foreignOperationsRestrictions_expiry" },
+  },
   // Commodity quality refreshes upsert by commodity, and snapshot retention prunes by turn.
   {
     collection: "commodityQuality",

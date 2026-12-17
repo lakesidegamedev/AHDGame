@@ -27,6 +27,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { countryLeaderStatesCollection } from "@/lib/db/repositories/countryLeaderStates";
 import { pendingNationalizationsCollection } from "@/lib/db/repositories/pendingNationalizations";
+import { hasProtectedZoneSite } from "./specialEconomicZone";
 
 export async function applyNationalizeProvision(
   db: Db,
@@ -89,6 +90,8 @@ export async function applyNationalizeProvision(
   const corpSectors = await corporateSectorsCollection(db)
     .find({ corporationId: targetCorp._id })
     .toArray();
+  if (await hasProtectedZoneSite(db, targetCorp, targetSector ? [targetSector] : corpSectors))
+    return;
   const designatedTypes = await getDesignatedSectorTypes(db, countryId);
   const strategicMatch = corpHasStrategicSector(designatedTypes, countryId, corpSectors);
   const topShare = await getTopMarketSharePercent(db, targetCorp, corpSectors);

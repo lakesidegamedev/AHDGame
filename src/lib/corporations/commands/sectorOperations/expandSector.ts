@@ -1,7 +1,10 @@
 import { withCorporateOfficerOrCeo } from "@/lib/api/corporations/corporateOfficerAuth";
 import { currentAutopilotProposal } from "@/lib/corporations/autopilotProposal";
 import { loadFoundingStrategies } from "./foundingStrategies";
-import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
+import {
+  commitSiteCashMutation,
+  ForeignOperationRestricted,
+} from "@/lib/corporations/siteCashMutation";
 import { firstDeliveryTurn } from "@/lib/corporations/buildDelivery";
 import { requireSpendableCorporateCash } from "@/lib/api/corporations/requireSpendableCash";
 import { rejectWhileTurnProcessing } from "./turnGuard";
@@ -82,6 +85,7 @@ const MARKET_ENTRY_STATUS: Record<MarketEntryBlockReason, number> = {
   actions_paused: 403,
   player_control_required: 403,
   command_economy: 403,
+  foreign_restricted: 403,
   already_operating: 400,
   retail_paused: 409,
   insufficient_capital: 400,
@@ -547,6 +551,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
             corporation,
             chargeLocal: costInCorpCapital,
             site: { insert: newSector },
+            newOperation: { stateId, sectorType },
             now,
             ...(autopilotProposalId ? { autopilotFoundProposalId: autopilotProposalId } : {}),
             record: async (tx) => {
@@ -586,6 +591,11 @@ export async function expandSector(request: Request, { params }: RouteParams) {
           if (!paid)
             return errorResponse(409, "Corporate funds or currency changed. Get a new quote.");
         } catch (error) {
+          if (error instanceof ForeignOperationRestricted)
+            return errorResponse(
+              403,
+              "This country restricts your company from starting operations in this industry."
+            );
           if (isCorporateSectorDuplicateKey(error))
             return errorResponse(
               409,

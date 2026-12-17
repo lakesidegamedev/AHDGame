@@ -25,6 +25,8 @@ import { fenceDirectiveHead } from "@/lib/cabinet/directives/headFence";
 import { getHeadOfGovernmentCharacterId } from "@/lib/api/headOfGovernment";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { directiveActionChanged } from "@/lib/cabinet/directives/rules";
+import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
+import { isSpecialEconomicZoneOffice } from "@/lib/nationalization/specialEconomicZone";
 
 const settingSchema = z.object({
   tierSetting: z.string().nullable().optional(),
@@ -131,6 +133,14 @@ export async function POST(request: Request, { params }: RouteParams) {
             "Target country must be player-enabled and different from the home country"
           );
         }
+      }
+
+      if (
+        parsed.data.targetRegionId !== undefined &&
+        isSpecialEconomicZoneOffice(countryId, positionId)
+      ) {
+        const refusal = await fenceEconomicTurn(db);
+        if (refusal) return errorResponse(refusal.status, refusal.error);
       }
 
       if (parsed.data.targetRegionId) {

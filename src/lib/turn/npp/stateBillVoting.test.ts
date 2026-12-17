@@ -112,6 +112,41 @@ function makeCtx(
 }
 
 describe("processStateBillVoting", () => {
+  it.each([
+    ["1", "for"],
+    ["2", "against"],
+    ["", "against"],
+  ])("applies the unwhipped map vote for party %s", async (party, vote) => {
+    const db = makeMockDb();
+    const npp = makeNpp({ party });
+    const bill = makeStateBill({
+      sponsorParty: "1",
+      redistricting: {
+        censusYear: 2000,
+        firstDistrictId: "US_AZ_1",
+        before: [],
+        proposed: [],
+        caps: {
+          canDraw: true,
+          autoNeutralize: false,
+          maxDistrictDeviation: 8,
+          maxPackedDistricts: 1,
+          efficiencyGapCeiling: 0.2,
+        },
+      },
+    });
+    await processStateBillVoting(
+      makeCtx(db, bill, npp, makeOfficial(npp._id), {
+        _id: "AZ",
+        countryId: "US",
+      } as State)
+    );
+    expect(db.collections.stateBills.updateOne).toHaveBeenCalledWith(
+      { _id: bill._id },
+      expect.objectContaining({ $set: expect.objectContaining({ [`votes.npp_${npp._id}`]: vote }) })
+    );
+  });
+
   it("persists stronger government whip pressure while preserving country and party isolation", async () => {
     const run = async (parties: string[]) => {
       const db = makeMockDb();
