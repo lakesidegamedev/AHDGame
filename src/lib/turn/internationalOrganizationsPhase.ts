@@ -629,15 +629,6 @@ async function settleFundedContributionBatch(
               },
             },
           });
-          budgetDebitOps.push({
-            updateOne: {
-              filter: { _id: budgetByCountry.get(countryId)!._id },
-              update: {
-                $inc: { treasuryBalance: -amount },
-                $set: { updatedAt: now },
-              },
-            },
-          });
         } else {
           budgetDebitOps.push({
             updateOne: {
@@ -665,11 +656,13 @@ async function settleFundedContributionBatch(
         if (resetDebits.matchedCount !== resetDebitOps.length)
           throw new ContributionBatchConflict("Organization reset treasuries changed");
       }
-      const debits = await federalBudgetCollection(db).bulkWrite(budgetDebitOps, {
-        ordered: false,
-      });
-      if (debits.matchedCount !== budgetDebitOps.length)
-        throw new ContributionBatchConflict("Organization treasuries changed");
+      if (budgetDebitOps.length) {
+        const debits = await federalBudgetCollection(db).bulkWrite(budgetDebitOps, {
+          ordered: false,
+        });
+        if (debits.matchedCount !== budgetDebitOps.length)
+          throw new ContributionBatchConflict("Organization treasuries changed");
+      }
       const credits = await organizationFundsCollection(db).bulkWrite(
         [...creditByOrg].map(([organizationId, amount]) => {
           const fund = fundByOrg.get(organizationId);

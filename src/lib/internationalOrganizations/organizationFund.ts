@@ -280,12 +280,14 @@ async function chargeOrganizationDuesWork(
               members.map(({ move }) => move),
               batch
             ),
-            ...members.map(({ member, move }) => ({
-              collection: "federalBudget",
-              filter: { countryId: member.countryId },
-              update: { $inc: { treasuryBalance: -move.source.amount } },
-              note: "Update signed fiscal position after dues",
-            })),
+            ...members
+              .filter(({ move }) => move.source.collection === "federalBudget")
+              .map(({ member, move }) => ({
+                collection: "federalBudget",
+                filter: { countryId: member.countryId },
+                update: { $inc: { treasuryBalance: -move.source.amount } },
+                note: "Update signed fiscal position after dues",
+              })),
           ],
           event: {
             kind: "monetary.executed",
