@@ -46,6 +46,7 @@ export const PARTY_FIELD_CONTRACT: PartyFieldContract = Object.freeze({
   color: seed(SEEDED),
   economicPosition: seed(SEEDED),
   socialPosition: seed(SEEDED),
+  ideologyShiftBaseline: clear(WORLD),
   tier: seed("Seed tier for the preset; the tier turn only moves it from there."),
   regimeStatus: seed(SEEDED),
   transactionApprovalMode: seed(SEEDED),

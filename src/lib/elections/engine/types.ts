@@ -50,6 +50,7 @@ export interface EnrichedCandidate {
   /** When present, appeal uses average of party and candidate positions */
   partyEcon?: number;
   partySocial?: number;
+  ideologyReaction?: import("@/lib/parties/rules/ideologyReaction").ActiveIdeologyReaction;
   /** Per-bucket approval modifiers (-100 to +100) for effective favorability, keyed by electorate unit id. */
   bucketApprovals?: Record<string, number>;
   /**

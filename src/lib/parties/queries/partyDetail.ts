@@ -1,3 +1,4 @@
+import { activeIdeologyReaction } from "@/lib/parties/rules/ideologyReaction";
 import { hasActiveInterimChair } from "@/lib/parties/interimChair";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { loadCampaignPriceLevel } from "@/lib/campaigns/campaignCurrency";
@@ -461,6 +462,11 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     discordInviteUrl: party.discordInviteUrl ?? null,
     economicPosition: party.economicPosition,
     socialPosition: party.socialPosition,
+    ideologyReactionTurnsRemaining: activeIdeologyReaction(
+      party.ideologyShiftBaseline,
+      party,
+      currentTurn
+    )?.turnsRemaining,
     // The visible leaders already exclude banned holders, so the figure the
     // client shows is the one the server enforces.
     seatedOfficers: countDistinctOfficers([chair?.id, viceChair?.id, treasurer?.id]),
