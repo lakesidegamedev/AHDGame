@@ -120,7 +120,7 @@ import { getNationalNpiOrdinalRank } from "@/lib/character/nationalNpiOrdinalRan
 import { getFinancialData } from "@/lib/character/financialData";
 import { unionContributionIncomePerTurn } from "@/lib/unions/unionContributionIncome";
 import { ACTION_HOARDING_THRESHOLD } from "@/lib/actions/recommendationsConstants";
-import { isPatreonActive } from "@/lib/db/types/patreon";
+import { isPatreonActive, resolveVisibleProfileBorder } from "@/lib/db/types/patreon";
 import { resolveMemberSince } from "@/lib/character/memberSince";
 import { isAdditionalCharacter } from "@/lib/character/additionalCharacter";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
@@ -444,7 +444,11 @@ async function getCharacterData(firstStepsRequested: boolean) {
     patreonTier: supporterActive ? (viewerUser?.patreonTier ?? null) : null,
     patreonExpiresAt: supporterActive ? (viewerUser?.patreonExpiresAt ?? null) : null,
     patreonSince: supporterActive ? (viewerUser?.patreonSince ?? null) : null,
-    patreonProfileBorder: supporterActive ? (viewerUser?.patreonProfileBorder ?? null) : null,
+    patreonProfileBorder: resolveVisibleProfileBorder(viewerUser?.patreonProfileBorder, {
+      tier: viewerUser?.patreonTier ?? null,
+      isActive: supporterActive,
+      isAdmin: Boolean(viewerUser?.role === "admin" || viewerUser?.isAdmin),
+    }),
     supporterProvider: supporterActive ? (viewerUser?.supporterProvider ?? null) : null,
     countrySlug: charCountryId?.toLowerCase() ?? "us",
     partyNames,

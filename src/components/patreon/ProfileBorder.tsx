@@ -155,6 +155,78 @@ function renderAnimatedBorderLayer(
           />
         </>
       );
+    case "snowfall-glow":
+      return (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[-26%] animate-spin [animation-duration:13s]"
+            style={{
+              background:
+                "radial-gradient(circle at 50% 6%, rgba(240,249,255,0.98) 0%, rgba(186,230,253,0.4) 5%, transparent 11%), radial-gradient(circle at 84% 28%, rgba(255,255,255,0.95) 0%, rgba(186,230,253,0.3) 4%, transparent 9%), radial-gradient(circle at 88% 72%, rgba(224,242,254,0.95) 0%, rgba(125,211,252,0.3) 5%, transparent 10%), radial-gradient(circle at 50% 94%, rgba(255,255,255,0.96) 0%, rgba(186,230,253,0.32) 4%, transparent 10%), radial-gradient(circle at 14% 72%, rgba(224,242,254,0.92) 0%, rgba(125,211,252,0.28) 5%, transparent 10%), radial-gradient(circle at 16% 28%, rgba(255,255,255,0.94) 0%, rgba(186,230,253,0.3) 4%, transparent 9%)",
+              filter: "blur(1.2px)",
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[2px] animate-pulse"
+            style={{
+              boxShadow: "0 0 18px rgba(125,211,252,0.3), inset 0 0 0 1px rgba(224,242,254,0.45)",
+            }}
+          />
+        </>
+      );
+    case "twinkle-lights":
+      return (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[-28%] animate-spin [animation-duration:9.5s]"
+            style={{
+              background:
+                "radial-gradient(circle at 50% 8%, rgba(239,68,68,0.98) 0%, rgba(248,113,113,0.34) 9%, transparent 16%), radial-gradient(circle at 86% 32%, rgba(34,197,94,0.96) 0%, rgba(74,222,128,0.32) 9%, transparent 16%), radial-gradient(circle at 86% 68%, rgba(251,191,36,0.98) 0%, rgba(253,224,71,0.34) 9%, transparent 16%), radial-gradient(circle at 50% 92%, rgba(56,189,248,0.96) 0%, rgba(125,211,252,0.34) 9%, transparent 16%), radial-gradient(circle at 14% 68%, rgba(239,68,68,0.96) 0%, rgba(248,113,113,0.32) 9%, transparent 16%), radial-gradient(circle at 14% 32%, rgba(251,191,36,0.96) 0%, rgba(253,224,71,0.32) 9%, transparent 16%)",
+              filter: "blur(4px)",
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[1px] animate-pulse"
+            style={{
+              boxShadow: "0 0 18px rgba(251,191,36,0.22), inset 0 0 0 1px rgba(255,255,255,0.22)",
+            }}
+          />
+        </>
+      );
+    case "northern-solstice":
+      return (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[-24%] animate-spin [animation-duration:8.5s]"
+            style={{
+              background:
+                "conic-gradient(from 0deg, rgba(16,185,129,0.92), rgba(56,189,248,0.88), rgba(251,191,36,0.9), rgba(22,101,52,0.55), rgba(16,185,129,0.92))",
+              filter: "blur(7px) saturate(1.18)",
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[-18%] animate-spin [animation-duration:14s] [animation-direction:reverse]"
+            style={{
+              background:
+                "radial-gradient(circle at 50% 5%, rgba(255,251,235,0.98) 0%, rgba(253,224,71,0.35) 5%, transparent 11%), radial-gradient(circle at 90% 50%, rgba(167,243,208,0.95) 0%, rgba(167,243,208,0.28) 5%, transparent 11%), radial-gradient(circle at 50% 95%, rgba(186,230,253,0.95) 0%, rgba(186,230,253,0.28) 5%, transparent 11%), radial-gradient(circle at 10% 50%, rgba(255,251,235,0.95) 0%, rgba(253,224,71,0.3) 5%, transparent 11%)",
+              filter: "blur(1.5px)",
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[2px]"
+            style={{
+              boxShadow: "0 0 22px rgba(52,211,153,0.32), inset 0 0 0 1px rgba(254,243,199,0.45)",
+            }}
+          />
+        </>
+      );
     default:
       return null;
   }
@@ -185,6 +257,7 @@ export function ProfileBorder({
     "gallery-frame",
     "silver-frame",
     "obsidian-frame",
+    "gilded-wreath",
   ].includes(borderKey);
   const isAnimatedBorder = [
     "comet",
@@ -196,6 +269,9 @@ export function ProfileBorder({
     "starlight",
     "pulse",
     "spotlight",
+    "snowfall-glow",
+    "twinkle-lights",
+    "northern-solstice",
   ].includes(borderKey);
   const sm = size === "sm";
   const outerClassName = `inline-flex ${sm ? "shadow-sm" : "shadow-lg"} ${
@@ -311,6 +387,56 @@ export function ProfileBorder({
       break;
     case "cosmic-nebula":
       outerStyle.background = "linear-gradient(135deg, #0ea5e9, #6366f1, #ec4899)";
+      break;
+    case "winter-evergreen":
+      outerStyle.background =
+        "linear-gradient(135deg, #14532d 0%, #1d6f42 42%, #991b1b 78%, #14532d 100%)";
+      outerStyle.boxShadow =
+        "inset 0 0 0 1px rgba(240,253,244,0.28), 0 0 16px rgba(22,101,52,0.32)";
+      break;
+    case "frost-glass":
+      outerStyle.background =
+        "linear-gradient(135deg, #bae6fd 0%, #f8fafc 35%, #7dd3fc 70%, #e0f2fe 100%)";
+      outerStyle.boxShadow =
+        "inset 0 0 0 1px rgba(255,255,255,0.55), 0 0 18px rgba(125,211,252,0.35)";
+      break;
+    case "holiday-gold":
+      outerStyle.background =
+        "linear-gradient(135deg, #9f1239 0%, #e6b84c 48%, #fef08a 62%, #881337 100%)";
+      outerStyle.boxShadow =
+        "inset 0 0 0 1px rgba(254,243,199,0.4), 0 0 16px rgba(230,184,76,0.28)";
+      break;
+    case "holly-velvet":
+      outerStyle.background =
+        "repeating-linear-gradient(135deg, #7f1d1d 0px, #7f1d1d 8px, #14532d 8px, #14532d 16px, #b45309 16px, #b45309 18px)";
+      outerStyle.boxShadow =
+        "inset 0 0 0 1px rgba(254,243,199,0.25), 0 8px 20px rgba(127,29,29,0.34)";
+      break;
+    case "candycane-stripe":
+      outerStyle.background =
+        "repeating-linear-gradient(135deg, #dc2626 0px, #dc2626 7px, #f8fafc 7px, #f8fafc 14px)";
+      outerStyle.boxShadow = "inset 0 0 0 1px rgba(255,255,255,0.5), 0 0 16px rgba(220,38,38,0.26)";
+      break;
+    case "snowfall-glow":
+      outerStyle.background =
+        "linear-gradient(135deg, rgba(15,23,42,0.96), rgba(30,64,175,0.72), rgba(14,116,144,0.88))";
+      outerStyle.boxShadow = "0 0 22px rgba(125,211,252,0.26)";
+      break;
+    case "twinkle-lights":
+      outerStyle.background =
+        "linear-gradient(135deg, rgba(17,24,39,0.96), rgba(30,41,59,0.94), rgba(17,24,39,0.96))";
+      outerStyle.boxShadow = "0 0 22px rgba(251,191,36,0.2)";
+      break;
+    case "gilded-wreath":
+      outerStyle.background =
+        "linear-gradient(135deg, #14532d, #e6b84c 18%, #166534 36%, #fef3c7 50%, #991b1b 66%, #d4af37 82%, #14532d)";
+      outerStyle.boxShadow =
+        "inset 0 0 0 1px rgba(254,243,199,0.4), inset 0 0 0 4px rgba(20,83,45,0.42), 0 12px 24px rgba(0,0,0,0.36)";
+      break;
+    case "northern-solstice":
+      outerStyle.background =
+        "linear-gradient(135deg, rgba(6,78,59,0.96), rgba(14,116,144,0.88), rgba(180,83,9,0.85))";
+      outerStyle.boxShadow = "0 0 26px rgba(52,211,153,0.3)";
       break;
   }
 
