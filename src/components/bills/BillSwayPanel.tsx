@@ -5,14 +5,22 @@ import Link from "next/link";
 import { Button } from "@/components/ui";
 import { useToast } from "@/contexts/ToastContext";
 import { apiErrorText } from "@/lib/errors/catalog";
+import {
+  entityHref,
+  swayDirectionLabel,
+  swayModeDescription,
+  swayModeLabel,
+  swayStatusLabel,
+} from "@/lib/pacs/labels";
 import { formatCount } from "@/lib/ui/numbers";
 
 interface SwayOfferRow {
   offerId: string;
   groupId: string;
   groupName: string;
-  targetName: string;
   targetKind: "character" | "npp";
+  targetId: string;
+  targetName: string;
   direction: "for" | "against";
   mode: "conditional" | "upfront";
   amount: number;
@@ -23,6 +31,7 @@ interface SwayOfferRow {
 
 interface PendingOffer {
   offerId: string;
+  groupId: string;
   groupName: string;
   direction: "for" | "against";
   mode: "conditional" | "upfront";
@@ -33,6 +42,26 @@ interface PendingOffer {
 interface SwayState {
   offers: SwayOfferRow[];
   pendingForViewer: PendingOffer[];
+}
+
+function LinkedName({
+  name,
+  kind,
+  id,
+  className = "font-medium text-primary-ink hover:underline",
+}: {
+  name: string;
+  kind: string | null | undefined;
+  id: string | null | undefined;
+  className?: string;
+}) {
+  const href = entityHref(kind, id);
+  if (!href) return <span className="font-medium text-foreground">{name}</span>;
+  return (
+    <Link href={href} className={className}>
+      {name}
+    </Link>
+  );
 }
 
 export function BillSwayPanel({ billId }: { billId: string }) {
@@ -66,10 +95,10 @@ export function BillSwayPanel({ billId }: { billId: string }) {
         showToast(apiErrorText(json, "Could not respond to the offer"), "error");
         return;
       }
-      showToast(action === "accept" ? "Sway offer accepted." : "Sway offer rejected.");
+      showToast(action === "accept" ? "Offer accepted." : "Offer rejected.");
       await load();
     } catch {
-      showToast("Network error - please try again", "error");
+      showToast("Network error. Please try again.", "error");
     } finally {
       setBusy(false);
     }
@@ -79,44 +108,64 @@ export function BillSwayPanel({ billId }: { billId: string }) {
 
   return (
     <section
-      className="rounded-xl border border-card-border bg-card p-4"
+      className="rounded-xl border border-card-border bg-card p-4 sm:p-5"
       aria-label="Lobbying on this bill"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-body-lg font-semibold text-foreground">Interest group lobbying</h2>
-        <Link href="/pacs" className="text-body-sm underline">
-          PACs and lobbies
+        <h2 className="text-body-lg font-semibold text-foreground">Group lobbying on this bill</h2>
+        <Link href="/pacs" className="text-body-sm font-medium text-primary-ink hover:underline">
+          All PACs and groups
         </Link>
       </div>
       <p className="mt-1 text-body-sm text-muted">
-        Disclosed lobby offers to vote on this bill. Conditional offers pay only on the pledged
-        vote; upfront offers pay immediately and damage the relationship if the vote breaks.
+        These are disclosed offers from political groups. A conditional offer pays only if the final
+        vote matches the pledge. An upfront offer pays immediately and damages the group&apos;s
+        relationship with the legislator if the pledge is broken.
       </p>
 
       {state.pendingForViewer.length > 0 && (
-        <div className="mt-3 space-y-2 rounded-lg border border-card-border/70 p-3">
-          <div className="text-body-sm font-medium text-foreground">Offers addressed to you</div>
+        <div className="mt-4 space-y-3 rounded-lg border border-primary/35 bg-primary/5 p-3 sm:p-4">
+          <h3 className="text-body-lg font-semibold text-foreground">
+            Offers waiting for your answer
+          </h3>
           {state.pendingForViewer.map((offer) => (
-            <div key={offer.offerId} className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-body-sm text-muted">
-                {offer.groupName} offers {formatCount(offer.amount)} to vote {offer.direction} (
-                {offer.mode})
-              </span>
-              <div className="flex gap-2">
+            <div
+              key={offer.offerId}
+              className="flex flex-col gap-3 border-t border-card-border pt-3 first:border-t-0 first:pt-0 sm:flex-row sm:items-start sm:justify-between"
+            >
+              <div className="min-w-0 space-y-1">
+                <p className="text-body text-foreground">
+                  <Link
+                    href={`/pacs/${offer.groupId}`}
+                    className="font-semibold text-primary-ink hover:underline"
+                  >
+                    {offer.groupName}
+                  </Link>{" "}
+                  offers{" "}
+                  <span className="font-semibold tabular-nums">{formatCount(offer.amount)}</span> to{" "}
+                  {swayDirectionLabel(offer.direction).toLowerCase()} on this bill.
+                </p>
+                <p className="text-body-sm text-muted">
+                  {swayModeLabel(offer.mode)}. {swayModeDescription(offer.mode)}
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-2">
                 <Button
                   type="button"
+                  size="lg"
                   disabled={busy}
                   onClick={() => void respond(offer.offerId, "accept")}
                 >
-                  Accept
+                  Accept offer
                 </Button>
                 <Button
                   type="button"
+                  size="lg"
                   disabled={busy}
                   onClick={() => void respond(offer.offerId, "reject")}
                   variant="secondary"
                 >
-                  Reject
+                  Reject offer
                 </Button>
               </div>
             </div>
@@ -124,34 +173,51 @@ export function BillSwayPanel({ billId }: { billId: string }) {
         </div>
       )}
 
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full text-body-sm">
-          <thead>
-            <tr className="text-left text-muted">
-              <th className="pr-3">Group</th>
-              <th className="pr-3">Legislator</th>
-              <th className="pr-3">Pledge</th>
-              <th className="pr-3">Amount</th>
-              <th className="pr-3">Mode</th>
-              <th className="pr-3">Status</th>
-              <th>Turn</th>
-            </tr>
-          </thead>
-          <tbody>
+      {state.offers.length > 0 && (
+        <div className="mt-4 space-y-2">
+          <h3 className="text-body-lg font-semibold text-foreground">All offers on this bill</h3>
+          <ul className="divide-y divide-card-border border-y border-card-border">
             {state.offers.map((offer) => (
-              <tr key={offer.offerId} className="border-t border-card-border">
-                <td className="pr-3">{offer.groupName}</td>
-                <td className="pr-3">{offer.targetName}</td>
-                <td className="pr-3">{offer.direction}</td>
-                <td className="pr-3 tabular-nums">{formatCount(offer.amount)}</td>
-                <td className="pr-3">{offer.mode}</td>
-                <td className="pr-3">{offer.status}</td>
-                <td className="tabular-nums">{offer.resolvedTurn ?? offer.createdTurn}</td>
-              </tr>
+              <li
+                key={offer.offerId}
+                className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+              >
+                <div className="min-w-0 space-y-1">
+                  <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-body-sm text-foreground">
+                    <Link
+                      href={`/pacs/${offer.groupId}`}
+                      className="font-semibold text-primary-ink hover:underline"
+                    >
+                      {offer.groupName}
+                    </Link>
+                    <span className="text-muted">pledges</span>
+                    <LinkedName
+                      name={offer.targetName}
+                      kind={offer.targetKind}
+                      id={offer.targetId}
+                    />
+                    <span className="text-muted">
+                      to {swayDirectionLabel(offer.direction).toLowerCase()}
+                    </span>
+                  </p>
+                  <p className="text-body-sm text-muted">
+                    Payment: {swayModeLabel(offer.mode)} · Turn{" "}
+                    {offer.resolvedTurn ?? offer.createdTurn}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center justify-between gap-4 sm:flex-col sm:items-end sm:justify-start sm:gap-1">
+                  <span className="text-body font-semibold tabular-nums">
+                    {formatCount(offer.amount)}
+                  </span>
+                  <span className="rounded-md border border-card-border px-2 py-0.5 text-body-sm text-muted">
+                    {swayStatusLabel(offer.status)}
+                  </span>
+                </div>
+              </li>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

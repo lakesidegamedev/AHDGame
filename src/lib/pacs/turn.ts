@@ -525,7 +525,7 @@ async function settlePoliticalGroupsTurn(
             actorKind: "npp",
             actorId: corp.ceoId,
             actorName: corp.name,
-            memo: `Aligned NPP corporation income from ${corp.name}`,
+            memo: `Aligned company support from ${corp.name}`,
           })
         );
         alignedNppIncomeCount++;
