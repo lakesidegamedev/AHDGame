@@ -38,7 +38,9 @@ describe("settlement phase read snapshots", () => {
     const target = vi.spyOn(accounts, "findOne");
     const journal = vi.spyOn(f.memory.collection("bankMoneyMoves"), "findOne");
 
-    expect((await applyMoneyMove(f.db, f.move("fresh"))).status).toBe("applied");
+    expect((await applyMoneyMove(f.db, f.move("fresh"), { reuseCashPreflight: true })).status).toBe(
+      "applied"
+    );
 
     expect(precision).toHaveBeenCalledTimes(1);
     expect(target).not.toHaveBeenCalled();
@@ -56,7 +58,9 @@ describe("settlement phase read snapshots", () => {
       return result;
     });
 
-    expect((await applyMoneyMove(f.db, f.move("race"))).status).toBe("applied");
+    expect((await applyMoneyMove(f.db, f.move("race"), { reuseCashPreflight: true })).status).toBe(
+      "applied"
+    );
     expect(f.memory.collection("accounts").docs[0]).toMatchObject({
       balance: 10,
       moneyMoveRevision: 1,
@@ -81,7 +85,9 @@ describe("settlement phase read snapshots", () => {
       return result;
     });
 
-    expect((await applyMoneyMove(f.db, f.move("next"))).status).toBe("applied");
+    expect((await applyMoneyMove(f.db, f.move("next"), { reuseCashPreflight: true })).status).toBe(
+      "applied"
+    );
     expect(accounts.docs[0]).toMatchObject({ balance: 10, moneyMoveRevision: 2 });
   });
 

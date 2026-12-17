@@ -360,6 +360,12 @@ export async function completeMoneyMove(
   );
 }
 
+interface MoneyMoveOptions {
+  onCreditsAcknowledged?: () => void;
+  /** Reuse complete pre-claim target metadata for individual legs of a fresh transfer. */
+  reuseCashPreflight?: boolean;
+}
+
 /**
  * Claim the key, then move the money.
  *
@@ -369,7 +375,7 @@ export async function completeMoneyMove(
 export async function applyMoneyMove(
   db: Db,
   move: MoneyMove,
-  options?: { onCreditsAcknowledged?: () => void }
+  options?: MoneyMoveOptions
 ): Promise<MoneyMoveResult> {
   const valuationError = moneyMoveValuationError(move.legs);
   const invalid = move.legs.find((leg) => {
@@ -1125,7 +1131,7 @@ async function executeMoneyMove(
   claimed?: MoneyMoveRecord,
   claimedReadEpoch?: number,
   preflightRows?: PreflightTargetRows,
-  options?: { onCreditsAcknowledged?: () => void }
+  options?: MoneyMoveOptions
 ): Promise<MoneyMoveResult> {
   const records = bankMoneyMovesCollection<MoneyMoveRecord>(db);
   const readEpoch = claimed ? claimedReadEpoch : settlementReadEpoch();
@@ -1206,7 +1212,10 @@ async function executeMoneyMove(
   // The precision rows predate the fresh claim even outside a phase snapshot.
   // Limit that shortcut to distinct targets. Recovery and retries read live proof.
   const legSnapshot =
-    readEpoch !== undefined || (individualPreflightRows && lastUseByTarget.size === order.length)
+    readEpoch !== undefined ||
+    (options?.reuseCashPreflight &&
+      individualPreflightRows &&
+      lastUseByTarget.size === order.length)
       ? { record, epoch: readEpoch, rows: individualPreflightRows }
       : undefined;
   const canOverlapUnsets = !resuming && !boundSession(db);
