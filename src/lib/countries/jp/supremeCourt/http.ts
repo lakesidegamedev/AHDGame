@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import { requireBasicAuth, requireHumanSessionWithCharacter } from "@/lib/api/requireAuth";
+import { requireAuth, requireHumanSessionWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { getDb } from "@/lib/mongodb";
@@ -34,7 +34,7 @@ const schema = z.discriminatedUnion("action", [
 
 export async function readJapanSupremeCourt() {
   try {
-    const auth = await requireBasicAuth();
+    const auth = await requireAuth();
     if (!auth.ok) return auth.response;
     return NextResponse.json(
       await getJapanCourtView(await getDb(), auth.user.character ?? undefined),
