@@ -286,6 +286,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         : Boolean(election.primaryEndTime && now > new Date(election.primaryEndTime));
     const electionCountry = (election.countryId ?? COUNTRY_CONFIGS.US.id) as CountryId;
     const usKind = usCandidacyKind(electionCountry, election.electionType);
+    const entry = usKind === null ? undefined : { election, currentTurn, now };
     // Nationwide directly-elected executive races (US president, IE uachtarán)
     // use the country code as `state` and don't follow the per-region home-state
     // restriction. Parliamentary executives (PMs, chancellors, taoisigh) are
@@ -541,7 +542,7 @@ export async function POST(request: Request, { params }: RouteParams) {
           transactionDb,
           character._id,
           electionObjectId,
-          usKind !== null ? { election, currentTurn, now } : undefined
+          entry
         );
         if (blocking) {
           const { election: conflictElection } = blocking;
