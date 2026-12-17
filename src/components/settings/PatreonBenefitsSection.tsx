@@ -3,13 +3,18 @@
 import { apiErrorText } from "@/lib/errors/catalog";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { PATREON_BORDER_OPTIONS, PATREON_HIGHLIGHT_COLORS } from "@/lib/db/types/patreon";
+import {
+  PATREON_BORDER_OPTIONS,
+  PATREON_HIGHLIGHT_COLORS,
+  getBorderRequiredTier,
+} from "@/lib/db/types/patreon";
 import type {
   PatreonBorderOption,
   ProfileBorderKey,
   PatreonTier,
   SupporterProvider,
 } from "@/lib/db/types/patreon";
+import { useHolidaySeason } from "@/lib/ui/holidaySeason";
 import { ProfileBorder } from "@/components/patreon/ProfileBorder";
 import { LocalTime } from "@/components/time/LocalTime";
 import { fetchJson } from "@/lib/observability/fetchJson";
@@ -37,7 +42,6 @@ const PATREON_SUBSCRIBE_URL =
   process.env.NEXT_PUBLIC_PATREON_URL ?? "https://www.patreon.com/cw/AHouseDividedGame/membership";
 const LAKESIDE_ACCOUNT_URL = "https://lakesidegames.net/account";
 const DISCORD_URL = "https://discord.gg/DmF8zJJuqN";
-const SUPPORTER_GROUPS = new Set(["default", "static"]);
 const SURFACE_CLASS =
   "relative overflow-hidden rounded-3xl border border-card-border/80 bg-gradient-to-br from-card via-card to-card-elevated/55 shadow-sm";
 
@@ -50,13 +54,12 @@ function formatTierLabel(tier: PatreonTier): string {
 
 function getAccessLevel(
   state: PatreonState | null | undefined
-): "signed-out" | "guest" | "supporter" | "supporter-plus" {
+): "signed-out" | "guest" | "supporter" | "supporter-plus" | "supporter-plus-plus" {
   if (state === undefined) return "signed-out";
-  if (state?.isAdmin) return "supporter-plus";
+  if (state?.isAdmin) return "supporter-plus-plus";
   if (!state?.isPatronActive || state.patreonTier === null) return "guest";
-  // Supporter++ unlocks everything Supporter+ does.
-  if (state.patreonTier === "supporter-plus" || state.patreonTier === "supporter-plus-plus")
-    return "supporter-plus";
+  if (state.patreonTier === "supporter-plus-plus") return "supporter-plus-plus";
+  if (state.patreonTier === "supporter-plus") return "supporter-plus";
   return "supporter";
 }
 
@@ -64,9 +67,40 @@ function isBorderUnlocked(
   option: PatreonBorderOption,
   accessLevel: ReturnType<typeof getAccessLevel>
 ) {
-  if (accessLevel === "supporter-plus") return true;
-  if (accessLevel === "supporter") return SUPPORTER_GROUPS.has(option.group);
+  if (accessLevel === "signed-out") return false;
+  const required = getBorderRequiredTier(option);
+  if (required === "free") return true;
+  if (accessLevel === "supporter-plus-plus") return true;
+  if (accessLevel === "supporter-plus") return required !== "supporter-plus-plus";
+  if (accessLevel === "supporter") return required === "supporter";
   return false;
+}
+
+function borderSubtitle(option: PatreonBorderOption): string {
+  if (option.seasonal === "winter") {
+    const required = getBorderRequiredTier(option);
+    if (required === "free") return "Free for everyone during the winter holidays.";
+    if (required === "supporter") return "Supporter winter holiday border.";
+    if (required === "supporter-plus") return "Supporter+ animated/frame holiday border.";
+    return "Champion exclusive winter holiday border.";
+  }
+  return option.tintable ? "Uses your selected tint color." : "Fixed theme style.";
+}
+
+function borderLockLabel(
+  option: PatreonBorderOption,
+  accessLevel: ReturnType<typeof getAccessLevel>
+): string {
+  const required = getBorderRequiredTier(option);
+  if (accessLevel === "signed-out") return "Sign in to equip";
+  if (required === "supporter-plus-plus") return "Champion only";
+  if (required === "supporter-plus") {
+    if (accessLevel === "supporter") return "Supporter+ only";
+    if (option.group === "animated") return "Supporter+ animated";
+    if (option.group === "frame") return "Supporter+ frames";
+    return "Supporter+ only";
+  }
+  return "Supporter unlock";
 }
 
 function FrostedOverlay({
@@ -217,18 +251,26 @@ export function PatreonBenefitsSection() {
       .catch(() => undefined);
   }, []);
 
+  const isHolidaySeason = useHolidaySeason();
+  const showSeasonalBorders = isHolidaySeason || Boolean(state?.isAdmin);
+
   const groups = useMemo(
     () => [
+      ...(showSeasonalBorders
+        ? [{ id: "seasonal", label: "Winter Holiday (Dec 1 to Jan 6)" }]
+        : []),
       { id: "default", label: "Default" },
       { id: "static", label: "Tinted static" },
       { id: "animated", label: "Animated" },
       { id: "frame", label: "Frames" },
     ],
-    []
+    [showSeasonalBorders]
   );
 
   async function save(patch: Partial<PatreonState>) {
-    if (!state?.isPatronActive) return;
+    if (!state) return;
+    const isBorderOnlyPatch = Object.keys(patch).length === 1 && "patreonProfileBorder" in patch;
+    if (!state.isPatronActive && !state.isAdmin && !isBorderOnlyPatch) return;
 
     const next = { ...state, ...patch };
     setState(next);
@@ -462,8 +504,9 @@ export function PatreonBenefitsSection() {
         <div>
           <label className="block text-heading font-semibold text-foreground">Profile border</label>
           <p className="mt-1 text-body text-muted">
-            Supporter unlocks default and tinted static borders. Supporter+ unlocks animated borders
-            and frame styles.
+            Everyone gets free seasonal holiday borders during the winter window. Supporter unlocks
+            default, tinted static, and festive borders; Supporter+ unlocks animated and frame
+            borders; Champion unlocks exclusive seasonal styles.
           </p>
         </div>
 
@@ -484,7 +527,7 @@ export function PatreonBenefitsSection() {
                     <div key={option.key} className="relative overflow-hidden rounded-2xl">
                       <button
                         type="button"
-                        disabled={!unlocked || !state?.isPatronActive}
+                        disabled={!unlocked}
                         onClick={() =>
                           void save({
                             patreonProfileBorder: selected ? null : option.key,
@@ -505,22 +548,14 @@ export function PatreonBenefitsSection() {
                         </div>
                         <p className="text-body font-medium text-foreground">{option.label}</p>
                         <p className="mt-1 text-body-sm leading-relaxed text-muted">
-                          {option.tintable
-                            ? "Uses your selected tint color."
-                            : "Fixed theme style."}
+                          {borderSubtitle(option)}
                         </p>
                       </button>
 
                       {showLock && (
                         <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-2xl bg-background/38 backdrop-blur-[2px]">
                           <div className="rounded-full border border-white/10 bg-background/70 px-3 py-1 text-body-sm font-medium text-foreground shadow">
-                            {accessLevel === "supporter"
-                              ? "Supporter+ only"
-                              : group.id === "animated"
-                                ? "Supporter+ animated"
-                                : group.id === "frame"
-                                  ? "Supporter+ frames"
-                                  : "Supporter unlock"}
+                            {borderLockLabel(option, accessLevel)}
                           </div>
                         </div>
                       )}
@@ -533,7 +568,7 @@ export function PatreonBenefitsSection() {
         })}
       </div>
 
-      {(error || saved) && state?.isPatronActive && (
+      {(error || saved) && state && (
         <p className={`text-body ${error ? "text-error" : "text-success"}`}>
           {error || saved}
           {saving ? " Saving..." : ""}

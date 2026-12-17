@@ -94,6 +94,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
     open,
     pageCountry,
     pathname,
+    playerSurveyAvailable,
     pinLookup,
     pinnedLinks,
     profileDisplayName,
@@ -728,6 +729,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
               showWiki={showWiki}
               onOpenFeedback={onOpenFeedback}
               feedbackCapturing={feedbackCapturing}
+              playerSurveyAvailable={playerSurveyAvailable}
               handleSignOut={handleSignOut}
             />
           )}
@@ -821,6 +823,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                 showWiki={showWiki}
                 onOpenFeedback={onOpenFeedback}
                 feedbackCapturing={feedbackCapturing}
+                playerSurveyAvailable={playerSurveyAvailable}
                 handleSignOut={handleSignOut}
               />
             </div>
