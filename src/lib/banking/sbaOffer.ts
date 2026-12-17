@@ -87,8 +87,9 @@ export function sbaCreditBlock(corp: Corporation, size: SmallBusinessRank | unde
     : "This company is above the SBA market cap cutoff.";
 }
 export async function loadSbaSize(db: Db, corp: Corporation) {
-  const ranks = await loadSbaRanks(db, corp.ceoType === "npp" ? "npp" : "player");
-  return ranks.get(corp._id.toString());
+  const id = corp._id.toString();
+  const ranks = await loadSbaRanks(db, corp.ceoType === "npp" ? "npp" : "player", id);
+  return ranks.get(id);
 }
 export async function loadSbaOffer(
   db: Db,
