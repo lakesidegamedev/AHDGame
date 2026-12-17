@@ -138,6 +138,29 @@ describe("binary receipt tables", () => {
     expect(roundTrip(fixed!)).toStrictEqual(JSON.parse(JSON.stringify(rows)));
   });
 
+  it("aligns defined columns across omitted keys and rejects reserved names before reading", () => {
+    let reads = 0;
+    const rows = Array.from({ length: 180 }, (_, i) => ({
+      ...(i % 3 ? { before: undefined } : {}),
+      get id() {
+        reads++;
+        return i;
+      },
+      ...(i % 2 ? { middle: undefined } : {}),
+      units: i + 0.25,
+    }));
+    const chunks = encodeBinaryTable(rows, undefined, undefined, "orders")!;
+    expect(reads).toBe(rows.length);
+    expect(roundTrip(chunks)).toStrictEqual(rows.map((_, i) => ({ id: i, units: i + 0.25 })));
+    Object.defineProperty(rows[1], "$producerReceiptArray", {
+      enumerable: true,
+      get() {
+        throw new Error("reserved column was read");
+      },
+    });
+    expect(encodeBinaryTable(rows, undefined, undefined, "orders")).toBeNull();
+  });
+
   it("keeps no columns from a wider row when every optional value disappears", () => {
     const rows = Array.from({ length: 240 }, (_, i) => {
       switch (i % 5) {
