@@ -309,6 +309,7 @@ export interface PricingData {
     marketUnitPrice: number | null;
     offeredUnits?: number;
     soldUnits?: number;
+    /** Forward cost estimate from the current receipt, in anchor per unit. */
     unitCost?: number | null;
     bookDemandRatio?: number | null;
     /** Cost-plus basis of the ask; no unitCost = no cost history, so it asked the market. */

@@ -52,7 +52,8 @@ import {
   perUnitAnchorAmount,
   resolveThroughputBindingInput,
 } from "@/lib/corporations/rules/sectorCommodityCapacity";
-import { fundedReceiptUnitCostByCommodity } from "@/lib/market/costPlusPricing/rules";
+import { costPlusExtraFixedCost, costPlusUnitCosts } from "@/lib/market/costPlusPricing/rules";
+import { producerRecipe } from "@/lib/market/producerMarket/recipeRules";
 import {
   outputRevenueShares,
   pricingAsks,
@@ -83,6 +84,7 @@ export async function buildSectorCommoditySections(args: {
   sectorRevenueAnchor: number;
   /** Persisted daily labour cost normalized to ₳, matching sectorRevenueAnchor. */
   sectorLaborCostAnchor: number | null;
+  sectorHostFxRate: number;
   sectorType: OperatingSectorType;
   sectorCountryId: string;
   /** The world's era unit-basis scale (`getEraUnitScale(preset)`). */
@@ -440,6 +442,40 @@ export async function buildSectorCommoditySections(args: {
       }
     | undefined;
   if (market.clearingEnabled) {
+    const unitCostByCommodity = new Map<string, number>();
+    if (isCeo && fundedRecord && fundedRecord.turn === args.currentTurn && supplyFlows.length) {
+      const recipe = producerRecipe({
+        supply: Object.fromEntries(supplyFlows.map(({ commodity, rate }) => [commodity, rate])),
+        demand: {},
+        eraUnitScale,
+      });
+      // Use the site's visible recipe and reference prices rather than the previous ask.
+      const outputs = recipe.outputs.map((output) => {
+        const local = isStateScopedCommodity(output.commodity);
+        const prices = buildPriceFields(output.commodity);
+        return {
+          ...output,
+          book: local ? `state:${sector.stateId}` : "world",
+          referenceUnitPrice:
+            commodityBookScope(output.commodity) === "state"
+              ? prices.regionalPrice
+              : prices.nationalPrice,
+        };
+      });
+      const costs = costPlusUnitCosts({
+        receipt: fundedRecord,
+        extraFixedCost: costPlusExtraFixedCost(
+          sector.plantsPnl,
+          fundedRecord.turn,
+          args.sectorHostFxRate
+        ),
+        outputs,
+      });
+      for (const { commodity, book } of outputs) {
+        const cost = costs[`${commodity}|${book}`];
+        if (cost != null) unitCostByCommodity.set(commodity, cost);
+      }
+    }
     pricing = {
       posture: typeof sector.pricingPosture === "number" ? sector.pricingPosture : null,
       ...pricingSalesReading(sector, isCeo),
@@ -453,10 +489,7 @@ export async function buildSectorCommoditySections(args: {
       ...(isCeo && fundedRecord
         ? {
             asks: pricingAsks(fundedRecord.products, args.laneClearingPrices, {
-              unitCostByCommodity: fundedReceiptUnitCostByCommodity(
-                fundedRecord,
-                args.laneClearingPrices
-              ),
+              unitCostByCommodity,
               demandRatioByCommodity: new Map(
                 supplyFlows.flatMap((f) => {
                   const bal = isStateScopedCommodity(f.commodity)

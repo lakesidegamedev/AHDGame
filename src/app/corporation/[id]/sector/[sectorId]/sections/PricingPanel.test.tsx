@@ -132,6 +132,40 @@ describe("PricingPanel asking prices", () => {
     expect(list.textContent).toContain("no settled run to price from yet");
   });
 
+  it.each([
+    { unitCost: 480, costText: /Cost .*480/, estimatedAsk: /504/ },
+    { unitCost: undefined, costText: /Cost n\/a/, estimatedAsk: /650/ },
+  ])(
+    "previews from current unit cost $unitCost, never from the historical basis",
+    ({ unitCost, costText, estimatedAsk }) => {
+      panel({
+        posture: 0.05,
+        pricingMode: "costPlus",
+        costPlusEnabled: true,
+        costPlusReady: true,
+        effectivePosture: null,
+        soldFraction: 1,
+        clearingFactor: 1,
+        asks: [
+          {
+            commodity: "freight",
+            askingUnitPrice: 210,
+            paidUnitPrice: 210,
+            marketUnitPrice: 650,
+            offeredUnits: 2,
+            soldUnits: 2,
+            unitCost,
+            costPlus: { markup: 0.05, unitCost: 200 },
+          },
+        ],
+      });
+      const row = screen.getByRole("row", { name: /Freight/ });
+      const cells = row.querySelectorAll("td");
+      expect(cells[1].textContent).toMatch(costText);
+      expect(cells[2].textContent).toMatch(estimatedAsk);
+    }
+  );
+
   it("highlights the active pricing basis button (market vs costPlus)", () => {
     panel({
       posture: 0.1,

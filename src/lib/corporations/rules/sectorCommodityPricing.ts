@@ -38,7 +38,7 @@ export interface PricingAsk {
   offeredUnits?: number;
   /** Outside units sold last turn. */
   soldUnits?: number;
-  /** Operating unit cost from the last settled run (anchor per unit). */
+  /** Forward cost estimate from the current receipt (anchor per unit), not the historical ask basis. */
   unitCost?: number | null;
   /** Book demand-to-supply ratio last turn, for projecting posture volume effects. */
   bookDemandRatio?: number | null;
@@ -110,8 +110,7 @@ export function pricingAsks(
   return [...rows]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([commodity, row]) => {
-      const unitCost =
-        row.costPlus?.unitCost ?? extras?.unitCostByCommodity?.get(commodity) ?? null;
+      const unitCost = extras?.unitCostByCommodity?.get(commodity);
       const demandRatio = extras?.demandRatioByCommodity?.get(commodity) ?? null;
       return {
         commodity,

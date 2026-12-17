@@ -82,6 +82,82 @@ describe("getCorporationSectorDetail", () => {
     }
   );
 
+  it.each([717, 718])(
+    "separates the historical ask from the current cost estimate at turn %s",
+    async (currentTurn) => {
+      const corporationId = new ObjectId();
+      const sectorId = new ObjectId();
+      const owner = new ObjectId();
+      const { getAuthUser } = await import("@/lib/auth");
+      vi.mocked(getAuthUser).mockResolvedValueOnce({ userId: owner.toHexString() } as Awaited<
+        ReturnType<typeof getAuthUser>
+      >);
+      db.collection("gameState").findOne.mockResolvedValue({ currentTurn, currentYear: 2027 });
+      db.collection("gameConfig").findOne.mockResolvedValue({
+        marketSystemMode: "plants",
+        producerMarketLiveFromTurn: 2,
+        explicitPlantCostsEnabled: true,
+      });
+      db.collectionMocks.corporations.findOne.mockResolvedValue({
+        _id: corporationId,
+        userId: owner,
+        sequentialId: 6,
+        name: "Carrier",
+        type: "logistics",
+        countryId: "US",
+      });
+      db.collectionMocks.corporateSectors.findOne.mockResolvedValue({
+        _id: sectorId,
+        corporationId,
+        sectorType: "logistics",
+        stateId: "CA",
+        countryId: "US",
+        strategyId: "freight_only",
+        revenue: 10_000,
+        pricingMode: "costPlus",
+        pricingPosture: 0.05,
+        producerSettlement: {
+          turn: 717,
+          capacityUnits: 100,
+          producedUnits: 2,
+          offeredUnits: 2,
+          soldUnits: 2,
+          inputsConsumed: 600,
+          minorInputPremium: 240,
+          labourPaid: 400,
+          otherOperatingPaid: 200,
+          products: [
+            {
+              commodity: "freight",
+              book: "country:US",
+              producedUnits: 2,
+              offeredUnits: 2,
+              soldUnits: 2,
+              askingUnitPrice: 210,
+              revenue: 420,
+              costPlus: { markup: 0.05, unitCost: 200 },
+            },
+          ],
+        },
+      });
+      const response = await getCorporationSectorDetail(
+        new Request(`http://localhost/api/corporations/6/sectors/${sectorId}`),
+        { params: Promise.resolve({ id: "6", sectorId: sectorId.toHexString() }) }
+      );
+      expect(response.status).toBe(200);
+      const data = await response.json();
+      const [ask] = data.pricing.asks;
+      expect(ask).toMatchObject({
+        askingUnitPrice: 210,
+        paidUnitPrice: 210,
+        costPlus: { markup: 0.05, unitCost: 200 },
+      });
+      // Inputs and premium over 2 units; fixed costs over the 10-unit floor.
+      if (currentTurn === 717) expect(ask.unitCost).toBe(480);
+      else expect(ask).not.toHaveProperty("unitCost");
+    }
+  );
+
   it("returns the vehicle industry model on the public sector row", async () => {
     const corporationId = new ObjectId();
     const sectorId = new ObjectId();

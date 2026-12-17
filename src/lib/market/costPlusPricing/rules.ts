@@ -1,3 +1,4 @@
+import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { isCountryBookCommodity } from "@/lib/market/rules/commodityMarketScope";
 import {
@@ -98,80 +99,35 @@ export function hasFundedCostPlusReceipt(
   return produced > 0 && costs > 0;
 }
 
-/**
- * Per-commodity unit operating cost from a settled funded receipt (anchor per
- * unit), splitting total operating cost by each product's value at its asking
- * or lane price. Mirrors `costPlusUnitCosts` without requiring recipe rates so
- * the pricing UI can quote cost-plus asks even while the sector is in market mode.
- */
-export function fundedReceiptUnitCostByCommodity(
-  receipt:
+/** Convert matching funded P&L charges from daily host currency to anchor per turn. */
+export function costPlusExtraFixedCost(
+  pnl:
     | {
-        inputsConsumed?: number;
-        minorInputPremium?: number;
-        labourPaid?: number;
-        labourArrears?: number;
-        otherOperatingPaid?: number;
-        otherOperatingArrears?: number;
-        products?: readonly {
-          commodity: string;
-          book: string;
-          producedUnits?: number;
-          askingUnitPrice?: number;
-          costPlus?: { unitCost?: number };
-        }[];
+        source?: "funded";
+        turn?: number;
+        managementOverhead?: number;
+        dominanceCost?: number;
+        compliance?: number;
+        revenueEffects?: readonly { amount: number }[];
       }
-    | null
     | undefined,
-  lanePrices?: Readonly<Record<string, number | undefined>>
-): Map<string, number> {
-  const out = new Map<string, number>();
-  if (!receipt?.products?.length) return out;
-  const num = (x: number | undefined) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
-  const totalCost =
-    Math.max(0, num(receipt.inputsConsumed) + num(receipt.minorInputPremium)) +
-    Math.max(
-      0,
-      num(receipt.labourPaid) +
-        num(receipt.labourArrears) +
-        num(receipt.otherOperatingPaid) +
-        num(receipt.otherOperatingArrears)
-    );
-  if (!(totalCost > 0)) return out;
-
-  const byCommodity = new Map<string, { units: number; value: number; directCost?: number }>();
-  let totalValue = 0;
-  for (const p of receipt.products) {
-    const made = Math.max(0, num(p.producedUnits));
-    if (!(made > 0)) continue;
-    const refPrice =
-      lanePrices?.[`${p.commodity}|${p.book}`] ??
-      (typeof p.askingUnitPrice === "number" && p.askingUnitPrice > 0 ? p.askingUnitPrice : 1);
-    const val = made * (refPrice > 0 ? refPrice : 1);
-    const cur = byCommodity.get(p.commodity) ?? { units: 0, value: 0 };
-    cur.units += made;
-    cur.value += val;
-    if (
-      cur.directCost == null &&
-      typeof p.costPlus?.unitCost === "number" &&
-      p.costPlus.unitCost > 0
-    ) {
-      cur.directCost = p.costPlus.unitCost;
-    }
-    byCommodity.set(p.commodity, cur);
-    totalValue += val;
-  }
-
-  for (const [commodity, row] of byCommodity) {
-    if (row.directCost != null) {
-      out.set(commodity, row.directCost);
-      continue;
-    }
-    const share = totalValue > 0 ? row.value / totalValue : 1 / byCommodity.size;
-    const unitCost = (totalCost * share) / row.units;
-    if (Number.isFinite(unitCost) && unitCost > 0) out.set(commodity, unitCost);
-  }
-  return out;
+  turn: number,
+  rawHostRate: number
+): number {
+  if (!pnl || pnl.source !== "funded" || pnl.turn !== turn) return 0;
+  const hostRate = Number.isFinite(rawHostRate) && rawHostRate > 0 ? rawHostRate : 1;
+  const dailyToAnchorTurn = 1 / (TURNS_PER_DAY * hostRate);
+  const revenueEffect = (pnl.revenueEffects ?? []).reduce(
+    (sum, line) => sum + (Number.isFinite(line.amount) ? line.amount : 0),
+    0
+  );
+  return (
+    (Math.max(0, pnl.managementOverhead ?? 0) +
+      Math.max(0, pnl.dominanceCost ?? 0) +
+      Math.max(0, pnl.compliance ?? 0) +
+      Math.max(0, -revenueEffect)) *
+    dailyToAnchorTurn
+  );
 }
 
 /** Preserve actual operating cost per nominal output value, excluding taxes and financing. */

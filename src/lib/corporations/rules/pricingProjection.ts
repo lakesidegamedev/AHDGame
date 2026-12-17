@@ -12,6 +12,7 @@ import {
   DEMAND_CURVE_PRICE_SENSITIVITY,
   type PreferenceGroup,
 } from "@/lib/market/producerMarket/demandCurveRules";
+import { costPlusAsk } from "@/lib/market/costPlusPricing/rules";
 import { demandElasticity } from "@/lib/market/rules/demandCurve";
 
 export type PricingMarketTag = "Tight" | "Balanced" | "Glut";
@@ -204,8 +205,13 @@ export function projectPricingPosture(input: {
     if (unitCost != null) hasUnitCosts = true;
 
     const newAsk =
-      input.pricingMode === "costPlus" && unitCost != null && unitCost > 0
-        ? unitCost * (1 + markup)
+      input.pricingMode === "costPlus"
+        ? costPlusAsk({
+            unitCost: unitCost ?? undefined,
+            markup,
+            marketUnitPrice: out.marketUnitPrice,
+            ceilingUnitPrice: Infinity,
+          }).ask
         : out.marketUnitPrice * (1 + markup);
 
     const lastFill = offered > 0 ? lastSold / offered : 1;

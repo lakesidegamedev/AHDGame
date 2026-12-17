@@ -4,7 +4,7 @@ import {
   COST_PLUS_MIN_UTILISATION,
   costPlusAsk,
   costPlusUnitCosts,
-  fundedReceiptUnitCostByCommodity,
+  costPlusExtraFixedCost,
   hasFundedCostPlusReceipt,
   inputBasketCostIndex,
   recordCostPlusBasis,
@@ -396,24 +396,17 @@ describe("cost-plus unit cost and ask", () => {
     ).toBe(true);
   });
 
-  it("derives per-commodity unit costs from funded receipts even while in market mode", () => {
-    const costs = fundedReceiptUnitCostByCommodity(
-      {
-        inputsConsumed: 3000,
-        labourPaid: 1000,
-        products: [
-          { commodity: "freight", book: "country:US", producedUnits: 10, askingUnitPrice: 100 },
-          {
-            commodity: "consulting_services",
-            book: "country:US",
-            producedUnits: 1,
-            askingUnitPrice: 1000,
-          },
-        ],
-      },
-      { "freight|country:US": 100, "consulting_services|country:US": 1000 }
-    );
-    expect(costs.get("freight")).toBeCloseTo(200, 6);
-    expect(costs.get("consulting_services")).toBeCloseTo(2000, 6);
+  it("adds only same-turn funded P&L charges, converted from daily host currency", () => {
+    const pnl = {
+      turn: 7,
+      source: "funded" as const,
+      managementOverhead: 480,
+      dominanceCost: 240,
+      compliance: 480,
+      revenueEffects: [{ amount: -960 }, { amount: 240 }],
+    };
+    expect(costPlusExtraFixedCost(pnl, 7, 2)).toBeCloseTo(40);
+    expect(costPlusExtraFixedCost(pnl, 8, 2)).toBe(0);
+    expect(costPlusExtraFixedCost({ ...pnl, source: undefined }, 7, 2)).toBe(0);
   });
 });

@@ -64,6 +64,7 @@ export async function loadSectorOperatingContext({
     allStates,
     commodityPrices,
     sectorAmountAnchor,
+    sectorHostFxRate,
     politicalBaseModifiers,
     macroEcon,
     totalCorpSectors,
@@ -198,6 +199,7 @@ export async function loadSectorOperatingContext({
     // to ₳ at its host rate before passing in.
     sectorRevenueAnchor,
     sectorLaborCostAnchor,
+    sectorHostFxRate,
     sectorType,
     sectorCountryId,
     eraUnitScale: sectorDetailUnitScale,

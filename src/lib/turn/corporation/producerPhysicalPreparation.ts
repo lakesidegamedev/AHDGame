@@ -7,7 +7,7 @@ import {
   type SectorTurnSharedCache,
 } from "./sectorTurnSharedCache";
 import { STORE_THROUGHPUT_BASIS } from "@/lib/stores/rules/storeRules";
-import { costPlusUnitCosts } from "@/lib/market/costPlusPricing/rules";
+import { costPlusExtraFixedCost, costPlusUnitCosts } from "@/lib/market/costPlusPricing/rules";
 import { legacyTechContextFromLookups } from "./sectorTurn/legacyTechContext";
 import { operatingCrewFactor } from "@/lib/societyPressures/rules/automation";
 import { presetUsesSocietyPressures } from "@/lib/societyPressures/preset";
@@ -1015,27 +1015,13 @@ export function prepareProducerPhysicalSector(input: {
   if (plan.outputs.some((output) => output.policy.kind === "costPlus")) {
     const last = sector.producerSettlement;
     if (last && last.turn === openingTurn) {
-      const pnl = sector.plantsPnl;
-      const rawHostRate = lookups.exchangeRatesByCurrency?.get(currency) ?? 1;
-      const hostRate = Number.isFinite(rawHostRate) && rawHostRate > 0 ? rawHostRate : 1;
-      const dailyToAnchorTurn = 1 / (TURNS_PER_DAY * hostRate);
-      const extraFixedCost =
-        pnl && pnl.source === "funded" && pnl.turn === openingTurn
-          ? (Math.max(0, pnl.managementOverhead ?? 0) +
-              Math.max(0, pnl.dominanceCost ?? 0) +
-              Math.max(0, pnl.compliance ?? 0) +
-              Math.max(
-                0,
-                -(pnl.revenueEffects ?? []).reduce(
-                  (sum, line) => sum + (Number.isFinite(line.amount) ? line.amount : 0),
-                  0
-                )
-              )) *
-            dailyToAnchorTurn
-          : 0;
       const costs = costPlusUnitCosts({
         receipt: last,
-        extraFixedCost,
+        extraFixedCost: costPlusExtraFixedCost(
+          sector.plantsPnl,
+          openingTurn,
+          lookups.exchangeRatesByCurrency?.get(currency) ?? 1
+        ),
         outputs: plan.outputs,
       });
       if (Object.keys(costs).length) plan.costPlusUnitCostByOutput = costs;
