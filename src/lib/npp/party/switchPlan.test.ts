@@ -42,6 +42,19 @@ describe("planPartySwitches", () => {
       )
     );
   });
+  it("recruits an unaffiliated NPP only to a close party that has not expelled them", () => {
+    const unaffiliated = person(opportunityIds[0], {
+      partyId: "",
+      loyalty: 90,
+      expelledFromParties: ["3"],
+    });
+    expect(planPartySwitches([unaffiliated], parties, () => true, turn)[0]?.destination.id).toBe(
+      "2"
+    );
+    expect(planPartySwitches([unaffiliated], parties, (_country, id) => id !== "2", turn)).toEqual(
+      []
+    );
+  });
   it("requires low loyalty, real local organization, a closer party and a cooldown", () => {
     const id = opportunityIds[0];
     expect(planPartySwitches([person(id, { loyalty: 31 })], parties, () => true, turn)).toEqual([]);

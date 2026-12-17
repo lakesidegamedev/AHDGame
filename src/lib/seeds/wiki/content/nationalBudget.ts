@@ -92,7 +92,7 @@ Say a country has GDP of 2,000 and debt of 2,200 (money units in its own currenc
 - The margin drag is -2.5 for the first 100%, plus -1 for the next 10 points: **-3.5 points**.
 - Revenue is 800 and spending is 860, so the deficit is 60, or 3% of GDP. That adds **+1.5 points**.
 - Net effect on every margin in the country: -2.0 points.
-- Each quarter the treasury issues 60 / 4 = 15 of new bonds for the deficit, plus a rollover of any bonds maturing in the next quarter.
+- The quarterly deficit is 60 / 4 = 15. The treasury adds principal that needs refinancing and deducts available cash before issuing new bonds. If cash covers the full quarter, it pays maturing bonds without renewing them.
 
 If debt keeps climbing to 3,000 (150%) the rating is still BB, but now each fiscal close costs 5 trust points and the margin drag has hit its -5 floor.
 

@@ -15,14 +15,7 @@ import {
 import { forgetSettlementTarget } from "@/lib/banking/settlementReadSnapshot";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
-/**
- * Government debt and why it grows: sovereign bond issuance. Every 12 turns
- * (shouldIssueQuarterlySovereignBondSeries) a country running a deficit issues a
- * quarter of its annual deficit as bonds (calculateQuarterlyIssuanceAmount) at
- * prime plus a term premium (getSovereignCouponRate); maturing bonds roll over
- * (calculateSovereignRolloverAmount) and unsold units are monetized. The budget's
- * debt principal and debt interest line move with each issue.
- */
+import { netSovereignIssuance, SOVEREIGN_ISSUANCE_INTERVAL_TURNS } from "./rules/sovereignCash";
 /**
  * Sovereign bond issuance + gov-budget accounting.
  *
@@ -103,7 +96,7 @@ import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { runInLanes } from "@/lib/turn/settlementLanes";
 export { refreshSovereignDebtTerms, refreshSovereignDebtTermsBatch } from "./sovereignFunding";
 
-export const SOVEREIGN_ISSUANCE_INTERVAL_TURNS = 12;
+export { SOVEREIGN_ISSUANCE_INTERVAL_TURNS };
 /** Policy-rate history (turns) the debt manager compares the current rate against: four years. */
 export const DEBT_MANAGER_RATE_HISTORY_TURNS = 192;
 export const SOVEREIGN_BOND_MATURITY_TURNS: BondMaturityTurns = 48;
@@ -793,11 +786,6 @@ export async function issueScheduledSovereignBondSeries(
     if (isSovereignMarketLocked(budget.marketAccessLockedUntilTurn, turn)) return;
     const key = `sovereign-primary:scheduled:${countryId}:${turn}`;
     const deficitAmount = quarterlyDeficitIssuance(budget, countryId, turn);
-    // Always roll over bonds maturing in the next quarter on top of any deficit-
-    // driven issuance. Mirrors real-world Treasury behavior: maturing principal
-    // is refinanced by new issuance, so bond market supply stays stable even
-    // when the budget is in surplus. Without rollover, surplus countries would
-    // see their bond float drain to zero as existing issues mature.
     const currency = resolveCountryCurrencyCode(budget) ?? COUNTRY_CURRENCY_MAP[countryId] ?? "USD";
     const pool = poolByCurrency.get(currency);
     const countryBonds = bondsByCountry.get(countryId) ?? [];
@@ -807,7 +795,12 @@ export async function issueScheduledSovereignBondSeries(
       turn,
       publicFloatNovationShare(pool?.appetiteByCountry?.[countryId])
     );
-    const issueAmount = deficitAmount + rolloverAmount;
+    const issueAmount = netSovereignIssuance(
+      deficitAmount + rolloverAmount,
+      budget,
+      countryId,
+      accounting
+    );
     if (issueAmount < BOND_UNIT_FACE_VALUE) return;
 
     // Exclude reconcile-flagged bonds: the admin reconcile endpoint may issue
@@ -852,7 +845,7 @@ export async function issueScheduledSovereignBondSeries(
     // Plan the ladder first so the gated consolidation reshapes rungs
     // before pool underwriting sees them. Gate off: the same rungs, same order.
     const tranchePlans = consolidateSovereignTranches(
-      planSovereignTranches(distribution, issueAmount),
+      planSovereignTranches(distribution, issueAmount, accounting.treasuryCashLedgerEnabled),
       consolidationEnabled ? SOVEREIGN_MIN_TRANCHE_UNITS : 0
     );
     for (const tranche of tranchePlans) {

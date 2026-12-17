@@ -24,7 +24,7 @@ import {
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import { resolveWageIndex, resolveAutomationIndex } from "@/lib/labour/laborCost";
 
-import { computeTechAssetValueAnchor } from "@/lib/corporations/techAssetValue";
+import { createTechAssetValuation } from "@/lib/corporations/techAssetValue";
 import { bankEquity } from "@/lib/banking/balanceSheet";
 import { bankNpvFromPerTurnIncome } from "@/lib/banking/valuation";
 import { bankIncomeIncludingUnbookedSovereignAssets } from "@/lib/banking/rules/sovereignClaims";
@@ -334,6 +334,7 @@ export function settleCorporationAccounts(
   const subsidiaryCountByParentId = formalizedSubsidiaryCountByParentId(
     context.lookups.corporations
   );
+  const techValue = createTechAssetValuation(context.currentYear);
   const sharePriceInputs: SharePriceInput[] = context.lookups.corporations.map((corp, i) => {
     const s = context.corpSnapshots[i];
     const id = corp._id.toString();
@@ -389,7 +390,7 @@ export function settleCorporationAccounts(
       indexFundOwnershipFraction: metadata.indexFundOwnershipFraction,
       isPrivate: corp.isPrivate ?? false,
       subsidiaryCount: subsidiaryCountByParentId.get(id) ?? 0,
-      techAssetValueAnchor: computeTechAssetValueAnchor(corp, context.currentYear),
+      techAssetValueAnchor: techValue(corp),
       quarterlyReportFactor: quarterlyReportFactor(
         quarterlyReportSeriesWithDraft(
           (

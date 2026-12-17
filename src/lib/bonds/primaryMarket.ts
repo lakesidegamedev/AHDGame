@@ -372,7 +372,8 @@ async function settleSovereignPlacementWave(
 export async function placeUnsoldBondUnits(
   db: Db,
   turn: number,
-  now: Date
+  now: Date,
+  faceDue?: ReadonlyMap<string, number>
 ): Promise<PlacementResult> {
   const result: PlacementResult = {
     bondsTouched: 0,
@@ -410,7 +411,10 @@ export async function placeUnsoldBondUnits(
     loadLockedSovereignBudgets(
       db,
       sovereignOffers.map((bond) => getNationalBudgetId(bond.countryId!)),
-      turn
+      turn,
+      accounting.treasuryCashLedgerEnabled && faceDue
+        ? { faceDue, targets: accounting.resetTreasuryTargets }
+        : undefined
     ),
   ]);
   const locked = (bond: Bond) =>

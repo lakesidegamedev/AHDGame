@@ -390,6 +390,10 @@ export interface GameState {
   /** Serializes turn acquisition with a counterparty policy edit. */
   tradePolicyFence?: number;
   billConfidenceFence?: number;
+  /** Serializes US candidacy admission with turn acquisition. */
+  candidacyAdmissionRevision?: number;
+  /** Enabled only after all older election workers have drained. */
+  usDualCandidacyEnabled?: boolean;
   annualBudgetRevision?: number;
   /** Which workflow currently owns the processing lock */
   processingKind?:

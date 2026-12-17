@@ -1,3 +1,5 @@
+import { SharedGameLink } from "@/components/SharedGameLink";
+import { MobileLinkHandler } from "@/components/MobileLinkHandler";
 import type { Metadata, Viewport } from "next";
 import {
   isClientShellUserAgent,
@@ -370,6 +372,7 @@ export default async function RootLayout({
           {t("skipToMainContent")}
         </a>
         <NextIntlClientProvider locale={locale} messages={clientMessages}>
+          {isStoreApp && <MobileLinkHandler />}
           <RegisteredCountriesProvider
             value={{
               registered: registeredCountries,
@@ -385,6 +388,7 @@ export default async function RootLayout({
                     <FeedbackProvider>
                       <ToastProvider>
                         <CharacterStatsProvider>
+                          {isStoreApp && <SharedGameLink hasSession={hasSessionCookie} />}
                           <ShellOverlaysTop {...shellFlags} full={shellFull} />
                           {lightShell && <LightShellGuard />}
                           {/* overflow-x-CLIP, not -hidden: hidden makes this element the

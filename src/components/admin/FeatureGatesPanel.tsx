@@ -758,8 +758,8 @@ export function FeatureGatesPanel() {
           </div>
           <p className="text-body-sm text-muted">
             Stock-holding retail stores with 1-turn restock lag, format-specific inputs and freight
-            pull, specialist vs generalist trade-offs, conglomerate scope surcharge, and routed
-            consumer wholesale pool. Defaults off on every world; enable in sandbox for testing.
+            pull, specialist vs generalist trade-offs, single-industry discount, and routed consumer
+            wholesale pool. Defaults off on every world; enable in sandbox for testing.
           </p>
         </div>
       </div>

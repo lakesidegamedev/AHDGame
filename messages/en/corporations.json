@@ -2092,7 +2092,7 @@
       "targetCoverMax": "(max {maxTurns}t)",
       "opportunisticBuyingLabel": "Opportunistic buying when wholesale dips",
       "saveStockPolicy": "Save stock policy",
-      "scopeSummary": "Corporation scope: {count} active sector types (1 sector gets -12% focus credit, 2 sectors pay 0%, each extra off-focus sector adds +4.5% up to +45%). Multi-state chain scale: {states} {stateWord}.",
+      "scopeSummary": "Active industries: {count}. Each sector outside your focus loses up to 7.5% of its own sales. Chain coverage: {states} {stateWord}.",
       "stateSingular": "state",
       "statePlural": "states"
     },

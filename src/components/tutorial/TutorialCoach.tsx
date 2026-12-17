@@ -669,13 +669,14 @@ export function TutorialCoach({ character, plan, autoStart }: TutorialCoachProps
               leaving the page. */}
           <div className="flex items-center gap-2">
             {current.external && current.link && (
-              <button
-                type="button"
-                onClick={() => window.open(current.link, "_blank", "noopener,noreferrer")}
+              <a
+                href={current.link}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="rounded-md border border-card-border px-3 py-1.5 text-body font-medium text-foreground hover:border-primary/50 hover:text-primary"
               >
                 {t(current.next)} <span aria-hidden>↗</span>
-              </button>
+              </a>
             )}
             {needsNav && !current.external ? (
               <button

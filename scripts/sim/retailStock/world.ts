@@ -40,7 +40,7 @@ export interface StoreSpec {
   lossLeader?: { good: StoreGood; markup: number; fromTurn: number; featuredShare?: number };
   /** Start with empty shelves instead of pre-seeded steady-state stock. */
   emptyStart?: boolean;
-  /** Distinct sector types operated by the store's owner corporation (1 = pure specialist, 2 = neutral, 3+ = conglomerate surcharge). */
+  /** Distinct sector types operated by the store's owner corporation (one industry earns a specialist discount). */
   ownerDistinctSectorTypes?: number;
   serviceBonus?: number;
 }

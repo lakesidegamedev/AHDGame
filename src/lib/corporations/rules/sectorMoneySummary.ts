@@ -90,7 +90,6 @@ export interface SiteModifiersSummary {
 
 export function buildSiteModifiersSummary(input: {
   stateConditionsPp: number;
-  sectorTypeMatchPp: number;
   soeEfficiencyPp?: number;
   stateMetrics?: { label: string; pp: number; raw?: string }[];
   salesRevenuePerDay: number;
@@ -103,11 +102,9 @@ export function buildSiteModifiersSummary(input: {
 }): SiteModifiersSummary {
   const num = (v: number | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
   const stateConditionsPp = num(input.stateConditionsPp);
-  const sectorTypeMatchPp = num(input.sectorTypeMatchPp);
   const soeEfficiencyPp = Math.min(0, num(input.soeEfficiencyPp));
 
   const productivityMultiplier = organisationalOutputFactor({
-    typeMatchPp: sectorTypeMatchPp,
     soeEfficiencyPp,
     regionalPp: stateConditionsPp,
   });
@@ -117,12 +114,6 @@ export function buildSiteModifiersSummary(input: {
     productivityItems.push({
       label: "State conditions",
       pp: Math.round(stateConditionsPp * 10) / 10,
-    });
-  }
-  if (Math.abs(sectorTypeMatchPp) >= 0.05) {
-    productivityItems.push({
-      label: "Sector type match",
-      pp: Math.round(sectorTypeMatchPp * 10) / 10,
     });
   }
   if (Math.abs(soeEfficiencyPp) >= 0.05) {

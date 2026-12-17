@@ -9,9 +9,11 @@ export interface SwitchPerson {
   economic: number;
   social: number;
   lastSwitchTurn?: number;
+  expelledFromParties?: readonly string[];
 }
 export interface SwitchParty {
   id: string;
+  recordId?: string;
   countryId: string;
   economic: number;
   social: number;
@@ -20,6 +22,8 @@ export interface SwitchCandidate {
   person: SwitchPerson;
   destination: SwitchParty;
 }
+
+const MAX_UNAFFILIATED_JOIN_DISTANCE = 2;
 
 /** One per country per turn, with a replay-stable 1-in-2048 individual opportunity. */
 export function planPartySwitches(
@@ -34,7 +38,7 @@ export function planPartySwitches(
     .filter(
       (person) =>
         Number.isFinite(person.loyalty) &&
-        person.loyalty <= 30 &&
+        (person.partyId === "" || person.loyalty <= 30) &&
         Number.isFinite(person.economic) &&
         Number.isFinite(person.social) &&
         (person.lastSwitchTurn === undefined || turn - person.lastSwitchTurn >= 48) &&
@@ -46,10 +50,10 @@ export function planPartySwitches(
     const origin = parties.find(
       (party) => party.countryId === person.countryId && party.id === person.partyId
     );
-    if (!origin) continue;
+    if (!origin && person.partyId !== "") continue;
     const distance = (party: SwitchParty) =>
       Math.hypot(person.economic - party.economic, person.social - party.social);
-    const oldDistance = distance(origin);
+    const maxDistance = origin ? distance(origin) - 1 : MAX_UNAFFILIATED_JOIN_DISTANCE;
     const destinations = parties
       .filter(
         (party) =>
@@ -58,7 +62,8 @@ export function planPartySwitches(
           Number.isFinite(party.economic) &&
           Number.isFinite(party.social) &&
           hasLocalOrganization(person.countryId, party.id, person.homeState) &&
-          distance(party) + 1 <= oldDistance
+          !person.expelledFromParties?.includes(party.recordId ?? party.id) &&
+          distance(party) <= maxDistance
       )
       .sort((a, b) => distance(a) - distance(b) || a.id.localeCompare(b.id));
     const destination = destinations[0];

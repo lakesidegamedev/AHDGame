@@ -768,7 +768,7 @@ export function findBestMarketCandidate(
   if (critical.length > 0) return best(critical);
 
   // Then the corp's own field. A sector outside the primary or secondary type
-  // carries SECTOR_TYPE_MISMATCH_PENALTY (-15pp) for as long as it runs: on
+  // carries SECTOR_TYPE_MISMATCH_PENALTY for as long as it runs: on
   // live turn 262 AI corps ran 3,826 such sectors, 51% losing against 20%
   // in-type, and with every shortage ahead of the type tiers 37 of 41
   // foundings on turn 264 still crossed types into shortages a same-type
@@ -803,7 +803,7 @@ export function findBestMarketCandidate(
   if (otherCritical.length > 0) return best(otherCritical);
 
   // No open-market tier for founding: a sector outside the corp's primary or
-  // secondary type carries SECTOR_TYPE_MISMATCH_PENALTY (-15pp) for as long as
+  // secondary type carries SECTOR_TYPE_MISMATCH_PENALTY for as long as
   // it runs, so ordinary diversification founded structural losers. Only the
   // critical tier above crosses types; otherwise the corp grows what it has.
   // `openMarketFallback` keeps the old answer for callers asking whether ANY

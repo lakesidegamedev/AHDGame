@@ -62,6 +62,10 @@ import {
 } from "@/lib/bonds/sovereignMaturityBatch";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getGameState } from "@/lib/gameState";
+import {
+  upcomingSovereignFace,
+  SOVEREIGN_ISSUANCE_INTERVAL_TURNS,
+} from "@/lib/bonds/rules/sovereignCash";
 import { loadResetTreasuryCashTargetsFromGameState } from "@/lib/resetFinance/treasuryTarget";
 import { distributeConversionSpreadsBatch } from "@/lib/currency/marketMaker";
 import { creditIncomeAfterTax } from "@/lib/budget/incomePayout";
@@ -296,7 +300,10 @@ async function processBondTurnInScope(
   const sovereignActionCandidates = readSovereignActionCandidates(db);
   void sovereignActionCandidates.catch(() => undefined);
   const beforeRecoveryWrite = waitForBondWork([
-    processBondMarketPoolTurn(db, turn, now, poolLedgerContext),
+    processBondMarketPoolTurn(db, turn, now, poolLedgerContext, {
+      treasuryCashLedgerEnabled: config?.treasuryCashLedgerEnabled,
+      resetTreasuryTargets,
+    }),
     processSovereignImfFacilityPayments(db, turn),
   ]).then(() => {
     steps.mark("marketPools+imfPayments");
@@ -423,9 +430,12 @@ async function processBondTurnInScope(
   const corporateBonds = activeBonds.filter(isCorporateBond);
   const corpIds = [...new Set(corporateBonds.map((bond) => bond.corporationId.toString()))];
   // Placements can add Treasury cash before maturity settlement.
-  const placementWork = placeUnsoldBondUnits(db, turn, now);
+  const faceDue = config?.treasuryCashLedgerEnabled
+    ? upcomingSovereignFace(activeBonds, turn + SOVEREIGN_ISSUANCE_INTERVAL_TURNS)
+    : undefined;
+  const placementWork = placeUnsoldBondUnits(db, turn, now, faceDue);
   const maturityInputs = Promise.all([
-    loadSovereignMaturityWave(db, dueSovereignBonds, placementWork, resetTreasuryTargets),
+    loadSovereignMaturityWave(db, dueSovereignBonds, placementWork, resetTreasuryTargets, faceDue),
     dueSovereignBonds.length > 0
       ? loadPoolCashPerFaceByCountry(db, config?.fiscalScaleStage)
       : new Map<string, number>(),

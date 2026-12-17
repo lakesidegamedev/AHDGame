@@ -24,7 +24,12 @@ import {
 } from "@/lib/bonds/sovereign";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { FX_DEPRECIATION_LOOKBACK_TURNS, RECOVERY_CREDIBILITY_RATE_DISCOUNT } from "./constants";
-import { computeRequiredIssuance, requiredIssuanceFrom } from "./requiredIssuance";
+import type { FundedTreasuries } from "@/lib/bonds/rules/sovereignCash";
+import {
+  computeRequiredIssuance,
+  requiredIssuanceForBudget,
+  issuanceBudgetProjection,
+} from "./requiredIssuance";
 import { qualifyingHoldingsFace, sumQualifyingEntitySovereignHoldings } from "./entityHoldings";
 import type { SovereignDemandSnapshot } from "./types";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -166,7 +171,8 @@ export async function loadCountrySovereignSnapshots(
   countryCodes: readonly string[],
   currentTurn: number,
   rolloverByCurrency?: Map<string, number>,
-  preloadedBonds?: Promise<readonly Bond[]> | readonly Bond[]
+  preloadedBonds?: Promise<readonly Bond[]> | readonly Bond[],
+  accounting?: FundedTreasuries
 ): Promise<Map<string, SovereignDemandSnapshot | null>> {
   const out = new Map<string, SovereignDemandSnapshot | null>();
   const known = [...new Set(countryCodes)].filter(
@@ -210,7 +216,7 @@ export async function loadCountrySovereignSnapshots(
             .find({ _id: { $in: [...budgetIdByCountry.values()] } } as never, {
               projection: {
                 ...snapshotBudgetProjection,
-                surplus: 1,
+                ...issuanceBudgetProjection,
                 "debt.principal": 1,
               },
             })
@@ -268,9 +274,11 @@ export async function loadCountrySovereignSnapshots(
         boards: boardsByCountry.get(code) ?? [],
         exchangeRate: rateById.get(code) ?? null,
         entityHoldings: qualifyingHoldingsFace(countryBonds, imfCorpIdStr),
-        requiredIssuance: requiredIssuanceFrom(
-          federalBudget.surplus,
-          sovereignRolloverFromBonds(countryBonds, federalBudget.debt?.principal, currentTurn)
+        requiredIssuance: requiredIssuanceForBudget(
+          federalBudget,
+          sovereignRolloverFromBonds(countryBonds, federalBudget.debt?.principal, currentTurn),
+          code,
+          accounting
         ),
       })
     );

@@ -38,6 +38,7 @@ export function planFreshGameState({
     economicCommandRevision: 0,
     tradePolicyFence: 0,
     billConfidenceFence: 0,
+    candidacyAdmissionRevision: 0,
     annualBudgetRevision: 0,
     germanReferendumRevision: 0,
     resetWorldId,
