@@ -1,3 +1,4 @@
+import { isMarketStakeReviewEligibleTarget } from "@/lib/countries/us/rules/marketStakeReview";
 import { afterCommit } from "@/lib/db/sessionDb";
 import { createNotification } from "@/lib/notifications";
 import { createHash } from "node:crypto";
@@ -42,7 +43,7 @@ export async function reviewMarketStake(
   }
 ): Promise<"allow" | "filed" | "pending" | "blocked" | "required" | "unavailable" | "changed"> {
   const { buyer, target, addedShares, basis, file, turn } = input;
-  if (target.countryId !== "US" || target.countryOwnerId) return "unavailable";
+  if (!isMarketStakeReviewEligibleTarget(target)) return "unavailable";
   const holders = (target.shareholders ?? []).filter((row) => row.corporationId?.equals(buyer._id));
   const reserved = (await loadReservedCorporatePositions(db, target._id))
     .filter((row) => row.corporationId.equals(buyer._id))
