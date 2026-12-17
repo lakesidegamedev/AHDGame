@@ -84,6 +84,7 @@ export interface NavbarMobileMenuProps {
   myUnionId: string | null;
   onOpenFeedback?: () => void;
   feedbackCapturing: boolean;
+  playerSurveyAvailable?: boolean;
   wikiDisabled: boolean;
   unionsEnabled: boolean;
   settlementCrisisLive: boolean;
@@ -147,6 +148,7 @@ export function NavbarMobileMenu({
   myUnionId,
   onOpenFeedback,
   feedbackCapturing,
+  playerSurveyAvailable = false,
   wikiDisabled,
   unionsEnabled,
   settlementCrisisLive,
@@ -633,6 +635,16 @@ export function NavbarMobileMenu({
                   </Link>
                 );
               })()}
+              {playerSurveyAvailable && (
+                <Link
+                  href="/survey"
+                  onClick={onClose}
+                  className={`flex items-center rounded-lg px-3 py-2 text-body transition-colors hover:bg-white/5 ${isNavActive(pathname, "/survey") ? "bg-white/5 font-medium text-foreground" : "text-muted"}`}
+                  aria-current={isNavActive(pathname, "/survey") ? "page" : undefined}
+                >
+                  {t("help.playerSurvey")}
+                </Link>
+              )}
               <Link
                 href="/about"
                 onClick={onClose}

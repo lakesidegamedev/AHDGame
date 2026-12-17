@@ -27,6 +27,7 @@ const FeedbackModal = dynamic(
 );
 import { isChromeHiddenPath, isLightweightLayoutPath } from "@/lib/constants/layoutPaths";
 import { getPostHogClient } from "@/lib/analytics/posthogClient";
+import { usePlayerSurvey } from "@/lib/analytics/playerSurvey";
 import { desktopNavigationLayout } from "@/lib/navigation/desktopNavigationLayout";
 import { mobileNavigationLayout } from "@/lib/navigation/mobileNavigationLayout";
 import { navigationVariantForAssignment } from "@/lib/analytics/navigationVariant";
@@ -314,6 +315,8 @@ export function NavbarWrapper({
   // the shared request module collapses them into one.
   const { layout: statusLayout, layoutSynced: statusLayoutSynced } = useStatusBarLayout();
   const hasSession = useHasSession();
+  const playerSurvey = usePlayerSurvey(!singleplayer);
+  const playerSurveyAvailable = playerSurvey.status === "ready";
   const [state, dispatch] = useReducer(navbarWrapperReducer, initialState);
   const [navigationVariant, setNavigationVariant] = useState<"a" | "b">("a");
 
@@ -728,6 +731,7 @@ export function NavbarWrapper({
               unionsEnabled={state.unionsEnabled}
               activePresidentElectionId={state.activePresidentElectionId ?? undefined}
               activePresidentElectionSeatId={state.activePresidentElectionSeatId ?? undefined}
+              playerSurveyAvailable={playerSurveyAvailable}
             />
           ) : (
             <Navbar
@@ -770,6 +774,7 @@ export function NavbarWrapper({
               unionsEnabled={useLightweightNav ? false : state.unionsEnabled}
               settlementCrisisLive={useLightweightNav ? false : state.settlementCrisisLive}
               initialPageCountry={initialPageCountry}
+              playerSurveyAvailable={playerSurveyAvailable}
             />
           )}
           {state.feedbackOpen && (

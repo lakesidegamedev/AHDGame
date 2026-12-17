@@ -154,6 +154,7 @@ export interface ExperimentalNavbarProps {
   settlementCrisisLive?: boolean;
   activePresidentElectionId?: string;
   activePresidentElectionSeatId?: string;
+  playerSurveyAvailable?: boolean;
 }
 
 function useExperimentalNavbarContext({
@@ -190,6 +191,7 @@ function useExperimentalNavbarContext({
   settlementCrisisLive = false,
   activePresidentElectionId: _activePresidentElectionId,
   activePresidentElectionSeatId: _activePresidentElectionSeatId,
+  playerSurveyAvailable = false,
 }: ExperimentalNavbarProps) {
   const t = useTranslations("nav");
   const experimentVariant = navigationVariant === "b" ? "test" : "control";
@@ -781,6 +783,11 @@ function useExperimentalNavbarContext({
       >
         {showWiki ? t("help.wikiGuides") : t("help.guides")}
       </MenuRow>
+      {playerSurveyAvailable && (
+        <MenuRow href="/survey" onNavigate={closeAll}>
+          {t("help.playerSurvey")}
+        </MenuRow>
+      )}
       <MenuRow href="/about" onNavigate={closeAll}>
         {t("help.about")}
       </MenuRow>
@@ -929,6 +936,7 @@ function useExperimentalNavbarContext({
     showWiki,
     onOpenFeedback,
     feedbackCapturing,
+    playerSurveyAvailable,
   });
   // Saved group order applies to the grouped-cards layout only.
   const orderedMenu = (key: DesktopMenuKey, menu: DesktopNavMenu): DesktopNavMenu =>
@@ -1087,6 +1095,7 @@ function useExperimentalNavbarContext({
       open,
       pageCountry,
       pathname,
+      playerSurveyAvailable,
       pinLookup,
       pinnedLinks,
       profileDisplayName,

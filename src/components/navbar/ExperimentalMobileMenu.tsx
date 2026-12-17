@@ -108,6 +108,7 @@ export interface ExperimentalMobileMenuProps {
   showWiki: boolean;
   onOpenFeedback?: () => void;
   feedbackCapturing: boolean;
+  playerSurveyAvailable?: boolean;
   handleSignOut: () => void;
 }
 
@@ -152,6 +153,7 @@ export function ExperimentalMobileMenu({
   showWiki,
   onOpenFeedback,
   feedbackCapturing,
+  playerSurveyAvailable = false,
   handleSignOut,
 }: ExperimentalMobileMenuProps) {
   const t = useTranslations("nav");
@@ -769,6 +771,15 @@ export function ExperimentalMobileMenu({
           >
             {showWiki ? t("help.wikiGuides") : t("help.guides")}
           </Link>
+          {playerSurveyAvailable && (
+            <Link
+              href="/survey"
+              onClick={onClose}
+              className="flex items-center rounded-lg px-3 py-2 text-body text-muted transition-colors hover:bg-white/5"
+            >
+              {t("help.playerSurvey")}
+            </Link>
+          )}
           <Link
             href="/about"
             onClick={onClose}
