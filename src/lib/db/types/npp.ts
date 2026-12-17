@@ -45,8 +45,10 @@ export type NPPEthnicity = "white" | "black" | "hispanic" | "asian" | "other";
 export interface NPP {
   /** Serializes party-affiliated admissions against a party transfer. */
   partyAdmissionRevision?: number;
-  /** Most recent autonomous party change, measured in game turns. */
+  /** Most recent party change, measured in game turns. */
   lastPartySwitchTurn?: number;
+  /** Immutable document IDs of parties that expelled this politician. */
+  expelledFromParties?: string[];
   impeachmentFilingRevision?: number;
   /** Original turn whose stance drift is already reflected in the policy vector. */
   lastStanceDriftTurn?: number;

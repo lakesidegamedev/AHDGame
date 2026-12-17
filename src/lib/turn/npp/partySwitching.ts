@@ -12,7 +12,7 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { slateCandidatesCollection } from "@/lib/db/repositories/slateCandidates";
-import { caucusMembershipsCollection } from "@/lib/db/repositories/caucusMemberships";
+import { clearNppPartyAssociations } from "@/lib/npp/party/admission";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -36,6 +36,7 @@ export async function processNppPartySwitches(
     )
     .map((party) => ({
       id: String(party.sequentialId),
+      recordId: party._id.toString(),
       countryId: party.countryId,
       economic: party.economicPosition,
       social: party.socialPosition,
@@ -59,6 +60,7 @@ export async function processNppPartySwitches(
       economic: npp.policies?.economic ?? NaN,
       social: npp.policies?.social ?? NaN,
       lastSwitchTurn: npp.lastPartySwitchTurn,
+      expelledFromParties: npp.expelledFromParties,
     }));
   const plan = planPartySwitches(
     people,
@@ -70,7 +72,9 @@ export async function processNppPartySwitches(
   // plan needs neither a turn write nor a completion receipt.
   if (plan.length === 0) return 0;
   const lockParties = plan.flatMap(({ person, destination }) => [
-    { countryId: person.countryId as CountryId, partyId: person.partyId },
+    ...(person.partyId
+      ? [{ countryId: person.countryId as CountryId, partyId: person.partyId }]
+      : []),
     { countryId: person.countryId as CountryId, partyId: destination.id },
   ]);
   let changed: { id: string; party: string }[];
@@ -103,6 +107,7 @@ export async function processNppPartySwitches(
                 "policies.economic": 1,
                 "policies.social": 1,
                 lastPartySwitchTurn: 1,
+                expelledFromParties: 1,
               },
             }
           )
@@ -173,6 +178,7 @@ export async function processNppPartySwitches(
             npp.currentOffice ||
             npp.retiredAt ||
             npp.party !== person.partyId ||
+            npp.expelledFromParties?.includes(destination.recordId ?? destination.id) ||
             (npp.countryId ?? COUNTRY_CONFIGS.US.id) !== person.countryId ||
             npp.homeState !== person.homeState ||
             npp.personality?.loyalty !== person.loyalty ||
@@ -198,15 +204,19 @@ export async function processNppPartySwitches(
               row.partyId === destination.id &&
               row.stateId === person.homeState
           );
+          const originChanged =
+            person.partyId !== "" &&
+            (!oldParty ||
+              !oldSnapshot ||
+              oldParty.economicPosition !== oldSnapshot.economic ||
+              oldParty.socialPosition !== oldSnapshot.social);
           if (
-            !oldParty ||
-            !oldSnapshot ||
+            originChanged ||
             !newParty ||
+            (destination.recordId != null && newParty._id.toString() !== destination.recordId) ||
             !org ||
             org.hasPresence === false ||
             !(org.organization > 0) ||
-            oldParty.economicPosition !== oldSnapshot.economic ||
-            oldParty.socialPosition !== oldSnapshot.social ||
             newParty.economicPosition !== destination.economic ||
             newParty.socialPosition !== destination.social
           )
@@ -263,22 +273,7 @@ export async function processNppPartySwitches(
         if (write.matchedCount !== result.length)
           throw new Error("NPP party switch admission changed");
         const changedIds = result.map((row) => new ObjectId(row.id));
-        await caucusMembershipsCollection(tx).updateMany(
-          {
-            memberType: "npp",
-            memberId: { $in: changedIds },
-            status: { $in: ["active", "invited"] },
-          },
-          { $set: { status: "left", leftAt: now, updatedAt: now } }
-        );
-        await slateCandidatesCollection(tx).updateMany(
-          {
-            candidateType: "npp",
-            candidateId: { $in: changedIds },
-            status: { $in: ["invited", "considering"] },
-          },
-          { $set: { status: "withdrawn", refusalReason: "npp_unavailable", updatedAt: now } }
-        );
+        await clearNppPartyAssociations(tx, changedIds, now);
         return result;
       })
     );

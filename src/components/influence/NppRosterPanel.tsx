@@ -41,6 +41,7 @@ export interface NppRosterPanelProps {
    * omitted, bulk runs fall back to one onExecute call per NPP.
    */
   onExecuteBulk?: (nppIds: string[], type: ActionOption["type"]) => Promise<{ ok: boolean }>;
+  onExpel?: (nppId: string) => Promise<boolean>;
 }
 
 const STAT_DEFS: { key: keyof RosterNpp["stats"]; abbr: string; invert?: boolean }[] = [
@@ -109,6 +110,7 @@ export function NppRosterPanel({
   currency = "USD",
   onExecute,
   onExecuteBulk,
+  onExpel,
 }: NppRosterPanelProps) {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<RosterFilter>("all");
@@ -417,12 +419,30 @@ export function NppRosterPanel({
       {/* Drawer */}
       {drawerNpp && (
         <NppDrawer
+          key={drawerNpp.id}
           npp={drawerNpp}
           actions={actions}
           currency={currency}
           busy={busy}
           onClose={() => setDrawerId(null)}
           onAction={runOne}
+          onExpel={
+            onExpel
+              ? async () => {
+                  setBusy(true);
+                  try {
+                    if (await onExpel(drawerNpp.id)) {
+                      setSel(
+                        (selected) => new Set([...selected].filter((id) => id !== drawerNpp.id))
+                      );
+                      setDrawerId(null);
+                    }
+                  } finally {
+                    setBusy(false);
+                  }
+                }
+              : undefined
+          }
         />
       )}
     </div>
@@ -436,6 +456,7 @@ function NppDrawer({
   busy,
   onClose,
   onAction,
+  onExpel,
 }: {
   npp: NPPOption & { homeState: string };
   actions: ActionOption[];
@@ -443,8 +464,10 @@ function NppDrawer({
   busy: boolean;
   onClose: () => void;
   onAction: (id: string, type: ActionOption["type"], count?: number) => void;
+  onExpel?: () => Promise<void>;
 }) {
   const [count, setCount] = useState(1);
+  const [confirmExpulsion, setConfirmExpulsion] = useState(false);
   const rec = recommendedAction(npp.stats);
   const flags = needsAttention(npp.stats);
   return (
@@ -530,6 +553,42 @@ function NppDrawer({
           );
         })}
       </div>
+      {onExpel && !npp.currentOfficeLabel && !npp.activeCandidacyLabel && (
+        <div className="mt-4 border-t border-card-border pt-3">
+          {confirmExpulsion ? (
+            <div className="space-y-2">
+              <p className="text-body-sm">Expel {npp.name} from this party?</p>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  className="font-medium text-error"
+                  disabled={busy}
+                  onClick={() => void onExpel()}
+                >
+                  Confirm expulsion
+                </button>
+                <button
+                  type="button"
+                  className="text-muted"
+                  disabled={busy}
+                  onClick={() => setConfirmExpulsion(false)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="text-error"
+              disabled={busy}
+              onClick={() => setConfirmExpulsion(true)}
+            >
+              Expel from party
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
