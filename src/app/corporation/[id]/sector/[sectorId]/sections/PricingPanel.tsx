@@ -217,7 +217,7 @@ export default function PricingPanel({
       label: COMMODITY_LABELS[a.commodity as CommodityType] ?? a.commodity,
       marketUnitPrice: a.marketUnitPrice ?? a.askingUnitPrice,
       paidUnitPrice: a.paidUnitPrice,
-      unitCost: a.unitCost ?? a.costPlus?.unitCost ?? null,
+      unitCost: a.unitCost ?? null,
       offeredUnits: a.offeredUnits ?? 0,
       soldUnits: a.soldUnits ?? 0,
       bookDemandRatio: a.bookDemandRatio ?? null,

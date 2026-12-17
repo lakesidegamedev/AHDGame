@@ -5,9 +5,15 @@ import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { PATREON_BORDER_OPTIONS, type ProfileBorderKey } from "@/lib/db/types/patreon";
+import {
+  PATREON_BORDER_OPTIONS,
+  canUseProfileBorder,
+  getBorderRequiredTier,
+  isBorderSeasonallyActive,
+  isPatreonActive,
+  type ProfileBorderKey,
+} from "@/lib/db/types/patreon";
 import type { User } from "@/lib/db/types/user";
-import { isPatreonActive, isPlusOrBetter } from "@/lib/db/types/patreon";
 import { usersCollection } from "@/lib/db/repositories/users";
 
 const borderKeys = PATREON_BORDER_OPTIONS.map((option) => option.key) as [
@@ -16,7 +22,6 @@ const borderKeys = PATREON_BORDER_OPTIONS.map((option) => option.key) as [
 ];
 const adPreferenceKeys = ["ad-free", "player-only", "all-ads"] as const;
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
-const supporterBorderGroups = new Set(["default", "static"]);
 
 function getPatreonAdPreference(user: User): "ad-free" | "player-only" | "all-ads" {
   if (user.patreonAdPreference) return user.patreonAdPreference;
@@ -47,12 +52,19 @@ export async function PATCH(request: Request) {
     const db = await getDb();
     const userId = new ObjectId(auth.user.userId);
     const user = await usersCollection(db).findOne({ _id: userId });
-    // Admins bypass Patreon requirements — full access to all cosmetic features
-    const isAdmin = user?.role === "admin" || user?.isAdmin;
-    if (
-      !isAdmin &&
-      (!user || !isPatreonActive(user.patreonTier ?? null, user.patreonExpiresAt ?? null))
-    ) {
+    if (!user) {
+      return errorResponse(404, "User not found");
+    }
+
+    // Admins bypass supporter requirements for full cosmetic access.
+    const isAdmin = Boolean(user.role === "admin" || user.isAdmin);
+    const patronActive = isPatreonActive(user.patreonTier ?? null, user.patreonExpiresAt ?? null);
+    const touchesSupporterOnlyFields =
+      parsed.data.adsDisabled !== undefined ||
+      parsed.data.patreonAdPreference !== undefined ||
+      parsed.data.patreonHighlightColor !== undefined;
+
+    if (!isAdmin && !patronActive && touchesSupporterOnlyFields) {
       return errorResponse(403, "Active Patreon status required");
     }
 
@@ -68,14 +80,28 @@ export async function PATCH(request: Request) {
         return errorResponse(400, "Invalid Patreon border option");
       }
 
-      const allowedForTier =
-        isAdmin ||
-        isPlusOrBetter(user.patreonTier ?? null) ||
-        (user.patreonTier === "supporter" && supporterBorderGroups.has(option.group));
+      if (option.seasonal && !isAdmin && !isBorderSeasonallyActive(option.key)) {
+        return errorResponse(403, "This seasonal border is not currently active");
+      }
+
+      const allowedForTier = canUseProfileBorder(option.key, {
+        tier: user.patreonTier ?? null,
+        isActive: patronActive,
+        isAdmin,
+      });
 
       if (!allowedForTier) {
-        return errorResponse(403, "Supporter+ required for animated and frame borders");
+        const requiredTier = getBorderRequiredTier(option);
+        if (requiredTier === "supporter-plus-plus") {
+          return errorResponse(403, "Champion tier required for this border");
+        }
+        if (requiredTier === "supporter-plus") {
+          return errorResponse(403, "Supporter+ required for animated and frame borders");
+        }
+        return errorResponse(403, "Active Patreon status required");
       }
+    } else if (!isAdmin && !patronActive && parsed.data.patreonProfileBorder === undefined) {
+      return errorResponse(403, "Active Patreon status required");
     }
 
     const update: Record<string, unknown> = {
