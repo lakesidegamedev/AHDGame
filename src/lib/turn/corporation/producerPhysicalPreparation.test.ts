@@ -595,13 +595,13 @@ describe("physical producer preparation", () => {
     expect(changed.outputs[0].referenceUnitPrice).toBe(plan.outputs[0].referenceUnitPrice * 2);
   });
 
-  it("makes an off-type plant less productive instead of charging margin", () => {
+  it("keeps production and bills independent of sector fit", () => {
     const { input } = fixture();
     input.corporation.type = "financial";
     const own = prepareProducerPhysicalSector(input).prepared.plan;
     input.corporation.type = "media";
     const off = prepareProducerPhysicalSector(input).prepared.plan;
-    expect(off.outputMultiplier / own.outputMultiplier).toBeCloseTo(0.85 / 1.05, 10);
+    expect(off.outputMultiplier).toBe(own.outputMultiplier);
     expect(off.labourCost).toBe(own.labourCost);
     expect(off.otherOperatingCost).toBe(own.otherOperatingCost);
   });

@@ -13,7 +13,8 @@ describe("singleplayer creation feature catalog", () => {
           typeof value === "boolean" &&
           key !== "nppAutonomyEnabled" &&
           key !== "frontierEntryExperimentEnabled" &&
-          key !== "stateGdpAnchoredDemand"
+          key !== "stateGdpAnchoredDemand" &&
+          key !== "usDualCandidacyEnabled"
       )
       .map(([key]) => key)
       .sort();

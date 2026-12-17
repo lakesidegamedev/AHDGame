@@ -95,6 +95,7 @@ interface NationalPartyInfluencePanelProps {
   partyId: string;
   partyColor: string;
   country: string;
+  canExpelNpps?: boolean;
   onPartyRefresh?: () => void | Promise<void>;
 }
 
@@ -102,6 +103,7 @@ export function NationalPartyInfluencePanel({
   partyId,
   partyColor,
   country,
+  canExpelNpps,
   onPartyRefresh,
 }: NationalPartyInfluencePanelProps) {
   const searchParams = useSearchParams();
@@ -396,6 +398,41 @@ export function NationalPartyInfluencePanel({
     return { ok: !failure };
   };
 
+  const expelNpp = async (nppId: string): Promise<boolean> => {
+    setError("");
+    try {
+      const response = await fetch(`${partyApiUrl(country, partyId)}/committee`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "expelNpp", nppId }),
+      });
+      const reply = await response.json();
+      if (!response.ok) {
+        setError(apiErrorText(reply, "Could not expel this politician."));
+        return false;
+      }
+      showToast(`${reply.name} was expelled from the party.`, "success");
+      setData(
+        (current) =>
+          current && {
+            ...current,
+            nppsByState: Object.fromEntries(
+              Object.entries(current.nppsByState).map(([state, members]) => [
+                state,
+                members.filter((member) => member.id !== nppId),
+              ])
+            ),
+          }
+      );
+      await fetchData({ background: true });
+      await onPartyRefresh?.();
+      return true;
+    } catch {
+      setError("Could not confirm the expulsion. Refresh before trying again.");
+      return false;
+    }
+  };
+
   if (!loading && !data && !error) return null;
   if (loading) return <InfluencePanelLoading />;
   if (error && !data) return <InfluencePanelError message={error} />;
@@ -510,6 +547,7 @@ export function NationalPartyInfluencePanel({
             currency={currencyCode}
             onExecute={handleStatExecute}
             onExecuteBulk={handleStatBulk}
+            onExpel={canExpelNpps ? expelNpp : undefined}
           />
 
           <details className="mt-4 rounded-lg border border-card-border">

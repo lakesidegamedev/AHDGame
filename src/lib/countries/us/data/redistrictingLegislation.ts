@@ -48,7 +48,7 @@ export const redistrictingLegislationTypes: LegislationType[] = [
     name: "State Redistricting Authority Act",
     description: "Who draws the state's congressional district map",
     explanation:
-      "Sets whether congressional districts are drawn by an independent commission, a bipartisan commission, or the state legislature. Only a legislature-drawn map lets a governing trifecta redraw the lines.",
+      "Sets whether congressional districts are drawn by an independent commission, a bipartisan commission, or the state legislature. Under legislature-drawn rules, the governor submits a map for a state legislative vote.",
     policyDomain: "governance",
     subCategory: "Elections",
     effectTarget: { metricCategoryId: "governance", metricId: "publicTrust", scope: "state" },

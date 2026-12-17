@@ -25,7 +25,10 @@ import { computeInputsCost, assemblePhysicalPnl } from "@/lib/corporations/physi
 import { computePlantOverhead } from "@/lib/corporations/plantCosts/rules";
 import { computePriceRealization } from "@/lib/market/priceRealization";
 import { plantLaborShare } from "@/lib/corporations/plantCosts/rules";
-import { SECTOR_TYPE_MATCH_BONUS } from "@/lib/corporations/specialization/rules";
+import {
+  SECTOR_TYPE_MATCH_BONUS,
+  SECTOR_TYPE_MISMATCH_PENALTY,
+} from "@/lib/corporations/specialization/rules";
 import { stagedLaborShare } from "@/lib/market/marketRecoveryStages";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 
@@ -57,8 +60,6 @@ export interface BaseMarginRow {
   /** Margin for an off-type plant (type mismatch penalty). */
   offTypeMarginPct: number;
 }
-
-const OFF_TYPE_PP = -15;
 
 export function baseMarginRow(
   sectorType: OperatingSectorType,
@@ -134,7 +135,7 @@ export function baseMarginRow(
     overheadPct: pct(overhead),
     bareMarginPct: margin(0),
     ownTypeMarginPct: margin(SECTOR_TYPE_MATCH_BONUS),
-    offTypeMarginPct: margin(OFF_TYPE_PP),
+    offTypeMarginPct: margin(SECTOR_TYPE_MISMATCH_PENALTY),
   };
 }
 

@@ -11,6 +11,7 @@
  * it; the scheduler keeps it off pending worldsim evidence.
  */
 
+import { largestRemainderAllocate } from "@/lib/math/rules/largestRemainderAllocate";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import type { Bond, BondMaturityTurns } from "@/lib/db/types/bond";
 import type { SovereignCountryIssuanceSnapshot } from "@/lib/db/types/economicVitalSigns";
@@ -208,16 +209,29 @@ export interface SovereignTranchePlan {
   amount: number;
 }
 
-/**
- * Split a quarterly issue amount across the maturity ladder exactly the way
- * the scheduler does: whole-face floor per rung, rungs below one face unit
- * skipped. Ascending maturity order matches `Object.entries` on integer-like
- * distribution keys.
- */
+/** Funded issues allocate the whole shortfall. Legacy issues floor each term separately. */
 export function planSovereignTranches(
   distribution: Partial<Record<BondMaturityTurns, number>>,
-  issueAmount: number
+  issueAmount: number,
+  preserveWholeUnits = false
 ): SovereignTranchePlan[] {
+  if (preserveWholeUnits) {
+    const terms = Object.entries(distribution).filter(([, weight]) => weight && weight > 0);
+    const units = largestRemainderAllocate(
+      Math.floor(issueAmount / BOND_UNIT_FACE_VALUE),
+      terms.map(([, weight]) => weight!)
+    );
+    return terms.flatMap(([term], i) =>
+      units[i]! > 0
+        ? [
+            {
+              maturityTurns: Number(term) as BondMaturityTurns,
+              amount: units[i]! * BOND_UNIT_FACE_VALUE,
+            },
+          ]
+        : []
+    );
+  }
   const tranches: SovereignTranchePlan[] = [];
   for (const [maturityStr, fraction] of Object.entries(distribution)) {
     if (!fraction || fraction <= 0) continue;

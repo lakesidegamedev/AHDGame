@@ -5,6 +5,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import type { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";
 import type { PartialTxEntry } from "@/lib/turn/bondTurnLedger";
+import { canRedeemQuarter } from "./rules/sovereignCash";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
@@ -70,6 +71,7 @@ export interface SovereignMaturityWave {
   partialWaveReceipts: Map<string, SovereignMaturityWaveReceipt[]>;
   /** Bonds a half-applied wave receipt still owns; the per-bond path must not touch them. */
   waveOwnedBondIds: Set<string>;
+  cashRedemptionCountries?: Set<string>;
   verifiedAppliedNovationIds?: Set<string>;
   budgetById: Map<
     string,
@@ -105,7 +107,8 @@ export async function loadSovereignMaturityWave(
   db: Db,
   dueSovereignBonds: readonly Bond[],
   beforeBudgetRead?: Promise<unknown>,
-  resetTreasuryTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>
+  resetTreasuryTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>,
+  faceDue?: ReadonlyMap<string, number>
 ): Promise<SovereignMaturityWave> {
   const wave: SovereignMaturityWave = {
     phaseStartTreasuryCash: new Map(),
@@ -171,7 +174,9 @@ export async function loadSovereignMaturityWave(
     const [budgetRows, resetRows] = await Promise.all([
       federalBudgetCollection<{
         _id: string;
-        treasuryCashLocal?: number | null;
+        treasuryCashLocal?: number;
+        revenue?: { total: number };
+        spending?: { total: number };
         countryId?: CountryId;
         currencyCode?: CurrencyCode;
         bankSovereignClaims?: Array<{ id?: string; amountLocal?: number }>;
@@ -182,6 +187,8 @@ export async function loadSovereignMaturityWave(
             projection: {
               _id: 1,
               treasuryCashLocal: 1,
+              "revenue.total": 1,
+              "spending.total": 1,
               countryId: 1,
               currencyCode: 1,
               "bankSovereignClaims.id": 1,
@@ -243,6 +250,7 @@ export async function loadSovereignMaturityWave(
       .toArray(),
   ]);
   const resetCashByKey = new Map(resetRows.map((row) => [`${row._id}:${row.worldId}`, row.cash]));
+  wave.cashRedemptionCountries = new Set();
   for (const row of budgetRows) {
     const countryId = String(row.countryId ?? row._id);
     const resetTarget = wave.resetTreasuryTargets?.get(countryId);
@@ -254,6 +262,9 @@ export async function loadSovereignMaturityWave(
       }
     } else if (typeof row.treasuryCashLocal === "number") {
       wave.phaseStartTreasuryCash.set(String(row._id), row.treasuryCashLocal);
+    }
+    if (canRedeemQuarter(row, wave.phaseStartTreasuryCash.get(row._id), faceDue?.get(countryId))) {
+      wave.cashRedemptionCountries.add(countryId);
     }
     if ((row.bankSovereignClaims?.length ?? 0) > 0) {
       wave.budgetsWithBankClaims.add(String(row._id));

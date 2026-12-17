@@ -6,6 +6,9 @@ vi.mock("@/lib/db/sessionDb", async (original) => ({
 vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
   withAtomicEconomicCommand: (db: unknown, work: (db: unknown) => Promise<Response>) => work(db),
 }));
+vi.mock("@/lib/corporations/foreignOperations/admission", () => ({
+  foreignAcquisitionBlocked: vi.fn().mockResolvedValue(false),
+}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";

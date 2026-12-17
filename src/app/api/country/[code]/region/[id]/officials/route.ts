@@ -16,6 +16,8 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { usersCollection } from "@/lib/db/repositories/users";
 
+import { appointLieutenantGovernor, getLieutenantGovernor } from "./_lieutenantGovernor";
+
 interface RouteParams {
   params: Promise<{ code: string; id: string }>;
 }
@@ -23,8 +25,11 @@ interface RouteParams {
 // GET /api/country/[code]/region/[id]/officials — Return all elected officials for a region, excluding banned players
 // Auth: public
 // Errors: 400, 404
-export async function GET(_request: Request, { params }: RouteParams) {
+export async function GET(request: Request, { params }: RouteParams) {
   try {
+    if (new URL(request.url).searchParams.get("view") === "lieutenant-governor") {
+      return await getLieutenantGovernor(request, { params });
+    }
     const { code, id } = await params;
     const countryId = code.toUpperCase() as CountryId;
     if (!COUNTRY_CONFIGS[countryId]) {
@@ -119,4 +124,11 @@ export async function GET(_request: Request, { params }: RouteParams) {
   } catch (error) {
     return handleRouteError(error);
   }
+}
+
+export async function POST(request: Request, routeParams: RouteParams) {
+  if (new URL(request.url).searchParams.get("view") !== "lieutenant-governor") {
+    return errorResponse(400, "Unknown appointment type.");
+  }
+  return appointLieutenantGovernor(request, routeParams);
 }

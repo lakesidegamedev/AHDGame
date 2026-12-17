@@ -1,3 +1,4 @@
+import type { ResetMetricSnapshot } from "@/lib/resetMetrics/rules/snapshot";
 import type { LedgerEntry } from "@/lib/ledger/types";
 import { BSON, ObjectId, type FindCursor } from "mongodb";
 import type { CompletedLedgerTurn } from "./repositories/ledgerTurnoverByTurn";
@@ -30,6 +31,11 @@ function readText(bytes: Buffer, start: number, end: number, names: string[]) {
   return key;
 }
 
+// A batch of companies often has many copies of the same starting research.
+// Length only selects a candidate. Match the entire BSON array before copying
+// its strings, and keep each company's returned list independently editable.
+type TechLists = Map<number, { bytes: Buffer; ids: string[] }>;
+
 // Only the common subset in turn projections. On an unfamiliar value or
 // layout, discard the partial result and decode the entire original document
 // with BSON, including its validation and default type promotion.
@@ -40,7 +46,8 @@ function readDocument(
   array: boolean,
   depth: number,
   names: string[],
-  fields: string[]
+  fields: string[],
+  tech?: TechLists
 ): BSON.Document {
   if (depth > 10 || end - start < 5 || bytes[end - 1] !== 0) throw unsupported;
   // Large projections have many optional fields in varying orders. Build
@@ -108,15 +115,26 @@ function readDocument(
       case Type.array: {
         const length = bytes.readInt32LE(offset);
         if (length < 5 || offset + length >= end) throw unsupported;
-        value = readDocument(
-          bytes,
-          offset,
-          offset + length,
-          type === Type.array,
-          depth + 1,
-          names,
-          fields
-        );
+        const source =
+          tech && type === Type.array && key === "unlockedTechNodeIds" && length > 128
+            ? bytes.subarray(offset, offset + length)
+            : undefined;
+        const prior = source && tech?.get(length);
+        if (source && prior && source.equals(prior.bytes)) {
+          value = prior.ids.slice();
+        } else {
+          value = readDocument(
+            bytes,
+            offset,
+            offset + length,
+            type === Type.array,
+            depth + 1,
+            names,
+            fields
+          );
+          if (source && Array.isArray(value) && value.every((id) => typeof id === "string"))
+            tech?.set(length, { bytes: source, ids: value });
+        }
         offset += length;
         break;
       }
@@ -149,9 +167,10 @@ function readDocument(
 /** For the turn's projected snapshots with default BSON options only.
  * In-memory databases can return decoded documents even when raw was requested.
  */
-function decodeSnapshots<
-  T extends CorporateSector | Corporation | Bond | CompletedLedgerTurn | LedgerEntry,
->(rows: (Uint8Array | T)[]): T[] {
+function decodeBatch<
+  T extends
+    CorporateSector | Corporation | Bond | CompletedLedgerTurn | LedgerEntry | ResetMetricSnapshot,
+>(rows: (Uint8Array | T)[], tech?: TechLists): T[] {
   if (rows.every((row): row is T => !(row instanceof Uint8Array))) return rows;
   const names = new Array<string>(CACHE_SIZE);
   const fields = new Array<string>(FIELD_CACHE_SIZE);
@@ -159,7 +178,7 @@ function decodeSnapshots<
     if (!(row instanceof Uint8Array)) return row;
     if (Buffer.isBuffer(row) && row.length >= 5 && row.readInt32LE(0) === row.length) {
       try {
-        return readDocument(row, 0, row.length, false, 0, names, fields) as T;
+        return readDocument(row, 0, row.length, false, 0, names, fields, tech) as T;
       } catch (error) {
         if (error !== unsupported && !(error instanceof RangeError)) throw error;
       }
@@ -168,11 +187,20 @@ function decodeSnapshots<
   });
 }
 
+function decodeSnapshots<
+  T extends CorporateSector | Bond | CompletedLedgerTurn | LedgerEntry | ResetMetricSnapshot,
+>(rows: (Uint8Array | T)[]): T[] {
+  return decodeBatch<T>(rows);
+}
+
 export const decodeSectorSnapshots = decodeSnapshots<CorporateSector>;
-export const decodeCorporationSnapshots = decodeSnapshots<Corporation>;
+export function decodeCorporationSnapshots(rows: (Uint8Array | Corporation)[]) {
+  return decodeBatch<Corporation>(rows, new Map());
+}
 export const decodeBondSnapshots = decodeSnapshots<Bond>;
 export const decodeLedgerTurnoverSnapshots = decodeSnapshots<CompletedLedgerTurn>;
 export const decodeLedgerEntries = decodeSnapshots<LedgerEntry>;
+export const decodeMetricSnapshots = decodeSnapshots<ResetMetricSnapshot>;
 
 /**
  * For an untransformed raw sector cursor only. Drain each server batch in

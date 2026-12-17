@@ -65,7 +65,6 @@ import { computeSoeEfficiencyPenalty } from "@/lib/nationalization/soeEfficiency
 import { resolveSectorMandate } from "@/lib/nationalization/soeMandates";
 import { sociMultiplier } from "@/lib/nationalization/concentration";
 import { politicalSoeInputs } from "@/lib/politicalLegislation/marginAdapter";
-import { getSectorTypeMatchModifier } from "@/lib/corporations/specialization/rules";
 import { organisationalOutputFactor } from "@/lib/market/producerMarket/efficiencyRules";
 import {
   expectedUnitRevenue,
@@ -1193,8 +1192,7 @@ export function prepareProducerPhysicalSector(input: {
           plan.activeFraction
         )
       : 1;
-  // Type match and state-company efficiency are real productivity here, not
-  // margin points (see efficiencyRules.ts).
+  // Sector fit applies once to sales at settlement.
   const stateOwned = isStateOwned(corp);
   const politicalBoard = lookups.politicalBoardByState?.get(sector.stateId);
   const politicalSoe = politicalBoard ? politicalSoeInputs(politicalBoard) : null;
@@ -1230,10 +1228,6 @@ export function prepareProducerPhysicalSector(input: {
     regionalPp:
       regionalMetric.cappedTotal +
       (lookups.regionalConditionMarginByState?.get(sector.stateId) ?? 0),
-    typeMatchPp:
-      stateOwned || !corp.type
-        ? 0
-        : getSectorTypeMatchModifier(sector.sectorType, corp.type, corp.secondaryType),
     soeEfficiencyPp: stateOwned
       ? computeSoeEfficiencyPenalty({
           corruptionIndex:

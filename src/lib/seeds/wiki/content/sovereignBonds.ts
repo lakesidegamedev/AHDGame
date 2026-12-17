@@ -29,7 +29,7 @@ The maturity ladder depends on the world's starting preset. The classic ladder u
 
 ## Where new bonds come from
 
-Sovereign bonds are issued **automatically every 12 turns** (once per game quarter). You cannot manually trigger issuance: it happens on schedule regardless of who is in office. The size of the deficit comes from the [National Budget](/wiki/national-budget), and each quarter's issuance has two components.
+The treasury checks its borrowing need **every 12 turns**. It starts with two figures from the [National Budget](/wiki/national-budget) and the bond register.
 
 **Deficit component:**
 \`\`\`
@@ -38,12 +38,18 @@ deficitAmount = floor(quarterlyAmount / 1,000) * 1,000
 \`\`\`
 If the budget is in surplus, this component is zero. The amount is rounded down to a whole bond unit (1,000 face value).
 
-**Rollover component:** Sovereign bonds maturing in the upcoming 12 turns are refinanced by new bonds. Units the bond market pool will swap at par for fresh paper are left out, and the rollover is capped so outstanding bonds never exceed the country's recorded debt. This keeps the bond market liquid even when the country is running a surplus: the float replenishes automatically. Bonds maturing within 12 turns also count toward the loan size under the [IMF Sovereign Facility](/wiki/imf-sovereign-facility).
+**Rollover component** covers principal due in the next 12 turns, capped by recorded debt and excluding units the market pool can exchange for new bonds at par.
+
+**Spendable cash** reduces the combined borrowing need in worlds with funded treasuries. Cash already owed on bank claims stays reserved. For example, a treasury needing 10 million for the deficit and 2 million for maturities with 9 million free needs to borrow 3 million. The cash stays in the treasury until payments fall due.
+
+At maturity the treasury checks whether it can pay all principal due over the next 12 turns and still cover the quarterly deficit and open bank claims. If so, it pays the market pool in cash and retires the debt. Otherwise the pool can renew its share. Contracts and payments already in progress keep their terms.
+
+Bonds maturing within 12 turns also count toward the loan size under the [IMF Sovereign Facility](/wiki/imf-sovereign-facility).
 
 | Rule | Value |
 | --- | --- |
 | Issuance interval | Every 12 turns |
-| Deficit issued per interval | A quarter of the annual deficit, rounded down to whole 1,000 units |
+| Deficit before cash offsets | A quarter of the annual deficit, rounded down to whole 1,000 units |
 | Maturity ladder | 48, 96 and 240 turns in classic worlds; 2027 also adds 480 and 1,440 turns |
 | Term premium | +0.25 points at 96 turns, +0.75 at 240, +1.25 at 480, +1.75 at 1,440 |
 | Unit face value | 1,000 in the bond's currency |
@@ -72,7 +78,7 @@ When bonds mature, the process reverses: principal and interest obligations are 
 
 Each turn, the bond system issues any scheduled bonds, places unsold units as the pool's cash allows, pays coupon interest to all holders (the cost sits in the national budget's debt interest line), updates market prices based on current interest rates and time to maturity, settles matured bonds (returns face value to holders, reduces national debt) and records history snapshots. Sovereign bond coupons are ledgered as government coupon payments. This is not the same as the Monetize sovereign-crisis resolution, which is a separate executive action and is blocked while inflation is above 8%.
 
-![Every twelve turns a quarter of the deficit plus a rollover is issued into the public float; each turn coupons are paid and matured bonds repaid, and the budget is updated.](/wiki-images/diagrams/sovereign-bonds-issuance-flow.svg)
+![The treasury checks funding needs every twelve turns and settles interest and maturities each turn.](/wiki-images/diagrams/sovereign-bonds-issuance-flow.svg)
 
 ## What the coupon is
 

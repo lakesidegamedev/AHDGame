@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { nppOperatingCapacityTarget, type NppOperatingCapacityInput } from "./nppOperatingCapacity";
+import {
+  needsOperatingCapacityBooks,
+  nppOperatingCapacityTarget,
+  type NppOperatingCapacityInput,
+} from "./nppOperatingCapacity";
 const base: NppOperatingCapacityInput = {
   eligible: true,
   mothballed: false,
@@ -44,5 +48,29 @@ describe("reversible NPP operation", () => {
   });
   it("increases a parked run when buyers return", () => {
     expect(nppOperatingCapacityTarget({ ...base, activePercent: 20, demandThrottle: 1 })).toBe(25);
+  });
+});
+
+describe("operation book lookup", () => {
+  it("can skip only unchanged full runs without a loss", () => {
+    for (const activePercent of [undefined, 100]) {
+      for (const measuredProfit of [undefined, 0, 1, NaN, Infinity]) {
+        expect(needsOperatingCapacityBooks(activePercent, measuredProfit)).toBe(false);
+        for (const demandThrottle of [undefined, 0, 0.2, 0.999, 1]) {
+          const input = { ...base, activePercent, measuredProfit, demandThrottle };
+          expect(nppOperatingCapacityTarget(input)).toBeNull();
+          expect(nppOperatingCapacityTarget({ ...input, outputBooks: [] })).toBeNull();
+        }
+      }
+      expect(needsOperatingCapacityBooks(activePercent, -0.01)).toBe(true);
+    }
+  });
+
+  it("preserves reactivation checks even with missing profit or books", () => {
+    for (const activePercent of [0, 20, 99.999]) {
+      expect(needsOperatingCapacityBooks(activePercent, undefined)).toBe(true);
+      expect(needsOperatingCapacityBooks(activePercent, 1)).toBe(true);
+      expect(nppOperatingCapacityTarget({ ...base, activePercent, outputBooks: [] })).toBe(100);
+    }
   });
 });

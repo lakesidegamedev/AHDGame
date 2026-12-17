@@ -79,6 +79,8 @@ export function buildAcquisitionWorld(opts: WorldOpts = {}): AcquisitionWorld {
   const shellCash = opts.shellCash ?? SHELL_CASH;
   const { memory, db } = createTransactionalMemoryDb();
 
+  memory.seed("gameState", [{ _id: "current", currentTurn: 200, isProcessing: false }]);
+
   const acq = new ObjectId();
   const tgt = new ObjectId();
   const offerId = new ObjectId();

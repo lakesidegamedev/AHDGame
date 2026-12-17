@@ -765,7 +765,7 @@ export const CN_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
     regionalTarget: {
       name: "Special Economic Zone",
       description:
-        "Designate one province as a special economic zone, boosting growth and business formation there.",
+        "Designate one province to boost growth and business formation and protect foreign operations there from nationalization.",
       effects: { gdpGrowth: 0.04, smallBusinessFormation: 0.03 },
     },
     emergency: {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ObjectId } from "mongodb";
+import { ObjectId, type Db, type Document } from "mongodb";
 
 vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn(),
@@ -48,6 +48,12 @@ vi.mock("@/lib/elections/electionParamResolution", () => ({
 
 vi.mock("@/lib/elections/activeCandidacy", () => ({
   findBlockingActiveCandidacy: vi.fn(),
+}));
+vi.mock("@/lib/countries/us/usDualCandidacyFiling", () => ({
+  UsCandidacyAdmissionError: class extends Error {},
+  fileUsDualCandidacy: vi.fn((db: Db, candidate: Document) =>
+    db.collection<Document>("electionCandidates").insertOne(candidate)
+  ),
 }));
 
 vi.mock("@/lib/elections/executiveTermLimits", () => ({

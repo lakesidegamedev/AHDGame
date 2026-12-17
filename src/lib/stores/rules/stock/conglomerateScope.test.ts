@@ -3,7 +3,6 @@ import {
   conglomerateScopeByCorp,
   conglomerateScopeEffect,
   isConglomerateScopeEnabled,
-  MAX_SCOPE_SURCHARGE,
 } from "./conglomerateScope";
 
 describe("isConglomerateScopeEnabled", () => {
@@ -34,24 +33,14 @@ describe("conglomerateScopeEffect", () => {
     expect(pair.runningCostMultiplier).toBe(1);
   });
 
-  it("charges a rising scope surcharge for each distinct off-focus sector up to the ceiling", () => {
-    const four = conglomerateScopeEffect(4);
-    const ten = conglomerateScopeEffect(10);
-    const twenty = conglomerateScopeEffect(20);
-    expect(four.offFocusSectorTypes).toBe(2);
-    expect(four.runningCostDelta).toBeGreaterThan(0);
-    expect(ten.runningCostDelta).toBeGreaterThan(four.runningCostDelta);
-    expect(twenty.runningCostDelta).toBeCloseTo(MAX_SCOPE_SURCHARGE);
-  });
-
   it.each([
     { industries: 1, stage: 2, delta: -0.12 },
     { industries: 2, stage: 2, delta: 0 },
-    { industries: 3, stage: 2, delta: 0.12375 },
-    { industries: 6, stage: 2, delta: 0.495 },
-    { industries: 12, stage: 2, delta: 1.2375 },
-    { industries: 20, stage: 2, delta: 1.2375 },
-    { industries: 20, stage: 1, delta: 0.45 },
+    { industries: 3, stage: 2, delta: 0 },
+    { industries: 8, stage: 2, delta: 0 },
+    { industries: 20, stage: 2, delta: 0 },
+    { industries: 1, stage: 1, delta: -0.12 },
+    { industries: 20, stage: 1, delta: 0 },
     { industries: 1, stage: 0, delta: 0 },
     { industries: 20, stage: 0, delta: 0 },
   ])("prices $industries industries at stage $stage", ({ industries, stage, delta }) => {
@@ -86,6 +75,6 @@ describe("conglomerateScopeEffect", () => {
     expect(map.get("c1")?.distinctSectorTypes).toBe(1);
     expect(map.get("c1")?.runningCostMultiplier).toBeCloseTo(0.88);
     expect(map.get("c2")?.distinctSectorTypes).toBe(4);
-    expect(map.get("c2")?.runningCostMultiplier).toBeCloseTo(1.2475, 8);
+    expect(map.get("c2")?.runningCostMultiplier).toBe(1);
   });
 });

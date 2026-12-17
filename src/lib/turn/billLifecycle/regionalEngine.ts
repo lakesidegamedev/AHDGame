@@ -8,6 +8,7 @@ import type { ScopedVoteOfficial } from "@/lib/congress/billVoting";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { applyEnactedBillEffects } from "@/lib/legislature/commands/applyEnactedBillEffects";
 import { getGameState } from "@/lib/gameState";
+import { resolveLegislativeRedraw } from "@/lib/redistricting/legislativeRedraw";
 import type { CountryId } from "@/lib/constants/countries";
 import { didPass } from "@/lib/billLifecycleHelpers";
 import { resolvePhaseVotes } from "./resolvePhaseVotes";
@@ -554,6 +555,38 @@ async function resolveStateBillVoting(
   );
   const votesFor = totals.for;
   const votesAgainst = totals.against;
+
+  if (bill.redistricting) {
+    const outcome = await resolveLegislativeRedraw(db, bill, didPass(votesFor, votesAgainst), now);
+    const enacted = outcome === "enacted";
+    const status = enacted ? "enacted" : "failed";
+    const advanced = await stateBillsCollection(db).updateOne(
+      { _id: bill._id, status: chamberVote.closingStatus },
+      {
+        $set: {
+          status,
+          votesFor,
+          votesAgainst,
+          votesAbstain: totals.abstain,
+          voteSnapshot,
+          "redistricting.outcome": outcome,
+          updatedAt: now,
+          ...(enacted ? { passedAt: now, enactedAt: now } : { failedAt: now }),
+        },
+      }
+    );
+    if (advanced.modifiedCount > 0) {
+      await recordStateBillStatusChange(
+        db,
+        bill,
+        bill.status,
+        status,
+        currentTurn,
+        votesFor - votesAgainst
+      );
+    }
+    return;
+  }
 
   if (bill.usPresidentialAmendmentId) {
     const approved = didPass(votesFor, votesAgainst);

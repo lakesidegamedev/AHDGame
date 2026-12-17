@@ -648,7 +648,6 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
         operatingSectorType
       )
     : 0;
-  // Sector type match: +5pp primary, +2.5pp secondary, -15pp mismatch.
   // SOEs are exempt: a NatCorp is a diversified state holding company, not a
   // specialized private firm.
   const sectorTypeMatchMod =

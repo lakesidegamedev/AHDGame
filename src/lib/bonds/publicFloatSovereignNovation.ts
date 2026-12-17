@@ -98,6 +98,7 @@ async function freezeDisposition(
     budget,
     turn,
     allowNovation,
+    redeem: !!countryId && maturityWave?.cashRedemptionCountries?.has(countryId),
     now,
     consolidateReplacement,
   });
@@ -128,12 +129,16 @@ function buildPublicFloatDisposition(
     budget?: { countryId?: string; currencyCode?: string } | null;
     turn: number;
     allowNovation: boolean;
+    redeem?: boolean;
     now: Date;
     consolidateReplacement: boolean;
   }
 ): Disposition {
   const { pool, centralBank, budget, turn, allowNovation, now, consolidateReplacement } = input;
   const countryId = bond.countryId;
+  if (input.redeem && allowNovation && claim.sourcePublicFloat > 0) {
+    return { mode: "cash", status: "refused", acceptedUnits: 0, refusal: "funded_redemption" };
+  }
   const budgetCurrencyCode = countryId
     ? ((budget ? resolveCountryCurrencyCode(budget) : null) ??
       COUNTRY_CURRENCY_MAP[countryId] ??
@@ -445,6 +450,7 @@ export function sovereignPublicFloatDispositionForWave(
     budget: countryId ? wave.budgetById.get(nationalBudgetId(countryId)) : undefined,
     turn,
     allowNovation: true,
+    redeem: !!countryId && wave.cashRedemptionCountries?.has(countryId),
     now,
     consolidateReplacement: true,
   });

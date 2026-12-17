@@ -145,6 +145,34 @@ describe("sovereign primary settlement", () => {
     expect(Number(pool(db).cashLocal)).toBe(beforePool - 12_000);
   });
 
+  it("uses only free funded cash once across the deficit and rollover", async () => {
+    const db = world();
+    db.collection("gameConfig").docs[0]!.treasuryCashLedgerEnabled = true;
+    Object.assign(budget(db), {
+      treasuryCashLocal: 75_500,
+      treasuryBalance: 1_000_000,
+      bankSovereignClaims: [{ amountLocal: 5_000 }],
+      debt: { principal: 20_000, interestRate: 0.05, ceiling: 100_000_000 },
+    });
+    db.seed("bonds", [
+      {
+        _id: new ObjectId(),
+        countryId: "US",
+        issuerType: "sovereign",
+        maturityTurn: TURN + 1,
+        totalIssued: 20_000,
+        publicFloat: 0,
+        matured: false,
+        defaulted: false,
+      },
+    ]);
+    await issueScheduledSovereignBondSeries(db as unknown as Db, TURN, NOW);
+    expect(principal(db)).toBe(70_000);
+    expect(budget(db).treasuryCashLocal).toBe(125_500);
+    expect(await issueScheduledSovereignBondSeries(db as unknown as Db, TURN, NOW)).toBe(0);
+    expect(principal(db)).toBe(70_000);
+  });
+
   it("conserves funded scheduled cash and retries without another unit or debt", async () => {
     const db = world();
     const before = cash(db);
@@ -492,6 +520,40 @@ describe("sovereign primary settlement", () => {
         )
       ).rejects.toThrow("Funded Treasury cash cannot use monetary financing");
     });
+  });
+
+  it("pauses older unsold offers when the treasury can cover the quarter", async () => {
+    const db = world();
+    db.collection("gameConfig").docs[0]!.treasuryCashLedgerEnabled = true;
+    budget(db).treasuryCashLocal = 120_000;
+    db.seed(
+      "bonds",
+      [48, 96].map((term) => ({
+        _id: new ObjectId(),
+        issuerType: "sovereign",
+        countryId: "US",
+        currencyCode: "USD",
+        totalIssued: 0,
+        publicFloat: 0,
+        unsoldUnits: 500,
+        requestedUnits: 500,
+        couponRate: 5,
+        marketPrice: 1,
+        matured: false,
+        defaulted: false,
+        issuedAtTurn: TURN - 1,
+        maturityTurn: TURN + term,
+      }))
+    );
+    const due = new Map([["US", 20_000]]);
+    const placed = await placeUnsoldBondUnits(db as unknown as Db, TURN, NOW, due);
+    expect(placed.unitsPlaced).toBe(0);
+    expect(principal(db)).toBe(0);
+    expect(budget(db).treasuryCashLocal).toBe(120_000);
+    budget(db).treasuryCashLocal = 0;
+    expect(
+      (await placeUnsoldBondUnits(db as unknown as Db, TURN + 1, NOW, due)).unitsPlaced
+    ).toBeGreaterThan(0);
   });
 
   it("later unsold placement credits ask proceeds but books face only", async () => {

@@ -71,20 +71,39 @@ export function mergeTrialOrders(
   buyers: readonly PurchaseOrder[],
   inputs: readonly PurchaseOrder[],
   compare: (a: PurchaseOrder, b: PurchaseOrder) => number,
-  slots?: { original: readonly number[]; positions: Int32Array }
+  routing?: {
+    sortedIndices: readonly number[];
+    prepared: readonly PurchaseOrder[];
+    filtered?: ReadonlyMap<string, PurchaseOrder>;
+    excludedBuyers?: ReadonlySet<string>;
+    positions?: Int32Array;
+  }
 ): PurchaseOrder[] {
   const combined: PurchaseOrder[] = new Array(buyers.length + inputs.length);
   let bi = 0;
-  let ii = 0;
   let write = 0;
-  while (ii < inputs.length) {
-    const order = inputs[ii];
+  // Plant inputs stay in recipe order. Read the sorted slots directly so
+  // routing and the buyer merge need only one pass and one output array.
+  for (let ii = 0; ii < inputs.length; ii++) {
+    const index = routing ? routing.sortedIndices[ii] : ii;
+    const order = inputs[index];
+    if (routing) {
+      if (routing.excludedBuyers?.has(order.accountId)) continue;
+      const meta = routing.filtered ? routing.filtered.get(order.id) : routing.prepared[index];
+      // Unchanged input groups already use the routed seed objects.
+      if (meta && meta !== order) {
+        if (meta.eligibleOfferIds !== order.eligibleOfferIds)
+          order.eligibleOfferIds = meta.eligibleOfferIds;
+        if (meta.fallbackOfferIds !== undefined) order.fallbackOfferIds = meta.fallbackOfferIds;
+        if (meta.homeCountryFirst) order.homeCountryFirst = true;
+      }
+    }
     while (bi < buyers.length && compare(buyers[bi], order) <= 0) combined[write++] = buyers[bi++];
-    if (slots) slots.positions[slots.original[ii]] = write;
+    if (routing?.positions) routing.positions[index] = write;
     combined[write++] = order;
-    ii++;
   }
   while (bi < buyers.length) combined[write++] = buyers[bi++];
+  if (write < combined.length) combined.length = write;
   return combined;
 }
 

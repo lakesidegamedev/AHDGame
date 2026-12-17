@@ -3,20 +3,20 @@
   "sectorOps": 420,
   "corpOps": 60,
   "totalRevenueGenerated": 6460696.071294792,
-  "totalIncomeGenerated": 1622455.7820524913,
+  "totalIncomeGenerated": 1653757.103751121,
   "sectorsProcessed": 420,
-  "sha256": "74ea7ef46564858dbac4cc796e18a67fe46124edbe520d650cdde57e55849cf7",
+  "sha256": "5ccc869fb3506554a500f3be843d145db1a882c6e83b8918794ff5fb39f39b16",
   "shadow": {
     "plants": 420,
     "skipped": 0,
     "prices": 15,
     "nextPrices": 27,
-    "householdSpend": 1048908.1690341453,
-    "publicSpend": 420.12519481229333,
+    "householdSpend": 1032538.8962772668,
+    "publicSpend": 420.1251948122535,
     "accounts": 70,
     "carriedPlants": 420,
     "payables": 0,
-    "sha256": "e24b969e4773e1524b9e51bd86273e0f2ba70980cb16e4ab28feb91bce5ebb58"
+    "sha256": "041b6338be06b86be75e2e195df24d56925261a358f5087be445185a81dcc05b"
   },
   "clearing": {
     "sectorsWithClearing": 382,
@@ -43,11 +43,11 @@
     "skipped": 0,
     "prices": 15,
     "nextPrices": 27,
-    "householdSpend": 1048908.1690341453,
+    "householdSpend": 1032538.8962772671,
     "publicSpend": 420.1251948122535,
     "accounts": 70,
     "carriedPlants": 420,
     "payables": 0,
-    "sha256": "8682ccec8bd9cb667e7e31fb38c94e65da6e3ce489f2698ac4eaeda79cd87b6f"
+    "sha256": "fd57ec360c9486d933aa9bdbccff2eb51d07eaae5bbb51a9d780ff332795b088"
   }
 }

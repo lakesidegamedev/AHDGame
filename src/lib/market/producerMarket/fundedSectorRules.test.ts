@@ -1,3 +1,4 @@
+import { getSectorTypeMatchModifier } from "@/lib/corporations/specialization/rules";
 import { describe, expect, it } from "vitest";
 import {
   fundedCashIncome,
@@ -310,6 +311,30 @@ describe("funded sector ops store recent settled profit", () => {
 });
 
 describe("funded revenue effects", () => {
+  it("settles each sector against its own sales regardless of the other sectors", () => {
+    const settle = (sector: string, sales: number, disaster = 0) =>
+      fundedSectorResult(
+        {
+          ...legacy,
+          fundedRevenueLegs: {
+            sectorTypeMatch: getSectorTypeMatchModifier(sector, "energy", "retail"),
+            disaster,
+          },
+        },
+        { ...receipt, revenue: sales }
+      );
+    expect(settle("energy", 100).hourlyRevenue).toBe(105);
+    expect(settle("retail", 100).hourlyRevenue).toBe(102.5);
+    expect(settle("technology", 100).hourlyRevenue).toBe(92.5);
+    expect(settle("manufacturing", 200).hourlyRevenue).toBe(185);
+    expect(settle("media", 0).hourlyRevenue).toBe(0);
+    const capped = settle("agriculture", 100, -30);
+    expect(capped.hourlyRevenue).toBeCloseTo(70);
+    expect(
+      capped.fundedRevenueEffects?.find((line) => line.key === "sectorTypeMatch")?.amount
+    ).toBeCloseTo(-6);
+  });
+
   const withEffects = {
     ...legacy,
     fundedRevenueLegs: { homeLocation: 5, regulatoryBurden: -10 },

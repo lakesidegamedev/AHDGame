@@ -383,7 +383,7 @@ describe("buildCorporationLookups : bond holdings", () => {
     }
   );
 
-  it("loads the calibrated producer surcharge without requiring stock retail", async () => {
+  it("does not add an industry surcharge to producer costs without stock retail", async () => {
     db.collectionMocks.corporateSectors.find.mockReturnValue(
       makeCursor(
         ["manufacturing", "energy", "logistics"].map((sectorType) => ({
@@ -408,7 +408,7 @@ describe("buildCorporationLookups : bond holdings", () => {
 
     const scope = result.conglomerateScopeByCorpId?.get(holderCorp._id.toHexString());
     expect(scope?.distinctSectorTypes).toBe(3);
-    expect(scope?.runningCostMultiplier).toBeCloseTo(1.12375, 8);
+    expect(scope?.runningCostMultiplier).toBe(1);
   });
 
   it("excludes product output maps from sector reads while the product gate is off", async () => {

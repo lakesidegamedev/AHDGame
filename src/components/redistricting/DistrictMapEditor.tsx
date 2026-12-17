@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { regionStateBillUrl } from "@/lib/urls";
 import type { DistrictSquares } from "@/lib/db/types/congressionalDistrict";
 import type { Pool } from "@/lib/redistricting/pools";
 import type { RedistrictCaps } from "@/lib/redistricting/caps";
@@ -49,12 +51,14 @@ export function DistrictMapEditor({
   districts,
   budget,
   caps,
+  isAdminOverride = false,
 }: {
   countryId: string;
   stateId: string;
   districts: { index: number; squares: DistrictSquares }[];
   budget: DistrictSquares;
   caps: RedistrictCaps;
+  isAdminOverride?: boolean;
 }) {
   const initialGrid = useMemo(() => districts.map((d) => buildSquareCells(d.squares)), [districts]);
   const initialSquares = useMemo(() => districts.map((d) => d.squares), [districts]);
@@ -64,7 +68,8 @@ export function DistrictMapEditor({
   const [tool, setTool] = useState<Tool>("cycle");
   const [painting, setPainting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; text: string; billId?: string } | null>(null);
+  const [submittedBillId, setSubmittedBillId] = useState<string>();
   const [autoNote, setAutoNote] = useState<string | null>(null);
 
   // End a drag-paint stroke wherever the pointer is released.
@@ -90,7 +95,7 @@ export function DistrictMapEditor({
     () => JSON.stringify(squares) !== JSON.stringify(initialSquares),
     [squares, initialSquares]
   );
-  const canSubmit = conserved && legality.legal && dirty && !submitting;
+  const canSubmit = conserved && legality.legal && dirty && !submitting && !submittedBillId;
 
   const projection = seatProjection(squares);
   const beforeProjection = useMemo(() => seatProjection(initialSquares), [initialSquares]);
@@ -168,11 +173,18 @@ export function DistrictMapEditor({
         }
       );
       const data = await res.json();
-      setResult(
-        res.ok
-          ? { ok: true, text: "Map redrawn. It takes effect at the next House election." }
-          : { ok: false, text: data.violations?.join(" ") ?? apiErrorText(data, "Failed.") }
-      );
+      if (!res.ok) {
+        setResult({ ok: false, text: data.violations?.join(" ") ?? apiErrorText(data, "Failed.") });
+      } else if (typeof data.billId === "string") {
+        setSubmittedBillId(data.billId);
+        setResult({
+          ok: true,
+          text: "Voting is open in the state legislature.",
+          billId: data.billId,
+        });
+      } else {
+        setResult({ ok: true, text: "Map redrawn. It takes effect at the next House election." });
+      }
     } catch {
       setResult({ ok: false, text: "Network error." });
     } finally {
@@ -407,11 +419,19 @@ export function DistrictMapEditor({
             disabled={!canSubmit}
             className="rounded-md bg-primary px-4 py-2 text-body font-medium text-primary-foreground disabled:bg-card-border disabled:text-muted"
           >
-            {submitting ? "Submitting…" : "Submit map"}
+            {submitting ? "Submitting…" : isAdminOverride ? "Apply map" : "Submit for vote"}
           </button>
           {result && (
             <span className={`text-body-sm ${result.ok ? "text-success" : "text-error"}`}>
               {result.text}
+              {result.billId && (
+                <Link
+                  className="ml-2 underline"
+                  href={regionStateBillUrl(countryId, stateId, result.billId)}
+                >
+                  View the bill
+                </Link>
+              )}
             </span>
           )}
         </div>

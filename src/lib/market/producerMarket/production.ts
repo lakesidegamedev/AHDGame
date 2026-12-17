@@ -718,25 +718,13 @@ export function advanceProducerEconomy(
     }
     const rawInputs = inputOrders(initialInputs);
     initialInputs = undefined;
-    const sortedInputs: PurchaseOrder[] = [];
-    for (const index of sortedInputIndices) {
-      const o = rawInputs[index];
-      if (hasExcludedBuyers && excludedBuyers.has(o.accountId)) continue;
-      const meta = filteredInputMeta ? filteredInputMeta.get(o.id) : preparedSeedInputs[index];
-      if (meta) {
-        if (meta.eligibleOfferIds !== o.eligibleOfferIds)
-          o.eligibleOfferIds = meta.eligibleOfferIds;
-        if (meta.fallbackOfferIds !== undefined) o.fallbackOfferIds = meta.fallbackOfferIds;
-        if (meta.homeCountryFirst) o.homeCountryFirst = true;
-      }
-      sortedInputs.push(o);
-    }
-    const combinedOrders = mergeTrialOrders(
-      preparedBuyers,
-      sortedInputs,
-      compareTrialOrders,
-      positions ? { original: sortedInputIndices, positions } : undefined
-    );
+    const combinedOrders = mergeTrialOrders(preparedBuyers, rawInputs, compareTrialOrders, {
+      sortedIndices: sortedInputIndices,
+      prepared: preparedSeedInputs,
+      filtered: filteredInputMeta,
+      excludedBuyers: hasExcludedBuyers ? excludedBuyers : undefined,
+      positions,
+    });
     const accountList = Array.from(cash, ([id, value]) => ({ id, cash: value }));
     return {
       checkBudget: execution?.checkBudget,

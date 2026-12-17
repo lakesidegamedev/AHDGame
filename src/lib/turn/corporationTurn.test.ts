@@ -17,8 +17,8 @@ import { MANUFACTURING_PRODUCT_PROJECTS_V2 } from "@/lib/products/manufacturingP
 import { processCorporationTurn } from "./corporationTurn";
 // profitMargin:100 (a "zero maintenance" shortcut in these fixtures) now realizes
 // at the soft-capped ~95.2%, so income/tax expectations scale by this factor.
-// An off-type corp's -15 mismatch is only partly offset by the home-state bonus.
-const EFF_MARGIN_MISMATCH = softCapEffectiveMargin(90) / 100;
+// A home-state bonus offsets five points of the off-type penalty.
+const EFF_MARGIN_MISMATCH = softCapEffectiveMargin(97.5) / 100;
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/notifications", () => ({

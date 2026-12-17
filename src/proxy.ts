@@ -228,7 +228,9 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (
     (request.method === "GET" || request.method === "HEAD") &&
-    (pathname === "/api/health" || pathname === "/api/health/ready")
+    (pathname === "/api/health" ||
+      pathname === "/api/health/ready" ||
+      pathname === "/.well-known/apple-app-site-association")
   ) {
     return NextResponse.next();
   }

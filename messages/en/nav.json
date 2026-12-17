@@ -1,5 +1,24 @@
 {
   "nav": {
+    "mobileLinks": {
+      "title": "Open shared game page",
+      "intro": "Sign in to continue, or try viewing this page as a guest.",
+      "continue": "Continue to the shared page with this account?",
+      "storage": "This device can’t remember the page. Sign in, then open the link again.",
+      "signIn": "Sign in and continue",
+      "guest": "View as guest",
+      "open": "Open page",
+      "cancel": "Cancel",
+      "blocked": "This link can’t be opened in the app.",
+      "email": "Opening email…",
+      "opening": "Opening {host}…",
+      "copied": "Link copied",
+      "manual": "Select and copy the link below.",
+      "options": "Link options",
+      "retry": "Retry",
+      "copy": "Copy link",
+      "dismiss": "Dismiss"
+    },
     "pageAlerts": {
       "title": "Notifications",
       "unread": "{count} unread",
