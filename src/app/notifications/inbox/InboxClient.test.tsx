@@ -189,7 +189,7 @@ describe("InboxClient handleMarkAllRead", () => {
   }
 
   it("clears the unread count without clearing a live vote on mark all read", async () => {
-    const vote = { ...notif("active"), type: "bill_vote_open", pendingVote: true };
+    const vote: InboxItem = { ...notif("active"), type: "bill_vote_open", pendingVote: true };
     mockUseInboxData.mockReturnValue(hookResult([vote], vi.fn()));
     mockFetch(() => okJson({ success: true }));
     render(<InboxClient />);
