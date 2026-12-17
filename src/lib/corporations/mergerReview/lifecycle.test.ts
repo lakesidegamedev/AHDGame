@@ -429,3 +429,30 @@ describe("fineOverdueDivestitures", () => {
     expect(corpUpdate).not.toHaveBeenCalled();
   });
 });
+
+it("requires a player ruling on a share stake and leaves merger offers alone", async () => {
+  const review = makeReview({
+    trigger: "crossOwnership",
+    crossOwnership: { maxShares: 250, totalShares: 1000, buyerRoot: "buyer", targetRoot: "target" },
+  });
+  const { db, reviewUpdate, offerFind } = makeDb({ pending: [review] });
+  await expect(resolveDueMergerReviews(db, 200)).resolves.toEqual({ resolved: 0 });
+  expect(reviewUpdate).not.toHaveBeenCalled();
+  await expect(
+    decideMergerReview(db, {
+      review,
+      decision: "clearedWithRemedy",
+      currentTurn: 200,
+      decidedByCharacterId: ACQ,
+    })
+  ).resolves.toMatchObject({ ok: false });
+  await expect(
+    decideMergerReview(db, {
+      review,
+      decision: "blocked",
+      currentTurn: 200,
+      decidedByCharacterId: ACQ,
+    })
+  ).resolves.toMatchObject({ ok: true, review: { status: "blocked", resolvedBy: "authority" } });
+  expect(offerFind).not.toHaveBeenCalled();
+});

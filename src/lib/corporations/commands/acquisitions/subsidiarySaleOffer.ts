@@ -175,6 +175,7 @@ export async function proposeSubsidiarySaleOffer(
           acquirerCorporationId: freshBuyer._id,
           targetCorporationId: freshTarget._id,
           status: "blocked",
+          crossOwnership: { $exists: false },
         },
         { projection: { _id: 1 } }
       );
