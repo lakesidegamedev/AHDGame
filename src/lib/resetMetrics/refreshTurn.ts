@@ -1,5 +1,6 @@
 /** Bulk persistence shell for owner-supplied v2 metric turn readings. */
 import type { Db, Document } from "mongodb";
+import { decodeMetricSnapshots } from "@/lib/db/sectorSnapshot";
 import type { GameState } from "@/lib/db/types/gameState";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import {
@@ -58,9 +59,10 @@ export async function refreshResetMetricSnapshotsTurn(input: {
   const recordHistory = metricHistoryDue(sourceTurn!, turn);
   const collection = resetMetricSnapshotsCollection<ResetMetricSnapshot>(db);
   const stored = await collection
-    .find(
+    .find<Buffer>(
       { countryId: { $in: [...activeCountries] }, worldId: gameState.resetWorldId },
       {
+        raw: true,
         projection: {
           _id: 1,
           worldId: 1,
@@ -114,7 +116,8 @@ export async function refreshResetMetricSnapshotsTurn(input: {
         },
       }
     )
-    .toArray();
+    .toArray()
+    .then(decodeMetricSnapshots);
   const current = stored.map(normalizeNationalMetricBoard);
   const storedById = new Map(stored.map((board) => [board._id, board]));
   const currentById = new Map(current.map((board) => [board._id, board]));
