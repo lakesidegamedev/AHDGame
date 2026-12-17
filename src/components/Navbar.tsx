@@ -97,6 +97,7 @@ interface NavbarProps {
   unionsEnabled?: boolean;
   settlementCrisisLive?: boolean;
   initialPageCountry?: CountryId | null;
+  playerSurveyAvailable?: boolean;
 }
 
 function isNavActive(pathname: string, href: string): boolean {
@@ -144,6 +145,7 @@ export const Navbar = React.memo(function Navbar({
   unionsEnabled = false,
   settlementCrisisLive = false,
   initialPageCountry,
+  playerSurveyAvailable = false,
 }: NavbarProps) {
   const t = useTranslations("nav");
   const pathname = usePathname();
@@ -506,6 +508,7 @@ export const Navbar = React.memo(function Navbar({
               feedbackCapturing={feedbackCapturing}
               wikiDisabled={wikiDisabled}
               isAdminOrMod={!!(user?.isAdmin || user?.isModerator)}
+              playerSurveyAvailable={playerSurveyAvailable}
             />
 
             <StaffDropdown
@@ -710,6 +713,7 @@ export const Navbar = React.memo(function Navbar({
           myUnionId={myUnionId}
           onOpenFeedback={onOpenFeedback}
           feedbackCapturing={feedbackCapturing}
+          playerSurveyAvailable={playerSurveyAvailable}
           wikiDisabled={wikiDisabled}
           unionsEnabled={unionsEnabled}
           settlementCrisisLive={settlementCrisisLive}

@@ -24,6 +24,7 @@ interface HelpDropdownProps {
   feedbackCapturing?: boolean;
   wikiDisabled?: boolean;
   isAdminOrMod?: boolean;
+  playerSurveyAvailable?: boolean;
 }
 
 export function HelpDropdown(props: HelpDropdownProps) {

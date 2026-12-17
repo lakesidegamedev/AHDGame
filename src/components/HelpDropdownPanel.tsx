@@ -15,6 +15,7 @@ export interface HelpDropdownPanelProps {
   feedbackCapturing?: boolean;
   wikiDisabled?: boolean;
   isAdminOrMod?: boolean;
+  playerSurveyAvailable?: boolean;
   onClose: () => void;
 }
 
@@ -23,6 +24,7 @@ export function HelpDropdownPanel({
   feedbackCapturing = false,
   wikiDisabled = false,
   isAdminOrMod = false,
+  playerSurveyAvailable = false,
   onClose,
 }: HelpDropdownPanelProps) {
   const t = useTranslations("nav");
@@ -45,6 +47,24 @@ export function HelpDropdownPanel({
         </svg>
         {showWiki ? t("help.wikiGuides") : t("help.guides")}
       </Link>
+
+      {playerSurveyAvailable && (
+        <Link
+          href="/survey"
+          onClick={() => onClose()}
+          className="flex items-center gap-2 px-4 py-2.5 text-body text-foreground transition-colors hover:bg-background/60"
+        >
+          <svg className="h-4 w-4 text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M4 6h16M4 12h16M4 18h16"
+            />
+          </svg>
+          {t("help.playerSurvey")}
+        </Link>
+      )}
 
       <Link
         href="/about"

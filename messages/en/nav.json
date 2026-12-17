@@ -191,7 +191,8 @@
       "resources": "Resources",
       "community": "Community",
       "helpResources": "Help / Resources",
-      "helpInformation": "Help/Information"
+      "helpInformation": "Help/Information",
+      "playerSurvey": "Player survey"
     },
     "characterSwitch": {
       "message": "Your character was switched in another session. This page still shows the old one.",

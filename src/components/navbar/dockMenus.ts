@@ -91,6 +91,8 @@ export interface DesktopMenusInput {
   /** Web only: the quick-suggest row. Absent for the API, which has no handler to run. */
   onOpenFeedback?: () => void;
   feedbackCapturing?: boolean;
+  /** True while an active PostHog API survey matches this player. */
+  playerSurveyAvailable?: boolean;
 }
 
 /**
@@ -122,6 +124,7 @@ export function buildDesktopMenus({
   showWiki,
   onOpenFeedback,
   feedbackCapturing,
+  playerSurveyAvailable,
 }: DesktopMenusInput): Partial<Record<DesktopMenuKey, DesktopNavMenu>> {
   const desktopLink = makeDesktopLink(t);
   const desktopMenus: Partial<Record<DesktopMenuKey, DesktopNavMenu>> = {};
@@ -342,6 +345,9 @@ export function buildDesktopMenus({
               showWiki ? "https://wiki.ahousedividedgame.com" : "/guides",
               { external: showWiki }
             ),
+            ...(playerSurveyAvailable
+              ? [desktopLink("playerSurvey", t("help.playerSurvey"), "/survey")]
+              : []),
             desktopLink("about", t("help.about"), "/about"),
             desktopLink("suggestions", t("help.suggestions"), "/feedback"),
           ],
