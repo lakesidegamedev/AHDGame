@@ -443,6 +443,10 @@ export async function loadCorporationDetailView(args: {
       shareBuybackMode: corporation.shareBuybackMode ?? "instant",
       shareEscrowBalance: corporation.shareEscrowBalance ?? 0,
       escrowFundingPerTurn: corporation.escrowFundingPerTurn ?? 0,
+      ...(showPrivateFinancials && {
+        operatingReserveBalance: corporation.operatingReserveBalance ?? 0,
+        operatingReserveFundingPerTurn: corporation.operatingReserveFundingPerTurn ?? 0,
+      }),
       lastEscrowWithdrawalTurn: corporation.lastEscrowWithdrawalTurn ?? undefined,
       lastShareholderAddressAt: corporation.lastShareholderAddressAt ?? null,
       legalStructure: corporation.legalStructure ?? undefined,

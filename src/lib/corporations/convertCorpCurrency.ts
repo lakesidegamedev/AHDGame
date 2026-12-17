@@ -64,6 +64,8 @@ const TREASURY_CURRENCY_FIELDS = [
   "rdBudget",
   "shareEscrowBalance",
   "escrowFundingPerTurn",
+  "operatingReserveBalance",
+  "operatingReserveFundingPerTurn",
   "productVentureDebitsV1",
 ] as const;
 const treasurySourceFields = (corp: Corporation) =>
@@ -368,7 +370,13 @@ async function convertInTransaction(
     corpSet.ceoSalary = round2(corp.ceoSalary * scale);
   }
 
-  for (const field of ["rdBudget", "shareEscrowBalance", "escrowFundingPerTurn"] as const) {
+  for (const field of [
+    "rdBudget",
+    "shareEscrowBalance",
+    "escrowFundingPerTurn",
+    "operatingReserveBalance",
+    "operatingReserveFundingPerTurn",
+  ] as const) {
     if (corp[field] !== undefined) corpSet[field] = round2(corp[field]! * scale);
   }
   if (corp.productVentureDebitsV1) {

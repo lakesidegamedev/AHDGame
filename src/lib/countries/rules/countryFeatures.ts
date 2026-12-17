@@ -32,6 +32,7 @@ export const COUNTRY_FEATURES = {
   impeachmentVicePresidentAndCabinet: ["US"],
   /** Supreme Court case docket and justice actions. */
   supremeCourtDocket: ["US"],
+  japanSupremeCourt: ["JP"],
   /** Landesliste (state list) party management. */
   landesliste: ["DE"],
   /** Federal state-organisation building for campaigns. */

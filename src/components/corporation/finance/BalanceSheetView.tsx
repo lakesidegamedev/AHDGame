@@ -104,6 +104,13 @@ export function BalanceSheetView({
                     : undefined
                 }
               />
+              {(balanceSheet.assets.operatingReserveBalance ?? 0) > 0 && (
+                <StatementLine
+                  indent
+                  label="Operating reserve"
+                  amount={fmt(balanceSheet.assets.operatingReserveBalance!)}
+                />
+              )}
               {balanceSheet.assets.bankValuation != null && (
                 <StatementLine
                   indent

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { operatingReserveEvidence } from "./operatingReserveEvidence";
 import { producerPayableId } from "./payablesRules";
 import { producerTrades } from "./rules";
 import { describe, expect, it } from "vitest";
@@ -61,6 +62,114 @@ describe("plant opening checks", () => {
         outputStock: [{ commodity: first.outputs[0].commodity, book: "world", units: 1 }],
       })
     ).toThrow("Unrecognized produced stock or market book");
+  });
+});
+
+describe("reserve payment evidence", () => {
+  it("spends protected cash on current wages, upkeep, and purchased inputs while leaving mixed charges unpaid", () => {
+    const producer = plant({ capacityUnits: 10, otherOperatingCost: 10, reserveEligibleUpkeep: 7 });
+    const result = advanceProducerEconomy({
+      turn: 1,
+      accounts: [
+        { id: "reserve", cash: 100 },
+        ...accounts.map((entry) => (entry.id === "corp" ? { ...entry, cash: 0 } : entry)),
+      ],
+      protectedOperatingReserves: [{ corporationAccountId: "corp", reserveAccountId: "reserve" }],
+      producers: [producer],
+      externalOffers: [
+        {
+          id: "energy",
+          accountId: "supplier",
+          commodity: "energy",
+          book: "world",
+          units: 20,
+          unitPrice: 1,
+        },
+      ],
+    });
+    expect(result.producers[0]).toMatchObject({
+      labourPaid: 20,
+      purchases: 20,
+      reserveEligibleUpkeepPaid: 7,
+      otherOperatingArrears: 3,
+    });
+    expect(result.accounts.find(({ id }) => id === "reserve")?.cash).toBe(53);
+    expect(result.accounts.find(({ id }) => id === "corp")?.cash).toBe(0);
+  });
+
+  it("leaves the protected balance untouched when liquid cash covers the run or a discretionary order shares the account", () => {
+    const producer = plant({ inputs: [], otherOperatingCost: 10, reserveEligibleUpkeep: 7 });
+    const reserve = { id: "reserve", cash: 100 };
+    const request = {
+      turn: 1,
+      accounts: [reserve, ...accounts],
+      protectedOperatingReserves: [{ corporationAccountId: "corp", reserveAccountId: "reserve" }],
+      producers: [producer],
+    };
+    const ordinary = advanceProducerEconomy(request);
+    expect(ordinary.accounts.find(({ id }) => id === reserve.id)?.cash).toBe(100);
+    const otherOrders = advanceProducerEconomy({
+      ...request,
+      accounts: request.accounts.map((entry) =>
+        entry.id === "corp" ? { ...entry, cash: 0 } : entry
+      ),
+      externalOrders: [
+        {
+          id: "discretionary",
+          accountId: "corp",
+          commodity: "energy",
+          book: "world",
+          units: 10,
+          maximumUnitPrice: 1,
+        },
+      ],
+    });
+    expect(otherOrders.accounts.find(({ id }) => id === reserve.id)?.cash).toBe(100);
+  });
+
+  it("excludes a company order outside the plant input book", () => {
+    const producer = plant({ inputs: [], otherOperatingCost: 10, reserveEligibleUpkeep: 7 });
+    const request = {
+      turn: 1,
+      accounts,
+      producers: [producer],
+      externalOffers: [
+        {
+          id: "supply",
+          accountId: "supplier",
+          commodity: "energy",
+          book: "world",
+          units: 10,
+          unitPrice: 1,
+        },
+      ],
+      externalOrders: [
+        {
+          id: "discretionary",
+          accountId: "corp",
+          commodity: "energy",
+          book: "world",
+          units: 10,
+          maximumUnitPrice: 1,
+        },
+      ],
+    };
+    const result = advanceProducerEconomy(request);
+    expect(result.tradeReceipt.fills.length).toBeGreaterThan(0);
+    expect(
+      operatingReserveEvidence({
+        worldEpoch: "world",
+        turn: request.turn,
+        sites: request.producers,
+        results: result.producers,
+      }).sites[0]
+    ).toEqual({
+      producerId: "plant",
+      accountId: "corp",
+      wagesPaid: 20,
+      inputPurchasesPaid: 0,
+      upkeepPaid: 7,
+    });
   });
 });
 

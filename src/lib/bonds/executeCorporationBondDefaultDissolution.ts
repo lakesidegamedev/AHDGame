@@ -297,7 +297,9 @@ async function settleInTransaction(
   }
 
   const liquidCapitalAnchor = corpLiquidCapitalToAnchor(
-    remainingCash + (refreshedCorporation.shareEscrowBalance ?? 0),
+    remainingCash +
+      (refreshedCorporation.shareEscrowBalance ?? 0) +
+      (refreshedCorporation.operatingReserveBalance ?? 0),
     refreshedCorporation,
     corpFxRate
   );

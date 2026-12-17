@@ -182,9 +182,10 @@ export function applyFogToBalanceSheet(balanceSheet: BalanceSheet, factor: numbe
   const e = balanceSheet.equity;
   const totalAssets = fog(a.totalAssets, factor);
   const cashOnHand = fog(a.cashOnHand, factor);
-  const assets = roundStatementRows(
+  const { operatingReserveBalance, ...assets } = roundStatementRows(
     {
       totalSectorNPV: a.totalSectorNPV * factor,
+      operatingReserveBalance: (a.operatingReserveBalance ?? 0) * factor,
       bondHoldingsValue: a.bondHoldingsValue * factor,
       stockHoldingsValue: a.stockHoldingsValue * factor,
       fundHoldingsValue: (a.fundHoldingsValue ?? 0) * factor,
@@ -223,6 +224,7 @@ export function applyFogToBalanceSheet(balanceSheet: BalanceSheet, factor: numbe
         npv: sectorValues[i]!,
       })),
       ...assets,
+      ...(a.operatingReserveBalance !== undefined && { operatingReserveBalance }),
       heldFunds: a.heldFunds?.map((h) => ({ ...h, valueAnchor: fog(h.valueAnchor, factor) })),
       imfFacilityReceivables: a.imfFacilityReceivables.map((r, i) => ({
         ...r,

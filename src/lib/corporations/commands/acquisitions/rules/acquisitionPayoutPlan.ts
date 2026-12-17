@@ -98,6 +98,7 @@ export interface PayoutPlanInput {
    * the plan pins both sides to keep the ledger byte-identical.
    */
   shellCashTargetLocal: number;
+  protectedReserve?: { anchor: number; acquirerLocal: number; targetLocal: number };
   targetCurrency: string;
   /**
    * Stamped on every ledger entry when the target is kept as a subsidiary, so
@@ -385,21 +386,30 @@ export function buildAcquisitionPayoutPlan(input: PayoutPlanInput): PayoutPlan {
   // cash `> 0` (release memo). A positive anchor implies positive raw cash, so
   // one gate covers both; the dust corner (anchor > 0 converting to exactly 0,
   // where legacy emits only the release memo) is documented and not replicated.
-  if (input.shellCashAnchor > 0 && input.shellCashInAcquirerCapital > 0) {
+  const transfersLiquid = input.shellCashAnchor > 0 && input.shellCashInAcquirerCapital > 0;
+  const reserve = input.protectedReserve;
+  if (transfersLiquid || (reserve && reserve.acquirerLocal > 0)) {
+    const liquid = transfersLiquid ? input.shellCashInAcquirerCapital : 0;
+    const received = liquid + (reserve?.acquirerLocal ?? 0);
+    const released =
+      (transfersLiquid ? input.shellCashTargetLocal : 0) + (reserve?.targetLocal ?? 0);
     legs.push({
       key: "shell-cash",
       kind: "shell_cash_credit",
       collection: "corporations",
       id: acquirerHex,
-      inc: { liquidCapital: input.shellCashInAcquirerCapital },
-      payoutAnchor: input.shellCashAnchor,
-      costInAcquirerCapital: input.shellCashInAcquirerCapital,
+      inc: {
+        ...(transfersLiquid && { liquidCapital: liquid }),
+        ...(reserve && { operatingReserveBalance: reserve.acquirerLocal }),
+      },
+      payoutAnchor: (transfersLiquid ? input.shellCashAnchor : 0) + (reserve?.anchor ?? 0),
+      costInAcquirerCapital: received,
       currencyCode: input.acquirerCurrency,
       note: "target shell cash relocates to the acquirer",
       ledgers: [
         {
           type: "corp_dissolution_distribution",
-          amount: input.shellCashInAcquirerCapital,
+          amount: received,
           currencyCode: input.acquirerCurrency,
           subjectType: "corporation",
           subjectId: acquirerHex,
@@ -411,7 +421,7 @@ export function buildAcquisitionPayoutPlan(input: PayoutPlanInput): PayoutPlan {
         },
         {
           type: "corp_dissolution_distribution",
-          amount: -input.shellCashTargetLocal,
+          amount: -released,
           currencyCode: input.targetCurrency,
           subjectType: "corporation",
           subjectId: targetHex,

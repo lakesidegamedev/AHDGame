@@ -222,11 +222,19 @@ async function collectBalanceState(
     _id: ObjectId;
     liquidCapital?: number;
     pendingOperatingCash?: number;
+    operatingReserveBalance?: number;
     liquidCurrencyCode?: CurrencyCode;
   }>(db);
   const corpCursor = corps.find(
     {},
-    { projection: { liquidCapital: 1, pendingOperatingCash: 1, liquidCurrencyCode: 1 } }
+    {
+      projection: {
+        liquidCapital: 1,
+        pendingOperatingCash: 1,
+        operatingReserveBalance: 1,
+        liquidCurrencyCode: 1,
+      },
+    }
   );
   for await (const corp of corpCursor) {
     if (typeof corp.liquidCapital !== "number") continue;
@@ -234,7 +242,11 @@ async function collectBalanceState(
     add(
       balances,
       accountId("corporation", corp._id.toString(), cur),
-      toAnchor(corp.liquidCapital + (corp.pendingOperatingCash ?? 0), cur, rates)
+      toAnchor(
+        corp.liquidCapital + (corp.pendingOperatingCash ?? 0) + (corp.operatingReserveBalance ?? 0),
+        cur,
+        rates
+      )
     );
   }
 

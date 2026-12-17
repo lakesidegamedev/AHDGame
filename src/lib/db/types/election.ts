@@ -31,6 +31,19 @@ export type UKElectionType =
 export type ElectionStatus = "upcoming" | "active" | "completed" | "resolved" | "cancelled";
 
 export interface Election {
+  presidentialPolicyDebates?: Partial<
+    Record<
+      import("@/lib/debate/rules/presidentialPolicyDebates").PresidentialPolicyDebatePhase,
+      {
+        responses?: Record<
+          string,
+          import("@/lib/debate/rules/presidentialPolicyDebates").PresidentialDebateResponse
+        >;
+        results?: Record<string, number>;
+        resolvedTurn?: number;
+      }
+    >
+  >;
   /** Frozen when an American presidential race opens. Absent means Electoral College. */
   usPresidentialMethod?: UsPresidentialElectionMethod;
   usPresidentialRunoffId?: ObjectId;

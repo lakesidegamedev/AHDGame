@@ -4,6 +4,10 @@ import { ZOD_CURRENCY_ENUM, type CurrencyCode } from "@/lib/constants/currencies
 import type { Corporation } from "@/lib/db/types";
 import type { ProducerCashBinding } from "@/lib/market/producerMarket/cashSettlementRules";
 import {
+  operatingReserveAccountId,
+  type OperatingReserveAccount,
+} from "@/lib/market/producerMarket/protectedCashRules";
+import {
   assertProducerTurnFence,
   resumeProducerTurn,
   settleProducerTurn,
@@ -169,6 +173,7 @@ export async function runCorporationProducerMarket(
           projection: {
             liquidCapital: 1,
             liquidCurrencyCode: 1,
+            operatingReserveBalance: 1,
             producerPayables: 1,
             blockedTradeCorporationIds: 1,
           },
@@ -184,20 +189,39 @@ export async function runCorporationProducerMarket(
   ]);
   if (corporations.length !== corporationIds.size)
     throw new Error("Producer corporation disappeared");
+  const protectedOperatingReserves: OperatingReserveAccount[] = [];
+  const producingCompanies = new Set(prepared.map(({ target }) => target.corporationId));
   const bindings: ProducerCashBinding[] = [
-    ...corporations.map((corp): ProducerCashBinding => {
+    ...corporations.flatMap((corp): ProducerCashBinding[] => {
       if (!corp.liquidCurrencyCode || !Number.isFinite(corp.liquidCapital))
         throw new Error("Producer corporation requires reconciled native cash");
       const id = corp._id.toHexString();
-      return {
+      const localPerAnchor = observedRate(corp.liquidCurrencyCode, input.rates);
+      const binding: ProducerCashBinding = {
         kind: "corporation",
         accountId: id,
         corporationId: id,
         ...(input.deferCorporateCreditsFor?.has(id) ? { deferCredit: true } : {}),
         currency: corp.liquidCurrencyCode,
-        localPerAnchor: observedRate(corp.liquidCurrencyCode, input.rates),
+        localPerAnchor,
         openingCashLocal: corp.liquidCapital,
       };
+      const reserve = corp.operatingReserveBalance ?? 0;
+      if (!(reserve > 0) || !Number.isFinite(reserve) || !producingCompanies.has(id))
+        return [binding];
+      const reserveAccountId = operatingReserveAccountId(id);
+      protectedOperatingReserves.push({ corporationAccountId: id, reserveAccountId });
+      return [
+        binding,
+        {
+          kind: "operatingReserve",
+          accountId: reserveAccountId,
+          corporationId: id,
+          currency: corp.liquidCurrencyCode,
+          localPerAnchor,
+          openingCashLocal: reserve,
+        },
+      ];
     }),
     ...wallets.map((wallet): ProducerCashBinding => {
       if (!Number.isFinite(wallet.cash) || wallet.cash < 0)
@@ -230,6 +254,7 @@ export async function runCorporationProducerMarket(
       maximumPlanningPasses: LIVE_PLANNING_PASSES,
       turn: input.turn,
       accounts: openingAccounts,
+      ...(protectedOperatingReserves.length > 0 && { protectedOperatingReserves }),
       blockedAccountPairs: corporations.flatMap((corp) =>
         corp.blockedTradeCorporationIds?.length
           ? [[corp._id.toHexString(), corp.blockedTradeCorporationIds] as const]
@@ -274,7 +299,14 @@ export async function publishHostState(
     corporationsCollection(db)
       .find(
         { _id: { $in: [...corporationIds].map((id) => new ObjectId(id)) } },
-        { projection: { liquidCapital: 1, pendingOperatingCash: 1, producerPayables: 1 } }
+        {
+          projection: {
+            liquidCapital: 1,
+            pendingOperatingCash: 1,
+            producerPayables: 1,
+            operatingReserveBalance: 1,
+          },
+        }
       )
       .toArray(),
     settled.result.publishedSectors ??
@@ -312,6 +344,7 @@ export async function publishHostState(
     if (!closing) continue;
     corp.pendingOperatingCash = closing.pendingOperatingCash ?? 0;
     corp.liquidCapital = closing.liquidCapital + (closing.pendingOperatingCash ?? 0);
+    corp.operatingReserveBalance = closing.operatingReserveBalance;
     corp.producerPayables = closing.producerPayables;
   }
   const operatingByCorporation = new Map<
@@ -320,13 +353,18 @@ export async function publishHostState(
   >();
   const opening = new Map(settled.openingAccounts.map((account) => [account.id, account.cash]));
   const closing = new Map(settled.result.accounts.map((account) => [account.id, account.cash]));
-  for (const id of corporationIds)
+  for (const id of corporationIds) {
+    const reserveId = operatingReserveAccountId(id);
     operatingByCorporation.set(id, {
       revenue: 0,
       expenses: 0,
       profit: 0,
-      cashFlow: closing.get(id)! - opening.get(id)!,
+      cashFlow:
+        closing.get(id)! -
+        opening.get(id)! +
+        ((closing.get(reserveId) ?? 0) - (opening.get(reserveId) ?? 0)),
     });
+  }
   const ownerByProducer = new Map(
     settled.targets.map((target) => [target.producerId, target.corporationId])
   );

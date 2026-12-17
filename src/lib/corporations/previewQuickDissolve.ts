@@ -248,7 +248,8 @@ export async function previewQuickDissolve(
       bankLoanPayoffCorp +
       assetValueInCorpCapital +
       sectorSalvageInCorpCapital +
-      (corporation.shareEscrowBalance ?? 0)
+      (corporation.shareEscrowBalance ?? 0) +
+      (corporation.operatingReserveBalance ?? 0)
   );
 
   // With bonds outstanding the dissolve runs the bond settlement waterfall:
@@ -569,7 +570,8 @@ export async function previewQuickDissolve(
     perShareCorp: registerShares > 0 ? returnedCapitalCorp / registerShares : 0,
     corpPerAnchor: shareholderPoolAnchor > 0 ? returnedCapitalCorp / shareholderPoolAnchor : 1,
     poolParts: {
-      cash: corporation.liquidCapital - bankLoanPayoffCorp,
+      cash:
+        corporation.liquidCapital - bankLoanPayoffCorp + (corporation.operatingReserveBalance ?? 0),
       heldBonds: assetValueInCorpCapital,
       sectorSalvage: sectorSalvageInCorpCapital,
       buybackEscrow: corporation.shareEscrowBalance ?? 0,

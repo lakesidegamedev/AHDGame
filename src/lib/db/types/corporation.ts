@@ -651,6 +651,12 @@ export interface Corporation {
   /** Atomic admission key for landed NPP capacity-build cash history. */
   nppReinvestmentCashWitnessKey?: string;
   liquidCapital: number;
+  /** Protected operating cash in the same denomination as liquidCapital. */
+  operatingReserveBalance?: number;
+  /** Native amount the CEO directs into the reserve each full economic turn. */
+  operatingReserveFundingPerTurn?: number;
+  /** Last completed economic turn that applied the recurring reserve funding. */
+  operatingReserveFundedTurn?: number;
   /** Funded operating proceeds held until current taxes and prior payables settle. Cleared on economy/world reset. */
   pendingOperatingCash?: number;
   /** Unfunded realized operating costs by native liquid currency. */

@@ -154,6 +154,7 @@ export interface IncomeStatementResult {
   balanceSheet: {
     assets: {
       cashOnHand: number;
+      operatingReserveBalance?: number;
       sectorNPVs: {
         sectorId: SectorDetailRow["_id"];
         stateId: string;
@@ -678,6 +679,7 @@ export async function computeIncomeStatement(
   const currentSharePrice = Math.round((corporation.sharePrice ?? MIN_SHARE_PRICE) * 100) / 100;
   const toLocal = (anchor: number) => anchorToCorpCapital(anchor, corpCurrency, corpFxRate);
   const assetBasis = {
+    operatingReserveBalance: corporation.operatingReserveBalance ?? 0,
     bankValuation: bankValuationLocal,
     bankNPV: bankNpvLocal,
     bondHoldingsValue: toLocal(totalBondHoldingsValue),
@@ -721,6 +723,9 @@ export async function computeIncomeStatement(
   const balanceSheet: IncomeStatementResult["balanceSheet"] = {
     assets: {
       cashOnHand,
+      ...(assets.operatingReserveBalance > 0 && {
+        operatingReserveBalance: assets.operatingReserveBalance,
+      }),
       sectorNPVs,
       totalSectorNPV,
       totalOperatingNPV: totalSectorNPV + assets.bankNPV,

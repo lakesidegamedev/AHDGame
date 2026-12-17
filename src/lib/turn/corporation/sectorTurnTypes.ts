@@ -107,6 +107,8 @@ export interface SectorTurnResult {
   workers?: number;
   /** The named legs of `costs`, per turn, for the company's cost record. */
   costParts?: import("@/lib/corporations/rules/costBreakdown").SiteCostParts;
+  /** Current wages, inputs and site upkeep in the legacy settlement's anchor currency. */
+  reserveEligibleLegacyCost?: number;
   /** Paid construction value still in the outstanding build queue. */
   constructionInProgressAnchor: number;
   /** Capital book value in capital mode, otherwise sector NPV. */

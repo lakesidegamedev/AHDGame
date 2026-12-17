@@ -79,6 +79,32 @@ function fixture(country = "US", currency = "USD", fx = 1) {
   return { memory, db: memory as unknown as Db, id, snapshot };
 }
 describe("corporate tax-first settlement", () => {
+  it("spends only eligible current losses from the separate reserve and replays once", async () => {
+    const f = fixture();
+    await f.db
+      .collection("corporations")
+      .updateOne({ _id: f.id }, { $set: { operatingReserveBalance: 70 } });
+    f.snapshot.operatingCashIncomeLocal = -210;
+    f.snapshot.protectedOperatingLossLimitLocal = 40;
+    f.snapshot.federalTaxByCountryAnchor = new Map();
+    await settleCorporateTaxPriority(f.db, [f.snapshot], 4, now);
+    await settleCorporateTaxPriority(f.db, [f.snapshot], 4, now);
+    expect(await f.db.collection("corporations").findOne({ _id: f.id })).toMatchObject({
+      liquidCapital: 0,
+      operatingReserveBalance: 30,
+      federalTaxArrearsAnchorByCountry: { US: 50 },
+      operatingCashArrearsByCurrency: { USD: 90 },
+    });
+    const ledger = f.memory.collection("ledgerEntries").docs;
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0].legs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ account: `corporation:${f.id}:USD`, amount: -140 }),
+        expect.objectContaining({ account: "sink:corporate_operating_cost:USD", amount: 140 }),
+      ])
+    );
+  });
+
   it("skips receipt and ledger writes for a corporation with no cash activity", async () => {
     const f = fixture();
     await f.db.collection("corporations").updateOne(

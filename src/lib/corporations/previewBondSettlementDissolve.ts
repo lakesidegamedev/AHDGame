@@ -85,7 +85,10 @@ export async function previewBondSettlementDissolve(
     corporation.liquidCapital + Math.max(0, heldBondProceedsCorp) - bankLoanPayoffCorp;
   const salvageUsed = bankLoanPayoffCorp > 0 ? Math.max(0, -cashAfterLoanPayoff) : 0;
   const liquidCapitalAnchor = corpLiquidCapitalToAnchor(
-    cashAfterLoanPayoff + salvageUsed + (corporation.shareEscrowBalance ?? 0),
+    cashAfterLoanPayoff +
+      salvageUsed +
+      (corporation.shareEscrowBalance ?? 0) +
+      (corporation.operatingReserveBalance ?? 0),
     corporation,
     corpFxRate
   );

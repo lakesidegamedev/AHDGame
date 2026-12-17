@@ -94,6 +94,7 @@ function prepareProcessCorporationAccount(
   let corpGrowthNumer = 0;
   let corpGrowthDenom = 0;
   let corpCosts = 0;
+  let reserveEligibleLegacyCost = 0;
   // Government subsidy credited on funded turns. Not sales revenue: it carries
   // no tax base and sits beside revenue in income.
   let corpSubsidyReceived = 0;
@@ -246,6 +247,7 @@ function prepareProcessCorporationAccount(
     // Suspended (embargoed foreign) sectors are mothballed: no operating cost
     // either, so the corp neither earns nor bleeds while dormant.
     corpCosts += r.costs;
+    if (!fundedResult) reserveEligibleLegacyCost += r.reserveEligibleLegacyCost ?? 0;
     if (r.costParts) addSiteCostParts(siteCostParts, r.costParts);
     const crew = r.workers ?? sector.workers;
     corpHeadcount += typeof crew === "number" && Number.isFinite(crew) ? Math.max(0, crew) : 0;
@@ -868,6 +870,7 @@ function prepareProcessCorporationAccount(
       payoutDividendRate,
       proposedResearchAllocation,
       resolvedHomeCurrency,
+      reserveEligibleLegacyCost,
       sectorResults,
       sectors,
       taxPaidByCountry,
