@@ -299,6 +299,10 @@ export function buildProducerOperatingResults({
       }
       for (let i = 0; i < market.tradeReceipt.orders.length; i++) {
         const order = market.tradeReceipt.orders[i];
+        const slot = slots[i];
+        const res = slot?.id === order.id ? slot : ordersById.get(order.id, i);
+        const missingUnits = res ? res.requestedUnits - res.deliveredUnits : 0;
+        if (!(missingUnits > 1e-9 * Math.max(1, order.units))) continue;
         const book = `${order.commodity}\0${order.book}`;
         if (!unsoldBooks.has(book)) continue;
         const rows = ordersByBook.get(book);
@@ -310,7 +314,9 @@ export function buildProducerOperatingResults({
     const namedByOffer = new Map<string, UnfilledDemand[]>();
     for (const i of ordersByBook.get(key) ?? []) {
       const order = market.tradeReceipt.orders[i];
-      const demand = demandOf(order, ordersById.get(order.id, i));
+      const slot = slots[i];
+      const res = slot?.id === order.id ? slot : ordersById.get(order.id, i);
+      const demand = demandOf(order, res);
       if (!demand) continue;
       if (demand.supplierOfferId) {
         const list = namedByOffer.get(demand.supplierOfferId);
