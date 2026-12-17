@@ -7,6 +7,8 @@ import type { FundedSovereignCouponClaim } from "./types/budget";
 import type { Bond } from "./types/bond";
 import type { CorporateSector, Corporation } from "./types/corporation";
 import type { IndexFundRedemptionQueueEntry } from "./types/indexFund";
+import type { MacroMetricsDoc } from "./types/macroMetrics";
+import type { StateMetrics } from "./types/stateMetrics";
 
 type NppCashSnapshot = Pick<NPP, "_id" | "countryId" | "nppInvestmentCashAnchor">;
 type CouponSnapshot = { budgetId: string; claim: FundedSovereignCouponClaim };
@@ -17,6 +19,8 @@ type ProjectedSnapshot =
   | CompletedLedgerTurn
   | NppCashSnapshot
   | LedgerEntry
+  | MacroMetricsDoc
+  | StateMetrics
   | ResetMetricSnapshot
   | CouponSnapshot
   | IndexFundRedemptionQueueEntry;
@@ -256,6 +260,8 @@ export const decodeCouponSnapshots = decodeSnapshots<CouponSnapshot>;
 export const decodeBondSnapshots = decodeSnapshots<Bond>;
 export const decodeLedgerTurnoverSnapshots = decodeSnapshots<CompletedLedgerTurn>;
 export const decodeLedgerEntries = decodeSnapshots<LedgerEntry>;
+export const decodeMacroMetricSnapshots = decodeSnapshots<MacroMetricsDoc>;
+export const decodeStateMetricSnapshots = decodeSnapshots<StateMetrics>;
 export const decodeMetricSnapshots = decodeSnapshots<ResetMetricSnapshot>;
 
 /**

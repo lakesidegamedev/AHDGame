@@ -1,3 +1,4 @@
+import { decodeStateMetricSnapshots } from "@/lib/db/sectorSnapshot";
 import {
   appendTurnHistory,
   turnHistoryAlreadyPublished,
@@ -63,22 +64,37 @@ type HistoryWrite = AnyBulkWriteOperation<MetricHistoryDoc>;
 // A modifier update avoids rebuilding all the arrays through an aggregation
 // pipeline. Require ordinary objects, existing arrays and the same per-series
 // turn guard in the atomic match. Missing or mixed series use the pipeline.
-function appendExisting(row: RegionHistory, turn: number): HistoryWrite {
+function seriesGuard(row: RegionHistory, turn: number) {
   const conditions: Record<string, unknown>[] = row.categories.map((category) => ({
     $eq: [{ $type: `$${category}` }, "object"],
   }));
-  const push: Record<string, { $each: HistoryPoint[]; $slice: number }> = {};
-  for (const { path, value } of row.readings) {
-    conditions.push({ $isArray: `$${path}` });
-    push[path] = { $each: [{ turn, value }], $slice: -METRIC_HISTORY_CAP };
-  }
-  // The modifier appends to every series or none. A single comparison
-  // against the latest turn suffices. Mixed histories fall back below.
   const paths = row.readings.map(({ path }) => path);
+  for (const path of paths) conditions.push({ $isArray: `$${path}` });
   conditions.push({ $not: [turnHistoryAlreadyPublished(paths, turn)] });
-  return {
-    updateOne: { filter: { _id: row.id, $expr: { $and: conditions } }, update: { $push: push } },
-  };
+  return { $and: conditions };
+}
+
+// Simple keys make paths unambiguous. Matching paths imply the same categories.
+// Share only the immutable predicate within a batch. Each region has its own points.
+function existingWrites(batch: RegionHistory[], turn: number): HistoryWrite[] {
+  let previous: Reading[] | undefined;
+  let guard: ReturnType<typeof seriesGuard>;
+  return batch.map((row) => {
+    const push: Record<string, { $each: HistoryPoint[]; $slice: number }> = {};
+    let matches = previous?.length === row.readings.length;
+    for (let i = 0; i < row.readings.length; i++) {
+      const { path, value } = row.readings[i];
+      if (matches && previous?.[i].path !== path) matches = false;
+      push[path] = { $each: [{ turn, value }], $slice: -METRIC_HISTORY_CAP };
+    }
+    if (!matches) {
+      previous = row.readings;
+      guard = seriesGuard(row, turn);
+    }
+    return {
+      updateOne: { filter: { _id: row.id, $expr: guard }, update: { $push: push } },
+    };
+  });
 }
 
 function appendBySeries(row: RegionHistory, turn: number): HistoryWrite {
@@ -105,15 +121,18 @@ function appendBySeries(row: RegionHistory, turn: number): HistoryWrite {
  * }
  */
 export async function snapshotMetricHistory(db: Db, turn: number): Promise<number> {
-  const docs = await macroMetricsCollection(db)
-    .find(
-      {},
-      {
-        projection: METRIC_VALUE_PROJECTION,
-        batchSize: 10_000,
-      }
-    )
-    .toArray();
+  const docs = decodeStateMetricSnapshots(
+    await macroMetricsCollection(db)
+      .find<Buffer>(
+        {},
+        {
+          raw: true,
+          projection: METRIC_VALUE_PROJECTION,
+          batchSize: 10_000,
+        }
+      )
+      .toArray()
+  );
 
   const rows: RegionHistory[] = [];
   for (const metrics of docs) {
@@ -140,10 +159,7 @@ export async function snapshotMetricHistory(db: Db, turn: number): Promise<numbe
   const history = macroMetricsHistoryCollection<MetricHistoryDoc>(db);
   await runInLanes(batches, 2, async (batch) => {
     if (batch.every((row) => row.simpleKeys)) {
-      const result = await history.bulkWrite(
-        batch.map((row) => appendExisting(row, turn)),
-        { ordered: false }
-      );
+      const result = await history.bulkWrite(existingWrites(batch, turn), { ordered: false });
       if (result.matchedCount === batch.length) return;
     }
     // A bulk result has no list of misses. Points already appended in this
