@@ -1,3 +1,4 @@
+import { LieutenantGovernorPanel } from "./LieutenantGovernorPanel";
 import { regionUrl } from "@/lib/urls";
 import Link from "next/link";
 import { type CountryId } from "@/lib/constants/countriesCore";
@@ -16,6 +17,7 @@ interface Props {
   stateId: string;
   stateName: string;
   regionalTitle: string;
+  lieutenantGovernor?: { name: string | null; canAppoint: boolean };
   /** Plural for the regional executive's orders, resolved on the server. */
   ordersLabel: string;
   officeHolderName: string | null;
@@ -52,6 +54,13 @@ export function OverviewTab(props: Props) {
           Regenerates by 1 every {GUBERNATORIAL_ACTION_REGEN_INTERVAL} turns
         </div>
       </Card>
+      {props.lieutenantGovernor && (
+        <LieutenantGovernorPanel
+          stateId={props.stateId}
+          initialName={props.lieutenantGovernor.name}
+          canAppoint={props.lieutenantGovernor.canAppoint}
+        />
+      )}
       <Card title="Legislation">
         <LegislationSummary
           activity={props.legislationActivity}

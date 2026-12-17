@@ -545,7 +545,19 @@ export default async function GovernorOfficePage({ params }: Props) {
         bannerSrc={
           resolveRegionOfficeBannerImage(countryId, stateId, state.bannerImage ?? null) ?? null
         }
-        regionalTitle={getRegionalBillAssentTitleForState(countryId, stateId)}
+        regionalTitle={
+          countryId === "US" && officeHolder?.isActing
+            ? "Acting Governor"
+            : getRegionalBillAssentTitleForState(countryId, stateId)
+        }
+        lieutenantGovernor={
+          countryId === "US"
+            ? {
+                name: officeHolder?.lieutenantGovernor?.name ?? null,
+                canAppoint: viewerIsHolder && !officeHolder?.isActing,
+              }
+            : undefined
+        }
         // Resolved here so the overview card title does not pull the client
         // country config into the browser for one label.
         ordersLabel={getExecutiveOrderNamePlural(countryId)}

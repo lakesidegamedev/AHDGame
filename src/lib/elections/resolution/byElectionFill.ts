@@ -59,14 +59,23 @@ async function loadPreviousParties(db: Db, races: Election[]): Promise<Map<strin
     )
       .find(
         { officeType: "governor", state: { $in: governorRaces.map((r) => r.state) } },
-        { projection: { state: 1, countryId: 1, party: 1 } }
+        {
+          projection: {
+            state: 1,
+            countryId: 1,
+            party: 1,
+            isActing: 1,
+            actingGovernorPriorParty: 1,
+          },
+        }
       )
       .toArray();
     for (const race of governorRaces) {
       const row = rows.find(
         (o) => o.state === race.state && (o.countryId ?? "US") === (race.countryId ?? "US")
       );
-      if (typeof row?.party === "string" && row.party) previous.set(String(race._id), row.party);
+      const priorParty = row?.isActing ? row.actingGovernorPriorParty : row?.party;
+      if (priorParty) previous.set(String(race._id), priorParty);
     }
   }
   const presidentRaces = races.filter((r) => r.electionType === SPECIAL_PRESIDENT);

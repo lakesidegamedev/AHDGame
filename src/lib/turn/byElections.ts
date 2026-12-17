@@ -6,6 +6,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 import { getCountryAccessFromDb } from "@/lib/countryAccess";
 import { getSeatIdFromElection } from "@/lib/seats/seatId";
+import { seatActingLieutenantGovernor } from "@/lib/governorOffice/lieutenantGovernor";
 import { turnToWallClock } from "@/lib/elections/canonicalCycle";
 import { getElectionsCollection } from "@/lib/db/collections/elections";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
@@ -147,13 +148,17 @@ export async function processByElectionWatcher(
     const scope = officialsCountryScope(countryId);
 
     const govRows = await officials.find({ officeType: "governor", ...scope }).toArray();
-    const vacantStates = [
-      ...new Set(
-        govRows
-          .filter((o) => o.state && o.characterId == null && o.nppId == null)
-          .map((o) => o.state as string)
-      ),
-    ];
+    const vacancies = govRows.filter(
+      (row) => row.state && (row.isActing || (row.characterId == null && row.nppId == null))
+    );
+    if (countryId === "US") {
+      await Promise.all(
+        vacancies
+          .filter((row) => row.lieutenantGovernor && !row.isActing)
+          .map((row) => seatActingLieutenantGovernor(db, row, now))
+      );
+    }
+    const vacantStates = [...new Set(vacancies.map((row) => row.state!))];
 
     for (const state of vacantStates) {
       // Suppress only if the live regular race resolves before a by-election
