@@ -949,18 +949,18 @@ export async function encodeReceiptAsync(
   // Large dictionaries and direct rows have similar sizes. Recycle their
   // backing storage only after the native job has finished reading it.
   const available: Buffer[] = [];
-  const borrowed = new WeakMap<Buffer, Buffer>();
+  const borrowed = new WeakMap<ArrayBufferLike, Buffer>();
   const allocate = (size: number) => {
     if (size < ARRAY_CHUNK_BYTES / 4 || size > ARRAY_CHUNK_BYTES) return Buffer.allocUnsafe(size);
     const backing = available.pop() ?? Buffer.allocUnsafe(ARRAY_CHUNK_BYTES);
     const bytes = backing.subarray(0, size);
-    borrowed.set(bytes, backing);
+    borrowed.set(backing.buffer, backing);
     return bytes;
   };
   const release = (bytes: Buffer) => {
-    const backing = borrowed.get(bytes);
+    const backing = borrowed.get(bytes.buffer);
     if (!backing) return;
-    borrowed.delete(bytes);
+    borrowed.delete(bytes.buffer);
     if (available.length < 8) available.push(backing);
   };
   let pending: { bytes: Buffer; ids: string[]; index: number }[] = [];
