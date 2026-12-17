@@ -125,7 +125,7 @@ export function BillSwayPanel({ billId }: { billId: string }) {
 
       {state.pendingForViewer.length > 0 && (
         <div className="mt-4 space-y-3 rounded-lg border border-primary/35 bg-primary/5 p-3 sm:p-4">
-          <h3 className="text-body font-semibold text-foreground">
+          <h3 className="text-body-lg font-semibold text-foreground">
             Offers waiting for your answer
           </h3>
           {state.pendingForViewer.map((offer) => (
@@ -175,7 +175,7 @@ export function BillSwayPanel({ billId }: { billId: string }) {
 
       {state.offers.length > 0 && (
         <div className="mt-4 space-y-2">
-          <h3 className="text-body font-semibold text-foreground">All offers on this bill</h3>
+          <h3 className="text-body-lg font-semibold text-foreground">All offers on this bill</h3>
           <ul className="divide-y divide-card-border border-y border-card-border">
             {state.offers.map((offer) => (
               <li

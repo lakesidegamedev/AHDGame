@@ -247,7 +247,7 @@ export default function PacsPage() {
           <li className="flex gap-3">
             <span className="text-body font-semibold text-primary-ink tabular-nums">1.</span>
             <div className="min-w-0">
-              <h3 className="text-body font-semibold text-foreground">Join or found a group</h3>
+              <h3 className="text-body-lg font-semibold text-foreground">Join or found a group</h3>
               <p className="mt-1 text-body-sm text-muted">
                 A player can belong to one group at a time. Founding a group makes you its first
                 member and head.
@@ -257,7 +257,7 @@ export default function PacsPage() {
           <li className="flex gap-3">
             <span className="text-body font-semibold text-primary-ink tabular-nums">2.</span>
             <div className="min-w-0">
-              <h3 className="text-body font-semibold text-foreground">Fund the group</h3>
+              <h3 className="text-body-lg font-semibold text-foreground">Fund the group</h3>
               <p className="mt-1 text-body-sm text-muted">
                 Players give campaign funds and companies can give once or target the group every
                 turn. Contributions set dollar-weighted voting power.
@@ -267,7 +267,7 @@ export default function PacsPage() {
           <li className="flex gap-3">
             <span className="text-body font-semibold text-primary-ink tabular-nums">3.</span>
             <div className="min-w-0">
-              <h3 className="text-body font-semibold text-foreground">Lobby and campaign</h3>
+              <h3 className="text-body-lg font-semibold text-foreground">Lobby and campaign</h3>
               <p className="mt-1 text-body-sm text-muted">
                 The group head sets the share paid back to player donors, buys disclosed ads, and
                 offers campaign funds to sway bill votes.
@@ -325,7 +325,7 @@ export default function PacsPage() {
                   onChange={(event) => setName(event.target.value)}
                   placeholder="For example: Civic Future Fund"
                   maxLength={60}
-                  className="text-base sm:text-body"
+                  className="text-body-lg sm:text-body"
                 />
               </div>
               <div>
@@ -338,7 +338,7 @@ export default function PacsPage() {
                   onChange={(event) => setPolicyArea(event.target.value)}
                   placeholder="For example: Education or Environment"
                   maxLength={40}
-                  className="text-base sm:text-body"
+                  className="text-body-lg sm:text-body"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -349,7 +349,7 @@ export default function PacsPage() {
                   onChange={(event) => setDescription(event.target.value)}
                   placeholder="Who the group represents and what it wants to change"
                   maxLength={240}
-                  className="text-base sm:text-body"
+                  className="text-body-lg sm:text-body"
                 />
               </div>
             </div>
