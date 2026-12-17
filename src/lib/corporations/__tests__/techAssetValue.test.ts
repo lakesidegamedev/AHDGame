@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeTechAssetValueAnchor } from "../techAssetValue";
+import { computeTechAssetValueAnchor, createTechAssetValuation } from "../techAssetValue";
 import { autoGrantedNodeIds, getTreeForType } from "@/lib/techTree/rules/selectors";
 import { getResearchableDecades } from "@/lib/constants/techTree/decades";
 import { TECH_ASSET_VALUE_PER_RD_ANCHOR } from "@/lib/constants/corporations";
@@ -52,5 +52,28 @@ describe("computeTechAssetValueAnchor", () => {
     expect(
       computeTechAssetValueAnchor({ type: "financial", unlockedTechNodeIds: [] } as never, YEAR)
     ).toBe(0);
+  });
+});
+
+describe("technology valuations for one price pass", () => {
+  it("checks company type, every ID and the year even for edited lists", () => {
+    const tree = getTreeForType("financial");
+    const ids = tree.map((node) => node.id);
+    const financial = { type: "financial" as const, unlockedTechNodeIds: ids };
+    const mining = { type: "extraction" as const, unlockedTechNodeIds: ids };
+    const value = createTechAssetValuation(YEAR);
+    const opening = value(financial);
+    expect(opening).toBeGreaterThan(0);
+    expect(value({ ...financial, unlockedTechNodeIds: ids.slice() })).toBe(opening);
+    expect(value(mining)).toBe(computeTechAssetValueAnchor(mining, YEAR));
+    expect(createTechAssetValuation(undefined)(financial)).toBe(0);
+    expect(createTechAssetValuation(2025)(financial)).toBe(
+      computeTechAssetValueAnchor(financial, 2025)
+    );
+    const choice = tree.findIndex((node) => node.slot > 9 && node.cost > 0);
+    expect(choice).toBeGreaterThanOrEqual(0);
+    ids[choice] = ids[0];
+    expect(value(financial)).toBe(computeTechAssetValueAnchor(financial, YEAR));
+    expect(value(financial)).not.toBe(opening);
   });
 });

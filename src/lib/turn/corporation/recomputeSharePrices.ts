@@ -48,7 +48,7 @@ import {
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { getGameStateCore } from "@/lib/gameState";
-import { computeTechAssetValueAnchor } from "@/lib/corporations/techAssetValue";
+import { createTechAssetValuation } from "@/lib/corporations/techAssetValue";
 import { corporateCashArrearsAnchor, isCorporateIssuerBond } from "@/lib/bonds/corporateCredit";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
 import { sumConstructionInProgressAnchor } from "@/lib/corporations/sectorProfitBasis";
@@ -457,6 +457,7 @@ export async function recomputeSharePricesAfterBondTurn(
   );
 
   const subsidiaryCountByParentId = formalizedSubsidiaryCountByParentId(lookups.corporations);
+  const techValue = createTechAssetValuation(currentYear);
   const inputs: SharePriceInput[] = [];
   let skipped = 0;
   for (const corp of lookups.corporations) {
@@ -607,7 +608,7 @@ export async function recomputeSharePricesAfterBondTurn(
       imfBailoutActive: corp.imfBailoutActive === true,
       lastShareStructureTurn: corp.lastShareStructureTurn ?? null,
       subsidiaryCount: subsidiaryCountByParentId.get(id) ?? 0,
-      techAssetValueAnchor: computeTechAssetValueAnchor(corp, currentYear),
+      techAssetValueAnchor: techValue(corp),
     });
   }
 
