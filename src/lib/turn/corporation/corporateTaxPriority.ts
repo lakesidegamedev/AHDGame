@@ -71,7 +71,7 @@ export async function settleCorporateTaxPriority(
     const live = await corporationsCollection(db)
       .find(
         { _id: { $in: [...inactive.values()].map((row) => row.corpId) } },
-        { projection: TAX_CASH_PROJECTION }
+        { projection: taxCashProjection(inactive.values()) }
       )
       .toArray();
     const skipped = new Set<string>();
@@ -136,11 +136,22 @@ export async function settleCorporateTaxPriority(
 
 const TAX_CASH_PROJECTION = {
   liquidCapital: 1,
-  operatingReserveBalance: 1,
   pendingOperatingCash: 1,
   operatingCashArrearsByCurrency: 1,
   federalTaxArrearsAnchorByCountry: 1,
 } as const;
+
+function taxCashProjection(rows: Iterable<CorpSnapshot>) {
+  for (const row of rows) {
+    if (
+      (row.operatingReserveBalanceLocal ?? 0) > 0 ||
+      (row.protectedOperatingLossLimitLocal ?? 0) > 0
+    ) {
+      return { ...TAX_CASH_PROJECTION, operatingReserveBalance: 1 };
+    }
+  }
+  return TAX_CASH_PROJECTION;
+}
 
 async function settleCorporateTaxPriorityBatch(
   db: Db,
@@ -165,7 +176,7 @@ async function settleCorporateTaxPriorityBatch(
           { _id: { $in: rows.map((row) => row.corpId) } },
           {
             session,
-            projection: TAX_CASH_PROJECTION,
+            projection: taxCashProjection(rows),
           }
         )
         .toArray();

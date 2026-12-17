@@ -23,7 +23,7 @@ import { logger } from "@/lib/observability/logger";
 import { runInLanes } from "@/lib/turn/settlementLanes";
 import { advanceProducerEconomy } from "./production";
 import { producerPlanningWarnings } from "./planningRules";
-import { ProtectedOperatingCashError } from "./protectedCashRules";
+import { freezeWithOperatingReserveRecovery } from "./protectedReserveRecovery";
 import { scopeNeutralBook } from "./shadowCarryRules";
 import {
   producerCashTransition,
@@ -1213,22 +1213,8 @@ export async function settleProducerTurn(
       // Validate native balances and restricted cash targets before claiming any receipt.
       return { payload, candidate, verification, stageMs };
     };
-    let isolationWarnings: string[] = [];
-    let frozenRun;
-    try {
-      frozenRun = await freeze();
-    } catch (error) {
-      if (!(error instanceof ProtectedOperatingCashError)) throw error;
-      // Fall back to the same clearing engine with the affected reserve unavailable.
-      const accounts = new Set(error.accounts);
-      production.protectedOperatingReserves = production.protectedOperatingReserves?.filter(
-        ({ corporationAccountId }) => !accounts.has(corporationAccountId)
-      );
-      isolationWarnings.push(
-        `Skipped ${accounts.size} protected reserve draw(s) without enough eligible costs.`
-      );
-      frozenRun = await freeze();
-    }
+    const isolationWarnings: string[] = [];
+    let frozenRun = await freezeWithOperatingReserveRecovery(production, freeze, isolationWarnings);
     let precomputedCash: ReturnType<typeof cashWithLedger>;
     try {
       precomputedCash = cashWithLedger(
