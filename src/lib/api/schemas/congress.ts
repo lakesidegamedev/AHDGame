@@ -181,6 +181,12 @@ const endEmbargoProvisionSchema = z.object({
   direction: z.enum(["export", "import", "both"]),
 });
 
+const corporateOperatingLimitProvisionSchema = z.object({
+  type: z.literal("corporate_operating_limit"),
+  targetCorporationId: z.string().length(24),
+  sectorType: z.enum(OPERATING_SECTOR_TYPES).optional(),
+});
+
 const resetLawSelectionSchema = z
   .object({
     type: z.literal("reset_law"),
@@ -364,6 +370,7 @@ export const proposeBillSchema = z
           designateStrategicSectorProvisionSchema,
           embargoProvisionSchema,
           endEmbargoProvisionSchema,
+          corporateOperatingLimitProvisionSchema,
           unionLawProvisionSchema,
           electoralLawProvisionSchema,
           centralBankIndependenceProvisionSchema,

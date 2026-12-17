@@ -11,7 +11,6 @@
  * identical `catalog`/`party`/`isPartyLeader`. This answers the whole page in
  * two queries. The per-election route stays for POST (save/lock).
  */
-import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -20,9 +19,19 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { withNoStore } from "@/lib/api/withNoStore";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { pledgeCatalogFor } from "@/lib/countries/uk/manifesto/pledgeCatalog";
-import { getManifestosForElections } from "@/lib/db/collections/manifestos";
+import {
+  getManifestosCollection,
+  getManifestosForElections,
+} from "@/lib/db/collections/manifestos";
 import { MANIFESTO_PLEDGE_COUNT, MAX_MANIFESTO_ELECTION_IDS } from "@/lib/db/types/manifesto";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { electionsCollection } from "@/lib/db/repositories/elections";
+import { manifestoCampaignId } from "@/lib/elections/manifestos/campaignId";
+import {
+  supportsManifestos,
+  usesNationalManifesto,
+  usesPublicCampaignManifestos,
+} from "@/lib/elections/manifestos/campaigns";
 
 // withNoStore: the body is per-user (your party, your pledges). The header also
 // carries `no-transform`, which stops Cloudflare re-compressing the JSON with
@@ -37,8 +46,8 @@ export const GET = withNoStore(
       if (!COUNTRY_CONFIGS[countryId]) {
         return errorResponse(400, "Invalid country");
       }
-      if (!countryHasFeature("ukDevolutionAndConference", countryId)) {
-        return errorResponse(400, "Manifestos are UK-only");
+      if (!supportsManifestos(countryId)) {
+        return errorResponse(400, "Manifestos are not available in this country");
       }
 
       const raw = new URL(request.url).searchParams.get("electionIds");
@@ -84,22 +93,86 @@ export const GET = withNoStore(
       }));
 
       // Every requested election gets a key, so the client can tell "no manifesto
-      // yet" from "not asked for". A non-leader has none by definition, and the
-      // manifestos collection is not touched at all.
+      // yet" from "not asked for". Only the current chair gets their own draft.
       const manifestos: Record<string, ManifestoView | null> = Object.fromEntries(
         ids.map((id) => [id, null])
       );
 
-      if (party) {
-        const rows = await getManifestosForElections(
-          db,
-          countryId,
-          ids.map((id) => new ObjectId(id)),
-          String(party.sequentialId)
+      const publishCampaigns = usesPublicCampaignManifestos(countryId);
+      const published: Record<string, PublishedManifestoView[]> = {};
+      if (party || publishCampaigns) {
+        const entries: { key: string; campaignId: ObjectId }[] = [];
+        if (usesNationalManifesto(countryId)) {
+          const elections = await electionsCollection(db)
+            .find(
+              { _id: { $in: ids.map((id) => new ObjectId(id)) }, countryId },
+              { projection: { _id: 1, electionType: 1, endTurn: 1, endTime: 1 } }
+            )
+            .toArray();
+          for (const election of elections) {
+            const campaignId = manifestoCampaignId(countryId, election);
+            const key = originalByCanonical.get(election._id.toHexString());
+            if (campaignId && key) entries.push({ key, campaignId });
+          }
+        } else {
+          for (const key of ids) entries.push({ key, campaignId: new ObjectId(key) });
+        }
+        const campaignIds = new Map(
+          entries.map(({ campaignId }) => [campaignId.toHexString(), campaignId])
         );
-        for (const row of rows) {
-          const canonical = String(row.electionId).toLowerCase();
-          const key = originalByCanonical.get(canonical) ?? canonical;
+        const [ownRows, publicRows] = await Promise.all([
+          party
+            ? getManifestosForElections(
+                db,
+                countryId,
+                [...campaignIds.values()],
+                String(party.sequentialId)
+              )
+            : [],
+          publishCampaigns && campaignIds.size > 0
+            ? getManifestosCollection(db)
+                .find(
+                  {
+                    countryId,
+                    electionId: { $in: [...campaignIds.values()] },
+                    lockedAt: { $type: "date" },
+                  },
+                  { projection: { electionId: 1, party: 1, pledges: 1 } }
+                )
+                .toArray()
+            : [],
+        ]);
+        const manifestosByCampaign = new Map(ownRows.map((row) => [String(row.electionId), row]));
+        const publicPartyIds = [
+          ...new Set(publicRows.map((row) => Number(row.party)).filter(Number.isSafeInteger)),
+        ];
+        const publicParties = publicPartyIds.length
+          ? await politicalPartiesCollection(db)
+              .find(
+                { countryId, sequentialId: { $in: publicPartyIds } },
+                { projection: { name: 1, sequentialId: 1 } }
+              )
+              .toArray()
+          : [];
+        const names = new Map(publicParties.map((row) => [String(row.sequentialId), row.name]));
+        const publicByCampaign = new Map<string, PublishedManifestoView[]>();
+        for (const row of publicRows) {
+          const campaign = String(row.electionId);
+          const partyName = names.get(row.party);
+          if (!partyName || !row.pledges?.length) continue;
+          const entry = {
+            partyId: row.party,
+            partyName,
+            pledges: row.pledges.map((p) => p.catalogEntryId),
+          };
+          const current = publicByCampaign.get(campaign);
+          if (current) current.push(entry);
+          else publicByCampaign.set(campaign, [entry]);
+        }
+        for (const { key, campaignId } of entries) {
+          if (publishCampaigns) published[key] = publicByCampaign.get(String(campaignId)) ?? [];
+          const row = manifestosByCampaign.get(campaignId.toHexString());
+          if (!row) continue;
           manifestos[key] = {
             // A row missing its pledges used to break one bar; batching would
             // make it 500 the whole page, so degrade to "no pledges" instead.
@@ -116,6 +189,7 @@ export const GET = withNoStore(
         isPartyLeader: Boolean(party),
         party: party ? { id: String(party.sequentialId), name: party.name } : null,
         manifestos,
+        ...(publishCampaigns ? { published } : {}),
       });
     } catch (err) {
       return handleRouteError(err);
@@ -127,4 +201,10 @@ interface ManifestoView {
   pledges: string[];
   locked: boolean;
   lockedAt: string | null;
+}
+
+interface PublishedManifestoView {
+  partyId: string;
+  partyName: string;
+  pledges: string[];
 }

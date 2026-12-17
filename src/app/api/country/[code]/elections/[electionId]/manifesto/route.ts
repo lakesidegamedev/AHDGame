@@ -1,8 +1,7 @@
 /**
  * POST /api/country/[code]/elections/[electionId]/manifesto
- * Saves a draft or locks a complete manifesto authored by a UK party chair.
+ * Saves or locks a manifesto authored by a party chair.
  */
-import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -17,6 +16,13 @@ import { upsertManifestoDraft, saveLockedManifesto } from "@/lib/db/collections/
 import { MANIFESTO_PLEDGE_COUNT, type Pledge } from "@/lib/db/types/manifesto";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { electionsCollection } from "@/lib/db/repositories/elections";
+import { getGameTime } from "@/lib/time/gameTime";
+import { isPrimaryEnded } from "@/lib/elections/phases";
+import { manifestoCampaignId } from "@/lib/elections/manifestos/campaignId";
+import {
+  supportsManifestos,
+  usesPublicCampaignManifestos,
+} from "@/lib/elections/manifestos/campaigns";
 
 const bodySchema = z.object({
   pledges: z.array(z.string().min(1)).max(MANIFESTO_PLEDGE_COUNT),
@@ -28,8 +34,8 @@ async function resolveContext(request: Request, code: string, electionId: string
   if (!COUNTRY_CONFIGS[countryId]) {
     return { error: errorResponse(400, "Invalid country") };
   }
-  if (!countryHasFeature("ukDevolutionAndConference", countryId)) {
-    return { error: errorResponse(400, "Manifestos are UK-only") };
+  if (!supportsManifestos(countryId)) {
+    return { error: errorResponse(400, "Manifestos are not available in this country") };
   }
   if (!ObjectId.isValid(electionId)) {
     return { error: errorResponse(400, "Invalid electionId") };
@@ -45,6 +51,19 @@ async function resolveContext(request: Request, code: string, electionId: string
   if (!election) {
     return { error: errorResponse(404, "Election not found") };
   }
+  const nationalCampaign = usesPublicCampaignManifestos(countryId);
+  const campaignId = nationalCampaign ? manifestoCampaignId(countryId, election) : election._id;
+  if (!campaignId)
+    return { error: errorResponse(400, "This election does not use a party manifesto") };
+  if (nationalCampaign) {
+    const gameTime = await getGameTime();
+    if (
+      (election.status !== "active" && election.status !== "upcoming") ||
+      isPrimaryEnded(election, gameTime.currentTurn, gameTime)
+    ) {
+      return { error: errorResponse(409, "Manifestos close when the primary ends") };
+    }
+  }
   // The caller's chaired party (leaders author manifestos).
   const party = await politicalPartiesCollection(db).findOne(
     { countryId, chairId: auth.user.character._id },
@@ -54,7 +73,7 @@ async function resolveContext(request: Request, code: string, electionId: string
   return {
     db,
     countryId,
-    election,
+    campaignId,
     party,
     characterId: auth.user.character._id,
     userId: auth.user.character.userId,
@@ -92,7 +111,7 @@ export async function POST(
 
     const input = {
       countryId: ctx.countryId,
-      electionId: ctx.election._id,
+      electionId: ctx.campaignId,
       party: String(ctx.party.sequentialId),
       pledges,
       authorCharacterId: ctx.characterId,

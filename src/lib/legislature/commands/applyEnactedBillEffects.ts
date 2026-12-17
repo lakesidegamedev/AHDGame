@@ -6,6 +6,7 @@ import { onBillEnacted } from "@/lib/billEnactment";
 import { applyLegislationEffect } from "@/lib/legislationEffects";
 import type { Bill } from "@/lib/db/types/legislation";
 import { enactNationalAnnualBudget } from "@/lib/budget/annualBudgetRecords";
+import { stampCorporateOperatingLimitStart } from "@/lib/corporations/foreignOperations/operatingLimits";
 
 type EffectBill = Parameters<typeof applyLegislationEffect>[1];
 type EnactmentBill = Parameters<typeof onBillEnacted>[1];
@@ -54,6 +55,9 @@ export async function applyEnactedBillEffects(
       }
     }
     if (bill.budgetFiscalYear != null) await enactNationalAnnualBudget(db, bill, currentTurn);
+    if (bill.provisions?.some((provision) => provision.type === "corporate_operating_limit")) {
+      await stampCorporateOperatingLimitStart(db, bill._id, currentTurn);
+    }
     const legislationTypes = await applyLegislationEffect(db, bill, currentTurn);
     if (legislationTypes) await onBillEnacted(db, bill, currentTurn, legislationTypes);
     else await onBillEnacted(db, bill, currentTurn);

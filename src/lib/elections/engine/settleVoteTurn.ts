@@ -139,13 +139,10 @@ export async function settleVoteTurn(context: AccumulateVoteTurnStageContext): P
     }
   }
 
-  // UK manifesto policy-popularity map. Off by default: the
-  // resolver short-circuits to undefined unless UK_MANIFESTO_VOTE_EFFECT=1 and
-  // this is a UK general election with locked manifestos — so no DB read and no
-  // behaviour change in prod until the coefficient is worldsim-calibrated.
   const manifestoMultipliers = await resolveElectionManifestoMultipliers(context.db, {
     countryId: context.electionCountryId,
     electionId: context.electionId,
+    election: context.election,
     isGeneralElection: context.isGeneralElection,
     groups: deriveGroupLeans(context.effElectorate),
   });
