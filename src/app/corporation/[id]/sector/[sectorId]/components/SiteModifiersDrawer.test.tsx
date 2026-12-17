@@ -20,7 +20,7 @@ const margins = {
   commodityModifier: 0,
   homeLocationModifier: 2.5,
   stateSectorSpecializationModifier: 0,
-  sectorTypeMatchModifier: -1.5,
+  sectorTypeMatchModifier: -7.5,
   soeEfficiencyModifier: 0,
   sprawlModifier: 0,
   inflationModifier: 0,
@@ -62,9 +62,10 @@ const margins = {
 } as unknown as Margins;
 
 const pnl = {
-  revenueAnchor: 240_000,
+  revenueAnchor: 234_000,
   salesRevenueAnchor: 240_000,
   revenueEffects: [
+    { key: "sectorTypeMatch", label: "Sector fit for your company", anchor: -18_000 },
     { key: "home", label: "Home location", anchor: 24_000 },
     { key: "monopoly", label: "Monopoly charge", anchor: -12_000 },
   ],
@@ -83,7 +84,7 @@ const pnl = {
     managementOverheadAnchor: 12_000,
   },
   growthAndBuildAnchor: 0,
-  profitAnchor: 192_000,
+  profitAnchor: 198_000,
   financialEventsAnchor: 0,
   avgSalePriceAnchor: 100,
   profitPerUnitAnchor: 80,
@@ -104,8 +105,8 @@ describe("SiteModifiersDrawer", () => {
     const toggle = screen.getByRole("button", { name: /Site modifiers & local conditions/i });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     // Summary chips visible while collapsed (turn = daily / 24: surcharges = (24k+12k)/24 = $1500/turn).
-    expect(toggle.textContent).toContain("Output 1.04×");
-    expect(toggle.textContent).toContain("Rev +5.0%");
+    expect(toggle.textContent).toContain("Output 1.05×");
+    expect(toggle.textContent).toContain("Rev -2.5%");
     expect(toggle.textContent).toContain("Surcharges $1500/turn");
     expect(screen.queryByText("Output productivity")).toBeNull();
 
@@ -114,6 +115,8 @@ describe("SiteModifiersDrawer", () => {
     expect(screen.getByText("Output productivity")).toBeTruthy();
     expect(screen.getByText("State conditions (California)")).toBeTruthy();
     expect(screen.getByText("Revenue adjustments")).toBeTruthy();
+    expect(screen.queryByText("Sector type match")).toBeNull();
+    expect(screen.getByText("Sector fit for your company")).toBeTruthy();
     expect(screen.getByText("Home location")).toBeTruthy();
     expect(screen.getByText("Government subsidy (separate)")).toBeTruthy();
     expect(screen.getByText("Cost surcharges")).toBeTruthy();

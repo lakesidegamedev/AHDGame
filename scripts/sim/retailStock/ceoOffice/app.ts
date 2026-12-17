@@ -383,7 +383,6 @@ interface EvalResult {
   suppliers: SupplierTurnOutcome[];
   contractSavingsById: Record<string, number>;
   contractUnitsById: Record<string, number>;
-  spinOffDailyProfit: number;
   homeChannelRows: { label: string; spendDaily: number; share: number }[];
 }
 
@@ -445,9 +444,9 @@ function effectiveOpportunistic(state: OfficeState): boolean {
 
 function evaluateOffice(
   state: OfficeState,
-  opts?: { overrideDistinctSectors?: number; extraContracts?: readonly SupplyContract[] }
+  opts?: { extraContracts?: readonly SupplyContract[] }
 ): EvalResult {
-  const distinctSectors = opts?.overrideDistinctSectors ?? state.ownedSectors.length;
+  const distinctSectors = state.ownedSectors.length;
   const rules = strategyRules(state.strategyId);
   const range: StoreGood[] = state.range.length ? state.range : ["food"];
   const assort = assortmentProfile(range.length);
@@ -551,9 +550,7 @@ function evaluateOffice(
   ];
 
   const hasCaptiveFactory =
-    opts?.overrideDistinctSectors == null &&
-    state.ownedSectors.includes("manufacturing") &&
-    state.preset === "omnicorp";
+    state.ownedSectors.includes("manufacturing") && state.preset === "omnicorp";
 
   const contracts: SupplyContract[] = [...state.activeContracts, ...(opts?.extraContracts ?? [])];
 
@@ -797,16 +794,6 @@ function evaluateOffice(
     },
   ];
 
-  let spinOffDailyProfit = ledger.profit * TURNS_PER_DAY;
-  if (
-    opts?.overrideDistinctSectors == null &&
-    opts?.extraContracts == null &&
-    distinctSectors > 2
-  ) {
-    spinOffDailyProfit =
-      evaluateOffice(state, { overrideDistinctSectors: 2 }).ledger.profit * TURNS_PER_DAY;
-  }
-
   return {
     player,
     resolvedPricing,
@@ -822,7 +809,6 @@ function evaluateOffice(
     suppliers: lastSuppliers,
     contractSavingsById,
     contractUnitsById,
-    spinOffDailyProfit,
     homeChannelRows,
   };
 }
@@ -1191,23 +1177,9 @@ function renderStoreSetup(ev: EvalResult): string {
     ["Variable inputs (local freight, ads, packaging)", -l.variableRunningCost * TURNS_PER_DAY],
     ["Interstate linehaul freight", -l.outsideFreightCost * TURNS_PER_DAY],
     ["Multi-category complexity drag", -l.complexityCost * TURNS_PER_DAY],
-    [
-      scope.runningCostDelta < 0
-        ? `Single-sector focus credit (${ui.ownedSectors.length} sector)`
-        : `Conglomerate scope surcharge (${ui.ownedSectors.length} sectors)`,
-      -l.scopeAdjustment * TURNS_PER_DAY,
-    ],
+    ["Single-industry discount", -l.scopeAdjustment * TURNS_PER_DAY],
   ];
   const pnlRows = rawPnlRows.filter(([, val]) => Math.abs(val) >= 0.05);
-
-  const scopeDiff = ev.spinOffDailyProfit - l.profit * TURNS_PER_DAY;
-  const scopeBanner =
-    ui.ownedSectors.length > 2
-      ? `<div class="rounded-lg border border-[var(--warning,#f59e0b)] bg-[var(--card)] p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div><span class="font-semibold">Conglomerate scope surcharge (+${pct(scope.runningCostDelta)}):</span> owning ${ui.ownedSectors.length} distinct sectors adds ${money(l.scopeAdjustment * TURNS_PER_DAY)}/day here. Spinning off off-focus divisions recovers <span class="font-semibold text-[var(--success)]">+${money(scopeDiff)}/day</span>.</div>
-          <button type="button" id="open-scope-btn" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-medium">Manage scope</button>
-        </div>`
-      : "";
 
   const shelfPills = ui.range
     .map((g) => {
@@ -1319,7 +1291,7 @@ function renderStoreSetup(ev: EvalResult): string {
               <span class="font-semibold">Corporate scope (${ui.ownedSectors.length} distinct sectors)</span>
               <span class="tabular-nums font-medium" style="color:${scope.runningCostDelta <= 0 ? "var(--success,#22c55e)" : "var(--error,#ef4444)"}">${signedPct(scope.runningCostDelta)} running cost</span>
             </div>
-            <div class="text-[var(--muted-foreground)]">1 sector: -12% focus credit. 2 sectors (Primary + Secondary): 0%. Each extra off-focus sector adds +4.5% (max +45%). Spin off divisions into subsidiaries and link them via Supply Contracts.</div>
+            <div class="text-[var(--muted-foreground)]">One industry earns a 12% running cost discount. Two or more pay the base rate.</div>
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
               ${ALL_SECTOR_TYPES.map((sec) => {
                 const checked = ui.ownedSectors.includes(sec.id);
@@ -1337,7 +1309,6 @@ function renderStoreSetup(ev: EvalResult): string {
     </div>
 
     <div class="space-y-3 min-w-0">
-      ${scopeBanner}
       <section class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 space-y-2">
         <div class="flex items-center justify-between">
           <h2 class="font-semibold text-sm">Projected daily P&amp;L (reconciled)</h2>
@@ -1812,14 +1783,6 @@ function wireEvents(): void {
     if (basis) {
       ui.basis = basis;
       render();
-      return;
-    }
-    if (target.id === "open-scope-btn") {
-      ui.advancedOpen = true;
-      render();
-      document
-        .getElementById("scope-section")
-        ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       return;
     }
     const crole = target.closest<HTMLElement>("[data-crole]")?.dataset.crole as

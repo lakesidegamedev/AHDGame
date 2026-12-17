@@ -400,14 +400,23 @@ describe("specialist vs generalist", () => {
 describe("conglomerate vs focused specialists and subsidiaries", () => {
   const result = run("conglomerate_vs_specialist");
 
-  it("keeps a 10-sector conglomerate viable while giving pure specialists and focused subsidiaries stronger margins", () => {
+  it("charges the same retail bills for two and ten industries while preserving the specialist credit", () => {
+    const pair = run("conglomerate_vs_specialist", (s) => ({
+      ...s,
+      stores: s.stores.map((shop) =>
+        shop.id === "omnicorp" ? { ...shop, ownerDistinctSectorTypes: 2 } : shop
+      ),
+    }));
     expect(result.summary.cumulativeProfit.omnicorp).toBeGreaterThan(0);
-    expect(result.summary.cumulativeProfit.puregrocer).toBeGreaterThan(
-      result.summary.cumulativeProfit.omnicorp * 1.3
+    expect(result.summary.cumulativeProfit.omnicorp).toBeCloseTo(
+      pair.summary.cumulativeProfit.omnicorp,
+      8
     );
-    expect(result.summary.cumulativeProfit.subretail).toBeGreaterThan(
-      result.summary.cumulativeProfit.omnicorp * 1.3
-    );
+    for (const record of result.records) {
+      expect(store(record, "omnicorp").ledger.scopeAdjustment).toBe(0);
+      expect(store(record, "subretail").ledger.scopeAdjustment).toBe(0);
+      expect(store(record, "puregrocer").ledger.scopeAdjustment).toBeLessThan(0);
+    }
   });
 });
 
