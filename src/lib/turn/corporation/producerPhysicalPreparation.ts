@@ -404,11 +404,16 @@ type WalletRecipients = {
   operatingId: string;
 };
 
-type RecipeLocation = {
+type RecipeRates = {
   resourceSupply: CommodityRates;
-  marketBases: Map<CommodityType, MarketBase>;
   byTech: WeakMap<object, RecipeTechVariant>;
   neutralRates?: RecipeTechVariant;
+};
+
+type RecipeLocation = {
+  rates: RecipeRates;
+  marketBases: Map<CommodityType, MarketBase>;
+  quotes: Map<RecipePolicyVariant, RecipeMarket>;
 };
 
 type RecipeTechVariant = {
@@ -419,6 +424,7 @@ type RecipeTechVariant = {
 };
 
 type RecipeMarket = {
+  headroom: number;
   prices: ProducerMarkets;
   physical?: ReturnType<typeof producerPlanInputs>;
   country?: ReturnType<typeof producerPlanInputs>;
@@ -427,7 +433,6 @@ type RecipeMarket = {
 type RecipePolicyVariant = {
   demand: CommodityRates;
   normalizedRecipe?: ReturnType<typeof producerRecipe>;
-  marketsByHeadroom?: Map<number, RecipeMarket>;
 };
 
 const EMPTY_OUTPUT_STOCK = Object.freeze([]);
@@ -499,7 +504,13 @@ function prepareStrategyRecipe(
     0
   );
   const baseRecipe = producerRecipe({ ...recipe, eraUnitScale: lookups.eraUnitScale });
-  return { recipe, outputRateValueBasis, recipeInputShare, baseRecipe };
+  return {
+    recipe,
+    outputRateValueBasis,
+    recipeInputShare,
+    baseRecipe,
+    byAvailability: new Map<number, RecipeRates>(),
+  };
 }
 
 /** Recipe and quote caches use one turn's rules and market inputs. */
@@ -657,7 +668,9 @@ export function prepareProducerPhysicalSector(input: {
     !lookups.stateResourceCapacityByState.has(sector.stateId)
   )
     throw new Error("Extraction requires a reconciled resource opening");
-  const resourceSignature = resources ? resourceSupplySignature(recipe.supply, resources) : 0;
+  // Uncapped sites use the original supply object, even when every
+  // resource in a capped recipe would also be available.
+  const resourceSignature = resources ? resourceSupplySignature(recipe.supply, resources) : -1;
   const locations = cacheableStrategy ? scratch?.recipeLocations : undefined;
   const locationKey = locations
     ? `${sector.stateId}|${countryId}|${operatingType}|${strategyId}|${resourceSignature}`
@@ -668,22 +681,32 @@ export function prepareProducerPhysicalSector(input: {
     // state, country and commodity. Bid caps still depend on the recipe.
     const countryMarkets =
       scratch?.stateMarkets && turnCacheEntry(scratch.stateMarkets, countryId, () => new Map());
+    // Availability selects the recipe. Quantities, prices and buyer
+    // limits still depend on the plant and its local market.
+    let rates = strategy.byAvailability.get(resourceSignature);
+    if (!rates) {
+      rates = {
+        resourceSupply: resources
+          ? applyExtractionResourceCapacityToSupply(operatingType, recipe.supply, resources)
+          : recipe.supply,
+        byTech: new WeakMap(),
+      };
+      strategy.byAvailability.set(resourceSignature, rates);
+    }
     location = {
-      resourceSupply: resources
-        ? applyExtractionResourceCapacityToSupply(operatingType, recipe.supply, resources)
-        : recipe.supply,
+      rates,
       marketBases: countryMarkets
         ? turnCacheEntry(countryMarkets, sector.stateId, () => new Map())
         : new Map(),
-      byTech: new WeakMap(),
+      quotes: new Map(),
     };
     locations!.set(locationKey, location);
   }
-  let techVariant = location?.byTech.get(tech);
+  let techVariant = location?.rates.byTech.get(tech);
   // Plants can have different research and payroll effects while using the
   // same recipe. Only the multipliers on this recipe's commodities feed the
   // rate and quote caches. Keep policy, location and stock checks below.
-  const neutralLocation =
+  const neutralRatesForRecipe =
     !techVariant &&
     location &&
     !cachedCommodityEntries(recipe.supply, scratch?.rateEntriesCache).some(
@@ -692,15 +715,15 @@ export function prepareProducerPhysicalSector(input: {
     !cachedCommodityEntries(recipe.demand, scratch?.rateEntriesCache).some(
       ([key]) => (tech.inputRateMult[key] ?? 1) !== 1
     )
-      ? location
+      ? location.rates
       : undefined;
-  if (neutralLocation?.neutralRates) {
-    techVariant = neutralLocation.neutralRates;
-    neutralLocation.byTech.set(tech, techVariant);
+  if (neutralRatesForRecipe?.neutralRates) {
+    techVariant = neutralRatesForRecipe.neutralRates;
+    neutralRatesForRecipe.byTech.set(tech, techVariant);
   }
   if (!techVariant) {
     const resourceSupply =
-      location?.resourceSupply ??
+      location?.rates.resourceSupply ??
       (resources
         ? applyExtractionResourceCapacityToSupply(operatingType, recipe.supply, resources)
         : recipe.supply);
@@ -719,8 +742,8 @@ export function prepareProducerPhysicalSector(input: {
       outputYield: (unitYield * lookups.eraUnitScale) / outputRateValueBasis,
       byPolicy: new Map(),
     };
-    location?.byTech.set(tech, techVariant);
-    if (neutralLocation) neutralLocation.neutralRates = techVariant;
+    location?.rates.byTech.set(tech, techVariant);
+    if (neutralRatesForRecipe) neutralRatesForRecipe.neutralRates = techVariant;
   }
   const { supply, inputYieldSupply, outputYield } = techVariant;
   const policyLevel = trendProductionPolicy(
@@ -753,8 +776,11 @@ export function prepareProducerPhysicalSector(input: {
   }
   const outputRates = outputYield > 0 ? supply : recipe.supply;
   const marketBases = location?.marketBases;
-  const quotesByHeadroom = cacheableMarkets ? (variant.marketsByHeadroom ??= new Map()) : undefined;
-  let cachedMarket = quotesByHeadroom?.get(input.inputPriceHeadroom);
+  // Demand uses one headroom throughout a pass. A caller changing the
+  // cap must rebuild both the quotes and the plan inputs based on them.
+  const quotes = cacheableMarkets ? location?.quotes : undefined;
+  let cachedMarket = quotes?.get(variant);
+  if (cachedMarket?.headroom !== input.inputPriceHeadroom) cachedMarket = undefined;
   let markets = cachedMarket?.prices;
   if (!markets) {
     const prices = input.basePrices ?? eraScaledBasePrices(lookups.eraUnitScale);
@@ -815,8 +841,10 @@ export function prepareProducerPhysicalSector(input: {
         }),
       });
     }
-    if (quotesByHeadroom)
-      quotesByHeadroom.set(input.inputPriceHeadroom, (cachedMarket = { prices: markets }));
+    if (quotes) {
+      cachedMarket = { headroom: input.inputPriceHeadroom, prices: markets };
+      quotes.set(variant, cachedMarket);
+    }
   }
   const disasterEffects = lookups.activeDisasterEffectsByState.get(sector.stateId);
   const disaster =

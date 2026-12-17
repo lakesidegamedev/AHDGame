@@ -298,6 +298,7 @@ const OFFER_F64_WIDTH = 4;
 const ORDER_F64_WIDTH = 5;
 const OFFER_U32_WIDTH = 8;
 const ORDER_U32_WIDTH = 16;
+const ORDER_QUANTITY_GROUP = 9;
 
 const sortById = <T extends { id: string }>(rows: T[], sorted: boolean): T[] =>
   sorted ? rows : rows.sort((a, b) => compareId(a.id, b.id));
@@ -429,23 +430,26 @@ export function packRustMarket(
   };
   const laneComm: number[] = [];
   const laneBook: number[] = [];
-  const lanesByCommodity = new Map<number, Map<number, number>>();
-  const internLane = (c: string, b: string): { lane: number; ci: number; bi: number } => {
-    const ci = internComm(c);
-    const bi = internBook(b);
-    let lanes = lanesByCommodity.get(ci);
+  // A lane always uses the same commodity and book slots. Resolve the
+  // three indices together on the first visit, in the original row order.
+  type LaneSlots = { lane: number; ci: number; bi: number };
+  const lanesByCommodity = new Map<string, Map<string, LaneSlots>>();
+  const internLane = (commodity: string, book: string): LaneSlots => {
+    let lanes = lanesByCommodity.get(commodity);
     if (!lanes) {
       lanes = new Map();
-      lanesByCommodity.set(ci, lanes);
+      lanesByCommodity.set(commodity, lanes);
     }
-    let lane = lanes.get(bi);
-    if (lane === undefined) {
-      lane = laneComm.length;
+    let slots = lanes.get(book);
+    if (!slots) {
+      const ci = internComm(commodity);
+      const bi = internBook(book);
+      slots = { lane: laneComm.length, ci, bi };
       laneComm.push(ci);
       laneBook.push(bi);
-      lanes.set(bi, lane);
+      lanes.set(book, slots);
     }
-    return { lane, ci, bi };
+    return slots;
   };
   const countryList: string[] = [];
   const countryMap = new Map<string, number>();
@@ -537,17 +541,8 @@ export function packRustMarket(
   const orderIdxById = new Map<string, number>();
   let ordersSortedById = true;
 
-  const qtyGroupMap = new Map<
-    string,
-    {
-      idx: number;
-      accountId: string;
-      commodity: string;
-      book: string;
-      maximumUnits: number;
-      countryId?: string;
-    }
-  >();
+  // Reference the first order instead of duplicating its fields per group.
+  const firstQuantityOrder = new Map<string, number>();
   const qtyGroupMax: number[] = [];
   const spendGroupMap = new Map<string, number>();
   const spendGroupMax: number[] = [];
@@ -582,29 +577,22 @@ export function packRustMarket(
       const { id, maximumUnits } = order.quantityGroup;
       nonNegative(maximumUnits, "group quantity");
       if (!id) throw new Error("Missing purchase group identity");
-      const prior = qtyGroupMap.get(id);
-      if (
-        prior &&
-        (prior.accountId !== order.accountId ||
-          prior.commodity !== order.commodity ||
-          prior.book !== order.book ||
-          prior.maximumUnits !== maximumUnits ||
-          prior.countryId !== order.countryId)
-      )
-        throw new Error("Inconsistent purchase group");
-      if (!prior) {
+      const first = firstQuantityOrder.get(id);
+      if (first === undefined) {
         qgIdx = qtyGroupMax.length;
         qtyGroupMax.push(maximumUnits);
-        qtyGroupMap.set(id, {
-          idx: qgIdx,
-          accountId: order.accountId,
-          commodity: order.commodity,
-          book: order.book,
-          maximumUnits,
-          countryId: order.countryId,
-        });
+        firstQuantityOrder.set(id, i);
       } else {
-        qgIdx = prior.idx;
+        const prior = input.orders[first];
+        qgIdx = orderU32[first * ORDER_U32_WIDTH + ORDER_QUANTITY_GROUP];
+        if (
+          prior.accountId !== order.accountId ||
+          prior.commodity !== order.commodity ||
+          prior.book !== order.book ||
+          qtyGroupMax[qgIdx] !== maximumUnits ||
+          prior.countryId !== order.countryId
+        )
+          throw new Error("Inconsistent purchase group");
       }
     }
     const hasMaxSpend = order.maximumSpend != null;
@@ -709,7 +697,7 @@ export function packRustMarket(
     orderU32[uBase + 6] = internState(regStateStr);
     orderU32[uBase + 7] = supIdx;
     orderU32[uBase + 8] = eligIdx;
-    orderU32[uBase + 9] = qgIdx;
+    orderU32[uBase + ORDER_QUANTITY_GROUP] = qgIdx;
     orderU32[uBase + 10] = sgIdx;
     orderU32[uBase + 11] = spillStart;
     orderU32[uBase + 12] = spillLen;
@@ -965,7 +953,7 @@ export function marketOrderFlagsSlot(packed: PackedRustMarket, index: number) {
 }
 
 export function marketQuantityGroup(packed: PackedRustMarket, index: number) {
-  return packed.u32s[packed.orderU32Start + index * ORDER_U32_WIDTH + 9];
+  return packed.u32s[packed.orderU32Start + index * ORDER_U32_WIDTH + ORDER_QUANTITY_GROUP];
 }
 
 export function marketSpendGroup(packed: PackedRustMarket, index: number) {

@@ -2,6 +2,7 @@ import { ObjectId, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { BankLoan } from "@/lib/db/types/bank";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
+import { getRoundedPublicMarketCap } from "@/lib/corporations/marketQuote";
 import { getBankId } from "@/lib/centralBank/helpers";
 import {
   loadFxRatesByCurrency,
@@ -73,6 +74,8 @@ export async function quoteSba(db: Db, corp: Corporation, turn: number, inputs?:
     if (!badDebt)
       available = sbaRoom({
         equity: metrics.netBookEquity,
+        equityCap: metrics.equityCap,
+        marketCap: getRoundedPublicMarketCap(corp, corp.totalShares ?? 10_000_000),
         debt: metrics.existingTotalDebt,
         income,
         committed: existing + metrics.otherDebtServicePerTurn,

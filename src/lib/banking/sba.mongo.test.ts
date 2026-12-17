@@ -10,7 +10,7 @@ import { notifySbaEligibility } from "./sbaNotifications";
 import { loadBorrowerSnapshot } from "./lending";
 import { loadSbaOffer } from "./sbaOffer";
 import { resolveSourceLink } from "@/lib/inbox/sourceLink";
-import { changeSba } from "./sbaLine";
+import { changeSba, quoteSba } from "./sbaLine";
 import { serviceSba } from "./sbaTurn";
 import { perTurnInterestOn } from "./rules/loans";
 import { getBankId } from "@/lib/centralBank/helpers";
@@ -18,6 +18,7 @@ import { getCountryIdForCurrency } from "@/lib/constants/currencies";
 vi.mock("./corporateUnderwritingLoader", () => ({
   loadCorporateUnderwritingMetrics: async () => ({
     netBookEquity: 10000,
+    equityCap: 12500,
     existingTotalDebt: 0,
     otherDebtServicePerTurn: 0,
   }),
@@ -101,6 +102,17 @@ describe.runIf(REAL_MONGO_ENABLED)("SBA settlement", () => {
       .collection<import("@/lib/db/types/corporation").Corporation>("corporations")
       .findOne({ _id: id });
     expect(await loadSbaOffer(db, company!, "USD", 5)).toMatchObject({ relief: 4, multiplier: 2 });
+    const quote = await quoteSba(db, { ...company!, sharePrice: 20, totalShares: 10_000_000 }, 5, {
+      offer: await loadSbaOffer(db, company!, "USD", 5),
+      income: 500_000,
+      metrics: {
+        netBookEquity: 6_000_000,
+        equityCap: 12_000_000,
+        existingTotalDebt: 0,
+        otherDebtServicePerTurn: 0,
+      },
+    });
+    expect(quote).toMatchObject({ available: 10_000_000, drawn: 0, currency: "USD" });
     expect(await notifySbaEligibility(db, 5)).toBe(1);
     const notification = await db
       .collection("notifications")

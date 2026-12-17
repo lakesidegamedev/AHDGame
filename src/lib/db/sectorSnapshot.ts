@@ -36,17 +36,44 @@ function readText(bytes: Buffer, start: number, end: number, names: string[]) {
 // its strings, and keep each company's returned list independently editable.
 type TechLists = Map<number, { bytes: Buffer; ids: string[] }>;
 
+// Only ASCII field names reach this cache. Compare complete four-byte
+// groups first and then the remaining bytes. Keep no input buffers alive.
+type Field = { key: string; words: number[] };
+
+function rememberField(key: string, bytes: Buffer, offset: number): Field {
+  const words: number[] = [];
+  for (let i = 0; i + 4 <= key.length; i += 4) words.push(bytes.readInt32LE(offset + i));
+  return { key, words };
+}
+
+function fieldMatches(expected: Field, bytes: Buffer, view: DataView, offset: number, end: number) {
+  const { key, words } = expected;
+  if (offset + key.length >= end - 1 || bytes[offset + key.length] !== 0) return false;
+  let i = 0;
+  for (let w = 0; w < words.length; w++) {
+    if (view.getInt32(offset + i, true) !== words[w]) return false;
+    i += 4;
+  }
+  while (i < key.length) {
+    if (bytes[offset + i] !== key.charCodeAt(i)) return false;
+    i++;
+  }
+  return true;
+}
+
 // Only the common subset in turn projections. On an unfamiliar value or
 // layout, discard the partial result and decode the entire original document
 // with BSON, including its validation and default type promotion.
 function readDocument(
+  view: DataView,
   bytes: Buffer,
   start: number,
   end: number,
   array: boolean,
   depth: number,
   names: string[],
-  fields: string[],
+  fields: Field[],
+  patterns: Map<string, Field>,
   tech?: TechLists
 ): BSON.Document {
   if (depth > 10 || end - start < 5 || bytes[end - 1] !== 0) throw unsupported;
@@ -72,22 +99,21 @@ function readDocument(
       // for its terminator. Check every byte and the terminator on a hit.
       const field = (previous ^ (bytes[offset] << 6) ^ bytes[offset + 1]) & (FIELD_CACHE_SIZE - 1);
       const expected = fields[field];
-      let matched = 0;
-      if (expected && offset + expected.length < end - 1 && bytes[offset + expected.length] === 0) {
-        while (
-          matched < expected.length &&
-          bytes[offset + matched] === expected.charCodeAt(matched)
-        )
-          matched++;
-      }
-      if (expected && matched === expected.length) {
-        key = expected;
-        offset += matched;
+      if (expected && fieldMatches(expected, bytes, view, offset, end)) {
+        key = expected.key;
+        offset += key.length;
       } else {
         while (offset < end - 1 && bytes[offset] !== 0) offset++;
         if (offset >= end - 1) throw unsupported;
         key = readText(bytes, keyStart, offset, names);
-        if (key.length <= 64 && key.length === offset - keyStart) fields[field] = key;
+        if (key.length <= 64 && key.length === offset - keyStart) {
+          let pattern = patterns.get(key);
+          if (!pattern) {
+            pattern = rememberField(key, bytes, keyStart);
+            if (patterns.size < FIELD_CACHE_SIZE) patterns.set(key, pattern);
+          }
+          fields[field] = pattern;
+        }
       }
       previous = (bytes[keyStart] << 3) + (key.length << 8) + bytes[offset - 1];
     }
@@ -95,15 +121,15 @@ function readDocument(
     let value: unknown;
     switch (type) {
       case Type.double:
-        value = bytes.readDoubleLE(offset);
+        value = view.getFloat64(offset, true);
         offset += 8;
         break;
       case Type.int:
-        value = bytes.readInt32LE(offset);
+        value = view.getInt32(offset, true);
         offset += 4;
         break;
       case Type.string: {
-        const length = bytes.readInt32LE(offset);
+        const length = view.getInt32(offset, true);
         offset += 4;
         const next = offset + length;
         if (length < 1 || next >= end || bytes[next - 1] !== 0) throw unsupported;
@@ -113,7 +139,7 @@ function readDocument(
       }
       case Type.object:
       case Type.array: {
-        const length = bytes.readInt32LE(offset);
+        const length = view.getInt32(offset, true);
         if (length < 5 || offset + length >= end) throw unsupported;
         const source =
           tech && type === Type.array && key === "unlockedTechNodeIds" && length > 128
@@ -124,13 +150,15 @@ function readDocument(
           value = prior.ids.slice();
         } else {
           value = readDocument(
+            view,
             bytes,
             offset,
             offset + length,
             type === Type.array,
             depth + 1,
             names,
-            fields
+            fields,
+            patterns
           );
           if (source && Array.isArray(value) && value.every((id) => typeof id === "string"))
             tech?.set(length, { bytes: source, ids: value });
@@ -173,12 +201,16 @@ function decodeBatch<
 >(rows: (Uint8Array | T)[], tech?: TechLists): T[] {
   if (rows.every((row): row is T => !(row instanceof Uint8Array))) return rows;
   const names = new Array<string>(CACHE_SIZE);
-  const fields = new Array<string>(FIELD_CACHE_SIZE);
+  const fields = new Array<Field>(FIELD_CACHE_SIZE);
+  const patterns = new Map<string, Field>();
   return rows.map((row) => {
     if (!(row instanceof Uint8Array)) return row;
     if (Buffer.isBuffer(row) && row.length >= 5 && row.readInt32LE(0) === row.length) {
       try {
-        return readDocument(row, 0, row.length, false, 0, names, fields, tech) as T;
+        // Cursor rows can be slices of the same wire buffer. Restrict all
+        // numeric reads, including nested fields, to this document.
+        const view = new DataView(row.buffer, row.byteOffset, row.byteLength);
+        return readDocument(view, row, 0, row.length, false, 0, names, fields, patterns, tech) as T;
       } catch (error) {
         if (error !== unsupported && !(error instanceof RangeError)) throw error;
       }

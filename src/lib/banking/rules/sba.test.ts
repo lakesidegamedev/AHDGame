@@ -33,6 +33,8 @@ it("keeps the line between subsidized and ordinary rates in thin and liquid mark
 it("counts debt, pending service and the currency ceiling against draws", () => {
   const input = {
     equity: 10000,
+    equityCap: 12500,
+    marketCap: 10000,
     income: 10000,
     committed: 0,
     rate: 4.5,
@@ -46,6 +48,43 @@ it("counts debt, pending service and the currency ceiling against draws", () => 
   expect(sbaRoom({ ...input, committed: 4000, debt: 600 })).toBe(0);
   expect(sbaRoom({ ...input, currencyLimit: 300, drawn: 299 })).toBe(1);
   expect(sbaRoom({ ...input, currencyLimit: NaN })).toBe(0);
+});
+it("extends earnings-backed room without letting a high share price bypass leverage or service limits", () => {
+  const input = {
+    equity: 6_000_000,
+    equityCap: 12_000_000,
+    marketCap: 300_000_000,
+    income: 500_000,
+    committed: 0,
+    rate: 3,
+    currencyLimit: 25_000_000,
+    drawn: 0,
+    debt: 0,
+  };
+  expect(sbaRoom(input)).toBe(12_000_000);
+  expect(sbaRoom({ ...input, marketCap: 160_000_000 })).toBe(8_000_000);
+  expect(sbaRoom({ ...input, debt: 4_000_000, drawn: 4_000_000, equityCap: 8_000_000 })).toBe(
+    8_000_000
+  );
+  expect(sbaRoom({ ...input, committed: 190_000 })).toBeLessThan(720_000);
+  expect(sbaRoom({ ...input, income: 0 })).toBe(300_000);
+  expect(sbaRoom({ ...input, equity: 0, equityCap: 0 })).toBe(0);
+  expect(sbaRoom({ ...input, marketCap: Infinity })).toBe(0);
+});
+it("keeps the starter ceiling and nets outstanding principal in the loan currency", () => {
+  const input = {
+    equity: 1_000_000_000,
+    equityCap: 1_000_000_000,
+    marketCap: 2_000_000_000,
+    income: 10_000_000,
+    committed: 0,
+    rate: 4,
+    currencyLimit: 50_000_000,
+    drawn: 2_000_000,
+    debt: 2_000_000,
+  };
+  expect(sbaRoom(input)).toBe(48_000_000);
+  expect(sbaRoom({ ...input, income: 0 })).toBe(8_000_000);
 });
 it("services interest only, carries shortfalls and restores room on principal payment", () => {
   const due = perTurnInterestOn(1000, 4);

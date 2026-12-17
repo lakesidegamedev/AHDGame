@@ -52,10 +52,10 @@ Two offices, no precedence between them: either may act. This is a deliberate co
 | **The war** | Which conflict you are leaving. |
 | **The other party** | A single country on the opposing side. |
 | **Who leaves** | Yourself, or them. An offer can propose your own withdrawal, or ask theirs. |
-| **The term** | The one thing this settlement takes. Pick from the four below. |
+| **The term** | What the settlement changes. Available terms depend on the conflict. |
 | **Justification** | An optional public note, moderated. Published on the conflict record once accepted. |
 
-## The four terms
+## Peace terms
 
 A settlement carries **exactly one** term. Not two, not none: you choose what this war was for. A white peace is a term in its own right, the one that takes nothing.
 
@@ -65,6 +65,7 @@ A settlement carries **exactly one** term. Not two, not none: you choose what th
 | **Indemnity** | The payer hands over money, in their own currency. |
 | **Regime change** | The other country changes its system of government. Its legislature is dissolved and fresh elections are called. |
 | **Demilitarisation** | The other country may award no new defence contracts for a set number of turns. |
+| **Region cession** | One lead country transfers a bordering region to the other and withdraws from the war. |
 
 ### The white peace
 
@@ -108,6 +109,12 @@ The country may award no new defence contracts (see [Defence Procurement](/wiki/
 **What it has already bought still arrives.** Live contracts keep delivering and orders already placed can still be wound down. This is a bar on re-arming, not a teardown: the army decays through ordinary upkeep while nothing new comes in to replace it.
 
 **The bar is visible to the country under it**, with the turn it lapses named, rather than being discovered by a refusal.
+
+### Region cession
+
+The two countries leading an ongoing war can negotiate the transfer of **one region**. The receiving country must reach the usual threshold for demanding an end to the war. Choose a region that shares a land border with territory the recipient already owns. A country cannot give up its capital region or its last region.
+
+The ceding country withdraws when the offer is accepted. The transferred region joins the receiving country with full regional representation. Both countries must agree, and the game checks the war position, ownership and border again when the offer is accepted.
 
 ## Asking the other side to leave
 
@@ -164,7 +171,7 @@ Everything is **revalidated at acceptance**, not just when the offer was made. A
 In order:
 
 1. **The offer is claimed.** This is what makes a double-accept impossible: two simultaneous requests can both pass validation, but only one can move the offer off "pending," and the loser applies nothing.
-2. **The indemnity moves**: debited from the payer as quoted, converted, credited to the recipient. A white peace moves nothing.
+2. **The agreed term takes effect.** An indemnity is paid in the agreed currencies, and a regional cession transfers the named region.
 3. **The leaver stands down.** Their general postings at that conflict are dropped, and every unit that was there returns to reserve.
 4. **The leaver comes off their side's roster.** The war continues for everyone else.
 5. **A 240-turn truce is recorded** between the two parties.
@@ -176,7 +183,7 @@ That last point is how most negotiated wars actually finish. A two-country war h
 
 ## Winning outright: dictating terms
 
-If your front runs all the way to the end of the track, the war is won, but it does not end on the spot. The fighting stops, every unit goes back to reserve, and you have **24 turns** to name one term from the same four. Nobody has to agree. If the window lapses, the war ends with a zero indemnity recorded as a dictated settlement, and the victor is still recorded as the winner. The full sequence is on [Occupation, Territory & Victory](/wiki/occupation-and-victory).
+If your front runs all the way to the end of the track, the war is won, but it does not end on the spot. The fighting stops, every unit goes back to reserve, and you have **24 turns** to name one available dictated term. Nobody has to agree. Regional cession requires an accepted offer during the war. If the window lapses, the war ends with a zero indemnity recorded as a dictated settlement, and the victor is still recorded as the winner. The full sequence is on [Occupation, Territory & Victory](/wiki/occupation-and-victory).
 
 Only the country that started the war on the winning side names the terms, and they land on the country that started it on the losing side. Allies who joined later get the truce and nothing else. A banner on your country's pages counts down the window, and you act from the war's own record page under **World, Conflicts**. A war against an insurgency, or one whose losing founder already left on a separate peace, skips this window and ends at once.
 

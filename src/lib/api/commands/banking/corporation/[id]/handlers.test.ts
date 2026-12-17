@@ -133,3 +133,76 @@ it.each([
     }
   }
 );
+
+it("calculates household balances and stance estimates beyond the recent loan list", async () => {
+  const db = createInMemoryDb();
+  const bankId = new ObjectId();
+  const bankUser = new ObjectId();
+  const bankCeo = new ObjectId();
+  const bankCorporationId = bankId;
+  mocks.getDb.mockResolvedValue(db);
+  mocks.requireAuth.mockResolvedValue({
+    ok: true,
+    user: { userId: bankUser.toString(), character: { _id: bankCeo } },
+  });
+  db.seed("corporations", [
+    {
+      _id: bankId,
+      name: "Bank",
+      countryId: "US",
+      liquidCapital: 10_000_000,
+      userId: bankUser,
+      ceoId: bankCeo,
+      bankCharter: {
+        type: "retail",
+        status: "active",
+        currency: "USD",
+        charteredTurn: 10,
+        postedCapital: 5_000_000,
+        cashReserves: 5_000_000,
+        npcDeposits: 5_000_000,
+        totalDeposits: 5_000_000,
+        totalLoans: 1_000_000,
+      },
+    },
+  ]);
+  db.seed("centralBanks", [{ _id: "US", primeRate: 3 }]);
+  const household = { bankCorporationId, borrowerType: "npcBulk", creditBand: "AAA" };
+  db.seed("bankLoans", [
+    ...Array.from({ length: 200 }, (_, index) => ({
+      _id: new ObjectId(),
+      bankCorporationId,
+      charteredTurn: 10,
+      borrowerType: "character",
+      status: "repaid",
+      originatedTurn: 20 + index,
+    })),
+    {
+      ...household,
+      charteredTurn: 10,
+      originatedTurn: 11,
+      status: "current",
+      outstanding: 750_000,
+    },
+    { ...household, originatedTurn: 12, status: "arrears", outstanding: 250_000 },
+    { ...household, charteredTurn: 5, originatedTurn: 13, status: "current", outstanding: 50_000 },
+    { ...household, charteredTurn: 10, originatedTurn: 14, status: "repaid", outstanding: 50_000 },
+  ]);
+
+  const response = await GET(new Request("http://localhost"), {
+    params: Promise.resolve({ id: bankId.toString() }),
+  });
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.loans).toHaveLength(200);
+  expect(body.householdBook.total).toBe(1_000_000);
+  expect(body.householdBook.rows[0]).toMatchObject({
+    band: "AAA",
+    outstanding: 1_000_000,
+    tranches: 2,
+  });
+  expect(body.outlook.stancePreview).toHaveLength(3);
+  for (const stance of body.outlook.stancePreview) {
+    expect(stance.turnsToTarget).toBeLessThan(40);
+  }
+});

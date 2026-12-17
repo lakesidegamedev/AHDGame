@@ -12,6 +12,7 @@
 
 import * as Sentry from "@sentry/nextjs";
 import {
+  createStrategyRatesLookup as createLookup,
   getEffectiveStrategyRates as getEffectiveStrategyRatesRule,
   getStrategy as getStrategyRule,
 } from "@/lib/corporations/rules/sectorStrategies";
@@ -73,3 +74,6 @@ export function getEffectiveStrategyRates(
     options
   );
 }
+
+// Keep unknown-sector reporting on cache misses.
+export const createStrategyRatesLookup = createLookup.bind(null, getEffectiveStrategyRates);

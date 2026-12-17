@@ -83,7 +83,7 @@ Every declaration names what the war is for. The goal is recorded on the conflic
 | **Liberation** | Free territory or an ally held by the defender. | Yes |
 | **Conquest** | Take and hold enemy territory. | No |
 
-Conquest cannot be selected. Nothing in the game transfers territory between countries yet, so a conquest war could not be won on its own terms. The server refuses it as well as the form, so a hand-built request will not get it through.
+Conquest is locked as a declaration goal. During an ongoing war, the two lead countries can negotiate the transfer of [one bordering region](/wiki/peace-and-truces#region-cession) through a peace offer.
 
 ## The 120-turn cooldown
 
