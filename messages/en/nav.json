@@ -701,6 +701,16 @@
       "manager": "Campaign Manager",
       "managerNote": "Every race in your country. Boost or attack any candidate",
       "menuAria": "Campaign"
+    },
+    "gameShare": {
+      "share": "Share",
+      "title": "Share this page",
+      "address": "Page address",
+      "copy": "Copy link",
+      "system": "Share via…",
+      "copied": "Link copied",
+      "manual": "Select the address above to copy it manually.",
+      "unavailable": "This page has no public link."
     }
   }
 }

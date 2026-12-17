@@ -553,6 +553,16 @@
       "manager": "Wahlkampfzentrale",
       "managerNote": "Jedes Rennen in deinem Land. Unterstütze oder greife jeden Kandidaten an",
       "menuAria": "Wahlkampf"
+    },
+    "gameShare": {
+      "share": "Teilen",
+      "title": "Diese Seite teilen",
+      "address": "Seitenadresse",
+      "copy": "Link kopieren",
+      "system": "Teilen über…",
+      "copied": "Link kopiert",
+      "manual": "Wähle die Adresse oben aus, um sie selbst zu kopieren.",
+      "unavailable": "Für diese Seite gibt es keinen öffentlichen Link."
     }
   }
 }

@@ -17,7 +17,8 @@
  */
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, waitFor } from "@testing-library/react";
+import { renderWithElectionsMessages as render } from "@/lib/test-utils/renderWithElectionsMessages";
+import { waitFor } from "@testing-library/react";
 import type { ElectionDetail } from "./ElectionDetailTypes";
 
 vi.mock("next/navigation", () => ({

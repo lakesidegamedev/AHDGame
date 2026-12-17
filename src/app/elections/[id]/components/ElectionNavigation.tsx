@@ -1,5 +1,6 @@
 "use client";
 
+import { ShareGamePage } from "@/components/ShareGamePage";
 import React from "react";
 import Link from "next/link";
 import BackButton from "@/components/BackButton";
@@ -41,11 +42,12 @@ export function ElectionNavigation({ election, showLiveLink }: ElectionNavigatio
 
   return (
     <>
-      <div className="mb-6 flex items-center gap-2 text-body">
+      <div className="mb-6 flex flex-wrap items-center gap-2 text-body">
         <BackButton fallbackLabel="Back to Elections" fallbackHref={fallbackElectionsHref} />
         <span className="text-card-border">/</span>
         <span className="min-w-0 truncate font-medium">{scopeText}</span>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <ShareGamePage href={buildElectionUrl(election.id)} />
           <Link
             href={`/elections/${election.id}/forecast`}
             className="inline-flex shrink-0 items-center rounded-full border border-card-border bg-card px-3 py-1 text-body-sm font-medium text-muted transition-colors hover:bg-card-elevated hover:text-foreground"

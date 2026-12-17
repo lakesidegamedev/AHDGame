@@ -1,3 +1,4 @@
+import { ShareGamePage } from "@/components/ShareGamePage";
 import Link from "next/link";
 import { WikiHelpLink } from "@/components/wiki/WikiHelpLink";
 import { BillProposalChip } from "@/components/bills/BillProposalChip";
@@ -122,6 +123,9 @@ export function BillHero({
             <span className="text-body-sm text-muted/60 capitalize">{bill.category}</span>
           )}
           {typeNames && <span className="text-body-sm text-cyan-400/90">{typeNames}</span>}
+          <div className="ml-auto">
+            <ShareGamePage href={`/congress/bills/${bill.id}`} />
+          </div>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">

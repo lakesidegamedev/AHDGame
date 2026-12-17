@@ -1,3 +1,4 @@
+import { ShareGamePage } from "@/components/ShareGamePage";
 import { getProfileArticles } from "@/lib/news/queries/profileArticles";
 import { PublishedArticles } from "@/app/profile/components/PublishedArticles";
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
@@ -617,10 +618,13 @@ export default async function CharacterPage({ params }: PageProps) {
         }}
         header={
           <>
-            <nav className="mb-5 flex items-center gap-2 text-body-sm text-muted">
+            <nav className="mb-5 flex flex-wrap items-center gap-2 text-body-sm text-muted">
               <span>Public profile</span>
               <span aria-hidden>/</span>
-              <span className="text-foreground">{character.name}</span>
+              <span className="min-w-0 break-words text-foreground">{character.name}</span>
+              <div className="ml-auto">
+                <ShareGamePage href={buildCharacterHref(character)} />
+              </div>
             </nav>
             {affiliation && party && (
               <div className="mb-3">
