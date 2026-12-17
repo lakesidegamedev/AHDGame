@@ -102,7 +102,8 @@ export function hasFundedCostPlusReceipt(
  * Per-commodity unit operating cost from a settled funded receipt (anchor per
  * unit), splitting total operating cost by each product's value at its asking
  * or lane price. Mirrors `costPlusUnitCosts` without requiring recipe rates so
- * the pricing UI can quote cost-plus asks even while the sector is in market mode.
+ * the pricing UI can estimate cost-plus asks even in market mode. The stored
+ * cost-plus basis describes the historical ask, not the run being costed.
  */
 export function fundedReceiptUnitCostByCommodity(
   receipt:
@@ -118,7 +119,6 @@ export function fundedReceiptUnitCostByCommodity(
           book: string;
           producedUnits?: number;
           askingUnitPrice?: number;
-          costPlus?: { unitCost?: number };
         }[];
       }
     | null
@@ -139,7 +139,7 @@ export function fundedReceiptUnitCostByCommodity(
     );
   if (!(totalCost > 0)) return out;
 
-  const byCommodity = new Map<string, { units: number; value: number; directCost?: number }>();
+  const byCommodity = new Map<string, { units: number; value: number }>();
   let totalValue = 0;
   for (const p of receipt.products) {
     const made = Math.max(0, num(p.producedUnits));
@@ -151,22 +151,11 @@ export function fundedReceiptUnitCostByCommodity(
     const cur = byCommodity.get(p.commodity) ?? { units: 0, value: 0 };
     cur.units += made;
     cur.value += val;
-    if (
-      cur.directCost == null &&
-      typeof p.costPlus?.unitCost === "number" &&
-      p.costPlus.unitCost > 0
-    ) {
-      cur.directCost = p.costPlus.unitCost;
-    }
     byCommodity.set(p.commodity, cur);
     totalValue += val;
   }
 
   for (const [commodity, row] of byCommodity) {
-    if (row.directCost != null) {
-      out.set(commodity, row.directCost);
-      continue;
-    }
     const share = totalValue > 0 ? row.value / totalValue : 1 / byCommodity.size;
     const unitCost = (totalCost * share) / row.units;
     if (Number.isFinite(unitCost) && unitCost > 0) out.set(commodity, unitCost);

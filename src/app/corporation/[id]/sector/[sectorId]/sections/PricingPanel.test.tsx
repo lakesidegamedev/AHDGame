@@ -5,6 +5,8 @@ import { NextIntlClientProvider } from "next-intl";
 import messages from "../../../../../../../messages/en/corporations.json";
 import { describe, expect, it } from "vitest";
 import { fireEvent, render as renderView, screen } from "@testing-library/react";
+import { pricingAsks } from "@/lib/corporations/rules/sectorCommodityPricing";
+import { fundedReceiptUnitCostByCommodity } from "@/lib/market/costPlusPricing/rules";
 import PricingPanel from "./PricingPanel";
 import type { PricingData } from "../types";
 
@@ -130,6 +132,43 @@ describe("PricingPanel asking prices", () => {
     expect(list.textContent).toMatch(/asked.*880/);
     expect(list.textContent).toMatch(/800 unit cost plus 10% = .*880/);
     expect(list.textContent).toContain("no settled run to price from yet");
+  });
+
+  it("previews cost-plus from the latest funded run, including the missing-input premium", () => {
+    const receipt = {
+      inputsConsumed: 600,
+      minorInputPremium: 200,
+      labourPaid: 200,
+      products: [
+        {
+          commodity: "freight",
+          book: "country:ES",
+          producedUnits: 10,
+          offeredUnits: 10,
+          soldUnits: 10,
+          revenue: 880,
+          askingUnitPrice: 88,
+          costPlus: { markup: 0.1, unitCost: 80 },
+        },
+      ],
+    };
+    const lanePrices = { "freight|country:ES": 200 };
+    const asks = pricingAsks(receipt.products, lanePrices, {
+      unitCostByCommodity: fundedReceiptUnitCostByCommodity(receipt, lanePrices),
+    });
+    expect(asks[0]).toMatchObject({ askingUnitPrice: 88, costPlus: { unitCost: 80 } });
+    panel({
+      posture: 0.1,
+      pricingMode: "costPlus",
+      salesBasis: "settlement",
+      effectivePosture: null,
+      soldFraction: 1,
+      clearingFactor: 1,
+      asks,
+    });
+    const projection = screen.getByRole("table", { name: "Projected pricing by output" });
+    expect(projection.textContent).toMatch(/Cost [^\d]*100\b/);
+    expect(projection.textContent).toMatch(/110\b.*vs mkt/);
   });
 
   it("highlights the active pricing basis button (market vs costPlus)", () => {
