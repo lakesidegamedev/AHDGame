@@ -20,6 +20,11 @@ describe("reset Cabinet action catalog", () => {
     expect(new Set(resetCabinetActions.map((action) => action.id)).size).toBe(
       resetCabinetActions.length
     );
+    expect(
+      new Set(
+        resetCabinetActions.map(({ country, seatId, slot }) => `${country}:${seatId}:${slot}`)
+      ).size
+    ).toBe(resetCabinetActions.length);
     for (const action of resetCabinetActions) {
       expect(action.brief.trim()).not.toBe("");
       expect(action.description.trim()).not.toBe("");
@@ -27,7 +32,6 @@ describe("reset Cabinet action catalog", () => {
       expect(action.strength).toBeGreaterThan(0);
       expect(action.strength).toBeLessThanOrEqual(0.2);
       expect(action.slot).toBeGreaterThanOrEqual(1);
-      expect(action.slot).toBeLessThanOrEqual(4);
     }
   });
 
@@ -71,5 +75,21 @@ describe("reset Cabinet action catalog", () => {
         ).toBeGreaterThanOrEqual(2);
       }
     }
+  });
+
+  it("adds funded housing rehabilitation and fair housing work alongside the existing HUD tools", () => {
+    const actions = resetActionsForSeat("US", "secretary_of_hud");
+    expect(actions.map(({ id }) => id)).toEqual([
+      "US:secretary_of_hud:1",
+      "US:secretary_of_hud:2",
+      "US:secretary_of_hud:staff-review",
+      "US:secretary_of_hud:staff-casework",
+      "US:secretary_of_hud:5",
+      "US:secretary_of_hud:6",
+    ]);
+    expect(actions.slice(4)).toMatchObject([
+      { target: "M26+M25", costClass: "Surge" },
+      { target: "M34+M43", costClass: "Ops" },
+    ]);
   });
 });
