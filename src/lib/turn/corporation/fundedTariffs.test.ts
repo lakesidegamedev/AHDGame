@@ -270,6 +270,26 @@ describe("automation levy by plant", () => {
   };
   const planSector = new Map([["plan", sectorId.toHexString()]]);
 
+  it("uses the last sector record for each ID and keeps the original plan order", () => {
+    const second = { ...sector, _id: new ObjectId() };
+    const stale: CorporateSector = {
+      ...sector,
+      _id: new ObjectId(sectorId.toHexString()),
+      countryId: "CA",
+    };
+    const sectorsByCorp = new Map([
+      ["first", [stale, second]],
+      ["last", [sector]],
+    ]);
+    const plans = new Map([["other", second._id.toHexString()], ...planSector]);
+    const levy = plantLevies(planSector, lookups, 200).get("plan");
+    expect([...plantLevies(plans, { ...lookups, sectorsByCorp }, 200)]).toEqual([
+      ["other", levy],
+      ["plan", levy],
+    ]);
+    expect(plantLevies(plans, { sectorsByCorp }, 200).size).toBe(0);
+  });
+
   it("charges nothing while the automated method is still being built", () => {
     expect(plantLevies(planSector, lookups, 150).size).toBe(0);
   });
