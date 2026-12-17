@@ -101,7 +101,11 @@ import {
   type CaptiveProduct,
 } from "@/lib/market/producerMarket/captiveDeliveryRules";
 import { bookPressure, plantPressure } from "@/lib/market/producerMarket/shortageGrowthRules";
-import { fundedRecipePressure } from "@/lib/market/producerMarket/fundedRestartRules";
+import {
+  fundedRecipePressure,
+  type PressurePlant,
+  type MothballedRecipePlant,
+} from "@/lib/market/producerMarket/fundedRestartRules";
 
 import { laneKeyOf } from "@/lib/market/producerMarket/laneKey";
 import { fundedLowSaleStreakStep, fundedTakenShare } from "@/lib/turn/npp/rules/fundedSellThrough";
@@ -353,17 +357,12 @@ export async function settleFundedProducerTurn(
           context.worldEpoch
         );
         const lowStep = fundedLowSaleStreakStep(taken);
-        const absolute = (value: number | undefined, step: "reset" | "increment" | "hold") => {
-          const openingValue = value ?? 0;
-          if (!Number.isSafeInteger(openingValue)) throw new Error("Invalid sector sale streak");
-          return step === "reset" ? 0 : step === "increment" ? openingValue + 1 : openingValue;
-        };
         fields[id] = {
           "producerSettlement.zeroSalesCounted": true,
           demandThrottleFactor: fundedDemandThrottle(producer.soldUnits, producer.offeredUnits),
           ...fundedInputThroughput(producer),
-          producerZeroSalesTurns: absolute(opening.producerZeroSalesTurns, zeroStep),
-          fundedLowSaleTurns: absolute(opening.fundedLowSaleTurns, lowStep),
+          producerZeroSalesTurns: absoluteStreak(opening.producerZeroSalesTurns, zeroStep),
+          fundedLowSaleTurns: absoluteStreak(opening.fundedLowSaleTurns, lowStep),
           ...(retired[id] !== undefined
             ? {
                 lastDecommission: {
@@ -625,7 +624,9 @@ async function completeFundedPublication(
     ? new Map<string, ReturnType<typeof fundedInputThroughput>>()
     : undefined;
   const captiveOn = (context.input.env.captiveDeliveryStage ?? 0) >= 1;
-  const offtakeBySectorId = new Map<string, number>();
+  // Current receipts already include both absolute streaks. Only a legacy
+  // counter update needs own-site deliveries after settlement.
+  const offtakeBySectorId = legacyTail && captiveOn ? new Map<string, number>() : undefined;
   // Report the crew share billed after input shortages.
   const headcountBySectorId = new Map(context.demand.headcountBySectorId);
   const sellThroughBySectorId = legacyTail ? new Map<string, number | null>() : undefined;
@@ -642,12 +643,11 @@ async function completeFundedPublication(
         desiredWorkers: Math.round(planned.desiredWorkers * billed),
         workers: Math.round(planned.workers * billed),
       });
-    if (captiveOn && r && r.worldEpoch === context.worldEpoch && r.turn === context.turn)
-      offtakeBySectorId.set(
+    if (r && r.worldEpoch === context.worldEpoch && r.turn === context.turn) {
+      offtakeBySectorId?.set(
         id,
         offtakeUnits(r as { soldUnits?: number; products?: CaptiveProduct[] })
       );
-    if (r && r.worldEpoch === context.worldEpoch && r.turn === context.turn) {
       if (sector.sectorType === "media") {
         const ad = r.products?.find((p) => p.commodity === "advertising");
         if (ad) advertisingProducts.set(id, ad);
@@ -664,9 +664,7 @@ async function completeFundedPublication(
   // Stamp the funded counters together so legacy telemetry cannot overwrite them.
   const sectorDocs = corporateSectorsCollection(context.db);
   for (const [id, receipt] of legacyTail ? receiptsBySectorId : []) {
-    const soldUnits = captiveOn
-      ? (offtakeBySectorId.get(id) ?? receipt.soldUnits)
-      : receipt.soldUnits;
+    const soldUnits = offtakeBySectorId?.get(id) ?? receipt.soldUnits;
     const throttle = throttleBySectorId?.get(id) ?? 1;
     const throughput = throughputBySectorId?.get(id) ?? fundedInputThroughput(null);
     // Hold the streak on a zero-output turn so AI mothballing measures sales demand.
@@ -965,40 +963,34 @@ async function completeFundedPublication(
     Object.entries((close?.meta?.paidByCountry as Record<string, number> | undefined) ?? {})
   );
   markTail("backgroundTradeHouseholdSourceAndSummaries");
-  const recipePressure =
-    restartOn && pressureNow
-      ? fundedRecipePressure({
-          // Running plants publish the shortage each reads on its main line.
-          running: settled.closingSectors.flatMap((s) => {
-            const r = s.producerSettlement;
-            if (s.mothballed === true || !r || r.turn !== context.turn) return [];
-            const products = (r as { products?: Parameters<typeof plantPressure>[0] }).products;
-            return [
-              {
-                sectorType: s.sectorType,
-                strategyId: s.strategyId,
-                pressure: plantPressure(products, pressureByBookNow),
-                deliveredUnits:
-                  (r as { deliveredUnits?: number }).deliveredUnits ?? r.soldUnits ?? 0,
-              },
-            ];
-          }),
-          // A recipe with no running plant publishes nothing, so a fully
-          // mothballed one reads its own output lanes instead.
-          mothballed: settled.closingSectors.flatMap((s) => {
-            const r = s.producerSettlement;
-            if (s.mothballed !== true || !r || r.turn !== context.turn) return [];
-            return [
-              {
-                sectorType: s.sectorType,
-                strategyId: s.strategyId,
-                products: (r as { products?: Parameters<typeof plantPressure>[0] }).products,
-              },
-            ];
-          }),
-          pressureByBook: pressureByBookNow,
-        })
-      : undefined;
+  let recipePressure: Record<string, number> | undefined;
+  if (restartOn && pressureNow) {
+    // Preserve the closing order within each group. Running plants supply
+    // readings first, then idle recipes use their own output lanes.
+    const running: PressurePlant[] = [];
+    const mothballed: MothballedRecipePlant[] = [];
+    for (const sector of settled.closingSectors) {
+      const r = sector.producerSettlement;
+      if (!r || r.turn !== context.turn) continue;
+      const { sectorType, strategyId } = sector;
+      const products = (r as { products?: Parameters<typeof plantPressure>[0] }).products;
+      if (sector.mothballed === true) {
+        mothballed.push({ sectorType, strategyId, products });
+      } else {
+        running.push({
+          sectorType,
+          strategyId,
+          pressure: plantPressure(products, pressureByBookNow),
+          deliveredUnits: (r as { deliveredUnits?: number }).deliveredUnits ?? r.soldUnits ?? 0,
+        });
+      }
+    }
+    recipePressure = fundedRecipePressure({
+      running,
+      mothballed,
+      pressureByBook: pressureByBookNow,
+    });
+  }
   const walletWrites = async () => {
     const walletRows = await walletRead;
     markTail("walletRead");
@@ -1436,6 +1428,12 @@ async function completeFundedPublication(
 }
 
 type StreakStep = "increment" | "reset" | "hold";
+
+function absoluteStreak(value: number | undefined, step: StreakStep): number {
+  const openingValue = value ?? 0;
+  if (!Number.isSafeInteger(openingValue)) throw new Error("Invalid sector sale streak");
+  return step === "reset" ? 0 : step === "increment" ? openingValue + 1 : openingValue;
+}
 
 export function settledSectorCounterUpdate(
   set: Partial<CorporateSector> & { "producerSettlement.zeroSalesCounted"?: true },
