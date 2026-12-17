@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { pillClass } from "@/components/ui/selectedState";
 import type { ResultsCandidate, ResultsUnit } from "@/lib/elections/liveResults/types";
 import styles from "./ResultsTable.module.css";
 import { formatVotes } from "./resultsFormat";
@@ -61,9 +62,9 @@ export function ResultsTable({ units, candidatesById, unitLabel, title }: Result
       type="button"
       aria-pressed={sortKey === key}
       onClick={() => setSortKey(key)}
-      className={`text-body-sm font-semibold uppercase tracking-wider transition-colors ${
-        sortKey === key ? "text-foreground" : "text-muted hover:text-foreground"
-      } ${alignRight ? "text-right" : "text-left"}`}
+      className={`px-2 py-1 text-body-sm font-semibold uppercase tracking-wider ${pillClass(
+        sortKey === key
+      )} ${alignRight ? "text-right" : "text-left"}`}
     >
       {label}
       {sortKey === key && <span aria-hidden="true">{key === "reporting" ? " ↓" : " ↑"}</span>}
