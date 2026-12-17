@@ -190,6 +190,7 @@ export async function runNppSubhourTick(
       $set: {
         [attempt]: turn,
         isProcessing: true,
+        processingKind: "subhour",
         processingHolderId,
         processingStartedAt: lockAt,
         processingHeartbeatAt: lockAt,
@@ -199,7 +200,12 @@ export async function runNppSubhourTick(
   );
   if (claim.matchedCount !== 1) return null;
 
-  const owned = { ...generation, isProcessing: true, processingHolderId };
+  const owned = {
+    ...generation,
+    isProcessing: true,
+    processingKind: "subhour" as const,
+    processingHolderId,
+  };
   const heartbeat = setInterval(() => {
     voidWithCapture(collection.updateOne(owned, { $set: { processingHeartbeatAt: new Date() } }), {
       tags: { component: "cron", job: "nppSubhourHeartbeat" },
@@ -320,6 +326,7 @@ export async function runNppSubhourTick(
     await collection.updateOne(owned, {
       $set: {
         isProcessing: false,
+        processingKind: null,
         processingHolderId: null,
         processingStartedAt: null,
         processingHeartbeatAt: null,

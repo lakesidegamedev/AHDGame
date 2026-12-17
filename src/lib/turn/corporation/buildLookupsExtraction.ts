@@ -118,6 +118,14 @@ const ACTIVE_CRISIS_PROJECTION = {
   "v2Output.productionCuts": 1,
 } as const;
 
+/** Only the fields capacity allocation reads off an active contract. */
+const ACTIVE_EXTRACTION_CONTRACT_PROJECTION = {
+  stateId: 1,
+  corporationId: 1,
+  resource: 1,
+  share: 1,
+} as const;
+
 async function loadRegionalApprovalModifiers(
   db: Db,
   gameState: import("@/lib/db/types").GameState | null,
@@ -212,7 +220,11 @@ export function startExtractionIndependentReads(
             .then(getExtractionOutputScaleEnabled)
         : Promise.resolve(extractionOutputScaleEnabled),
     activeContracts: getExtractionContractsCollection(db).then((collection) =>
-      collection.find(activeExtractionContractFilter()).toArray()
+      collection
+        .find(activeExtractionContractFilter(), {
+          projection: ACTIVE_EXTRACTION_CONTRACT_PROJECTION,
+        })
+        .toArray()
     ),
     disasterCrises: crisesCollection(db)
       .find({ status: "active" }, { projection: ACTIVE_CRISIS_PROJECTION })
@@ -376,7 +388,10 @@ export async function buildExtractionAndPortfolioLookups({
           )
         : getExtractionContractsCollection(db).then((collection) =>
             collection
-              .find({ stateId: { $in: extractionStateIds }, ...activeExtractionContractFilter() })
+              .find(
+                { stateId: { $in: extractionStateIds }, ...activeExtractionContractFilter() },
+                { projection: ACTIVE_EXTRACTION_CONTRACT_PROJECTION }
+              )
               .toArray()
           ),
     ]);

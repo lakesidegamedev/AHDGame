@@ -533,6 +533,9 @@ export function createProducerPhysicalScratch(
     commodityScratch: new Set<string>(),
     automationFor: policyByCountry ? createSectorAutomationResolver(policyByCountry) : undefined,
     stateMetricMargins: new Map() as Parameters<typeof stateMarginCacheFor>[0],
+    consumerShare: undefined as number | undefined,
+    rebalanceShare: undefined as number | undefined,
+    societyPressures: undefined as boolean | undefined,
   };
 }
 
@@ -639,19 +642,27 @@ export function prepareProducerPhysicalSector(input: {
     scratch.strategyRatesCache.set(operatingType, strategyGroup);
   }
   // Consumer-driven economy: add genuine precursor pull-through without
-  // cannibalizing existing inputs or eroding gross margins.
-  const consumerShare =
-    (env.consumerEconomyStage ?? 0) >= 1
-      ? consumerEconomyShare(env.consumerEconomyStage, env.consumerEconomyStartTurn, currentTurn)
-      : 0;
-  const rebalanceShare =
-    (env.extractionRebalanceStage ?? 0) >= 1
-      ? extractionRebalanceShare(
-          env.extractionRebalanceStage,
-          env.extractionRebalanceStartTurn,
-          currentTurn
-        )
-      : 0;
+  // cannibalizing existing inputs or eroding gross margins. Invariant per turn.
+  let consumerShare = scratch?.consumerShare;
+  if (consumerShare === undefined) {
+    consumerShare =
+      (env.consumerEconomyStage ?? 0) >= 1
+        ? consumerEconomyShare(env.consumerEconomyStage, env.consumerEconomyStartTurn, currentTurn)
+        : 0;
+    if (scratch) scratch.consumerShare = consumerShare;
+  }
+  let rebalanceShare = scratch?.rebalanceShare;
+  if (rebalanceShare === undefined) {
+    rebalanceShare =
+      (env.extractionRebalanceStage ?? 0) >= 1
+        ? extractionRebalanceShare(
+            env.extractionRebalanceStage,
+            env.extractionRebalanceStartTurn,
+            currentTurn
+          )
+        : 0;
+    if (scratch) scratch.rebalanceShare = rebalanceShare;
+  }
   let strategy = strategyGroup?.get(strategyId);
   if (!strategy) {
     strategy = prepareStrategyRecipe(env, sector, sharedCache, consumerShare, rebalanceShare);
@@ -1169,16 +1180,18 @@ export function prepareProducerPhysicalSector(input: {
   // cold upkeep only.
   const runningFraction = plan.activeFraction * runShare;
   const automation = scratch?.automationFor?.(countryId);
-  const crewFactor = operatingCrewFactor(
-    sector,
-    currentTurn,
-    presetUsesSocietyPressures(lookups.preset)
-  );
+  const politicalBoard = lookups.politicalBoardByState?.get(sector.stateId);
+  let societyPressures = scratch?.societyPressures;
+  if (societyPressures === undefined) {
+    societyPressures = presetUsesSocietyPressures(lookups.preset);
+    if (scratch) scratch.societyPressures = societyPressures;
+  }
+  const crewFactor = operatingCrewFactor(sector, currentTurn, societyPressures);
   const headcount = resolveSectorHeadcount({
     revenue: nominalDaily * runningFraction,
     stateId: sector.stateId,
     rawWorkforceSkillByState: lookups.rawWorkforceSkillByState,
-    politicalBoard: lookups.politicalBoardByState?.get(sector.stateId),
+    politicalBoard,
     staffingFactor: labour.staffingFactor,
     labourDemandByState: env.labourDemandByState,
     labourDemandWageIndexByState: env.labourDemandWageIndexByState,
@@ -1191,6 +1204,7 @@ export function prepareProducerPhysicalSector(input: {
   const metrics = lookups.stateMetricsByState?.get(sector.stateId);
   const staffedShare =
     headcount.desiredWorkers > 0 ? headcount.workers / headcount.desiredWorkers : 0;
+  const payrollBasis = (nominalDaily * runningFraction * staffedShare) / TURNS_PER_DAY;
   const payroll = resolveSectorPayroll({
     payrollRates: sharedCache?.payrollRates ?? scratch?.payrollRates,
     labour:
@@ -1202,8 +1216,8 @@ export function prepareProducerPhysicalSector(input: {
     currentTurn,
     currentYear,
     explicitPlantCostsEnabled: true,
-    hourlyRevenue: (nominalDaily * runningFraction * staffedShare) / TURNS_PER_DAY,
-    grossMaintenance: (nominalDaily * runningFraction * staffedShare) / TURNS_PER_DAY,
+    hourlyRevenue: payrollBasis,
+    grossMaintenance: payrollBasis,
     computedWorkers: headcount.workers,
     techLaborCostMultiplier: tech.laborCostMultiplier,
     employerWageCostMultiplier:
@@ -1220,7 +1234,6 @@ export function prepareProducerPhysicalSector(input: {
       : 1;
   // Sector fit applies once to sales at settlement.
   const stateOwned = isStateOwned(corp);
-  const politicalBoard = lookups.politicalBoardByState?.get(sector.stateId);
   const politicalSoe = politicalBoard ? politicalSoeInputs(politicalBoard) : null;
   const soeMandate = stateOwned ? resolveSectorMandate(corp, sector) : null;
   const metricFacts = () => ({
@@ -1279,7 +1292,7 @@ export function prepareProducerPhysicalSector(input: {
     (outputYield / baseRecipe.unitsPerNominalAnchor) *
     extraction *
     plantThroughputMultiplier(sector, currentTurn, lookups.preset) *
-    (isStateOwned(corp)
+    (stateOwned
       ? nationalizationProductivityFactor(
           sector.nationalizedAtTurn,
           currentTurn,

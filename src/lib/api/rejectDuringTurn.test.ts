@@ -42,4 +42,17 @@ describe("rejectDuringTurn", () => {
 
     await expect(rejectDuringTurn(db as unknown as Db)).resolves.toBeNull();
   });
+
+  it("does not block during non-blocking sub-hour refreshes", async () => {
+    const db = createMockDb();
+    db.collection("gameState");
+    db.collectionMocks.gameState.findOne.mockResolvedValue({
+      _id: "current",
+      isProcessing: true,
+      processingKind: "subhour",
+      processingHeartbeatAt: new Date(),
+    });
+
+    await expect(rejectDuringTurn(db as unknown as Db)).resolves.toBeNull();
+  });
 });

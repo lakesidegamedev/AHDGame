@@ -298,7 +298,7 @@ export async function purchasePacAd(
           targetName: context.ownerName,
           electionId: context.election._id,
           candidateId: context.candidate._id,
-          memo: `Campaign ad (${input.direction})`,
+          memo: `${input.direction === "support" ? "Support" : "Oppose"} campaign ad`,
           idempotencyKey: input.idempotencyKey,
         }),
         opts

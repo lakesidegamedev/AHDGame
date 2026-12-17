@@ -1,0 +1,100 @@
+"use client";
+
+import { PartyLogo } from "@/components/PartyLogo";
+import { UnionEmblem } from "@/components/unions/UnionEmblem";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { groupInitials } from "@/lib/pacs/labels";
+
+export interface GroupLogoSponsor {
+  kind: "party" | "union";
+  id: string;
+  name: string;
+  href: string;
+  color: string | null;
+  logoUrl: string | null;
+  sectorType: string | null;
+}
+
+interface PoliticalGroupLogoProps {
+  name: string;
+  kind: string;
+  policyArea: string;
+  sponsor?: GroupLogoSponsor | null;
+  countryId?: string;
+  size?: "sm" | "md" | "lg";
+}
+
+const BOX_SIZES = {
+  sm: "h-10 w-10 text-body-sm",
+  md: "h-12 w-12 text-body",
+  lg: "h-16 w-16 text-body-lg",
+} as const;
+
+const PARTY_SIZES = {
+  sm: "h-8 w-8",
+  md: "h-10 w-10",
+  lg: "h-12 w-12",
+} as const;
+
+const ACCENT_TOKENS = ["--primary", "--info", "--success", "--warning", "--gold"] as const;
+
+function accentFor(name: string, policyArea: string): string {
+  let hash = 0;
+  const input = `${name}|${policyArea}`;
+  for (let index = 0; index < input.length; index += 1) {
+    hash = (hash * 31 + input.charCodeAt(index)) | 0;
+  }
+  return ACCENT_TOKENS[Math.abs(hash) % ACCENT_TOKENS.length];
+}
+
+export function PoliticalGroupLogo({
+  name,
+  kind,
+  policyArea,
+  sponsor,
+  countryId,
+  size = "md",
+}: PoliticalGroupLogoProps) {
+  if (kind === "party" && sponsor?.kind === "party") {
+    return (
+      <span
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-card-border bg-card p-1 ${BOX_SIZES[size]}`}
+        aria-hidden
+      >
+        <PartyLogo
+          partyId={sponsor.id}
+          partyColor={sponsor.color ?? "var(--primary)"}
+          size={PARTY_SIZES[size]}
+          logoUrl={sponsor.logoUrl}
+          countryId={countryId as CountryId | undefined}
+        />
+      </span>
+    );
+  }
+
+  if (kind === "union" && sponsor?.kind === "union") {
+    return (
+      <UnionEmblem
+        name={sponsor.name}
+        logoUrl={sponsor.logoUrl}
+        sectorType={sponsor.sectorType ?? policyArea}
+        size={size}
+      />
+    );
+  }
+
+  const accent = accentFor(name, policyArea);
+  return (
+    <span
+      aria-hidden
+      className={`inline-flex shrink-0 items-center justify-center rounded-xl border font-semibold tracking-tight ${BOX_SIZES[size]}`}
+      style={{
+        color: `var(${accent})`,
+        backgroundColor: `color-mix(in srgb, var(${accent}) 14%, var(--card))`,
+        borderColor: `color-mix(in srgb, var(${accent}) 50%, var(--card-border))`,
+      }}
+    >
+      {groupInitials(name)}
+    </span>
+  );
+}

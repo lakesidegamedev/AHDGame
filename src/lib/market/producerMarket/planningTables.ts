@@ -15,11 +15,15 @@ export function buildOutputOfferTemplates(
     stock: number;
     posted: ProducerOffer;
   }> = [];
-  for (const p of plans)
+  for (const p of plans) {
+    const stockByLane = new Map<string, Map<string, number>>();
+    for (const item of p.outputStock) {
+      let books = stockByLane.get(item.commodity);
+      if (!books) stockByLane.set(item.commodity, (books = new Map()));
+      books.set(item.book, (books.get(item.book) ?? 0) + item.units);
+    }
     for (const output of p.outputs) {
-      let stock = 0;
-      for (const item of p.outputStock)
-        if (item.commodity === output.commodity && item.book === output.book) stock += item.units;
+      const stock = stockByLane.get(output.commodity)?.get(output.book) ?? 0;
       templates.push({
         planId: p.id,
         unitsPerOutput: output.unitsPerOutput,
@@ -27,6 +31,7 @@ export function buildOutputOfferTemplates(
         posted: offers[externalOfferCount + templates.length],
       });
     }
+  }
   return templates;
 }
 
@@ -51,14 +56,15 @@ export function compareTrialOrders(a: PurchaseOrder, b: PurchaseOrder): number {
 /** Read the three sort keys once per input. The sorted positions still
  * refer to the original recipe and reservation slots throughout planning. */
 export function sortedInputOrderIndices(inputs: readonly PurchaseOrder[]): number[] {
-  const indices: number[] = [];
-  const ids: string[] = [];
-  const priority = new Float64Array(inputs.length);
-  const supplier = new Uint8Array(inputs.length);
-  for (let i = 0; i < inputs.length; i++) {
+  const length = inputs.length;
+  const indices: number[] = new Array(length);
+  const ids: string[] = new Array(length);
+  const priority = new Float64Array(length);
+  const supplier = new Uint8Array(length);
+  for (let i = 0; i < length; i++) {
     const order = inputs[i];
-    indices.push(i);
-    ids.push(order.id);
+    indices[i] = i;
+    ids[i] = order.id;
     priority[i] = order.priority ?? 0;
     supplier[i] = order.supplierOfferId ? 1 : 0;
   }

@@ -160,10 +160,8 @@ function encodeBinaryTableSegment(
     let shapeLength = 0;
     let shapeChanged = false;
     rowOffsets[rowIndex - start] = cellCount;
-    const keys = rowIndex === start && trustedRows ? firstKeys : Object.keys(row);
     const previous = previousShape < 0 ? undefined : shapes[previousShape];
-    for (let i = 0; i < keys.length; i++) {
-      const name = keys[i];
+    for (const name in row) {
       // The serialized layout follows the defined fields, even when the
       // source objects have different optional keys in between.
       const expected = previous?.[shapeLength];
