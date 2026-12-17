@@ -103,6 +103,7 @@ describe("UnionBargainingPanel dispute actions", () => {
     const campaign = dispute();
     campaign.mediation = {
       wageLevel: 1.11,
+      pensionContributionRate: 0.0325,
       agreementDurationTurns: 60,
       noStrikeTurns: 30,
       unionAccepted: false,
@@ -128,7 +129,9 @@ describe("UnionBargainingPanel dispute actions", () => {
       />
     );
 
-    expect(screen.getByText(/Mediation package: 1.11× wage/)).toBeTruthy();
+    expect(screen.getByText(/Mediation package: 1.11× wage/).textContent).toContain(
+      "Pension 3.25% of pay"
+    );
     fireEvent.click(screen.getByRole("button", { name: "Accept mediation" }));
 
     await waitFor(() => {

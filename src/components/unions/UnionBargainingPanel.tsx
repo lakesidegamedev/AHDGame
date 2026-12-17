@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { Button, EmptyState } from "@/components/ui";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { formatPercent } from "@/lib/ui/numbers";
 
 export interface UnionBargainingEmployer {
   corporationId: string;
@@ -547,14 +548,7 @@ export function UnionBargainingPanel({
                   <Metric label="Wage floor" value={`${offer.wageLevel.toFixed(2)}×`} />
                   <Metric label="Agreement" value={`${offer.agreementDurationTurns} turns`} />
                   <Metric label="Labour peace" value={`${offer.noStrikeTurns} turns`} />
-                  <Metric
-                    label="Pension"
-                    value={
-                      offer.pensionContributionRate
-                        ? `${(offer.pensionContributionRate * 100).toFixed(1)}% of pay`
-                        : "None"
-                    }
-                  />
+                  <Metric label="Pension" value={describePension(offer.pensionContributionRate)} />
                   <Metric label="Support" value={campaign.mandate.support.toFixed(0)} />
                   <Metric label="Leverage" value={campaign.mandate.leverage.toFixed(0)} />
                 </div>
@@ -619,7 +613,7 @@ export function UnionBargainingPanel({
                         <p className="font-medium text-foreground">
                           Mediation package: {mediation.wageLevel.toFixed(2)}× wage,{" "}
                           {mediation.agreementDurationTurns} turns, {mediation.noStrikeTurns}{" "}
-                          no-strike
+                          no-strike · Pension {describePension(mediation.pensionContributionRate)}
                         </p>
                         <p className="mt-1 text-body-sm text-muted">
                           {mediation.status === "pending"
@@ -906,6 +900,10 @@ function CampaignStatus({ campaign }: { campaign: UnionBargainingCampaign }) {
   );
 }
 
+function describePension(rate: number | undefined): string {
+  return rate ? `${formatPercent(rate * 100, 2)} of pay` : "none";
+}
+
 function OfferHistory({ offers }: { offers: UnionBargainingOffer[] }) {
   return (
     <details className="rounded-lg bg-card-elevated px-3 py-2 text-body">
@@ -916,7 +914,8 @@ function OfferHistory({ offers }: { offers: UnionBargainingOffer[] }) {
         {offers.map((offer) => (
           <li key={offer.revision}>
             #{offer.revision} {offer.proposedBy}: {offer.wageLevel.toFixed(2)}× wage,{" "}
-            {offer.agreementDurationTurns} turns, {offer.noStrikeTurns} no-strike
+            {offer.agreementDurationTurns} turns, {offer.noStrikeTurns} no-strike · Pension{" "}
+            {describePension(offer.pensionContributionRate)}
           </li>
         ))}
       </ol>

@@ -39,6 +39,7 @@ export function planFreshGameState({
     tradePolicyFence: 0,
     billConfidenceFence: 0,
     annualBudgetRevision: 0,
+    germanReferendumRevision: 0,
     resetWorldId,
     currentTurn: resetDate.currentTurn,
     hardwareInputReliefStartTurn: resetDate.currentTurn,

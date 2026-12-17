@@ -139,6 +139,17 @@ export async function seedSettlementIndexes(db: Db, log: (msg: string) => void) 
     log
   );
 
+  await ensureIndex(
+    db,
+    "germanPeacefulReferendums",
+    { kind: 1, createdTurn: -1, _id: -1 },
+    {
+      name: "germanPeacefulReferendums_latest_proposal",
+      partialFilterExpression: { kind: "proposal" },
+    },
+    log
+  );
+
   // Merger reviews have separate corporation, authority queue, and deadline
   // reads. Their history belongs to the reset world and the review table may
   // grow over a long iteration.
