@@ -27,6 +27,7 @@ import { unformGovernmentAndVacatePM } from "./primeMinisterVacancy";
 import type { AutoVoteNpps } from "./nppVoting";
 import { countGoverningPartySeats } from "./rules/seats";
 import { appointmentVoteHasMajority } from "./rules/votes";
+import { primeMinisterSuccessionUpdate } from "@/lib/legislature/primeMinisterSuccessionLaw";
 
 export async function resolveParliamentaryAppointmentVoteInTransaction(
   db: Db,
@@ -128,6 +129,14 @@ export async function resolveParliamentaryAppointmentVoteInTransaction(
 
     // Recalculate totalSeatsSupporting from the coalition/party that won the vote
     const existing = await govColl.findOne({ _id: countryId });
+    const succession = await primeMinisterSuccessionUpdate(
+      db,
+      countryId,
+      existing,
+      vote.nomineeCharacterId,
+      vote.nomineeNppId,
+      vote.isConfidenceMotion
+    );
     const currentSeats = existing?.seatsByParty ?? {};
     const totalSeatsSupporting = countGoverningPartySeats(
       currentSeats,
@@ -152,6 +161,7 @@ export async function resolveParliamentaryAppointmentVoteInTransaction(
           lostMajority: false,
           activeVoteId: null,
           updatedAt: now,
+          ...succession,
           // A confidence-motion survival is the same PM/government continuing,
           // not a new formation — don't restart the formation clock or reset
           // the snap-election allowance/vacancy watcher for an office that

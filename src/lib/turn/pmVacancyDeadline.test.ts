@@ -40,6 +40,7 @@ function stubDb(opts: {
       pmCharacterId?: unknown;
       pmVacancyDeadlineTurn?: number | null;
       snapElectionsUsed?: number;
+      pmSuccessionElectionRequired?: boolean;
     } | null
   >;
   regionsByCountry?: Record<string, string[]>;
@@ -113,6 +114,29 @@ beforeEach(async () => {
 });
 
 describe("processPMVacancyDeadlines", () => {
+  it.each(["UK", "JP"] as const)(
+    "opens a statutory snap in %s without using the prime minister’s allowance",
+    async (countryId) => {
+      stubDb({
+        currentTurn: 200,
+        govByCountry: {
+          [countryId]: {
+            status: "formed",
+            pmCharacterId: new ObjectId(),
+            pmSuccessionElectionRequired: true,
+            snapElectionsUsed: 2,
+          },
+        },
+        regionsByCountry: { [countryId]: [countryId === "UK" ? "LON" : "KAN"] },
+      });
+      const result = await processPMVacancyDeadlines(new Date(), 200, db as unknown as Db);
+      expect(result.autoSnapsFired).toEqual([countryId]);
+      expect(db.collectionMocks.elections.insertMany).toHaveBeenCalledOnce();
+      const counterUpdate = db.collectionMocks.governmentFormations.updateOne.mock.calls[0]?.[1];
+      expect(counterUpdate).toMatchObject({ $set: { lastSnapElectionTurn: 200 } });
+      expect(counterUpdate?.$set).not.toHaveProperty("snapElectionsUsed");
+    }
+  );
   it("does not report a new snap while an existing race is active", async () => {
     stubDb({
       currentTurn: 200,
