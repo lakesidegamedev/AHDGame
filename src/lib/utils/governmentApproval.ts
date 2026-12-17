@@ -675,7 +675,8 @@ async function snapshotApprovalHistoryInSession(
         ? new Map(canonicalRows.map((row) => [approvalRegionId(row), row]))
         : prepareRegionalApprovalHistory(db, countryId),
     ]);
-  const stateApprovals = allMetrics.map((metrics) => {
+  const nationalRegions: { stateId: string; population: number; approval: number }[] = [];
+  const dampedStateApprovals = allMetrics.map((metrics) => {
     const stateId = metrics._id;
     const weighting = weightingFor(groupsByState, countryId, String(stateId));
     const base =
@@ -689,9 +690,28 @@ async function snapshotApprovalHistoryInSession(
             preset ?? undefined,
             year
           ));
+    const precomputed = politicalBases?.modifiersByRegion?.get(stateId);
+    const metricModifiers =
+      precomputed ?? evaluateModifiers(buildFlatMetrics(metrics), { countryId, preset, year });
+    const population = statePopMap.get(stateId) ?? 0;
+    // The national average excludes local adjustments. Reuse just the metric
+    // inputs, keeping the original country context for older untagged rows.
+    nationalRegions.push({
+      stateId,
+      population,
+      approval: calculateStateApproval(
+        metrics,
+        nationalAverages,
+        [],
+        weighting,
+        preset,
+        year,
+        base,
+        metrics.countryId === countryId ? metricModifiers : precomputed
+      ),
+    });
     const modifiers = [
-      ...(politicalBases?.modifiersByRegion?.get(stateId) ??
-        evaluateModifiers(buildFlatMetrics(metrics), { countryId, preset, year })),
+      ...metricModifiers,
       ...(addressModifiersByState.get(stateId) ?? []),
       ...(fairnessModifiersByState.get(stateId) ?? []),
       ...(politicalBases?.regionalModifiersByRegion?.get(stateId) ?? []),
@@ -700,7 +720,7 @@ async function snapshotApprovalHistoryInSession(
     return {
       stateId,
       base,
-      population: statePopMap.get(stateId) ?? 0,
+      population,
       ...regionalApprovalSnapshot(
         base,
         modifiers,
@@ -710,24 +730,7 @@ async function snapshotApprovalHistoryInSession(
       ),
     };
   });
-  const dampedStateApprovals = stateApprovals;
-
-  const nationalRegions = allMetrics.map((metrics) => ({
-    stateId: metrics._id,
-    population: statePopMap.get(metrics._id) ?? 0,
-    approval: calculateStateApproval(
-      metrics,
-      nationalAverages,
-      [],
-      weightingFor(groupsByState, countryId, String(metrics._id)),
-      preset,
-      year,
-      isPoliticalApprovalCountry(countryId, true)
-        ? (politicalBases?.byRegion.get(metrics._id) ?? BASE_APPROVAL)
-        : undefined,
-      politicalBases?.modifiersByRegion?.get(metrics._id)
-    ),
-  }));
+  const rawStateAverage = calculateNationalApproval(nationalRegions);
   const previousStateAverage =
     approvalDoc?.stateAverage ??
     (Number.isFinite(approvalDoc?.approvalRating)
@@ -736,10 +739,7 @@ async function snapshotApprovalHistoryInSession(
           approvalDoc!.activeNationalModifiers ?? []
         ).stateAverage
       : undefined);
-  const stateAverage = dampApprovalStep(
-    previousStateAverage,
-    calculateNationalApproval(nationalRegions)
-  );
+  const stateAverage = dampApprovalStep(previousStateAverage, rawStateAverage);
   let approval = stateAverage;
 
   // Every national-scope modifier goes through ONE applyModifiers call:
@@ -873,8 +873,7 @@ async function snapshotApprovalHistoryInSession(
   ];
   approval = applyModifiers(approval, allNationalMods);
 
-  const nationalSmoothing =
-    Math.round((stateAverage - calculateNationalApproval(nationalRegions)) * 10) / 10;
+  const nationalSmoothing = Math.round((stateAverage - rawStateAverage) * 10) / 10;
   const nationalWrite = await approvals.updateOne(
     approvalFilter,
     {
