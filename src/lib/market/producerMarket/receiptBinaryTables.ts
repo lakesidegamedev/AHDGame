@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { types } from "node:util";
 import { hasTrustedPlainRows } from "./receiptPlainRows";
 
 const MAGIC = Buffer.from([0, 0x50, 0x52, 0x42, 0x32]);
@@ -29,24 +28,9 @@ const listNames = new Set([
   "supplierOfferIds",
 ]);
 
-const fixedTableNames = new Set([
-  "orders",
-  "offers",
-  "orderOutcomes",
-  "cashChanges",
-  "transfers",
-  "externalOrders",
-  "externalOffers",
-  "accounts",
-  "prices",
-  "countryBooks",
-  "regionalBooks",
-  "internalDeliveries",
-]);
-
 type ShapeNode = { next: Map<number, ShapeNode>; id?: number };
 
-function sameShape<T>(left: readonly T[], right: readonly T[], length = left.length): boolean {
+function sameShape(left: readonly number[], right: readonly number[], length: number): boolean {
   if (length !== right.length) return false;
   for (let i = 0; i < length; i++) if (left[i] !== right[i]) return false;
   return true;
@@ -122,7 +106,6 @@ function encodeBinaryTableSegment(
   end: number,
   references: TableReferences,
   segment: number,
-  fixedTable: boolean,
   trustedRows: boolean,
   rowHint: number,
   checkBudget?: () => void,
@@ -154,8 +137,6 @@ function encodeBinaryTableSegment(
 
   let headerEstimate = 6 + '{"columns":[],"shapes":[],"strings":[],"lists":[],"groups":[]}'.length;
   let previousShape = -1;
-  let expectedKeys: string[] = [];
-  let previousColumns: number[] = [];
   const changedColumns: { index: number; kind: Kind; nullable?: true }[] = [];
   const intern = (value: string, values: string[], ids: Map<string, number>) => {
     let id = ids.get(value);
@@ -179,28 +160,25 @@ function encodeBinaryTableSegment(
     const stringCount = strings.length;
     const listCount = lists.length;
     const groupCount = groups.length;
-    changedColumns.length = 0;
+    if (changedColumns.length) changedColumns.length = 0;
     // Reuse the backing array across rows. Only the current prefix belongs
     // to this row, including when every optional value is omitted.
     let shapeLength = 0;
     rowOffsets[rowIndex - start] = cellCount;
     const keys = rowIndex === start && trustedRows ? firstKeys : Object.keys(row);
-    let knownShape =
-      fixedTable &&
-      expectedKeys.length > 0 &&
-      (trustedRows || !types.isProxy(row)) &&
-      sameShape(keys, expectedKeys);
+    const previous = previousShape < 0 ? undefined : shapes[previousShape];
     for (let i = 0; i < keys.length; i++) {
       const name = keys[i];
-      if (!knownShape && (name === "__proto__" || name.startsWith("$producerReceipt"))) return null;
-      const value = row[name];
-      if (value === undefined) {
-        if (knownShape) {
-          knownShape = false;
-          for (let j = 0; j < i; j++) shapeScratch[shapeLength++] = previousColumns[j];
-        }
-        continue;
+      // The serialized layout follows the defined fields, even when the
+      // source objects have different optional keys in between.
+      let column: number | undefined = previous?.[shapeLength];
+      if (column === undefined || columns[column].name !== name) {
+        column = columnIds.get(name);
+        if (column === undefined && (name === "__proto__" || name.startsWith("$producerReceipt")))
+          return null;
       }
+      const value = row[name];
+      if (value === undefined) continue;
       let kind: Kind;
       let encoded: number | null;
       if (value === null) {
@@ -290,7 +268,6 @@ function encodeBinaryTableSegment(
         }
         encoded = cached.index;
       } else return null;
-      let column = knownShape ? previousColumns[i] : columnIds.get(name);
       if (column === undefined) {
         column = columns.length;
         columnIds.set(name, column);
@@ -313,7 +290,7 @@ function encodeBinaryTableSegment(
           headerEstimate += kind.length - "null".length;
         } else if (kind !== "null" && definition.kind !== kind) return null;
       }
-      if (!knownShape) shapeScratch[shapeLength++] = column;
+      shapeScratch[shapeLength++] = column;
       if (cellCount === cells.length) {
         const grown = new Float64Array(Math.max(estimatedRows, cells.length * 2));
         grown.set(cells);
@@ -322,7 +299,7 @@ function encodeBinaryTableSegment(
       cells[cellCount++] = encoded ?? NaN;
     }
     let shapeId = previousShape;
-    if (!knownShape && (shapeId < 0 || !sameShape(shapeScratch, shapes[shapeId], shapeLength))) {
+    if (shapeId < 0 || !sameShape(shapeScratch, shapes[shapeId], shapeLength)) {
       let node = shapeIds;
       for (let i = 0; i < shapeLength; i++) {
         const column = shapeScratch[i];
@@ -341,13 +318,6 @@ function encodeBinaryTableSegment(
         for (const column of shape) headerEstimate += String(column).length + 1;
       }
       shapeId = node.id;
-    }
-    if (!knownShape && fixedTable && keys.length > 0 && keys.length === shapeLength) {
-      expectedKeys = keys;
-      previousColumns = shapes[shapeId];
-    } else if (!knownShape) {
-      expectedKeys = [];
-      previousColumns = [];
     }
     previousShape = shapeId;
     rowShapes[rowIndex - start] = shapeId;
@@ -486,7 +456,7 @@ export function* binaryTableParts(
   rows: readonly unknown[],
   checkBudget?: () => void,
   onChunk?: (chunk: Buffer, id?: string) => void,
-  tableName?: string,
+  _tableName?: string,
   references: TableReferences = { lists: new WeakMap(), groups: new WeakMap(), segment: 0 },
   native = true,
   allocate?: (size: number) => Buffer
@@ -497,7 +467,6 @@ export function* binaryTableParts(
   const segmentSize = Math.ceil(rows.length / segmentCount);
   const chunks: Buffer[] = [];
   const trustedRows = hasTrustedPlainRows(rows);
-  const fixedTable = trustedRows || (tableName !== undefined && fixedTableNames.has(tableName));
   let rowHint = segmentSize;
   for (let start = 0; start < rows.length;) {
     const encoded = encodeBinaryTableSegment(
@@ -506,7 +475,6 @@ export function* binaryTableParts(
       Math.min(start + segmentSize, rows.length),
       references,
       ++references.segment,
-      fixedTable,
       trustedRows,
       rowHint,
       checkBudget,
