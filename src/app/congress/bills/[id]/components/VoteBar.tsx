@@ -120,7 +120,8 @@ export function VoteBar({
             <button
               key={v}
               onClick={() => onVote(v)}
-              className={`flex-1 rounded-lg border py-2 text-body font-medium transition-colors capitalize ${
+              aria-pressed={myVote === v}
+              className={`min-h-12 flex-1 rounded-lg border py-2 text-body font-medium transition-colors capitalize ${
                 myVote === v
                   ? v === "for"
                     ? "border-success/50 bg-success/20 text-success"

@@ -3,6 +3,7 @@
 import { readJsonResponse } from "@/lib/client/readJsonResponse";
 import { useState, useEffect, useCallback } from "react";
 import {
+  needsInboxAction,
   notificationToInboxItem,
   mailThreadToInboxItem,
   type InboxItem,
@@ -39,13 +40,18 @@ export function useInboxData(): UseInboxDataResult {
     const controller = new AbortController();
     const { signal } = controller;
 
-    async function load() {
-      setLoading(true);
-      setError(null);
+    let busy = false;
+    async function load(quiet = false) {
+      if (busy) return;
+      busy = true;
+      if (!quiet) setLoading(true);
+      if (!quiet) setError(null);
 
       try {
         const [notifsRes, inboxRes, sentRes] = await Promise.all([
-          fetch(`/api/notifications?limit=${INBOX_NOTIFICATION_LIMIT}`, { signal }),
+          fetch(`/api/notifications?limit=${INBOX_NOTIFICATION_LIMIT}&include=pendingVotes`, {
+            signal,
+          }),
           fetch("/api/mail?limit=50", { signal }),
           fetch("/api/mail/sent?limit=50", { signal }),
         ]);
@@ -53,6 +59,7 @@ export function useInboxData(): UseInboxDataResult {
         if (signal.aborted) return;
 
         if (!notifsRes.ok || !inboxRes.ok || !sentRes.ok) {
+          if (quiet) return;
           setError("Failed to load inbox data");
           setLoading(false);
           return;
@@ -68,7 +75,6 @@ export function useInboxData(): UseInboxDataResult {
         ]);
 
         if (signal.aborted) return;
-
         const now = Date.now();
         // Supplied by /api/mail: seeing which side of a thread the viewer is on
         // used to cost a whole extra /api/auth/me bootstrap per inbox view.
@@ -99,25 +105,37 @@ export function useInboxData(): UseInboxDataResult {
 
         const merged = [...notifWithTs, ...mailWithTs].sort((a, b) => b.ts.localeCompare(a.ts));
 
+        setError(null);
         setItems(merged.map((x) => x.item));
         setLoading(false);
       } catch (err) {
-        if (signal.aborted) return;
+        if (signal.aborted || quiet) return;
         if (err instanceof DOMException && err.name === "AbortError") return;
         setError(err instanceof Error ? err.message : "Unknown error");
         setLoading(false);
+      } finally {
+        busy = false;
       }
     }
 
-    load();
-    return () => controller.abort();
+    const refresh = () => {
+      if (document.visibilityState === "visible") void load(true);
+    };
+    void load();
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      controller.abort();
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [tick]);
 
   const counts: InboxCounts = {
     all: items.filter((i) => i.unread).length,
     notifs: items.filter((i) => i.kind === "notif" && i.unread).length,
     mail: items.filter((i) => i.kind === "mail" && i.unread).length,
-    action: items.filter((i) => i.action && i.unread).length,
+    action: items.filter((i) => needsInboxAction(i)).length,
   };
 
   return { items, loading, error, refetch, counts };

@@ -11,11 +11,12 @@ import { categoryVisualFor, URGENCY_VISUALS } from "./inboxVisuals";
 
 interface NotifDetailProps {
   item: InboxItem;
+  sourceHref?: string;
   onArchive: () => void;
   onSnooze: () => void;
 }
 
-export function NotifDetail({ item, onArchive, onSnooze }: NotifDetailProps) {
+export function NotifDetail({ item, sourceHref, onArchive, onSnooze }: NotifDetailProps) {
   const turnStatus = useGameTurnStatus();
   const gameMonth =
     item.createdAt && turnStatus?.lastTurnProcessed
@@ -29,7 +30,7 @@ export function NotifDetail({ item, onArchive, onSnooze }: NotifDetailProps) {
       : null;
   const category = categoryVisualFor(item);
   const urgency = URGENCY_VISUALS[item.urgency];
-  const showUrgency = item.action || item.urgency !== "update";
+  const showUrgency = !item.pendingVote && (item.action || item.urgency !== "update");
 
   return (
     <div className="flex h-full flex-col">
@@ -110,14 +111,24 @@ export function NotifDetail({ item, onArchive, onSnooze }: NotifDetailProps) {
 
         {/* Source CTA */}
         {item.source && (
-          <div className="mt-6 rounded-xl border border-card-border p-4">
-            <p className="text-body font-semibold text-foreground">Continue the thread</p>
+          <div
+            className={item.pendingVote ? "mt-6" : "mt-6 rounded-xl border border-card-border p-4"}
+          >
+            <p className="text-body font-semibold text-foreground">
+              {item.pendingVote
+                ? item.type === "party_whip_issued"
+                  ? "Your party request is still open"
+                  : "Your vote is still open"
+                : "Continue the thread"}
+            </p>
             <p className="mt-1 text-body-sm text-muted">
-              {item.source.hint ?? "Open the relevant game screen to act on this update."}
+              {item.pendingVote
+                ? "Review the bill and your options before deciding."
+                : (item.source.hint ?? "Open the relevant game screen to act on this update.")}
             </p>
             <Link
-              href={item.source.href}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-body font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+              href={sourceHref ?? item.source.href}
+              className="mt-3 inline-flex min-h-12 w-full sm:w-auto justify-center items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-body font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
             >
               {item.source.label}
               <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -135,7 +146,13 @@ export function NotifDetail({ item, onArchive, onSnooze }: NotifDetailProps) {
 
       {/* Actions */}
       <div className="flex shrink-0 items-center justify-start gap-1.5 border-t border-card-border bg-card-elevated/25 px-5 py-3 sm:px-7">
-        <Button variant="ghost" size="sm" onClick={onSnooze} aria-label="Snooze">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="min-h-12 lg:min-h-0"
+          onClick={onSnooze}
+          aria-label="Snooze"
+        >
           <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path
               strokeLinecap="round"
@@ -146,7 +163,13 @@ export function NotifDetail({ item, onArchive, onSnooze }: NotifDetailProps) {
           </svg>
           Snooze
         </Button>
-        <Button variant="ghost" size="sm" onClick={onArchive} aria-label="Archive">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="min-h-12 lg:min-h-0"
+          onClick={onArchive}
+          aria-label="Archive"
+        >
           <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path
               strokeLinecap="round"

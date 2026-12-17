@@ -8,7 +8,9 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
 import { captureProductEvent } from "@/lib/analytics/capture";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { submitVote, type VoteRequest } from "./submitVote";
+import { inboxReturn } from "@/lib/inbox/billReturn";
+import { useParams, useSearchParams } from "next/navigation";
 import { useToast } from "@/contexts/ToastContext";
 import { BillPageErrorBoundary } from "@/components/BillPageErrorBoundary";
 import { BillDetailSkeleton } from "./components/BillDetailSkeleton";
@@ -45,6 +47,7 @@ import { ConfidenceBillControl } from "./components/ConfidenceBillControl";
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) {
+  const returnToInbox = inboxReturn(useSearchParams());
   const params = useParams<{ id: string }>();
   const id = typeof params?.id === "string" ? params.id : undefined;
   const { showToast } = useToast();
@@ -54,22 +57,27 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [voting, setVoting] = useState(false);
+  const submitting = useRef(false);
+  const [uncertain, setUncertain] = useState(false);
   const [voteTableChamber, setVoteTableChamber] = useState<"origin" | "other">("origin");
   const [vetoModalOpen, setVetoModalOpen] = useState(false);
 
   const fetchBill = useCallback(async () => {
-    if (!id) return;
+    if (!id) return false;
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`/api/congress/bills/${id}`);
+      const res = await fetch(`/api/congress/bills/${id}`, { cache: "no-store" });
       if (!res.ok) {
-        setError("Bill not found.");
-        return;
+        setError(res.status === 404 ? "Bill not found." : "Failed to load bill.");
+        return false;
       }
       setBill(await res.json());
+      setUncertain(false);
+      return true;
     } catch {
       setError("Failed to load bill.");
+      return false;
     } finally {
       setLoading(false);
     }
@@ -90,30 +98,34 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
     return <BillDetailSkeleton />;
   }
 
-  async function handleVote(chamberIsOther: boolean, vote: "for" | "against" | "abstain") {
-    if (!id) return;
+  async function sendVote(request: VoteRequest) {
+    if (!id || submitting.current || uncertain) return;
+    submitting.current = true;
     setError("");
     setMessage("");
     setVoting(true);
     try {
-      trackAction("legislation.vote", { billId: id, vote, isOtherChamber: chamberIsOther });
-      const res = await fetch(`/api/congress/bills/${id}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "vote", vote, isOtherChamber: chamberIsOther }),
-      });
-      const d = await res.json();
-      if (!res.ok) {
-        setError(apiErrorText(d, "Request failed. Try again."));
+      trackAction(`legislation.${request.action}`, { billId: id });
+      const outcome = await submitVote(id, request, fetchBill);
+      if (outcome.kind === "rejected") {
+        setError(outcome.message);
         return;
       }
-      setMessage(d.message);
-      void captureProductEvent("bill_voted", { bill_id: id, vote });
-      showToast(d.message);
-      fetchBill();
+      if (outcome.kind === "unavailable") setUncertain(true);
+      if (outcome.message) {
+        setMessage(outcome.message);
+        showToast(outcome.message);
+      }
+      if (outcome.kind === "confirmed" && request.action === "vote")
+        void captureProductEvent("bill_voted", { bill_id: id, vote: request.vote });
     } finally {
+      submitting.current = false;
       setVoting(false);
     }
+  }
+
+  function handleVote(isOtherChamber: boolean, vote: "for" | "against" | "abstain") {
+    return sendVote({ action: "vote", vote, isOtherChamber });
   }
 
   async function handleAction(action: string, extra?: Record<string, unknown>) {
@@ -137,15 +149,43 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
 
   if (loading) return <BillDetailSkeleton />;
 
+  if (uncertain)
+    return (
+      <main className="mx-auto max-w-lg space-y-4 p-6">
+        <h1 className="text-heading font-semibold">Check your vote</h1>
+        <p role="alert">
+          {message || "We could not confirm the response."} Check the latest voting record before
+          voting again. This will only read the result.
+        </p>
+        {error && (
+          <p role="alert" className="text-error">
+            {error}
+          </p>
+        )}
+        <button
+          type="button"
+          className="min-h-12 rounded-lg bg-primary px-4 font-semibold text-primary-foreground"
+          onClick={() => void fetchBill()}
+        >
+          Check vote status
+        </button>
+        {returnToInbox && (
+          <Link className="block p-3 text-primary" href={returnToInbox}>
+            Back to Inbox
+          </Link>
+        )}
+      </main>
+    );
+
   if (error && !bill)
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-6">
         <p className="text-error text-body">{error}</p>
         <Link
-          href="/congress?chamber=senate&tab=bills"
+          href={returnToInbox ?? "/congress?chamber=senate&tab=bills"}
           className="text-body text-primary hover:underline"
         >
-          ← Back to bills
+          {returnToInbox ? "← Back to Inbox" : "← Back to bills"}
         </Link>
       </div>
     );
@@ -173,8 +213,8 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
   // legislature.bicameral config flag — see countries.ts.
   // Era-aware: TR 1953 is unicameral (no Senato).
   const isUnicameral = !legislature.bicameral;
-  const backHref = legislature.path;
-  const backLabel = `← Back to ${legislature.name}`;
+  const backHref = returnToInbox ?? legislature.path;
+  const backLabel = returnToInbox ? "← Back to Inbox" : `← Back to ${legislature.name}`;
 
   // Derive the "other" chamber label for bicameral display.
   // otherChamber() maps house↔senate (US) and shugiin↔sangiin (JP); unicameral
@@ -264,7 +304,8 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
         {/* Back nav */}
         <Link
           href={backHref}
-          className="text-body text-muted hover:text-foreground transition-colors"
+          replace={Boolean(returnToInbox)}
+          className="inline-flex min-h-12 items-center text-body text-muted hover:text-foreground transition-colors"
         >
           {backLabel}
         </Link>
@@ -296,8 +337,20 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
 
         {/* Messages */}
         {message && (
-          <div className="rounded-lg bg-success/10 border border-success/30 px-4 py-3 text-body text-success">
+          <div
+            role="status"
+            className="rounded-lg bg-success/10 border border-success/30 px-4 py-3 text-body text-success"
+          >
             {message}
+            {returnToInbox && (
+              <Link
+                replace
+                className="flex min-h-12 items-center font-semibold underline"
+                href={returnToInbox}
+              >
+                Back to Inbox
+              </Link>
+            )}
           </div>
         )}
         {error && (
@@ -361,15 +414,16 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
                         originalVote={bill.myOverrideWhippedFrom}
                         onRevert={async (v) => {
                           if (v === "unvoted") return;
-                          await handleAction("veto_override_vote", { vote: v });
+                          await sendVote({ action: "veto_override_vote", vote: v });
                         }}
                       />
                     )}
                     <div className="flex gap-2">
                       <button
-                        onClick={() => handleAction("veto_override_vote", { vote: "for" })}
+                        aria-pressed={bill.myOverrideVote === "for"}
+                        onClick={() => sendVote({ action: "veto_override_vote", vote: "for" })}
                         disabled={voting}
-                        className={`flex-1 rounded-lg border py-2 text-body font-medium transition-colors disabled:opacity-50 ${
+                        className={`min-h-12 flex-1 rounded-lg border py-2 text-body font-medium transition-colors disabled:opacity-50 ${
                           bill.myOverrideVote === "for"
                             ? "border-amber-500/60 bg-amber-500/25 text-amber-300"
                             : "border-amber-500/30 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20"
@@ -378,9 +432,10 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
                         ↑ Vote to override
                       </button>
                       <button
-                        onClick={() => handleAction("veto_override_vote", { vote: "against" })}
+                        aria-pressed={bill.myOverrideVote === "against"}
+                        onClick={() => sendVote({ action: "veto_override_vote", vote: "against" })}
                         disabled={voting}
-                        className={`flex-1 rounded-lg border py-2 text-body font-medium transition-colors disabled:opacity-50 ${
+                        className={`min-h-12 flex-1 rounded-lg border py-2 text-body font-medium transition-colors disabled:opacity-50 ${
                           bill.myOverrideVote === "against"
                             ? "border-card-border/60 bg-card text-foreground"
                             : "border-card-border bg-card/50 text-muted hover:text-foreground hover:bg-card"
@@ -494,7 +549,8 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
                                 type="button"
                                 disabled={voting}
                                 onClick={() => handleVote(false, v)}
-                                className={`flex-1 rounded-lg border py-2.5 text-body font-medium capitalize transition-colors disabled:opacity-50 ${
+                                aria-pressed={bill.myVote === v}
+                                className={`min-h-12 flex-1 rounded-lg border py-2.5 text-body font-medium capitalize transition-colors disabled:opacity-50 ${
                                   bill.myVote === v
                                     ? v === "for"
                                       ? "border-success/50 bg-success/15 text-success"
@@ -566,7 +622,9 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
                 amendments={bill.supplyAmendments ?? []}
                 canAmend={bill.canAmendOmnibus === true}
                 blockedReason={bill.amendOmnibusBlockedReason}
-                onAmended={fetchBill}
+                onAmended={async () => {
+                  await fetchBill();
+                }}
               />
             )}
 
@@ -861,7 +919,9 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
               countryId={resolvedCountryId}
               status={bill.status}
               whipPanel={bill.whipPanel}
-              onWhipIssued={fetchBill}
+              onWhipIssued={async () => {
+                await fetchBill();
+              }}
             />
           </div>
         </div>
