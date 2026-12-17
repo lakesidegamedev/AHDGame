@@ -647,6 +647,18 @@ export function buildProducerOperatingResults({
     const demand = demandByAccount.get(accountId)?.get(commodity);
     if (demand) demand.shortBid = Math.max(demand.shortBid ?? 0, bid);
   };
+  const runCutFields = (p: ProductionPlan, inputCut: boolean) => {
+    const reasons: RunCutReason[] = [];
+    if (
+      shareOf(p) < 1 - 1e-12 ||
+      (!inputReserve.has(p.accountId) &&
+        !salesAdvance.has(p.accountId) &&
+        (funding.get(p.accountId) ?? 1) < 1 - 1e-12)
+    )
+      reasons.push("cash");
+    if (inputCut) reasons.push("inputs");
+    return reasons.length > 0 ? { runCutBy: reasons } : {};
+  };
   let outputOfferIndex = 0;
   for (const [pi, p] of plans.entries()) {
     const stocks = new Map<string, PurchasedStock>();
@@ -1000,18 +1012,7 @@ export function buildProducerOperatingResults({
       ...(billedRunShare.has(p.id) ? { billedRunShare: billedRunShare.get(p.id)! } : {}),
       ...(inputReceipts.length > 0 ? { inputReceipts } : {}),
       ...(binding ? { bindingInput: binding } : {}),
-      ...(() => {
-        const reasons: RunCutReason[] = [];
-        if (
-          shareOf(p) < 1 - 1e-12 ||
-          (!inputReserve.has(p.accountId) &&
-            !salesAdvance.has(p.accountId) &&
-            (funding.get(p.accountId) ?? 1) < 1 - 1e-12)
-        )
-          reasons.push("cash");
-        if (inputCut) reasons.push("inputs");
-        return reasons.length > 0 ? { runCutBy: reasons } : {};
-      })(),
+      ...runCutFields(p, inputCut),
       ...(p.idleOperatingCost != null
         ? { idleOperatingCost: Math.min(p.otherOperatingCost, Math.max(0, p.idleOperatingCost)) }
         : {}),
