@@ -156,6 +156,7 @@ export default function SectorDetailPage() {
     plants,
     plantsEnabled,
     isCeo,
+    isOperationsOfficer,
     parentDirection,
     strategy,
     loading,
@@ -195,6 +196,7 @@ export default function SectorDetailPage() {
     buyingSector,
     forSaleMessage,
   } = state;
+  const managesOperations = isCeo || isOperationsOfficer;
 
   const fetchData = useCallback(async () => {
     try {
@@ -225,6 +227,7 @@ export default function SectorDetailPage() {
         dispatch({ type: "SET_PLANTS_ENABLED", value: data.plantsEnabled === true });
         dispatch({ type: "SET_STRATEGY", value: data.strategy ?? null });
         dispatch({ type: "SET_IS_CEO", value: data.isCeo ?? false });
+        dispatch({ type: "SET_IS_OPERATIONS_OFFICER", value: data.isOperationsOfficer === true });
         dispatch({ type: "SET_PARENT_DIRECTION", value: data.parentDirection ?? null });
         dispatch({ type: "SET_ATTACK_INFO", value: data.attackInfo ?? null });
         dispatch({
@@ -834,7 +837,7 @@ export default function SectorDetailPage() {
             )}
             {/* The CEO's main action on this page, first in reading order. The
                 plant panel keeps a secondary copy beside the capacity figures. */}
-            {plantsEnabled && plants && isCeo && (
+            {plantsEnabled && plants && managesOperations && (
               <Button
                 variant="primary"
                 onClick={() => {
@@ -918,7 +921,7 @@ export default function SectorDetailPage() {
                     averageWageLevel={sector.wageLevel ?? 1}
                     stateLabourMarket={sector.stateLabourMarket}
                     stateName={sector.stateName}
-                    isCeo={isCeo}
+                    isCeo={managesOperations}
                     busy={capacityBusy}
                     message={capacityMessage}
                     onOpenBuild={() => {
@@ -975,7 +978,7 @@ export default function SectorDetailPage() {
                   financials={financials}
                   margins={margins}
                   corporation={corporation}
-                  isCeo={isCeo}
+                  isCeo={managesOperations}
                   capitalEnabled={!!capital}
                   growthUpdating={growthUpdating}
                   growthMessage={growthMessage}
@@ -1074,7 +1077,7 @@ export default function SectorDetailPage() {
                 strategy={strategy}
                 sector={sector}
                 corporation={corporation}
-                isCeo={isCeo || parentDirection != null}
+                isCeo={managesOperations || parentDirection != null}
                 strategyUpdating={strategyUpdating}
                 cancelTransitionLoading={cancelTransitionLoading}
                 onStrategyChange={handleStrategyChange}
@@ -1109,7 +1112,7 @@ export default function SectorDetailPage() {
 
             <ProductionPolicyPanel
               sector={sector}
-              isCeo={isCeo}
+              isCeo={managesOperations}
               policyDraft={policyDraft}
               policySaving={policySaving}
               policyMessage={policyMessage}
@@ -1152,7 +1155,7 @@ export default function SectorDetailPage() {
               <PricingPanel
                 corporationId={corpId}
                 sectorId={sectorId}
-                isCeo={isCeo}
+                isCeo={managesOperations}
                 pricing={pricing}
                 operatingProfit={financials?.profit ?? null}
                 isMothballed={plants?.mothballed === true}
@@ -1234,7 +1237,7 @@ export default function SectorDetailPage() {
             {labourEnabled && (
               <WageLevelPanel
                 sector={sector}
-                isCeo={isCeo}
+                isCeo={managesOperations}
                 wageDraft={wageDraft}
                 wageSaving={wageSaving}
                 wageMessage={wageMessage}
@@ -1350,7 +1353,7 @@ export default function SectorDetailPage() {
           </div>
         )}
 
-        {plantsEnabled && plants && isCeo && (
+        {plantsEnabled && plants && managesOperations && (
           <BuildCapacityDialog
             open={buildOpen}
             onClose={() => setBuildOpen(false)}
@@ -1362,6 +1365,7 @@ export default function SectorDetailPage() {
             sectorLabel={sector.displayName || sector.sectorLabel}
             strategy={strategy}
             strategySiteActions={strategySiteActions}
+            allowFinancing={isCeo}
             submitting={capacityBusy}
             errorMessage={capacityMessage}
             onWithdrawFinancing={(claimId) =>

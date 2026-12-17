@@ -45,6 +45,8 @@ const PRIVATE_REDACTED_CORP_FIELDS = [
   "operatingReserveFundingPerTurn",
   "operatingReserveFundedTurn",
   "lastEscrowWithdrawalTurn",
+  "corporateOfficers",
+  "corporateOfficerRevision",
   /**
    * C2: the plants-tier corp-level physical aggregate (capacity, produced,
    * sold, CIP, units on order). It is the same book as the per-sector

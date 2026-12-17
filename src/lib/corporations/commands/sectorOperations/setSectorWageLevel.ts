@@ -1,10 +1,11 @@
+import { withCorporateOfficerOrCeo } from "@/lib/api/corporations/corporateOfficerAuth";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { clampWageLevel } from "@/lib/labour/laborCost";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -19,7 +20,7 @@ interface RouteParams {
  * POST /api/corporations/[id]/sectors/[sectorId]/wage
  * Set the CEO-directed wage level for a sector.
  * 1.0 is the profit-invariant baseline; lower cuts wages, higher pays up.
- * CEO only. Available to the CEO.
+ * Available to the CEO or operations officer.
  */
 export async function setSectorWageLevel(request: Request, { params }: RouteParams) {
   try {
@@ -49,31 +50,36 @@ export async function setSectorWageLevel(request: Request, { params }: RoutePara
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
 
-    const ceoCheck = requireCeo(corporation, auth.user);
-    if (ceoCheck) return ceoCheck;
+    return await withCorporateOfficerOrCeo(
+      db,
+      corporation,
+      auth.user,
+      "operations",
+      async (db, corporation) => {
+        // Resolve sector
+        if (!ObjectId.isValid(sectorId)) {
+          return errorResponse(400, "Invalid sector ID");
+        }
 
-    // Resolve sector
-    if (!ObjectId.isValid(sectorId)) {
-      return errorResponse(400, "Invalid sector ID");
-    }
+        const sector = await corporateSectorsCollection(db).findOne({
+          _id: new ObjectId(sectorId),
+          corporationId: corporation._id,
+        });
 
-    const sector = await corporateSectorsCollection(db).findOne({
-      _id: new ObjectId(sectorId),
-      corporationId: corporation._id,
-    });
+        if (!sector) {
+          return errorResponse(404, "Sector not found");
+        }
 
-    if (!sector) {
-      return errorResponse(404, "Sector not found");
-    }
+        const clamped = clampWageLevel(wageLevel);
 
-    const clamped = clampWageLevel(wageLevel);
+        await corporateSectorsCollection(db).updateOne(
+          { _id: sector._id, corporationId: corporation._id },
+          { $set: { wageLevel: clamped, updatedAt: new Date() } }
+        );
 
-    await corporateSectorsCollection(db).updateOne(
-      { _id: sector._id },
-      { $set: { wageLevel: clamped, updatedAt: new Date() } }
+        return NextResponse.json({ success: true, wageLevel: clamped });
+      }
     );
-
-    return NextResponse.json({ success: true, wageLevel: clamped });
   } catch (error) {
     return handleRouteError(error);
   }

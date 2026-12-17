@@ -1,10 +1,11 @@
+import { withCorporateOfficerOrCeo } from "@/lib/api/corporations/corporateOfficerAuth";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { setSectorSupplyPrioritySchema } from "@/lib/api/schemas/corporations";
@@ -42,25 +43,30 @@ export async function setSectorSupplyPriority(request: Request, { params }: Rout
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
 
-    const ceoCheck = requireCeo(corporation, auth.user);
-    if (ceoCheck) return ceoCheck;
+    return await withCorporateOfficerOrCeo(
+      db,
+      corporation,
+      auth.user,
+      "operations",
+      async (db, corporation) => {
+        if (!ObjectId.isValid(sectorId)) return errorResponse(400, "Invalid sector ID");
 
-    if (!ObjectId.isValid(sectorId)) return errorResponse(400, "Invalid sector ID");
+        const sector = await corporateSectorsCollection(db).findOne({
+          _id: new ObjectId(sectorId),
+          corporationId: corporation._id,
+        });
+        if (!sector) return errorResponse(404, "Sector not found");
 
-    const sector = await corporateSectorsCollection(db).findOne({
-      _id: new ObjectId(sectorId),
-      corporationId: corporation._id,
-    });
-    if (!sector) return errorResponse(404, "Sector not found");
+        await corporateSectorsCollection(db).updateOne(
+          { _id: sector._id, corporationId: corporation._id },
+          sellOutsideFirst
+            ? { $set: { sellOutsideFirst: true, updatedAt: new Date() } }
+            : { $unset: { sellOutsideFirst: "" }, $set: { updatedAt: new Date() } }
+        );
 
-    await corporateSectorsCollection(db).updateOne(
-      { _id: sector._id, corporationId: corporation._id },
-      sellOutsideFirst
-        ? { $set: { sellOutsideFirst: true, updatedAt: new Date() } }
-        : { $unset: { sellOutsideFirst: "" }, $set: { updatedAt: new Date() } }
+        return NextResponse.json({ success: true, sellOutsideFirst });
+      }
     );
-
-    return NextResponse.json({ success: true, sellOutsideFirst });
   } catch (error) {
     return handleRouteError(error);
   }

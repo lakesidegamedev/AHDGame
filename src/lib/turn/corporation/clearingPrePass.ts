@@ -1,3 +1,4 @@
+import type { CorporateSector } from "@/lib/db/types";
 import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 import { sectorDeliveryLimited } from "./deliveryLimited";
 import { outputPlacementRatios, revenuePlacementRatios } from "@/lib/market/rules/outputPlacement";
@@ -55,7 +56,7 @@ import {
 import type { FreightClass } from "@/lib/logistics/freightClass";
 import { contractScopeKeysFor } from "./loadSettleableSupplyAgreements";
 import {
-  fxRateForSectorHostFromMap,
+  fxRateForCurrencyFromMap,
   fxRateForCorpFromMap,
   resolveCorpLiquidCurrencyCode,
   resolveSectorHostCurrencyCode,
@@ -281,7 +282,9 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
     const deliveryLimitedBySectorId = new Map<string, number>();
     const deliveryLimitedClassBySectorId = new Map<string, FreightClass | null>();
     let mediaOwnership: MediaOwnershipMarket | undefined;
-    const sectorTypeBySectorId = new Map<string, string>();
+    // Advertising and audience attribution only read sectors that
+    // entered clearing. Keep their source records with the clearing IDs.
+    const sectorById = new Map<string, CorporateSector>();
     /**
      * Share of a sector's output that was wanted and still could not be
      * delivered, 0 when there is no measured limit. MAX across output legs
@@ -321,7 +324,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
           continue;
         const sectorId = sector._id.toString();
         const hostCode = resolveSectorHostCurrencyCode(sector, corp);
-        const hostRate = fxRateForSectorHostFromMap(sector, corp, lookups.exchangeRatesByCurrency);
+        const hostRate = fxRateForCurrencyFromMap(hostCode, lookups.exchangeRatesByCurrency);
         const revenueAnchor = readCorpEconomicAnchor(sector.revenue, hostCode, hostRate);
         if (internalSupplyEnabled || buyerScopes || (!fundedProducerTurn && prepareAgreements)) {
           const demandSector = {
@@ -586,7 +589,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
         if (!clears) continue;
         clearingGroupBySector?.set(sectorId, sectorDocCountryId ?? "US");
         sectorCorpId.set(sectorId, corpId);
-        sectorTypeBySectorId.set(sectorId, sector.sectorType);
+        sectorById.set(sectorId, sector);
         const clearingInput: SectorClearingInput = {
           sectorId,
           revenue: revenueAnchor,
@@ -795,7 +798,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
         for (const input of clearingInputs) {
           const stateId = clearingStateBySector.get(input.sectorId);
           const corporationId = sectorCorpId.get(input.sectorId);
-          const sectorType = sectorTypeBySectorId.get(input.sectorId);
+          const sectorType = sectorById.get(input.sectorId)?.sectorType;
           if (!stateId || !corporationId || sectorType !== "media") continue;
           if (
             !countryHasFeature("usTurn", lookups.stateCountryMap?.get(stateId)) ||
@@ -821,7 +824,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
       }
       for (const sector of clearingInputs) {
         const sectorId = sector.sectorId;
-        const sectorType = sectorTypeBySectorId.get(sectorId);
+        const sectorType = sectorById.get(sectorId)?.sectorType;
         if (sectorType !== "media") continue;
         const stateId = clearingStateBySector.get(sectorId);
         const corporationId = sectorCorpId.get(sectorId);
@@ -1018,11 +1021,6 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
         normalizationByGroup.set(group, normalization);
       }
 
-      const sectorById = new Map(
-        [...lookups.sectorsByCorp.values()].flatMap((sectors) =>
-          sectors.map((sector) => [sector._id.toString(), sector] as const)
-        )
-      );
       const adOffers: PoliticalAdClearingOffer[] = [];
       for (const [sectorId, row] of rawOffers) {
         const corporationId = sectorCorpId.get(sectorId);
@@ -1111,11 +1109,6 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
     }
 
     if (lookups.editorialAudienceLeanByState) {
-      const sectorById = new Map(
-        [...lookups.sectorsByCorp.values()].flatMap((sectors) =>
-          sectors.map((sector) => [sector._id.toString(), sector] as const)
-        )
-      );
       const deliveredByState = new Map<
         string,
         Map<string, { units: number; stance: { economic: number; social: number } }>
