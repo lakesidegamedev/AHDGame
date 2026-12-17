@@ -603,6 +603,7 @@
       "search": "Find a notification type",
       "types": {
         "welcome": "Welcome",
+        "player_survey": "Player survey",
         "primary_win": "Primary win",
         "primary_loss": "Primary loss",
         "general_win": "General win",

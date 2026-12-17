@@ -152,6 +152,7 @@ export const DELIVERY_OF: Record<NotificationType, NotificationDelivery> = {
   bank_supervision_breach: "push",
   bank_supervision_cleared: "inbox",
   welcome: "inbox",
+  player_survey: "inbox",
   system: "inbox",
   feedback_status_changed: "inbox",
   new_feedback: "inbox",

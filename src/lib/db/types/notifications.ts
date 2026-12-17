@@ -2,6 +2,7 @@ import type { ObjectId } from "mongodb";
 
 export const NOTIFICATION_TYPES = [
   "welcome",
+  "player_survey",
   "primary_win",
   "primary_loss",
   "general_win",

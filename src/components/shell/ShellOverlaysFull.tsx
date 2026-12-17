@@ -9,6 +9,7 @@ import {
   DeferredTurnProgressToast,
   DeferredTutorialCoachMount,
   DeferredWealthTierRepickGate,
+  DeferredSurveyPromptGate,
 } from "@/components/DeferredShellOverlays";
 import { CharacterSwitchBanner } from "@/components/CharacterSwitchBanner";
 import { LiveRefreshBanner } from "@/components/LiveRefreshBanner";
@@ -43,6 +44,7 @@ export function TopGates() {
       <DeferredWealthTierRepickGate />
       <DeferredSeasonRecapGate />
       <DeferredNominationChoicePrompt />
+      <DeferredSurveyPromptGate />
     </>
   );
 }
