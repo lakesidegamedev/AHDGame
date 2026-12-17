@@ -33,6 +33,7 @@ import {
 import { resolvePolicyProvision } from "@/lib/legislature/provisionEnrichment/resolvePolicyProvision";
 import type { ProvisionDisplay } from "@/lib/legislature/provisionEnrichment/types";
 import { formatEmbargoProvisionLabel } from "@/lib/legislature/embargoProvisionLabel";
+import { describeCorporateOperatingLimit } from "@/lib/corporations/foreignOperations/operatingLimits";
 import {
   canonicalizeLegislationTypeId,
   getEquivalentLegislationTypeIds,
@@ -437,6 +438,16 @@ export async function resolveBillProvisions(
           provisionsResolved.push({
             legislationTypeName: "Strategic-Sector Designation",
             proposed: { name: provision.sectorType },
+            effectDirection: 0,
+            directionLabel: "Center",
+          });
+          continue;
+        }
+
+        if (provision.type === "corporate_operating_limit") {
+          provisionsResolved.push({
+            legislationTypeName: "Corporate Operating Limit",
+            proposed: { name: describeCorporateOperatingLimit(provision) },
             effectDirection: 0,
             directionLabel: "Center",
           });

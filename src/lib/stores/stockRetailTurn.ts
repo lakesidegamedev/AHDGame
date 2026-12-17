@@ -11,6 +11,11 @@ import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
 import type { StoreSales } from "@/lib/market/producerMarket/storeSalesRules";
 import {
+  CORPORATE_OPERATING_LIMIT_PERCENT,
+  type CorporateOperatingLimit,
+} from "@/lib/corporations/rules/corporateOperatingLimits";
+import { activeCapacityFraction } from "@/lib/corporations/investment/rules";
+import {
   applyStockRetailTurn,
   type LiveRetailSectorInput,
   type LiveRetailSwitchConfig,
@@ -45,6 +50,7 @@ export async function runStockRetailTurn(input: {
   inputAvailabilityByCountry: Readonly<
     Record<string, Readonly<Partial<Record<CommodityType, number>>>>
   >;
+  operatingLimitsBySite?: ReadonlyMap<string, CorporateOperatingLimit>;
 }): Promise<StockRetailTurnRunResult> {
   if (input.config.retailV2Enabled !== true) {
     return { byCountry: {}, updatedSectors: 0 };
@@ -159,10 +165,14 @@ export async function runStockRetailTurn(input: {
     const inputAvailability = input.inputAvailabilityByCountry[countryId] ?? {};
 
     const sectors: LiveRetailSectorInput[] = countryRetail.map((s) => {
-      const activeFrac = Math.min(1, Math.max(0, (s.activeCapacityPercent ?? 100) / 100));
       const corpId = s.corporationId.toString();
+      const sectorId = s._id.toString();
+      const limit = input.operatingLimitsBySite?.get(sectorId);
+      const operatingCap =
+        limit?.corporationId === corpId ? CORPORATE_OPERATING_LIMIT_PERCENT / 100 : 1;
+      const activeFrac = Math.min(operatingCap, activeCapacityFraction(s));
       return {
-        sectorId: s._id.toString(),
+        sectorId,
         corporationId: corpId,
         stateId: s.stateId,
         strategyId: s.strategyId,
@@ -272,6 +282,7 @@ export async function runStockRetailTurnFromFundedSettlement(input: {
   storeSales?: StoreSales;
   clearingPrices: Readonly<Record<string, number>>;
   stateCountryByStateId: ReadonlyMap<string, string>;
+  operatingLimitsBySite?: ReadonlyMap<string, CorporateOperatingLimit>;
 }): Promise<StockRetailTurnRunResult> {
   if (input.config.retailV2Enabled !== true) {
     return { byCountry: {}, updatedSectors: 0 };
@@ -326,5 +337,6 @@ export async function runStockRetailTurnFromFundedSettlement(input: {
     wholesaleByCountry,
     inputPricesByCountry,
     inputAvailabilityByCountry,
+    operatingLimitsBySite: input.operatingLimitsBySite,
   });
 }

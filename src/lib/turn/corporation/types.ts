@@ -15,6 +15,7 @@ import type { CrossCorpStockHolding } from "@/lib/corporations/portfolioAnchorVa
 import type { FtaCoverage } from "@/lib/tariffs/ftaOverrides";
 import type { ManufacturingProductProject } from "@/lib/products/manufacturingProject";
 import type { MediaProductProject } from "@/lib/products/mediaProduct";
+import type { CorporateOperatingLimit } from "@/lib/corporations/rules/corporateOperatingLimits";
 
 /**
  * All data pre-fetched from the DB and converted into lookup structures.
@@ -22,6 +23,7 @@ import type { MediaProductProject } from "@/lib/products/mediaProduct";
  * and other phases — avoids redundant DB reads.
  */
 export interface CorporationLookups {
+  operatingLimitsBySite?: ReadonlyMap<string, CorporateOperatingLimit>;
   /** Originating reset preset selects the qualified input baskets. */
   preset?: string;
   stockHoldingTaxStartTurn?: number;

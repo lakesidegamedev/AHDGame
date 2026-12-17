@@ -83,6 +83,7 @@ export { computeSectorOutputUnits } from "./sectorOutputUnits";
 export type { SectorTurnEnv, SectorTurnResult } from "./sectorTurnTypes";
 
 import { computeIdleUpkeep } from "./sectorTurn/idleUpkeep";
+import { isOperatingCapacityRestricted } from "@/lib/corporations/foreignOperations/operatingLimits";
 import { contributionShare, nextLossRun } from "./rules/lossRun";
 import { isStateScopedCommodity } from "@/lib/market/commodityMarketScope";
 import { liftedThrottleBalance, throttleSoldUnits } from "./rules/demandThrottle";
@@ -343,6 +344,7 @@ function prepareProcessSector(
     lookups.engineSixCountries?.has(corp.countryId) === true;
   const operatingCapacityEligible =
     plantsEnabled &&
+    !isOperatingCapacityRestricted(sector) &&
     (nppV6OperationEligible || autopilotOperationEligible) &&
     sector.sectorType !== "media" &&
     !isStateOwned(corp) &&

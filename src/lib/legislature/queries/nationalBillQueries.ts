@@ -31,6 +31,7 @@ import type { PoliticalParty } from "@/lib/db/types/party";
 import { isPolicyProvision, type AxisPositions } from "@/lib/db/types/legislation";
 import { buildVoteShiftPreview } from "@/lib/legislature/voteShiftPreview";
 import { formatEmbargoProvisionLabel } from "@/lib/legislature/embargoProvisionLabel";
+import { describeCorporateOperatingLimit } from "@/lib/corporations/foreignOperations/operatingLimits";
 import {
   axisRelevant,
   billToDetail,
@@ -486,6 +487,15 @@ export async function listNationalLegislatureBills(
     const displayProvisions =
       bill.provisions?.map((provision) => {
         if (!isPolicyProvision(provision)) {
+          if (provision.type === "corporate_operating_limit") {
+            return {
+              legislationTypeId: provision.type,
+              legislationTypeName: describeCorporateOperatingLimit(provision),
+              effectDirection: 0,
+              directionLabel: "Center" as const,
+              effectTargetLabel: undefined,
+            };
+          }
           if (provision.type === "embargo" || provision.type === "end_embargo") {
             const embargoLabel = formatEmbargoProvisionLabel(provision);
             return {
