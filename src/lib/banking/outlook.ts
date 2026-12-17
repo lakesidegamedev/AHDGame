@@ -124,6 +124,8 @@ export interface OutlookContext {
   rates: { depositRatePercent: number; lendingRatePercent: number };
   sheet: BankBalanceSheet;
   loans: BankLoan[];
+  /** Complete current/arrears household book for this charter, not the recent list. */
+  householdLoans: BankLoan[];
   interbankLoans: InterbankLoan[];
   /** Weakest-confidence-term lever from the console risk readout, if any. */
   weakestTermLever: { key: string; lever: string } | null;
@@ -213,9 +215,7 @@ export async function buildBankOutlook(db: Db, ctx: OutlookContext): Promise<Ban
   // each band at MAX_NPC_FLOW_PER_TURN_FRACTION and at the cash each payer can
   // deliver. Interest and defaults per turn divide by TURNS_PER_YEAR, as the
   // turn's household servicing does.
-  const bulk = ctx.loans.filter(
-    (l) => l.borrowerType === "npcBulk" && (l.status === "current" || l.status === "arrears")
-  );
+  const bulk = ctx.householdLoans;
   const outstandingByBand = new Map<string, { outstanding: number; rate: number | null }>();
   for (const loan of bulk) {
     const band = loan.creditBand ?? LEGACY_BAND;
