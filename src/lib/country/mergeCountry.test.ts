@@ -239,6 +239,27 @@ describe("mergeCountry", () => {
     // is `adoptChallengerSettlement`'s carefully-ordered business.
   });
 
+  it("retires an excluded membership without adding the survivor", async () => {
+    prime(db, "organizationMemberships").find.mockReturnValue(
+      cursor([{ organizationId: "COMECON" }])
+    );
+    const { mergeCountry } = await import("./mergeCountry");
+    await mergeCountry(db as unknown as Db, {
+      fromCountryId: "DD",
+      toCountryId: "DE",
+      currentTurn: 412,
+      excludedOrganizationIds: ["COMECON"],
+    });
+    const { admitMember } = await import("@/lib/internationalOrganizations/joinApplication");
+    const { removeOrganizationMembership } =
+      await import("@/lib/internationalOrganizations/withdrawalBills");
+    expect(vi.mocked(admitMember)).not.toHaveBeenCalled();
+    expect(vi.mocked(removeOrganizationMembership).mock.calls[0].slice(1, 3)).toEqual([
+      "DD",
+      "COMECON",
+    ]);
+  });
+
   it("does not re-admit a survivor already holding the seat", async () => {
     prime(db, "organizationMemberships").find.mockReturnValue(
       cursor([{ organizationId: "COMECON" }])

@@ -3,6 +3,10 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, notFound } from "@/lib/api/errors";
 import { loadGermanQuestionDossier } from "@/lib/settlement/queries/dossier";
+import {
+  getPeacefulGermanReferendum,
+  postPeacefulGermanReferendum,
+} from "@/lib/countries/de/settlement/germanReferendumApi";
 
 // GET /api/world/german-question - The dossier read model for the current viewer.
 // Auth: requireAuthWithCharacter
@@ -12,7 +16,10 @@ import { loadGermanQuestionDossier } from "@/lib/settlement/queries/dossier";
 // spend, so it needs neither the same-origin assertion nor the bot-token
 // rejection that guarding a national treasury requires. No rate limit either —
 // read-only and bounded by one crisis document.
-export async function GET() {
+export async function GET(request?: Request) {
+  if (request && new URL(request.url).searchParams.get("view") === "peaceful-reunification") {
+    return getPeacefulGermanReferendum();
+  }
   try {
     const auth = await requireAuthWithCharacter();
     if (!auth.ok) return auth.response;
@@ -27,4 +34,8 @@ export async function GET() {
   } catch (error) {
     return handleRouteError(error);
   }
+}
+
+export async function POST(request: Request) {
+  return postPeacefulGermanReferendum(request);
 }

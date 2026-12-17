@@ -103,6 +103,7 @@ export interface SettlementSeatState {
 export interface SettlementCrisisDoc {
   _id: ObjectId;
   kind: "settlement.germanQuestion";
+  peacefulReferendumId?: string;
   status: SettlementStatus;
   /** Whose settlement is at stake. Unplayable; acts only through drift. */
   targetEntityId: string;
