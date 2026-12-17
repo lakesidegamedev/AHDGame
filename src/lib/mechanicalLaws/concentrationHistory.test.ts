@@ -37,6 +37,29 @@ describe("computeConcentrationSnapshots", () => {
     expect(retail.groupCount).toBe(2);
   });
 
+  it("uses the larger of direct and common ownership after capping the combined stakes", () => {
+    const industry = ["unlinked", "first", "second", "other"].map((corpId) => ({
+      corpId,
+      countryId: "US",
+      sectorType: "retail",
+      revenue: 25,
+    }));
+    const [snapshot] = computeConcentrationSnapshots({
+      rows: [],
+      industry,
+      crossHoldings: [
+        ...[40, 35, 40].map((pct) => ({ holderCorpId: "outside", targetCorpId: "first", pct })),
+        { holderCorpId: "outside", targetCorpId: "second", pct: 25 },
+        { holderCorpId: "first", targetCorpId: "second", pct: 30 },
+        { holderCorpId: "other", targetCorpId: "first", pct: 20 },
+      ],
+      turn: 708,
+    });
+
+    // Four equal groups. A 50% common weight beats 30% direct and a separate pair adds 20%.
+    expect(snapshot).toMatchObject({ groupCount: 4, hhi: 2500, mhhi: 3375 });
+  });
+
   it("equals direct HHI when there are no qualifying >=20% cross-holdings", () => {
     const rows: ControlRow[] = [
       { id: "a", countryId: "CA" },
