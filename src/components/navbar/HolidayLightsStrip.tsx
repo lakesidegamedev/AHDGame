@@ -3,11 +3,11 @@
 import type { CSSProperties } from "react";
 import { useHolidaySeason } from "@/lib/ui/holidaySeason";
 
-const WARM_CLASSIC_BULBS = [
-  { fill: "#fff0c2", glow: "#fde68a" },
-  { fill: "#e11d48", glow: "#fb7185" },
+const MULTICOLOR_BULBS = [
+  { fill: "#ef4444", glow: "#f87171" },
   { fill: "#22c55e", glow: "#4ade80" },
-  { fill: "#f59e0b", glow: "#fcd34d" },
+  { fill: "#fbbf24", glow: "#fde047" },
+  { fill: "#38bdf8", glow: "#7dd3fc" },
 ] as const;
 
 interface BulbSpec {
@@ -32,7 +32,7 @@ function buildStrandGeometry(bulbCount: number, viewBoxWidth: number) {
     const x1 = x0 + step;
     wirePath += ` Q ${xMid.toFixed(1)} ${sag}, ${x1.toFixed(1)} 1`;
 
-    const color = WARM_CLASSIC_BULBS[i % WARM_CLASSIC_BULBS.length];
+    const color = MULTICOLOR_BULBS[i % MULTICOLOR_BULBS.length];
     const durationSec = (2.6 + ((i * 7) % 11) * 0.24).toFixed(2);
     const delaySec = (((i * 5) % 9) * -0.45).toFixed(2);
 
