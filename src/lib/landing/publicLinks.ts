@@ -1,5 +1,9 @@
 /** Signed-out destinations shared by the landing footer and navigation tray. */
 
+// Pin the signed Android release. The newest desktop tag may have no APK.
+export const ANDROID_BETA_APK_URL =
+  "https://github.com/lakesidegamedev/AHDClient/releases/download/v2.11.0/AHDClient_2.11.0_universal.apk";
+
 export type LandingLink = {
   href: string;
   /** Key under the `auth` next-intl namespace. */
