@@ -46,6 +46,8 @@ export function DeclareWarPanel({
   const [truces, setTruces] = useState<Record<string, number>>({});
   const [alliance, setAlliance] = useState<string | null>(null);
   const [allies, setAllies] = useState<Set<string>>(() => new Set());
+  const [warTargets, setWarTargets] =
+    useState<Array<{ countryId: CountryId; economyOnly: boolean }>>();
 
   // Stated up front rather than left to the refusal. A player picking a country they
   // signed peace with 30 turns ago — or one that sits beside them in NATO — should see
@@ -56,11 +58,13 @@ export function DeclareWarPanel({
       truces?: Array<{ other: string; expiresTurn: number }>;
       alliance?: string | null;
       allies?: string[];
+      targets?: Array<{ countryId: CountryId; economyOnly: boolean }>;
     }>(`/api/country/${countryCode}/executive/truces`, { feature: "declare-war-truces" })
       .then((body) => {
         if (!live || !body) return;
         setAlliance(body.alliance ?? null);
         setAllies(new Set(body.allies ?? []));
+        if (body.targets) setWarTargets(body.targets);
         if (!body.truces) return;
         setTruces(Object.fromEntries(body.truces.map((t) => [t.other, t.expiresTurn])));
       })
@@ -75,17 +79,24 @@ export function DeclareWarPanel({
     };
   }, [countryCode]);
 
-  // Only player-enabled countries, read at runtime from /api/game/countries so an
-  // admin switching a country on takes effect without a redeploy. COUNTRY_ORDER
-  // would also have offered sub-national entities and countries not yet open.
   const enabled = useEnabledCountryIds();
-  const targets = enabled.filter((c) => c !== countryId);
+  const targets =
+    warTargets ??
+    enabled
+      .filter((country) => country !== countryId)
+      .map((countryId) => ({ countryId, economyOnly: false }));
   const selectedGoal = WAR_GOALS.find((g) => g.id === goal);
   const trucedUntil = target ? truces[target] : undefined;
   const targetIsAlly = !!target && allies.has(target);
   const noOpenTarget =
-    targets.length > 0 && targets.every((c) => truces[c] !== undefined || allies.has(c));
-  const ready = !!target && !!goal && !busy && trucedUntil === undefined && !targetIsAlly;
+    targets.length > 0 &&
+    targets.every(({ countryId }) => truces[countryId] !== undefined || allies.has(countryId));
+  const ready =
+    targets.some(({ countryId }) => countryId === target) &&
+    !!goal &&
+    !busy &&
+    trucedUntil === undefined &&
+    !targetIsAlly;
 
   async function submit() {
     if (!ready) return;
@@ -167,11 +178,16 @@ export function DeclareWarPanel({
               className="min-w-[160px] flex-1 rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body-sm"
             >
               <option value="">
-                {targets.length === 0 ? "Loading countries…" : "Select a country…"}
+                {targets.length === 0
+                  ? warTargets
+                    ? "No countries available"
+                    : "Loading countries…"
+                  : "Select a country…"}
               </option>
-              {targets.map((c) => (
+              {targets.map(({ countryId: c, economyOnly }) => (
                 <option key={c} value={c} disabled={truces[c] !== undefined || allies.has(c)}>
                   {resolveCountryName(c)}
+                  {economyOnly ? " (economy-only)" : ""}
                   {allies.has(c)
                     ? ` (ally${alliance ? `, ${alliance}` : ""})`
                     : truces[c] !== undefined

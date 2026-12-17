@@ -36,6 +36,7 @@ import { DEFENSE_POSITION_BY_COUNTRY } from "@/lib/constants/military";
 import { conflictTier, belligerentSideOf } from "@/lib/military/conflictVisibility";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { archiveOpensTurn, isConflictConcluded } from "@/lib/military/conflictLifecycle";
+import { hostSideOf, partisanResistance } from "@/lib/military/occupation";
 import { requirePeaceNegotiator } from "@/lib/api/requirePeaceNegotiator";
 import { treatyEntryOrganizationName } from "@/lib/military/treatyEntryNotice";
 import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
@@ -570,6 +571,10 @@ export default async function ConflictRecordPage({
   const verdict = verdictOf({
     control: doc.control,
     controlStart,
+    partisanResistancePct:
+      doc.type === "interstate" && !isConflictConcluded(doc.status)
+        ? 100 * partisanResistance(doc.control, hostSideOf(doc.hostCountry, doc.sideA, doc.sideB))
+        : 0,
     sideALabel: doc.sideA.label,
     sideBLabel: doc.sideB.label,
     hostCountry: hostName,

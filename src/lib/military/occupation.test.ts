@@ -6,6 +6,7 @@ import {
   initialControl,
   shareOf,
   occupationShift,
+  partisanResistance,
   frontProgress,
   progressForSide,
   derivedSupply,
@@ -30,6 +31,26 @@ const sideB = (over: Partial<ConflictSide> = {}): ConflictSide => ({
 
 // The bloc roll, as `loadMilitaryBlocs` would return it from live membership.
 const BLOCS = { US: "west", UK: "west", RU: "east", DD: "east", PL: "east" } as const;
+
+describe("partisan resistance", () => {
+  it("increases with occupation and treats either side as the host", () => {
+    expect(partisanResistance(100, "B")).toBe(0);
+    expect(partisanResistance(50, "B")).toBeCloseTo(0.05);
+    expect(partisanResistance(25, "B")).toBeCloseTo(0.1125);
+    expect(partisanResistance(75, "A")).toBeCloseTo(0.1125);
+    expect(partisanResistance(0, "B")).toBe(0.2);
+    expect(partisanResistance(50, undefined)).toBe(0);
+  });
+
+  it("slows an occupier's decisive advance without slowing the host's counterattack", () => {
+    const battle = { margin: 45, loserRetreated: false };
+    expect(occupationShift({ ...battle, control: 50, hostSide: "B", winner: "A" })).toBe(45.25);
+    expect(occupationShift({ ...battle, control: 50, hostSide: "A", winner: "B" })).toBe(54.75);
+    expect(occupationShift({ ...battle, control: 50, hostSide: "B", winner: "B" })).toBe(55);
+    expect(occupationShift({ ...battle, control: 100, hostSide: "B", winner: "A" })).toBe(95);
+    expect(occupationShift({ ...battle, control: 3, hostSide: "B", winner: "A" })).toBe(0);
+  });
+});
 
 describe("sideOf", () => {
   it("resolves an explicit member of side A", () => {
