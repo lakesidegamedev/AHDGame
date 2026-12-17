@@ -644,6 +644,8 @@ export interface Corporation {
   operatingReserveBalance?: number;
   /** Native amount the CEO directs into the reserve each full economic turn. */
   operatingReserveFundingPerTurn?: number;
+  /** Last completed economic turn that applied the recurring reserve funding. */
+  operatingReserveFundedTurn?: number;
   /** Funded operating proceeds held until current taxes and prior payables settle. Cleared on economy/world reset. */
   pendingOperatingCash?: number;
   /** Unfunded realized operating costs by native liquid currency. */

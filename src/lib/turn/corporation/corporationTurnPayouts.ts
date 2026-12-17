@@ -50,6 +50,7 @@ import { processVoteAutoResolve, processVoteReminders } from "./voteReminders";
 import { processPendingNationalizations } from "@/lib/nationalization/pendingNationalizations";
 import { processNationalizationAuctions } from "@/lib/nationalization/privatizationAuction";
 import { trackFinancialDistress } from "./financialDistressTracking";
+import { fundProtectedOperatingReserves } from "./fundProtectedOperatingReserves";
 import { recordAuditBulk } from "@/lib/audit/recordAudit";
 import type { ExtractableResource } from "@/lib/constants/commodities";
 import type {
@@ -1170,6 +1171,15 @@ async function settleCorporationTurnPayoutsWork(
     }
   }
   mark("nppInsolvencyDissolution");
+
+  if (
+    typeof turn === "number" &&
+    lookups.corporations.some((corp) => (corp.operatingReserveFundingPerTurn ?? 0) > 0)
+  ) {
+    await runJournaledStep(journal, "fundProtectedOperatingReserves", "rerun", () =>
+      fundProtectedOperatingReserves(db, turn)
+    );
+  }
 
   // One bulk write for the whole turn's aggregate corp-audit entries, never
   // per-corp (perf guard, see comment above `corpAuditEntries`).
