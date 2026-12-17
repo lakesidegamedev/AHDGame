@@ -401,6 +401,7 @@ describe("prepared WASM market", () => {
     expect(slots.buyerById.get("residual", 0)).toBeUndefined();
     expect(slots.bySlot[0]).toBeUndefined();
     expect(slots.bySlot[1]).toBe(first.orders[0]);
+    expect(slots.buyersBySlot[1]).toBe(first.tradeReceipt.orders[0]);
     expect(slots.buyerById.get("residual")).toBeUndefined();
     expect(slots.orderResults.get("residual")).toBeUndefined();
     const active = { ...residual, units: 1 };
@@ -410,6 +411,8 @@ describe("prepared WASM market", () => {
     expect(prepared.orderLookupsFor(first)).toBeUndefined();
     const next = prepared.orderLookupsFor(second)!;
     expect(next.bySlot[0]).toBe(second.orders[1]);
+    expect(next.buyersBySlot[0]).toBe(second.tradeReceipt.orders[0]);
+    expect(next.buyersBySlot[1]).toBe(second.tradeReceipt.orders[1]);
     // The result and the receipt now run in opposite directions.
     expect(next.orderResults.get("residual", 0)).toBe(second.orders[1]);
     expect(next.buyerById.get("residual", 1)).toBe(second.tradeReceipt.orders[0]);

@@ -417,6 +417,8 @@ export const LEGISLATION_ERA: Record<string, number | "always"> = {
   // Banking separation: reusable charter law, era-universal for every legislature.
   ...BANKING_SEPARATION_ERA_ENTRIES,
   ...MECHANICAL_LEGISLATION_ERA_ENTRIES,
+  uk_prime_minister_succession_election: "always",
+  jp_prime_minister_succession_election: "always",
   // 2027 to 2040 law types (AI liability, wage insurance, climate adaptation, ...).
   ...MODERN_ERA_LEGISLATION_ERA_ENTRIES,
 };

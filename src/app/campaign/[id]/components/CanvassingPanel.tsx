@@ -1,5 +1,6 @@
 "use client";
 
+import { CampaignReview } from "./CampaignReview";
 import { useTranslations } from "next-intl";
 import { useState, useEffect, useCallback } from "react";
 import { Skeleton } from "@/components/ui";
@@ -69,7 +70,7 @@ export function CanvassingPanel({
 }: CanvassingPanelProps) {
   const t = useTranslations("elections.campaignTargeting");
   const [quote, setQuote] = useState<{
-    stateId: string;
+    key: string;
     fundsCost: number;
     currency: CurrencyCode;
   } | null>(null);
@@ -152,6 +153,14 @@ export function CanvassingPanel({
   }, [refreshEligibility]);
 
   const eligibleStateId = eligibility.status === "eligible" ? eligibility.stateId : null;
+  const quoteKey = JSON.stringify([
+    eligibleStateId,
+    electionId,
+    selectedCategory,
+    selectedGroup,
+    count,
+    previewRevision,
+  ]);
   useEffect(() => {
     if (!eligibleStateId) return;
     const controller = new AbortController();
@@ -161,17 +170,23 @@ export function CanvassingPanel({
       count: String(count),
       ...(electionId ? { electionId } : {}),
     });
+    setQuote(null);
     setPreview(null);
     setPreviewError("");
     fetch(`/api/canvassing?${query}`, { signal: controller.signal, cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error(t("failed"));
         const data = await response.json();
-        if (controller.signal.aborted || data.stateId !== eligibleStateId) return;
+        if (controller.signal.aborted) return;
+        if (data.stateId !== eligibleStateId) {
+          setPreviewError(t("regionChanged"));
+          void refreshEligibility();
+          return;
+        }
         setNativeTargets(data.targets ?? []);
         if (typeof data.fundsCost === "number" && data.currency) {
-          setQuote({ stateId: data.stateId, fundsCost: data.fundsCost, currency: data.currency });
-        }
+          setQuote({ key: quoteKey, fundsCost: data.fundsCost, currency: data.currency });
+        } else setPreviewError(t("failed"));
         setPreview(data.preview ?? null);
       })
       .catch((error) => {
@@ -180,11 +195,21 @@ export function CanvassingPanel({
         setPreviewError(t("failed"));
       });
     return () => controller.abort();
-  }, [eligibleStateId, electionId, selectedCategory, selectedGroup, count, previewRevision, t]);
+  }, [
+    eligibleStateId,
+    electionId,
+    selectedCategory,
+    selectedGroup,
+    count,
+    quoteKey,
+    refreshEligibility,
+    t,
+  ]);
 
   const activeCategory = categories.find((c) => c.key === selectedCategory) ?? null;
 
-  const activeQuote = quote?.stateId === eligibleStateId ? quote : null;
+  const selectedAudience = activeCategory?.groups.find((group) => group.id === selectedGroup);
+  const activeQuote = quote?.key === quoteKey ? quote : null;
   const fundsCost = activeQuote?.fundsCost;
   const hasResources = characterActions != null && characterFunds != null;
   const maxCanvasses =
@@ -202,7 +227,7 @@ export function CanvassingPanel({
 
   async function handleCanvass() {
     if (eligibility.status !== "eligible") return;
-    if (!selectedCategory || !selectedGroup || !canAfford) return;
+    if (loading || !selectedCategory || !selectedAudience || !canAfford) return;
 
     setLoading(true);
     setMessage("");
@@ -339,10 +364,24 @@ export function CanvassingPanel({
   const description = SOURCE_DESCRIPTION[eligibility.source];
   const costSuffix =
     totalFundsCost !== null && activeQuote
-      ? `${totalActionsCost} personal action${totalActionsCost !== 1 ? "s" : ""}, ${formatCurrencyFaceAmount(totalFundsCost, activeQuote.currency)}`
+      ? t("canvassSpend", {
+          actions: totalActionsCost,
+          funds: formatCurrencyFaceAmount(totalFundsCost, activeQuote.currency),
+        })
       : previewError
         ? "Price unavailable"
         : "Loading price…";
+  const review =
+    selectedGroup && !selectedAudience ? (
+      <p role="status">{t("missingAudience")}</p>
+    ) : selectedAudience && activeQuote ? (
+      <CampaignReview
+        audience={selectedAudience.name}
+        region={activeStateName}
+        cost={costSuffix}
+        blend={blend}
+      />
+    ) : null;
 
   function quantityStyle(active: boolean, enabled: boolean): React.CSSProperties {
     return {
@@ -439,30 +478,25 @@ export function CanvassingPanel({
                   maxCanvasses >= 1
                 )}
               >
-                Max ({maxCanvasses})
+                {fundsCost == null ? "Max" : `Max (${maxCanvasses})`}
               </button>
             </div>
-            <div
-              style={{
-                marginTop: 8,
-                fontFamily: FONT.mono,
-                fontSize: 12,
-                color: BLEND.mutedDim,
-              }}
-            >
-              TOTAL COST: {costSuffix}
-            </div>
           </div>
-
+          {review}
           <button
             type="button"
             onClick={handleCanvass}
-            disabled={!selectedGroup || loading || !canAfford}
-            style={blendButtonStyle("primary", !!selectedGroup && !loading && canAfford, true)}
+            disabled={!selectedAudience || loading || !canAfford}
+            style={{
+              ...blendButtonStyle("primary", !!selectedAudience && !loading && canAfford, true),
+              minHeight: 48,
+              height: "auto",
+              whiteSpace: "normal",
+            }}
           >
             {loading
               ? "Canvassing"
-              : `Canvass voters${count > 1 ? ` (${count}x)` : ""} · ${costSuffix}`}
+              : `Canvass voters${count > 1 ? ` (${count}x)` : ""}${review ? "" : " · " + costSuffix}`}
           </button>
 
           {message && (
@@ -536,7 +570,7 @@ export function CanvassingPanel({
               setSelectedCategory(e.target.value);
               setSelectedGroup("");
             }}
-            className="w-full rounded-md border border-card-border bg-card px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+            className="min-h-12 w-full rounded-lg border border-card-border bg-card px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
           >
             <option value="">Select category...</option>
             {categories.map((cat) => (
@@ -556,7 +590,7 @@ export function CanvassingPanel({
             <select
               value={selectedGroup}
               onChange={(e) => setSelectedGroup(e.target.value)}
-              className="w-full rounded-md border border-card-border bg-card px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              className="min-h-12 w-full rounded-lg border border-card-border bg-card px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             >
               <option value="">Select group...</option>
               {activeCategory.groups.map((group) => (
@@ -571,13 +605,13 @@ export function CanvassingPanel({
         {/* Quantity selector */}
         <div>
           <label className="block text-body font-medium text-foreground mb-2">Quantity</label>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {QUANTITY_OPTIONS.map((n) => (
               <button
                 key={n}
                 onClick={() => setCount(n)}
                 disabled={n > maxCanvasses}
-                className={`rounded-md px-4 py-2 text-body font-medium transition-colors ${
+                className={`min-h-12 min-w-12 rounded-lg px-3 py-2 text-body font-medium transition-colors ${
                   count === n
                     ? "bg-primary text-primary-foreground"
                     : n > maxCanvasses
@@ -591,7 +625,7 @@ export function CanvassingPanel({
             <button
               onClick={() => setCount(maxCanvasses)}
               disabled={maxCanvasses < 1}
-              className={`rounded-md px-4 py-2 text-body font-medium transition-colors ${
+              className={`min-h-12 min-w-12 rounded-lg px-3 py-2 text-body font-medium transition-colors ${
                 count === maxCanvasses && !QUANTITY_OPTIONS.includes(maxCanvasses)
                   ? "bg-primary text-primary-foreground"
                   : maxCanvasses < 1
@@ -599,21 +633,21 @@ export function CanvassingPanel({
                     : "bg-card-muted text-foreground hover:bg-primary/20"
               }`}
             >
-              Max ({maxCanvasses})
+              {fundsCost == null ? "Max" : `Max (${maxCanvasses})`}
             </button>
           </div>
-          <div className="mt-2 text-body-sm text-muted">Total cost: {costSuffix}</div>
+          {review && <div className="mt-3">{review}</div>}
         </div>
 
         {/* Canvass button */}
         <button
           onClick={handleCanvass}
-          disabled={!selectedGroup || loading || !canAfford}
-          className="w-full bg-primary hover:bg-primary-dark disabled:bg-muted/50 text-primary-foreground font-medium py-3 px-4 rounded-md transition-colors disabled:cursor-not-allowed"
+          disabled={!selectedAudience || loading || !canAfford}
+          className="min-h-12 w-full bg-primary hover:bg-primary-dark disabled:bg-muted/50 text-primary-foreground font-medium py-3 px-4 rounded-md transition-colors disabled:cursor-not-allowed"
         >
           {loading
             ? "Canvassing..."
-            : `Canvass Voters${count > 1 ? ` (${count}x)` : ""} · ${costSuffix}`}
+            : `Canvass Voters${count > 1 ? ` (${count}x)` : ""}${review ? "" : " · " + costSuffix}`}
         </button>
 
         {/* Message */}

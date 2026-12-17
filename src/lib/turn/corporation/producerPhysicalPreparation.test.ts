@@ -87,7 +87,7 @@ describe("physical producer preparation", () => {
     }).prepared.plan;
     expect(second.inputs).toBe(first.inputs);
     expect(second.outputs).toEqual(first.outputs);
-    expect(scratch.recipeLocations.size).toBe(1);
+    expect(scratch.stateMarkets.get("US")?.size).toBe(1);
 
     const changed = prepareProducerPhysicalSector({
       ...input,
@@ -102,7 +102,7 @@ describe("physical producer preparation", () => {
     }).prepared.plan;
     expect(changed.inputs).toEqual(uncached.inputs);
     expect(changed.outputs).toEqual(uncached.outputs);
-    expect(scratch.recipeLocations.size).toBe(1);
+    expect(scratch.stateMarkets.get("US")?.size).toBe(1);
 
     for (const location of [
       { stateId: "TX", countryId: "US" as const },
@@ -123,7 +123,8 @@ describe("physical producer preparation", () => {
       expect(cached.inputs).toEqual(fresh.inputs);
       expect(cached.outputs).toEqual(fresh.outputs);
     }
-    expect(scratch.recipeLocations.size).toBe(3);
+    expect(scratch.stateMarkets.get("US")?.size).toBe(2);
+    expect(scratch.stateMarkets.get("DE")?.size).toBe(1);
   });
 
   it("rebuilds the bid and input rows when price headroom changes", () => {
@@ -160,15 +161,19 @@ describe("physical producer preparation", () => {
         prepareProducerPhysicalSector(facts)
       );
     }
-    const [finance, logistics, otherState, otherCountry] = scratch.recipeLocations.values();
-    expect(finance.marketBases).toBe(logistics.marketBases);
-    expect(finance.rates).not.toBe(logistics.rates);
-    expect(logistics.rates).toBe(otherState.rates);
-    expect(finance.rates).toBe(otherCountry.rates);
-    expect(finance.quotes).not.toBe(otherCountry.quotes);
-    expect(logistics.quotes).not.toBe(otherState.quotes);
-    expect(logistics.marketBases).not.toBe(otherState.marketBases);
-    expect(finance.marketBases).not.toBe(otherCountry.marketBases);
+    const local = scratch.stateMarkets.get("US")!.get("CA")!;
+    const otherState = scratch.stateMarkets.get("US")!.get("TX")!;
+    const otherCountry = scratch.stateMarkets.get("DE")!.get("CA")!;
+    expect(local.quotes.size).toBe(2);
+    expect(otherState.quotes.size).toBe(1);
+    expect(otherCountry.quotes.size).toBe(1);
+    const [finance, logistics] = local.quotes.keys();
+    expect(otherCountry.quotes.has(finance)).toBe(true);
+    expect(otherState.quotes.has(logistics)).toBe(true);
+    expect(local.quotes.get(finance)).not.toBe(otherCountry.quotes.get(finance));
+    expect(local.quotes.get(logistics)).not.toBe(otherState.quotes.get(logistics));
+    expect(local.marketBases).not.toBe(otherState.marketBases);
+    expect(local.marketBases).not.toBe(otherCountry.marketBases);
   });
 
   it("shares the output market across plant vintages while keeping the input bid limits", () => {
@@ -189,7 +194,7 @@ describe("physical producer preparation", () => {
     };
     const recent = priceWithVintage(1990, 1);
     const old = priceWithVintage(1950, 3);
-    expect(scratch.recipeLocations.size).toBe(1);
+    expect(scratch.stateMarkets.get("US")?.size).toBe(1);
     expect(old.outputs).toStrictEqual(recent.outputs);
     expect(old.inputs).not.toStrictEqual(recent.inputs);
   });
@@ -241,7 +246,7 @@ describe("physical producer preparation", () => {
     }).prepared.plan;
     expect(second.inputs).toEqual(first.inputs);
     expect(second.outputs).toEqual(first.outputs);
-    expect([...scratch.recipeLocations.values()][0].rates.byTech.get(tech)?.byPolicy.size).toBe(1);
+    expect(scratch.stateMarkets.get("US")?.get("CA")?.quotes.size).toBe(1);
   });
   it("reuses strategy rates after a retained transition timestamp has expired", () => {
     const { input, env, sector } = fixture();
@@ -1354,16 +1359,17 @@ describe("physical producer preparation", () => {
 
     const full = prepare(1000, 1000);
     expect(prepare(700, 1500)).toStrictEqual(full);
-    expect([...scratch.recipeLocations.values()][0].rates.byTech.get(tech)?.byPolicy.size).toBe(1);
+    expect(scratch.stateMarkets.get("US")?.get("CA")?.quotes.size).toBe(1);
 
     const gasOnly = prepare(0, 1500);
     expect(gasOnly.outputs.map(({ commodity }) => commodity)).toEqual(["natural_gas"]);
     prepare(0, 1500, 16);
     const noResources = prepare(0, 0);
     expect(noResources.outputMultiplier).toBe(0);
-    expect(scratch.recipeLocations.size).toBe(3);
-    const policyVariants = [...scratch.recipeLocations.values()].map(
-      (location) => location.rates.byTech.get(tech)?.byPolicy.size
+    const recipes = scratch.strategyRatesCache.get("extraction")!.get("oil_gas")!.byAvailability;
+    expect(recipes.size).toBe(3);
+    const policyVariants = [...recipes.values()].map(
+      (rates) => rates.byTech.get(tech)?.byPolicy.size
     );
     expect(policyVariants).toEqual([1, 2, 1]);
 
@@ -1373,9 +1379,12 @@ describe("physical producer preparation", () => {
     const facts = { ...input, sector: tx, resolvedTechEffects: tech };
     const second = prepareProducerPhysicalSector({ ...facts, scratch });
     expect(second).toStrictEqual(prepareProducerPhysicalSector(facts));
-    const [, original, , additional] = scratch.recipeLocations.values();
-    expect(additional.rates).toBe(original.rates);
-    expect(additional.quotes).not.toBe(original.quotes);
+    const original = scratch.stateMarkets.get("US")!.get(sector.stateId)!;
+    const additional = scratch.stateMarkets.get("US")!.get("TX")!;
+    const [gasVariant] = additional.quotes.keys();
+    expect(original.quotes.has(gasVariant)).toBe(true);
+    expect(original.quotes.get(gasVariant)).not.toBe(additional.quotes.get(gasVariant));
+    expect(recipes.size).toBe(3);
   });
 
   it("requires actual resource and unit-basis reconciliation instead of granting output", () => {

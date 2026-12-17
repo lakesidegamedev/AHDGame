@@ -6,7 +6,9 @@
  * segment chips, and grouping into "This turn / Earlier".
  */
 
+import { pillClass } from "@/components/ui/selectedState";
 import { useReducer, useMemo, useEffect, useRef, useState, useCallback } from "react";
+import { billFromInbox } from "@/lib/inbox/billReturn";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
 import { useSearchParams } from "next/navigation";
 import { INBOX_NOTIFICATION_LIMIT, useInboxData } from "./useInboxData";
@@ -16,7 +18,7 @@ import { NotifDetail } from "./NotifDetail";
 import { MailThreadView } from "./MailThreadView";
 import { InboxEmpty } from "./InboxEmpty";
 import { PriorityLane } from "./PriorityLane";
-import type { InboxItem } from "@/lib/inbox/inboxItem";
+import { needsInboxAction, type InboxItem } from "@/lib/inbox/inboxItem";
 import { useOptionalAuthMe } from "@/contexts/AuthDataContext";
 import { bulkMarkRead } from "./bulkMarkRead";
 import { defaultInboxSegment } from "@/lib/inbox/badgeLabel";
@@ -52,7 +54,11 @@ function segmentLabel(seg: "all" | "action" | "notifs" | "mail"): string {
 
 const FOCUS_LIMIT = 24;
 
-const asRead = (item: InboxItem): InboxItem => ({ ...item, unread: false, action: false });
+const asRead = (item: InboxItem): InboxItem => ({
+  ...item,
+  unread: false,
+  action: item.pendingVote === true,
+});
 
 /**
  * Keep the broad inbox views useful on busy accounts. Actionable unread items
@@ -71,7 +77,7 @@ function focusItems(items: InboxItem[], limit = FOCUS_LIMIT): InboxItem[] {
     focused.push(candidate);
   };
 
-  items.filter((item) => item.action && item.unread).forEach(add);
+  items.filter((item) => needsInboxAction(item)).forEach(add);
   items.filter((item) => item.unread).forEach(add);
   items.forEach(add);
 
@@ -190,11 +196,19 @@ function MonoCount({ n }: { n: number | null }) {
 export function InboxClient() {
   const { items, loading, error, refetch } = useInboxData();
   const searchParams = useSearchParams();
+  const returnId = searchParams?.get("fromBill") ?? null;
+  const actionLink = searchParams?.get("segment") === "action";
+  const returnedSegment = returnId || actionLink ? searchParams?.get("segment") : null;
+  const returnedCategory = returnId ? searchParams.get("category") : null;
   const mailLink = searchParams?.get("tab") === "mail";
   const deepLinkId = searchParams?.get("id") ?? null;
   const [state, dispatch] = useReducer(
     inboxReducer,
-    mailLink && !deepLinkId ? { ...initialInboxState, seg: "mail" } : initialInboxState
+    mailLink && !deepLinkId
+      ? { ...initialInboxState, seg: "mail" }
+      : returnedSegment === "all" || returnedSegment === "notifs" || returnedSegment === "action"
+        ? { ...initialInboxState, seg: returnedSegment, selId: returnId }
+        : initialInboxState
   );
   // The eyebrow is decorative identity text the shell already fetched for the
   // navbar, so read it from the shared bootstrap instead of issuing a second
@@ -212,7 +226,7 @@ export function InboxClient() {
           "",
       }
     : null;
-  const [showHistory, setShowHistory] = useState(false);
+  const [showHistory, setShowHistory] = useState(Boolean(returnId || actionLink));
   const [priorityOnly, setPriorityOnly] = useState(false);
   const filterPriority = state.seg === "notifs" && priorityOnly;
   // Mobile: false = rail visible, true = reading pane visible (full-screen).
@@ -221,7 +235,13 @@ export function InboxClient() {
   const [markAllError, setMarkAllError] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
   // Narrow the list by category and by text, on top of the segment tabs.
-  const [categoryFilter, setCategoryFilter] = useState<InboxCategory | "all">("all");
+  const [categoryFilter, setCategoryFilter] = useState<InboxCategory | "all">(
+    returnedCategory === "legislation" ||
+      returnedCategory === "party" ||
+      returnedCategory === "system"
+      ? returnedCategory
+      : "all"
+  );
   const [query, setQuery] = useState("");
 
   // Derive the items for the active segment, hiding archived
@@ -237,7 +257,10 @@ export function InboxClient() {
       return base.filter((i) => {
         const effectivelyUnread = i.unread && !state.readIds.has(i.id);
         // The open item stays put after opening it marks it read.
-        return (i.action && effectivelyUnread) || i.id === state.selId;
+        return (
+          needsInboxAction(i, effectivelyUnread) ||
+          (i.id === state.selId && i.pendingVote === undefined)
+        );
       });
     }
     return base;
@@ -274,7 +297,7 @@ export function InboxClient() {
       all: activeItems.filter(unread).length,
       notifs: activeItems.filter((item) => item.kind === "notif" && unread(item)).length,
       mail: activeItems.filter((item) => item.kind === "mail" && unread(item)).length,
-      action: activeItems.filter((item) => item.action && unread(item)).length,
+      action: activeItems.filter((item) => needsInboxAction(item, unread(item))).length,
     };
   }, [items, state.archivedIds, state.snoozedIds, state.readIds]);
 
@@ -283,7 +306,7 @@ export function InboxClient() {
   const [defaultSegSettled, setDefaultSegSettled] = useState(false);
   if (!loading && !defaultSegSettled) {
     setDefaultSegSettled(true);
-    if (!mailLink && !deepLinkId && state.seg === "action") {
+    if (!actionLink && !returnId && !mailLink && !deepLinkId && state.seg === "action") {
       const seg = defaultInboxSegment(counts);
       if (seg !== "action") dispatch({ type: "SET_SEG", seg });
     }
@@ -306,6 +329,34 @@ export function InboxClient() {
       : (railItems[0]?.id ?? null);
   const sel = railItems.find((i) => i.id === selId) ?? null;
 
+  const readerBack = useRef<HTMLButtonElement>(null);
+  const readerOpen = mobileReader && !!sel && sel.id === state.selId;
+  const wasReading = useRef(false);
+  useEffect(() => {
+    if (!window.matchMedia?.("(max-width: 63.999rem)").matches) return;
+    if (readerOpen) {
+      readerBack.current?.focus({ preventScroll: true });
+      readerBack.current?.scrollIntoView?.({ block: "start" });
+    } else if (wasReading.current) {
+      const row = document.getElementById("inbox-row-" + selId);
+      row?.focus({ preventScroll: true });
+      row?.scrollIntoView?.({ block: "nearest" });
+    }
+    wasReading.current = readerOpen;
+  }, [readerOpen, selId]);
+
+  const restored = useRef<string | null>(null);
+  useEffect(() => {
+    if (!returnId || loading || restored.current === returnId) return;
+    restored.current = returnId;
+    const row = document.getElementById("inbox-row-" + selId);
+    if (row) {
+      row.closest("details")?.setAttribute("open", "");
+      row.focus({ preventScroll: true });
+      row.scrollIntoView?.({ block: "center" });
+    }
+  }, [returnId, loading, selId]);
+
   const currentTurn = useGameTurnStatus()?.currentTurn;
   const { thisTurn, earlier } = useMemo(
     () => groupItems(railItems, currentTurn),
@@ -322,19 +373,21 @@ export function InboxClient() {
         dispatch({ type: "MARK_READ", id: item.id });
         try {
           if (item.kind === "notif") {
-            await fetch("/api/notifications", {
+            const response = await fetch("/api/notifications", {
               method: "PATCH",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ id: item.id, action: "read" }),
             });
+            if (!response.ok) throw new Error("Read request failed");
           } else {
-            await Promise.all(
+            const responses = await Promise.all(
               receivedMailIds(item).map((id) => fetch(`/api/mail/${id}`, { method: "PATCH" }))
             );
-            refreshNav?.();
+            if (responses.some((response) => !response.ok)) throw new Error("Read request failed");
           }
+          refreshNav?.();
         } catch {
-          // Best-effort — UI is already updated optimistically
+          dispatch({ type: "UNMARK_READ", ids: [item.id] });
         }
       }
     },
@@ -368,6 +421,7 @@ export function InboxClient() {
     async (item: InboxItem) => {
       setArchiveError(false);
       dispatch({ type: "ARCHIVE", id: item.id });
+      setMobileReader(false);
       try {
         if (item.kind === "mail") {
           const responses = await Promise.all(
@@ -401,6 +455,7 @@ export function InboxClient() {
   // Snooze
   const handleSnooze = useCallback(async (item: InboxItem) => {
     dispatch({ type: "SNOOZE", id: item.id });
+    setMobileReader(false);
     try {
       await fetch("/api/notifications", {
         method: "PATCH",
@@ -449,7 +504,7 @@ export function InboxClient() {
       );
       refetch();
     }
-    if (mailIds.length > 0) refreshNav?.();
+    refreshNav?.();
     setMarkingAll(false);
   }, [visibleItems, state.readIds, markingAll, refetch, refreshNav]);
 
@@ -473,166 +528,174 @@ export function InboxClient() {
 
   return (
     <div className="mx-auto min-h-[50vh] max-w-7xl px-4 pb-16 sm:px-6" aria-busy={loading}>
-      {/* Page header */}
-      <div className="mb-6 mt-6 flex items-start justify-between gap-4">
-        <div>
-          {/* Eyebrow */}
-          <p className="mb-0.5 min-h-[1.125rem] text-body-sm font-medium text-muted">
-            {eyebrow?.name}
-            {eyebrow?.seat ? <span className="mx-1.5 opacity-40">·</span> : null}
-            {eyebrow?.seat}
-          </p>
-          <h1 className="text-heading font-bold text-foreground">Inbox</h1>
-          <p className="mt-1 text-body text-muted">
-            {loading ? (
-              <span
-                className="inline-block h-3 w-32 animate-pulse rounded bg-muted/30"
-                aria-hidden
-              />
-            ) : state.seg === "action" ? (
-              <>
-                <span className="font-mono tabular-nums">{counts.action}</span>
-                {counts.action === 1 ? " item needs" : " items need"} your input
-              </>
-            ) : (
-              <>
-                <span className="font-mono tabular-nums">{counts.all}</span> unread
-                {counts.action > 0 && (
-                  <>
-                    {" · "}
-                    <button
-                      type="button"
-                      onClick={() => dispatch({ type: "SET_SEG", seg: "action" })}
-                      className="font-mono tabular-nums text-error underline-offset-2 hover:underline"
-                    >
-                      {counts.action} priority
-                    </button>
-                  </>
-                )}
-              </>
-            )}
-          </p>
-        </div>
+      <div className={readerOpen ? "hidden lg:block" : ""}>
+        {/* Page header */}
+        <div className="my-4 flex flex-wrap items-start justify-between gap-3 lg:my-6">
+          <div>
+            {/* Eyebrow */}
+            <p className="mb-0.5 min-h-[1.125rem] text-body-sm font-medium text-muted">
+              {eyebrow?.name}
+              {eyebrow?.seat ? <span className="mx-1.5 opacity-40">·</span> : null}
+              {eyebrow?.seat}
+            </p>
+            <h1 className="text-heading font-bold text-foreground">Inbox</h1>
+            <p className="mt-1 text-body text-muted">
+              {loading ? (
+                <span
+                  className="inline-block h-3 w-32 animate-pulse rounded bg-muted/30"
+                  aria-hidden
+                />
+              ) : state.seg === "action" ? (
+                <>
+                  <span className="font-mono tabular-nums">{counts.action}</span>
+                  {counts.action === 1 ? " item needs" : " items need"} your input
+                  <span className="block text-body-sm sm:inline">
+                    <span className="hidden sm:inline"> · </span>
+                    {counts.all} unread
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="font-mono tabular-nums">{counts.all}</span> unread
+                  {counts.action > 0 && (
+                    <>
+                      {" · "}
+                      <button
+                        type="button"
+                        onClick={() => dispatch({ type: "SET_SEG", seg: "action" })}
+                        className="font-mono tabular-nums text-error underline-offset-2 hover:underline"
+                      >
+                        {counts.action} priority
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
+            </p>
+          </div>
 
-        {/* Mark all read */}
-        <button
-          type="button"
-          onClick={() => void handleMarkAllRead()}
-          disabled={loading || counts.all === 0 || markingAll}
-          className="shrink-0 rounded-lg border border-card-border bg-card px-3.5 py-1.5 text-body font-medium text-muted transition-colors hover:border-primary/30 hover:text-foreground disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
-        >
-          {markingAll ? "Marking…" : "Mark all read"}
-        </button>
-      </div>
-
-      {state.seg === "notifs" && !loading && (
-        <label className="mb-3 flex w-fit items-center gap-2 text-body text-muted">
-          <input
-            type="checkbox"
-            checked={priorityOnly}
-            onChange={(event) => setPriorityOnly(event.target.checked)}
-          />
-          Priority only
-        </label>
-      )}
-
-      {/* Mark-all-read failure — rolled back to server state, player can retry */}
-      {markAllError && (
-        <div
-          role="alert"
-          className="mb-5 flex items-center gap-3 rounded-xl border border-error/30 bg-error/10 px-4 py-3"
-        >
-          <p className="flex-1 text-body text-error">{markAllError}</p>
+          {/* Mark all read */}
           <button
             type="button"
             onClick={() => void handleMarkAllRead()}
-            className="shrink-0 text-body font-medium text-error underline underline-offset-2"
+            disabled={
+              loading ||
+              markingAll ||
+              !visibleItems.some((item) => item.unread && !state.readIds.has(item.id))
+            }
+            className="min-h-12 rounded-lg border border-card-border bg-card px-3.5 py-1.5 lg:min-h-0 text-body font-medium text-muted transition-colors hover:border-primary/30 hover:text-foreground disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
           >
-            Try again
+            {markingAll ? "Marking…" : "Mark all read"}
           </button>
         </div>
-      )}
 
-      <div role="tablist" aria-label="Inbox segment" className="mb-5 flex flex-wrap gap-1.5">
-        {(["action", "all", "notifs", "mail"] as const).map((seg) => {
-          const active = state.seg === seg;
-          const count =
-            seg === "all"
-              ? counts.all
-              : seg === "action"
-                ? counts.action
-                : seg === "notifs"
-                  ? counts.notifs
-                  : counts.mail;
-          return (
+        {state.seg === "notifs" && !loading && (
+          <label className="mb-3 flex w-fit items-center gap-2 text-body text-muted">
+            <input
+              type="checkbox"
+              checked={priorityOnly}
+              onChange={(event) => setPriorityOnly(event.target.checked)}
+            />
+            Priority only
+          </label>
+        )}
+
+        {/* Mark-all-read failure — rolled back to server state, player can retry */}
+        {markAllError && (
+          <div
+            role="alert"
+            className="mb-5 flex items-center gap-3 rounded-xl border border-error/30 bg-error/10 px-4 py-3"
+          >
+            <p className="flex-1 text-body text-error">{markAllError}</p>
             <button
-              key={seg}
-              role="tab"
               type="button"
-              aria-selected={active}
-              disabled={loading}
-              onClick={() => {
-                dispatch({ type: "SET_SEG", seg });
-                if (seg !== "mail" && mailLink) {
-                  const url = new URL(window.location.href);
-                  url.searchParams.delete("tab");
-                  window.history.replaceState(null, "", url);
-                }
-                setMobileReader(false);
-                setShowHistory(false);
-              }}
-              className={[
-                "flex items-center rounded-full border px-3.5 py-1 text-body font-medium transition-colors motion-reduce:transition-none",
-                active
-                  ? seg === "action"
-                    ? "border-error/30 bg-error/10 text-error"
-                    : "border-primary/30 bg-primary/10 text-primary"
-                  : seg === "action"
-                    ? "border-card-border bg-card text-muted hover:border-error/20 hover:text-error"
-                    : "border-card-border bg-card text-muted hover:border-primary/20 hover:text-foreground",
-              ].join(" ")}
+              onClick={() => void handleMarkAllRead()}
+              className="shrink-0 text-body font-medium text-error underline underline-offset-2"
             >
-              {segmentLabel(seg)}
-              <MonoCount n={loading ? null : count} />
+              Try again
             </button>
-          );
-        })}
-      </div>
-
-      {!loading && items.length > 0 && (
-        <div className="mb-5 flex flex-wrap items-center gap-2">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search your inbox"
-            aria-label="Search your inbox"
-            className="w-full rounded-lg border border-card-border bg-card px-3 py-1.5 text-body text-foreground placeholder:text-muted sm:w-64"
-          />
-          <div role="group" aria-label="Filter by category" className="flex flex-wrap gap-1.5">
-            {(["all", ...presentCategories] as const).map((cat) => {
-              const active = categoryFilter === cat;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setCategoryFilter(cat)}
-                  className={`rounded-full border px-3 py-1 text-body-sm font-medium transition-colors ${
-                    active
-                      ? "border-primary/30 bg-primary/10 text-primary"
-                      : "border-card-border bg-card text-muted hover:text-foreground"
-                  }`}
-                >
-                  {cat === "all" ? "All categories" : CATEGORY_VISUALS[cat].label}
-                </button>
-              );
-            })}
           </div>
-        </div>
-      )}
+        )}
 
-      {!loading && <PriorityLane onResolved={refetch} />}
+        <div
+          role="tablist"
+          aria-label="Inbox segment"
+          className="mb-3 grid grid-cols-2 gap-1.5 sm:mb-5 sm:flex sm:flex-wrap"
+        >
+          {(["action", "all", "notifs", "mail"] as const).map((seg) => {
+            const active = state.seg === seg;
+            const count =
+              seg === "all"
+                ? counts.all
+                : seg === "action"
+                  ? counts.action
+                  : seg === "notifs"
+                    ? counts.notifs
+                    : counts.mail;
+            return (
+              <button
+                key={seg}
+                role="tab"
+                type="button"
+                aria-selected={active}
+                disabled={loading}
+                onClick={() => {
+                  dispatch({ type: "SET_SEG", seg });
+                  if (seg !== "mail" && mailLink) {
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete("tab");
+                    window.history.replaceState(null, "", url);
+                  }
+                  setMobileReader(false);
+                  setShowHistory(false);
+                }}
+                className={`flex min-h-12 min-w-0 items-center justify-center border px-1 py-1 sm:px-3.5 lg:min-h-0 text-body motion-reduce:transition-none ${pillClass(active)} ${active ? "border-primary" : "border-card-border"}`}
+              >
+                {segmentLabel(seg)}
+                {(seg === "action" || (seg !== "all" && count > 0)) && (
+                  <>
+                    <MonoCount n={loading ? null : count} />
+                    {seg !== "action" && <span className="sr-only"> unread</span>}
+                  </>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {!loading && items.length > 0 && (
+          <div className="mb-5 flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search your inbox"
+              aria-label="Search your inbox"
+              className="min-h-12 lg:min-h-0 w-full rounded-lg border border-card-border bg-card px-3 py-1.5 text-body text-foreground placeholder:text-muted sm:w-64"
+            />
+            {(presentCategories.length > 1 || categoryFilter !== "all") && (
+              <div role="group" aria-label="Filter by category" className="flex flex-wrap gap-1.5">
+                {(["all", ...presentCategories] as const).map((cat) => {
+                  const active = categoryFilter === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setCategoryFilter(cat)}
+                      className={`min-h-12 lg:min-h-0 border px-3 py-1 text-body-sm ${pillClass(active)} ${active ? "border-primary" : "border-card-border"}`}
+                    >
+                      {cat === "all" ? "All categories" : CATEGORY_VISUALS[cat].label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {!loading && <PriorityLane onResolved={refetch} />}
+      </div>
 
       {loading && (
         <div className="grid gap-6 lg:h-[calc(100vh-240px)] lg:grid-cols-[352px_1fr]" aria-hidden>
@@ -664,12 +727,12 @@ export function InboxClient() {
         <div className="grid gap-6 lg:grid-cols-[352px_1fr] lg:h-[calc(100vh-240px)]">
           {/* Rail */}
           <div
-            className={`min-h-0 overflow-y-auto rounded-xl border border-card-border bg-card lg:block ${mobileReader ? "hidden" : "block"}`}
+            className={`min-h-0 overflow-y-auto rounded-xl border border-card-border bg-card lg:block ${readerOpen ? "hidden" : "block"}`}
           >
             <h2 className="sr-only">Messages</h2>
             <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-card-border bg-card/95 px-4 py-3 backdrop-blur">
               <div className="min-w-0">
-                <p className="text-body-sm font-medium text-muted">
+                <p className="hidden lg:block text-body-sm font-medium text-muted">
                   {showHistory ? "Available history" : "Working set"}
                 </p>
                 <p className="mt-0.5 text-body-sm text-muted">
@@ -683,7 +746,7 @@ export function InboxClient() {
                   onClick={() =>
                     dispatch({ type: "SET_DENSITY", density: compact ? "comfortable" : "compact" })
                   }
-                  className="rounded-md border border-card-border px-2 py-1 text-body-sm font-semibold uppercase tracking-wide text-muted transition-colors hover:border-primary/30 hover:text-foreground"
+                  className="min-h-12 lg:min-h-0 rounded-md border border-card-border px-2 py-1 text-body-sm font-semibold uppercase tracking-wide text-muted transition-colors hover:border-primary/30 hover:text-foreground"
                   aria-label={compact ? "Use comfortable density" : "Use compact density"}
                 >
                   {compact ? "Roomy" : "Compact"}
@@ -692,7 +755,7 @@ export function InboxClient() {
                   <button
                     type="button"
                     onClick={() => setShowHistory((current) => !current)}
-                    className="rounded-md border border-primary/25 bg-primary/5 px-2 py-1 text-body-sm font-semibold uppercase tracking-wide text-primary transition-colors hover:bg-primary/10"
+                    className="min-h-12 lg:min-h-0 rounded-md border border-primary/25 bg-primary/5 px-2 py-1 text-body-sm font-semibold uppercase tracking-wide text-primary transition-colors hover:bg-primary/10"
                   >
                     {showHistory ? "Recent" : `Show older (${hiddenCount})`}
                   </button>
@@ -700,7 +763,7 @@ export function InboxClient() {
               </div>
             </div>
 
-            <p className="border-b border-card-border px-4 py-2 text-body-sm text-muted">
+            <p className="hidden lg:block border-b border-card-border px-4 py-2 text-body-sm text-muted">
               Shows up to the latest {INBOX_NOTIFICATION_LIMIT} notifications.
             </p>
             {archiveError && (
@@ -745,14 +808,15 @@ export function InboxClient() {
 
           {/* Reading pane */}
           <div
-            className={`min-h-[480px] overflow-hidden rounded-xl border border-card-border bg-card lg:block ${mobileReader ? "block" : "hidden"}`}
+            className={`min-h-[480px] overflow-hidden rounded-xl border border-card-border bg-card lg:block ${readerOpen ? "block" : "hidden"}`}
           >
             <h2 className="sr-only">Open message</h2>
             {/* Mobile back-to-list */}
             <button
               type="button"
+              ref={readerBack}
               onClick={() => setMobileReader(false)}
-              className="flex w-full items-center gap-1.5 border-b border-card-border px-4 py-2.5 text-body font-medium text-muted hover:text-foreground lg:hidden"
+              className="flex min-h-12 scroll-mt-24 w-full items-center gap-1.5 border-b border-card-border px-4 py-2.5 text-body font-medium text-muted hover:text-foreground lg:hidden"
             >
               <span aria-hidden>←</span> Back to inbox
             </button>
@@ -768,6 +832,9 @@ export function InboxClient() {
             ) : (
               <NotifDetail
                 item={sel}
+                sourceHref={
+                  sel.source && billFromInbox(sel.source.href, sel.id, state.seg, categoryFilter)
+                }
                 onArchive={() => void handleArchive(sel)}
                 onSnooze={() => void handleSnooze(sel)}
               />

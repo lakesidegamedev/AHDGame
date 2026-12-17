@@ -81,6 +81,7 @@ export function buildProducerOperatingResults({
   originalCash,
   orderResults,
   resultsBySlot,
+  buyersBySlot,
   buyerById,
   cashChanges,
   protectedAdvances,
@@ -122,6 +123,7 @@ export function buildProducerOperatingResults({
     get(id: string, receiptIndex?: number): ProducerMarketResult["orders"][number] | undefined;
   };
   resultsBySlot?: readonly (ProducerMarketResult["orders"][number] | undefined)[];
+  buyersBySlot?: readonly (PurchaseOrder | undefined)[];
   buyerById: Pick<ReadonlyMap<string, PurchaseOrder>, "get">;
   cashChanges: ProducerCashChanges;
 }) {
@@ -219,8 +221,10 @@ export function buildProducerOperatingResults({
   // account's closing funds, so a buyer that spent its way dry reads as one.
   const closingFunds = new Map<string, number>();
   for (const account of market.accounts) closingFunds.set(account.id, account.cash);
-  const demandOf = (order: PurchaseOrder, receiptIndex?: number): UnfilledDemand | null => {
-    const result = ordersById.get(order.id, receiptIndex);
+  const demandOf = (
+    order: PurchaseOrder,
+    result: ProducerMarketResult["orders"][number] | undefined
+  ): UnfilledDemand | null => {
     const missingUnits = result ? result.requestedUnits - result.deliveredUnits : 0;
     if (!(missingUnits > 1e-9 * Math.max(1, order.units))) return null;
     const funds =
@@ -305,7 +309,8 @@ export function buildProducerOperatingResults({
     const byElig = new Map<ReadonlySet<string> | null, UnfilledDemand[]>();
     const namedByOffer = new Map<string, UnfilledDemand[]>();
     for (const i of ordersByBook.get(key) ?? []) {
-      const demand = demandOf(market.tradeReceipt.orders[i], i);
+      const order = market.tradeReceipt.orders[i];
+      const demand = demandOf(order, ordersById.get(order.id, i));
       if (!demand) continue;
       if (demand.supplierOfferId) {
         const list = namedByOffer.get(demand.supplierOfferId);
@@ -379,11 +384,19 @@ export function buildProducerOperatingResults({
     if (notDelivered > 0) out.not_delivered = notDelivered;
     return out;
   };
-  const plantDemands = (ids: readonly string[]): UnfilledDemand[] => {
+  // Only the active result and its matching original bid can share a
+  // solver slot. A rebuild may have moved either one.
+  const inputBuyer = (row: PlanningInputRow, offset: number) => {
+    const id = row.orderIds[offset];
+    const index = row.orderIndexData[row.orderIndexOffset + offset];
+    const buyer = buyersBySlot?.[index];
+    return buyer?.id === id && slots[index]?.id === id ? buyer : buyerById.get(id);
+  };
+  const plantDemands = (row: PlanningInputRow): UnfilledDemand[] => {
     const demands: UnfilledDemand[] = [];
-    for (const id of ids) {
-      const order = buyerById.get(id);
-      const demand = order ? demandOf(order) : null;
+    for (let i = 0; i < row.orderIds.length; i++) {
+      const order = inputBuyer(row, i);
+      const demand = order ? demandOf(order, inputResult(row, i)) : null;
       if (demand) demands.push(demand);
     }
     return demands;
@@ -464,7 +477,7 @@ export function buildProducerOperatingResults({
         if (short) {
           unsoldWithinLimitUnits = spare;
           if (unsoldIdx) unsoldAboveLimitUnits = Math.max(0, unsoldIdx.totalUnits - spare);
-          const demands = plantDemands(ids);
+          const demands = plantDemands(orders[k]);
           // Only a plant whose own orders went unfilled can name a specific
           // reason; a gap from stock alone keeps the inference above.
           if (demands.length > 0) {
@@ -687,7 +700,7 @@ export function buildProducerOperatingResults({
           input.captiveShortValue &&
           order.requestedUnits > order.deliveredUnits * (1 + 1e-9) + 1e-9
         ) {
-          const buyer = buyerById.get(id);
+          const buyer = inputBuyer(inputOrders[k], i);
           if (buyer) markShort(buyer.accountId, buyer.commodity, buyer.maximumUnitPrice);
         }
         boughtUnits += order.deliveredUnits;

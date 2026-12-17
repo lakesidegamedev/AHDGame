@@ -195,15 +195,17 @@ export function SearchResultsClient({ initialQuery }: { initialQuery: string }) 
                     className="group flex h-full min-h-24 items-center gap-3 rounded-xl border border-card-border bg-card p-4 shadow-card transition duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-panel focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="mb-1 flex min-w-0 items-center gap-2">
-                        <span className="truncate text-body-lg font-semibold text-foreground transition-colors group-hover:text-primary">
+                      <span className="mb-1 flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="min-w-0 break-words [overflow-wrap:anywhere] text-body-lg font-semibold text-foreground transition-colors group-hover:text-primary">
                           {result.title}
                         </span>
                         <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-body-sm font-semibold uppercase tracking-wide text-primary">
                           {t(TYPE_LABEL_KEY[result.type])}
                         </span>
                       </span>
-                      <span className="block truncate text-body text-muted">{result.subtitle}</span>
+                      <span className="block break-words [overflow-wrap:anywhere] text-body text-muted">
+                        {result.subtitle}
+                      </span>
                     </span>
                     <ArrowUpRight
                       className="h-4 w-4 shrink-0 text-muted transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary"

@@ -17,6 +17,7 @@ export type SerializedNotification = {
   title: string;
   message: string;
   read: boolean;
+  pendingVote?: boolean;
   metadata?: Record<string, unknown>;
   createdAt: string;
   turn?: string;
@@ -31,6 +32,7 @@ export type InboxItem = {
   urgency: InboxUrgency;
   unread: boolean;
   action: boolean;
+  pendingVote?: boolean;
   createdAt: string;
   time: string;
   turn?: string;
@@ -42,6 +44,10 @@ export type InboxItem = {
   messages?: MailThread["messages"];
   counterpartId?: string;
 };
+
+export function needsInboxAction(item: InboxItem, unread = item.unread) {
+  return item.pendingVote ?? (item.action && unread);
+}
 
 export function relativeTime(iso: string, now: number): string {
   const diff = Math.max(0, now - Date.parse(iso));
@@ -60,7 +66,7 @@ export function notificationToInboxItem(n: SerializedNotification, now: number):
       ? String(metadataTurn)
       : n.turn;
   const unread = !n.read;
-  const action = isActionRequired({ kind: "notif", unread, type: n.type });
+  const action = n.pendingVote ?? isActionRequired({ kind: "notif", unread, type: n.type });
   // An alert with no recipient character belongs to the account, so every
   // character's inbox lists the same one; say so instead of looking duplicated.
   const recipient = n.metadata?.recipientCharacterId;
@@ -76,6 +82,7 @@ export function notificationToInboxItem(n: SerializedNotification, now: number):
     urgency: notificationUrgency(n.type, action, n.metadata),
     unread,
     action,
+    ...(n.pendingVote !== undefined ? { pendingVote: n.pendingVote } : {}),
     createdAt: n.createdAt,
     time: relativeTime(n.createdAt, now),
     turn,
