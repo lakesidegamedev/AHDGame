@@ -6,6 +6,10 @@
 import { createHash } from "node:crypto";
 import { ObjectId, type ClientSession, type Db } from "mongodb";
 import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import {
+  declineLegislativeMandate,
+  loadLegislativeAbstention,
+} from "@/lib/elections/rules/legislativeAbstention";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
@@ -637,13 +641,19 @@ async function materializeHu1991ByElectionResolution(input: {
       { countryId: "HU", officeType: "assemblyDelegate" },
       {
         session,
-        projection: { characterId: 1, nppId: 1, constituencyId: 1, hungarianAssemblyMandate: 1 },
+        projection: {
+          characterId: 1,
+          nppId: 1,
+          constituencyId: 1,
+          hungarianAssemblyMandate: 1,
+          legislativeAbstention: 1,
+        },
       }
     )
     .toArray();
   const heldDistricts = new Set(
     held
-      .filter((row) => row.characterId || row.nppId)
+      .filter((row) => row.characterId || row.nppId || row.legislativeAbstention)
       .filter((row) => row.hungarianAssemblyMandate?.tier === "constituency")
       .map((row) => row.constituencyId)
   );
@@ -679,6 +689,7 @@ async function materializeHu1991ByElectionResolution(input: {
     )
     .toArray();
   const owners = new Map([...npcs, ...players].map((row) => [row._id.toHexString(), row]));
+  const abstainingParties = (await loadLegislativeAbstention(db, ["HU"], session)).get("HU");
   const officials: ElectedOfficial[] = [];
   if (currentChamber && turn < job.termEndTurn)
     for (const { districtId, person } of winnerPeople) {
@@ -733,6 +744,7 @@ async function materializeHu1991ByElectionResolution(input: {
     (row) =>
       !row.characterId &&
       !row.nppId &&
+      !row.legislativeAbstention &&
       row.hungarianAssemblyMandate?.tier === "constituency" &&
       officials.some((official) => official.constituencyId === row.constituencyId)
   );
@@ -761,9 +773,15 @@ async function materializeHu1991ByElectionResolution(input: {
       { session }
     );
   }
-  if (officials.length) await electedOfficialsCollection(db).insertMany(officials, { session });
+  const occupants = officials.map((official) =>
+    official.party && abstainingParties?.has(official.party)
+      ? declineLegislativeMandate(official, official.hungarianAssemblyMandate!.rootCandidateId)
+      : official
+  );
+  if (occupants.length) await electedOfficialsCollection(db).insertMany(occupants, { session });
+  const serving = occupants.filter((official) => !official.legislativeAbstention);
   const ownerSeats = new Map<string, { isNpc: boolean; regionId: string; seats: number }>();
-  for (const official of officials) {
+  for (const official of serving) {
     const ownerId = (official.isNPP ? official.nppId! : official.characterId!).toHexString();
     const prior = ownerSeats.get(ownerId);
     ownerSeats.set(ownerId, {
@@ -883,12 +901,14 @@ async function materializeHu1991ByElectionResolution(input: {
                   ).length,
                 ])
               ),
-              resolvedSeatHolders: localSeats.map((row) => ({
-                identity: `${row.isNPP ? "npp" : "player"}:${row.isNPP ? row.nppId : row.characterId}`,
-                party: row.party!,
-                seats: 1,
-                seatSource: "direct" as const,
-              })),
+              resolvedSeatHolders: localSeats
+                .filter((row) => !row.party || !abstainingParties?.has(row.party))
+                .map((row) => ({
+                  identity: `${row.isNPP ? "npp" : "player"}:${row.isNPP ? row.nppId : row.characterId}`,
+                  party: row.party!,
+                  seats: 1,
+                  seatSource: "direct" as const,
+                })),
             },
           },
         },

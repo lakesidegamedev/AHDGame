@@ -1131,6 +1131,7 @@ export async function resolveOneGeneralElection(
       isPrStv,
       winnerAnalytics,
       officeAnalytics,
+      abstainingCandidates,
     });
 
     return { resolved: true, newsOutcomes };

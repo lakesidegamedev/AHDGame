@@ -76,7 +76,7 @@ async function readContext(db: Db, turn: number, session?: ClientSession) {
     replacements: history.map((row) => row.replacement),
     heldPersonIds: new Set(
       held
-        .filter((row) => row.characterId || row.nppId)
+        .filter((row) => row.characterId || row.nppId || row.legislativeAbstention)
         .flatMap((row) =>
           row.hungarianAssemblyMandate ? [row.hungarianAssemblyMandate.personId] : []
         )
@@ -241,7 +241,7 @@ export async function designateHu1991ListDeputy(input: {
     const id = `${context.parent._id}:list:${vacancy.slotPersonId}:${mandate.personId}`;
     const officialId = stableId(`${context.parent._id}:person:${vacancy.slotPersonId}`);
     const original = await electedOfficialsCollection(db).findOne({ _id: officialId }, { session });
-    if (original?.characterId || original?.nppId)
+    if (original?.characterId || original?.nppId || original?.legislativeAbstention)
       throw new Error("Hungarian list vacancy is occupied");
     if (original) {
       await hu1991AssemblyOfficeArchivesCollection<{
