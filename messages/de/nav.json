@@ -1,5 +1,24 @@
 {
   "nav": {
+    "mobileLinks": {
+      "title": "Geteilte Spielseite öffnen",
+      "intro": "Melde dich an oder öffne diese Seite als Gast.",
+      "continue": "Mit diesem Konto zur geteilten Seite wechseln?",
+      "storage": "Dieses Gerät kann die Seite nicht speichern. Melde dich an und öffne den Link erneut.",
+      "signIn": "Anmelden und fortfahren",
+      "guest": "Als Gast ansehen",
+      "open": "Seite öffnen",
+      "cancel": "Abbrechen",
+      "blocked": "Dieser Link lässt sich in der App nicht öffnen.",
+      "email": "E-Mail wird geöffnet…",
+      "opening": "{host} wird geöffnet…",
+      "copied": "Link kopiert",
+      "manual": "Wähle den folgenden Link aus und kopiere ihn.",
+      "options": "Linkoptionen",
+      "retry": "Erneut versuchen",
+      "copy": "Link kopieren",
+      "dismiss": "Schließen"
+    },
     "pageAlerts": {
       "title": "Benachrichtigungen",
       "unread": "{count} ungelesen",
