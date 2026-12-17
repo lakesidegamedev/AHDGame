@@ -36,27 +36,31 @@ function readText(bytes: Buffer, start: number, end: number, names: string[]) {
 // its strings, and keep each company's returned list independently editable.
 type TechLists = Map<number, { bytes: Buffer; ids: string[] }>;
 
-// Only ASCII field names reach this cache. Compare complete four-byte
-// groups first and then the remaining bytes. Keep no input buffers alive.
-type Field = { key: string; words: number[] };
+// Only ASCII field names reach this cache. Store complete words and the
+// final word ending in the zero terminator. Keep no input buffers alive.
+type Field = { key: string; words: number[]; last: number };
 
 function rememberField(key: string, bytes: Buffer, offset: number): Field {
   const words: number[] = [];
   for (let i = 0; i + 4 <= key.length; i += 4) words.push(bytes.readInt32LE(offset + i));
-  return { key, words };
+  const last = key.length >= 3 ? bytes.readInt32LE(offset + key.length - 3) : 0;
+  return { key, words, last };
 }
 
 function fieldMatches(expected: Field, bytes: Buffer, view: DataView, offset: number, end: number) {
-  const { key, words } = expected;
-  if (offset + key.length >= end - 1 || bytes[offset + key.length] !== 0) return false;
-  let i = 0;
-  for (let w = 0; w < words.length; w++) {
-    if (view.getInt32(offset + i, true) !== words[w]) return false;
-    i += 4;
+  const { key, words, last } = expected;
+  const stop = offset + key.length;
+  if (stop >= end - 1) return false;
+  if (key.length < 3) {
+    if (bytes[stop] !== 0) return false;
+    for (let i = 0; i < key.length; i++) if (bytes[offset + i] !== key.charCodeAt(i)) return false;
+    return true;
   }
-  while (i < key.length) {
-    if (bytes[offset + i] !== key.charCodeAt(i)) return false;
-    i++;
+  // The final word covers the terminator and the last three bytes.
+  // This can overlap the last complete word of the name.
+  if (view.getInt32(stop - 3, true) !== last) return false;
+  for (let w = 0; w < words.length; w++) {
+    if (view.getInt32(offset + w * 4, true) !== words[w]) return false;
   }
   return true;
 }
