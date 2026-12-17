@@ -1,7 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { computeRequiredIssuance } from "../requiredIssuance";
+import { computeRequiredIssuance, requiredIssuanceFrom } from "../requiredIssuance";
 
 describe("computeRequiredIssuance", () => {
+  it("retains the gross funding calculation for modeled budgets without a treasury", () => {
+    expect(requiredIssuanceFrom(-40_000, 2_000)).toBe(12_000);
+    expect(requiredIssuanceFrom(10_000, 2_000)).toBe(2_000);
+  });
+
   it("returns the sum of rollover and deficit components", async () => {
     const fakeDb = {
       collection: () => ({

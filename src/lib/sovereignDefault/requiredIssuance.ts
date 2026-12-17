@@ -45,13 +45,13 @@ export async function computeRequiredIssuance(
     calculateSovereignRolloverAmount(db, countryCode as CountryId, turn),
     funded ? loadResetTreasuryCashTargets(db, [countryCode]) : undefined,
   ]);
-  return requiredIssuanceFrom(budget, rollover, countryCode, {
+  return requiredIssuanceForBudget(budget, rollover, countryCode, {
     treasuryCashLedgerEnabled: funded,
     resetTreasuryTargets: targets,
   });
 }
 
-export function requiredIssuanceFrom(
+export function requiredIssuanceForBudget(
   budget: FederalBudget,
   rollover: number,
   country: string,
@@ -59,6 +59,11 @@ export function requiredIssuanceFrom(
 ): number {
   const surplus =
     budget.revenue && budget.spending ? federalSurplus(budget) : (budget.surplus ?? 0);
-  const gross = calculateQuarterlyIssuanceAmount(-surplus) + rollover;
+  const gross = requiredIssuanceFrom(surplus, rollover);
   return netSovereignIssuance(gross, budget, country, accounting);
+}
+
+/** Gross funding need for models that supply a projected surplus without a cash account. */
+export function requiredIssuanceFrom(surplus: number | undefined, rolloverAmount: number): number {
+  return calculateQuarterlyIssuanceAmount(-(surplus ?? 0)) + rolloverAmount;
 }

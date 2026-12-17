@@ -27,7 +27,7 @@ import { FX_DEPRECIATION_LOOKBACK_TURNS, RECOVERY_CREDIBILITY_RATE_DISCOUNT } fr
 import type { FundedTreasuries } from "@/lib/bonds/rules/sovereignCash";
 import {
   computeRequiredIssuance,
-  requiredIssuanceFrom,
+  requiredIssuanceForBudget,
   issuanceBudgetProjection,
 } from "./requiredIssuance";
 import { qualifyingHoldingsFace, sumQualifyingEntitySovereignHoldings } from "./entityHoldings";
@@ -274,7 +274,7 @@ export async function loadCountrySovereignSnapshots(
         boards: boardsByCountry.get(code) ?? [],
         exchangeRate: rateById.get(code) ?? null,
         entityHoldings: qualifyingHoldingsFace(countryBonds, imfCorpIdStr),
-        requiredIssuance: requiredIssuanceFrom(
+        requiredIssuance: requiredIssuanceForBudget(
           federalBudget,
           sovereignRolloverFromBonds(countryBonds, federalBudget.debt?.principal, currentTurn),
           code,
