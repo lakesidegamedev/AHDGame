@@ -17,7 +17,7 @@ import type { PoliticalParty } from "@/lib/db/types/party";
 import type { State } from "@/lib/db/types/state";
 import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { User } from "@/lib/db/types/user";
-import { isPatreonActive } from "@/lib/db/types/patreon";
+import { isPatreonActive, resolveVisibleProfileBorder } from "@/lib/db/types/patreon";
 import {
   fetchPartyHistory,
   fetchPartyNameChanges,
@@ -323,7 +323,11 @@ export async function getCharacterById(characterId: string) {
       patreonTier: patreonActive ? patreonTier : null,
       patreonExpiresAt: patreonActive ? patreonExpiresAt : null,
       patreonSince: patreonActive ? (user?.patreonSince ?? null) : null,
-      patreonProfileBorder: patreonActive ? (user?.patreonProfileBorder ?? null) : null,
+      patreonProfileBorder: resolveVisibleProfileBorder(user?.patreonProfileBorder, {
+        tier: patreonTier,
+        isActive: patreonActive,
+        isAdmin: Boolean(user?.role === "admin" || user?.isAdmin),
+      }),
       patreonHighlightColor: patreonActive ? (user?.patreonHighlightColor ?? null) : null,
       supporterProvider: patreonActive ? (user?.supporterProvider ?? null) : null,
       gameConfig,

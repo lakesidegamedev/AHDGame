@@ -1,6 +1,6 @@
 import type { Db } from "@/lib/mongodb";
 import type { User } from "@/lib/db/types/user";
-import type { ProfileBorderKey } from "@/lib/db/types/patreon";
+import { isBorderSeasonallyActive, type ProfileBorderKey } from "@/lib/db/types/patreon";
 import { ObjectId } from "mongodb";
 import { usersCollection } from "@/lib/db/repositories/users";
 
@@ -41,12 +41,15 @@ export async function fetchBordersByUserIds(
     .toArray();
 
   return new Map(
-    users.map((u) => [
-      u._id.toString(),
-      {
-        borderKey: (u.patreonProfileBorder as ProfileBorderKey | undefined) ?? null,
-        tintColor: u.patreonHighlightColor ?? null,
-      },
-    ])
+    users.map((u) => {
+      const rawBorder = (u.patreonProfileBorder as ProfileBorderKey | undefined) ?? null;
+      return [
+        u._id.toString(),
+        {
+          borderKey: rawBorder && isBorderSeasonallyActive(rawBorder) ? rawBorder : null,
+          tintColor: u.patreonHighlightColor ?? null,
+        },
+      ];
+    })
   );
 }
