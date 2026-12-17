@@ -38,28 +38,30 @@ export function distributeProRata(
   const sumWeight = eligible.reduce((sum, entry) => sum + entry.weight, 0);
   if (sumWeight <= 0) return [];
 
-  const out: PayoutShare[] = [];
-  let allocated = 0;
-  for (let index = 0; index < eligible.length; index++) {
-    const isLast = index === eligible.length - 1;
-    const amount = isLast
-      ? total - allocated
-      : Math.round((total * eligible[index].weight) / sumWeight);
-    allocated += amount;
-    if (amount > 0) out.push({ characterId: eligible[index].id, amount });
-  }
-  return out;
+  const pool = Math.floor(total);
+  const shares = eligible.map(({ id, weight }) => {
+    const exact = (weight / sumWeight) * pool;
+    const amount = Math.floor(exact);
+    return { characterId: id, amount, remainder: exact - amount };
+  });
+  const remaining = pool - shares.reduce((sum, share) => sum + share.amount, 0);
+  const ranked = [...shares].sort((a, b) => b.remainder - a.remainder);
+  for (const share of ranked.slice(0, Math.max(0, remaining))) share.amount += 1;
+  return shares
+    .filter(({ amount }) => amount > 0)
+    .map(({ characterId, amount }) => ({ characterId, amount }));
 }
 
 export function disbursementPayouts(
   receipts: number,
   pct: number | undefined,
   maxPct: number,
-  contributions: readonly ContributionWeight[]
+  contributions: readonly ContributionWeight[],
+  availableTreasury = receipts
 ): { pool: number; payouts: PayoutShare[] } {
   if (!Number.isFinite(receipts) || receipts <= 0) return { pool: 0, payouts: [] };
   const clamped = clampDisbursementPct(pct, maxPct);
-  const pool = Math.round(receipts * clamped);
+  const pool = Math.min(Math.round(receipts * clamped), Math.floor(availableTreasury));
   if (pool <= 0) return { pool: 0, payouts: [] };
   const entries = eligiblePlayerContributions(contributions)
     .filter((entry) => entry.contributorId.length > 0)

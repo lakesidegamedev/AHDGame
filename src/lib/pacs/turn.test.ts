@@ -17,6 +17,11 @@ vi.mock("@/lib/financialTxLog/emit", () => ({
   loadTxThresholds: vi.fn(async () => ({})),
 }));
 
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: Db, work: (db: Db) => Promise<unknown>) => work(db),
+}));
+
 import { processPoliticalGroupsTurn } from "./turn";
 
 function baseGroup(overrides: Record<string, unknown>) {
@@ -121,6 +126,7 @@ describe("processPoliticalGroupsTurn", () => {
     const result = await processPoliticalGroupsTurn(memory as unknown as Db, 2, now);
     expect(result.autoContributions).toBe(1);
     expect(result.payoutCount).toBe(1);
+    expect(await processPoliticalGroupsTurn(memory as unknown as Db, 2, now)).toEqual(result);
 
     const group = (await memory.collection("politicalGroups").findOne({ _id: groupId })) as {
       treasury?: number;

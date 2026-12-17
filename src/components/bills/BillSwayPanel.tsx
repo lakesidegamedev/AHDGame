@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { Button } from "@/components/ui";
 import { useToast } from "@/contexts/ToastContext";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { formatCount } from "@/lib/ui/numbers";
@@ -102,22 +103,21 @@ export function BillSwayPanel({ billId }: { billId: string }) {
                 {offer.mode})
               </span>
               <div className="flex gap-2">
-                <button
+                <Button
                   type="button"
                   disabled={busy}
                   onClick={() => void respond(offer.offerId, "accept")}
-                  className="rounded-md bg-primary px-3 py-1 text-body-sm text-primary-foreground"
                 >
                   Accept
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   disabled={busy}
                   onClick={() => void respond(offer.offerId, "reject")}
-                  className="rounded-md border border-card-border px-3 py-1 text-body-sm"
+                  variant="secondary"
                 >
                   Reject
-                </button>
+                </Button>
               </div>
             </div>
           ))}

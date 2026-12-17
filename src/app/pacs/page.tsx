@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { Button } from "@/components/ui";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { formatCount } from "@/lib/ui/numbers";
 
@@ -124,7 +125,7 @@ export default function PacsPage() {
       {error && (
         <p
           role="alert"
-          className="rounded-lg border border-card-border p-3 text-body-sm text-danger"
+          className="rounded-lg border border-card-border p-3 text-body-sm text-error"
         >
           {error}
         </p>
@@ -141,6 +142,7 @@ export default function PacsPage() {
             <input
               value={name}
               onChange={(event) => setName(event.target.value)}
+              aria-label="Group name"
               placeholder="Group name"
               maxLength={60}
               className="rounded-md border border-card-border bg-background px-3 py-2 text-body-sm text-foreground"
@@ -148,6 +150,7 @@ export default function PacsPage() {
             <input
               value={policyArea}
               onChange={(event) => setPolicyArea(event.target.value)}
+              aria-label="Policy area"
               placeholder="Policy area"
               maxLength={40}
               className="rounded-md border border-card-border bg-background px-3 py-2 text-body-sm text-foreground"
@@ -155,21 +158,25 @@ export default function PacsPage() {
             <input
               value={description}
               onChange={(event) => setDescription(event.target.value)}
+              aria-label="Description (optional)"
               placeholder="Description (optional)"
               maxLength={240}
               className="rounded-md border border-card-border bg-background px-3 py-2 text-body-sm text-foreground sm:col-span-2"
             />
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <button
+            <Button
               type="button"
               disabled={busy || name.trim().length < 2 || policyArea.trim().length < 2}
               onClick={() => void createGroup()}
-              className="rounded-md bg-primary px-3 py-1.5 text-body-sm text-primary-foreground disabled:opacity-50"
             >
               {busy ? "Founding..." : "Found group"}
-            </button>
-            {createMessage && <span className="text-body-sm text-muted">{createMessage}</span>}
+            </Button>
+            {createMessage && (
+              <span role="status" className="text-body-sm text-muted">
+                {createMessage}
+              </span>
+            )}
           </div>
         </section>
       )}
@@ -211,7 +218,7 @@ export default function PacsPage() {
                   Scrutiny {Math.round(group.scrutiny)}
                 </span>
                 {group.restricted && (
-                  <span className="rounded-full border border-danger/50 px-2 py-0.5 text-danger">
+                  <span className="rounded-full border border-error/50 px-2 py-0.5 text-error">
                     Restricted
                   </span>
                 )}

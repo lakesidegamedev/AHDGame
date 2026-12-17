@@ -61,7 +61,7 @@ vi.mock("@/lib/campaignTargeting/adQuote", () => ({
   })),
 }));
 
-import { purchasePacAd } from "./ads";
+import { listPacAdCandidates, purchasePacAd } from "./ads";
 
 function seedAdWorld(memory: ReturnType<typeof createInMemoryDb>) {
   const now = new Date("2026-01-01T00:00:00Z");
@@ -128,6 +128,23 @@ function seedAdWorld(memory: ReturnType<typeof createInMemoryDb>) {
     character: { _id: characterId, name: "Head Player" },
   };
 }
+
+it("lists ad candidates with their country-scoped race label", async () => {
+  const memory = createInMemoryDb();
+  const { groupId, candidateId, electionId } = seedAdWorld(memory);
+  await memory
+    .collection("politicalGroups")
+    .updateOne({ _id: groupId }, { $set: { countryId: "NG" } });
+  await memory
+    .collection("elections")
+    .updateOne({ _id: electionId }, { $set: { countryId: "NG" } });
+  expect(await listPacAdCandidates(memory as unknown as Db, groupId)).toEqual([
+    expect.objectContaining({
+      candidateId: candidateId.toHexString(),
+      electionName: "A House of Representatives",
+    }),
+  ]);
+});
 
 describe("purchasePacAd", () => {
   it("debits once and returns duplicate on a retried idempotency key", async () => {

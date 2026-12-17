@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, use } from "react";
 import Link from "next/link";
+import { Button } from "@/components/ui";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { formatCount, formatPercent } from "@/lib/ui/numbers";
 
@@ -236,10 +237,10 @@ function CorpControls({
   return (
     <div className="rounded-lg border border-card-border p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-body font-semibold text-foreground">{corp.name}</h3>
+        <h3 className="text-body-lg font-semibold text-foreground">{corp.name}</h3>
         <span className="text-body-sm text-muted tabular-nums">
           Cash {formatCount(corp.liquidCapital)} · Contributed {formatCount(corp.contributed)} (
-          {formatPercent(corp.share * 100, 1)}%)
+          {formatPercent(corp.share * 100, 1)})
         </span>
       </div>
       <div className="mt-2 flex flex-wrap items-end gap-2">
@@ -252,14 +253,9 @@ function CorpControls({
             className="ml-2 w-28 rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
           />
         </label>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void contribute()}
-          className="rounded-md border border-card-border px-3 py-1 text-body-sm"
-        >
+        <Button type="button" disabled={busy} onClick={() => void contribute()} variant="secondary">
           Contribute
-        </button>
+        </Button>
         <label className="text-body-sm text-muted">
           Target
           <select
@@ -277,23 +273,18 @@ function CorpControls({
             className="ml-2 w-24 rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
           />
         </label>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void saveTarget()}
-          className="rounded-md border border-card-border px-3 py-1 text-body-sm"
-        >
+        <Button type="button" disabled={busy} onClick={() => void saveTarget()} variant="secondary">
           Save target
-        </button>
+        </Button>
         {corp.targetForGroup && (
-          <button
+          <Button
             type="button"
             disabled={busy}
             onClick={() => void clearTarget()}
-            className="rounded-md border border-card-border px-3 py-1 text-body-sm"
+            variant="secondary"
           >
             Clear target
-          </button>
+          </Button>
         )}
       </div>
       {status && <p className="mt-2 text-body-sm text-muted">{status}</p>}
@@ -312,6 +303,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
   const [disbursementDraft, setDisbursementDraft] = useState(0);
 
   const [bills, setBills] = useState<BillOption[]>([]);
+  const [loadingSwayTargets, setLoadingSwayTargets] = useState(false);
   const [swayBillId, setSwayBillId] = useState("");
   const [swayTargets, setSwayTargets] = useState<SwayTarget[]>([]);
   const [swayTargetKey, setSwayTargetKey] = useState("");
@@ -322,6 +314,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
   const [adCandidates, setAdCandidates] = useState<AdCandidate[]>([]);
   const [adCandidateId, setAdCandidateId] = useState("");
   const [adDirection, setAdDirection] = useState<"support" | "oppose">("support");
+  const [quotingAds, setQuotingAds] = useState(false);
   const [adCount, setAdCount] = useState("1");
   const [adQuoteTargets, setAdQuoteTargets] = useState<AdQuoteTarget[]>([]);
   const [adTargetKey, setAdTargetKey] = useState("");
@@ -409,6 +402,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
     setSwayTargets([]);
     setSwayTargetKey("");
     if (!billId) return;
+    setLoadingSwayTargets(true);
     try {
       const response = await fetch(`/api/pacs/${id}/sway/options?billId=${billId}`, {
         cache: "no-store",
@@ -423,13 +417,22 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
       if (targets[0]) setSwayTargetKey(`${targets[0].kind}:${targets[0].id}`);
     } catch {
       setActionMessage("Could not load bill targets.");
+    } finally {
+      setLoadingSwayTargets(false);
     }
+  }
+
+  function clearAdQuote() {
+    setAdQuoteTargets([]);
+    setAdTargetKey("");
   }
 
   async function quoteAds() {
     if (!adCandidateId) return;
     const candidate = adCandidates.find((row) => row.candidateId === adCandidateId);
     if (!candidate) return;
+    clearAdQuote();
+    setQuotingAds(true);
     try {
       const params = new URLSearchParams({
         candidateId: adCandidateId,
@@ -449,6 +452,8 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
       setAdTargetKey(first ? `${first.dimension}:${first.bucket}` : "");
     } catch {
       setActionMessage("Could not quote ads.");
+    } finally {
+      setQuotingAds(false);
     }
   }
 
@@ -467,7 +472,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
         <Link href="/pacs" className="text-body-sm underline">
           Back to PACs
         </Link>
-        <p role="alert" className="text-body text-danger">
+        <p role="alert" className="text-body text-error">
           {error ?? "Political group not found."}
         </p>
       </main>
@@ -507,13 +512,13 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
             Scrutiny {Math.round(group.scrutiny)} / {rules.scrutinyThreshold}
           </span>
           <span className="rounded-full border border-card-border px-2 py-0.5">
-            Disbursement {formatPercent(group.disbursementPct * 100, 0)}%
+            Disbursement {formatPercent(group.disbursementPct * 100, 0)}
           </span>
           <span className="rounded-full border border-card-border px-2 py-0.5">
             Unallocated receipts {formatCount(group.unallocatedReceipts)}
           </span>
           {group.restricted && (
-            <span className="rounded-full border border-danger/50 px-2 py-0.5 text-danger">
+            <span className="rounded-full border border-error/50 px-2 py-0.5 text-error">
               Restricted through turn {group.restrictedUntilTurn ?? "?"}
             </span>
           )}
@@ -523,7 +528,11 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
             </span>
           )}
         </div>
-        {actionMessage && <p className="mt-3 text-body-sm text-muted">{actionMessage}</p>}
+        {actionMessage && (
+          <p role="status" className="mt-3 text-body-sm text-muted">
+            {actionMessage}
+          </p>
+        )}
       </section>
 
       {viewer && rules.enabled && (
@@ -534,7 +543,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
             </h2>
             <div className="flex gap-2">
               {viewer.isMember ? (
-                <button
+                <Button
                   type="button"
                   disabled={busy}
                   onClick={() =>
@@ -543,12 +552,12 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                       () => postJson(`/api/pacs/${id}/membership`, "DELETE", undefined)
                     )
                   }
-                  className="rounded-md border border-card-border px-3 py-1 text-body-sm"
+                  variant="secondary"
                 >
                   Leave group
-                </button>
+                </Button>
               ) : (
-                <button
+                <Button
                   type="button"
                   disabled={busy}
                   onClick={() =>
@@ -556,10 +565,10 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                       postJson(`/api/pacs/${id}/membership`, "POST", undefined)
                     )
                   }
-                  className="rounded-md border border-card-border px-3 py-1 text-body-sm"
+                  variant="secondary"
                 >
                   Join group
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -580,7 +589,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                   className="ml-2 w-36 rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
                 />
               </label>
-              <button
+              <Button
                 type="button"
                 disabled={busy || !contributionAmount}
                 onClick={() =>
@@ -591,19 +600,18 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                     })
                   )
                 }
-                className="rounded-md bg-primary px-3 py-1 text-body-sm text-primary-foreground"
               >
                 Contribute
-              </button>
+              </Button>
               <span className="text-body-sm text-muted tabular-nums">
                 Your gifts: {formatCount(viewer.contribution.amount)} (
-                {formatPercent(viewer.contribution.share * 100, 1)}% voting power)
+                {formatPercent(viewer.contribution.share * 100, 1)} voting power)
               </span>
             </div>
           )}
           {myCorps.length > 0 && (
             <div className="mt-4 space-y-2">
-              <h3 className="text-body font-semibold text-foreground">Corporations you run</h3>
+              <h3 className="text-body-lg font-semibold text-foreground">Corporations you run</h3>
               {myCorps.map((corp) => (
                 <CorpControls
                   key={corp.corporationId}
@@ -623,7 +631,9 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
           <h2 className="text-body-lg font-semibold text-foreground">Lobby head powers</h2>
 
           <div className="space-y-2">
-            <h3 className="text-body font-semibold text-foreground">Campaign fund disbursement</h3>
+            <h3 className="text-body-lg font-semibold text-foreground">
+              Campaign fund disbursement
+            </h3>
             <p className="text-body-sm text-muted">
               Share of each turn&apos;s incoming contributions paid pro-rata to player donors.
               Corporations never receive payouts.
@@ -637,9 +647,9 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                 onChange={(event) => setDisbursementDraft(Number(event.target.value) / 100)}
               />
               <span className="text-body-sm tabular-nums">
-                {formatPercent(disbursementDraft * 100, 0)}%
+                {formatPercent(disbursementDraft * 100, 0)}
               </span>
-              <button
+              <Button
                 type="button"
                 disabled={busy}
                 onClick={() =>
@@ -649,20 +659,22 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                     })
                   )
                 }
-                className="rounded-md border border-card-border px-3 py-1 text-body-sm"
+                variant="secondary"
               >
                 Save slider
-              </button>
+              </Button>
             </div>
           </div>
 
           <div className="space-y-2 border-t border-card-border pt-4">
-            <h3 className="text-body font-semibold text-foreground">
+            <h3 className="text-body-lg font-semibold text-foreground">
               Offer campaign funds to sway a bill
             </h3>
             <div className="grid gap-2 sm:grid-cols-2">
               <select
                 value={swayBillId}
+                aria-label="Bill"
+                disabled={busy || loadingSwayTargets}
                 onChange={(event) => void loadSwayTargets(event.target.value)}
                 className="rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
               >
@@ -675,6 +687,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
               </select>
               <select
                 value={swayTargetKey}
+                aria-label="Legislator"
                 onChange={(event) => setSwayTargetKey(event.target.value)}
                 disabled={swayTargets.length === 0}
                 className="rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
@@ -711,7 +724,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                   className="ml-2 w-36 rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
                 />
               </label>
-              <button
+              <Button
                 type="button"
                 disabled={busy || !swayBillId || !swayTargetKey || !swayAmount}
                 onClick={() => {
@@ -727,10 +740,9 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                     })
                   );
                 }}
-                className="rounded-md bg-primary px-3 py-1 text-body-sm text-primary-foreground"
               >
                 Offer funds
-              </button>
+              </Button>
             </div>
             <p className="text-body-sm text-muted">
               Offers {formatCount(rules.minSwayOffer)} to {formatCount(rules.maxSwayOffer)}. Up to{" "}
@@ -740,14 +752,17 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
           </div>
 
           <div className="space-y-2 border-t border-card-border pt-4">
-            <h3 className="text-body font-semibold text-foreground">Buy disclosed campaign ads</h3>
+            <h3 className="text-body-lg font-semibold text-foreground">
+              Buy disclosed campaign ads
+            </h3>
             <div className="grid gap-2 sm:grid-cols-2">
               <select
                 value={adCandidateId}
+                aria-label="Candidate"
+                disabled={busy || quotingAds}
                 onChange={(event) => {
                   setAdCandidateId(event.target.value);
-                  setAdQuoteTargets([]);
-                  setAdTargetKey("");
+                  clearAdQuote();
                 }}
                 className="rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
               >
@@ -760,7 +775,12 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
               </select>
               <select
                 value={adDirection}
-                onChange={(event) => setAdDirection(event.target.value as "support" | "oppose")}
+                aria-label="Ad direction"
+                disabled={busy || quotingAds}
+                onChange={(event) => {
+                  setAdDirection(event.target.value as "support" | "oppose");
+                  clearAdQuote();
+                }}
                 className="rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
               >
                 <option value="support">Support</option>
@@ -770,21 +790,32 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                 Actions
                 <input
                   value={adCount}
-                  onChange={(event) => setAdCount(event.target.value)}
+                  disabled={busy || quotingAds}
+                  onChange={(event) => {
+                    setAdCount(event.target.value);
+                    clearAdQuote();
+                  }}
                   inputMode="numeric"
                   className="ml-2 w-24 rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
                 />
               </label>
-              <button
+              <Button
                 type="button"
-                disabled={busy || !adCandidateId}
+                disabled={
+                  busy ||
+                  quotingAds ||
+                  !adCandidateId ||
+                  !/^[1-9]\d?$/.test(adCount) ||
+                  Number(adCount) > 50
+                }
                 onClick={() => void quoteAds()}
-                className="rounded-md border border-card-border px-3 py-1 text-body-sm"
+                variant="secondary"
               >
                 Quote targets
-              </button>
+              </Button>
               <select
                 value={adTargetKey}
+                aria-label="Ad audience"
                 onChange={(event) => setAdTargetKey(event.target.value)}
                 disabled={adQuoteTargets.length === 0}
                 className="rounded-md border border-card-border bg-background px-2 py-1 text-body-sm text-foreground sm:col-span-2"
@@ -801,7 +832,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                   </option>
                 ))}
               </select>
-              <button
+              <Button
                 type="button"
                 disabled={busy || !adCandidateId || !adTargetKey}
                 onClick={() => {
@@ -821,10 +852,9 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                     setAdTargetKey("");
                   });
                 }}
-                className="rounded-md bg-primary px-3 py-1 text-body-sm text-primary-foreground"
               >
                 Buy ad
-              </button>
+              </Button>
             </div>
             <p className="text-body-sm text-muted">
               Race spending cap {formatCount(rules.perRaceSpendCap)} per election. Ads use the
@@ -838,7 +868,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
         <h2 className="text-body-lg font-semibold text-foreground">Lobby head vote</h2>
         <p className="mt-1 text-body-sm text-muted">
           Rolling dollar-weighted member vote. Any candidate with more than{" "}
-          {formatPercent(rules.headChangeThreshold * 100, 0)}% of voting power becomes head.
+          {formatPercent(rules.headChangeThreshold * 100, 0)} of voting power becomes head.
         </p>
         {headVotes.candidates.length > 0 && (
           <ul className="mt-2 space-y-1 text-body-sm">
@@ -851,7 +881,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                     : ""}
                 </span>
                 <span className="text-muted tabular-nums">
-                  {formatPercent(candidate.share * 100, 1)}% ({formatCount(candidate.weight)})
+                  {formatPercent(candidate.share * 100, 1)} ({formatCount(candidate.weight)})
                 </span>
               </li>
             ))}
@@ -877,7 +907,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
             )}
             <div className="flex flex-wrap gap-2">
               {detail.members.map((member) => (
-                <button
+                <Button
                   key={member.characterId}
                   type="button"
                   disabled={busy}
@@ -891,10 +921,10 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                       })
                     );
                   }}
-                  className="rounded-md border border-card-border px-2 py-1 text-body-sm"
+                  variant="secondary"
                 >
                   Vote {member.name}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
@@ -914,7 +944,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                     {entry.name} ({entry.kind})
                   </span>
                   <span className="text-muted tabular-nums">
-                    {formatCount(entry.amount)} · {formatPercent(entry.share * 100, 1)}%
+                    {formatCount(entry.amount)} · {formatPercent(entry.share * 100, 1)}
                   </span>
                 </li>
               ))}

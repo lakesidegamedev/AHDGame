@@ -1,3 +1,5 @@
+import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
+import { TurnMustStopError } from "@/lib/turn/turnMustStop";
 import { ObjectId, type AnyBulkWriteOperation, type Db, type Document } from "mongodb";
 import type {
   BillSwayOffer,
@@ -96,6 +98,20 @@ function relationshipKey(groupId: ObjectId, kind: "character" | "npp", id: Objec
 }
 
 export async function processPoliticalGroupsTurn(
+  db: Db,
+  currentTurn: number,
+  now: Date
+): Promise<PoliticalGroupsTurnResult> {
+  try {
+    return await withTurnValueSettlement(db, "political-groups", currentTurn, (tx) =>
+      settlePoliticalGroupsTurn(tx, currentTurn, now)
+    );
+  } catch (error) {
+    throw new TurnMustStopError("politicalGroupsTurn", error);
+  }
+}
+
+async function settlePoliticalGroupsTurn(
   db: Db,
   currentTurn: number,
   now: Date
@@ -482,7 +498,13 @@ export async function processPoliticalGroupsTurn(
       const pct = clampDisbursementPct(groupState.disbursementPct, rules.maxDisbursementPct);
       if (pct > 0) {
         const weights = contributionWeightsByGroup.get(groupId) ?? [];
-        const { payouts } = disbursementPayouts(receipts, pct, rules.maxDisbursementPct, weights);
+        const { payouts } = disbursementPayouts(
+          receipts,
+          pct,
+          rules.maxDisbursementPct,
+          weights,
+          groupState.treasury
+        );
         let paid = 0;
         for (const payout of payouts) {
           const characterId = new ObjectId(payout.characterId);

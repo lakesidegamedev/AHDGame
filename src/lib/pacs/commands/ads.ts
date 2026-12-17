@@ -354,7 +354,7 @@ export async function listPacAdCandidates(db: Db, groupId: ObjectId) {
   const elections = await electionsCollection(db)
     .find(
       { countryId: group.countryId, status: "active" },
-      { projection: { _id: 1, name: 1, title: 1, electionType: 1, state: 1, endTurn: 1 } }
+      { projection: { _id: 1, countryId: 1, electionType: 1, state: 1 } }
     )
     .limit(40)
     .toArray();

@@ -85,7 +85,7 @@ describe("pac contributions and disbursements", () => {
     expect(result.payouts).toEqual([]);
   });
 
-  it("distributes pro-rata with last-share rounding absorbed", () => {
+  it("distributes pro-rata with deterministic whole-unit rounding", () => {
     const payouts = distributeProRata(100, [
       { id: "b", weight: 1 },
       { id: "a", weight: 1 },
@@ -93,6 +93,22 @@ describe("pac contributions and disbursements", () => {
     ]);
     expect(payouts.reduce((sum, payout) => sum + payout.amount, 0)).toBe(100);
     expect(payouts.map((payout) => payout.characterId)).toEqual(["a", "b", "c"]);
+  });
+
+  it("never distributes more than the cash available, even across many small shares", () => {
+    const donors = Array.from({ length: 10 }, (_, i) => ({
+      contributorKind: "character" as const,
+      contributorId: `p${i}`,
+      totalContributed: 100,
+    }));
+    const { pool, payouts } = disbursementPayouts(100, 1, 1, donors, 6);
+    expect(pool).toBe(6);
+    expect(payouts).toEqual(
+      donors.slice(0, 6).map(({ contributorId }) => ({
+        characterId: contributorId,
+        amount: 1,
+      }))
+    );
   });
 
   it("reports voting power shares across players and corporations", () => {
