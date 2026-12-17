@@ -203,5 +203,7 @@ export interface CongressMembersResponse {
     seats: number;
   }[];
   totalSeats: number;
+  apportionedSeats?: number;
+  filledSeats?: number;
   chamber: "senate" | "house";
 }

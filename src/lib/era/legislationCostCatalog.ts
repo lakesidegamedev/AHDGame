@@ -4,6 +4,7 @@
  * the two forms are consulted by costs.ts only when the era year is non-null;
  * flag-off keeps the legacy COST_SCALE_ANCHORS path byte-identical.
  */
+import { HOUSE_SIZE_LAW_ID } from "@/lib/countries/us/elections/rules/houseSize";
 import { successorTaxInstrumentIds } from "@/lib/resetLegislation/successorTaxTypes";
 import { MECHANICAL_TYPE_IDS } from "@/lib/mechanicalLaws/legislation";
 import {
@@ -399,6 +400,7 @@ export const LEGISLATION_COST_CLASS: Record<string, CostClass> = {
   tr_welfare_state: "gdpFraction",
   us_state_compactness: "none",
   us_state_fairness: "none",
+  [HOUSE_SIZE_LAW_ID]: "none",
   us_state_redistricting_authority: "none",
   yu_defense_appropriations: "gdpFraction",
   yu_economic_system: "none",
