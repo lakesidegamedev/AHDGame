@@ -144,6 +144,15 @@ export interface ShiftInput {
    * that omits it keeps its exact previous result.
    */
   turnsElapsed?: number;
+  /** The side defending its own territory in an interstate war. */
+  hostSide?: Side;
+}
+
+/** Resistance builds progressively as more of the host's territory is occupied. */
+export function partisanResistance(control: number, hostSide: Side | undefined): number {
+  if (!hostSide || !Number.isFinite(control)) return 0;
+  const occupiedShare = Math.max(0, Math.min(1, shareOf(control, hostSide === "A" ? "B" : "A")));
+  return OCCUPATION.partisanResistanceMax * occupiedShare * occupiedShare;
 }
 
 /**
@@ -185,10 +194,12 @@ export function occupationShift({
   margin,
   loserRetreated,
   turnsElapsed,
+  hostSide,
 }: ShiftInput): number {
   let shift = Math.min(1, Math.abs(margin) / OCCUPATION.decisiveMargin) * OCCUPATION.maxShift;
   if (loserRetreated) shift *= OCCUPATION.retreatYield;
   shift *= mobilizationFactor(turnsElapsed);
+  if (winner !== hostSide) shift *= 1 - partisanResistance(control, hostSide);
   const next = winner === "B" ? control + shift : control - shift;
   return Math.max(0, Math.min(100, next));
 }

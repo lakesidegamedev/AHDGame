@@ -46,6 +46,7 @@ import {
   frontProgress,
   occupationShift,
   derivedSupplies,
+  hostSideOf,
   type Side,
 } from "@/lib/military/occupation";
 import { nextControlSample } from "@/lib/military/warApproval";
@@ -208,6 +209,10 @@ async function applyOccupation(
     margin,
     loserRetreated,
     turnsElapsed: currentTurn - conflict.startTurn,
+    hostSide:
+      conflict.type === "interstate"
+        ? hostSideOf(conflict.hostCountry, conflict.sideA, conflict.sideB)
+        : undefined,
   });
 
   // Age out the war-approval momentum sample BEFORE the no-move early return.

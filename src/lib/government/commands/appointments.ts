@@ -15,7 +15,7 @@ import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { PM_VACANCY_DEADLINE_TURNS } from "@/lib/constants/turnTime";
 import { getGameState } from "@/lib/gameState";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
-import { isFilledOfficial } from "@/lib/governors/senateVacancy";
+import { canAppointToSenateSeat } from "@/lib/governors/senateVacancy";
 import { US_SENATE_2020 } from "@/lib/constants/historicalSeatsTables";
 import { ObjectId, type Db } from "mongodb";
 import type { Character, CareerEvent, OfficeType } from "@/lib/db/types/character";
@@ -345,7 +345,7 @@ async function appointSenatorInTransaction(
     state: governorOfficial.state,
     senateClass: input.senateClass,
   });
-  if (isFilledOfficial(senateSeat)) {
+  if (!canAppointToSenateSeat(senateSeat)) {
     throw badRequest("No vacancy exists for this Senate seat");
   }
 

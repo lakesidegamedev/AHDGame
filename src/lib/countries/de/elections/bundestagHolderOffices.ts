@@ -23,7 +23,17 @@ export async function reconcileBundestagHolderOffices(
   const officials = await electedOfficialsCollection(db)
     .find(
       { countryId: "DE", officeType: "bundestag" },
-      { projection: { characterId: 1, nppId: 1, state: 1, seatsHeld: 1, party: 1, seatSource: 1 } }
+      {
+        projection: {
+          characterId: 1,
+          nppId: 1,
+          state: 1,
+          seatsHeld: 1,
+          party: 1,
+          seatSource: 1,
+          legislativeAbstention: 1,
+        },
+      }
     )
     .toArray();
   const characterIds = officials.flatMap((o) => (o.characterId ? [o.characterId] : []));
@@ -143,5 +153,5 @@ export async function reconcileBundestagHolderOffices(
       )
     );
   }
-  return officials;
+  return officials.filter((official) => !official.legislativeAbstention);
 }

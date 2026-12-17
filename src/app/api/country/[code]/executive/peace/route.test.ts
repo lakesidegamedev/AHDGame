@@ -6,6 +6,16 @@ import { PEACE_OFFER_DURATION_TURNS } from "@/lib/db/types/peaceOffer";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuthWithCharacter: vi.fn() }));
 vi.mock("@/lib/api/requirePeaceNegotiator", () => ({ requirePeaceNegotiator: vi.fn() }));
+vi.mock("@/lib/countryAccess", () => ({
+  getAllCountryAccess: vi.fn().mockResolvedValue({}),
+  getCountryAccessFromDb: vi.fn(),
+}));
+vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
+  withAtomicEconomicCommand: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
+vi.mock("@/lib/military/acceptPeace", () => ({
+  acceptPeace: vi.fn().mockResolvedValue({ applied: true, resolved: true }),
+}));
 // Mocked rather than embedding a real slur in the repo. What matters here is that
 // the justification is run through the filter at all, not what the filter contains.
 vi.mock("@/lib/moderation", () => ({
@@ -75,12 +85,41 @@ beforeEach(async () => {
 
   const { getDb } = await import("@/lib/mongodb");
   vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+  const { getCountryAccessFromDb } = await import("@/lib/countryAccess");
+  vi.mocked(getCountryAccessFromDb).mockResolvedValue({ econOnly: false } as never);
   const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
   vi.mocked(requireAuthWithCharacter).mockResolvedValue({
     ok: true,
     user: { isAdmin: false, character: { _id: ACTOR, name: "P" } },
   } as never);
   await negotiator(true);
+});
+
+describe("peace offers to economy-only governments", () => {
+  it("uses the standard acceptance workflow for white peace", async () => {
+    const { getCountryAccessFromDb } = await import("@/lib/countryAccess");
+    const { acceptPeace } = await import("@/lib/military/acceptPeace");
+    vi.mocked(getCountryAccessFromDb).mockResolvedValue({ econOnly: true } as never);
+    const { POST } = await import("./route");
+    const response = await POST(req({ ...good, term: { kind: "white_peace" } }), params);
+    expect(await response.json()).toMatchObject({ status: "accepted", warResolved: true });
+    expect(acceptPeace).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ status: "pending", term: { kind: "white_peace" } }),
+      expect.objectContaining({ _id: "war1" }),
+      40,
+      "economy-only:CN"
+    );
+  });
+
+  it("refuses a concession offer without opening it", async () => {
+    const { getCountryAccessFromDb } = await import("@/lib/countryAccess");
+    vi.mocked(getCountryAccessFromDb).mockResolvedValue({ econOnly: true } as never);
+    const { POST } = await import("./route");
+    const response = await POST(req(good), params);
+    expect(response.status).toBe(400);
+    expect(db.collectionMocks.peaceOffers.insertOne).not.toHaveBeenCalled();
+  });
 });
 
 describe("GET: whether reunification is on the table", () => {

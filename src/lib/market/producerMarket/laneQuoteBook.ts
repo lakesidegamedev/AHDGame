@@ -282,6 +282,53 @@ export function quoteProducersOnLaneBooks(
   });
 }
 
+function lookup(book: CompiledQuoteBook, demandAfter: Float64Array, price: number) {
+  let d = 0;
+  let end = book.demandPrices.length;
+  while (d < end) {
+    const mid = (d + end) >>> 1;
+    if (book.demandPrices[mid] < price) d = mid + 1;
+    else end = mid;
+  }
+  const s = supplyIndex(book, price);
+  return [
+    demandAfter[d],
+    book.supplyBefore[s],
+    book.supplyPrices[s] === price ? book.supplyVolumes[s] : 0,
+    book.supplyAfter[s],
+  ] as const;
+}
+
+function noSaleQuote(minAskFloor: number, breakEven: number | null, noSaleProfit: number): Quote {
+  return {
+    unitPrice: minAskFloor,
+    breakEvenUnitPrice: breakEven,
+    expectedSoldUnits: 0,
+    expectedProfit: noSaleProfit,
+  };
+}
+
+function soldAt(units: number, reach: number, before: number, competition: number) {
+  const denominator = units + competition;
+  return denominator > 0 ? Math.min(units, (Math.max(0, reach - before) * units) / denominator) : 0;
+}
+
+function profitAt(units: number, variable: number, fixed: number, price: number, sold: number) {
+  return sold * price - variable * units - fixed;
+}
+
+function supplyWithoutOwn(
+  book: CompiledQuoteBook,
+  ownPrice: number,
+  ownUnits: number,
+  index: number
+) {
+  return Math.max(
+    0,
+    book.supplyVolumes[index] - (book.supplyPrices[index] === ownPrice ? ownUnits : 0)
+  );
+}
+
 function prepareLaneQuote({
   input,
   book,
@@ -339,23 +386,7 @@ function prepareLaneQuote({
     };
   const candidates = book.laneCandidates;
   const { demandAfter } = laneDemandExcept(book, sellerAccountId);
-  const lookup = (price: number) => {
-    let d = 0;
-    let end = book.demandPrices.length;
-    while (d < end) {
-      const mid = (d + end) >>> 1;
-      if (book.demandPrices[mid] < price) d = mid + 1;
-      else end = mid;
-    }
-    const s = supplyIndex(book, price);
-    return [
-      demandAfter[d],
-      book.supplyBefore[s],
-      book.supplyPrices[s] === price ? book.supplyVolumes[s] : 0,
-      book.supplyAfter[s],
-    ] as const;
-  };
-  const floorVolumes = lookup(effectiveFloor);
+  const floorVolumes = lookup(book, demandAfter, effectiveFloor);
   const floorReach = floorVolumes[0];
   if (positiveFloorOnly && floorReach === 0)
     return {
@@ -369,14 +400,9 @@ function prepareLaneQuote({
     Number.isFinite(ceiling) &&
     Number.isFinite(noSaleProfit) &&
     !(minAskFloor === 0 && (Object.is(reference, -0) || Object.is(candidates[0], -0)));
-  const noSaleQuote = () => ({
-    unitPrice: minAskFloor,
-    breakEvenUnitPrice: breakEven,
-    expectedSoldUnits: 0,
-    expectedProfit: noSaleProfit,
-  });
   // Reach cannot increase above the floor, so zero sales favor the floor on both tie-breaks.
-  if (canResolveZeroSales && floorReach === 0) return noSaleQuote();
+  if (canResolveZeroSales && floorReach === 0)
+    return noSaleQuote(minAskFloor, breakEven, noSaleProfit);
   let lo = 0;
   let hi = candidates.length;
   while (lo < hi) {
@@ -404,7 +430,10 @@ function prepareLaneQuote({
   const visitAnchors = (score: Score) => {
     for (const price of [reference, anchor, minAskFloor, ceiling]) {
       if (price >= effectiveFloor && price <= ceiling)
-        score(price, ...(price === effectiveFloor ? floorVolumes : lookup(price)));
+        score(
+          price,
+          ...(price === effectiveFloor ? floorVolumes : lookup(book, demandAfter, price))
+        );
     }
   };
   const visitCandidates = (score: Score) => {
@@ -418,13 +447,6 @@ function prepareLaneQuote({
       );
     visitAnchors(score);
   };
-  const soldAt = (reach: number, before: number, competition: number) => {
-    const denominator = units + competition;
-    return denominator > 0
-      ? Math.min(units, (Math.max(0, reach - before) * units) / denominator)
-      : 0;
-  };
-  const profitAt = (price: number, sold: number) => sold * price - variable * units - fixed;
   const approximateSold = (
     price: number,
     reach: number,
@@ -433,6 +455,7 @@ function prepareLaneQuote({
     above: number
   ) =>
     soldAt(
+      units,
       reach,
       cheaper - (ownPrice < price ? ownUnits : 0),
       input.competitorsMatch
@@ -450,7 +473,7 @@ function prepareLaneQuote({
       visitCandidates((price, reach, cheaper, tied, above) => {
         const sold = approximateSold(price, reach, cheaper, tied, above);
         if (sold > 0) anySold = true;
-        const profit = profitAt(price, sold);
+        const profit = profitAt(units, variable, fixed, price, sold);
         if (profit > bestProfit || (profit === bestProfit && price < bestPrice)) {
           if (bestPrice !== price) runnerProfit = Math.max(runnerProfit, bestProfit);
           bestProfit = profit;
@@ -467,18 +490,17 @@ function prepareLaneQuote({
           ? floorVolumes[1]
           : scalarSupplyExact
             ? floorVolumes[1] - ownUnits
-            : lookup(ownPrice)[1];
-      if (Number.isFinite(floorReach) && cheaper >= floorReach) return noSaleQuote();
+            : lookup(book, demandAfter, ownPrice)[1];
+      if (Number.isFinite(floorReach) && cheaper >= floorReach)
+        return noSaleQuote(minAskFloor, breakEven, noSaleProfit);
     }
     let ownIndex: number | undefined;
     let prefixEnd = 0;
     let suffixStart = 0;
-    const supplyWithoutOwn = (index: number) =>
-      Math.max(
-        0,
-        book.supplyVolumes[index] - (book.supplyPrices[index] === ownPrice ? ownUnits : 0)
-      );
-    const exactAt = (price: number, reach = lookup(price)[0]): ReturnType<typeof quoteProducer> => {
+    const exactAt = (
+      price: number,
+      reach = lookup(book, demandAfter, price)[0]
+    ): ReturnType<typeof quoteProducer> => {
       const length = book.supplyPrices.length;
       if (ownIndex === undefined) {
         ownIndex = supplyIndex(book, ownPrice);
@@ -498,27 +520,30 @@ function prepareLaneQuote({
       }
       const index = supplyIndex(book, price);
       for (; prefixEnd < index; prefixEnd++)
-        excludedBefore[prefixEnd + 1] = excludedBefore[prefixEnd] + supplyWithoutOwn(prefixEnd);
+        excludedBefore[prefixEnd + 1] =
+          excludedBefore[prefixEnd] + supplyWithoutOwn(book, ownPrice, ownUnits, prefixEnd);
       const before =
         book.nonNegativeSupply && index <= ownIndex
           ? book.supplyBefore[index]
           : excludedBefore[index];
-      let competition = book.supplyPrices[index] === price ? supplyWithoutOwn(index) : 0;
+      let competition =
+        book.supplyPrices[index] === price ? supplyWithoutOwn(book, ownPrice, ownUnits, index) : 0;
       if (input.competitorsMatch) {
         for (; suffixStart > index; suffixStart--)
           excludedAfter[suffixStart - 1] =
-            excludedAfter[suffixStart] + supplyWithoutOwn(suffixStart - 1);
+            excludedAfter[suffixStart] +
+            supplyWithoutOwn(book, ownPrice, ownUnits, suffixStart - 1);
         competition =
           book.nonNegativeSupply && index > ownIndex
             ? book.supplyAfter[index]
             : excludedAfter[index];
       }
-      const sold = soldAt(reach, before, competition);
+      const sold = soldAt(units, reach, before, competition);
       return {
         unitPrice: price,
         breakEvenUnitPrice: breakEven,
         expectedSoldUnits: sold,
-        expectedProfit: profitAt(price, sold),
+        expectedProfit: profitAt(units, variable, fixed, price, sold),
       };
     };
     const exactChoice = () => {
@@ -547,7 +572,10 @@ function prepareLaneQuote({
               ? Math.max(0, above - ownUnits - error)
               : above
             : Math.max(0, tied - (ownPrice === price ? ownUnits : 0));
-          if (profitAt(price, soldAt(reach, before, competition)) >= minimum())
+          if (
+            profitAt(units, variable, fixed, price, soldAt(units, reach, before, competition)) >=
+            minimum()
+          )
             consider(exactAt(price, reach), reach);
         });
       const higherProfit = (a: typeof best, b: typeof best) =>
@@ -562,7 +590,7 @@ function prepareLaneQuote({
       if (!input.buyerTieBreak) return best;
       const boundary =
         best.expectedProfit - Math.abs(best.expectedProfit) * ASK_BUYER_TIE_PROFIT_SHARE;
-      let reach = lookup(best.unitPrice)[0];
+      let reach = lookup(book, demandAfter, best.unitPrice)[0];
       score(
         () => boundary,
         (quote, candidateReach) => {
@@ -586,11 +614,11 @@ function prepareLaneQuote({
     if (scores && !scalarSupplyExact && scores[8] === 1) return exactChoice();
     if (!scores && input.buyerTieBreak) {
       const boundary = bestProfit - Math.abs(bestProfit) * ASK_BUYER_TIE_PROFIT_SHARE;
-      let tieReach = lookup(bestPrice)[0];
+      let tieReach = lookup(book, demandAfter, bestPrice)[0];
       let nearBoundary = false;
       visitCandidates((price, reach, cheaper, tied, above) => {
         const sold = approximateSold(price, reach, cheaper, tied, above);
-        const profit = profitAt(price, sold);
+        const profit = profitAt(units, variable, fixed, price, sold);
         if (Math.abs(profit - boundary) <= 1e-12) nearBoundary = true;
         if (
           profit >= boundary &&

@@ -92,6 +92,22 @@ describe("sales advance rules", () => {
     expect(expectedUnitRevenue([{ commodity: "steel", unitsPerOutput: 1 }], undefined)).toBe(0);
   });
 
+  it("ignores invalid sales and falls back to the realized price for captive deliveries", () => {
+    const outputs = [{ commodity: "steel", unitsPerOutput: 2 }];
+    const lines = [
+      { commodity: "steel", offeredUnits: -4, revenue: Number.POSITIVE_INFINITY },
+      {
+        commodity: "steel",
+        offeredUnits: 8,
+        revenue: -2,
+        internalDeliveredUnits: 4,
+        captiveUnitValue: Number.NaN,
+        realizedUnitPrice: 3,
+      },
+    ];
+    expect(expectedUnitRevenue(outputs, lines)).toBe(3);
+  });
+
   it("runs a paying run in full on no cash and a losing one on its cash share", () => {
     expect(salesFundedRunShare({ free: 0, need: 36, expectedRevenue: 80 })).toBe(1);
     // Revenue 20 (x0.9 = 18) against a cost of 36: cash 9 covers half the gap.

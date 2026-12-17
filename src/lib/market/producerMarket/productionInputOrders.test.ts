@@ -68,7 +68,12 @@ const outsideBuyer: PurchaseOrder = {
   maximumUnitPrice: 4.5,
 };
 
-function setup(plans: ProductionPlan[], maximum: number, priority?: number) {
+function setup(
+  plans: ProductionPlan[],
+  maximum: number,
+  priority?: number,
+  eligibleOffersByOrder?: ProducerEconomyInput["eligibleOffersByOrder"]
+) {
   const externalOffers = [supplier];
   const externalOrders = [outsideBuyer];
   const accounts = ["company", "supplier", "buyer"].map((id) => ({ id, cash: 100 }));
@@ -78,6 +83,7 @@ function setup(plans: ProductionPlan[], maximum: number, priority?: number) {
     accounts,
     externalOffers,
     externalOrders,
+    eligibleOffersByOrder,
     inputReservations: [
       {
         id: "contract",
@@ -415,6 +421,18 @@ describe("production input order stock indexes", () => {
     ]);
     for (const order of [opening, contract])
       expect(order.internalAccountingSiteId).toBe(priced ? "maker" : undefined);
+  });
+
+  it("keeps a contract-specific supplier list separate from the public bid", () => {
+    const maker = plan("maker", { inputs: [recipe("iron", "world", 1)] });
+    const bid = inputOrderId(maker.id, "iron");
+    const contract = inputReservationId(bid, "contract");
+    const publicSellers = [supplier.id];
+    const { orders } = setup([maker], 2, 3, { [bid]: publicSellers, [contract]: [] });
+    expect(orders.at(-2)).toMatchObject({ id: bid, eligibleOfferIds: publicSellers, priority: 1 });
+    expect(orders.at(-1)).toMatchObject({ id: contract, eligibleOfferIds: [], priority: 3 });
+    const fallback = setup([maker], 2, 3, { [bid]: publicSellers });
+    expect(fallback.orders.at(-1)?.eligibleOfferIds).toBe(publicSellers);
   });
 
   it("shares order IDs and keeps the original reservation limit across trials", () => {

@@ -29,6 +29,12 @@ export function PartyOverviewPanel({ party, committeeResult }: PartyOverviewPane
   return (
     <div className="space-y-8">
       <NationalPartyOfficerRow party={party} />
+      {party.legislativeAbstention ? (
+        <p className="text-body-sm text-muted">
+          This party has chosen to leave future national legislative wins vacant for the elected
+          term.
+        </p>
+      ) : null}
       <NationalPartyCommitteeRoster
         countryId={party.countryId}
         committeeResult={committeeResult}

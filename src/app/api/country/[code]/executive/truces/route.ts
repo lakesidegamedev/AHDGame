@@ -13,6 +13,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import { listActiveTruces } from "@/lib/military/truce";
 import { alliesOf, loadAllianceRoll } from "@/lib/military/allianceBar";
+import { listWarDeclarationTargets } from "@/lib/military/warDeclarationTargets";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ code: string }> }) {
   try {
@@ -34,13 +35,19 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
     // The alliance roll is a second bar on the same picker, returned alongside the
     // truces so the panel resolves both in one round trip. `alliance` is null and
     // `allies` empty for a non-aligned country, which bars nothing.
-    const { alliance, mates } = alliesOf(await loadAllianceRoll(db), countryId);
+    const [allianceRoll, truces, targets] = await Promise.all([
+      loadAllianceRoll(db),
+      listActiveTruces(db, countryId, currentTurn),
+      listWarDeclarationTargets(db),
+    ]);
+    const { alliance, mates } = alliesOf(allianceRoll, countryId);
 
     return NextResponse.json({
       currentTurn,
-      truces: await listActiveTruces(db, countryId, currentTurn),
+      truces,
       alliance,
       allies: mates,
+      targets: targets.filter((target) => target.countryId !== countryId),
     });
   } catch (error) {
     return handleRouteError(error);

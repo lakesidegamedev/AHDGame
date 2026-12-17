@@ -82,6 +82,20 @@ function data(): ElectionResultsResponse {
  * count rather than assert "at least one", so a duplicated block shows up.
  */
 describe("ResultsBlendView", () => {
+  it("shows a modeled ballot breakdown once a public presidential result is certified", () => {
+    const payload = data();
+    const { rerender } = render(<ResultsBlendView data={payload} route="concluded" />);
+    expect(
+      screen.queryByRole("region", { name: "Modeled presidential ballot breakdown" })
+    ).toBeNull();
+
+    const certified = { ...payload, election: { ...payload.election, status: "resolved" } };
+    rerender(<ResultsBlendView data={certified} route="concluded" />);
+    expect(screen.getByText("Write-ins")).toBeTruthy();
+    expect(screen.getByText("Other minor parties")).toBeTruthy();
+    expect(screen.getByText("Spoiled ballots")).toBeTruthy();
+  });
+
   it("keeps the winner and viewer badges with party details below the result name", () => {
     const election = {
       isEnded: false,

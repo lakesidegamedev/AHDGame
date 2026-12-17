@@ -46,7 +46,8 @@ function mapToCompositionData(
     members,
     composition,
     totalSeats: data.totalSeats,
-    filledSeats: data.members.reduce((sum, m) => sum + m.seatsHeld, 0),
+    filledSeats:
+      data.filledSeats ?? data.members.reduce((sum, member) => sum + member.seatsHeld, 0),
   };
 }
 
@@ -110,11 +111,6 @@ export function CongressCompositionTab({
 }) {
   const data = activeTab === "senate" ? senateData : houseData;
   const compositionData = mapToCompositionData(data, countryId);
-  const total = activeTab === "senate" ? 100 : 435;
-
-  // Override totalSeats to the canonical value
-  compositionData.totalSeats = total;
-
   const chamberLeaders = (leaders ?? []).filter((l) => l.chamber === activeTab && l.characterId);
   const leaderBadges = new Map<string, string>(
     chamberLeaders.map((l) => [l.characterId!, LEADER_BADGE_SHORT[l.role] ?? l.label])
@@ -139,6 +135,11 @@ export function CongressCompositionTab({
     <LegislatureCompositionSection
       data={compositionData}
       chamberLabel={chamberLabel}
+      chamberSubtitle={
+        data?.apportionedSeats !== undefined && data.apportionedSeats !== data.totalSeats
+          ? `${data.totalSeats} current seats · ${data.apportionedSeats} seats apportioned for future elections`
+          : undefined
+      }
       showSeatsColumn={activeTab === "house"}
       searchPlaceholder={`Search ${activeTab === "senate" ? "senators" : "representatives"}...`}
       regionLabel="State"

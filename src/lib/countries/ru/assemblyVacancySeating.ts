@@ -4,6 +4,8 @@
  * commits list transfers atomically and journals unavailable winners for retry.
  */
 import { ObjectId, type ClientSession, type Db } from "mongodb";
+import { declineLegislativeMandate } from "@/lib/elections/rules/legislativeAbstention";
+import { loadLegislativeAbstention } from "@/lib/elections/legislativeAbstention";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
 import {
@@ -15,7 +17,7 @@ import { RUSSIAN_COUNCIL_RESULTS_COLLECTION } from "./councilElectionResult";
 import { loadRussianAssemblySeatingInputs } from "./assemblySeatingInputs";
 import { russianAssemblyOfficialId } from "./assemblyOfficialIdentity";
 import { planRussianAssemblyVacancySeating } from "./rules/assemblyVacancySeating";
-import type { RussianAssemblySeat } from "./rules/assemblySeating";
+import { summarizeServingRussianMandates, type RussianAssemblySeat } from "./rules/assemblySeating";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { nppsCollection } from "@/lib/db/repositories/npps";
@@ -172,6 +174,7 @@ export async function materializeRussianAssemblyVacancySeating(input: {
   const current: Array<RussianAssemblySeat & { nominationParty: string }> = [];
   for (const office of physical) {
     const nominee = byOfficialId.get(office._id.toHexString());
+    const declined = office.legislativeAbstention;
     const ballot = ballots.find(
       (row) =>
         row.seatId === office.constituencyId &&
@@ -180,10 +183,13 @@ export async function materializeRussianAssemblyVacancySeating(input: {
     if (
       !nominee ||
       !ballot ||
-      !office.party ||
       !ever.has(office._id.toHexString()) ||
-      office.isNPP !== nominee.isNpc ||
-      String(nominee.isNpc ? office.nppId : office.characterId) !== nominee.ownerId.toHexString()
+      (declined
+        ? declined.candidateId !== nominee.candidateId.toHexString()
+        : !office.party ||
+          office.isNPP !== nominee.isNpc ||
+          String(nominee.isNpc ? office.nppId : office.characterId) !==
+            nominee.ownerId.toHexString())
     )
       throw new Error("Assembly vacancy seating cannot overwrite unjournaled or changed offices");
     current.push({
@@ -191,13 +197,13 @@ export async function materializeRussianAssemblyVacancySeating(input: {
       ownerId: nominee.ownerId.toHexString(),
       isNpc: nominee.isNpc,
       name: office.characterName ?? nominee.name,
-      party: office.party,
+      party: declined?.partyId ?? office.party!,
       nominationParty: nominee.party,
       officeType: office.officeType as RussianAssemblySeat["officeType"],
       state: office.state!,
       seatId: office.constituencyId!,
       electionId: ballot.id,
-      seatsHeld: office.seatsHeld ?? 1,
+      seatsHeld: declined?.seats ?? office.seatsHeld ?? 1,
       seatSource: office.seatSource!,
     });
   }
@@ -244,6 +250,17 @@ export async function materializeRussianAssemblyVacancySeating(input: {
   if (!Number.isSafeInteger(revision))
     throw new Error("Assembly seating revision exceeds precision");
   const seatingId = `${rootId}:revision:${revision}`;
+  const abstainingParties = (await loadLegislativeAbstention(db, ["RU"], session)).get("RU");
+  const declinedCandidateIds = new Set(
+    physical.flatMap((row) =>
+      row.legislativeAbstention ? [row.legislativeAbstention.candidateId] : []
+    )
+  );
+  for (const seat of delta.insert) {
+    if (abstainingParties?.has(seat.party)) declinedCandidateIds.add(seat.candidateId);
+  }
+  const isDeclined = (seat: RussianAssemblySeat) => declinedCandidateIds.has(seat.candidateId);
+  const serving = summarizeServingRussianMandates(delta.seated, isDeclined);
   const officials = electedOfficialsCollection(db);
   if (delta.retire.length) {
     const retireIds = delta.retire.map((row) => russianAssemblyOfficialId(rootId, row.candidateId));
@@ -274,7 +291,12 @@ export async function materializeRussianAssemblyVacancySeating(input: {
             _id: russianAssemblyOfficialId(rootId, row.candidateId),
             countryId: "RU" as const,
           },
-          update: { $set: { seatsHeld: row.seatsHeld, updatedAt: now } },
+          update: {
+            $set: {
+              [isDeclined(row) ? "legislativeAbstention.seats" : "seatsHeld"]: row.seatsHeld,
+              updatedAt: now,
+            },
+          },
         },
       })),
       { session }
@@ -305,7 +327,12 @@ export async function materializeRussianAssemblyVacancySeating(input: {
           MS_PER_TURN
     ),
   }));
-  if (added.length) await officials.insertMany(added, { session });
+  const occupants = added.map((row, index) =>
+    isDeclined(delta.insert[index])
+      ? declineLegislativeMandate(row, delta.insert[index].candidateId)
+      : row
+  );
+  if (occupants.length) await officials.insertMany(occupants, { session });
   const changedOwners = new Set(
     [...delta.insert, ...delta.update, ...delta.retire].map(
       (row) => `${row.isNpc ? "npc" : "player"}:${row.ownerId}`
@@ -313,6 +340,7 @@ export async function materializeRussianAssemblyVacancySeating(input: {
   );
   const owners = new Map<string, RussianAssemblySeat>();
   for (const row of delta.seated) {
+    if (isDeclined(row)) continue;
     const key = `${row.isNpc ? "npc" : "player"}:${row.ownerId}`;
     if (!changedOwners.has(key)) continue;
     const before = owners.get(key);
@@ -387,7 +415,7 @@ export async function materializeRussianAssemblyVacancySeating(input: {
           ? [formation.governingPartyId]
           : []
     );
-    const totalSeatsSupporting = Object.entries(delta.seatsByParty).reduce(
+    const totalSeatsSupporting = Object.entries(serving.seatsByParty).reduce(
       (sum, [party, count]) => sum + (supporting.has(party) ? count : 0),
       0
     );
@@ -397,7 +425,7 @@ export async function materializeRussianAssemblyVacancySeating(input: {
         $set: {
           totalSeats: 450,
           majorityThreshold: 226,
-          seatsByParty: delta.seatsByParty,
+          seatsByParty: serving.seatsByParty,
           totalSeatsSupporting,
           lostMajority: totalSeatsSupporting < 226,
           updatedAt: now,
@@ -454,10 +482,10 @@ export async function materializeRussianAssemblyVacancySeating(input: {
           ])
         ).values(),
       ],
-      dumaSeats: delta.dumaSeats,
-      councilSeats: delta.councilSeats,
-      dumaVacancies: delta.dumaVacancies,
-      councilVacancies: delta.councilVacancies,
+      dumaSeats: delta.dumaSeats - serving.declinedDumaSeats,
+      councilSeats: delta.councilSeats - serving.declinedCouncilSeats,
+      dumaVacancies: delta.dumaVacancies + serving.declinedDumaSeats,
+      councilVacancies: delta.councilVacancies + serving.declinedCouncilSeats,
       unavailableWinners: delta.vacancies,
       deferredListIncreases: delta.deferredListIncreases,
     },

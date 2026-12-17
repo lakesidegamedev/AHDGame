@@ -1,3 +1,4 @@
+import { newsPublisherHref } from "@/lib/news/newsPublisherHref";
 import { CDN_LOGO_URL } from "@/lib/images/staticCdnAssets";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -136,7 +137,7 @@ export default async function NewsPostPermalinkPage({ params }: Props) {
             {post.publisher && (
               <>
                 <Link
-                  href={`/corporation/${post.publisher.id}`}
+                  href={newsPublisherHref(post.publisher)}
                   className="font-semibold text-primary break-words hover:underline"
                 >
                   {post.publisher.name}

@@ -170,6 +170,7 @@ export interface PartyData {
    */
   frontierRegions?: string[] | null;
   membershipMode?: "open" | "approval";
+  legislativeAbstention?: boolean;
   /**
    * Pending join requests while `membershipMode` is "approval". Surfaced to
    * leaders in the Chair Office; empty when the party is open or has none.

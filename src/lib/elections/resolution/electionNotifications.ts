@@ -1,6 +1,5 @@
 import type { Db } from "mongodb";
 import {
-  HOUSE_SEATS,
   getTotalJpShugiinSeats,
   getTotalJpSangiinSeats,
   TOTAL_DE_BUNDESTAG_SEATS,
@@ -17,6 +16,8 @@ import {
 import { generateChamberDiagramSVG, getChamberComposition } from "@/lib/charts/parliamentChart";
 import { generateDiscordEventCard } from "@/lib/discord/eventCard";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { getLiveLowerChamberSeats } from "@/lib/legislature/lowerChamberSeats";
+import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 
 export type ElectionNewsOutcome = {
   electionType: string;
@@ -94,8 +95,11 @@ export async function sendBatchedElectionResults(
   const preset = await getGameStatePreset(db);
   const ukCommonsTotal = getTotalUkCommonsSeats(preset);
   const jpShugiinTotal = getTotalJpShugiinSeats(preset);
+  const houseSeats = outcomes.some(({ electionType }) => electionType === "house")
+    ? await getLiveLowerChamberSeats(db, COUNTRY_CONFIGS.US.id)
+    : 0;
   const chartSeatTotals: Record<string, number> = {
-    house: HOUSE_SEATS ? Object.values(HOUSE_SEATS).reduce((a, b) => a + b, 0) : 435,
+    house: houseSeats,
     senate: 100,
     commons: ukCommonsTotal,
     snap_commons: ukCommonsTotal,
@@ -130,7 +134,9 @@ export async function sendBatchedElectionResults(
       const chartCountry = (chartCountryMap[electionType] ?? "US") as CountryId;
       const chartOfficeKey = officeKeyForElectionType(electionType, chartCountry);
       const composition = await getChamberComposition(db, chartOfficeKey, chartCountry);
-      chartSvg = generateChamberDiagramSVG(composition.seats, chartTotal, chartCountry, 1000);
+      const chartSize =
+        electionType === "house" ? Math.max(chartTotal, composition.totalSeats) : chartTotal;
+      chartSvg = generateChamberDiagramSVG(composition.seats, chartSize, chartCountry, 1000);
     }
 
     // Group outcomes by party

@@ -15,6 +15,8 @@ import type { Character } from "@/lib/db/types/character";
 import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import type { GameState } from "@/lib/db/types/gameState";
 import type { NPP } from "@/lib/db/types/npp";
+import { declineLegislativeMandate } from "@/lib/elections/rules/legislativeAbstention";
+import { loadLegislativeAbstention } from "@/lib/elections/legislativeAbstention";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
@@ -227,11 +229,15 @@ export async function openBgGrandConstituencyByElections(
               seatsHeld: 1,
               constituencyId: 1,
               bulgarianFoundingMandate: 1,
+              legislativeAbstention: 1,
             },
           }
         )
         .toArray();
-      const held = officials.filter((row) => row.seatsHeld === 1 && (row.characterId || row.nppId));
+      const held = officials.filter(
+        (row) =>
+          row.legislativeAbstention || (row.seatsHeld === 1 && (row.characterId || row.nppId))
+      );
       if (held.some((row) => row.bulgarianFoundingMandate?.receiptId !== parent._id)) return 0;
       const occupied = new Set(
         held
@@ -496,7 +502,10 @@ export async function resolveBgGrandConstituencyByElections(
       const officials = await electedOfficialsCollection(db)
         .find({ countryId: "BG", officeType: "assemblyDeputy" }, { session })
         .toArray();
-      const held = officials.filter((row) => row.seatsHeld === 1 && (row.characterId || row.nppId));
+      const held = officials.filter(
+        (row) =>
+          row.legislativeAbstention || (row.seatsHeld === 1 && (row.characterId || row.nppId))
+      );
       if (held.some((row) => row.bulgarianFoundingMandate?.receiptId !== current.parent!._id)) {
         await cancelJobs(db, session, ready, turn, now);
         return 0;
@@ -569,6 +578,7 @@ export async function resolveBgGrandConstituencyByElections(
       const completedIds: ObjectId[] = [],
         renewedIds: ObjectId[] = [];
       const cancelledJobs: BgGrandByElectionRecord[] = [];
+      const abstainingParties = (await loadLegislativeAbstention(db, ["BG"], session)).get("BG");
       const seatedJobs: BgGrandByElectionRecord[] = [];
       let resolved = 0;
       for (const job of ready) {
@@ -856,16 +866,17 @@ export async function resolveBgGrandConstituencyByElections(
                           : 0,
                       ])
                   ),
-                  resolvedSeatHolders: compatible
-                    ? [
-                        {
-                          identity: `${root.isNPP ? "npp" : "player"}:${ownerId}`,
-                          party: root.party,
-                          seats: 1,
-                          seatSource: "direct" as const,
-                        },
-                      ]
-                    : [],
+                  resolvedSeatHolders:
+                    compatible && !abstainingParties?.has(root.party)
+                      ? [
+                          {
+                            identity: `${root.isNPP ? "npp" : "player"}:${ownerId}`,
+                            party: root.party,
+                            seats: 1,
+                            seatSource: "direct" as const,
+                          },
+                        ]
+                      : [],
                   updatedAt: now,
                 },
               },
@@ -894,13 +905,19 @@ export async function resolveBgGrandConstituencyByElections(
           { session }
         );
       }
-      if (additions.length) {
-        await electedOfficialsCollection(db).insertMany(additions, { session });
-        const finalHeld = [...held, ...additions];
+      const occupants = additions.map((official) =>
+        official.party && abstainingParties?.has(official.party)
+          ? declineLegislativeMandate(official, official.bulgarianFoundingMandate!.rootCandidateId)
+          : official
+      );
+      const serving = occupants.filter((official) => !official.legislativeAbstention);
+      if (occupants.length) {
+        await electedOfficialsCollection(db).insertMany(occupants, { session });
+        const finalHeld = [...held, ...serving];
         for (const isNpc of [true, false]) {
           const ids = [
             ...new Set([
-              ...additions
+              ...serving
                 .filter((row) => !!row.isNPP === isNpc)
                 .map((row) => (isNpc ? row.nppId! : row.characterId!).toHexString()),
               ...seatedJobs.flatMap((row) =>
@@ -917,7 +934,7 @@ export async function resolveBgGrandConstituencyByElections(
                   (row) => (isNpc ? row.nppId : row.characterId)?.toHexString() === id
                 ),
                 first = owned[0];
-              const newlySeated = additions.find(
+              const newlySeated = serving.find(
                 (row) => (isNpc ? row.nppId : row.characterId)?.toHexString() === id
               );
               return {
@@ -966,7 +983,7 @@ export async function resolveBgGrandConstituencyByElections(
             { session }
           );
         }
-        const notices = additions
+        const notices = serving
           .filter((row) => row.characterId && owners.get(row.characterId.toHexString())?.userId)
           .map((row) => ({
             _id: stableId(`${row.bulgarianFoundingMandate!.personId}:partial-notice`),

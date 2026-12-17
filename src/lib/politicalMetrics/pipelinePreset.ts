@@ -2,6 +2,7 @@
  * Which countries run on the political-legislation book, and the mechanical
  * old-catalog ids that sit beside it.
  */
+import { HOUSE_SIZE_LAW_ID } from "@/lib/countries/us/elections/rules/houseSize";
 import { PRIME_MINISTER_SUCCESSION_LAW_IDS } from "@/lib/legislature/primeMinisterSuccessionLaw";
 import { MECHANICAL_RETAINED_IDS } from "@/lib/mechanicalLaws/legislation";
 import {
@@ -41,6 +42,7 @@ export const POLITICAL_LEGISLATION_RETAINED_OLD_IDS: ReadonlySet<string> = new S
   REDISTRICT_AUTHORITY_LAW,
   REDISTRICT_COMPACTNESS_LAW,
   REDISTRICT_FAIRNESS_LAW,
+  HOUSE_SIZE_LAW_ID,
   // Subsidiary Limits and Foreign Investment laws: mechanical, read by game
   // code, and with no new-generation counterpart in these four countries.
   ...MECHANICAL_RETAINED_IDS,
