@@ -60,6 +60,7 @@ export async function verifyOpeningProducerPayables(
   const byWallet = new Map(walletRows.map((row) => [row._id, row]));
   const expected: ProducerPayable[] = [];
   for (const binding of input.bindings) {
+    if (binding.kind === "operatingReserve") continue;
     const row =
       binding.kind === "corporation"
         ? byCorporation.get(binding.corporationId)
@@ -102,7 +103,9 @@ export async function publishProducerPayables(
     rows.push(claim);
     closing.set(claim.debtorAccountId, rows);
   }
-  const bindings = input.bindings.filter((binding) => debtors.has(binding.accountId));
+  const bindings = input.bindings.filter(
+    (binding) => binding.kind !== "operatingReserve" && debtors.has(binding.accountId)
+  );
   if (bindings.length !== debtors.size)
     throw new Error("Missing producer payable publication target");
   // One bulk write per collection (two collections, never per row); the

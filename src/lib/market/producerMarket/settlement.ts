@@ -23,6 +23,7 @@ import { logger } from "@/lib/observability/logger";
 import { runInLanes } from "@/lib/turn/settlementLanes";
 import { advanceProducerEconomy } from "./production";
 import { producerPlanningWarnings } from "./planningRules";
+import { ProtectedOperatingCashError } from "./protectedCashRules";
 import { scopeNeutralBook } from "./shadowCarryRules";
 import {
   producerCashTransition,
@@ -131,9 +132,9 @@ function cashWithLedger(payload: FrozenProducerTurn, receiptDigest: string) {
     if (change === 0) continue;
     ledgerLegs.push({
       account:
-        binding.kind === "corporation"
-          ? accountId("corporation", binding.corporationId, currency)
-          : accountId("economy_wallet", binding.economyAccountId, currency),
+        binding.kind === "economyAccount"
+          ? accountId("economy_wallet", binding.economyAccountId, currency)
+          : accountId("corporation", binding.corporationId, currency),
       amount: change * binding.localPerAnchor,
       currencyCode: currency,
       anchorAmount: change,
@@ -1085,6 +1086,7 @@ export async function settleProducerTurn(
         accounts: production.accounts,
         payables: production.payables,
         producers: production.producers,
+        protectedOperatingReserves: production.protectedOperatingReserves,
         externalOffers: production.externalOffers,
         externalOrders: production.externalOrders,
         maximumPlanningPasses: production.maximumPlanningPasses,
@@ -1211,8 +1213,22 @@ export async function settleProducerTurn(
       // Validate native balances and restricted cash targets before claiming any receipt.
       return { payload, candidate, verification, stageMs };
     };
-    let frozenRun = await freeze();
     let isolationWarnings: string[] = [];
+    let frozenRun;
+    try {
+      frozenRun = await freeze();
+    } catch (error) {
+      if (!(error instanceof ProtectedOperatingCashError)) throw error;
+      // Fall back to the same clearing engine with the affected reserve unavailable.
+      const accounts = new Set(error.accounts);
+      production.protectedOperatingReserves = production.protectedOperatingReserves?.filter(
+        ({ corporationAccountId }) => !accounts.has(corporationAccountId)
+      );
+      isolationWarnings.push(
+        `Skipped ${accounts.size} protected reserve draw(s) without enough eligible costs.`
+      );
+      frozenRun = await freeze();
+    }
     let precomputedCash: ReturnType<typeof cashWithLedger>;
     try {
       precomputedCash = cashWithLedger(
@@ -1229,10 +1245,10 @@ export async function settleProducerTurn(
         if (named.has(to)) named.add(from);
       production.excludedBuyerAccounts = [...named].sort();
       production.maximumPlanningPasses = electricityPassLimit;
-      isolationWarnings = [
-        `producer settlement isolated ${named.size} account(s) after a cash overdraw; they bought nothing this turn and need review: ${error.message}`,
-      ];
-      logger.warn("Producer Settlement", `turn ${turn}: ${isolationWarnings[0]}`);
+      isolationWarnings.push(
+        `producer settlement isolated ${named.size} account(s) after a cash overdraw; they bought nothing this turn and need review: ${error.message}`
+      );
+      logger.warn("Producer Settlement", `turn ${turn}: ${isolationWarnings.at(-1)}`);
       frozenRun = await freeze();
       precomputedCash = cashWithLedger(
         redirectFrozenOwnerCash(frozenRun.payload, frozenRun.verification.cashRedirect),

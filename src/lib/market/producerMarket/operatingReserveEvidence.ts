@@ -19,6 +19,20 @@ type Result = Pick<
   "id" | "labourPaid" | "purchases" | "reserveEligibleUpkeepPaid"
 >;
 
+export function eligibleOperatingPayments(result: Result) {
+  const wagesPaid = result.labourPaid;
+  const inputPurchasesPaid = result.purchases;
+  const upkeepPaid = result.reserveEligibleUpkeepPaid ?? 0;
+  if (
+    ![wagesPaid, inputPurchasesPaid, upkeepPaid].every(
+      (amount) => Number.isFinite(amount) && amount >= 0
+    )
+  ) {
+    throw new Error("Invalid settled operating payment");
+  }
+  return { wagesPaid, inputPurchasesPaid, upkeepPaid };
+}
+
 /**
  * Derive a stable witness from a frozen producer request and its final result.
  * Count only the classified upkeep portion of any mixed site bill.
@@ -34,12 +48,6 @@ export function operatingReserveEvidence(input: {
   const results = new Map<string, Result>();
   for (const result of input.results) {
     if (!result.id || results.has(result.id)) throw new Error("Duplicate producer result");
-    if (
-      ![result.labourPaid, result.purchases, result.reserveEligibleUpkeepPaid ?? 0].every(
-        (amount) => Number.isFinite(amount) && amount >= 0
-      )
-    )
-      throw new Error("Invalid settled operating payment");
     results.set(result.id, result);
   }
   const seen = new Set<string>();
@@ -51,9 +59,7 @@ export function operatingReserveEvidence(input: {
     return {
       producerId: site.id,
       accountId: site.accountId,
-      wagesPaid: result.labourPaid,
-      inputPurchasesPaid: result.purchases,
-      upkeepPaid: result.reserveEligibleUpkeepPaid ?? 0,
+      ...eligibleOperatingPayments(result),
     };
   });
   if (seen.size !== results.size) throw new Error("Unexpected producer result");

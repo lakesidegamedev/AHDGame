@@ -29,24 +29,14 @@ export function operatingReserveTransfer(
 /** Draw the reserve only for unpaid, identified current operating costs. */
 export function allocateOperatingExpense(
   input: OperatingReserveBalances & {
-    wages: number;
-    operatingInputs: number;
-    upkeep: number;
+    eligibleCost: number;
   }
 ) {
-  const { liquid, reserve, wages, operatingInputs, upkeep } = input;
-  if (
-    ![liquid, reserve, wages, operatingInputs, upkeep].every(Number.isFinite) ||
-    reserve < 0 ||
-    wages < 0 ||
-    operatingInputs < 0 ||
-    upkeep < 0
-  ) {
+  const { liquid, reserve, eligibleCost } = input;
+  if (![liquid, reserve, eligibleCost].every(Number.isFinite) || reserve < 0 || eligibleCost < 0) {
     throw new Error("Invalid corporate operating expense");
   }
-  const eligible = wages + operatingInputs + upkeep;
-  if (!Number.isFinite(eligible)) throw new Error("Corporate operating expenses overflow");
-  const liquidPaid = Math.min(Math.max(0, liquid), eligible);
-  const reservePaid = Math.min(reserve, eligible - liquidPaid);
-  return { liquidPaid, reservePaid, unpaid: eligible - liquidPaid - reservePaid };
+  const liquidPaid = Math.min(Math.max(0, liquid), eligibleCost);
+  const reservePaid = Math.min(reserve, eligibleCost - liquidPaid);
+  return { liquidPaid, reservePaid, unpaid: eligibleCost - liquidPaid - reservePaid };
 }

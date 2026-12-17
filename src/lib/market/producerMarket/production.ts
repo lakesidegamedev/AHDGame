@@ -12,6 +12,7 @@ import { closingProducerCash, ProducerCashChanges } from "./cashChangesRules";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 import { settleProducerMarketOnHost } from "./settleProducerMarketHost";
 import { settlePriorProducerPayables } from "./payablesRules";
+import { grantOperatingCash, settleOperatingCash } from "./protectedCashRules";
 import { creditRunShare, producerCreditHeadroom } from "./producerCreditRules";
 import { COMMODITY_SPOILAGE_PER_TURN } from "../inventory";
 import { householdPurchaseOrders } from "./householdRules";
@@ -59,7 +60,7 @@ import {
 } from "./stageTimings";
 import { landedPriceOrderGate } from "./tariffRules";
 import { buildProducerInputOrders } from "./productionInputOrders";
-import { buildProducerOperatingResults } from "./productionResults";
+import { buildProducerOperatingResults, type ProducerOperatingPayment } from "./productionResults";
 import { settlePreparedCompactWithinCredit, settleWithinProducerCredit } from "./creditClearing";
 import {
   closePlanningCreditAndCheckSites,
@@ -162,7 +163,7 @@ export function advanceProducerEconomy(
     }
   };
   reserveUnpaidCash();
-  const payments = new Map<string, { labour: number; operating: number; arrears: number }>();
+  const payments = new Map<string, ProducerOperatingPayment>();
   const offers: ProducerOffer[] = [...(input.externalOffers ?? [])];
   const plans = [...input.producers].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const plansByAccount = new Map<string, ProductionPlan[]>();
@@ -242,6 +243,8 @@ export function advanceProducerEconomy(
     }
   }
   const { fixedBills, variableNeed } = producerRunBudget(plans);
+  // Old arrears and cash held for them have already been calculated from liquid cash.
+  const protectedAdvances = grantOperatingCash(input, cash, { fixedBills, variableNeed });
   const expectedInputPrice = (recipe: ProductionPlan["inputs"][number]) =>
     expectedInputUnitPrice(
       recipe.maximumUnitPrice,
@@ -417,6 +420,7 @@ export function advanceProducerEconomy(
   // The sorted array belongs to this run. Replace only scaled plans
   // and add the bills in plan order, after the credit decision.
   const bills = new Map<string, number>();
+  const ordinaryBills = new Map<string, number>();
   for (let i = 0; i < plans.length; i++) {
     let p = plans[i];
     const share = shareOf(p);
@@ -435,10 +439,27 @@ export function advanceProducerEconomy(
       plans[i] = p;
     }
     bills.set(p.accountId, (bills.get(p.accountId) ?? 0) + p.labourCost + p.otherOperatingCost);
+    if (protectedAdvances.has(p.accountId)) {
+      ordinaryBills.set(
+        p.accountId,
+        (ordinaryBills.get(p.accountId) ?? 0) +
+          p.otherOperatingCost -
+          (p.reserveEligibleUpkeep ?? 0)
+      );
+    }
   }
+  const ordinaryFunding = new Map<string, number>();
   const funding = new Map(
     [...bills].map(([id, bill]) => {
       const payable = Math.max(0, cash.get(id)! - (inputReserve.get(id) ?? 0));
+      const ordinaryBill = ordinaryBills.get(id);
+      if (ordinaryBill !== undefined) {
+        const liquid = Math.max(0, (cash.get(id) ?? 0) - (protectedAdvances.get(id) ?? 0));
+        const ordinaryPaid = Math.min(ordinaryBill, liquid, payable);
+        ordinaryFunding.set(id, ordinaryBill > 0 ? ordinaryPaid / ordinaryBill : 1);
+        const eligibleBill = Math.max(0, bill - ordinaryBill);
+        return [id, eligibleBill > 0 ? Math.min(1, (payable - ordinaryPaid) / eligibleBill) : 1];
+      }
       return [id, bill > 0 ? Math.min(1, payable / bill) : 1];
     })
   );
@@ -446,8 +467,14 @@ export function advanceProducerEconomy(
   const credits = new Map<string, number>();
   for (const p of plans) {
     const fraction = funding.get(p.accountId)!;
-    const labour = p.labourCost * fraction,
-      operating = p.otherOperatingCost * fraction;
+    const ordinaryFraction = ordinaryFunding.get(p.accountId);
+    const upkeep = p.reserveEligibleUpkeep ?? 0;
+    const labour = p.labourCost * fraction;
+    const eligibleUpkeep = upkeep * fraction;
+    const operating =
+      ordinaryFraction === undefined
+        ? p.otherOperatingCost * fraction
+        : eligibleUpkeep + (p.otherOperatingCost - upkeep) * ordinaryFraction;
     cash.set(p.accountId, Math.max(0, cash.get(p.accountId)! - labour - operating));
     credits.set(
       p.labourRecipientAccountId,
@@ -467,6 +494,7 @@ export function advanceProducerEconomy(
       labour,
       operating,
       arrears: owed,
+      ...(ordinaryFraction !== undefined && { eligibleUpkeep }),
     });
   }
   for (const [id, amount] of credits) cash.set(id, cash.get(id)! + amount);
@@ -1373,6 +1401,7 @@ export function advanceProducerEconomy(
       heldForPayables,
       originalCash,
       cashChanges,
+      protectedAdvances,
     });
     for (const plan of plans) {
       const paid = payments.get(plan.id)!;
@@ -1427,6 +1456,7 @@ export function advanceProducerEconomy(
       )
     )
       markTrustedPlainRows(results);
+    settleOperatingCash(input, protectedAdvances, results, cashChanges);
     const movements = markTrustedPlainRows(cashChanges.rows());
     clock.lap("resultsMs");
     return {

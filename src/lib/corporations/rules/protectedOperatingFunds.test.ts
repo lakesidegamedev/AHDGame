@@ -21,7 +21,7 @@ describe("protected operating reserve", () => {
   });
 
   it("uses liquid cash first and caps the reserve draw at identified current costs", () => {
-    const expenses = { wages: 35, operatingInputs: 60, upkeep: 20 };
+    const expenses = { eligibleCost: 115 };
     expect(allocateOperatingExpense({ liquid: 85, reserve: 200, ...expenses })).toEqual({
       liquidPaid: 85,
       reservePaid: 30,

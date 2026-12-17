@@ -322,11 +322,33 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
         context.context.funded.settledProfitByCorp.get(context.corpId) ?? 0
       )
     : legacyCashIncome;
-  const incomeForBalance = anchorToCorpCapital(
+  const nativeOperatingCashIncome = anchorToCorpCapital(
     cashIncomeBeforeMarketingSettlement,
     context.resolvedHomeCurrency,
     context.localFxRate
   );
+  const nativeReserve = context.corp.operatingReserveBalance ?? 0;
+  const eligibleOperatingShortfall = Math.max(
+    0,
+    context.reserveEligibleLegacyCost -
+      Math.max(0, context.liquidCapitalAnchor) -
+      Math.max(0, context.corpRevenue)
+  );
+  const protectedOperatingLossLimitLocal = Math.min(
+    nativeReserve,
+    anchorToCorpCapital(
+      eligibleOperatingShortfall,
+      context.resolvedHomeCurrency,
+      context.localFxRate
+    )
+  );
+  const reserveDraw = context.context.treasuryCashLedgerEnabled
+    ? 0
+    : Math.min(
+        protectedOperatingLossLimitLocal,
+        Math.max(0, -nativeOperatingCashIncome - Math.max(0, context.corp.liquidCapital))
+      );
+  const incomeForBalance = nativeOperatingCashIncome + reserveDraw;
 
   // Per-turn escrow funding (escrow mode only): move configured cash from
   // treasury into market-making escrow. Both fields are corp-local, a 1:1
@@ -370,7 +392,10 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
 
   // Share price is finalized after all corps are processed (iterative cross-holding quotes).
   const totalShares = context.corp.totalShares ?? 10_000_000;
-  const endLiquidAnchor = context.liquidCapitalAnchor + cashIncomeBeforeMarketingSettlement;
+  const endLiquidAnchor =
+    context.liquidCapitalAnchor +
+    cashIncomeBeforeMarketingSettlement +
+    corpCapitalToAnchor(reserveDraw, context.resolvedHomeCurrency, context.localFxRate);
   /** Placeholder until cross-holding iteration writes the real price into corpOps. */
   const placeholderSharePrice = Number.isFinite(context.corp.sharePrice)
     ? context.corp.sharePrice
@@ -455,6 +480,10 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
     incomePreDividends: context.incomePreDividends,
     income,
     operatingCashIncomeLocal: incomeForBalance,
+    ...(protectedOperatingLossLimitLocal > 0 &&
+      context.context.treasuryCashLedgerEnabled && {
+        protectedOperatingLossLimitLocal,
+      }),
     ...(context.context.funded
       ? {
           settledProducerProfitAnchor:
@@ -537,6 +566,7 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
     updateOne: {
       filter: {
         _id: context.corp._id,
+        ...(reserveDraw > 0 && { operatingReserveBalance: { $gte: reserveDraw } }),
         ...(participatesInMediaAdSettlement
           ? { advertisingMarketSettledTurnV1: { $ne: context.context.currentTurn } }
           : {}),
@@ -545,6 +575,7 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
         $inc: {
           liquidCapital:
             (context.context.treasuryCashLedgerEnabled ? 0 : incomeForBalance) - escrowFundingMove,
+          ...(reserveDraw > 0 && { operatingReserveBalance: -reserveDraw }),
           ...(escrowFundingMove > 0 ? { shareEscrowBalance: escrowFundingMove } : {}),
           marketingStrength: marketingDelta,
           logisticsStrength: logisticsDelta,
