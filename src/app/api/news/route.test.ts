@@ -114,7 +114,7 @@ describe("POST /api/news", () => {
           _id: partyId,
           countryId: "US",
           sequentialId: 1,
-          mergedIntoPartyId: null,
+          mergedIntoPartyId: { $exists: false },
           $or: [{ chairId: character._id }, { chairId: null, viceChairId: character._id }],
         },
         { $inc: { newsPublicationRevision: 1 } },
