@@ -300,7 +300,7 @@ export function TargetedAdsPanel({
                   ? label(funding.office) + " (" + funding.region + ")"
                   : fundingId
                     ? t("closedFunding")
-                    : t("personalFunding")
+                    : undefined
               }
               cost={t(fundingId ? "campaignCost" : "cost", {
                 funds: formatFull(target.cost * count),
