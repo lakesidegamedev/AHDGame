@@ -74,6 +74,8 @@ export const marketSettingsSchema = z.object({
   // Command-economy regime (P0 / command-lite). Default off; stamps audit
   // fields when toggled. Tolerance lever is 0 (full repression) → 1 (tolerated).
   commandEconomyEnabled: z.boolean().optional(),
+  /** US FOMC committee meetings. Off lets the Federal Chair set the rate directly. */
+  fomcEnabled: z.boolean().optional(),
   /** Media regulation defaults off; mirrored into gameState for zero-read law gates. */
   mediaRegulationEnabled: z.boolean().optional(),
   commandEconomySecondEconomyTolerance: z.number().min(0).max(1).optional(),
@@ -114,6 +116,7 @@ export async function readMarketSettings() {
         materialCapexStage: 1,
         materialCapexStartTurn: 1,
         commandEconomyEnabled: 1,
+        fomcEnabled: 1,
         mediaRegulationEnabled: 1,
         commandEconomySecondEconomyTolerance: 1,
       },
@@ -152,6 +155,7 @@ export async function readMarketSettings() {
     materialCapexStartTurn:
       typeof config?.materialCapexStartTurn === "number" ? config.materialCapexStartTurn : null,
     commandEconomyEnabled: config?.commandEconomyEnabled === true,
+    fomcEnabled: config?.fomcEnabled !== false,
     mediaRegulationEnabled: config?.mediaRegulationEnabled === true,
     commandEconomySecondEconomyTolerance:
       typeof config?.commandEconomySecondEconomyTolerance === "number"
@@ -216,6 +220,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
       capexLiveBomEnabled,
       materialCapexEnabled,
       commandEconomyEnabled,
+      fomcEnabled,
       commandEconomySecondEconomyTolerance,
       mediaRegulationEnabled,
     } = parsed.data as {
@@ -251,6 +256,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
       capexLiveBomEnabled?: boolean;
       materialCapexEnabled?: boolean;
       commandEconomyEnabled?: boolean;
+      fomcEnabled?: boolean;
       commandEconomySecondEconomyTolerance?: number;
       mediaRegulationEnabled?: boolean;
     };
@@ -495,6 +501,7 @@ export async function changeMarketSettings(request: Request, operator: string) {
         governorUnset.materialCapexStartTurn = "";
       }
     }
+    if (typeof fomcEnabled === "boolean") governorSet.fomcEnabled = fomcEnabled;
     if (typeof commandEconomyEnabled === "boolean") {
       governorSet.commandEconomyEnabled = commandEconomyEnabled;
       governorSet.commandEconomyEnabledBy = operator;

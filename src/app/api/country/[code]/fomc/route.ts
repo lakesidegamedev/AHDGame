@@ -20,6 +20,7 @@ import { computeRateLimits } from "@/lib/centralBank/rateLimits";
 import { loadInflationVsTarget } from "@/lib/monetaryGovernance/inflationGap";
 import { allowedActionsFor } from "@/lib/monetaryGovernance/rules/allowedActions";
 import { isBankGovernmentControlledLive } from "@/lib/centralBank/governance";
+import { isFomcEnabled } from "@/lib/centralBank/rules/fomcSystem";
 import type { FomcNomination } from "@/lib/db/types/centralBank";
 import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import {
@@ -67,6 +68,17 @@ export async function GET(_request: Request, context: RouteContext) {
     const { institutionId: bankId, memberCountryIds: memberCountries } = jurisdiction;
     const bank = await centralBanksCollection(db).findOne({ _id: bankId });
     if (!bank?.fomcBoard) return NextResponse.json({ hasCommittee: false, governance: null });
+
+    const gameConfig = await gameConfigCollection<{
+      _id: string;
+      commandEconomyEnabled?: boolean;
+      fomcEnabled?: boolean;
+    }>(db).findOne(
+      { _id: "default" },
+      { projection: { commandEconomyEnabled: 1, fomcEnabled: 1 } }
+    );
+    const commandEconomyEnabled = gameConfig?.commandEconomyEnabled === true;
+    const fomcEnabled = isFomcEnabled(gameConfig);
 
     const board = bank.fomcBoard;
     const viewerId = auth.character._id;
@@ -144,7 +156,7 @@ export async function GET(_request: Request, context: RouteContext) {
       viewerHasVoted: viewerId.toString() in (n.votes ?? {}),
     }));
 
-    const meeting = bank.activeFomcMeeting ?? null;
+    const meeting = fomcEnabled ? (bank.activeFomcMeeting ?? null) : null;
     const seatedGovernorCount = seatedCount(board);
     const chair = board.find((s) => s.isChair) ?? board[0];
     const seatedChairId = chair && chair.occupantType !== "vacant" ? chair.seatId : null;
@@ -167,10 +179,6 @@ export async function GET(_request: Request, context: RouteContext) {
       { countryId },
       { projection: { fxRegime: 1, capitalControls: 1 } }
     );
-    const gameConfig = await gameConfigCollection<{ _id: string; commandEconomyEnabled?: boolean }>(
-      db
-    ).findOne({ _id: "default" }, { projection: { commandEconomyEnabled: 1 } });
-    const commandEconomyEnabled = gameConfig?.commandEconomyEnabled === true;
     // Per-country command gate (ticket #1270): the global flag alone blocked
     // EVERY bank, including the US Fed. Mirror the central-bank rate POST gate:
     // resolve this country's marketization level from the persisted value,
@@ -195,8 +203,9 @@ export async function GET(_request: Request, context: RouteContext) {
       gameState?.currentYear
     );
     const meetingInterval = fomcMeetingIntervalFor(inflationVsTarget?.gap);
-    const nextMeetingAtTurn =
-      meeting === null
+    const nextMeetingAtTurn = !fomcEnabled
+      ? null
+      : meeting === null
         ? typeof bank.lastFomcMeetingTurn === "number"
           ? bank.lastFomcMeetingTurn + meetingInterval
           : currentTurn
@@ -216,6 +225,7 @@ export async function GET(_request: Request, context: RouteContext) {
       commandEconomy: commandEconomyEnabled && resolvedLevel < COMMAND_CEILING,
       inflationGap: inflationVsTarget?.gap ?? null,
       neutralRate: inflationVsTarget?.neutralRate ?? null,
+      fomcEnabled,
     });
     const isAdmin = (auth as { isAdmin?: boolean }).isAdmin === true;
     const viewerRole = isAdmin
@@ -273,6 +283,7 @@ export async function GET(_request: Request, context: RouteContext) {
 
     return NextResponse.json({
       hasCommittee: true,
+      fomcEnabled,
       governance,
       primeRate: bank.primeRate,
       rateChangesThisTerm: bank.rateChangesThisTerm ?? 0,

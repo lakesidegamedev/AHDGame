@@ -20,6 +20,7 @@ import { createSystemNewsPost } from "@/lib/news";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { NPP_CHAIR_TARGET_GROWTH, COC_SMOOTHING_TURNS } from "@/lib/db/types/centralBank";
 import { boardCanCarryMotions, type FomcMacroContext } from "@/lib/centralBank/fomc";
+import { isFomcEnabled } from "@/lib/centralBank/rules/fomcSystem";
 import { logger } from "../observability/logger";
 import { emitBankingAuditEvent } from "@/lib/banking/auditEvents";
 import { sendMultiCountryGameEvent } from "@/lib/discordWebhooks";
@@ -261,9 +262,11 @@ export async function castFomcBallot(
   const seat = board.find((s) => s.occupantType === "player" && s.characterId?.equals(characterId));
   const clockMs = now.getTime();
   const jurisdiction = await resolveJurisdiction(db, bank.countryId);
-  const config = await gameConfigCollection<{ _id: string; commandEconomyEnabled?: boolean }>(
-    db
-  ).findOne({ _id: "default" }, { projection: { commandEconomyEnabled: 1 } });
+  const config = await gameConfigCollection<{
+    _id: string;
+    commandEconomyEnabled?: boolean;
+    fomcEnabled?: boolean;
+  }>(db).findOne({ _id: "default" }, { projection: { commandEconomyEnabled: 1, fomcEnabled: 1 } });
   const [policies, inflationVsTarget] = await Promise.all([
     loadExecutionPolicies(
       db,
@@ -276,6 +279,7 @@ export async function castFomcBallot(
   const state = bankToJurisdictionState(bank, {
     jurisdiction,
     governmentControlled: await isBankGovernmentControlledLive(bank, bank.countryId),
+    fomcEnabled: isFomcEnabled(config),
     ...policies.get(jurisdiction.anchorCountryId)!,
     inflationGap: inflationVsTarget?.gap ?? null,
     neutralRate: inflationVsTarget?.neutralRate ?? null,
@@ -338,9 +342,11 @@ export async function setFomcMotion(
     return { ok: false, reason: "no-meeting", message: "No meeting is currently taking votes." };
   }
   const jurisdiction = await resolveJurisdiction(db, bank.countryId);
-  const config = await gameConfigCollection<{ _id: string; commandEconomyEnabled?: boolean }>(
-    db
-  ).findOne({ _id: "default" }, { projection: { commandEconomyEnabled: 1 } });
+  const config = await gameConfigCollection<{
+    _id: string;
+    commandEconomyEnabled?: boolean;
+    fomcEnabled?: boolean;
+  }>(db).findOne({ _id: "default" }, { projection: { commandEconomyEnabled: 1, fomcEnabled: 1 } });
   const [policies, inflationVsTarget] = await Promise.all([
     loadExecutionPolicies(
       db,
@@ -353,6 +359,7 @@ export async function setFomcMotion(
   const state = bankToJurisdictionState(bank, {
     jurisdiction,
     governmentControlled: await isBankGovernmentControlledLive(bank, bank.countryId),
+    fomcEnabled: isFomcEnabled(config),
     ...policies.get(jurisdiction.anchorCountryId)!,
     inflationGap: inflationVsTarget?.gap ?? null,
     neutralRate: inflationVsTarget?.neutralRate ?? null,
@@ -443,10 +450,13 @@ export async function processFomcMeetings(
     seatsReplaced: 0,
   };
 
-  const gameConfig = await gameConfigCollection<{ _id: string; commandEconomyEnabled?: boolean }>(
-    db
-  ).findOne({ _id: "default" }, { projection: { commandEconomyEnabled: 1 } });
+  const gameConfig = await gameConfigCollection<{
+    _id: string;
+    commandEconomyEnabled?: boolean;
+    fomcEnabled?: boolean;
+  }>(db).findOne({ _id: "default" }, { projection: { commandEconomyEnabled: 1, fomcEnabled: 1 } });
   const commandEconomyEnabled = gameConfig?.commandEconomyEnabled === true;
+  const fomcEnabled = isFomcEnabled(gameConfig);
 
   // Advance the cost-of-capital EMA for EVERY bank, every turn — including
   // dormant/government-controlled ones the meeting loop below skips. The
@@ -475,6 +485,10 @@ export async function processFomcMeetings(
       await centralBanksCollection(db).bulkWrite(emaOps);
     }
   });
+
+  // FOMC disabled: keep the rate-smoothing EMA above, but open and resolve no
+  // rate meetings. The Federal Chair sets the prime rate directly instead.
+  if (!fomcEnabled) return result;
 
   const candidates = await centralBanksCollection(db)
     .find({ fomcBoard: { $exists: true, $ne: [] } })
@@ -519,6 +533,7 @@ export async function processFomcMeetings(
     const state = bankToJurisdictionState(bank, {
       jurisdiction,
       governmentControlled: false,
+      fomcEnabled,
       ...policies.get(jurisdiction.anchorCountryId)!,
       inflationGap: effectiveMacroInfl - macro.targetInflation,
       neutralRate: macro.neutralRate,

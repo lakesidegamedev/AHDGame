@@ -168,6 +168,14 @@ export interface GameConfig extends ProducerGameConfig {
    */
   commandEconomyEnabled?: boolean;
   /**
+   * US FOMC committee. Enabled when absent or true: the board meets and votes
+   * on rate changes as the committee model. Only an explicit false disables
+   * rate meetings, leaving the Federal Chair to set the prime rate directly
+   * under the same cooldown, delta limits and per-term budget. The board stays
+   * for chair nominations and Senate confirmations.
+   */
+  fomcEnabled?: boolean;
+  /**
    * Management overhead, in margin points per doubling of a corporation's
    * plant count above MANAGEMENT_OVERHEAD_FREE_PLANTS. 0 or absent = off.
    */

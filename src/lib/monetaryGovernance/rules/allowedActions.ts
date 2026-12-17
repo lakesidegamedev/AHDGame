@@ -42,7 +42,7 @@ function rateAction(
     };
   }
   if (!state.governmentControlled) {
-    if (state.board.length > 0 && boardCanCarry(state.board)) {
+    if (state.committeeBank && state.board.length > 0 && boardCanCarry(state.board)) {
       return {
         ...base,
         allowed: false,
@@ -236,7 +236,7 @@ export function allowedActionsFor(
 
   const cadence = nextCadenceTurn(state);
   const meetingDeadline =
-    state.activeMeeting && state.activeMeeting.status === "voting"
+    state.committeeBank && state.activeMeeting && state.activeMeeting.status === "voting"
       ? state.activeMeeting.resolvesOnTurn
       : null;
   let nextDeadline: AllowedActionsView["nextDeadline"] = null;

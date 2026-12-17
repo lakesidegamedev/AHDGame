@@ -331,6 +331,50 @@ describe("rate shell", () => {
     expect(set.rateChangesThisTerm).toBe(1);
   });
 
+  it("lets the chair set the rate directly when the FOMC is disabled", async () => {
+    const bank = bankFixture({
+      chairCharacterId: CHAIR_ID,
+      chairCharacterName: "Chair",
+    });
+    rateSetup(bank);
+    db.collection("gameConfig");
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({
+      _id: "default",
+      fomcEnabled: false,
+    });
+
+    const result = await updatePrimeRate({
+      db: db as unknown as Db,
+      countryId: "US",
+      actor: {
+        userId: new ObjectId().toString(),
+        username: "chair",
+        character: { _id: CHAIR_ID, name: "Chair" },
+      },
+      rate: 4.75,
+      currentTurn: 108,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.primeRate).toBe(4.75);
+  });
+
+  it("skips FOMC meetings when the toggle is off", async () => {
+    setupTurnDb(bankFixture());
+    db.collection("gameConfig");
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({
+      _id: "default",
+      fomcEnabled: false,
+    });
+
+    const result = await processFomcMeetings(db as unknown as Db, 108, 1956, new Date());
+
+    expect(result.banksProcessed).toBe(0);
+    expect(result.meetingsOpened).toBe(0);
+    expect(db.collectionMocks.centralBanks!.updateOne).not.toHaveBeenCalled();
+  });
+
   it("refuses a replayed rate and persists nothing new", async () => {
     rateSetup(deadBoardBank());
 

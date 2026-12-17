@@ -91,6 +91,8 @@ export interface StateContext {
   inflationGap?: number | null;
   /** Neutral prime rate (%); see JurisdictionState.neutralRate. */
   neutralRate?: number | null;
+  /** False disables FOMC rate meetings so the chair sets the rate directly. */
+  fomcEnabled?: boolean;
 }
 
 export function bankToJurisdictionState(bank: CentralBank, ctx: StateContext): JurisdictionState {
@@ -102,7 +104,10 @@ export function bankToJurisdictionState(bank: CentralBank, ctx: StateContext): J
     anchorCountryId: ctx.jurisdiction.anchorCountryId,
     // A seated board keeps running the committee model even where the
     // jurisdiction would not seed one; exposure stays US-gated in the routes.
-    committeeBank: ctx.jurisdiction.committeeBank || board.length > 0,
+    // Disabling the FOMC turns the committee off even with a seated board, so
+    // direct chair rate setting and the cooldown rules take over.
+    committeeBank:
+      ctx.fomcEnabled === false ? false : ctx.jurisdiction.committeeBank || board.length > 0,
     governmentControlled: ctx.governmentControlled,
     primeRate: bank.primeRate,
     chairInfamy: bank.chairInfamy,
