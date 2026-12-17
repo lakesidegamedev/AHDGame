@@ -152,20 +152,25 @@ export function producerMoveApplier(db: Db, turn: number) {
               for (const group of wave) await settleGroup(group);
               return;
             }
-            const appliedSingles: MoneyMove[] = [];
             try {
-              await withSessionDb(db, async (transactionDb) => {
+              const appliedSingles = await withSessionDb(db, async (transactionDb) => {
+                // A transaction retry must discard both its ledger and its notifications.
+                const singles: MoneyMove[] = [];
+                const ledgerBatch: LedgerEntry[] = [];
                 const applyTx = producerMoveApplier(transactionDb, turn);
                 for (const unit of preparedUnits) {
                   if (unit.notify.length === 0) {
                     await applyTx(unit.moves, {
+                      ledgerBatch,
                       tolerateRejected: options.tolerateRejected,
-                      onApplied: (move) => appliedSingles.push(move),
+                      onApplied: (move) => singles.push(move),
                     });
                   } else {
-                    await applyTx(unit.moves);
+                    await applyTx(unit.moves, { ledgerBatch });
                   }
                 }
+                await insertProducerMoveLedger(transactionDb, ledgerBatch);
+                return singles;
               });
               for (const move of appliedSingles) options.onApplied?.(move);
               for (const unit of preparedUnits)
