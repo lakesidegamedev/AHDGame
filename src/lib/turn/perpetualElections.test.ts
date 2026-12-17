@@ -228,7 +228,7 @@ describe("perpetualElections", () => {
       expect(mockBulkWrite).toHaveBeenCalledWith([
         expect.objectContaining({
           updateOne: expect.objectContaining({
-            filter: { _id: id, usDualNominationPending: { $ne: true } },
+            filter: { _id: id, status: "active", usDualNominationPending: { $ne: true } },
           }),
         }),
       ]);
