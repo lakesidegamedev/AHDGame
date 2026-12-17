@@ -23,8 +23,8 @@ describe("foreign operation restrictions panel", () => {
     });
     vi.stubGlobal("fetch", fetcher);
     render(<ForeignOperationsPanel countryId="US" canAct />);
-    expect(await screen.findByText(/Foreign Co.*Energy/)).toBeTruthy();
-    expect(screen.getByText(/last until lifted/)).toBeTruthy();
+    expect(await screen.findByText("Foreign Co - Energy")).toBeTruthy();
+    expect(screen.getByText("last until lifted", { exact: false })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Lift" }));
     await waitFor(() =>
       expect(fetcher).toHaveBeenCalledWith(
@@ -56,8 +56,8 @@ describe("foreign operation restrictions panel", () => {
     fireEvent.change(screen.getByLabelText("Find a foreign company"), {
       target: { value: "Company" },
     });
-    expect(await screen.findByText(/Foreign Co/)).toBeTruthy();
-    expect(screen.queryByText(/Home Co/)).toBeNull();
+    expect(await screen.findByText("Foreign Co (FOR)")).toBeTruthy();
+    expect(screen.queryByText("Home Co", { exact: false })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Restrict" }));
     await waitFor(() =>
       expect(fetcher).toHaveBeenCalledWith(
@@ -81,7 +81,7 @@ describe("foreign operation restrictions panel", () => {
       })
     );
     render(<ForeignOperationsPanel countryId="US" canAct={false} />);
-    expect(await screen.findByText(/Foreign Co.*Energy/)).toBeTruthy();
+    expect(await screen.findByText("Foreign Co - Energy")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Lift" })).toBeNull();
     expect(screen.queryByLabelText("Find a foreign company")).toBeNull();
   });
