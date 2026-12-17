@@ -44,3 +44,28 @@ export function computeTechAssetValueAnchor(
   }
   return total;
 }
+
+/** One share-price pass with a fixed year. Companies of the same type often
+ * start with identical research. Only reuse a complete match, and keep a
+ * copy of the IDs so that an edit cannot change the remembered input. */
+export function createTechAssetValuation(currentYear: number | undefined) {
+  const values = new Map<Corporation["type"], Map<number, { ids: string[]; value: number }>>();
+  return (corp: Parameters<typeof computeTechAssetValueAnchor>[0]) => {
+    const ids = corp.unlockedTechNodeIds;
+    if (!currentYear || !ids?.length) return 0;
+    let byLength = values.get(corp.type);
+    if (!byLength) {
+      byLength = new Map();
+      values.set(corp.type, byLength);
+    }
+    const previous = byLength.get(ids.length);
+    if (previous) {
+      let i = 0;
+      while (i < ids.length && previous.ids[i] === ids[i]) i++;
+      if (i === ids.length) return previous.value;
+    }
+    const value = computeTechAssetValueAnchor(corp, currentYear);
+    byLength.set(ids.length, { ids: ids.slice(), value });
+    return value;
+  };
+}
