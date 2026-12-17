@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { gunzipSync, zstdDecompressSync } from "node:zlib";
+import { constants, gunzipSync, zstdDecompressSync } from "node:zlib";
 import {
   Binary,
   MongoBulkWriteError,
@@ -10,6 +10,12 @@ import {
 import { producerEconomyTurnChunksCollection } from "@/lib/db/repositories/producerEconomyTurnChunks";
 import { runInLanes } from "@/lib/turn/settlementLanes";
 
+// These chunks are hashed before compression. Use the same level on both
+// backends so large, repetitive orders and plant rows take fewer staging writes.
+export const ZSTD_CHUNK_LEVEL = 1;
+export const ZSTD_CHUNK_OPTIONS = {
+  params: { [constants.ZSTD_c_compressionLevel]: ZSTD_CHUNK_LEVEL },
+};
 export const RECEIPT_CHUNK_DECODE_LIMIT = 8 * 1024 * 1024;
 // Cap payloads below Mongo's BSON document limit with room for command overhead.
 export const RECEIPT_WRITE_MAX_BATCH_BYTES = 12 * 1024 * 1024;

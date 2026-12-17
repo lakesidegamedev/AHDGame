@@ -1,7 +1,7 @@
 import { deepStrictEqual } from "node:assert/strict";
 import { describe, expect, it, vi } from "vitest";
 import { createCipheriv, createHash } from "node:crypto";
-import { gunzipSync, gzipSync, zstdDecompressSync } from "node:zlib";
+import { constants, gunzipSync, gzipSync, zstdCompressSync, zstdDecompressSync } from "node:zlib";
 import { Binary, MongoNetworkError, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
@@ -647,6 +647,31 @@ describe("chunked producer receipts", () => {
     const db = asMongoDb(createInMemoryDb());
     await stageReceiptChunks(db, encoded.chunks);
     expect(await decodeReceipt(db, encoded)).toEqual({ rows });
+  });
+
+  it("reuses market chunks staged with the earlier zstd setting on a retry", async () => {
+    const memory = createInMemoryDb();
+    const db = asMongoDb(memory);
+    const orders = Array.from({ length: 1_000 }, (_, i) => ({
+      id: `order-${i}`,
+      commodity: "steel",
+      units: i + 1,
+    }));
+    const original = { result: { tradeReceipt: { orders } } };
+    const encoded = await encodeReceiptAsync(original, undefined, { trustedPlain: true });
+    expect(encoded.chunks.length).toBeGreaterThan(0);
+    const existing = encoded.chunks.map((chunk) => ({
+      _id: chunk._id,
+      payload: new Binary(
+        zstdCompressSync(decompress(chunk.payload), {
+          params: { [constants.ZSTD_c_compressionLevel]: -3 },
+        })
+      ),
+    }));
+    await stageReceiptChunks(db, existing);
+    await stageReceiptChunks(db, encoded.chunks);
+    expect(memory.collection("producerEconomyTurnChunks").docs).toHaveLength(existing.length);
+    deepStrictEqual(await decodeReceipt(db, encoded), original);
   });
 
   it("accepts existing chunks encoded at another gzip level with the same content hash", async () => {
