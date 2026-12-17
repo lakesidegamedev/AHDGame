@@ -189,6 +189,61 @@ describe("MarketHub", () => {
     ).toBe(false);
   });
 
+  it("filters all sectors for sale and resets pagination when a filter changes", async () => {
+    search = "tab=sectors";
+    const fetchDefault = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((async (url: string, init?: RequestInit) => {
+      if (!url.startsWith("/api/sectors?")) return fetchDefault(url, init);
+      calls.push(url);
+      const { searchParams } = new URL(url, "https://market.test");
+      const hasCountry = searchParams.get("country") === "JP";
+      const hasIndustry = searchParams.get("type") === "manufacturing";
+      const empty = hasCountry && hasIndustry;
+      return {
+        ok: true,
+        json: async () => ({
+          page: Number(searchParams.get("page")),
+          totalPages: hasCountry ? 1 : 51,
+          totalItems: empty ? 0 : hasCountry ? 1 : 2501,
+          sectors: empty
+            ? []
+            : [
+                {
+                  id: "site",
+                  sectorTypeLabel: "Manufacturing",
+                  stateName: "Tokyo",
+                  revenueAnchor: 1,
+                },
+              ],
+          filters: {
+            countries: [{ value: "JP", label: "Japan" }],
+            sectorTypes: [{ value: "manufacturing", label: "Manufacturing" }],
+          },
+        }),
+      };
+    }) as typeof fetch);
+    render(<MarketHub />);
+    expect(await screen.findByText("Page 1 of 51")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Page 2 of 51")).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "Country" }), {
+      target: { value: "JP" },
+    });
+    expect(await screen.findByText("Page 1 of 1")).toBeTruthy();
+    expect(calls).toContain("/api/sectors?view=forSale&sort=revenue&dir=desc&page=1&country=JP");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Industry" }), {
+      target: { value: "manufacturing" },
+    });
+    expect(await screen.findByText("No sectors match these filters.")).toBeTruthy();
+    expect(calls).toContain(
+      "/api/sectors?view=forSale&sort=revenue&dir=desc&page=1&country=JP&type=manufacturing"
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Industry" }), { target: { value: "" } });
+    expect(await screen.findByText("Page 1 of 1")).toBeTruthy();
+  });
+
   it("shows the wealth list tab for the selected exchange", async () => {
     search = "tab=wealth&exchange=UK";
     vi.mocked(fetch).mockImplementation((async (url: string) => {

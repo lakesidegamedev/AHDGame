@@ -249,87 +249,135 @@ export function FundsPanel() {
 
 export function SectorsPanel() {
   const [page, setPage] = useState(1);
-  const { data, error, loading } = useMarketJson<SectorsForSaleResponse>(sectorsUrl(page));
+  const [country, setCountry] = useState("");
+  const [type, setType] = useState("");
+  const { data, error, loading, reload } = useMarketJson<SectorsForSaleResponse>(
+    sectorsUrl(page, { country, type }),
+    { keepPreviousData: true }
+  );
   const { formatAmount } = useCurrency();
   const rows = data?.sectors ?? [];
+  const currentPage = data?.page ?? page;
+  const totalPages = data?.totalPages ?? 1;
   return (
-    <PanelState
-      loading={loading}
-      error={error}
-      empty={rows.length === 0}
-      emptyText="No sectors are for sale."
-    >
-      <section className="rounded-xl border border-card-border bg-card shadow-card">
-        <p className="px-4 pt-3 text-body text-muted">
-          {formatCount(data?.totalItems ?? 0)} for sale. Open a sector to review it and buy with a
-          corporation you run.
-        </p>
-        <ul className="mt-2">
-          {rows.map((s) => {
-            const href = s.corporationId
-              ? `/corporation/${s.corporationSequentialId ?? s.corporationId}/sector/${s.id}`
-              : "/sectors";
-            return (
-              <li
-                key={s.id}
-                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-card-border/50 px-4 py-2.5"
-              >
-                <div className="min-w-0">
-                  <Link
-                    href={href}
-                    className="text-body font-medium text-foreground hover:underline"
-                  >
-                    {s.sectorTypeLabel}
-                  </Link>
-                  <p className="truncate text-body-sm text-muted">
-                    {s.stateName} · {s.countryFlag} {s.countryName}
-                    {s.corporationName ? ` · ${s.corporationName}` : ""}
-                  </p>
-                </div>
-                <div className="flex items-center gap-4 text-body-sm tabular-nums">
-                  <span className="text-muted">{formatAmount(s.revenueAnchor)} /day</span>
-                  {s.growthRate != null && (
-                    <span className={toneClass(s.growthRate)}>{pctText(s.growthRate)} /yr</span>
-                  )}
-                  {s.forSalePrice != null && (
-                    <span className="text-body font-semibold text-foreground">
-                      {formatAmount(s.forSalePrice)}
-                    </span>
-                  )}
-                  <Link
-                    href={href}
-                    className="inline-flex h-7 items-center rounded-md border border-primary bg-primary px-2.5 font-medium text-primary-foreground hover:bg-primary/90"
-                  >
-                    Review and buy
-                  </Link>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="flex items-center justify-between border-t border-card-border/50 px-4 py-2 text-body-sm text-muted">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => p - 1)}
-            className="h-7 rounded-md border border-card-border px-2.5 text-foreground disabled:opacity-40"
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-2 sm:max-w-lg">
+        <label className="flex flex-col gap-1 text-body-sm font-medium text-foreground">
+          Country
+          <select
+            value={country}
+            onChange={(event) => {
+              setCountry(event.target.value);
+              setPage(1);
+            }}
+            className="min-w-0 rounded-lg border border-card-border bg-card px-3 py-2 text-body"
           >
-            Previous
-          </button>
-          <span>
-            Page {data?.page ?? page} of {data?.totalPages ?? 1}
-          </span>
-          <button
-            type="button"
-            disabled={page >= (data?.totalPages ?? 1)}
-            onClick={() => setPage((p) => p + 1)}
-            className="h-7 rounded-md border border-card-border px-2.5 text-foreground disabled:opacity-40"
+            <option value="">All countries</option>
+            {data?.filters?.countries.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-body-sm font-medium text-foreground">
+          Industry
+          <select
+            value={type}
+            onChange={(event) => {
+              setType(event.target.value);
+              setPage(1);
+            }}
+            className="min-w-0 rounded-lg border border-card-border bg-card px-3 py-2 text-body"
           >
-            Next
-          </button>
-        </div>
-      </section>
-    </PanelState>
+            <option value="">All industries</option>
+            {data?.filters?.sectorTypes.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <PanelState
+        loading={loading}
+        error={error}
+        onRetry={reload}
+        empty={rows.length === 0}
+        emptyText={country || type ? "No sectors match these filters." : "No sectors are for sale."}
+      >
+        <section className="rounded-xl border border-card-border bg-card shadow-card">
+          <p className="px-4 pt-3 text-body text-muted">
+            {formatCount(data?.totalItems ?? 0)} for sale. Open a sector to review it and buy with a
+            corporation you run.
+          </p>
+          <ul className="mt-2">
+            {rows.map((s) => {
+              const href = s.corporationId
+                ? `/corporation/${s.corporationSequentialId ?? s.corporationId}/sector/${s.id}`
+                : "/sectors";
+              return (
+                <li
+                  key={s.id}
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-card-border/50 px-4 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <Link
+                      href={href}
+                      className="text-body font-medium text-foreground hover:underline"
+                    >
+                      {s.sectorTypeLabel}
+                    </Link>
+                    <p className="truncate text-body-sm text-muted">
+                      {s.stateName} · {s.countryFlag} {s.countryName}
+                      {s.corporationName ? ` · ${s.corporationName}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-4 text-body-sm tabular-nums">
+                    <span className="text-muted">{formatAmount(s.revenueAnchor)} /day</span>
+                    {s.growthRate != null && (
+                      <span className={toneClass(s.growthRate)}>{pctText(s.growthRate)} /yr</span>
+                    )}
+                    {s.forSalePrice != null && (
+                      <span className="text-body font-semibold text-foreground">
+                        {formatAmount(s.forSalePrice)}
+                      </span>
+                    )}
+                    <Link
+                      href={href}
+                      className="inline-flex h-7 items-center rounded-md border border-primary bg-primary px-2.5 font-medium text-primary-foreground hover:bg-primary/90"
+                    >
+                      Review and buy
+                    </Link>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="flex items-center justify-between border-t border-card-border/50 px-4 py-2 text-body-sm text-muted">
+            <button
+              type="button"
+              disabled={currentPage <= 1}
+              onClick={() => setPage(currentPage - 1)}
+              className="h-7 rounded-md border border-card-border px-2.5 text-foreground disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <span>
+              Page {currentPage} of {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={currentPage >= totalPages}
+              onClick={() => setPage(currentPage + 1)}
+              className="h-7 rounded-md border border-card-border px-2.5 text-foreground disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </section>
+      </PanelState>
+    </div>
   );
 }
 

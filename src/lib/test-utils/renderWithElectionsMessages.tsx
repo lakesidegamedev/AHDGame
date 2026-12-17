@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { render, type RenderOptions } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import elections from "../../../messages/en/elections.json";
+import nav from "../../../messages/en/nav.json";
 import profile from "../../../messages/en/profile.json";
 
 /**
@@ -15,7 +16,7 @@ export function renderWithElectionsMessages(
   return render(ui, {
     ...options,
     wrapper: ({ children }) => (
-      <NextIntlClientProvider locale="en" messages={{ ...elections, ...profile }}>
+      <NextIntlClientProvider locale="en" messages={{ ...nav, ...elections, ...profile }}>
         {children}
       </NextIntlClientProvider>
     ),

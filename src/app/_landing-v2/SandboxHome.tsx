@@ -41,7 +41,11 @@ import { GlobePoster } from "./GlobePoster";
 import { useGlobeActivation } from "./useGlobeActivation";
 import { LaunchCountdown } from "./LaunchCountdown";
 import type { LaunchSchedule } from "@/lib/landing/rules/launchSchedule";
-import { LANDING_FOOTER_SECTIONS, LANDING_TRAY_LINKS } from "@/lib/landing/publicLinks";
+import {
+  ANDROID_BETA_APK_URL,
+  LANDING_FOOTER_SECTIONS,
+  LANDING_TRAY_LINKS,
+} from "@/lib/landing/publicLinks";
 import type { GovernmentType } from "@/lib/constants/countriesCore";
 import type { EraNation, EraTileKey } from "@/components/landing/eraThemes";
 import type { DiscordInviteStats } from "@/lib/discord/inviteStats";
@@ -117,9 +121,6 @@ const SECONDARY_BUTTON_CLASSES =
 
 const GHOST_BUTTON_CLASSES =
   "pointer-events-auto inline-flex items-center justify-center gap-1.5 rounded-lg px-4.5 h-11 text-body font-medium text-muted transition-all duration-150 hover:text-foreground active:scale-[0.98]";
-
-/** Public sideload mirror for the Android beta build;  */
-const ANDROID_BETA_APK_URL = "https://ops.lakesidegames.net/downloads/a-house-divided-0.3.1.apk";
 
 /** Opening view for an era that does not choose its own: the Mediterranean. */
 const GLOBE_ROTATION: [number, number, number] = [48, -30, 0];
@@ -706,7 +707,6 @@ export function SandboxHome({
                   sold on the game, so it belongs at the bottom of the read. */}
               <a
                 href={ANDROID_BETA_APK_URL}
-                download
                 target="_blank"
                 rel="noopener noreferrer"
                 className={GHOST_BUTTON_CLASSES}

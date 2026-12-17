@@ -15,7 +15,7 @@
  */
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render } from "@testing-library/react";
+import { renderWithElectionsMessages as render } from "@/lib/test-utils/renderWithElectionsMessages";
 import type { ElectionDetail } from "./ElectionDetailTypes";
 
 const generalPhaseProps: Record<string, unknown>[] = [];
