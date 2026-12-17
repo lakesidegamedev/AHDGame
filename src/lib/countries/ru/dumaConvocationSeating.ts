@@ -5,6 +5,10 @@
  */
 import { russianDumaElectoralLaw } from "./rules/dumaElectoralLaw";
 import { ObjectId, type ClientSession, type Db } from "mongodb";
+import {
+  declineLegislativeMandate,
+  loadLegislativeAbstention,
+} from "@/lib/elections/rules/legislativeAbstention";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { UnifiedCabinetMember } from "@/lib/db/types/unifiedCabinetMember";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
@@ -19,7 +23,11 @@ import {
   type RussianAssemblyOfficeArchive,
 } from "./assemblySeating";
 import { russianAssemblyOfficialId } from "./assemblyOfficialIdentity";
-import { planRussianDumaSeating, type RussianAssemblySeat } from "./rules/assemblySeating";
+import {
+  planRussianDumaSeating,
+  summarizeServingRussianMandates,
+  type RussianAssemblySeat,
+} from "./rules/assemblySeating";
 import { applyRussianAssemblyOwnerEligibility } from "./rules/assemblyOwnerEligibility";
 import { russianDumaConvocationOfficeCompatible } from "./rules/dumaConvocation";
 import { planRussianAssemblyVacancySeating } from "./rules/assemblyVacancySeating";
@@ -353,6 +361,7 @@ export async function materializeRussianDumaConvocationSeating(input: {
     const ever = new Set(latest.officialIds.map((id) => id.toHexString()));
     current = currentDuma.map((row) => {
       const nominee = nominees.get(row._id.toHexString());
+      const declined = row.legislativeAbstention;
       const ballot = receipt.ballots!.find(
         (ballot) =>
           ballot.seatId === row.constituencyId &&
@@ -362,10 +371,12 @@ export async function materializeRussianDumaConvocationSeating(input: {
         !nominee ||
         !ballot ||
         !ever.has(row._id.toHexString()) ||
-        row.isNPP !== nominee.isNpc ||
-        String(nominee.isNpc ? row.nppId : row.characterId) !== nominee.ownerId.toHexString() ||
-        !row.party ||
-        !row.characterName ||
+        (declined
+          ? declined.candidateId !== nominee.candidateId.toHexString()
+          : row.isNPP !== nominee.isNpc ||
+            String(nominee.isNpc ? row.nppId : row.characterId) !== nominee.ownerId.toHexString() ||
+            !row.party ||
+            !row.characterName) ||
         !row.state ||
         row.state !== ballot.regionId ||
         !row.seatSource
@@ -375,14 +386,14 @@ export async function materializeRussianDumaConvocationSeating(input: {
         candidateId: nominee.candidateId.toHexString(),
         ownerId: nominee.ownerId.toHexString(),
         isNpc: nominee.isNpc,
-        name: row.characterName,
-        party: row.party,
+        name: row.characterName ?? nominee.name,
+        party: declined?.partyId ?? row.party!,
         nominationParty: nominee.party,
         officeType: "dumaDeputy" as const,
         state: row.state,
         seatId: row.constituencyId!,
         electionId: ballot.id,
-        seatsHeld: row.seatsHeld ?? 1,
+        seatsHeld: declined?.seats ?? row.seatsHeld ?? 1,
         seatSource: row.seatSource,
       };
     });
@@ -434,6 +445,17 @@ export async function materializeRussianDumaConvocationSeating(input: {
     ? delta.retire.map((row) => russianAssemblyOfficialId(idPrefix, row.candidateId))
     : currentDuma.map((row) => row._id);
   const retired = physical.filter((row) => retireIds.some((id) => id.equals(row._id)));
+  const abstainingParties = (await loadLegislativeAbstention(db, ["RU"], session)).get("RU");
+  const declinedCandidateIds = new Set(
+    currentDuma.flatMap((row) =>
+      row.legislativeAbstention ? [row.legislativeAbstention.candidateId] : []
+    )
+  );
+  for (const seat of delta.insert) {
+    if (abstainingParties?.has(seat.party)) declinedCandidateIds.add(seat.candidateId);
+  }
+  const isDeclined = (seat: RussianAssemblySeat) => declinedCandidateIds.has(seat.candidateId);
+  const serving = summarizeServingRussianMandates(delta.seated, isDeclined);
   const officials = electedOfficialsCollection(db);
   if (retired.length) {
     await russianAssemblyOfficeArchivesCollection<RussianAssemblyOfficeArchive>(db).insertMany(
@@ -480,7 +502,12 @@ export async function materializeRussianDumaConvocationSeating(input: {
       delta.update.map((row) => ({
         updateOne: {
           filter: { _id: russianAssemblyOfficialId(idPrefix, row.candidateId), countryId: "RU" },
-          update: { $set: { seatsHeld: row.seatsHeld, updatedAt: now } },
+          update: {
+            $set: {
+              [isDeclined(row) ? "legislativeAbstention.seats" : "seatsHeld"]: row.seatsHeld,
+              updatedAt: now,
+            },
+          },
         },
       })),
       { session }
@@ -506,7 +533,12 @@ export async function materializeRussianDumaConvocationSeating(input: {
     updatedAt: now,
     termEnds: new Date(now.getTime() + (opening.termEndTurn - turn) * MS_PER_TURN),
   }));
-  if (added.length) await officials.insertMany(added, { session });
+  const occupants = added.map((row, index) =>
+    isDeclined(delta.insert[index])
+      ? declineLegislativeMandate(row, delta.insert[index].candidateId)
+      : row
+  );
+  if (occupants.length) await officials.insertMany(occupants, { session });
   const changed = new Set(
     [...delta.insert, ...delta.update, ...delta.retire].map(
       (row) => `${row.isNpc ? "npc" : "player"}:${row.ownerId}`
@@ -514,7 +546,7 @@ export async function materializeRussianDumaConvocationSeating(input: {
   );
   const owners = new Map<string, RussianAssemblySeat>();
   for (const row of delta.seated)
-    if (changed.has(`${row.isNpc ? "npc" : "player"}:${row.ownerId}`)) {
+    if (!isDeclined(row) && changed.has(`${row.isNpc ? "npc" : "player"}:${row.ownerId}`)) {
       const key = `${row.isNpc ? "npc" : "player"}:${row.ownerId}`;
       owners.set(key, { ...row, seatsHeld: (owners.get(key)?.seatsHeld ?? 0) + row.seatsHeld });
     }
@@ -571,7 +603,7 @@ export async function materializeRussianDumaConvocationSeating(input: {
           ? [formation.governingPartyId]
           : []
     );
-    const totalSeatsSupporting = Object.entries(delta.seatsByParty).reduce(
+    const totalSeatsSupporting = Object.entries(serving.seatsByParty).reduce(
       (sum, [party, count]) => sum + (supporting.has(party) ? count : 0),
       0
     );
@@ -581,7 +613,7 @@ export async function materializeRussianDumaConvocationSeating(input: {
         $set: {
           totalSeats: 450,
           majorityThreshold: 226,
-          seatsByParty: delta.seatsByParty,
+          seatsByParty: serving.seatsByParty,
           totalSeatsSupporting,
           lostMajority: totalSeatsSupporting < 226,
           updatedAt: now,
@@ -628,15 +660,21 @@ export async function materializeRussianDumaConvocationSeating(input: {
         : {}),
       createdAt: now,
       officialIds: [...(latest?.officialIds ?? []), ...added.map((row) => row._id)],
-      dumaSeats: delta.dumaSeats,
+      dumaSeats: delta.dumaSeats - serving.declinedDumaSeats,
       councilSeats: physical.filter(
-        (row) => row.countryId === "RU" && row.officeType === "federationCouncilMember"
+        (row) =>
+          row.countryId === "RU" &&
+          row.officeType === "federationCouncilMember" &&
+          !row.legislativeAbstention
       ).length,
-      dumaVacancies: delta.dumaVacancies,
+      dumaVacancies: delta.dumaVacancies + serving.declinedDumaSeats,
       councilVacancies:
         178 -
         physical.filter(
-          (row) => row.countryId === "RU" && row.officeType === "federationCouncilMember"
+          (row) =>
+            row.countryId === "RU" &&
+            row.officeType === "federationCouncilMember" &&
+            !row.legislativeAbstention
         ).length,
       unavailableWinners: delta.vacancies,
       deferredListIncreases: delta.deferredListIncreases,
