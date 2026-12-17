@@ -210,7 +210,7 @@ describe("processNppChairAutoRate", () => {
       nationalMetrics: null,
       regions: [],
       exchangeRate: undefined,
-      autonomyLevel: 0 as NppChairTurnInputs["autonomyLevel"],
+      autonomyLevel: "v0",
       chairName: undefined,
       enforceFomcRateBudget: true,
       bankUpdates: [],
@@ -220,6 +220,8 @@ describe("processNppChairAutoRate", () => {
       _id: "US",
       chairMode: "npp" as const,
       primeRate: 4,
+      chairCharacterId: null,
+      chairTermExpiresAtTurn: null,
       fomcTermStartedAtTurn: 100,
       rateChangesThisTerm: 15,
     };
