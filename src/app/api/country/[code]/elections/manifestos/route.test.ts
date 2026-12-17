@@ -12,6 +12,7 @@ vi.mock("@/lib/api/requireAuth", () => ({
 }));
 
 import { GET } from "./route";
+import { manifestoCampaignId } from "@/lib/elections/manifestos/campaignId";
 import { MAX_MANIFESTO_ELECTION_IDS } from "@/lib/db/types/manifesto";
 
 const CHARACTER_ID = new ObjectId();
@@ -140,13 +141,56 @@ describe("GET /api/country/[code]/elections/manifestos", () => {
     expect(manifestoFind).not.toHaveBeenCalled();
   });
 
-  it("rejects a country other than the UK", async () => {
+  it("rejects a country without manifesto campaigns", async () => {
     getDbMock.mockResolvedValue(fakeDb({}).db);
     const res = await GET(
-      request("us", String(new ObjectId())),
-      params("us") as unknown as { params: Promise<{ code: string }> }
+      request("jp", String(new ObjectId())),
+      params("jp") as unknown as { params: Promise<{ code: string }> }
     );
     expect(res.status).toBe(400);
+  });
+
+  it("publishes the same Canadian pledges in both regions and keeps drafts private", async () => {
+    const ontario = { _id: new ObjectId(), electionType: "caCommons", endTurn: 100 };
+    const quebec = { ...ontario, _id: new ObjectId() };
+    const campaignId = manifestoCampaignId("CA", ontario);
+    const parties = [{ sequentialId: 2, name: "Liberals" }];
+    const pledge = "ca.manifesto.public-housing";
+    const publicRows = [
+      { electionId: campaignId, party: "2", pledges: [{ catalogEntryId: pledge }] },
+    ];
+    const toCursor = <T>(rows: T[]) => ({ toArray: async () => rows });
+    const manifestosFind = vi.fn().mockReturnValue(toCursor(publicRows));
+    getDbMock.mockResolvedValue({
+      collection: (name: string) => {
+        if (name === "elections") return { find: () => toCursor([ontario, quebec]) };
+        if (name === "manifestos") return { find: manifestosFind };
+        if (name === "politicalParties")
+          return {
+            findOne: async () => null,
+            find: () => toCursor(parties),
+          };
+        throw new Error(`unexpected collection ${name}`);
+      },
+    });
+
+    const ids = [ontario, quebec].map((election) => String(election._id));
+    const res = await GET(
+      request("ca", ids.join(",")),
+      params("ca") as unknown as { params: Promise<{ code: string }> }
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(manifestosFind).toHaveBeenCalledWith(
+      { countryId: "CA", electionId: { $in: [campaignId] }, lockedAt: { $type: "date" } },
+      expect.anything()
+    );
+    for (const id of ids) {
+      expect(body.manifestos[id]).toBeNull();
+      expect(body.published[id]).toEqual([
+        { partyId: "2", partyName: "Liberals", pledges: [pledge] },
+      ]);
+    }
   });
 
   /**

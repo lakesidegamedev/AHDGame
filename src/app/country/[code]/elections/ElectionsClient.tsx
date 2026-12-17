@@ -40,6 +40,12 @@ import { ManifestoFlavorBar } from "@/components/uk/elections/ManifestoFlavorBar
 import { buildCommonsCarveUpSlices } from "@/lib/countries/uk/elections/commonsCarveUp";
 import { ELECTION_STATE_NAMES } from "@/app/elections/electionsHelpers";
 import { isCommonsGeneralElection } from "@/lib/utils/electionLabels";
+import {
+  hasManifestoCampaign,
+  nationalManifestoKey,
+  usesNationalManifesto,
+  usesPublicCampaignManifestos,
+} from "@/lib/elections/manifestos/campaigns";
 
 import {
   electionsHref,
@@ -253,12 +259,25 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
   // Derived from the UNFILTERED list on purpose: the bars are the same whatever
   // the viewer has filtered to, so keying off `filtered` would refetch the whole
   // batch on every filter click.
-  const manifestoElectionIds = useMemo(() => {
-    if (!countryHasFeature("ukUi", countryId)) return [];
-    return elections
-      .filter((e) => isCommonsGeneralElection(e.electionType) && e.candidates.length > 0)
-      .map((e) => e.id);
-  }, [countryId, elections]);
+  const manifestoCampaigns = useMemo(() => {
+    if (!hasSession) return [];
+    if (countryHasFeature("ukUi", countryId)) {
+      return elections.filter(
+        (e) => isCommonsGeneralElection(e.electionType) && e.candidates.length > 0
+      );
+    }
+    const campaigns = new Map<string, ElectionDisplay>();
+    for (const election of elections) {
+      if (!hasManifestoCampaign(countryId, election.electionType)) continue;
+      if (election.status !== "active" && election.status !== "upcoming") continue;
+      const key = usesNationalManifesto(countryId)
+        ? nationalManifestoKey(countryId, election)
+        : election.id;
+      if (key && !campaigns.has(key)) campaigns.set(key, election);
+    }
+    return [...campaigns.values()];
+  }, [countryId, elections, hasSession]);
+  const manifestoElectionIds = manifestoCampaigns.map(({ id }) => id);
   const manifestos = useCountryManifestos(code, manifestoElectionIds);
 
   const sections = useMemo(() => buildOfficeSections(countryId, filtered), [countryId, filtered]);
@@ -382,6 +401,17 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
               onContest={(contest) => navigate({ contest }, "replace")}
               onView={(view) => navigate({ view }, "push")}
             />
+
+            {usesPublicCampaignManifestos(countryId) &&
+              manifestoCampaigns.map((election) => (
+                <ManifestoFlavorBar
+                  key={election.id}
+                  countryCode={code}
+                  electionId={election.id}
+                  data={manifestos}
+                  authoringClosed={election.status === "active" && election.inPrimary === false}
+                />
+              ))}
 
             {composition && compositionChamber && (
               <ChamberComposition
