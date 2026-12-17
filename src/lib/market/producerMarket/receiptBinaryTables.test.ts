@@ -138,6 +138,26 @@ describe("binary receipt tables", () => {
     expect(roundTrip(fixed!)).toStrictEqual(JSON.parse(JSON.stringify(rows)));
   });
 
+  it("keeps no columns from a wider row when every optional value disappears", () => {
+    const rows = Array.from({ length: 240 }, (_, i) => {
+      switch (i % 5) {
+        case 0:
+          return { id: "a", units: i, active: true };
+        case 1:
+          return { id: "b", units: undefined, active: false };
+        case 2:
+          return { id: undefined, units: undefined, active: undefined };
+        case 3:
+          return { active: true };
+        default:
+          return { units: i, id: "c" };
+      }
+    });
+    const chunks = encodeBinaryTable(rows, undefined, undefined, "orders")!;
+    expect(roundTrip(chunks)).toStrictEqual(JSON.parse(JSON.stringify(rows)));
+    expect(chunks).toStrictEqual(encodeBinaryTable(rows));
+  });
+
   it("starts a new dictionary before a single large list crosses the header budget", () => {
     const shared = ["x".repeat(1_750_000)];
     const other = ["y".repeat(1_750_000)];
