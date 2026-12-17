@@ -7,6 +7,7 @@ import type { CorporateSector, Corporation } from "./types/corporation";
 const unsupported = new Error("Use the MongoDB decoder");
 const Type = BSON.BSONType;
 const CACHE_SIZE = 1 << 16;
+const FIELD_CACHE_SIZE = 1 << 13;
 
 // Projected turn documents repeat millions of short field names, commodity names
 // and book IDs. The slot is only a hint. Compare every ASCII byte before
@@ -38,7 +39,8 @@ function readDocument(
   end: number,
   array: boolean,
   depth: number,
-  names: string[]
+  names: string[],
+  fields: string[]
 ): BSON.Document {
   if (depth > 10 || end - start < 5 || bytes[end - 1] !== 0) throw unsupported;
   // Large projections have many optional fields in varying orders. Build
@@ -48,12 +50,40 @@ function readDocument(
   const result: BSON.Document = array ? [] : wide ? Object.create(null) : {};
   let index = 0;
   let offset = start + 4;
+  let previous = 0;
   while (offset < end - 1) {
     const type = bytes[offset++];
     const keyStart = offset;
-    while (offset < end - 1 && bytes[offset] !== 0) offset++;
-    if (offset >= end - 1) throw unsupported;
-    const key = array ? index++ : readText(bytes, keyStart, offset, names);
+    let key: number | string;
+    if (array) {
+      key = index++;
+      while (offset < end - 1 && bytes[offset] !== 0) offset++;
+      if (offset >= end - 1) throw unsupported;
+    } else {
+      // Adjacent documents often repeat fields in the same order. Predict
+      // the name from its predecessor and prefix to avoid a separate scan
+      // for its terminator. Check every byte and the terminator on a hit.
+      const field = (previous ^ (bytes[offset] << 6) ^ bytes[offset + 1]) & (FIELD_CACHE_SIZE - 1);
+      const expected = fields[field];
+      let matched = 0;
+      if (expected && offset + expected.length < end - 1 && bytes[offset + expected.length] === 0) {
+        while (
+          matched < expected.length &&
+          bytes[offset + matched] === expected.charCodeAt(matched)
+        )
+          matched++;
+      }
+      if (expected && matched === expected.length) {
+        key = expected;
+        offset += matched;
+      } else {
+        while (offset < end - 1 && bytes[offset] !== 0) offset++;
+        if (offset >= end - 1) throw unsupported;
+        key = readText(bytes, keyStart, offset, names);
+        if (key.length <= 64 && key.length === offset - keyStart) fields[field] = key;
+      }
+      previous = (bytes[keyStart] << 3) + (key.length << 8) + bytes[offset - 1];
+    }
     offset++;
     let value: unknown;
     switch (type) {
@@ -78,7 +108,15 @@ function readDocument(
       case Type.array: {
         const length = bytes.readInt32LE(offset);
         if (length < 5 || offset + length >= end) throw unsupported;
-        value = readDocument(bytes, offset, offset + length, type === Type.array, depth + 1, names);
+        value = readDocument(
+          bytes,
+          offset,
+          offset + length,
+          type === Type.array,
+          depth + 1,
+          names,
+          fields
+        );
         offset += length;
         break;
       }
@@ -116,11 +154,12 @@ function decodeSnapshots<
 >(rows: (Uint8Array | T)[]): T[] {
   if (rows.every((row): row is T => !(row instanceof Uint8Array))) return rows;
   const names = new Array<string>(CACHE_SIZE);
+  const fields = new Array<string>(FIELD_CACHE_SIZE);
   return rows.map((row) => {
     if (!(row instanceof Uint8Array)) return row;
     if (Buffer.isBuffer(row) && row.length >= 5 && row.readInt32LE(0) === row.length) {
       try {
-        return readDocument(row, 0, row.length, false, 0, names) as T;
+        return readDocument(row, 0, row.length, false, 0, names, fields) as T;
       } catch (error) {
         if (error !== unsupported && !(error instanceof RangeError)) throw error;
       }
