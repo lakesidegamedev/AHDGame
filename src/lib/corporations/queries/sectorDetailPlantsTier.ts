@@ -1,4 +1,5 @@
 /** The plants-tier panels of the sector detail view. */
+import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { Character } from "@/lib/db/types/character";
 import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
@@ -41,7 +42,11 @@ import {
   validCostPlusBasis,
 } from "@/lib/market/costPlusPricing/rules";
 import { isStorable } from "@/lib/market/inventory";
-import { resolveCountryPrimeRate } from "@/lib/corporations/sectorGrowthCost";
+import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporationsClient";
+import {
+  resolveCountryPrimeRate,
+  resolveCountryPrimeRatesFromBanks,
+} from "@/lib/corporations/sectorGrowthCost";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 import { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
 import {
@@ -60,7 +65,11 @@ import {
   buildAdviceOutputMultiplier,
   buildDemandProducer,
 } from "@/lib/corporations/rules/buildDemandProducers";
-import { sizeBuildDemand, fullMixBuildRoom } from "@/lib/corporations/rules/buildDemandCapacity";
+import {
+  sizeBuildDemand,
+  fullMixBuildRoom,
+  indexBuildDemandProducers,
+} from "@/lib/corporations/rules/buildDemandCapacity";
 import { deliveredFraction } from "@/lib/corporations/buildDelivery";
 import { expansionOperatingReserve } from "@/lib/corporations/investment/expansion/rules";
 import { runningFlowsPerTurn } from "@/lib/corporations/rules/operatingReserve";
@@ -97,6 +106,7 @@ import type { TechCorpView } from "@/lib/constants/techTree/selectorsTables";
 import type { EffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import type { StateMetricMarginContribution } from "@/lib/corporations/stateMetricMarginTypes";
 import type { OwnershipMarginTerms } from "@/lib/nationalization/ownershipMarginTerms";
+import { resolvePlantBuildPriceScale } from "@/lib/corporations/rules/capacityEconomy";
 import { loadPlantBuildPriceScale } from "@/lib/corporations/plantBuildPriceScale";
 import {
   resolveCapexLivePriceMap,
@@ -159,6 +169,7 @@ export async function buildSectorDetailPlantsTier({
   ownershipTerms,
   crisisMarginPenalty,
   thisSectorMultipliers,
+  centralBanks,
 }: {
   shouldRedact: boolean;
   publicFinancialFog: boolean;
@@ -217,7 +228,7 @@ export async function buildSectorDetailPlantsTier({
     weight: number;
     priceImpact: number;
   }[];
-  allStates: WithId<State>[];
+  allStates: Pick<State, "_id" | "countryId" | "name" | "gdp">[];
   commodityPrices: WithId<CommodityPrice>[];
   allSectorsRaw: WithId<CorporateSector>[];
   siblingFxByCurrency: Map<CurrencyCode, number>;
@@ -441,6 +452,7 @@ export async function buildSectorDetailPlantsTier({
   thisSectorMultipliers: Partial<
     Record<"iron" | "coal" | "oil" | "rare_earth" | "timber" | "natural_gas", number>
   >;
+  centralBanks?: CentralBank[];
 }) {
   const marketMode = await getMarketSystemMode();
   const plantsEnabled = marketAtLeast(marketMode, "plants");
@@ -524,7 +536,9 @@ export async function buildSectorDetailPlantsTier({
             (rows) => rows[0] ?? null
           )
         : Promise.resolve(null),
-      resolveCountryPrimeRate(db, sectorCountryId),
+      resolveCountryPrimeRatesFromBanks([sectorCountryId], centralBanks ?? []).get(
+        sectorCountryId
+      ) ?? resolveCountryPrimeRate(db, sectorCountryId),
       loadReachableBooks(db, currentTurn),
       loadFundedBuildDemand(db, gameState, true),
       bankLoansCollection(db).findOne(
@@ -551,7 +565,9 @@ export async function buildSectorDetailPlantsTier({
             (shares) => shares.attackerSharePercent
           )
         : Promise.resolve(marketShare),
-      loadPlantBuildPriceScale(db),
+      governorConfig
+        ? Promise.resolve(resolvePlantBuildPriceScale(governorConfig.plantBuildPriceScale))
+        : loadPlantBuildPriceScale(db),
     ]);
 
     if (isFundedWorld) {
@@ -591,10 +607,19 @@ export async function buildSectorDetailPlantsTier({
         turn: latestSourcingNetwork?.turn ?? null,
       });
     }
+    const stateById = new Map(allStates.map((candidate) => [candidate._id, candidate]));
+    const stateCountry = new Map(
+      allStates.map((candidate) => [candidate._id, candidate.countryId])
+    );
     const nationalMarketShare =
       buildNationalDominanceShareBySectorId({
-        sectors: allSectorsRaw,
-        stateById: new Map(allStates.map((candidate) => [candidate._id, candidate])),
+        sectors: allSectorsRaw.filter(
+          (candidate) =>
+            candidate.sectorType === sector.sectorType &&
+            ((candidate.countryId ?? stateCountry.get(candidate.stateId)) === sectorCountryId ||
+              candidate.stateId === sector.stateId)
+        ),
+        stateById,
         exchangeRatesByCurrency: siblingFxByCurrency,
       }).get(sector._id.toString()) ?? 0;
     // Same governor bounds the turn processor resolves (turn/corporation
@@ -664,8 +689,15 @@ export async function buildSectorDetailPlantsTier({
     // weighted expansion appetite or latent price-cap demand above.
     // Include all output competitors, not just this state/type cell. Reachable
     // goods clear nationally and several sector types can make the same commodity.
-    const stateCountry = new Map(
-      allStates.map((candidate) => [candidate._id, candidate.countryId])
+    const supplyCommodities = Object.entries(effectiveSupply)
+      .filter(([, rate]) => (rate ?? 0) > 0)
+      .map(([commodity]) => commodity as CommodityType);
+    const relevantProducerTypes = new Set<string>(
+      OPERATING_SECTOR_TYPES.filter((type) =>
+        getSectorStrategies(type, true).some((strategy) =>
+          supplyCommodities.some((commodity) => (strategy.supply[commodity] ?? 0) > 0)
+        )
+      )
     );
     const outputContext = {
       techEnabled: techTreesEnabled,
@@ -679,18 +711,26 @@ export async function buildSectorDetailPlantsTier({
       supply: effectiveRates.supply,
       owner: corporation,
     });
-    const existingProducers = allSectorsRaw.map((candidate) =>
-      buildDemandProducer({
-        ...outputContext,
-        sector: candidate,
-        countryId: stateCountry.get(candidate.stateId),
-        owner:
-          candidate.corporationId.toString() === corporation._id.toString()
-            ? corporation
-            : corpByIdForLookup.get(candidate.corporationId.toString()),
-        hardwareInputReliefStartTurn: gameState?.hardwareInputReliefStartTurn,
-      })
-    );
+    const existingProducers = allSectorsRaw
+      .filter(
+        (candidate) =>
+          relevantProducerTypes.has(candidate.sectorType) &&
+          (candidate.stateId === sector.stateId ||
+            (candidate.countryId ?? stateCountry.get(candidate.stateId)) === sectorCountryId)
+      )
+      .map((candidate) =>
+        buildDemandProducer({
+          ...outputContext,
+          sector: candidate,
+          countryId: stateCountry.get(candidate.stateId),
+          owner:
+            candidate.corporationId.toString() === corporation._id.toString()
+              ? corporation
+              : corpByIdForLookup.get(candidate.corporationId.toString()),
+          hardwareInputReliefStartTurn: gameState?.hardwareInputReliefStartTurn,
+        })
+      );
+    const existingProducerIndex = indexBuildDemandProducers(existingProducers);
     const sizedDemand = buildDemand
       ? sizeBuildDemand({
           rows: buildDemand,
@@ -699,6 +739,7 @@ export async function buildSectorDetailPlantsTier({
           stateId: sector.stateId,
           countryId: sectorCountryId,
           producers: existingProducers,
+          producerIndex: existingProducerIndex,
         })
       : undefined;
     const currentDemand = Object.entries(effectiveSupply)
@@ -735,6 +776,7 @@ export async function buildSectorDetailPlantsTier({
         stateId: sector.stateId,
         countryId: sectorCountryId,
         producers: existingProducers,
+        producerIndex: existingProducerIndex,
       });
     const measuredDemandGapUnits = currentDemand ? fullMixBuildRoom(sizingRows) : null;
     // Existing debt needs a repayment budget, which this operating scenario

@@ -10,6 +10,8 @@ import { getCorporateSectorsCollection } from "@/lib/db/collections/corporateSec
 import { getCorporationsCollection } from "@/lib/db/collections/corporations";
 import { getStatesCollection } from "@/lib/db/collections/states";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
+import { indexBuildDemandProducers } from "./rules/buildDemandCapacity";
+import { registerSectorCacheInvalidator } from "./sectorSnapshotCache";
 
 export interface BuildDemandScope {
   commodities: Set<CommodityType>;
@@ -17,15 +19,61 @@ export interface BuildDemandScope {
   countries: Set<string>;
 }
 
-export async function loadBuildDemandProducers(db: Db, scope?: BuildDemandScope) {
-  // Include alternate recipes and both sides of any retool in every industry.
-  const types =
-    scope &&
-    OPERATING_SECTOR_TYPES.filter((type) =>
-      getSectorStrategies(type, true).some((strategy) =>
-        [...scope.commodities].some((commodity) => (strategy.supply[commodity] ?? 0) > 0)
-      )
-    );
+const PRODUCER_CACHE_TTL_MS = 60_000;
+const producerCache = new WeakMap<
+  Db,
+  Map<
+    string,
+    {
+      expiresAt: number;
+      promise: Promise<ReturnType<typeof buildProducerPayload>>;
+    }
+  >
+>();
+
+registerSectorCacheInvalidator((db) => {
+  producerCache.delete(db);
+});
+
+function buildProducerPayload(args: {
+  state: {
+    currentTurn?: number;
+    startingYear?: number;
+    sectorTechTreesEnabled?: boolean;
+    preset?: string;
+    hardwareInputReliefStartTurn?: number;
+  } | null;
+  preset: string;
+  producers: ReturnType<typeof buildDemandProducer>[];
+}) {
+  return {
+    state: args.state,
+    preset: args.preset,
+    producers: args.producers,
+    producerIndex: indexBuildDemandProducers(args.producers),
+  };
+}
+
+function filterProducerPayload(
+  base: ReturnType<typeof buildProducerPayload>,
+  scope?: BuildDemandScope
+) {
+  if (!scope) return base;
+  const filtered = base.producers.filter(
+    (p) => scope.states.has(p.stateId) || (p.countryId ? scope.countries.has(p.countryId) : false)
+  );
+  return {
+    state: base.state,
+    preset: base.preset,
+    producers: filtered,
+    producerIndex: indexBuildDemandProducers(filtered),
+  };
+}
+
+async function loadBuildDemandProducersUncached(
+  db: Db,
+  types?: (typeof OPERATING_SECTOR_TYPES)[number][]
+) {
   const [state, candidates, regions] = await Promise.all([
     (await getGameStateCollection(db)).findOne(
       { _id: "current" },
@@ -59,20 +107,13 @@ export async function loadBuildDemandProducers(db: Db, scope?: BuildDemandScope)
     (await getStatesCollection(db)).find({}, { projection: { _id: 1, countryId: 1 } }).toArray(),
   ]);
   const byRegion = new Map(regions.map((region) => [region._id, region.countryId]));
-  const sectors = scope
-    ? candidates.filter(
-        (s) =>
-          scope.states.has(s.stateId) ||
-          scope.countries.has(byRegion.get(s.stateId) ?? s.countryId ?? "")
-      )
-    : candidates;
   const owners =
-    state?.sectorTechTreesEnabled && sectors.length > 0
+    state?.sectorTechTreesEnabled && candidates.length > 0
       ? await (
           await getCorporationsCollection(db)
         )
           .find(
-            { _id: { $in: sectors.map((s) => s.corporationId) } },
+            { _id: { $in: candidates.map((s) => s.corporationId) } },
             {
               projection: {
                 type: 1,
@@ -88,20 +129,50 @@ export async function loadBuildDemandProducers(db: Db, scope?: BuildDemandScope)
   const legacyTech = await loadLegacyTechContext(db, {
     startingYear: state?.startingYear,
   });
-  return {
-    state,
-    preset,
-    producers: sectors.map((sector) =>
-      buildDemandProducer({
-        sector,
-        owner: byOwner.get(sector.corporationId.toString()),
-        countryId: byRegion.get(sector.stateId),
-        techEnabled: state?.sectorTechTreesEnabled === true,
-        legacyTech,
-        turn: state?.currentTurn ?? 0,
-        preset,
-        hardwareInputReliefStartTurn: state?.hardwareInputReliefStartTurn,
-      })
-    ),
-  };
+  const producers = candidates.map((sector) =>
+    buildDemandProducer({
+      sector,
+      owner: byOwner.get(sector.corporationId.toString()),
+      countryId: byRegion.get(sector.stateId),
+      techEnabled: state?.sectorTechTreesEnabled === true,
+      legacyTech,
+      turn: state?.currentTurn ?? 0,
+      preset,
+      hardwareInputReliefStartTurn: state?.hardwareInputReliefStartTurn,
+    })
+  );
+  return buildProducerPayload({ state, preset, producers });
+}
+
+export async function loadBuildDemandProducers(db: Db, scope?: BuildDemandScope) {
+  const now = Date.now();
+  let dbCache = producerCache.get(db);
+  if (!dbCache) {
+    dbCache = new Map();
+    producerCache.set(db, dbCache);
+  }
+  // Cache by producer sector-type set (not narrow state/country filter) so
+  // toggling country chips or ownership filters reuses the same snapshot.
+  // Include alternate recipes and both sides of any retool in every industry.
+  const types = scope
+    ? OPERATING_SECTOR_TYPES.filter((type) =>
+        getSectorStrategies(type, true).some((strategy) =>
+          [...scope.commodities].some((commodity) => (strategy.supply[commodity] ?? 0) > 0)
+        )
+      )
+    : undefined;
+  const typesKey = types ? types.join(",") : "*";
+  const cached = dbCache.get(typesKey);
+  if (cached && cached.expiresAt > now) {
+    return filterProducerPayload(await cached.promise, scope);
+  }
+
+  const promise = loadBuildDemandProducersUncached(db, types).catch((err) => {
+    if (producerCache.get(db)?.get(typesKey)?.promise === promise) {
+      producerCache.get(db)?.delete(typesKey);
+    }
+    throw err;
+  });
+  dbCache.set(typesKey, { expiresAt: now + PRODUCER_CACHE_TTL_MS, promise });
+  return filterProducerPayload(await promise, scope);
 }

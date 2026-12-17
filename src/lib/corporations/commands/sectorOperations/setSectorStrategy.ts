@@ -1,4 +1,5 @@
 import { withCorporateOfficerOrCeo } from "@/lib/api/corporations/corporateOfficerAuth";
+import { invalidateSectorSnapshotCache } from "@/lib/corporations/sectorSnapshotCache";
 import { isCorporateOfficer } from "@/lib/corporations/rules/corporateOfficers";
 import { quoteSectorRetool } from "./quoteSectorRetool";
 import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
@@ -295,6 +296,8 @@ export async function retoolOwnedSector(
     );
     await distributeConversionSpread(db, feeInCorp, corpCcy, sectorCcy);
   }
+
+  invalidateSectorSnapshotCache(db);
 
   return NextResponse.json({
     success: true,

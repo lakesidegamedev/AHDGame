@@ -1,4 +1,5 @@
 import { withCorporateOfficerOrCeo } from "@/lib/api/corporations/corporateOfficerAuth";
+import { invalidateSectorSnapshotCache } from "@/lib/corporations/sectorSnapshotCache";
 import { currentAutopilotProposal } from "@/lib/corporations/autopilotProposal";
 import { loadFoundingStrategies } from "./foundingStrategies";
 import {
@@ -615,6 +616,8 @@ export async function expandSector(request: Request, { params }: RouteParams) {
             expansionSpread.to
           );
         }
+
+        invalidateSectorSnapshotCache(db);
 
         return NextResponse.json(
           {

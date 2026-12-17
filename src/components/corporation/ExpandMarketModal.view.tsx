@@ -577,7 +577,7 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                   )}
 
                   {plantsMode && !confirming && activeSuggestion && (
-                    <div className="sticky bottom-0 -mx-4 border-t border-card-border bg-card/95 px-4 pb-1 pt-3 backdrop-blur sm:-mx-6 sm:px-6">
+                    <div className="sticky bottom-0 -mx-4 border-t border-card-border bg-card px-4 pb-1 pt-3 sm:-mx-6 sm:px-6">
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
                           <p className="truncate text-body-sm font-semibold text-foreground">
