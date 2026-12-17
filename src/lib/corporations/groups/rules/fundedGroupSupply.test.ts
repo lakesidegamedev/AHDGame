@@ -331,35 +331,39 @@ describe("fundedGroupSupply rules and TS/Rust parity", () => {
     );
   });
 
-  it("reconciles own transfers, group priority, and external market fills when external supply covers the remainder", () => {
-    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
-    const s = buildScenario("members", true);
-    // Abundant external supply (150) so sisterFactory buys 20 own + 60 group priority + 20 external = 100.
-    const extMill = s.economyInput.producers.find((p) => p.id === "mill-ext")!;
-    extMill.capacityUnits = 150;
-    const result = advanceProducerEconomy(s.economyInput);
+  it.each(["no group", "another group"])(
+    "reconciles own, priority and outside deliveries when the outside supplier belongs to %s",
+    (membership) => {
+      vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
+      const s = buildScenario("members", true);
+      // Abundant external supply (150) so sisterFactory buys 20 own + 60 group priority + 20 external = 100.
+      const extMill = s.economyInput.producers.find((p) => p.id === "mill-ext")!;
+      extMill.capacityUnits = 150;
+      const result = advanceProducerEconomy(s.economyInput);
 
-    const summary = summarizeFundedGroupSupply({
-      turn: 50,
-      tradeReceipt: result.tradeReceipt,
-      membersByRootId: s.membersByRootId,
-      rootByCorpId: s.rootByCorpId,
-      policyByRootId: s.policyByRootId,
-      reservationMetaByOrderId: s.groupPlan.reservationMetaByOrderId,
-      blockedLanesByRoot: s.groupPlan.blockedLanesByRoot,
-    }).get(s.rootId)!;
-    const autoRow = summary.byMember.find((m) => m.memberId === s.sisterAutoId)!;
+      if (membership === "another group") s.rootByCorpId.set(s.outsideSteelId, "different-root");
+      const summary = summarizeFundedGroupSupply({
+        turn: 50,
+        tradeReceipt: result.tradeReceipt,
+        membersByRootId: s.membersByRootId,
+        rootByCorpId: s.rootByCorpId,
+        policyByRootId: s.policyByRootId,
+        reservationMetaByOrderId: s.groupPlan.reservationMetaByOrderId,
+        blockedLanesByRoot: s.groupPlan.blockedLanesByRoot,
+      }).get(s.rootId)!;
+      const autoRow = summary.byMember.find((m) => m.memberId === s.sisterAutoId)!;
 
-    expect(autoRow.ownTransferUnits).toBeCloseTo(20, 6);
-    expect(autoRow.groupPriorityUnits).toBeCloseTo(60, 6);
-    expect(autoRow.externalMarketUnits).toBeCloseTo(20, 6);
-    expect(autoRow.totalInputUnits).toBeCloseTo(100, 6);
-    expect(reconcileGroupFundedSupplyChannels(autoRow)).toBeCloseTo(autoRow.totalInputUnits, 9);
-    expect(reconcileGroupFundedSupplyChannels(summary.totals)).toBeCloseTo(
-      summary.totals.totalInputUnits,
-      9
-    );
-  });
+      expect(autoRow.ownTransferUnits).toBeCloseTo(20, 6);
+      expect(autoRow.groupPriorityUnits).toBeCloseTo(60, 6);
+      expect(autoRow.externalMarketUnits).toBeCloseTo(20, 6);
+      expect(autoRow.totalInputUnits).toBeCloseTo(100, 6);
+      expect(reconcileGroupFundedSupplyChannels(autoRow)).toBeCloseTo(autoRow.totalInputUnits, 9);
+      expect(reconcileGroupFundedSupplyChannels(summary.totals)).toBeCloseTo(
+        summary.totals.totalInputUnits,
+        9
+      );
+    }
+  );
 
   it("creates zero reservations and logs policy_independent when policy is independent", () => {
     const s = buildScenario("independent", true);
