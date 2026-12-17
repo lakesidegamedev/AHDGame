@@ -10,10 +10,12 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { createNewsPost } from "@/lib/news/commands/newsCommands";
 import { getNewsFeed } from "@/lib/news/queries/newsQueries";
 import { changeMediaWriter, listMediaBylines } from "@/lib/news/mediaBylines";
+import { listPartyByline } from "@/lib/news/partyBylines";
 import { isWireNewsCategory } from "@/lib/news/types";
 
 const createPostSchema = z.object({
   publisherId: z.string().length(24).optional(),
+  partyPublisherId: z.string().length(24).optional(),
   title: z.string().max(100).trim().optional(),
   content: z.string().min(1).max(1000).trim(),
   feedType: z.enum(["article", "advertisement"]).default("article"),
@@ -29,9 +31,12 @@ async function handleGET(request: Request) {
     if (searchParams.get("view") === "bylines") {
       const auth = await requireBasicAuth();
       if (!auth.ok) return auth.response;
-      return NextResponse.json({
-        companies: await listMediaBylines(await getDb(), auth.user.userId),
-      });
+      const db = await getDb();
+      const [companies, party] = await Promise.all([
+        listMediaBylines(db, auth.user.userId),
+        listPartyByline(db, auth.user.userId),
+      ]);
+      return NextResponse.json({ companies, party });
     }
     const limitRaw = Number.parseInt(searchParams.get("limit") ?? "20", 10);
     const offsetRaw = Number.parseInt(searchParams.get("offset") ?? "0", 10);

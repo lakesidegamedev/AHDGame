@@ -1,3 +1,4 @@
+import { resolvePartyByline } from "@/lib/news/partyBylines";
 import { activeNewsCharacter } from "@/lib/news/activeNewsCharacter";
 import { resolveMediaByline } from "@/lib/news/mediaBylines";
 import { emitTxStrict } from "@/lib/financialTxLog/emit";
@@ -35,6 +36,7 @@ interface CreateNewsPostInput {
   content: string;
   feedType: NewsFeedType;
   publisherId?: string;
+  partyPublisherId?: string;
   imageUrl?: string;
 }
 
@@ -72,7 +74,15 @@ export async function createNewsPost(
 
 async function createNewsPostInTransaction(
   db: Db,
-  { userId, title, content, feedType, publisherId, imageUrl: imageUrlRaw }: CreateNewsPostInput,
+  {
+    userId,
+    title,
+    content,
+    feedType,
+    publisherId,
+    partyPublisherId,
+    imageUrl: imageUrlRaw,
+  }: CreateNewsPostInput,
   submittedAt: Date
 ): Promise<{ post: NewsPostView }> {
   const character = await activeNewsCharacter(db, userId);
@@ -80,9 +90,16 @@ async function createNewsPostInTransaction(
     throw forbidden("Character required to post");
   }
 
+  if (publisherId && partyPublisherId) throw badRequest("Choose a single publisher.");
   if (publisherId && feedType !== "article")
     throw badRequest("Company bylines are for articles only.");
-  const publisher = publisherId ? await resolveMediaByline(db, character, publisherId) : undefined;
+  if (partyPublisherId && feedType !== "article")
+    throw badRequest("Party bylines are for articles only.");
+  const publisher = partyPublisherId
+    ? await resolvePartyByline(db, character, partyPublisherId)
+    : publisherId
+      ? await resolveMediaByline(db, character, publisherId)
+      : undefined;
 
   const forexEnabled = await isForexEnabled();
   const homeCurrency = getHomeCurrency(character, await getGameStatePresetOrDefault(db));
@@ -258,7 +275,6 @@ export async function editNewsPost(
     throw badRequest("Your post contains prohibited language and cannot be submitted.");
   }
 
-  if (post.publisher) await resolveMediaByline(db, character, post.publisher.id);
   const nextTitle = title && title.length > 0 ? title : undefined;
   const now = new Date();
 
@@ -279,7 +295,16 @@ export async function editNewsPost(
   if (Object.keys(unset).length > 0) {
     update.$unset = unset;
   }
-  await newsPostsCollection(db).updateOne({ _id: postOid }, update);
+  const publisher = post.publisher;
+  if (publisher?.kind === "party") {
+    await withSessionDb(db, async (db) => {
+      await resolvePartyByline(db, character, publisher.id);
+      await newsPostsCollection(db).updateOne({ _id: postOid }, update);
+    });
+  } else {
+    if (publisher) await resolveMediaByline(db, character, publisher.id);
+    await newsPostsCollection(db).updateOne({ _id: postOid }, update);
+  }
 
   // Rebuild the view the same way finishNewsPost does — reuse the border fetch.
   const updatedPost: NewsPost = { ...post, content, editedAt: now, updatedAt: now };
