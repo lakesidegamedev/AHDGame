@@ -83,3 +83,71 @@
     animation: results-called-flash 800ms ease-out 1;
   }
 }
+
+/* Winter holiday navbar flair: 3D coin-flip logo medallion + twinkling lights.
+   Animations are gated behind prefers-reduced-motion: no-preference. */
+
+.ahd-coin-scene {
+  display: inline-block;
+  perspective: 260px;
+}
+
+.ahd-coin-card {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  border-radius: 9999px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ahd-coin-card {
+    transition: transform 850ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+}
+
+.ahd-coin-card.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.ahd-coin-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+}
+
+.ahd-coin-back {
+  transform: rotateY(180deg);
+  background: radial-gradient(circle at 50% 45%, #fffdf8 0%, #f3efe6 100%);
+}
+
+@keyframes ahd-holiday-twinkle {
+  0%,
+  100% {
+    opacity: 0.42;
+    transform: scale(0.92);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  70% {
+    opacity: 0.78;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ahd-holiday-bulb {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ahd-holiday-twinkle var(--ahd-twinkle-dur, 3.4s) ease-in-out
+      var(--ahd-twinkle-delay, 0s) infinite;
+  }
+}

@@ -34,6 +34,7 @@ import {
 import { resolveEraCopy } from "@/lib/marketing/eraCopy";
 import type { MarketedWorld } from "@/lib/marketing/marketedWorld";
 import { CookieSettingsLink } from "@/components/CookieSettingsLink";
+import { HolidayLightsStrip } from "@/components/navbar/HolidayLightsStrip";
 import { CrtCountdown, useCrtCountdown } from "./CrtCountdown";
 import { BroadcastBackdrop, BroadcastHeadline, BroadcastTierKey } from "./BroadcastHero";
 import { EraExplainerLink } from "./EraExplainerLink";
@@ -746,7 +747,8 @@ export function SandboxHome({
         </section>
 
         {/* Footer: site navigation + tagline + image attributions */}
-        <footer className="border-t border-card-border bg-card-muted/30">
+        <footer className="relative border-t border-card-border bg-card-muted/30">
+          <HolidayLightsStrip position="top" variant="footer" />
           <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8">
             <nav
               aria-label={t("landing.footer.navLabel")}
