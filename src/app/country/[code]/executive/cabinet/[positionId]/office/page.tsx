@@ -139,6 +139,13 @@ const TradeEmbargoPanel = dynamic(
   () => import("./components/TradeEmbargoPanel").then((m) => ({ default: m.TradeEmbargoPanel })),
   { loading: PanelFallback }
 );
+const ForeignOperationsPanel = dynamic(
+  () =>
+    import("./components/ForeignOperationsPanel").then((m) => ({
+      default: m.ForeignOperationsPanel,
+    })),
+  { loading: PanelFallback }
+);
 const PeacePanel = dynamic(
   () => import("./components/PeacePanel").then((m) => ({ default: m.PeacePanel })),
   { loading: PanelFallback }
@@ -500,11 +507,18 @@ export default function CabinetOfficePage() {
                   )}
 
                   {isTrade && (
-                    <TradeEmbargoPanel
-                      countryId={countryId as CountryId}
-                      canAct={canAct}
-                      actionsRemaining={data.member?.ministerialActions ?? 0}
-                    />
+                    <>
+                      <TradeEmbargoPanel
+                        countryId={countryId as CountryId}
+                        canAct={canAct}
+                        actionsRemaining={data.member?.ministerialActions ?? 0}
+                      />
+                      <ForeignOperationsPanel
+                        countryId={countryId as CountryId}
+                        canAct={canAct}
+                        onUpdate={refetch}
+                      />
+                    </>
                   )}
 
                   {mechanics.emergency && (

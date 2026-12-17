@@ -14,15 +14,16 @@ type Restriction = {
   ticker: string | null;
   sectorType: OperatingSectorType;
 };
-const endpoint = "/api/world/trade/foreign-operations";
+const endpoint = "/api/world/trade/embargoes?view=foreign-operations";
 
-/** Mount only when every operation and transfer path enforces the policy. */
 export function ForeignOperationsPanel({
   countryId,
   canAct,
+  onUpdate,
 }: {
   countryId: CountryId;
   canAct: boolean;
+  onUpdate?: () => void;
 }) {
   const [rows, setRows] = useState<Restriction[]>([]);
   const [query, setQuery] = useState("");
@@ -31,13 +32,13 @@ export function ForeignOperationsPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const refresh = async () => {
-    const response = await fetch(`${endpoint}?country=${countryId}`, { cache: "no-store" });
+    const response = await fetch(`${endpoint}&country=${countryId}`, { cache: "no-store" });
     if (!response.ok) throw new Error("Could not load company restrictions.");
     const data = await response.json();
     setRows(data.results);
   };
   useEffect(() => {
-    void fetch(`${endpoint}?country=${countryId}`, { cache: "no-store" })
+    void fetch(`${endpoint}&country=${countryId}`, { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : Promise.reject()))
       .then((data) => setRows(data.results))
       .catch(() => setError("Could not load company restrictions."));
@@ -78,8 +79,10 @@ export function ForeignOperationsPanel({
         throw new Error(
           typeof data.error === "string" ? data.error : "Could not update the restriction."
         );
+      onUpdate?.();
       await refresh();
       setQuery("");
+      setMatches([]);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not update the restriction.");
     } finally {

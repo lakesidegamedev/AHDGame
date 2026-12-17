@@ -17,7 +17,7 @@ export async function loadNppForeignOperationMarkets(
 ): Promise<Map<string, Set<string>>> {
   const policies = await foreignOperationsRestrictionsCollection(db)
     .find({
-      $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gt: turn } }],
+      $or: [{ expiresTurn: null }, { expiresTurn: { $gt: turn } }],
     })
     .toArray();
   const result = new Map<string, Set<string>>();

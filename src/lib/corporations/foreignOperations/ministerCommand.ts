@@ -27,7 +27,7 @@ const policySchema = z
   })
   .strict();
 
-/** Prepared command for standing restrictions, held until all entry paths are covered. */
+/** Authorize a standing restriction and debit its cabinet action in one transaction. */
 export async function setForeignOperationPolicyByMinister(request: Request) {
   try {
     const auth = await requireAuthWithCharacter();

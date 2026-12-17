@@ -28,7 +28,7 @@ describe("foreign operation restrictions panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lift" }));
     await waitFor(() =>
       expect(fetcher).toHaveBeenCalledWith(
-        "/api/world/trade/foreign-operations",
+        "/api/world/trade/embargoes?view=foreign-operations",
         expect.objectContaining({
           method: "POST",
           body: expect.stringContaining('"enabled":false'),
@@ -61,7 +61,7 @@ describe("foreign operation restrictions panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Restrict" }));
     await waitFor(() =>
       expect(fetcher).toHaveBeenCalledWith(
-        "/api/world/trade/foreign-operations",
+        "/api/world/trade/embargoes?view=foreign-operations",
         expect.objectContaining({
           method: "POST",
           body: expect.stringContaining('"corporationId":"foreign"'),
