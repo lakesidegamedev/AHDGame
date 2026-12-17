@@ -108,7 +108,7 @@ describe("legislated corporate operating limits", () => {
     const memory = createInMemoryDb();
     const db = memory as unknown as Db;
     memory.seed("corporations", [{ _id: company, name: "Example Industries", countryId: "UK" }]);
-    memory.seed("corporateSectors", [site()]);
+    memory.seed("corporateSectors", [{ ...site() }]);
     memory.seed("states", [{ _id: "ca", countryId: "US" }]);
     const targetCorporationId = company.toHexString();
     expect(
