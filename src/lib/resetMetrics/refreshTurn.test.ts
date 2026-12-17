@@ -1,6 +1,6 @@
 import { appendMetricHistory } from "./rules/history";
 import { describe, expect, it, vi } from "vitest";
-import type { Db } from "mongodb";
+import { BSON, type Db } from "mongodb";
 import type { GameState } from "@/lib/db/types/gameState";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { buildOpeningMetricSnapshots1991 } from "./seedOpening1991";
@@ -345,6 +345,32 @@ describe("v2 metric turn persistence shell", () => {
       })
     ).toEqual({ boards: 83, advanced: 73, replayed: 10 });
     expect(db.collectionMocks.resetMetricSnapshots!.bulkWrite.mock.calls[0]![0]).toHaveLength(73);
+  });
+
+  it("uses the same guarded writes for raw and already decoded metric boards", async () => {
+    const rows = boards.map((board) => BSON.serialize({ ...board, asOfTurn: 12 }));
+    const decoded = rows.map((row) => BSON.deserialize(row));
+    async function writes(stored: BSON.Document[] | Buffer[]) {
+      const db = createMockDb();
+      const snapshots = db.collection("resetMetricSnapshots");
+      snapshots.find.mockReturnValue({ toArray: vi.fn().mockResolvedValue(stored) });
+      snapshots.bulkWrite.mockResolvedValue({ matchedCount: rows.length });
+      await refreshResetMetricSnapshotsTurn({
+        db: db as unknown as Db,
+        gameState: { ...state, currentTurn: 13 },
+        turn: 13,
+        ownerReadings: ownerReadings(
+          boards.map((board) => ({ ...board, asOfTurn: 12 })),
+          13
+        ),
+        ready,
+      });
+      const calls = db.collectionMocks.resetMetricSnapshots!;
+      expect(calls.find.mock.calls[0]![1].raw).toBe(true);
+      expect(calls.bulkWrite).toHaveBeenCalledOnce();
+      return calls.bulkWrite.mock.calls[0];
+    }
+    expect(await writes(rows)).toStrictEqual(await writes(decoded));
   });
 
   it("appends history in the existing bulk write on the separate 12-turn cadence", async () => {
