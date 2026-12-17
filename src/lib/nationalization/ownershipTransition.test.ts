@@ -174,6 +174,33 @@ describe("nationalizeSector", () => {
     expect(result.nationalCorporationId).toEqual(natCorpId);
   });
 
+  it("rejects taking a foreign site in the designated province before compensation", async () => {
+    const donorId = new ObjectId();
+    const sectorId = new ObjectId();
+    await setup({ natCorpId: new ObjectId(), donorId, sectorId });
+    db.collectionMocks.corporations.findOne.mockResolvedValue({
+      _id: donorId,
+      name: "Foreign operator",
+      countryId: "US",
+    });
+    db.collection("cabinetSettings");
+    db.collectionMocks.cabinetSettings.findOne.mockResolvedValue({ targetRegionId: "CN-HD" });
+    const { nationalizeSector } = await import("./ownershipTransition");
+    const { debitTreasuryCompensation } = await import("./treasury");
+    const { SpecialEconomicZoneProtectionError } = await import("./specialEconomicZone");
+
+    await expect(
+      nationalizeSector(db as unknown as Db, {
+        countryId: "CN",
+        sectorId,
+        tier: "fair",
+        consequence: CONSEQ,
+      })
+    ).rejects.toBeInstanceOf(SpecialEconomicZoneProtectionError);
+    expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
+    expect(debitTreasuryCompensation).not.toHaveBeenCalled();
+  });
+
   it("stamps absorbedAtTurn on the re-parented sector (re-privatization cooldown anchor)", async () => {
     const natCorpId = new ObjectId();
     const donorId = new ObjectId();

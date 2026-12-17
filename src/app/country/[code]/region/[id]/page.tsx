@@ -27,6 +27,7 @@ import { getRegionCensusData } from "@/lib/seeds/regionCensusData";
 import { regionUrl as buildRegionUrl, regionApprovalUrl, countryUrl } from "@/lib/urls";
 import { StatePageTabs } from "@/components/StatePageTabs";
 import { RegionHeader } from "@/components/state/RegionHeader";
+import { activeSpecialEconomicZone } from "@/lib/nationalization/specialEconomicZone";
 import { SenateAppointmentButton } from "@/components/governors/SenateAppointmentButton";
 import { getVacantUSSenateClasses } from "@/lib/governors/senateVacancy";
 import { getBucketProfileForRegion } from "@/lib/demographics/bucketProfile";
@@ -542,6 +543,7 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
   const viewerPartyIdForRegion = isSameCountry(userData?.character, { countryId })
     ? (userData?.character?.party ?? null)
     : null;
+  const isSpecialEconomicZone = (await activeSpecialEconomicZone(db, countryId)) === stateId;
 
   return (
     <div className="min-h-screen bg-background">
@@ -597,6 +599,15 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
           }}
           currentParty={currentParty}
         />
+
+        {isSpecialEconomicZone && (
+          <div className="rounded-xl border border-card-border bg-card px-4 py-3 text-body">
+            <strong>Special Economic Zone</strong>
+            <p className="text-muted">
+              Foreign operations in this province are protected from nationalization.
+            </p>
+          </div>
+        )}
 
         {senateVacancies.length > 0 && (
           <section
