@@ -6,6 +6,7 @@
  * with a unit yields a larger share of that unit's votes.
  */
 
+import { ideologyReactionVoteWeight } from "@/lib/parties/rules/ideologyReaction";
 import {
   homeDivisionMultiplier,
   primaryStateSwing,
@@ -246,6 +247,9 @@ export function distributeVotesByGroupLevelAllocation(
       // UK manifesto policy-popularity factor. Off by default:
       // when no map is supplied the lookup falls back to 1.0 (no effect).
       const manifestoMult = options?.manifestoMultipliers?.[ec.party]?.[unit.id] ?? 1;
+      const ideologyReactionMult = options?.isGeneralElection
+        ? ideologyReactionVoteWeight(ec.ideologyReaction, demoEP, demoSP)
+        : 1;
       const w = Math.max(
         0,
         appeal *
@@ -265,6 +269,7 @@ export function distributeVotesByGroupLevelAllocation(
           regionalMult *
           partyInfluenceMult *
           manifestoMult *
+          ideologyReactionMult *
           (1 + (ec.targetedAdBonuses?.[unit.id] ?? 0))
       );
       weights[ec.candidateId] = w;

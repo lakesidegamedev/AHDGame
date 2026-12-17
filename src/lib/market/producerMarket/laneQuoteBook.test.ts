@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { compileLaneQuoteBooks, laneDemandExcept, quoteProducerOnLaneBook } from "./laneQuoteBook";
+import {
+  compileLaneQuoteBooks,
+  laneDemandExcept,
+  quoteProducerOnLaneBook,
+  quoteProducersOnLaneBooks,
+} from "./laneQuoteBook";
 import { quoteProducer } from "./producerQuotes";
 import { indexQuoteVolumes, quoteVolumesExcept } from "./productionPlan";
 
@@ -49,6 +54,63 @@ function market(bids: Level[], asks: Level[]) {
 }
 
 describe("compiled lane quotes in price-only mode", () => {
+  it("keeps seller scores aligned across early returns, close bids and missing native rows", () => {
+    const own = level("seller", 10, 1.25);
+    const { book, exactQuote } = market(
+      [level("buyer", 10, 2), level("second", 8, 1)],
+      [own, level("other", 10, 0.125)]
+    );
+    const make = (bid: number, priceOnly: boolean) => {
+      const input = { ...opening, referenceUnitPrice: bid, priceOnly, buyerTieBreak: true };
+      return {
+        input,
+        book,
+        sellerAccountId: "seller",
+        ownPrice: own.unitPrice,
+        ownUnits: own.units,
+        exact: () => exactQuote("seller", own, input),
+      };
+    };
+    const first = make(10, true);
+    const requests = [
+      { ...first, book: undefined },
+      first,
+      make(9, false),
+      { ...first, input: { ...first.input, offeredUnits: 0 } },
+      make(7, true),
+    ];
+    const expected = requests.map(({ input, book, sellerAccountId, ownPrice, ownUnits, exact }) =>
+      quoteProducerOnLaneBook(input, book, sellerAccountId, ownPrice, ownUnits, exact)
+    );
+    const batch = quoteProducersOnLaneBooks(requests, (_candidates, _demand, jobs) => {
+      expect(jobs).toHaveLength(3 * 11);
+      // Mark the first price as close, then fall back to JS for a nonfinite
+      // second score and a missing third score.
+      const q = expected[1];
+      return new Float64Array([
+        q.unitPrice,
+        q.expectedSoldUnits,
+        q.expectedProfit,
+        -Infinity,
+        1,
+        q.unitPrice,
+        q.expectedSoldUnits,
+        q.expectedProfit,
+        1,
+        0,
+        0,
+        NaN,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+      ]);
+    });
+    expect(batch).toStrictEqual(expected);
+  });
+
   it("keeps the selected price without rebuilding fractional supply estimates", () => {
     const own = level("seller", 10, 1.25);
     const asks = [own, ...Array.from({ length: 1_000 }, (_, i) => level("other", 20 + i, 0.1))];

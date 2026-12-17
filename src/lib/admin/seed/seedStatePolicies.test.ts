@@ -6,6 +6,7 @@
  * so a state's enacted redistricting authority must survive the sweep.
  */
 import { MECHANICAL_RETAINED_IDS } from "@/lib/mechanicalLaws/legislation";
+import { HOUSE_SIZE_LAW_ID } from "@/lib/countries/us/elections/rules/houseSize";
 import { describe, expect, it, vi } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { seedStatePolicies } from "./seedStatePolicies";
@@ -43,7 +44,11 @@ describe("seedStatePolicies — stale sweep", () => {
       .legislationTypeId!.$nin!.filter((id) => id.startsWith("us_"))
       .sort();
     expect(keptOldUs).toEqual(
-      [...REDISTRICT_IDS, ...MECHANICAL_RETAINED_IDS.filter((id) => id.startsWith("us_"))].sort()
+      [
+        ...REDISTRICT_IDS,
+        HOUSE_SIZE_LAW_ID,
+        ...MECHANICAL_RETAINED_IDS.filter((id) => id.startsWith("us_")),
+      ].sort()
     );
   });
 });

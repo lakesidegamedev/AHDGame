@@ -29,6 +29,14 @@ const declareWarSpy = vi.fn().mockResolvedValue({ conflict: {}, joined: false })
 vi.mock("@/lib/military/declareWar", () => ({
   declareWar: (...a: unknown[]) => declareWarSpy(...a),
 }));
+vi.mock("@/lib/military/warDeclarationTargets", () => ({
+  listWarDeclarationTargets: vi.fn().mockResolvedValue([
+    { countryId: "UK", economyOnly: false },
+    { countryId: "CN", economyOnly: false },
+    { countryId: "JP", economyOnly: true },
+    { countryId: "DE", economyOnly: false },
+  ]),
+}));
 
 describe("applyLegislationEffect", () => {
   let db: MockDb;

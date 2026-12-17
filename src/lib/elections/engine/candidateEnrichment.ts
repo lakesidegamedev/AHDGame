@@ -3,6 +3,10 @@
  */
 import { clampPercentStatOr as clampPercentStat } from "@/lib/numeric/rules";
 import { combinedAds } from "@/lib/campaignTargeting/rules";
+import {
+  activeIdeologyReaction,
+  type ActiveIdeologyReaction,
+} from "@/lib/parties/rules/ideologyReaction";
 
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -54,6 +58,7 @@ export interface EnrichmentParty {
   socialPosition: number;
   chairId?: ObjectId | null;
   regimeStatus?: PoliticalParty["regimeStatus"];
+  ideologyShiftBaseline?: PoliticalParty["ideologyShiftBaseline"];
 }
 
 const ENRICHMENT_PARTY_PROJECTION = {
@@ -64,6 +69,7 @@ const ENRICHMENT_PARTY_PROJECTION = {
   socialPosition: 1,
   chairId: 1,
   regimeStatus: 1,
+  ideologyShiftBaseline: 1,
 } as const;
 
 /** Load the party table once for every country sharing a vote sweep. */
@@ -237,6 +243,7 @@ export async function fetchEnrichedCandidates(
   candidates: ElectionCandidate[],
   options?: {
     includePartyPositions?: boolean;
+    ideologyReactionTurn?: number;
     countryId?: CountryId;
     /** Preloaded `loadEnrichmentParties(db, countryId)`; skips the per-call read. */
     parties?: EnrichmentParty[];
@@ -277,6 +284,21 @@ export async function fetchEnrichedCandidates(
       .filter((p) => typeof p.abbreviation === "string" && p.abbreviation.length > 0)
       .map((p) => [String(p.sequentialId), p.abbreviation as string])
   );
+
+  const partyReactions = new Map<string, ActiveIdeologyReaction>();
+  if (options?.ideologyReactionTurn !== undefined) {
+    for (const party of parties) {
+      const reaction = activeIdeologyReaction(
+        party.ideologyShiftBaseline,
+        {
+          economicPosition: party.economicPosition,
+          socialPosition: party.socialPosition,
+        },
+        options.ideologyReactionTurn
+      );
+      if (reaction) partyReactions.set(String(party.sequentialId), reaction);
+    }
+  }
 
   const partyPositions = options?.includePartyPositions
     ? new Map(
@@ -431,6 +453,7 @@ export async function fetchEnrichedCandidates(
       ? clampedPoliticalInfluence
       : Math.max(0, nationalInfluence);
     const partyPos = partyPositions.get(c.party);
+    const ideologyReaction = partyReactions.get(c.party);
 
     // OPS regime weighting: pluck the regime status (if any) and resolve a
     // per-candidate multiplier. Non-OPS resolves to 1.0; independents (no
@@ -476,6 +499,7 @@ export async function fetchEnrichedCandidates(
       // values degrade to neutral 1.0x in the formula.
       ...(typeof c.support === "number" ? { support: c.support } : {}),
       ...(partyPos && { partyEcon: partyPos.econ, partySocial: partyPos.social }),
+      ...(ideologyReaction ? { ideologyReaction } : {}),
       ...(regimeStatus !== undefined ? { regimeStatus } : {}),
     };
   });

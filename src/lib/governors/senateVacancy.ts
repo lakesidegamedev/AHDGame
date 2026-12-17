@@ -11,17 +11,29 @@ export function isFilledOfficial(official: Pick<ElectedOfficial, "characterId" |
   return Boolean(official?.characterId || official?.nppId);
 }
 
+/** A deliberately unseated mandate is held open for its elected term. */
+export function canAppointToSenateSeat(
+  official: Pick<ElectedOfficial, "characterId" | "nppId" | "legislativeAbstention"> | null
+) {
+  return !isFilledOfficial(official) && !official?.legislativeAbstention;
+}
+
 export async function getVacantUSSenateClasses(db: Db, state: string) {
   const officials = await electedOfficialsCollection(db)
     .find({ ...officialsCountryScope("US"), officeType: "senate", state })
-    .project<Pick<ElectedOfficial, "senateClass" | "characterId" | "nppId">>({
+    .project<
+      Pick<ElectedOfficial, "senateClass" | "characterId" | "nppId" | "legislativeAbstention">
+    >({
       senateClass: 1,
       characterId: 1,
       nppId: 1,
+      legislativeAbstention: 1,
     })
     .toArray();
   const filled = new Set(
-    officials.filter(isFilledOfficial).map((official) => official.senateClass)
+    officials
+      .filter((official) => !canAppointToSenateSeat(official))
+      .map((official) => official.senateClass)
   );
 
   return US_SENATE_2020.flatMap((seat) =>

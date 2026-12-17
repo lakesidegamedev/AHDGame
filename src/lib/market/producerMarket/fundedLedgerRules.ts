@@ -12,7 +12,7 @@
  * Pure: settlement outcomes in, ledger rows out.
  */
 import { COMMODITY_TYPES } from "@/lib/constants/commodities";
-import { commodityStateKey } from "./laneKey";
+import { commodityStateKey, memoizeMarketLane } from "./laneKey";
 /** Settled funded supply and demand per turn, read by the price phase. */
 export const PRODUCER_MARKET_OUTCOMES = "producerMarketOutcomes";
 
@@ -76,14 +76,16 @@ export function fundedLedgerRows(input: {
       stateId == null && countryId
         ? commodityStateKey(commodity, `country:${countryId}`)
         : commodityStateKey(commodity, stateId);
+    const cached = rows.get(key);
+    if (cached) return cached;
     const r =
-      rows.get(key) ??
-      (stateId == null && countryId
+      stateId == null && countryId
         ? { commodity, stateId, countryId, supply: 0, demand: 0 }
-        : { commodity, stateId, supply: 0, demand: 0 });
+        : { commodity, stateId, supply: 0, demand: 0 };
     rows.set(key, r);
     return r;
   };
+  const stateRow = memoizeMarketLane((commodity, stateId) => row(commodity, stateId));
   const bookState = (book: string) => (book.startsWith("state:") ? book.slice(6) : null);
   const stateOfAccount = memoizedLocation(input.stateOfAccount);
   const countryOfAccount = input.countryOfAccount && memoizedLocation(input.countryOfAccount);
@@ -100,13 +102,16 @@ export function fundedLedgerRows(input: {
     if (!(demand > 0)) continue;
     const stateId = bookState(o.book) ?? stateOfAccount(o.accountId);
     const countryId = stateId == null ? countryOfAccount?.(o.accountId) : null;
-    row(o.commodity, stateId, countryId).demand += demand * input.unitScale;
+    const ledger =
+      stateId == null ? row(o.commodity, stateId, countryId) : stateRow(o.commodity, stateId);
+    ledger.demand += demand * input.unitScale;
   }
   for (const p of input.products)
     if (Number.isFinite(p.offeredUnits) && p.offeredUnits > 0) {
       const stateId = bookState(p.book) ?? stateOfProducer(p.producerId);
-      row(p.commodity, stateId, stateId == null ? p.countryId : null).supply +=
-        p.offeredUnits * input.unitScale;
+      const ledger =
+        stateId == null ? row(p.commodity, stateId, p.countryId) : stateRow(p.commodity, stateId);
+      ledger.supply += p.offeredUnits * input.unitScale;
     }
   return [...rows.values()].sort((a, b) =>
     a.commodity !== b.commodity

@@ -19,6 +19,9 @@ import { applyOrganizationBuild } from "@/lib/parties/rules/organizationBucket";
 import { ORG_BUILD_UNITS_PER_CLICK } from "@/lib/constants/partyOrg";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { partyStrengthPressureCollection } from "@/lib/db/repositories/partyStrengthPressure";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import type { GameState } from "@/lib/db/types/gameState";
+import { organizationOpeningRefusal } from "@/lib/parties/rules/organizationOpening";
 
 /**
  * Canonical Build Org projection, shared by the
@@ -71,7 +74,7 @@ export type BuildOrgPreviewResult =
     }
   | {
       ok: false;
-      reason: "no-presence" | "auth" | "insufficient-funds";
+      reason: "no-presence" | "auth" | "insufficient-funds" | "opening-delay";
       message: string;
     };
 
@@ -95,12 +98,32 @@ export interface ComputeBuildOrgPreviewParams {
    * `resolveSpenderScope` falls back otherwise.
    */
   preferredScope?: "state" | "national-targeted";
+  world?: Pick<GameState, "currentTurn" | "preIteration"> | null;
 }
 
 export async function computeBuildOrgPreview(
   db: Db,
-  { countryId, upperRegionId, spenderParty, authUser, preferredScope }: ComputeBuildOrgPreviewParams
+  {
+    countryId,
+    upperRegionId,
+    spenderParty,
+    authUser,
+    preferredScope,
+    world,
+  }: ComputeBuildOrgPreviewParams
 ): Promise<BuildOrgPreviewResult> {
+  const clock =
+    world === undefined
+      ? await gameStateCollection(db).findOne(
+          { _id: "current" },
+          { projection: { currentTurn: 1, preIteration: 1 } }
+        )
+      : world;
+  const openingRefusal = organizationOpeningRefusal(
+    clock?.currentTurn,
+    clock?.preIteration?.active
+  );
+  if (openingRefusal) return { ok: false, reason: "opening-delay", message: openingRefusal };
   // The spender row MAY be absent (seed deliberately omits e.g. CDU in Bayern).
   // Project from a virtual 0% row so the preview matches the POST's bootstrap —
   // read-only, no mutation. Presence (checked next) is the real gate.

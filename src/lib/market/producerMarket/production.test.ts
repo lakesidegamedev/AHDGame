@@ -43,6 +43,29 @@ const accounts = [
 ];
 
 describe("plant opening checks", () => {
+  it("keeps all opening balances available after a cash limit scales the plan", () => {
+    const inputStock = [
+      { commodity: "energy", units: 25, value: 10 },
+      { commodity: "energy", units: 0, value: 0 },
+      { commodity: "energy", units: 75, value: 30 },
+    ];
+    // After 10 upkeep, cash covers half of 20 wages plus 100 missing energy.
+    // The opening stock is enough for that entire half run.
+    const result = advanceProducerEconomy({
+      turn: 1,
+      accounts: [{ id: "corp", cash: 70 }, ...accounts.slice(1)],
+      producers: [plant({ inputStock })],
+    });
+    expect(result.producers[0]).toMatchObject({
+      producedUnits: 50,
+      plannedUnits: 50,
+      purchases: 0,
+      inputsConsumed: 40,
+      labourPaid: 10,
+    });
+    expect(inputStock.map((row) => row.units)).toEqual([25, 0, 75]);
+  });
+
   it("allows sibling plants to share recipes and rejects duplicates within a plant", () => {
     const first = plant({ id: "a" });
     const second = plant({ id: "b" });
@@ -1051,6 +1074,50 @@ describe("receipt-backed production", () => {
     });
     expect(result.producers.find((p) => p.id === "steel")!.purchases).toBe(0);
   });
+  it("records arrivals in recipe order before consuming merged stock and new purchases", () => {
+    const result = advanceProducerEconomy({
+      turn: 1,
+      accounts,
+      producers: [
+        plant({
+          inputs: [
+            ...plant().inputs,
+            { commodity: "steel", unitsPerOutput: 1, book: "world", maximumUnitPrice: 2 },
+          ],
+          inputStock: [
+            { commodity: "steel", units: 200, value: 120 },
+            { commodity: "energy", units: 40, value: 10 },
+            { commodity: "energy", units: 10, value: 5 },
+          ],
+        }),
+      ],
+      externalOffers: [
+        {
+          id: "fuel",
+          accountId: "supplier",
+          commodity: "energy",
+          book: "world",
+          units: 150,
+          unitPrice: 1,
+        },
+      ],
+      carryLossByCommodity: { steel: 0 },
+    });
+    expect(result.producers[0]).toMatchObject({
+      producedUnits: 100,
+      purchases: 150,
+      inputsConsumed: 225,
+      inputReceipts: [
+        { commodity: "energy", neededUnits: 200, arrivedUnits: 200, missingUnits: 0 },
+        { commodity: "steel", neededUnits: 100, arrivedUnits: 200, missingUnits: 0 },
+      ],
+      inputStock: [
+        { commodity: "steel", units: 100, value: 60 },
+        { commodity: "energy", units: 0, value: 0 },
+      ],
+    });
+  });
+
   it("can run a partial batch entirely from this site's purchased inputs", () => {
     const result = advanceProducerEconomy({
       turn: 1,

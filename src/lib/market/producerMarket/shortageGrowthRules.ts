@@ -13,6 +13,7 @@
  *
  * Pure: settled order outcomes in, pressure per book out; pressure in, growth out.
  */
+import { memoizeMarketLane } from "./laneKey";
 import { OUTPUT_GROW_STEP } from "./outputResponseRules";
 
 export const SHORTAGE_GROWTH_CAP = 2;
@@ -39,16 +40,17 @@ export function bookPressure(
   }[]
 ): Record<string, number> {
   const totals = new Map<string, { asked: number; delivered: number }>();
+  const lookup = memoizeMarketLane((commodity, book) => {
+    const key = bookKey(commodity, book);
+    const total = totals.get(key) ?? { asked: 0, delivered: 0 };
+    totals.set(key, total);
+    return total;
+  });
   for (const o of outcomes) {
     const req = positive(o.requestedUnits);
     const firstChoice = Math.max(0, req - Math.min(req, positive(o.spilloverRequestedUnits)));
     if (firstChoice === 0) continue;
-    const k = bookKey(o.commodity, o.book);
-    let total = totals.get(k);
-    if (!total) {
-      total = { asked: 0, delivered: 0 };
-      totals.set(k, total);
-    }
+    const total = lookup(o.commodity, o.book);
     total.asked += firstChoice;
     total.delivered += Math.min(firstChoice, positive(o.deliveredUnits));
   }

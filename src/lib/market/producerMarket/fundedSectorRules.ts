@@ -23,6 +23,7 @@ import { demandThrottleFactor } from "@/lib/turn/corporation/rules/demandThrottl
 import { restartProductionFactor } from "@/lib/turn/corporation/rules/restartRun";
 import { computeSectorOutputUnits } from "@/lib/turn/corporation/sectorOutputUnits";
 
+import type { CorporateSector } from "@/lib/db/types/corporationSector";
 import type { SiteCostParts } from "@/lib/corporations/rules/costBreakdown";
 import {
   computeRevenueEffects,
@@ -329,44 +330,38 @@ function fundedPlantsPnl(
   daily: ((anchorPerTurn: number) => number) | number,
   turnsPerDay: number
 ) {
-  return {
-    ...(receipt.turn != null ? { turn: receipt.turn } : {}),
-    ...(result.fundedRevenueEffects
-      ? {
-          salesRevenue: fundedDailyValue(result.fundedSalesRevenue ?? 0, daily, turnsPerDay),
-          revenueEffects: result.fundedRevenueEffects.map((line) => ({
-            key: line.key,
-            label: line.label,
-            amount: fundedDailyValue(line.amount, daily, turnsPerDay),
-          })),
-          subsidyReceived: fundedDailyValue(result.fundedSubsidyReceived ?? 0, daily, turnsPerDay),
-        }
-      : {}),
-    revenue: fundedDailyValue(result.hourlyRevenue, daily, turnsPerDay),
-    profit: fundedDailyValue(result.hourlyRevenue - result.costs, daily, turnsPerDay),
-    totalCost: fundedDailyValue(result.costs, daily, turnsPerDay),
-    compliance: fundedDailyValue(result.fundedComplianceCost ?? 0, daily, turnsPerDay),
-    source: "funded" as const,
-    stockAddedAtCost: fundedDailyValue(receipt.unsoldProductionCost ?? 0, daily, turnsPerDay),
-    transitionSupport: fundedDailyValue(receipt.transitionSupport ?? 0, daily, turnsPerDay),
-    managementOverhead: fundedDailyValue(
-      result.costParts?.managementOverhead ?? 0,
-      daily,
-      turnsPerDay
-    ),
-    dominanceCost: fundedDailyValue(result.costParts?.dominanceCost ?? 0, daily, turnsPerDay),
-    growthCost: fundedDailyValue(result.hourlyGrowthCost, daily, turnsPerDay),
-    ...((receipt.internalSupplyIncome ?? 0) > 0
-      ? {
-          internalSupplyIncome: fundedDailyValue(receipt.internalSupplyIncome!, daily, turnsPerDay),
-        }
-      : {}),
-    ...((receipt.internalSupplyCharge ?? 0) > 0
-      ? {
-          internalSupplyCharge: fundedDailyValue(receipt.internalSupplyCharge!, daily, turnsPerDay),
-        }
-      : {}),
-  };
+  const pnl: Partial<NonNullable<CorporateSector["plantsPnl"]>> = {};
+  if (receipt.turn != null) pnl.turn = receipt.turn;
+  if (result.fundedRevenueEffects) {
+    pnl.salesRevenue = fundedDailyValue(result.fundedSalesRevenue ?? 0, daily, turnsPerDay);
+    pnl.revenueEffects = result.fundedRevenueEffects.map((line) => ({
+      key: line.key,
+      label: line.label,
+      amount: fundedDailyValue(line.amount, daily, turnsPerDay),
+    }));
+    pnl.subsidyReceived = fundedDailyValue(result.fundedSubsidyReceived ?? 0, daily, turnsPerDay);
+  }
+  pnl.revenue = fundedDailyValue(result.hourlyRevenue, daily, turnsPerDay);
+  pnl.profit = fundedDailyValue(result.hourlyRevenue - result.costs, daily, turnsPerDay);
+  pnl.totalCost = fundedDailyValue(result.costs, daily, turnsPerDay);
+  pnl.compliance = fundedDailyValue(result.fundedComplianceCost ?? 0, daily, turnsPerDay);
+  pnl.source = "funded";
+  pnl.stockAddedAtCost = fundedDailyValue(receipt.unsoldProductionCost ?? 0, daily, turnsPerDay);
+  pnl.transitionSupport = fundedDailyValue(receipt.transitionSupport ?? 0, daily, turnsPerDay);
+  pnl.managementOverhead = fundedDailyValue(
+    result.costParts?.managementOverhead ?? 0,
+    daily,
+    turnsPerDay
+  );
+  pnl.dominanceCost = fundedDailyValue(result.costParts?.dominanceCost ?? 0, daily, turnsPerDay);
+  pnl.growthCost = fundedDailyValue(result.hourlyGrowthCost, daily, turnsPerDay);
+  if ((receipt.internalSupplyIncome ?? 0) > 0) {
+    pnl.internalSupplyIncome = fundedDailyValue(receipt.internalSupplyIncome!, daily, turnsPerDay);
+  }
+  if ((receipt.internalSupplyCharge ?? 0) > 0) {
+    pnl.internalSupplyCharge = fundedDailyValue(receipt.internalSupplyCharge!, daily, turnsPerDay);
+  }
+  return pnl;
 }
 
 /**

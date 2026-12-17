@@ -59,11 +59,6 @@ const productAllocationsByProject = new WeakMap<
   Map<string, ManufacturingProductProject["allocations"][number]>
 >();
 const EMPTY_INPUT_UNITS = new Map<CommodityType, number>();
-const stampedFundedUpdates = new WeakSet<object>();
-
-export function isStampedFundedUpdate(update: object): boolean {
-  return stampedFundedUpdates.has(update);
-}
 
 function productAllocationFor(project: ManufacturingProductProject, sectorId: string) {
   let bySector = productAllocationsByProject.get(project);
@@ -236,7 +231,6 @@ export function stampFundedAccounts(
     fundedValue.profitHistory,
     settlementFieldsOmitted
   );
-  stampedFundedUpdates.add(sectorUpdateDoc);
   return fundedResult;
 }
 

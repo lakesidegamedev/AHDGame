@@ -14,6 +14,7 @@ import {
   type ProducerTradeReceipt,
   type PurchaseOrder,
 } from "./producerQuotes";
+import { memoizeMarketLane } from "./laneKey";
 import { fundedBuyerKind } from "./fundedBuyerDemandRules";
 import type { RegionalGovernmentPurchases } from "./regionalGovernmentPurchases";
 import type { ProducerMarketResult } from "./rules";
@@ -578,7 +579,8 @@ export function wideEconomyLaneShortage(
     for (const f of input.fills)
       if (f.spillBook?.startsWith(prefix)) recordSeeded(f.orderId, f.units);
   }
-  for (let i = input.orders.length - 1; i >= 0; i--) {
+  // The last matching order owns the fill. Stop once every seeded order was found.
+  for (let i = input.orders.length - 1; i >= 0 && seededByRealOrder.size > 0; i--) {
     const order = input.orders[i];
     const units = seededByRealOrder.get(order.id);
     if (units === undefined) continue;
@@ -586,27 +588,32 @@ export function wideEconomyLaneShortage(
     seededByLane.set(lane, (seededByLane.get(lane) ?? 0) + units);
     seededByRealOrder.delete(order.id);
   }
-  const asked = new Map<string, number>();
-  const got = new Map<string, number>();
+  const totals = new Map<string, { asked: number; got: number }>();
+  const lookup = memoizeMarketLane((commodity, book) => {
+    const lane = input.laneKey(commodity, book);
+    const total = totals.get(lane) ?? { asked: 0, got: 0 };
+    totals.set(lane, total);
+    return total;
+  });
   for (const o of input.outcomes) {
     if (input.isWideAccount(o.accountId)) continue;
-    const lane = input.laneKey(o.commodity, o.book);
+    const total = lookup(o.commodity, o.book);
     const req = finitePositive(o.requestedUnits);
     const firstChoice = Math.max(
       0,
       req - Math.min(req, finitePositive(o.spilloverRequestedUnits ?? 0))
     );
-    asked.set(lane, (asked.get(lane) ?? 0) + firstChoice);
+    total.asked += firstChoice;
     const fallback = o.spilloverOrderId ? (seededByOrder.get(o.spilloverOrderId) ?? 0) : 0;
     const delivered = Math.max(0, finitePositive(o.deliveredUnits) - fallback);
-    got.set(lane, (got.get(lane) ?? 0) + Math.min(firstChoice, delivered));
+    total.got += Math.min(firstChoice, delivered);
   }
   const out: Record<string, number> = {};
-  for (const lane of [...asked.keys()].sort()) {
-    const a = asked.get(lane)!;
-    if (!(a > 0)) continue;
-    const real = Math.min(a, Math.max(0, (got.get(lane) ?? 0) - (seededByLane.get(lane) ?? 0)));
-    out[lane] = Math.min(1, Math.max(0, (a - real) / a));
+  for (const lane of [...totals.keys()].sort()) {
+    const { asked, got } = totals.get(lane)!;
+    if (!(asked > 0)) continue;
+    const real = Math.min(asked, Math.max(0, got - (seededByLane.get(lane) ?? 0)));
+    out[lane] = Math.min(1, Math.max(0, (asked - real) / asked));
   }
   return out;
 }

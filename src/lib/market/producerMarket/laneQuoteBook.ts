@@ -178,6 +178,8 @@ type LaneQuoteRequest = {
 };
 type Score = (price: number, reach: number, cheaper: number, tied: number, above: number) => void;
 
+// Both the native batch and the single-seller path read the same scan.
+// Keep the per-seller values here so all sellers can share the scoring code.
 type LaneQuoteScan = {
   book: CompiledQuoteBook;
   demandAfter: Float64Array;
@@ -189,8 +191,16 @@ type LaneQuoteScan = {
   ownPrice: number;
   ownUnits: number;
   flags: number;
-  visitAnchors: (score: Score) => void;
-  finish: (scores?: Float64Array) => Quote;
+  input: LaneQuoteRequest["input"];
+  floorVolumes: ReturnType<typeof lookup>;
+  reference: number;
+  anchor: number;
+  minAskFloor: number;
+  ceiling: number;
+  effectiveFloor: number;
+  breakEven: number | null;
+  canResolveZeroSales: boolean;
+  noSaleProfit: number;
 };
 
 type NativeBatchQuote = (
@@ -210,7 +220,7 @@ export function quoteProducerOnLaneBook(
   exact: () => Quote
 ): Quote {
   const quote = prepareLaneQuote({ input, book, sellerAccountId, ownPrice, ownUnits, exact });
-  return "finish" in quote ? quote.finish() : quote;
+  return "unitPrice" in quote ? quote : finishQuote(quote);
 }
 
 export function quoteProducersOnLaneBooks(
@@ -225,7 +235,7 @@ export function quoteProducersOnLaneBooks(
   const anchors: number[] = [];
   const prepared = requests.map((request) => {
     const quote = prepareLaneQuote(request);
-    if (!("finish" in quote)) return quote;
+    if ("unitPrice" in quote) return quote;
     const { book, demandAfter, lo, hi, units, variable, fixed, ownPrice, ownUnits, flags } = quote;
     let candidate = candidateOffsets.get(book);
     if (candidate === undefined) {
@@ -246,7 +256,7 @@ export function quoteProducersOnLaneBooks(
       demandSize += demandAfter.length;
     }
     const anchorStart = anchors.length / 5;
-    quote.visitAnchors((...row) => anchors.push(...row));
+    visitAnchors(quote, (...row) => anchors.push(...row));
     jobs.push(
       candidate + lo,
       candidate + hi,
@@ -276,10 +286,60 @@ export function quoteProducersOnLaneBooks(
     : new Float64Array(0);
   let index = 0;
   return prepared.map((quote) => {
-    if (!("finish" in quote)) return quote;
+    if ("unitPrice" in quote) return quote;
     const scores = result.subarray(index, (index += 9));
-    return quote.finish(scores.length === 9 && Number.isFinite(scores[2]) ? scores : undefined);
+    return finishQuote(
+      quote,
+      scores.length === 9 && Number.isFinite(scores[2]) ? scores : undefined
+    );
   });
+}
+
+function lookup(book: CompiledQuoteBook, demandAfter: Float64Array, price: number) {
+  let d = 0;
+  let end = book.demandPrices.length;
+  while (d < end) {
+    const mid = (d + end) >>> 1;
+    if (book.demandPrices[mid] < price) d = mid + 1;
+    else end = mid;
+  }
+  const s = supplyIndex(book, price);
+  return [
+    demandAfter[d],
+    book.supplyBefore[s],
+    book.supplyPrices[s] === price ? book.supplyVolumes[s] : 0,
+    book.supplyAfter[s],
+  ] as const;
+}
+
+function noSaleQuote(minAskFloor: number, breakEven: number | null, noSaleProfit: number): Quote {
+  return {
+    unitPrice: minAskFloor,
+    breakEvenUnitPrice: breakEven,
+    expectedSoldUnits: 0,
+    expectedProfit: noSaleProfit,
+  };
+}
+
+function soldAt(units: number, reach: number, before: number, competition: number) {
+  const denominator = units + competition;
+  return denominator > 0 ? Math.min(units, (Math.max(0, reach - before) * units) / denominator) : 0;
+}
+
+function profitAt(units: number, variable: number, fixed: number, price: number, sold: number) {
+  return sold * price - variable * units - fixed;
+}
+
+function supplyWithoutOwn(
+  book: CompiledQuoteBook,
+  ownPrice: number,
+  ownUnits: number,
+  index: number
+) {
+  return Math.max(
+    0,
+    book.supplyVolumes[index] - (book.supplyPrices[index] === ownPrice ? ownUnits : 0)
+  );
 }
 
 function prepareLaneQuote({
@@ -339,23 +399,7 @@ function prepareLaneQuote({
     };
   const candidates = book.laneCandidates;
   const { demandAfter } = laneDemandExcept(book, sellerAccountId);
-  const lookup = (price: number) => {
-    let d = 0;
-    let end = book.demandPrices.length;
-    while (d < end) {
-      const mid = (d + end) >>> 1;
-      if (book.demandPrices[mid] < price) d = mid + 1;
-      else end = mid;
-    }
-    const s = supplyIndex(book, price);
-    return [
-      demandAfter[d],
-      book.supplyBefore[s],
-      book.supplyPrices[s] === price ? book.supplyVolumes[s] : 0,
-      book.supplyAfter[s],
-    ] as const;
-  };
-  const floorVolumes = lookup(effectiveFloor);
+  const floorVolumes = lookup(book, demandAfter, effectiveFloor);
   const floorReach = floorVolumes[0];
   if (positiveFloorOnly && floorReach === 0)
     return {
@@ -369,14 +413,9 @@ function prepareLaneQuote({
     Number.isFinite(ceiling) &&
     Number.isFinite(noSaleProfit) &&
     !(minAskFloor === 0 && (Object.is(reference, -0) || Object.is(candidates[0], -0)));
-  const noSaleQuote = () => ({
-    unitPrice: minAskFloor,
-    breakEvenUnitPrice: breakEven,
-    expectedSoldUnits: 0,
-    expectedProfit: noSaleProfit,
-  });
   // Reach cannot increase above the floor, so zero sales favor the floor on both tie-breaks.
-  if (canResolveZeroSales && floorReach === 0) return noSaleQuote();
+  if (canResolveZeroSales && floorReach === 0)
+    return noSaleQuote(minAskFloor, breakEven, noSaleProfit);
   let lo = 0;
   let hi = candidates.length;
   while (lo < hi) {
@@ -401,220 +440,6 @@ function prepareLaneQuote({
     !Number.isFinite(book.supplyBefore[book.supplyPrices.length])
   )
     return exact();
-  const visitAnchors = (score: Score) => {
-    for (const price of [reference, anchor, minAskFloor, ceiling]) {
-      if (price >= effectiveFloor && price <= ceiling)
-        score(price, ...(price === effectiveFloor ? floorVolumes : lookup(price)));
-    }
-  };
-  const visitCandidates = (score: Score) => {
-    for (let i = lo; i < hi; i++)
-      score(
-        candidates[i],
-        demandAfter[book.laneDemandIndices[i]],
-        book.laneSupplyBefore[i],
-        book.laneSupplyTied[i],
-        book.laneSupplyAfter[i]
-      );
-    visitAnchors(score);
-  };
-  const soldAt = (reach: number, before: number, competition: number) => {
-    const denominator = units + competition;
-    return denominator > 0
-      ? Math.min(units, (Math.max(0, reach - before) * units) / denominator)
-      : 0;
-  };
-  const profitAt = (price: number, sold: number) => sold * price - variable * units - fixed;
-  const approximateSold = (
-    price: number,
-    reach: number,
-    cheaper: number,
-    tied: number,
-    above: number
-  ) =>
-    soldAt(
-      reach,
-      cheaper - (ownPrice < price ? ownUnits : 0),
-      input.competitorsMatch
-        ? above - (ownPrice >= price ? ownUnits : 0)
-        : tied - (ownPrice === price ? ownUnits : 0)
-    );
-  const scalarSupplyExact = book.scalarSupplyExact && Number.isSafeInteger(ownUnits);
-  const finish = (scores?: Float64Array): Quote => {
-    let bestPrice = scores?.[0] ?? 0;
-    let bestSold = scores?.[1] ?? 0;
-    let bestProfit = scores?.[2] ?? -Infinity;
-    let runnerProfit = scores?.[3] ?? -Infinity;
-    let anySold = scores?.[4] === 1;
-    if (!scores)
-      visitCandidates((price, reach, cheaper, tied, above) => {
-        const sold = approximateSold(price, reach, cheaper, tied, above);
-        if (sold > 0) anySold = true;
-        const profit = profitAt(price, sold);
-        if (profit > bestProfit || (profit === bestProfit && price < bestPrice)) {
-          if (bestPrice !== price) runnerProfit = Math.max(runnerProfit, bestProfit);
-          bestProfit = profit;
-          bestPrice = price;
-          bestSold = sold;
-        } else if (price !== bestPrice) {
-          runnerProfit = Math.max(runnerProfit, profit);
-        }
-      });
-    if (canResolveZeroSales && !anySold && bestPrice === minAskFloor) {
-      // The prefix before our own level is unchanged by exclusion and bounds exact supply below.
-      const cheaper =
-        ownPrice >= minAskFloor
-          ? floorVolumes[1]
-          : scalarSupplyExact
-            ? floorVolumes[1] - ownUnits
-            : lookup(ownPrice)[1];
-      if (Number.isFinite(floorReach) && cheaper >= floorReach) return noSaleQuote();
-    }
-    let ownIndex: number | undefined;
-    let prefixEnd = 0;
-    let suffixStart = 0;
-    const supplyWithoutOwn = (index: number) =>
-      Math.max(
-        0,
-        book.supplyVolumes[index] - (book.supplyPrices[index] === ownPrice ? ownUnits : 0)
-      );
-    const exactAt = (price: number, reach = lookup(price)[0]): ReturnType<typeof quoteProducer> => {
-      const length = book.supplyPrices.length;
-      if (ownIndex === undefined) {
-        ownIndex = supplyIndex(book, ownPrice);
-        if (excludedBefore.length <= length) {
-          const capacity = Math.max(length + 1, excludedBefore.length * 2);
-          excludedBefore = new Float64Array(capacity);
-          excludedAfter = new Float64Array(capacity);
-        }
-        // Sums before the adjustment retain their original floating-point order.
-        prefixEnd = book.nonNegativeSupply ? ownIndex : 0;
-        suffixStart =
-          book.nonNegativeSupply && book.supplyPrices[ownIndex] === ownPrice
-            ? ownIndex + 1
-            : length;
-        excludedBefore[prefixEnd] = book.supplyBefore[prefixEnd];
-        excludedAfter[suffixStart] = book.supplyAfter[suffixStart];
-      }
-      const index = supplyIndex(book, price);
-      for (; prefixEnd < index; prefixEnd++)
-        excludedBefore[prefixEnd + 1] = excludedBefore[prefixEnd] + supplyWithoutOwn(prefixEnd);
-      const before =
-        book.nonNegativeSupply && index <= ownIndex
-          ? book.supplyBefore[index]
-          : excludedBefore[index];
-      let competition = book.supplyPrices[index] === price ? supplyWithoutOwn(index) : 0;
-      if (input.competitorsMatch) {
-        for (; suffixStart > index; suffixStart--)
-          excludedAfter[suffixStart - 1] =
-            excludedAfter[suffixStart] + supplyWithoutOwn(suffixStart - 1);
-        competition =
-          book.nonNegativeSupply && index > ownIndex
-            ? book.supplyAfter[index]
-            : excludedAfter[index];
-      }
-      const sold = soldAt(reach, before, competition);
-      return {
-        unitPrice: price,
-        breakEvenUnitPrice: breakEven,
-        expectedSoldUnits: sold,
-        expectedProfit: profitAt(price, sold),
-      };
-    };
-    const exactChoice = () => {
-      const original = exactAt(bestPrice);
-      let best = original;
-      // Bound the error from summing and then subtracting our offer. A candidate
-      // whose upper bound cannot reach the cutoff needs no exact estimate.
-      const error =
-        book.supplyBefore[book.supplyPrices.length] *
-        Number.EPSILON *
-        (4 * book.supplyPrices.length + 8);
-      const score = (
-        minimum: () => number,
-        consider: (quote: typeof best, reach: number) => void,
-        minimumReach?: () => number
-      ) =>
-        visitCandidates((price, reach, cheaper, tied, above) => {
-          if (minimumReach && reach < minimumReach()) return;
-          if (price === bestPrice) {
-            consider(original, reach);
-            return;
-          }
-          const before = ownPrice < price ? Math.max(0, cheaper - ownUnits - error) : cheaper;
-          const competition = input.competitorsMatch
-            ? ownPrice >= price
-              ? Math.max(0, above - ownUnits - error)
-              : above
-            : Math.max(0, tied - (ownPrice === price ? ownUnits : 0));
-          if (profitAt(price, soldAt(reach, before, competition)) >= minimum())
-            consider(exactAt(price, reach), reach);
-        });
-      const higherProfit = (a: typeof best, b: typeof best) =>
-        a.expectedProfit > b.expectedProfit ||
-        (a.expectedProfit === b.expectedProfit && a.unitPrice < b.unitPrice);
-      score(
-        () => best.expectedProfit,
-        (quote) => {
-          if (higherProfit(quote, best)) best = quote;
-        }
-      );
-      if (!input.buyerTieBreak) return best;
-      const boundary =
-        best.expectedProfit - Math.abs(best.expectedProfit) * ASK_BUYER_TIE_PROFIT_SHARE;
-      let reach = lookup(best.unitPrice)[0];
-      score(
-        () => boundary,
-        (quote, candidateReach) => {
-          if (
-            quote.expectedProfit >= boundary &&
-            (candidateReach > reach || (candidateReach === reach && higherProfit(quote, best)))
-          ) {
-            best = quote;
-            reach = candidateReach;
-          }
-        },
-        () => reach
-      );
-      return best;
-    };
-    if (!scalarSupplyExact && bestProfit - runnerProfit <= 1e-12 && (anySold || floorReach > 0))
-      return exactChoice();
-    let tiePrice = scores?.[5] ?? bestPrice;
-    let tieSold = scores?.[6] ?? bestSold;
-    let tieProfit = scores?.[7] ?? bestProfit;
-    if (scores && !scalarSupplyExact && scores[8] === 1) return exactChoice();
-    if (!scores && input.buyerTieBreak) {
-      const boundary = bestProfit - Math.abs(bestProfit) * ASK_BUYER_TIE_PROFIT_SHARE;
-      let tieReach = lookup(bestPrice)[0];
-      let nearBoundary = false;
-      visitCandidates((price, reach, cheaper, tied, above) => {
-        const sold = approximateSold(price, reach, cheaper, tied, above);
-        const profit = profitAt(price, sold);
-        if (Math.abs(profit - boundary) <= 1e-12) nearBoundary = true;
-        if (
-          profit >= boundary &&
-          (reach > tieReach ||
-            (reach === tieReach &&
-              (profit > tieProfit || (profit === tieProfit && price < tiePrice))))
-        ) {
-          tieReach = reach;
-          tieProfit = profit;
-          tiePrice = price;
-          tieSold = sold;
-        }
-      });
-      if (!scalarSupplyExact && nearBoundary) return exactChoice();
-    }
-    return input.priceOnly === true || scalarSupplyExact
-      ? {
-          unitPrice: tiePrice,
-          breakEvenUnitPrice: breakEven,
-          expectedSoldUnits: tieSold,
-          expectedProfit: tieProfit,
-        }
-      : exactAt(tiePrice);
-  };
   return {
     book,
     demandAfter,
@@ -626,7 +451,267 @@ function prepareLaneQuote({
     ownPrice,
     ownUnits,
     flags: Number(!!input.competitorsMatch) | (Number(!!input.buyerTieBreak) << 1),
-    visitAnchors,
-    finish,
+    input,
+    floorVolumes,
+    reference,
+    anchor,
+    minAskFloor,
+    ceiling,
+    effectiveFloor,
+    breakEven,
+    canResolveZeroSales,
+    noSaleProfit,
   };
+}
+
+function visitAnchors(scan: LaneQuoteScan, score: Score) {
+  const {
+    reference,
+    anchor,
+    minAskFloor,
+    ceiling,
+    effectiveFloor,
+    floorVolumes,
+    book,
+    demandAfter,
+  } = scan;
+  for (const price of [reference, anchor, minAskFloor, ceiling]) {
+    if (price >= effectiveFloor && price <= ceiling)
+      score(price, ...(price === effectiveFloor ? floorVolumes : lookup(book, demandAfter, price)));
+  }
+}
+
+function visitCandidates(scan: LaneQuoteScan, score: Score) {
+  const { book, demandAfter, lo, hi } = scan;
+  const candidates = book.laneCandidates;
+  for (let i = lo; i < hi; i++)
+    score(
+      candidates[i],
+      demandAfter[book.laneDemandIndices[i]],
+      book.laneSupplyBefore[i],
+      book.laneSupplyTied[i],
+      book.laneSupplyAfter[i]
+    );
+  visitAnchors(scan, score);
+}
+
+function approximateSold(
+  scan: LaneQuoteScan,
+  price: number,
+  reach: number,
+  cheaper: number,
+  tied: number,
+  above: number
+) {
+  const { units, ownPrice, ownUnits, input } = scan;
+  return soldAt(
+    units,
+    reach,
+    cheaper - (ownPrice < price ? ownUnits : 0),
+    input.competitorsMatch
+      ? above - (ownPrice >= price ? ownUnits : 0)
+      : tied - (ownPrice === price ? ownUnits : 0)
+  );
+}
+
+function finishQuote(scan: LaneQuoteScan, scores?: Float64Array): Quote {
+  const {
+    input,
+    book,
+    demandAfter,
+    units,
+    variable,
+    fixed,
+    ownPrice,
+    ownUnits,
+    canResolveZeroSales,
+    floorVolumes,
+    minAskFloor,
+    breakEven,
+    noSaleProfit,
+  } = scan;
+  const floorReach = floorVolumes[0];
+  const scalarSupplyExact = book.scalarSupplyExact && Number.isSafeInteger(ownUnits);
+  let bestPrice = scores?.[0] ?? 0;
+  let bestSold = scores?.[1] ?? 0;
+  let bestProfit = scores?.[2] ?? -Infinity;
+  let runnerProfit = scores?.[3] ?? -Infinity;
+  let anySold = scores?.[4] === 1;
+  if (!scores)
+    visitCandidates(scan, (price, reach, cheaper, tied, above) => {
+      const sold = approximateSold(scan, price, reach, cheaper, tied, above);
+      if (sold > 0) anySold = true;
+      const profit = profitAt(units, variable, fixed, price, sold);
+      if (profit > bestProfit || (profit === bestProfit && price < bestPrice)) {
+        if (bestPrice !== price) runnerProfit = Math.max(runnerProfit, bestProfit);
+        bestProfit = profit;
+        bestPrice = price;
+        bestSold = sold;
+      } else if (price !== bestPrice) {
+        runnerProfit = Math.max(runnerProfit, profit);
+      }
+    });
+  if (canResolveZeroSales && !anySold && bestPrice === minAskFloor) {
+    // The prefix before our own level is unchanged by exclusion and bounds exact supply below.
+    const cheaper =
+      ownPrice >= minAskFloor
+        ? floorVolumes[1]
+        : scalarSupplyExact
+          ? floorVolumes[1] - ownUnits
+          : lookup(book, demandAfter, ownPrice)[1];
+    if (Number.isFinite(floorReach) && cheaper >= floorReach)
+      return noSaleQuote(minAskFloor, breakEven, noSaleProfit);
+  }
+  if (!scalarSupplyExact && bestProfit - runnerProfit <= 1e-12 && (anySold || floorReach > 0))
+    return exactLaneQuote(scan, bestPrice, "reselect");
+  let tiePrice = scores?.[5] ?? bestPrice;
+  let tieSold = scores?.[6] ?? bestSold;
+  let tieProfit = scores?.[7] ?? bestProfit;
+  if (scores && !scalarSupplyExact && scores[8] === 1)
+    return exactLaneQuote(scan, bestPrice, "reselect");
+  if (!scores && input.buyerTieBreak) {
+    const boundary = bestProfit - Math.abs(bestProfit) * ASK_BUYER_TIE_PROFIT_SHARE;
+    let tieReach = lookup(book, demandAfter, bestPrice)[0];
+    let nearBoundary = false;
+    visitCandidates(scan, (price, reach, cheaper, tied, above) => {
+      const sold = approximateSold(scan, price, reach, cheaper, tied, above);
+      const profit = profitAt(units, variable, fixed, price, sold);
+      if (Math.abs(profit - boundary) <= 1e-12) nearBoundary = true;
+      if (
+        profit >= boundary &&
+        (reach > tieReach ||
+          (reach === tieReach &&
+            (profit > tieProfit || (profit === tieProfit && price < tiePrice))))
+      ) {
+        tieReach = reach;
+        tieProfit = profit;
+        tiePrice = price;
+        tieSold = sold;
+      }
+    });
+    if (!scalarSupplyExact && nearBoundary) return exactLaneQuote(scan, bestPrice, "reselect");
+  }
+  return input.priceOnly === true || scalarSupplyExact
+    ? {
+        unitPrice: tiePrice,
+        breakEvenUnitPrice: breakEven,
+        expectedSoldUnits: tieSold,
+        expectedProfit: tieProfit,
+      }
+    : exactLaneQuote(scan, tiePrice, "estimate");
+}
+
+// Only build the exact supply scan for close decisions or a caller that
+// needs the exact sales figures at the selected price.
+function exactLaneQuote(
+  scan: LaneQuoteScan,
+  bestPrice: number,
+  mode: "reselect" | "estimate"
+): Quote {
+  const { input, book, demandAfter, units, variable, fixed, ownPrice, ownUnits, breakEven } = scan;
+  let ownIndex: number | undefined;
+  let prefixEnd = 0;
+  let suffixStart = 0;
+  const exactAt = (
+    price: number,
+    reach = lookup(book, demandAfter, price)[0]
+  ): ReturnType<typeof quoteProducer> => {
+    const length = book.supplyPrices.length;
+    if (ownIndex === undefined) {
+      ownIndex = supplyIndex(book, ownPrice);
+      if (excludedBefore.length <= length) {
+        const capacity = Math.max(length + 1, excludedBefore.length * 2);
+        excludedBefore = new Float64Array(capacity);
+        excludedAfter = new Float64Array(capacity);
+      }
+      // Sums before the adjustment retain their original floating-point order.
+      prefixEnd = book.nonNegativeSupply ? ownIndex : 0;
+      suffixStart =
+        book.nonNegativeSupply && book.supplyPrices[ownIndex] === ownPrice ? ownIndex + 1 : length;
+      excludedBefore[prefixEnd] = book.supplyBefore[prefixEnd];
+      excludedAfter[suffixStart] = book.supplyAfter[suffixStart];
+    }
+    const index = supplyIndex(book, price);
+    for (; prefixEnd < index; prefixEnd++)
+      excludedBefore[prefixEnd + 1] =
+        excludedBefore[prefixEnd] + supplyWithoutOwn(book, ownPrice, ownUnits, prefixEnd);
+    const before =
+      book.nonNegativeSupply && index <= ownIndex
+        ? book.supplyBefore[index]
+        : excludedBefore[index];
+    let competition =
+      book.supplyPrices[index] === price ? supplyWithoutOwn(book, ownPrice, ownUnits, index) : 0;
+    if (input.competitorsMatch) {
+      for (; suffixStart > index; suffixStart--)
+        excludedAfter[suffixStart - 1] =
+          excludedAfter[suffixStart] + supplyWithoutOwn(book, ownPrice, ownUnits, suffixStart - 1);
+      competition =
+        book.nonNegativeSupply && index > ownIndex ? book.supplyAfter[index] : excludedAfter[index];
+    }
+    const sold = soldAt(units, reach, before, competition);
+    return {
+      unitPrice: price,
+      breakEvenUnitPrice: breakEven,
+      expectedSoldUnits: sold,
+      expectedProfit: profitAt(units, variable, fixed, price, sold),
+    };
+  };
+  if (mode === "estimate") return exactAt(bestPrice);
+  const original = exactAt(bestPrice);
+  let best = original;
+  // Bound the error from summing and then subtracting our offer. A candidate
+  // whose upper bound cannot reach the cutoff needs no exact estimate.
+  const error =
+    book.supplyBefore[book.supplyPrices.length] *
+    Number.EPSILON *
+    (4 * book.supplyPrices.length + 8);
+  const score = (
+    minimum: () => number,
+    consider: (quote: typeof best, reach: number) => void,
+    minimumReach?: () => number
+  ) =>
+    visitCandidates(scan, (price, reach, cheaper, tied, above) => {
+      if (minimumReach && reach < minimumReach()) return;
+      if (price === bestPrice) {
+        consider(original, reach);
+        return;
+      }
+      const before = ownPrice < price ? Math.max(0, cheaper - ownUnits - error) : cheaper;
+      const competition = input.competitorsMatch
+        ? ownPrice >= price
+          ? Math.max(0, above - ownUnits - error)
+          : above
+        : Math.max(0, tied - (ownPrice === price ? ownUnits : 0));
+      if (
+        profitAt(units, variable, fixed, price, soldAt(units, reach, before, competition)) >=
+        minimum()
+      )
+        consider(exactAt(price, reach), reach);
+    });
+  const higherProfit = (a: typeof best, b: typeof best) =>
+    a.expectedProfit > b.expectedProfit ||
+    (a.expectedProfit === b.expectedProfit && a.unitPrice < b.unitPrice);
+  score(
+    () => best.expectedProfit,
+    (quote) => {
+      if (higherProfit(quote, best)) best = quote;
+    }
+  );
+  if (!input.buyerTieBreak) return best;
+  const boundary = best.expectedProfit - Math.abs(best.expectedProfit) * ASK_BUYER_TIE_PROFIT_SHARE;
+  let reach = lookup(book, demandAfter, best.unitPrice)[0];
+  score(
+    () => boundary,
+    (quote, candidateReach) => {
+      if (
+        quote.expectedProfit >= boundary &&
+        (candidateReach > reach || (candidateReach === reach && higherProfit(quote, best)))
+      ) {
+        best = quote;
+        reach = candidateReach;
+      }
+    },
+    () => reach
+  );
+  return best;
 }

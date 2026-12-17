@@ -1,6 +1,10 @@
 /** Points of efficiency (positive = more output). Clamped so output never goes below a floor. */
 export const ORGANISATIONAL_EFFICIENCY_MIN_FACTOR = 0.5;
 
+function finite(x: number | undefined): number {
+  return typeof x === "number" && Number.isFinite(x) ? x : 0;
+}
+
 export function organisationalOutputFactor(args: {
   /** State-company efficiency points (<= 0; 0 for private companies). */
   soeEfficiencyPp: number;
@@ -11,7 +15,6 @@ export function organisationalOutputFactor(args: {
    */
   regionalPp?: number;
 }): number {
-  const finite = (x: number | undefined) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
   const pp = Math.min(0, finite(args.soeEfficiencyPp)) + finite(args.regionalPp);
   return Math.max(ORGANISATIONAL_EFFICIENCY_MIN_FACTOR, 1 + pp / 100);
 }

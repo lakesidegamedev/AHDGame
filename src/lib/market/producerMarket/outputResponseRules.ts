@@ -15,6 +15,7 @@
 import { isTemporaryMarginSqueeze } from "./profitabilityRules";
 
 export const OUTPUT_RUN_FLOOR = 0.1;
+
 /**
  * Probe run kept when gameConfig.producerLowUseCostStage >= 1: a plant that sells
  * almost nothing runs, staffs and bills a sliver of its capacity, not a tenth.
@@ -26,6 +27,14 @@ const OUTPUT_PROBE = 0.1;
 const SOLD_OUT = 0.99;
 /** Sell-through below which the last run is treated as a glut: drop to the probe run. */
 const GLUT_SELL_THROUGH = 0.05;
+
+function finite(x: number | undefined): number {
+  return typeof x === "number" && Number.isFinite(x) ? x : 0;
+}
+
+function clampRun(floor: number, share: number): number {
+  return Math.max(floor, Math.min(1, share));
+}
 
 export interface PriorReceipt {
   /** Units the plant could run at (capacity x active share) last turn. */
@@ -90,7 +99,6 @@ export function liveLineReceipt<T extends PriorReceipt & { products?: readonly R
   if (!products || products.length === 0) return receipt;
   const live = products.filter((p) => liveCommodities.has(p.commodity));
   if (live.length === 0 || live.length === products.length) return receipt;
-  const finite = (x: number | undefined) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
   let offeredUnits = 0,
     soldUnits = 0,
     revenue = 0;
@@ -160,7 +168,6 @@ export interface RunSignals {
  * on the same scale as `plannedRunShare`; otherwise falls back to `activeUnits`.
  */
 function fullRunUnitsOf(prior: PriorReceipt): number {
-  const finite = (x: number | undefined) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
   const active = finite(prior.activeUnits);
   const plannedUnits = finite(prior.plannedUnits);
   const plannedShare = finite(prior.plannedRunShare);
@@ -181,7 +188,6 @@ export function runSignals(
   floor: number = OUTPUT_RUN_FLOOR
 ): RunSignals | null {
   if (!prior) return null;
-  const finite = (x: number | undefined) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
   const active = finite(prior.activeUnits);
   if (!(active > 0)) return null;
   const fullRun = fullRunUnitsOf(prior);
@@ -221,7 +227,6 @@ export function nextRunShare(
   floor: number = OUTPUT_RUN_FLOOR
 ): number {
   if (!prior) return 1;
-  const finite = (x: number) => (Number.isFinite(x) ? x : 0);
   const active = finite(prior.activeUnits);
   const produced = finite(prior.producedUnits);
   if (!(active > 0)) return 1;
@@ -290,7 +295,6 @@ export function floorRecoveryRunShare(
   next: number
 ): number {
   if (!prior) return next;
-  const finite = (x: number) => (Number.isFinite(x) ? x : 0);
   const active = finite(prior.activeUnits);
   if (!(active > 0)) return next;
   const base = planBaseRunShare(prior, floor);
@@ -345,7 +349,6 @@ export function demandPlanRunShare(
   soldOutGrowth: number = 1 + OUTPUT_GROW_STEP
 ): number {
   if (!prior) return 1;
-  const finite = (x: number) => (Number.isFinite(x) ? x : 0);
   const active = finite(prior.activeUnits);
   if (!(active > 0)) return 1;
   // A plant that has not yet made or offered anything has no demand signal:
@@ -482,14 +485,12 @@ export function planBaseRunShare(
   floor: number = OUTPUT_RUN_FLOOR
 ): number | null {
   if (!prior) return null;
-  const finite = (x: number) => (Number.isFinite(x) ? x : 0);
   const active = finite(prior.activeUnits);
   if (!(active > 0)) return null;
   return baseFromFullRun(prior, floor, fullRunUnitsOf(prior));
 }
 
 function baseFromFullRun(prior: PriorReceipt, floor: number, fullRun: number): number {
-  const finite = (x: number) => (Number.isFinite(x) ? x : 0);
   const run = Math.max(floor, Math.min(1, finite(prior.producedUnits) / fullRun));
   const planned = Math.min(1, finite(prior.plannedRunShare ?? 0));
   return planned > 0 ? Math.max(floor, run, planned) : run;
@@ -541,15 +542,13 @@ function planRecoveryRunShareCore(
   { offered, sellThrough }: ReturnType<typeof sellThroughOf>
 ): number {
   const floor = options.floor ?? OUTPUT_RUN_FLOOR;
-  const finite = (x: number) => (Number.isFinite(x) ? x : 0);
   const produced = finite(prior.producedUnits);
   if (!(produced > 0) && !(offered > 0)) return 1;
   const sold = finite(prior.soldUnits);
-  const clamp = (x: number) => Math.max(floor, Math.min(1, x));
   if (offered > 0 && sellThrough < GLUT_SELL_THROUGH)
     return glutTurnsThrough(prior) >= GLUT_TURNS_TO_FLOOR
       ? floor
-      : clamp(base * (1 - OUTPUT_CUT_STEP));
+      : clampRun(floor, base * (1 - OUTPUT_CUT_STEP));
   const runningCost =
     finite(prior.inputsConsumed) +
     finite(prior.labourPaid ?? 0) +
@@ -568,9 +567,10 @@ function planRecoveryRunShareCore(
       contributionPerUnit,
     })
   )
-    return clamp(base * (1 - OUTPUT_CUT_STEP));
+    return clampRun(floor, base * (1 - OUTPUT_CUT_STEP));
   if (sellThrough >= SOLD_OUT)
-    return clamp(
+    return clampRun(
+      floor,
       Math.max(base + PLAN_RECOVERY_STEP, base * (options.soldOutGrowth ?? 1 + OUTPUT_GROW_STEP))
     );
   if (options.demandPlan) {
@@ -581,10 +581,11 @@ function planRecoveryRunShareCore(
       (prior.runCutBy?.length ?? 0) > 0 && base * fullRun > produced
         ? base * fullRun * sellThrough
         : 0;
-    return clamp((Math.max(expectedSales, cutSales) - heldStock) / fullRun);
+    return clampRun(floor, (Math.max(expectedSales, cutSales) - heldStock) / fullRun);
   }
   const target = base * sellThrough * (1 + OUTPUT_PROBE);
-  return clamp(
+  return clampRun(
+    floor,
     target < base
       ? Math.max(target, base * (1 - OUTPUT_CUT_STEP))
       : Math.min(target, base + PLAN_RECOVERY_STEP)
@@ -613,7 +614,6 @@ export function planRecoveryRunShare(
   // Keep the separate per-unit divisions used by runSignals. Comparing
   // totals instead can move a break-even sale across the cut threshold.
   if (options.lossCutBelowSales && sold > 0) {
-    const finite = (x: number | undefined) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
     const revenue = finite(prior.revenue);
     const inputsConsumed = finite(prior.inputsConsumed);
     const labour = finite(prior.labourPaid) + finite(prior.labourArrears);

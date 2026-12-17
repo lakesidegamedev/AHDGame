@@ -47,11 +47,7 @@ import {
 
 import { normalizedEarningsFromHistory } from "@/lib/turn/corporation/earningsRollingAverage";
 import { applyEquityMethodEarnings } from "@/lib/turn/corporation/equityMethodEarnings";
-import {
-  fundedSectorOpsAll,
-  SETTLEMENT_OWNED_SECTOR_FIELDS,
-} from "@/lib/market/producerMarket/fundedSectorRules";
-import { isStampedFundedUpdate } from "./settleSectorAccounts";
+import { fundedSectorOpsAll } from "@/lib/market/producerMarket/fundedSectorRules";
 
 import type { SettleCorpInfo } from "@/lib/turn/corporation/settleSupplyAgreements";
 
@@ -91,8 +87,6 @@ export function settleCorporationAccounts(
     ? []
     : undefined;
   const fundedSectorOps: typeof context.sectorOps = [];
-  const unstampedFundedOps: typeof context.sectorOps = [];
-  const stampedIds = new Set<string>();
   const count = legacySectorOps ? context.sectorOps.length : prepassCount;
   for (let i = 0; i < count; i++) {
     const op = context.sectorOps[i];
@@ -104,8 +98,6 @@ export function settleCorporationAccounts(
     if (!legacySectorOps) continue;
     if (context.fundedDaily.has(sectorId)) {
       fundedSectorOps.push(op);
-      if (isStampedFundedUpdate(op.updateOne.update)) stampedIds.add(sectorId);
-      else unstampedFundedOps.push(op);
     } else {
       legacySectorOps.push(op);
     }
@@ -457,50 +449,30 @@ export function settleCorporationAccounts(
   }
 
   if (funded && legacySectorOps) {
-    const owned = new Set(SETTLEMENT_OWNED_SECTOR_FIELDS);
-    let needsFiltering = false;
-    for (const op of unstampedFundedOps) {
-      const update = op.updateOne.update;
-      let hasFields = false;
-      for (const fields of Object.values(update)) {
-        if (!fields) continue;
-        for (const field of Object.keys(fields)) {
-          hasFields = true;
-          const dot = field.indexOf(".");
-          if (!owned.has(dot < 0 ? field : field.slice(0, dot))) continue;
-          needsFiltering = true;
-          break;
-        }
-        if (needsFiltering) break;
-      }
-      if (needsFiltering || !hasFields) {
-        needsFiltering = true;
-        break;
-      }
-    }
-    if (needsFiltering || stampedIds.size !== context.fundedDaily.size) {
-      const kept = fundedSectorOpsAll(
-        fundedSectorOps as Parameters<typeof fundedSectorOpsAll>[0],
-        new Map(
-          [...context.fundedDaily].map(([sectorId, daily]) => [
-            sectorId,
-            {
-              receipt: funded.receiptsBySectorId.get(sectorId)!,
-              result: context.fundedResults.get(sectorId)!,
-              daily,
-              valuationProfitHistory: context.fundedProfitHistory.get(sectorId),
-            },
-          ])
-        ),
-        TURNS_PER_DAY
-      );
-      context.sectorOps.splice(
-        0,
-        context.sectorOps.length,
-        ...legacySectorOps,
-        ...(kept as typeof context.sectorOps)
-      );
-    }
+    // fundedDaily only contains receipts that processCorporationAccount
+    // left for this pass. Inline settlement uses the same turn-wide plant and
+    // valuation flags and never adds its receipts to fundedDaily.
+    const kept = fundedSectorOpsAll(
+      fundedSectorOps as Parameters<typeof fundedSectorOpsAll>[0],
+      new Map(
+        [...context.fundedDaily].map(([sectorId, daily]) => [
+          sectorId,
+          {
+            receipt: funded.receiptsBySectorId.get(sectorId)!,
+            result: context.fundedResults.get(sectorId)!,
+            daily,
+            valuationProfitHistory: context.fundedProfitHistory.get(sectorId),
+          },
+        ])
+      ),
+      TURNS_PER_DAY
+    );
+    context.sectorOps.splice(
+      0,
+      context.sectorOps.length,
+      ...legacySectorOps,
+      ...(kept as typeof context.sectorOps)
+    );
   }
 
   return {

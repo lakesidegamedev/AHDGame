@@ -69,6 +69,21 @@ export function computeConcentrationSnapshots(input: {
     stakeByRootPair.set(pairKey, Math.min(100, (stakeByRootPair.get(pairKey) ?? 0) + ch.pct));
   }
 
+  // Only a holder, a target or two targets of one holder can add overlap.
+  // Keep the original pair keys and cap before indexing the combined stakes.
+  const linked = new Set<string>();
+  const ownersByTarget = new Map<string, { parentRoot: string; pct: number }[]>();
+  let simpleIds = true;
+  for (const [key, pct] of stakeByRootPair) {
+    const [parentRoot, targetRoot, extra] = key.split("|");
+    if (extra !== undefined) simpleIds = false;
+    linked.add(parentRoot);
+    linked.add(targetRoot);
+    let owners = ownersByTarget.get(targetRoot);
+    if (!owners) ownersByTarget.set(targetRoot, (owners = []));
+    owners.push({ parentRoot, pct });
+  }
+
   const snapshots: IndustryConcentrationSnapshot[] = [];
   for (const [cell, perRoot] of byCell) {
     const [countryId, sectorType] = cell.split("|");
@@ -85,19 +100,21 @@ export function computeConcentrationSnapshots(input: {
 
     // Cross-ownership MHHI delta for pairs of groups operating in this cell
     let mhhiDelta = 0;
-    for (let i = 0; i < shares.length; i++) {
-      const a = shares[i];
+    // Filtering the sorted shares keeps the original addition order. A
+    // legacy ID containing the pair delimiter requires the full pair scan.
+    const candidates = simpleIds ? shares.filter((s) => linked.has(s.rootId)) : shares;
+    for (let i = 0; i < candidates.length; i++) {
+      const a = candidates[i];
       if (a.sharePct < 0.05) continue;
-      for (let j = i + 1; j < shares.length; j++) {
-        const b = shares[j];
+      const owners = ownersByTarget.get(a.rootId);
+      for (let j = i + 1; j < candidates.length; j++) {
+        const b = candidates[j];
         if (b.sharePct < 0.05) continue;
         const directAB = stakeByRootPair.get(`${a.rootId}|${b.rootId}`) ?? 0;
         const directBA = stakeByRootPair.get(`${b.rootId}|${a.rootId}`) ?? 0;
         let overlap = Math.max(directAB, directBA) / 100;
         // Common corporate owner P holding stakes in both A and B
-        for (const [pairKey, pctA] of stakeByRootPair) {
-          const [parentRoot, targetRoot] = pairKey.split("|");
-          if (targetRoot !== a.rootId) continue;
+        for (const { parentRoot, pct: pctA } of owners ?? []) {
           const pctB = stakeByRootPair.get(`${parentRoot}|${b.rootId}`);
           if (pctB) {
             const commonWeight = Math.sqrt((pctA / 100) * (pctB / 100));

@@ -4,6 +4,12 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuthWithCharacter: vi.fn() }));
+vi.mock("@/lib/military/warDeclarationTargets", () => ({
+  listWarDeclarationTargets: vi.fn().mockResolvedValue([
+    { countryId: "US", economyOnly: false },
+    { countryId: "FR", economyOnly: true },
+  ]),
+}));
 
 const trucesSpy = vi.fn().mockResolvedValue([]);
 vi.mock("@/lib/military/truce", () => ({
@@ -50,6 +56,7 @@ describe("GET truces", () => {
     const body = await (await GET(req(), params)).json();
     expect(body.truces).toEqual([{ other: "CN", expiresTurn: 88 }]);
     expect(body.currentTurn).toBe(40);
+    expect(body.targets).toEqual([{ countryId: "FR", economyOnly: true }]);
   });
 
   it("400s on a country code that does not exist", async () => {

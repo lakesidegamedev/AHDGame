@@ -32,6 +32,7 @@ import { VetoMessageModal } from "@/app/country/[code]/region/[id]/office/tabs/l
 import { VoteSeatingChart } from "@/components/legislature/dispatch/VoteSeatingChart";
 import { CardSkeleton, Skeleton } from "@/components/ui";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
+import { GovernorOutreachForm, GovernorOutreachResult } from "./GovernorOutreach";
 
 function StateBillDetailContent() {
   const params = useParams<{ code: string; id: string; billId: string }>();
@@ -348,6 +349,17 @@ function StateBillDetailContent() {
             </div>
           )}
         </div>
+
+        {bill.governorOutreach && <GovernorOutreachResult outreach={bill.governorOutreach} />}
+        {bill.governorOutreachOptions && !originVotingClosed && (
+          <GovernorOutreachForm
+            options={bill.governorOutreachOptions}
+            busy={voting}
+            onSubmit={(nppId, direction) => {
+              void postJson(`${apiBase}/${billId}`, { nppId, direction }, "Outreach recorded");
+            }}
+          />
+        )}
 
         <VetoMessageModal
           open={vetoModalOpen}

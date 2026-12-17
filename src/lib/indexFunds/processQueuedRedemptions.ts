@@ -1,3 +1,4 @@
+import { decodeRedemptionSnapshots, decodeBondSnapshots } from "@/lib/db/sectorSnapshot";
 import type { createQueuedPayoutWave } from "./queuedPayoutWave";
 /** Queued payouts retain forward pricing, pro rata cash and their original settlement plan. */
 import { randomUUID } from "node:crypto";
@@ -122,27 +123,32 @@ export async function prepareQueuedRedemptionPass(
     loadedPending ??
     (fundIds.length === 0
       ? []
-      : await indexFundRedemptionQueueCollection<IndexFundRedemptionQueueEntry>(db)
-          .find({ fundId: { $in: fundIds }, status: { $in: ["queued", "partial"] } })
-          // Prices come from the fund at payout. Keep the FX lock, prior
-          // payments and claim guards, leaving the request quotes in storage.
-          .project<IndexFundRedemptionQueueEntry>({
-            _id: 1,
-            fundId: 1,
-            holderKind: 1,
-            nppId: 1,
-            characterId: 1,
-            imperialCharacterId: 1,
-            units: 1,
-            unitsBurnedAtRequest: 1,
-            status: 1,
-            redeemFxRate: 1,
-            paidAmountAnchor: 1,
-            createdAt: 1,
-            updatedAt: 1,
-          })
-          .sort({ createdAt: 1 })
-          .toArray());
+      : decodeRedemptionSnapshots(
+          await indexFundRedemptionQueueCollection<IndexFundRedemptionQueueEntry>(db)
+            .find(
+              { fundId: { $in: fundIds }, status: { $in: ["queued", "partial"] } },
+              { raw: true }
+            )
+            // Prices come from the fund at payout. Keep the FX lock, prior
+            // payments and claim guards, leaving the request quotes in storage.
+            .project<Buffer>({
+              _id: 1,
+              fundId: 1,
+              holderKind: 1,
+              nppId: 1,
+              characterId: 1,
+              imperialCharacterId: 1,
+              units: 1,
+              unitsBurnedAtRequest: 1,
+              status: 1,
+              redeemFxRate: 1,
+              paidAmountAnchor: 1,
+              createdAt: 1,
+              updatedAt: 1,
+            })
+            .sort({ createdAt: 1 })
+            .toArray()
+        ));
   const claimsPerHolder = new Map<string, number>();
   const pendingByFundId = new Map<string, IndexFundRedemptionQueueEntry[]>();
   for (const entry of pending) {
@@ -234,11 +240,12 @@ export function lazyRedemptionBondLiquidity(db: Db, fundIds: readonly ObjectId[]
 
 async function loadRedemptionBondLiquidity(db: Db, fundIds: readonly ObjectId[]) {
   const bonds = await bondsCollection<RedemptionBond>(db)
-    .find(
+    .find<Buffer>(
       { matured: false, defaulted: { $ne: true }, "holders.fundId": { $in: fundIds } },
-      { projection: REDEMPTION_BOND_PROJECTION }
+      { projection: REDEMPTION_BOND_PROJECTION, raw: true }
     )
-    .toArray();
+    .toArray()
+    .then(decodeBondSnapshots);
   const bondsByFund = new Map<string, RedemptionBond[]>();
   const queuedFunds = new Set(fundIds.map(String));
   for (const bond of bonds) {

@@ -152,20 +152,25 @@ export function producerMoveApplier(db: Db, turn: number) {
               for (const group of wave) await settleGroup(group);
               return;
             }
-            const appliedSingles: MoneyMove[] = [];
             try {
-              await withSessionDb(db, async (transactionDb) => {
+              const appliedSingles = await withSessionDb(db, async (transactionDb) => {
+                // A transaction retry must discard both its ledger and its notifications.
+                const singles: MoneyMove[] = [];
+                const ledgerBatch: LedgerEntry[] = [];
                 const applyTx = producerMoveApplier(transactionDb, turn);
                 for (const unit of preparedUnits) {
                   if (unit.notify.length === 0) {
                     await applyTx(unit.moves, {
+                      ledgerBatch,
                       tolerateRejected: options.tolerateRejected,
-                      onApplied: (move) => appliedSingles.push(move),
+                      onApplied: (move) => singles.push(move),
                     });
                   } else {
-                    await applyTx(unit.moves);
+                    await applyTx(unit.moves, { ledgerBatch });
                   }
                 }
+                await insertProducerMoveLedger(transactionDb, ledgerBatch);
+                return singles;
               });
               for (const move of appliedSingles) options.onApplied?.(move);
               for (const unit of preparedUnits)
@@ -243,7 +248,12 @@ export function producerMoveApplier(db: Db, turn: number) {
     }
     const entries: LedgerEntry[] = [];
     const applyOne = async (move: MoneyMove) => {
-      let result = await applyMoneyMove(db, move);
+      const householdBankMove =
+        move.kind === "producer_household_bank_deposit" ||
+        move.kind === "producer_household_bank_withdrawal";
+      let result = householdBankMove
+        ? await applyMoneyMove(db, move, { reuseCashPreflight: true })
+        : await applyMoneyMove(db, move);
       // An existing key may be a move a crash left half done: finish it.
       if (result.status === "replayed") result = await resumeMoneyMove(db, move.key);
       // A Treasury-funded move whose guarded debit found less cash than read

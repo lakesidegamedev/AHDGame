@@ -8,10 +8,60 @@ import {
   fundedSectorOpsAll,
   fundedSectorResult,
   SETTLEMENT_OWNED_SECTOR_FIELDS,
+  stampFundedSectorUpdate,
 } from "./fundedSectorRules";
 
 const legacy = { hourlyRevenue: 500, effectiveMargin: 40, costs: 300, hourlyGrowthCost: 10, x: 1 };
 const receipt = { turn: 12, revenue: 100, profit: 30, producedUnits: 12.345, soldUnits: 10 };
+
+describe("daily funded plant summary", () => {
+  it("omits missing effects and nonpositive internal transfers", () => {
+    const set: Record<string, unknown> = {};
+    stampFundedSectorUpdate(
+      set,
+      { ...receipt, turn: undefined, internalSupplyIncome: 0, internalSupplyCharge: -1 },
+      legacy,
+      1.5,
+      2
+    );
+    expect(set.plantsPnl).toStrictEqual({
+      revenue: 1500,
+      profit: 600,
+      totalCost: 900,
+      compliance: 0,
+      source: "funded",
+      stockAddedAtCost: 0,
+      transitionSupport: 0,
+      managementOverhead: 0,
+      dominanceCost: 0,
+      growthCost: 30,
+    });
+  });
+
+  it("converts sales, costs and both internal transfers in publication order", () => {
+    const set: Record<string, unknown> = {};
+    const calls: number[] = [];
+    stampFundedSectorUpdate(
+      set,
+      { ...receipt, internalSupplyIncome: 17, internalSupplyCharge: 19 },
+      { ...legacy, fundedSalesRevenue: 480, fundedRevenueEffects: [], fundedSubsidyReceived: 20 },
+      (amount) => {
+        calls.push(amount);
+        return amount * 3;
+      },
+      2
+    );
+    expect(calls).toEqual([500, 480, 20, 500, 200, 300, 0, 0, 0, 0, 0, 10, 17, 19]);
+    expect(set.plantsPnl).toMatchObject({
+      turn: 12,
+      salesRevenue: 1440,
+      revenueEffects: [],
+      subsidyReceived: 60,
+      internalSupplyIncome: 51,
+      internalSupplyCharge: 57,
+    });
+  });
+});
 
 describe("funded sector result", () => {
   it("keeps management allocations out of tax, salary, growth and valuation bases", () => {
