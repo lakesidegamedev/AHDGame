@@ -63,6 +63,7 @@ async function handleGET(_request: Request, { params }: RouteParams) {
     return NextResponse.json({
       capped: true,
       message: rejection.error,
+      reviewAvailable: target.countryId === "US" && !target.countryOwnerId,
     });
   } catch (error) {
     return handleRouteError(error);

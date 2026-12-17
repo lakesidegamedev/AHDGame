@@ -7,7 +7,7 @@ export type MergerReviewStatus = "pending" | "cleared" | "clearedWithRemedy" | "
 export type MergerReviewResolver = "authority" | "deadline";
 
 /** What put the deal in front of the authority. */
-export type MergerReviewTrigger = "agreedAcquisition" | "hostileTakeover";
+export type MergerReviewTrigger = "agreedAcquisition" | "hostileTakeover" | "crossOwnership";
 
 /** One industry where the two firms overlap, as measured at referral. */
 export interface MergerOverlapFinding {
@@ -52,6 +52,12 @@ export interface MergerReview {
    * Absent on reviews opened before screening existed (concentration).
    */
   reason?: "concentration" | "foreignScreening";
+  crossOwnership?: {
+    maxShares: number;
+    totalShares: number;
+    buyerRoot: string;
+    targetRoot: string;
+  };
   status: MergerReviewStatus;
   openedAtTurn: number;
   /** Turn at which an undecided review auto-resolves on the published bands. */

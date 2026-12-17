@@ -1,5 +1,14 @@
 {
   "corporations": {
+    "stakeReview": {
+      "request": "Request AG review",
+      "help": "Enter the number of shares you want to buy. Filing does not place an order or reserve cash.",
+      "pending": "A request is awaiting an Attorney General decision. Check the Deals tab for the ruling.",
+      "cleared": "This stake is already cleared. Use Buy to place the trade.",
+      "notRequired": "This stake does not need review. Use Buy to place the trade.",
+      "case": "Share-stake request: up to {shares, number} shares ({stake, number, percent} of the company). The buying group has {marketShare, number, percent} of the {sector} market.",
+      "noDefault": "No trade can use this clearance until the Attorney General rules. There is no automatic decision."
+    },
     "arrears": {
       "title": "Cash arrears",
       "turn": "Payments recorded for turn {turn}",

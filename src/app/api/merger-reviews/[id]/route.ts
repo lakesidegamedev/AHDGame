@@ -11,6 +11,7 @@ import { resolveMergerAuthority } from "@/lib/corporations/mergerReview/authorit
 import { decideMergerReview } from "@/lib/corporations/mergerReview/lifecycle";
 import { getGameState } from "@/lib/gameState";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { mergerReviewsCollection } from "@/lib/db/repositories/mergerReviews";
 
@@ -59,7 +60,9 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (!authority?.holderCharacterId)
       return errorResponse(
         409,
-        "The reviewing seat is vacant; this referral will resolve on its deadline."
+        review.crossOwnership
+          ? "This referral needs a player in the reviewing seat."
+          : "The reviewing seat is vacant; this referral will resolve on its deadline."
       );
 
     const character = await charactersCollection(db).findOne(
@@ -68,6 +71,18 @@ export async function POST(request: Request, { params }: RouteParams) {
     );
     if (!character || !authority.holderCharacterId.equals(character._id))
       return errorResponse(403, `Only the ${authority.seatName} can decide this referral.`);
+
+    if (review.crossOwnership) {
+      const interested = await corporationsCollection(db).findOne(
+        {
+          _id: { $in: [review.acquirerCorporationId, review.targetCorporationId] },
+          $or: [{ ceoId: character._id }, { userId: new ObjectId(auth.user.userId) }],
+        },
+        { projection: { _id: 1 } }
+      );
+      if (interested)
+        return errorResponse(403, "You cannot decide a share-stake review for a company you run.");
+    }
 
     const currentTurn = await getCurrentTurn(db);
     const result = await decideMergerReview(db, {
