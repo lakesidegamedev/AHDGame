@@ -46,9 +46,9 @@ const fixedTableNames = new Set([
 
 type ShapeNode = { next: Map<number, ShapeNode>; id?: number };
 
-function sameShape<T>(left: readonly T[], right: readonly T[]): boolean {
-  if (left.length !== right.length) return false;
-  for (let i = 0; i < left.length; i++) if (left[i] !== right[i]) return false;
+function sameShape<T>(left: readonly T[], right: readonly T[], length = left.length): boolean {
+  if (length !== right.length) return false;
+  for (let i = 0; i < length; i++) if (left[i] !== right[i]) return false;
   return true;
 }
 
@@ -180,7 +180,9 @@ function encodeBinaryTableSegment(
     const listCount = lists.length;
     const groupCount = groups.length;
     changedColumns.length = 0;
-    shapeScratch.length = 0;
+    // Reuse the backing array across rows. Only the current prefix belongs
+    // to this row, including when every optional value is omitted.
+    let shapeLength = 0;
     rowOffsets[rowIndex - start] = cellCount;
     const keys = rowIndex === start && trustedRows ? firstKeys : Object.keys(row);
     let knownShape =
@@ -195,7 +197,7 @@ function encodeBinaryTableSegment(
       if (value === undefined) {
         if (knownShape) {
           knownShape = false;
-          for (let j = 0; j < i; j++) shapeScratch.push(previousColumns[j]);
+          for (let j = 0; j < i; j++) shapeScratch[shapeLength++] = previousColumns[j];
         }
         continue;
       }
@@ -311,7 +313,7 @@ function encodeBinaryTableSegment(
           headerEstimate += kind.length - "null".length;
         } else if (kind !== "null" && definition.kind !== kind) return null;
       }
-      if (!knownShape) shapeScratch.push(column);
+      if (!knownShape) shapeScratch[shapeLength++] = column;
       if (cellCount === cells.length) {
         const grown = new Float64Array(Math.max(estimatedRows, cells.length * 2));
         grown.set(cells);
@@ -320,26 +322,27 @@ function encodeBinaryTableSegment(
       cells[cellCount++] = encoded ?? NaN;
     }
     let shapeId = previousShape;
-    if (!knownShape && (shapeId < 0 || !sameShape(shapeScratch, shapes[shapeId]))) {
+    if (!knownShape && (shapeId < 0 || !sameShape(shapeScratch, shapes[shapeId], shapeLength))) {
       let node = shapeIds;
-      let shapeBytes = 3;
-      for (const column of shapeScratch) {
+      for (let i = 0; i < shapeLength; i++) {
+        const column = shapeScratch[i];
         let next = node.next.get(column);
         if (!next) {
           next = { next: new Map() };
           node.next.set(column, next);
         }
         node = next;
-        shapeBytes += String(column).length + 1;
       }
       if (node.id === undefined) {
         node.id = shapes.length;
-        shapes.push(shapeScratch.slice());
-        headerEstimate += shapeBytes;
+        const shape = shapeScratch.slice(0, shapeLength);
+        shapes.push(shape);
+        headerEstimate += 3;
+        for (const column of shape) headerEstimate += String(column).length + 1;
       }
       shapeId = node.id;
     }
-    if (!knownShape && fixedTable && keys.length > 0 && keys.length === shapeScratch.length) {
+    if (!knownShape && fixedTable && keys.length > 0 && keys.length === shapeLength) {
       expectedKeys = keys;
       previousColumns = shapes[shapeId];
     } else if (!knownShape) {
