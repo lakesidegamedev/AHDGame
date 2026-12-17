@@ -50,7 +50,7 @@ it("keeps a read vote pending and reconciles a vote from another device using cu
   const users = memory.seed("users", [user]);
   memory.seed("characters", [{ ...active, userId, createdAt: new Date(0) }]);
   const notifications = memory.seed("notifications", [
-    row,
+    { ...row },
     { ...duplicate, read: true },
     other,
     snoozed,
