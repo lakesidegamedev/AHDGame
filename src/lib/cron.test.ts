@@ -1304,6 +1304,24 @@ describe("cron jobs", () => {
       expect(mockProcessTurn).toHaveBeenCalledTimes(1);
     });
 
+    it("resumes a freshly abandoned shutdown lock immediately without waiting for stale age", async () => {
+      const fresh = new Date(Date.now() - 30_000);
+      mockGetGameState.mockResolvedValue({
+        isActive: true,
+        isProcessing: true,
+        processingKind: "turn",
+        processingHeartbeatAt: fresh,
+        processingAbandonedAt: fresh,
+      });
+      armCron();
+      const { initializeCronJobs } = await import("./cron");
+      await initializeCronJobs();
+      await findScheduledCallback(STUCK_LOCK_SWEEP_SCHEDULE)();
+      expect(mockAbandon).not.toHaveBeenCalled();
+      expect(mockAlertOps).not.toHaveBeenCalled();
+      expect(mockProcessTurn).toHaveBeenCalledTimes(1);
+    });
+
     it("does not alert or resume if the lock changed", async () => {
       mockGetGameState.mockResolvedValue({
         isActive: true,

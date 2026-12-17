@@ -535,6 +535,15 @@ function installSchedule(
         const lockState = getProcessingLockState(currentState);
         if (!lockState.isStale) return;
 
+        // An explicitly abandoned lock (from graceful shutdown or a prior sweep)
+        // is already known to have no live holder, so resume it on the next sweep
+        // instead of waiting out STUCK_LOCK_SWEEP_MIN_AGE_MS.
+        if (currentState.processingAbandonedAt) {
+          const result = await runScheduledTurn("stuckLockSweep");
+          logger.info("Cron", "Stuck-lock sweep result", { result });
+          return;
+        }
+
         // Deliberately MORE conservative than the :00/:30 crons, which act as
         // soon as the lock is stale at TURN_LOCK_STALE_MS.
         //
@@ -547,12 +556,6 @@ function installSchedule(
         const lastTouchMs = lockState.lastTouch?.getTime();
         const lockAgeMs = lastTouchMs === undefined ? Infinity : Date.now() - lastTouchMs;
         if (lockAgeMs < STUCK_LOCK_SWEEP_MIN_AGE_MS) return;
-
-        if (currentState.processingAbandonedAt) {
-          const result = await runScheduledTurn("stuckLockSweep");
-          logger.info("Cron", "Stuck-lock sweep result", { result });
-          return;
-        }
         const abandoned = await gameStateCollection(await getDb()).updateOne(
           {
             _id: "current",
