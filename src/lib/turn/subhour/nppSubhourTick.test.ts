@@ -23,15 +23,13 @@ const mocks = vi.hoisted(() => ({
   autoCrisis: vi.fn().mockResolvedValue(undefined),
   prospecting: vi.fn().mockResolvedValue(0),
   treasury: vi.fn().mockResolvedValue(0),
-  capitalActions: vi
-    .fn()
-    .mockResolvedValue({
-      workingCapitalLoans: 0,
-      ordinaryBonds: 0,
-      sectorAcquisitions: 0,
-      shareBuybacks: 0,
-      shareIssues: 0,
-    }),
+  capitalActions: vi.fn().mockResolvedValue({
+    workingCapitalLoans: 0,
+    ordinaryBonds: 0,
+    sectorAcquisitions: 0,
+    shareBuybacks: 0,
+    shareIssues: 0,
+  }),
   singleplayer: vi.fn().mockReturnValue(false),
 }));
 

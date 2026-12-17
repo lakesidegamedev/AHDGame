@@ -303,11 +303,14 @@ export async function runNppSubhourTick(
       },
       nppCapitalActions: async () => {
         const refs = await financeRefsReady();
-        return (
-          await import("@/lib/turn/npp/nppCapitalActionsPass")
-        ).processNppCapitalActions(database, turn, now, {
-          exchangeRates: refs.exchangeRates,
-        });
+        return (await import("@/lib/turn/npp/nppCapitalActionsPass")).processNppCapitalActions(
+          database,
+          turn,
+          now,
+          {
+            exchangeRates: refs.exchangeRates,
+          }
+        );
       },
       equityLiquidity: async () =>
         (await import("@/lib/indexFunds/fundCron")).runEquityLiquiditySubhour(database, turn),

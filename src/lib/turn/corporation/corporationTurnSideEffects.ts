@@ -979,10 +979,7 @@ async function runCorporationTurnSideEffectsWork(
   const handledSubhour = (phase: Parameters<typeof nppPhaseCompletedSubhour>[1]) =>
     gameState !== null &&
     turn !== undefined &&
-    nppPhaseCompletedSubhour(
-      { gameState, config: marketGovernorConfig, newTurn: turn },
-      phase
-    );
+    nppPhaseCompletedSubhour({ gameState, config: marketGovernorConfig, newTurn: turn }, phase);
   const startProspectingAndTreasury = () =>
     startSideEffect(
       techLedger.then(async () => {
