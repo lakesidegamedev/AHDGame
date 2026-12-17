@@ -1,3 +1,5 @@
+export const STATE_BILL_VOTING_TURNS = 24;
+
 /**
  * Bills only transition out of their voting statuses ("active" / "active_other" / "veto_override")
  * when the hourly turn cron runs the bill lifecycle phase. Between voting closing and the

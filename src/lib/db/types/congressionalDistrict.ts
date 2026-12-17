@@ -29,6 +29,8 @@ export interface CongressionalDistrict {
   source: DistrictSource;
   /** census year of the last redraw, or null if never redrawn */
   lastRedrawnCensus: number | null;
+  /** The first district holds the claim for an open legislative map vote. */
+  pendingRedistrictBillId?: ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }

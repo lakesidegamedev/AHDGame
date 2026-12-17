@@ -8,6 +8,7 @@ import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemor
 import { getDb } from "@/lib/mongodb";
 import { DEFAULT_MAX_BODY_BYTES } from "@/lib/api/validate";
 import { REDISTRICT_AUTHORITY_LAW, REDISTRICT_FAIRNESS_LAW } from "@/lib/redistricting/caps";
+import { processStateBillTimers } from "@/lib/turn/billLifecycle/regionalEngine";
 import { POST } from "./route";
 
 const { userId, characterId } = vi.hoisted(() => ({
@@ -18,7 +19,7 @@ vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({
   requireHumanSessionWithCharacter: vi.fn(async () => ({
     ok: true,
-    user: { userId, character: { _id: new ObjectId(characterId) } },
+    user: { userId, character: { _id: new ObjectId(characterId), name: "Governor" } },
   })),
 }));
 
@@ -51,6 +52,7 @@ describe("redistrict writes", () => {
       _id: "current",
       currentYear: 2000,
       lastCensusYear: 1990,
+      currentTurn: 10,
       preset: "1991-default",
     });
     await memory.collection("congressionalDistricts").insertMany(originalMap);
@@ -100,6 +102,7 @@ describe("redistrict writes", () => {
               lastRedrawnCensus: 2000,
               updatedAt: expect.any(Date),
             },
+            $unset: { pendingRedistrictBillId: "" },
           },
         },
       })),
@@ -118,7 +121,7 @@ describe("redistrict writes", () => {
     expect(claim).toHaveBeenCalledBefore(insert);
   });
 
-  it("commits only one regular redraw per census and attributes it to the trifecta", async () => {
+  async function allowGovernorSubmission() {
     await memory
       .collection("users")
       .updateOne({ _id: new ObjectId(userId) }, { $set: { role: "player" } });
@@ -137,15 +140,80 @@ describe("redistrict writes", () => {
         officeType: getSubNationalLegislatureKey("US"),
         countryId: "US",
         state: "CA",
-        party: "1",
+        party: "2",
       },
     ]);
+  }
+
+  it("allows a minority governor to submit once and adopts the map only after a majority vote", async () => {
+    await allowGovernorSubmission();
     const results = await Promise.all([redraw(), redraw()]);
-    expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+    expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
+    const bills = memory.collection("stateBills");
+    const { billId } = await results.find((result) => result.status === 201)!.json();
+    const _id = new ObjectId(billId);
+    expect(await bills.findOne({ _id })).toMatchObject({
+      status: "active",
+      votingEndsOnTurn: 34,
+      sponsorParty: "1",
+      redistricting: { proposed, before, censusYear: 2000 },
+    });
     const ledger = memory.collection("redistrictLedger");
+    expect(await ledger.countDocuments({})).toBe(0);
+    expect(
+      memory.collection("congressionalDistricts").docs.map((district) => district.squares)
+    ).toEqual(before);
+
+    await bills.updateOne({ _id }, { $set: { votesFor: 4, votesAgainst: 3 } });
+    await memory
+      .collection("gameState")
+      .updateOne({ _id: "current" }, { $set: { currentTurn: 34 } });
+    await processStateBillTimers(new Date());
+
+    expect(await bills.findOne({ _id })).toMatchObject({
+      status: "enacted",
+      redistricting: { outcome: "enacted" },
+    });
     expect(await ledger.countDocuments({})).toBe(1);
     expect(await ledger.findOne({})).toMatchObject({ censusYear: 2000, actorParty: "1" });
+    expect(
+      memory.collection("congressionalDistricts").docs.map((district) => district.squares)
+    ).toEqual(proposed);
+    expect((await redraw()).status).toBe(409);
   });
+
+  it.each(["rejected", "map_illegal"] as const)(
+    "releases the map after an unsuccessful vote: %s",
+    async (outcome) => {
+      await allowGovernorSubmission();
+      const { billId } = await (await redraw()).json();
+      const _id = new ObjectId(billId);
+      const bills = memory.collection("stateBills");
+      await bills.updateOne(
+        { _id },
+        { $set: { votesFor: 2, votesAgainst: outcome === "rejected" ? 2 : 1 } }
+      );
+      await memory
+        .collection("gameState")
+        .updateOne({ _id: "current" }, { $set: { currentTurn: 34 } });
+      if (outcome === "map_illegal") {
+        await memory
+          .collection("statePolicies")
+          .updateOne(
+            { legislationTypeId: REDISTRICT_AUTHORITY_LAW },
+            { $set: { policyOptionIndex: 1 } }
+          );
+      }
+      await processStateBillTimers(new Date());
+      expect(await bills.findOne({ _id })).toMatchObject({
+        status: "failed",
+        redistricting: { outcome },
+      });
+      expect(memory.collection("congressionalDistricts").docs).toEqual(originalMap);
+      expect(await memory.collection("redistrictLedger").countDocuments({})).toBe(0);
+      if (outcome === "rejected") expect((await redraw()).status).toBe(201);
+    }
+  );
 
   it.each([{ lastRedrawnCensus: 2000 }, { squares: { left: 8, right: 6, grey: 2 } }])(
     "returns a conflict and aborts a partial claim when the map changes",

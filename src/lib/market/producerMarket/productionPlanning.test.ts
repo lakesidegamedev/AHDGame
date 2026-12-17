@@ -394,14 +394,47 @@ it("tracks the original recipe slots through ties and the tail of a merge", () =
     maximumUnitPrice: 1,
   });
   const buyers = [order("a", 1), order("b", 2)];
-  const inputs = [order("c", 1), order("d", 3), order("e", 4)];
+  const inputs = [order("d", 3), order("e", 4), order("c", 1)];
   const positions = new Int32Array(3).fill(-1);
   const merged = planningTables.mergeTrialOrders(buyers, inputs, (a, b) => a.units - b.units, {
-    original: [2, 0, 1],
+    sortedIndices: [2, 0, 1],
+    prepared: inputs,
     positions,
   });
   expect(merged.map((row) => row.id)).toEqual(["a", "c", "b", "d", "e"]);
   expect([...positions]).toEqual([3, 4, 1]);
+});
+
+it("restores routes by ID when a buyer was excluded and keeps the new quantity", () => {
+  const other = {
+    id: "b",
+    accountId: "other",
+    commodity: "food",
+    book: "world",
+    units: 2,
+    maximumUnitPrice: 3,
+  };
+  const skipped = { ...other, id: "a", accountId: "excluded" };
+  const routed = {
+    ...other,
+    units: 5,
+    homeCountryFirst: true,
+    eligibleOfferIds: ["seller"],
+    fallbackOfferIds: ["backup"],
+  };
+  const merged = planningTables.mergeTrialOrders(
+    [],
+    [skipped, other],
+    planningTables.compareTrialOrders,
+    {
+      sortedIndices: [0, 1],
+      prepared: [routed],
+      filtered: new Map([[other.id, routed]]),
+      excludedBuyers: new Set(["excluded"]),
+    }
+  );
+  expect(merged).toStrictEqual([{ ...routed, units: 2 }]);
+  expect(merged[0]).toBe(other);
 });
 
 it("rebinds all recipe and reservation indices while ignoring zero requirements in make-do", () => {

@@ -19,13 +19,12 @@ export function RedistrictingGuide() {
             state bill. Independent and bipartisan commissions prevent a partisan redraw.
           </li>
           <li>
-            Hold a state trifecta: the same party must control the governorship and the state
-            legislature. The governor who opens this page submits the map, so an NPP governor does
-            not give another player permission to draw one.
+            The governor submits a map in a census year. When the governor is an NPP, an authorized
+            party officer can submit it on the governor’s behalf.
           </li>
           <li>
-            Redraw during the census year. A state gets one non-admin redraw per census, and the new
-            lines apply at its next House election.
+            The state legislature votes on the map. A majority of votes cast adopts it for the next
+            House election. The state can adopt one map per census.
           </li>
         </ol>
         <p>
