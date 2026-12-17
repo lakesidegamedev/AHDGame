@@ -67,6 +67,54 @@ function createSellerQuoteBooks() {
   };
 }
 
+function openingInputOrder(
+  p: ProductionPlan,
+  recipe: ProductionPlan["inputs"][number],
+  units: number,
+  country: string | undefined,
+  internalAccounting: boolean,
+  orderId: string,
+  eligibleOfferIds: readonly string[] | undefined,
+  reservation?: ProducerInputReservation
+): PurchaseOrder {
+  // A spread in the middle of an order makes the remaining fields
+  // dynamic. Keep both layouts fixed and retain the receipt key order.
+  const requested = reservation ? Math.min(units, reservation.units) : units;
+  const maximumUnitPrice = reservation ? reservation.unitPrice : recipe.maximumUnitPrice;
+  const priority = reservation?.priority ?? 1;
+  const order: PurchaseOrder = internalAccounting
+    ? {
+        id: orderId,
+        internalAccountingSiteId: p.id,
+        accountId: p.accountId,
+        commodity: recipe.commodity,
+        book: recipe.book,
+        units: requested,
+        maximumUnitPrice,
+        priority,
+        fairShare: true,
+        eligibleOfferIds,
+      }
+    : {
+        id: orderId,
+        accountId: p.accountId,
+        commodity: recipe.commodity,
+        book: recipe.book,
+        units: requested,
+        maximumUnitPrice,
+        priority,
+        fairShare: true,
+        eligibleOfferIds,
+      };
+  if (country) order.countryId = country;
+  if (p.stateId) order.stateId = p.stateId;
+  if (reservation) {
+    if (reservation.useContractPrice !== false) order.contractUnitPrice = reservation.unitPrice;
+    order.supplierOfferId = reservation.supplierOfferId;
+  }
+  return order;
+}
+
 /** Finds a physically feasible run mix and builds the input orders for it. */
 export function buildProducerInputOrders({
   plans,
@@ -383,52 +431,15 @@ export function buildProducerInputOrders({
       const units = Math.max(0, planned * recipe.unitsPerOutput - stock);
       // Keep the opening bids as templates. Changed plans build new orders
       // from the original reservation limits, even when the opening bid was zero.
-      const makeOrder = (
-        orderId: string,
-        reservation?: ProducerInputReservation
-      ): PurchaseOrder => {
-        // A spread in the middle of an order makes the remaining fields
-        // dynamic. Keep both layouts fixed and retain the receipt key order.
-        const requested = reservation ? Math.min(units, reservation.units) : units;
-        const maximumUnitPrice = reservation ? reservation.unitPrice : recipe.maximumUnitPrice;
-        const priority = reservation?.priority ?? 1;
-        const eligibleOfferIds = reservation
-          ? (input.eligibleOffersByOrder?.[orderId] ?? publicEligible)
-          : publicEligible;
-        const order: PurchaseOrder = internalAccounting
-          ? {
-              id: orderId,
-              internalAccountingSiteId: p.id,
-              accountId: p.accountId,
-              commodity: recipe.commodity,
-              book: recipe.book,
-              units: requested,
-              maximumUnitPrice,
-              priority,
-              fairShare: true,
-              eligibleOfferIds,
-            }
-          : {
-              id: orderId,
-              accountId: p.accountId,
-              commodity: recipe.commodity,
-              book: recipe.book,
-              units: requested,
-              maximumUnitPrice,
-              priority,
-              fairShare: true,
-              eligibleOfferIds,
-            };
-        if (country) order.countryId = country;
-        if (p.stateId) order.stateId = p.stateId;
-        if (reservation) {
-          if (reservation.useContractPrice !== false)
-            order.contractUnitPrice = reservation.unitPrice;
-          order.supplierOfferId = reservation.supplierOfferId;
-        }
-        return order;
-      };
-      const basePublicOrder = makeOrder(id);
+      const basePublicOrder = openingInputOrder(
+        p,
+        recipe,
+        units,
+        country,
+        internalAccounting,
+        id,
+        publicEligible
+      );
       orders.push(basePublicOrder);
       let reserved: PlanningInputRow["reserved"];
       if (!agreements) {
@@ -442,7 +453,16 @@ export function buildProducerInputOrders({
           const reservation = agreements[index];
           const reservedId = inputReservationId(id, reservation.id);
           ids[index + 1] = reservedId;
-          const baseReservedOrder = makeOrder(reservedId, reservation);
+          const baseReservedOrder = openingInputOrder(
+            p,
+            recipe,
+            units,
+            country,
+            internalAccounting,
+            reservedId,
+            input.eligibleOffersByOrder?.[reservedId] ?? publicEligible,
+            reservation
+          );
           baseReservedOrder.quantityGroup = quantityGroup;
           orders.push(baseReservedOrder);
           reserved[index] = { reservation, baseReservedOrder };
