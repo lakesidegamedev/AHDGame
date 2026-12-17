@@ -5,11 +5,18 @@ import type { CompletedLedgerTurn } from "./repositories/ledgerTurnoverByTurn";
 import type { FundedSovereignCouponClaim } from "./types/budget";
 import type { Bond } from "./types/bond";
 import type { CorporateSector, Corporation } from "./types/corporation";
+import type { IndexFundRedemptionQueueEntry } from "./types/indexFund";
 
 type CouponSnapshot = { budgetId: string; claim: FundedSovereignCouponClaim };
 
 type ProjectedSnapshot =
-  CorporateSector | Bond | CompletedLedgerTurn | LedgerEntry | ResetMetricSnapshot | CouponSnapshot;
+  | CorporateSector
+  | Bond
+  | CompletedLedgerTurn
+  | LedgerEntry
+  | ResetMetricSnapshot
+  | CouponSnapshot
+  | IndexFundRedemptionQueueEntry;
 
 const unsupported = new Error("Use the MongoDB decoder");
 const Type = BSON.BSONType;
@@ -240,6 +247,7 @@ export const decodeSectorSnapshots = decodeSnapshots<CorporateSector>;
 export function decodeCorporationSnapshots(rows: (Uint8Array | Corporation)[]) {
   return decodeBatch<Corporation>(rows, new Map());
 }
+export const decodeRedemptionSnapshots = decodeSnapshots<IndexFundRedemptionQueueEntry>;
 export const decodeCouponSnapshots = decodeSnapshots<CouponSnapshot>;
 export const decodeBondSnapshots = decodeSnapshots<Bond>;
 export const decodeLedgerTurnoverSnapshots = decodeSnapshots<CompletedLedgerTurn>;

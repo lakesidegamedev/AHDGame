@@ -99,6 +99,10 @@ it.skipIf(!REAL_MONGO_ENABLED)(
         );
         const first = context.orderedByFundId?.get(String(funds[0]._id))?.[0];
         expect(first?._id).toEqual(rows[0]._id);
+        expect(first?.fundId.equals(funds[0]._id)).toBe(true);
+        expect(first?.nppId?.equals(npps[0]._id)).toBe(true);
+        expect(first?.createdAt.getTime()).toBe(now.getTime());
+        expect(first?.updatedAt).toEqual(now);
         expect(first).not.toHaveProperty("requestedNavAnchor");
         expect(first).not.toHaveProperty("requestedAmountAnchor");
         const locks = new KeyedQueue();
