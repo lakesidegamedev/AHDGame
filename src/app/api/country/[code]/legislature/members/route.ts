@@ -79,7 +79,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     // Chamber size is the LIVE region sum (SSOT), so a region transfer that
     // grows/shrinks it (NI joining the Dáil/Seanad) is reflected — not the static
     // config seed. Matches the turn's majority math.
-    const totalSeats = isUpperChamber
+    const apportionedSeats = isUpperChamber
       ? await getLiveUpperChamberSeats(db, countryId)
       : await getLiveLowerChamberSeats(db, countryId);
 
@@ -99,6 +99,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     );
 
     const filledSeats = officials.reduce((sum, o) => sum + (o.seatsHeld ?? 1), 0);
+    const isUsHouse = !isUpperChamber && countryHasFeature("usElections", countryId);
+    const totalSeats = isUsHouse ? Math.max(apportionedSeats, filledSeats) : apportionedSeats;
     const vacantSeats = totalSeats - filledSeats;
 
     // Calculate party composition
@@ -213,6 +215,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
 
     return NextResponse.json({
       totalSeats,
+      ...(isUsHouse ? { apportionedSeats } : {}),
       filledSeats,
       vacantSeats,
       composition,

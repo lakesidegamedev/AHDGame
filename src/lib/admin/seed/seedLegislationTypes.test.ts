@@ -80,6 +80,7 @@ describe("seedLegislationTypes", () => {
  */
 describe("seedLegislationTypes — redistricting levers survive the old-catalog sweep", () => {
   const REDISTRICT_IDS = [
+    "us_house_apportionment_size",
     "us_state_redistricting_authority",
     "us_state_compactness",
     "us_state_fairness",
