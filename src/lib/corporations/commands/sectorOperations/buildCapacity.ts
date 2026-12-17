@@ -1,3 +1,4 @@
+import { withCorporateOfficerOrCeo } from "@/lib/api/corporations/corporateOfficerAuth";
 import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
 import { ownerRestartFields } from "@/lib/corporations/commands/sectorOperations/ownerRestart";
 import { rejectWhileTurnProcessing } from "./turnGuard";
@@ -39,7 +40,7 @@ import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import type { Corporation, CorporateSector, SectorBuildOrder } from "@/lib/db/types/corporation";
 import type { GameState } from "@/lib/db/types/gameState";
 import { isStrategyBuildSite } from "@/lib/corporations/sectorLocation";
@@ -290,344 +291,375 @@ export async function buildCapacity(request: Request, { params }: RouteParams) {
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
 
-    const ceoCheck = requireCeo(corporation, auth.user);
-    if (ceoCheck) return ceoCheck;
-
-    if (corporation.ceoType === "npp" && (body.action === "build" || body.action === "topUp")) {
-      return errorResponse(
-        403,
-        "Resume player control before building capacity for this corporation"
-      );
-    }
-
-    if (!ObjectId.isValid(sectorId)) {
-      return errorResponse(400, "Invalid sector ID");
-    }
-    const sector = await corporateSectorsCollection(db).findOne({
-      _id: new ObjectId(sectorId),
-      corporationId: corporation._id,
-    });
-    if (!sector) {
-      return errorResponse(404, "Sector not found");
-    }
-
-    if (body.action === "withdraw_financing") {
-      const claim = sector.constructionFinancing;
-      if (
-        !claim ||
-        claim.claimId !== body.claimId ||
-        claim.borrowerId !== corporation._id.toHexString() ||
-        !ObjectId.isValid(claim.bankId) ||
-        !ObjectId.isValid(claim.loanId)
-      )
-        return errorResponse(409, "That construction request changed");
-      const result = await rejectConstructionFinance(
-        db,
-        new ObjectId(claim.bankId),
-        new ObjectId(claim.loanId),
-        true,
-        "Borrower withdrew the construction request"
-      );
-      return result.ok
-        ? NextResponse.json({ success: true, message: "Unfunded construction request withdrawn" })
-        : errorResponse(409, result.error);
-    }
-
-    // ─── place a build order ─────────────────────────────────────────────────
-    // The whole build path lives in `placeCapacityBuild` so the bulk command
-    // runs every rule, price and audit leg below unchanged, one sector at a time.
-    if (body.action === "build") {
-      return capacityBuildResponse(
-        await placeCapacityBuild(db, {
-          corporation,
-          sector,
-          userId: auth.user.userId,
-          units: body.units,
-          preview: body.preview,
-          newSite: body.newSite,
-          financing: body.financing,
-          overrideOperatingReserve: body.overrideOperatingReserve,
-        })
-      );
-    }
-
-    const ctx = await loadCapacityContext(db, corporation, sector);
-    const { currentTurn, countryId, queue, now, corpCurrencyCode } = ctx;
-
-    const blocked = capacityChangeBlock(sector, false);
-    if (blocked) return errorResponse(blocked.status, blocked.error);
-
-    if (body.action === "retire") {
-      return withAtomicEconomicCommand(db, (tx) =>
-        retireSectorPlants(tx, corporation, sector, body, currentTurn, now, auth.user.userId)
-      );
-    }
-
-    // ─── mothball / reactivate / resize ──────────────────────────────────────
-    // Capacity settings are command-owned. The turn reads them but never
-    // writes them back, so a concurrent turn cannot undo a player's choice.
-    if (body.action === "mothball" || body.action === "reactivate" || body.action === "resize") {
-      const mothballed = body.action === "mothball";
-      const activeCapacityPercent = body.action === "resize" ? body.activePercent : 100;
-      const restartedByOwner = sector.mothballed === true && !mothballed;
-      if (
-        (sector.mothballed === true) === mothballed &&
-        (sector.activeCapacityPercent ?? 100) === activeCapacityPercent
-      ) {
-        return errorResponse(400, "Sector already has these capacity settings.");
-      }
-      const changed = await corporateSectorsCollection(db).updateOne(
-        { _id: sector._id, ...capacityMutationFilter(sector) },
-        {
-          $set: {
-            mothballed,
-            activeCapacityPercent,
-            updatedAt: now,
-            ...(restartedByOwner ? ownerRestartFields(currentTurn) : {}),
-          },
-        }
-      );
-      if (changed.matchedCount === 0) {
-        return errorResponse(409, "Sector ownership or listing changed. Refresh and try again.");
-      }
-      void logEconomicAction(db, {
-        characterId: corporation.ceoId,
-        userId: auth.user.userId,
-        actionType:
-          body.action === "resize"
-            ? "resizeSectorCapacity"
-            : mothballed
-              ? "mothballSector"
-              : "reactivateSector",
-        targetState: sector.stateId,
-        turn: currentTurn,
-        characterName: corporation.name,
-        countryId,
-        result: {
-          success: true,
-          message: `${sector.sectorType} in ${sector.stateId}: ${mothballed ? 0 : activeCapacityPercent}% capacity active`,
-        },
-      }).catch(() => {});
-      return NextResponse.json({
-        success: true,
-        mothballed,
-        activeCapacityPercent,
-        message:
-          "Capacity settings saved. Production and upkeep adjust next turn. Owned plants and construction orders are unchanged.",
-      });
-    }
-
-    // ─── cancel an outstanding order ─────────────────────────────────────────
-    if (body.action === "cancel") {
-      const order = queue[body.orderIndex];
-      const claim = sector.constructionFinancing;
-      if (body.constructionClaimId || order?.constructionLoanId) {
+    return await withCorporateOfficerOrCeo(
+      db,
+      corporation,
+      auth.user,
+      "operations",
+      async (db, corporation, delegated) => {
+        const actorCharacterId = delegated
+          ? (corporation.corporateOfficers?.operations?.characterId ?? corporation.ceoId)
+          : corporation.ceoId;
         if (
-          !claim ||
-          (body.constructionClaimId && claim.claimId !== body.constructionClaimId) ||
-          (order?.constructionLoanId && order.constructionLoanId !== claim.loanId)
-        )
-          return errorResponse(409, "That financed build claim changed");
-        // A persisted pledge remains recoverable if admission of new finance is disabled.
-        const cancelled = await cancelFinancedConstruction({
-          db,
-          enabled: true,
-          sectorId: sector._id,
-          borrowerId: corporation._id,
-          turn: currentTurn,
-        });
-        return cancelled.ok
-          ? NextResponse.json({ success: true, ...cancelled })
-          : errorResponse(409, cancelled.error);
-      }
-      if (!order) {
-        return errorResponse(404, "No such build order");
-      }
-      if (order.escrowRefundTreasuryCountryId) {
-        return errorResponse(
-          403,
-          "Treasury-funded state build orders cannot be cancelled into corporate cash."
-        );
-      }
-      const materialOrder = isMaterialBuildOrder(order);
-      if (
-        materialOrder ? materialOrderDeliveredFraction(order) >= 1 : order.onlineTurn <= currentTurn
-      ) {
-        return errorResponse(400, "That build has already been delivered");
-      }
-      const nextQueue = queue.filter((_, i) => i !== body.orderIndex);
-      // Refund only the part still under construction. Material-gated orders
-      // refund 100% of remaining unspent escrow plus 75% of undelivered fees.
-      const refundAnchor = materialOrder
-        ? materialOrderCancelRefundAnchor(order, CAPACITY_BUILD_CANCEL_REFUND)
-        : undeliveredCost(order, currentTurn) * CAPACITY_BUILD_CANCEL_REFUND;
-      // Units actually cancelled — the not-yet-built remainder. Already-delivered
-      // capacity stays in `capitalStock`; only this is undone.
-      const cancelledUnits = undeliveredUnits(order, currentTurn);
-      const corpFxRate = await getCorpFxRate(db, corporation);
-      const refundInCorpCapital = Math.round(
-        anchorToCorpLiquidCapital(refundAnchor, corporation, corpFxRate)
-      );
+          (body.action === "withdraw_financing" || (body.action === "build" && body.financing)) &&
+          delegated
+        ) {
+          return errorResponse(403, "Only the CEO can request or withdraw plant financing.");
+        }
 
-      // CAS: the refund below is only paid if THIS request is the one that
-      // actually removed the order. A replayed or concurrent cancel of the same
-      // index matches nothing and refunds nothing.
-      const cancelled = await commitSiteCashMutation(db, {
-        corporation,
-        chargeLocal: -refundInCorpCapital,
-        now,
-        record: async (tx) => {
-          if (refundAnchor > 0) {
-            await emitBuildCapexTx(
-              tx,
-              {
-                corporationId: corporation._id,
-                corporationName: corporation.name,
-                corporationSequentialId: corporation.sequentialId,
-                direction: "refund",
-                amountLocal: Math.abs(refundInCorpCapital),
-                currencyCode: corpCurrencyCode,
-                anchorAmount: refundAnchor,
-                turn: currentTurn,
-                createdAt: now,
-                sectorId: sector._id,
-                sectorType: sector.sectorType,
-                units: cancelledUnits,
-                meta: { orderStartTurn: order.startTurn, orderOnlineTurn: order.onlineTurn },
+        if (corporation.ceoType === "npp" && (body.action === "build" || body.action === "topUp")) {
+          return errorResponse(
+            403,
+            "Resume player control before building capacity for this corporation"
+          );
+        }
+
+        if (!ObjectId.isValid(sectorId)) {
+          return errorResponse(400, "Invalid sector ID");
+        }
+        const sector = await corporateSectorsCollection(db).findOne({
+          _id: new ObjectId(sectorId),
+          corporationId: corporation._id,
+        });
+        if (!sector) {
+          return errorResponse(404, "Sector not found");
+        }
+
+        if (body.action === "withdraw_financing") {
+          const claim = sector.constructionFinancing;
+          if (
+            !claim ||
+            claim.claimId !== body.claimId ||
+            claim.borrowerId !== corporation._id.toHexString() ||
+            !ObjectId.isValid(claim.bankId) ||
+            !ObjectId.isValid(claim.loanId)
+          )
+            return errorResponse(409, "That construction request changed");
+          const result = await rejectConstructionFinance(
+            db,
+            new ObjectId(claim.bankId),
+            new ObjectId(claim.loanId),
+            true,
+            "Borrower withdrew the construction request"
+          );
+          return result.ok
+            ? NextResponse.json({
+                success: true,
+                message: "Unfunded construction request withdrawn",
+              })
+            : errorResponse(409, result.error);
+        }
+
+        // ─── place a build order ─────────────────────────────────────────────────
+        // The whole build path lives in `placeCapacityBuild` so the bulk command
+        // runs every rule, price and audit leg below unchanged, one sector at a time.
+        if (body.action === "build") {
+          return capacityBuildResponse(
+            await placeCapacityBuild(db, {
+              corporation,
+              sector,
+              userId: auth.user.userId,
+              actorCharacterId,
+              units: body.units,
+              preview: body.preview,
+              newSite: body.newSite,
+              financing: body.financing,
+              overrideOperatingReserve: body.overrideOperatingReserve,
+            })
+          );
+        }
+
+        const ctx = await loadCapacityContext(db, corporation, sector);
+        const { currentTurn, countryId, queue, now, corpCurrencyCode } = ctx;
+
+        const blocked = capacityChangeBlock(sector, false);
+        if (blocked) return errorResponse(blocked.status, blocked.error);
+
+        if (body.action === "retire") {
+          return withAtomicEconomicCommand(db, (tx) =>
+            retireSectorPlants(tx, corporation, sector, body, currentTurn, now, auth.user.userId)
+          );
+        }
+
+        // ─── mothball / reactivate / resize ──────────────────────────────────────
+        // Capacity settings are command-owned. The turn reads them but never
+        // writes them back, so a concurrent turn cannot undo a player's choice.
+        if (
+          body.action === "mothball" ||
+          body.action === "reactivate" ||
+          body.action === "resize"
+        ) {
+          const mothballed = body.action === "mothball";
+          const activeCapacityPercent = body.action === "resize" ? body.activePercent : 100;
+          const restartedByOwner = sector.mothballed === true && !mothballed;
+          if (
+            (sector.mothballed === true) === mothballed &&
+            (sector.activeCapacityPercent ?? 100) === activeCapacityPercent
+          ) {
+            return errorResponse(400, "Sector already has these capacity settings.");
+          }
+          const changed = await corporateSectorsCollection(db).updateOne(
+            { _id: sector._id, ...capacityMutationFilter(sector) },
+            {
+              $set: {
+                mothballed,
+                activeCapacityPercent,
+                updatedAt: now,
+                ...(restartedByOwner ? ownerRestartFields(currentTurn) : {}),
               },
-              { atomic: true }
+            }
+          );
+          if (changed.matchedCount === 0) {
+            return errorResponse(
+              409,
+              "Sector ownership or listing changed. Refresh and try again."
             );
           }
-        },
-        site: {
-          filter: { _id: sector._id, ...queueCasFilter(sector) },
-          update: { $set: { buildQueue: nextQueue, updatedAt: now } },
-        },
-      });
-      if (!cancelled)
-        return errorResponse(409, "The build queue or treasury changed. Get a new quote.");
-
-      // Shadow-ledger credit leg. Without this the refund is a mint the
-      // money-supply reconciler cannot attribute. Post-commit and best-effort:
-      // the cash has already moved, so a tx-log failure must not 500 the caller
-      // into retrying (which would double-refund) — same discipline as
-      // `safeDistributeConversionSpread` and `logEconomicAction` here.
-
-      void logEconomicAction(db, {
-        characterId: corporation.ceoId,
-        userId: auth.user.userId,
-        actionType: "cancelCapacityBuild",
-        targetState: sector.stateId,
-        turn: currentTurn,
-        characterName: corporation.name,
-        countryId,
-        // Negative cost == cash returned to the corp.
-        corpCashCostAnchor: -refundAnchor,
-        currencyCode: resolveCorpLiquidCurrencyCode(corporation),
-        result: {
-          success: true,
-          message: `Cancelled a ${Math.round(cancelledUnits)}-unit build in ${sector.stateId}`,
-        },
-      }).catch(() => {});
-      return NextResponse.json({
-        success: true,
-        refunded: refundInCorpCapital,
-        refundFraction: CAPACITY_BUILD_CANCEL_REFUND,
-        constructionInProgressAnchor: Math.round(cipTotal(nextQueue, currentTurn)),
-      });
-    }
-
-    // Top up material escrow on an active material_v1 build order.
-    if (body.action === "topUp") {
-      const order = queue[body.orderIndex];
-      if (!order) {
-        return errorResponse(404, "No such build order");
-      }
-      if (!isMaterialBuildOrder(order)) {
-        return errorResponse(400, "Only material-gated build orders accept escrow top-ups");
-      }
-      if (materialOrderDeliveredFraction(order) >= 1) {
-        return errorResponse(400, "That build has already been delivered");
-      }
-      if (corporation.liquidCapital < body.amountLocal) {
-        return errorResponse(
-          400,
-          insufficientCapitalMessage(
-            "Escrow top-up",
-            body.amountLocal,
-            corporation.liquidCapital,
-            resolveCorpLiquidCurrencyCode(corporation)
-          )
-        );
-      }
-      const corpFxRate = await getCorpFxRate(db, corporation);
-      const addedAnchor = corpLiquidCapitalToAnchor(body.amountLocal, corporation, corpFxRate);
-      if (!(addedAnchor > 0)) {
-        return errorResponse(400, "Top-up amount must be positive");
-      }
-      const updatedOrder = topUpMaterialBuildOrder(order, addedAnchor);
-      const nextQueue = queue.map((o, i) => (i === body.orderIndex ? updatedOrder : o));
-      const toppedUp = await commitSiteCashMutation(db, {
-        corporation,
-        chargeLocal: body.amountLocal,
-        now,
-        record: async (tx) => {
-          await emitBuildCapexTx(
-            tx,
-            {
-              corporationId: corporation._id,
-              corporationName: corporation.name,
-              corporationSequentialId: corporation.sequentialId,
-              direction: "build",
-              amountLocal: Math.abs(body.amountLocal),
-              currencyCode: corpCurrencyCode,
-              anchorAmount: addedAnchor,
-              turn: currentTurn,
-              createdAt: now,
-              sectorId: sector._id,
-              sectorType: sector.sectorType,
-              units: 0,
-              meta: { topUp: true, orderIndex: body.orderIndex },
+          void logEconomicAction(db, {
+            characterId: actorCharacterId,
+            userId: auth.user.userId,
+            actionType:
+              body.action === "resize"
+                ? "resizeSectorCapacity"
+                : mothballed
+                  ? "mothballSector"
+                  : "reactivateSector",
+            targetState: sector.stateId,
+            turn: currentTurn,
+            characterName: corporation.name,
+            countryId,
+            result: {
+              success: true,
+              message: `${sector.sectorType} in ${sector.stateId}: ${mothballed ? 0 : activeCapacityPercent}% capacity active`,
             },
-            { atomic: true }
-          );
-        },
-        site: {
-          filter: { _id: sector._id, ...queueCasFilter(sector) },
-          update: { $set: { buildQueue: nextQueue, updatedAt: now } },
-        },
-      });
-      if (!toppedUp) {
-        return errorResponse(409, "The build queue or treasury changed. Refresh and try again.");
-      }
-      void logEconomicAction(db, {
-        characterId: corporation.ceoId,
-        userId: auth.user.userId,
-        actionType: "buildCapacity",
-        targetState: sector.stateId,
-        turn: currentTurn,
-        characterName: corporation.name,
-        countryId,
-        corpCashCostAnchor: addedAnchor,
-        currencyCode: resolveCorpLiquidCurrencyCode(corporation),
-        result: {
-          success: true,
-          message: `Added material escrow to ${sector.sectorType} build order #${body.orderIndex + 1} in ${sector.stateId}`,
-          fundsChange: -body.amountLocal,
-        },
-      }).catch(() => {});
-      return NextResponse.json({
-        success: true,
-        orderIndex: body.orderIndex,
-        addedLocal: body.amountLocal,
-        addedAnchor: Math.round(addedAnchor),
-        escrowAnchor: Math.round(updatedOrder.escrowAnchor ?? 0),
-        awaitingFunding: updatedOrder.awaitingFunding === true,
-        constructionInProgressAnchor: Math.round(cipTotal(nextQueue, currentTurn)),
-      });
-    }
+          }).catch(() => {});
+          return NextResponse.json({
+            success: true,
+            mothballed,
+            activeCapacityPercent,
+            message:
+              "Capacity settings saved. Production and upkeep adjust next turn. Owned plants and construction orders are unchanged.",
+          });
+        }
 
-    return errorResponse(400, "Unknown capacity action");
+        // ─── cancel an outstanding order ─────────────────────────────────────────
+        if (body.action === "cancel") {
+          const order = queue[body.orderIndex];
+          const claim = sector.constructionFinancing;
+          if (body.constructionClaimId || order?.constructionLoanId) {
+            if (
+              !claim ||
+              (body.constructionClaimId && claim.claimId !== body.constructionClaimId) ||
+              (order?.constructionLoanId && order.constructionLoanId !== claim.loanId)
+            )
+              return errorResponse(409, "That financed build claim changed");
+            // A persisted pledge remains recoverable if admission of new finance is disabled.
+            const cancelled = await cancelFinancedConstruction({
+              db,
+              enabled: true,
+              sectorId: sector._id,
+              borrowerId: corporation._id,
+              turn: currentTurn,
+            });
+            return cancelled.ok
+              ? NextResponse.json({ success: true, ...cancelled })
+              : errorResponse(409, cancelled.error);
+          }
+          if (!order) {
+            return errorResponse(404, "No such build order");
+          }
+          if (order.escrowRefundTreasuryCountryId) {
+            return errorResponse(
+              403,
+              "Treasury-funded state build orders cannot be cancelled into corporate cash."
+            );
+          }
+          const materialOrder = isMaterialBuildOrder(order);
+          if (
+            materialOrder
+              ? materialOrderDeliveredFraction(order) >= 1
+              : order.onlineTurn <= currentTurn
+          ) {
+            return errorResponse(400, "That build has already been delivered");
+          }
+          const nextQueue = queue.filter((_, i) => i !== body.orderIndex);
+          // Refund only the part still under construction. Material-gated orders
+          // refund 100% of remaining unspent escrow plus 75% of undelivered fees.
+          const refundAnchor = materialOrder
+            ? materialOrderCancelRefundAnchor(order, CAPACITY_BUILD_CANCEL_REFUND)
+            : undeliveredCost(order, currentTurn) * CAPACITY_BUILD_CANCEL_REFUND;
+          // Units actually cancelled — the not-yet-built remainder. Already-delivered
+          // capacity stays in `capitalStock`; only this is undone.
+          const cancelledUnits = undeliveredUnits(order, currentTurn);
+          const corpFxRate = await getCorpFxRate(db, corporation);
+          const refundInCorpCapital = Math.round(
+            anchorToCorpLiquidCapital(refundAnchor, corporation, corpFxRate)
+          );
+
+          // CAS: the refund below is only paid if THIS request is the one that
+          // actually removed the order. A replayed or concurrent cancel of the same
+          // index matches nothing and refunds nothing.
+          const cancelled = await commitSiteCashMutation(db, {
+            corporation,
+            chargeLocal: -refundInCorpCapital,
+            now,
+            record: async (tx) => {
+              if (refundAnchor > 0) {
+                await emitBuildCapexTx(
+                  tx,
+                  {
+                    corporationId: corporation._id,
+                    corporationName: corporation.name,
+                    corporationSequentialId: corporation.sequentialId,
+                    direction: "refund",
+                    amountLocal: Math.abs(refundInCorpCapital),
+                    currencyCode: corpCurrencyCode,
+                    anchorAmount: refundAnchor,
+                    turn: currentTurn,
+                    createdAt: now,
+                    sectorId: sector._id,
+                    sectorType: sector.sectorType,
+                    units: cancelledUnits,
+                    meta: { orderStartTurn: order.startTurn, orderOnlineTurn: order.onlineTurn },
+                  },
+                  { atomic: true }
+                );
+              }
+            },
+            site: {
+              filter: { _id: sector._id, ...queueCasFilter(sector) },
+              update: { $set: { buildQueue: nextQueue, updatedAt: now } },
+            },
+          });
+          if (!cancelled)
+            return errorResponse(409, "The build queue or treasury changed. Get a new quote.");
+
+          // Shadow-ledger credit leg. Without this the refund is a mint the
+          // money-supply reconciler cannot attribute. Post-commit and best-effort:
+          // the cash has already moved, so a tx-log failure must not 500 the caller
+          // into retrying (which would double-refund) — same discipline as
+          // `safeDistributeConversionSpread` and `logEconomicAction` here.
+
+          void logEconomicAction(db, {
+            characterId: actorCharacterId,
+            userId: auth.user.userId,
+            actionType: "cancelCapacityBuild",
+            targetState: sector.stateId,
+            turn: currentTurn,
+            characterName: corporation.name,
+            countryId,
+            // Negative cost == cash returned to the corp.
+            corpCashCostAnchor: -refundAnchor,
+            currencyCode: resolveCorpLiquidCurrencyCode(corporation),
+            result: {
+              success: true,
+              message: `Cancelled a ${Math.round(cancelledUnits)}-unit build in ${sector.stateId}`,
+            },
+          }).catch(() => {});
+          return NextResponse.json({
+            success: true,
+            refunded: refundInCorpCapital,
+            refundFraction: CAPACITY_BUILD_CANCEL_REFUND,
+            constructionInProgressAnchor: Math.round(cipTotal(nextQueue, currentTurn)),
+          });
+        }
+
+        // Top up material escrow on an active material_v1 build order.
+        if (body.action === "topUp") {
+          const order = queue[body.orderIndex];
+          if (!order) {
+            return errorResponse(404, "No such build order");
+          }
+          if (!isMaterialBuildOrder(order)) {
+            return errorResponse(400, "Only material-gated build orders accept escrow top-ups");
+          }
+          if (materialOrderDeliveredFraction(order) >= 1) {
+            return errorResponse(400, "That build has already been delivered");
+          }
+          if (corporation.liquidCapital < body.amountLocal) {
+            return errorResponse(
+              400,
+              insufficientCapitalMessage(
+                "Escrow top-up",
+                body.amountLocal,
+                corporation.liquidCapital,
+                resolveCorpLiquidCurrencyCode(corporation)
+              )
+            );
+          }
+          const corpFxRate = await getCorpFxRate(db, corporation);
+          const addedAnchor = corpLiquidCapitalToAnchor(body.amountLocal, corporation, corpFxRate);
+          if (!(addedAnchor > 0)) {
+            return errorResponse(400, "Top-up amount must be positive");
+          }
+          const updatedOrder = topUpMaterialBuildOrder(order, addedAnchor);
+          const nextQueue = queue.map((o, i) => (i === body.orderIndex ? updatedOrder : o));
+          const toppedUp = await commitSiteCashMutation(db, {
+            corporation,
+            chargeLocal: body.amountLocal,
+            now,
+            record: async (tx) => {
+              await emitBuildCapexTx(
+                tx,
+                {
+                  corporationId: corporation._id,
+                  corporationName: corporation.name,
+                  corporationSequentialId: corporation.sequentialId,
+                  direction: "build",
+                  amountLocal: Math.abs(body.amountLocal),
+                  currencyCode: corpCurrencyCode,
+                  anchorAmount: addedAnchor,
+                  turn: currentTurn,
+                  createdAt: now,
+                  sectorId: sector._id,
+                  sectorType: sector.sectorType,
+                  units: 0,
+                  meta: { topUp: true, orderIndex: body.orderIndex },
+                },
+                { atomic: true }
+              );
+            },
+            site: {
+              filter: { _id: sector._id, ...queueCasFilter(sector) },
+              update: { $set: { buildQueue: nextQueue, updatedAt: now } },
+            },
+          });
+          if (!toppedUp) {
+            return errorResponse(
+              409,
+              "The build queue or treasury changed. Refresh and try again."
+            );
+          }
+          void logEconomicAction(db, {
+            characterId: actorCharacterId,
+            userId: auth.user.userId,
+            actionType: "buildCapacity",
+            targetState: sector.stateId,
+            turn: currentTurn,
+            characterName: corporation.name,
+            countryId,
+            corpCashCostAnchor: addedAnchor,
+            currencyCode: resolveCorpLiquidCurrencyCode(corporation),
+            result: {
+              success: true,
+              message: `Added material escrow to ${sector.sectorType} build order #${body.orderIndex + 1} in ${sector.stateId}`,
+              fundsChange: -body.amountLocal,
+            },
+          }).catch(() => {});
+          return NextResponse.json({
+            success: true,
+            orderIndex: body.orderIndex,
+            addedLocal: body.amountLocal,
+            addedAnchor: Math.round(addedAnchor),
+            escrowAnchor: Math.round(updatedOrder.escrowAnchor ?? 0),
+            awaitingFunding: updatedOrder.awaitingFunding === true,
+            constructionInProgressAnchor: Math.round(cipTotal(nextQueue, currentTurn)),
+          });
+        }
+
+        return errorResponse(400, "Unknown capacity action");
+      }
+    );
   } catch (error) {
     return handleRouteError(error);
   }
@@ -769,11 +801,12 @@ export type { OperatingReserveQuote };
 export { loadOperatingReserve };
 
 export interface PlaceCapacityBuildInput {
-  /** The resolved corporation. The caller has already proven the user is its CEO. */
+  /** The resolved corporation. The caller has already authorized the actor to build. */
   corporation: Corporation;
   /** A sector already fetched constrained to `corporationId: corporation._id`. */
   sector: CorporateSector;
   userId: string;
+  actorCharacterId?: ObjectId;
   units: number;
   preview?: boolean;
   newSite?: Extract<BuildCapacityBody, { action: "build" }>["newSite"];
@@ -1380,7 +1413,7 @@ export async function placeCapacityBuild(
   void observe("order", "placed");
 
   void logEconomicAction(db, {
-    characterId: corporation.ceoId,
+    characterId: input.actorCharacterId ?? corporation.ceoId,
     userId: input.userId,
     actionType: "buildCapacity",
     targetState: sector.stateId,

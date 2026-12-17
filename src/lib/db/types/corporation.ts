@@ -171,6 +171,17 @@ export interface CeoTenure {
   endTurn?: number;
 }
 
+export type CorporateOfficerRole = "finance" | "operations";
+
+export interface CorporateOfficerAppointment {
+  characterId: ObjectId;
+  userId: ObjectId;
+  name: string;
+  appointedByCeoId: ObjectId;
+  ceoTenureCount: number;
+  appointedAt: Date;
+}
+
 /**
  * Command Economy v2 (P0), per-SOE planned-economy overlay carried on a
  * state-owned enterprise corporation. One SOE is seeded per commanding-height
@@ -835,6 +846,9 @@ export interface Corporation {
    * EX_CEO_BOND_PURCHASE_BLOCK_TURNS after leaving.
    */
   ceoHistory?: CeoTenure[];
+  corporateOfficers?: Partial<Record<CorporateOfficerRole, CorporateOfficerAppointment>>;
+  /** Touched by delegated commands to serialize them against role and CEO changes. */
+  corporateOfficerRevision?: number;
   /** Whether the corporation is suspended from turn processing */
   suspended?: boolean;
   /** Turn after which suspension ends (informational, admin must manually resume) */
