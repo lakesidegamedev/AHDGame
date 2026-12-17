@@ -1,3 +1,4 @@
+import { smallMarketRunningCostDiscounts } from "@/lib/corporations/plantCosts/smallMarketDiscount";
 import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
 import { supplyGroupSnapshot } from "./groupSupplyTurn";
 import { sectorIdHex } from "./sectorTurnSharedCache";
@@ -950,6 +951,9 @@ export async function buildCorporationLookups(
   // pays the same dominance penalty the player-facing routes display.
   const stateById = new Map(states.map((s) => [s._id, s]));
   const marketSharePreset = worldPreset;
+  const smallMarketRunningCostDiscountByState = options?.funded
+    ? smallMarketRunningCostDiscounts(states, marketSharePreset)
+    : undefined;
 
   // Market partition (era worlds only): scope each seller's clearing book to
   // the demand its home country can actually reach under the live trade graph
@@ -1430,6 +1434,9 @@ export async function buildCorporationLookups(
       : {}),
     exchangeRatesByCurrency,
     stateCountryMap,
+    ...(smallMarketRunningCostDiscountByState?.size
+      ? { smallMarketRunningCostDiscountByState }
+      : {}),
     stateResourceCapacityByState: new Map(
       stateResourceCapacityDocs.map((doc) => [doc.stateId, doc.resources])
     ),
