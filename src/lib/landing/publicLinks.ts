@@ -2,7 +2,7 @@
 
 // Pin the signed Android release. The newest desktop tag may have no APK.
 export const ANDROID_BETA_APK_URL =
-  "https://github.com/lakesidegamedev/AHDClient/releases/download/v2.11.0/AHDClient_2.11.0_universal.apk";
+  "https://github.com/lakesidegamedev/AHDClient/releases/download/mobile-v2.11.5/AHDClient_2.11.5_universal.apk";
 
 export type LandingLink = {
   href: string;
