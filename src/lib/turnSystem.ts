@@ -36,6 +36,7 @@ import {
   TURN_LOCK_STALE_MS,
   shouldRecoverCrashedTurn,
   turnAdmissionFilter,
+  turnHasCommittedWrites,
   TURN_BOOTSTRAP_PHASE,
 } from "@/lib/turn/processingLock";
 import { getLatestCompletedTurnRealTime } from "@/lib/turn/turnLogQueries";
@@ -52,6 +53,11 @@ import {
   withPhaseProfiling,
 } from "@/lib/observability/mongoRoundTrips";
 import { TurnMustStopError } from "@/lib/turn/turnMustStop";
+import {
+  TurnShutdownDrainError,
+  beginActiveTurnDrainScope,
+  isTurnShutdownDrainRequested,
+} from "@/lib/turn/turnShutdownDrain";
 import type { TurnFailureInfo } from "@/lib/turn/rules/retryPolicy";
 import { resolveTurnResilienceStage } from "@/lib/turn/rules/staleLock";
 import { rerunSafeAt } from "@/lib/turn/rules/interruptedPhases";
@@ -214,6 +220,7 @@ async function processTurnImpl(
   let resilienceStage = 0;
   /** Set when this turn is a resume; drives the phase skip set below. */
   let resumedFromCrash: CrashedTurnRecovery | null = null;
+  let endDrainScope: (() => void) | null = null;
   const stopMemorySampler = startTurnMemorySampler(() => currentPhaseRef.current);
   let memoryPeak: TurnMemoryPeak | null = null;
   const readMemoryPeak = () => (memoryPeak ??= stopMemorySampler());
@@ -221,6 +228,17 @@ async function processTurnImpl(
   try {
     const db = await getDb();
     const localSingleplayer = isSingleplayer();
+    if (!localSingleplayer && isTurnShutdownDrainRequested()) {
+      logger.info("Turn", "Skipping - turn worker is shutting down");
+      return {
+        success: true,
+        turn: 0,
+        admissionBlocked: true,
+        message: "Skipped: turn worker is shutting down",
+        warnings: [],
+        health: null,
+      };
+    }
     const lockAcquiredAt = new Date();
 
     // Auto-pause guard: if wall-clock time since the last *completed* turn
@@ -370,6 +388,7 @@ async function processTurnImpl(
 
     // This process now owns the lock — allow graceful shutdown to release it.
     localTurnLock.held = true;
+    endDrainScope = beginActiveTurnDrainScope();
     // With the fast takeover on, a holder that lost its lock must not write over
     // the new holder's state: every lock-owner write below is conditional on it.
     setTurnLockFence(TURN_HOLDER_ID, lockResult);
@@ -848,7 +867,16 @@ async function processTurnImpl(
       health: lastHealth,
     };
   } catch (error) {
-    logger.fatal("turnSystem", "Critical error processing turn:", error);
+    const shutdownDrain = error instanceof TurnShutdownDrainError;
+    if (shutdownDrain) {
+      logger.warn("turnSystem", "Pausing turn cleanly at phase boundary for worker shutdown", {
+        signal: error.signal,
+        beforePhase: error.beforePhase ?? null,
+        phase: currentPhaseRef.current,
+      });
+    } else {
+      logger.fatal("turnSystem", "Critical error processing turn:", error);
+    }
     const failureTime = new Date();
     // Another process owns the turn now: write nothing about it, retry nothing.
     const lockLost = error instanceof TurnLockLostError;
@@ -882,6 +910,7 @@ async function processTurnImpl(
         currentPhaseRef.current && currentPhaseRef.current !== TURN_BOOTSTRAP_PHASE
           ? currentPhaseRef.current
           : (resumedFromCrash?.lastPhase ?? currentPhaseRef.current);
+      const abandonForDrain = shutdownDrain && turnHasCommittedWrites(committedPhase);
       const failedTarget = resumedFromCrash?.targetTurn ?? (activeTurn > 0 ? activeTurn : null);
       // Only overwrite evidence with values this attempt actually has. A failure
       // before setup (no statuses, no target yet) must not null out what the
@@ -960,14 +989,36 @@ async function processTurnImpl(
                 lastTurnFailure: failureRecord,
                 updatedAt: failureTime,
               }
-            : {
-                isProcessing: false,
-                processingKind: null,
-                processingHeartbeatAt: failureTime,
-                ...evidence,
-                lastTurnFailure: failureRecord,
-                updatedAt: failureTime,
-              },
+            : abandonForDrain
+              ? {
+                  isProcessing: true,
+                  processingKind: "turn",
+                  processingHeartbeatAt: failureTime,
+                  processingAbandonedAt: failureTime,
+                  ...evidence,
+                  updatedAt: failureTime,
+                }
+              : shutdownDrain
+                ? {
+                    isProcessing: false,
+                    processingKind: null,
+                    processingStartedAt: null,
+                    processingTargetTurn: null,
+                    processingHeartbeatAt: null,
+                    processingPhase: null,
+                    processingPhaseStatuses: null,
+                    processingPhaseResults: null,
+                    processingAbandonedAt: null,
+                    updatedAt: failureTime,
+                  }
+                : {
+                    isProcessing: false,
+                    processingKind: null,
+                    processingHeartbeatAt: failureTime,
+                    ...evidence,
+                    lastTurnFailure: failureRecord,
+                    updatedAt: failureTime,
+                  },
         }
       );
       localTurnLock.held = false;
@@ -975,6 +1026,7 @@ async function processTurnImpl(
       if (
         !isSingleplayer() &&
         !lockLost &&
+        !shutdownDrain &&
         finalizedPhaseStatuses &&
         phaseResultsForFailure &&
         activeTurn > 0 &&
@@ -1003,6 +1055,7 @@ async function processTurnImpl(
       if (
         !isSingleplayer() &&
         !lockLost &&
+        !shutdownDrain &&
         finalizedPhaseStatuses &&
         phaseResultsForFailure &&
         activeTurn > 0 &&
@@ -1050,7 +1103,7 @@ async function processTurnImpl(
       });
     }
 
-    if (!isSingleplayer() && !lockLost) {
+    if (!isSingleplayer() && !lockLost && !shutdownDrain) {
       void publishPlatformEvent({
         type: "turn:failed",
         source: "ahd",
@@ -1079,6 +1132,7 @@ async function processTurnImpl(
               : null,
         target: resumedFromCrash?.targetTurn ?? (activeTurn > 0 ? activeTurn : null),
         retryable:
+          !shutdownDrain &&
           resilienceStage >= 1 &&
           !lockLost &&
           !(
@@ -1096,6 +1150,7 @@ async function processTurnImpl(
   } finally {
     setTurnLockFence(null);
     readMemoryPeak();
+    endDrainScope?.();
   }
 }
 
