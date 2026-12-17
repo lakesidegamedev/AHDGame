@@ -256,6 +256,13 @@ export interface EndEmbargoProvision {
   direction: "export" | "import" | "both";
 }
 
+export interface CorporateOperatingLimitProvision {
+  type: "corporate_operating_limit";
+  targetCorporationId: ObjectId;
+  targetCorporationName: string;
+  sectorType?: OperatingSectorType;
+}
+
 /**
  * International-organization membership action enacted by domestic law. Sub-typed:
  * - `join`: domestic ratification of an application (runs in parallel with the
@@ -409,6 +416,7 @@ export type BillProvision =
   | DesignateStrategicSectorProvision
   | EmbargoProvision
   | EndEmbargoProvision
+  | CorporateOperatingLimitProvision
   | InternationalOrganizationProvision
   | EuropeanTreatyProvision
   | EuroAdoptionProvision
@@ -432,6 +440,7 @@ export function isPolicyProvision(p: BillProvision): p is PolicyProvision {
     p.type !== "designate_strategic_sector" &&
     p.type !== "embargo" &&
     p.type !== "end_embargo" &&
+    p.type !== "corporate_operating_limit" &&
     p.type !== "international_organization" &&
     // Without this a declaration would be read as a policy provision and written
     // into a policy record — the same trap the union_law branch documents.
@@ -595,6 +604,8 @@ export interface Bill {
   vetoedByCharacterId?: ObjectId;
   vetoedAtTurn?: number;
   enactedAt?: Date;
+  /** First production turn covered by an enacted corporate operating limit. */
+  corporateOperatingLimitStartsTurn?: number;
   failedAt?: Date;
   /**
    * Outcome of the national budget validation run at enactment time (audit S6).
