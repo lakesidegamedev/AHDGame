@@ -43,6 +43,30 @@ describe("attachPoliticalLegislationEstimates", () => {
     expect(doc.taxSliderEstimate).toMatchObject({ currentRate: 7, revenueDeltaPerPoint: 50_000 });
   });
 
+  it("prices a regional capital-gains tier against its tier share and carve-out", async () => {
+    db.collection("stateBudgets");
+    db.collectionMocks.stateBudgets.findOne.mockResolvedValue({
+      taxRates: { incomeTax: 7, capitalGainsTaxHigh: 12 },
+      taxBases: { taxableIncome: 50_000_000 },
+      incomeTaxShares: { low: 0.1, middle: 0.5, high: 0.4 },
+    });
+    const law = getCatalog("US").find(
+      (candidate) => candidate.id === "us.tax.stateIncomeTax__capital_high"
+    )!;
+    const [doc] = await attachPoliticalLegislationEstimates(
+      db as unknown as Db,
+      [projectLawToLegislationType(law) as unknown as Record<string, unknown>],
+      "us",
+      "nc",
+      null
+    );
+    // 50M taxable income × 0.4 high-income share × 0.20 capital-gains carve-out ÷ 100.
+    expect(doc.taxSliderEstimate).toMatchObject({
+      currentRate: 12,
+      revenueDeltaPerPoint: 40_000,
+    });
+  });
+
   it("attaches per-level estimates to program laws on the rollup base", async () => {
     const nhs = projectLawToLegislationType(
       UK_LAWS.find((l) => l.id === "uk.health.universalCare.primary")!

@@ -828,12 +828,21 @@ export async function calculateStateRevenue(
     };
   }
 
-  // Calculate revenue from bases × rates
-  const incomeTax = incomeTaxRevenue(
-    bases.taxableIncome,
-    normalizedTaxRates,
-    stateBudget?.incomeTaxShares
-  );
+  // Calculate revenue from bases × rates. Personal income is split
+  // budget-neutrally into ordinary income + realized capital gains (the same
+  // carve-out the national path uses), so state Capital Gains Tax sliders move
+  // real receipts while equal rates match legacy income tax to the cent.
+  const incomeTax =
+    ordinaryIncomeTaxRevenue(
+      bases.taxableIncome,
+      normalizedTaxRates,
+      stateBudget?.incomeTaxShares
+    ) +
+    tieredCapitalGainsTaxRevenue(
+      bases.taxableIncome,
+      normalizedTaxRates,
+      stateBudget?.incomeTaxShares
+    );
   const salesTax = bases.taxableSales * (normalizedTaxRates.salesTax / 100);
   const domesticCorporateTax =
     bases.domesticCorporateProfits * (normalizedTaxRates.domesticCorporateTax / 100);

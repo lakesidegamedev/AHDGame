@@ -795,6 +795,7 @@ describe("GuidedLegislationModal", () => {
             maxRate: 65,
             step: 0.01,
             currentRate: 23,
+            revenueDeltaPerPoint: 1_500_000_000,
           },
         },
       ]
@@ -809,9 +810,15 @@ describe("GuidedLegislationModal", () => {
     fireEvent.change(screen.getByLabelText(/Proposed/), { target: { value: "" } });
     expect(screen.getByRole("button", { name: "Review" }).hasAttribute("disabled")).toBe(true);
     fireEvent.change(screen.getByLabelText(/Proposed/), { target: { value: "27.25" } });
+    expect(screen.getByTestId("tax-revenue-preview").textContent).toMatch(
+      /Projected annual revenue change: \+.*6\.4B\/yr/
+    );
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
 
     expect(screen.getByText(/Current rate 23%/).textContent).toContain("27.25%");
+    expect(screen.getByTestId("tax-revenue-preview").textContent).toMatch(
+      /Projected annual revenue change: \+.*6\.4B\/yr/
+    );
     fireEvent.click(screen.getByRole("button", { name: "Add to draft bill" }));
     fireEvent.change(screen.getByLabelText("Bill title"), {
       target: { value: "Foreign Enterprise Revenue Act" },

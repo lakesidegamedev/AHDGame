@@ -634,6 +634,56 @@ describe("calculateStateRevenue", () => {
     expect(revenue.foreignCorporateTax).toBe(100_000 * 0.15);
   });
 
+  it("counts state capital-gains tiers and stays budget-neutral when they match income rates", async () => {
+    db.collectionMocks.stateBudgets = {
+      ...db.collectionMocks.stateBudgets,
+      findOne: vi.fn().mockResolvedValue({
+        _id: "US_CA",
+        taxBases: {
+          taxableIncome: 1_000_000,
+          taxableSales: 0,
+          domesticCorporateProfits: 0,
+          foreignCorporateProfits: 0,
+          propertyValue: 0,
+        },
+        incomeTaxShares: { low: 0.2, middle: 0.5, high: 0.3 },
+        revenue: { other: 0 },
+      }),
+    } as typeof db.collectionMocks.stateBudgets;
+
+    const { calculateStateRevenue } = await import("./revenue");
+    const baseRates = {
+      incomeTaxLow: 5,
+      incomeTaxMiddle: 5,
+      incomeTaxHigh: 5,
+      capitalGainsTaxLow: 5,
+      capitalGainsTaxMiddle: 5,
+      capitalGainsTaxHigh: 5,
+      salesTax: 0,
+      domesticCorporateTax: 0,
+      foreignCorporateTax: 0,
+      propertyTax: 0,
+    };
+    const equalRates = await calculateStateRevenue(
+      db as unknown as Db,
+      "US_CA",
+      "US",
+      baseRates,
+      0
+    );
+    expect(equalRates.incomeTax).toBeCloseTo(1_000_000 * 0.05, 6);
+
+    const gainsHike = await calculateStateRevenue(
+      db as unknown as Db,
+      "US_CA",
+      "US",
+      { ...baseRates, capitalGainsTaxHigh: 10 },
+      0
+    );
+    // High tier: 1M × 0.3 income share × 0.20 capital-gains carve-out × +5 points.
+    expect(gainsHike.incomeTax - equalRates.incomeTax).toBeCloseTo(1_000_000 * 0.3 * 0.2 * 0.05, 6);
+  });
+
   it("computes DE Gewerbesteuer from Hebesatz × Steuermesszahl × corporate-profit base", async () => {
     db.collectionMocks.stateBudgets = {
       ...db.collectionMocks.stateBudgets,

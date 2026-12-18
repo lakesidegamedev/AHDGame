@@ -3,7 +3,10 @@ import {
   incomeTaxRate,
   incomeBaseShares,
   DEFAULT_INCOME_POPULATION,
+  type IncomeShares,
 } from "@/lib/budget/rules/incomeTaxTiers";
+import { capitalGainsTierForTaxKey } from "@/lib/budget/rules/capitalGainsTaxRates";
+import { CAPITAL_GAINS_BRACKET_CARVE_OUT } from "@/lib/budget/rules/universalTaxes";
 /**
  * Live fiscal-estimate payloads for new-generation legislation (spec §8).
  * One shared attachment used by the legislation-types API (propose modal),
@@ -53,6 +56,9 @@ export const TAX_BASE_KEY: Record<string, keyof NonNullable<FederalBudget["taxBa
   incomeTaxLow: "taxableIncome",
   incomeTaxMiddle: "taxableIncome",
   incomeTaxHigh: "taxableIncome",
+  capitalGainsTaxLow: "taxableIncome",
+  capitalGainsTaxMiddle: "taxableIncome",
+  capitalGainsTaxHigh: "taxableIncome",
   domesticCorporateTax: "domesticCorporateProfits",
   foreignCorporateTax: "foreignCorporateProfits",
   payrollTax: "wagesAndSalaries",
@@ -66,11 +72,37 @@ export const STATE_TAX_BASE_KEY: Record<string, keyof StateTaxBases> = {
   incomeTaxLow: "taxableIncome",
   incomeTaxMiddle: "taxableIncome",
   incomeTaxHigh: "taxableIncome",
+  capitalGainsTaxLow: "taxableIncome",
+  capitalGainsTaxMiddle: "taxableIncome",
+  capitalGainsTaxHigh: "taxableIncome",
   domesticCorporateTax: "domesticCorporateProfits",
   foreignCorporateTax: "foreignCorporateProfits",
   salesTax: "taxableSales",
   propertyTax: "propertyValue",
 };
+
+/**
+ * Annual revenue change per +1 rate point for one tax slider. Tiered income
+ * taxes count their income-tier share of personal taxable income; tiered
+ * capital-gains taxes count the tier's capital-gains carve-out slice of that
+ * same base (the split the budget uses), so a Capital Gains Tax slider shows
+ * real revenue rather than $0/yr.
+ */
+export function taxSliderRevenueDeltaPerPoint(
+  taxType: string,
+  taxBase: number,
+  incomeShares?: IncomeShares
+): number {
+  if (!Number.isFinite(taxBase) || taxBase <= 0) return 0;
+  const shares = incomeShares ?? incomeBaseShares(DEFAULT_INCOME_POPULATION);
+  const gainsTier = capitalGainsTierForTaxKey(taxType);
+  if (gainsTier) {
+    return (taxBase * (shares[gainsTier] ?? 0) * CAPITAL_GAINS_BRACKET_CARVE_OUT[gainsTier]) / 100;
+  }
+  const incomeTier = incomeTierForTaxKey(taxType);
+  if (incomeTier) return (taxBase * (shares[incomeTier] ?? 0)) / 100;
+  return taxBase / 100;
+}
 
 import { POLITICAL_LEGISLATION_EXCLUDED_SCOPES as NEW_GENERATION_COUNTRIES } from "@/lib/politicalMetrics/pipelinePreset";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -167,14 +199,11 @@ export async function attachPoliticalLegislationEstimates(
             Number.isFinite(option.rate)
           )
           .map((option) => ({ rate: option.rate, label: option.name })),
-        revenueDeltaPerPoint:
-          (taxBase / 100) *
-          (incomeTierForTaxKey((lt.taxSlider ?? lt.taxRateChange)!.taxType)
-            ? ((useStateBudget ? stateBudget?.incomeTaxShares : budget?.incomeTaxShares) ??
-                incomeBaseShares(DEFAULT_INCOME_POPULATION))[
-                incomeTierForTaxKey((lt.taxSlider ?? lt.taxRateChange)!.taxType)!
-              ]
-            : 1),
+        revenueDeltaPerPoint: taxSliderRevenueDeltaPerPoint(
+          (lt.taxSlider ?? lt.taxRateChange)!.taxType,
+          taxBase,
+          useStateBudget ? stateBudget?.incomeTaxShares : budget?.incomeTaxShares
+        ),
       };
       return { ...doc, taxSliderEstimate: estimate };
     }
@@ -203,14 +232,11 @@ export async function attachPoliticalLegislationEstimates(
         baselineRate: lt.taxSlider.baselineRate,
         currentRate,
         waypoints: lt.taxSlider.waypoints,
-        revenueDeltaPerPoint:
-          (taxBase / 100) *
-          (incomeTierForTaxKey((lt.taxSlider ?? lt.taxRateChange)!.taxType)
-            ? ((useStateBudget ? stateBudget?.incomeTaxShares : budget?.incomeTaxShares) ??
-                incomeBaseShares(DEFAULT_INCOME_POPULATION))[
-                incomeTierForTaxKey((lt.taxSlider ?? lt.taxRateChange)!.taxType)!
-              ]
-            : 1),
+        revenueDeltaPerPoint: taxSliderRevenueDeltaPerPoint(
+          (lt.taxSlider ?? lt.taxRateChange)!.taxType,
+          taxBase,
+          useStateBudget ? stateBudget?.incomeTaxShares : budget?.incomeTaxShares
+        ),
       };
       return { ...doc, taxSliderEstimate: estimate };
     }
