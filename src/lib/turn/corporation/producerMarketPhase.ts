@@ -14,6 +14,7 @@ import {
 } from "@/lib/market/producerMarket/settlement";
 import type { prepareProducerSector } from "./producerSectorPlan";
 import { phaseTimeoutMs } from "@/lib/turn/processingLock";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import { producerWalletId, type ProducerWalletScope } from "./producerWallets";
 import {
   roundStageTimings,
@@ -248,6 +249,8 @@ export async function runCorporationProducerMarket(
     worldEpoch: input.worldEpoch,
     planningBudgetMs: LIVE_PLANNING_BUDGET_MS,
     executionBudgetMs: LIVE_MARKET_EXECUTION_BUDGET_MS,
+    deferTradeReceiptArchival: true,
+    defer: deferAfterTurn,
     production: {
       ...input.demand,
       // Small aggregate differences can conceal large site-level errors.

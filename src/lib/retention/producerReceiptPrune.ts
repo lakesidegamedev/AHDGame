@@ -25,6 +25,7 @@ type ProducerTurnRow = {
   turn?: number;
   status?: string;
   payload?: Binary | string;
+  tradeReceiptPayload?: Binary | string;
   receiptPrunedAt?: Date;
 };
 type ChunkIdRow = { _id: string };
@@ -128,7 +129,7 @@ export async function pruneProducerReceipts(
 
   const expiredFilter: Filter<ProducerTurnRow> = {
     turn: { $lt: cutoff },
-    payload: { $exists: true },
+    $or: [{ payload: { $exists: true } }, { tradeReceiptPayload: { $exists: true } }],
     ...(protectedId !== undefined ? { _id: { $ne: protectedId } } : {}),
   };
 
@@ -142,7 +143,7 @@ export async function pruneProducerReceipts(
   if (expiredRows.length > 0) {
     const res = await turnsCol.updateMany(
       { ...expiredFilter, _id: { $in: expiredRows.map((row) => row._id) } },
-      { $unset: { payload: "" }, $set: { receiptPrunedAt: new Date() } }
+      { $unset: { payload: "", tradeReceiptPayload: "" }, $set: { receiptPrunedAt: new Date() } }
     );
     prunedTurns = res.modifiedCount ?? 0;
   }
@@ -156,13 +157,15 @@ export async function pruneProducerReceipts(
 
   const liveChunkIds = new Set<string>();
   const retainedCursor = turnsCol.find(
-    { payload: { $exists: true } },
-    { projection: { _id: 1, payload: 1 } }
+    { $or: [{ payload: { $exists: true } }, { tradeReceiptPayload: { $exists: true } }] },
+    { projection: { _id: 1, payload: 1, tradeReceiptPayload: 1 } }
   );
   for await (const row of retainedCursor) {
-    if (row.payload === undefined || row.payload === null) continue;
-    for (const id of extractReceiptChunkIds(row.payload)) {
-      liveChunkIds.add(id);
+    if (row.payload !== undefined && row.payload !== null) {
+      for (const id of extractReceiptChunkIds(row.payload)) liveChunkIds.add(id);
+    }
+    if (row.tradeReceiptPayload !== undefined && row.tradeReceiptPayload !== null) {
+      for (const id of extractReceiptChunkIds(row.tradeReceiptPayload)) liveChunkIds.add(id);
     }
   }
 
