@@ -55,7 +55,7 @@ import { careerArchetypeModifiersContinuous } from "@/lib/nppAutonomy/v3/careerA
 import { ChallengerBudget } from "@/lib/nppAutonomy/playerImpactBudget";
 import { isCountryEnabledForPlayers } from "@/lib/countryAccess";
 import { makeSeededRng } from "@/lib/events/substrate/rng";
-import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import { NPP_ENGINE_6_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import {
   compareStrongestFirst,
   partyCompetitiveInRegion,
@@ -384,7 +384,7 @@ export async function processElectionEntry(ctx: NPPContext): Promise<number> {
   // from the phase snapshot.
   const engine6Countries = new Set<string>();
   for (const cid of new Set(openPrimaries.map((p) => (p.countryId ?? "US") as CountryId))) {
-    if (await nppAutonomyAtLeast(db, cid, NPP_ENGINE_LEVEL)) engine6Countries.add(cid);
+    if (await nppAutonomyAtLeast(db, cid, NPP_ENGINE_6_LEVEL)) engine6Countries.add(cid);
   }
 
   // Phase 1: incumbents defend their current seat before generic party fill.

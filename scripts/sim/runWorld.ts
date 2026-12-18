@@ -156,9 +156,9 @@ function scalarConfig(
  * Autonomy tier forced for the run (defaults to v6; name levels explicitly in
  * A/B runs so default updates do not shift baselines).
  */
-const AUTONOMY_LEVEL = (arg("autonomy") ?? "v6") as "v3" | "v4" | "v5" | "v6";
-if (!(["v3", "v4", "v5", "v6"] as const).includes(AUTONOMY_LEVEL)) {
-  throw new Error(`--autonomy must be v3, v4, v5, or v6 (got "${AUTONOMY_LEVEL}")`);
+const AUTONOMY_LEVEL = (arg("autonomy") ?? "v6") as "v3" | "v4" | "v5" | "v6" | "v7";
+if (!(["v3", "v4", "v5", "v6", "v7"] as const).includes(AUTONOMY_LEVEL)) {
+  throw new Error(`--autonomy must be v3, v4, v5, v6, or v7 (got "${AUTONOMY_LEVEL}")`);
 }
 
 /**

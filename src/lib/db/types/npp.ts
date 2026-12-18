@@ -39,6 +39,39 @@ export interface NppCeoSectorRecord {
  */
 export type NppCeoTrackRecord = Partial<Record<OperatingSectorType, NppCeoSectorRecord>>;
 
+export type NppMemoryKind =
+  | "hard_whip_strain"
+  | "cabinet_fired"
+  | "cabinet_appointed"
+  | "party_expelled"
+  | "deal_kept"
+  | "deal_broken"
+  | "endorsed_ally"
+  | "primary_rival"
+  | "bill_ally"
+  | "self_interested_vote"
+  | "sector_ally";
+
+export type NppMemoryActorKind = "character" | "party" | "npp";
+
+/**
+ * Compact political memory entry stored on an NPP (NPP engine 7).
+ * Bounded to NPP_MEMORY_MAX_EVENTS entries; decay is computed at read time
+ * from `currentTurn - turn` so memory adds zero periodic turn writes.
+ */
+export interface NppMemoryEvent {
+  kind: NppMemoryKind;
+  actorKind: NppMemoryActorKind;
+  /** Stringified characterId, party sequentialId, or nppId. */
+  actorId: string;
+  /** Signed emotional weight (-30 to +30) at the turn it occurred. */
+  weight: number;
+  /** Turn when this event happened. */
+  turn: number;
+  /** Short plain-English description shown on the NPP profile. */
+  summary: string;
+}
+
 export type NPPGender = "male" | "female";
 export type NPPEthnicity = "white" | "black" | "hispanic" | "asian" | "other";
 
@@ -175,6 +208,11 @@ export interface NPP {
   /** Technocrat NPPs are excluded from election entry, bill voting, action AI, and fund generation. */
   isTechnocrat?: boolean;
   technocratRole?: string;
+  /**
+   * NPP engine 7: compact bounded ledger of notable political events
+   * (max 10 entries, decayed at read time). Absent until engine 7 records an event.
+   */
+  politicalMemory?: NppMemoryEvent[];
 }
 
 export interface NPPDisplay {

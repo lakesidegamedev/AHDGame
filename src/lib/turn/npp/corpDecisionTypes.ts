@@ -37,6 +37,8 @@ export interface NppCorpDecisionContext {
   techDiffusion?: import("@/lib/constants/techTree/diffusion").TechDiffusionSnapshot;
   /** The corp's country runs NPP engine 6 (autonomy v6); absent reads as engine 5. */
   engineSix?: boolean;
+  /** The corp's country runs NPP engine 7 (autonomy v7); absent keeps engine 6. */
+  engineSeven?: boolean;
   /** Net per-turn debt service in anchor currency; positive is a drag. */
   debtServiceAnchor?: number;
   /** Current funded accounts in anchor currency per turn, with overhead already deducted. */

@@ -5,7 +5,7 @@
 import type { Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
 import { nppAutonomyAtLeast } from "@/lib/nppAutonomy/featureFlag";
-import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import { NPP_ENGINE_6_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 
 export async function loadEngineSixCountries(
   db: Db,
@@ -15,7 +15,7 @@ export async function loadEngineSixCountries(
   for (const countryId of new Set(
     corporations.filter((c) => c.ceoType === "npp").map((c) => c.countryId)
   )) {
-    if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL)) countries.add(countryId);
+    if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL)) countries.add(countryId);
   }
   return countries;
 }

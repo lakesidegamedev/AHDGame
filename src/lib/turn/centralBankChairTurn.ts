@@ -61,7 +61,7 @@ import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import { nppAutonomyLevelAtLeast } from "@/lib/nppAutonomy/featureFlag";
-import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import { NPP_ENGINE_6_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import { FX_LOOKBACK_TURNS } from "@/lib/nppAutonomy/v6/rules/fxRateResponse";
 
 /** Target GDP growth — deviations drive infamy */
@@ -312,7 +312,7 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
             .toArray()
         )
       : Promise.resolve([]),
-    nppCountries.length > 0 && nppAutonomyLevelAtLeast(autonomyLevel, NPP_ENGINE_LEVEL)
+    nppCountries.length > 0 && nppAutonomyLevelAtLeast(autonomyLevel, NPP_ENGINE_6_LEVEL)
       ? safeFindArray(
           exchangeRatesCollection(db).find(
             { _id: { $in: nppCountries } },

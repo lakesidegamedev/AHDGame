@@ -35,11 +35,18 @@ describe("SingleplayerHome new-game rules", () => {
 
     expect((screen.getByLabelText("Career") as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText("Difficulty") as HTMLSelectElement).value).toBe("normal");
-    expect((screen.getByLabelText("Autonomous politicians") as HTMLSelectElement).value).toBe("v6");
+    const autonomySelect = screen.getByLabelText("Autonomous politicians") as HTMLSelectElement;
+    expect(autonomySelect.value).toBe("v6");
+    expect(Array.from(autonomySelect.options).map((option) => option.value)).toEqual([
+      "off",
+      "v4",
+      "v6",
+      "v7",
+    ]);
 
     fireEvent.click(screen.getByLabelText("Head of state"));
     fireEvent.change(screen.getByLabelText("Difficulty"), { target: { value: "hard" } });
-    fireEvent.change(screen.getByLabelText("Autonomous politicians"), { target: { value: "v5" } });
+    fireEvent.change(autonomySelect, { target: { value: "v7" } });
     fireEvent.click(screen.getByText("Advanced feature flags"));
     const techTrees = screen.getByLabelText("Sector technology trees");
     expect((techTrees as HTMLInputElement).checked).toBe(true);
@@ -52,7 +59,7 @@ describe("SingleplayerHome new-game rules", () => {
       preset: "1953-default",
       mode: "head-of-state",
       difficulty: "hard",
-      autonomyLevel: "v5",
+      autonomyLevel: "v7",
       featureFlags: { ...DEFAULT_SINGLEPLAYER_FEATURE_FLAGS, sectorTechTreesEnabled: false },
     });
   });

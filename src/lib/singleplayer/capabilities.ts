@@ -2,7 +2,7 @@ import pkg from "../../../package.json";
 import { SEED_PRESET_IDS } from "@/lib/constants/turnTime";
 import { getCountryDisplayName } from "@/lib/constants/countryClientConfig";
 import { RULES_VERSION } from "@/lib/actions/sharedRules";
-import { NPP_AUTONOMY_LEVELS } from "@/lib/nppAutonomy/levels";
+import { NPP_SELECTABLE_AUTONOMY_LEVELS } from "@/lib/nppAutonomy/levels";
 import { checkSeedContract } from "@/lib/seeds/contract/checkSeedContract";
 import { SINGLEPLAYER_FEATURE_FLAGS } from "@/lib/singleplayerFeatureFlags";
 import { countriesByTier, type CountryEraTier } from "@/lib/world/eraRoster";
@@ -91,7 +91,7 @@ export function buildSingleplayerCapabilities(): SingleplayerCapabilities {
     presets: SEED_PRESET_IDS.map(presetCapability),
     modes: [...MODES],
     difficulties: [...DIFFICULTIES],
-    autonomyLevels: [...NPP_AUTONOMY_LEVELS],
+    autonomyLevels: [...NPP_SELECTABLE_AUTONOMY_LEVELS],
     defaultAutonomyLevel: DEFAULT_SINGLEPLAYER_AUTONOMY_LEVEL,
     featureFlags: SINGLEPLAYER_FEATURE_FLAGS.map(({ key, label, description, defaultEnabled }) => ({
       key,

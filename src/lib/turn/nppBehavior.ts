@@ -22,6 +22,7 @@ import { processElectionEntry } from "./npp/electionEntry";
 import { processNppEndorsements } from "./npp/endorsements";
 import { processBillVoting } from "./npp/billVoting";
 import { processStateBillVoting } from "./npp/stateBillVoting";
+import { settleExpiredNppDeals } from "./npp/settleNppDeals";
 import { processSlateResponses, syncPersistentSlateAssignments } from "./npp/slateResponses";
 import { workerConfig } from "@/lib/config/worker";
 
@@ -132,6 +133,8 @@ async function runNppTurn(
   mark("processBillVoting");
   const localVotesCast = await processStateBillVoting(ctx);
   mark("processStateBillVoting");
+  await settleExpiredNppDeals(ctx);
+  mark("settleExpiredNppDeals");
   const votescast = federalVotesCast + localVotesCast;
   logger.info(
     "Turn",

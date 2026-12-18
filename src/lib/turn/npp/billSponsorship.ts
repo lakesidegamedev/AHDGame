@@ -69,15 +69,19 @@ import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { buildActiveNationalBillFilter } from "@/lib/legislature/nationalBillScope";
 import { NATIONAL_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
 import { isPolicyProvision, type BillStatus } from "@/lib/db/types/legislation";
-import { getLowerChamberOfficeType } from "@/lib/legislature/chamberOfficeType";
+import {
+  getLowerChamberOfficeType,
+  getUpperChamberOfficeType,
+} from "@/lib/legislature/chamberOfficeType";
 import { getEraContext } from "@/lib/era/context";
-import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import { NPP_ENGINE_6_LEVEL, NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import {
   hasTheVotes,
   projectChamberVote,
   WHIP_COUNT_MAX_CANDIDATES,
   type WhipCountInput,
 } from "@/lib/nppAutonomy/v6/rules/whipCount";
+import { projectBicameralPassage } from "@/lib/nppAutonomy/v7/rules/bicameralWhipCount";
 import { nppGovernmentWhipFor } from "@/lib/nppAutonomy/v6/rules/governmentWhip";
 import { oppositionBlocWorthwhile } from "@/lib/nppAutonomy/v6/rules/oppositionBattles";
 import { isLegislationTypeFileable } from "@/lib/era/legislationCatalog";
@@ -556,6 +560,16 @@ interface PartySponsorshipAttempt {
    */
   whipCount?: Omit<WhipCountInput, "bill" | "legislationType" | "sponsorParty">;
   /**
+   * Engine 7 (v7): upper-chamber voters and executive lean so sponsors project
+   * bicameral passage and veto viability before filing (zero extra DB reads).
+   */
+  bicameralWhip?: {
+    upperVoters: { npp: NPP; seats: number }[];
+    executiveEconomic?: number | null;
+    executiveSocial?: number | null;
+    executivePartyId?: string | null;
+  };
+  /**
    * v3 full-agency: when true, the deterministic sponsor's own
    * legislativeActivityMult scales their personal cooldown (higher activity →
    * shorter cooldown → sponsors more often). Below v3, cooldown is the fixed
@@ -726,7 +740,7 @@ async function attemptPartySponsorship(a: PartySponsorshipAttempt): Promise<numb
       selection = candidate;
       break;
     }
-    const count = projectChamberVote({
+    const lowerInput: WhipCountInput = {
       ...a.whipCount,
       bill: {
         provisions: [
@@ -741,7 +755,27 @@ async function attemptPartySponsorship(a: PartySponsorshipAttempt): Promise<numb
       },
       legislationType: candidate.legType,
       sponsorParty: party,
-    });
+    };
+    if (a.bicameralWhip) {
+      const bicameral = projectBicameralPassage({
+        lowerInput,
+        upperVoters: a.bicameralWhip.upperVoters,
+        executiveEconomic: a.bicameralWhip.executiveEconomic,
+        executiveSocial: a.bicameralWhip.executiveSocial,
+        executivePartyId: a.bicameralWhip.executivePartyId,
+      });
+      if (bicameral.canPass) {
+        selection = candidate;
+        break;
+      }
+      logger.info(
+        "nppBillSponsorship",
+        `${countryId} (${tag}): set aside "${candidate.legType.name}" (v7 bicameral lower ${bicameral.lowerFor}-${bicameral.lowerAgainst}, upper ${bicameral.upperFor}-${bicameral.upperAgainst}, veto=${bicameral.likelyVetoed})`
+      );
+      excludedTypeIds.add(candidate.legType._id);
+      continue;
+    }
+    const count = projectChamberVote(lowerInput);
     if (hasTheVotes(count)) {
       selection = candidate;
       break;
@@ -993,7 +1027,8 @@ export async function processNppBillSponsorship(ctx: NPPContext): Promise<number
       // Player seats are the live chamber tally (directives) less NPP seats; with
       // no formed government there is no tally and players count as zero.
       let whipCount: PartySponsorshipAttempt["whipCount"];
-      if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL)) {
+      let bicameralWhip: PartySponsorshipAttempt["bicameralWhip"];
+      if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL)) {
         const voters: { npp: NPP; seats: number }[] = [];
         const nppSeatsByParty: Record<string, number> = {};
         for (const official of lowerOfficials) {
@@ -1041,10 +1076,37 @@ export async function processNppBillSponsorship(ctx: NPPContext): Promise<number
             goalDomains: directives.goalDomains,
           }),
         };
+        if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL)) {
+          const upperOfficeType = getUpperChamberOfficeType(countryId);
+          const upperVoters: { npp: NPP; seats: number }[] = [];
+          if (upperOfficeType) {
+            for (const official of officials) {
+              if (official.countryId !== countryId || official.officeType !== upperOfficeType) {
+                continue;
+              }
+              const voter = official.nppId ? nppMap.get(official.nppId.toString()) : undefined;
+              if (!voter) continue;
+              upperVoters.push({ npp: voter, seats: official.seatsHeld ?? 1 });
+            }
+          }
+          const execOfficial = officials.find(
+            (o) => o.countryId === countryId && o.officeType === "president" && o.nppId
+          );
+          const execNpp = execOfficial?.nppId
+            ? nppMap.get(execOfficial.nppId.toString())
+            : undefined;
+          bicameralWhip = {
+            upperVoters,
+            executiveEconomic: execNpp?.policies?.economic ?? null,
+            executiveSocial: execNpp?.policies?.social ?? null,
+            executivePartyId: execNpp?.party ?? null,
+          };
+        }
       }
 
       const shared = {
         whipCount,
+        bicameralWhip,
         europeanContext,
         europeanGovernmentParty: directives.europeanGovernmentParty,
         euroState: cmdGameState,

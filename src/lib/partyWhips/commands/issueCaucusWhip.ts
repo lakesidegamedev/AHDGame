@@ -717,6 +717,7 @@ export async function issueCaucusWhip({
           legislationType,
           stateDemographicsByState,
           currentTurn: gameStateDoc?.currentTurn ?? 0,
+          whipperCharacterId: character._id,
         },
         mode,
         whipStatecraftBonus

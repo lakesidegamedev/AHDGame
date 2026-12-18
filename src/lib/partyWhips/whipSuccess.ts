@@ -45,23 +45,38 @@ const WHIP_MAX_SUCCESS_CHANCE = 95;
  * loyalty still matters and stubbornness still creates a real chance to balk.
  * Soft whips remain meaningfully weaker than hard whips without becoming flavor-only.
  */
+export interface NppWhipSuccessOptions {
+  /** Engine 7 additive percentage-point shift from ideology/district clash and whipper trust. */
+  trustAdjustment?: number;
+  /** Optional override for the minimum success floor (engine 7 lowers to 10%). */
+  minChance?: number;
+}
+
 export function calculateNppWhipSuccessChance(
   npp: Pick<NPP, "personality">,
   mode: NppWhipMode = "hard",
-  statecraftBonus = 0
+  statecraftBonus = 0,
+  options?: NppWhipSuccessOptions
 ): NppWhipSuccessCalculation {
   const loyaltyBonus = Math.round((npp.personality?.loyalty ?? 50) * WHIP_LOYALTY_WEIGHT);
   const stubbornnessPenalty = Math.round(
     (npp.personality?.stubbornness ?? 50) * WHIP_STUBBORNNESS_WEIGHT
   );
   const modeBonus = WHIP_MODE_BONUS[mode];
+  const trustAdjustment = options?.trustAdjustment ?? 0;
+  const minChance = options?.minChance ?? WHIP_MIN_SUCCESS_CHANCE;
 
   const finalChance = Math.max(
-    WHIP_MIN_SUCCESS_CHANCE,
+    minChance,
     Math.min(
       WHIP_MAX_SUCCESS_CHANCE,
       Math.round(
-        WHIP_SUCCESS_BASE_CHANCE + loyaltyBonus - stubbornnessPenalty + modeBonus + statecraftBonus
+        WHIP_SUCCESS_BASE_CHANCE +
+          loyaltyBonus -
+          stubbornnessPenalty +
+          modeBonus +
+          statecraftBonus +
+          trustAdjustment
       )
     )
   );
@@ -82,9 +97,10 @@ function rollNppWhipSuccess(): number {
 export function resolveNppWhipSuccess(
   npp: Pick<NPP, "personality">,
   mode: NppWhipMode = "hard",
-  statecraftBonus = 0
+  statecraftBonus = 0,
+  options?: NppWhipSuccessOptions
 ): NppWhipSuccessResult {
-  const calculation = calculateNppWhipSuccessChance(npp, mode, statecraftBonus);
+  const calculation = calculateNppWhipSuccessChance(npp, mode, statecraftBonus, options);
   const roll = rollNppWhipSuccess();
   return {
     success: roll <= calculation.finalChance,

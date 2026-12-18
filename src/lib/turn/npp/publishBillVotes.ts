@@ -1,10 +1,11 @@
-import { ObjectId, type Db, type Document } from "mongodb";
-import type { NPPVotePrediction } from "@/lib/db/types";
+import { ObjectId, type AnyBulkWriteOperation, type Db, type Document } from "mongodb";
+import type { NPP, NppMemoryEvent, NPPVotePrediction } from "@/lib/db/types";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { nppVotePredictionsCollection } from "@/lib/db/repositories/nppVotePredictions";
 import { INTEREST_VOTE_FAVORABILITY_COST } from "@/lib/nppAutonomy/v6/rules/businessInterest";
+import { NPP_MEMORY_MAX_EVENTS } from "@/lib/nppAutonomy/v7/rules/politicalMemory";
 
 export interface NppBillVotePublication {
   billId: ObjectId;
@@ -17,6 +18,8 @@ export interface NppBillVotePublication {
     "nppId" | "forces" | "donorsLabel" | "verdict" | "resolvedVote"
   >[];
   interestNppIds: ObjectId[];
+  /** Engine 7: atomic political-memory events folded into the same npps bulkWrite. */
+  memoryEvents?: Array<{ nppId: ObjectId; events: NppMemoryEvent[] }>;
   votesCast: number;
 }
 const BILL_BATCH = 16;
@@ -74,38 +77,59 @@ async function publishBatch(
     );
     if (predictions.length) await nppVotePredictionsCollection(db).bulkWrite(predictions);
     const interests = [...new Set(accepted.flatMap((plan) => plan.interestNppIds.map(String)))];
-    if (interests.length)
-      await nppsCollection(db).bulkWrite(
-        interests.map((id) => ({
-          updateOne: {
-            filter: {
-              _id: new ObjectId(id),
-              $or: [
-                { businessInterestVotePenaltyTurn: { $exists: false } },
-                { businessInterestVotePenaltyTurn: { $lt: turn } },
-              ],
-            },
-            update: [
-              {
-                $set: {
-                  businessInterestVotePenaltyTurn: turn,
-                  favorability: {
-                    $max: [
-                      0,
-                      {
-                        $subtract: [
-                          { $ifNull: ["$favorability", 0] },
-                          INTEREST_VOTE_FAVORABILITY_COST,
-                        ],
-                      },
-                    ],
+    const eventsByNpp = new Map<string, NppMemoryEvent[]>();
+    for (const plan of accepted) {
+      for (const entry of plan.memoryEvents ?? []) {
+        if (entry.events.length === 0) continue;
+        const key = entry.nppId.toString();
+        const existing = eventsByNpp.get(key) ?? [];
+        existing.push(...entry.events);
+        eventsByNpp.set(key, existing);
+      }
+    }
+    const nppOps: AnyBulkWriteOperation<NPP>[] = interests.map((id) => ({
+      updateOne: {
+        filter: {
+          _id: new ObjectId(id),
+          $or: [
+            { businessInterestVotePenaltyTurn: { $exists: false } },
+            { businessInterestVotePenaltyTurn: { $lt: turn } },
+          ],
+        },
+        update: [
+          {
+            $set: {
+              businessInterestVotePenaltyTurn: turn,
+              favorability: {
+                $max: [
+                  0,
+                  {
+                    $subtract: [{ $ifNull: ["$favorability", 0] }, INTEREST_VOTE_FAVORABILITY_COST],
                   },
-                },
+                ],
               },
-            ],
+            },
           },
-        }))
-      );
+        ],
+      },
+    }));
+    for (const [id, events] of eventsByNpp) {
+      nppOps.push({
+        updateOne: {
+          filter: { _id: new ObjectId(id) },
+          update: {
+            $push: {
+              politicalMemory: {
+                $each: events,
+                $slice: -NPP_MEMORY_MAX_EVENTS,
+              },
+            },
+            $set: { updatedAt: now },
+          },
+        },
+      });
+    }
+    if (nppOps.length) await nppsCollection(db).bulkWrite(nppOps);
     return { count: accepted.reduce((sum, plan) => sum + plan.votesCast, 0), stale };
   });
 }

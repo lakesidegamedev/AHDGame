@@ -42,6 +42,8 @@ export interface CrossPressureWhipDirective {
   direction: "for" | "against";
   mode?: "soft" | "hard";
   cabinetDiscipline?: number;
+  /** NPP engine 7: personal/party trust multiplier in [0.45, 1.55]. Default 1. */
+  trustMultiplier?: number;
 }
 
 /**
@@ -72,6 +74,8 @@ export interface CrossPressureContext {
     district: number;
     donors: number;
   }>;
+  /** NPP engine 7: coordinated ideological party-wing resistance force (negative = against). */
+  wingPushback?: number;
 }
 
 type CrossPressureBill = Pick<Bill, "legislationTypeId" | "effectDirection" | "provisions"> &
@@ -284,10 +288,14 @@ export function computeWhipForce(npp: NPP, whips: CrossPressureWhipInputs): numb
   let raw = 0;
   if (whips.partyWhip) {
     const mode = whips.partyWhip.mode ?? "hard";
-    const magnitude = applyCabinetWhipPressure(
-      PARTY_WHIP_BASE_BY_MODE[mode],
-      whips.partyWhip.cabinetDiscipline
-    );
+    const trustScale =
+      typeof whips.partyWhip.trustMultiplier === "number" &&
+      Number.isFinite(whips.partyWhip.trustMultiplier)
+        ? whips.partyWhip.trustMultiplier
+        : 1;
+    const magnitude =
+      applyCabinetWhipPressure(PARTY_WHIP_BASE_BY_MODE[mode], whips.partyWhip.cabinetDiscipline) *
+      trustScale;
     raw += whips.partyWhip.direction === "for" ? magnitude : -magnitude;
   }
   if (whips.caucusWhip) {
@@ -439,7 +447,8 @@ export function computeCrossPressureForces(
     donors: ctx.weights?.donors ?? 1,
   };
   const ideology = clamp100(
-    computeIdeologyForce(npp, bill, ctx.legislationType) * weights.ideology
+    computeIdeologyForce(npp, bill, ctx.legislationType) * weights.ideology +
+      (ctx.wingPushback ?? 0)
   );
   const whip = clamp100(computeWhipForce(npp, ctx.whips) * weights.whip);
   const district = clamp100(
