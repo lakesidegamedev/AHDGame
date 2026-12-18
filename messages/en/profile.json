@@ -159,6 +159,40 @@
           "staff_adjustment": "Adjustment by staff",
           "other": "Other"
         }
+      },
+      "publicDisclosures": {
+        "title": "Public financial disclosures",
+        "subtitle": "Disclosed corporate equity holdings and historical stock trades.",
+        "subtitleDelayed": "Disclosed corporate equity holdings and stock trades filed through turn {turn} ({turns}-turn reporting delay).",
+        "pendingDelayed": "{count} recent trade(s) within the reporting delay window are pending disclosure.",
+        "show": "Show disclosures ({count})",
+        "hide": "Hide disclosures",
+        "holdingsTitle": "Disclosed corporate holdings",
+        "totalValue": "Disclosed equity: {amount}",
+        "tradesTitle": "Disclosed stock trading history",
+        "empty": "No public corporate stock holdings or stock trades disclosed.",
+        "emptyNpp": "No public corporate stock holdings disclosed.",
+        "noTrades": "No stock transactions disclosed.",
+        "privateBadge": "Private",
+        "colCorporation": "Corporation",
+        "colShares": "Shares",
+        "colStake": "Stake",
+        "colValue": "Value",
+        "colTurn": "Turn",
+        "colType": "Transaction",
+        "colTotalValue": "Total value",
+        "buy": "Bought",
+        "sell": "Sold",
+        "kinds": {
+          "market_buy": "Market purchase",
+          "market_sell": "Market sale",
+          "issuance": "Share issuance",
+          "limit_fill": "Limit order",
+          "peer_fill": "Peer order",
+          "listing_fill": "Private listing",
+          "takeover_buyout": "Takeover buyout",
+          "correction": "Register adjustment"
+        }
       }
     },
     "career": {
@@ -446,6 +480,48 @@
       "remaining": "Still owed",
       "collectedTurn": "Last collection turn",
       "withheld": "Withheld at sale"
+    },
+    "timeline": {
+      "title": "My Timeline",
+      "subtitle": "Upcoming deadlines, projects, and market milestones as of turn {turn}.",
+      "refresh": "Refresh",
+      "refreshing": "Refreshing...",
+      "signInRequired": "Sign in to view your timeline.",
+      "loadError": "Could not load your timeline right now.",
+      "empty": "No active deadlines or milestones match these filters.",
+      "actNow": "Take action",
+      "viewDetails": "View details",
+      "summaryTotal": "Tracked items",
+      "summaryActionRequired": "Action needed",
+      "summaryInProgress": "Underway",
+      "summaryStalled": "Stalled",
+      "summaryCompleted": "Completed",
+      "filterRole": "Role",
+      "filterCategory": "Activity",
+      "filterStatus": "Status",
+      "filterCorporation": "Corporation",
+      "allRoles": "All roles",
+      "allCategories": "All activity",
+      "allStatuses": "All statuses",
+      "allCorporations": "All corporations",
+      "roles": {
+        "personal": "Character & Party",
+        "office": "Public Office",
+        "corporation": "Corporation"
+      },
+      "categories": {
+        "politics": "Politics & Elections",
+        "markets": "Markets & Finance",
+        "construction": "Construction & Launches",
+        "government": "Government Operations"
+      },
+      "statuses": {
+        "action_required": "Action needed",
+        "in_progress": "Underway",
+        "waiting": "Waiting",
+        "stalled": "Stalled",
+        "completed": "Completed"
+      }
     }
   }
 }

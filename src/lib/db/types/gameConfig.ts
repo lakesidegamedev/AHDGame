@@ -1137,6 +1137,13 @@ export interface GameConfig extends ProducerGameConfig {
    * When true, campaign fund costs and income are scaled by the active era's price level relative to the modern baseline, so older eras don't pay modern-scale costs against modern-scale income. Default off (absent = off). Enabling is a balance change requiring a simulation report.
    */
   campaignEraPriceLevelEnabled?: boolean;
+  /**
+   * Optional global turn delay before politician stock trades become visible on public financial
+   * disclosure filings (0 = immediate transparency). Future legislation can configure this per country.
+   */
+  financialDisclosureDelayTurns?: number;
+  /** Optional per-country turn delay overrides for public financial disclosure filings. */
+  financialDisclosureDelayTurnsByCountry?: Partial<Record<string, number>>;
 }
 
 /**
