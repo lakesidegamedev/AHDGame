@@ -20,7 +20,7 @@ import { loadReservedCorporatePositionsByTarget } from "@/lib/corporations/reser
 import type { Db } from "mongodb";
 import type { CommodityPrice, CentralBank, ExchangeRate } from "@/lib/db/types";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
-import { getActiveSubsidies } from "@/lib/subsidies/subsidyEffects";
+import { subsidiesCollection } from "@/lib/db/repositories/subsidies";
 import { loadActiveFtaPairs } from "@/lib/tariffs/ftaOverrides";
 import { getRegisteredCountryIds } from "@/lib/country/registeredCountries";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
@@ -931,11 +931,10 @@ export async function loadCorporationLookupInputs({
       let operatingLimitsBySite: ReturnType<typeof applyCorporateOperatingLimits>;
       if (productionTurn != null && operatingLimits.length > 0) {
         const stateRows = await statesRead;
-        const hostByRegion = new Map(
-          stateRows.flatMap((state) =>
-            state.countryId ? [[String(state._id), state.countryId]] : []
-          )
-        );
+        const hostByRegion = new Map<string, string>();
+        for (const state of stateRows) {
+          if (state.countryId) hostByRegion.set(String(state._id), state.countryId);
+        }
         operatingLimitsBySite = applyCorporateOperatingLimits(
           facilities,
           firms,
@@ -1147,7 +1146,25 @@ export async function loadCorporationLookupInputs({
         )
         .toArray()
     ),
-    getActiveSubsidies(db),
+    subsidiesCollection(db)
+      .find(
+        { active: true },
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            scope: 1,
+            stateId: 1,
+            scopeType: 1,
+            targetSectorType: 1,
+            targetStrategyId: 1,
+            domesticOnly: 1,
+            intensityPercent: 1,
+            active: 1,
+          },
+        }
+      )
+      .toArray(),
     statesRead,
     exchangeRatesRead ?? loadCorporationExchangeRates(db),
     stateResourceCapacityCollection(db)

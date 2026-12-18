@@ -18,6 +18,7 @@ import type {
   Corporation,
   GameState,
   State,
+  StateMetrics,
 } from "@/lib/db/types";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import {
@@ -81,7 +82,6 @@ import {
   DEFAULT_MARGIN_DECAY_TURNS,
   DEFAULT_MARGIN_FULL_PENALTY_TURNS,
 } from "@/lib/sovereignDefault/constants";
-import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
 import { resolveLegacyTechMode } from "@/lib/techTree/rules/legacyTech";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
@@ -92,9 +92,9 @@ import { countBlockEmbargoes, tradeEligibilityScope } from "./rules/tradeEligibi
 import { loadBlockadeClosure } from "@/lib/turn/commodity/blockadeClosure";
 import {
   corporationExchangeRates,
+  loadCorporationFederalBudgets,
   loadCorporationLookupInputs,
   type loadCorporationExchangeRates,
-  type loadCorporationFederalBudgets,
 } from "./buildLookupsLoad";
 import { buildCommodityBalanceLookups } from "./buildLookupsCommodityBalances";
 import { buildExtractionAndPortfolioLookups } from "./buildLookupsExtraction";
@@ -189,23 +189,56 @@ export async function buildCorporationLookups(
 ): Promise<CorporationLookups> {
   const opening = substepMarkerWithCpu();
   const supplyStart = appropriationsStartTurn();
+  const gameStateRead =
+    options?.gameState !== undefined
+      ? Promise.resolve(options.gameState)
+      : gameStateCollection(db).findOne(
+          { _id: "current" },
+          {
+            projection: {
+              preset: 1,
+              hardwareInputReliefStartTurn: 1,
+              stockHoldingTaxStartTurn: 1,
+              passThroughOwnerTaxStartTurn: 1,
+              nppCeoPayStartTurn: 1,
+              currentYear: 1,
+              currentTurn: 1,
+              startingYear: 1,
+              resetWorldId: 1,
+              resetVersionSeeds: 1,
+              metricsSystemVersion: 1,
+              cabinetSystemVersion: 1,
+              isProcessing: 1,
+              processingKind: 1,
+              processingTargetTurn: 1,
+            },
+          }
+        );
   const embargoTurnRead =
-    options?.embargoTurnRead ??
-    Promise.resolve(options?.gameState?.currentTurn ?? getCurrentTurn(db));
+    options?.embargoTurnRead ?? gameStateRead.then((gs) => gs?.currentTurn ?? 0);
   const reconciliation =
     options?.tradeReconciliation ?? startCorporationTradeReconciliation(db, embargoTurnRead);
-  const earlyAutomationPoliciesRead =
-    options?.gameState !== undefined
-      ? presetUsesSocietyPressures(resolvePresetIdFromGameState(options.gameState))
-        ? loadAutomationPolicies(db)
-        : Promise.resolve(undefined)
-      : undefined;
-  const earlyBlockadeClosureRead =
-    options?.gameConfig !== undefined
-      ? (options.gameConfig?.producerTariffStage ?? 0) >= 1
-        ? loadBlockadeClosure(db)
-        : Promise.resolve(undefined)
-      : undefined;
+  const federalBudgetsRead =
+    options?.federalBudgetsRead ??
+    loadCorporationFederalBudgets(db, options?.politicalMediaMarketEnabled);
+  const annualOwnersRead = Promise.all([federalBudgetsRead, gameStateRead]).then(
+    ([storedBudgets, state]) => annualFundingOwners(db, storedBudgets, supplyStart, state)
+  );
+  const mechLevelsRead = federalBudgetsRead.then((storedBudgets) => {
+    const countryIds = new Set<CountryId>();
+    for (const stored of storedBudgets) {
+      const budget = supplyStart === null ? stored : withNationalBudgetCountry(stored);
+      if (budget.countryId && typeof budget.taxRates?.domesticCorporateTax === "number") {
+        countryIds.add(budget.countryId as CountryId);
+      }
+    }
+    return countryIds.size > 0 ? getMechanicalLawLevelsByCountry(db, [...countryIds]) : new Map();
+  });
+  const earlyAutomationPoliciesRead = gameStateRead.then((gs) =>
+    presetUsesSocietyPressures(resolvePresetIdFromGameState(gs))
+      ? loadAutomationPolicies(db)
+      : undefined
+  );
   const earlyCorporateLoanRowsRead = loadCorporateLoanDebtRows(db);
   const allStateMetricsRead = findMergedRegionMetricsMany(db, {}, { projectFields: true });
   const overheadConfigRead =
@@ -271,8 +304,13 @@ export async function buildCorporationLookups(
           }
         );
 
+  const earlyBlockadeClosureRead = overheadConfigRead.then((cfg) =>
+    (cfg?.producerTariffStage ?? 0) >= 1 ? loadBlockadeClosure(db) : undefined
+  );
+
   const [
     embargoTurn,
+    resolvedGameState,
     {
       ceoChars,
       activeMediaProductProjects,
@@ -306,6 +344,7 @@ export async function buildCorporationLookups(
     regionalBudgets,
   ] = await Promise.all([
     embargoTurnRead,
+    gameStateRead,
     loadCorporationLookupInputs({
       db,
       options,
@@ -316,7 +355,7 @@ export async function buildCorporationLookups(
       sectorReadReady: options?.sectorReadReady,
       onProductInputs: options?.onProductInputs,
       allStateMetricsRead,
-      federalBudgetsRead: options?.federalBudgetsRead,
+      federalBudgetsRead,
       exchangeRatesRead: options?.exchangeRatesRead,
     }),
     overheadConfigRead,
@@ -352,12 +391,7 @@ export async function buildCorporationLookups(
   ]);
   opening.mark("buildLookups.inputs");
   const supplyTurn = options?.productionTurn ?? embargoTurn;
-  const annualOwners = await annualFundingOwners(
-    db,
-    storedFederalBudgets,
-    supplyStart,
-    options?.gameState
-  );
+  const annualOwners = await annualOwnersRead;
   const federalBudgets =
     supplyStart === null
       ? storedFederalBudgets
@@ -420,26 +454,48 @@ export async function buildCorporationLookups(
   }
 
   // Backfill countryId on corporations and sectors missing it (pre-migration data)
-  const stateCountryMap = new Map(states.map((s) => [s._id, s.countryId]));
-  const stateSectorSpecializationByState = new Map(
-    states
-      .filter((s) => s.sectorSpecializations)
-      .map((s) => [
-        s._id,
-        {
-          primary: s.sectorSpecializations!.primary,
-          secondary: s.sectorSpecializations!.secondary,
-        },
-      ])
-  );
+  const stateCountryMap = new Map<string, CountryId>();
+  const stateSectorSpecializationByState = new Map<
+    string,
+    {
+      primary: NonNullable<State["sectorSpecializations"]>["primary"];
+      secondary: NonNullable<State["sectorSpecializations"]>["secondary"];
+    }
+  >();
+  const statePopulationByState = new Map<string, number>();
+  const stateById = new Map<string, State>();
+  const editorialAudienceLeanByState =
+    options?.mediaEditorialEnabled === true
+      ? new Map<string, { economic: number; social: number }>()
+      : undefined;
+  for (const s of states) {
+    stateCountryMap.set(s._id, s.countryId);
+    stateById.set(s._id, s);
+    if (s.sectorSpecializations) {
+      stateSectorSpecializationByState.set(s._id, {
+        primary: s.sectorSpecializations.primary,
+        secondary: s.sectorSpecializations.secondary,
+      });
+    }
+    if (typeof s.population === "number" && Number.isFinite(s.population) && s.population > 0) {
+      statePopulationByState.set(String(s._id), s.population);
+    }
+    if (editorialAudienceLeanByState) {
+      editorialAudienceLeanByState.set(s._id, {
+        economic: s.cachedEconomicLean ?? 0,
+        social: s.cachedSocialLean ?? 0,
+      });
+    }
+  }
+  const corpById = new Map<string, Corporation>();
   for (const corp of corporations) {
     if (!corp.countryId) {
       (corp as { countryId: string }).countryId =
         stateCountryMap.get(corp.headquartersState) ?? "US";
     }
+    corpById.set(sectorIdHex(corp._id), corp);
   }
   options?.onCorporations?.(corporations);
-  const corpById = new Map(corporations.map((c) => [sectorIdHex(c._id), c]));
   const exchangeRatesByCurrency = corporationExchangeRates(exchangeRateDocs, worldPreset);
   const extractionRebalanceShare = resolveLiveExtractionRebalanceShare(
     overheadCfg,
@@ -697,12 +753,6 @@ export async function buildCorporationLookups(
       );
     }
   }
-  const statePopulationByState = new Map<string, number>();
-  for (const s of states) {
-    if (typeof s.population === "number" && Number.isFinite(s.population) && s.population > 0) {
-      statePopulationByState.set(String(s._id), s.population);
-    }
-  }
   const scheduledFloatBondCouponsByCurrency = new Map<
     string,
     { corporateLocal: number; sovereignLocal: number }
@@ -769,9 +819,11 @@ export async function buildCorporationLookups(
   const roadConditionByState = new Map<string, number>();
   const carbonEmissionsByState = new Map<string, number>();
   const costOfLivingByState = new Map<string, number>();
+  const stateMetricsByState = new Map<string, StateMetrics>();
 
   for (const sm of allStateMetrics) {
     const stateId = String(sm._id);
+    stateMetricsByState.set(stateId, sm);
     const uRate = sm.economic?.unemploymentRate?.value;
     if (typeof uRate === "number") {
       unemploymentByState.set(stateId, getUnemploymentMarginModifier(uRate));
@@ -949,7 +1001,6 @@ export async function buildCorporationLookups(
   // Per-sector market share (₳-normalized) drives the dominance growth-cost
   // multiplier in calculateDailyGrowthCost. Built once per turn so every sector
   // pays the same dominance penalty the player-facing routes display.
-  const stateById = new Map(states.map((s) => [s._id, s]));
   const marketSharePreset = worldPreset;
   const smallMarketRunningCostDiscountByState = options?.funded
     ? smallMarketRunningCostDiscounts(states, marketSharePreset)
@@ -986,12 +1037,7 @@ export async function buildCorporationLookups(
                   { _id: "default" },
                   { projection: { commandEconomyEnabled: 1 } }
                 ),
-            options?.gameState !== undefined
-              ? Promise.resolve(options.gameState)
-              : gameStateCollection(db).findOne(
-                  { _id: "current" },
-                  { projection: { currentYear: 1 } }
-                ),
+            resolvedGameState,
           ])
         : Promise.resolve(null),
       blockadeClosureRead,
@@ -1129,7 +1175,7 @@ export async function buildCorporationLookups(
     buildExtractionAndPortfolioLookups({
       allSectors,
       options,
-      gameState: options?.gameState,
+      gameState: resolvedGameState,
       preloadedReads: earlyExtractionReads,
       db,
       eraUnitScale,
@@ -1202,6 +1248,25 @@ export async function buildCorporationLookups(
   let ownRouteGroupMembersByRoot = new Map<string, Set<string>>();
   {
     const doc = networkDoc[0];
+    const routes = doc?.ownRouteDelivered ?? [];
+    const routeCorpIds: string[] = [];
+    for (const r of routes) {
+      if (options?.canonicalFreightBillingEnabled) routeCorpIds.push(r.corporationId);
+      if (typeof r.units === "number" && r.units > 0) {
+        const key = ownRouteKey(r.commodity, r.corporationId, r.originStateId, r.destStateId);
+        ownRouteDeliveredByKey.set(key, (ownRouteDeliveredByKey.get(key) ?? 0) + r.units);
+      }
+      if (options?.canonicalFreightBillingEnabled) {
+        const charge = r.freightCharge;
+        if (typeof charge === "number" && Number.isFinite(charge) && charge > 0) {
+          let byDest = ownRouteFreightByCorp.get(r.corporationId);
+          if (!byDest) ownRouteFreightByCorp.set(r.corporationId, (byDest = new Map()));
+          let byCommodity = byDest.get(r.destStateId);
+          if (!byCommodity) byDest.set(r.destStateId, (byCommodity = new Map()));
+          byCommodity.set(r.commodity, (byCommodity.get(r.commodity) ?? 0) + charge);
+        }
+      }
+    }
     if (options?.canonicalFreightBillingEnabled) {
       ownRouteGroupMembersByRoot = recordedGroupRouteMembers(
         corporations.map((corp) => ({
@@ -1213,13 +1278,8 @@ export async function buildCorporationLookups(
           })),
           policy: corp.internalSupplyPolicy,
         })),
-        (doc?.ownRouteDelivered ?? []).map((route) => route.corporationId)
+        routeCorpIds
       );
-    }
-    for (const r of doc?.ownRouteDelivered ?? []) {
-      if (!(typeof r.units === "number" && r.units > 0)) continue;
-      const key = ownRouteKey(r.commodity, r.corporationId, r.originStateId, r.destStateId);
-      ownRouteDeliveredByKey.set(key, (ownRouteDeliveredByKey.get(key) ?? 0) + r.units);
     }
     if (options?.moneyWiringEnabled && doc?.landedPremiums) {
       for (const [stateId, byCommodity] of Object.entries(doc.landedPremiums)) {
@@ -1251,15 +1311,6 @@ export async function buildCorporationLookups(
         if (typeof revenue === "number" && revenue > 0)
           freightHaulRevenueByOriginState.set(stateId, revenue);
       }
-      for (const r of doc?.ownRouteDelivered ?? []) {
-        const charge = r.freightCharge;
-        if (!(typeof charge === "number" && Number.isFinite(charge) && charge > 0)) continue;
-        let byDest = ownRouteFreightByCorp.get(r.corporationId);
-        if (!byDest) ownRouteFreightByCorp.set(r.corporationId, (byDest = new Map()));
-        let byCommodity = byDest.get(r.destStateId);
-        if (!byCommodity) byDest.set(r.destStateId, (byCommodity = new Map()));
-        byCommodity.set(r.commodity, (byCommodity.get(r.commodity) ?? 0) + charge);
-      }
       const billingSnapshot = readFreightBillingSnapshot(doc, commodityPrices);
       for (const [stateId, demand] of billingSnapshot.demandByDestState)
         freightDemandByDestState.set(stateId, demand);
@@ -1269,13 +1320,10 @@ export async function buildCorporationLookups(
   }
 
   const smallBusinessTaxReductionPctByCountry = new Map<string, number>();
-  const sbCountryIds = [...domesticCorpTaxRateByCountry.keys()] as CountryId[];
-  if (sbCountryIds.length > 0) {
-    const mechLevelsByCountry = await getMechanicalLawLevelsByCountry(db, sbCountryIds);
-    for (const [countryId, levels] of mechLevelsByCountry) {
-      const pct = smallBusinessTaxReductionPctForLevel(levels.smallBusinessTax);
-      if (pct > 0) smallBusinessTaxReductionPctByCountry.set(countryId, pct);
-    }
+  const mechLevelsByCountry = await mechLevelsRead;
+  for (const [countryId, levels] of mechLevelsByCountry) {
+    const pct = smallBusinessTaxReductionPctForLevel(levels.smallBusinessTax);
+    if (pct > 0) smallBusinessTaxReductionPctByCountry.set(countryId, pct);
   }
 
   const lookups: CorporationLookups = {
@@ -1300,18 +1348,7 @@ export async function buildCorporationLookups(
     mediaProductProjectsBySectorId,
     mediaProductDevelopmentByCorpId,
     corpById,
-    editorialAudienceLeanByState:
-      options?.mediaEditorialEnabled === true
-        ? new Map(
-            states.map((state) => [
-              state._id,
-              {
-                economic: state.cachedEconomicLean ?? 0,
-                social: state.cachedSocialLean ?? 0,
-              },
-            ])
-          )
-        : undefined,
+    editorialAudienceLeanByState,
     ceoBusinessAcumenByCorpId,
     bondsByCorpId,
     bondsHeldByCorpId,
@@ -1328,7 +1365,7 @@ export async function buildCorporationLookups(
     macroDebtToGdpByCountry,
     macroDeficitByCountry,
     sovereignDefaultMarginByCorpId,
-    stateMetricsByState: new Map(allStateMetrics.map((metrics) => [String(metrics._id), metrics])),
+    stateMetricsByState,
     politicalBaseModifiersByState,
     politicalBoardByState,
     unemploymentByState,

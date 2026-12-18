@@ -53,13 +53,11 @@ export function indexCorporationTurnSectors({
   const localTotals = new Map<string, number>();
   const nationalTotals = new Map<string, number>();
   const corpNationalTotals = new Map<string, number>();
-  const shares: {
-    id: string;
-    local: string;
-    national: string;
-    corpNational: string;
-    anchor: number;
-  }[] = [];
+  const shareIds: string[] = [];
+  const shareLocals: string[] = [];
+  const shareNationals: string[] = [];
+  const shareCorpNationals: string[] = [];
+  const shareAnchors: number[] = [];
   const corporateDailyAnchorByCountry = new Map<string, number>();
   const foreignByCountry = new Map<CountryId, { all: number; partner: number }>();
   const foreignBySector = new Map<string, { all: number; partner: number }>();
@@ -82,7 +80,11 @@ export function indexCorporationTurnSectors({
     add(localTotals, local, anchor);
     if (stateCountryMap.has(sector.stateId) && national) add(nationalTotals, national, anchor);
     if (corpNational) add(corpNationalTotals, corpNational, anchor);
-    shares.push({ id, local, national, corpNational, anchor });
+    shareIds.push(id);
+    shareLocals.push(local);
+    shareNationals.push(national);
+    shareCorpNationals.push(corpNational);
+    shareAnchors.push(anchor);
 
     if (
       sumActiveRevenue &&
@@ -122,20 +124,27 @@ export function indexCorporationTurnSectors({
 
   const marketShareBySectorId = new Map<string, number>();
   const nationalDominanceShareBySectorId = new Map<string, number>();
-  for (const { id, local, national, corpNational, anchor } of shares) {
-    marketShareBySectorId.set(id, computeMarketSharePercent(anchor, localTotals.get(local) ?? 0));
+  for (let i = 0; i < shareIds.length; i++) {
+    const id = shareIds[i];
+    const anchor = shareAnchors[i];
+    marketShareBySectorId.set(
+      id,
+      computeMarketSharePercent(anchor, localTotals.get(shareLocals[i]) ?? 0)
+    );
     nationalDominanceShareBySectorId.set(
       id,
       computeMarketSharePercent(
-        corpNationalTotals.get(corpNational) ?? 0,
-        nationalTotals.get(national) ?? 0
+        corpNationalTotals.get(shareCorpNationals[i]) ?? 0,
+        nationalTotals.get(shareNationals[i]) ?? 0
       )
     );
   }
+  const corpHqByCorpId = new Map<string, CountryId>();
+  for (const [id, corp] of corpById) corpHqByCorpId.set(id, corp.countryId);
   const ftaCoverage: FtaCoverage = {
     byCountryEconomyWide: ftaShares(foreignByCountry),
     bySectorType: ftaShares(foreignBySector),
-    corpHqByCorpId: new Map([...corpById].map(([id, corp]) => [id, corp.countryId])),
+    corpHqByCorpId,
     pairs: activeFtaPairs,
   };
   return {
