@@ -25,7 +25,7 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
 
 /** Stop on convergence, with a bounded fallback for difficult live markets. */
-export const LIVE_PLANNING_PASSES = 14;
+export const LIVE_PLANNING_PASSES = 6;
 export const LIVE_PLANNING_RELATIVE_TOLERANCE = 0.005;
 /**
  * Cooperative budget includes market preparation (~20 s live); final clearing
