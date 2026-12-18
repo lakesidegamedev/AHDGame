@@ -53,6 +53,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         electionName: `${quote.election.state} ${formatElectionTypeLabel(quote.election.electionType, quote.election.countryId)}`,
         stateId,
       },
+      raceSpend: quote.raceSpend,
     });
   } catch (error) {
     return handleRouteError(error);
