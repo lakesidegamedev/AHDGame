@@ -657,7 +657,7 @@ async function refreshNationalBudgetRevenueScoped(db: Db, budgetIds?: string[]):
     loadCapacityRepairSpending(db),
     // Debt interest on the coupons the stock carries, one read per pass.
     loadSovereignCouponBooks(db),
-    loadSupplySources(db, "national"),
+    loadSupplySources(db, "national", { includeV2Programs: true }),
   ]);
   const moneyWiringEnabled = moneyWiringConfig?.interstateMoneyWiringEnabled === true;
   const sourcedImportsByCountry = moneyWiringEnabled
