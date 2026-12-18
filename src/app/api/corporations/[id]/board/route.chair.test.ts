@@ -88,6 +88,29 @@ describe("board chair vote", () => {
     expect(db.collectionMocks.corporations!.updateOne).not.toHaveBeenCalled();
   });
 
+  it("tells a sole seated director their chair vote settles at the next turn", async () => {
+    const { resolveCorporation } = await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(resolveCorporation).mockResolvedValue({
+      ok: true,
+      corporation: makeCorporation({
+        boardOfDirectors: [{ seat: 0, directorCharacterId: voter, directorName: "Avery Lane" }],
+      }),
+    } as never);
+    const response = await voteChair(0);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { message: string };
+    expect(body.message).toContain("only seated director");
+    expect(body.message).toContain("next turn");
+    expect(db.collectionMocks.corporations!.updateOne).toHaveBeenCalledWith(
+      { _id: corpId },
+      {
+        $set: expect.objectContaining({
+          [`boardChairVotes.${voter.toString()}`]: 0,
+        }),
+      }
+    );
+  });
+
   it("rejects a voter who does not hold a seat", async () => {
     const outsider = new ObjectId();
     const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");

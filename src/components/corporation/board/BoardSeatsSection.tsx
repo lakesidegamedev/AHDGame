@@ -140,7 +140,9 @@ export default function BoardSeatsSection({
             <p className="text-body-sm text-muted">{t("chairNoSeated")}</p>
           ) : (
             <>
-              <p className="text-body-sm text-muted">{t("chairVoteHint")}</p>
+              <p className="text-body-sm text-muted">
+                {seatedDirectors.length === 1 ? t("chairVoteSoleDirectorHint") : t("chairVoteHint")}
+              </p>
               {chairVoteActive && boardChairVoteResolvesTurn != null && (
                 <p className="text-body-sm text-muted">
                   {t("chairVoteCloses", { turn: boardChairVoteResolvesTurn })}
