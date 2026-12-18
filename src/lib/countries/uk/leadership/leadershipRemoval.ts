@@ -90,6 +90,20 @@ export function canTriggerChallenge(
 }
 
 /**
+ * Can a member-backed leadership contest against a named challenger be triggered?
+ * Uses the same immunity and threshold percentage against eligible party members.
+ */
+export function canTriggerContest(
+  backers: number,
+  totalMembers: number,
+  ruleset: LeadershipRemovalRuleset,
+  opts: { turnsSinceLastSurvival?: number } = {}
+): { canTrigger: boolean; reason: string } {
+  if (totalMembers <= 0) return { canTrigger: false, reason: "no party membership" };
+  return canTriggerChallenge(backers, totalMembers, ruleset, opts);
+}
+
+/**
  * Resolve a leadership ballot. The leader is REMOVED when the vote share to
  * remove strictly exceeds the required majority.
  */
