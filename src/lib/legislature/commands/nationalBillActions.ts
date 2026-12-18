@@ -3,6 +3,8 @@ import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { notifyBillsVoteOpen } from "@/lib/turn/billLifecycle/lifecycleHelpers";
 import {
   floorOpeningFields,
+  floorVoteLeaderRole,
+  floorVoteLeaderTitle,
   pendingFloorChamber,
   seatedPlayerFloorLeader,
 } from "@/lib/congress/floorLeadership";
@@ -142,12 +144,14 @@ async function performNationalBillActionInTransaction(
     if (!leader?.equals(character._id))
       return {
         status: 403,
-        body: { error: "Only the seated chamber majority leader can decide this vote." },
+        body: {
+          error: `Only the seated ${floorVoteLeaderTitle(chamber)} can decide this vote.`,
+        },
       };
     // Fence a concurrent leadership replacement in the same transaction.
     const fenced = await congressLeadersCollection<Document>(db).updateOne(
       {
-        role: chamber === "house" ? "majority_leader_house" : "majority_leader_senate",
+        role: floorVoteLeaderRole(chamber),
         characterId: character._id,
       },
       { $inc: { floorVoteRevision: 1 } }

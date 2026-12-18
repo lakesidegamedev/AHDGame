@@ -2,7 +2,7 @@ import { ObjectId, type Db, type Document } from "mongodb";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { applyWhipVotesToBill } from "@/lib/congress/applyWhipVotes";
 import { getBillWhipWindowStart } from "@/lib/congress/billWhipPhase";
-import { seatedPlayerFloorLeader } from "@/lib/congress/floorLeadership";
+import { seatedPlayerForCongressRole } from "@/lib/congress/floorLeadership";
 import type { CountryId } from "@/lib/constants/countries";
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { getFiscalCalendarConfig } from "@/lib/countrySystems/fiscalCalendar";
@@ -140,7 +140,7 @@ export async function checkOmnibusFloorAmendmentAuthority(
         denialReason,
       };
     }
-    const seatedLeader = await seatedPlayerFloorLeader(db, chamber as "house" | "senate");
+    const seatedLeader = await seatedPlayerForCongressRole(db, chamber as "house" | "senate", role);
     const isSeatedMajorityLeader = Boolean(seatedLeader?.equals(characterId));
     if (!isSeatedMajorityLeader && !isAdmin) {
       return {

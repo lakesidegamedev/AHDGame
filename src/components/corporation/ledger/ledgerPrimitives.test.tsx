@@ -88,6 +88,21 @@ describe("RingChart", () => {
     }
   });
 
+  it("renders an optional sub-label under the centre value", () => {
+    const { container } = render(
+      <RingChart
+        segments={segments}
+        centreLabel="Total"
+        centreValue="24.98T"
+        centreSub="USD"
+        label="Assets"
+      />
+    );
+    const centre = container.querySelector("[data-ring-centre]")!;
+    expect(centre.textContent).toContain("24.98T");
+    expect(centre.textContent).toContain("USD");
+  });
+
   it("legend names truncate", () => {
     render(<RingChart segments={segments} centreLabel="" centreValue="" label="Claims" />);
     expect(

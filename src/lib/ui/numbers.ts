@@ -58,6 +58,26 @@ export function formatMoneyDelta(amount: number, o: MoneyOptions = {}): string {
   return `${signOf(amount, shown)}${moneyMagnitude(Math.abs(amount), o)}`;
 }
 
+/**
+ * Compact amount with two decimals at T and B scale, for tight fixed-size
+ * spaces such as a ring centre where the grouped figure would not fit. Keep
+ * the exact figure in the legend or statement beside it.
+ */
+export function formatCompactAmount(value: number): string {
+  if (!Number.isFinite(value)) return PLACEHOLDER;
+  const sign = value < 0 ? MINUS : "";
+  const abs = Math.abs(value);
+  if (abs >= 1e12) {
+    const trillions = abs / 1e12;
+    // Above 100T drop to one decimal so the figure still fits a ring centre.
+    return `${sign}${trillions.toFixed(trillions >= 100 ? 1 : 2)}T`;
+  }
+  if (abs >= 1e9) return `${sign}${(abs / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(1)}M`;
+  if (abs >= 1e3) return `${sign}${(abs / 1e3).toFixed(1)}K`;
+  return `${sign}${grouped(abs, 0, 0)}`;
+}
+
 /** Value is already in percent units (12.5 means 12.5%). */
 export function formatPercent(value: number, digits = 1): string {
   if (!Number.isFinite(value)) return PLACEHOLDER;

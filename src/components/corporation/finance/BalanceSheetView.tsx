@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { scaleMoney } from "@/lib/constants/moneyTimescale";
-import { formatCount, formatScore } from "@/lib/ui/numbers";
+import { formatCompactAmount, formatCount, formatScore } from "@/lib/ui/numbers";
 import { resolveCorpDisplayCurrency } from "@/lib/corporations/resolveCorpDisplayCurrency";
 import type {
   BalanceSheet,
@@ -58,6 +58,7 @@ export function BalanceSheetView({
   const npvSlice = npvRows.slice(npvPage * NPV_PAGE_SIZE, (npvPage + 1) * NPV_PAGE_SIZE);
   const currency = resolveCorpDisplayCurrency(corporation) ?? "₳";
   const fmt = (amount: number) => `${fogged ? "~" : ""}${formatCount(amount)} ${currency}`;
+  const fmtCompact = (amount: number) => `${fogged ? "~" : ""}${formatCompactAmount(amount)}`;
   const escrow = corporation.shareEscrowBalance ?? 0;
   const bankEquity = balanceSheet.assets.bankEquity;
   const funds = balanceSheet.assets.heldFunds ?? [];
@@ -82,7 +83,14 @@ export function BalanceSheetView({
           ) : undefined
         }
       >
-        {!signedRows && <BalanceSheetRings sheet={balanceSheet} fmt={fmt} />}
+        {!signedRows && (
+          <BalanceSheetRings
+            sheet={balanceSheet}
+            fmt={fmt}
+            fmtCompact={fmtCompact}
+            currency={currency}
+          />
+        )}
         <details
           open={signedRows || undefined}
           className="group mt-5 border-t border-card-border pt-3"
