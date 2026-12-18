@@ -11,7 +11,12 @@ import { getGameState } from "@/lib/gameState";
 import { appointCorporateOfficer } from "@/lib/corporations/commands/appointCorporateOfficer";
 import { CORPORATE_OFFICER_ROLES } from "@/lib/corporations/rules/corporateOfficers";
 import { chairTermExpired } from "@/lib/corporations/board/rules";
-import { soleDirectorChairVoteUncontested } from "@/lib/corporations/board/voteRules";
+import {
+  UNCONTESTED_BOARD_VOTE_TURNS,
+  boardVoteUncontested,
+  chairVoteMinTurns,
+  seatedDirectorIds,
+} from "@/lib/corporations/board/voteRules";
 import {
   isEligibleToPropose,
   observerEligibility,
@@ -601,13 +606,13 @@ export async function handleBoardPost(
         actorCharacterId: character._id.toString(),
         actorUserId: String(auth.user.userId),
         title: `New board vote at ${corporation.name}`,
-        message: `${character.name ?? "A shareholder"} proposed "${body.title}". Directors can vote on it for at least ${BOARD_VOTE_MIN_TURNS} turns on the Board tab.`,
+        message: `${character.name ?? "A shareholder"} proposed "${body.title}". Directors can vote on it on the Board tab; it settles on the next turn once every seated director has voted, or after at least ${BOARD_VOTE_MIN_TURNS} turns.`,
         metadata: { agendaId: agendaItem.id },
       });
 
       return NextResponse.json({
         ok: true,
-        message: `Agenda item proposed. Directors can vote for at least ${BOARD_VOTE_MIN_TURNS} turns.`,
+        message: `Agenda item proposed. Directors can vote on it; it settles on the next turn once every seated director has voted, or after at least ${BOARD_VOTE_MIN_TURNS} turns.`,
       });
     }
 
@@ -677,9 +682,16 @@ export async function handleBoardPost(
         return errorResponse(409, "Could not record your vote. Try again.");
       }
 
+      const votesAfter = { ...(agenda.votes ?? {}), [directorKey]: body.vote };
+      const uncontested = boardVoteUncontested({
+        seatedDirectorIds: seatedDirectorIds(boardSeats),
+        voterIds: Object.keys(votesAfter),
+      });
       return NextResponse.json({
         ok: true,
-        message: "Your vote has been recorded.",
+        message: uncontested
+          ? "Your vote has been recorded. Every seated director has now voted, so this item will settle on the next turn."
+          : "Your vote has been recorded.",
       });
     }
 
@@ -726,13 +738,13 @@ export async function handleBoardPost(
         actorCharacterId: character._id.toString(),
         actorUserId: String(auth.user.userId),
         title: `New board vote at ${corporation.name}`,
-        message: `${character.name ?? "A director"} proposed a dividend change to ${body.rate}%. Directors can vote on it for at least ${BOARD_VOTE_MIN_TURNS} turns on the Board tab.`,
+        message: `${character.name ?? "A director"} proposed a dividend change to ${body.rate}%. Directors can vote on it on the Board tab; it settles on the next turn once every seated director has voted, or after at least ${BOARD_VOTE_MIN_TURNS} turns.`,
         metadata: { agendaId: agendaItem.id },
       });
 
       return NextResponse.json({
         ok: true,
-        message: `Dividend change to ${body.rate}% proposed for board vote. Voting stays open for at least ${BOARD_VOTE_MIN_TURNS} turns.`,
+        message: `Dividend change to ${body.rate}% proposed for board vote. It settles on the next turn once every seated director has voted, or after at least ${BOARD_VOTE_MIN_TURNS} turns.`,
       });
     }
 
@@ -779,14 +791,16 @@ export async function handleBoardPost(
         ...(corporation.boardChairVotes ?? {}),
         [character._id.toString()]: body.seat,
       };
-      const uncontested = soleDirectorChairVoteUncontested({
-        votes: votesAfter,
-        board: boardSeats,
-      });
+      const uncontested =
+        chairVoteMinTurns({ votes: votesAfter, board: boardSeats }) ===
+        UNCONTESTED_BOARD_VOTE_TURNS;
+      const soleSeatedDirector = boardSeats.filter((s) => s.directorName).length === 1;
       return NextResponse.json({
         ok: true,
         message: uncontested
-          ? `Your vote for Seat ${body.seat + 1} as board chair has been recorded. You are the only seated director, so you will be confirmed as chair at the next turn.`
+          ? soleSeatedDirector
+            ? `Your vote for Seat ${body.seat + 1} as board chair has been recorded. You are the only seated director, so you will be confirmed as chair at the next turn.`
+            : `Your vote for Seat ${body.seat + 1} as board chair has been recorded. Every seated director has now voted, so the chair will be confirmed at the next turn.`
           : `Your vote for Seat ${body.seat + 1} as board chair has been recorded. The chair vote stays open for at least ${BOARD_VOTE_MIN_TURNS} turns.`,
       });
     }

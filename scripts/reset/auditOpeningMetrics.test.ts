@@ -91,7 +91,11 @@ describe("1991 opening metric source audit", () => {
 
   it("keeps provisional 1991 metric ranges finite and within broad game guardrails", () => {
     const bounds: Record<string, [number, number]> = {
-      "15": [20, 220],
+      // The 1991 opening index is country-normalized against the modern US
+      // seed, which applies +-5 randomize() jitter to workforceSkill at module
+      // load (usStateMetrics.ts). The top state can reach ~233 when it draws
+      // high and the others low, so the ceiling leaves room for that spread.
+      "15": [20, 240],
       "16": [60, 100],
       "18": [1, 80],
       "20": [65, 85],

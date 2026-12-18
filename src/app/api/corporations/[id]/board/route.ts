@@ -51,8 +51,10 @@ import {
 import {
   BOARD_VOTE_MIN_TURNS,
   boardRemovalCooldownRemaining,
+  boardVoteMinTurns,
   boardVoteResolvesTurn,
   chairVoteMinTurns,
+  seatedDirectorIds,
   tallyBoardRemovalVotes,
 } from "@/lib/corporations/board/voteRules";
 import {
@@ -573,6 +575,7 @@ export async function GET(request: Request, { params }: RouteParams) {
         if (doc.name) agendaProposerNames.set(doc._id.toString(), doc.name);
       }
     }
+    const seatedVoterIds = seatedDirectorIds(board);
     const agenda = rawAgenda.map((item) => {
       const proposerId = String(item.proposedBy ?? "");
       const proposerSeat = board.find(
@@ -583,6 +586,10 @@ export async function GET(request: Request, { params }: RouteParams) {
         ...item,
         proposedByName: item.proposedByName ?? agendaProposerNames.get(proposerId) ?? null,
         proposedBySeat: item.proposedBySeat ?? proposerSeat ?? null,
+        voteMinTurns: boardVoteMinTurns({
+          seatedDirectorIds: seatedVoterIds,
+          voterIds: Object.keys(item.votes ?? {}),
+        }),
       };
     });
     const doCoverage = (corporation as { doInsuranceCoverage?: number }).doInsuranceCoverage ?? 0;

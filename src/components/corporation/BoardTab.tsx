@@ -150,6 +150,7 @@ export default function BoardTab({
         ceoVacant: data.ceoVacant,
         ceoInterim: data.ceoInterim,
         ceoVoteOpenedTurn: data.ceoVoteOpenedTurn ?? null,
+        ceoVoteMinTurns: data.ceoVoteMinTurns,
         canAppointInterim: data.canAppointInterim,
       });
     } catch {
