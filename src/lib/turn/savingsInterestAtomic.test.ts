@@ -240,9 +240,9 @@ it.each([false, true])(
 
     expect(writeBatch).toHaveBeenCalledTimes(2);
     const expectedBalance = exhausted ? 10000 : 10002.6;
-    expect(f.memory.collection("characters").docs[0].currencyBalances.savings.USD).toBe(
-      expectedBalance
-    );
+    expect(f.memory.collection("characters").docs[0].currencyBalances).toMatchObject({
+      savings: { USD: expectedBalance },
+    });
     expect(f.memory.collection("savingsAccounts").docs[0].balance).toBe(expectedBalance);
     expect(f.memory.collection("centralBanks").docs[0].savingsInterestPaidLifetime ?? 0).toBe(
       exhausted ? 0 : 2.6
