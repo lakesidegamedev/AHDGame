@@ -268,7 +268,7 @@ export function getBillsCampaignsAndActivityPhases(
           const [, , activityLoggingResult] = await waitForPoliticalWork(lanes);
           if (!budgetReady) await governorOrders;
           const sweepWorldModifiers = () =>
-            runtime.runPhase("worldEventsMaintenance", () =>
+            runNppPhaseWithHourlyFallback(context, runtime, "worldEventsMaintenance", () =>
               sweepExpiredCountryModifiers(db, newTurn)
             );
           // Readers already filter out expired modifiers.

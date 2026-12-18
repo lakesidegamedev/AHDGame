@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   ceo: vi.fn().mockResolvedValue({ completed: true }),
   equity: vi.fn().mockResolvedValue({ quotePairs: 1, depthAnchor: 10 }),
   stale: vi.fn().mockResolvedValue(undefined),
+  worldEventsMaintenance: vi.fn().mockResolvedValue(0),
   challengers: vi.fn().mockResolvedValue(2),
   renewal: vi.fn().mockResolvedValue({ countries: 0 }),
   fundInvesting: vi.fn().mockResolvedValue({ nppsProcessed: 1, totalInvested: 10, errors: [] }),
@@ -59,6 +60,9 @@ vi.mock("@/lib/indexFunds/fundCron", () => ({
   runNppFundInvestingSubhour: mocks.fundInvesting,
 }));
 vi.mock("@/lib/elections/scheduling", () => ({ cleanupStaleElectionCandidates: mocks.stale }));
+vi.mock("@/lib/events/substrate/countryModifiers", () => ({
+  sweepExpiredCountryModifiers: mocks.worldEventsMaintenance,
+}));
 vi.mock("@/lib/turn/npp/challengerSupply", () => ({
   processChallengerGeneration: mocks.challengers,
 }));
@@ -187,6 +191,7 @@ describe("NPP sub-hour ticks", () => {
       },
       equityLiquidity: { quotePairs: 1 },
       staleCandidateCleanup: { completed: true },
+      worldEventsMaintenance: { expiredModifiers: 0 },
     });
     expect((await state())?.subhourNppTurns).toMatchObject({
       completed: {
@@ -197,6 +202,7 @@ describe("NPP sub-hour ticks", () => {
         nppCapitalActions: 57,
         equityLiquidity: 57,
         staleCandidateCleanup: 57,
+        worldEventsMaintenance: 57,
       },
     });
     expect(mocks.decisions).toHaveBeenCalledExactlyOnceWith(db, 57, now, undefined);
@@ -210,6 +216,7 @@ describe("NPP sub-hour ticks", () => {
     expect(mocks.capitalActions).toHaveBeenCalledExactlyOnceWith(db, 57, now, {
       exchangeRates: expect.any(Map),
     });
+    expect(mocks.worldEventsMaintenance).toHaveBeenCalledExactlyOnceWith(db, 57);
   });
 
   it("claims post-turn decisions only once and skips their hourly phase after completion", async () => {
