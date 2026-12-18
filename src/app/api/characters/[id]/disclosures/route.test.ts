@@ -60,7 +60,7 @@ describe("GET /api/characters/[id]/disclosures", () => {
       name: "Sen. Ada Vance",
       countryId: "US",
     });
-    db.collection("gameState").findOne.mockResolvedValue({ _id: "current", turn: 735 });
+    db.collection("gameState").findOne.mockResolvedValue({ _id: "current", currentTurn: 735 });
     db.collection("gameConfig").findOne.mockResolvedValue({ _id: "default" });
     db.collection("corporations").find.mockReturnValue(
       mockCursor([

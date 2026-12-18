@@ -142,7 +142,7 @@ export function PublicFinancialDisclosuresPanel({
                                 : holding.corporationName}
                             </Link>
                             {holding.isPrivate && (
-                              <span className="ml-2 rounded border border-card-border px-1.5 py-0.5 text-[11px] text-muted">
+                              <span className="ml-2 rounded border border-card-border px-1.5 py-0.5 text-body-sm text-muted">
                                 {t("privateBadge")}
                               </span>
                             )}

@@ -36,7 +36,7 @@ describe("loadPublicFinancialDisclosures", () => {
     const corpHeldId = new ObjectId();
     const corpTradedId = new ObjectId();
 
-    db.collection("gameState").findOne.mockResolvedValue({ _id: "current", turn: 500 });
+    db.collection("gameState").findOne.mockResolvedValue({ _id: "current", currentTurn: 500 });
     db.collection("gameConfig").findOne.mockResolvedValue({
       _id: "default",
       financialDisclosureDelayTurnsByCountry: { US: 2 },
@@ -135,7 +135,7 @@ describe("loadPublicFinancialDisclosures", () => {
     const nppId = new ObjectId();
     const corpId = new ObjectId();
 
-    db.collection("gameState").findOne.mockResolvedValue({ _id: "current", turn: 500 });
+    db.collection("gameState").findOne.mockResolvedValue({ _id: "current", currentTurn: 500 });
     db.collection("gameConfig").findOne.mockResolvedValue({ _id: "default" });
     db.collection("corporations").find.mockReturnValue(
       mockCursor([

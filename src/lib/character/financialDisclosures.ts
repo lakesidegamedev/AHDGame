@@ -119,7 +119,7 @@ export async function loadPublicFinancialDisclosures(
     loadValuationFxRates(db),
     options.currentTurn != null
       ? Promise.resolve(null)
-      : gameStateCollection(db).findOne({ _id: "current" }, { projection: { turn: 1 } }),
+      : gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }),
     options.gameConfig !== undefined
       ? Promise.resolve(options.gameConfig)
       : gameConfigCollection(db).findOne(
@@ -133,7 +133,7 @@ export async function loadPublicFinancialDisclosures(
         ),
   ]);
 
-  const currentTurn = options.currentTurn ?? resolvedGameState?.turn ?? 0;
+  const currentTurn = options.currentTurn ?? resolvedGameState?.currentTurn ?? 0;
   const delayTurns = resolveFinancialDisclosureDelayTurns({
     countryId,
     gameConfig: resolvedGameConfig,
