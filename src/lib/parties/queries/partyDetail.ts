@@ -115,7 +115,7 @@ export async function loadPartyLeaders(
             id: character._id.toString(),
             sequentialId: character.sequentialId,
             name: character.name,
-            avatarUrl: resolveCharacterAvatarUrl(character, user),
+            avatarUrl: resolveCharacterAvatarUrl(character, user) ?? undefined,
             borderKey: rawBorder && isBorderSeasonallyActive(rawBorder) ? rawBorder : null,
             tintColor: user?.patreonHighlightColor ?? null,
           },
