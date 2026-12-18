@@ -78,6 +78,7 @@ export { applyOversupplyCut } from "./producerOversupplyCut";
 import { gdpToAnchor } from "@/lib/currency/gdpAnchorRate";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
+import { shadowOpeningSector } from "./producerShadowOpening";
 import {
   createProducerPhysicalScratch,
   prepareProducerPhysicalSector,
@@ -1417,4 +1418,4 @@ export {
   shadowCountryBooks,
 } from "@/lib/market/producerMarket/shadowCarryRules";
 
-export { shadowOpeningSector } from "./producerShadowOpening";
+export { shadowOpeningSector };

@@ -698,7 +698,7 @@ async function prepareRunFundedProducerTurn(
   const spendingPower = batchProducerMoves(worldEpoch, turn, spendingPowerMoves);
   const householdBatches = [transfers, growthIncome, spendingPower];
   const collectCreditIds = (batch: typeof transfers) => {
-    const ids = new Set<string | undefined>();
+    const ids = new Set<unknown>();
     const legs = batch[0]?.legs;
     if (legs)
       for (let i = 0; i < legs.length; i++)
@@ -708,7 +708,7 @@ async function prepareRunFundedProducerTurn(
   const transferIds = collectCreditIds(transfers);
   const growthIds = collectCreditIds(growthIncome);
   const powerIds = collectCreditIds(spendingPower);
-  const overlap = (a: Set<string | undefined>, b: Set<string | undefined>) => {
+  const overlap = (a: Set<unknown>, b: Set<unknown>) => {
     for (const id of a) if (b.has(id)) return true;
     return false;
   };
