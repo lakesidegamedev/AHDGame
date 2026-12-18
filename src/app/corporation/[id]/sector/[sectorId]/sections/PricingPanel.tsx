@@ -395,7 +395,7 @@ export default function PricingPanel({
               disabled={saving}
               onClick={() => void save(draft, "market")}
               aria-pressed={pricingMode === "market"}
-              className={`px-2.5 py-0.5 text-body-sm disabled:opacity-50 ${pillClass(pricingMode === "market")}`}
+              className={`h-7 px-2.5 text-body-sm disabled:opacity-50 ${pillClass(pricingMode === "market")}`}
             >
               {costPlusText("marketMode")}
             </button>
@@ -405,7 +405,7 @@ export default function PricingPanel({
                 disabled={saving}
                 onClick={() => void save(draft != null && draft > 0 ? draft : 0.1, "costPlus")}
                 aria-pressed={pricingMode === "costPlus"}
-                className={`px-2.5 py-0.5 text-body-sm disabled:opacity-50 ${pillClass(pricingMode === "costPlus")}`}
+                className={`h-7 px-2.5 text-body-sm disabled:opacity-50 ${pillClass(pricingMode === "costPlus")}`}
               >
                 {costPlusText("costPlusMode")}
               </button>
@@ -461,7 +461,7 @@ export default function PricingPanel({
               aria-pressed={draft === null}
               onClick={() => void save(null, "market")}
               title="Let the sector position itself: narrow in on the clearing price up to 6% per turn."
-              className={`min-h-8 rounded-md border px-3 py-1 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
+              className={`h-8 rounded-md border px-3 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
                 draft === null
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-card-border bg-background text-foreground hover:bg-card-elevated"
@@ -490,7 +490,7 @@ export default function PricingPanel({
                             ? "Premium: more revenue per unit sold, but rivals fill first so output can go unsold."
                             : "Sell at the market price."
                     }
-                    className={`min-h-8 rounded-md border px-2.5 py-1 text-body-sm font-medium tabular-nums transition-colors disabled:opacity-50 ${
+                    className={`h-8 rounded-md border px-2.5 text-body-sm font-medium tabular-nums transition-colors disabled:opacity-50 ${
                       active
                         ? "border-primary bg-primary text-primary-foreground"
                         : "border-card-border bg-background text-foreground hover:bg-card-elevated"

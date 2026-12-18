@@ -6,7 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { SovereignBondRisk } from "@/components/SovereignBondRisk";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { Tooltip } from "@/components/ui";
+import { ToolbarInput, ToolbarToggle, Tooltip } from "@/components/ui";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { CorporationLogo } from "@/components/corporation/CorporationLogo";
 import type { BondListing } from "../types";
@@ -199,62 +199,50 @@ export function BondTable({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div className={PILL_TRACK}>
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+        <div className={`${PILL_TRACK} border border-card-border`}>
           <button
             type="button"
             onClick={() => onTypeChange?.("corporate")}
-            className={`${pillClass(type === "corporate")} px-3 py-1.5 text-body-sm font-semibold`}
+            className={`${pillClass(type === "corporate")} h-7 px-3 text-body-sm font-semibold`}
           >
             Corporate ({formatCount(corporateShownCount)})
           </button>
           <button
             type="button"
             onClick={() => onTypeChange?.("sovereign")}
-            className={`${pillClass(type === "sovereign")} px-3 py-1.5 text-body-sm font-semibold`}
+            className={`${pillClass(type === "sovereign")} h-7 px-3 text-body-sm font-semibold`}
           >
             Sovereign ({formatCount(sovereignShownCount)})
           </button>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <button
-            type="button"
+          <ToolbarToggle
+            pressed={availableOnly}
             onClick={() => onAvailableOnlyChange?.(!availableOnly)}
-            aria-pressed={availableOnly}
             title="Show only bonds with units currently available to buy"
-            className={`shrink-0 px-3 py-1.5 text-body-sm font-semibold rounded-md border transition-colors ${
-              availableOnly
-                ? "bg-primary text-primary-foreground border-transparent"
-                : "text-muted hover:text-foreground border-card-border"
-            }`}
           >
             Available only
-          </button>
+          </ToolbarToggle>
           {defaultedInTab > 0 && (
-            <button
-              type="button"
+            <ToolbarToggle
+              pressed={showDefaulted}
               onClick={() => onShowDefaultedChange?.(!showDefaulted)}
-              aria-pressed={showDefaulted}
               title="Defaulted bonds are hidden by default. Toggle to include defaulted issues."
-              className={`shrink-0 px-3 py-1.5 text-body-sm font-semibold rounded-md border transition-colors ${
-                showDefaulted
-                  ? "bg-primary text-primary-foreground border-transparent"
-                  : "text-muted hover:text-foreground border-card-border"
-              }`}
             >
               Show defaulted ({formatCount(defaultedInTab)})
-            </button>
+            </ToolbarToggle>
           )}
           <div className="relative w-full sm:w-64">
-            <input
+            <ToolbarInput
               type="text"
               placeholder="Search bonds..."
               value={search}
               onChange={(e) => onSearchChange?.(e.target.value)}
-              className="w-full rounded-lg border border-card-border bg-card px-3 py-2 text-body pl-9 focus:border-primary/60 focus:outline-none focus:ring-1 focus:ring-primary/20 transition-all"
+              className="w-full pl-9"
             />
             <svg
-              className="absolute left-3 top-2.5 h-4 w-4 text-muted"
+              className="absolute left-3 top-2 h-4 w-4 text-muted"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"

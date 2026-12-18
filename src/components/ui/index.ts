@@ -40,3 +40,12 @@ export {
 export { NewFeatureBadge } from "./NewFeatureBadge";
 
 export { Figure, Delta, type FigureKind, type DeltaKind } from "./Figure";
+export {
+  Toolbar,
+  ToolbarSelect,
+  ToolbarInput,
+  ToolbarButton,
+  ToolbarToggle,
+  TOOLBAR_FIELD_CLASS,
+  TOOLBAR_RADIUS,
+} from "./Toolbar";

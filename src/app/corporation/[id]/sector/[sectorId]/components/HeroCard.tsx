@@ -112,29 +112,37 @@ export default function HeroCard({
               </span>
             )}
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-body-sm">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-muted">
             <Link
               href={stateHref}
-              className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-card-elevated px-2.5 py-1 text-muted transition-colors hover:border-primary/40 hover:text-foreground"
+              className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
             >
-              <MapPin className="h-3 w-3 text-primary" />
+              <MapPin className="h-3.5 w-3.5 text-primary" />
               {sector.stateName}
             </Link>
+            <span aria-hidden className="text-card-border">
+              /
+            </span>
             <Link
               href={corpHref}
-              className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-card-elevated px-2.5 py-1 text-muted transition-colors hover:border-primary/40 hover:text-foreground"
+              className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
             >
-              <Building2 className="h-3 w-3 text-primary" />
+              <Building2 className="h-3.5 w-3.5 text-primary" />
               {corporation.name}
             </Link>
             {ceo && (
-              <Link
-                href={`/character/${ceo.sequentialId}`}
-                className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-card-elevated px-2.5 py-1 text-muted transition-colors hover:border-primary/40 hover:text-foreground"
-              >
-                <UserRound className="h-3 w-3 text-primary" />
-                {ceo.name}
-              </Link>
+              <>
+                <span aria-hidden className="text-card-border">
+                  /
+                </span>
+                <Link
+                  href={`/character/${ceo.sequentialId}`}
+                  className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
+                >
+                  <UserRound className="h-3.5 w-3.5 text-primary" />
+                  {ceo.name}
+                </Link>
+              </>
             )}
           </div>
         </div>

@@ -50,6 +50,7 @@ import {
   signTone,
   useCorpMoney,
 } from "./dense/DenseKit";
+import { Toolbar, ToolbarButton, ToolbarSelect } from "@/components/ui";
 import { Meter } from "./dense/InlineViz";
 import { TransitionReviewCard } from "./TransitionReviewCard";
 import { KeyStatistics } from "./overview/KeyStatistics";
@@ -172,10 +173,10 @@ function SectorTable({
     <>
       <div className="md:hidden">
         {sectors.length > 1 && (
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-card-border pb-2.5">
+          <Toolbar justify="between" className="mb-2 border-b border-card-border pb-2.5">
             <label className="flex items-center gap-2 text-body-sm text-muted">
               <span>Sort</span>
-              <select
+              <ToolbarSelect
                 aria-label="Sort sectors"
                 value={sortKey}
                 onChange={(e) => {
@@ -183,25 +184,22 @@ function SectorTable({
                   setSortKey(key);
                   setSortDir("desc");
                 }}
-                className="h-8 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none"
               >
                 {hasMoney && <option value="revenue">Revenue</option>}
                 {hasMoney && <option value="profit">Profit</option>}
                 <option value="margin">Margin</option>
                 <option value="share">Share</option>
                 {hasMoney && <option value="workers">Workers</option>}
-              </select>
+              </ToolbarSelect>
             </label>
-            <button
-              type="button"
+            <ToolbarButton
               onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
               aria-label={`Sort direction: ${sortDir === "asc" ? "lowest first" : "highest first"}`}
-              className="inline-flex h-8 items-center gap-1 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2.5 text-body-sm font-medium text-foreground hover:bg-card-elevated"
             >
               <span>{sortDir === "asc" ? "Lowest first" : "Highest first"}</span>
               <span aria-hidden>{sortDir === "asc" ? "▲" : "▼"}</span>
-            </button>
-          </div>
+            </ToolbarButton>
+          </Toolbar>
         )}
         <SectorCards
           sectors={visible}

@@ -57,7 +57,7 @@ export function ExchangeSelector({
             onClick={onToggleCompare}
             aria-expanded={compareOpen ?? false}
             title="Compare exchanges by listings and market cap"
-            className={`rounded-lg px-3 py-1.5 border text-body-sm font-bold uppercase tracking-wider transition-colors ${
+            className={`inline-flex h-8 items-center rounded-md border px-2.5 text-body-sm font-bold uppercase tracking-wider transition-colors ${
               compareOpen
                 ? "border-card-border bg-card-elevated text-foreground"
                 : "border-card-border bg-card text-muted hover:bg-card-elevated hover:text-foreground"
@@ -78,7 +78,7 @@ export function ExchangeSelector({
                 key={key}
                 onClick={() => onSelect(key)}
                 aria-pressed={exchangeFilter === key}
-                className={`px-3 py-1 text-body-sm font-bold uppercase tracking-wider ${pillClass(
+                className={`h-7 px-3 text-body-sm font-bold uppercase tracking-wider ${pillClass(
                   exchangeFilter === key
                 )}`}
               >
@@ -296,7 +296,7 @@ function MobileExchangeDropdown({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Exchange filter, currently ${currentLabel}`}
-        className="flex items-center gap-1.5 rounded-lg border border-card-border bg-card px-3 py-1.5 text-body-sm font-bold uppercase tracking-wider text-foreground"
+        className="flex h-8 items-center gap-1.5 rounded-md border border-card-border bg-card px-2.5 text-body-sm font-bold uppercase tracking-wider text-foreground"
       >
         <span>{currentLabel}</span>
         <svg
