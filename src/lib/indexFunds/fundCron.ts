@@ -140,7 +140,6 @@ import {
 import { applyFundMarkToMarket, indexFundQuotesByCorpId } from "./fundCronMarkToMarket";
 import { equityPoolCurrency, loadEquityPoolsByCurrency } from "@/lib/equities/marketPool";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
-import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import type { CorpQuoteRow } from "./fundRedemptionLiquidity";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { isStaggeredTurn } from "@/lib/turn/staggerPhase";
