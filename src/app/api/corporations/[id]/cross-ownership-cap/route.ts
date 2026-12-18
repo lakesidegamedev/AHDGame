@@ -9,6 +9,7 @@ import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { assertHorizontalCrossOwnershipAllowed } from "@/lib/mechanicalLaws/guards";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { loadCrossOwnershipReviewSummary } from "@/lib/corporations/mergerReview/crossOwnership";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -61,10 +62,19 @@ async function handleGET(_request: Request, { params }: RouteParams) {
     const rejection = await assertHorizontalCrossOwnershipAllowed(db, buyer, target, total);
     if (!rejection) return NextResponse.json({ capped: false });
 
+    const review = rejection.horizontal
+      ? await loadCrossOwnershipReviewSummary(db, {
+          buyerId: buyer._id,
+          target,
+          basis: rejection.horizontal,
+        })
+      : null;
+
     return NextResponse.json({
       capped: true,
       message: rejection.error,
       reviewAvailable: isMarketStakeReviewEligibleTarget(target),
+      ...(review ? { review } : {}),
     });
   } catch (error) {
     return handleRouteError(error);

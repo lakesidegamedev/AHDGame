@@ -5,7 +5,7 @@ import { wholeNumberInput } from "@/lib/utils/rules/wholeNumberInput";
 import { renderSharePurchaseModalView } from "./SharePurchaseModal.view";
 
 import { apiErrorText } from "@/lib/errors/catalog";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { availableHoldingShares, type HoldingTerm } from "@/lib/corporations/rules/holdingTerms";
 
 import { useDialogA11y } from "@/components/ui";
@@ -29,6 +29,7 @@ import {
 } from "@/lib/currency/corpWalletSpend";
 import { mainModesFor } from "./sharePurchaseModalTypes";
 import type { PurchaseMode, OrderSide } from "./sharePurchaseModalTypes";
+import type { CrossOwnershipReviewSummary } from "@/lib/corporations/mergerReview/crossOwnership";
 
 interface SharePurchaseModalProps {
   corporation: CorporationDetail;
@@ -123,31 +124,32 @@ function useSharePurchaseModalContext({
   const [stakeReviewStatus, setStakeReviewStatus] = useState<
     "pending" | "cleared" | "notRequired" | null
   >(null);
+  const [crossOwnershipReview, setCrossOwnershipReview] =
+    useState<CrossOwnershipReviewSummary | null>(null);
+  const myCorpId = myCorporation?.id ?? null;
+
+  const loadCrossOwnershipCap = useCallback(async () => {
+    if (!myCorpId || myCorpId === corpId) return;
+    try {
+      const res = await fetch(`/api/corporations/${corpId}/cross-ownership-cap`);
+      if (!res.ok) return;
+      const d = (await res.json()) as {
+        capped?: boolean;
+        message?: string;
+        reviewAvailable?: boolean;
+        review?: CrossOwnershipReviewSummary | null;
+      };
+      setCrossOwnershipCapMsg(d.capped && d.message ? d.message : null);
+      setStakeReviewAvailable(d.reviewAvailable === true);
+      setCrossOwnershipReview(d.capped && d.review ? d.review : null);
+    } catch {
+      // Advisory notice only; command-side guard remains authoritative.
+    }
+  }, [corpId, myCorpId]);
 
   useEffect(() => {
-    if (!myCorporation || myCorporation.id === corpId) return;
-    let alive = true;
-    (async () => {
-      try {
-        const res = await fetch(`/api/corporations/${corpId}/cross-ownership-cap`);
-        if (!res.ok || !alive) return;
-        const d = (await res.json()) as {
-          capped?: boolean;
-          message?: string;
-          reviewAvailable?: boolean;
-        };
-        if (alive) {
-          setCrossOwnershipCapMsg(d.capped && d.message ? d.message : null);
-          setStakeReviewAvailable(d.reviewAvailable === true);
-        }
-      } catch {
-        // Advisory notice only; command-side guard remains authoritative.
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [corpId, myCorporation]);
+    void loadCrossOwnershipCap();
+  }, [loadCrossOwnershipCap]);
   const [buyAsCorp, setBuyAsCorp] = useState(false);
   const [buyAsInvestmentBank, setBuyAsInvestmentBank] = useState(false);
   const [sellAsCorp, setSellAsCorp] = useState(false);
@@ -702,7 +704,10 @@ function useSharePurchaseModalContext({
       };
       if (!res.ok || !data.reviewStatus)
         setError(apiErrorText(data, "Could not file for competition review"));
-      else setStakeReviewStatus(data.reviewStatus);
+      else {
+        setStakeReviewStatus(data.reviewStatus);
+        void loadCrossOwnershipCap();
+      }
     } catch {
       setError("Network error");
     } finally {
@@ -923,6 +928,8 @@ function useSharePurchaseModalContext({
       corporation,
       crossOwnershipCapMsg:
         myCorporation && myCorporation.id !== corpId ? crossOwnershipCapMsg : null,
+      crossOwnershipReview:
+        myCorporation && myCorporation.id !== corpId ? crossOwnershipReview : null,
       dialogProps,
       error,
       estimatedFxFeeAnchor,

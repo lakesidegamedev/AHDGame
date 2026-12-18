@@ -30,6 +30,65 @@ export function crossOwnershipTermsMatch(
   );
 }
 
+export function crossOwnershipReviewId(buyerId: ObjectId, targetId: ObjectId): ObjectId {
+  const pair = `cross-ownership:${buyerId.toHexString()}:${targetId.toHexString()}`;
+  return new ObjectId(createHash("sha256").update(pair).digest("hex").slice(0, 24));
+}
+
+export interface CrossOwnershipReviewSummary {
+  status: MergerReview["status"];
+  resolvedBy: MergerReview["resolvedBy"] | null;
+  maxShares: number;
+  currentShares: number;
+  remainingShares: number;
+}
+
+/**
+ * What the latest ruling means for this buyer today. A review governs a trade
+ * only while its terms still match, and a deadline ruling never clears a share
+ * stake, so anything else is reported as absent.
+ */
+export function summarizeCrossOwnershipReview(
+  review: MergerReview | null,
+  basis: HorizontalReviewBasis,
+  totalShares: number,
+  currentShares: number
+): CrossOwnershipReviewSummary | null {
+  if (!review || !crossOwnershipTermsMatch(review, basis, totalShares)) return null;
+  if (review.status === "cleared" && review.resolvedBy !== "authority") return null;
+  if (review.status === "clearedWithRemedy") return null;
+  const maxShares = review.crossOwnership?.maxShares ?? 0;
+  return {
+    status: review.status,
+    resolvedBy: review.resolvedBy ?? null,
+    maxShares,
+    currentShares,
+    remainingShares: review.status === "cleared" ? Math.max(0, maxShares - currentShares) : 0,
+  };
+}
+
+/** Read-only lookup of the pair's standing review for the buy screen. */
+export async function loadCrossOwnershipReviewSummary(
+  db: Db,
+  input: {
+    buyerId: ObjectId;
+    target: Pick<Corporation, "_id" | "totalShares" | "shareholders">;
+    basis: HorizontalReviewBasis;
+  }
+): Promise<CrossOwnershipReviewSummary | null> {
+  const { buyerId, target, basis } = input;
+  const holders = (target.shareholders ?? []).filter((row) => row.corporationId?.equals(buyerId));
+  const reserved = (await loadReservedCorporatePositions(db, target._id))
+    .filter((row) => row.corporationId.equals(buyerId))
+    .reduce((sum, row) => sum + row.shares, 0);
+  const currentShares = holders.reduce((sum, row) => sum + row.shares, 0) + reserved;
+  const review = await mergerReviewsCollection<MergerReview>(db).findOne({
+    _id: crossOwnershipReviewId(buyerId, target._id),
+    trigger: "crossOwnership",
+  });
+  return summarizeCrossOwnershipReview(review, basis, target.totalShares ?? 0, currentShares);
+}
+
 /** A filing never executes a trade, and clearance can never confer control. */
 export async function reviewMarketStake(
   db: Db,
@@ -55,8 +114,7 @@ export async function reviewMarketStake(
   );
   if (maxShares * 2 >= target.totalShares || votes * 2 >= totalVotingPower(target))
     return "unavailable";
-  const pair = `cross-ownership:${buyer._id.toHexString()}:${target._id.toHexString()}`;
-  const id = new ObjectId(createHash("sha256").update(pair).digest("hex").slice(0, 24));
+  const id = crossOwnershipReviewId(buyer._id, target._id);
   const reviews = mergerReviewsCollection<MergerReview>(db);
   const prior = await reviews.findOne({ _id: id, trigger: "crossOwnership" });
   if (prior?.crossOwnership && crossOwnershipTermsMatch(prior, basis, target.totalShares)) {
