@@ -38,30 +38,37 @@ export async function flushConstituentWrites(
   errors: string[]
 ): Promise<void> {
   if (constituentWrites.length === 0) return;
+  const markFailed = (id: ObjectId, message: string) => {
+    const key = String(id);
+    dirtyFunds.add(key);
+    rebalancedFundIds.delete(key);
+    updatedRebalanceFunds.delete(key);
+    const slug = settledFunds.get(key)?.slug ?? key;
+    errors.push(`Fund ${slug} rebalance: ${message}`);
+  };
   try {
     await indexFundsCollection<IndexFund>(db).bulkWrite(constituentWrites, { ordered: false });
-  } catch {
-    await Promise.all(
-      constituentWrites.map(async (op) => {
-        if (!("updateOne" in op)) return;
-        const id = (op.updateOne.filter as { _id: ObjectId })._id;
-        try {
-          await indexFundsCollection<IndexFund>(db).updateOne(
-            op.updateOne.filter,
-            op.updateOne.update
-          );
-        } catch (err) {
-          const key = String(id);
-          dirtyFunds.add(key);
-          rebalancedFundIds.delete(key);
-          updatedRebalanceFunds.delete(key);
-          const slug = settledFunds.get(key)?.slug ?? key;
-          errors.push(
-            `Fund ${slug} rebalance: ${err instanceof Error ? err.message : String(err)}`
-          );
-        }
-      })
-    );
+  } catch (err) {
+    const fallbackMessage = err instanceof Error ? err.message : String(err);
+    const writeErrors =
+      err &&
+      typeof err === "object" &&
+      "writeErrors" in err &&
+      Array.isArray((err as { writeErrors?: unknown[] }).writeErrors)
+        ? (err as { writeErrors: Array<{ index?: number; errmsg?: string }> }).writeErrors
+        : null;
+    if (writeErrors && writeErrors.length > 0) {
+      for (const we of writeErrors) {
+        const op = typeof we.index === "number" ? constituentWrites[we.index] : undefined;
+        if (!op || !("updateOne" in op)) continue;
+        markFailed((op.updateOne.filter as { _id: ObjectId })._id, we.errmsg ?? fallbackMessage);
+      }
+      return;
+    }
+    for (const op of constituentWrites) {
+      if (!("updateOne" in op)) continue;
+      markFailed((op.updateOne.filter as { _id: ObjectId })._id, fallbackMessage);
+    }
   }
 }
 
