@@ -194,6 +194,66 @@ async function processCorporationTurnWithProducts(
     turn: turn ?? gameState?.currentTurn ?? 0,
     worldEpoch: gameState?.worldEpochId,
   };
+  const currentTurnOrZero = turn ?? gameState?.currentTurn ?? 0;
+  const politicalMediaMarketEnabled = marketGovernorConfig?.politicalMediaMarketEnabled === true;
+  const mediaEditorialEnabled = marketGovernorConfig?.mediaEditorialEnabled === true;
+  const mediaOperatingModelsEnabled = marketGovernorConfig?.mediaOperatingModelsEnabled === true;
+  const sectorQualityEnabled = marketGovernorConfig?.sectorQualityEnabled === true;
+  const marketSystemModePromise = getMarketSystemMode(marketGovernorConfig);
+  const ventureDomainsRead = ventureDomainsEnabled(db);
+  const advertisingEfficacyRead = mediaOperatingModelsEnabled
+    ? loadAdvertisingEfficacyByCorp(db, currentTurnOrZero - 1)
+    : new Map<string, { turn: number; factor: number }>();
+  const politicalMediaOrdersRead = politicalMediaMarketEnabled
+    ? loadPoliticalMediaOrdersForClearing(db, turn ?? 0)
+    : [];
+  const releasedVentures = loadReleasedVentureBoosts(db, turn ?? 1);
+  const unionsByIdRead = buildUnionEffectsById(db, currentTurnOrZero);
+  const collectiveAgreementEffectsRead = loadCollectiveAgreementEffects(db, currentTurnOrZero);
+  const industrialActionOutputFactorRead = loadIndustrialActionOutputFactors(db);
+  const producerPathRead = loadProducerPath(db, { turn: producerTurn, worldEpoch, liveFromTurn });
+  const mediaRegulationPolicyRead = marketSystemModePromise.then((mode) =>
+    marketAtLeast(mode, "clearing") && marketGovernorConfig?.mediaRegulationEnabled === true
+      ? statePoliciesCollection(db).findOne(
+          { legislationTypeId: "us_media_communications", stateId: "federal" },
+          { projection: { policyOptionIndex: 1 } }
+        )
+      : null
+  );
+  const commodityQualityRead = marketSystemModePromise.then((mode) => {
+    const plantsOn = marketAtLeast(mode, "plants");
+    const productLinesOn = plantsOn && marketGovernorConfig?.productLinesV2Enabled === true;
+    const mediaSlatesOn =
+      marketAtLeast(mode, "clearing") &&
+      mediaOperatingModelsEnabled &&
+      marketGovernorConfig?.mediaProductSlatesEnabled === true &&
+      marketGovernorConfig?.brandLoyaltyEnabled === true &&
+      marketGovernorConfig?.brandLoyaltySliceEnabled === true &&
+      marketGovernorConfig?.qualityPremiumPricingEnabled === true;
+    if (!sectorQualityEnabled && !productLinesOn && !mediaSlatesOn) return [];
+    return commodityQualityCollection<Document>(db)
+      .find<{ commodity: CommodityType; quality: number }>(
+        {},
+        { projection: { commodity: 1, quality: 1 } }
+      )
+      .batchSize(500)
+      .toArray();
+  });
+  pending.push(
+    Promise.allSettled([
+      marketSystemModePromise,
+      ventureDomainsRead,
+      advertisingEfficacyRead,
+      politicalMediaOrdersRead,
+      releasedVentures,
+      unionsByIdRead,
+      collectiveAgreementEffectsRead,
+      industrialActionOutputFactorRead,
+      producerPathRead,
+      mediaRegulationPolicyRead,
+      commodityQualityRead,
+    ])
+  );
   let supplyProjectionsResumed = false;
   try {
     await resumePendingSupplyProjections(db, thresholds, now);
@@ -230,7 +290,6 @@ async function processCorporationTurnWithProducts(
       throw error;
     }
   })();
-  const politicalMediaMarketEnabled = marketGovernorConfig?.politicalMediaMarketEnabled === true;
   const exchangeRatesRead = fundedBasis ? loadCorporationExchangeRates(db) : undefined;
   const federalBudgetsRead = equityPoolRead.then(() =>
     loadCorporationFederalBudgets(db, politicalMediaMarketEnabled)
@@ -255,7 +314,7 @@ async function processCorporationTurnWithProducts(
   // SINGLE SOURCE OF TRUTH for this turn's market mode, both the market-share
   // basis just below and `buildMarketContext` further down consume it. Do not
   // re-resolve it; a second `getMarketSystemMode()` call is how the two drifted.
-  const marketSystemMode = await getMarketSystemMode(marketGovernorConfig);
+  const marketSystemMode = await marketSystemModePromise;
 
   // Phase 1: Build all lookup maps from DB (one parallel fetch)
   // Market share (which drives the dominance growth-cost multiplier) switches
@@ -280,18 +339,11 @@ async function processCorporationTurnWithProducts(
   const canonicalFreightBillingEnabled =
     (marketGovernorConfig as { canonicalFreightBillingEnabled?: boolean } | null)
       ?.canonicalFreightBillingEnabled === true;
-  const mediaEditorialEnabled = marketGovernorConfig?.mediaEditorialEnabled === true;
-  const mediaOperatingModelsEnabled = marketGovernorConfig?.mediaOperatingModelsEnabled === true;
-  const ventureDomainsRead = ventureDomainsEnabled(db);
-  const advertisingEfficacyRead = mediaOperatingModelsEnabled
-    ? loadAdvertisingEfficacyByCorp(db, (turn ?? gameState?.currentTurn ?? 0) - 1)
-    : new Map<string, { turn: number; factor: number }>();
   const postLookupInputs = Promise.all([
     ventureDomainsRead,
-    politicalMediaMarketEnabled ? loadPoliticalMediaOrdersForClearing(db, turn ?? 0) : [],
+    politicalMediaOrdersRead,
     advertisingEfficacyRead,
   ]);
-  const releasedVentures = loadReleasedVentureBoosts(db, turn ?? 1);
   const mediaProductSlatesEnabled =
     marketAtLeast(marketSystemMode, "clearing") &&
     mediaOperatingModelsEnabled &&
@@ -318,17 +370,7 @@ async function processCorporationTurnWithProducts(
   const productLinesV2Enabled =
     plantsEnabledForMarketShare && marketGovernorConfig?.productLinesV2Enabled === true;
   let earlyProducts: ReturnType<typeof processProducts> | undefined;
-  const sectorQualityEnabled = marketGovernorConfig?.sectorQualityEnabled === true;
-  const commodityQualityRead =
-    sectorQualityEnabled || productLinesV2Enabled || mediaProductSlatesEnabled
-      ? commodityQualityCollection<Document>(db)
-          .find<{ commodity: CommodityType; quality: number }>(
-            {},
-            { projection: { commodity: 1, quality: 1 } }
-          )
-          .toArray()
-      : [];
-  pending.push(Promise.allSettled([releasedVentures, supplyAgreementsRead, commodityQualityRead]));
+  pending.push(Promise.allSettled([supplyAgreementsRead]));
   const engineSix = Promise.withResolvers<Set<string>>();
   const lookupsRead = buildCorporationLookups(db, {
     plantsEnabled: plantsEnabledForMarketShare,
@@ -364,7 +406,10 @@ async function processCorporationTurnWithProducts(
     onCorporations: (corporations) => {
       const candidates = new Map<CountryId, { countryId: CountryId; ceoType: "npp" }>();
       for (const corp of corporations) {
-        if (corp.ceoType === "npp" || isEligibleForAutoCaretaker(corp) || isStrandedCaretaker(corp))
+        if (
+          !candidates.has(corp.countryId) &&
+          (corp.ceoType === "npp" || isEligibleForAutoCaretaker(corp) || isStrandedCaretaker(corp))
+        )
           candidates.set(corp.countryId, { countryId: corp.countryId, ceoType: "npp" });
       }
       engineSix.resolve(loadEngineSixCountries(db, [...candidates.values()]));
@@ -445,27 +490,17 @@ async function processCorporationTurnWithProducts(
   );
   const lookupWork = [
     lookupsRead,
-    mediaRegulationEnabled
-      ? statePoliciesCollection(db).findOne(
-          { legislationTypeId: "us_media_communications", stateId: "federal" },
-          { projection: { policyOptionIndex: 1 } }
-        )
-      : Promise.resolve(null),
+    mediaRegulationPolicyRead,
     postLookupInputs,
-    buildUnionEffectsById(db, turn ?? gameState?.currentTurn ?? 0),
-    loadCollectiveAgreementEffects(db, turn ?? gameState?.currentTurn ?? 0),
-    loadIndustrialActionOutputFactors(db),
+    unionsByIdRead,
+    collectiveAgreementEffectsRead,
+    industrialActionOutputFactorRead,
     labourLawsRead,
     engineSix.promise,
     // The opening marker and path latch depend only on the world and turn.
     // Read after recovery with the other inputs. Claim the path only below.
-    loadProducerPath(db, { turn: producerTurn, worldEpoch, liveFromTurn }),
-    resolvePhaseLookups(
-      db,
-      marketGovernorConfig,
-      turn ?? gameState?.currentTurn ?? 0,
-      phaseLookups
-    ),
+    producerPathRead,
+    resolvePhaseLookups(db, marketGovernorConfig, currentTurnOrZero, phaseLookups),
   ] as const;
   const [
     lookups,
@@ -734,7 +769,11 @@ async function processCorporationTurnWithProducts(
     const qCorps: import("./brandQualityTurn").QualityCorpInput[] = [];
     for (const [corpId, sectors] of lookups.sectorsByCorp) {
       const corp = lookups.corpById.get(corpId);
-      const qSectors = sectors.map((sector) => {
+      const qSectors: import("./brandQualityTurn").QualityCorpInput["sectors"] = new Array(
+        sectors.length
+      );
+      for (let i = 0; i < sectors.length; i++) {
+        const sector = sectors[i];
         const transitioning =
           sector.transitionFromStrategyId != null && sector.transitionStartTurn != null;
         const rateKey = transitioning
@@ -749,24 +788,29 @@ async function processCorporationTurnWithProducts(
             sector.transitionStartTurn,
             qTurn
           );
-          cached = {
-            outputs: (Object.keys(rates.supply ?? {}) as CommodityType[]).filter(
-              (c) => (rates.supply?.[c] ?? 0) > 0
-            ),
-            inputs: (Object.keys(rates.demand ?? {}) as CommodityType[]).filter(
-              (c) => (rates.demand?.[c] ?? 0) > 0
-            ),
-          };
+          const outputs: CommodityType[] = [];
+          if (rates.supply) {
+            for (const c in rates.supply) {
+              if ((rates.supply[c as CommodityType] ?? 0) > 0) outputs.push(c as CommodityType);
+            }
+          }
+          const inputs: CommodityType[] = [];
+          if (rates.demand) {
+            for (const c in rates.demand) {
+              if ((rates.demand[c as CommodityType] ?? 0) > 0) inputs.push(c as CommodityType);
+            }
+          }
+          cached = { outputs, inputs };
           if (rateKey) qRatesCache.set(rateKey, cached);
         }
-        return {
+        qSectors[i] = {
           sectorId: sector._id.toString(),
           revenueWeight: Math.max(0, sector.revenue),
           wageLevel: typeof sector.wageLevel === "number" ? sector.wageLevel : 1,
           outputs: cached.outputs,
           inputs: cached.inputs,
         };
-      });
+      }
       qCorps.push({
         corpId,
         techScore: corp?.rdScore ?? 0,
@@ -831,12 +875,19 @@ async function processCorporationTurnWithProducts(
     for (const sectors of lookups.sectorsByCorp.values()) {
       for (const sector of sectors) {
         const sectorId = sector._id.toString();
-        const projects = (projectsBySectorId.get(sectorId) ?? []).flatMap((project) => {
+        const rawProjects = projectsBySectorId.get(sectorId);
+        if (!rawProjects || rawProjects.length === 0) continue;
+        const projects: {
+          project: (typeof rawProjects)[number] & { id: (typeof rawProjects)[number]["_id"] };
+          kind: NonNullable<ReturnType<typeof getMediaProductKind>>;
+        }[] = [];
+        for (let i = 0; i < rawProjects.length; i++) {
+          const project = rawProjects[i];
           const kind = getMediaProductKind(project.kindId);
-          return kind && sector.strategyId === kind.modelId
-            ? [{ project: { ...project, id: project._id }, kind }]
-            : [];
-        });
+          if (kind && sector.strategyId === kind.modelId) {
+            projects.push({ project: { ...project, id: project._id }, kind });
+          }
+        }
         if (projects.length === 0) continue;
         const effect = aggregateMediaProductSectorEffects({
           projects,
@@ -878,12 +929,15 @@ async function processCorporationTurnWithProducts(
   await runJournaledStep(journal, "nppCeoCareer", "refuse", () =>
     runNppCeoCareerPasses(db, lookups, turn ?? 0)
   );
-  const seatedNppCountries = new Set<string>(
-    lookups.corporations.filter((corp) => corp.ceoType === "npp").map((corp) => corp.countryId)
-  );
-  lookups.engineSixCountries = new Set(
-    [...engineSixCountries].filter((countryId) => seatedNppCountries.has(countryId))
-  );
+  const seatedNppCountries = new Set<string>();
+  for (const corp of lookups.corporations) {
+    if (corp.ceoType === "npp") seatedNppCountries.add(corp.countryId);
+  }
+  const filteredEngineSix = new Set<string>();
+  for (const countryId of engineSixCountries) {
+    if (seatedNppCountries.has(countryId)) filteredEngineSix.add(countryId);
+  }
+  lookups.engineSixCountries = filteredEngineSix;
   mark("nppCeoTrackRecord");
 
   // Forensics/alt-detection audit spine: aggregate, not-per-corp entries for
@@ -1025,9 +1079,13 @@ async function processCorporationTurnWithProducts(
     );
   }
   mark("politicalMediaPlans");
-  const plannedPoliticalMediaOrders = new Map(
-    politicalMediaSettlementPlans.map(({ orderId, plan }) => [orderId, plan])
-  );
+  const plannedPoliticalMediaOrders = new Map<
+    string,
+    (typeof politicalMediaSettlementPlans)[number]["plan"]
+  >();
+  for (const { orderId, plan } of politicalMediaSettlementPlans) {
+    plannedPoliticalMediaOrders.set(orderId, plan);
+  }
   const {
     sectorOps,
     corpOps,
@@ -1176,6 +1234,12 @@ async function processCorporationTurnWithProducts(
 
   timer.finish(turn);
 
+  const turnWarnings = [...clearingInvariantBreaches];
+  if (funded?.turnWarnings) {
+    for (let i = 0; i < funded.turnWarnings.length; i++) {
+      turnWarnings.push(funded.turnWarnings[i]);
+    }
+  }
   return {
     corporationsProcessed: lookups.corporations.length,
     sectorsProcessed,
@@ -1184,6 +1248,6 @@ async function processCorporationTurnWithProducts(
     currencyIncomeInternalByCharacterId,
     currencyIncomeFaceByCharacterId,
     // Market planning/ownership diagnostics join clearing invariant warnings.
-    turnWarnings: [...clearingInvariantBreaches, ...(funded?.turnWarnings ?? [])],
+    turnWarnings,
   };
 }
