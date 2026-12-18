@@ -277,6 +277,9 @@ describe("household book, deposit share, rates, capacity", () => {
   });
 
   it("computeNpcDepositShare scales the pool down to the total cap", () => {
+    // Deliberate retune: the premium is now measured against the peer-average
+    // premium, not the CB APY, so rate spreads split the pool instead of every
+    // bank clamping at the per-bank cap. Numbers recomputed from the new rule.
     const shares = computeNpcDepositShare(
       [
         { bankId: "a", effectiveDepositRatePercent: 4.5 },
@@ -288,11 +291,11 @@ describe("household book, deposit share, rates, capacity", () => {
       2
     );
     expect(shares.map((s) => s.share)).toEqual([
-      expect.closeTo(0.10693069306930693, 12),
-      expect.closeTo(0.047524752475247525, 12),
-      expect.closeTo(0.1485148514851485, 12),
-      expect.closeTo(0.1485148514851485, 12),
-      expect.closeTo(0.1485148514851485, 12),
+      expect.closeTo(0.09658536585365851, 12),
+      expect.closeTo(0.06, 12),
+      expect.closeTo(0.14780487804878048, 12),
+      expect.closeTo(0.14780487804878048, 12),
+      expect.closeTo(0.14780487804878048, 12),
     ]);
   });
 

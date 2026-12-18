@@ -175,7 +175,13 @@ export async function buildBankOutlook(db: Db, ctx: OutlookContext): Promise<Ban
     const peers = await corporationsCollection(db)
       .find(
         { "bankCharter.status": "active", "bankCharter.currency": currency },
-        { projection: { "bankCharter.depositOffset": 1, "bankCharter.type": 1 } }
+        {
+          projection: {
+            "bankCharter.depositOffset": 1,
+            "bankCharter.type": 1,
+            "bankCharter.warningBand": 1,
+          },
+        }
       )
       .toArray();
     const takers = peers.filter((p) => {
@@ -189,6 +195,7 @@ export async function buildBankOutlook(db: Db, ctx: OutlookContext): Promise<Ban
           { depositOffset: p.bankCharter?.depositOffset ?? 0, lendingOffset: 0 },
           prime
         ).depositRatePercent,
+        confidenceBand: p.bankCharter?.warningBand,
       })),
       cbApy
     );

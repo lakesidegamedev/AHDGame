@@ -307,6 +307,7 @@ async function runBankingTurn(
       peers.map((p) => ({
         bankId: p.corp._id.toString(),
         effectiveDepositRatePercent: p.rates.depositRatePercent,
+        confidenceBand: p.charter.warningBand,
       })),
       resolveCbApy(currency)
     );
