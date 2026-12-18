@@ -24,7 +24,7 @@ import {
   tallyDirectorCeoBallots,
   type CeoBallot,
 } from "@/lib/corporations/board/ceoVoteRules";
-import { boardVoteReady } from "@/lib/corporations/board/voteRules";
+import { boardVoteMinTurns, boardVoteReady } from "@/lib/corporations/board/voteRules";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -48,6 +48,19 @@ function boardDirectorIds(corporation: Corporation): Set<string> {
     if (seat.directorCharacterId) ids.add(seat.directorCharacterId.toString());
   }
   return ids;
+}
+
+/** One turn once every seated director has voted for a candidate, else six. */
+function ceoVoteMinTurns(
+  ballots: ReadonlyArray<CeoBallot>,
+  directors: ReadonlySet<string>
+): number {
+  return boardVoteMinTurns({
+    seatedDirectorIds: directors,
+    voterIds: ballots
+      .filter((ballot) => !ballot.voterIsCorporation && directors.has(ballot.voterKey))
+      .map((ballot) => ballot.voterKey),
+  });
 }
 
 function canSoleOwnerReclaim(
@@ -110,6 +123,7 @@ async function reconcilePendingCeo(
     markOpenedTurn: boolean;
     clearOpenedTurn?: boolean;
     clearDeclinedCandidate?: boolean;
+    minTurns?: number;
   }
 ): Promise<void> {
   const incumbentId = seatedCeoId(corporation);
@@ -133,7 +147,7 @@ async function reconcilePendingCeo(
     nextPending = null;
   } else if (!leaderId || leaderId === incumbentId) {
     nextPending = null;
-  } else if (!boardVoteReady(opts.openedTurn, currentTurn)) {
+  } else if (!boardVoteReady(opts.openedTurn, currentTurn, opts.minTurns)) {
     nextPending = null;
   } else if (leaderId !== prevPending) {
     const leaderHoldsBonds = (
@@ -288,6 +302,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       openedTurn,
       markOpenedTurn,
       clearDeclinedCandidate: true,
+      minTurns: ceoVoteMinTurns(ballots, directors),
     });
 
     return NextResponse.json({ success: true, totalVotes });
@@ -349,6 +364,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
       totalVoters: totalVotes,
       pendingCeoCharacterId: corporation.pendingCeoCharacterId?.toString() ?? null,
       ceoVoteOpenedTurn: corporation.ceoVoteOpenedTurn ?? null,
+      ceoVoteMinTurns: ceoVoteMinTurns(ballots, directors),
       headquartersState: corporation.headquartersState,
       ceoCharacterId: seatedCeoId(corporation),
       ceoVacant: corporation.ceoVacant === true,
@@ -407,6 +423,7 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
       openedTurn: corporation.ceoVoteOpenedTurn ?? null,
       markOpenedTurn: false,
       clearOpenedTurn: totalVotes === 0,
+      minTurns: ceoVoteMinTurns(ballots, directors),
     });
 
     return NextResponse.json({ success: true, totalVotes });

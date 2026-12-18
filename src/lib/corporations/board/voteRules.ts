@@ -52,8 +52,60 @@ export function boardVoteTurnsRemaining(
   return Math.max(0, openedTurn + minTurns - currentTurn);
 }
 
+/** Turns a board vote needs once every seated director has voted. */
+export const UNCONTESTED_BOARD_VOTE_TURNS = 1;
+
+/** Character ids of the directors currently holding a board seat. */
+export function seatedDirectorIds(
+  board: ReadonlyArray<{ directorCharacterId?: unknown }>
+): string[] {
+  const ids: string[] = [];
+  for (const seat of board) {
+    if (seat.directorCharacterId == null) continue;
+    const id = String(seat.directorCharacterId);
+    if (id !== "") ids.push(id);
+  }
+  return ids;
+}
+
+/**
+ * True when at least one director is seated and every seated director has
+ * cast a vote. Votes from anyone who is not a seated director are ignored.
+ */
+export function boardVoteUncontested(opts: {
+  seatedDirectorIds: Iterable<string>;
+  voterIds: Iterable<string>;
+}): boolean {
+  const seated = new Set<string>();
+  for (const id of opts.seatedDirectorIds) {
+    const key = id == null ? "" : String(id);
+    if (key !== "") seated.add(key);
+  }
+  if (seated.size === 0) return false;
+  const voters = new Set<string>();
+  for (const id of opts.voterIds) {
+    const key = id == null ? "" : String(id);
+    if (key !== "") voters.add(key);
+  }
+  for (const directorId of seated) {
+    if (!voters.has(directorId)) return false;
+  }
+  return true;
+}
+
+/**
+ * Board votes settle on the next turn once every seated director has voted,
+ * and otherwise stay open for the full BOARD_VOTE_MIN_TURNS window.
+ */
+export function boardVoteMinTurns(opts: {
+  seatedDirectorIds: Iterable<string>;
+  voterIds: Iterable<string>;
+}): number {
+  return boardVoteUncontested(opts) ? UNCONTESTED_BOARD_VOTE_TURNS : BOARD_VOTE_MIN_TURNS;
+}
+
 /** A sole seated director's chair vote is uncontested, so it needs one turn. */
-export const SOLE_DIRECTOR_CHAIR_VOTE_TURNS = 1;
+export const SOLE_DIRECTOR_CHAIR_VOTE_TURNS = UNCONTESTED_BOARD_VOTE_TURNS;
 
 export interface ChairVoteBoardSeat {
   seat: number;
@@ -74,13 +126,29 @@ export function soleDirectorChairVoteUncontested(opts: {
   return vote != null && Number(vote) === sole.seat;
 }
 
+/**
+ * A chair vote needs one turn once every seated director has cast a valid
+ * vote for a seated seat; otherwise it stays open for the full window.
+ */
 export function chairVoteMinTurns(opts: {
   votes: Record<string, number>;
   board: ChairVoteBoardSeat[];
 }): number {
-  return soleDirectorChairVoteUncontested(opts)
-    ? SOLE_DIRECTOR_CHAIR_VOTE_TURNS
-    : BOARD_VOTE_MIN_TURNS;
+  const seatedById = new Map<string, number>();
+  for (const seat of opts.board) {
+    if (seat.directorCharacterId == null) continue;
+    const id = String(seat.directorCharacterId);
+    if (id !== "") seatedById.set(id, seat.seat);
+  }
+  const occupiedSeats = new Set(seatedById.values());
+  const voterIds: string[] = [];
+  for (const [voterId, seatRaw] of Object.entries(opts.votes ?? {})) {
+    if (!seatedById.has(voterId)) continue;
+    const seat = Number(seatRaw);
+    if (!Number.isInteger(seat) || !occupiedSeats.has(seat)) continue;
+    voterIds.push(voterId);
+  }
+  return boardVoteMinTurns({ seatedDirectorIds: seatedById.keys(), voterIds });
 }
 
 export function boardRemovalCooldownRemaining(

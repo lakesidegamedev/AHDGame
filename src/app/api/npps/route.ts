@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { handleRouteError } from "@/lib/api/errors";
+import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
+import type { CountryId } from "@/lib/constants/countries";
 import type { NPP, NPPDisplay } from "@/lib/db/types/npp";
+import { getMyActiveNppDeals } from "@/lib/npps/commands/deals";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 
@@ -33,11 +36,25 @@ function toNPPDisplay(
 // Errors: (none)
 export async function GET(request: Request) {
   try {
+    const { searchParams } = new URL(request.url);
+    if (searchParams.get("view") === "my-deals") {
+      const auth = await requireAuthWithCharacter();
+      if (!auth.ok) return auth.response;
+      const db = await getDb();
+      const countryId = (auth.user.character.countryId ?? "US") as CountryId;
+      const result = await getMyActiveNppDeals(db, {
+        characterId: auth.user.character._id,
+        countryId,
+      });
+      return NextResponse.json(result, {
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
+
     const authUser = await getAuthUser();
     const isAdmin = authUser?.isAdmin === true;
     const enabledCountries = isAdmin ? undefined : await getEnabledCountryIds();
 
-    const { searchParams } = new URL(request.url);
     const state = searchParams.get("state");
     const party = searchParams.get("party");
     const hasOffice = searchParams.get("hasOffice");

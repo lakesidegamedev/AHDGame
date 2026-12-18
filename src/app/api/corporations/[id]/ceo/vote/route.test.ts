@@ -366,7 +366,66 @@ describe("POST /api/corporations/[id]/ceo/vote", () => {
     expect(update.$unset?.ceoDeclinedCandidateId).toBe("");
   });
 
-  it("starts the six-turn window on the first vote and waits to offer the seat", async () => {
+  it("starts the six-turn window on the first vote and waits to offer the seat when not every director has voted", async () => {
+    await primePost();
+    const candidateId = new ObjectId();
+    const directorTwo = new ObjectId();
+    const directorThree = new ObjectId();
+    const threeDirectors = [
+      { seat: 0, directorCharacterId: actorId, directorName: "One" },
+      { seat: 1, directorCharacterId: directorTwo, directorName: "Two" },
+      { seat: 2, directorCharacterId: directorThree, directorName: "Three" },
+    ];
+    await resolveCorp({ boardOfDirectors: threeDirectors });
+    db.collectionMocks.characters.findOne.mockResolvedValue({
+      _id: candidateId,
+      homeState: "US_CA",
+      countryId: "US",
+      userId: new ObjectId(),
+      name: "Candidate",
+    });
+    db.collectionMocks.corporationCeoVotes.updateOne.mockResolvedValue({ modifiedCount: 1 });
+    db.collectionMocks.corporationCeoVotes.find.mockReturnValue({
+      toArray: async () => [voteDoc(actorId, candidateId)],
+    });
+    db.collectionMocks.corporations.updateOne.mockResolvedValue({ modifiedCount: 1 });
+    const { createNotification } = await import("@/lib/notifications");
+    const { getCurrentTurn } = await import("@/lib/turn/currentTurn");
+
+    let res = await postVote(candidateId);
+    expect(res.status).toBe(200);
+    const firstUpdate = db.collectionMocks.corporations.updateOne.mock.calls[0]?.[1] as {
+      $set?: Record<string, unknown>;
+    };
+    expect(firstUpdate.$set?.ceoVoteOpenedTurn).toBe(20);
+    expect(firstUpdate.$set?.pendingCeoCharacterId).toBeUndefined();
+    expect(createNotification).not.toHaveBeenCalled();
+
+    await resolveCorp({ ceoVoteOpenedTurn: 20, boardOfDirectors: threeDirectors });
+    vi.mocked(getCurrentTurn).mockResolvedValue(25);
+    db.collectionMocks.corporations.updateOne.mockClear();
+    res = await postVote(candidateId);
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.corporations.updateOne).not.toHaveBeenCalled();
+    expect(createNotification).not.toHaveBeenCalled();
+
+    vi.mocked(getCurrentTurn).mockResolvedValue(26);
+    db.collectionMocks.corporationCeoVotes.find.mockReturnValue({
+      toArray: async () => [voteDoc(actorId, candidateId), voteDoc(directorTwo, candidateId)],
+    });
+    db.collectionMocks.corporations.updateOne.mockResolvedValue({ modifiedCount: 1 });
+    res = await postVote(candidateId);
+    expect(res.status).toBe(200);
+    const laterUpdate = db.collectionMocks.corporations.updateOne.mock.calls[0]?.[1] as {
+      $set?: { pendingCeoCharacterId?: ObjectId };
+    };
+    expect(laterUpdate.$set?.pendingCeoCharacterId?.toString()).toBe(candidateId.toString());
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "ceo_vote_offer" })
+    );
+  });
+
+  it("offers the CEO seat on the next turn when the sole seated director has voted", async () => {
     await primePost();
     const candidateId = new ObjectId();
     await resolveCorp();
@@ -395,21 +454,14 @@ describe("POST /api/corporations/[id]/ceo/vote", () => {
     expect(createNotification).not.toHaveBeenCalled();
 
     await resolveCorp({ ceoVoteOpenedTurn: 20 });
-    vi.mocked(getCurrentTurn).mockResolvedValue(25);
+    vi.mocked(getCurrentTurn).mockResolvedValue(21);
     db.collectionMocks.corporations.updateOne.mockClear();
     res = await postVote(candidateId);
     expect(res.status).toBe(200);
-    expect(db.collectionMocks.corporations.updateOne).not.toHaveBeenCalled();
-    expect(createNotification).not.toHaveBeenCalled();
-
-    vi.mocked(getCurrentTurn).mockResolvedValue(26);
-    db.collectionMocks.corporations.updateOne.mockResolvedValue({ modifiedCount: 1 });
-    res = await postVote(candidateId);
-    expect(res.status).toBe(200);
-    const laterUpdate = db.collectionMocks.corporations.updateOne.mock.calls[0]?.[1] as {
+    const nextUpdate = db.collectionMocks.corporations.updateOne.mock.calls[0]?.[1] as {
       $set?: { pendingCeoCharacterId?: ObjectId };
     };
-    expect(laterUpdate.$set?.pendingCeoCharacterId?.toString()).toBe(candidateId.toString());
+    expect(nextUpdate.$set?.pendingCeoCharacterId?.toString()).toBe(candidateId.toString());
     expect(createNotification).toHaveBeenCalledWith(
       expect.objectContaining({ type: "ceo_vote_offer" })
     );
