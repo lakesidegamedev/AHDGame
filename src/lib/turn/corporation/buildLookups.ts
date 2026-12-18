@@ -8,6 +8,7 @@ import type { CorporationProductReads } from "./buildLookupsLoad";
 import type { Db } from "mongodb";
 import { resolveLiveExtractionRebalanceShare } from "@/lib/extraction/rules/extractionRebalance";
 import { computeCountryEconScaleMetrics } from "@/lib/extraction/rules/econScale";
+import type { SourcingNetworkDoc } from "@/lib/logistics/sourcingLedger";
 import { buildNetworkRouteLookups, indexCorporationTurnSectors } from "./buildLookupsSectorIndex";
 import { econWorkerDemandScale, laborMarketHeatScore } from "@/lib/labour/rules/slidingLaborScale";
 import { employmentStaffingTightness } from "@/lib/labour/rules/employment";
