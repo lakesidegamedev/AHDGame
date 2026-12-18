@@ -1,6 +1,6 @@
 import { logger } from "@/lib/observability/logger";
 import { recordPhaseSubstep } from "@/lib/observability/phaseSubsteps";
-import { ObjectId, type Db } from "mongodb";
+import { type Db } from "mongodb";
 import { recoverFloatPayoutMoves } from "./fundingRetryReconcile";
 import { fundedReceiptOf } from "./fundedProducerReceipt";
 import { producerMoveApplier } from "./producerMoveApplier";
@@ -463,13 +463,20 @@ async function prepareRunFundedProducerTurn(
   // A sector with no physical capacity yet settles as an explicit zero receipt
   // below. Any other preparation failure would leave a plant on legacy revenue
   // beside the funded market, so the turn fails instead.
-  const idleSectorIds = demand.skippedSectors
-    .filter((s) => s.reason === NO_PHYSICAL_CAPACITY)
-    .map((s) => s.sectorId);
-  const failed = demand.skippedSectors.filter((s) => s.reason !== NO_PHYSICAL_CAPACITY);
-  if (failed.length > 0)
+  const idleSectorIds: string[] = [];
+  const failedReasons = new Set<string>();
+  let failedCount = 0;
+  for (let i = 0; i < demand.skippedSectors.length; i++) {
+    const s = demand.skippedSectors[i];
+    if (s.reason === NO_PHYSICAL_CAPACITY) idleSectorIds.push(s.sectorId);
+    else {
+      failedCount++;
+      if (failedReasons.size < 5) failedReasons.add(s.reason);
+    }
+  }
+  if (failedCount > 0)
     throw new Error(
-      `Funded producer turn could not prepare ${failed.length} sector(s): ${[...new Set(failed.map((f) => f.reason))].slice(0, 5).join("; ")}`
+      `Funded producer turn could not prepare ${failedCount} sector(s): ${[...failedReasons].join("; ")}`
     );
   const advanceCtx = {
     worldEpoch,
@@ -511,22 +518,18 @@ async function prepareRunFundedProducerTurn(
       { $set: { weight: demand.wideEconomyBaselineWeights } }
     );
   const wideEconomyFunding = backgroundFundingByAccount(demand.wideEconomyOrders);
-  const wideEconomyScopes = [
-    ...new Set(
-      [...demand.wideEconomyOrders, ...(demand.wideEconomyOffers ?? [])].map(
-        (o) => o.countryId ?? ""
-      )
-    ),
-  ].map(wideEconomyScope);
+  const wideEconomyCountrySet = new Set<string>();
+  for (const o of demand.wideEconomyOrders) wideEconomyCountrySet.add(o.countryId ?? "");
+  for (const o of demand.wideEconomyOffers ?? []) wideEconomyCountrySet.add(o.countryId ?? "");
+  const wideEconomyScopes = Array.from(wideEconomyCountrySet, wideEconomyScope);
   const levyByPlant = plantLevies(demand.planSector, lookups, turn);
   const tariffScopes = tariffCollectorScopes(
     demand.importTariffs,
     (c) => countryCurrency.get(c) ?? traderCurrencyByCountry.get(c),
     levyByPlant
   );
-  const tariffCollector = new Map(
-    tariffScopes.map((s) => [s.countryId, producerWalletId(worldEpoch, s)])
-  );
+  const tariffCollector = new Map<string, string>();
+  for (const s of tariffScopes) tariffCollector.set(s.countryId, producerWalletId(worldEpoch, s));
   const buyerScopes = [
     ...publicScopes,
     ...statePublicScopes,
@@ -534,7 +537,11 @@ async function prepareRunFundedProducerTurn(
     ...wideEconomyScopes,
   ];
   const walletScopes = [...demand.walletScopes, ...buyerScopes, ...traderScopes, ...tariffScopes];
-  const scopeById = new Map(walletScopes.map((s) => [producerWalletId(worldEpoch, s), s]));
+  const scopeById = new Map<string, ProducerWalletScope>();
+  for (let i = 0; i < walletScopes.length; i++) {
+    const s = walletScopes[i];
+    scopeById.set(producerWalletId(worldEpoch, s), s);
+  }
   const [walletsReady, treasuryReady, localWallets] = await Promise.allSettled([
     createProducerWallets(
       db,
@@ -680,22 +687,31 @@ async function prepareRunFundedProducerTurn(
     turn,
     (demand.newHouseholdIncome ?? []).map((t) => ({ ...walletAmount(t), source: t.source }))
   );
-  const [growthIncome, spendingPower] = [
-    NEW_HOUSEHOLD_INCOME_KIND,
-    HOUSEHOLD_SPENDING_POWER_KIND,
-  ].map((kind) =>
-    batchProducerMoves(
-      worldEpoch,
-      turn,
-      newIncomeMoves.filter((m) => m.kind === kind)
-    )
-  );
+  const growthIncomeMoves: typeof newIncomeMoves = [];
+  const spendingPowerMoves: typeof newIncomeMoves = [];
+  for (let i = 0; i < newIncomeMoves.length; i++) {
+    const m = newIncomeMoves[i];
+    if (m.kind === NEW_HOUSEHOLD_INCOME_KIND) growthIncomeMoves.push(m);
+    else if (m.kind === HOUSEHOLD_SPENDING_POWER_KIND) spendingPowerMoves.push(m);
+  }
+  const growthIncome = batchProducerMoves(worldEpoch, turn, growthIncomeMoves);
+  const spendingPower = batchProducerMoves(worldEpoch, turn, spendingPowerMoves);
   const householdBatches = [transfers, growthIncome, spendingPower];
-  const [transferIds, growthIds, powerIds] = householdBatches.map(
-    (batch) =>
-      new Set(batch[0]?.legs.flatMap((leg) => (leg.kind === "credit" ? [leg.filter?._id] : [])))
-  );
-  const overlap = (a: typeof growthIds, b: typeof growthIds) => [...a].some((id) => b.has(id));
+  const collectCreditIds = (batch: typeof transfers) => {
+    const ids = new Set<string | undefined>();
+    const legs = batch[0]?.legs;
+    if (legs)
+      for (let i = 0; i < legs.length; i++)
+        if (legs[i].kind === "credit") ids.add(legs[i].filter?._id);
+    return ids;
+  };
+  const transferIds = collectCreditIds(transfers);
+  const growthIds = collectCreditIds(growthIncome);
+  const powerIds = collectCreditIds(spendingPower);
+  const overlap = (a: Set<string | undefined>, b: Set<string | undefined>) => {
+    for (const id of a) if (b.has(id)) return true;
+    return false;
+  };
   // Preserve cash addition order and the journal's pending-leg marker on shared wallets.
   const parallelIncome = growthIds.size > 0 && powerIds.size > 0 && !overlap(growthIds, powerIds);
   const parallelTransfers =
@@ -752,7 +768,9 @@ async function prepareRunFundedProducerTurn(
       ? householdFundingReads.then(([prior, float]) => {
           if (prior.status !== "fulfilled" || prior.value || float.status !== "fulfilled")
             return undefined;
-          const ids = new Set([...transferIds, ...growthIds, ...powerIds]);
+          const ids = new Set(transferIds);
+          for (const id of growthIds) ids.add(id);
+          for (const id of powerIds) ids.add(id);
           for (const move of [...(float.value?.resumed ?? []), ...(float.value?.fresh ?? [])])
             for (const leg of move.legs)
               if (leg.collection === PRODUCER_ACCOUNTS) ids.add(leg.filter?._id);
@@ -895,13 +913,14 @@ async function prepareRunFundedProducerTurn(
     });
   };
 
-  const corpById = new Map(lookups.corporations.map((c) => [c._id.toHexString(), c]));
+  const corpById = new Map<string, (typeof lookups.corporations)[number]>();
+  for (const c of lookups.corporations) corpById.set(sectorIdHex(c._id), c);
   const corpParty = (id: string): CloseParty => {
     const corp = corpById.get(id)!;
     const currency = corp.liquidCurrencyCode ?? "USD";
     return {
       collection: "corporations",
-      filter: { _id: new ObjectId(id) },
+      filter: { _id: corp._id },
       path: "liquidCapital",
       id,
       currencyCode: currency,
@@ -932,7 +951,9 @@ async function prepareRunFundedProducerTurn(
   );
   // Close transfers share the settlement journal with the market that priced them.
   const closeAtSettlement = (market: EconomyResult): SettlementClose => {
-    const closingCash = new Map(market.accounts.map((a) => [a.id, a.cash]));
+    const closingCash = new Map<string, number>();
+    for (let i = 0; i < market.accounts.length; i++)
+      closingCash.set(market.accounts[i].id, market.accounts[i].cash);
     // Tariffs and levies come off the buyers' cash first (producerTariffStage).
     const tariffs = collectionsAtClose({
       market,
@@ -1024,10 +1045,11 @@ async function prepareRunFundedProducerTurn(
         ? transitionSupport({
             turn,
             firstFundedTurn: supportTurn,
-            sectors: lookups.corporations.flatMap((corp) =>
-              (lookups.sectorsByCorp.get(corp._id.toString()) ?? []).map((sector) => {
+            sectors: lookups.corporations.flatMap((corp) => {
+              const corpId = sectorIdHex(corp._id);
+              return (lookups.sectorsByCorp.get(corpId) ?? []).map((sector) => {
                 const sectorId = sectorIdHex(sector._id);
-                sectorOwner.set(sectorId, sectorIdHex(corp._id));
+                sectorOwner.set(sectorId, corpId);
                 return {
                   sectorId,
                   countryId: String(sector.countryId ?? corp.countryId ?? ""),
@@ -1036,8 +1058,8 @@ async function prepareRunFundedProducerTurn(
                   mothballed: sector.mothballed === true,
                   converted: sector.cutoverConvertedAtTurn != null,
                 };
-              })
-            ),
+              });
+            }),
             poolByCountry: new Map(
               demand.funding.map((f) => [
                 f.countryId,
@@ -1140,18 +1162,19 @@ async function prepareRunFundedProducerTurn(
     // goes to the same country's households instead of being burned.
     const spillByCountry: Record<string, number> = {};
     if (spillShare > 0) {
-      const spill = procurementSpill({
-        poolByCountry: new Map(
-          [...poolAfterSupport].map(([c, pool]) => [
-            c,
-            Math.max(0, pool - (grantByCountry.get(c) ?? 0)),
-          ])
-        ),
-        wallets: [...demand.householdWallets.values()].map((w) => ({
+      const spillPool = new Map<string, number>();
+      for (const [c, pool] of poolAfterSupport)
+        spillPool.set(c, Math.max(0, pool - (grantByCountry.get(c) ?? 0)));
+      const spillWallets: { accountId: string; countryId: string; wageBill: number }[] = [];
+      for (const w of demand.householdWallets.values())
+        spillWallets.push({
           accountId: w.accountId,
           countryId: w.countryId,
           wageBill: demand.wageBillByWallet.get(w.accountId) ?? 0,
-        })),
+        });
+      const spill = procurementSpill({
+        poolByCountry: spillPool,
+        wallets: spillWallets,
         share: spillShare,
       });
       for (const p of spill) {
@@ -1298,22 +1321,26 @@ export function planFundedClose(input: {
   walletParty: (id: string) => CloseParty;
 }): CloseTransfer[] {
   const transfers: CloseTransfer[] = [];
-  const rows = [...input.settledProfitByCorp].flatMap(([accountId, profit]) => {
+  const rows: {
+    accountId: string;
+    kind: ProfitOwnerKind;
+    profit: number;
+    cash: number;
+    recipientAccountId: string | null;
+  }[] = [];
+  for (const [accountId, profit] of input.settledProfitByCorp) {
     const kind = input.ownerKindByCompany.get(accountId);
-    if (!kind) return [];
+    if (!kind) continue;
     // State companies keep their profit here: the existing SOE sweep remits
     // to the treasury later in the turn, and remitting twice would drain them.
-    const recipient = kind === "ai" ? input.householdFor(accountId) : null;
-    return [
-      {
-        accountId,
-        kind,
-        profit,
-        cash: input.closingCash.get(accountId) ?? 0,
-        recipientAccountId: recipient,
-      },
-    ];
-  });
+    rows.push({
+      accountId,
+      kind,
+      profit,
+      cash: input.closingCash.get(accountId) ?? 0,
+      recipientAccountId: kind === "ai" ? input.householdFor(accountId) : null,
+    });
+  }
   for (const t of distributeProfits(rows))
     transfers.push({
       reason: t.reason,
