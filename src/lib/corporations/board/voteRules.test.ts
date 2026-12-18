@@ -4,10 +4,13 @@ import {
   BOARD_REMOVAL_VOTE_COOLDOWN_TURNS,
   BOARD_REMOVAL_VOTE_PASS_PCT,
   BOARD_VOTE_MIN_TURNS,
+  SOLE_DIRECTOR_CHAIR_VOTE_TURNS,
   boardRemovalCooldownRemaining,
   boardVoteReady,
   boardVoteResolvesTurn,
   boardVoteTurnsRemaining,
+  chairVoteMinTurns,
+  soleDirectorChairVoteUncontested,
   tallyBoardRemovalVotes,
 } from "./voteRules";
 
@@ -123,5 +126,38 @@ describe("board vote timing rules", () => {
       thresholdShares: 0,
       passed: false,
     });
+  });
+});
+
+describe("sole director chair votes", () => {
+  const board = [
+    { seat: 0, directorCharacterId: "a" },
+    { seat: 1, directorCharacterId: null },
+  ];
+
+  it("treats the only seated director's own vote as uncontested", () => {
+    expect(soleDirectorChairVoteUncontested({ votes: { a: 0 }, board })).toBe(true);
+    expect(SOLE_DIRECTOR_CHAIR_VOTE_TURNS).toBe(1);
+    expect(chairVoteMinTurns({ votes: { a: 0 }, board })).toBe(1);
+  });
+
+  it("keeps the six-turn window for a contested board", () => {
+    const twoSeated = [
+      { seat: 0, directorCharacterId: "a" },
+      { seat: 1, directorCharacterId: "b" },
+    ];
+    expect(soleDirectorChairVoteUncontested({ votes: { a: 1 }, board: twoSeated })).toBe(false);
+    expect(chairVoteMinTurns({ votes: { a: 1 }, board: twoSeated })).toBe(BOARD_VOTE_MIN_TURNS);
+  });
+
+  it("ignores votes for another seat or from a departed director", () => {
+    expect(soleDirectorChairVoteUncontested({ votes: { a: 1 }, board })).toBe(false);
+    expect(soleDirectorChairVoteUncontested({ votes: { ghost: 0 }, board })).toBe(false);
+    expect(
+      soleDirectorChairVoteUncontested({
+        votes: {},
+        board: [{ seat: 0, directorCharacterId: null }],
+      })
+    ).toBe(false);
   });
 });

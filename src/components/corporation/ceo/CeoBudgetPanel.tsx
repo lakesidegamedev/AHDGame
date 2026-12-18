@@ -218,8 +218,9 @@ export default function CeoBudgetPanel({
   const viewerIsDirector =
     viewerCharacterId != null &&
     (boardPayRoute?.board.some((seat) => seat.directorCharacterId === viewerCharacterId) ?? false);
-  const hasSeatedDirector =
-    boardPayRoute?.board.some((seat) => Boolean(seat.directorName)) ?? false;
+  const seatedDirectorCount =
+    boardPayRoute?.board.filter((seat) => Boolean(seat.directorName)).length ?? 0;
+  const hasSeatedDirector = seatedDirectorCount > 0;
   const ceoPayRouteNote = (() => {
     if (!boardPayRoute) {
       return "Only the board chair can change it. Seated directors elect the chair in Board > Seats, and the chair sets pay in Board > Director desk, under CEO compensation.";
@@ -241,7 +242,11 @@ export default function CeoBudgetPanel({
         boardPayRoute.boardChairVoteResolvesTurn != null
           ? ` The current chair vote closes at turn ${boardPayRoute.boardChairVoteResolvesTurn}.`
           : "";
-      return `No one is board chair yet. ${voteNote} A chair vote stays open for at least 6 turns.${openNote}`;
+      const chairWindowNote =
+        seatedDirectorCount === 1
+          ? "A chair vote stays open for at least 6 turns, or confirms the sole seated director as chair at the next turn."
+          : "A chair vote stays open for at least 6 turns.";
+      return `No one is board chair yet. ${voteNote} ${chairWindowNote}${openNote}`;
     }
     return "No one is board chair yet and no directors are seated. Shareholders elect directors in Board > Seats, then the seated directors elect the chair there.";
   })();
