@@ -162,6 +162,7 @@ export const USER_FIELD_CONTRACT: PreservedFieldContract = Object.freeze({
   patreonExpiresAt: keep(SUPPORTER),
   patreonSince: keep(SUPPORTER),
   patreonUserId: keep(SUPPORTER),
+  appleOriginalTransactionId: keep(SUPPORTER),
   adsDisabled: keep(SUPPORTER),
   patreonAdPreference: keep(SUPPORTER),
   hiddenPlayerBannerAdIds: keep("Player banner ads and account preferences survive world resets."),

@@ -52,6 +52,7 @@ const PRIORITY = [
   "stockMarket",
   "legislature",
   "parties",
+  "pacs",
   "elections",
   "centralBank",
   "banking",
@@ -89,20 +90,82 @@ export function rankDesktopLinks(items: DesktopNavLink[]): DesktopNavLink[] {
   return roots.flatMap((item) => [item, ...sorted.filter((child) => child.parentId === item.id)]);
 }
 
+const LINK_ICONS: Record<string, PixelNavIconName> = {
+  // Nation & State
+  overview: "capitol",
+  executive: "crown",
+  legislature: "gavel",
+  policy: "scroll",
+  scotus: "scales",
+  elections: "vote",
+  parties: "flag",
+  pacs: "megaphone",
+  politicians: "people",
+  presidentialElection: "medal",
+  politicalMetrics: "compass",
+  charters: "quill",
+  referendums: "check",
+  centralBank: "bank",
+  banking: "bank",
+  economy: "chart",
+  budget: "coin",
+  metrics: "gauge",
+  unions: "handshake",
+  myParty: "banner",
+  stateParty: "banner",
+  map: "map",
+  cabinetOffice: "podium",
+  justiceOffice: "scales",
+  centralBankSeat: "vault",
+  governorOffice: "shield",
+  politicalOperations: "target",
+  homeNation: "house",
+  activeElection: "trophy",
+  // Campaign
+  actions: "bolt",
+  campaignManager: "vote",
+  // World
+  nations: "globe",
+  myCorporation: "briefcase",
+  subsidiaryGroup: "building",
+  myUnion: "handshake",
+  stockMarket: "trend",
+  forex: "exchange",
+  trade: "ship",
+  imf: "vault",
+  sectors: "factory",
+  governmentContracts: "bill",
+  news: "newspaper",
+  crises: "alert",
+  germanQuestion: "flame",
+  conflicts: "swords",
+  internationalOrgs: "pillars",
+  // More & Help
+  pendingVotes: "bell",
+  contests: "star",
+  whatsNew: "sparkle",
+  guides: "book",
+  playerSurvey: "clipboard",
+  about: "info",
+  suggestions: "bulb",
+  discord: "chat",
+  patreon: "heart",
+  supporters: "trophy",
+  support: "mail",
+  privacy: "lock",
+  terms: "scroll",
+  // Staff
+  "menus.staff.localWorld": "globe",
+  "menus.staff.controlPanel": "sliders",
+  "menus.staff.opsDashboard": "terminal",
+  "menus.staff.docs": "book",
+  "menus.staff.tickets": "ticket",
+  "menus.staff.suggestions": "bulb",
+};
+
 export function pixelIconForLink(id: string): PixelNavIconName {
-  // Staff links are keyed by their message id.
-  if (id.startsWith("menus.staff.")) return /docs/i.test(id) ? "book" : "gear";
-  if (/orporation|subsidiary|sectors|[Oo]ffice/.test(id)) return "briefcase";
-  if (/[Ee]lection|presidential/.test(id)) return "vote";
-  if (/[Pp]arty|parties|charters/.test(id)) return "flag";
-  if (/bank|Bank|forex|imf/.test(id)) return "bank";
-  if (/conomy|metrics|Metrics|Market/.test(id)) return "chart";
-  if (/policy|budget|ontract/.test(id)) return "bill";
-  if (/legislature|executive|overview/.test(id)) return "capitol";
-  if (/scotus|justice/.test(id)) return "scales";
-  if (/map|state/.test(id)) return "map";
-  if (/nations|international|trade/.test(id)) return "globe";
-  if (/union|Union|politician/.test(id)) return "people";
-  if (/crises|conflicts/.test(id)) return "bolt";
+  const exact = LINK_ICONS[id];
+  if (exact) return exact;
+  if (id.startsWith("menus.staff.")) return "gear";
   return "book";
 }
