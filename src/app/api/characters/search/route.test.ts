@@ -156,7 +156,16 @@ describe("character search", () => {
     expect(findUsers).toHaveBeenNthCalledWith(
       2,
       { _id: { $in: [nameAccount, bannedAccount, linkedAccount] } },
-      { projection: { _id: 1, username: 1, discordUsername: 1, isBanned: 1 } }
+      {
+        projection: {
+          _id: 1,
+          username: 1,
+          discordUsername: 1,
+          discordId: 1,
+          discordAvatar: 1,
+          isBanned: 1,
+        },
+      }
     );
 
     expect(await response.json()).toEqual({

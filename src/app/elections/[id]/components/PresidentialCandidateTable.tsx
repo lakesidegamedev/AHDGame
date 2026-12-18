@@ -390,9 +390,15 @@ export function PresidentialCandidateTable({
                 return (
                   <div key={c.id} className="text-body-sm">
                     <div className="flex items-center gap-1.5 mb-1">
-                      <span className="font-semibold" style={{ color: colorMap.get(c.id)! }}>
+                      <Link
+                        href={
+                          c.isNPP ? `/politicians/npp/${c.nppId}` : `/character/${c.characterId}`
+                        }
+                        className="font-semibold underline-offset-4 hover:underline"
+                        style={{ color: colorMap.get(c.id)! }}
+                      >
                         {c.characterName}
-                      </span>
+                      </Link>
                       <span className="text-muted opacity-60">· {summary}</span>
                     </div>
                     <div className="flex flex-wrap gap-x-2 gap-y-0.5">

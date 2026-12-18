@@ -68,7 +68,21 @@ function PresidentialPrimaryDelegateRace({ group }: { group: PartyGroup }) {
                   className="h-2.5 w-2.5 rounded-full shrink-0 ring-1 ring-black/20"
                   style={{ backgroundColor: color }}
                 />
-                <span className="text-foreground font-medium">{candidate.characterName}</span>
+                {candidate.isNPP ? (
+                  <Link
+                    href={`/politicians/npp/${candidate.nppId}`}
+                    className="text-foreground font-medium underline-offset-4 hover:underline"
+                  >
+                    {candidate.characterName}
+                  </Link>
+                ) : (
+                  <Link
+                    href={`/character/${candidate.characterId}`}
+                    className="text-foreground font-medium underline-offset-4 hover:underline"
+                  >
+                    {candidate.characterName}
+                  </Link>
+                )}
                 <span className="tabular-nums text-muted">{pct.toFixed(1)}%</span>
               </span>
             ))}

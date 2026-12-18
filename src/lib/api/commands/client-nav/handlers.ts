@@ -1,5 +1,6 @@
 import { characterSwitcherDetail } from "@/components/navbar/characterSwitcherDetail";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
+import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
 import { loadActiveCharacterScope } from "@/lib/notifications/activeScope";
 import { characterScopeClause, mailCharacterMatch } from "@/lib/notifications/characterScope";
 import { electionNavLabel } from "@/lib/elections/electionNavLabel";
@@ -245,6 +246,8 @@ export async function GET() {
             patreonExpiresAt: 1,
             patreonProfileBorder: 1,
             patreonHighlightColor: 1,
+            discordId: 1,
+            discordAvatar: 1,
             sandboxAccessGrantedAt: 1,
           },
         }
@@ -826,7 +829,7 @@ export async function GET() {
                 name: character.name,
                 countryId: character.countryId,
                 party: character.party,
-                avatarUrl: character.avatarUrl ?? null,
+                avatarUrl: resolveCharacterAvatarUrl(character, user),
                 profileHeaderImageUrl: character.profileHeaderImageUrl ?? null,
                 borderKey: user.patreonProfileBorder ?? null,
                 tintColor: user.patreonHighlightColor ?? null,

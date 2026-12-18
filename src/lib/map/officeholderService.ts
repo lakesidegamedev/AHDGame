@@ -8,6 +8,7 @@ import type { PoliticalParty } from "@/lib/db/types/party";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getPartyHex } from "@/lib/utils/politics";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { hydrateCharacterAvatars } from "@/lib/character/avatarHydration";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
@@ -59,10 +60,10 @@ export async function computeMapOfficeholders(
   const filled = officials.filter((o) => o.characterId || o.nppId);
   const characterIds = filled.flatMap((o) => (o.characterId ? [o.characterId] : []));
   const nppIds = filled.flatMap((o) => (o.nppId ? [o.nppId] : []));
-  const [characters, npps] = await Promise.all([
+  const [rawCharacters, npps] = await Promise.all([
     characterIds.length
       ? charactersCollection(db)
-          .find({ _id: { $in: characterIds } }, { projection: { _id: 1, avatarUrl: 1 } })
+          .find({ _id: { $in: characterIds } }, { projection: { _id: 1, avatarUrl: 1, userId: 1 } })
           .toArray()
       : [],
     nppIds.length
@@ -71,6 +72,7 @@ export async function computeMapOfficeholders(
           .toArray()
       : [],
   ]);
+  const characters = await hydrateCharacterAvatars(db, rawCharacters);
   const avatars = new Map(characters.map((c) => [String(c._id), c.avatarUrl]));
   const nppAvatars = new Map(npps.map((c) => [String(c._id), c.avatarUrl]));
   const result: Record<string, MapOfficeholder[]> = {};

@@ -111,14 +111,18 @@ export function ExperimentalUserMenu({
               url={characterProfile?.avatarUrl}
               name={profileDisplayName}
               size="h-14 w-14"
-              borderKey={characterProfile?.borderKey}
-              tintColor={characterProfile?.tintColor}
               className="rounded-md"
             />
           </div>
         </div>
         <div className="px-4 pb-3 pt-10">
-          <p className="truncate text-body font-semibold text-foreground">{profileDisplayName}</p>
+          <Link
+            href="/profile"
+            onClick={closeAll}
+            className="block truncate text-body font-semibold text-foreground underline-offset-4 hover:underline"
+          >
+            {profileDisplayName}
+          </Link>
           <p className="truncate text-body-sm text-muted">@{user.username}</p>
         </div>
       </div>

@@ -17,6 +17,7 @@ import {
 } from "@/lib/suggestions/discordSubmitAttribution";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
 
 // GET /api/suggestions/public/[issueNumber] — Public suggestion detail for forum thread.
 // Auth: public
@@ -52,7 +53,7 @@ export const GET = withNoStore(async function GET(
       const [u, character] = await Promise.all([
         usersCollection(db).findOne(
           { _id: s.userId },
-          { projection: { username: 1, discordUsername: 1 } }
+          { projection: { username: 1, discordUsername: 1, discordId: 1, discordAvatar: 1 } }
         ),
         getCharacterByUserId(db, s.userId),
       ]);
@@ -60,7 +61,7 @@ export const GET = withNoStore(async function GET(
       reporterDiscordUsername = u?.discordUsername ?? null;
       reporterCharacterName = character?.name ?? null;
       reporterCharacterId = character?._id.toString() ?? null;
-      reporterAvatarUrl = character?.avatarUrl ?? null;
+      reporterAvatarUrl = resolveCharacterAvatarUrl(character, u);
       reporterStateCode = character?.homeState?.toUpperCase() ?? null;
       reporterCountryId = character?.countryId ?? null;
 
