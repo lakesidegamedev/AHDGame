@@ -76,7 +76,12 @@ export async function archiveDeferredTradeReceipt(
       await stageReceiptChunks(db, chunks);
     },
   });
-  await producerEconomyTurnsCollection(db).updateOne(
+  await producerEconomyTurnsCollection<{
+    _id: string;
+    status: string;
+    tradeReceiptPayload?: string;
+    tradeReceiptDigest?: string;
+  }>(db).updateOne(
     { _id: input.key, status: "settled" },
     {
       $set: {
