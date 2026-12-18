@@ -797,7 +797,8 @@ export function buildProducerInputOrders({
         outputValue > 0 ? (output.unitsPerOutput * output.referenceUnitPrice) / outputValue : 0;
       const recentSold = recentSoldOf(p, output.commodity, output.book);
       const lastClearingUnitPrice = input.clearingPriceByLane?.[lane];
-      const priorOffer = p.recentOfferedByOutput?.[lane];
+      const priorBracket = p.askBracketByOutput?.[lane];
+      const priorOffer = p.recentOfferedByOutput?.[lane] ?? priorBracket?.offeredUnits;
       const soldOut =
         recentSold != null &&
         recentSold > 0 &&
@@ -825,9 +826,10 @@ export function buildProducerInputOrders({
                 : {}),
             })
           : lastClearingUnitPrice;
-      // Automatic asks follow the steady posture anchor rather than last turn's
-      // clearing, so a seller cannot chase its own previous turn up and down. A
-      // shortage raise above the clearing keeps its ask: the anchor would undo it.
+      // Automatic asks with an explicit non-zero posture follow the steady
+      // posture anchor rather than last turn's clearing, so a discount or premium
+      // cannot compound on itself. Pure Auto (targetMarkup === 0) follows last
+      // turn's clearing directly unless a shortage step raised it.
       const postureAnchor = input.postureAnchorByLane?.[lane];
       const shortageRaised =
         clearingUnitPrice != null &&
@@ -835,6 +837,8 @@ export function buildProducerInputOrders({
         clearingUnitPrice > lastClearingUnitPrice;
       const askBase =
         !shortageRaised &&
+        output.policy.kind === "automatic" &&
+        output.policy.targetMarkup !== 0 &&
         postureAnchor != null &&
         Number.isFinite(postureAnchor) &&
         postureAnchor > 0
@@ -867,7 +871,6 @@ export function buildProducerInputOrders({
           ...(costPlus.basis === "cost" ? { unitCost: costPlusUnitCost } : {}),
           ...(costPlus.capped ? { capped: true as const } : {}),
         });
-      const priorBracket = p.askBracketByOutput?.[lane];
       const priorSoldForFloor = recentSold ?? priorBracket?.soldUnits;
       const priorOfferForFloor = priorOffer ?? priorBracket?.offeredUnits;
       const lowSellThroughLastTurn =
