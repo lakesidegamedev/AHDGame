@@ -68,6 +68,11 @@ import { buildPhysicalPnl } from "./corporationDetail/physicalPnl";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { unplacedIpoShares } from "@/lib/corporations/rules/dividendShares";
 import { nextBoardElectionTurn } from "@/lib/corporations/board/electionSchedule";
+import {
+  techTransferMinimumAnchor,
+  transferableTechNodes,
+} from "@/lib/corporations/subsidiaries/techTransfer";
+import { decadeLabel } from "@/lib/techTree/rules/selectors";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
 import { shareListingsCollection } from "@/lib/db/repositories/shareListings";
@@ -195,6 +200,18 @@ export async function loadCorporationDetailView(args: {
   const methodYear =
     gameState?.currentYear ??
     STARTING_YEAR + Math.floor((Math.max(1, currentTurn) - 1) / TURNS_PER_YEAR);
+  const transferableTech = subsidiary.canSpinOff
+    ? transferableTechNodes(corporation, corporation.type as OperatingSectorType, methodYear).map(
+        (node) => ({
+          id: node.id,
+          name: node.name,
+          decadeId: node.decadeId,
+          decadeLabel: decadeLabel(node.decadeId),
+          lane: node.lane,
+          minimumAnchor: techTransferMinimumAnchor([node]),
+        })
+      )
+    : [];
 
   // Live rates plus the engine's authored fallback: cross-border sector money
   // is stored in the host's era currency (FRF, ITL, ...), which has no live row.
@@ -550,6 +567,7 @@ export async function loadCorporationDetailView(args: {
       canSpinOff: subsidiary.canSpinOff,
       groupStrengthTransfer: subsidiary.groupStrengthTransfer,
       spinOffCooldownTurnsRemaining: subsidiary.spinOffCooldownTurnsRemaining,
+      ...(subsidiary.canSpinOff ? { transferableTech } : {}),
       parentDividendFloorPct: subsidiary.activeFloorPct > 0 ? subsidiary.activeFloorPct : undefined,
     },
     ceo:

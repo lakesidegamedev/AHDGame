@@ -50,6 +50,15 @@ import {
   spinOffCooldownTurnsRemaining,
   spinOffCostAnchor,
 } from "../constants";
+import {
+  parentClearedTechDecades,
+  techTransferDecadeCommitments,
+  techTransferFrontierResearch,
+  techTransferMinimumAnchor,
+  techTransferStrengthGrants,
+  transferableTechNodes,
+} from "../techTransfer";
+import type { TechTreeNode } from "@/lib/constants/techTree/nodes";
 import { fail, type SubsidiaryCommandResult } from "../commandTypes";
 import {
   releaseConstructionPropertyTransition,
@@ -83,6 +92,10 @@ export interface SpinOffInput {
   forcedNppId?: string;
   /** Optional starting working capital transferred from parent into the new subsidiary. */
   startingCashLocal?: number;
+  /** Parent-unlocked tech node ids left with the new subsidiary. */
+  transferTechNodeIds?: string[];
+  /** Optional premium above the minimum transfer price, in parent currency. */
+  techTransferPremiumLocal?: number;
   turn: number;
   now: Date;
 }
@@ -230,6 +243,8 @@ async function spinOffInTransaction(
   // Cost: base spin-off cost + per-sector transfer fee (₳), converted to the
   // parent's local currency. Scales with the number of sectors being moved.
   const parentFx = await getCorpFxRate(db, parent);
+  const gameState = await getGameState(db);
+  const currentYear = resolveGameYear(gameState ?? {}) ?? STARTING_YEAR;
   const costLocal = Math.round(
     anchorToCorpLiquidCapital(spinOffCostAnchor(sectors.length), parent, parentFx)
   );
@@ -247,6 +262,38 @@ async function spinOffInTransaction(
       `Starting working capital cannot exceed ${Math.round(
         SUBSIDIARY_CAPITAL_INJECTION_MAX_PCT_OF_PARENT_LIQUID * 100
       )}% of parent post-fee cash (${maxStartingCashLocal.toLocaleString()}).`
+    );
+  }
+  // Optional technology transfer: the subsidiary buys the parent's researched
+  // nodes for at least their research cost value plus any optional premium.
+  const transferIds = [...new Set(input.transferTechNodeIds ?? [])];
+  const rawPremiumLocal = input.techTransferPremiumLocal ?? 0;
+  if (!Number.isFinite(rawPremiumLocal) || rawPremiumLocal < 0) {
+    return fail("Technology transfer premium cannot be negative.");
+  }
+  const premiumLocal = Math.round(rawPremiumLocal);
+  if (transferIds.length === 0 && premiumLocal > 0) {
+    return fail("A technology transfer premium requires at least one technology to transfer.");
+  }
+  let transferNodes: TechTreeNode[] = [];
+  if (transferIds.length > 0) {
+    const transferable = transferableTechNodes(parent, sectorType, currentYear);
+    const byId = new Map(transferable.map((node) => [node.id, node]));
+    if (transferIds.some((id) => !byId.has(id))) {
+      return fail(
+        "Only researched parent technology the new subsidiary can use may be transferred.",
+        400
+      );
+    }
+    transferNodes = transferIds.map((id) => byId.get(id)!);
+  }
+  const techMinimumLocal = Math.round(
+    anchorToCorpLiquidCapital(techTransferMinimumAnchor(transferNodes), parent, parentFx)
+  );
+  const techPriceLocal = techMinimumLocal + premiumLocal;
+  if (startingCashLocal < techPriceLocal) {
+    return fail(
+      `Starting working capital must cover the technology transfer price (${techPriceLocal.toLocaleString()}): ${techMinimumLocal.toLocaleString()} minimum cost plus ${premiumLocal.toLocaleString()} premium.`
     );
   }
   const totalDebitLocal = costLocal + startingCashLocal;
@@ -300,13 +347,18 @@ async function spinOffInTransaction(
     await getGameStatePresetOrDefault(db)
   );
   // Baseline tech for the passed decade, matching a newly founded corp. Without it moved sectors lose tech margin, build discount and bonuses on transfer.
-  const gameState = await getGameState(db);
   const baselineTechNodeIds = [
     ...new Set(
       [...new Set([sectorType, ...movedTypes])].flatMap((type) =>
-        autoGrantedNodeIds(type, resolveGameYear(gameState ?? {}) ?? STARTING_YEAR)
+        autoGrantedNodeIds(type, currentYear)
       )
     ),
+  ];
+  const techGrants = techTransferStrengthGrants(transferNodes);
+  const techFrontierRd = techTransferFrontierResearch(transferNodes);
+  const techCommitments = techTransferDecadeCommitments(parent, transferNodes, turn);
+  const mergedTechNodeIds = [
+    ...new Set([...baselineTechNodeIds, ...transferNodes.map((node) => node.id)]),
   ];
   // Create the wholly parent-owned private corp. Parent holds 100% of shares.
   const corpDoc: Omit<Corporation, "_id"> & { _id: ObjectId } = {
@@ -320,12 +372,12 @@ async function spinOffInTransaction(
     userId: ceoUserId,
     countryId: parent.countryId,
     headquartersState: parent.headquartersState,
-    liquidCapital: startingCashLocal,
+    liquidCapital: startingCashLocal - techPriceLocal,
     liquidCurrencyCode: currencyCode,
     marketingBudget: 0,
-    marketingStrength: 0,
+    marketingStrength: techGrants.marketingStrength,
     logisticsBudget: 0,
-    logisticsStrength: 0,
+    logisticsStrength: techGrants.logisticsStrength,
     rdBudget: 0,
     rdScore: 0,
     ceoSalary: 0,
@@ -352,7 +404,14 @@ async function spinOffInTransaction(
     spunOffAtTurn: turn,
     subsidiaryFormalizedAtTurn: turn,
     foundedAtTurn: turn,
-    ...(baselineTechNodeIds.length > 0 ? { unlockedTechNodeIds: baselineTechNodeIds } : {}),
+    ...(mergedTechNodeIds.length > 0 ? { unlockedTechNodeIds: mergedTechNodeIds } : {}),
+    ...(Object.keys(techCommitments.lanes).length > 0
+      ? { techDecadeLane: techCommitments.lanes }
+      : {}),
+    ...(Object.keys(techCommitments.chosenTurns).length > 0
+      ? { techDecadeChosenTurn: techCommitments.chosenTurns }
+      : {}),
+    ...(techFrontierRd > 0 ? { frontierResearchSpent: techFrontierRd } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -398,11 +457,48 @@ async function spinOffInTransaction(
     transferredSectorIds.push(sector._id);
   }
 
-  // Anchor the parent's spin-off cooldown.
-  await corporationsCollection(db).updateOne(
-    { _id: parent._id },
-    { $set: { lastSpinOffTurn: turn, updatedAt: now } }
-  );
+  // Anchor the parent's spin-off cooldown and move any transferred technology
+  // out of the parent. The guard keeps both sides consistent if the parent's
+  // tech set changed in the meantime.
+  const parentObserved: Record<string, unknown> = { _id: parent._id };
+  const parentSet: Record<string, unknown> = { lastSpinOffTurn: turn, updatedAt: now };
+  const parentInc: Record<string, number> = {};
+  const parentUnset: Record<string, ""> = {};
+  const parentUpdate: Record<string, unknown> = { $set: parentSet };
+  if (transferNodes.length > 0) {
+    const transferNodeIds = transferNodes.map((node) => node.id);
+    parentObserved.unlockedTechNodeIds = { $all: transferNodeIds };
+    parentUpdate.$pull = { unlockedTechNodeIds: { $in: transferNodeIds } };
+    if (techPriceLocal > 0) parentInc.liquidCapital = techPriceLocal;
+    if (techGrants.marketingStrength > 0) {
+      parentInc.marketingStrength = -Math.min(
+        techGrants.marketingStrength,
+        parent.marketingStrength ?? 0
+      );
+    }
+    if (techGrants.logisticsStrength > 0) {
+      parentInc.logisticsStrength = -Math.min(
+        techGrants.logisticsStrength,
+        parent.logisticsStrength ?? 0
+      );
+    }
+    if (techFrontierRd > 0) {
+      parentInc.frontierResearchSpent = -Math.min(
+        techFrontierRd,
+        parent.frontierResearchSpent ?? 0
+      );
+    }
+    for (const decadeId of parentClearedTechDecades(parent, transferNodeIds)) {
+      parentUnset[`techDecadeLane.${decadeId}`] = "";
+      parentUnset[`techDecadeChosenTurn.${decadeId}`] = "";
+    }
+  }
+  if (Object.keys(parentInc).length > 0) parentUpdate.$inc = parentInc;
+  if (Object.keys(parentUnset).length > 0) parentUpdate.$unset = parentUnset;
+  const parentUpdated = await corporationsCollection(db).updateOne(parentObserved, parentUpdate);
+  if (parentUpdated.matchedCount !== 1) {
+    throw new Error("Parent technology changed during the subsidiary spin-off");
+  }
 
   // The incorporation fee is government revenue, not destroyed money: it goes
   // to the parent's country treasury, and both legs are ledgered for
@@ -485,6 +581,52 @@ async function spinOffInTransaction(
             counterpartyId: parent._id,
             counterpartyName: parent.name,
             meta: { kind: "spin_off_working_capital" },
+          }),
+        ]
+      : []),
+    ...(transferNodes.length > 0 && techPriceLocal > 0
+      ? [
+          emitTx(db, {
+            type: "corp_tech_transfer",
+            turn,
+            createdAt: now,
+            subjectType: "corporation",
+            subjectId: parent._id,
+            subjectName: parent.name,
+            amount: techPriceLocal,
+            balanceAfter: debit.newBalance + techPriceLocal,
+            currencyCode: feeCurrency,
+            counterpartyType: "corporation",
+            counterpartyId: newCorpId,
+            counterpartyName: nameTrimmed,
+            meta: {
+              kind: "spin_off_tech_transfer",
+              side: "seller",
+              newCorporationId: newCorpId.toString(),
+              nodeIds: transferNodes.map((node) => node.id),
+              minimumLocal: techMinimumLocal,
+              premiumLocal,
+            },
+          }),
+          emitTx(db, {
+            type: "corp_tech_transfer",
+            turn,
+            createdAt: now,
+            subjectType: "corporation",
+            subjectId: newCorpId,
+            subjectName: nameTrimmed,
+            amount: -techPriceLocal,
+            balanceAfter: startingCashLocal - techPriceLocal,
+            currencyCode: (currencyCode ?? feeCurrency) as CurrencyCode,
+            counterpartyType: "corporation",
+            counterpartyId: parent._id,
+            counterpartyName: parent.name,
+            meta: {
+              kind: "spin_off_tech_transfer",
+              side: "buyer",
+              minimumLocal: techMinimumLocal,
+              premiumLocal,
+            },
           }),
         ]
       : []),

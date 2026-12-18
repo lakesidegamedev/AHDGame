@@ -25,7 +25,8 @@ import { emitTx } from "@/lib/financialTxLog/emit";
 import { creditTreasuryProceedsPaired } from "@/lib/nationalization/treasury";
 import { spinOff } from "./spinOff";
 import { spinOffCostAnchor } from "../constants";
-import { autoGrantedNodeIds } from "@/lib/techTree/rules/selectors";
+import { autoGrantedNodeIds, getTreeForType } from "@/lib/techTree/rules/selectors";
+import { techTransferMinimumAnchor, techTransferStrengthGrants } from "../techTransfer";
 
 const parentId = new ObjectId();
 const callerUserId = new ObjectId(); // parent owner + parent CEO's user
@@ -330,5 +331,115 @@ describe("spinOff", () => {
     const result = await spinOff(db as unknown as Db, { parent: parentCorp(), ...baseInput });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.status).toBe(403);
+  });
+});
+
+describe("spinOff technology transfer", () => {
+  const techTree = getTreeForType("technology");
+  const generic1989 = techTree.find((node) => node.decadeId === "1989" && node.lane === "generic")!;
+  const sector1989 = techTree.find((node) => node.decadeId === "1989" && node.lane === "sector")!;
+
+  function parentWithTech(overrides: Partial<Corporation> = {}): Corporation {
+    return parentCorp({
+      type: "technology",
+      unlockedTechNodeIds: [
+        ...autoGrantedNodeIds("technology", 1991),
+        generic1989.id,
+        sector1989.id,
+      ],
+      techDecadeLane: { "1989": "generic" },
+      techDecadeChosenTurn: { "1989": 900 },
+      marketingStrength: 40,
+      logisticsStrength: 30,
+      frontierResearchSpent: 0,
+      ...overrides,
+    });
+  }
+
+  beforeEach(() => {
+    db.collection("gameState").findOne = vi
+      .fn()
+      .mockResolvedValue({ _id: "current", sectorTechTreesEnabled: true, currentYear: 1991 });
+  });
+
+  it("moves the nodes to the subsidiary and prices the transfer at cost plus premium", async () => {
+    const minimum = techTransferMinimumAnchor([generic1989, sector1989]);
+    const premium = 250_000;
+    const price = minimum + premium;
+    const startingCashLocal = price + 1_000_000;
+    const result = await spinOff(db as unknown as Db, {
+      parent: parentWithTech({ liquidCapital: startingCashLocal * 10 }),
+      ...baseInput,
+      startingCashLocal,
+      transferTechNodeIds: [generic1989.id, sector1989.id],
+      techTransferPremiumLocal: premium,
+    });
+    expect(result.ok).toBe(true);
+
+    const sub = (db.collection("corporations").insertOne as ReturnType<typeof vi.fn>).mock
+      .calls[0][0] as Corporation;
+    expect(sub.liquidCapital).toBe(1_000_000);
+    expect(sub.unlockedTechNodeIds).toEqual(
+      expect.arrayContaining([generic1989.id, sector1989.id])
+    );
+    expect(sub.unlockedTechNodeIds).toEqual(
+      expect.arrayContaining(autoGrantedNodeIds("technology", 1991))
+    );
+    expect(sub.techDecadeLane).toEqual({ "1989": "generic" });
+    expect(sub.techDecadeChosenTurn).toEqual({ "1989": 900 });
+    const grants = techTransferStrengthGrants([generic1989, sector1989]);
+    expect(sub.marketingStrength).toBe(grants.marketingStrength);
+    expect(sub.logisticsStrength).toBe(grants.logisticsStrength);
+
+    const parentUpdates = (
+      db.collection("corporations").updateOne as ReturnType<typeof vi.fn>
+    ).mock.calls.filter((call) => call[1]?.$pull?.unlockedTechNodeIds);
+    expect(parentUpdates).toHaveLength(1);
+    expect(parentUpdates[0][0].unlockedTechNodeIds.$all).toEqual(
+      expect.arrayContaining([generic1989.id, sector1989.id])
+    );
+    expect(parentUpdates[0][1].$inc.liquidCapital).toBe(price);
+    expect(parentUpdates[0][1].$unset).toBeDefined();
+
+    const transfers = vi
+      .mocked(emitTx)
+      .mock.calls.map((call) => call[1])
+      .filter((tx) => tx.type === "corp_tech_transfer");
+    expect(transfers).toHaveLength(2);
+    const seller = transfers.find((tx) => tx.amount > 0);
+    const buyer = transfers.find((tx) => tx.amount < 0);
+    expect(seller?.amount).toBe(price);
+    expect(buyer?.amount).toBe(-price);
+  });
+
+  it("rejects technology the parent does not own and writes nothing", async () => {
+    const result = await spinOff(db as unknown as Db, {
+      parent: parentWithTech(),
+      ...baseInput,
+      startingCashLocal: 10_000_000,
+      transferTechNodeIds: ["technology-1989-99"],
+    });
+    expect(result.ok).toBe(false);
+    expect(db.collection("corporations").insertOne).not.toHaveBeenCalled();
+  });
+
+  it("rejects a premium with no technology transfer", async () => {
+    const result = await spinOff(db as unknown as Db, {
+      parent: parentWithTech(),
+      ...baseInput,
+      techTransferPremiumLocal: 5_000,
+    });
+    expect(result.ok).toBe(false);
+  });
+
+  it("requires starting working capital to cover the minimum transfer price", async () => {
+    const result = await spinOff(db as unknown as Db, {
+      parent: parentWithTech(),
+      ...baseInput,
+      startingCashLocal: 0,
+      transferTechNodeIds: [generic1989.id],
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/must cover the technology transfer price/);
   });
 });
