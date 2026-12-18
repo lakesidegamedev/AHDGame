@@ -15,10 +15,10 @@ import {
   notifyCountryEventResolved,
   notifyPlayerEventResolved,
 } from "@/lib/events/pree/notifications";
-import { getHeadOfGovernmentCharacterId } from "@/lib/api/headOfGovernment";
+import { resolveCountryEventDeciderCharacterId } from "@/lib/events/worldEvents/officeRouting";
 import { getGameState } from "@/lib/gameState";
 import type { CountryId } from "@/lib/constants/countries";
-import type { EventEffect } from "@/lib/db/types/events";
+import type { EventDefinition, EventEffect } from "@/lib/db/types/events";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 interface RouteParams {
@@ -58,14 +58,18 @@ export async function POST(request: Request, { params }: RouteParams) {
       throw notFound("Event not found");
     }
 
+    let countryDefinition: Pick<EventDefinition, "deciderRole"> | null = null;
     if (instance.scope === "character") {
       if (!instance.scopeId.equals(character._id)) {
         throw notFound("Event not found");
       }
     } else if (instance.scope === "country") {
       const countryId = instance.payload.countryId as CountryId | undefined;
-      const leaderCharId = countryId ? await getHeadOfGovernmentCharacterId(db, countryId) : null;
-      if (!leaderCharId || !leaderCharId.equals(character._id)) {
+      countryDefinition = await getEventDefinitionsCollection(db).findOne({ kind: instance.kind });
+      const deciderCharId = countryId
+        ? await resolveCountryEventDeciderCharacterId(db, countryId, countryDefinition?.deciderRole)
+        : null;
+      if (!deciderCharId || !deciderCharId.equals(character._id)) {
         throw notFound("Event not found");
       }
     } else {
@@ -100,11 +104,8 @@ export async function POST(request: Request, { params }: RouteParams) {
           )?.treasuryCashLedgerEnabled === true
         : false;
 
-    if (instance.scope === "country") {
-      const definition = await getEventDefinitionsCollection(db).findOne({ kind: instance.kind });
-      if (definition?.deciderRole !== "executive") {
-        throw badRequest("This event is not a decidable country-scope event.");
-      }
+    if (instance.scope === "country" && !countryDefinition?.deciderRole) {
+      throw badRequest("This event is not a decidable country-scope event.");
     }
 
     const gameState = await getGameState();

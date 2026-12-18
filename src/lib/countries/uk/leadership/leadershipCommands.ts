@@ -12,6 +12,7 @@ import {
 } from "@/lib/countries/uk/db/ukPartyLeadership";
 import {
   canTriggerChallenge,
+  canTriggerContest,
   resolveLeadershipBallot,
   type LeadershipElectorate,
 } from "@/lib/countries/uk/leadership/leadershipRemoval";
@@ -35,7 +36,6 @@ import type {
 } from "@/lib/countries/uk/leadership/leadershipTypes";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { PoliticalParty } from "@/lib/db/types/party";
-import type { Caucus, CaucusMembership } from "@/lib/db/types/caucus";
 import type { CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -88,10 +88,15 @@ export interface LeadershipStateView {
   amendment: { canAmendNow: boolean; turnsUntilAmendable: number };
   activeChallenge: {
     challengeId: string;
+    challengeKind: "removal" | "contest";
     status: LeadershipChallenge["status"];
     targetName: string;
+    challengerCharacterId: string | null;
+    challengerName: string | null;
     backers: { characterId: string; characterName: string }[];
     backersNeeded: number;
+    backersLabel: "MPs" | "members";
+    totalPool: number;
     totalMps: number;
     ballot: null | {
       electorate: LeadershipElectorate;
@@ -101,11 +106,13 @@ export interface LeadershipStateView {
       turnsRemaining: number;
     };
   } | null;
+  contestCandidates: { characterId: string; name: string }[];
   capabilities: {
     isPartyMember: boolean;
     isCommitteeMember: boolean;
     isPartyMp: boolean;
     canInitiate: boolean;
+    canInitiateContest: boolean;
     canBack: boolean;
   };
   history: UKPartyLeadership["history"];
@@ -133,6 +140,42 @@ function isCommitteeMember(actor: LeadershipActor, party: PoliticalParty): boole
   return getEligibleVoterSet(party).has(actor._id.toString());
 }
 
+/** Active player members of this party (denominator for member-backed contests). */
+async function countPartyMembers(
+  db: Db,
+  countryId: CountryId,
+  party: PoliticalParty
+): Promise<number> {
+  const rows = await charactersCollection(db)
+    .find({
+      party: partySeqIdOf(party),
+      userId: { $exists: true },
+    })
+    .project<{ _id: ObjectId; countryId?: string }>({ _id: 1, countryId: 1 })
+    .limit(500)
+    .toArray();
+  return rows.filter((row) => !row.countryId || row.countryId === countryId).length;
+}
+
+async function listContestCandidates(
+  db: Db,
+  countryId: CountryId,
+  party: PoliticalParty
+): Promise<{ characterId: string; name: string }[]> {
+  if (!party.chairId) return [];
+  const rows = await charactersCollection(db)
+    .find({
+      party: partySeqIdOf(party),
+      userId: { $exists: true },
+      _id: { $ne: party.chairId },
+    })
+    .project<{ _id: ObjectId; name: string; countryId?: string }>({ _id: 1, name: 1, countryId: 1 })
+    .limit(50)
+    .toArray();
+  return rows
+    .filter((row) => !row.countryId || row.countryId === countryId)
+    .map((row) => ({ characterId: row._id.toString(), name: row.name }));
+}
 /** Commons MPs of this party (the parliamentary party — denominator for triggers). */
 async function countPartyMps(db: Db, countryId: CountryId, party: PoliticalParty): Promise<number> {
   return electedOfficialsCollection(db).countDocuments({
@@ -292,14 +335,6 @@ export async function getLeadershipState(
   const turnsUntilAmendable =
     sinceAmend === undefined ? 0 : Math.max(0, LEADERSHIP_AMENDMENT_COOLDOWN_TURNS - sinceAmend);
 
-  const backersNeeded = activeChallenge
-    ? Math.max(
-        0,
-        Math.ceil(totalMps * leadership.ruleset.triggerThresholdPct) -
-          activeChallenge.backers.length
-      )
-    : Math.ceil(totalMps * leadership.ruleset.triggerThresholdPct);
-
   const isMember = viewer != null && isPartyMember(viewer, party);
   const isCommittee = viewer != null && isCommitteeMember(viewer, party);
   let isMp = false;
@@ -312,6 +347,23 @@ export async function getLeadershipState(
     });
     isMp = official != null;
   }
+
+  const isContest = activeChallenge?.challengeKind === "contest";
+  const [totalMembers, contestCandidates] = await Promise.all([
+    isContest ? countPartyMembers(db, countryId, party) : Promise.resolve(0),
+    isMember && leader != null && activeChallenge == null && !immune
+      ? listContestCandidates(db, countryId, party)
+      : Promise.resolve([]),
+  ]);
+  const totalPool = isContest ? totalMembers : totalMps;
+
+  const backersNeeded = activeChallenge
+    ? Math.max(
+        0,
+        Math.ceil(totalPool * leadership.ruleset.triggerThresholdPct) -
+          activeChallenge.backers.length
+      )
+    : Math.ceil(totalMps * leadership.ruleset.triggerThresholdPct);
 
   return {
     partyId: partySeqIdOf(party),
@@ -329,13 +381,18 @@ export async function getLeadershipState(
     activeChallenge: activeChallenge
       ? {
           challengeId: activeChallenge._id.toString(),
+          challengeKind: isContest ? "contest" : "removal",
           status: activeChallenge.status,
           targetName: activeChallenge.targetName,
+          challengerCharacterId: activeChallenge.challengerCharacterId?.toString() ?? null,
+          challengerName: activeChallenge.challengerName ?? null,
           backers: activeChallenge.backers.map((b) => ({
             characterId: b.characterId.toString(),
             characterName: b.characterName,
           })),
           backersNeeded,
+          backersLabel: isContest ? "members" : "MPs",
+          totalPool,
           totalMps,
           ballot:
             activeChallenge.status === "ballot" && activeChallenge.ballotRuleset
@@ -352,6 +409,7 @@ export async function getLeadershipState(
               : null,
         }
       : null,
+    contestCandidates,
     capabilities: {
       isPartyMember: isMember,
       isCommitteeMember: isCommittee,
@@ -362,8 +420,14 @@ export async function getLeadershipState(
         activeChallenge == null &&
         !immune &&
         !(viewer != null && party.chairId != null && party.chairId.equals(viewer._id)),
+      canInitiateContest:
+        isMember &&
+        leader != null &&
+        activeChallenge == null &&
+        !immune &&
+        !(viewer != null && party.chairId != null && party.chairId.equals(viewer._id)),
       canBack:
-        isMp &&
+        (isContest ? isMember : isMp) &&
         activeChallenge != null &&
         activeChallenge.status === "gathering" &&
         !(viewer != null && activeChallenge.targetCharacterId.equals(viewer._id)),
@@ -454,11 +518,10 @@ export async function amendLeadershipRules(
 }
 
 /**
- * Open a challenge: the first letter/nomination against the sitting leader.
- * Backer must be a sitting MP of the party in both traditions (CON letters,
- * LAB nominations); the LAB/CON difference surfaces at the ballot (members
- * vs MPs vote). A challenge that already meets threshold on the first backer
- * (tiny parliamentary parties) opens its ballot immediately.
+ * Open a challenge: either an MP-backed removal referendum or, when
+ * `opts.challengerCharacterId` is supplied, a member-backed leadership contest
+ * against a named party-member challenger. A challenge that already meets its
+ * threshold on the first signature opens its ballot immediately.
  */
 export async function initiateLeadershipChallenge(
   db: Db,
@@ -466,30 +529,69 @@ export async function initiateLeadershipChallenge(
   partySeqId: string,
   backer: LeadershipActor,
   currentTurn: number,
-  now: Date
+  now: Date,
+  opts?: { challengerCharacterId?: string }
 ): Promise<{ success: true; challengeId: string; status: LeadershipChallenge["status"] }> {
   const party = await requireParty(db, countryId, partySeqId);
   if (!isPartyMember(backer, party)) throw forbidden("Only party members can challenge the leader");
-  await requirePartyMp(db, countryId, party, backer);
+  const isContest = Boolean(opts?.challengerCharacterId);
+  if (!isContest) {
+    await requirePartyMp(db, countryId, party, backer);
+  }
   if (!party.chairId) throw badRequest("This party has no sitting leader to challenge");
   if (party.chairId.equals(backer._id)) {
     throw badRequest("The leader cannot file a challenge against themselves");
+  }
+
+  let challenger: { _id: ObjectId; name: string } | null = null;
+  if (opts?.challengerCharacterId) {
+    if (!ObjectId.isValid(opts.challengerCharacterId)) {
+      throw badRequest("Invalid challenger character ID");
+    }
+    const challengerId = new ObjectId(opts.challengerCharacterId);
+    if (challengerId.equals(party.chairId)) {
+      throw badRequest("Cannot name the sitting leader as their own challenger");
+    }
+    const foundChallenger = await charactersCollection(db).findOne(
+      {
+        _id: challengerId,
+        party: partySeqIdOf(party),
+        userId: { $exists: true },
+      },
+      { projection: { _id: 1, name: 1, countryId: 1 } }
+    );
+    if (
+      !foundChallenger ||
+      (foundChallenger.countryId && foundChallenger.countryId !== countryId)
+    ) {
+      throw badRequest("Named challenger must be an active member of this party");
+    }
+    challenger = { _id: foundChallenger._id, name: foundChallenger.name };
   }
 
   const leadership = await getOrSeedPartyLeadership(db, countryId, party, now, currentTurn);
   const existing = await loadActiveChallenge(db, leadership);
   if (existing) throw conflict("A leadership challenge is already in progress for this party");
 
-  const totalMps = await countPartyMps(db, countryId, party);
+  const poolSize = isContest
+    ? await countPartyMembers(db, countryId, party)
+    : await countPartyMps(db, countryId, party);
   const since = turnsSince(currentTurn, leadership.lastSurvivalTurn);
-  const gate = canTriggerChallenge(1, totalMps, leadership.ruleset, {
-    ...(since === undefined ? {} : { turnsSinceLastSurvival: since }),
-  });
+  const gate = isContest
+    ? canTriggerContest(1, poolSize, leadership.ruleset, {
+        ...(since === undefined ? {} : { turnsSinceLastSurvival: since }),
+      })
+    : canTriggerChallenge(1, poolSize, leadership.ruleset, {
+        ...(since === undefined ? {} : { turnsSinceLastSurvival: since }),
+      });
   if (!gate.canTrigger && gate.reason === "leader within survival-immunity window") {
     throw conflict("The leader is within their survival-immunity window");
   }
   if (!gate.canTrigger && gate.reason === "no parliamentary party") {
     throw badRequest("This party holds no Commons seats, so no challenge can trigger");
+  }
+  if (!gate.canTrigger && gate.reason === "no party membership") {
+    throw badRequest("This party has no active members, so no contest can trigger");
   }
 
   const targetChar = await charactersCollection(db).findOne(
@@ -498,18 +600,25 @@ export async function initiateLeadershipChallenge(
   );
 
   const challengeId = new ObjectId();
-  const opensImmediately = canTriggerChallenge(1, totalMps, leadership.ruleset, {
-    ...(since === undefined ? {} : { turnsSinceLastSurvival: since }),
-  }).canTrigger;
+  const opensImmediately = gate.canTrigger;
+  const ballotRuleset = opensImmediately
+    ? isContest
+      ? { ...leadership.ruleset, electorate: "members" as const }
+      : { ...leadership.ruleset }
+    : null;
   const challenge: LeadershipChallenge = {
     _id: challengeId,
     countryId,
     partyId: partySeqIdOf(party),
+    challengeKind: isContest ? "contest" : "removal",
     targetCharacterId: party.chairId,
     targetName: targetChar?.name ?? "Unknown",
+    ...(challenger
+      ? { challengerCharacterId: challenger._id, challengerName: challenger.name }
+      : {}),
     status: opensImmediately ? "ballot" : "gathering",
     backers: [{ characterId: backer._id, characterName: backer.name, backedAtTurn: currentTurn }],
-    ballotRuleset: opensImmediately ? { ...leadership.ruleset } : null,
+    ballotRuleset,
     openedBallotAtTurn: opensImmediately ? currentTurn : null,
     closesOnTurn: opensImmediately ? currentTurn + LEADERSHIP_BALLOT_DURATION_TURNS : null,
     votesFor: 0,
@@ -532,23 +641,25 @@ export async function initiateLeadershipChallenge(
     throw conflict("A leadership challenge is already in progress for this party");
   }
 
+  const initiatedDetail = challenger
+    ? `${backer.name} launched a member-backed leadership contest nominating ${challenger.name} against ${challenge.targetName}`
+    : `${backer.name} filed a leadership challenge against ${challenge.targetName}`;
   const history = pushHistoryEntry(
     (await getUKPartyLeadershipCollection(db).findOne({ _id: leadership._id }))?.history ??
       leadership.history,
-    historyEntry(
-      currentTurn,
-      "challengeInitiated",
-      `${backer.name} filed a leadership challenge against ${challenge.targetName}`,
-      { characterId: backer._id, actorName: backer.name }
-    )
+    historyEntry(currentTurn, "challengeInitiated", initiatedDetail, {
+      characterId: backer._id,
+      actorName: backer.name,
+    })
   );
+  const poolLabel = isContest ? "members" : "MPs";
   const finalHistory = opensImmediately
     ? pushHistoryEntry(
         history,
         historyEntry(
           currentTurn,
           "ballotOpened",
-          `Threshold met on the first letter: ballot opened (${totalMps} MPs, closes turn ${challenge.closesOnTurn})`
+          `Threshold met on the first ${isContest ? "nomination" : "letter"}: ballot opened (${poolSize} ${poolLabel}, closes turn ${challenge.closesOnTurn})`
         )
       )
     : history;
@@ -563,7 +674,12 @@ export async function initiateLeadershipChallenge(
     outcome: "ok",
     actor: { kind: "player", characterId: backer._id, name: backer.name },
     subject: { type: "party", id: partySeqIdOf(party), name: party.name },
-    meta: { challengeId: challengeId.toString(), openedBallot: opensImmediately },
+    meta: {
+      challengeId: challengeId.toString(),
+      openedBallot: opensImmediately,
+      challengeKind: isContest ? "contest" : "removal",
+      ...(challenger ? { challengerCharacterId: challenger._id.toString() } : {}),
+    },
   });
   return { success: true, challengeId: challengeId.toString(), status: challenge.status };
 }
@@ -573,23 +689,31 @@ async function maybeOpenBallot(
   db: Db,
   leadership: UKPartyLeadership,
   challenge: LeadershipChallenge,
-  totalMps: number,
+  poolSize: number,
   currentTurn: number,
   now: Date
 ): Promise<LeadershipChallenge> {
   if (challenge.status !== "gathering") return challenge;
+  const isContest = challenge.challengeKind === "contest";
   const since =
     leadership.lastSurvivalTurn == null ? undefined : currentTurn - leadership.lastSurvivalTurn;
-  const gate = canTriggerChallenge(challenge.backers.length, totalMps, leadership.ruleset, {
-    ...(since === undefined ? {} : { turnsSinceLastSurvival: since }),
-  });
+  const gate = isContest
+    ? canTriggerContest(challenge.backers.length, poolSize, leadership.ruleset, {
+        ...(since === undefined ? {} : { turnsSinceLastSurvival: since }),
+      })
+    : canTriggerChallenge(challenge.backers.length, poolSize, leadership.ruleset, {
+        ...(since === undefined ? {} : { turnsSinceLastSurvival: since }),
+      });
   if (!gate.canTrigger) return challenge;
+  const ballotRuleset = isContest
+    ? { ...leadership.ruleset, electorate: "members" as const }
+    : { ...leadership.ruleset };
   const opened = await getUKLeadershipChallengesCollection(db).findOneAndUpdate(
     { _id: challenge._id, status: "gathering" },
     {
       $set: {
         status: "ballot",
-        ballotRuleset: { ...leadership.ruleset },
+        ballotRuleset,
         openedBallotAtTurn: currentTurn,
         closesOnTurn: currentTurn + LEADERSHIP_BALLOT_DURATION_TURNS,
         updatedAt: now,
@@ -600,6 +724,7 @@ async function maybeOpenBallot(
   if (!opened) {
     return (await getUKLeadershipChallengesCollection(db).findOne({ _id: challenge._id }))!;
   }
+  const poolLabel = isContest ? "members" : "MPs";
   const doc = await getUKPartyLeadershipCollection(db).findOne({ _id: leadership._id });
   await getUKPartyLeadershipCollection(db).updateOne(
     { _id: leadership._id },
@@ -610,7 +735,7 @@ async function maybeOpenBallot(
           historyEntry(
             currentTurn,
             "ballotOpened",
-            `Trigger threshold met (${opened.backers.length}/${totalMps} MPs): ballot opened, closes turn ${opened.closesOnTurn}`
+            `Trigger threshold met (${opened.backers.length}/${poolSize} ${poolLabel}): ballot opened, closes turn ${opened.closesOnTurn}`
           )
         ),
         updatedAt: now,
@@ -636,11 +761,14 @@ export async function backLeadershipChallenge(
 ): Promise<{ success: true; challengeId: string; status: LeadershipChallenge["status"] }> {
   const party = await requireParty(db, countryId, partySeqId);
   if (!isPartyMember(backer, party)) throw forbidden("Only party members can back a challenge");
-  await requirePartyMp(db, countryId, party, backer);
 
   const leadership = await getOrSeedPartyLeadership(db, countryId, party, now, currentTurn);
   const challenge = await loadActiveChallenge(db, leadership);
   if (!challenge) throw notFound("No active leadership challenge for this party");
+  const isContest = challenge.challengeKind === "contest";
+  if (!isContest) {
+    await requirePartyMp(db, countryId, party, backer);
+  }
   if (challenge.status !== "gathering") {
     throw badRequest("Letters are closed: this challenge is already at ballot");
   }
@@ -726,8 +854,10 @@ export async function backLeadershipChallenge(
   }
 
   if (back) {
-    const totalMps = await countPartyMps(db, countryId, party);
-    updated = await maybeOpenBallot(db, leadership, updated, totalMps, currentTurn, now);
+    const poolSize = isContest
+      ? await countPartyMembers(db, countryId, party)
+      : await countPartyMps(db, countryId, party);
+    updated = await maybeOpenBallot(db, leadership, updated, poolSize, currentTurn, now);
   }
   return { success: true, challengeId: challenge._id.toString(), status: updated.status };
 }
@@ -923,19 +1053,35 @@ export async function resolveLeadershipChallenge(
       );
       return { resolved: true, removed: false };
     }
+    const isContest = challenge.challengeKind === "contest";
+    let nextChairId: ObjectId | null = null;
+    let challengerUser: { _id: ObjectId; name: string; userId?: ObjectId } | null = null;
+    if (isContest && challenge.challengerCharacterId) {
+      const candidate = await charactersCollection(db).findOne(
+        {
+          _id: challenge.challengerCharacterId,
+          party: challenge.partyId,
+        },
+        { projection: { _id: 1, name: 1, userId: 1, countryId: 1 } }
+      );
+      if (candidate && (!candidate.countryId || candidate.countryId === countryId)) {
+        challengerUser = candidate;
+        nextChairId = candidate._id;
+      }
+    }
+
     await politicalPartiesCollection(db).updateOne(
       { _id: party._id },
-      { $set: { chairId: null, updatedAt: now } }
+      { $set: { chairId: nextChairId, updatedAt: now } }
     );
+    const resolvedDetail = nextChairId
+      ? `${challengerUser?.name ?? challenge.challengerName ?? "Challenger"} won the leadership contest against ${challenge.targetName} (${challenge.votesFor} vs ${challenge.votesAgainst}, ${(removeShare * 100).toFixed(1)}% > ${(challenge.ballotRuleset.removalMajorityPct * 100).toFixed(1)}% required) and succeeds as party leader; the government is unaffected.`
+      : `${challenge.targetName} removed as party leader (${challenge.votesFor} remove, ${challenge.votesAgainst} retain, ${(removeShare * 100).toFixed(1)}% > ${(challenge.ballotRuleset.removalMajorityPct * 100).toFixed(1)}% required). A fresh chair election seats the successor; the government is unaffected.`;
     await appendChallengeHistory(
       db,
       leadership,
       currentTurn,
-      historyEntry(
-        currentTurn,
-        "ballotResolved",
-        `${challenge.targetName} removed as party leader (${challenge.votesFor} remove, ${challenge.votesAgainst} retain, ${(removeShare * 100).toFixed(1)}% > ${(challenge.ballotRuleset.removalMajorityPct * 100).toFixed(1)}% required). A fresh chair election seats the successor; the government is unaffected.`
-      ),
+      historyEntry(currentTurn, "ballotResolved", resolvedDetail),
       now
     );
     const target = await charactersCollection(db).findOne(
@@ -947,7 +1093,17 @@ export async function resolveLeadershipChallenge(
         userId: target.userId,
         type: "system",
         title: "Removed as Party Leader",
-        message: `Your party has removed you as leader (${challenge.votesFor} to remove, ${challenge.votesAgainst} to retain). A leadership election will choose your successor. Your government offices are unaffected by this vote.`,
+        message: nextChairId
+          ? `Your party elected ${challengerUser?.name ?? challenge.challengerName ?? "the challenger"} as leader (${challenge.votesFor} to ${challenge.votesAgainst}). Your government offices are unaffected by this vote.`
+          : `Your party has removed you as leader (${challenge.votesFor} to remove, ${challenge.votesAgainst} to retain). A leadership election will choose your successor. Your government offices are unaffected by this vote.`,
+      });
+    }
+    if (nextChairId && challengerUser?.userId) {
+      await createNotification({
+        userId: challengerUser.userId,
+        type: "system",
+        title: "Elected Party Leader",
+        message: `You won the party leadership contest against ${challenge.targetName} (${challenge.votesFor} to ${challenge.votesAgainst}) and are now party chair.`,
       });
     }
     recordAudit({
@@ -960,6 +1116,7 @@ export async function resolveLeadershipChallenge(
         challengeId: challenge._id.toString(),
         votesFor: challenge.votesFor,
         votesAgainst: challenge.votesAgainst,
+        ...(nextChairId ? { successorCharacterId: nextChairId.toString() } : {}),
       },
     });
     return { resolved: true, removed: true };
@@ -969,15 +1126,15 @@ export async function resolveLeadershipChallenge(
     { _id: leadership._id },
     { $set: { lastSurvivalTurn: currentTurn, updatedAt: now } }
   );
+  const survivedDetail =
+    challenge.challengeKind === "contest" && challenge.challengerName
+      ? `${challenge.targetName} defeated ${challenge.challengerName} in the leadership contest (${challenge.votesAgainst} retain, ${challenge.votesFor} challenger). Immunity for ${challenge.ballotRuleset.survivalImmunityTurns} turn(s).`
+      : `${challenge.targetName} survived the ballot (${challenge.votesFor} remove, ${challenge.votesAgainst} retain). Immunity for ${challenge.ballotRuleset.survivalImmunityTurns} turn(s).`;
   await appendChallengeHistory(
     db,
     leadership,
     currentTurn,
-    historyEntry(
-      currentTurn,
-      "ballotResolved",
-      `${challenge.targetName} survived the ballot (${challenge.votesFor} remove, ${challenge.votesAgainst} retain). Immunity for ${challenge.ballotRuleset.survivalImmunityTurns} turn(s).`
-    ),
+    historyEntry(currentTurn, "ballotResolved", survivedDetail),
     now
   );
   return { resolved: true, removed: false };

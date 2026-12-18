@@ -274,4 +274,46 @@ describe("POST /api/events/[id]/resolve", () => {
     expect(memory.collection("federalBudget").docs[0]?.treasuryCashLocal).toBe(20);
     expect(memory.collection("governmentApprovals").docs[0]?.approvalRating).toBe(51);
   });
+
+  it("authorizes the seated cabinet minister when deciderRole names their portfolio", async () => {
+    const instanceId = new ObjectId();
+    const ministerId = new ObjectId();
+    const ministerUserId = new ObjectId();
+    const pmId = new ObjectId();
+    const memory = createInMemoryDb();
+    memory.seed("cabinetMembers", [
+      { countryId: "UK", positionId: "health_secretary", characterId: ministerId },
+    ]);
+    memory.seed("eventDefinitions", [
+      { _id: new ObjectId(), kind: "pree.resolveRouteTest", deciderRole: "health" },
+    ]);
+    memory.seed("eventInstances", [
+      pendingInstance({
+        _id: instanceId,
+        scope: "country",
+        scopeId: new ObjectId(),
+        payload: { countryId: "UK" },
+      }) as unknown as Record<string, unknown>,
+    ]);
+
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(memory as unknown as Db);
+    const { getHeadOfGovernmentCharacterId } = await import("@/lib/api/headOfGovernment");
+    vi.mocked(getHeadOfGovernmentCharacterId).mockResolvedValue(pmId);
+    const { requireHumanSessionWithCharacter } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireHumanSessionWithCharacter).mockResolvedValue({
+      ok: true,
+      user: {
+        userId: ministerUserId.toHexString(),
+        character: { _id: ministerId, userId: ministerUserId },
+      },
+    } as never);
+
+    const response = await callRoute(makeRequest("act"), instanceId.toHexString());
+    expect(response.status).toBe(200);
+    const { createNotification } = await import("@/lib/notifications");
+    expect(vi.mocked(createNotification)).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "world_event_resolved", userId: ministerUserId })
+    );
+  });
 });

@@ -141,6 +141,7 @@ const LINE_GROUPS: Record<string, { key: string; label: string }> = {
   corp_sector_sale: { key: "sector_sale", label: "Sector sales" },
   corp_capital_seed: { key: "capital", label: "Capital added or withdrawn" },
   corp_capital_injection: { key: "capital", label: "Capital added or withdrawn" },
+  corp_tech_transfer: { key: "tech_transfer", label: "Technology transfers" },
   corp_starting_grant: { key: "capital", label: "Capital added or withdrawn" },
   corp_escrow_funding: { key: "escrow", label: "Share buyback escrow" },
   corp_escrow_withdrawal: { key: "escrow", label: "Share buyback escrow" },

@@ -226,7 +226,12 @@ it("keeps the default view to the headline figures and one details disclosure", 
   expect(screen.getByText("Payback on this order")).toBeTruthy();
   expect(screen.getByTestId("build-room").textContent).toContain("recommended");
   expect(document.querySelectorAll("details")).toHaveLength(1);
-  expect(screen.queryByText(/Demand today is not guaranteed/)).toBeNull();
+  expect(screen.getByTestId("build-demand-risk").textContent).toContain(
+    "Demand today is not guaranteed sales tomorrow"
+  );
+  expect(screen.getByTestId("build-assumption-note").textContent).toContain(
+    "hold last turn's price, sales and run rate flat"
+  );
 });
 
 it("reveals recommendations for available strategies on request", () => {

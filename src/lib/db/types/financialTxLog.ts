@@ -59,6 +59,7 @@ export type FinancialTxType =
   | "corp_tax_paid"
   | "corp_capital_seed"
   | "corp_capital_injection"
+  | "corp_tech_transfer" // sub pays parent for technology transferred at spin-off
   | "corp_sector_sale"
   | "corp_sector_purchase"
   | "corp_supply_agreement"

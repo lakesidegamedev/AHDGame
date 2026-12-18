@@ -25,6 +25,8 @@ const bodySchema = z.object({
   appointedCeoCharacterId: schemas.objectId.optional(),
   forcedNppId: schemas.objectId.optional(),
   startingCashLocal: z.number().finite().min(0).optional(),
+  transferTechNodeIds: z.array(z.string().min(1)).max(500).optional(),
+  techTransferPremiumLocal: z.number().finite().min(0).optional(),
 });
 
 interface RouteParams {
@@ -101,6 +103,8 @@ export async function POST(request: Request, { params }: RouteParams) {
           : undefined,
         forcedNppId: parsed.data.forcedNppId,
         startingCashLocal: parsed.data.startingCashLocal,
+        transferTechNodeIds: parsed.data.transferTechNodeIds,
+        techTransferPremiumLocal: parsed.data.techTransferPremiumLocal,
         turn,
         now: new Date(),
       });

@@ -1027,3 +1027,98 @@ describe("history bounds", () => {
     expect(state.history[state.history.length - 1].kind).toBe("rulesAmended");
   });
 });
+
+describe("member-backed named-challenger contest", () => {
+  it("lets non-MP party members back a contest naming a challenger and directly seats the winner", async () => {
+    const { db, partySeq, leader } = await seedWorld({
+      abbr: "CON",
+      name: "Conservative Party",
+      mpCount: 2,
+    });
+    const nonMpIds = [
+      new ObjectId(),
+      new ObjectId(),
+      new ObjectId(),
+      new ObjectId(),
+      new ObjectId(),
+    ];
+    const nonMps: LeadershipActor[] = [];
+    for (let i = 0; i < nonMpIds.length; i++) {
+      const id = nonMpIds[i];
+      const name = `Member ${i}`;
+      await db.collection("characters").insertOne({
+        _id: id,
+        name,
+        party: partySeq,
+        userId: new ObjectId(),
+      });
+      nonMps.push({ _id: id, name, party: partySeq });
+    }
+    const challenger = nonMps[0];
+    const sponsor = nonMps[1];
+
+    const preState = await getLeadershipState(db, "UK", partySeq, sponsor, 100, NOW());
+    expect(preState.capabilities.canInitiate).toBe(false);
+    expect(preState.capabilities.canInitiateContest).toBe(true);
+    expect(
+      preState.contestCandidates.some((c) => c.characterId === challenger._id.toString())
+    ).toBe(true);
+    expect(preState.contestCandidates.some((c) => c.characterId === leader.id.toString())).toBe(
+      false
+    );
+
+    const initiated = await initiateLeadershipChallenge(db, "UK", partySeq, sponsor, 100, NOW(), {
+      challengerCharacterId: challenger._id.toString(),
+    });
+    expect(initiated.status).toBe("gathering");
+
+    const midState = await getLeadershipState(db, "UK", partySeq, nonMps[2], 101, NOW());
+    expect(midState.activeChallenge?.challengeKind).toBe("contest");
+    expect(midState.activeChallenge?.challengerName).toBe(challenger.name);
+    expect(midState.activeChallenge?.backersLabel).toBe("members");
+    expect(midState.capabilities.canBack).toBe(true);
+
+    const backed = await backLeadershipChallenge(db, "UK", partySeq, nonMps[2], true, 102, NOW());
+    expect(backed.status).toBe("ballot");
+
+    for (let i = 0; i < 4; i++) {
+      await castLeadershipBallotVote(db, "UK", initiated.challengeId, nonMps[i], "aye", 103, NOW());
+    }
+    await castLeadershipBallotVote(
+      db,
+      "UK",
+      initiated.challengeId,
+      leader.actor,
+      "nay",
+      103,
+      NOW()
+    );
+
+    const close = 102 + LEADERSHIP_BALLOT_DURATION_TURNS;
+    const outcome = await processExpiredLeadershipChallenges(db, "UK", NOW(), close);
+    expect(outcome).toEqual({ expired: 0, resolved: 1, removed: 1 });
+
+    const updatedParty = await db.collection("politicalParties").findOne({ sequentialId: 2 });
+    expect(updatedParty?.chairId?.toString()).toBe(challenger._id.toString());
+
+    const postState = await getLeadershipState(db, "UK", partySeq, challenger, close + 1, NOW());
+    expect(postState.leader?.characterId).toBe(challenger._id.toString());
+    expect(postState.activeChallenge).toBeNull();
+  });
+
+  it("rejects naming the sitting leader or a non-member as the contest challenger", async () => {
+    const { db, partySeq, leader, mps, outsider } = await seedWorld({ mpCount: 2 });
+    await expectStatus(
+      initiateLeadershipChallenge(db, "UK", partySeq, mps[0].actor, 100, NOW(), {
+        challengerCharacterId: leader.id.toString(),
+      }),
+      400
+    );
+    await expectStatus(
+      initiateLeadershipChallenge(db, "UK", partySeq, mps[0].actor, 100, NOW(), {
+        challengerCharacterId: outsider._id.toString(),
+      }),
+      400
+    );
+  });
+});

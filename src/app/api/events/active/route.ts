@@ -9,6 +9,7 @@ import {
   buildLastResolvedForCharacter,
 } from "@/lib/events/pree/activeEvent";
 import { getHeadOfGovernmentCharacterId } from "@/lib/api/headOfGovernment";
+import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import type { CountryId } from "@/lib/constants/countries";
 
 // GET /api/events/active - Pending random event (with options) for the current character,
@@ -26,13 +27,16 @@ export async function GET() {
     const now = Date.now();
     const character = auth.user.character;
 
-    const leaderCharId = await getHeadOfGovernmentCharacterId(db, character.countryId as CountryId);
-    if (leaderCharId?.equals(character._id)) {
-      const countryEvent = await buildActiveEventForCountry(
-        db,
-        character.countryId as CountryId,
-        now
-      );
+    const countryId = character.countryId as CountryId;
+    const [leaderCharId, cabinetSeat] = await Promise.all([
+      getHeadOfGovernmentCharacterId(db, countryId),
+      cabinetMembersCollection(db).findOne(
+        { countryId, characterId: character._id },
+        { projection: { positionId: 1 } }
+      ),
+    ]);
+    if (leaderCharId?.equals(character._id) || cabinetSeat) {
+      const countryEvent = await buildActiveEventForCountry(db, countryId, now, character._id);
       if (countryEvent) {
         return NextResponse.json({ event: countryEvent, lastResolved: null });
       }

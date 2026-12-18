@@ -515,6 +515,15 @@ export interface CorporationDetail {
   officers?: CorporateOfficerSummary[];
   /** Viewer is CEO of this (parent-eligible) corp and may spin off a sector into a new subsidiary. */
   canSpinOff?: boolean;
+  /** Parent tech the new subsidiary may inherit on a spin-off, for the CEO only. */
+  transferableTech?: {
+    id: string;
+    name: string;
+    decadeId: string;
+    decadeLabel: string;
+    lane: "generic" | "sector";
+    minimumAnchor: number;
+  }[];
   /**
    * Group strength transfer: present only for the CEO of a group leader
    * when strength upkeep is group-paid by the leader. Each turn this corp
