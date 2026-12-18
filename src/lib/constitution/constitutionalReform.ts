@@ -10,6 +10,7 @@ import { getCountryState, updateCountryState } from "@/lib/countryState";
 import { triggerSystemConversion } from "@/lib/onePartyState/systemConversion";
 import { recordCountryEvent } from "@/lib/turn/history/recordCountryEvent";
 import { createSystemNewsPost } from "@/lib/news";
+import { logger } from "@/lib/observability/logger";
 import type { ConstitutionalReformProvision } from "@/lib/db/types/legislation";
 import { CONSTITUTIONAL_REFORM_LABELS } from "./constitutionalReformRules";
 
@@ -30,7 +31,7 @@ export async function applyConstitutionalReformProvision(
     await createSystemNewsPost(
       `${countryName} reaffirmed its constitutional framework as a ${targetLabel}.`,
       "legislation"
-    ).catch(() => {});
+    ).catch((err) => logger.error("constitutionalReform", "News post failed", err, { countryId }));
     return;
   }
 
@@ -69,12 +70,12 @@ export async function applyConstitutionalReformProvision(
         ...(billId ? { billId } : {}),
       },
     }).catch((err) =>
-      console.error(`${countryId} constitutional reform history write failed:`, err)
+      logger.error("constitutionalReform", "History write failed", err, { countryId })
     );
   }
 
   await createSystemNewsPost(
     `${countryName} enacted a constitutional reform transitioning to a ${targetLabel}, scheduling transition elections in ${TRANSITION_ELECTION_DELAY_TURNS} turns.`,
     "legislation"
-  ).catch(() => {});
+  ).catch((err) => logger.error("constitutionalReform", "News post failed", err, { countryId }));
 }

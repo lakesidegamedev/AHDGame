@@ -272,9 +272,16 @@ function useLegacyProposeBillModalContext({
   const [votingAge, setVotingAge] = useState(18);
   const [includeRegAccess, setIncludeRegAccess] = useState(false);
   const [registrationAccess, setRegistrationAccess] = useState(0);
-  const [includeConstitutionalReform, setIncludeConstitutionalReform] = useState(false);
-  const [constitutionalReformTarget, setConstitutionalReformTarget] =
-    useState<ConstitutionalReformTarget>("parliamentaryRepublic");
+  const [constitutionalReform, setConstitutionalReform] = useState<{
+    include: boolean;
+    target: ConstitutionalReformTarget;
+  }>({ include: false, target: "parliamentaryRepublic" });
+  const includeConstitutionalReform = constitutionalReform.include;
+  const constitutionalReformTarget = constitutionalReform.target;
+  const setIncludeConstitutionalReform = (include: boolean) =>
+    setConstitutionalReform((prev) => ({ ...prev, include }));
+  const setConstitutionalReformTarget = (target: ConstitutionalReformTarget) =>
+    setConstitutionalReform((prev) => ({ ...prev, target }));
   // Union ban (player suggestion #93): "bias" = the slider law; "ban"/"repeal_ban"
   // are standalone actions that leave the bias untouched at enactment.
   const [unionLawAction, setUnionLawAction] = useState<"bias" | "ban" | "repeal_ban">("bias");
