@@ -87,10 +87,16 @@ function treasuryAccrualReceipt(
   const revenue = annualRevenue / TURNS_PER_YEAR;
   const primarySpending = annualPrimarySpending / TURNS_PER_YEAR;
   const rawDelta = revenue - primarySpending - debtService - enforcement;
+  // When every flow component is zero (for example a Cabinet-v2 country with no
+  // debt service or enforcement cost), leave openingCash untouched instead of
+  // fabricating whole-unit rounding drift on a fractional balance.
+  const hasFlow =
+    annualRevenue !== 0 || annualPrimarySpending !== 0 || debtService !== 0 || enforcement !== 0;
   // Preserve the existing operation order and whole-unit treasury rounding.
   const primaryPerTurn = (annualRevenue - annualPrimarySpending) / TURNS_PER_YEAR;
-  const cashDelta =
-    Math.round(input.openingCash + primaryPerTurn - debtService - enforcement) - input.openingCash;
+  const cashDelta = hasFlow
+    ? Math.round(input.openingCash + primaryPerTurn - debtService - enforcement) - input.openingCash
+    : 0;
   return {
     ...context,
     cashDelta,
@@ -99,7 +105,7 @@ function treasuryAccrualReceipt(
       primarySpending: -primarySpending,
       debtService: -debtService,
       enforcement: -enforcement,
-      rounding: cashDelta - rawDelta,
+      rounding: hasFlow ? cashDelta - rawDelta : 0,
     },
   };
 }

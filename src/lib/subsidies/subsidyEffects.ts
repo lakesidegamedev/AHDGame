@@ -8,9 +8,9 @@ import type { CountryId } from "@/lib/constants/countries";
 import { fireSubsidyCreatedPulse, fireSubsidyEndedPulse } from "@/lib/corporations/sentimentEvents";
 import { sentimentPulsesCollection } from "@/lib/db/repositories/sentimentPulses";
 import { subsidiesCollection } from "@/lib/db/repositories/subsidies";
+import { SUBSIDY_MARGIN_BONUS } from "./rules/subsidyCost";
 
-/** Fixed margin bonus applied per qualifying subsidy (percentage points). */
-export const SUBSIDY_MARGIN_BONUS = 7.5;
+export { SUBSIDY_MARGIN_BONUS };
 
 /**
  * Check whether a corporation sector qualifies for a given subsidy.

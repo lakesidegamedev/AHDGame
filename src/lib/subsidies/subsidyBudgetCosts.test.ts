@@ -9,12 +9,19 @@ vi.mock("@/lib/market/featureFlag", async (importOriginal) => {
 });
 vi.mock("@/lib/currency/corporationCapital", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/currency/corporationCapital")>();
-  return { ...actual, loadFxRatesByCurrency: async () => new Map<string, number>([["USD", 1]]) };
+  return {
+    ...actual,
+    loadFxRatesByCurrency: async () =>
+      new Map<string, number>([
+        ["USD", 1],
+        ["GBP", 0.8],
+        ["JPY", 150],
+      ]),
+  };
 });
 
-const { loadAnnualSubsidyCostMaps, SUBSIDY_COST_MULTIPLIER } =
-  await import("@/lib/subsidies/subsidyBudgetCosts");
-const { TURNS_PER_YEAR } = await import("@/lib/constants/turnTime");
+const { loadAnnualSubsidyCostMaps } = await import("@/lib/subsidies/subsidyBudgetCosts");
+const { annualSubsidyCostFromDailyRevenue } = await import("@/lib/subsidies/rules/subsidyCost");
 const { getNationalBudgetId } = await import("@/lib/bonds/sovereign");
 
 const corpId = new ObjectId();
@@ -71,7 +78,7 @@ describe("loadAnnualSubsidyCostMaps revenue basis (P3.5)", () => {
     const maps = await loadAnnualSubsidyCostMaps(
       fakeDb({ revenue: 1000, realizedRevenue: 400 }) as any
     );
-    expect(billed(maps)).toBeCloseTo(1000 * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER);
+    expect(billed(maps)).toBeCloseTo(annualSubsidyCostFromDailyRevenue(1000));
   });
 
   it("bills realized revenue under plants, closing the nameplate overpay", async () => {
@@ -80,7 +87,7 @@ describe("loadAnnualSubsidyCostMaps revenue basis (P3.5)", () => {
     const maps = await loadAnnualSubsidyCostMaps(
       fakeDb({ revenue: 1000, realizedRevenue: 400 }) as any
     );
-    expect(billed(maps)).toBeCloseTo(400 * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER);
+    expect(billed(maps)).toBeCloseTo(annualSubsidyCostFromDailyRevenue(400));
   });
 
   it("bills the identical figure at the calibration state (full realization)", async () => {
@@ -89,13 +96,61 @@ describe("loadAnnualSubsidyCostMaps revenue basis (P3.5)", () => {
     const maps = await loadAnnualSubsidyCostMaps(
       fakeDb({ revenue: 1000, realizedRevenue: 1000 }) as any
     );
-    expect(billed(maps)).toBeCloseTo(1000 * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER);
+    expect(billed(maps)).toBeCloseTo(annualSubsidyCostFromDailyRevenue(1000));
   });
 
   it("falls back to nameplate under plants when realizedRevenue is absent", async () => {
     marketMode = "plants";
 
     const maps = await loadAnnualSubsidyCostMaps(fakeDb({ revenue: 1000 }) as any);
-    expect(billed(maps)).toBeCloseTo(1000 * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER);
+    expect(billed(maps)).toBeCloseTo(annualSubsidyCostFromDailyRevenue(1000));
+  });
+
+  it("converts foreign-owned sectors using host-market currency rather than owner currency", async () => {
+    marketMode = "plants";
+    const foreignCorpId = new ObjectId();
+    const docs: Record<string, unknown[]> = {
+      subsidies: [
+        {
+          _id: new ObjectId(),
+          countryId: "US",
+          scope: "national",
+          scopeType: "economy_wide",
+          targetSectorType: null,
+          targetStrategyId: null,
+          domesticOnly: false,
+          active: true,
+        },
+      ],
+      corporations: [
+        {
+          _id: foreignCorpId,
+          headquartersState: "TYO",
+          countryId: "JP",
+          liquidCurrencyCode: "JPY",
+        },
+      ],
+      corporateSectors: [
+        {
+          _id: new ObjectId(),
+          corporationId: foreignCorpId,
+          stateId: "CA",
+          countryId: "US",
+          sectorType: "manufacturing",
+          strategyId: "standard",
+          revenue: 1_000,
+          realizedRevenue: 1_000,
+        },
+      ],
+    };
+    const db = {
+      collection: (name: string) => ({
+        find: () => ({ toArray: async () => docs[name] ?? [] }),
+      }),
+    };
+
+    const maps = await loadAnnualSubsidyCostMaps(db as any);
+    // Sector is in US (USD host currency, rate 1), not JPY (rate 150).
+    expect(billed(maps)).toBeCloseTo(annualSubsidyCostFromDailyRevenue(1_000));
   });
 });

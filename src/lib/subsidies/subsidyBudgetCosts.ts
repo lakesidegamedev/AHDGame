@@ -4,40 +4,24 @@ import { decodeSectorSnapshots, decodeCorporationSnapshots } from "@/lib/db/sect
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { writeGovBudgetLocal } from "@/lib/currency/govBudgetFields";
+import { getActiveSubsidies, corpQualifiesForSubsidy } from "@/lib/subsidies/subsidyEffects";
 import {
-  getActiveSubsidies,
-  corpQualifiesForSubsidy,
-  SUBSIDY_MARGIN_BONUS,
-} from "@/lib/subsidies/subsidyEffects";
+  SUBSIDY_COST_MULTIPLIER,
+  annualSubsidyCostFromDailyRevenue,
+} from "@/lib/subsidies/rules/subsidyCost";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import {
-  fxRateForCurrencyFromMap,
+  fxRateForSectorHostFromMap,
   loadFxRatesByCurrency,
-  resolveCorpLiquidCurrencyCode,
+  resolveSectorHostCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
-import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
 import { sumRealizedRevenue } from "@/lib/turn/gdpGrowth";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 
-/** Real-world fiscal inefficiency premium on top of the corp-delivered benefit. Tunable. */
-const SUBSIDY_DEADWEIGHT_FACTOR = 1.4;
-/**
- * Multiplier converting one turn's subsidized revenue into annualized budget cost.
- * Ties the fiscal cost to the delivered margin (SUBSIDY_MARGIN_BONUS × deadweight
- * premium), so cost and benefit stay in lockstep.
- *
- * Below the plants tier `revenue` is realized revenue; under plants `revenue` is
- * the capacity nameplate while the margin bonus is earned on realized revenue.
- * Billing nameplate would overcharge by the realization gap, so under plants the
- * basis is `realizedRevenue`.
- *
- * Pinned at the calibration state (`realizedRevenue === revenue`), so a world at
- * full realization bills the identical figure and less-realized worlds bill less.
- */
-export const SUBSIDY_COST_MULTIPLIER = (SUBSIDY_MARGIN_BONUS / 100) * SUBSIDY_DEADWEIGHT_FACTOR;
+export { SUBSIDY_COST_MULTIPLIER };
 
 export interface AnnualSubsidyCostMaps {
   nationalCostByBudgetId: Map<string, number>;
@@ -58,12 +42,11 @@ export function withAnnualSubsidyCostMapsCache<T>(db: Db, start: () => T): T {
 /**
  * Build annualized subsidy-cost maps shared by budget writers and budget readers.
  *
- * Sector revenue is stored in each corporation's home currency, so we normalize
- * every qualifying sector contribution to anchor (₳) before summing across
- * corps. Budget money fields (federal/state/regional spending) are stored in
- * the owning country's currency since v0.2.6, so each subsidy's total is
- * re-denominated from ₳ to its country's currency here — callers write these
- * totals directly without a further conversion step.
+ * Sector revenue is stored on a daily basis in each sector's host-market currency,
+ * so we normalize every qualifying sector contribution to anchor (₳) via its host
+ * FX rate before summing across corporations, then annualize from daily to yearly
+ * (`TURNS_PER_YEAR / TURNS_PER_DAY`) and re-denominate into the granting country's
+ * currency.
  */
 export async function loadAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMaps> {
   const cache = subsidyCostMapsCache.getStore();
@@ -134,17 +117,14 @@ async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMa
     {
       hq: string;
       countryId: (typeof corporations)[number]["countryId"];
-      code: CurrencyCode | undefined;
-      rate: number;
+      liquidCurrencyCode?: CurrencyCode;
     }
   >();
   for (const corp of corporations) {
-    const code = resolveCorpLiquidCurrencyCode(corp);
     corpById.set(corp._id.toString(), {
       hq: corp.headquartersState ?? "",
       countryId: corp.countryId,
-      code,
-      rate: fxRateForCurrencyFromMap(code, fxByCurrency),
+      liquidCurrencyCode: corp.liquidCurrencyCode as CurrencyCode | undefined,
     });
   }
 
@@ -186,19 +166,19 @@ async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMa
           corp?.countryId
         )
       ) {
-        // Non-plants: `revenue` verbatim, exactly as before. Plants: the
-        // realized basis, via the same shared helper the GDP rollup uses so the
-        // two never drift apart.
         const basis = sumRealizedRevenue([sector], plantsEnabled);
-        totalSubsidizedRevenue += readCorpEconomicAnchor(basis, corp?.code, corp?.rate ?? 1);
+        const hostCode = resolveSectorHostCurrencyCode(sector, corp);
+        const hostRate = fxRateForSectorHostFromMap(sector, corp, fxByCurrency);
+        totalSubsidizedRevenue += readCorpEconomicAnchor(basis, hostCode, hostRate);
       }
     }
 
     if (totalSubsidizedRevenue === 0) continue;
 
-    const intensityMultiplier = Math.max(0, Math.min(200, subsidy.intensityPercent ?? 100)) / 100;
-    const annualCostAnchor =
-      totalSubsidizedRevenue * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER * intensityMultiplier;
+    const annualCostAnchor = annualSubsidyCostFromDailyRevenue(
+      totalSubsidizedRevenue,
+      subsidy.intensityPercent ?? 100
+    );
     // Budget spending fields are country-currency; a raw ₳ write would land
     // 1/fxRate of the true cost in weak-currency countries. Missing currency
     // or rate (forex off / unseeded) passes through unchanged.

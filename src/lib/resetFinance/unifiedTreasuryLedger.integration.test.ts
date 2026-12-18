@@ -12,6 +12,9 @@ import { resetLedgerShadowFlagCache } from "@/lib/ledger/featureFlag";
 import { payOrganizationAid } from "@/lib/internationalOrganizations/aid";
 import { chargeOrganizationDues } from "@/lib/internationalOrganizations/organizationFund";
 import { processTreasuryTurn } from "@/lib/turn/treasuryTurn";
+import { settleResetTreasuryCashTurn } from "./settleCashTurn";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { BondTurnResult } from "@/lib/turn/bondTurn";
 import {
   commitSovereignPrimary,
   loadPrimaryAccounting,
@@ -133,6 +136,106 @@ describe("unified resetNationalTreasuries cash ledger (Ticket #1991)", () => {
     expect(await issueScheduledSovereignBondSeries(db, 612, new Date(0))).toBe(0);
     expect(memory.collection("bonds").docs).toHaveLength(0);
     expect(memory.collection("resetNationalTreasuries").docs[0]?.cash).toBe(50_000);
+  });
+
+  it("drains Cabinet v2 cash under primary deficit spending and allows scheduled sovereign issuance", async () => {
+    const { memory, db } = createCanadaUnifiedWorld(612);
+    memory.seed("bondMarketPools", [{ _id: "CAD", cashLocal: 500_000, targetCashLocal: 0 }]);
+    const budget = memory.collection("federalBudget").docs[0]!;
+    // Primary annual spending (960,000) exceeds both revenue (480,000) and seeded department
+    // authority (48,000), creating a -10,000/turn primary deficit (-120,000/quarter).
+    budget.fiscalYear = 2040;
+    budget.revenue = { total: 480_000 };
+    budget.spending = { total: 960_000, debtInterest: 0, byCategory: {}, stateGrants: 0 };
+    budget.surplus = -480_000;
+    budget.debt = { principal: 0, interestRate: 0.048, ceiling: 1_000_000 };
+    const treasury = memory.collection("resetNationalTreasuries").docs[0]!;
+    treasury.sourceTurn = 1;
+    treasury.settledThroughTurn = 610;
+    treasury.cash = 10_000;
+    treasury.debt = 0;
+    treasury.debtCeiling = 1_000_000;
+    treasury.departmentAccountIds = ["CA:health"];
+    memory.seed("resetDepartmentAccounts", [
+      {
+        _id: "CA:health",
+        worldId: "world-ca",
+        countryId: "CA",
+        departmentId: "health",
+        sourceTurn: 1,
+        accruedThroughTurn: 610,
+        lastAuthorityPaid: 0,
+        annualAuthority: 48_000,
+        grantReservation: 0,
+        controllingSeatId: "health",
+        openingAgencyNames: ["Health"],
+        grossAnnualClaim: 48_000,
+        familyGrossAnnualDemand: { L18: 48_000 },
+        familyGrantReservation: {},
+        balance: 0,
+        encumbered: 0,
+        arrears: 0,
+        externallySettled: false,
+        familyAnnualDemand: { L18: 48_000 },
+        programAllocationPercents: {},
+        lastProgramDelivery: {},
+      },
+    ]);
+    memory.seed("resetDepartmentContinuity", [
+      {
+        _id: "CA",
+        countryId: "CA",
+        worldId: "world-ca",
+        sourceTurn: 1,
+        annualAuthority: 0,
+        grantReservation: 0,
+      },
+    ]);
+
+    const emptyBondFlows = {
+      sovereignCashProceedsByCountry: {},
+      sovereignDebtFaceIssuedByCountry: {},
+      sovereignCouponPaidByCountry: {},
+      sovereignMaturityCashPaidByCountry: {},
+      sovereignDebtFaceRetiredByCountry: {},
+    } as BondTurnResult;
+
+    const caOnlySeeds = Object.fromEntries(
+      (["metrics", "cabinet"] as const).map((system) => [
+        system,
+        { ...V2_SEEDS[system], countries: ["CA"] },
+      ])
+    );
+    const gameState = {
+      _id: "current",
+      currentTurn: 610,
+      preset: "2027-default",
+      resetWorldId: "world-ca",
+      metricsSystemVersion: "v2",
+      cabinetSystemVersion: "v2",
+      resetVersionSeeds: caOnlySeeds,
+    } as unknown as GameState;
+
+    // Turn 611 settles primary deficit (-10,000) and drains the 10,000 cash buffer to 0.
+    await settleResetTreasuryCashTurn({
+      db,
+      gameState,
+      turn: 611,
+      bondFlows: emptyBondFlows,
+      ready: { metrics: true, legislation: true, cabinet: true },
+      treasuryCashLedgerEnabled: true,
+    });
+    expect(treasury.cash).toBe(0);
+    expect((treasury.lastPaidByClaim as Record<string, number>)["CA:non_department_spending"]).toBe(
+      19_000
+    );
+
+    // Turn 612 (quarterly issuance turn): with cash drained to 0, scheduled bonds actually issue.
+    expect(await computeRequiredIssuance(db, "CA", 612)).toBe(120_000);
+    const issued = await issueScheduledSovereignBondSeries(db, 612, new Date(0));
+    expect(issued).toBeGreaterThan(0);
+    expect((budget.debt as { principal: number }).principal).toBe(120_000);
+    expect(treasury.cash).toBe(120_000);
   });
 
   it("uses fresh Cabinet cash for the whole quarter even when the budget holds a stale balance", async () => {

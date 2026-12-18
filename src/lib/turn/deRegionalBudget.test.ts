@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import { SUBSIDY_COST_MULTIPLIER } from "@/lib/subsidies/subsidyBudgetCosts";
+import { annualSubsidyCostFromDailyRevenue } from "@/lib/subsidies/rules/subsidyCost";
 import { calculateDERegionalBudget, processDERegionalBudgets } from "./deRegionalBudget";
 
 describe("calculateDERegionalBudget", () => {
@@ -268,8 +267,7 @@ describe("processDERegionalBudgets", () => {
 
     expect(result).toEqual({ regionsProcessed: 1 });
     const update = budgetsColl.bulkWrite.mock.calls[0][0][0].updateOne.update;
-    // 500_000 revenue × TURNS_PER_YEAR × SUBSIDY_COST_MULTIPLIER (0.105) = 2_520_000.
-    const expectedSubsidy = 500_000 * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER;
+    const expectedSubsidy = annualSubsidyCostFromDailyRevenue(500_000);
     expect(update.$set.subsidyCosts).toBe(expectedSubsidy);
     // enactedBillCosts = 100M enacted law cost + the subsidy line.
     expect(update.$set.enactedBillCosts).toBe(100_000_000 + expectedSubsidy);
