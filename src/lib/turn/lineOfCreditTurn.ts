@@ -126,13 +126,31 @@ export async function processLineOfCreditTurn(
 
   await recoverPendingLoc(db, turn);
 
-  const gameState = await getGameState(db);
-  const centralBankPricing = await loadCentralBankPricingAdjustment(db, turn);
-  const rates = await loadExchangeRatesMap(db);
-  const banks = await centralBanksCollection(db)
-    .find({})
-    .project({ _id: 1, primeRate: 1 })
-    .toArray();
+  const [gameState, centralBankPricing, rates, banks, chars] = await Promise.all([
+    getGameState(db),
+    loadCentralBankPricingAdjustment(db, turn),
+    loadExchangeRatesMap(db),
+    centralBanksCollection(db).find({}).project({ _id: 1, primeRate: 1 }).toArray(),
+    getCharactersCollection(db).then((col) =>
+      col
+        .find(
+          { lineOfCredit: { $exists: true } },
+          {
+            projection: {
+              _id: 1,
+              name: 1,
+              countryId: 1,
+              lineOfCredit: 1,
+              lineOfCreditRevision: 1,
+              cashOnHand: 1,
+              savingsOnHand: 1,
+              currencyBalances: 1,
+            },
+          }
+        )
+        .toArray()
+    ),
+  ]);
   const primeByCountryId = new Map<string, number>();
   for (const b of banks) {
     const id = typeof b._id === "string" ? b._id : String(b._id);
@@ -145,12 +163,6 @@ export async function processLineOfCreditTurn(
   const resolvePrime = (currency: CurrencyCode): number => {
     return resolvePrimeForCurrency(primeByCountryId, currency);
   };
-
-  const chars = await (
-    await getCharactersCollection(db)
-  )
-    .find({ lineOfCredit: { $exists: true } })
-    .toArray();
 
   if (bankingPolicy.personalLocClosed && (await retirePaidOffPersonalCredit(db, chars))) {
     return { charactersProcessed: 0, paymentsInternal: 0 };
@@ -167,15 +179,6 @@ export async function processLineOfCreditTurn(
     db,
     chars.map((char) => `loc:service:${turn}:${char._id}`)
   );
-  const composites = await loadCeoComposites(
-    db,
-    chars.filter(
-      (char) =>
-        !started.has(`loc:service:${turn}:${char._id}`) &&
-        char.lineOfCredit &&
-        hasLocActivity(char.lineOfCredit)
-    )
-  );
   const authoritative = FOREX_ACTIVE_CURRENCIES.filter((currency) =>
     savingsReadsAuthoritative(bankingPolicy, currency)
   );
@@ -187,21 +190,31 @@ export async function processLineOfCreditTurn(
       ),
     ]),
   ];
-  const savingsHolders = new Map(
+  const [composites, savingsRows] = await Promise.all([
+    loadCeoComposites(
+      db,
+      chars.filter(
+        (char) =>
+          !started.has(`loc:service:${turn}:${char._id}`) &&
+          char.lineOfCredit &&
+          hasLocActivity(char.lineOfCredit)
+      )
+    ),
     savingsCurrencies.length && chars.length
-      ? (
-          await savingsAccountsCollection(db)
-            .find(
-              {
-                ownerType: "character",
-                ownerId: { $in: chars.map(({ _id }) => _id) },
-                currency: { $in: savingsCurrencies },
-              },
-              { projection: { ownerId: 1, currency: 1, holder: 1 } }
-            )
-            .toArray()
-        ).map((row) => [`${row.ownerId}:${row.currency}`, row.holder])
-      : []
+      ? savingsAccountsCollection(db)
+          .find(
+            {
+              ownerType: "character",
+              ownerId: { $in: chars.map(({ _id }) => _id) },
+              currency: { $in: savingsCurrencies },
+            },
+            { projection: { ownerId: 1, currency: 1, holder: 1 } }
+          )
+          .toArray()
+      : Promise.resolve([]),
+  ]);
+  const savingsHolders = new Map(
+    savingsRows.map((row) => [`${row.ownerId}:${row.currency}`, row.holder])
   );
   // LOC book admissions and reserve credits also claim shared central bank documents.
   const bankQueue = new KeyedQueue();

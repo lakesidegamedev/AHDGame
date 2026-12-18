@@ -87,8 +87,8 @@ export {
 
 /** Shallow numeric-map equality - whether a cabinetResiduals fold produced a change. */
 function sameNums(a: Record<string, number>, b: Record<string, number>): boolean {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-  for (const k of keys) if ((a[k] ?? 0) !== (b[k] ?? 0)) return false;
+  for (const k in a) if ((a[k] ?? 0) !== (b[k] ?? 0)) return false;
+  for (const k in b) if (!(k in a) && (b[k] ?? 0) !== 0) return false;
   return true;
 }
 
@@ -97,8 +97,8 @@ function sameBySource(
   a: Record<string, Record<string, number>>,
   b: Record<string, Record<string, number>>
 ): boolean {
-  const sources = new Set([...Object.keys(a), ...Object.keys(b)]);
-  for (const source of sources) if (!sameNums(a[source] ?? {}, b[source] ?? {})) return false;
+  for (const source in a) if (!sameNums(a[source] ?? {}, b[source] ?? {})) return false;
+  for (const source in b) if (!(source in a) && !sameNums({}, b[source] ?? {})) return false;
   return true;
 }
 
@@ -198,6 +198,7 @@ async function loadPoliticalMetricsInputs(
     .find(
       {},
       {
+        batchSize: 1_000,
         projection: {
           countryId: 1,
           values: 1,
@@ -297,7 +298,7 @@ async function loadPoliticalMetricsCountryInputs(
       macroMetricsCollection<MacroMetricsDoc>(db)
         .find(
           { countryId: { $in: countryIds } },
-          { projection: { countryId: 1, economic: 1, population: 1 } }
+          { batchSize: 1_000, projection: { countryId: 1, economic: 1, population: 1 } }
         )
         .toArray(),
       allProgramLawIds.size
@@ -305,6 +306,7 @@ async function loadPoliticalMetricsCountryInputs(
             .find(
               { scope: "state", legislationTypeId: { $in: [...allProgramLawIds] } },
               {
+                batchSize: 2_000,
                 projection: {
                   countryId: 1,
                   stateId: 1,

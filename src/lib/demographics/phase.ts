@@ -325,21 +325,67 @@ export async function runDemographicFlows(
       : null;
   const countryFilter = scopedCountries ? { countryId: { $in: [...scopedCountries] } } : {};
   const demosPromise = regionDemographicsCollection(db)
-    .find(countryFilter, { projection: { countryId: 1, ages: 1, populationFlowStamp: 1 } })
+    .find(countryFilter, {
+      batchSize: 2_000,
+      projection: { countryId: 1, ages: 1, populationFlowStamp: 1 },
+    })
     .toArray();
   const macroMetricsPromise = scopedCountries
     ? demosPromise.then((rows) =>
         macroMetricsCollection<MetricsDoc>(db)
-          .find({
-            $or: [countryFilter, { _id: { $in: rows.map((row) => row._id) } }],
-          })
+          .find(
+            {
+              $or: [countryFilter, { _id: { $in: rows.map((row) => row._id) } }],
+            },
+            { batchSize: 2_000 }
+          )
           .project<MetricsDoc>(METRICS_PROJECTION)
           .toArray()
       )
     : macroMetricsCollection<MetricsDoc>(db)
-        .find({})
+        .find({}, { batchSize: 2_000 })
         .project<MetricsDoc>(METRICS_PROJECTION)
         .toArray();
+  const v2SetupPromise = gameStatePromise.then((gs) => {
+    const v2Set =
+      scopedCountries ??
+      new Set(
+        RESET_V2_COUNTRIES.filter(
+          (countryId) => resetSystemVersionsForCountry(gs, v2Ready, countryId).metrics === "v2"
+        )
+      );
+    if (v2Set.size === 0 || typeof gs?.resetWorldId !== "string" || !gs.resetWorldId) {
+      return null;
+    }
+    const worldId = gs.resetWorldId;
+    const v2List = [...v2Set];
+    const healthBoardsQuery = resetMetricSnapshotsCollection<ResetMetricSnapshot>(db)
+      .find(
+        { worldId, scope: "regional", countryId: { $in: v2List } },
+        {
+          projection: {
+            _id: 1,
+            worldId: 1,
+            countryId: 1,
+            regionId: 1,
+            asOfTurn: 1,
+            "observations.19.value": 1,
+            "openingValues.19": 1,
+            "history.19": { $slice: 1 },
+            scope: 1,
+            modeledOpening: 1,
+          },
+        }
+      )
+      .toArray();
+    return {
+      worldId,
+      v2List,
+      openingPromise: resetCohortOpeningCalibration(),
+      lawsPromise: loadMigrationLawPositions(db, worldId, v2List),
+      healthBoardsQuery,
+    };
+  });
   const [
     demos,
     states,
@@ -352,10 +398,12 @@ export async function runDemographicFlows(
     conflictLosses,
     crisisOrders,
     countySnapshots,
+    v2Setup,
   ] = await Promise.all([
     demosPromise,
     statesCollection(db)
       .find<Pick<State, "_id" | "countryId" | "population"> & StampedTarget>(countryFilter, {
+        batchSize: 2_000,
         projection: { countryId: 1, population: 1, populationFlowStamp: 1 },
       })
       .toArray(),
@@ -378,6 +426,7 @@ export async function runDemographicFlows(
     COUNTY_COUNTRY_IDS.some((id) => (scopedCountries as ReadonlySet<string>).has(id))
       ? loadCountyPopulationInputs(db)
       : [],
+    v2SetupPromise,
   ]);
   const receptionOrders = [...conflictReceptions, ...crisisOrders.reception];
   const civilianLossOrders = [...conflictLosses, ...crisisOrders.civilianLoss];
@@ -412,42 +461,18 @@ export async function runDemographicFlows(
   let migrationLaws: Awaited<ReturnType<typeof loadMigrationLawPositions>> | undefined;
   let fertilityPressure = new Map<string, Record<string, number>>();
   if (v2Countries.size > 0) {
-    if (typeof gameState?.resetWorldId !== "string" || !gameState.resetWorldId)
-      throw new Error("V2 cohorts lack their reset world identity");
-    const healthBoardsQuery = resetMetricSnapshotsCollection<ResetMetricSnapshot>(db)
-      .find(
-        {
-          worldId: gameState.resetWorldId,
-          scope: "regional",
-          countryId: { $in: [...v2Countries] },
-        },
-        {
-          projection: {
-            _id: 1,
-            worldId: 1,
-            countryId: 1,
-            regionId: 1,
-            asOfTurn: 1,
-            "observations.19.value": 1,
-            "openingValues.19": 1,
-            "history.19": { $slice: 1 },
-            scope: 1,
-            modeledOpening: 1,
-          },
-        }
-      )
-      .toArray();
-    const worldId = gameState.resetWorldId;
+    if (!v2Setup) throw new Error("V2 cohorts lack their reset world identity");
+    const { worldId, v2List, openingPromise, lawsPromise, healthBoardsQuery } = v2Setup;
     // Deliver this turn's paid laws against the lagged health observations.
     const lawDelivery = loadMetricLawDelivery(db, {
       worldId,
       turn,
-      countryIds: [...v2Countries],
+      countryIds: v2List,
       regions: real.filter(({ countryId }) => v2Countries.has(countryId as "US" | "UK" | "JP")),
     });
     const [opening, laws, healthBoards, pressure] = await Promise.all([
-      resetCohortOpeningCalibration(),
-      loadMigrationLawPositions(db, gameState.resetWorldId, [...v2Countries]),
+      openingPromise,
+      lawsPromise,
       healthBoardsQuery,
       Promise.all([healthBoardsQuery, lawDelivery]).then(([boards, laws]) =>
         loadResetPolicyPressure(db, { worldId, boards, turn, laws })
@@ -909,9 +934,6 @@ export async function runDemographicFlows(
     const pop = new Map(countryWorks.map((w) => [w.id, totalPopulation(w.vector)]));
     const targets = computeInternalNetTargets(attract, pop, countryWorks[0].turnsPerStep);
     const vectorsMap = new Map(countryWorks.map((w) => [w.id, w.vector]));
-    const preInternalPopulation = new Map(
-      countryWorks.map((w) => [w.id, totalPopulation(w.vector)])
-    );
     const { vectors: finalVectors, circuitBreakerTrips: trips } = applyInternalMigration(
       vectorsMap,
       targets,
@@ -921,7 +943,7 @@ export async function runDemographicFlows(
     circuitBreakerTrips += trips;
     for (const w of countryWorks) {
       const finalVector = finalVectors.get(w.id) ?? w.vector;
-      w.flows.netMigration += totalPopulation(finalVector) - (preInternalPopulation.get(w.id) ?? 0);
+      w.flows.netMigration += totalPopulation(finalVector) - (pop.get(w.id) ?? 0);
       w.vector = finalVector;
     }
   }
@@ -943,7 +965,8 @@ export async function runDemographicFlows(
     fertilityPolicyIndex: policyIndex,
     turnsPerStep,
   } of works) {
-    const newPop = Math.max(1, totalPopulation(vector));
+    const rawPop = totalPopulation(vector);
+    const newPop = Math.max(1, rawPop);
     const eligible = Math.round(votingAgePopulation(vector, votingAgeFor(countryId)));
     const working = Math.round(workingAgePopulation(vector, workLo, workHi));
     // populationGrowth spans the FULL turn: pre-local `before` → post-internal `vector`.
@@ -982,7 +1005,7 @@ export async function runDemographicFlows(
               mortality,
               fertilityPolicyIndex: policyIndex,
               populationBefore: totalPopulation(before),
-              populationAfter: totalPopulation(vector),
+              populationAfter: rawPop,
             },
           }
         : {}),

@@ -250,6 +250,7 @@ export async function processMinisterialOrders(
     infraProjects,
     allEstates,
     energyPoliticalInputs,
+    allBanks,
   ] = await Promise.all([
     settingsCol
       .find({})
@@ -315,6 +316,9 @@ export async function processMinisterialOrders(
       .find({ countryId: { $in: estateCountryIds as CountryId[] } })
       .toArray(),
     loadPoliticalMacroInputs(db, currentTurn),
+    centralBanksCollection(db)
+      .find({}, { projection: { _id: 1, policyInflationPressure: 1 } })
+      .toArray(),
   ]);
   // Structure: { countryId: { national: {...}, regional: { regionId: {...} } } }
   interface CabinetEffectBucket {
@@ -366,6 +370,10 @@ export async function processMinisterialOrders(
   }
 
   const expectedWorldId = defenceGameState?.resetWorldId ?? defenceGameState?.worldEpochId;
+  const appropriationPreset = defenceGameState?.preset ?? DEFAULT_SEED_PRESET;
+  const defenceLiquidityRead = defenceBoardOn
+    ? loadBoardLiquidity(db, { countryIds: defenseCountryIds, preset: appropriationPreset })
+    : Promise.resolve(new Map());
   const defenseBudgetByCountry = new Map(
     defenseBudgets.map((budget) => [budget.countryId, budget])
   );
@@ -617,7 +625,6 @@ export async function processMinisterialOrders(
     // Covers EVERY country with units, the same reach as reinforcement at 4b-iii and
     // deliberately not 4b's seat-only reach: a nation whose army is fed manpower but never
     // charged for it would be a standing asymmetry between the two sweeps.
-    const appropriationPreset = defenceGameState?.preset ?? DEFAULT_SEED_PRESET;
     const defenseUnitsByCountry = new Map<CountryId, MilitaryUnit[]>();
     for (const unit of defenseUnits) {
       const units = defenseUnitsByCountry.get(unit.countryId) ?? [];
@@ -637,9 +644,7 @@ export async function processMinisterialOrders(
     };
 
     const defenceEraMaxGrade = maxTechTierForPreset(appropriationPreset);
-    const defenceLiquidity = defenceBoardOn
-      ? await loadBoardLiquidity(db, { countryIds: defenseCountryIds, preset: appropriationPreset })
-      : new Map();
+    const defenceLiquidity = await defenceLiquidityRead;
     const defenceBoardReadiness = defenceBoardOn
       ? boardReadinessFor({
           countryIds: defenseCountryIds,
@@ -976,9 +981,6 @@ export async function processMinisterialOrders(
         ? macroMetricsCollection(db).bulkWrite(macroMetricsBulkOps, { ordered: false })
         : Promise.resolve(),
       (async () => {
-        const allBanks = await centralBanksCollection(db)
-          .find({}, { projection: { _id: 1, policyInflationPressure: 1 } })
-          .toArray();
         const ops = allBanks.flatMap((bank) => {
           const pressure = pressureByBank[bank._id] ?? 0;
           return (bank.policyInflationPressure ?? 0) === pressure

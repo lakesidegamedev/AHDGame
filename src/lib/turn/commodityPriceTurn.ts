@@ -233,6 +233,18 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
   ]).then(([result]) => result);
 
   // Fetch all owned sectors, GDP growth data, corporations, central banks, states, and budgets in parallel
+  const presetStateRead = gameStateCollection(db).findOne(
+    { _id: "current" },
+    {
+      projection: {
+        preset: 1,
+        currentYear: 1,
+        stateGdpAnchoredDemand: 1,
+        hardwareInputReliefStartTurn: 1,
+        worldEpochId: 1,
+      },
+    }
+  );
   const allSectorsRead = Promise.all([ledgerConfigRead, marketSystemModeRead]).then(
     ([config, mode]) => {
       const productsEnabled =
@@ -242,6 +254,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
           {},
           {
             raw: true,
+            batchSize: 20_000,
             projection: {
               sectorType: 1,
               revenue: 1,
@@ -305,12 +318,73 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
         .toArray(),
     ] as const),
   ]).then(([result]) => result);
+  const allCorporationsRead = corporationsCollection(db)
+    .find(
+      {},
+      {
+        batchSize: 4_000,
+        projection: {
+          _id: 1,
+          marketingBudget: 1,
+          "bankCharter.status": 1,
+          "bankCharter.totalLoans": 1,
+          "bankCharter.currency": 1,
+          liquidCapital: 1,
+          headquartersState: 1,
+          countryOwnerId: 1,
+          countryId: 1,
+          liquidCurrencyCode: 1,
+          internalSupplyPolicy: 1,
+          totalShares: 1,
+          // An unconfigured subsidiary can inherit its parent's group policy.
+          // Personal-only share registers cannot establish that ownership link.
+          shareholders: {
+            $cond: {
+              if: {
+                $or: [
+                  { $ne: [{ $ifNull: ["$internalSupplyPolicy", null] }, null] },
+                  { $gt: [{ $size: { $ifNull: ["$shareholders.corporationId", []] } }, 0] },
+                ],
+              },
+              then: {
+                $map: {
+                  input: { $ifNull: ["$shareholders", []] },
+                  as: "holder",
+                  in: { corporationId: "$$holder.corporationId", shares: "$$holder.shares" },
+                },
+              },
+              else: "$$REMOVE",
+            },
+          },
+        },
+      }
+    )
+    .toArray();
+  const federalBudgetsRead = federalBudgetCollection(db)
+    // Project the WHOLE category map, not named paths. A pinned projection
+    // silently strips legs added later (and alternate spellings like
+    // `health`), so a new GOVT_SPEND_DEMAND leg would read zero.
+    .find(
+      {},
+      {
+        projection: {
+          countryId: 1,
+          "spending.byCategory": 1,
+          economicFactors: 1,
+          currencyCode: 1,
+          gdp: 1,
+          gdpSmoothed: 1,
+        },
+      }
+    )
+    .toArray();
   const initialReads = Promise.all([
     allSectorsRead,
     macroMetricsCollection(db)
       .find(
         {},
         {
+          batchSize: 10_000,
           projection: {
             "economic.gdpGrowth.value": 1,
             // Household Ledger signals (used only when householdConsumptionEnabled)
@@ -322,56 +396,17 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
         }
       )
       .toArray(),
-    corporationsCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            _id: 1,
-            marketingBudget: 1,
-            "bankCharter.status": 1,
-            "bankCharter.totalLoans": 1,
-            "bankCharter.currency": 1,
-            liquidCapital: 1,
-            headquartersState: 1,
-            countryOwnerId: 1,
-            countryId: 1,
-            liquidCurrencyCode: 1,
-            internalSupplyPolicy: 1,
-            totalShares: 1,
-            // An unconfigured subsidiary can inherit its parent's group policy.
-            // Personal-only share registers cannot establish that ownership link.
-            shareholders: {
-              $cond: {
-                if: {
-                  $or: [
-                    { $ne: [{ $ifNull: ["$internalSupplyPolicy", null] }, null] },
-                    { $gt: [{ $size: { $ifNull: ["$shareholders.corporationId", []] } }, 0] },
-                  ],
-                },
-                then: {
-                  $map: {
-                    input: { $ifNull: ["$shareholders", []] },
-                    as: "holder",
-                    in: { corporationId: "$$holder.corporationId", shares: "$$holder.shares" },
-                  },
-                },
-                else: "$$REMOVE",
-              },
-            },
-          },
-        }
-      )
-      .toArray(),
+    allCorporationsRead,
     centralBanksCollection(db)
       .find({})
       .project<Pick<CentralBank, "_id" | "countryId" | "primeRate">>({ countryId: 1, primeRate: 1 })
       .toArray(),
     statesCollection(db)
-      .find({}, { projection: { _id: 1, countryId: 1, gdp: 1, population: 1 } })
+      .find({}, { batchSize: 10_000, projection: { _id: 1, countryId: 1, gdp: 1, population: 1 } })
       .toArray(),
     bondsCollection(db)
       .find(recentDebtIssuanceFilter(turn), {
+        batchSize: 8_000,
         projection: {
           issuerType: 1,
           countryId: 1,
@@ -381,24 +416,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
         },
       })
       .toArray(),
-    federalBudgetCollection(db)
-      // Project the WHOLE category map, not named paths. A pinned projection
-      // silently strips legs added later (and alternate spellings like
-      // `health`), so a new GOVT_SPEND_DEMAND leg would read zero.
-      .find(
-        {},
-        {
-          projection: {
-            countryId: 1,
-            "spending.byCategory": 1,
-            economicFactors: 1,
-            currencyCode: 1,
-            gdp: 1,
-            gdpSmoothed: 1,
-          },
-        }
-      )
-      .toArray(),
+    federalBudgetsRead,
     exchangeRatesCollection(db)
       .find({})
       .project<Pick<ExchangeRate, "_id" | "currencyCode" | "rate">>({ currencyCode: 1, rate: 1 })
@@ -411,23 +429,54 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
       .toArray(),
     readPreviousCommodityPrices(db, turn),
     stateBudgetsCollection(db)
-      .find({}, { projection: { stateId: 1, stateGdp: 1 } })
+      .find({}, { batchSize: 10_000, projection: { stateId: 1, stateGdp: 1 } })
       .toArray(),
-    gameStateCollection(db).findOne(
-      { _id: "current" },
-      {
-        projection: {
-          preset: 1,
-          currentYear: 1,
-          stateGdpAnchoredDemand: 1,
-          hardwareInputReliefStartTurn: 1,
-          worldEpochId: 1,
-        },
-      }
-    ),
+    presetStateRead,
   ]);
   const tradeContextRead = Promise.allSettled([
     loadCommodityTradeContext(db, turn, initialReads),
+  ]).then(([result]) => result);
+  // Start epoch/mode-dependent reads as soon as config + gameState resolve,
+  // overlapping with the heavier initialReads collections.
+  const configAndStateRead = Promise.all([ledgerConfigRead, marketSystemModeRead, presetStateRead]);
+  const householdConsumptionEnabledRead = ledgerConfigRead.then(getHouseholdConsumptionEnabled);
+  const financialDemandRead = Promise.all([
+    householdConsumptionEnabledRead,
+    allCorporationsRead,
+    federalBudgetsRead,
+  ]).then(([enabled, corps, budgets]) =>
+    enabled
+      ? Promise.allSettled([loadFinancialCrisisDemand(db, turn, corps, budgets)]).then(
+          ([result]) => result
+        )
+      : null
+  );
+  const electricityNetworkRead = Promise.allSettled([
+    configAndStateRead.then(([, mode, state]) =>
+      marketAtLeast(mode, "ledger") && state?.worldEpochId
+        ? producerEconomyTurnsCollection<{ _id: string; electricityNetwork?: ElectricityNetwork }>(
+            db
+          )
+            .findOne(
+              { _id: `${state.worldEpochId}:${turn}` },
+              { projection: { electricityNetwork: 1 } }
+            )
+            .then((frozen) => frozen?.electricityNetwork)
+        : undefined
+    ),
+  ]).then(([result]) => result);
+  const producerPathRead = configAndStateRead.then(([config, , state]) =>
+    readCommodityPriceProducerPath(db, {
+      worldEpoch: state?.worldEpochId,
+      turn,
+      liveFromTurn: config?.producerMarketLiveFromTurn,
+      allowUnclaimedLegacy: config?.simTurnPhaseMode === "macro-only",
+    })
+  );
+  const fundedOutcomeRead = Promise.allSettled([
+    Promise.all([producerPathRead, presetStateRead]).then(([path, state]) =>
+      path === "funded" ? loadFundedCommodityOutcomes(db, state?.worldEpochId, turn) : null
+    ),
   ]).then(([result]) => result);
   const [
     allSectors,
@@ -446,34 +495,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
   const ledgerConfig = await ledgerConfigRead;
   const marketSystemMode = await marketSystemModeRead;
   const plantsLedgerEnabled = marketAtLeast(marketSystemMode, "plants");
-  const householdConsumptionEnabled = await getHouseholdConsumptionEnabled(ledgerConfig);
-  const financialDemandRead = householdConsumptionEnabled
-    ? Promise.allSettled([
-        loadFinancialCrisisDemand(db, turn, allCorporations, federalBudgets),
-      ]).then(([result]) => result)
-    : null;
-  const electricityNetworkRead = Promise.allSettled([
-    marketAtLeast(marketSystemMode, "ledger") && presetState?.worldEpochId
-      ? producerEconomyTurnsCollection<{ _id: string; electricityNetwork?: ElectricityNetwork }>(db)
-          .findOne(
-            { _id: `${presetState.worldEpochId}:${turn}` },
-            { projection: { electricityNetwork: 1 } }
-          )
-          .then((frozen) => frozen?.electricityNetwork)
-      : undefined,
-  ]).then(([result]) => result);
-
-  const producerPathRead = readCommodityPriceProducerPath(db, {
-    worldEpoch: presetState?.worldEpochId,
-    turn,
-    liveFromTurn: ledgerConfig?.producerMarketLiveFromTurn,
-    allowUnclaimedLegacy: ledgerConfig?.simTurnPhaseMode === "macro-only",
-  });
-  const fundedOutcomeRead = Promise.allSettled([
-    producerPathRead.then((path) =>
-      path === "funded" ? loadFundedCommodityOutcomes(db, presetState?.worldEpochId, turn) : null
-    ),
-  ]).then(([result]) => result);
+  const householdConsumptionEnabled = await householdConsumptionEnabledRead;
   const countryTiers = await countryTiersRead;
   if (countryTiers.status === "rejected") throw countryTiers.reason;
   const countries = countryTiers.value.registeredIds;
