@@ -106,6 +106,7 @@ const policies = [
   // Guard a row used by live balance calculations.
   {
     collection: "corporationHistory",
+    batchLimit: 60_000,
     timeKey: "turn",
     windowTurns: 168,
     mode: RetentionMode.ARCHIVE_DELETE_GUARD,
@@ -114,6 +115,7 @@ const policies = [
   },
   {
     collection: "portfolioHistory",
+    batchLimit: 10_000,
     timeKey: "turn",
     windowTurns: 168,
     mode: RetentionMode.ARCHIVE_DELETE_GUARD,

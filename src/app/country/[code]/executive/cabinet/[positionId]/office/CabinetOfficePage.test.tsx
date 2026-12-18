@@ -140,6 +140,14 @@ describe("CabinetOfficePage tabs", () => {
     expect(screen.queryByRole("button", { name: "Programs" })).toBeNull();
   });
 
+  it("shows 0/4 charges on v2 when all v2 charges are spent even if legacy ministerialActions is non-zero", () => {
+    office.positionId = "secretary_of_labor";
+    office.cabinetVersion = "v2";
+    office.resetCabinetActions = { charges: 0, nextRechargeTurn: 20, actions: [], active: [] };
+    render(<CabinetOfficePage />);
+    expect(screen.getByText(/^0\/4 /)).toBeTruthy();
+  });
+
   it("explains unavailable v2 state without displaying legacy orders or charges", () => {
     office.cabinetVersion = "v2";
     render(<CabinetOfficePage />);

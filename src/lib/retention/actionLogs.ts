@@ -10,7 +10,7 @@ import {
   type ActionLogArchive,
 } from "@/lib/db/repositories/actionLogArchives";
 import { retentionArchiveLocation, uploadVerifiedArchive, type R2ArchiveLocation } from "@/lib/r2";
-import { archivedDeletionFilter } from "./rules/archivedDeletionFilter";
+import { buildArchivedDeletionFilter } from "./rules/archivedDeletionFilter";
 
 const MIN_AGE_MS = 30 * 86_400_000;
 const PART_ROWS = 128;
@@ -67,7 +67,13 @@ export async function archiveOldActionLogs(
     turn: { $lt: opts.cutoff },
   };
   if (opts.cutoff <= 0)
-    return { candidates: 0, deleted: 0, actionArchiveKeys: [], reclaimedBytes: 0 };
+    return {
+      candidates: 0,
+      deleted: 0,
+      actionArchiveKeys: [],
+      reclaimedBytes: 0,
+      comparisonDeferred: 0,
+    };
   const raw = actionLogsCollection<Document>(db);
   const rowLimit = retentionConfig.actionLogRowsPerPass();
   const groups = await raw
@@ -136,10 +142,21 @@ export async function archiveOldActionLogs(
   let deleted = 0;
   let eligible = 0;
   let reclaimedBytes = 0;
+  let comparisonDeferred = 0;
   for (const rows of groupsByIdentity.values()) {
     for (let offset = 0; offset < rows.length; offset += PART_ROWS) {
-      const part = rows.slice(offset, offset + PART_ROWS);
-      if (part.length < PART_MIN_ROWS) continue;
+      const candidates = rows.slice(offset, offset + PART_ROWS);
+      if (candidates.length < PART_MIN_ROWS) continue;
+      eligible += candidates.length;
+      if (opts.dryRun) continue;
+
+      const comparison = buildArchivedDeletionFilter(filter, candidates);
+      const part = comparison.includedSnapshots;
+      comparisonDeferred += comparison.deferredCount;
+      if (part.length < PART_MIN_ROWS) {
+        comparisonDeferred += part.length;
+        continue;
+      }
       const bytes = part.reduce((total, row) => total + BSON.calculateObjectSize(row), 0);
       const identity = part[0];
       const dates = part.map((row) => row.createdAt.getTime());
@@ -160,16 +177,13 @@ export async function archiveOldActionLogs(
           result: pick(row.result, RESULT),
         })),
       };
-      eligible += part.length;
-      if (opts.dryRun) continue;
-
-      const published = await publishActionArchivePart(db, filter, part, manifest, key);
+      const published = await publishActionArchivePart(db, comparison.filter, part, manifest, key);
       deleted += part.length;
       reclaimedBytes += bytes - published.packedBytes;
       actionArchiveKeys.push(published.objectKey);
     }
   }
-  return { candidates: eligible, deleted, actionArchiveKeys, reclaimedBytes };
+  return { candidates: eligible, deleted, actionArchiveKeys, reclaimedBytes, comparisonDeferred };
 }
 
 async function publishActionArchivePart(
@@ -209,10 +223,7 @@ async function publishActionArchivePart(
         { session }
       );
       if (receipt.deletedCount !== 1) throw new Error("Action log archive reservation expired");
-      const result = await actionLogsCollection<Document>(db).deleteMany(
-        archivedDeletionFilter(filter, part),
-        { session }
-      );
+      const result = await actionLogsCollection<Document>(db).deleteMany(filter, { session });
       if (result.deletedCount !== part.length)
         throw new Error("Action log batch changed during archival");
       await actionLogArchivesCollection(db).insertOne(manifest, { session });

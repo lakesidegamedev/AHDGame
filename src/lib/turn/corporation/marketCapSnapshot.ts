@@ -706,6 +706,9 @@ export async function snapshotMarketCap(
         ...(dividendIncomeReceivedByCorpId?.get(s.corpId.toString())
           ? { dividendIncomeReceived: dividendIncomeReceivedByCorpId.get(s.corpId.toString()) }
           : {}),
+        ...(s.sectorRevenueByTypeState?.length
+          ? { sectorRevenueByTypeState: s.sectorRevenueByTypeState }
+          : {}),
         createdAt: now,
       };
     });
