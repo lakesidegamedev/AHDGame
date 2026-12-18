@@ -231,7 +231,9 @@ describe("processCrisisTurn", () => {
     });
     const userId = new ObjectId();
     const chars = db.collection("characters").find();
-    chars.toArray.mockResolvedValue([{ userId }]);
+    chars.toArray.mockResolvedValue([
+      { _id: new ObjectId(), userId, currentOffice: { type: "governor" } },
+    ]);
     const { logWireEvent } = await import("@/lib/wireEvent");
     const { createNotifications } = await import("@/lib/notifications");
     await processCrisisTurn(db as unknown as Db, 10, 1960);

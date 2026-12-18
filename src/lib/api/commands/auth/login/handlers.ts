@@ -44,6 +44,7 @@ import { decideSupersededLogin, SIGN_IN_UNAVAILABLE_MESSAGE } from "@/lib/auth/a
 import { startLakesideHop } from "@/lib/auth/centralLogin/hop";
 import { loginDestination } from "@/lib/auth/lakesideLoginReturn";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { refreshNotificationSummaryIfStale } from "@/lib/notifications/summaryService";
 import type { Document } from "mongodb";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { activityLogCollection } from "@/lib/db/repositories/activityLog";
@@ -405,6 +406,12 @@ export async function POST(request: Request) {
       observedAt,
       source: "login",
     });
+
+    // Refresh the 6-hour DeepSeek notification briefing if stale on login.
+    void refreshNotificationSummaryIfStale(db, user._id, {
+      now: observedAt,
+      reason: "login",
+    }).catch(() => {});
 
     recordAudit({
       source: "api",

@@ -23,6 +23,17 @@ export interface ModNote {
   createdAt: Date;
 }
 
+export interface UserNotificationSummary {
+  headline: string;
+  bullets: string[];
+  actionCount: number;
+  unreadCount: number;
+  sourceFingerprint: string;
+  model: string;
+  generatedAt: Date;
+  nextRefreshAt: Date;
+}
+
 export interface User {
   /**
    * Coarse first-party record of where the account came from (referring
@@ -262,6 +273,10 @@ export interface User {
    * Configured by ops/admin (same human, multiple site accounts).
    */
   notificationBundleUserIds?: ObjectId[];
+  /** Cached DeepSeek / local digest of recent notifications, refreshed every 6h for 24h-active logins. */
+  notificationSummary?: UserNotificationSummary;
+  /** Short-lived lock preventing duplicate summary generation across concurrent requests. */
+  notificationSummaryLockUntil?: Date;
   /** Structured mod notes with attribution, replaces legacy modNote string. */
   modNotes?: ModNote[];
   /** When moderator role was assigned. */

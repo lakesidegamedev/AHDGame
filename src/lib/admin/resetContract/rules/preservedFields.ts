@@ -150,6 +150,10 @@ export const USER_FIELD_CONTRACT: PreservedFieldContract = Object.freeze({
   actionsViewMode: keep(PREFERENCE),
   corpOverviewMode: keep(PREFERENCE),
   notificationPreferences: keep(PREFERENCE),
+  notificationSummary: clear("Cached briefing describes notifications from the old world."),
+  notificationSummaryLockUntil: clear(
+    "Transient refresh lock for the old world's notification briefing."
+  ),
   referredBy: keep(REFERRAL),
   referralCount: keep(REFERRAL),
   referralContestCount: keep(REFERRAL),
