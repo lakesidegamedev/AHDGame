@@ -288,6 +288,39 @@ describe("BoardTab", () => {
     });
   });
 
+  it("opens the Director desk on load when deep-linked as board chair", async () => {
+    const chairData = makeBoardData({
+      boardChairSeat: 0,
+      board: makeBoardData().board.map((seat, idx) =>
+        idx === 0
+          ? {
+              ...seat,
+              directorCharacterId: "me",
+              directorName: "Avery Lane",
+              upForElection: false,
+              status: "Active",
+              compensation: 600,
+            }
+          : seat
+      ),
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(chairData) })
+    );
+    render(
+      <BoardTab
+        corporation={corporation as never}
+        corpId="c1"
+        isCeo={false}
+        myCharacterId="me"
+        onRefresh={vi.fn()}
+        initialSubTab="director"
+      />
+    );
+    expect(await screen.findByRole("button", { name: "Approve salary" })).toBeTruthy();
+  });
+
   it("hides the Director desk from a seated director who is not the board chair", async () => {
     const data = makeBoardData({
       boardChairSeat: 0,

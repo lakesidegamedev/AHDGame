@@ -1,7 +1,7 @@
 "use client";
 
 import { WikiHelpLink } from "@/components/wiki/WikiHelpLink";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   MONEY_PERIODS,
@@ -42,6 +42,7 @@ import {
 } from "@/lib/corporations/rules/autopilotBudgetRule";
 import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencies";
 import { computeIncomeStatementWaterfall } from "@/lib/corporations/rules/incomeStatementWaterfall";
+import { fetchJson } from "@/lib/observability/fetchJson";
 import type { CorporationDetail, Financials } from "../CorporationPageTypes";
 import {
   bondCouponNote,
@@ -110,6 +111,23 @@ interface CeoBudgetPanelProps {
   setEditRdBudget: (val: string) => void;
   saving: boolean;
   onSaveSettings: () => void;
+  /** Corporation id for the board chair lookup behind the salary hint. */
+  corpId?: string;
+  /** Viewer's character id, matched against the board seats. */
+  myCharacterId?: string | null;
+  /** Opens the Board tab at the seats or Director desk sub-tab. */
+  onOpenBoard?: (sub: "seats" | "director") => void;
+}
+
+/** The slice of the board payload needed to point the CEO at the pay control. */
+interface BoardPayRoute {
+  boardChairSeat: number | null;
+  board: Array<{
+    seat: number;
+    directorCharacterId: string | null;
+    directorName: string | null;
+  }>;
+  boardChairVoteResolvesTurn?: number | null;
 }
 
 const PERIOD_OPTIONS = MONEY_PERIODS.map((p) => ({ value: p, label: MONEY_PERIOD_LABEL[p] }));
@@ -135,8 +153,27 @@ export default function CeoBudgetPanel({
   setEditRdBudget,
   saving,
   onSaveSettings,
+  corpId,
+  myCharacterId,
+  onOpenBoard,
 }: CeoBudgetPanelProps) {
   const [periodView, setPeriodView] = useState<MoneyPeriod>("turn");
+  const [boardPayRoute, setBoardPayRoute] = useState<BoardPayRoute | null>(null);
+
+  useEffect(() => {
+    if (!corpId) return;
+    let cancelled = false;
+    fetchJson<BoardPayRoute>(`/api/corporations/${corpId}/board`, { feature: "ceo-pay-route" })
+      .then((data) => {
+        if (!cancelled) setBoardPayRoute(data);
+      })
+      .catch(() => {
+        // The generic route hint still names where the board sets pay.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [corpId]);
   const [drafts, setDrafts] = useState<Partial<Record<BudgetKey, string>>>({});
   const money = useCorpMoney(corporation.liquidCurrencyCode, corporation.countryId);
   // Falls back to the HQ country's currency when the payload has no code, and
@@ -171,6 +208,43 @@ export default function CeoBudgetPanel({
     rd: corporation.rdBudget ?? 0,
   };
   const ceoSalary = Math.max(0, corporation.ceoSalary ?? 0);
+  const viewerCharacterId = myCharacterId ?? corporation.ceoCharacterId ?? null;
+  const chairSeatRow =
+    boardPayRoute?.boardChairSeat != null
+      ? boardPayRoute.board.find((seat) => seat.seat === boardPayRoute.boardChairSeat)
+      : undefined;
+  const viewerIsChair =
+    viewerCharacterId != null && chairSeatRow?.directorCharacterId === viewerCharacterId;
+  const viewerIsDirector =
+    viewerCharacterId != null &&
+    (boardPayRoute?.board.some((seat) => seat.directorCharacterId === viewerCharacterId) ?? false);
+  const hasSeatedDirector =
+    boardPayRoute?.board.some((seat) => Boolean(seat.directorName)) ?? false;
+  const ceoPayRouteNote = (() => {
+    if (!boardPayRoute) {
+      return "Only the board chair can change it. Seated directors elect the chair in Board > Seats, and the chair sets pay in Board > Director desk, under CEO compensation.";
+    }
+    if (viewerIsChair) {
+      return "You are the board chair. Set or approve your own pay in Board > Director desk, under CEO compensation.";
+    }
+    if (chairSeatRow?.directorName) {
+      const seatNote = viewerIsDirector
+        ? "You hold a board seat and can vote in the chair vote."
+        : "To vote, run for a seat there first.";
+      return `The board chair, ${chairSeatRow.directorName}, sets the pay. Only the chair can use the Director desk to approve it. Seated directors elect the chair in Board > Seats, and a chair vote stays open for at least 6 turns. ${seatNote}`;
+    }
+    if (hasSeatedDirector) {
+      const voteNote = viewerIsDirector
+        ? "You hold a board seat, so you can vote for a chair in Board > Seats."
+        : "Directors vote for the chair in Board > Seats. To vote, run for a seat there first.";
+      const openNote =
+        boardPayRoute.boardChairVoteResolvesTurn != null
+          ? ` The current chair vote closes at turn ${boardPayRoute.boardChairVoteResolvesTurn}.`
+          : "";
+      return `No one is board chair yet. ${voteNote} A chair vote stays open for at least 6 turns.${openNote}`;
+    }
+    return "No one is board chair yet and no directors are seated. Shareholders elect directors in Board > Seats, then the seated directors elect the chair there.";
+  })();
   const dirty = (Object.keys(daily) as BudgetKey[]).some((k) => daily[k] !== stored[k]);
 
   // Overhead cap: marketing + logistics + R&D + CEO salary may not pass 150% of
@@ -476,6 +550,21 @@ export default function CeoBudgetPanel({
           pct={pctOfRevenue(ceoSalary)}
           note={`Set by the board. Capped at 1.25x revenue (${money.fmt(scale(maxCeoSalary))}${suffix})`}
         />
+        <tr>
+          <td
+            colSpan={4}
+            className="border-b border-card-border/60 py-2 pl-4 pr-2 text-body-sm text-muted"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span>{ceoPayRouteNote}</span>
+              {onOpenBoard && (
+                <SmallButton onClick={() => onOpenBoard(viewerIsChair ? "director" : "seats")}>
+                  {viewerIsChair ? "Open Director desk" : "Open Seats & elections"}
+                </SmallButton>
+              )}
+            </div>
+          </td>
+        </tr>
         <StatementLine
           indent
           label="Total overhead"

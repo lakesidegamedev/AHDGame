@@ -33,11 +33,19 @@ interface BoardTabProps {
   isCeo: boolean;
   myCharacterId: string | null;
   onRefresh: () => void;
+  /** Deep-link target for the sub-tab (used by the CEO pay route hint). */
+  initialSubTab?: BoardSubTab;
 }
 
-type BoardSubTab = "seats" | "ceo" | "agenda" | "audit" | "director";
+export type BoardSubTab = "seats" | "ceo" | "agenda" | "audit" | "director";
 
-export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh }: BoardTabProps) {
+export default function BoardTab({
+  corporation,
+  corpId,
+  myCharacterId,
+  onRefresh,
+  initialSubTab,
+}: BoardTabProps) {
   const t = useTranslations("corporations.board");
   const tRef = useRef(t);
   useEffect(() => {
@@ -48,7 +56,7 @@ export default function BoardTab({ corporation, corpId, myCharacterId, onRefresh
   const [boardData, setBoardData] = useState<BoardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ message: string; variant: ToastVariant } | null>(null);
-  const [activeSubTab, setActiveSubTab] = useState<BoardSubTab>("seats");
+  const [activeSubTab, setActiveSubTab] = useState<BoardSubTab>(initialSubTab ?? "seats");
   const [runningFor, setRunningFor] = useState<number | null>(null);
   const [votingFor, setVotingFor] = useState<string | null>(null);
   const [withdrawingCandidacy, setWithdrawingCandidacy] = useState(false);
