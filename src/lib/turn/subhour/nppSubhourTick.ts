@@ -35,6 +35,7 @@ const GROUP_PHASES = {
     "nppCapitalActions",
     "equityLiquidity",
     "staleCandidateCleanup",
+    "worldEventsMaintenance",
   ],
   groupA: ["nppCorporateAttacks", "nppUnionBehavior"],
   groupB: [
@@ -318,6 +319,11 @@ export async function runNppSubhourTick(
         await (await import("@/lib/elections/scheduling")).cleanupStaleElectionCandidates(gameNow);
         return { completed: true };
       },
+      worldEventsMaintenance: async () => ({
+        expiredModifiers: await (
+          await import("@/lib/events/substrate/countryModifiers")
+        ).sweepExpiredCountryModifiers(database, turn),
+      }),
       generateChallengers: async () => ({
         generated: await (
           await import("@/lib/turn/npp/challengerSupply")
