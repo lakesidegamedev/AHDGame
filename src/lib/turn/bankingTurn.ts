@@ -713,6 +713,13 @@ async function runBankingTurn(
     summary.deadBankRecoveredToInsurer = deadBankResult.recoveredToInsurer;
     steps.mark("deadBankLoans");
 
+    // The levy writes only its own charter fields and the federal budget, none
+    // of which the serialized cash-move stages touch, so it runs beside them.
+    const bankLevy = universalTaxesEnabled()
+      ? timedBankingStage(db, turn, "bankLevy", () => sweepCharteredBankLevy(db, turn))
+      : undefined;
+    if (bankLevy) void bankLevy.catch(() => undefined);
+
     await timedBankingStage(db, turn, "interbank", () =>
       serviceInterbankAndCbMargin(db, turn, summary, policy.propTrading, cbById)
     );
@@ -726,20 +733,15 @@ async function runBankingTurn(
         await processBankTreasuryTurn(db, turn, policy);
       });
     }
-
-    if (universalTaxesEnabled()) {
-      await timedBankingStage(db, turn, "bankLevy", async () => {
-        await sweepCharteredBankLevy(db, turn);
-      });
-    }
-
-    // What this pass leaves behind for the repair queue. Reported on the turn
-    // summary so a half-applied move shows up in phase results the same turn,
-    // not when somebody thinks to open the admin page.
     steps.mark("bankTreasury");
-    summary.unfinishedSettlements = await bankMoneyMovesCollection<Document>(db).countDocuments({
+
+    // The repair-queue count must see interbank and treasury receipts land, but
+    // the levy never writes bankMoneyMoves, so the count overlaps it.
+    const unfinishedCount = bankMoneyMovesCollection<Document>(db).countDocuments({
       status: "partial",
     });
+    await bankLevy;
+    summary.unfinishedSettlements = await unfinishedCount;
     steps.mark("unfinishedCount");
 
     return summary;
