@@ -480,6 +480,48 @@
       "remaining": "Still owed",
       "collectedTurn": "Last collection turn",
       "withheld": "Withheld at sale"
+    },
+    "timeline": {
+      "title": "My Timeline",
+      "subtitle": "Upcoming deadlines, projects, and market milestones as of turn {turn}.",
+      "refresh": "Refresh",
+      "refreshing": "Refreshing...",
+      "signInRequired": "Sign in to view your timeline.",
+      "loadError": "Could not load your timeline right now.",
+      "empty": "No active deadlines or milestones match these filters.",
+      "actNow": "Take action",
+      "viewDetails": "View details",
+      "summaryTotal": "Tracked items",
+      "summaryActionRequired": "Action needed",
+      "summaryInProgress": "Underway",
+      "summaryStalled": "Stalled",
+      "summaryCompleted": "Completed",
+      "filterRole": "Role",
+      "filterCategory": "Activity",
+      "filterStatus": "Status",
+      "filterCorporation": "Corporation",
+      "allRoles": "All roles",
+      "allCategories": "All activity",
+      "allStatuses": "All statuses",
+      "allCorporations": "All corporations",
+      "roles": {
+        "personal": "Character & Party",
+        "office": "Public Office",
+        "corporation": "Corporation"
+      },
+      "categories": {
+        "politics": "Politics & Elections",
+        "markets": "Markets & Finance",
+        "construction": "Construction & Launches",
+        "government": "Government Operations"
+      },
+      "statuses": {
+        "action_required": "Action needed",
+        "in_progress": "Underway",
+        "waiting": "Waiting",
+        "stalled": "Stalled",
+        "completed": "Completed"
+      }
     }
   }
 }
