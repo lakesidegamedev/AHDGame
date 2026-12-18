@@ -15,7 +15,7 @@ import { randomBytes } from "crypto";
 import type { Db } from "mongodb";
 import { rollback as rollbackSnapshot, snapshot, ensureBackupIndexes } from "./backup";
 import { evaluateGuards, readTurnLock, type GuardOutcome, type TurnLockState } from "./guards";
-import { redactRemediationValue } from "./redact";
+import { redactRemediationValue } from "./inspect";
 import {
   checkToken,
   consumeToken,

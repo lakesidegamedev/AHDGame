@@ -19,7 +19,7 @@ import { createHash } from "crypto";
 import type { Db, Filter, Document } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { AdhocSpec, Defect, DetectResult, HealPlan, HealResult, VerifyResult } from "./types";
-import { redactRemediationNotes, redactRemediationValue } from "./redact";
+import { redactRemediationNotes, redactRemediationValue } from "./inspect";
 
 /**
  * Collections the ad-hoc path may never touch. The ledger's own tables are
