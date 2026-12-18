@@ -96,7 +96,9 @@ export async function loadOppositionRoles(
   // below, instead of one `find({ countryId })` per country inside the
   // opposition resolvers.
   const [coalitions, officials, partyDocs] = await Promise.all([
-    coalitionsCollection(db).find({ countryId: { $in: countryIds } }).toArray(),
+    coalitionsCollection(db)
+      .find({ countryId: { $in: countryIds } })
+      .toArray(),
     sharedRows?.officials ??
       (await getElectedOfficialsCollection(db))
         .find(

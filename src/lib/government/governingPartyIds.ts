@@ -27,13 +27,14 @@ export async function resolveGoverningPartyIdsFromDocuments(
     return new Set([governingPartyId, ...explicitPartners]);
   }
 
-  const byCountry =
-    coalitions?.filter((coalition) => coalition.countryId === countryId) ??
-    (await coalitionsCollection(db).find({ countryId }).toArray());
-
   const coalitionId = govFormation?.coalitionId;
   if (coalitionId != null) {
-    const coalition = byCountry.find((row) => row.sequentialId === coalitionId);
+    const coalition = coalitions
+      ? coalitions.find((row) => row.countryId === countryId && row.sequentialId === coalitionId)
+      : await coalitionsCollection(db).findOne({
+          sequentialId: coalitionId,
+          countryId,
+        });
     if (coalition?.members?.length) {
       return new Set([
         governingPartyId,
@@ -45,6 +46,9 @@ export async function resolveGoverningPartyIdsFromDocuments(
   // Some minority formations store their supporting bloc only in `coalitions`.
   // A coalition led by the governing party is part of the government; an
   // opposition-led coalition is not.
+  const byCountry = coalitions
+    ? coalitions.filter((coalition) => coalition.countryId === countryId)
+    : await coalitionsCollection(db).find({ countryId }).toArray();
   const governingCoalition = byCountry.find(
     (coalition) =>
       coalition.members?.length > 0 &&
