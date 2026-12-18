@@ -40,6 +40,7 @@ export function renderSharePurchaseModalView(context: SharePurchaseModalViewCont
     corpLimitAfterEscrow,
     corporation,
     crossOwnershipCapMsg,
+    crossOwnershipReview,
     dialogProps,
     error,
     estimatedFxFeeAnchor,
@@ -262,6 +263,12 @@ export function renderSharePurchaseModalView(context: SharePurchaseModalViewCont
                       status={stakeReviewStatus}
                     />
                   )}
+                {mode === "float" && atMarketSide === "buy" && buyAsCorp && (
+                  <CrossOwnershipReviewNote
+                    review={crossOwnershipReview}
+                    targetName={corporation.name}
+                  />
+                )}
               </div>
             )}
             {myHoldingTerms &&
@@ -535,6 +542,32 @@ export function renderSharePurchaseModalView(context: SharePurchaseModalViewCont
       )}
     </>
   );
+}
+
+function CrossOwnershipReviewNote({
+  review,
+  targetName,
+}: {
+  review: SharePurchaseModalViewContext["crossOwnershipReview"];
+  targetName: string;
+}) {
+  const t = useTranslations("corporations.stakeReview");
+  if (!review) return null;
+  const text =
+    review.status === "cleared" && review.resolvedBy === "authority"
+      ? t("clearedCeiling", {
+          maxShares: review.maxShares,
+          currentShares: review.currentShares,
+          remainingShares: review.remainingShares,
+          targetName,
+        })
+      : review.status === "pending"
+        ? t("pendingCeiling", { maxShares: review.maxShares, targetName })
+        : review.status === "blocked"
+          ? t("blockedCeiling", { maxShares: review.maxShares, targetName })
+          : null;
+  if (!text) return null;
+  return <p className="mt-2 text-body-sm font-medium text-foreground">{text}</p>;
 }
 
 function StakeReviewAction({

@@ -7,7 +7,10 @@
       "cleared": "This stake is already cleared. Use Buy to place the trade.",
       "notRequired": "This stake does not need review. Use Buy to place the trade.",
       "case": "Share-stake request: up to {shares, number} shares ({stake, number, percent} of the company). The buying group has {marketShare, number, percent} of the {sector} market.",
-      "noDefault": "No trade can use this clearance until the Attorney General rules. There is no automatic decision."
+      "noDefault": "No trade can use this clearance until the Attorney General rules. There is no automatic decision.",
+      "clearedCeiling": "The Attorney General cleared your corporation to hold up to {maxShares, number} shares in {targetName}. It already holds {currentShares, number}, so you can buy up to {remainingShares, number} more.",
+      "pendingCeiling": "Your request to hold up to {maxShares, number} shares in {targetName} is awaiting an Attorney General decision.",
+      "blockedCeiling": "The Attorney General blocked a request to hold up to {maxShares, number} shares in {targetName}."
     },
     "arrears": {
       "title": "Cash arrears",
