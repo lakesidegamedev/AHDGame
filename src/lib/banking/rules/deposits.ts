@@ -3,12 +3,9 @@
  * moves a player's savings pointer; the banking turn moves the household cash.
  */
 import { clampWithUpperPriority as clamp } from "@/lib/numeric/rules";
+import type { ConfidenceBand } from "@/lib/banking/rules/confidence";
 
-/**
- * Base share of externalBroadMoney each deposit-taking bank attracts when its
- * deposit rate carries exactly the average competitor premium over the
- * central-bank savings APY.
- */
+/** Base share of externalBroadMoney at the average competitor's rate premium. */
 export const NPC_DEPOSIT_BASE_SHARE = 0.08;
 
 /** Per-bank cap on NPC deposit share of externalBroadMoney. */
@@ -17,16 +14,21 @@ export const NPC_DEPOSIT_MAX_SHARE_PER_BANK = 0.25;
 /** Total NPC share captured by all private banks combined. */
 export const NPC_DEPOSIT_MAX_TOTAL_SHARE = 0.6;
 
-/**
- * Floor (percentage points) on the peer-average premium used as the premium
- * ratio denominator, so a near-zero spread across banks cannot explode the
- * share multiplier.
- */
+/** Floor on the peer-average premium so a near-zero spread cannot explode the ratio. */
 export const NPC_DEPOSIT_APY_COMPARISON_FLOOR = 0.5;
+
+/** Share multiplier by published confidence band; an unscored bank counts as green. */
+export const NPC_DEPOSIT_CONFIDENCE_FACTOR: Readonly<Record<ConfidenceBand, number>> = {
+  green: 1,
+  amber: 0.5,
+  red: 0,
+};
 
 export type NpcDepositBankInput = {
   bankId: string;
   effectiveDepositRatePercent: number;
+  /** Published confidence band; a bank not yet scored counts as green. */
+  confidenceBand?: ConfidenceBand;
 };
 
 export type NpcDepositShare = {
@@ -36,23 +38,13 @@ export type NpcDepositShare = {
 };
 
 /**
- * Each bank's raw share scales with its deposit-rate premium over the CB
- * savings APY, measured against the average premium its competitors offer:
+ * A bank's share grows with its deposit rate against the average competitor
+ * premium over the CB savings APY, and shrinks with its confidence band:
  *
- *   premium_i = depositRate_i - cbApy
- *   meanPremium = mean(premium_i) across the currency's deposit takers
- *   share_i = clamp(0.08 * (1 + premium_i / max(meanPremium, 0.5)), 0, 0.25)
+ *   share = clamp(0.08 * (1 + (rate - cbApy) / max(meanPremium, 0.5)) * band, 0, 0.25)
  *
- * The premium is divided by the peer average, not by the CB APY itself. When
- * the CB savings APY sits near its floor, dividing by it made every bank that
- * beat it by a point or two hit the per-bank cap, so every bank received the
- * same share and deposit rates stopped competing. Measuring against the peer
- * average keeps the comparison relative at any rate level: a bank paying more
- * than its competitors takes a larger share, one paying less takes a smaller
- * share, and one paying below the CB APY takes none once its ratio passes -1.
- *
- * When the sum across banks exceeds {@link NPC_DEPOSIT_MAX_TOTAL_SHARE}, every
- * share is scaled down proportionally.
+ * The peer-average denominator keeps the comparison relative at any rate
+ * level. Shares scale down proportionally above the total cap.
  */
 export function computeNpcDepositShare(
   banks: readonly NpcDepositBankInput[],
@@ -71,8 +63,9 @@ export function computeNpcDepositShare(
 
   const raw: NpcDepositShare[] = banks.map((bank, index) => {
     const premiumRatio = premiums[index] / denom;
+    const bandFactor = NPC_DEPOSIT_CONFIDENCE_FACTOR[bank.confidenceBand ?? "green"] ?? 1;
     const share = clamp(
-      NPC_DEPOSIT_BASE_SHARE * (1 + premiumRatio),
+      NPC_DEPOSIT_BASE_SHARE * (1 + premiumRatio) * bandFactor,
       0,
       NPC_DEPOSIT_MAX_SHARE_PER_BANK
     );
