@@ -347,7 +347,8 @@ function coalesceFundedBuilds(
   let pressure: Map<string, number> | undefined;
   const turn = frozen.request.turn;
   const now = new Date(frozen.createdAt);
-  for (const target of frozen.targets) {
+  for (let i = 0; i < frozen.targets.length; i++) {
+    const target = frozen.targets[i];
     const materialQueue = (
       fields[target.sectorId]?.materialCapexClosing as
         { buildQueue?: ClosingCapacity["state"]["buildQueue"] } | undefined
@@ -452,13 +453,15 @@ function indexClosingProducers(frozen: FrozenProducerTurn) {
       outputStock: Producer["outputStock"][number][];
     }
   >();
-  for (const producer of frozen.result.producers) {
+  const producers = frozen.result.producers;
+  for (let i = 0; i < producers.length; i++) {
+    const producer = producers[i];
     results.set(producer.id, producer);
     closingInventories.set(producer.id, {
       worldEpoch: frozen.worldEpoch,
       turn: frozen.request.turn,
-      inputStock: [...producer.inputStock],
-      outputStock: [...producer.outputStock],
+      inputStock: producer.inputStock.slice(),
+      outputStock: producer.outputStock.slice(),
     });
   }
   return { results, closingInventories };
@@ -567,10 +570,26 @@ async function verifyPhysicalTargets(
   const turn = frozen.request.turn;
   // Projected reads verify sectors and frozen owners before any cash lands.
   const sectors = corporateSectorsCollection(db);
+  const sectorObjectIds: ObjectId[] = new Array(frozen.targets.length);
+  const seenCorpIds = new Set<string>();
+  const corpObjectIds: ObjectId[] = [];
+  const addCorp = (id: string) => {
+    if (seenCorpIds.has(id)) return;
+    seenCorpIds.add(id);
+    corpObjectIds.push(new ObjectId(id));
+  };
+  for (let i = 0; i < frozen.targets.length; i++) {
+    sectorObjectIds[i] = new ObjectId(frozen.targets[i].sectorId);
+    addCorp(frozen.targets[i].corporationId);
+  }
+  for (let i = 0; i < frozen.bindings.length; i++) {
+    const binding = frozen.bindings[i];
+    if (binding.kind === "corporation") addCorp(binding.corporationId);
+  }
   const [existing, corporations] = await Promise.all([
     readSectorSnapshots(
       sectors.find<Buffer>(
-        { _id: { $in: frozen.targets.map((t) => new ObjectId(t.sectorId)) } },
+        { _id: { $in: sectorObjectIds } },
         {
           raw: true,
           projection: {
@@ -594,29 +613,19 @@ async function verifyPhysicalTargets(
       )
     ),
     corporationsCollection(db)
-      .find(
-        {
-          _id: {
-            $in: [
-              ...new Set([
-                ...frozen.targets.map((target) => target.corporationId),
-                ...frozen.bindings.flatMap((binding) =>
-                  binding.kind === "corporation" ? [binding.corporationId] : []
-                ),
-              ]),
-            ].map((id) => new ObjectId(id)),
-          },
-        },
-        { projection: { _id: 1 }, batchSize: 5000 }
-      )
+      .find({ _id: { $in: corpObjectIds } }, { projection: { _id: 1 }, batchSize: 5000 })
       .toArray(),
   ]);
-  const byId = new Map(existing.map((sector) => [sector._id.toHexString(), sector]));
-  const existingCorporations = new Set(corporations.map((corp) => corp._id.toHexString()));
+  const byId = new Map<string, CorporateSector>();
+  for (let i = 0; i < existing.length; i++) byId.set(existing[i]._id.toHexString(), existing[i]);
+  const existingCorporations = new Set<string>();
+  for (let i = 0; i < corporations.length; i++)
+    existingCorporations.add(corporations[i]._id.toHexString());
   const { results, closingInventories } = indexClosingProducers(frozen);
   const turnWarnings: string[] = [];
   const ownersByFrozenOwner = new Map<string, Set<string>>();
-  for (const target of frozen.targets) {
+  for (let i = 0; i < frozen.targets.length; i++) {
+    const target = frozen.targets[i];
     const sector = byId.get(target.sectorId);
     const prior = sector?.producerSettlement;
     if (!sector || (prior && (prior.worldEpoch !== frozen.worldEpoch || prior.turn > turn)))
@@ -689,7 +698,7 @@ async function verifyPhysicalTargets(
     // already settling this turn; otherwise the cash has nowhere to go.
     if (currentOwners.size !== 1)
       throw new Error(`Dissolved producer owner ${frozenOwner} has no single cash target`);
-    const currentOwner = [...currentOwners][0];
+    const currentOwner = currentOwners.values().next().value!;
     const frozenBinding = frozen.bindings.find(
       (binding) => binding.kind === "corporation" && binding.corporationId === frozenOwner
     );
@@ -1144,14 +1153,13 @@ export async function settleProducerTurn(
         if (!fields?.idleSectorPublication) return fields;
         const { sectorIds, openingTurn, buildFactor } = fields.idleSectorPublication;
         if (sectorIds) {
-          const targetIds = new Set(payload.targets.map(({ sectorId }) => sectorId));
-          fields.idleSectorPublication = {
-            sectorIds: sectorIds
-              .split(",")
-              .filter((id) => !targetIds.has(id))
-              .join(","),
-            openingTurn,
-          };
+          const targetIds = new Set<string>();
+          for (let i = 0; i < payload.targets.length; i++)
+            targetIds.add(payload.targets[i].sectorId);
+          const parts = sectorIds.split(",");
+          const kept: string[] = [];
+          for (let i = 0; i < parts.length; i++) if (!targetIds.has(parts[i])) kept.push(parts[i]);
+          fields.idleSectorPublication = { sectorIds: kept.join(","), openingTurn };
         } else fields.idleSectorPublication = { sectorIds, openingTurn };
         coalesceFundedBuilds(fields, payload, verification, buildFactor);
         return fields;
@@ -1162,7 +1170,7 @@ export async function settleProducerTurn(
       const encoding = encodeReceiptAsync(payload, undefined, {
         timings,
         trustedPlain: true,
-        stageBatchSize: 64,
+        stageBatchSize: 8,
         sectorTailFields: tail,
         onCompressedBatch: async (chunks) => {
           if (activeStages++ === 0) stageStarted = performance.now();
