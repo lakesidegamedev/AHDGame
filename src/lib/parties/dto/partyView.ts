@@ -188,6 +188,8 @@ export interface CommitteeMember {
   sequentialId?: number;
   name: string;
   avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
 }
 
 export interface CommitteeCandidate {
@@ -195,6 +197,9 @@ export interface CommitteeCandidate {
   characterId: string;
   sequentialId?: number;
   characterName: string;
+  avatarUrl?: string | null;
+  borderKey?: string | null;
+  tintColor?: string | null;
   voteCount: number;
   isCurrentCommittee: boolean;
 }
@@ -252,6 +257,9 @@ export interface NationalCandidate {
   characterId: string;
   sequentialId?: number;
   characterName: string;
+  avatarUrl?: string | null;
+  borderKey?: string | null;
+  tintColor?: string | null;
   voteCount: number;
   isCurrentHolder: boolean;
 }
