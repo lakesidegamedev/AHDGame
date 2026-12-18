@@ -46,11 +46,11 @@ it("rounds fractional market share values cleanly for narrow cells", () => {
         {
           stateId: "OH",
           stateName: "Ohio",
-          sectorType: "telecom",
-          sectorLabel: "Telecom",
+          sectorType: "telecommunications",
+          sectorLabel: "Telecommunications",
         } as SectorData
       }
-      corporation={{ _id: "corp", name: "Ohio Bell", liquidCurrencyCode: "USD" }}
+      corporation={{ _id: "corp", name: "Example Corp", liquidCurrencyCode: "USD" }}
       ceo={null}
       market={{ marketShare: 46.51234 } as Market}
       corpHref="/corporation/corp"

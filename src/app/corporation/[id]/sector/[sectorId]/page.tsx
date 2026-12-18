@@ -926,7 +926,7 @@ export default function SectorDetailPage() {
                       unsoldUnits={plants.unsoldUnits ?? 0}
                       supplies={commodities?.supplies ?? []}
                       operatingProfitDaily={financials?.profit ?? null}
-                      deliveryLimited={(plants.deliveryLimitedFraction ?? 0) >= 0.05}
+                      deliveryLimited={(plants.truth?.deliveryLimitedFraction ?? 0) >= 0.05}
                       market={market}
                       liquidCurrencyCode={corporation.liquidCurrencyCode}
                       onOpenPricing={

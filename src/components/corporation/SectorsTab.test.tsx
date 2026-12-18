@@ -771,8 +771,20 @@ describe("SectorsTab primary action placement", () => {
         {...baseProps}
         isCeo
         sectors={[
-          sector({ _id: "win", stateName: "Texas", displayName: "Texas Grid", profit: 1200 }),
-          sector({ _id: "lose", stateName: "Ohio", displayName: "Ohio Telecom", profit: -800 }),
+          sector({
+            _id: "win",
+            sectorType: "manufacturing",
+            stateName: "Texas",
+            displayName: "Region Grid",
+            profit: 1200,
+          }),
+          sector({
+            _id: "lose",
+            sectorType: "telecommunications",
+            stateName: "Ohio",
+            displayName: "Region Telecom",
+            profit: -800,
+          }),
         ]}
       />
     );
@@ -781,6 +793,6 @@ describe("SectorsTab primary action placement", () => {
     fireEvent.click(screen.getByRole("button", { name: /Highest first/ }));
     const list = screen.getByRole("list", { name: "Sectors list" });
     const items = within(list).getAllByRole("listitem");
-    expect(items[0]!.textContent).toContain("Ohio Telecom");
+    expect(items[0]!.textContent).toContain("Region Telecom");
   });
 });
