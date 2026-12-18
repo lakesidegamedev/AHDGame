@@ -49,15 +49,8 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * Compute how personal trust in the whipper, party memory, and ideological/district
- * clash alter an NPP's willingness to obey a party whip (NPP engine 7).
- *
- * Example: a right-wing Southern Democrat whipped FOR a left-wing bill has a large
- * positive `ideologyDistrictClash` (ideology and home district both pull AGAINST),
- * so they resist the whip by default. If they strongly like/trust the person
- * whipping or hold strong positive party memory, personal trust can pull them
- * across on a close bill. If the whipper previously burned them or repeatedly
- * forced hard whips against their district, they defy the whip.
+ * Compute how personal trust in the whipper, party memory, and ideological or
+ * district clash adjust NPP whip compliance under engine 7.
  */
 export function computeWhipTrustContext(input: WhipTrustInput): WhipTrustResult {
   const whipSign = input.whipDirection === "for" ? 1 : -1;

@@ -41,6 +41,7 @@ vi.mock("./npp/endorsements", () => ({
 }));
 vi.mock("./npp/billVoting", () => ({ processBillVoting: vi.fn(async () => 0) }));
 vi.mock("./npp/stateBillVoting", () => ({ processStateBillVoting: vi.fn(async () => 0) }));
+vi.mock("./npp/settleNppDeals", () => ({ settleExpiredNppDeals: vi.fn(async () => 0) }));
 
 import { processNPPTurn } from "./nppBehavior";
 

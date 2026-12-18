@@ -36,7 +36,7 @@ export function NppDealsPanel({ nppId, nppName }: { nppId: string; nppName: stri
   const [feedback, setFeedback] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
 
   async function reload() {
-    const res = await fetch(`/api/npps/${nppId}/deals`, { cache: "no-store" });
+    const res = await fetch(`/api/npps/${nppId}/direct-action?view=deals`, { cache: "no-store" });
     if (!res.ok) return;
     const data = (await res.json()) as DealsView;
     setView(data);
@@ -47,7 +47,7 @@ export function NppDealsPanel({ nppId, nppName }: { nppId: string; nppName: stri
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/npps/${nppId}/deals`, { cache: "no-store" })
+    fetch(`/api/npps/${nppId}/direct-action?view=deals`, { cache: "no-store" })
       .then((res) => (res.ok ? (res.json() as Promise<DealsView>) : null))
       .then((data) => {
         if (cancelled || !data) return;
@@ -74,11 +74,11 @@ export function NppDealsPanel({ nppId, nppName }: { nppId: string; nppName: stri
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/npps/${nppId}/deals`, {
+      const res = await fetch(`/api/npps/${nppId}/direct-action`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          mode: "propose",
+          action: "propose_deal",
           askKind: "bill_vote",
           askTargetId: askBillId,
           askDirection,
@@ -109,10 +109,10 @@ export function NppDealsPanel({ nppId, nppName }: { nppId: string; nppName: stri
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/npps/${nppId}/deals`, {
+      const res = await fetch(`/api/npps/${nppId}/direct-action`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "fulfill" }),
+        body: JSON.stringify({ action: "fulfill_deal" }),
       });
       const body = (await res.json()) as { settled?: boolean; error?: string };
       if (!res.ok || body.error) {

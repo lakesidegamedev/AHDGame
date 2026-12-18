@@ -665,7 +665,9 @@ export default async function NppProfilePage({ params }: PageProps) {
                   className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950/40 px-3 py-2 text-body-sm"
                 >
                   <span className="text-zinc-200">{event.summary}</span>
-                  <span className={`shrink-0 font-mono text-xs ${toneText(toneForDelta(weight))}`}>
+                  <span
+                    className={`shrink-0 font-mono text-caption ${toneText(toneForDelta(weight))}`}
+                  >
                     {weight >= 0 ? `+${weight}` : weight} (T{event.turn})
                   </span>
                 </div>
@@ -680,7 +682,7 @@ export default async function NppProfilePage({ params }: PageProps) {
             <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-body-sm">
               <div className="rounded-lg border border-zinc-800 bg-zinc-950/30 p-3">
                 <p
-                  className={`text-xs font-semibold uppercase tracking-wider mb-1 ${toneText("gain")}`}
+                  className={`text-caption font-semibold uppercase tracking-wider mb-1 ${toneText("gain")}`}
                 >
                   Trusted Allies
                 </p>
@@ -699,7 +701,7 @@ export default async function NppProfilePage({ params }: PageProps) {
               </div>
               <div className="rounded-lg border border-zinc-800 bg-zinc-950/30 p-3">
                 <p
-                  className={`text-xs font-semibold uppercase tracking-wider mb-1 ${toneText("loss")}`}
+                  className={`text-caption font-semibold uppercase tracking-wider mb-1 ${toneText("loss")}`}
                 >
                   Active Grievances
                 </p>
