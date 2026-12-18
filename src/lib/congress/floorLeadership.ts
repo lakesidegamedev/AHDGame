@@ -54,6 +54,14 @@ export function seatedPlayerFloorLeader(db: Db, chamber: FloorChamber): Promise<
   return seatedPlayerForCongressRole(db, chamber, floorVoteLeaderRole(chamber));
 }
 
+/** Bump the chamber leader's floor vote revision for a vacant-seat opening. */
+export async function bumpFloorVoteRevision(db: Db, chamber: FloorChamber): Promise<void> {
+  await congressLeadersCollection(db).updateOne(
+    { role: floorVoteLeaderRole(chamber) },
+    { $inc: { floorVoteRevision: 1 } }
+  );
+}
+
 /** Open exactly the waiting stage, preserving the completed origin tally. */
 export function floorOpeningFields(bill: Bill, now: Date, currentTurn: number): Partial<Bill> {
   const end = new Date(now.getTime() + 24 * 60 * 60 * 1000);
