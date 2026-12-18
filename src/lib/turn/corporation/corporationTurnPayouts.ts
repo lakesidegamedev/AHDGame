@@ -2,7 +2,7 @@ import { logger } from "@/lib/observability/logger";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 /** Closing steps of the corporation turn: capacity notices, audits, dividends, payouts and subsidiary upkeep. */
 import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
-import type { GameState } from "@/lib/db/types";
+import type { Character, GameState } from "@/lib/db/types";
 import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
@@ -315,7 +315,7 @@ async function settleCorporationTurnPayoutsWork(
   }
   const businessAcumenTask = (async () => {
     if (ceoBestMarginById.size === 0) return;
-    const acumenOps: AnyBulkWriteOperation[] = [];
+    const acumenOps: AnyBulkWriteOperation<Character>[] = [];
     for (const { id, margin } of ceoBestMarginById.values()) {
       acumenOps.push({
         updateOne: {
