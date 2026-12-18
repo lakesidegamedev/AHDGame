@@ -9,6 +9,7 @@ import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { PoliticalParty } from "@/lib/db/types/party";
+import type { Coalition } from "@/lib/db/types/coalition";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { ParliamentaryGovernment } from "@/lib/db/types/parliamentaryGovernment";
 import { type CountryId } from "@/lib/constants/countries";
@@ -49,7 +50,9 @@ export async function resolveOppositionLeaderFromState(
     GovernmentFormation,
     "governingPartyId" | "coalitionPartyIds" | "coalitionId"
   > | null,
-  parlGov: Pick<ParliamentaryGovernment, "governingPartyId"> | null
+  parlGov: Pick<ParliamentaryGovernment, "governingPartyId"> | null,
+  /** Preloaded coalition docs; when set the per-country coalition reads are skipped. */
+  coalitions?: ReadonlyArray<Coalition>
 ): Promise<ResolvedOppositionLeader | null> {
   const govPartyId = govFormation?.governingPartyId ?? parlGov?.governingPartyId ?? null;
   if (!govPartyId) return null;
@@ -58,9 +61,10 @@ export async function resolveOppositionLeaderFromState(
     db,
     countryId,
     govFormation,
-    parlGov
+    parlGov,
+    coalitions
   );
-  return resolveOppositionLeader(db, countryId, seatsByParty, govPartyIds, partyBySeq);
+  return resolveOppositionLeader(db, countryId, seatsByParty, govPartyIds, partyBySeq, coalitions);
 }
 
 /**
