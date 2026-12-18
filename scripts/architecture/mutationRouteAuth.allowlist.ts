@@ -36,6 +36,8 @@ export const PUBLIC_MUTATION_ROUTES: Record<string, string> = {
     "Machine call authorised by a constant-time bearer secret check in the route.",
   "src/app/api/suggestions/route.ts POST":
     "Public suggestion form; rate limited, session read only for attribution.",
+  "src/app/api/webhooks/apple-iap/route.ts POST":
+    "Apple App Store Server Notifications V2 webhook; authenticated by verifying Apple x5c certificate chain and ES256 JWS signature.",
   "src/app/api/wiki/report/route.ts POST":
     "Public wiki error report; rate limited, session read only for attribution.",
 };
