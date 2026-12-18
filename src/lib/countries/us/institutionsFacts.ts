@@ -139,6 +139,8 @@ export const US_CONFIG: CountryConfig = {
       labelPlural: "Lieutenant Governors",
       isExecutive: false,
       isSubNational: true,
+      actionBonus: 0,
+      partyStrengthWeight: 0,
     },
     {
       key: "stateSenate",
