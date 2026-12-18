@@ -21,6 +21,8 @@ export interface CompiledQuoteBook {
   laneSupplyAfter: number[];
 }
 
+const EMPTY_DEMAND_OWNERS: ReadonlyMap<string, ReadonlyMap<number, number>> = new Map();
+
 export function compileLaneQuoteBooks(
   demandBooks: QuoteVolumes,
   supplyBooks: ReadonlyMap<string, { levels: ReadonlyMap<number, number>; sortedPrices: number[] }>
@@ -29,54 +31,72 @@ export function compileLaneQuoteBooks(
   for (const [lane, supply] of supplyBooks) {
     const demand = demandBooks.get(lane);
     const demandPrices = demand?.sortedPrices ?? [];
-    const demandVolumes = Float64Array.from(demandPrices, (price) => demand!.levels.get(price)!);
+    const demandLen = demandPrices.length;
+    const demandVolumes = new Float64Array(demandLen);
+    if (demand) {
+      const dLevels = demand.levels;
+      for (let i = 0; i < demandLen; i++) demandVolumes[i] = dLevels.get(demandPrices[i])!;
+    }
     const supplyPrices = supply.sortedPrices;
-    const supplyVolumes = Float64Array.from(supplyPrices, (price) => supply.levels.get(price)!);
-    const nonNegativeSupply = supplyVolumes.every((units) => units >= 0);
-    const scalarSupplyExact =
-      supplyVolumes.every(Number.isSafeInteger) &&
-      supplyVolumes.reduce((sum, units) => sum + units, 0) <= Number.MAX_SAFE_INTEGER;
-    const demandAfter = new Float64Array(demandPrices.length + 1);
-    const supplyBefore = new Float64Array(supplyPrices.length + 1);
-    const supplyAfter = new Float64Array(supplyPrices.length + 1);
+    const supplyLen = supplyPrices.length;
+    const supplyVolumes = new Float64Array(supplyLen);
+    const sLevels = supply.levels;
+    let nonNegativeSupply = true;
+    let allSafeInt = true;
+    let totalSupply = 0;
+    for (let i = 0; i < supplyLen; i++) {
+      const units = sLevels.get(supplyPrices[i])!;
+      supplyVolumes[i] = units;
+      if (units < 0) nonNegativeSupply = false;
+      if (!Number.isSafeInteger(units)) allSafeInt = false;
+      totalSupply += units;
+    }
+    const scalarSupplyExact = allSafeInt && totalSupply <= Number.MAX_SAFE_INTEGER;
+    const demandAfter = new Float64Array(demandLen + 1);
+    const supplyBefore = new Float64Array(supplyLen + 1);
+    const supplyAfter = new Float64Array(supplyLen + 1);
     let maxPositiveDemandPrice = 0;
-    for (let i = demandPrices.length - 1; i >= 0; i--) {
+    for (let i = demandLen - 1; i >= 0; i--) {
       const units = demandVolumes[i];
       demandAfter[i] = demandAfter[i + 1] + units;
       if (units > 0 && demandPrices[i] > maxPositiveDemandPrice)
         maxPositiveDemandPrice = demandPrices[i];
     }
-    for (let i = 0; i < supplyPrices.length; i++)
-      supplyBefore[i + 1] = supplyBefore[i] + supplyVolumes[i];
-    for (let i = supplyPrices.length - 1; i >= 0; i--)
-      supplyAfter[i] = supplyAfter[i + 1] + supplyVolumes[i];
-    const laneCandidates: number[] = [];
-    const laneDemandIndices: number[] = [];
-    const laneSupplyBefore: number[] = [];
-    const laneSupplyTied: number[] = [];
-    const laneSupplyAfter: number[] = [];
+    for (let i = 0; i < supplyLen; i++) supplyBefore[i + 1] = supplyBefore[i] + supplyVolumes[i];
+    for (let i = supplyLen - 1; i >= 0; i--) supplyAfter[i] = supplyAfter[i + 1] + supplyVolumes[i];
+    const maxCand = demandLen + supplyLen;
+    const laneCandidates = new Array<number>(maxCand);
+    const laneDemandIndicesRaw = new Int32Array(maxCand);
+    const laneSupplyBefore = new Array<number>(maxCand);
+    const laneSupplyTied = new Array<number>(maxCand);
+    const laneSupplyAfter = new Array<number>(maxCand);
+    let candCount = 0;
     let di = 0;
     let si = 0;
-    while (di < demandPrices.length || si < supplyPrices.length) {
+    while (di < demandLen || si < supplyLen) {
       const price =
-        si >= supplyPrices.length ||
-        (di < demandPrices.length && demandPrices[di] < supplyPrices[si])
+        si >= supplyLen || (di < demandLen && demandPrices[di] < supplyPrices[si])
           ? demandPrices[di]
           : supplyPrices[si];
-      laneCandidates.push(price);
-      laneDemandIndices.push(di);
-      laneSupplyBefore.push(supplyBefore[si]);
-      laneSupplyTied.push(supplyPrices[si] === price ? supplyVolumes[si] : 0);
-      laneSupplyAfter.push(supplyAfter[si]);
+      laneCandidates[candCount] = price;
+      laneDemandIndicesRaw[candCount] = di;
+      laneSupplyBefore[candCount] = supplyBefore[si];
+      laneSupplyTied[candCount] = supplyPrices[si] === price ? supplyVolumes[si] : 0;
+      laneSupplyAfter[candCount] = supplyAfter[si];
+      candCount++;
       if (demandPrices[di] === price) di++;
       if (supplyPrices[si] === price) si++;
     }
+    laneCandidates.length = candCount;
+    laneSupplyBefore.length = candCount;
+    laneSupplyTied.length = candCount;
+    laneSupplyAfter.length = candCount;
     compiled.set(lane, {
       demandPrices,
       demandVolumes,
       demandAfter,
       maxPositiveDemandPrice,
-      demandOwners: demand?.owners ?? new Map(),
+      demandOwners: demand?.owners ?? EMPTY_DEMAND_OWNERS,
       supplyPrices,
       supplyVolumes,
       nonNegativeSupply,
@@ -84,7 +104,7 @@ export function compileLaneQuoteBooks(
       supplyBefore,
       supplyAfter,
       laneCandidates,
-      laneDemandIndices: Int32Array.from(laneDemandIndices),
+      laneDemandIndices: laneDemandIndicesRaw.subarray(0, candCount),
       laneSupplyBefore,
       laneSupplyTied,
       laneSupplyAfter,
@@ -153,12 +173,25 @@ export function highestLaneBidExcept(book: CompiledQuoteBook, sellerAccountId: s
   return 0;
 }
 
+function demandIndex(book: CompiledQuoteBook, price: number): number {
+  let lo = 0;
+  let hi = book.demandPrices.length;
+  const prices = book.demandPrices;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (prices[mid] < price) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 function supplyIndex(book: CompiledQuoteBook, price: number): number {
   let lo = 0;
   let hi = book.supplyPrices.length;
+  const prices = book.supplyPrices;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    if (book.supplyPrices[mid] < price) lo = mid + 1;
+    if (prices[mid] < price) lo = mid + 1;
     else hi = mid;
   }
   return lo;
@@ -192,7 +225,10 @@ type LaneQuoteScan = {
   ownUnits: number;
   flags: number;
   input: LaneQuoteRequest["input"];
-  floorVolumes: ReturnType<typeof lookup>;
+  floorReach: number;
+  floorBefore: number;
+  floorTied: number;
+  floorAfter: number;
   reference: number;
   anchor: number;
   minAskFloor: number;
@@ -223,31 +259,76 @@ export function quoteProducerOnLaneBook(
   return "unitPrice" in quote ? quote : finishQuote(quote);
 }
 
+function pushAnchor(
+  scan: LaneQuoteScan,
+  price: number,
+  anchors: Float64Array,
+  pos: number
+): number {
+  if (price < scan.effectiveFloor || price > scan.ceiling) return pos;
+  anchors[pos] = price;
+  if (price === scan.effectiveFloor) {
+    anchors[pos + 1] = scan.floorReach;
+    anchors[pos + 2] = scan.floorBefore;
+    anchors[pos + 3] = scan.floorTied;
+    anchors[pos + 4] = scan.floorAfter;
+  } else {
+    const { book, demandAfter } = scan;
+    const d = demandIndex(book, price);
+    const s = supplyIndex(book, price);
+    anchors[pos + 1] = demandAfter[d];
+    anchors[pos + 2] = book.supplyBefore[s];
+    anchors[pos + 3] = book.supplyPrices[s] === price ? book.supplyVolumes[s] : 0;
+    anchors[pos + 4] = book.supplyAfter[s];
+  }
+  return pos + 5;
+}
+
 export function quoteProducersOnLaneBooks(
   requests: readonly LaneQuoteRequest[],
   native: NativeBatchQuote
 ): Quote[] {
+  const n = requests.length;
   const candidateOffsets = new Map<CompiledQuoteBook, number>();
   const demandOffsets = new Map<Float64Array, number>();
-  const candidates: number[] = [];
+  let candidatesBuf = new Float64Array(4096);
+  let candLen = 0;
   let demandSize = 0;
-  const jobs: number[] = [];
-  const anchors: number[] = [];
-  const prepared = requests.map((request) => {
-    const quote = prepareLaneQuote(request);
-    if ("unitPrice" in quote) return quote;
+  const jobsBuf = new Float64Array(n * 11);
+  let jobsLen = 0;
+  const anchorsBuf = new Float64Array(n * 20);
+  let anchorsLen = 0;
+  const prepared = new Array<Quote | LaneQuoteScan>(n);
+  for (let r = 0; r < n; r++) {
+    const quote = prepareLaneQuote(requests[r]);
+    prepared[r] = quote;
+    if ("unitPrice" in quote) continue;
     const { book, demandAfter, lo, hi, units, variable, fixed, ownPrice, ownUnits, flags } = quote;
     let candidate = candidateOffsets.get(book);
     if (candidate === undefined) {
-      candidateOffsets.set(book, (candidate = candidates.length / 5));
-      for (let i = 0; i < book.laneCandidates.length; i++) {
-        candidates.push(
-          book.laneCandidates[i],
-          book.laneDemandIndices[i],
-          book.laneSupplyBefore[i],
-          book.laneSupplyTied[i],
-          book.laneSupplyAfter[i]
-        );
+      const cLen = book.laneCandidates.length;
+      const needed = candLen + cLen * 5;
+      if (needed > candidatesBuf.length) {
+        let nextCap = candidatesBuf.length * 2;
+        while (nextCap < needed) nextCap *= 2;
+        const nextBuf = new Float64Array(nextCap);
+        nextBuf.set(candidatesBuf.subarray(0, candLen));
+        candidatesBuf = nextBuf;
+      }
+      candidate = candLen / 5;
+      candidateOffsets.set(book, candidate);
+      const lc = book.laneCandidates;
+      const ldi = book.laneDemandIndices;
+      const lsb = book.laneSupplyBefore;
+      const lst = book.laneSupplyTied;
+      const lsa = book.laneSupplyAfter;
+      for (let i = 0; i < cLen; i++) {
+        candidatesBuf[candLen] = lc[i];
+        candidatesBuf[candLen + 1] = ldi[i];
+        candidatesBuf[candLen + 2] = lsb[i];
+        candidatesBuf[candLen + 3] = lst[i];
+        candidatesBuf[candLen + 4] = lsa[i];
+        candLen += 5;
       }
     }
     let demandStart = demandOffsets.get(demandAfter);
@@ -255,61 +336,49 @@ export function quoteProducersOnLaneBooks(
       demandOffsets.set(demandAfter, (demandStart = demandSize));
       demandSize += demandAfter.length;
     }
-    const anchorStart = anchors.length / 5;
-    visitAnchors(quote, (...row) => anchors.push(...row));
-    jobs.push(
-      candidate + lo,
-      candidate + hi,
-      demandStart,
-      anchorStart,
-      anchors.length / 5,
-      units,
-      variable,
-      fixed,
-      ownPrice,
-      ownUnits,
-      flags
-    );
-    return quote;
-  });
+    const anchorStart = anchorsLen / 5;
+    anchorsLen = pushAnchor(quote, quote.reference, anchorsBuf, anchorsLen);
+    anchorsLen = pushAnchor(quote, quote.anchor, anchorsBuf, anchorsLen);
+    anchorsLen = pushAnchor(quote, quote.minAskFloor, anchorsBuf, anchorsLen);
+    anchorsLen = pushAnchor(quote, quote.ceiling, anchorsBuf, anchorsLen);
+    jobsBuf[jobsLen] = candidate + lo;
+    jobsBuf[jobsLen + 1] = candidate + hi;
+    jobsBuf[jobsLen + 2] = demandStart;
+    jobsBuf[jobsLen + 3] = anchorStart;
+    jobsBuf[jobsLen + 4] = anchorsLen / 5;
+    jobsBuf[jobsLen + 5] = units;
+    jobsBuf[jobsLen + 6] = variable;
+    jobsBuf[jobsLen + 7] = fixed;
+    jobsBuf[jobsLen + 8] = ownPrice;
+    jobsBuf[jobsLen + 9] = ownUnits;
+    jobsBuf[jobsLen + 10] = flags;
+    jobsLen += 11;
+  }
   // Copy each distinct demand curve once into the final native buffer.
   const demand = new Float64Array(demandSize);
   for (const [curve, offset] of demandOffsets) demand.set(curve, offset);
-  const result = jobs.length
+  const result = jobsLen
     ? native(
-        Float64Array.from(candidates),
+        candidatesBuf.subarray(0, candLen),
         demand,
-        Float64Array.from(jobs),
-        Float64Array.from(anchors),
+        jobsBuf.subarray(0, jobsLen),
+        anchorsBuf.subarray(0, anchorsLen),
         ASK_BUYER_TIE_PROFIT_SHARE
       )
     : new Float64Array(0);
   let index = 0;
-  return prepared.map((quote) => {
-    if ("unitPrice" in quote) return quote;
-    const scores = result.subarray(index, (index += 9));
-    return finishQuote(
-      quote,
-      scores.length === 9 && Number.isFinite(scores[2]) ? scores : undefined
-    );
-  });
-}
-
-function lookup(book: CompiledQuoteBook, demandAfter: Float64Array, price: number) {
-  let d = 0;
-  let end = book.demandPrices.length;
-  while (d < end) {
-    const mid = (d + end) >>> 1;
-    if (book.demandPrices[mid] < price) d = mid + 1;
-    else end = mid;
+  const out = new Array<Quote>(n);
+  for (let r = 0; r < n; r++) {
+    const quote = prepared[r];
+    if ("unitPrice" in quote) {
+      out[r] = quote;
+    } else {
+      const hasScore = index + 9 <= result.length && Number.isFinite(result[index + 2]);
+      out[r] = finishQuote(quote, hasScore ? result : undefined, index);
+      index += 9;
+    }
   }
-  const s = supplyIndex(book, price);
-  return [
-    demandAfter[d],
-    book.supplyBefore[s],
-    book.supplyPrices[s] === price ? book.supplyVolumes[s] : 0,
-    book.supplyAfter[s],
-  ] as const;
+  return out;
 }
 
 function noSaleQuote(minAskFloor: number, breakEven: number | null, noSaleProfit: number): Quote {
@@ -399,8 +468,12 @@ function prepareLaneQuote({
     };
   const candidates = book.laneCandidates;
   const { demandAfter } = laneDemandExcept(book, sellerAccountId);
-  const floorVolumes = lookup(book, demandAfter, effectiveFloor);
-  const floorReach = floorVolumes[0];
+  const fd = demandIndex(book, effectiveFloor);
+  const fs = supplyIndex(book, effectiveFloor);
+  const floorReach = demandAfter[fd];
+  const floorBefore = book.supplyBefore[fs];
+  const floorTied = book.supplyPrices[fs] === effectiveFloor ? book.supplyVolumes[fs] : 0;
+  const floorAfter = book.supplyAfter[fs];
   if (positiveFloorOnly && floorReach === 0)
     return {
       unitPrice: ceiling,
@@ -452,7 +525,10 @@ function prepareLaneQuote({
     ownUnits,
     flags: Number(!!input.competitorsMatch) | (Number(!!input.buyerTieBreak) << 1),
     input,
-    floorVolumes,
+    floorReach,
+    floorBefore,
+    floorTied,
+    floorAfter,
     reference,
     anchor,
     minAskFloor,
@@ -464,21 +540,29 @@ function prepareLaneQuote({
   };
 }
 
-function visitAnchors(scan: LaneQuoteScan, score: Score) {
-  const {
-    reference,
-    anchor,
-    minAskFloor,
-    ceiling,
-    effectiveFloor,
-    floorVolumes,
-    book,
-    demandAfter,
-  } = scan;
-  for (const price of [reference, anchor, minAskFloor, ceiling]) {
-    if (price >= effectiveFloor && price <= ceiling)
-      score(price, ...(price === effectiveFloor ? floorVolumes : lookup(book, demandAfter, price)));
+function visitAnchorPrice(scan: LaneQuoteScan, price: number, score: Score) {
+  if (price < scan.effectiveFloor || price > scan.ceiling) return;
+  if (price === scan.effectiveFloor) {
+    score(price, scan.floorReach, scan.floorBefore, scan.floorTied, scan.floorAfter);
+    return;
   }
+  const { book, demandAfter } = scan;
+  const d = demandIndex(book, price);
+  const s = supplyIndex(book, price);
+  score(
+    price,
+    demandAfter[d],
+    book.supplyBefore[s],
+    book.supplyPrices[s] === price ? book.supplyVolumes[s] : 0,
+    book.supplyAfter[s]
+  );
+}
+
+function visitAnchors(scan: LaneQuoteScan, score: Score) {
+  visitAnchorPrice(scan, scan.reference, score);
+  visitAnchorPrice(scan, scan.anchor, score);
+  visitAnchorPrice(scan, scan.minAskFloor, score);
+  visitAnchorPrice(scan, scan.ceiling, score);
 }
 
 function visitCandidates(scan: LaneQuoteScan, score: Score) {
@@ -514,7 +598,7 @@ function approximateSold(
   );
 }
 
-function finishQuote(scan: LaneQuoteScan, scores?: Float64Array): Quote {
+function finishQuote(scan: LaneQuoteScan, scores?: Float64Array, scoreOffset = 0): Quote {
   const {
     input,
     book,
@@ -525,18 +609,18 @@ function finishQuote(scan: LaneQuoteScan, scores?: Float64Array): Quote {
     ownPrice,
     ownUnits,
     canResolveZeroSales,
-    floorVolumes,
+    floorReach,
+    floorBefore,
     minAskFloor,
     breakEven,
     noSaleProfit,
   } = scan;
-  const floorReach = floorVolumes[0];
   const scalarSupplyExact = book.scalarSupplyExact && Number.isSafeInteger(ownUnits);
-  let bestPrice = scores?.[0] ?? 0;
-  let bestSold = scores?.[1] ?? 0;
-  let bestProfit = scores?.[2] ?? -Infinity;
-  let runnerProfit = scores?.[3] ?? -Infinity;
-  let anySold = scores?.[4] === 1;
+  let bestPrice = scores ? scores[scoreOffset] : 0;
+  let bestSold = scores ? scores[scoreOffset + 1] : 0;
+  let bestProfit = scores ? scores[scoreOffset + 2] : -Infinity;
+  let runnerProfit = scores ? scores[scoreOffset + 3] : -Infinity;
+  let anySold = scores ? scores[scoreOffset + 4] === 1 : false;
   if (!scores)
     visitCandidates(scan, (price, reach, cheaper, tied, above) => {
       const sold = approximateSold(scan, price, reach, cheaper, tied, above);
@@ -555,23 +639,23 @@ function finishQuote(scan: LaneQuoteScan, scores?: Float64Array): Quote {
     // The prefix before our own level is unchanged by exclusion and bounds exact supply below.
     const cheaper =
       ownPrice >= minAskFloor
-        ? floorVolumes[1]
+        ? floorBefore
         : scalarSupplyExact
-          ? floorVolumes[1] - ownUnits
-          : lookup(book, demandAfter, ownPrice)[1];
+          ? floorBefore - ownUnits
+          : book.supplyBefore[supplyIndex(book, ownPrice)];
     if (Number.isFinite(floorReach) && cheaper >= floorReach)
       return noSaleQuote(minAskFloor, breakEven, noSaleProfit);
   }
   if (!scalarSupplyExact && bestProfit - runnerProfit <= 1e-12 && (anySold || floorReach > 0))
     return exactLaneQuote(scan, bestPrice, "reselect");
-  let tiePrice = scores?.[5] ?? bestPrice;
-  let tieSold = scores?.[6] ?? bestSold;
-  let tieProfit = scores?.[7] ?? bestProfit;
-  if (scores && !scalarSupplyExact && scores[8] === 1)
+  let tiePrice = scores ? scores[scoreOffset + 5] : bestPrice;
+  let tieSold = scores ? scores[scoreOffset + 6] : bestSold;
+  let tieProfit = scores ? scores[scoreOffset + 7] : bestProfit;
+  if (scores && !scalarSupplyExact && scores[scoreOffset + 8] === 1)
     return exactLaneQuote(scan, bestPrice, "reselect");
   if (!scores && input.buyerTieBreak) {
     const boundary = bestProfit - Math.abs(bestProfit) * ASK_BUYER_TIE_PROFIT_SHARE;
-    let tieReach = lookup(book, demandAfter, bestPrice)[0];
+    let tieReach = demandAfter[demandIndex(book, bestPrice)];
     let nearBoundary = false;
     visitCandidates(scan, (price, reach, cheaper, tied, above) => {
       const sold = approximateSold(scan, price, reach, cheaper, tied, above);
@@ -614,7 +698,7 @@ function exactLaneQuote(
   let suffixStart = 0;
   const exactAt = (
     price: number,
-    reach = lookup(book, demandAfter, price)[0]
+    reach = demandAfter[demandIndex(book, price)]
   ): ReturnType<typeof quoteProducer> => {
     const length = book.supplyPrices.length;
     if (ownIndex === undefined) {
@@ -699,7 +783,7 @@ function exactLaneQuote(
   );
   if (!input.buyerTieBreak) return best;
   const boundary = best.expectedProfit - Math.abs(best.expectedProfit) * ASK_BUYER_TIE_PROFIT_SHARE;
-  let reach = lookup(book, demandAfter, best.unitPrice)[0];
+  let reach = demandAfter[demandIndex(book, best.unitPrice)];
   score(
     () => boundary,
     (quote, candidateReach) => {
