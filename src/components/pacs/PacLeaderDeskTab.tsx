@@ -317,6 +317,29 @@ export function PacLeaderDeskTab({
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-card-border bg-card px-5 py-3 text-body-sm">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span>
+            <span className="text-muted">Action points: </span>
+            <span className="font-mono font-semibold tabular-nums text-foreground">
+              {group.actionBudget} / {rules.actionBudgetCap}
+            </span>
+            <span className="text-muted"> (+{rules.actionBudgetRegenPerTurn}/turn)</span>
+          </span>
+          <span>
+            <span className="text-muted">Public scrutiny: </span>
+            <span className="font-mono font-semibold tabular-nums text-foreground">
+              {group.scrutiny} / {rules.scrutinyThreshold}
+            </span>
+            <span className="text-muted"> (-{rules.scrutinyDecayPerTurn}/turn)</span>
+          </span>
+        </div>
+        <span className="text-muted">
+          Scrutiny at {rules.scrutinyThreshold} locks ads and lobbying for{" "}
+          {rules.scrutinyRestrictionTurns} turns.
+        </span>
+      </div>
+
       <section className="space-y-3 rounded-xl border border-card-border bg-card p-5">
         <PacSectionHeader
           title="Member payout share"
@@ -367,7 +390,7 @@ export function PacLeaderDeskTab({
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="space-y-4 rounded-xl border border-card-border bg-card p-5">
+        <section className="min-w-0 space-y-4 rounded-xl border border-card-border bg-card p-5">
           <PacSectionHeader
             title="Sway a bill"
             meta={`${rules.swayActionCost} AP · +${rules.scrutinyPerSwayOffer} scrutiny`}
@@ -538,7 +561,7 @@ export function PacLeaderDeskTab({
           </div>
         </section>
 
-        <section className="space-y-4 rounded-xl border border-card-border bg-card p-5">
+        <section className="min-w-0 space-y-4 rounded-xl border border-card-border bg-card p-5">
           <PacSectionHeader
             title="Disclosed campaign ads"
             meta={`+${rules.scrutinyPerAdAction} scrutiny/ad`}
@@ -727,31 +750,68 @@ export function PacLeaderDeskTab({
       </div>
 
       {detail.swayOffers.length > 0 && (
-        <section className="space-y-3 rounded-xl border border-card-border bg-card p-5">
+        <section className="min-w-0 space-y-3 rounded-xl border border-card-border bg-card p-5">
           <PacSectionHeader
             title="Active & recent lobby offers"
             meta={`${detail.swayOffers.length} offer${detail.swayOffers.length === 1 ? "" : "s"}`}
             help="Pending player legislator offers appear here before treasury is debited, alongside active escrow and settled outcomes."
           />
-          <div className="overflow-x-auto">
+          <div className="divide-y divide-card-border md:hidden">
+            {detail.swayOffers.map((offer) => (
+              <div
+                key={offer.offerId}
+                className="space-y-1.5 py-3 first:pt-0 last:pb-0 text-body-sm"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <Link
+                      href={`/congress/bills/${offer.billId}`}
+                      className="font-medium text-primary-ink hover:underline"
+                    >
+                      {offer.billTitle}
+                    </Link>
+                    <div className="mt-0.5 text-muted">
+                      <PacEntityLink
+                        kind={offer.targetKind}
+                        id={offer.targetId}
+                        name={offer.targetName}
+                      />{" "}
+                      ({swayDirectionLabel(offer.direction).toLowerCase()})
+                    </div>
+                  </div>
+                  <span className="shrink-0 font-mono font-semibold tabular-nums text-foreground">
+                    {formatPacMoney(offer.amount, countryId)}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-muted">
+                  <span>{swayModeLabel(offer.mode)}</span>
+                  <span>
+                    <span
+                      className={
+                        offer.status === "broken"
+                          ? "font-medium text-error"
+                          : offer.status === "completed"
+                            ? "font-medium text-success"
+                            : "text-muted"
+                      }
+                    >
+                      {swayStatusLabel(offer.status)}
+                    </span>{" "}
+                    (Turn {offer.resolvedTurn ?? offer.createdTurn})
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full border-collapse text-body-sm">
               <thead>
                 <tr className="border-b border-card-border text-muted">
-                  <th className="py-1.5 pr-3 text-left font-medium uppercase tracking-wider">
-                    Bill
-                  </th>
-                  <th className="px-3 py-1.5 text-left font-medium uppercase tracking-wider">
-                    Legislator
-                  </th>
-                  <th className="px-3 py-1.5 text-left font-medium uppercase tracking-wider">
-                    Terms
-                  </th>
-                  <th className="px-3 py-1.5 text-left font-medium uppercase tracking-wider">
-                    Status
-                  </th>
-                  <th className="py-1.5 pl-3 text-right font-medium uppercase tracking-wider">
-                    Amount
-                  </th>
+                  <th className="py-1.5 pr-3 text-left font-medium">Bill</th>
+                  <th className="px-3 py-1.5 text-left font-medium">Legislator</th>
+                  <th className="px-3 py-1.5 text-left font-medium">Terms</th>
+                  <th className="px-3 py-1.5 text-left font-medium">Status</th>
+                  <th className="py-1.5 pl-3 text-right font-medium">Amount</th>
                 </tr>
               </thead>
               <tbody>
@@ -768,17 +828,17 @@ export function PacLeaderDeskTab({
                         {offer.billTitle}
                       </Link>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2">
+                    <td className="px-3 py-2">
                       <PacEntityLink
                         kind={offer.targetKind}
                         id={offer.targetId}
                         name={offer.targetName}
                       />
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-muted">
+                    <td className="px-3 py-2 text-muted">
                       {swayDirectionLabel(offer.direction)} · {swayModeLabel(offer.mode)}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-muted">
+                    <td className="px-3 py-2 text-muted">
                       <span
                         className={
                           offer.status === "broken"
@@ -791,7 +851,7 @@ export function PacLeaderDeskTab({
                         {swayStatusLabel(offer.status)}
                       </span>{" "}
                       <span className="font-mono tabular-nums">
-                        (T{offer.resolvedTurn ?? offer.createdTurn})
+                        (Turn {offer.resolvedTurn ?? offer.createdTurn})
                       </span>
                     </td>
                     <td className="whitespace-nowrap py-2 pl-3 text-right font-mono font-medium tabular-nums text-foreground">

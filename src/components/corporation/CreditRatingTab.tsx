@@ -575,96 +575,100 @@ export default function CreditRatingTab({
             <RatingScale rating={cr.rating} />
           </div>
           {hint && <p className="pt-1.5 text-body-sm text-muted">{hint}</p>}
-          <table className="mt-2 w-full border-collapse">
-            <thead>
-              <tr>
-                <Th>Component</Th>
-                <Th align="right">Weight</Th>
-                <Th align="right">Score</Th>
-                <Th className="hidden sm:table-cell">Basis</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {(Object.keys(CREDIT_RATING_WEIGHTS) as (keyof typeof CREDIT_RATING_WEIGHTS)[]).map(
-                (key) => {
-                  const value = cr.components[key];
-                  const copy = COMPONENT_COPY[key];
-                  const detail =
-                    key === "debtToEquity"
-                      ? cd?.debtToEquityRatio != null
-                        ? `${cd.debtToEquityRatio.toFixed(2)}x debt to equity`
-                        : null
-                      : key === "interestCoverage"
-                        ? cd?.interestCoverageRatio != null
-                          ? `${cd.interestCoverageRatio.toFixed(1)}x income over coupons`
-                          : cd && cd.annualCouponObligations <= 0
-                            ? "No coupon burden"
-                            : null
-                        : key === "profitability"
-                          ? cd && cd.totalEquity > 0
-                            ? `${((cd.annualIncome / cd.totalEquity) * 100).toFixed(1)}% return on equity`
-                            : null
-                          : `${formatAmount(liquidCapitalAnchor)} cash on hand`;
-                  return (
-                    <tr key={key}>
-                      <Td className="text-foreground" title={copy.hint}>
-                        {copy.label}
-                      </Td>
-                      <Td align="right" className="text-muted">
-                        {Math.round(CREDIT_RATING_WEIGHTS[key] * 100)}%
-                      </Td>
-                      <Td align="right">
-                        <span className="inline-flex items-center gap-2">
-                          {value}
-                          <span
-                            aria-hidden
-                            className="hidden h-1 w-12 overflow-hidden rounded-sm bg-card-elevated sm:inline-block"
-                          >
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead>
+                <tr>
+                  <Th>Component</Th>
+                  <Th align="right">Weight</Th>
+                  <Th align="right">Score</Th>
+                  <Th className="hidden sm:table-cell">Basis</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {(Object.keys(CREDIT_RATING_WEIGHTS) as (keyof typeof CREDIT_RATING_WEIGHTS)[]).map(
+                  (key) => {
+                    const value = cr.components[key];
+                    const copy = COMPONENT_COPY[key];
+                    const detail =
+                      key === "debtToEquity"
+                        ? cd?.debtToEquityRatio != null
+                          ? `${cd.debtToEquityRatio.toFixed(2)}x debt to equity`
+                          : null
+                        : key === "interestCoverage"
+                          ? cd?.interestCoverageRatio != null
+                            ? `${cd.interestCoverageRatio.toFixed(1)}x income over coupons`
+                            : cd && cd.annualCouponObligations <= 0
+                              ? "No coupon burden"
+                              : null
+                          : key === "profitability"
+                            ? cd && cd.totalEquity > 0
+                              ? `${((cd.annualIncome / cd.totalEquity) * 100).toFixed(1)}% return on equity`
+                              : null
+                            : `${formatAmount(liquidCapitalAnchor)} cash on hand`;
+                    return (
+                      <tr key={key}>
+                        <Td className="text-foreground" title={copy.hint}>
+                          {copy.label}
+                        </Td>
+                        <Td align="right" className="text-muted">
+                          {Math.round(CREDIT_RATING_WEIGHTS[key] * 100)}%
+                        </Td>
+                        <Td align="right">
+                          <span className="inline-flex items-center gap-2">
+                            {value}
                             <span
-                              className="block h-full bg-foreground/60"
-                              style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
-                            />
+                              aria-hidden
+                              className="hidden h-1 w-12 overflow-hidden rounded-sm bg-card-elevated sm:inline-block"
+                            >
+                              <span
+                                className="block h-full bg-foreground/60"
+                                style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
+                              />
+                            </span>
                           </span>
-                        </span>
-                      </Td>
-                      <Td className="hidden text-body-sm text-muted sm:table-cell">
-                        {detail ?? ""}
-                      </Td>
-                    </tr>
-                  );
-                }
-              )}
-            </tbody>
-          </table>
+                        </Td>
+                        <Td className="hidden text-body-sm text-muted sm:table-cell">
+                          {detail ?? ""}
+                        </Td>
+                      </tr>
+                    );
+                  }
+                )}
+              </tbody>
+            </table>
+          </div>
         </DenseSection>
 
         {cr.couponRatesByDuration && (
           <DenseSection title="Coupon by maturity" meta={`at ${cr.rating}`}>
-            <table className="w-full max-w-md border-collapse">
-              <thead>
-                <tr>
-                  <Th>Maturity</Th>
-                  <Th align="right">Turns</Th>
-                  <Th align="right">Coupon</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {([96, 240, 336] as const).map((turns) => (
-                  <tr key={turns}>
-                    <Td className="text-foreground">{Math.round(turns / 48)} years</Td>
-                    <Td align="right" className="text-muted">
-                      {turns}
-                    </Td>
-                    <Td align="right">
-                      {(() => {
-                        const rate = cr.couponRatesByDuration?.[turns] ?? cr.effectiveCouponRate;
-                        return isFiniteNumber(rate) ? `${rate.toFixed(2)}%` : "n/a";
-                      })()}
-                    </Td>
+            <div className="overflow-x-auto">
+              <table className="w-full max-w-md border-collapse">
+                <thead>
+                  <tr>
+                    <Th>Maturity</Th>
+                    <Th align="right">Turns</Th>
+                    <Th align="right">Coupon</Th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {([96, 240, 336] as const).map((turns) => (
+                    <tr key={turns}>
+                      <Td className="text-foreground">{Math.round(turns / 48)} years</Td>
+                      <Td align="right" className="text-muted">
+                        {turns}
+                      </Td>
+                      <Td align="right">
+                        {(() => {
+                          const rate = cr.couponRatesByDuration?.[turns] ?? cr.effectiveCouponRate;
+                          return isFiniteNumber(rate) ? `${rate.toFixed(2)}%` : "n/a";
+                        })()}
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </DenseSection>
         )}
 
@@ -785,39 +789,42 @@ export default function CreditRatingTab({
         )}
 
         <DenseSection title="Rating scale" meta="coupon add-on over prime">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                <Th>Rating</Th>
-                <Th align="right">Composite</Th>
-                <Th align="right">Add-on</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {CREDIT_RATING_THRESHOLDS.map(([, grade], i) => {
-                const current = grade === cr.rating;
-                return (
-                  <tr
-                    key={grade}
-                    className={current ? "bg-card-elevated/60 font-semibold" : undefined}
-                  >
-                    <Td className={current ? "text-foreground" : "text-muted"}>
-                      {grade}
-                      {current && (
-                        <span className="ml-1.5 text-body-sm font-normal text-muted">you</span>
-                      )}
-                    </Td>
-                    <Td align="right" className={current ? "text-foreground" : "text-muted"}>
-                      {tierScoreRangeLabel(i)}
-                    </Td>
-                    <Td align="right" className={current ? "text-foreground" : "text-muted"}>
-                      +{(CREDIT_RATING_SPREADS[grade] + CORPORATE_BOND_SPREAD_PREMIUM).toFixed(1)}%
-                    </Td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead>
+                <tr>
+                  <Th>Rating</Th>
+                  <Th align="right">Composite</Th>
+                  <Th align="right">Add-on</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {CREDIT_RATING_THRESHOLDS.map(([, grade], i) => {
+                  const current = grade === cr.rating;
+                  return (
+                    <tr
+                      key={grade}
+                      className={current ? "bg-card-elevated/60 font-semibold" : undefined}
+                    >
+                      <Td className={current ? "text-foreground" : "text-muted"}>
+                        {grade}
+                        {current && (
+                          <span className="ml-1.5 text-body-sm font-normal text-muted">you</span>
+                        )}
+                      </Td>
+                      <Td align="right" className={current ? "text-foreground" : "text-muted"}>
+                        {tierScoreRangeLabel(i)}
+                      </Td>
+                      <Td align="right" className={current ? "text-foreground" : "text-muted"}>
+                        +{(CREDIT_RATING_SPREADS[grade] + CORPORATE_BOND_SPREAD_PREMIUM).toFixed(1)}
+                        %
+                      </Td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </DenseSection>
       </aside>
     </div>

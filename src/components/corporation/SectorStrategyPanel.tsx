@@ -61,44 +61,46 @@ function CommodityChain({
     .slice(0, limit ?? Infinity);
 
   return (
-    <table className="w-full border-collapse">
-      <thead>
-        <tr>
-          <th
-            scope="col"
-            className="border-b border-card-border py-1 text-left text-body-sm font-medium text-muted"
-          >
-            {title}
-          </th>
-          <th
-            scope="col"
-            className="border-b border-card-border py-1 text-right text-body-sm font-medium text-muted"
-            title="Units per 100 units of output"
-          >
-            Per 100 output
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.length === 0 && (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse">
+        <thead>
           <tr>
-            <td colSpan={2} className="py-1 text-body-sm text-muted">
-              Nothing
-            </td>
+            <th
+              scope="col"
+              className="border-b border-card-border py-1 text-left text-body-sm font-medium text-muted"
+            >
+              {title}
+            </th>
+            <th
+              scope="col"
+              className="border-b border-card-border py-1 text-right text-body-sm font-medium text-muted"
+              title="Units per 100 units of output"
+            >
+              Per 100 output
+            </th>
           </tr>
-        )}
-        {rows.map(([commodity, rate]) => (
-          <tr key={commodity}>
-            <td className="truncate border-b border-card-border/60 py-1 text-body-sm text-foreground">
-              {COMMODITY_LABELS[commodity as CommodityType] ?? commodity}
-            </td>
-            <td className="border-b border-card-border/60 py-1 text-right font-mono text-body-sm tabular-nums text-foreground">
-              {Math.round((rate ?? 0) * 100)}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.length === 0 && (
+            <tr>
+              <td colSpan={2} className="py-1 text-body-sm text-muted">
+                Nothing
+              </td>
+            </tr>
+          )}
+          {rows.map(([commodity, rate]) => (
+            <tr key={commodity}>
+              <td className="truncate border-b border-card-border/60 py-1 text-body-sm text-foreground">
+                {COMMODITY_LABELS[commodity as CommodityType] ?? commodity}
+              </td>
+              <td className="border-b border-card-border/60 py-1 text-right font-mono text-body-sm tabular-nums text-foreground">
+                {Math.round((rate ?? 0) * 100)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

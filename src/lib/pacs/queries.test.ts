@@ -11,7 +11,7 @@ vi.mock("@/lib/pacs/pricing", () => ({
   pacLocalPerAnchor: vi.fn(() => 1),
 }));
 
-import { getPoliticalGroupDetail } from "./queries";
+import { getPoliticalGroupDetail, listPoliticalGroupCards } from "./queries";
 
 describe("PAC queries", () => {
   it("filters out foreign corporations, exposes viewer votes and sway offers, and reconciles voting shares", async () => {
@@ -236,5 +236,139 @@ describe("PAC queries", () => {
     expect(detail.group.headCharacterId).toBe(newChairId.toString());
     expect(detail.group.headName).toBe("New Chair");
     expect(detail.viewer?.isHead).toBe(true);
+  });
+
+  it("summarizes money raised, recipients, and real established logos across cards and detail", async () => {
+    const memory = createInMemoryDb();
+    const now = new Date("2026-01-01T00:00:00Z");
+    const groupId = new ObjectId();
+    const corpId = new ObjectId();
+    const candId = new ObjectId();
+    const legId = new ObjectId();
+    const billId = new ObjectId();
+
+    memory.seed("gameState", [{ _id: "current", currentTurn: 50 }]);
+    memory.seed("politicalGroups", [
+      {
+        _id: groupId,
+        sourceKey: "established:us:liberty-firearms-association",
+        name: "National Rifle Association",
+        countryId: "US",
+        kind: "established",
+        policyArea: "gun_rights",
+        treasury: 12000,
+        actionBudget: 10,
+        disbursementPct: 0,
+        scrutiny: 0,
+        restrictedUntilTurn: null,
+        unallocatedReceipts: 0,
+        raceSpend: {},
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    memory.seed("politicalGroupContributions", [
+      {
+        _id: new ObjectId(),
+        groupId,
+        countryId: "US",
+        contributorKind: "corporation",
+        contributorId: corpId,
+        contributorName: "Acme Defense",
+        totalContributed: 25000,
+        lastContributionTurn: 48,
+        lastContributionAt: now,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    memory.seed("politicalGroupLedger", [
+      {
+        _id: new ObjectId(),
+        groupId,
+        countryId: "US",
+        turn: 49,
+        createdAt: now,
+        type: "ad_spend",
+        direction: "debit",
+        amount: 3500,
+        targetKind: "candidate",
+        targetId: candId,
+        targetName: "Alice Candidate",
+        candidateId: candId,
+        memo: "Support campaign ad",
+      },
+      {
+        _id: new ObjectId(),
+        groupId,
+        countryId: "US",
+        turn: 50,
+        createdAt: now,
+        type: "ad_spend",
+        direction: "debit",
+        amount: 1500,
+        targetKind: "candidate",
+        targetId: candId,
+        targetName: "Alice Candidate",
+        candidateId: candId,
+        memo: "Support campaign ad",
+      },
+    ]);
+    memory.seed("bills", [{ _id: billId, title: "Range Access Act", status: "active" }]);
+    memory.seed("billSwayOffers", [
+      {
+        _id: new ObjectId(),
+        groupId,
+        countryId: "US",
+        billId,
+        targetKind: "character",
+        targetId: legId,
+        targetName: "Rep. Bob Smith",
+        direction: "for",
+        mode: "conditional",
+        amount: 4000,
+        anchorAmount: 4000,
+        force: 3,
+        status: "completed",
+        createdByCharacterId: legId,
+        createdTurn: 49,
+        acceptedTurn: 49,
+        resolvedTurn: 50,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+
+    const [cards, detail] = await Promise.all([
+      listPoliticalGroupCards(memory as unknown as Db, "US", null),
+      getPoliticalGroupDetail(memory as unknown as Db, groupId, null),
+    ]);
+
+    expect(cards).toHaveLength(1);
+    expect(cards[0].logoUrl).toContain("National_Rifle_Association_official_logo.svg");
+    expect(cards[0].totalRaised).toBe(25000);
+    expect(cards[0].totalSpent).toBe(9000);
+    expect(cards[0].topDonor?.name).toBe("Acme Defense");
+    expect(cards[0].topRecipient).toEqual({
+      kind: "candidate",
+      id: candId.toString(),
+      name: "Alice Candidate",
+      category: "ad_support",
+      amount: 5000,
+    });
+
+    expect(detail.group.logoUrl).toContain("National_Rifle_Association_official_logo.svg");
+    expect(detail.moneySummary).toEqual({
+      totalRaised: 25000,
+      totalSpent: 9000,
+      adsSpent: 5000,
+      lobbyingSpent: 4000,
+      payoutsPaid: 0,
+      pendingOffersTotal: 0,
+    });
+    expect(detail.recipients.map((r) => [r.name, r.category, r.amount])).toEqual([
+      ["Alice Candidate", "ad_support", 5000],
+      ["Rep. Bob Smith", "lobbying", 4000],
+    ]);
   });
 });

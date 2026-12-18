@@ -1,9 +1,13 @@
 "use client";
 
+import { useState } from "react";
+import Image from "next/image";
 import { PartyLogo } from "@/components/PartyLogo";
 import { UnionEmblem } from "@/components/unions/UnionEmblem";
 import type { CountryId } from "@/lib/constants/countriesCore";
+import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { groupInitials } from "@/lib/pacs/labels";
+import { establishedGroupLogoUrl } from "@/lib/pacs/logos";
 
 export interface GroupLogoSponsor {
   kind: "party" | "union";
@@ -19,6 +23,8 @@ interface PoliticalGroupLogoProps {
   name: string;
   kind: string;
   policyArea: string;
+  sourceKey?: string | null;
+  logoUrl?: string | null;
   sponsor?: GroupLogoSponsor | null;
   countryId?: string;
   size?: "sm" | "md" | "lg";
@@ -28,6 +34,12 @@ const BOX_SIZES = {
   sm: "h-10 w-10 text-body-sm",
   md: "h-12 w-12 text-body",
   lg: "h-16 w-16 text-body-lg",
+} as const;
+
+const IMAGE_PX = {
+  sm: 40,
+  md: 48,
+  lg: 64,
 } as const;
 
 const PARTY_SIZES = {
@@ -51,10 +63,14 @@ export function PoliticalGroupLogo({
   name,
   kind,
   policyArea,
+  sourceKey,
+  logoUrl,
   sponsor,
   countryId,
   size = "md",
 }: PoliticalGroupLogoProps) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+
   if (kind === "party" && sponsor?.kind === "party") {
     return (
       <span
@@ -80,6 +96,29 @@ export function PoliticalGroupLogo({
         sectorType={sponsor.sectorType ?? policyArea}
         size={size}
       />
+    );
+  }
+
+  const resolvedLogo = logoUrl || establishedGroupLogoUrl(sourceKey, name);
+  if (resolvedLogo && failedSrc !== resolvedLogo) {
+    const px = IMAGE_PX[size];
+    return (
+      <span
+        aria-hidden
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-card-border bg-white p-1 ${BOX_SIZES[size]}`}
+      >
+        <Image
+          key={resolvedLogo}
+          src={resolvedLogo}
+          alt=""
+          width={px}
+          height={px}
+          sizes="64px"
+          className="h-full w-full object-contain"
+          unoptimized={bypassNextImageOptimization(resolvedLogo)}
+          onError={() => setFailedSrc(resolvedLogo)}
+        />
+      </span>
     );
   }
 

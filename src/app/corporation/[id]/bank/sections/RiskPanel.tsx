@@ -115,41 +115,43 @@ export function RiskPanel({
         </p>
       </div>
 
-      <table className="w-full border-collapse">
-        <thead>
-          <tr>
-            <Th>What is holding confidence</Th>
-            <Th align="right">Contribution</Th>
-            <Th className="w-1/3">
-              <span className="sr-only">Share of maximum</span>
-            </Th>
-          </tr>
-        </thead>
-        <tbody>
-          {risk.terms.map((term) => {
-            const share = term.max > 0 ? term.contribution / term.max : 0;
-            return (
-              <tr key={term.key}>
-                <Td className="text-foreground">
-                  {term.label}
-                  <Tooltip content={term.lever} label={`How to move ${term.label}`} />
-                </Td>
-                <Td align="right" className="text-muted">
-                  {term.contribution.toFixed(2)} / {term.max.toFixed(2)}
-                </Td>
-                <Td numeric={false}>
-                  <div className="h-1.5 w-full overflow-hidden rounded-sm bg-card-border/60">
-                    <div
-                      className={`h-full ${share < 0.4 ? "bg-error" : share < 0.85 ? "bg-warning" : "bg-success"}`}
-                      style={{ width: `${Math.min(100, share * 100)}%` }}
-                    />
-                  </div>
-                </Td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse">
+          <thead>
+            <tr>
+              <Th>What is holding confidence</Th>
+              <Th align="right">Contribution</Th>
+              <Th className="w-1/3">
+                <span className="sr-only">Share of maximum</span>
+              </Th>
+            </tr>
+          </thead>
+          <tbody>
+            {risk.terms.map((term) => {
+              const share = term.max > 0 ? term.contribution / term.max : 0;
+              return (
+                <tr key={term.key}>
+                  <Td className="text-foreground">
+                    {term.label}
+                    <Tooltip content={term.lever} label={`How to move ${term.label}`} />
+                  </Td>
+                  <Td align="right" className="text-muted">
+                    {term.contribution.toFixed(2)} / {term.max.toFixed(2)}
+                  </Td>
+                  <Td numeric={false}>
+                    <div className="h-1.5 w-full overflow-hidden rounded-sm bg-card-border/60">
+                      <div
+                        className={`h-full ${share < 0.4 ? "bg-error" : share < 0.85 ? "bg-warning" : "bg-success"}`}
+                        style={{ width: `${Math.min(100, share * 100)}%` }}
+                      />
+                    </div>
+                  </Td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </BankPanel>
   );
 }

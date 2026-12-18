@@ -168,21 +168,23 @@ export function GroupOverviewCard({
             <p className="pb-1 text-body-sm font-medium text-muted">
               Recent transfer pricing audits
             </p>
-            <table className="w-full border-collapse">
-              <tbody>
-                {audits.map((a, i) => (
-                  <tr key={`${a.turn}-${i}`}>
-                    <Td className="text-muted">
-                      Turn {a.turn}: {a.corporationName}, reassessed by {a.treasury}
-                    </Td>
-                    <Td align="right" className="text-error">
-                      {formatAmount(a.assessmentAnchor)} on {formatAmount(a.shiftedBaseAnchor)}{" "}
-                      shifted
-                    </Td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse">
+                <tbody>
+                  {audits.map((a, i) => (
+                    <tr key={`${a.turn}-${i}`}>
+                      <Td className="text-muted">
+                        Turn {a.turn}: {a.corporationName}, reassessed by {a.treasury}
+                      </Td>
+                      <Td align="right" className="text-error">
+                        {formatAmount(a.assessmentAnchor)} on {formatAmount(a.shiftedBaseAnchor)}{" "}
+                        shifted
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>

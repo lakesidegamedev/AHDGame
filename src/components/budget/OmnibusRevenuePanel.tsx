@@ -458,7 +458,7 @@ export function OmnibusRevenuePanel({
           })}
 
           {/* Non-tax receipts and reconciled total rows */}
-          <div className="bg-card-elevated/20">
+          <div className="overflow-x-auto bg-card-elevated/20">
             <table className="w-full border-collapse text-left text-body-sm">
               <tbody className="divide-y divide-card-border/50">
                 <tr>

@@ -71,45 +71,47 @@ export function IndexListingQueuePanel({ canAct }: { canAct: boolean }) {
             {data.petitions.length === 0 ? (
               <p className="text-muted">No index listing requests are waiting for you.</p>
             ) : (
-              <table className="w-full border-collapse">
-                <tbody>
-                  {data.petitions.map((petition) => (
-                    <tr key={petition.id}>
-                      <Td>
-                        <Link
-                          href={`/corporation/${petition.corporationId}`}
-                          className="text-foreground"
-                        >
-                          {petition.corporationName}
-                        </Link>
-                        <span className="ml-2 text-body-sm text-muted">
-                          filed turn {petition.filedAtTurn}, decide by {petition.deadlineAtTurn},
-                          contribution{" "}
-                          <AnchorAmount>
-                            ₳{Math.round(petition.contributionAnchor).toLocaleString("en-US")}
-                          </AnchorAmount>
-                        </span>
-                      </Td>
-                      <Td align="right" numeric={false}>
-                        <span className="inline-flex gap-1.5">
-                          <SmallButton
-                            disabled={loading || !canAct}
-                            onClick={() => decide(petition.id, true)}
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse">
+                  <tbody>
+                    {data.petitions.map((petition) => (
+                      <tr key={petition.id}>
+                        <Td>
+                          <Link
+                            href={`/corporation/${petition.corporationId}`}
+                            className="text-foreground"
                           >
-                            Grant
-                          </SmallButton>
-                          <SmallButton
-                            disabled={loading || !canAct}
-                            onClick={() => decide(petition.id, false)}
-                          >
-                            Refuse
-                          </SmallButton>
-                        </span>
-                      </Td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                            {petition.corporationName}
+                          </Link>
+                          <span className="ml-2 text-body-sm text-muted">
+                            filed turn {petition.filedAtTurn}, decide by {petition.deadlineAtTurn},
+                            contribution{" "}
+                            <AnchorAmount>
+                              ₳{Math.round(petition.contributionAnchor).toLocaleString("en-US")}
+                            </AnchorAmount>
+                          </span>
+                        </Td>
+                        <Td align="right" numeric={false}>
+                          <span className="inline-flex gap-1.5">
+                            <SmallButton
+                              disabled={loading || !canAct}
+                              onClick={() => decide(petition.id, true)}
+                            >
+                              Grant
+                            </SmallButton>
+                            <SmallButton
+                              disabled={loading || !canAct}
+                              onClick={() => decide(petition.id, false)}
+                            >
+                              Refuse
+                            </SmallButton>
+                          </span>
+                        </Td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </>
         )}

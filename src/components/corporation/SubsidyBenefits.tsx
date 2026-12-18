@@ -118,32 +118,34 @@ export function SubsidyBenefits({ corpHqState, corpHqCountryId, sectors }: Subsi
   }
 
   return (
-    <table className="w-full border-collapse">
-      <tbody>
-        {applicableSubsidies.map(({ s, covered }) => (
-          <tr key={s.id}>
-            <td className="border-b border-card-border/60 py-1.5 pr-2 text-body-sm text-muted">
-              {[
-                getCountryClientConfig(s.countryId as CountryId).name,
-                s.scope === "state" && s.stateId ? s.stateId : null,
-                SCOPE_LABELS[s.scopeType] ?? s.scopeType,
-                s.targetSectorType
-                  ? (OPERATING_SECTOR_TYPE_LABELS[s.targetSectorType as OperatingSectorType] ??
-                    s.targetSectorType)
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(", ")}
-              {s.targetStrategyId ? ` (${s.targetStrategyId})` : ""}
-              {s.domesticOnly ? ", domestic only" : ""}
-            </td>
-            <td className="whitespace-nowrap border-b border-card-border/60 py-1.5 text-right font-mono text-body-sm text-success">
-              +7.5% margin on {covered.length} of {sectors.length}{" "}
-              {sectors.length === 1 ? "sector" : "sectors"}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse">
+        <tbody>
+          {applicableSubsidies.map(({ s, covered }) => (
+            <tr key={s.id}>
+              <td className="border-b border-card-border/60 py-1.5 pr-2 text-body-sm text-muted">
+                {[
+                  getCountryClientConfig(s.countryId as CountryId).name,
+                  s.scope === "state" && s.stateId ? s.stateId : null,
+                  SCOPE_LABELS[s.scopeType] ?? s.scopeType,
+                  s.targetSectorType
+                    ? (OPERATING_SECTOR_TYPE_LABELS[s.targetSectorType as OperatingSectorType] ??
+                      s.targetSectorType)
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+                {s.targetStrategyId ? ` (${s.targetStrategyId})` : ""}
+                {s.domesticOnly ? ", domestic only" : ""}
+              </td>
+              <td className="whitespace-nowrap border-b border-card-border/60 py-1.5 text-right font-mono text-body-sm text-success">
+                +7.5% margin on {covered.length} of {sectors.length}{" "}
+                {sectors.length === 1 ? "sector" : "sectors"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

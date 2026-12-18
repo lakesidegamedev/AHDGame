@@ -896,7 +896,7 @@ function DissolvePreview({
         </p>
       )}
       {showBreakdown && (
-        <div className="max-h-48 max-w-md overflow-y-auto">
+        <div className="max-h-48 max-w-md overflow-auto">
           <table className="w-full border-collapse">
             <thead>
               <tr>
@@ -956,7 +956,7 @@ function DissolvePreview({
         {preview.commodityGlobalDeltas.length === 0 ? (
           <p className="text-body-sm text-muted">No meaningful effect on global prices.</p>
         ) : (
-          <div className="max-h-40 max-w-sm overflow-y-auto">
+          <div className="max-h-40 max-w-sm overflow-auto">
             <table className="w-full border-collapse">
               <tbody>
                 {preview.commodityGlobalDeltas.map((row) => (
