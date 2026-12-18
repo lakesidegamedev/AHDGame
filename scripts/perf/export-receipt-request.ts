@@ -21,4 +21,7 @@ async function main() {
   console.error("request written to", out, "bytes", JSON.stringify(frozen.request).length);
   if (process.env.OUT_FULL) writeFileSync(process.env.OUT_FULL, JSON.stringify(frozen));
 }
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
