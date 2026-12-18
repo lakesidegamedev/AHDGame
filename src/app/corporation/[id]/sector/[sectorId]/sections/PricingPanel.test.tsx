@@ -345,5 +345,9 @@ describe("PricingPanel automatic ask above market", () => {
     expect(banner.textContent).toMatch(/27,?687/);
     expect(banner.textContent).toMatch(/24,?788/);
     expect(container.textContent).toMatch(/27,?687\s*\+?11\.7% vs mkt/);
+
+    const mobileCards = screen.getByTestId("pricing-projection-cards");
+    expect(mobileCards.textContent).toContain("Network Services");
+    expect(mobileCards.textContent).toMatch(/27,?687/);
   });
 });

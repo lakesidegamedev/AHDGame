@@ -794,12 +794,18 @@ export function SectorRow({
       )}
 
       {/* Phone layout */}
-      <div className={`space-y-2 px-2 py-3 lg:hidden ${isMothballed ? "opacity-60" : ""}`}>
+      <div
+        className={`space-y-2.5 border-l-2 py-3 pl-2.5 pr-2 lg:hidden ${
+          typeof shownProfit === "number" && shownProfit < 0
+            ? "border-l-error/70"
+            : "border-l-transparent"
+        } ${isMothballed ? "opacity-60" : ""}`}
+      >
         <div className="flex items-center justify-between gap-2">
           {identityCell}
           <Link
             href={`/corporation/${corpId}/sector/${sector._id}`}
-            className="shrink-0 text-body-sm text-muted hover:text-foreground"
+            className="inline-flex h-8 shrink-0 items-center rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2.5 text-body-sm font-medium text-foreground hover:bg-card-elevated"
           >
             Details
           </Link>
@@ -812,7 +818,7 @@ export function SectorRow({
           </div>
         )}
 
-        <dl className="grid grid-cols-4 gap-x-3 gap-y-2">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-4">
           {plantsMode ? (
             <>
               <div>

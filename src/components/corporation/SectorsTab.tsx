@@ -30,6 +30,7 @@ import ExpandMarketModal from "./ExpandMarketModal";
 import { SectorTableHeader, sectorTableGrid } from "./SectorTableHeader";
 import { SectorRow } from "./SectorRow";
 import {
+  sortOptionsFor,
   sortSectors,
   sumSectorDisplayRevenue,
   sectorDisplayProfit,
@@ -444,7 +445,7 @@ export default function SectorsTab({
               aria-label="Filter sectors by name or state"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
-              className="h-7 w-28 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground placeholder:text-muted focus:border-foreground focus:outline-none"
+              className="h-8 w-32 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground placeholder:text-muted focus:border-foreground focus:outline-none sm:h-7 sm:w-28"
             />
           </>
         }
@@ -499,6 +500,42 @@ export default function SectorsTab({
           <p className="py-2 text-body-sm text-muted">No sectors yet.</p>
         ) : (
           <>
+            {sortedSectors.length > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-card-border py-2 lg:hidden">
+                <label className="flex items-center gap-2 text-body-sm text-muted">
+                  <span>Sort</span>
+                  <select
+                    aria-label="Sort sectors"
+                    value={sortKey}
+                    onChange={(e) => handleSort(e.target.value as SectorSortKey)}
+                    className="h-8 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none"
+                  >
+                    {sortOptionsFor(plantsMode).map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+                  className="inline-flex h-8 items-center gap-1 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2.5 text-body-sm font-medium text-foreground hover:bg-card-elevated"
+                >
+                  <span>
+                    {sortKey === "location" || sortKey === "type"
+                      ? sortDir === "asc"
+                        ? "A to Z"
+                        : "Z to A"
+                      : sortDir === "asc"
+                        ? "Lowest first"
+                        : "Highest first"}
+                  </span>
+                  <span aria-hidden>{sortDir === "asc" ? "▲" : "▼"}</span>
+                </button>
+              </div>
+            )}
+
             <SectorTableHeader
               timeScale={timeScale}
               plantsMode={plantsMode}
