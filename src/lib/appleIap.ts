@@ -62,15 +62,18 @@ export interface VerifyOptions {
   now?: Date;
 }
 
+export type AppleJwsPayloadResult =
+  { ok: true; payload: Record<string, unknown> } | { ok: false; reason: string };
+
 /**
- * Verifies a StoreKit 2 JWS signed transaction (x5c certificate chain + ES256 signature)
- * and extracts the supporter tier and expiry.
+ * Verifies any Apple StoreKit 2 / App Store Server Notifications V2 JWS
+ * (x5c certificate chain + ES256 signature) and returns its decoded JSON payload.
  */
-export function verifyAppleSignedTransaction(
+export function verifyAppleSignedJwsPayload(
   jws: string,
   options: VerifyOptions = {}
-): AppleVerifyResult {
-  if (typeof jws !== "string" || jws.length < 32 || jws.length > 32768) {
+): AppleJwsPayloadResult {
+  if (typeof jws !== "string" || jws.length < 32 || jws.length > 65536) {
     return { ok: false, reason: "malformed_jws" };
   }
   const parts = jws.split(".");
@@ -141,6 +144,20 @@ export function verifyAppleSignedTransaction(
   if (!payload) {
     return { ok: false, reason: "invalid_payload" };
   }
+  return { ok: true, payload };
+}
+
+/**
+ * Verifies a StoreKit 2 JWS signed transaction (x5c certificate chain + ES256 signature)
+ * and extracts the supporter tier and expiry.
+ */
+export function verifyAppleSignedTransaction(
+  jws: string,
+  options: VerifyOptions = {}
+): AppleVerifyResult {
+  const verified = verifyAppleSignedJwsPayload(jws, options);
+  if (!verified.ok) return verified;
+  const payload = verified.payload;
   if (payload.bundleId !== APPLE_IAP_BUNDLE_ID) {
     return { ok: false, reason: "bundle_mismatch" };
   }
