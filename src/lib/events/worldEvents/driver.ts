@@ -13,7 +13,6 @@
  */
 import type { Db } from "mongodb";
 import "@/lib/events/pree/index";
-import type { Crisis } from "@/lib/db/types/crisis";
 import type { EventDefinition } from "@/lib/db/types/events";
 import { COUNTRY_CONFIGS, COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import { loadCountryTiers } from "@/lib/country/countryTier";
@@ -33,7 +32,7 @@ import { isWithinYearWindow } from "@/lib/events/substrate/yearWindow";
 import { isWithinTensionWindow } from "@/lib/events/substrate/tensionWindow";
 import { getColdWarTension } from "@/lib/coldwar/tension";
 import { isRecurringDue, isScheduleDue } from "./scheduler";
-import { getHeadOfGovernmentCharacterId } from "@/lib/api/headOfGovernment";
+import { resolveCountryEventDeciderCharacterId } from "./officeRouting";
 import { notifyCountryExecutiveEventOffered } from "@/lib/events/pree/notifications";
 import { loadActiveWarEmergencyMitigationPctMap } from "@/lib/events/substrate/countryModifiers";
 import {
@@ -143,7 +142,11 @@ async function offerGlobalHostCountryEvent(
     throw error;
   }
 
-  const leaderCharId = await getHeadOfGovernmentCharacterId(db, countryId);
+  const leaderCharId = await resolveCountryEventDeciderCharacterId(
+    db,
+    countryId,
+    definition.deciderRole
+  );
   if (leaderCharId) {
     const leaderChar = await charactersCollection(db).findOne(
       { _id: leaderCharId },
@@ -299,7 +302,11 @@ async function offerScheduledEventForCountry(
     // Notify the sitting executive; a vacant office is a silent no-op, same
     // as the Phase 0 admin-trigger route — the timeout default (safe/neutral
     // per plan §7) applies via the existing sweep either way.
-    const leaderCharId = await getHeadOfGovernmentCharacterId(db, countryId);
+    const leaderCharId = await resolveCountryEventDeciderCharacterId(
+      db,
+      countryId,
+      definition.deciderRole
+    );
     if (leaderCharId) {
       const leaderChar = await charactersCollection(db).findOne(
         { _id: leaderCharId },

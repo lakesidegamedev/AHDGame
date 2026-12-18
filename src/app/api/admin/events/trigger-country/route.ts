@@ -6,7 +6,6 @@ import "@/lib/events/pree/index";
 import { badRequest, conflict, notFound, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { Crisis } from "@/lib/db/types/crisis";
 import { getEventDefinitionsCollection } from "@/lib/db/collections/eventDefinitions";
 import { getEventHandler } from "@/lib/events/substrate/registry";
 import {
@@ -16,7 +15,7 @@ import {
   offerEvent,
 } from "@/lib/events/substrate/offer";
 import { countryScopeId } from "@/lib/events/substrate/countryScopeId";
-import { getHeadOfGovernmentCharacterId } from "@/lib/api/headOfGovernment";
+import { resolveCountryEventDeciderCharacterId } from "@/lib/events/worldEvents/officeRouting";
 import { notifyCountryExecutiveEventOffered } from "@/lib/events/pree/notifications";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { createCrisisFromTemplate } from "@/lib/crises/createCrisisFromTemplate";
@@ -132,10 +131,13 @@ export const POST = withAdminRoute(async (_auth, request: Request) => {
     throw error;
   }
 
-  // Notify the sitting executive. A vacant office is a silent no-op here —
-  // the timeout default applies on schedule via the existing sweep, and
-  // Phase 0 events are constrained to safe/neutral defaults (plan §7).
-  const leaderCharId = await getHeadOfGovernmentCharacterId(db, countryId);
+  // Notify the responsible office decider (minister or executive fallback). A
+  // vacant office is a silent no-op — the timeout default applies on schedule.
+  const leaderCharId = await resolveCountryEventDeciderCharacterId(
+    db,
+    countryId,
+    definition.deciderRole
+  );
   if (leaderCharId) {
     const leaderChar = await charactersCollection(db).findOne(
       { _id: leaderCharId },
