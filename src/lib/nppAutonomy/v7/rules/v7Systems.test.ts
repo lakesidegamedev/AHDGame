@@ -12,6 +12,7 @@ import {
   shouldCoordinateNoConfidence,
 } from "./bicameralWhipCount";
 import type { NPP } from "@/lib/db/types/npp";
+import type { WhipCountInput } from "@/lib/nppAutonomy/v6/rules/whipCount";
 import {
   computeRaceCompetitivenessMultiplier,
   scaledSelfInterestPenalty,
@@ -198,12 +199,13 @@ describe("v7 coalitions, pledges, campaigns, and smarter corporations", () => {
       personality: { loyalty: 70, ambition: 50, stubbornness: 50 },
     } as unknown as NPP;
 
-    const lowerInput = {
+    const lowerInput: WhipCountInput = {
       bill: {
         provisions: [
           {
             legislationTypeId: "tax",
             policyOptionId: "opt_left",
+            effectDirection: -1,
             economic: -4,
             social: -3,
           },
