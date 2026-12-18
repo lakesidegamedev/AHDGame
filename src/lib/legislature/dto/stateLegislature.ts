@@ -25,6 +25,8 @@ export interface LegislatureData {
     nppId?: string;
     sequentialId?: number;
     avatarUrl?: string | null;
+    borderKey?: string | null;
+    tintColor?: string | null;
   }>;
   governor: {
     characterId?: string;

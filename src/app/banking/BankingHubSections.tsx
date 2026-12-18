@@ -52,6 +52,8 @@ export type HubPrivateBank = {
   logoUrl?: string;
   ceoName: string | null;
   ceoAvatarUrl: string | null;
+  ceoBorderKey?: string | null;
+  ceoTintColor?: string | null;
   href: string;
 };
 
@@ -346,15 +348,12 @@ export function PrivateBankRow({
           href={bank.href}
           className="group flex min-w-0 items-center gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-card-border bg-card-elevated">
-            <CorporationLogo
-              key={bank.logoUrl ?? bank.corporationId}
-              logoUrl={bank.logoUrl}
-              name={`${bank.name} logo`}
-              size="h-10 w-10"
-              className="rounded-lg"
-            />
-          </span>
+          <CorporationLogo
+            key={bank.logoUrl ?? bank.corporationId}
+            logoUrl={bank.logoUrl}
+            name={`${bank.name} logo`}
+            size="h-10 w-10"
+          />
           <span className="min-w-0">
             <span className="block truncate font-semibold text-foreground transition-colors group-hover:text-primary">
               {bank.name}
@@ -367,7 +366,8 @@ export function PrivateBankRow({
                 url={bank.ceoAvatarUrl}
                 name={bank.ceoName ?? "CEO"}
                 size="h-5 w-5"
-                className="rounded-md"
+                borderKey={bank.ceoBorderKey}
+                tintColor={bank.ceoTintColor}
               />
               <span className="truncate">{bank.ceoName ?? "CEO vacant"}</span>
             </span>

@@ -12,6 +12,8 @@ interface AvatarProps {
   /** Tailwind size class, default "h-8 w-8" */
   size?: string;
   className?: string;
+  /** Overrides the fallback initial's text class. */
+  initialClassName?: string;
   /** Patreon profile border — shows a miniaturized version of the profile-view frame.
    *  Accepts string because border keys arrive as plain strings via JSON serialization. */
   borderKey?: ProfileBorderKey | string | null;
@@ -29,6 +31,7 @@ export function Avatar({
   name,
   size = "h-8 w-8",
   className = "",
+  initialClassName = "text-body-sm",
   borderKey,
   tintColor,
 }: AvatarProps) {
@@ -39,7 +42,7 @@ export function Avatar({
 
   const core = (
     <div
-      className={`relative flex items-center justify-center overflow-hidden ${shape} bg-muted/20 text-body-sm font-bold shrink-0 ${size} ${hasBorder ? "" : className}`}
+      className={`relative flex items-center justify-center overflow-hidden ${shape} bg-muted/20 font-bold shrink-0 ${initialClassName} ${size} ${hasBorder ? "" : className}`}
     >
       {url && failedUrl !== url ? (
         <Image

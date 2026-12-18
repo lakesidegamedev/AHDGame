@@ -56,10 +56,14 @@ export function AchievementsShowcaseClient({
   characterId,
   characterName,
   avatarUrl,
+  borderKey,
+  tintColor,
 }: {
   characterId: string;
   characterName: string;
   avatarUrl?: string | null;
+  borderKey?: string | null;
+  tintColor?: string | null;
 }) {
   const [items, setItems] = useState<AchievementItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -120,7 +124,13 @@ export function AchievementsShowcaseClient({
     <main className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:px-6">
       <section className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-panel">
         <div className="flex flex-col gap-6 p-6 sm:flex-row sm:items-center sm:p-8">
-          <Avatar url={avatarUrl} name={characterName} size="h-24 w-24" />
+          <Avatar
+            url={avatarUrl}
+            name={characterName}
+            size="h-24 w-24"
+            borderKey={borderKey}
+            tintColor={tintColor}
+          />
           <div className="min-w-0 flex-1">
             <p className="text-body-sm font-medium text-primary">Achievement showcase</p>
             <h1 className="mt-1 text-display text-foreground">

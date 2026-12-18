@@ -43,7 +43,11 @@ import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import type { CountryId } from "@/lib/constants/countries";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getGameStateCollection } from "@/lib/db/collections";
-import { isPatreonActive, isPlusOrBetter } from "@/lib/db/types/patreon";
+import {
+  isPatreonActive,
+  isPlusOrBetter,
+  resolveVisibleProfileBorder,
+} from "@/lib/db/types/patreon";
 
 import type { Campaign } from "@/lib/db/types/campaign";
 import type { Character } from "@/lib/db/types/character";
@@ -831,8 +835,20 @@ export async function GET() {
                 party: character.party,
                 avatarUrl: resolveCharacterAvatarUrl(character, user),
                 profileHeaderImageUrl: character.profileHeaderImageUrl ?? null,
-                borderKey: user.patreonProfileBorder ?? null,
-                tintColor: user.patreonHighlightColor ?? null,
+                borderKey: resolveVisibleProfileBorder(user.patreonProfileBorder ?? null, {
+                  tier: user.patreonTier ?? null,
+                  isActive: isPatreonActive(
+                    user.patreonTier ?? null,
+                    user.patreonExpiresAt ?? null
+                  ),
+                  isAdmin: user.role === "admin" || user.isAdmin === true,
+                }),
+                tintColor:
+                  user.role === "admin" ||
+                  user.isAdmin === true ||
+                  isPatreonActive(user.patreonTier ?? null, user.patreonExpiresAt ?? null)
+                    ? (user.patreonHighlightColor ?? null)
+                    : null,
                 displayCurrencyPreference:
                   character.displayCurrencyPreference ?? (forexEnabled ? "local" : "internal"),
                 // Grandfather flag: drives the blocking stat-allocation modal.

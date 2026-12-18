@@ -281,7 +281,13 @@ export function TicketsTable({
                 <tr key={c.id} style={c.isYou ? { background: "rgba(220,38,38,.04)" } : undefined}>
                   <td style={{ ...TD, textAlign: "left", whiteSpace: "normal", minWidth: 190 }}>
                     <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                      <Avatar url={c.avatarUrl} name={c.name} size="h-9 w-9" />
+                      <Avatar
+                        url={c.avatarUrl}
+                        name={c.name}
+                        size="h-9 w-9"
+                        borderKey={c.borderKey}
+                        tintColor={c.tintColor}
+                      />
                       <span style={{ minWidth: 0 }}>
                         <span
                           style={{
@@ -392,7 +398,13 @@ export function TicketCards({
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-              <Avatar url={c.avatarUrl} name={c.name} size="h-8 w-8" />
+              <Avatar
+                url={c.avatarUrl}
+                name={c.name}
+                size="h-8 w-8"
+                borderKey={c.borderKey}
+                tintColor={c.tintColor}
+              />
               <span style={{ minWidth: 0, flex: 1 }}>
                 <span
                   style={{

@@ -489,6 +489,7 @@ export async function awardedBoardSummary(
     .map((row) => ({
       tenderId: row.tenderId,
       title: row.title,
+      corporationId: row.corporationId,
       corporationName: nameById.get(row.corporationId) ?? "Unknown corporation",
       ministerName: row.selfDealing?.ministerName,
       favorabilityPenalty: row.selfDealing?.favorabilityPenalty ?? 0,

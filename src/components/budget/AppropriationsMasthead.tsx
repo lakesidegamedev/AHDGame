@@ -66,7 +66,7 @@ function ExpirationClockChip({
           ? "border-error/45 bg-error/15 text-error"
           : urgent
             ? "border-warning/45 bg-warning/15 text-warning"
-            : "border-primary/30 bg-primary/10 text-primary-ink"
+            : "border-primary/30 bg-primary/10 text-primary"
       }`}
     >
       {expired
@@ -224,10 +224,7 @@ export function AppropriationsMasthead({
             )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-body-sm text-muted">
-                <Link
-                  href={legislatureHref}
-                  className="font-medium text-primary-ink hover:underline"
-                >
+                <Link href={legislatureHref} className="font-medium text-primary hover:underline">
                   {t("backToLegislature")}
                 </Link>
                 {cosmetic && (
@@ -288,7 +285,7 @@ export function AppropriationsMasthead({
                   </span>
                 )}
                 {!canFile && (
-                  <span className="rounded-full border border-primary/35 bg-primary/10 px-2 py-0.5 text-body-sm font-semibold text-primary-ink">
+                  <span className="rounded-full border border-primary/35 bg-primary/10 px-2 py-0.5 text-body-sm font-semibold text-primary">
                     {t("sandbox")}
                   </span>
                 )}

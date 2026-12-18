@@ -22,6 +22,8 @@ export interface EnrichedCandidate {
   characterId: string | null;
   characterName: string;
   avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
   party: string;
   partyName: string;
   partyColor: string;
@@ -121,6 +123,7 @@ export interface EnrichmentDependencies {
    */
   preferBallotParty?: boolean;
   includePrimaryScoreBreakdown?: boolean;
+  candidateBorders?: Map<string, { borderKey: string | null; tintColor: string | null }>;
 }
 
 export function enrichElectionCandidates(deps: EnrichmentDependencies): EnrichedCandidate[] {
@@ -139,6 +142,7 @@ export function enrichElectionCandidates(deps: EnrichmentDependencies): Enriched
     electionSeatId,
     preferBallotParty = false,
     includePrimaryScoreBreakdown = false,
+    candidateBorders,
   } = deps;
 
   // Resolve state-of-race lean for state-level alignment in calcPrimaryScore.
@@ -312,6 +316,9 @@ export function enrichElectionCandidates(deps: EnrichmentDependencies): Enriched
     // Resolve npp early so avatarUrl can fall back to the NPP's own portrait
     const npp = nppForDisplay ?? null;
     const avatarUrl = char?.avatarUrl ?? npp?.avatarUrl;
+    const border = char ? candidateBorders?.get(char._id.toString()) : undefined;
+    const borderKey = char ? (border?.borderKey ?? null) : (npp?.borderKey ?? null);
+    const tintColor = char ? (border?.tintColor ?? null) : (npp?.tintColor ?? null);
 
     const runningMateChar = c.runningMateId ? charMap.get(c.runningMateId.toString()) : null;
     const runningMateCharacterId =
@@ -339,6 +346,8 @@ export function enrichElectionCandidates(deps: EnrichmentDependencies): Enriched
       characterId: characterIdForUrl,
       characterName: c.characterName,
       avatarUrl: avatarUrl ?? undefined,
+      ...(borderKey ? { borderKey } : {}),
+      ...(tintColor ? { tintColor } : {}),
       party: displayPartyKey,
       partyName,
       partyColor,

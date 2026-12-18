@@ -198,6 +198,7 @@ describe("awarded board listing", () => {
       {
         tenderId: contract.toHexString(),
         title: "Rifle order",
+        corporationId: acme.toHexString(),
         corporationName: "Acme Arms",
         ministerName: "Public minister",
         favorabilityPenalty: 2,

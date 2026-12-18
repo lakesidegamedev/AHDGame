@@ -236,6 +236,7 @@ describe("CorpNoticesPanel", () => {
               campaigns: [
                 {
                   campaignId: "c-dispute",
+                  unionId: "union-acftu",
                   unionName: "All-China Federation of Trade Unions",
                   status: "dispute",
                   escalationLevel: "none",
@@ -251,6 +252,7 @@ describe("CorpNoticesPanel", () => {
                 },
                 {
                   campaignId: "c-offer",
+                  unionId: "union-ua",
                   unionName: "UA Zemson",
                   status: "negotiating",
                   escalationLevel: "none",

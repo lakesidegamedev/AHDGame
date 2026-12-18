@@ -22,7 +22,7 @@ import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
 import type { User } from "@/lib/db/types/user";
 import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { isPatreonActive } from "@/lib/db/types/patreon";
+import { isPatreonActive, resolveVisibleProfileBorder } from "@/lib/db/types/patreon";
 import { getImperialTitle } from "@/lib/imperial";
 import { getTotalPersonalLiquidWealth, getHomeCurrency } from "@/lib/currency/characterFunds";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
@@ -333,8 +333,15 @@ export const GET = withNoStore(async () => {
           patreonUserId: user?.patreonUserId ?? null,
           adsDisabled: user?.adsDisabled ?? false,
           patreonAdPreference: getPatreonAdPreference(user),
-          patreonHighlightColor: user?.patreonHighlightColor ?? null,
-          patreonProfileBorder: user?.patreonProfileBorder ?? null,
+          patreonHighlightColor:
+            isAdmin || isPatreonActive(user?.patreonTier ?? null, user?.patreonExpiresAt ?? null)
+              ? (user?.patreonHighlightColor ?? null)
+              : null,
+          patreonProfileBorder: resolveVisibleProfileBorder(user?.patreonProfileBorder ?? null, {
+            tier: user?.patreonTier ?? null,
+            isActive: isPatreonActive(user?.patreonTier ?? null, user?.patreonExpiresAt ?? null),
+            isAdmin: !!isAdmin,
+          }),
           isPatronActive:
             !!isAdmin || isPatreonActive(user?.patreonTier ?? null, user?.patreonExpiresAt ?? null),
           isAdmin: isAdmin || false,

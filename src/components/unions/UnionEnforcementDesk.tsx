@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 interface TargetUnion {
@@ -119,9 +120,24 @@ export function UnionEnforcementDesk({
       <p className="mt-1 text-body-sm text-muted">
         Exposed cells:{" "}
         {exposedUnionIds.length
-          ? exposedUnionIds
-              .map((id) => unions.find((union) => union.unionId === id)?.name ?? "Union")
-              .join(", ")
+          ? exposedUnionIds.map((id, index) => {
+              const union = unions.find((candidate) => candidate.unionId === id);
+              return (
+                <span key={id}>
+                  {index > 0 && ", "}
+                  {union ? (
+                    <Link
+                      href={`/unions/${union.unionId}`}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      {union.name}
+                    </Link>
+                  ) : (
+                    "Union"
+                  )}
+                </span>
+              );
+            })
           : "none detected"}
         .
       </p>

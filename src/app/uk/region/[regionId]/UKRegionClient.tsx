@@ -41,6 +41,8 @@ export interface SerializedMP {
   partyAbbreviation?: string;
   partyColor?: string;
   avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
   isNPP: boolean;
   seatsHeld?: number;
   officeType?: string;

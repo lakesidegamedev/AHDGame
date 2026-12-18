@@ -40,6 +40,8 @@ describe("resolveUnionOwners", () => {
       name: "Ada Prentice",
       sequentialId: 12,
       avatarUrl: null,
+      borderKey: null,
+      tintColor: null,
       isNPP: false,
     });
     expect(map.get(nppId.toString())).toEqual({
@@ -47,6 +49,8 @@ describe("resolveUnionOwners", () => {
       name: "Klaus Weber",
       sequentialId: 88,
       avatarUrl: "a.png",
+      borderKey: null,
+      tintColor: null,
       isNPP: true,
     });
     expect(charactersFind).toHaveBeenCalledWith(

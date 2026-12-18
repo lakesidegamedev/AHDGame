@@ -55,6 +55,8 @@ describe("getPartyDetail", () => {
           isBanned: false,
           patreonProfileBorder: "gold-gradient",
           patreonHighlightColor: "#d4a24c",
+          patreonTier: "supporter-plus",
+          patreonExpiresAt: null,
         },
         { _id: bannedUserId, isBanned: true },
       ],

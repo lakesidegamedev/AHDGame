@@ -212,6 +212,8 @@ async function renderUKRegion(regionCode: string) {
     partyAbbreviation: o.partyAbbreviation,
     partyColor: o.partyColor,
     avatarUrl: o.avatarUrl,
+    borderKey: o.borderKey ?? null,
+    tintColor: o.tintColor ?? null,
     isNPP: o.isNPP ?? false,
     seatsHeld: o.seatsHeld,
     officeType: o.officeType,
@@ -230,6 +232,8 @@ async function renderUKRegion(regionCode: string) {
     politicalInfluence: npp.politicalInfluence || 0,
     currentOffice: npp.currentOffice,
     avatarUrl: npp.avatarUrl || null,
+    borderKey: npp.borderKey ?? null,
+    tintColor: npp.tintColor ?? null,
     partyName: npp.partyName,
     partyColor: npp.partyColor,
   }));
@@ -529,6 +533,8 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
     politicalInfluence: npp.politicalInfluence || 0,
     currentOffice: npp.currentOffice,
     avatarUrl: npp.avatarUrl || null,
+    borderKey: npp.borderKey ?? null,
+    tintColor: npp.tintColor ?? null,
     partyName: npp.partyName,
     partyColor: npp.partyColor,
   }));

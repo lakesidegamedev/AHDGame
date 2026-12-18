@@ -118,7 +118,13 @@ export function NominationCard({ nom }: { nom: NominationDisplay }) {
       <div className="pointer-events-none relative flex min-w-0 gap-3 sm:gap-4">
         <div className="relative shrink-0 self-start">
           <PersonLink person={nominee} className="block" decorative>
-            <Avatar url={nominee?.avatarUrl} name={nomineeName} size="h-11 w-11 sm:h-14 sm:w-14" />
+            <Avatar
+              url={nominee?.avatarUrl}
+              name={nomineeName}
+              size="h-11 w-11 sm:h-14 sm:w-14"
+              borderKey={nominee?.borderKey}
+              tintColor={nominee?.tintColor}
+            />
           </PersonLink>
           <span className="absolute -bottom-1.5 -right-1.5 rounded-full ring-2 ring-card">
             <LegislatureSeal countryId="US" chamberKey="senate" chamberName="Senate" size={22} />
@@ -160,7 +166,13 @@ export function NominationCard({ nom }: { nom: NominationDisplay }) {
 
           <div className="mt-3 flex flex-wrap items-center gap-2 text-body-sm text-muted">
             <PersonLink person={nominator} className="shrink-0" decorative>
-              <Avatar url={nominator?.avatarUrl} name={nominatorName} size="h-6 w-6" />
+              <Avatar
+                url={nominator?.avatarUrl}
+                name={nominatorName}
+                size="h-6 w-6"
+                borderKey={nominator?.borderKey}
+                tintColor={nominator?.tintColor}
+              />
             </PersonLink>
             <span>
               Nominated by{" "}

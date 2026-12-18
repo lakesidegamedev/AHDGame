@@ -12,6 +12,7 @@ import {
 import { WAGE_LEVEL_MAX, WAGE_LEVEL_MIN } from "@/lib/labour/laborCost";
 import { HeroImage } from "@/components/HeroImage";
 import BackButton from "@/components/BackButton";
+import { Avatar } from "@/components/Avatar";
 import { EmptyState, Skeleton, TabRowSkeleton } from "@/components/ui";
 import { UnionBrandingPanel } from "@/components/unions/UnionBrandingPanel";
 import { UnionEmblem } from "@/components/unions/UnionEmblem";
@@ -546,9 +547,18 @@ function UnionDashboard({ id }: { id: string }) {
             {presidentHref && leader ? (
               <Link
                 href={presidentHref}
-                className="truncate text-body-lg font-bold text-primary hover:opacity-80"
+                className="flex min-w-0 items-center gap-2 text-primary hover:opacity-80"
               >
-                {leader.name}
+                <span aria-hidden="true" className="inline-flex shrink-0">
+                  <Avatar
+                    url={leader.avatarUrl}
+                    name={leader.name}
+                    size="h-7 w-7"
+                    borderKey={leader.borderKey}
+                    tintColor={leader.tintColor}
+                  />
+                </span>
+                <span className="truncate text-body-lg font-bold">{leader.name}</span>
               </Link>
             ) : (
               <span className="text-body-lg font-bold text-muted">Vacant</span>

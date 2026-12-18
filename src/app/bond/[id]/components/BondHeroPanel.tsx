@@ -38,14 +38,11 @@ export function BondHeroPanel({
       {/* Top row */}
       <div className="px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-card-border">
         <div className="flex items-center gap-4">
-          <div className="relative h-14 w-14 rounded-xl bg-card-elevated border border-card-border overflow-hidden shrink-0">
-            <CorporationLogo
-              logoUrl={bond.corporationLogoUrl}
-              name={bond.corporationName}
-              fill
-              className="rounded-xl"
-            />
-          </div>
+          <CorporationLogo
+            logoUrl={bond.corporationLogoUrl}
+            name={bond.corporationName}
+            size="h-14 w-14"
+          />
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-heading font-bold text-foreground">

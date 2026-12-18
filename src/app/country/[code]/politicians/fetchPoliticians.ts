@@ -9,6 +9,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 
 export interface PoliticiansResult {
   politicians: PoliticianData[];
@@ -22,6 +23,7 @@ type PoliticianCharacter = Pick<
   | "sequentialId"
   | "name"
   | "avatarUrl"
+  | "userId"
   | "party"
   | "countryId"
   | "homeState"
@@ -65,6 +67,7 @@ export async function fetchPoliticians(countryId: CountryId): Promise<Politician
             sequentialId: 1,
             name: 1,
             avatarUrl: 1,
+            userId: 1,
             party: 1,
             countryId: 1,
             homeState: 1,
@@ -86,6 +89,8 @@ export async function fetchPoliticians(countryId: CountryId): Promise<Politician
         _id: 1,
         name: 1,
         avatarUrl: 1,
+        borderKey: 1,
+        tintColor: 1,
         party: 1,
         countryId: 1,
         homeState: 1,
@@ -113,6 +118,10 @@ export async function fetchPoliticians(countryId: CountryId): Promise<Politician
       .toArray(),
   ]);
   const stateNameMap = new Map(stateNameDocs.map((s) => [s._id, s.name]));
+  const borderMap = await fetchBordersByUserIds(
+    db,
+    characters.map((c) => c.userId).filter((id): id is NonNullable<typeof id> => Boolean(id))
+  );
 
   const partyMap = new Map<string, { name: string; color: string; countryId: CountryId }>();
   for (const party of partyDocs) {
@@ -124,11 +133,14 @@ export async function fetchPoliticians(countryId: CountryId): Promise<Politician
   const playerPoliticians: PoliticianData[] = characters.map((character) => {
     const partyInfo = partyMap.get(character.party);
     const charCountry: CountryId = character.countryId ?? "US";
+    const border = character.userId ? borderMap.get(character.userId.toString()) : undefined;
     return {
       id: character._id.toString(),
       sequentialId: character.sequentialId,
       name: character.name,
       avatarUrl: character.avatarUrl ?? undefined,
+      borderKey: border?.borderKey ?? null,
+      tintColor: border?.tintColor ?? null,
       party: character.party,
       partyName: partyInfo?.name,
       partyColor: partyInfo?.color,
@@ -158,6 +170,8 @@ export async function fetchPoliticians(countryId: CountryId): Promise<Politician
       id: npp._id.toString(),
       name: npp.name,
       avatarUrl: npp.avatarUrl ?? undefined,
+      borderKey: npp.borderKey ?? null,
+      tintColor: npp.tintColor ?? null,
       party: npp.party,
       partyName: partyInfo?.name,
       partyColor: partyInfo?.color,

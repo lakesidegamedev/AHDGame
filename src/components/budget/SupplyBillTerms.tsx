@@ -64,7 +64,7 @@ export function SupplyBillTerms({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {isOmnibus && (
-              <span className="rounded-full border border-primary/35 bg-primary/10 px-2.5 py-0.5 text-body-sm font-semibold text-primary-ink">
+              <span className="rounded-full border border-primary/35 bg-primary/10 px-2.5 py-0.5 text-body-sm font-semibold text-primary">
                 {measureBadge}
               </span>
             )}
@@ -150,7 +150,7 @@ export function SupplyBillTerms({
               Boolean(plan.subsidyChanges?.length)) && (
               <div className="flex flex-wrap gap-2 pt-1 text-body-sm">
                 {Boolean(plan.taxChanges?.length) && (
-                  <span className="rounded-full border border-primary/35 bg-primary/10 px-2.5 py-0.5 font-medium text-primary-ink">
+                  <span className="rounded-full border border-primary/35 bg-primary/10 px-2.5 py-0.5 font-medium text-primary">
                     {t("taxRatesUpdated", {
                       count: plan.taxChanges!.length,
                       scope: scopeAdjective,

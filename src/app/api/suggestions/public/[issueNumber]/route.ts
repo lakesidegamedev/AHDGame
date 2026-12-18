@@ -18,6 +18,7 @@ import {
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 
 // GET /api/suggestions/public/[issueNumber] — Public suggestion detail for forum thread.
 // Auth: public
@@ -44,19 +45,25 @@ export const GET = withNoStore(async function GET(
     let reporterDiscordUsername: string | null = null;
     let reporterCharacterName: string | null = null;
     let reporterAvatarUrl: string | null = null;
+    let reporterBorderKey: string | null = null;
+    let reporterTintColor: string | null = null;
     let reporterPartyAbbrev: string | null = null;
     let reporterStateCode: string | null = null;
     let reporterCountryId: string | null = null;
     let reporterCharacterId: string | null = null;
 
     if (s.userId) {
-      const [u, character] = await Promise.all([
+      const [u, character, borderMap] = await Promise.all([
         usersCollection(db).findOne(
           { _id: s.userId },
           { projection: { username: 1, discordUsername: 1, discordId: 1, discordAvatar: 1 } }
         ),
         getCharacterByUserId(db, s.userId),
+        fetchBordersByUserIds(db, [s.userId]),
       ]);
+      const border = borderMap.get(s.userId.toString());
+      reporterBorderKey = border?.borderKey ?? null;
+      reporterTintColor = border?.tintColor ?? null;
       reporterUsername = u?.username ?? null;
       reporterDiscordUsername = u?.discordUsername ?? null;
       reporterCharacterName = character?.name ?? null;
@@ -119,6 +126,8 @@ export const GET = withNoStore(async function GET(
         reporterDiscordUsername,
         reporterCharacterName,
         reporterAvatarUrl,
+        reporterBorderKey,
+        reporterTintColor,
         reporterPartyAbbrev,
         reporterStateCode,
         reporterCountryId,
@@ -141,6 +150,8 @@ function serializeDetail(
     reporterDiscordUsername: string | null;
     reporterCharacterName: string | null;
     reporterAvatarUrl: string | null;
+    reporterBorderKey: string | null;
+    reporterTintColor: string | null;
     reporterPartyAbbrev: string | null;
     reporterStateCode: string | null;
     reporterCountryId: string | null;
@@ -174,6 +185,8 @@ function serializeDetail(
     reporterDiscordUsername: reporter.reporterDiscordUsername,
     reporterCharacterName: reporter.reporterCharacterName,
     reporterAvatarUrl: reporter.reporterAvatarUrl,
+    reporterBorderKey: reporter.reporterBorderKey,
+    reporterTintColor: reporter.reporterTintColor,
     reporterPartyAbbrev: reporter.reporterPartyAbbrev,
     reporterStateCode: reporter.reporterStateCode,
     reporterCountryId: reporter.reporterCountryId,

@@ -12,6 +12,8 @@ export interface ForumAuthor {
   partyAbbrev: string | null;
   stateCode: string | null;
   countryId: CountryId | null;
+  borderKey?: string | null;
+  tintColor?: string | null;
 }
 
 interface ForumPostProps {
@@ -48,7 +50,13 @@ export function ForumPost({
       }`}
     >
       <aside className="flex items-center gap-3 rounded-t-xl border-b border-card-border bg-card-muted px-4 py-3 sm:flex-col sm:items-center sm:gap-2 sm:rounded-l-xl sm:rounded-tr-none sm:border-b-0 sm:border-r sm:px-3 sm:py-5 sm:text-center">
-        <AuthorAvatar name={name} url={author.avatarUrl} size={emphasis ? "lg" : "md"} />
+        <AuthorAvatar
+          name={name}
+          url={author.avatarUrl}
+          size={emphasis ? "lg" : "md"}
+          borderKey={author.borderKey}
+          tintColor={author.tintColor}
+        />
         <div className="min-w-0 sm:flex sm:flex-col sm:items-center sm:gap-1">
           {author.characterId ? (
             <Link

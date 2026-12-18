@@ -39,6 +39,8 @@ interface Detail {
   reporterDiscordUsername: string | null;
   reporterCharacterName: string | null;
   reporterAvatarUrl: string | null;
+  reporterBorderKey: string | null;
+  reporterTintColor: string | null;
   reporterPartyAbbrev: string | null;
   reporterStateCode: string | null;
   reporterCountryId: CountryId | null;
@@ -51,6 +53,8 @@ interface CommentRow {
   _id: string;
   authorName: string;
   authorAvatarUrl: string | null;
+  authorBorderKey: string | null;
+  authorTintColor: string | null;
   authorCharacterId: string | null;
   authorPartyAbbrev: string | null;
   authorStateCode: string | null;
@@ -261,6 +265,8 @@ export default function FeedbackDetailPage() {
     partyAbbrev: detail.reporterPartyAbbrev,
     stateCode: detail.reporterStateCode,
     countryId: detail.reporterCountryId,
+    borderKey: detail.reporterBorderKey,
+    tintColor: detail.reporterTintColor,
   };
   const ownsSuggestion = !!viewer?.characterId && viewer.characterId === detail.reporterCharacterId;
 
@@ -476,6 +482,8 @@ export default function FeedbackDetailPage() {
                   partyAbbrev: c.authorPartyAbbrev,
                   stateCode: c.authorStateCode,
                   countryId: c.authorCountryId as CountryId | null,
+                  borderKey: c.authorBorderKey,
+                  tintColor: c.authorTintColor,
                 }}
                 role={
                   c.authorCharacterId && c.authorCharacterId === detail.reporterCharacterId

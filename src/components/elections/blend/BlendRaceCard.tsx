@@ -68,7 +68,13 @@ function CandidateIdentity({ row }: { row: BlendCandidateRow }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5 align-middle">
       <span aria-hidden="true">
-        <Avatar url={row.avatarUrl} name={row.name} size="size-6" />
+        <Avatar
+          url={row.avatarUrl}
+          name={row.name}
+          size="size-6"
+          borderKey={row.borderKey}
+          tintColor={row.tintColor}
+        />
       </span>
       <span className="min-w-0 break-words">
         {row.profileHref ? (
