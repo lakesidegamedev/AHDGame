@@ -20,7 +20,8 @@ import { anchorToLocalAmount, pacRulesForCountry } from "./rules/config";
 import { votingPowerShares, type ContributionWeight } from "./rules/contributions";
 import { headVoteTally, totalVotingPower, winningHeadCandidate } from "./rules/governance";
 import { isRestrictedAtTurn } from "./rules/scrutiny";
-import { isSponsoredGroup } from "./sponsorControl";
+import { isSponsoredGroup, partySponsorHead, unionSponsorHead } from "./sponsorControl";
+import { listGroupSwayOffers } from "./commands/sway";
 
 export interface PoliticalGroupSponsor {
   kind: "party" | "union";
@@ -35,15 +36,19 @@ export interface PoliticalGroupSponsor {
 async function loadPoliticalGroupSponsors(
   db: Db,
   groups: readonly PoliticalGroup[]
-): Promise<Map<string, PoliticalGroupSponsor>> {
-  const result = new Map<string, PoliticalGroupSponsor>();
+): Promise<{
+  sponsors: Map<string, PoliticalGroupSponsor>;
+  sponsorHeads: Map<string, ObjectId | null>;
+}> {
+  const sponsors = new Map<string, PoliticalGroupSponsor>();
+  const sponsorHeads = new Map<string, ObjectId | null>();
   const partyGroups = groups.filter(
     (group) => group.kind === "party" && Boolean(group.sponsorPartyId)
   );
   const unionGroups = groups.filter(
     (group) => group.kind === "union" && Boolean(group.sponsorUnionId)
   );
-  if (partyGroups.length === 0 && unionGroups.length === 0) return result;
+  if (partyGroups.length === 0 && unionGroups.length === 0) return { sponsors, sponsorHeads };
 
   const partyCountries = [...new Set(partyGroups.map((group) => group.countryId))];
   const partySequentialIds = [
@@ -70,6 +75,8 @@ async function loadPoliticalGroupSponsors(
                 name: 1,
                 color: 1,
                 logoUrl: 1,
+                chairId: 1,
+                viceChairId: 1,
               },
             }
           )
@@ -79,7 +86,16 @@ async function loadPoliticalGroupSponsors(
       ? unionsCollection(db)
           .find(
             { _id: { $in: unionIds } },
-            { projection: { _id: 1, name: 1, logoUrl: 1, sectorType: 1 } }
+            {
+              projection: {
+                _id: 1,
+                name: 1,
+                logoUrl: 1,
+                sectorType: 1,
+                ownerId: 1,
+                ownerType: 1,
+              },
+            }
           )
           .toArray()
       : [],
@@ -93,7 +109,7 @@ async function loadPoliticalGroupSponsors(
     if (group.kind === "party" && group.sponsorPartyId) {
       const party = partyByKey.get(`${group.countryId}:${Number(group.sponsorPartyId)}`);
       if (!party) continue;
-      result.set(group._id.toString(), {
+      sponsors.set(group._id.toString(), {
         kind: "party",
         id: String(party.sequentialId),
         name: party.name,
@@ -102,10 +118,11 @@ async function loadPoliticalGroupSponsors(
         logoUrl: party.logoUrl ?? null,
         sectorType: null,
       });
+      sponsorHeads.set(group._id.toString(), partySponsorHead(party));
     } else if (group.kind === "union" && group.sponsorUnionId) {
       const union = unionById.get(group.sponsorUnionId.toString());
       if (!union) continue;
-      result.set(group._id.toString(), {
+      sponsors.set(group._id.toString(), {
         kind: "union",
         id: union._id.toString(),
         name: union.name,
@@ -114,9 +131,10 @@ async function loadPoliticalGroupSponsors(
         logoUrl: union.logoUrl ?? null,
         sectorType: union.sectorType ?? null,
       });
+      sponsorHeads.set(group._id.toString(), unionSponsorHead(union));
     }
   }
-  return result;
+  return { sponsors, sponsorHeads };
 }
 
 export async function listPoliticalGroupCards(
@@ -168,10 +186,11 @@ export async function listPoliticalGroupCards(
   const headById = new Map(headCharacters.map((row) => [row._id.toString(), row.name]));
   const memberCount = new Map(membershipCounts.map((row) => [row._id.toString(), row.count]));
   const contributionByGroup = new Map(contributionAgg.map((row) => [row._id.toString(), row]));
-  const [currentTurn, sponsorsByGroup] = await Promise.all([
+  const [currentTurn, sponsorData] = await Promise.all([
     getGameStateCore(db).then((state) => state?.currentTurn ?? 0),
     loadPoliticalGroupSponsors(db, groups),
   ]);
+  const sponsorsByGroup = sponsorData.sponsors;
   return groups.map((group) => {
     const rules = pacRulesForCountry(group.countryId);
     return {
@@ -209,15 +228,16 @@ export async function getPoliticalGroupDetail(
   groupId: ObjectId,
   viewerCharacterId?: ObjectId | null
 ) {
-  const group = await findPoliticalGroup(db, groupId);
+  let group = await findPoliticalGroup(db, groupId);
   const [
     contributions,
     memberships,
     ledger,
     headVotes,
-    viewerMembership,
+    viewerMembershipAny,
     myCorporations,
-    sponsorsByGroup,
+    sponsorData,
+    swayOffers,
   ] = await Promise.all([
     politicalGroupContributionsCollection(db)
       .find({ groupId: group._id })
@@ -235,16 +255,17 @@ export async function getPoliticalGroupDetail(
       .toArray(),
     politicalGroupHeadVotesCollection(db).find({ groupId: group._id }).toArray(),
     viewerCharacterId
-      ? politicalGroupMembershipsCollection(db).findOne({
-          groupId: group._id,
-          characterId: viewerCharacterId,
-        })
+      ? politicalGroupMembershipsCollection(db).findOne(
+          { characterId: viewerCharacterId },
+          { projection: { groupId: 1 } }
+        )
       : Promise.resolve(null),
     viewerCharacterId
       ? corporationsCollection(db)
           .find(
             {
               ceoId: viewerCharacterId,
+              countryId: group.countryId,
               $or: [{ ceoType: "character" }, { ceoType: { $exists: false } }],
             },
             { projection: { _id: 1, name: 1, liquidCapital: 1, countryId: 1 } }
@@ -253,7 +274,27 @@ export async function getPoliticalGroupDetail(
           .toArray()
       : Promise.resolve([]),
     loadPoliticalGroupSponsors(db, [group]),
+    listGroupSwayOffers(db, group._id),
   ]);
+  const sponsorsByGroup = sponsorData.sponsors;
+  if (isSponsoredGroup(group.kind) && sponsorData.sponsorHeads.has(group._id.toString())) {
+    const liveHead = sponsorData.sponsorHeads.get(group._id.toString()) ?? null;
+    if ((liveHead?.toString() ?? null) !== (group.headCharacterId?.toString() ?? null)) {
+      await politicalGroupsCollection(db).updateOne(
+        { _id: group._id },
+        { $set: { headCharacterId: liveHead, updatedAt: new Date() } }
+      );
+      group = { ...group, headCharacterId: liveHead };
+    }
+  }
+  const viewerIsMember = Boolean(viewerMembershipAny?.groupId.equals(group._id));
+  const otherMembershipGroup =
+    viewerMembershipAny && !viewerIsMember
+      ? await politicalGroupsCollection(db).findOne(
+          { _id: viewerMembershipAny.groupId },
+          { projection: { _id: 1, name: 1 } }
+        )
+      : null;
 
   const allHeadIds = new Set<string>();
   if (group.headCharacterId) allHeadIds.add(group.headCharacterId.toString());
@@ -353,6 +394,18 @@ export async function getPoliticalGroupDetail(
     });
   }
 
+  const viewerHeadVotes: Record<string, string> = {};
+  if (viewerCharacterId) {
+    const corpIdSet = new Set(myCorporationRows.map((corp) => corp.corporationId));
+    for (const vote of headVotes) {
+      if (vote.voterKind === "character" && vote.voterId.equals(viewerCharacterId)) {
+        viewerHeadVotes.character = vote.candidateCharacterId.toString();
+      } else if (vote.voterKind === "corporation" && corpIdSet.has(vote.voterId.toString())) {
+        viewerHeadVotes[`corp:${vote.voterId.toString()}`] = vote.candidateCharacterId.toString();
+      }
+    }
+  }
+
   return {
     group: {
       id: group._id.toString(),
@@ -378,6 +431,7 @@ export async function getPoliticalGroupDetail(
       restricted: isRestrictedAtTurn(group.restrictedUntilTurn, currentTurn),
       restrictedUntilTurn: group.restrictedUntilTurn ?? null,
       unallocatedReceipts: group.unallocatedReceipts,
+      raceSpend: group.raceSpend ?? {},
       alignedSectorTypes: group.alignedSectorTypes ?? [],
       sponsored: isSponsoredGroup(group.kind),
       createdAt: group.createdAt,
@@ -386,13 +440,22 @@ export async function getPoliticalGroupDetail(
     rules: {
       enabled: rules.enabled,
       localPerAnchor,
+      actionBudgetCap: rules.actionBudgetCap,
+      actionBudgetRegenPerTurn: rules.actionBudgetRegenPerTurn,
       minContribution: anchorToLocalAmount(rules.minContributionAnchor, localPerAnchor),
       maxContribution: anchorToLocalAmount(rules.maxContributionAnchor, localPerAnchor),
       perRaceSpendCap: anchorToLocalAmount(rules.perRaceSpendCapAnchor, localPerAnchor),
       minSwayOffer: anchorToLocalAmount(rules.minSwayOfferAnchor, localPerAnchor),
       maxSwayOffer: anchorToLocalAmount(rules.maxSwayOfferAnchor, localPerAnchor),
+      swayActionCost: rules.swayActionCost,
       maxSwayOffersPerBill: rules.maxSwayOffersPerBill,
+      scrutinyPerAdAction: rules.scrutinyPerAdAction,
+      scrutinyPerSwayOffer: rules.scrutinyPerSwayOffer,
       scrutinyThreshold: rules.scrutinyThreshold,
+      scrutinyRestrictionTurns: rules.scrutinyRestrictionTurns,
+      scrutinyDecayPerTurn: rules.scrutinyDecayPerTurn,
+      corpTargetMax: anchorToLocalAmount(rules.corpTargetMaxAnchor, localPerAnchor),
+      corpTargetPercentCap: rules.corpTargetPercentCap,
       relationshipMinForOffer: rules.relationshipMinForOffer,
       headChangeThreshold: rules.headChangeThreshold,
       maxDisbursementPct: rules.maxDisbursementPct,
@@ -401,8 +464,12 @@ export async function getPoliticalGroupDetail(
     viewer: viewerCharacterId
       ? {
           characterId: viewerCharacterId.toString(),
-          isMember: Boolean(viewerMembership),
+          isMember: viewerIsMember,
           isHead: isPoliticalGroupHead(group, viewerCharacterId),
+          memberOfOtherGroup: otherMembershipGroup
+            ? { id: otherMembershipGroup._id.toString(), name: otherMembershipGroup.name }
+            : null,
+          headVotes: viewerHeadVotes,
           contribution: contributions
             .filter(
               (entry) =>
@@ -416,6 +483,7 @@ export async function getPoliticalGroupDetail(
           corporations: myCorporationRows,
         }
       : null,
+    swayOffers,
     contributions: contributions.map((entry) => ({
       kind: entry.contributorKind,
       id: entry.contributorId.toString(),

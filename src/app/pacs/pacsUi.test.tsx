@@ -1,0 +1,384 @@
+// @vitest-environment happy-dom
+import { Suspense } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import PacsPage from "./page";
+import PacDetailPage from "./[id]/page";
+import type { PacGroupDetail, PacListResponse } from "@/components/pacs/types";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+function makeDetailFixture(): PacGroupDetail {
+  return {
+    group: {
+      id: "group-1",
+      name: "National Business Council",
+      kind: "established",
+      policyArea: "business",
+      description: "Advocates for competitive tax policy.",
+      countryId: "US",
+      headCharacterId: "char-1",
+      headName: "Ben Harrison",
+      headHref: "/character/char-1",
+      sponsor: null,
+      treasury: 184500,
+      actionBudget: 34,
+      disbursementPct: 0.25,
+      scrutiny: 28,
+      restricted: false,
+      restrictedUntilTurn: null,
+      unallocatedReceipts: 12400,
+      raceSpend: { "elec-pres": 600 },
+      alignedSectorTypes: ["manufacturing", "energy"],
+      sponsored: false,
+    },
+    rules: {
+      enabled: true,
+      localPerAnchor: 1,
+      actionBudgetCap: 50,
+      actionBudgetRegenPerTurn: 10,
+      minContribution: 100,
+      maxContribution: 10000,
+      perRaceSpendCap: 2500,
+      minSwayOffer: 2000,
+      maxSwayOffer: 20000,
+      swayActionCost: 1,
+      maxSwayOffersPerBill: 3,
+      scrutinyPerAdAction: 2,
+      scrutinyPerSwayOffer: 10,
+      scrutinyThreshold: 60,
+      scrutinyRestrictionTurns: 24,
+      scrutinyDecayPerTurn: 2,
+      corpTargetMax: 5000,
+      corpTargetPercentCap: 0.01,
+      relationshipMinForOffer: 20,
+      headChangeThreshold: 0.5,
+      maxDisbursementPct: 1,
+    },
+    currentTurn: 568,
+    viewer: {
+      characterId: "char-1",
+      isMember: true,
+      isHead: true,
+      memberOfOtherGroup: null,
+      headVotes: { character: "char-1" },
+      contribution: { amount: 15000, share: 0.3 },
+      corporations: [],
+    },
+    swayOffers: [
+      {
+        offerId: "offer-1",
+        billId: "bill-1",
+        billTitle: "Corporate Tax Modernization Act",
+        billStatus: "active",
+        targetKind: "character",
+        targetId: "leg-1",
+        targetName: "Sen. Arthur Pendelton",
+        direction: "for",
+        mode: "conditional",
+        amount: 6000,
+        status: "pending",
+        createdTurn: 567,
+        acceptedTurn: null,
+        resolvedTurn: null,
+        resolutionNote: null,
+      },
+    ],
+    contributions: [
+      {
+        kind: "corporation",
+        id: "corp-1",
+        name: "Ben Harrison Inc",
+        amount: 35000,
+        share: 0.7,
+        lastTurn: 568,
+      },
+      {
+        kind: "character",
+        id: "char-1",
+        name: "Ben Harrison",
+        amount: 15000,
+        share: 0.3,
+        lastTurn: 566,
+      },
+    ],
+    members: [
+      { characterId: "char-1", name: "Ben Harrison", joinedTurn: 520 },
+      { characterId: "char-2", name: "Clara Vance", joinedTurn: 524 },
+    ],
+    ledger: [
+      {
+        id: "l-1",
+        turn: 568,
+        createdAt: "2026-12-17T00:00:00Z",
+        type: "contribution",
+        direction: "credit",
+        amount: 2500,
+        actorKind: "corporation",
+        actorId: "corp-1",
+        actorName: "Ben Harrison Inc",
+        targetKind: null,
+        targetId: null,
+        targetName: null,
+        billId: null,
+        memo: "Recurring corporate lobby contribution",
+      },
+      {
+        id: "l-2",
+        turn: 566,
+        createdAt: "2026-12-17T00:00:00Z",
+        type: "ad_spend",
+        direction: "debit",
+        amount: 600,
+        actorKind: "character",
+        actorId: "char-1",
+        actorName: "Ben Harrison",
+        targetKind: "candidate",
+        targetId: "cand-1",
+        targetName: "Clara Vance",
+        billId: null,
+        memo: "Support campaign ad",
+      },
+    ],
+    headVotes: {
+      currentHeadCharacterId: "char-1",
+      winnerCharacterId: "char-1",
+      totalVotingPower: 50000,
+      candidates: [
+        { candidateCharacterId: "char-1", name: "Ben Harrison", weight: 50000, share: 1 },
+      ],
+    },
+  };
+}
+
+describe("Political Groups UI", () => {
+  it("renders group detail with local currency, inline leave confirmation, reconciled payout split, presidential ad state picker, and pending sway offers", async () => {
+    const detail = makeDetailFixture();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/pacs/group-1") {
+        return { ok: true, json: async () => detail };
+      }
+      if (url === "/api/pacs/group-1/sway/bills") {
+        return {
+          ok: true,
+          json: async () => ({
+            bills: [
+              {
+                billId: "bill-1",
+                title: "Corporate Tax Modernization Act",
+                status: "active",
+                category: "taxes",
+                currentChamber: "senate",
+                votingEndsOnTurn: 580,
+              },
+            ],
+          }),
+        };
+      }
+      if (url.startsWith("/api/pacs/group-1/sway/options")) {
+        return {
+          ok: true,
+          json: async () => ({
+            targets: [
+              {
+                kind: "character",
+                id: "leg-1",
+                name: "Sen. Arthur Pendelton",
+                party: "Republican",
+                officeType: "senate",
+                seatsHeld: 1,
+                hasVoted: false,
+              },
+            ],
+          }),
+        };
+      }
+      if (url === "/api/pacs/group-1/ads/options") {
+        return {
+          ok: true,
+          json: async () => ({
+            candidates: [
+              {
+                candidateId: "cand-1",
+                candidateName: "Clara Vance",
+                electionId: "elec-pres",
+                electionName: "US President",
+                stateId: "IL",
+                isPresidential: true,
+                isNPP: false,
+                spentInRace: 600,
+              },
+            ],
+            states: [
+              { id: "IL", name: "Illinois" },
+              { id: "OH", name: "Ohio" },
+            ],
+            perRaceSpendCap: 2500,
+          }),
+        };
+      }
+      if (url.startsWith("/api/pacs/group-1/ads/quote")) {
+        return {
+          ok: true,
+          json: async () => ({
+            enabled: true,
+            actionCost: 1,
+            targets: [
+              {
+                dimension: "income",
+                bucket: "middle",
+                label: "Middle income",
+                dimLabel: "Income",
+                cost: 420,
+                maxCount: 5,
+                available: true,
+              },
+            ],
+            raceSpend: { cap: 2500, spent: 600, remaining: 1900 },
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ success: true }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const params = Promise.resolve({ id: "group-1" });
+    await act(async () => {
+      render(
+        <Suspense fallback={<div>Loading</div>}>
+          <PacDetailPage params={params} />
+        </Suspense>
+      );
+    });
+
+    await waitFor(() => expect(screen.getByText("National Business Council")).toBeTruthy());
+
+    // Local currency formatting and explicit /turn units on the masthead ledger strip
+    expect(screen.getByText("$185K")).toBeTruthy();
+    expect(screen.getByText("+10 AP/turn")).toBeTruthy();
+    expect(screen.getByText("$50,000 total", { exact: false })).toBeTruthy();
+
+    // Inline confirmation before leaving group shows exact forfeited amount & share
+    fireEvent.click(screen.getByRole("button", { name: "Leave group" }));
+    expect(screen.getByText(/Forfeits \$15,000 \(30\.0%\)/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // Switch to Leader desk: check reconciled payout split ($3,100 + $9,300 = $12,400)
+    fireEvent.click(screen.getByRole("button", { name: "Leader desk" }));
+    await waitFor(() => expect(screen.getByText("Member payout share")).toBeTruthy());
+    expect(screen.getByText("$3,100")).toBeTruthy();
+    expect(screen.getByText("$9,300")).toBeTruthy();
+
+    // Presidential ad candidate renders state selector and auto-quotes without extra button click
+    await waitFor(() => expect(screen.getByLabelText("Target state / region")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/\$1,900 of \$2,500/)).toBeTruthy());
+
+    // Pending player sway offer is visible in the Active & recent lobby offers table
+    expect(screen.getByText("Active & recent lobby offers")).toBeTruthy();
+    expect(screen.getByText("Waiting for response")).toBeTruthy();
+
+    // Switch to Public ledger and filter by Ads
+    fireEvent.click(screen.getByRole("button", { name: /Public ledger/ }));
+    expect(screen.getByText("+$2,500")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Ads \(1\)/ }));
+    expect(screen.queryByText("+$2,500")).toBeNull();
+    expect(screen.getByText("-$600")).toBeTruthy();
+  });
+
+  it("renders compact directory table and warns when founding while already in a group", async () => {
+    const listResponse: PacListResponse = {
+      countryId: "US",
+      viewerCharacterId: "char-1",
+      viewerGroupId: "group-1",
+      groups: [
+        {
+          id: "group-1",
+          name: "National Business Council",
+          kind: "established",
+          policyArea: "business",
+          description: null,
+          countryId: "US",
+          treasury: 184500,
+          actionBudget: 34,
+          disbursementPct: 0.25,
+          scrutiny: 28,
+          restricted: false,
+          restrictedUntilTurn: null,
+          headCharacterId: "char-1",
+          headName: "Ben Harrison",
+          headHref: "/character/char-1",
+          sponsor: null,
+          memberCount: 5,
+          donorCount: 6,
+          votingPower: 50000,
+          isMember: true,
+          isHead: true,
+          sponsored: false,
+          rulesEnabled: true,
+        },
+        {
+          id: "group-2",
+          name: "Civic Future Fund",
+          kind: "player",
+          policyArea: "education",
+          description: null,
+          countryId: "US",
+          treasury: 32400,
+          actionBudget: 18,
+          disbursementPct: 0.1,
+          scrutiny: 64,
+          restricted: true,
+          restrictedUntilTurn: 590,
+          headCharacterId: "char-2",
+          headName: "Clara Vance",
+          headHref: "/character/char-2",
+          sponsor: null,
+          memberCount: 3,
+          donorCount: 3,
+          votingPower: 15000,
+          isMember: false,
+          isHead: false,
+          sponsored: false,
+          rulesEnabled: true,
+        },
+      ],
+      rules: {
+        enabled: true,
+        charterCost: 1000,
+        charterActions: 1,
+        defaultActionBudget: 10,
+        actionBudgetCap: 50,
+        actionBudgetRegenPerTurn: 10,
+        scrutinyThreshold: 60,
+        minContribution: 100,
+        maxContribution: 10000,
+        perRaceSpendCap: 2500,
+        minSwayOffer: 2000,
+        maxSwayOffer: 20000,
+        maxSwayOffersPerBill: 3,
+      },
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => listResponse }));
+
+    render(<PacsPage />);
+    await waitFor(() => expect(screen.getByText("National Business Council")).toBeTruthy());
+
+    // Combined treasury reconciles: 184500 + 32400 = 216900 -> $217K
+    expect(screen.getByText(/\$217K combined treasury/)).toBeTruthy();
+    expect(screen.getByText("Restricted (64)")).toBeTruthy();
+
+    // Filter to Member-founded only
+    fireEvent.click(screen.getByRole("button", { name: "Member-founded" }));
+    expect(screen.queryByText("National Business Council")).toBeNull();
+    expect(screen.getByText("Civic Future Fund")).toBeTruthy();
+
+    // Opening Found group warns the player they already belong to a group
+    fireEvent.click(screen.getByRole("button", { name: "+ Found group" }));
+    expect(screen.getByText(/Leave your current group before founding a new one/)).toBeTruthy();
+  });
+});

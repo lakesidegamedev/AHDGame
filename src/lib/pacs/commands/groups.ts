@@ -93,6 +93,16 @@ export async function createPoliticalGroup(
   const fundsField = campaignFundsField(forex);
 
   const run = async (session?: ClientSession) => {
+    const opts = session ? { session } : undefined;
+    const existingMembership = await politicalGroupMembershipsCollection(db).findOne(
+      { characterId: character._id },
+      opts
+    );
+    if (existingMembership) {
+      throw conflict(
+        "You already belong to a political group. Leave it before founding a new one."
+      );
+    }
     const fresh = await requireOwnCharacter(db, character._id, session);
     if (Math.floor(fresh.actions ?? 0) < costActions) {
       throw conflict(
@@ -111,7 +121,7 @@ export async function createPoliticalGroup(
           : { funds: { $gte: costLocal } }),
       },
       { $inc: { actions: -costActions, [fundsField]: -costLocal }, $set: { updatedAt: now } },
-      session ? { session } : undefined
+      opts
     );
     if (debit.modifiedCount === 0)
       throw conflict("Your character changed before the group could be founded.");
@@ -135,19 +145,43 @@ export async function createPoliticalGroup(
       createdAt: now,
       updatedAt: now,
     };
-    await politicalGroupsCollection(db).insertOne(group, session ? { session } : undefined);
-    await politicalGroupMembershipsCollection(db).insertOne(
-      {
-        _id: new ObjectId(),
-        groupId: group._id,
-        countryId,
-        characterId: character._id,
-        characterName: fresh.name,
-        joinedTurn: time.currentTurn,
-        joinedAt: now,
-      },
-      session ? { session } : undefined
-    );
+    let groupInserted = false;
+    try {
+      await politicalGroupsCollection(db).insertOne(group, opts);
+      groupInserted = true;
+      await politicalGroupMembershipsCollection(db).insertOne(
+        {
+          _id: new ObjectId(),
+          groupId: group._id,
+          countryId,
+          characterId: character._id,
+          characterName: fresh.name,
+          joinedTurn: time.currentTurn,
+          joinedAt: now,
+        },
+        opts
+      );
+    } catch (error) {
+      if (!session) {
+        if (groupInserted) {
+          await politicalGroupsCollection(db).deleteOne({ _id: group._id });
+        }
+        await charactersCollection(db).updateOne(
+          { _id: character._id },
+          {
+            $inc: { actions: costActions, [fundsField]: costLocal },
+            $set: { updatedAt: new Date() },
+          }
+        );
+      }
+      const code = (error as { code?: number } | undefined)?.code;
+      if (code === 11000) {
+        throw conflict(
+          "You already belong to a political group. Leave it before founding a new one."
+        );
+      }
+      throw error;
+    }
     return group;
   };
 
@@ -187,31 +221,84 @@ export async function joinPoliticalGroup(
   return { joined: true };
 }
 
+async function reconcileNonSponsoredHead(
+  db: Db,
+  group: PoliticalGroup,
+  now: Date
+): Promise<{ headChanged: boolean; winnerCharacterId: string | null }> {
+  if (isSponsoredGroup(group.kind)) {
+    return { headChanged: false, winnerCharacterId: null };
+  }
+  const rules = pacRulesForCountry(group.countryId);
+  const [contributions, votes, members] = await Promise.all([
+    politicalGroupContributionsCollection(db).find({ groupId: group._id }).toArray(),
+    politicalGroupHeadVotesCollection(db).find({ groupId: group._id }).toArray(),
+    politicalGroupMembershipsCollection(db)
+      .find({ groupId: group._id }, { projection: { characterId: 1 } })
+      .toArray(),
+  ]);
+  const contributionWeights: ContributionWeight[] = contributions.map((entry) => ({
+    contributorKind: entry.contributorKind,
+    contributorId: entry.contributorId.toString(),
+    totalContributed: entry.totalContributed,
+  }));
+  const eligibleCandidates = new Set(members.map((member) => member.characterId.toString()));
+  const tally = headVoteTally(
+    votes.map((vote) => ({
+      voterKind: vote.voterKind,
+      voterId: vote.voterId.toString(),
+      candidateCharacterId: vote.candidateCharacterId.toString(),
+    })),
+    contributionWeights,
+    eligibleCandidates
+  );
+  const total = totalVotingPower(contributionWeights);
+  const winner = winningHeadCandidate(tally, total, rules.headChangeThreshold);
+  if (winner && (!group.headCharacterId || group.headCharacterId.toString() !== winner)) {
+    await politicalGroupsCollection(db).updateOne(
+      { _id: group._id },
+      { $set: { headCharacterId: new ObjectId(winner), updatedAt: now } }
+    );
+    return { headChanged: true, winnerCharacterId: winner };
+  }
+  return { headChanged: false, winnerCharacterId: winner };
+}
+
 export async function leavePoliticalGroup(
   db: Db,
   character: Character,
   groupId: ObjectId
 ): Promise<{ left: boolean }> {
+  const now = new Date();
   const group = await findPoliticalGroup(db, groupId);
   const memberships = politicalGroupMembershipsCollection(db);
   const existing = await memberships.findOne({ groupId: group._id, characterId: character._id });
   if (!existing) return { left: false };
   await memberships.deleteOne({ _id: existing._id });
-  await politicalGroupContributionsCollection(db).deleteMany({
-    groupId: group._id,
-    contributorKind: "character",
-    contributorId: character._id,
-  });
-  await politicalGroupHeadVotesCollection(db).deleteMany({
-    groupId: group._id,
-    voterKind: "character",
-    voterId: character._id,
-  });
-  if (group.headCharacterId && group.headCharacterId.equals(character._id)) {
-    await politicalGroupsCollection(db).updateOne(
-      { _id: group._id },
-      { $set: { headCharacterId: null, updatedAt: new Date() } }
-    );
+  await Promise.all([
+    politicalGroupContributionsCollection(db).deleteMany({
+      groupId: group._id,
+      contributorKind: "character",
+      contributorId: character._id,
+    }),
+    politicalGroupHeadVotesCollection(db).deleteMany({
+      groupId: group._id,
+      $or: [
+        { voterKind: "character", voterId: character._id },
+        { candidateCharacterId: character._id },
+      ],
+    }),
+  ]);
+  if (!isSponsoredGroup(group.kind)) {
+    let nextGroup = group;
+    if (group.headCharacterId && group.headCharacterId.equals(character._id)) {
+      await politicalGroupsCollection(db).updateOne(
+        { _id: group._id },
+        { $set: { headCharacterId: null, updatedAt: now } }
+      );
+      nextGroup = { ...group, headCharacterId: null };
+    }
+    await reconcileNonSponsoredHead(db, nextGroup, now);
   }
   return { left: true };
 }
@@ -396,6 +483,10 @@ export async function contributeToPoliticalGroup(
     }
     throw error;
   }
+  const freshGroup = await findPoliticalGroup(db, group._id);
+  if (!isSponsoredGroup(freshGroup.kind)) {
+    await reconcileNonSponsoredHead(db, freshGroup, now);
+  }
   return { group: await findPoliticalGroup(db, group._id), duplicate: false, amount: input.amount };
 }
 
@@ -435,6 +526,16 @@ export async function castPoliticalGroupHeadVote(
   if (input.voter === "character") {
     const member = await memberships.findOne({ groupId: group._id, characterId: character._id });
     if (!member) throw forbidden("Only group members may vote for the lobby head.");
+    const contribution = await politicalGroupContributionsCollection(db).findOne({
+      groupId: group._id,
+      contributorKind: "character",
+      contributorId: character._id,
+    });
+    if (!contribution || contribution.totalContributed <= 0) {
+      throw forbidden(
+        "Contribute campaign funds to this group before voting for the lobby head; voting power is weighted by contributions."
+      );
+    }
   } else {
     if (!input.corporationId || !ObjectId.isValid(input.corporationId)) {
       throw badRequest("corporationId is required for a corporate vote.");
@@ -475,38 +576,9 @@ export async function castPoliticalGroupHeadVote(
     { upsert: true }
   );
 
-  const [contributions, votes, members] = await Promise.all([
-    politicalGroupContributionsCollection(db).find({ groupId: group._id }).toArray(),
-    politicalGroupHeadVotesCollection(db).find({ groupId: group._id }).toArray(),
-    memberships.find({ groupId: group._id }, { projection: { characterId: 1 } }).toArray(),
-  ]);
-  const contributionWeights: ContributionWeight[] = contributions.map((entry) => ({
-    contributorKind: entry.contributorKind,
-    contributorId: entry.contributorId.toString(),
-    totalContributed: entry.totalContributed,
-  }));
-  const eligibleCandidates = new Set(members.map((member) => member.characterId.toString()));
-  const tally = headVoteTally(
-    votes.map((vote) => ({
-      voterKind: vote.voterKind,
-      voterId: vote.voterId.toString(),
-      candidateCharacterId: vote.candidateCharacterId.toString(),
-    })),
-    contributionWeights,
-    eligibleCandidates
-  );
-  const total = totalVotingPower(contributionWeights);
-  const winner = winningHeadCandidate(tally, total, rules.headChangeThreshold);
-  let headChanged = false;
-  if (winner && (!group.headCharacterId || group.headCharacterId.toString() !== winner)) {
-    await politicalGroupsCollection(db).updateOne(
-      { _id: group._id },
-      { $set: { headCharacterId: new ObjectId(winner), updatedAt: now } }
-    );
-    headChanged = true;
-  }
+  const { headChanged, winnerCharacterId } = await reconcileNonSponsoredHead(db, group, now);
   const updated = await findPoliticalGroup(db, group._id);
-  return { group: updated, headChanged, winnerCharacterId: winner };
+  return { group: updated, headChanged, winnerCharacterId };
 }
 
 export function contributionWeightsForGroup(

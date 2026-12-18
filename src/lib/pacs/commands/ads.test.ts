@@ -61,7 +61,7 @@ vi.mock("@/lib/campaignTargeting/adQuote", () => ({
   })),
 }));
 
-import { listPacAdCandidates, purchasePacAd } from "./ads";
+import { listPacAdOptions, purchasePacAd, quotePacAds } from "./ads";
 
 function seedAdWorld(memory: ReturnType<typeof createInMemoryDb>) {
   const now = new Date("2026-01-01T00:00:00Z");
@@ -138,7 +138,7 @@ it("lists ad candidates with their country-scoped race label", async () => {
   await memory
     .collection("elections")
     .updateOne({ _id: electionId }, { $set: { countryId: "NG" } });
-  expect(await listPacAdCandidates(memory as unknown as Db, groupId)).toEqual([
+  expect((await listPacAdOptions(memory as unknown as Db, groupId)).candidates).toEqual([
     expect.objectContaining({
       candidateId: candidateId.toHexString(),
       electionName: "A House of Representatives",
@@ -241,5 +241,188 @@ describe("purchasePacAd", () => {
       .collection("electionCandidates")
       .findOne({ _id: world.candidateId })) as { targetedAds?: unknown[] } | null;
     expect(candidate?.targetedAds).toEqual([]);
+  });
+
+  it("handles null targetedAdsRevision and missing owner policies cleanly", async () => {
+    const memory = createInMemoryDb();
+    const world = seedAdWorld(memory);
+    await memory
+      .collection("electionCandidates")
+      .updateOne({ _id: world.candidateId }, { $set: { targetedAdsRevision: null } });
+    await memory
+      .collection("characters")
+      .updateOne({ _id: world.characterId }, { $unset: { policies: "" } });
+
+    const db = memory as unknown as Db;
+    const quoted = await quotePacAds(db, world.groupId, {
+      candidateId: world.candidateId.toString(),
+      stateId: "A",
+      count: 1,
+      direction: "support",
+    });
+    expect(quoted.raceSpend.spent + quoted.raceSpend.remaining).toBe(quoted.raceSpend.cap);
+
+    const purchased = await purchasePacAd(db, world.character as never, world.groupId, {
+      candidateId: world.candidateId.toString(),
+      stateId: "A",
+      dimension: "race",
+      bucket: "white",
+      count: 1,
+      direction: "support",
+    });
+    expect(purchased.success).toBe(true);
+  });
+});
+
+describe("listPacAdOptions", () => {
+  it("filters ineligible races/candidates, includes >40 active elections, and exposes presidential states", async () => {
+    const memory = createInMemoryDb();
+    const now = new Date("2026-01-01T00:00:00Z");
+    const groupId = new ObjectId();
+    const playerId = new ObjectId();
+    const nppId = new ObjectId();
+    const suspendedId = new ObjectId();
+
+    memory.seed("politicalGroups", [
+      {
+        _id: groupId,
+        sourceKey: "player:ad-options",
+        name: "Options PAC",
+        countryId: "US",
+        kind: "player",
+        policyArea: "business",
+        headCharacterId: playerId,
+        treasury: 5000,
+        actionBudget: 20,
+        disbursementPct: 0,
+        scrutiny: 0,
+        restrictedUntilTurn: null,
+        unallocatedReceipts: 0,
+        raceSpend: {},
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    memory.seed("states", [
+      { _id: "OH", countryId: "US", name: "Ohio" },
+      { _id: "IL", countryId: "US", name: "Illinois" },
+    ]);
+    memory.seed("characters", [
+      { _id: playerId, name: "Player Cand", homeState: "OH", policies: { economic: 0, social: 0 } },
+      {
+        _id: suspendedId,
+        name: "Suspended Cand",
+        homeState: "OH",
+        policies: { economic: 0, social: 0 },
+      },
+    ]);
+    memory.seed("npps", [{ _id: nppId, name: "NPP Cand", homeState: "OH" }]);
+
+    const elections = Array.from({ length: 45 }, (_, idx) => ({
+      _id: new ObjectId(),
+      countryId: "US",
+      electionType: "senate",
+      state: "OH",
+      status: "active",
+      startTurn: 1,
+      endTurn: 100,
+      cycle: idx + 1,
+    }));
+    const closedElectionId = new ObjectId();
+    const presElectionId = new ObjectId();
+    const mismatchElectionId = new ObjectId();
+    memory.seed("elections", [
+      ...elections,
+      {
+        _id: closedElectionId,
+        countryId: "US",
+        electionType: "house",
+        state: "OH",
+        status: "active",
+        startTurn: 1,
+        endTurn: 2,
+      },
+      {
+        _id: presElectionId,
+        countryId: "US",
+        electionType: "president",
+        state: "US",
+        status: "active",
+        startTurn: 1,
+        endTurn: 100,
+      },
+      {
+        _id: mismatchElectionId,
+        countryId: "US",
+        electionType: "governor",
+        state: "IL",
+        status: "active",
+        startTurn: 1,
+        endTurn: 100,
+      },
+    ]);
+
+    const lastElection = elections[44];
+    memory.seed("electionCandidates", [
+      {
+        _id: new ObjectId(),
+        electionId: lastElection._id,
+        characterId: playerId,
+        isNPP: false,
+        status: "active",
+      },
+      {
+        _id: new ObjectId(),
+        electionId: lastElection._id,
+        nppId,
+        isNPP: true,
+        status: "active",
+      },
+      {
+        _id: new ObjectId(),
+        electionId: lastElection._id,
+        characterId: suspendedId,
+        isNPP: false,
+        status: "active",
+        campaignSuspended: true,
+      },
+      {
+        _id: new ObjectId(),
+        electionId: closedElectionId,
+        characterId: playerId,
+        isNPP: false,
+        status: "active",
+      },
+      {
+        _id: new ObjectId(),
+        electionId: presElectionId,
+        characterId: playerId,
+        isNPP: false,
+        status: "active",
+      },
+      {
+        _id: new ObjectId(),
+        electionId: mismatchElectionId,
+        characterId: playerId,
+        isNPP: false,
+        status: "active",
+      },
+    ]);
+
+    const result = await listPacAdOptions(memory as unknown as Db, groupId);
+    expect(result.states).toEqual([
+      { id: "IL", name: "Illinois" },
+      { id: "OH", name: "Ohio" },
+    ]);
+    // Includes election #45 (player + NPP) and presidential race, excludes suspended, closed, and mismatched state.
+    expect(result.candidates).toHaveLength(3);
+    expect(result.candidates[0].isNPP).toBe(false);
+    expect(result.candidates.some((c) => c.electionId === lastElection._id.toString())).toBe(true);
+    expect(result.candidates.some((c) => c.isPresidential && c.stateId === "OH")).toBe(true);
+    expect(result.candidates.some((c) => c.candidateName === "Suspended Cand")).toBe(false);
+    expect(result.candidates.some((c) => c.electionId === closedElectionId.toString())).toBe(false);
+    expect(result.candidates.some((c) => c.electionId === mismatchElectionId.toString())).toBe(
+      false
+    );
   });
 });

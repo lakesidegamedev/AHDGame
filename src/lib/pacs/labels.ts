@@ -211,10 +211,6 @@ export function contributionKindLabel(kind: string): string {
   return kind === "corporation" ? "Company" : kind === "character" ? "Player" : fallbackLabel(kind);
 }
 
-export function corpTargetModeLabel(mode: "fixed" | "percent"): string {
-  return mode === "percent" ? "Share of company cash each turn" : "Fixed amount each turn";
-}
-
 export function entityHref(
   kind: string | null | undefined,
   id: string | null | undefined
