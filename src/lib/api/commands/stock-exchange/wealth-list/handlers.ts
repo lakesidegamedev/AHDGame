@@ -11,7 +11,7 @@ import type { State } from "@/lib/db/types/state";
 import type { User } from "@/lib/db/types/user";
 import type { WealthListSnapshot } from "@/lib/db/types/wealthListSnapshot";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { getDiscordAvatarUrl } from "@/lib/discord";
+import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { EXCHANGE_API_KEYS } from "@/lib/constants/exchangeRegistryTables";
 import { getCountryForExchange } from "@/lib/stockExchange/rules/exchangeRegistry";
@@ -38,20 +38,6 @@ import { wealthListSnapshotsCollection } from "@/lib/db/repositories/wealthListS
 
 function resolveCountryId(character: Pick<Character, "countryId">): CountryId {
   return character.countryId as CountryId;
-}
-
-function resolveAvatarUrl(
-  character: Pick<Character, "avatarUrl">,
-  user: Pick<User, "discordId" | "discordAvatar" | "googleAvatar"> | undefined
-): string | null {
-  const charUrl = character.avatarUrl?.trim();
-  if (charUrl) return charUrl;
-  const google = user?.googleAvatar?.trim();
-  if (google) return google;
-  if (user?.discordId) {
-    return getDiscordAvatarUrl(user.discordId, user.discordAvatar ?? null);
-  }
-  return null;
 }
 
 /**
@@ -224,7 +210,7 @@ async function computeWealthListFallback(
         characterId: charId,
         sequentialId: character.sequentialId ?? null,
         name: character.name,
-        avatarUrl: resolveAvatarUrl(character, user),
+        avatarUrl: resolveCharacterAvatarUrl(character, user),
         state: stateNameMap.get(character.homeState) ?? character.homeState,
         country: countryName,
         corporation: ceoCorpByCharId.get(charId) ?? null,

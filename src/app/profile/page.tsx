@@ -122,6 +122,7 @@ import { unionContributionIncomePerTurn } from "@/lib/unions/unionContributionIn
 import { ACTION_HOARDING_THRESHOLD } from "@/lib/actions/recommendationsConstants";
 import { isPatreonActive, resolveVisibleProfileBorder } from "@/lib/db/types/patreon";
 import { resolveMemberSince } from "@/lib/character/memberSince";
+import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
 import { isAdditionalCharacter } from "@/lib/character/additionalCharacter";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -431,6 +432,7 @@ async function getCharacterData(firstStepsRequested: boolean) {
     discordId: viewerUser?.discordId ?? null,
     discordUsername: viewerUser?.discordUsername ?? null,
     discordAvatar: viewerUser?.discordAvatar ?? null,
+    portraitUrl: resolveCharacterAvatarUrl(character, viewerUser),
     lastActivity: viewerUser?.lastActivity ?? null,
     membership: resolveMemberSince({
       accountCreatedAt: userDoc?.createdAt,
@@ -520,6 +522,7 @@ export default async function ProfilePage({
     discordId,
     discordUsername,
     discordAvatar,
+    portraitUrl,
     lastActivity,
     patreonHighlightColor,
     patreonTier,
@@ -866,6 +869,7 @@ export default async function ProfilePage({
         header={
           <ProfileHeader
             character={character}
+            portraitUrl={portraitUrl}
             party={party}
             user={user}
             memberSince={memberSince}
