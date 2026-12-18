@@ -39,7 +39,8 @@ describe("CabinetGuide widget", () => {
     expect(container.textContent).toContain("Chancellor of the Exchequer");
     expect(container.textContent).toContain("Westminster Funding Pool");
     expect(container.textContent).toContain("Emergency Powers Declaration");
-    expect(container.textContent).toContain("coming soon"); // Foreign Secretary
+    expect(container.textContent).toContain("Diplomatic & Trade Posture"); // Foreign Secretary
+    expect(container.textContent).not.toContain("coming soon");
   });
 
   it("cabinet-guide markdown intro is dash-free and embeds the widget fence", () => {
