@@ -50,7 +50,12 @@ describe("getPartyDetail", () => {
     });
     db.collectionMocks.users!.find.mockReturnValue({
       toArray: async () => [
-        { _id: activeUserId, isBanned: false },
+        {
+          _id: activeUserId,
+          isBanned: false,
+          patreonProfileBorder: "gold-gradient",
+          patreonHighlightColor: "#d4a24c",
+        },
         { _id: bannedUserId, isBanned: true },
       ],
     });
@@ -58,7 +63,11 @@ describe("getPartyDetail", () => {
     const leaders = await loadPartyLeaders(db as unknown as Db, [activeId, activeId, bannedId]);
 
     expect(leaders.size).toBe(1);
-    expect(leaders.get(activeId.toString())?.name).toBe("Active chair");
+    expect(leaders.get(activeId.toString())).toMatchObject({
+      name: "Active chair",
+      borderKey: "gold-gradient",
+      tintColor: "#d4a24c",
+    });
     expect(leaders.has(bannedId.toString())).toBe(false);
     expect(db.collectionMocks.characters!.find).toHaveBeenCalledTimes(1);
     expect(db.collectionMocks.users!.find).toHaveBeenCalledTimes(1);

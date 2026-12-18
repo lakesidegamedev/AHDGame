@@ -24,6 +24,7 @@ import {
   type BondSortField,
 } from "@/lib/bonds/listing";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import { sortableColumnClass } from "@/lib/ui/tableColumns";
 
 const BondTradeModal = dynamic(
   () => import("@/app/bond/[id]/components/BondTradeModal").then((m) => m.BondTradeModal),
@@ -335,7 +336,9 @@ export function BondTable({
                   Coupon
                   <Tooltip content="Fixed annual interest rate paid on the bond's face value each turn" />
                 </th>
-                <th className="px-4 py-3 text-muted text-body-sm font-medium text-right hidden sm:table-cell">
+                <th
+                  className={`px-4 py-3 text-muted text-body-sm font-medium text-right ${sortableColumnClass(sortField === "maturity", "sm")}`}
+                >
                   Maturity
                   <Tooltip content="Turns remaining until the bond matures and principal is repaid" />
                 </th>
@@ -343,11 +346,15 @@ export function BondTable({
                   Price
                   <Tooltip content="Current market price per bond unit" />
                 </th>
-                <th className="px-4 py-3 text-muted text-body-sm font-medium text-right hidden md:table-cell">
+                <th
+                  className={`px-4 py-3 text-muted text-body-sm font-medium text-right ${sortableColumnClass(sortField === "available", "md")}`}
+                >
                   Available
                   <Tooltip content="Bond units currently on offer for purchase" />
                 </th>
-                <th className="px-4 py-3 text-muted text-body-sm font-medium text-right hidden lg:table-cell">
+                <th
+                  className={`px-4 py-3 text-muted text-body-sm font-medium text-right ${sortableColumnClass(sortField === "holders", "lg")}`}
+                >
                   Holders
                   <Tooltip content="Players and corporations currently holding this bond" />
                 </th>
@@ -441,7 +448,9 @@ export function BondTable({
                           {formatPercent(bond.couponRate, 2)}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-right hidden sm:table-cell">
+                      <td
+                        className={`px-4 py-3 text-right ${sortableColumnClass(sortField === "maturity", "sm")}`}
+                      >
                         <div className="font-medium tabular-nums text-muted whitespace-nowrap">
                           {bond.turnsRemaining} {bond.turnsRemaining === 1 ? "turn" : "turns"}
                         </div>
@@ -451,7 +460,9 @@ export function BondTable({
                           {formatPrice(anchorPrice, bondCode)}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-right hidden md:table-cell">
+                      <td
+                        className={`px-4 py-3 text-right ${sortableColumnClass(sortField === "available", "md")}`}
+                      >
                         <div className="font-medium tabular-nums text-muted whitespace-nowrap">
                           {formatCount(bond.publicFloat ?? 0)} units
                         </div>
@@ -469,7 +480,9 @@ export function BondTable({
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right hidden lg:table-cell">
+                      <td
+                        className={`px-4 py-3 text-right ${sortableColumnClass(sortField === "holders", "lg")}`}
+                      >
                         <div className="font-medium tabular-nums text-muted">
                           {formatCount(bond.holders)}
                         </div>

@@ -3,6 +3,7 @@
 import { resolveCreditStanding } from "@/lib/corporations/creditStanding";
 import { consolidateSiteStatements } from "@/lib/corporations/rules/siteStatement";
 import { sectorDisplayProfit } from "./sectorSortUtils";
+import { sortableColumnClass } from "@/lib/ui/tableColumns";
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
@@ -179,6 +180,7 @@ function SectorTable({
           fmtSigned={fmtSigned}
           scale={scale}
           maxRevenue={maxRevenue}
+          sortKey={sortKey}
         />
       </div>
       <div className="hidden md:block">
@@ -209,7 +211,7 @@ function SectorTable({
                   onClick={() => sortBy("share")}
                   sorted={sortState("share")}
                   title="Share of this sector's market in the region."
-                  className="hidden lg:table-cell"
+                  className={sortableColumnClass(sortKey === "share", "lg")}
                 >
                   Share
                 </Th>
@@ -218,7 +220,7 @@ function SectorTable({
                     align="right"
                     onClick={() => sortBy("workers")}
                     sorted={sortState("workers")}
-                    className="hidden xl:table-cell"
+                    className={sortableColumnClass(sortKey === "workers", "xl")}
                   >
                     Workers
                   </Th>
@@ -302,13 +304,19 @@ function SectorTable({
                         ? est(fmtSigned(scale(sectorDisplayProfit(s))))
                         : "n/a"}
                     </Td>
-                    <Td align="right" className="hidden text-muted lg:table-cell">
+                    <Td
+                      align="right"
+                      className={`text-muted ${sortableColumnClass(sortKey === "share", "lg")}`}
+                    >
                       {typeof s.marketSharePercent === "number"
                         ? `${s.marketSharePercent.toFixed(1)}%`
                         : "n/a"}
                     </Td>
                     {hasMoney && (
-                      <Td align="right" className="hidden text-muted xl:table-cell">
+                      <Td
+                        align="right"
+                        className={`text-muted ${sortableColumnClass(sortKey === "workers", "xl")}`}
+                      >
                         {typeof s.workers === "number" ? s.workers.toLocaleString("en-US") : "n/a"}
                       </Td>
                     )}
@@ -370,8 +378,8 @@ function SectorTable({
                   <Td align="right" className={signTone(totals.profit)}>
                     {est(fmtSigned(scale(totals.profit)))}
                   </Td>
-                  <Td align="right" className="hidden lg:table-cell" />
-                  <Td align="right" className="hidden xl:table-cell">
+                  <Td align="right" className={sortableColumnClass(sortKey === "share", "lg")} />
+                  <Td align="right" className={sortableColumnClass(sortKey === "workers", "xl")}>
                     {totals.workers.toLocaleString("en-US")}
                   </Td>
                   {plantsMode ? (

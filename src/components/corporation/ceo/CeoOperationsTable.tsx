@@ -18,6 +18,7 @@ import { getPolicyEffectInfo } from "@/lib/utils/productionPolicy";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { formatPercent, formatScore } from "@/lib/ui/numbers";
+import { sortableColumnClass } from "@/lib/ui/tableColumns";
 import type { CorporationDetail, SectorDetail } from "../CorporationPageTypes";
 import {
   BuildQueueBadge,
@@ -155,6 +156,7 @@ interface RowProps {
   onSetWage: (sectorId: string, wageLevel: number) => Promise<SectorLeverResult>;
   onSectorGrowth: SectorGrowthFn;
   columnCount: number;
+  showMarginColumn?: boolean;
 }
 
 function OperationsRow({
@@ -171,6 +173,7 @@ function OperationsRow({
   onSetWage,
   onSectorGrowth,
   columnCount,
+  showMarginColumn = false,
 }: RowProps) {
   const [status, setStatus] = useState<RowStatus>(null);
   const [busy, setBusy] = useState(false);
@@ -322,7 +325,10 @@ function OperationsRow({
           </div>
         </Td>
         <Td align="right">{fmt(scale(revenue))}</Td>
-        <Td align="right" className={`hidden xl:table-cell ${signTone(margin)}`}>
+        <Td
+          align="right"
+          className={`${sortableColumnClass(showMarginColumn, "xl")} ${signTone(margin)}`}
+        >
           {Number.isFinite(margin) ? formatPercent(margin, 1) : "n/a"}
         </Td>
         <Td align="right" className={signTone(sector.profit)}>
@@ -841,7 +847,7 @@ export default function CeoOperationsTable({
                   </Th>
                   <Th
                     align="right"
-                    className="hidden xl:table-cell"
+                    className={sortableColumnClass(sortKey === "margin", "xl")}
                     onClick={() => sortBy("margin")}
                     sorted={sortState("margin")}
                   >
@@ -916,6 +922,7 @@ export default function CeoOperationsTable({
                     onSetWage={onSetWage}
                     onSectorGrowth={onSectorGrowth}
                     columnCount={columnCount}
+                    showMarginColumn={sortKey === "margin"}
                   />
                 ))}
               </tbody>

@@ -43,6 +43,7 @@ import { facilityPlural, facilitySingular } from "@/lib/constants/facilityVocabu
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 import { GROWTH_RATE_TURNS_PER_YEAR } from "@/lib/constants/corporationsClient";
 import { formatPercent } from "@/lib/ui/numbers";
+import type { SectorSortKey } from "./sectorSortUtils";
 import { SectorMarginDrilldown } from "./SectorMarginDrilldown";
 import { CapacityChain } from "./sectors/CapacityChain";
 
@@ -72,6 +73,7 @@ export interface SectorRowProps {
   fmtAnchor: (val: number) => string;
   /** Plants tier: swap growth columns for capacity + fill. */
   plantsMode?: boolean;
+  sortKey?: SectorSortKey;
   mediaOperatingModelsEnabled?: boolean;
   /** A rival viewer may plan a split of these plants on the sector page. */
   canSplitRivalPlants?: boolean;
@@ -102,6 +104,7 @@ export function SectorRow({
   fmtMoney,
   fmtAnchor,
   plantsMode = false,
+  sortKey,
   mediaOperatingModelsEnabled = false,
   canSplitRivalPlants = false,
   canChangeStrategy = isCeo,
@@ -911,6 +914,14 @@ export function SectorRow({
                   : `${sector.effectiveProfitMargin}% margin`}
             </dd>
           </div>
+          {sortKey === "workers" && (
+            <div>
+              <dt className="text-body-sm text-muted">Workers</dt>
+              <dd className={`${cellNum} text-muted`}>
+                {sector.workers != null ? sector.workers.toLocaleString("en-US") : "n/a"}
+              </dd>
+            </div>
+          )}
         </dl>
 
         <div className="flex flex-wrap items-center gap-2">

@@ -239,4 +239,41 @@ describe("StockList serverPagination mode", () => {
     const sr = screen.getByText("Trade", { selector: "th .sr-only" });
     expect(sr.closest("th")?.className.split(" ")).toContain("relative");
   });
+
+  it("shows the currently sorted column on narrow screens", () => {
+    const props = {
+      listings: [tradable],
+      timeframe: "24h" as const,
+      serverPagination: {
+        page: 1,
+        pageSize: 50,
+        totalCount: 1,
+        totalPages: 1,
+        sortField: "marketCap" as const,
+        sortDir: "desc" as const,
+        search: "",
+        onPageChange: vi.fn(),
+        onSortChange: vi.fn(),
+        onSearchChange: vi.fn(),
+      },
+    };
+    const { rerender } = render(<StockList {...props} />);
+    const marketCapHeader = screen
+      .getAllByRole("columnheader")
+      .find((th) => th.textContent?.includes("Market cap"));
+    expect(marketCapHeader?.className).not.toContain("hidden");
+    expect(screen.getByText(`Amt${tradable.marketCap}`).className).not.toContain("hidden");
+
+    rerender(
+      <StockList
+        {...props}
+        serverPagination={{ ...props.serverPagination, sortField: "revenue" }}
+      />
+    );
+    const revenueHeader = screen
+      .getAllByRole("columnheader")
+      .find((th) => th.textContent?.includes("Revenue"));
+    expect(revenueHeader?.className).not.toContain("hidden");
+    expect(screen.getByText(`Amt${tradable.totalRevenue}`).className).not.toContain("hidden");
+  });
 });

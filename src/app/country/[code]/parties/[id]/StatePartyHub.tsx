@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { getMessageStyle } from "@/lib/utils/formatters";
 import { CardSkeleton, Skeleton } from "@/components/ui";
 import { PartyLogo } from "@/components/PartyLogo";
+import { Avatar } from "@/components/Avatar";
 
 import { AgendaBannerWithEdit } from "@/components/party-hub/AgendaBannerWithEdit";
 import { type CountryId } from "@/lib/constants/countriesCore";
@@ -131,6 +132,18 @@ export interface PartyHubChromeProps {
   backLink?: ReactNode;
   /** Plain words after the abbreviation, naming which office this hub is. */
   headerContext: string;
+  /** Party leader shown under the identity line, when supplied. */
+  headerChair?: {
+    label: string;
+    leader: {
+      id: string;
+      sequentialId?: number;
+      name: string;
+      avatarUrl?: string | null;
+      borderKey?: string | null;
+      tintColor?: string | null;
+    } | null;
+  } | null;
   title: string;
   partyColor: string;
   partyAbbreviation: string;
@@ -162,6 +175,7 @@ export function PartyHubChrome({
   breadcrumb,
   backLink,
   headerContext,
+  headerChair,
   title,
   partyColor,
   partyAbbreviation,
@@ -225,6 +239,28 @@ export function PartyHubChrome({
                       </>
                     ) : null}
                   </p>
+                  {headerChair ? (
+                    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-muted">
+                      <span>{headerChair.label}:</span>
+                      {headerChair.leader ? (
+                        <Link
+                          href={`/character/${headerChair.leader.sequentialId ?? headerChair.leader.id}`}
+                          className="inline-flex min-w-0 items-center gap-2 rounded-md font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        >
+                          <Avatar
+                            url={headerChair.leader.avatarUrl}
+                            name={headerChair.leader.name}
+                            size="h-6 w-6"
+                            borderKey={headerChair.leader.borderKey}
+                            tintColor={headerChair.leader.tintColor}
+                          />
+                          <span className="truncate">{headerChair.leader.name}</span>
+                        </Link>
+                      ) : (
+                        <span className="italic">Vacant</span>
+                      )}
+                    </p>
+                  ) : null}
                   <ScopeSwitcher
                     scope={scope}
                     countryCode={countryCode}

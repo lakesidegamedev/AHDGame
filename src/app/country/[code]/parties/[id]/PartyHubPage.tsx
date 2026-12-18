@@ -42,7 +42,7 @@ import { POSITIONS, fmt as nationalFmt } from "./components/helpers";
 import { PartyPageSkeleton } from "./PartyPageSkeleton";
 import { usePartyHubLoaders } from "./usePartyHubLoaders";
 import { resolveTreasuryPermissions } from "./treasuryPermissions";
-import { getNationalCommitteeName } from "@/lib/parties/partyRoleLabels";
+import { getNationalCommitteeName, getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import { resolveScopeSwitcherRegionId } from "./resolveScopeSwitcherRegion";
 
 import { apiErrorText } from "@/lib/errors/catalog";
@@ -656,6 +656,10 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
         </Link>
       }
       headerContext="National headquarters"
+      headerChair={{
+        label: getPartyRoleLabel(party.countryId, "chair", party.leadershipTitles),
+        leader: party.chair,
+      }}
       title={party.name}
       partyColor={party.color}
       partyAbbreviation={party.abbreviation}

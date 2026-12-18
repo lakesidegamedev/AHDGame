@@ -312,4 +312,16 @@ describe("CeoOperationsTable: per-sector levers & compact plants", () => {
     fireEvent.click(screen.getByText("Confirm"));
     await waitFor(() => expect(onSectorGrowth).toHaveBeenLastCalledWith("s1", 6));
   });
+  it("shows the Margin column when sorting by margin", () => {
+    renderTable();
+    const marginHeader = () =>
+      screen.getByRole("button", { name: /Margin/ }).closest("th") as HTMLElement;
+    expect(marginHeader().className).toContain("hidden");
+    fireEvent.click(screen.getByRole("button", { name: /Margin/ }));
+    expect(marginHeader().className).not.toContain("hidden");
+    const marginCell = screen
+      .getAllByRole("cell")
+      .find((cell) => cell.textContent?.includes("10.0%"));
+    expect(marginCell?.className).not.toContain("hidden");
+  });
 });

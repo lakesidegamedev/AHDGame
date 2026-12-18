@@ -9,6 +9,8 @@ export interface PartyLeader {
   sequentialId?: number;
   name: string;
   avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
 }
 
 export interface PartyMember {

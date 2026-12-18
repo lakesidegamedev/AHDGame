@@ -535,6 +535,7 @@ export default function SectorsTab({
                   onCancelTransition={onCancelTransition}
                   fmtMoney={fmtMoney}
                   fmtAnchor={fmtAnchor}
+                  sortKey={sortKey}
                   plantsMode={plantsMode}
                   mediaOperatingModelsEnabled={mediaOperatingModelsEnabled}
                   canSplitRivalPlants={canSplitRivalPlants}
