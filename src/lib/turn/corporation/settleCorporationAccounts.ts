@@ -88,18 +88,20 @@ export function settleCorporationAccounts(
     : undefined;
   const fundedSectorOps: typeof context.sectorOps = [];
   const count = legacySectorOps ? context.sectorOps.length : prepassCount;
-  for (let i = 0; i < count; i++) {
-    const op = context.sectorOps[i];
-    const sectorId = sectorIdHex(op.updateOne.filter._id);
-    if (i < prepassCount) {
-      const assessment = context.sectorTaxAssessmentsById.get(sectorId);
-      if (assessment) op.updateOne.update.$set.corporateTaxAssessment = assessment;
-    }
-    if (!legacySectorOps) continue;
-    if (context.fundedDaily.has(sectorId)) {
-      fundedSectorOps.push(op);
-    } else {
-      legacySectorOps.push(op);
+  if (legacySectorOps || context.sectorTaxAssessmentsById.size > 0) {
+    for (let i = 0; i < count; i++) {
+      const op = context.sectorOps[i];
+      const sectorId = sectorIdHex(op.updateOne.filter._id);
+      if (i < prepassCount) {
+        const assessment = context.sectorTaxAssessmentsById.get(sectorId);
+        if (assessment) op.updateOne.update.$set.corporateTaxAssessment = assessment;
+      }
+      if (!legacySectorOps) continue;
+      if (context.fundedDaily.has(sectorId)) {
+        fundedSectorOps.push(op);
+      } else {
+        legacySectorOps.push(op);
+      }
     }
   }
 
@@ -190,8 +192,8 @@ export function settleCorporationAccounts(
       );
     }
     for (let i = 0; i < context.lookups.corporations.length; i++) {
-      const corp = context.lookups.corporations[i];
-      const corpId = corp._id.toString();
+      const metadata = corpMetadata[i];
+      const corpId = metadata.corpId;
       const delta = marketingDeltasLocal.get(corpId) ?? 0;
       if (delta === 0) continue;
       const update = context.corpOps[i].updateOne.update;
@@ -200,7 +202,7 @@ export function settleCorporationAccounts(
       // Snapshots must include the cash adjustment already queued in the bulk write.
       const snapshot = context.corpSnapshots[i];
       snapshot.operatingCashAdjustmentLocal = (snapshot.operatingCashAdjustmentLocal ?? 0) + delta;
-      const { resolvedHomeCurrency: code, localFxRate: rate } = corpMetadata[i];
+      const { resolvedHomeCurrency: code, localFxRate: rate } = metadata;
       snapshot.liquidCapital += delta;
       snapshot.liquidCapitalAnchorAfterIncome += corpCapitalToAnchor(delta, code, rate);
     }
@@ -208,9 +210,9 @@ export function settleCorporationAccounts(
 
   for (let i = 0; i < context.lookups.corporations.length; i++) {
     const corp = context.lookups.corporations[i];
-    const corpId = corp._id.toString();
-    const snapshot = context.corpSnapshots[i];
     const metadata = corpMetadata[i];
+    const corpId = metadata.corpId;
+    const snapshot = context.corpSnapshots[i];
     const creditPack = computeCorporateCreditAtTurn({
       liquidCapitalAnchor: snapshot.liquidCapitalAnchorAfterIncome,
       incomePerTurn: snapshot.income,
@@ -248,7 +250,7 @@ export function settleCorporationAccounts(
     if (!corp.imfBailoutActive || !corp.imfBailoutImfCorporationId) continue;
     const pay = imfFacilityPaymentAnchorPerTurn(corp, snap.income);
     if (pay <= 1e-9) continue;
-    const lid = corp.imfBailoutImfCorporationId.toString();
+    const lid = sectorIdHex(corp.imfBailoutImfCorporationId);
     lenderReceiptsAnchorByCorpId.set(lid, (lenderReceiptsAnchorByCorpId.get(lid) ?? 0) + pay);
   }
 
@@ -263,17 +265,20 @@ export function settleCorporationAccounts(
   // ring-fenced charter, so it is not part of the corporation's rolling
   // earningsHistory. Add the realized annual bank result explicitly rather
   // than leaving a profitable bank invisible to the earnings component.
-  for (const corp of context.lookups.corporations) {
+  for (let i = 0; i < context.lookups.corporations.length; i++) {
+    const corp = context.lookups.corporations[i];
     const charter = corp.bankCharter?.status === "active" ? corp.bankCharter : null;
     if (!charter) continue;
     const bankFxRate = context.lookups.exchangeRatesByCurrency.get(charter.currency) ?? 1;
     const bankIncomeAnchor = bankIncomeIncludingUnbookedSovereignAssets(charter) / bankFxRate;
-    const id = corp._id.toString();
+    const id = corpMetadata[i].corpId;
     baseEarningsMap.set(id, (baseEarningsMap.get(id) ?? 0) + bankIncomeAnchor * TURNS_PER_YEAR);
   }
-  const totalSharesById = new Map<string, number>(
-    context.lookups.corporations.map((c) => [c._id.toString(), c.totalShares ?? 10_000_000])
-  );
+  const totalSharesById = new Map<string, number>();
+  for (let i = 0; i < context.lookups.corporations.length; i++) {
+    const c = context.lookups.corporations[i];
+    totalSharesById.set(corpMetadata[i].corpId, c.totalShares ?? 10_000_000);
+  }
   const adjustedEarningsMap = applyEquityMethodEarnings(
     baseEarningsMap,
     context.lookups.crossCorpStockHoldingsByHolderCorpId,
@@ -288,14 +293,14 @@ export function settleCorporationAccounts(
   const autoReportDraftByCorpId = new Map<string, AutoQuarterlyReportDraft | null>();
   for (let i = 0; i < context.lookups.corporations.length; i++) {
     const corp = context.lookups.corporations[i];
-    const id = corp._id.toString();
+    const metadata = corpMetadata[i];
+    const id = metadata.corpId;
     const existing = (corp as { quarterlyReports?: { publishedTurn?: number }[] }).quarterlyReports;
     if (!isQuarterlyReportDue(context.currentTurn, existing)) {
       autoReportDraftByCorpId.set(id, null);
       continue;
     }
     const s = context.corpSnapshots[i];
-    const metadata = corpMetadata[i];
     const earningsHistory =
       context.updatedEarningsHistoryByCorpId.get(id) ?? corp.earningsHistory ?? [];
     const lastEarnings =
@@ -329,8 +334,8 @@ export function settleCorporationAccounts(
   const techValue = createTechAssetValuation(context.currentYear);
   const sharePriceInputs: SharePriceInput[] = context.lookups.corporations.map((corp, i) => {
     const s = context.corpSnapshots[i];
-    const id = corp._id.toString();
     const metadata = corpMetadata[i];
+    const id = metadata.corpId;
     const { resolvedHomeCurrency: code, localFxRate: rate } = metadata;
     const corpPrimeRate =
       (context.lookups.primeRateByCountry.get(corp.countryId) ??
@@ -357,7 +362,9 @@ export function settleCorporationAccounts(
       // tangible book; subtracting it again double-counts dilution.
       liquidCapitalAnchor: valuationCashAnchor(
         s.liquidCapitalAnchorAfterIncome +
-          corpCapitalToAnchor(s.operatingReserveBalanceLocal ?? 0, code, rate),
+          (s.operatingReserveBalanceLocal
+            ? corpCapitalToAnchor(s.operatingReserveBalanceLocal, code, rate)
+            : 0),
         context.lookups.honestBalanceSheetsStage ?? 0
       ),
       bankEquityAnchor,
@@ -406,11 +413,12 @@ export function settleCorporationAccounts(
   for (let i = 0; i < context.lookups.corporations.length; i++) {
     const corp = context.lookups.corporations[i];
     const s = context.corpSnapshots[i];
-    const id = corp._id.toString();
+    const metadata = corpMetadata[i];
+    const id = metadata.corpId;
     // finalPrices is anchor-denominated; convert to the corp's home currency
     // for DB persistence and the CorpSnapshot mirror that downstream snapshot
     // writers (marketCapSnapshot.ts) consume.
-    const { resolvedHomeCurrency: code, localFxRate: rate } = corpMetadata[i];
+    const { resolvedHomeCurrency: code, localFxRate: rate } = metadata;
     const priceAnchor =
       finalPrices.get(id) ?? readCorpEconomicAnchor(corp.sharePrice ?? 0.1, code, rate);
     const priceLocal = writeCorpEconomicLocal(priceAnchor, code, rate);
@@ -427,7 +435,7 @@ export function settleCorporationAccounts(
     if (autoDraft) {
       const sharesForCap = s.totalShares ?? corp.totalShares ?? 0;
       const report = {
-        id: `${corp._id.toString()}-${context.currentTurn}`,
+        id: `${id}-${context.currentTurn}`,
         ...autoDraft,
         publishedAt: context.now,
         publishedBy: "System",
@@ -475,15 +483,28 @@ export function settleCorporationAccounts(
     );
   }
 
+  const corpOps = [...(context.corpOps as AnyBulkWriteOperation<Corporation>[])];
+  for (const corp of context.lookups.corporations) {
+    const maturationOps = holdingMaturationWrites(corp, context.currentTurn);
+    for (const op of maturationOps) corpOps.push(op);
+  }
+  const labourWageIndexByState = new Map<string, number>();
+  for (const [stateId, acc] of context.wageIndexByState) {
+    labourWageIndexByState.set(stateId, resolveWageIndex(acc));
+  }
+  const automationIndexByState = new Map<string, number>();
+  for (const [stateId, acc] of context.automationIndexByState) {
+    automationIndexByState.set(stateId, resolveAutomationIndex(acc));
+  }
+  const labourDemandWageIndexByState = new Map<string, number>();
+  for (const [stateId, acc] of context.labourDemandWageIndexByState) {
+    labourDemandWageIndexByState.set(stateId, resolveWageIndex(acc));
+  }
+
   return {
     sectorTurnEnv: context.sectorTurnEnv,
     sectorOps: context.sectorOps,
-    corpOps: [
-      ...(context.corpOps as AnyBulkWriteOperation<Corporation>[]),
-      ...context.lookups.corporations.flatMap((corp) =>
-        holdingMaturationWrites(corp, context.currentTurn)
-      ),
-    ],
+    corpOps,
     manufacturingDevelopmentCashOps: context.manufacturingDevelopmentCashOps,
     corpSnapshots: context.corpSnapshots,
     ceoSalaryPayments: context.ceoSalaryPayments,
@@ -506,22 +527,10 @@ export function settleCorporationAccounts(
     totalIncomeGenerated: context.totalIncomeGenerated,
     sectorsProcessed: context.sectorsProcessed,
     profitMarginByCorpId: context.profitMarginByCorpId,
-    labourWageIndexByState: new Map(
-      Array.from(context.wageIndexByState, ([stateId, acc]) => [stateId, resolveWageIndex(acc)])
-    ),
-    automationIndexByState: new Map(
-      Array.from(context.automationIndexByState, ([stateId, acc]) => [
-        stateId,
-        resolveAutomationIndex(acc),
-      ])
-    ),
+    labourWageIndexByState,
+    automationIndexByState,
     labourDemandByState: context.labourDemandByState,
-    labourDemandWageIndexByState: new Map(
-      Array.from(context.labourDemandWageIndexByState, ([stateId, acc]) => [
-        stateId,
-        resolveWageIndex(acc),
-      ])
-    ),
+    labourDemandWageIndexByState,
     ...(context.automationDisplacedByState
       ? { automationDisplacedByState: context.automationDisplacedByState }
       : {}),

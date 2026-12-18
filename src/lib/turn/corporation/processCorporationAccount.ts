@@ -133,6 +133,15 @@ function prepareProcessCorporationAccount(
     countryId: string;
   }> = [];
 
+  const envIsFunded = context.sectorTurnEnv.isFunded === true;
+  const envPlantsEnabled = context.sectorTurnEnv.market.plantsEnabled;
+  const fundedValuationEnabled = (context.lookups.fundedValuationStage ?? 0) >= 1;
+  const fundedReceiptsBySectorId = context.funded?.receiptsBySectorId;
+  const exchangeRatesByCurrency = context.lookups.exchangeRatesByCurrency;
+  const politicalAdPayouts = context.market.politicalAdSellerPayoutLocalBySectorId;
+  const fundedValuationBySectorId = context.sectorTurnEnv.fundedValuationBySectorId;
+  const corpSectorCount = sectors.length;
+
   for (const sector of sectors) {
     if (sector.buildQueue?.length && sectorIdHex(sector.corporationId) === corpId)
       constructionInProgressAnchor += sectorConstructionInProgressAnchor(
@@ -142,20 +151,18 @@ function prepareProcessCorporationAccount(
     // Sector economic fields are stored in the sector's HOST-state functional
     // currency (the market it operates in), not the parent corp's home
     // currency — a foreign-owned sector's real (₳) value must track its host,
-    // not its owner. Resolve per-sector; for domestic sectors this equals the
-    // corp currency resolved above.
-    const sectorCurrencyCode = resolveSectorHostCurrencyCode(sector, corp);
-    const sectorFxRate = fxRateForCurrencyFromMap(
-      sectorCurrencyCode,
-      context.lookups.exchangeRatesByCurrency
-    );
+    // not its owner. Domestic sectors share the corp's resolved home currency.
+    const isDomesticSector = sector.countryId == null || sector.countryId === corp.countryId;
+    const sectorCurrencyCode = isDomesticSector
+      ? resolvedHomeCurrency
+      : resolveSectorHostCurrencyCode(sector, corp);
+    const sectorFxRate = isDomesticSector
+      ? localFxRate
+      : fxRateForCurrencyFromMap(sectorCurrencyCode, exchangeRatesByCurrency);
     const sectorIdStr = sectorIdHex(sector._id);
-    const fundedReceipt = context.funded?.receiptsBySectorId.get(sectorIdStr);
+    const fundedReceipt = fundedReceiptsBySectorId?.get(sectorIdStr);
     const inlineFunded =
-      fundedReceipt != null &&
-      context.sectorTurnEnv.isFunded === true &&
-      context.sectorTurnEnv.market.plantsEnabled &&
-      (context.lookups.fundedValuationStage ?? 0) >= 1;
+      fundedReceipt != null && envIsFunded && envPlantsEnabled && fundedValuationEnabled;
     const legacyResult =
       context.internalSupplyResults?.get(sectorIdStr) ??
       (inlineFunded
@@ -163,7 +170,7 @@ function prepareProcessCorporationAccount(
             context.sectorTurnEnv,
             corp,
             sector,
-            sectors.length,
+            corpSectorCount,
             sectorCurrencyCode,
             sectorFxRate,
             fundedReceipt!,
@@ -174,10 +181,10 @@ function prepareProcessCorporationAccount(
             context.sectorTurnEnv,
             corp,
             sector,
-            sectors.length,
+            corpSectorCount,
             sectorCurrencyCode,
             sectorFxRate,
-            context.sectorTurnEnv.isFunded === true && fundedReceipt != null,
+            envIsFunded && fundedReceipt != null,
             false,
             undefined,
             sectorIdStr,
@@ -192,7 +199,7 @@ function prepareProcessCorporationAccount(
     if (fundedResult) {
       // Inline results are already stamped. Only political advertising
       // and the later settlement pass still need to look them up.
-      if (!inlineFunded || context.market.politicalAdSellerPayoutLocalBySectorId?.has(sectorIdStr))
+      if (!inlineFunded || politicalAdPayouts?.has(sectorIdStr))
         context.fundedResults.set(sectorIdStr, fundedResult);
       if (!inlineFunded)
         context.fundedDaily.set(sectorIdStr, (anchorPerTurn: number) =>
@@ -204,10 +211,8 @@ function prepareProcessCorporationAccount(
     // Funded valuation values the sector on what the settlement says it
     // earned, not on the legacy nameplate P&L run beside it.
     const fundedValue =
-      fundedReceipt && (context.lookups.fundedValuationStage ?? 0) >= 1
-        ? ((inlineFunded
-            ? context.sectorTurnEnv.fundedValuationBySectorId?.get(sectorIdStr)
-            : undefined) ??
+      fundedReceipt && fundedValuationEnabled
+        ? ((inlineFunded ? fundedValuationBySectorId?.get(sectorIdStr) : undefined) ??
           fundedSectorValuation({
             sector,
             receipt: fundedReceipt,
@@ -338,19 +343,24 @@ function prepareProcessCorporationAccount(
   const activeMediaProductProject = context.lookups.mediaProductSlatesEnabled
     ? context.lookups.mediaProductDevelopmentByCorpId?.get(corpId)
     : undefined;
-  const developmentProjects = [activeManufacturingProject, activeMediaProductProject].flatMap(
-    (project) =>
-      project
-        ? [
-            {
-              id: project._id,
-              stage: project.stage,
-              paidAnchor: project.developmentPaidAnchor,
-              thresholdAnchor: project.paidThresholdAnchor,
-            },
-          ]
-        : []
-  );
+  const developmentProjects: Parameters<typeof allocateProductDevelopmentBudget>[0]["projects"] =
+    [];
+  if (activeManufacturingProject) {
+    developmentProjects.push({
+      id: activeManufacturingProject._id,
+      stage: activeManufacturingProject.stage,
+      paidAnchor: activeManufacturingProject.developmentPaidAnchor,
+      thresholdAnchor: activeManufacturingProject.paidThresholdAnchor,
+    });
+  }
+  if (activeMediaProductProject) {
+    developmentProjects.push({
+      id: activeMediaProductProject._id,
+      stage: activeMediaProductProject.stage,
+      paidAnchor: activeMediaProductProject.developmentPaidAnchor,
+      thresholdAnchor: activeMediaProductProject.paidThresholdAnchor,
+    });
+  }
   const proposedResearchAllocation = allocateProductDevelopmentBudget({
     budgetAnchor: hourlyRd,
     projects: developmentProjects,
@@ -531,11 +541,12 @@ function prepareProcessCorporationAccount(
   const sectorTaxAssessments: SectorTaxAssessment[] = [];
   const sectorUniversalAssessments: (SectorUniversalTaxAssessment | undefined)[] = [];
   const corpIsStateOwned = isStateOwned(corp);
-  const hasControllingParent = getControllingCorporateParent(corp) != null;
+  const controllingParent = getControllingCorporateParent(corp);
+  const hasControllingParent = controllingParent != null;
   const qualifiesForSmallBusinessTaxRelief = isSmallBusinessQualifier({
     isStateOwned: corpIsStateOwned,
     hasControllingParent,
-    size: context.lookups.smallBusinessRanks?.get(corp._id.toString()),
+    size: context.lookups.smallBusinessRanks?.get(corpId),
   });
 
   for (let index = 0; index < sectorResults.length; index++) {
@@ -680,7 +691,7 @@ function prepareProcessCorporationAccount(
   // receives their profit via the per-turn remittance, so taxing on top
   // charges one profit twice. Zero the accumulators AND the per-country maps
   // so neither the cash debit nor the tax-revenue credit records a charge.
-  if (isStateOwned(corp)) {
+  if (corpIsStateOwned) {
     totalFederalTax = 0;
     totalStateTax = 0;
     taxPaidByCountry.clear();
@@ -690,28 +701,27 @@ function prepareProcessCorporationAccount(
 
   // Tax loss carryforward: bank this turn's loss, or offset part of this
   // turn's profit with banked losses (scaling every tax line alike).
-  let finalCarryScale = isStateOwned(corp) ? 0 : 1;
-  if (!isStateOwned(corp)) {
+  let finalCarryScale = corpIsStateOwned ? 0 : 1;
+  if (!corpIsStateOwned) {
+    const opening = openingCarryforward(corp.taxLossCarryforward, context.currentTurn);
     const carry = applyLossCarryforward(
       consolidatedNet + Math.max(0, perTurnBondCouponIncome),
-      openingCarryforward(corp.taxLossCarryforward, context.currentTurn)
+      opening
     );
     finalCarryScale = carry.taxScale;
     if (carry.taxScale < 1) {
       totalFederalTax *= carry.taxScale;
       totalStateTax *= carry.taxScale;
-      for (const map of [
-        taxPaidByCountry,
-        taxPaidByState,
-        taxPaidByCountryDomestic,
-        taxPaidByCountryForeign,
-        taxPaidByStateDomestic,
-        taxPaidByStateForeign,
-      ]) {
-        for (const [k, v] of map) map.set(k, v * carry.taxScale);
-      }
+      for (const [k, v] of taxPaidByCountry) taxPaidByCountry.set(k, v * carry.taxScale);
+      for (const [k, v] of taxPaidByState) taxPaidByState.set(k, v * carry.taxScale);
+      for (const [k, v] of taxPaidByCountryDomestic)
+        taxPaidByCountryDomestic.set(k, v * carry.taxScale);
+      for (const [k, v] of taxPaidByCountryForeign)
+        taxPaidByCountryForeign.set(k, v * carry.taxScale);
+      for (const [k, v] of taxPaidByStateDomestic)
+        taxPaidByStateDomestic.set(k, v * carry.taxScale);
+      for (const [k, v] of taxPaidByStateForeign) taxPaidByStateForeign.set(k, v * carry.taxScale);
     }
-    const opening = openingCarryforward(corp.taxLossCarryforward, context.currentTurn);
     if (carry.closing !== opening || corp.taxLossCarryforward?.turn === context.currentTurn) {
       context.lossCarryforwardByCorpId.set(corpId, {
         anchor: carry.closing,
@@ -820,7 +830,7 @@ function prepareProcessCorporationAccount(
   const parentDividendFloorPct = activeParentDividendFloorPct({
     parentDividendFloorPct: corp.parentDividendFloorPct,
     parentDividendFloorSetByCorpId: corp.parentDividendFloorSetByCorpId,
-    controllingParent: getControllingCorporateParent(corp),
+    controllingParent,
     maxRate: MAX_DIVIDEND_RATE,
   });
   const payoutDividendRate = shouldClearDividends
@@ -903,8 +913,9 @@ export function processCorporationAccount(
 ) {
   const prepared = prepareProcessCorporationAccount(...args);
   closeCorporationAccount(prepared.context);
-  const { corp, resolvedHomeCurrency, localFxRate } = prepared.context;
+  const { corp, corpId, resolvedHomeCurrency, localFxRate } = prepared.context;
   return {
+    corpId,
     resolvedHomeCurrency,
     localFxRate,
     ceoOwnershipFraction: ceoOwnershipFraction(corp),
