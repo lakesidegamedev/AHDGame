@@ -428,6 +428,37 @@ export async function sendNewsEvent(embed: DiscordEmbed): Promise<string | undef
   }
 }
 
+/** Update an existing news webhook message in place after its post is edited. */
+export async function editNewsEvent(messageId: string, embed: DiscordEmbed): Promise<boolean> {
+  try {
+    const { news } = await getWebhookUrls();
+    if (!news || !messageId) return false;
+    const { cardVoteSplit: _cardVoteSplit, ...postable } = embed;
+    const url = `${news.replace(/\/$/, "")}/messages/${messageId}`;
+    const res = await fetch(url, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        embeds: [
+          {
+            ...postable,
+            timestamp: embed.timestamp ?? new Date().toISOString(),
+          },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      logger.error("Discord", `News edit failed: ${res.status} ${text}`);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    logger.error("Discord", "News edit failed:", err);
+    return false;
+  }
+}
+
 export type PlayerSuggestionDiscordDelivery = "posted" | "no_webhook" | "failed";
 
 export interface SuggestionDiscordDeliveryResult {
