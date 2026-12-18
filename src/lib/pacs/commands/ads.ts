@@ -7,6 +7,7 @@ import { electionCandidatesCollection } from "@/lib/db/repositories/electionCand
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { statesCollection } from "@/lib/db/repositories/states";
 import {
   politicalGroupLedgerCollection,
   politicalGroupsCollection,
@@ -27,6 +28,7 @@ import {
 import { quoteAdAudience } from "@/lib/campaignTargeting/adQuote";
 import { canSpendActionBudget, canSpendWithinCap } from "../rules/spending";
 import { isRestrictedAtTurn, scrutinyAppearanceAfterAction } from "../rules/scrutiny";
+import { isPresidentialElectionType, raceSpendSummary } from "../rules/view";
 
 export interface PacAdPurchaseInput {
   candidateId: string;
@@ -77,10 +79,7 @@ async function loadPacAdContext(
           { projection: { name: 1, policies: 1, homeState: 1 } }
         );
   if (!owner) throw notFound("Candidate owner not found.");
-  const isPresidential =
-    election.electionType === "president" ||
-    election.electionType === "uachtaran" ||
-    election.electionType === "special_president";
+  const isPresidential = isPresidentialElectionType(election.electionType);
   if (
     election.electionType === "president" &&
     COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS.has(election.countryId)
@@ -101,11 +100,15 @@ async function loadPacAdContext(
           { projection: { targetedAds: 1 } }
         );
   const ads = combineTargetedAds(candidate.targetedAds, characterOwner?.targetedAds);
+  const policies = {
+    economic: owner.policies?.economic ?? 0,
+    social: owner.policies?.social ?? 0,
+  };
   const quote = await quoteAdAudience(
     db,
     groupCountryId as CountryId,
     stateId,
-    owner.policies,
+    policies,
     ads,
     candidate.targetedAdsRevision ?? 0,
     time.currentTurn,
@@ -133,12 +136,23 @@ export async function quotePacAds(
   }
 ) {
   const group = await findPoliticalGroup(db, groupId);
-  if (!pacRulesForCountry(group.countryId).enabled) {
+  const rules = pacRulesForCountry(group.countryId);
+  if (!rules.enabled) {
     throw forbidden("Political groups are not enabled in this country.");
   }
   const count = input.count ?? 1;
   const direction = input.direction ?? "support";
-  return loadPacAdContext(db, group.countryId, input.candidateId, input.stateId, count, direction);
+  const [context, pricing] = await Promise.all([
+    loadPacAdContext(db, group.countryId, input.candidateId, input.stateId, count, direction),
+    loadPacPriceContext(db),
+  ]);
+  const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
+  const perRaceSpendCap = anchorToLocalAmount(rules.perRaceSpendCapAnchor, localPerAnchor);
+  const currentRaceSpend = group.raceSpend?.[context.election._id.toString()] ?? 0;
+  return {
+    ...context,
+    raceSpend: raceSpendSummary(perRaceSpendCap, currentRaceSpend),
+  };
 }
 
 export async function purchasePacAd(
@@ -236,7 +250,10 @@ export async function purchasePacAd(
   if (typeof context.candidate.targetedAdsRevision === "number") {
     candidateFilter.targetedAdsRevision = context.candidate.targetedAdsRevision;
   } else {
-    candidateFilter.targetedAdsRevision = { $exists: false };
+    candidateFilter.$or = [
+      { targetedAdsRevision: { $exists: false } },
+      { targetedAdsRevision: null },
+    ];
   }
   const groupFilter: Record<string, unknown> = {
     _id: group._id,
@@ -349,19 +366,71 @@ export async function purchasePacAd(
   };
 }
 
-export async function listPacAdCandidates(db: Db, groupId: ObjectId) {
-  const group = await findPoliticalGroup(db, groupId);
-  const elections = await electionsCollection(db)
-    .find(
-      { countryId: group.countryId, status: "active" },
-      { projection: { _id: 1, countryId: 1, electionType: 1, state: 1 } }
-    )
-    .limit(40)
-    .toArray();
-  if (elections.length === 0) return [];
+export interface PacAdCandidateOption {
+  candidateId: string;
+  candidateName: string;
+  electionId: string;
+  electionName: string;
+  stateId: string;
+  isPresidential: boolean;
+  isNPP: boolean;
+  spentInRace: number;
+}
+
+export async function listPacAdOptions(db: Db, groupId: ObjectId) {
+  const [group, time] = await Promise.all([findPoliticalGroup(db, groupId), getGameTime()]);
+  const rules = pacRulesForCountry(group.countryId);
+  const [elections, stateDocs, pricing] = await Promise.all([
+    electionsCollection(db)
+      .find(
+        { countryId: group.countryId, status: "active" },
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            electionType: 1,
+            state: 1,
+            startTurn: 1,
+            endTurn: 1,
+          },
+        }
+      )
+      .toArray(),
+    statesCollection(db)
+      .find({ countryId: group.countryId }, { projection: { _id: 1, name: 1 } })
+      .sort({ name: 1 })
+      .toArray(),
+    loadPacPriceContext(db),
+  ]);
+  const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
+  const perRaceSpendCap = anchorToLocalAmount(rules.perRaceSpendCapAnchor, localPerAnchor);
+  const states = stateDocs.map((row) => ({
+    id: String(row._id),
+    name: row.name ?? String(row._id),
+  }));
+  const validStateIds = new Set(states.map((row) => row.id));
+
+  const eligibleElections = elections.filter((election) => {
+    if (election.endTurn != null && time.currentTurn >= election.endTurn) return false;
+    if (election.startTurn != null && time.currentTurn < election.startTurn) return false;
+    if (
+      election.electionType === "president" &&
+      COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS.has(election.countryId)
+    ) {
+      return false;
+    }
+    return true;
+  });
+  if (eligibleElections.length === 0) {
+    return { candidates: [] as PacAdCandidateOption[], states, perRaceSpendCap };
+  }
   const candidates = await electionCandidatesCollection(db)
     .find(
-      { electionId: { $in: elections.map((election) => election._id) }, status: "active" },
+      {
+        electionId: { $in: eligibleElections.map((election) => election._id) },
+        status: "active",
+        campaignSuspended: { $ne: true },
+      },
       {
         projection: {
           _id: 1,
@@ -374,9 +443,11 @@ export async function listPacAdCandidates(db: Db, groupId: ObjectId) {
         },
       }
     )
-    .limit(120)
+    .limit(500)
     .toArray();
-  const electionById = new Map(elections.map((election) => [election._id.toString(), election]));
+  const electionById = new Map(
+    eligibleElections.map((election) => [election._id.toString(), election])
+  );
   const characterIds = candidates
     .filter((candidate) => !candidate.isNPP && candidate.characterId)
     .map((candidate) => candidate.characterId);
@@ -398,23 +469,48 @@ export async function listPacAdCandidates(db: Db, groupId: ObjectId) {
   ]);
   const charById = new Map(characters.map((row) => [row._id.toString(), row]));
   const nppById = new Map(npps.map((row) => [row._id.toString(), row]));
-  return candidates.flatMap((candidate) => {
+  const options = candidates.flatMap((candidate): PacAdCandidateOption[] => {
     const election = electionById.get(candidate.electionId.toString());
     if (!election) return [];
     const owner = candidate.isNPP
       ? candidate.nppId
         ? nppById.get(candidate.nppId.toString())
         : undefined
-      : charById.get(candidate.characterId.toString());
-    const stateId = owner?.homeState ?? election.state ?? group.countryId;
+      : candidate.characterId
+        ? charById.get(candidate.characterId.toString())
+        : undefined;
+    if (!owner) return [];
+    const isPresidential = isPresidentialElectionType(election.electionType);
+    let stateId: string | undefined;
+    if (isPresidential) {
+      if (owner.homeState && (validStateIds.size === 0 || validStateIds.has(owner.homeState))) {
+        stateId = owner.homeState;
+      } else {
+        stateId = states[0]?.id;
+      }
+    } else {
+      if (!election.state || owner.homeState !== election.state) return [];
+      stateId = election.state;
+    }
+    if (!stateId) return [];
     return [
       {
         candidateId: candidate._id.toString(),
-        candidateName: owner?.name ?? candidate.characterName ?? "Candidate",
+        candidateName: owner.name ?? candidate.characterName ?? "Candidate",
         electionId: election._id.toString(),
         electionName: `${election.state} ${formatElectionTypeLabel(election.electionType, election.countryId)}`,
         stateId,
+        isPresidential,
+        isNPP: Boolean(candidate.isNPP),
+        spentInRace: group.raceSpend?.[election._id.toString()] ?? 0,
       },
     ];
   });
+  options.sort(
+    (a, b) =>
+      Number(a.isNPP) - Number(b.isNPP) ||
+      a.electionName.localeCompare(b.electionName) ||
+      a.candidateName.localeCompare(b.candidateName)
+  );
+  return { candidates: options, states, perRaceSpendCap };
 }

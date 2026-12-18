@@ -109,6 +109,18 @@ export function billIsClosedForSway(bill: Pick<Bill, "status">): boolean {
   return !isBillOpenForSway(bill.status);
 }
 
+const LEGACY_DEFAULT_COUNTRY_ID: CountryId = "US";
+
+function countryScopeFilter(countryId: string): Record<string, unknown> {
+  if (countryId === LEGACY_DEFAULT_COUNTRY_ID) {
+    // Legacy national US rows may omit countryId.
+    return {
+      $or: [{ countryId: LEGACY_DEFAULT_COUNTRY_ID }, { countryId: { $exists: false } }],
+    };
+  }
+  return { countryId: countryId as CountryId };
+}
+
 export async function resolveBillSwayTargets(db: Db, bill: Bill) {
   const countryId = resolveNppBillCountryId(bill);
   const state = await getGameStateCore(db);
@@ -117,7 +129,7 @@ export async function resolveBillSwayTargets(db: Db, bill: Bill) {
   if (officeTypes.length === 0) return [];
   const officials = await electedOfficialsCollection(db)
     .find(
-      { countryId, officeType: { $in: officeTypes } },
+      { ...countryScopeFilter(countryId), officeType: { $in: officeTypes } },
       {
         projection: {
           characterId: 1,
@@ -204,33 +216,93 @@ export async function listOpenBillsForCountry(db: Db, countryId: string) {
     "override_shugiin",
     "cabinet_review",
   ];
-  const bills = await billsCollection(db)
-    .find(
-      { countryId: countryId as CountryId, status: { $in: statuses } },
-      {
-        projection: {
-          _id: 1,
-          title: 1,
-          status: 1,
-          category: 1,
-          currentChamber: 1,
-          votingEndsOnTurn: 1,
-          otherChamberVotingEndsOnTurn: 1,
-          updatedAt: 1,
-        },
-      }
-    )
-    .sort({ updatedAt: -1 })
-    .limit(60)
+  const now = new Date();
+  const [state, bills] = await Promise.all([
+    getGameStateCore(db),
+    billsCollection(db)
+      .find(
+        { ...countryScopeFilter(countryId), status: { $in: statuses } },
+        {
+          projection: {
+            _id: 1,
+            title: 1,
+            status: 1,
+            category: 1,
+            countryId: 1,
+            stateId: 1,
+            currentChamber: 1,
+            votingEndsAt: 1,
+            votingEndsOnTurn: 1,
+            otherChamberVotingEndsAt: 1,
+            otherChamberVotingEndsOnTurn: 1,
+            overrideVotingEndsAt: 1,
+            overrideVotingEndsOnTurn: 1,
+            updatedAt: 1,
+          },
+        }
+      )
+      .sort({ updatedAt: -1 })
+      .limit(100)
+      .toArray(),
+  ]);
+  const currentTurn = state?.currentTurn ?? 0;
+  const layout = await loadRuntimeCountryOffices(db, countryId as CountryId, state?.preset);
+  return bills
+    .filter((bill) => {
+      if (resolveNppBillCountryId(bill) !== countryId) return false;
+      if (billSwayBallotClosed(bill, undefined, currentTurn, now)) return false;
+      const { officeTypes } = resolveNppBillVoterOffices(bill, state?.preset, layout);
+      return officeTypes.length > 0;
+    })
+    .slice(0, 60)
+    .map((bill) => ({
+      billId: bill._id.toString(),
+      title: bill.title,
+      status: bill.status,
+      category: bill.category ?? null,
+      currentChamber: bill.currentChamber ?? null,
+      votingEndsOnTurn:
+        bill.overrideVotingEndsOnTurn ??
+        bill.otherChamberVotingEndsOnTurn ??
+        bill.votingEndsOnTurn ??
+        null,
+    }));
+}
+
+export async function listGroupSwayOffers(db: Db, groupId: ObjectId) {
+  const offers = await billSwayOffersCollection(db)
+    .find({ groupId })
+    .sort({ createdAt: -1 })
+    .limit(40)
     .toArray();
-  return bills.map((bill) => ({
-    billId: bill._id.toString(),
-    title: bill.title,
-    status: bill.status,
-    category: bill.category ?? null,
-    currentChamber: bill.currentChamber ?? null,
-    votingEndsOnTurn: bill.votingEndsOnTurn ?? bill.otherChamberVotingEndsOnTurn ?? null,
-  }));
+  if (offers.length === 0) return [];
+  const billIds = [...new Set(offers.map((offer) => offer.billId.toHexString()))].map(
+    (id) => new ObjectId(id)
+  );
+  const bills = await billsCollection(db)
+    .find({ _id: { $in: billIds } }, { projection: { _id: 1, title: 1, status: 1 } })
+    .toArray();
+  const billById = new Map(bills.map((bill) => [bill._id.toString(), bill]));
+  return offers.map((offer) => {
+    const bill = billById.get(offer.billId.toString());
+    return {
+      offerId: offer._id.toString(),
+      billId: offer.billId.toString(),
+      billTitle: bill?.title ?? "Bill",
+      billStatus: bill?.status ?? null,
+      targetKind: offer.targetKind,
+      targetId: offer.targetId.toString(),
+      targetName: offer.targetName,
+      direction: offer.direction,
+      mode: offer.mode,
+      amount: offer.amount,
+      status: offer.status,
+      createdTurn: offer.createdTurn,
+      acceptedTurn: offer.acceptedTurn ?? null,
+      resolvedTurn: offer.resolvedTurn ?? null,
+      resolutionNote: offer.resolutionNote ?? null,
+    };
+  });
 }
 
 export async function getSwayOptionsForGroup(
@@ -636,60 +708,80 @@ export async function respondToSwayOffer(
     );
     if (groupUpdate.modifiedCount === 0)
       throw conflict("The group no longer has the funds for this offer.");
-    const offerUpdate = await offers.updateOne(
-      { _id: offer._id, status: "pending" },
-      {
-        $set: {
-          status: "active",
-          acceptedTurn: time.currentTurn,
-          updatedAt: now,
+    let offerActivated = false;
+    let targetCredited = false;
+    try {
+      const offerUpdate = await offers.updateOne(
+        { _id: offer._id, status: "pending" },
+        {
+          $set: {
+            status: "active",
+            acceptedTurn: time.currentTurn,
+            updatedAt: now,
+          },
         },
-      },
-      opts
-    );
-    if (offerUpdate.modifiedCount === 0)
-      throw conflict("This sway offer has already been handled.");
-    if (offer.mode === "upfront") {
-      await creditSwayTarget(db, offer, offer.amount, forex, session);
-      await ledger.insertOne(
-        makePoliticalLedgerEntry({
-          groupId: group._id,
-          countryId: group.countryId,
-          turn: time.currentTurn,
-          createdAt: now,
-          type: "sway_payment",
-          direction: "debit",
-          amount: offer.amount,
-          actorKind: "character",
-          actorId: offer.createdByCharacterId,
-          targetKind: "character",
-          targetId: offer.targetId,
-          targetName: offer.targetName,
-          billId: offer.billId,
-          memo: `Upfront lobby payment to ${offer.direction === "for" ? "vote for" : "vote against"}`,
-        }),
         opts
       );
-    } else {
-      await ledger.insertOne(
-        makePoliticalLedgerEntry({
-          groupId: group._id,
-          countryId: group.countryId,
-          turn: time.currentTurn,
-          createdAt: now,
-          type: "sway_escrow",
-          direction: "debit",
-          amount: offer.amount,
-          actorKind: "character",
-          actorId: offer.createdByCharacterId,
-          targetKind: "character",
-          targetId: offer.targetId,
-          targetName: offer.targetName,
-          billId: offer.billId,
-          memo: `Conditional lobby offer to ${offer.direction === "for" ? "vote for" : "vote against"}`,
-        }),
-        opts
-      );
+      if (offerUpdate.modifiedCount === 0)
+        throw conflict("This sway offer has already been handled.");
+      offerActivated = true;
+      if (offer.mode === "upfront") {
+        await creditSwayTarget(db, offer, offer.amount, forex, session);
+        targetCredited = true;
+        await ledger.insertOne(
+          makePoliticalLedgerEntry({
+            groupId: group._id,
+            countryId: group.countryId,
+            turn: time.currentTurn,
+            createdAt: now,
+            type: "sway_payment",
+            direction: "debit",
+            amount: offer.amount,
+            actorKind: "character",
+            actorId: offer.createdByCharacterId,
+            targetKind: "character",
+            targetId: offer.targetId,
+            targetName: offer.targetName,
+            billId: offer.billId,
+            memo: `Upfront lobby payment to ${offer.direction === "for" ? "vote for" : "vote against"}`,
+          }),
+          opts
+        );
+      } else {
+        await ledger.insertOne(
+          makePoliticalLedgerEntry({
+            groupId: group._id,
+            countryId: group.countryId,
+            turn: time.currentTurn,
+            createdAt: now,
+            type: "sway_escrow",
+            direction: "debit",
+            amount: offer.amount,
+            actorKind: "character",
+            actorId: offer.createdByCharacterId,
+            targetKind: "character",
+            targetId: offer.targetId,
+            targetName: offer.targetName,
+            billId: offer.billId,
+            memo: `Conditional lobby offer to ${offer.direction === "for" ? "vote for" : "vote against"}`,
+          }),
+          opts
+        );
+      }
+    } catch (error) {
+      if (!session && !targetCredited) {
+        if (offerActivated) {
+          await offers.updateOne(
+            { _id: offer._id, status: "active" },
+            { $set: { status: "pending", acceptedTurn: null, updatedAt: new Date() } }
+          );
+        }
+        await politicalGroupsCollection(db).updateOne(
+          { _id: group._id },
+          { $inc: { treasury: offer.amount }, $set: { updatedAt: new Date() } }
+        );
+      }
+      throw error;
     }
   };
   await runWithOptionalTransaction(run, () => run());
@@ -741,6 +833,7 @@ export async function listBillSwayOffers(
     return {
       offerId: offer._id.toString(),
       groupId: offer.groupId.toString(),
+      countryId: offer.countryId,
       groupName: group?.name ?? "Political group",
       groupKind: group?.kind ?? "player",
       targetKind: offer.targetKind,
@@ -766,6 +859,7 @@ export async function listBillSwayOffers(
         .map((offer) => ({
           offerId: offer._id.toString(),
           groupId: offer.groupId.toString(),
+          countryId: offer.countryId,
           groupName: groupById.get(offer.groupId.toString())?.name ?? "Political group",
           direction: offer.direction,
           mode: offer.mode,

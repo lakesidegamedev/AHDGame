@@ -1,163 +1,45 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Button, Input, Label } from "@/components/ui";
-import { PoliticalGroupLogo, type GroupLogoSponsor } from "@/components/pacs/PoliticalGroupLogo";
+import { Tooltip } from "@/components/ui";
+import { PoliticalGroupLogo } from "@/components/pacs/PoliticalGroupLogo";
+import {
+  PAC_BTN_PRIMARY,
+  PAC_BTN_SECONDARY,
+  PAC_INPUT_CLASS,
+  PAC_SELECT_CLASS,
+  PacSegmentedControl,
+} from "@/components/pacs/PacUi";
+import type { PacListResponse } from "@/components/pacs/types";
 import { apiErrorText } from "@/lib/errors/catalog";
-import { countryLabel, politicalGroupKindLabel, policyAreaLabel } from "@/lib/pacs/labels";
-import { formatCount } from "@/lib/ui/numbers";
+import { countryLabel, policyAreaLabel, politicalGroupKindLabel } from "@/lib/pacs/labels";
+import { formatPacMoney } from "@/lib/pacs/rules/view";
 
-interface GroupCard {
-  id: string;
-  name: string;
-  kind: string;
-  policyArea: string;
-  description: string | null;
-  countryId: string;
-  treasury: number;
-  actionBudget: number;
-  disbursementPct: number;
-  scrutiny: number;
-  restricted: boolean;
-  headCharacterId: string | null;
-  headName: string | null;
-  headHref: string | null;
-  sponsor: GroupLogoSponsor | null;
-  memberCount: number;
-  donorCount: number;
-  votingPower: number;
-  isMember: boolean;
-  isHead: boolean;
-  sponsored: boolean;
-  rulesEnabled: boolean;
-}
-
-interface PacListResponse {
-  countryId: string;
-  viewerCharacterId: string | null;
-  groups: GroupCard[];
-  rules: {
-    enabled: boolean;
-    charterCost: number;
-    charterActions: number;
-    defaultActionBudget: number;
-    minContribution: number;
-    maxContribution: number;
-  };
-}
-
-function GroupCardView({ group }: { group: GroupCard }) {
-  const kindLabel = politicalGroupKindLabel(group.kind);
-  const focusLabel = policyAreaLabel(group.policyArea);
-  const roleLabel = group.isHead
-    ? "You lead this group"
-    : group.isMember
-      ? "You are a member"
-      : null;
-
-  return (
-    <article className="rounded-xl border border-card-border bg-card p-4 sm:p-5">
-      <div className="flex items-start gap-3 sm:gap-4">
-        <PoliticalGroupLogo
-          name={group.name}
-          kind={group.kind}
-          policyArea={group.policyArea}
-          sponsor={group.sponsor}
-          countryId={group.countryId}
-          size="md"
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-            <div className="min-w-0">
-              <h2 className="text-body-lg font-semibold text-foreground">
-                <Link
-                  href={`/pacs/${group.id}`}
-                  className="break-words text-primary-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card"
-                >
-                  {group.name}
-                </Link>
-              </h2>
-              <p className="mt-0.5 text-body-sm text-muted">
-                {kindLabel} · {focusLabel}
-              </p>
-            </div>
-            {roleLabel && (
-              <span className="text-body-sm font-medium text-primary-ink">{roleLabel}</span>
-            )}
-          </div>
-
-          {group.description && (
-            <p className="mt-2 break-words text-body-sm text-foreground/90">{group.description}</p>
-          )}
-
-          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-body-sm sm:grid-cols-4">
-            <div>
-              <dt className="text-muted">Treasury</dt>
-              <dd className="font-medium tabular-nums">{formatCount(group.treasury)}</dd>
-            </div>
-            <div>
-              <dt className="text-muted">Action points</dt>
-              <dd className="font-medium tabular-nums">{group.actionBudget}</dd>
-            </div>
-            <div>
-              <dt className="text-muted">Members</dt>
-              <dd className="font-medium tabular-nums">{group.memberCount}</dd>
-            </div>
-            <div>
-              <dt className="text-muted">Donors</dt>
-              <dd className="font-medium tabular-nums">{group.donorCount}</dd>
-            </div>
-          </dl>
-
-          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-body-sm text-muted">
-            {group.sponsor && (
-              <span>
-                Sponsored by{" "}
-                <Link
-                  href={group.sponsor.href}
-                  className="font-medium text-primary-ink hover:underline"
-                >
-                  {group.sponsor.name}
-                </Link>
-              </span>
-            )}
-            {group.headHref ? (
-              <span>
-                Led by{" "}
-                <Link
-                  href={group.headHref}
-                  className="font-medium text-primary-ink hover:underline"
-                >
-                  {group.headName ?? "Player"}
-                </Link>
-              </span>
-            ) : (
-              <span>No head yet</span>
-            )}
-            {group.restricted && (
-              <span className="font-medium text-error">Restricted by scrutiny</span>
-            )}
-          </div>
-        </div>
-      </div>
-    </article>
-  );
-}
+type DirectoryFilter = "all" | "established" | "player" | "party" | "union";
+type DirectorySort = "treasury" | "members" | "scrutiny";
 
 export default function PacsPage() {
   const [data, setData] = useState<PacListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [showFoundForm, setShowFoundForm] = useState(false);
   const [name, setName] = useState("");
   const [policyArea, setPolicyArea] = useState("");
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
-  const [createMessage, setCreateMessage] = useState<string | null>(null);
+  const [createStatus, setCreateStatus] = useState<{
+    text: string;
+    tone: "ok" | "error";
+    createdId?: string;
+  } | null>(null);
+
+  const [kindFilter, setKindFilter] = useState<DirectoryFilter>("all");
+  const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState<DirectorySort>("treasury");
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
     try {
       const response = await fetch("/api/pacs", { cache: "no-store" });
       const json = await response.json();
@@ -165,6 +47,7 @@ export default function PacsPage() {
         setError(apiErrorText(json, "Could not load political groups."));
         return;
       }
+      setError(null);
       setData(json as PacListResponse);
     } catch {
       setError("Could not load political groups.");
@@ -174,220 +57,458 @@ export default function PacsPage() {
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch("/api/pacs", { cache: "no-store" });
+        const json = await response.json();
+        if (cancelled) return;
+        if (!response.ok) {
+          setError(apiErrorText(json, "Could not load political groups."));
+          return;
+        }
+        setError(null);
+        setData(json as PacListResponse);
+      } catch {
+        if (!cancelled) setError("Could not load political groups.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function createGroup() {
     if (busy) return;
     setBusy(true);
-    setCreateMessage(null);
+    setCreateStatus(null);
     try {
       const response = await fetch("/api/pacs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, policyArea, description: description || undefined }),
+        body: JSON.stringify({
+          name: name.trim(),
+          policyArea: policyArea.trim(),
+          description: description.trim() || undefined,
+        }),
       });
       const json = await response.json();
       if (!response.ok) {
-        setCreateMessage(apiErrorText(json, "Could not found the group."));
+        setCreateStatus({
+          text: apiErrorText(json, "Could not found the group."),
+          tone: "error",
+        });
         return;
       }
       setName("");
       setPolicyArea("");
       setDescription("");
-      setCreateMessage("Group founded. You are its first member and head.");
+      setShowFoundForm(false);
+      setCreateStatus({
+        text: "Group founded. You are its first member and head.",
+        tone: "ok",
+        createdId: json.group?.id as string | undefined,
+      });
       await load();
     } catch {
-      setCreateMessage("Network error. The group was not founded.");
+      setCreateStatus({ text: "Network error. The group was not founded.", tone: "error" });
     } finally {
       setBusy(false);
     }
   }
 
+  const groups = useMemo(() => data?.groups ?? [], [data?.groups]);
+  const countryId = data?.countryId ?? "US";
+  const scrutinyThreshold = data?.rules.scrutinyThreshold ?? 60;
+
+  const filteredGroups = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const list = groups.filter((group) => {
+      if (kindFilter !== "all" && group.kind !== kindFilter) return false;
+      if (!query) return true;
+      return (
+        group.name.toLowerCase().includes(query) ||
+        policyAreaLabel(group.policyArea).toLowerCase().includes(query) ||
+        (group.headName?.toLowerCase().includes(query) ?? false) ||
+        (group.sponsor?.name.toLowerCase().includes(query) ?? false)
+      );
+    });
+    return [...list].sort((a, b) => {
+      if (sortBy === "members") return b.memberCount - a.memberCount || b.treasury - a.treasury;
+      if (sortBy === "scrutiny") return b.scrutiny - a.scrutiny || b.treasury - a.treasury;
+      return b.treasury - a.treasury || b.memberCount - a.memberCount;
+    });
+  }, [groups, kindFilter, search, sortBy]);
+
+  const totalTreasury = useMemo(
+    () => groups.reduce((sum, group) => sum + group.treasury, 0),
+    [groups]
+  );
+  const restrictedCount = useMemo(
+    () => groups.filter((group) => group.restricted).length,
+    [groups]
+  );
+  const viewerGroupId = data?.viewerGroupId ?? null;
+  const viewerCurrentGroup = viewerGroupId
+    ? (groups.find((group) => group.id === viewerGroupId) ?? null)
+    : null;
+
   if (loading && !data) {
     return (
       <main className="mx-auto max-w-5xl space-y-4 px-4 py-5 sm:px-6">
-        <h1 className="text-heading font-semibold">PACs and interest groups</h1>
-        <p className="text-body text-muted">Loading political groups...</p>
+        <h1 className="text-heading font-semibold text-foreground">PACs and interest groups</h1>
+        <p className="text-body-sm text-muted">Loading political groups...</p>
       </main>
     );
   }
 
-  const groups = data?.groups ?? [];
-  const showFoundForm = Boolean(data?.viewerCharacterId && data.rules.enabled);
+  const canFound = Boolean(data?.viewerCharacterId && data.rules.enabled);
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-5 sm:px-6">
-      <header className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-heading font-semibold text-foreground">PACs and interest groups</h1>
-          <span className="rounded-md border border-card-border px-2 py-1 text-body-sm text-muted">
-            {countryLabel(data?.countryId)}
-          </span>
-        </div>
-        <p className="max-w-3xl text-body text-muted">
-          Political groups pool campaign money, elect a leader, fund ads, and lobby bills. They can
-          be founded by players or seeded as established, party, and union PACs. Open a group to see
-          who runs it, who funds it, and what you can do.
-        </p>
-      </header>
-
-      {error && (
-        <p
-          role="alert"
-          className="rounded-lg border border-error/50 bg-card p-3 text-body-sm text-error"
-        >
-          {error}
-        </p>
-      )}
-
-      <section className="rounded-xl border border-card-border bg-card p-4 sm:p-5">
-        <h2 className="text-body-lg font-semibold text-foreground">How groups work</h2>
-        <ol className="mt-3 grid gap-4 sm:grid-cols-3">
-          <li className="flex gap-3">
-            <span className="text-body font-semibold text-primary-ink tabular-nums">1.</span>
-            <div className="min-w-0">
-              <h3 className="text-body-lg font-semibold text-foreground">Join or found a group</h3>
-              <p className="mt-1 text-body-sm text-muted">
-                A player can belong to one group at a time. Founding a group makes you its first
-                member and head.
-              </p>
+    <main className="mx-auto max-w-5xl space-y-5 px-4 py-5 sm:px-6">
+      <section className="space-y-4 rounded-xl border border-card-border bg-card p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h1 className="text-heading font-semibold text-foreground">
+                PACs and interest groups
+              </h1>
+              <Tooltip
+                content="Political groups pool campaign funds, elect a head by dollar-weighted vote (or follow a party/union sponsor), buy disclosed campaign ads, and offer disclosed funds to sway legislative votes."
+                label="About political groups"
+              />
             </div>
-          </li>
-          <li className="flex gap-3">
-            <span className="text-body font-semibold text-primary-ink tabular-nums">2.</span>
-            <div className="min-w-0">
-              <h3 className="text-body-lg font-semibold text-foreground">Fund the group</h3>
-              <p className="mt-1 text-body-sm text-muted">
-                Players give campaign funds and companies can give once or target the group every
-                turn. Contributions set dollar-weighted voting power.
-              </p>
-            </div>
-          </li>
-          <li className="flex gap-3">
-            <span className="text-body font-semibold text-primary-ink tabular-nums">3.</span>
-            <div className="min-w-0">
-              <h3 className="text-body-lg font-semibold text-foreground">Lobby and campaign</h3>
-              <p className="mt-1 text-body-sm text-muted">
-                The group head sets the share paid back to player donors, buys disclosed ads, and
-                offers campaign funds to sway bill votes.
-              </p>
-            </div>
-          </li>
-        </ol>
-      </section>
+            <p className="mt-1 text-body-sm tabular-nums text-muted">
+              {countryLabel(countryId)} · {groups.length} active group
+              {groups.length === 1 ? "" : "s"} ·{" "}
+              {formatPacMoney(totalTreasury, countryId, { compact: true })} combined treasury
+              {restrictedCount > 0 ? ` · ${restrictedCount} under scrutiny` : ""}
+            </p>
+          </div>
 
-      {data && !data.rules.enabled && (
-        <p className="rounded-lg border border-card-border bg-card p-3 text-body-sm text-muted">
-          Political groups are not enabled in this country.
-        </p>
-      )}
-
-      {!data?.viewerCharacterId && data?.rules.enabled && (
-        <section className="rounded-xl border border-card-border bg-card p-4 sm:p-5">
-          <h2 className="text-body-lg font-semibold text-foreground">Join or found a group</h2>
-          <p className="mt-1 text-body-sm text-muted">
-            Sign in with a character to join a group, contribute campaign funds, or found your own.
-          </p>
-          <Link
-            href="/login"
-            className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-card-border bg-card px-4 py-2 text-body font-medium text-foreground hover:border-muted/40 hover:bg-card/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card"
-          >
-            Sign in
-          </Link>
-        </section>
-      )}
-
-      {showFoundForm && data && (
-        <details className="rounded-xl border border-card-border bg-card p-4 sm:p-5">
-          <summary className="flex cursor-pointer flex-wrap items-baseline justify-between gap-2 text-body-lg font-semibold text-foreground">
-            <span>Found a new political group</span>
-            <span className="text-body-sm font-normal text-muted">
-              {formatCount(data.rules.charterCost)} campaign funds and {data.rules.charterActions}{" "}
-              action{data.rules.charterActions === 1 ? "" : "s"}
-            </span>
-          </summary>
-          <form
-            className="mt-4 space-y-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void createGroup();
-            }}
-          >
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <Label htmlFor="pac-name" required>
-                  Group name
-                </Label>
-                <Input
-                  id="pac-name"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="For example: Civic Future Fund"
-                  maxLength={60}
-                  className="text-body-lg sm:text-body"
-                />
-              </div>
-              <div>
-                <Label htmlFor="pac-policy-area" required>
-                  Main policy focus
-                </Label>
-                <Input
-                  id="pac-policy-area"
-                  value={policyArea}
-                  onChange={(event) => setPolicyArea(event.target.value)}
-                  placeholder="For example: Education or Environment"
-                  maxLength={40}
-                  className="text-body-lg sm:text-body"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <Label htmlFor="pac-description">Short description (optional)</Label>
-                <Input
-                  id="pac-description"
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  placeholder="Who the group represents and what it wants to change"
-                  maxLength={240}
-                  className="text-body-lg sm:text-body"
-                />
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="submit"
-                size="lg"
-                disabled={busy || name.trim().length < 2 || policyArea.trim().length < 2}
+          <div className="shrink-0">
+            {canFound ? (
+              <button
+                type="button"
+                aria-expanded={showFoundForm}
+                onClick={() => setShowFoundForm((open) => !open)}
+                className={showFoundForm ? PAC_BTN_SECONDARY : PAC_BTN_PRIMARY}
               >
-                {busy ? "Founding..." : "Found group"}
-              </Button>
-              {createMessage && (
-                <span role="status" className="text-body-sm text-muted">
-                  {createMessage}
-                </span>
-              )}
-            </div>
-          </form>
-        </details>
-      )}
-
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-body-lg font-semibold text-foreground">
-            Groups in {countryLabel(data?.countryId)}
-          </h2>
-          {groups.length > 0 && (
-            <span className="text-body-sm text-muted">
-              {groups.length} group{groups.length === 1 ? "" : "s"}
-            </span>
-          )}
+                {showFoundForm ? "Close form" : "+ Found group"}
+              </button>
+            ) : !data?.viewerCharacterId && data?.rules.enabled ? (
+              <Link href="/login" className={PAC_BTN_PRIMARY}>
+                Sign in to found or join
+              </Link>
+            ) : null}
+          </div>
         </div>
-        {groups.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-card-border p-6 text-center text-body text-muted">
-            No political groups exist here yet. The first player to found one becomes its head.
+
+        {error && (
+          <p
+            role="alert"
+            className="rounded-lg border border-error/50 bg-background px-3 py-2 text-body-sm text-error"
+          >
+            {error}
+          </p>
+        )}
+
+        {data && !data.rules.enabled && (
+          <p className="rounded-lg border border-card-border bg-background px-3 py-2 text-body-sm text-muted">
+            Political groups are not enabled in this country.
+          </p>
+        )}
+
+        {createStatus && (
+          <div
+            role={createStatus.tone === "error" ? "alert" : "status"}
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-body-sm ${
+              createStatus.tone === "error"
+                ? "border-error/50 text-error"
+                : "border-card-border text-foreground"
+            }`}
+          >
+            <span>{createStatus.text}</span>
+            <div className="flex items-center gap-3">
+              {createStatus.createdId && (
+                <Link
+                  href={`/pacs/${createStatus.createdId}`}
+                  className="font-medium text-primary-ink hover:underline"
+                >
+                  Open group &rarr;
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={() => setCreateStatus(null)}
+                className="text-muted hover:text-foreground"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
+        {showFoundForm && canFound && data && (
+          <div className="space-y-3 rounded-lg border border-card-border bg-background p-4 text-body-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-card-border/60 pb-2">
+              <span className="text-body font-semibold text-foreground">
+                Found a new political group
+              </span>
+              <span className="font-mono tabular-nums text-muted">
+                Cost: {formatPacMoney(data.rules.charterCost, countryId)} campaign funds ·{" "}
+                {data.rules.charterActions} AP
+              </span>
+            </div>
+
+            {data.viewerGroupId ? (
+              <p className="text-body-sm text-muted">
+                You already belong to{" "}
+                {viewerCurrentGroup ? (
+                  <Link
+                    href={`/pacs/${viewerCurrentGroup.id}`}
+                    className="font-medium text-primary-ink hover:underline"
+                  >
+                    {viewerCurrentGroup.name}
+                  </Link>
+                ) : (
+                  <Link
+                    href={`/pacs/${data.viewerGroupId}`}
+                    className="font-medium text-primary-ink hover:underline"
+                  >
+                    another political group
+                  </Link>
+                )}
+                . Leave your current group before founding a new one.
+              </p>
+            ) : (
+              <form
+                className="space-y-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void createGroup();
+                }}
+              >
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label htmlFor="pac-name" className="block text-muted">
+                    Group name
+                    <input
+                      id="pac-name"
+                      type="text"
+                      required
+                      maxLength={60}
+                      value={name}
+                      disabled={busy}
+                      onChange={(event) => setName(event.target.value)}
+                      placeholder="For example: Civic Future Fund"
+                      className={`${PAC_INPUT_CLASS} mt-1 bg-card`}
+                    />
+                  </label>
+                  <label htmlFor="pac-policy-area" className="block text-muted">
+                    Main policy focus
+                    <input
+                      id="pac-policy-area"
+                      type="text"
+                      required
+                      maxLength={40}
+                      value={policyArea}
+                      disabled={busy}
+                      onChange={(event) => setPolicyArea(event.target.value)}
+                      placeholder="For example: Education or Infrastructure"
+                      className={`${PAC_INPUT_CLASS} mt-1 bg-card`}
+                    />
+                  </label>
+                  <label htmlFor="pac-description" className="block text-muted sm:col-span-2">
+                    Short description (optional)
+                    <input
+                      id="pac-description"
+                      type="text"
+                      maxLength={240}
+                      value={description}
+                      disabled={busy}
+                      onChange={(event) => setDescription(event.target.value)}
+                      placeholder="Who the group represents and what it wants to change"
+                      className={`${PAC_INPUT_CLASS} mt-1 bg-card`}
+                    />
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={busy || name.trim().length < 2 || policyArea.trim().length < 2}
+                    className={PAC_BTN_PRIMARY}
+                  >
+                    {busy ? "Founding..." : "Found group"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setShowFoundForm(false)}
+                    className={PAC_BTN_SECONDARY}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-card-border pt-3">
+          <PacSegmentedControl
+            ariaLabel="Filter political groups by type"
+            value={kindFilter}
+            onChange={setKindFilter}
+            options={[
+              { value: "all", label: "All", count: groups.length },
+              { value: "established", label: "Established" },
+              { value: "player", label: "Member-founded" },
+              { value: "party", label: "Party" },
+              { value: "union", label: "Union" },
+            ]}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              aria-label="Filter groups by name or focus"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Filter by name or focus..."
+              className="h-8 w-48 rounded-md border border-card-border bg-background px-2.5 text-body-sm text-foreground placeholder:text-muted/70 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+            />
+            <select
+              aria-label="Sort political groups"
+              value={sortBy}
+              onChange={(event) => setSortBy(event.target.value as DirectorySort)}
+              className={`${PAC_SELECT_CLASS} w-auto`}
+            >
+              <option value="treasury">Sort: Treasury</option>
+              <option value="members">Sort: Members</option>
+              <option value="scrutiny">Sort: Scrutiny</option>
+            </select>
+          </div>
+        </div>
+
+        {filteredGroups.length === 0 ? (
+          <p className="py-6 text-center text-body-sm text-muted">
+            {groups.length === 0
+              ? "No political groups exist here yet. The first player to found one becomes its head."
+              : "No political groups match your filter."}
           </p>
         ) : (
-          groups.map((group) => <GroupCardView key={group.id} group={group} />)
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-body-sm">
+              <thead>
+                <tr className="border-b border-card-border text-muted">
+                  <th className="py-1.5 pr-3 text-left font-medium uppercase tracking-wider">
+                    Group
+                  </th>
+                  <th className="px-3 py-1.5 text-left font-medium uppercase tracking-wider">
+                    Leadership
+                  </th>
+                  <th className="px-3 py-1.5 text-right font-medium uppercase tracking-wider">
+                    Treasury
+                  </th>
+                  <th className="px-3 py-1.5 text-right font-medium uppercase tracking-wider">
+                    AP
+                  </th>
+                  <th className="px-3 py-1.5 text-right font-medium uppercase tracking-wider">
+                    Roster
+                  </th>
+                  <th className="py-1.5 pl-3 text-right font-medium uppercase tracking-wider">
+                    Scrutiny
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredGroups.map((group) => {
+                  const roleTag = group.isHead ? "Head" : group.isMember ? "Member" : null;
+                  return (
+                    <tr
+                      key={group.id}
+                      className="border-b border-card-border/40 last:border-b-0 hover:bg-background/60"
+                    >
+                      <td className="py-2.5 pr-3">
+                        <div className="flex items-center gap-2.5">
+                          <PoliticalGroupLogo
+                            name={group.name}
+                            kind={group.kind}
+                            policyArea={group.policyArea}
+                            sponsor={group.sponsor}
+                            countryId={group.countryId}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Link
+                                href={`/pacs/${group.id}`}
+                                className="font-medium text-primary-ink hover:underline"
+                              >
+                                {group.name}
+                              </Link>
+                              {roleTag && (
+                                <span className="rounded border border-card-border bg-background px-1.5 py-0.5 text-body-sm text-muted">
+                                  {roleTag}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-muted">
+                              {politicalGroupKindLabel(group.kind)} ·{" "}
+                              {policyAreaLabel(group.policyArea)}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-muted">
+                        <div>
+                          {group.headHref ? (
+                            <Link
+                              href={group.headHref}
+                              className="text-foreground hover:text-primary-ink hover:underline"
+                            >
+                              {group.headName ?? "Player"}
+                            </Link>
+                          ) : (
+                            <span>No head yet</span>
+                          )}
+                        </div>
+                        {group.sponsor && (
+                          <div>
+                            <Link
+                              href={group.sponsor.href}
+                              className="text-muted hover:text-primary-ink hover:underline"
+                            >
+                              {group.sponsor.name}
+                            </Link>
+                          </div>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono font-medium tabular-nums text-foreground">
+                        {formatPacMoney(group.treasury, group.countryId, { compact: true })}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-muted">
+                        {group.actionBudget}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-muted">
+                        {group.memberCount}m · {group.donorCount}d
+                      </td>
+                      <td
+                        className={`whitespace-nowrap py-2.5 pl-3 text-right font-mono tabular-nums ${
+                          group.restricted ? "font-medium text-error" : "text-muted"
+                        }`}
+                      >
+                        {group.restricted
+                          ? `Restricted (${group.scrutiny})`
+                          : `${group.scrutiny}/${scrutinyThreshold}`}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </main>
