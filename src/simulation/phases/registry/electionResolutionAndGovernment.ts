@@ -73,24 +73,31 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
       key: "electionResolutionAndGovernment",
       async execute(context, runtime) {
         const { db, gameNow, newTurn, currentYear, phaseResults } = context;
-        // Withdrawals must settle before primaries and the final general tally.
-        await runtime.runPhase("withdrawInactiveCandidates", () =>
-          withdrawInactiveCandidates(db, gameNow)
-        );
-
         const primaryRegions =
           typeof db?.collection === "function"
             ? Promise.resolve()
                 .then(() => preloadPrimarySnapshotRegions(db, gameNow, newTurn))
                 .catch(() => null)
             : undefined;
-        await runtime.runPhase("candidatePartySweep", async () => {
-          const { sweepPartyMismatchedCandidates } = await import("@/lib/utils/electionCandidacy");
-          await sweepPartyMismatchedCandidates();
-          const { withdrawOpsIneligibleCandidacies } =
-            await import("@/lib/onePartyState/withdrawOpsIneligibleCandidacies");
-          await withdrawOpsIneligibleCandidacies(db, gameNow);
-        });
+        // Withdrawals and party sweeps must settle before primaries and the final general tally.
+        await runParallelPhases(
+          runtime,
+          ["withdrawInactiveCandidates", () => withdrawInactiveCandidates(db, gameNow)],
+          [
+            "candidatePartySweep",
+            async () => {
+              const [{ sweepPartyMismatchedCandidates }, { withdrawOpsIneligibleCandidacies }] =
+                await Promise.all([
+                  import("@/lib/utils/electionCandidacy"),
+                  import("@/lib/onePartyState/withdrawOpsIneligibleCandidacies"),
+                ]);
+              await Promise.all([
+                sweepPartyMismatchedCandidates(),
+                withdrawOpsIneligibleCandidacies(db, gameNow),
+              ]);
+            },
+          ]
+        );
 
         await runtime.runPhase("primaryResolution", () =>
           resolvePrimariesIfNeeded(gameNow, newTurn)

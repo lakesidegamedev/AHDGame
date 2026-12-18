@@ -33,6 +33,11 @@ import { resilienceStageOf } from "./resume/rules";
 import { applyOperatingCashThenDevelopmentCash } from "./manufacturingDevelopmentCashSettlement";
 import { applyCorporationCashWrites } from "@/lib/turn/npp/foundingCashLedger";
 import { startNppVentures } from "@/lib/products/venture/nppStart";
+import { ventureDomainsEnabled } from "@/lib/products/venture/access";
+import { loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";
+import { getMarketSystemMode, marketAtLeast } from "@/lib/market/featureFlag";
+import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
+import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { getNppCashFloorAnchor } from "@/lib/turn/npp/nppCashReserve";
 import { processProductVentures } from "@/lib/products/venture/turn";
 import { attemptNppConstructionFinance } from "./nppConstructionFinanceAttempts";
@@ -299,6 +304,91 @@ export async function runNppCorporationDecisionsSubhour(
     corporations: result.corpUpdates.length,
     sectors: result.newSectors.length,
   };
+}
+
+/** Start eligible NPP product ventures in the post-turn sub-hour window. */
+export async function runNppVentureStartsSubhour(
+  db: Db,
+  turn: number
+): Promise<{ started: number }> {
+  const enabled = await ventureDomainsEnabled(db);
+  if (!enabled.media && !enabled.manufacturing) return { started: 0 };
+
+  const [config, gameState, corporations, exchangeRatesByCurrency, commodityPrices] =
+    await Promise.all([
+      gameConfigCollection(db).findOne({ _id: "default" }),
+      gameStateCollection(db).findOne(
+        { _id: "current" },
+        { projection: { currentYear: 1, preset: 1 } }
+      ),
+      corporationsCollection(db)
+        .find({ ceoType: "npp", countryOwnerId: { $exists: false } })
+        .toArray(),
+      loadFxRatesByCurrency(db),
+      commodityPricesCollection(db)
+        .find(
+          {},
+          { projection: { commodity: 1, globalPrice: 1, basePrice: 1, reachablePrices: 1 } }
+        )
+        .toArray(),
+    ]);
+  if (corporations.length === 0) return { started: 0 };
+
+  const corpIds = corporations.map((c) => c._id);
+  const sectors = await corporateSectorsCollection(db)
+    .find({ corporationId: { $in: corpIds } })
+    .toArray();
+  const sectorsByCorp = new Map<string, CorporateSector[]>();
+  for (const sector of sectors) {
+    const key = sector.corporationId.toString();
+    const list = sectorsByCorp.get(key) ?? [];
+    list.push(sector);
+    sectorsByCorp.set(key, list);
+  }
+
+  const priceRatioByCommodity = new Map<string, number>();
+  const reachablePriceRatioByCountry = new Map<string, Map<string, number>>();
+  for (const cp of commodityPrices) {
+    if (
+      typeof cp.globalPrice === "number" &&
+      typeof cp.basePrice === "number" &&
+      Number.isFinite(cp.globalPrice / cp.basePrice) &&
+      cp.globalPrice > 0 &&
+      cp.basePrice > 0
+    ) {
+      priceRatioByCommodity.set(cp.commodity, cp.globalPrice / cp.basePrice);
+    }
+    if (typeof cp.basePrice === "number" && cp.basePrice > 0 && cp.reachablePrices) {
+      for (const [countryId, price] of Object.entries(cp.reachablePrices)) {
+        if (!(typeof price === "number" && price > 0)) continue;
+        let byCommodity = reachablePriceRatioByCountry.get(countryId);
+        if (!byCommodity) {
+          byCommodity = new Map<string, number>();
+          reachablePriceRatioByCountry.set(countryId, byCommodity);
+        }
+        byCommodity.set(cp.commodity, price / cp.basePrice);
+      }
+    }
+  }
+
+  const marketSystemMode = await getMarketSystemMode(config);
+  const plantsEnabledForMarketShare = marketAtLeast(marketSystemMode, "plants");
+  const starts = await startNppVentures(db, {
+    turn,
+    corporations,
+    sectorsByCorp,
+    exchangeRatesByCurrency,
+    enabled,
+    reserveAnchor: getNppCashFloorAnchor(
+      plantsEnabledForMarketShare ? resolvePresetIdFromGameState(gameState) : undefined
+    ),
+    priceRatioOf: (commodity, countryId) =>
+      reachablePriceRatioByCountry.get(countryId)?.get(commodity) ??
+      priceRatioByCommodity.get(commodity),
+    currentYear: gameState?.currentYear,
+    techTreesEnabled: true,
+  });
+  return { started: starts.length };
 }
 
 /** Runs the side effects that follow sector processing and the bulk writes; returns the NPP sectors founded this turn. */
@@ -623,7 +713,7 @@ async function runCorporationTurnSideEffectsWork(
 
   // Divestment and labour indices write separate collections.
   await Promise.all([
-    deleteDivestedNppSectors(db, nppDivestedSectorIds),
+    nppCompletedSubhour ? Promise.resolve() : deleteDivestedNppSectors(db, nppDivestedSectorIds),
     persistLabourIndices({
       db,
       wagesEnabled: labour.wagesEnabled,
@@ -815,9 +905,19 @@ async function runCorporationTurnSideEffectsWork(
       );
     }
   };
+  const ventureStartsHandledSubhour =
+    gameState !== null &&
+    turn !== undefined &&
+    nppPhaseCompletedSubhour(
+      { gameState, config: marketGovernorConfig, newTurn: turn },
+      "nppVentureStarts"
+    );
   const ventureStarts = startSideEffect(
     (async () => {
-      if (productVentureDomainsEnabled.media || productVentureDomainsEnabled.manufacturing) {
+      if (
+        !ventureStartsHandledSubhour &&
+        (productVentureDomainsEnabled.media || productVentureDomainsEnabled.manufacturing)
+      ) {
         try {
           // Computer-run companies start their own products first; the debit,
           // events and outcome then run through the same path as a player's.

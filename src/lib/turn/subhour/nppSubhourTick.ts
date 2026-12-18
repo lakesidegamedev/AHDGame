@@ -33,6 +33,7 @@ const GROUP_PHASES = {
     "nppProspecting",
     "nppCorpTreasury",
     "nppCapitalActions",
+    "nppVentureStarts",
     "equityLiquidity",
     "staleCandidateCleanup",
     "worldEventsMaintenance",
@@ -167,6 +168,7 @@ export async function runNppSubhourTick(
       economyAllows?.(phase) !== false &&
       profileAllows?.(phase) !== false &&
       (phase !== "nppCorporateAttacks" || !state.corporationActionsPaused) &&
+      (phase !== "nppVentureStarts" || !state.corporationActionsPaused) &&
       (!(phase === "autoDisasterTurn" || phase === "autoCrisisTurn") ||
         !state.corporationActionsPaused) &&
       (phase !== "autoCrisisTurn" || !shouldPauseFoundingCrisisOpenings(state.preIteration, turn))
@@ -313,6 +315,10 @@ export async function runNppSubhourTick(
           }
         );
       },
+      nppVentureStarts: async () =>
+        (
+          await import("@/lib/turn/corporation/corporationTurnSideEffects")
+        ).runNppVentureStartsSubhour(database, turn),
       equityLiquidity: async () =>
         (await import("@/lib/indexFunds/fundCron")).runEquityLiquiditySubhour(database, turn),
       staleCandidateCleanup: async () => {
