@@ -58,6 +58,7 @@ import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
 import { hasReachedExecutiveTermLimit } from "@/lib/elections/executiveTermLimits";
 
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
+import { hydrateCharacterAvatars } from "@/lib/character/avatarHydration";
 
 import { type GameTimeContext } from "@/lib/time/gameTime";
 import { computeElectionPhase } from "@/lib/elections/phases";
@@ -951,9 +952,13 @@ export async function fetchDepsForElection(
     }
   }
 
+  // Player portraits: uploaded avatar first, else the linked Discord picture,
+  // so election cards match the rest of the app.
+  const hydratedCharacters = await hydrateCharacterAvatars(db, characters);
+
   return {
     candidates,
-    characters,
+    characters: hydratedCharacters,
     npps,
     parties,
     nppEndorsements,

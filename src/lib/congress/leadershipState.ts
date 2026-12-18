@@ -20,6 +20,7 @@ import {
   type VoteByParty,
 } from "@/lib/congress/governmentVoteBreakdown";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { hydrateCharacterAvatars } from "@/lib/character/avatarHydration";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 
@@ -159,12 +160,13 @@ async function loadLeaderDisplays(
   if (seated.length === 0) return out;
 
   const holderIds = seated.map((doc) => doc.characterId);
-  const chars = await charactersCollection(db)
+  const rawChars = await charactersCollection(db)
     .find(
       { _id: { $in: holderIds } },
       { projection: { avatarUrl: 1, homeState: 1, sequentialId: 1, userId: 1 } }
     )
     .toArray();
+  const chars = await hydrateCharacterAvatars(db, rawChars);
   const charById = new Map(chars.map((c) => [c._id.toString(), c]));
   const nppIds = holderIds.filter((id) => !charById.has(id.toString()));
   const npps =
@@ -265,9 +267,12 @@ async function loadNomineeDisplays(db: Db, nomineeIds: ObjectId[]): Promise<Nomi
   const borderByNominee: NomineeDisplay["borderByNominee"] = new Map();
   if (nomineeIds.length === 0) return { avatarByNominee, borderByNominee };
 
-  const nomineeChars = await charactersCollection(db)
-    .find({ _id: { $in: nomineeIds } }, { projection: { _id: 1, avatarUrl: 1, userId: 1 } })
-    .toArray();
+  const nomineeChars = await hydrateCharacterAvatars(
+    db,
+    await charactersCollection(db)
+      .find({ _id: { $in: nomineeIds } }, { projection: { _id: 1, avatarUrl: 1, userId: 1 } })
+      .toArray()
+  );
   for (const c of nomineeChars) avatarByNominee.set(c._id.toString(), c.avatarUrl);
 
   const nomBorderMap = await fetchBordersByUserIds(

@@ -8,6 +8,7 @@ import { escapeRegex } from "@/lib/utils/escapeRegex";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
 
 const DEFAULT_LIMIT = 3;
 const MAX_LIMIT = 10;
@@ -25,7 +26,14 @@ const characterProjection = {
   avatarUrl: 1,
   currentOffice: 1,
 } as const;
-const userProjection = { _id: 1, username: 1, discordUsername: 1, isBanned: 1 } as const;
+const userProjection = {
+  _id: 1,
+  username: 1,
+  discordUsername: 1,
+  discordId: 1,
+  discordAvatar: 1,
+  isBanned: 1,
+} as const;
 const characterSort = { name: 1, _id: 1 } as const;
 
 type SearchCharacter = Pick<Character, keyof typeof characterProjection>;
@@ -130,7 +138,7 @@ export async function GET(request: Request) {
           discordUsername: user?.discordUsername ?? null,
           party: character.party,
           homeState: character.homeState,
-          avatarUrl: character.avatarUrl,
+          avatarUrl: resolveCharacterAvatarUrl(character, user) ?? undefined,
           currentOffice: character.currentOffice ? getOfficeLabel(character.currentOffice) : null,
         };
       });

@@ -3,6 +3,7 @@ import type { Character } from "./types/character";
 import type { User } from "./types/user";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { hydrateCharacterAvatars } from "@/lib/character/avatarHydration";
 
 /** Minimal character info returned by bulk lookups. */
 export interface CharacterNameEntry {
@@ -29,11 +30,18 @@ export async function bulkFetchCharacterNames(
   const objectIds = unique.map((id) => new ObjectId(id));
 
   const projection: Record<string, 1> = { _id: 1, name: 1, sequentialId: 1 };
-  if (opts?.includeAvatar) projection.avatarUrl = 1;
+  if (opts?.includeAvatar) {
+    projection.avatarUrl = 1;
+    projection.userId = 1;
+  }
 
-  const characters = await charactersCollection(db)
+  const rawCharacters = await charactersCollection(db)
     .find({ _id: { $in: objectIds } }, { projection })
     .toArray();
+  // Empty player portraits fall back to the linked Discord avatar.
+  const characters = opts?.includeAvatar
+    ? await hydrateCharacterAvatars(db, rawCharacters)
+    : rawCharacters;
 
   return new Map(
     characters.map((c) => [

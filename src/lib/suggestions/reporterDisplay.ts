@@ -5,8 +5,10 @@ import type { CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
 
 export interface ReporterDisplay {
+  characterId: string | null;
   characterName: string | null;
   username: string | null;
   discordUsername: string | null;
@@ -31,7 +33,7 @@ export async function loadReporterDisplayMap(
 
   const users = await usersCollection(db)
     .find({ _id: { $in: unique.map((id) => new ObjectId(id)) } })
-    .project({ username: 1, discordUsername: 1 })
+    .project({ username: 1, discordUsername: 1, discordId: 1, discordAvatar: 1 })
     .toArray();
   const userByStr = new Map(users.map((u) => [u._id.toString(), u]));
 
@@ -60,10 +62,11 @@ export async function loadReporterDisplayMap(
       partyAbbrev = "IND";
     }
     map.set(idStr, {
+      characterId: char?._id.toString() ?? null,
       characterName: char?.name ?? null,
       username: user?.username ?? null,
       discordUsername: user?.discordUsername ?? null,
-      avatarUrl: char?.avatarUrl ?? null,
+      avatarUrl: resolveCharacterAvatarUrl(char, user),
       partyAbbrev,
       stateCode: char?.homeState?.toUpperCase() ?? null,
       countryId: char?.countryId ?? null,

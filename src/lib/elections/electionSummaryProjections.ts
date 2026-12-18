@@ -31,6 +31,7 @@ export const ELECTION_SUMMARY_NPP_PROJECTION: Document = {
 export const ELECTION_SUMMARY_CHARACTER_PROJECTION: Document = {
   name: 1,
   party: 1,
+  userId: 1,
   countryId: 1,
   homeState: 1,
   avatarUrl: 1,
