@@ -283,7 +283,7 @@ export function PacOverviewTab({
 
               {detail.swayOffers.length > 0 && (
                 <div className="space-y-2 border-t border-card-border pt-4">
-                  <h3 className="text-body-sm font-semibold text-foreground">
+                  <h3 className="text-body-lg font-semibold text-foreground">
                     Bill lobby offers ({detail.swayOffers.length})
                   </h3>
                   <div className="divide-y divide-card-border md:hidden">
