@@ -25,7 +25,8 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
 
 /** Stop on convergence, with a bounded fallback for difficult live markets. */
-export const LIVE_PLANNING_PASSES = 64;
+export const LIVE_PLANNING_PASSES = 6;
+export const LIVE_PLANNING_RELATIVE_TOLERANCE = 0.005;
 /**
  * Cooperative budget includes market preparation (~20 s live); final clearing
  * still completes. 30 s allowed one ~15 s planning pass, leaving 6,500+ plans
@@ -252,6 +253,7 @@ export async function runCorporationProducerMarket(
       // Small aggregate differences can conceal large site-level errors.
       // Stop when settled, or retain diagnostics when a safety limit is reached.
       maximumPlanningPasses: LIVE_PLANNING_PASSES,
+      planningRelativeTolerance: LIVE_PLANNING_RELATIVE_TOLERANCE,
       turn: input.turn,
       accounts: openingAccounts,
       ...(protectedOperatingReserves.length > 0 && { protectedOperatingReserves }),

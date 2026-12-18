@@ -11,6 +11,7 @@ import {
   createProducerWallets,
   producerWalletId,
   LIVE_MARKET_EXECUTION_BUDGET_MS,
+  LIVE_PLANNING_PASSES,
   liveMarketExecutionBudgetMs,
   runCorporationProducerMarket,
   type ProducerWalletScope,
@@ -200,7 +201,7 @@ describe("corporation producer market phase", () => {
     memory.collection("corporateSectors").docs[0].strategyId = "sample";
     const settled = await runCorporationProducerMarket(db, input);
     expect(settled.result.planning).toMatchObject({
-      maximumPasses: 64,
+      maximumPasses: LIVE_PLANNING_PASSES,
       converged: true,
       stopReason: "converged",
     });
