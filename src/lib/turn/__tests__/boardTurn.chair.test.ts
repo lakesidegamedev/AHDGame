@@ -116,6 +116,50 @@ describe("board chair term turn resolution", () => {
     });
   });
 
+  it("elects a sole seated director at the next turn without waiting six turns", async () => {
+    const soleDirector = new ObjectId();
+    const corp: Record<string, unknown> = makeCorp({
+      boardOfDirectors: [
+        {
+          seat: 0,
+          directorCharacterId: soleDirector,
+          directorName: "Sole Owner",
+          termStartTurn: 0,
+          termEndTurn: 100,
+        },
+      ],
+      boardChairSeat: null,
+      boardChairTermEndTurn: null,
+      boardChairVotes: { [soleDirector.toString()]: 0 },
+      boardChairVoteOpenedTurn: 20,
+    });
+    corps = [corp];
+
+    await processBoardTurn({} as never, 21);
+
+    expect(mergedSet()).toMatchObject({
+      boardChairSeat: 0,
+      boardChairTermStartTurn: 21,
+      boardChairTermEndTurn: 45,
+      boardChairVotes: {},
+      boardChairVoteOpenedTurn: null,
+    });
+  });
+
+  it("still waits six turns when a second director is seated", async () => {
+    const corp: Record<string, unknown> = makeCorp({
+      boardChairSeat: null,
+      boardChairTermEndTurn: null,
+      boardChairVoteOpenedTurn: 20,
+    });
+    const board = corp.boardOfDirectors as Array<{ directorCharacterId: ObjectId }>;
+    corp.boardChairVotes = { [board[0].directorCharacterId.toString()]: 1 };
+    corps = [corp];
+
+    await processBoardTurn({} as never, 21);
+    expect(mergedSet().boardChairSeat).toBeUndefined();
+  });
+
   it("clears the chair when the term ends without votes", async () => {
     const corp = makeCorp({ boardChairSeat: 0, boardChairTermEndTurn: 24 });
     corps = [corp];

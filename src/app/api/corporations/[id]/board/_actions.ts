@@ -11,6 +11,7 @@ import { getGameState } from "@/lib/gameState";
 import { appointCorporateOfficer } from "@/lib/corporations/commands/appointCorporateOfficer";
 import { CORPORATE_OFFICER_ROLES } from "@/lib/corporations/rules/corporateOfficers";
 import { chairTermExpired } from "@/lib/corporations/board/rules";
+import { soleDirectorChairVoteUncontested } from "@/lib/corporations/board/voteRules";
 import {
   isEligibleToPropose,
   observerEligibility,
@@ -774,9 +775,19 @@ export async function handleBoardPost(
           },
         }
       );
+      const votesAfter = {
+        ...(corporation.boardChairVotes ?? {}),
+        [character._id.toString()]: body.seat,
+      };
+      const uncontested = soleDirectorChairVoteUncontested({
+        votes: votesAfter,
+        board: boardSeats,
+      });
       return NextResponse.json({
         ok: true,
-        message: `Your vote for Seat ${body.seat + 1} as board chair has been recorded. The chair vote stays open for at least ${BOARD_VOTE_MIN_TURNS} turns.`,
+        message: uncontested
+          ? `Your vote for Seat ${body.seat + 1} as board chair has been recorded. You are the only seated director, so you will be confirmed as chair at the next turn.`
+          : `Your vote for Seat ${body.seat + 1} as board chair has been recorded. The chair vote stays open for at least ${BOARD_VOTE_MIN_TURNS} turns.`,
       });
     }
 

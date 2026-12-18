@@ -27,7 +27,11 @@ import {
   tallyDirectorCeoBallots,
   type CeoBallot,
 } from "@/lib/corporations/board/ceoVoteRules";
-import { boardVoteReady, tallyBoardRemovalVotes } from "@/lib/corporations/board/voteRules";
+import {
+  boardVoteReady,
+  chairVoteMinTurns,
+  tallyBoardRemovalVotes,
+} from "@/lib/corporations/board/voteRules";
 import {
   computeVotingStructureSuperShares,
   currentVotingStructureMultiplier,
@@ -662,15 +666,19 @@ export async function processBoardTurn(
       });
     }
 
+    const seatedBoard = [...seatedAfter.entries()].map(([seat, directorId]) => ({
+      seat,
+      directorCharacterId: directorId,
+    }));
     if (
       !chairStanding &&
       Object.keys(chairVotes).length > 0 &&
-      boardVoteReady(chairVoteOpenedTurn, currentTurn)
+      boardVoteReady(
+        chairVoteOpenedTurn,
+        currentTurn,
+        chairVoteMinTurns({ votes: chairVotes, board: seatedBoard })
+      )
     ) {
-      const seatedBoard = [...seatedAfter.entries()].map(([seat, directorId]) => ({
-        seat,
-        directorCharacterId: directorId,
-      }));
       const { winnerSeat } = tallyChairVotes({ votes: chairVotes, board: seatedBoard });
       if (winnerSeat !== null) {
         const winnerName = seatedNamesAfter.get(winnerSeat) ?? "Director";
