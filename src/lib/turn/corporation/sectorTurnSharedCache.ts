@@ -189,6 +189,23 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
   const overheadByCorp = new WeakMap<object, number>();
   const macroMargins = new Map<CountryId, ReturnType<typeof fundedMacroMargins>>();
 
+  const resolveStrategyRates = (
+    sector: CorporateSector,
+    strategyId: string,
+    turn: number,
+    advertisingInput: boolean
+  ) =>
+    getEffectiveStrategyRates(
+      sector.sectorType,
+      strategyId,
+      sector.transitionFromStrategyId,
+      sector.transitionStartTurn,
+      turn,
+      lookups.preset,
+      lookups.hardwareInputReliefStartTurn,
+      { advertisingInput }
+    );
+
   const cache = {
     payrollRates: createSectorPayrollRates(labour, currentTurn, input.currentYear),
     hasSupplierContracts: (corpId: string) => input.supplierContracts?.has(corpId),
@@ -225,47 +242,64 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
     disasterPenaltyFor(sector: CorporateSector) {
       const active = lookups.activeDisasterEffectsByState.get(sector.stateId);
       if (!active?.length) return noDisaster;
-      const types = turnCacheEntry(disasters, sector.stateId, () => new Map());
-      const strategies = turnCacheEntry(types, sector.sectorType, () => new Map());
-      return turnCacheEntry(strategies, sector.strategyId ?? null, () =>
-        computeDisasterPenaltySplit(
+      let types = disasters.get(sector.stateId);
+      if (types === undefined) disasters.set(sector.stateId, (types = new Map()));
+      let byStrategy = types.get(sector.sectorType);
+      if (byStrategy === undefined) types.set(sector.sectorType, (byStrategy = new Map()));
+      const key = sector.strategyId ?? null;
+      let penalty = byStrategy.get(key);
+      if (penalty === undefined) {
+        penalty = computeDisasterPenaltySplit(
           active,
-          { sectorType: sector.sectorType, strategyId: sector.strategyId ?? null },
+          { sectorType: sector.sectorType, strategyId: key },
           currentTurn,
           plantsEnabled
-        )
-      );
+        );
+        byStrategy.set(key, penalty);
+      }
+      return penalty;
     },
     fundedRevenueLocationFor(
       countryId: CountryId,
       stateId: string,
       sectorType: CorporateSector["sectorType"]
     ) {
-      const byState = turnCacheEntry(revenueLocations, countryId, () => new Map());
-      const byType = turnCacheEntry(byState, stateId, () => new Map());
-      return turnCacheEntry(byType, sectorType, () =>
-        createFundedRevenueLocation(lookups, countryId, stateId, sectorType)
-      );
+      let byState = revenueLocations.get(countryId);
+      if (byState === undefined) revenueLocations.set(countryId, (byState = new Map()));
+      let byType = byState.get(stateId);
+      if (byType === undefined) byState.set(stateId, (byType = new Map()));
+      let location = byType.get(sectorType);
+      if (location === undefined) {
+        location = createFundedRevenueLocation(lookups, countryId, stateId, sectorType);
+        byType.set(sectorType, location);
+      }
+      return location;
     },
     fundedMacroMarginsFor(countryId: CountryId) {
-      return turnCacheEntry(macroMargins, countryId, () => fundedMacroMargins(lookups, countryId));
+      let margins = macroMargins.get(countryId);
+      if (margins === undefined) {
+        margins = fundedMacroMargins(lookups, countryId);
+        macroMargins.set(countryId, margins);
+      }
+      return margins;
     },
     stateMetricMarginFor(stateId: string, facts: StateMetricMarginInput, skipBreakdown = false) {
       if (facts.transitionFromStrategyId)
         return computeStateMetricMarginTotals(facts, skipBreakdown);
       const strategy = facts.strategyId ?? "standard";
       const country = facts.countryId ?? "";
-      if (skipBreakdown)
-        return turnCacheEntry(
-          stateMarginCacheFor(metricTotals, stateId, country, facts.sectorType),
-          strategy,
-          () => computeStateMetricMarginTotals(facts, true)
-        );
-      return turnCacheEntry(
-        stateMarginCacheFor(metrics, stateId, country, facts.sectorType),
-        strategy,
-        () => computeStateMetricMarginTotals(facts)
+      const table = stateMarginCacheFor(
+        skipBreakdown ? metricTotals : metrics,
+        stateId,
+        country,
+        facts.sectorType
       );
+      let result = table.get(strategy);
+      if (result === undefined) {
+        result = computeStateMetricMarginTotals(facts, skipBreakdown);
+        table.set(strategy, result);
+      }
+      return result;
     },
     stateMetricTotalsFor(
       sector: Pick<
@@ -339,29 +373,20 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
     },
     strategyRatesFor(sector: CorporateSector, turn: number, advertisingInput: boolean) {
       const strategyId = sector.strategyId ?? "standard";
-      const resolve = () =>
-        getEffectiveStrategyRates(
-          sector.sectorType,
-          strategyId,
-          sector.transitionFromStrategyId,
-          sector.transitionStartTurn,
-          turn,
-          lookups.preset,
-          lookups.hardwareInputReliefStartTurn,
-          { advertisingInput }
-        );
-      if (
+      const nonCacheable =
         turn !== currentTurn ||
         (sector.transitionFromStrategyId &&
           sector.transitionStartTurn != null &&
-          turn - sector.transitionStartTurn < STRATEGY_TRANSITION_TURNS)
-      )
-        return resolve();
+          turn - sector.transitionStartTurn < STRATEGY_TRANSITION_TURNS);
+      if (nonCacheable) return resolveStrategyRates(sector, strategyId, turn, advertisingInput);
       const tables = advertisingInput ? advertisingStrategies : strategies;
       let byStrategy = tables.get(sector.sectorType);
-      if (!byStrategy) tables.set(sector.sectorType, (byStrategy = new Map()));
+      if (byStrategy === undefined) tables.set(sector.sectorType, (byStrategy = new Map()));
       let rates = byStrategy.get(strategyId);
-      if (!rates) byStrategy.set(strategyId, (rates = resolve()));
+      if (rates === undefined) {
+        rates = resolveStrategyRates(sector, strategyId, turn, advertisingInput);
+        byStrategy.set(strategyId, rates);
+      }
       return rates;
     },
   };
