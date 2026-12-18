@@ -205,6 +205,37 @@ describe("banking deposits", () => {
   });
 
   describe("computeNpcDepositShare", () => {
+    it("halves an amber bank's share and zeroes a red bank's share", () => {
+      const banks = [
+        { bankId: "green", effectiveDepositRatePercent: 6, confidenceBand: "green" as const },
+        { bankId: "amber", effectiveDepositRatePercent: 6, confidenceBand: "amber" as const },
+        { bankId: "red", effectiveDepositRatePercent: 6, confidenceBand: "red" as const },
+      ];
+      const shares = computeNpcDepositShare(banks, 2);
+      expect(shares[1].share).toBeCloseTo(shares[0].share * 0.5, 12);
+      expect(shares[2].share).toBe(0);
+    });
+
+    it("treats a bank with no confidence band yet as green", () => {
+      const unscored = computeNpcDepositShare([{ bankId: "a", effectiveDepositRatePercent: 6 }], 2);
+      const green = computeNpcDepositShare(
+        [{ bankId: "a", effectiveDepositRatePercent: 6, confidenceBand: "green" }],
+        2
+      );
+      expect(unscored[0].share).toBeCloseTo(green[0].share, 12);
+    });
+
+    it("gives a confident bank a larger share than a shaky one on the same rate", () => {
+      const shares = computeNpcDepositShare(
+        [
+          { bankId: "safe", effectiveDepositRatePercent: 6, confidenceBand: "green" as const },
+          { bankId: "shaky", effectiveDepositRatePercent: 6, confidenceBand: "amber" as const },
+        ],
+        2
+      );
+      expect(shares[0].share).toBeGreaterThan(shares[1].share);
+    });
+
     it("gives the base share at zero premium over CB APY", () => {
       const [row] = computeNpcDepositShare([{ bankId: "a", effectiveDepositRatePercent: 2 }], 2);
       expect(row.share).toBeCloseTo(NPC_DEPOSIT_BASE_SHARE, 10);
@@ -214,6 +245,37 @@ describe("banking deposits", () => {
       const [row] = computeNpcDepositShare([{ bankId: "a", effectiveDepositRatePercent: 1 }], 2);
       expect(row.share).toBeLessThan(NPC_DEPOSIT_BASE_SHARE);
       expect(row.share).toBeGreaterThanOrEqual(0);
+    });
+
+    it("gives a higher deposit rate a larger share when every bank clears the per-bank cap", () => {
+      // Live US shape: the CB savings APY is at its real-rate floor (0.25%) and
+      // every bank pays far above it. Dividing the premium by the CB APY pinned
+      // all 14 banks at the 0.25 cap, so every bank received the same share and
+      // deposit rates stopped competing.
+      const rates = [10.25, 9.5, 9.5, 9.5, 9.5, 9.25, 8.5, 8.25, 8.25, 8.25, 4.5, 4.5, 3.375, 3.25];
+      const shares = computeNpcDepositShare(
+        rates.map((rate, i) => ({ bankId: `b${i}`, effectiveDepositRatePercent: rate })),
+        0.25
+      );
+      expect(shares[0].share).toBeGreaterThan(shares[rates.length - 1].share);
+      expect(shares[rates.length - 1].share).toBeGreaterThan(0);
+      for (let i = 1; i < shares.length; i++) {
+        expect(shares[i - 1].share).toBeGreaterThanOrEqual(shares[i].share);
+      }
+      const total = shares.reduce((sum, row) => sum + row.share, 0);
+      expect(total).toBeCloseTo(NPC_DEPOSIT_MAX_TOTAL_SHARE, 10);
+    });
+
+    it("gives a bank paying more than its peers a larger share than one paying less", () => {
+      const shares = computeNpcDepositShare(
+        [
+          { bankId: "high", effectiveDepositRatePercent: 10.25 },
+          { bankId: "low", effectiveDepositRatePercent: 8.5 },
+        ],
+        0.25
+      );
+      expect(shares[0].share).toBeGreaterThan(shares[1].share);
+      expect(shares[1].share).toBeGreaterThan(NPC_DEPOSIT_BASE_SHARE);
     });
 
     it("scales multi-bank shares so the total never exceeds 0.6", () => {
