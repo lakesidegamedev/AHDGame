@@ -9,6 +9,7 @@ import type { BillWhipPanelData } from "@/lib/congress/billWhipPanelData";
 import { partyApiUrl, partyUrl } from "@/lib/urls";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
+import { toneBg, toneBorder, toneText } from "@/lib/ui/tone";
 
 interface BillWhipPanelProps {
   billId: string;
@@ -171,6 +172,61 @@ export function BillWhipPanel({
                   </span>
                 )}
               </div>
+
+              {audience === "npp" && chamber.nppWhipOutlook && (
+                <div className="rounded-md border border-card-border bg-card/60 p-3 space-y-2 text-caption">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-foreground">
+                      NPP compliance outlook ({chamber.nppWhipOutlook.nppCount} seated)
+                    </span>
+                    {chamber.nppWhipOutlook.wingDivergentCount > 0 && (
+                      <span
+                        className={`rounded-full border px-2 py-0.5 font-medium ${toneBorder("warning")} ${toneBg("warning")} ${toneText("warning")}`}
+                      >
+                        {chamber.nppWhipOutlook.wingDivergentCount} divergent wing
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="rounded border border-card-border/70 bg-background/60 px-2.5 py-1.5">
+                      <span className="font-medium text-foreground">Whip FOR: </span>
+                      <span className={toneText("gain")}>
+                        {chamber.nppWhipOutlook.forLikely} likely
+                      </span>
+                      {chamber.nppWhipOutlook.forResistant > 0 && (
+                        <>
+                          {" / "}
+                          <span className={toneText("loss")}>
+                            {chamber.nppWhipOutlook.forResistant} resistant
+                          </span>
+                        </>
+                      )}
+                      {chamber.nppWhipOutlook.topForReason && (
+                        <p className="text-muted mt-0.5">{chamber.nppWhipOutlook.topForReason}</p>
+                      )}
+                    </div>
+                    <div className="rounded border border-card-border/70 bg-background/60 px-2.5 py-1.5">
+                      <span className="font-medium text-foreground">Whip AGAINST: </span>
+                      <span className={toneText("gain")}>
+                        {chamber.nppWhipOutlook.againstLikely} likely
+                      </span>
+                      {chamber.nppWhipOutlook.againstResistant > 0 && (
+                        <>
+                          {" / "}
+                          <span className={toneText("loss")}>
+                            {chamber.nppWhipOutlook.againstResistant} resistant
+                          </span>
+                        </>
+                      )}
+                      {chamber.nppWhipOutlook.topAgainstReason && (
+                        <p className="text-muted mt-0.5">
+                          {chamber.nppWhipOutlook.topAgainstReason}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="flex flex-wrap gap-2">
                 <button

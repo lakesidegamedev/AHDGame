@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { fetchPoliticians } from "./fetchPoliticians";
 import PoliticiansClient from "./PoliticiansClient";
+import { ActiveNppDealsCard } from "@/components/npps/ActiveNppDealsCard";
 
 // Revalidate every 2 minutes, matching the API cache header.
 export const revalidate = 120;
@@ -33,6 +34,7 @@ export default async function PoliticiansPage({ params }: Props) {
           </p>
         </div>
       </section>
+      <ActiveNppDealsCard />
       <PoliticiansClient
         initialPoliticians={politicians}
         initialStats={{ playerCount, nppCount }}
