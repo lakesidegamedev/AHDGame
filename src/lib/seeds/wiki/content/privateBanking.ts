@@ -49,7 +49,7 @@ Effective rates are floored at small positive minima so a zero or negative quote
 
 ## Taking deposits
 
-Banks attract NPC household deposits from the central bank's external broad money pool by competing with the central bank savings rate. Players can choose one savings holder per currency on the [Savings](/wiki/savings-interest) tab.
+Banks attract NPC household deposits from the central bank's external broad money pool by competing with the central bank savings rate and with each other. Each bank's share of the household pool grows with how far its deposit rate beats the average rate other banks pay, so a bank paying more than its rivals takes deposits from the ones paying less. It also depends on the bank's confidence band: a green bank competes at full strength, an amber bank attracts half the share, and a red bank attracts none until its reserves and loan book recover. A bank that pays no more than the central bank savings rate attracts no household deposits. Players can choose one savings holder per currency on the [Savings](/wiki/savings-interest) tab.
 
 - **Household deposits** move cash into the bank's vault. They count as liabilities for reserves, capital and lending.
 - **Cash-backed player savings** move cash into the vault too. They also count as liabilities for reserves, capital and lending. USD, GBP, EUR and JPY use this model in the live world.
