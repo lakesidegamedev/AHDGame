@@ -4,7 +4,7 @@ title: Fix non-storable auto-ask shortage false positive and surface sector heal
 summary: Prevent unsold non-storable outputs from falsely triggering shortage price markups on Auto pricing, align Auto asks with clearing rather than lagged posture anchors, surface low-sales and losing-sector diagnostics on Corporation Overview without inbox spam, and flag dominant rivals in Market Position.
 tags: [corporations, economy, ui]
 badges: [patch]
-areas: [economy, frontend]
+areas: [engine, frontend]
 ---
 
 ## What changed
