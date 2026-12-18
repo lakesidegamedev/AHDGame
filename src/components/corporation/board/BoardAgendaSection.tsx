@@ -4,7 +4,11 @@ import { useTranslations } from "next-intl";
 
 import { formatCount } from "@/lib/ui/numbers";
 import { boardHelp } from "@/lib/corporations/board/helpText";
-import { boardVoteResolvesTurn, boardVoteTurnsRemaining } from "@/lib/corporations/board/voteRules";
+import {
+  BOARD_VOTE_MIN_TURNS,
+  boardVoteResolvesTurn,
+  boardVoteTurnsRemaining,
+} from "@/lib/corporations/board/voteRules";
 import { DenseSection, SmallButton } from "../dense/DenseKit";
 import {
   BOARD_INPUT_CLASS,
@@ -96,10 +100,10 @@ export default function BoardAgendaSection({
 
   const canPropose = isDirector || isShareholder;
 
-  function agendaVoteTiming(proposedTurn: number): string {
-    const turnsRemaining = boardVoteTurnsRemaining(proposedTurn, currentTurn);
+  function agendaVoteTiming(proposedTurn: number, minTurns: number): string {
+    const turnsRemaining = boardVoteTurnsRemaining(proposedTurn, currentTurn, minTurns);
     if (turnsRemaining > 0) return t("boardVoteClosesIn", { turns: turnsRemaining });
-    const resolvesTurn = boardVoteResolvesTurn(proposedTurn);
+    const resolvesTurn = boardVoteResolvesTurn(proposedTurn, minTurns);
     return resolvesTurn != null ? t("boardVoteClosesAt", { turn: resolvesTurn }) : "";
   }
 
@@ -355,7 +359,10 @@ export default function BoardAgendaSection({
                       </span>
                       {item.status === "pending" && (
                         <span className="text-body-sm text-muted">
-                          {agendaVoteTiming(item.proposedTurn)}
+                          {agendaVoteTiming(
+                            item.proposedTurn,
+                            item.voteMinTurns ?? BOARD_VOTE_MIN_TURNS
+                          )}
                         </span>
                       )}
                     </div>

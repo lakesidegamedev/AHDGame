@@ -4,7 +4,11 @@ import { useTranslations } from "next-intl";
 import type { CorporationDetail, VoteTally } from "../CorporationPageTypes";
 import { formatCount } from "@/lib/ui/numbers";
 import { boardHelp } from "@/lib/corporations/board/helpText";
-import { boardVoteResolvesTurn, boardVoteTurnsRemaining } from "@/lib/corporations/board/voteRules";
+import {
+  BOARD_VOTE_MIN_TURNS,
+  boardVoteResolvesTurn,
+  boardVoteTurnsRemaining,
+} from "@/lib/corporations/board/voteRules";
 import { DenseSection, SmallButton } from "../dense/DenseKit";
 import { BOARD_INPUT_CLASS } from "./types";
 
@@ -17,6 +21,7 @@ export interface CeoVoteState {
   ceoVacant?: boolean;
   ceoInterim?: boolean;
   ceoVoteOpenedTurn?: number | null;
+  ceoVoteMinTurns?: number;
   canAppointInterim?: boolean;
 }
 
@@ -52,8 +57,13 @@ export default function BoardCeoSection({
   const ceoSeatVacant = ceoVotes?.ceoVacant ?? corporation.ceoVacant === true;
   const ceoIsInterim = ceoVotes?.ceoInterim ?? corporation.ceoInterim === true;
   const ceoVoteOpenedTurn = ceoVotes?.ceoVoteOpenedTurn ?? null;
-  const ceoVoteResolvesTurn = boardVoteResolvesTurn(ceoVoteOpenedTurn);
-  const ceoVoteTurnsRemaining = boardVoteTurnsRemaining(ceoVoteOpenedTurn, currentTurn);
+  const ceoVoteMinTurns = ceoVotes?.ceoVoteMinTurns ?? BOARD_VOTE_MIN_TURNS;
+  const ceoVoteResolvesTurn = boardVoteResolvesTurn(ceoVoteOpenedTurn, ceoVoteMinTurns);
+  const ceoVoteTurnsRemaining = boardVoteTurnsRemaining(
+    ceoVoteOpenedTurn,
+    currentTurn,
+    ceoVoteMinTurns
+  );
   const totalCorpShares = corporation.totalShares ?? 0;
 
   const eligibleCeoCandidateMap = new Map<string, (typeof corporation.shareholders)[number]>();

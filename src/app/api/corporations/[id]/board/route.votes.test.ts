@@ -105,6 +105,8 @@ describe("board agenda voting", () => {
     });
     const response = await post({ action: "vote_agenda", agendaId: "agenda-1", vote: "yes" });
     expect(response.status).toBe(200);
+    const body = (await response.json()) as { message: string };
+    expect(body.message).toContain("settle on the next turn");
     expect(db.collectionMocks.corporations!.updateOne).toHaveBeenCalledWith(
       {
         _id: corpId,
@@ -527,6 +529,54 @@ describe("board agenda proposer display", () => {
       proposedByName: null,
       proposedBySeat: 1,
     });
+  });
+
+  it("reports the next-turn settlement for an agenda item every seated director has voted on", async () => {
+    await mockBoard({
+      boardSeatCount: 1,
+      boardAgenda: [
+        {
+          id: "voted",
+          type: "dividend_change",
+          title: "Voted item",
+          description: "Every seated director voted",
+          proposedBy: director.toHexString(),
+          proposedTurn: 3,
+          status: "pending",
+          yesVotes: 1,
+          noVotes: 0,
+          abstentions: 0,
+          votes: { [director.toHexString()]: "yes" },
+        },
+        {
+          id: "waiting",
+          type: "dividend_change",
+          title: "Waiting item",
+          description: "No director has voted yet",
+          proposedBy: director.toHexString(),
+          proposedTurn: 3,
+          status: "pending",
+          yesVotes: 0,
+          noVotes: 0,
+          abstentions: 0,
+          votes: {},
+        },
+      ],
+    });
+    const { requireAuth } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireAuth).mockResolvedValue({
+      ok: true,
+      user: { userId: new ObjectId(), character: { _id: director, name: "Actor" } },
+    } as never);
+
+    const response = await get();
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      agenda: Array<{ id: string; voteMinTurns: number }>;
+    };
+    const byId = new Map(body.agenda.map((item) => [item.id, item]));
+    expect(byId.get("voted")?.voteMinTurns).toBe(1);
+    expect(byId.get("waiting")?.voteMinTurns).toBe(6);
   });
 
   it("returns the election resolve turn for active board seat ballots", async () => {

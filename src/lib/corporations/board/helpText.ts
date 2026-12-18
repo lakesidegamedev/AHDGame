@@ -36,7 +36,7 @@ export const BOARD_HELP: Record<BoardHelpKey, string> = {
   dividendPolicy:
     "The board approves the dividend rate the CEO proposes. A higher rate pays you cash each turn. A lower rate keeps money in the company and can raise the share price. The board sees the recommended rate, not a forced one.",
   agenda:
-    "Agenda items are board meeting topics: dividends, purchases, sales, CEO confidence, policy, spin offs, mergers and WVR. Directors vote on each item; every board vote stays open for at least 6 turns. Adopting or raising WVR needs a simple majority of common votes. Lowering or removing WVR needs a simple majority of weighted votes. Class consent votes also stay open for at least 6 turns.",
+    "Agenda items are board topics: dividends, purchases, sales, CEO confidence, policy, spin offs, mergers and WVR. Directors vote on each item; a vote settles on the next turn once all seated directors vote, or after 6 turns. Raising WVR needs a simple majority of common votes; lowering or removing it needs a simple majority of weighted votes. Class consent votes stay open for at least 6 turns.",
   resolutions:
     "A resolution is a formal request from a shareholder. If it passes, the board must act on it. Binding resolutions carry more weight than advisory ones.",
   investmentAuthority:
@@ -44,7 +44,7 @@ export const BOARD_HELP: Record<BoardHelpKey, string> = {
   powers:
     "These are the levers the board holds over the company: approving the budget, blocking a sale, and calling a CEO confidence vote. They exist to stop one person from acting alone.",
   chair:
-    "The chair runs meetings and breaks ties. The seated directors elect the chair by vote for a term of half a director term, only the chair can use the Director desk, and a chair vote stays open for at least 6 turns. When only one director holds a seat, their vote makes them chair at the next turn.",
+    "The chair runs meetings and breaks ties. The seated directors elect the chair by vote for a term of half a director term, only the chair can use the Director desk, and a chair vote stays open for at least 6 turns. When all seated directors have voted, the chair is confirmed on the next turn.",
   defense:
     "Defenses make a takeover harder. A poison pill dilutes a buyer who passes 15%. A golden parachute pays the CEO if they are removed. Both protect the current team and can lower the share price.",
   observers:
@@ -56,7 +56,7 @@ export const BOARD_HELP: Record<BoardHelpKey, string> = {
   audit:
     "The audit report scores the books, the controls and the disclosures. A weak score warns investors that the numbers may not be reliable.",
   ceoLeadership:
-    "Shareholders elect directors. Directors appoint the CEO by majority vote with one equal vote each after at least 6 turns, review the CEO through confidence votes, and set the CEO salary. If a confidence vote fails, the CEO is removed, the share price drops 5% for 20 turns, and that person cannot return for 48 turns.",
+    "Shareholders elect directors. Directors appoint the CEO by majority vote with one equal vote each; the vote settles on the next turn once all seated directors vote, or after 6 turns. Directors review the CEO through confidence votes and set the CEO salary. If a confidence vote fails, the CEO is removed, the share price drops 5% for 20 turns, and that person cannot return for 48 turns.",
 };
 
 export function boardHelp(key: BoardHelpKey): string {

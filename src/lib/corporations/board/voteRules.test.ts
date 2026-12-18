@@ -5,11 +5,15 @@ import {
   BOARD_REMOVAL_VOTE_PASS_PCT,
   BOARD_VOTE_MIN_TURNS,
   SOLE_DIRECTOR_CHAIR_VOTE_TURNS,
+  UNCONTESTED_BOARD_VOTE_TURNS,
   boardRemovalCooldownRemaining,
+  boardVoteMinTurns,
   boardVoteReady,
   boardVoteResolvesTurn,
   boardVoteTurnsRemaining,
+  boardVoteUncontested,
   chairVoteMinTurns,
+  seatedDirectorIds,
   soleDirectorChairVoteUncontested,
   tallyBoardRemovalVotes,
 } from "./voteRules";
@@ -159,5 +163,57 @@ describe("sole director chair votes", () => {
         board: [{ seat: 0, directorCharacterId: null }],
       })
     ).toBe(false);
+  });
+});
+
+describe("uncontested board votes", () => {
+  it("counts seated directors and ignores empty seat ids", () => {
+    expect(
+      seatedDirectorIds([
+        { directorCharacterId: "a" },
+        { directorCharacterId: null },
+        { directorCharacterId: "" },
+      ])
+    ).toEqual(["a"]);
+  });
+
+  it("settles on the next turn once every seated director has voted", () => {
+    expect(UNCONTESTED_BOARD_VOTE_TURNS).toBe(1);
+    expect(boardVoteUncontested({ seatedDirectorIds: ["a"], voterIds: ["a"] })).toBe(true);
+    expect(boardVoteUncontested({ seatedDirectorIds: ["a", "b"], voterIds: ["a", "b"] })).toBe(
+      true
+    );
+    expect(boardVoteMinTurns({ seatedDirectorIds: ["a", "b"], voterIds: ["a", "b"] })).toBe(1);
+  });
+
+  it("keeps the six-turn window while a seated director has not voted", () => {
+    expect(boardVoteUncontested({ seatedDirectorIds: ["a", "b"], voterIds: ["a"] })).toBe(false);
+    // Extra votes from people outside the board do not close the vote.
+    expect(
+      boardVoteUncontested({ seatedDirectorIds: ["a", "b"], voterIds: ["a", "outsider"] })
+    ).toBe(false);
+    expect(boardVoteMinTurns({ seatedDirectorIds: ["a", "b"], voterIds: ["a"] })).toBe(
+      BOARD_VOTE_MIN_TURNS
+    );
+  });
+
+  it("does not treat a board with no seated directors as uncontested", () => {
+    expect(boardVoteUncontested({ seatedDirectorIds: [], voterIds: ["a"] })).toBe(false);
+    expect(boardVoteMinTurns({ seatedDirectorIds: [], voterIds: ["a"] })).toBe(
+      BOARD_VOTE_MIN_TURNS
+    );
+  });
+
+  it("shortens a chair vote only when every seated director cast a valid vote", () => {
+    const twoSeated = [
+      { seat: 0, directorCharacterId: "a" },
+      { seat: 1, directorCharacterId: "b" },
+    ];
+    expect(chairVoteMinTurns({ votes: { a: 1, b: 1 }, board: twoSeated })).toBe(1);
+    expect(chairVoteMinTurns({ votes: { a: 1 }, board: twoSeated })).toBe(BOARD_VOTE_MIN_TURNS);
+    expect(chairVoteMinTurns({ votes: { a: 1, b: 5 }, board: twoSeated })).toBe(
+      BOARD_VOTE_MIN_TURNS
+    );
+    expect(chairVoteMinTurns({ votes: { a: 1, b: 1, ghost: 0 }, board: twoSeated })).toBe(1);
   });
 });
