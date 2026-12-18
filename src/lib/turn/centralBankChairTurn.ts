@@ -105,144 +105,70 @@ export async function processCentralBankChairTurn(
 }
 
 async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankChairTurnResult> {
-  const banks = await centralBanksCollection(db)
-    .find({})
-    .project<
-      Pick<
-        CentralBank,
-        | "_id"
-        | "countryId"
-        | "chairInfamy"
-        | "resolveStreak"
-        | "chairCharacterId"
-        | "chairMode"
-        | "chairControlsLocked"
-        | "chairSelectionPending"
-        | "primeRate"
-        | "lastRateChangeTurn"
-        | "lastStandingAdviceTurn"
-        | "rateChangesThisTerm"
-        | "fomcTermStartedAtTurn"
-        | "chairTermExpiresAtTurn"
-        | "fomcBoard"
-        | "governmentControlled"
-        | "chairNppId"
-        | "chairAlignment"
-        | "monetaryAuthorityId"
-        | "targetInflationOverride"
-        | "forwardGuidance"
-        | "bankReserveRequirement"
-        | "iorbRate"
-        | "overnightRepoRate"
-        | "overnightRepoTargetDrain"
-        | "overnightRepoBalance"
-        | "externalBroadMoney"
-      >
-    >({
-      _id: 1,
-      countryId: 1,
-      chairInfamy: 1,
-      resolveStreak: 1,
-      chairCharacterId: 1,
-      chairMode: 1,
-      chairControlsLocked: 1,
-      chairSelectionPending: 1,
-      primeRate: 1,
-      lastRateChangeTurn: 1,
-      lastStandingAdviceTurn: 1,
-      rateChangesThisTerm: 1,
-      fomcTermStartedAtTurn: 1,
-      chairTermExpiresAtTurn: 1,
-      fomcBoard: 1,
-      governmentControlled: 1,
-      chairNppId: 1,
-      chairAlignment: 1,
-      monetaryAuthorityId: 1,
-      targetInflationOverride: 1,
-      forwardGuidance: 1,
-      bankReserveRequirement: 1,
-      iorbRate: 1,
-      overnightRepoRate: 1,
-      overnightRepoTargetDrain: 1,
-      overnightRepoBalance: 1,
-      externalBroadMoney: 1,
-    })
-    .toArray();
-  if (banks.length === 0) {
-    return {
-      banksProcessed: 0,
-      chairsPenalized: 0,
-      bankWritesMatched: 0,
-      bankWritesModified: 0,
-      highScrutinyDiagnostics: [],
-    };
-  }
-
-  // Pre-collect budget IDs and national doc IDs for batching
-  const budgetIdSet = new Set<string>();
-  const nationalDocIdSet = new Set<string>();
-
-  for (const bank of banks) {
-    const countryId = bank.countryId as CountryId;
-    const config = COUNTRY_CONFIGS[countryId];
-    if (!config) continue;
-    const budgetId = getNationalBudgetId(countryId);
-    budgetIdSet.add(budgetId);
-    const nationalDocId = getNationalDocId(countryId);
-    if (nationalDocId) nationalDocIdSet.add(nationalDocId);
-  }
-
-  const nppCountries = banks
-    .filter(
-      (b) =>
-        (b.chairMode === "npp" || (b.chairMode == null && b.chairCharacterId == null)) &&
-        COUNTRY_CONFIGS[b.countryId as CountryId]
-    )
-    .map((b) => b.countryId as CountryId);
-  const [budgets, nationalMetricsDocs, gapRegions, gameState, chairGameConfig] = await Promise.all([
-    budgetIdSet.size > 0
-      ? getFederalBudgetCollection(db).then((collection) =>
-          collection
-            .find(
-              { _id: { $in: [...budgetIdSet] } },
-              {
-                projection: {
-                  "economicFactors.inflationRate": 1,
-                  "economicFactors.expectedInflation": 1,
-                  "economicFactors.offTargetInflationStreak": 1,
-                  gdp: 1,
-                },
-              }
-            )
-            .toArray()
-        )
-      : Promise.resolve([]),
-    nationalDocIdSet.size > 0
-      ? macroMetricsCollection(db)
-          .find(
-            { _id: { $in: [...nationalDocIdSet] } },
-            { projection: { "economic.gdpGrowth.value": 1, "economic.unemploymentRate.value": 1 } }
-          )
-          .toArray()
-      : Promise.resolve([]),
-    nppCountries.length > 0
-      ? getStatesCollection(db).then((collection) =>
-          collection
-            .find(
-              { countryId: { $in: nppCountries } },
-              {
-                projection: {
-                  countryId: 1,
-                  gdp: 1,
-                  outputGap: 1,
-                  outputTrendGrowth: 1,
-                  realOutputStartTurn: 1,
-                },
-              }
-            )
-            .toArray()
-        )
-      : Promise.resolve([]),
+  const [banks, gameState, chairGameConfig] = await Promise.all([
+    centralBanksCollection(db)
+      .find({})
+      .project<
+        Pick<
+          CentralBank,
+          | "_id"
+          | "countryId"
+          | "chairInfamy"
+          | "resolveStreak"
+          | "chairCharacterId"
+          | "chairMode"
+          | "chairControlsLocked"
+          | "chairSelectionPending"
+          | "primeRate"
+          | "lastRateChangeTurn"
+          | "lastStandingAdviceTurn"
+          | "rateChangesThisTerm"
+          | "fomcTermStartedAtTurn"
+          | "chairTermExpiresAtTurn"
+          | "fomcBoard"
+          | "governmentControlled"
+          | "chairNppId"
+          | "chairAlignment"
+          | "monetaryAuthorityId"
+          | "targetInflationOverride"
+          | "forwardGuidance"
+          | "bankReserveRequirement"
+          | "iorbRate"
+          | "overnightRepoRate"
+          | "overnightRepoTargetDrain"
+          | "overnightRepoBalance"
+          | "externalBroadMoney"
+        >
+      >({
+        _id: 1,
+        countryId: 1,
+        chairInfamy: 1,
+        resolveStreak: 1,
+        chairCharacterId: 1,
+        chairMode: 1,
+        chairControlsLocked: 1,
+        chairSelectionPending: 1,
+        primeRate: 1,
+        lastRateChangeTurn: 1,
+        lastStandingAdviceTurn: 1,
+        rateChangesThisTerm: 1,
+        fomcTermStartedAtTurn: 1,
+        chairTermExpiresAtTurn: 1,
+        fomcBoard: 1,
+        governmentControlled: 1,
+        chairNppId: 1,
+        chairAlignment: 1,
+        monetaryAuthorityId: 1,
+        targetInflationOverride: 1,
+        forwardGuidance: 1,
+        bankReserveRequirement: 1,
+        iorbRate: 1,
+        overnightRepoRate: 1,
+        overnightRepoTargetDrain: 1,
+        overnightRepoBalance: 1,
+        externalBroadMoney: 1,
+      })
+      .toArray(),
     getGameStateCollection(db).then((collection) =>
       collection.findOne(
         { _id: "current" },
@@ -270,14 +196,16 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
       }
     ),
   ]);
-  const budgetById = new Map(budgets.map((b) => [b._id.toString(), b]));
-  const metricsById = new Map(nationalMetricsDocs.map((m) => [m._id.toString(), m]));
-  const regionsByCountry = new Map<string, State[]>();
-  for (const region of gapRegions) {
-    const list = regionsByCountry.get(region.countryId) ?? [];
-    list.push(region);
-    regionsByCountry.set(region.countryId, list);
+  if (banks.length === 0) {
+    return {
+      banksProcessed: 0,
+      chairsPenalized: 0,
+      bankWritesMatched: 0,
+      bankWritesModified: 0,
+      highScrutinyDiagnostics: [],
+    };
   }
+
   const currentYear = gameState?.currentYear;
   const startingYear =
     gameState?.startingYear ?? getStartingYearForPreset(gameState?.preset ?? DEFAULT_SEED_PRESET);
@@ -290,26 +218,100 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
     gameState?.nppAutonomyLevel ?? (gameState?.nppAutonomyEnabled === true ? "v0" : "off");
   const autonomyEnabled = autonomyLevel !== "off";
   const baselineReserve = defaultReserveRequirement(getEraUnitScale(gameState?.preset));
-  const chairIds = banks.flatMap((bank) =>
-    bank.chairMode === "npp" && bank.chairNppId ? [bank.chairNppId] : []
-  );
-  const toolkitBankCountries = banks
-    .filter(
-      (b) =>
-        (b.chairMode === "npp" ||
-          (autonomyEnabled &&
-            b.chairMode == null &&
-            b.chairCharacterId == null &&
-            !b.chairSelectionPending &&
-            !(b.fomcBoard && b.fomcBoard.length > 0))) &&
-        COUNTRY_CONFIGS[b.countryId as CountryId]
-    )
-    .map((b) => b.countryId as CountryId);
+
+  // Pre-collect IDs and country cohorts in one pass for batched reads.
+  const budgetIdSet = new Set<string>();
+  const nationalDocIdSet = new Set<string>();
+  const nppCountries: CountryId[] = [];
+  const chairIds: ObjectId[] = [];
+  const toolkitBankCountries: CountryId[] = [];
+
+  for (const bank of banks) {
+    const countryId = bank.countryId as CountryId;
+    const config = COUNTRY_CONFIGS[countryId];
+    if (config) {
+      budgetIdSet.add(getNationalBudgetId(countryId));
+      const nationalDocId = getNationalDocId(countryId);
+      if (nationalDocId) nationalDocIdSet.add(nationalDocId);
+      if (bank.chairMode === "npp" || (bank.chairMode == null && bank.chairCharacterId == null)) {
+        nppCountries.push(countryId);
+      }
+      if (
+        bank.chairMode === "npp" ||
+        (autonomyEnabled &&
+          bank.chairMode == null &&
+          bank.chairCharacterId == null &&
+          !bank.chairSelectionPending &&
+          !(bank.fomcBoard && bank.fomcBoard.length > 0))
+      ) {
+        toolkitBankCountries.push(countryId);
+      }
+    }
+    if (bank.chairMode === "npp" && bank.chairNppId) {
+      chairIds.push(bank.chairNppId);
+    }
+  }
 
   const safeFindArray = async <T>(cursor: { toArray?: () => Promise<T[]> } | undefined | null) =>
     cursor && typeof cursor.toArray === "function" ? cursor.toArray() : [];
 
-  const [exchangeRates, chairNames, sovereignBondDocs, moneySupplyDocs] = await Promise.all([
+  const [
+    budgets,
+    nationalMetricsDocs,
+    gapRegions,
+    exchangeRates,
+    chairNames,
+    sovereignBondDocs,
+    moneySupplyDocs,
+  ] = await Promise.all([
+    budgetIdSet.size > 0
+      ? getFederalBudgetCollection(db).then((collection) =>
+          collection
+            .find(
+              { _id: { $in: [...budgetIdSet] } },
+              {
+                projection: {
+                  "economicFactors.inflationRate": 1,
+                  "economicFactors.expectedInflation": 1,
+                  "economicFactors.offTargetInflationStreak": 1,
+                  gdp: 1,
+                },
+                batchSize: 500,
+              }
+            )
+            .toArray()
+        )
+      : Promise.resolve([]),
+    nationalDocIdSet.size > 0
+      ? macroMetricsCollection(db)
+          .find(
+            { _id: { $in: [...nationalDocIdSet] } },
+            {
+              projection: { "economic.gdpGrowth.value": 1, "economic.unemploymentRate.value": 1 },
+              batchSize: 500,
+            }
+          )
+          .toArray()
+      : Promise.resolve([]),
+    nppCountries.length > 0
+      ? getStatesCollection(db).then((collection) =>
+          collection
+            .find(
+              { countryId: { $in: nppCountries } },
+              {
+                projection: {
+                  countryId: 1,
+                  gdp: 1,
+                  outputGap: 1,
+                  outputTrendGrowth: 1,
+                  realOutputStartTurn: 1,
+                },
+                batchSize: 500,
+              }
+            )
+            .toArray()
+        )
+      : Promise.resolve([]),
     nppCountries.length > 0 && nppAutonomyLevelAtLeast(autonomyLevel, NPP_ENGINE_LEVEL)
       ? safeFindArray(
           exchangeRatesCollection(db).find(
@@ -323,6 +325,7 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
                 interventionPolicy: 1,
                 rateHistory: { $slice: -(FX_LOOKBACK_TURNS * 2) },
               },
+              batchSize: 500,
             }
           )
         )
@@ -331,7 +334,7 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
       ? safeFindArray(
           nppsCollection<{ _id: ObjectId; name?: string }>(db).find(
             { _id: { $in: chairIds } },
-            { projection: { name: 1 } }
+            { projection: { name: 1 }, batchSize: 500 }
           )
         )
       : Promise.resolve([]),
@@ -345,7 +348,7 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
               defaulted: false,
               centralBankHoldings: { $gt: 0 },
             },
-            { projection: { countryId: 1, centralBankHoldings: 1 } }
+            { projection: { countryId: 1, centralBankHoldings: 1 }, batchSize: 500 }
           )
         )
       : Promise.resolve([]),
@@ -362,11 +365,20 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
                 accountingVersion: 1,
                 annualizedM2GrowthPct: 1,
               },
+              batchSize: 500,
             }
           )
         )
       : Promise.resolve([]),
   ]);
+  const budgetById = new Map(budgets.map((b) => [b._id.toString(), b]));
+  const metricsById = new Map(nationalMetricsDocs.map((m) => [m._id.toString(), m]));
+  const regionsByCountry = new Map<string, State[]>();
+  for (const region of gapRegions) {
+    const list = regionsByCountry.get(region.countryId) ?? [];
+    list.push(region);
+    regionsByCountry.set(region.countryId, list);
+  }
   const exchangeRateByCountry = new Map(exchangeRates.map((fx) => [fx._id, fx]));
   const chairNameById = new Map(chairNames.map((chair) => [String(chair._id), chair.name]));
   const holdingsByCountry = new Map<string, number>();
@@ -778,27 +790,35 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
     }
   }
 
-  if (rateUpdates.length > 0) {
-    await centralBanksCollection(db).bulkWrite(
-      rateUpdates.map((updateOne) => ({ updateOne })),
-      { ordered: false }
-    );
-  }
-  if (exchangeRateUpdates.length > 0) {
-    await exchangeRatesCollection(db).bulkWrite(
-      exchangeRateUpdates.map((updateOne) => ({ updateOne })),
-      { ordered: false }
-    );
-  }
-
-  if (bankBulkOps.length > 0) {
-    const bankWriteResult = await centralBanksCollection(db).bulkWrite(bankBulkOps as never);
-    bankWritesMatched = bankWriteResult.matchedCount ?? 0;
-    bankWritesModified = bankWriteResult.modifiedCount ?? 0;
-  }
-  if (charBulkOps.length > 0) {
-    await (await getCharactersCollection(db)).bulkWrite(charBulkOps as never);
-  }
+  const writeCentralBanks = async () => {
+    if (rateUpdates.length > 0) {
+      await centralBanksCollection(db).bulkWrite(
+        rateUpdates.map((updateOne) => ({ updateOne })),
+        { ordered: false }
+      );
+    }
+    if (bankBulkOps.length > 0) {
+      const bankWriteResult = await centralBanksCollection(db).bulkWrite(bankBulkOps as never, {
+        ordered: false,
+      });
+      bankWritesMatched = bankWriteResult.matchedCount ?? 0;
+      bankWritesModified = bankWriteResult.modifiedCount ?? 0;
+    }
+  };
+  await Promise.all([
+    writeCentralBanks(),
+    exchangeRateUpdates.length > 0
+      ? exchangeRatesCollection(db).bulkWrite(
+          exchangeRateUpdates.map((updateOne) => ({ updateOne })),
+          { ordered: false }
+        )
+      : Promise.resolve(),
+    charBulkOps.length > 0
+      ? getCharactersCollection(db).then((col) =>
+          col.bulkWrite(charBulkOps as never, { ordered: false })
+        )
+      : Promise.resolve(),
+  ]);
 
   if (union) await syncEuroMonetaryPolicy(db, union);
 

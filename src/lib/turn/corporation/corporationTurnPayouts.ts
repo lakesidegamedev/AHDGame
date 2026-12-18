@@ -2,7 +2,7 @@ import { logger } from "@/lib/observability/logger";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 /** Closing steps of the corporation turn: capacity notices, audits, dividends, payouts and subsidiary upkeep. */
 import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
-import type { GameState } from "@/lib/db/types";
+import type { Character, GameState } from "@/lib/db/types";
 import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
@@ -252,31 +252,32 @@ async function settleCorporationTurnPayoutsWork(
     );
   const capacityNotificationTask = (async () => {
     if (capacityBindingEvents.length === 0) return;
-    const capacityNotifications = capacityBindingEvents.flatMap((ev) => {
+    const capacityNotifications: Parameters<typeof createNotifications>[0] = [];
+    for (let i = 0; i < capacityBindingEvents.length; i++) {
+      const ev = capacityBindingEvents[i];
       const corp = lookups.corpById.get(ev.corporationId);
-      if (!corp?.userId || corp.countryOwnerId) return [];
+      if (!corp?.userId || corp.countryOwnerId) continue;
       const resourceLabel = COMMODITY_LABELS[ev.bindingResource];
-      return [
-        {
-          userId: corp.userId,
-          type: "extraction_capacity_bound" as const,
-          title: `Extraction capacity limit: ${resourceLabel}`,
-          message:
-            `Your extraction operations in ${getStateDisplayName(corp.countryId, ev.stateId)} are constrained to ` +
-            `${Math.round(ev.utilization * 100)}% of potential output by ${resourceLabel} ` +
-            `capacity. Realized resource revenue is being throttled, acquire capacity, ` +
-            `adopt a focused extraction strategy, or expand into states with headroom.`,
-          metadata: {
-            corporationId: ev.corporationId,
-            sectorId: ev.sectorId,
-            stateId: ev.stateId,
-            resource: ev.bindingResource,
-            utilizationPercent: Math.round(ev.utilization * 100),
-            turn,
-          },
+      const utilizationPercent = Math.round(ev.utilization * 100);
+      capacityNotifications.push({
+        userId: corp.userId,
+        type: "extraction_capacity_bound",
+        title: `Extraction capacity limit: ${resourceLabel}`,
+        message:
+          `Your extraction operations in ${getStateDisplayName(corp.countryId, ev.stateId)} are constrained to ` +
+          `${utilizationPercent}% of potential output by ${resourceLabel} ` +
+          `capacity. Realized resource revenue is being throttled, acquire capacity, ` +
+          `adopt a focused extraction strategy, or expand into states with headroom.`,
+        metadata: {
+          corporationId: ev.corporationId,
+          sectorId: ev.sectorId,
+          stateId: ev.stateId,
+          resource: ev.bindingResource,
+          utilizationPercent,
+          turn,
         },
-      ];
-    });
+      });
+    }
     if (capacityNotifications.length > 0) {
       await runJournaledStep(journal, "capacityNotifications", "refuse", () =>
         createNotifications(capacityNotifications)
@@ -314,19 +315,23 @@ async function settleCorporationTurnPayoutsWork(
   }
   const businessAcumenTask = (async () => {
     if (ceoBestMarginById.size === 0) return;
-    const acumenOps = [...ceoBestMarginById.values()].map(({ id, margin }) => ({
-      updateOne: {
-        filter: { _id: id, stats: { $exists: true } },
-        update: {
-          $inc: {
-            "statXp.businessAcumen": USE_GROWTH_INCREMENT * businessAcumenGrowthMultiplier(margin),
+    const acumenOps: AnyBulkWriteOperation<Character>[] = [];
+    for (const { id, margin } of ceoBestMarginById.values()) {
+      acumenOps.push({
+        updateOne: {
+          filter: { _id: id, stats: { $exists: true } },
+          update: {
+            $inc: {
+              "statXp.businessAcumen":
+                USE_GROWTH_INCREMENT * businessAcumenGrowthMultiplier(margin),
+            },
           },
         },
-      },
-    }));
+      });
+    }
     await runJournaledStep(journal, "businessAcumen", "refuse", () =>
       charactersCollection(db)
-        .bulkWrite(acumenOps)
+        .bulkWrite(acumenOps, { ordered: false })
         .then(() => undefined)
     );
   })();
@@ -402,14 +407,14 @@ async function settleCorporationTurnPayoutsWork(
       sectorBoostOps.length > 0
         ? runJournaledStep(journal, "rdSectorBoosts", "refuse", () =>
             corporateSectorsCollection(db)
-              .bulkWrite(sectorBoostOps)
+              .bulkWrite(sectorBoostOps, { ordered: false })
               .then(() => undefined)
           )
         : Promise.resolve(),
       capacityBoostOps.length > 0
         ? runJournaledStep(journal, "rdCapacityBoosts", "refuse", () =>
             stateResourceCapacityCollection(db)
-              .bulkWrite(capacityBoostOps)
+              .bulkWrite(capacityBoostOps, { ordered: false })
               .then(() => undefined)
           )
         : Promise.resolve(),
@@ -714,7 +719,7 @@ async function settleCorporationTurnPayoutsWork(
     }));
     await runJournaledStep(journal, "growthInvestment", "rerun", () =>
       statesCollection(db)
-        .bulkWrite(stateInvestOps)
+        .bulkWrite(stateInvestOps, { ordered: false })
         .then(() => undefined)
     );
   })();
@@ -769,34 +774,25 @@ async function settleCorporationTurnPayoutsWork(
       if (amount > 0) payoutCurrencies.add(currency);
     }
   }
-  const ambiguousLocCurrencies = new Set(
-    [...payoutCurrencies].filter((currency) => {
-      const rate = lookups.exchangeRatesByCurrency.get(currency);
-      return rate !== undefined && rate === eraRateForCurrency(currency, lookups.preset);
-    })
-  );
+  const ambiguousLocCurrencies = new Set<CurrencyCode>();
+  for (const currency of payoutCurrencies) {
+    const rate = lookups.exchangeRatesByCurrency.get(currency);
+    if (rate !== undefined && rate === eraRateForCurrency(currency, lookups.preset)) {
+      ambiguousLocCurrencies.add(currency);
+    }
+  }
   // LOC earnings use live quotes. The turn map can also contain an authored
   // quote, distinguishable only by checking the live rows.
-  const liveLocRates = ambiguousLocCurrencies.size ? await loadExchangeRatesMap(db) : undefined;
-  const currencyIncomeInternalByCharacterId = new Map<string, number>();
-  for (const [charIdStr, currencyAmounts] of charPayments) {
-    let internal = 0;
-    for (const [currency, amount] of currencyAmounts) {
-      if (amount <= 0) continue;
-      const rate = ambiguousLocCurrencies.has(currency)
-        ? liveLocRates?.[currency]
-        : lookups.exchangeRatesByCurrency.get(currency);
-      if (!rate || rate <= 0) continue;
-      internal += toInternalUnits(amount, rate);
-    }
-    if (internal > 0) currencyIncomeInternalByCharacterId.set(charIdStr, internal);
-  }
+  const liveLocRatesPromise = ambiguousLocCurrencies.size
+    ? loadExchangeRatesMap(db)
+    : Promise.resolve(undefined);
 
   // Reserve current taxes and old arrears atomically with each net payout.
   // Gross maps remain available for earnings history and tax-tier observations.
-  const taxableDividendPayments = new Map(
-    [...dividendPayments].map(([id, amounts]) => [id, new Map(amounts)])
-  );
+  const taxableDividendPayments = new Map<string, Map<CurrencyCode, number>>();
+  for (const [id, amounts] of dividendPayments) {
+    taxableDividendPayments.set(id, new Map(amounts));
+  }
   const payoutCredits: IncomeCredit[] = [];
   for (const [ownerCollection, payments] of [
     ["characters", charPayments],
@@ -866,7 +862,7 @@ async function settleCorporationTurnPayoutsWork(
     if (nppOps.length > 0) {
       await runJournaledStep(journal, "nppPayments", "refuse", () =>
         nppsCollection<Document>(db)
-          .bulkWrite(nppOps)
+          .bulkWrite(nppOps, { ordered: false })
           .then(() => undefined)
       );
     }
@@ -874,9 +870,28 @@ async function settleCorporationTurnPayoutsWork(
   };
 
   // Player and imperial withholding share one tax receipt and Treasury batch.
-  const [charactersPaid, nppsPaid] = await Promise.allSettled([characterPayouts(), nppPayouts()]);
+  const [charactersPaid, nppsPaid, liveLocRatesResult] = await Promise.allSettled([
+    characterPayouts(),
+    nppPayouts(),
+    liveLocRatesPromise,
+  ]);
   if (charactersPaid.status === "rejected") throw charactersPaid.reason;
   if (nppsPaid.status === "rejected") throw nppsPaid.reason;
+  if (liveLocRatesResult.status === "rejected") throw liveLocRatesResult.reason;
+  const liveLocRates = liveLocRatesResult.value;
+  const currencyIncomeInternalByCharacterId = new Map<string, number>();
+  for (const [charIdStr, currencyAmounts] of charPayments) {
+    let internal = 0;
+    for (const [currency, amount] of currencyAmounts) {
+      if (amount <= 0) continue;
+      const rate = ambiguousLocCurrencies.has(currency)
+        ? liveLocRates?.[currency]
+        : lookups.exchangeRatesByCurrency.get(currency);
+      if (!rate || rate <= 0) continue;
+      internal += toInternalUnits(amount, rate);
+    }
+    if (internal > 0) currencyIncomeInternalByCharacterId.set(charIdStr, internal);
+  }
   const netCredits = charactersPaid.value;
   for (const credit of netCredits) {
     const id = credit.characterId.toHexString();
@@ -900,38 +915,48 @@ async function settleCorporationTurnPayoutsWork(
   // Note: only processes regular character dividends; imperial dividends use the
   // "imperial:" prefix convention and were already separated into imperialPayments above.
   if (forexEnabled && dividendPayments.size > 0 && typeof turn === "number") {
-    // Filter to only non-imperial, non-npp dividend entries
-    const regularDividendPayments = [...dividendPayments].filter(
-      ([id]) => !id.startsWith("imperial:") && !id.startsWith("npp:")
-    );
-    const divCharIds = regularDividendPayments.map(([id]) => new ObjectId(id));
-    const divChars =
-      divCharIds.length > 0
-        ? await charactersCollection(db)
-            .find({ _id: { $in: divCharIds } }, { projection: { countryId: 1 } })
-            .toArray()
-        : [];
-    const charById = new Map(divChars.map((c) => [c._id.toString(), c]));
-    const quoteContext = await loadConversionQuoteContext(db, gameState?.euroMonetaryUnion);
-
-    await runInLanes(regularDividendPayments, 8, async ([charIdStr, currMap]) => {
-      const char = charById.get(charIdStr);
-      if (!char) return;
-      const homeCurrency = getHomeCurrency(char);
-      for (const [currency, amount] of currMap) {
-        if (currency === homeCurrency || amount <= 0) continue;
-        await executeMarketMakerTrade(db, {
-          characterId: char._id,
-          countryId: char.countryId as CountryId,
-          fromCurrency: currency,
-          toCurrency: homeCurrency,
-          amount,
-          turn,
-          source: "auto_dividend",
-          quoteContext,
-        });
+    const regularDividendPayments: [string, Map<CurrencyCode, number>][] = [];
+    const divCharIds: ObjectId[] = [];
+    for (const entry of dividendPayments) {
+      const id = entry[0];
+      if (!id.startsWith("imperial:") && !id.startsWith("npp:")) {
+        regularDividendPayments.push(entry);
+        divCharIds.push(new ObjectId(id));
       }
-    });
+    }
+    if (regularDividendPayments.length > 0) {
+      const [divChars, quoteContext] = await Promise.all([
+        charactersCollection(db)
+          .find({ _id: { $in: divCharIds } }, { projection: { countryId: 1 } })
+          .batchSize(500)
+          .toArray(),
+        loadConversionQuoteContext(db, gameState?.euroMonetaryUnion),
+      ]);
+      const charById = new Map<string, (typeof divChars)[number]>();
+      for (let i = 0; i < divChars.length; i++) {
+        const c = divChars[i];
+        charById.set(c._id.toString(), c);
+      }
+
+      await runInLanes(regularDividendPayments, 8, async ([charIdStr, currMap]) => {
+        const char = charById.get(charIdStr);
+        if (!char) return;
+        const homeCurrency = getHomeCurrency(char);
+        for (const [currency, amount] of currMap) {
+          if (currency === homeCurrency || amount <= 0) continue;
+          await executeMarketMakerTrade(db, {
+            characterId: char._id,
+            countryId: char.countryId as CountryId,
+            fromCurrency: currency,
+            toCurrency: homeCurrency,
+            amount,
+            turn,
+            source: "auto_dividend",
+            quoteContext,
+          });
+        }
+      });
+    }
   }
 
   mark("marketMakerDividendConv");
