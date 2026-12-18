@@ -154,6 +154,40 @@
           "staff_adjustment": "Anpassung durch das Team",
           "other": "Sonstiges"
         }
+      },
+      "publicDisclosures": {
+        "title": "Oeffentliche Finanzoffenlegung",
+        "subtitle": "Offengelegte Unternehmensbeteiligungen und bisherige Aktientransaktionen.",
+        "subtitleDelayed": "Offengelegte Unternehmensbeteiligungen und Aktienkaeufe bis Runde {turn} ({turns} Runden Meldeverzoegerung).",
+        "pendingDelayed": "{count} aktuelle Transaktion(en) befinden sich noch in der Meldefrist.",
+        "show": "Offenlegungen anzeigen ({count})",
+        "hide": "Offenlegungen ausblenden",
+        "holdingsTitle": "Offengelegte Unternehmensbeteiligungen",
+        "totalValue": "Offengelegtes Aktienvermoegen: {amount}",
+        "tradesTitle": "Offengelegte Aktientransaktionen",
+        "empty": "Keine oeffentlichen Unternehmensbeteiligungen oder Aktientransaktionen offengelegt.",
+        "emptyNpp": "Keine oeffentlichen Unternehmensbeteiligungen offengelegt.",
+        "noTrades": "Keine Aktientransaktionen offengelegt.",
+        "privateBadge": "Privat",
+        "colCorporation": "Unternehmen",
+        "colShares": "Anteile",
+        "colStake": "Beteiligung",
+        "colValue": "Wert",
+        "colTurn": "Runde",
+        "colType": "Transaktion",
+        "colTotalValue": "Gesamtwert",
+        "buy": "Kauf",
+        "sell": "Verkauf",
+        "kinds": {
+          "market_buy": "Marktkauf",
+          "market_sell": "Marktverkauf",
+          "issuance": "Aktienausgabe",
+          "limit_fill": "Limitorder",
+          "peer_fill": "Direktorder",
+          "listing_fill": "Privatangebot",
+          "takeover_buyout": "Uebernahmeabfindung",
+          "correction": "Registerkorrektur"
+        }
       }
     },
     "career": {

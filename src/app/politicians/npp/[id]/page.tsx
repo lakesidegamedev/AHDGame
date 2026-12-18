@@ -42,6 +42,8 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { loadPublicFinancialDisclosures } from "@/lib/character/financialDisclosures";
+import { PublicFinancialDisclosuresPanel } from "@/components/profile/PublicFinancialDisclosuresPanel";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -213,7 +215,13 @@ async function getNPPData(id: string) {
     };
   }
 
-  return { npp, homeState, party, ledCorporation, db };
+  const disclosures = await loadPublicFinancialDisclosures(db, {
+    subjectKind: "npp",
+    subjectId: npp._id,
+    countryId: npp.countryId ?? "US",
+  });
+
+  return { npp, homeState, party, ledCorporation, disclosures, db };
 }
 
 export default async function NppProfilePage({ params }: PageProps) {
@@ -224,7 +232,7 @@ export default async function NppProfilePage({ params }: PageProps) {
 
   const viewerHasCharacter = !!viewer && viewer.hasCharacter && !!viewer.character;
 
-  const { npp, homeState, party, ledCorporation, db } = data;
+  const { npp, homeState, party, ledCorporation, disclosures, db } = data;
   const affiliation = party
     ? await loadProfileCaucusAffiliation(
         db,
@@ -652,6 +660,7 @@ export default async function NppProfilePage({ params }: PageProps) {
               <StatMeter value={actionPoints} max={100} fillClass="bg-amber-400" />
             </div>
           </div>
+          <PublicFinancialDisclosuresPanel disclosures={disclosures} />
         </div>
 
         {/* Personality Traits */}
@@ -682,6 +691,7 @@ export default async function NppProfilePage({ params }: PageProps) {
               <StatMeter value={stubbornness} max={100} fillClass="bg-orange-400" />
             </div>
           </div>
+          <PublicFinancialDisclosuresPanel disclosures={disclosures} />
         </div>
 
         {/* Policy Positions */}
@@ -695,6 +705,7 @@ export default async function NppProfilePage({ params }: PageProps) {
               <PolicyDisplay label="Social" axis="social" value={npp.policies?.social ?? 0} />
             </div>
           </div>
+          <PublicFinancialDisclosuresPanel disclosures={disclosures} />
         </div>
 
         {/* Footer note */}

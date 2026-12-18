@@ -88,6 +88,8 @@ import { CharacterStatsPanel } from "@/app/profile/components/CharacterStatsPane
 import { getTotalPersonalLiquidWealth, getHomeCurrency } from "@/lib/currency/characterFunds";
 import { LocWalletStrip } from "@/components/forex/LocWalletStrip";
 import { getFinancialData } from "@/lib/character/financialData";
+import { loadPublicFinancialDisclosures } from "@/lib/character/financialDisclosures";
+import { PublicFinancialDisclosuresPanel } from "@/components/profile/PublicFinancialDisclosuresPanel";
 import { unionContributionIncomePerTurn } from "@/lib/unions/unionContributionIncome";
 import {
   calculateFullFundDistribution,
@@ -175,6 +177,7 @@ export default async function CharacterPage({ params }: PageProps) {
     nationalGdpPerCapita,
     affiliation,
     articles,
+    disclosures,
   ] = await Promise.all([
     getFinancialData(earlyCharacter._id),
     unionContributionIncomePerTurn(pageDb, earlyCharacter._id),
@@ -243,6 +246,12 @@ export default async function CharacterPage({ params }: PageProps) {
       : loadNationalGdpPerCapita(pageDb, earlyCharacter.countryId ?? "US"),
     loadProfileCaucusAffiliation(pageDb, !!userData, earlyCharacter, !!data.party),
     getProfileArticles(pageDb, earlyCharacter._id),
+    loadPublicFinancialDisclosures(pageDb, {
+      subjectKind: "character",
+      subjectId: earlyCharacter._id,
+      countryId: earlyCharacter.countryId ?? "US",
+      gameConfig: data.gameConfig,
+    }),
   ]);
 
   const {
@@ -755,6 +764,7 @@ export default async function CharacterPage({ params }: PageProps) {
                 }}
                 portfolioHref={isOwnProfile ? "/portfolio" : undefined}
               />
+              <PublicFinancialDisclosuresPanel disclosures={disclosures} />
             </section>
 
             {character.stats && <CharacterStatsPanel stats={character.stats} />}
