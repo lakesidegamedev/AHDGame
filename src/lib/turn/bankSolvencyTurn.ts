@@ -138,6 +138,7 @@ export async function processBankSolvencyTurn(
       // loaded together once the candidates are known.
       { projection: { bankCharter: 1 } }
     )
+    .batchSize(500)
     .toArray();
 
   const candidates: Corporation[] = [];
@@ -184,6 +185,7 @@ export async function processBankSolvencyTurn(
             },
           }
         )
+        .batchSize(500)
         .toArray(),
     ]);
     const liveById = new Map(liveCorps.map((corp) => [corp._id.toString(), corp]));
@@ -239,6 +241,7 @@ export async function processBankSolvencyTurn(
             "bankCharter.type": { $in: ["retail", "universal"] },
           })
           .project({ _id: 1, bankCharter: 1 })
+          .batchSize(500)
           .toArray();
 
         for (const [currency, failedIds] of failedByCurrency) {
@@ -296,15 +299,12 @@ export async function processBankSolvencyTurn(
         },
       });
     }
-    if (healthWrites.length > 0) {
-      await corporationsCollection(db).bulkWrite(healthWrites);
-    }
-
     // Cure-window stamps change rarely, so only the banks whose stamp moved are
     // written, in one round trip.
-    const cureWrites = evals
-      .filter((row) => !row.failed && row.insolventSinceTurn !== row.insolventSinceBefore)
-      .map((row) => ({
+    const cureWrites: AnyBulkWriteOperation<Corporation>[] = [];
+    for (const row of evals) {
+      if (row.failed || row.insolventSinceTurn === row.insolventSinceBefore) continue;
+      cureWrites.push({
         updateOne: {
           filter: { _id: row.corpId, "bankCharter.status": "active" as const },
           update:
@@ -312,9 +312,7 @@ export async function processBankSolvencyTurn(
               ? { $unset: { "bankCharter.insolventSinceTurn": "" as const } }
               : { $set: { "bankCharter.insolventSinceTurn": row.insolventSinceTurn } },
         },
-      }));
-    if (cureWrites.length > 0) {
-      await corporationsCollection(db).bulkWrite(cureWrites, { ordered: false });
+      });
     }
 
     const panicWrites: AnyBulkWriteOperation<Corporation>[] = [];
@@ -332,8 +330,18 @@ export async function processBankSolvencyTurn(
         },
       });
     }
+    const writeBatches: Promise<unknown>[] = [];
+    if (healthWrites.length > 0) {
+      writeBatches.push(corporationsCollection(db).bulkWrite(healthWrites, { ordered: false }));
+    }
+    if (cureWrites.length > 0) {
+      writeBatches.push(corporationsCollection(db).bulkWrite(cureWrites, { ordered: false }));
+    }
     if (panicWrites.length > 0) {
-      await corporationsCollection(db).bulkWrite(panicWrites);
+      writeBatches.push(corporationsCollection(db).bulkWrite(panicWrites, { ordered: false }));
+    }
+    if (writeBatches.length > 0) {
+      await Promise.all(writeBatches);
     }
   }
 
@@ -347,6 +355,7 @@ export async function processBankSolvencyTurn(
       "bankCharter.depositorsResolvedTurn": { $exists: false },
     })
     .project({ _id: 1 })
+    .batchSize(500)
     .toArray();
 
   const resolutionStarted = Date.now();
@@ -663,15 +672,17 @@ async function evaluateOneBank(
       }
     );
     if (failed.modifiedCount === 1) {
-      await archiveCharter(db, corp._id, failedCharter, turn, "failed");
-      await writeOffLenderSideInterbankOnFailure(db, corp._id, turn);
-      await notifyBankFailure(db, {
-        corporationId: corp._id,
-        bankName: corp.name,
-        userId: corp.userId,
-        turn,
-        depositTaking,
-      });
+      await Promise.all([
+        archiveCharter(db, corp._id, failedCharter, turn, "failed"),
+        writeOffLenderSideInterbankOnFailure(db, corp._id, turn),
+        notifyBankFailure(db, {
+          corporationId: corp._id,
+          bankName: corp.name,
+          userId: corp.userId,
+          turn,
+          depositTaking,
+        }),
+      ]);
       emitBankingAuditEvent(
         {
           kind: "bank.failed",

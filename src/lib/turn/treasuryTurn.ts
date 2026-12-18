@@ -219,6 +219,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   );
   const ratesRead = exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
     .find({}, { projection: { currencyCode: 1, rate: 1 } })
+    .batchSize(500)
     .toArray()
     .then((rates) => new Map(rates.map((rate) => [rate.currencyCode, rate.rate])));
   const couponReads = configRead.then(async (config) => {
@@ -249,6 +250,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
           },
         }
       )
+      .batchSize(500)
       .toArray()
   );
   const budgetRead = Promise.all([configRead, budgetSeed]).then(([config]) =>
@@ -262,6 +264,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
           ),
         }
       )
+      .batchSize(500)
       .toArray()
   );
   // The queue is unchanged by fiscal measurement and tax collection. Read
@@ -332,17 +335,15 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     bondsByCountry.set(country, group);
   }
   const couponBooks = sovereignCouponBooksByCountry(sovereignBonds);
-  const corporationIds = [
-    ...new Map(
-      sovereignBonds
-        .flatMap((bond) => bond.holders ?? [])
-        .flatMap((holder) =>
-          holder.corporationId
-            ? [[holder.corporationId.toHexString(), holder.corporationId] as const]
-            : []
-        )
-    ).values(),
-  ];
+  const corporationIdMap = new Map<string, ObjectId>();
+  for (const bond of sovereignBonds) {
+    for (const holder of bond.holders ?? []) {
+      if (holder.corporationId) {
+        corporationIdMap.set(holder.corporationId.toHexString(), holder.corporationId);
+      }
+    }
+  }
+  const corporationIds = [...corporationIdMap.values()];
   const corporationQuotes = new Map<string, SovereignCouponCorporationQuote>();
   const corporationsPromise =
     treasuryCashLedgerEnabled && corporationIds.length > 0
@@ -359,6 +360,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
               },
             }
           )
+          .batchSize(500)
           .toArray()
       : Promise.resolve([]);
   void corporationsPromise.catch(() => {});
@@ -423,11 +425,17 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       resetTreasuryTargets,
     });
     const replayed = new Set(priorTaxKeys.map(({ _id }) => _id));
-    const refresh = taxBudgets.filter((b) => replayed.has(taxKey(b)));
-    const refreshResetTargets = refresh
-      .map((b) => ({ budget: b, target: resetTargetForBudget(b) }))
-      .filter((entry) => entry.target !== undefined);
-    const refreshBudgets = refresh.filter((b) => !resetTargetForBudget(b));
+    const refreshResetTargets: Array<{
+      budget: FederalBudget;
+      target: NonNullable<ReturnType<typeof resetTargetForBudget>>;
+    }> = [];
+    const refreshBudgets: FederalBudget[] = [];
+    for (const b of taxBudgets) {
+      if (!replayed.has(taxKey(b))) continue;
+      const target = resetTargetForBudget(b);
+      if (target) refreshResetTargets.push({ budget: b, target });
+      else refreshBudgets.push(b);
+    }
     const [refreshedBudgetCash, refreshedResetRows] = await Promise.all([
       refreshBudgets.length
         ? federalBudgetCollection(db)
@@ -992,12 +1000,16 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       : undefined;
   const waveSettled = new Set<string>();
   if (couponCashWitness && couponPass && typeof db.client?.startSession === "function") {
-    const resetClaimBudgets = bankClaimBudgets
-      .map(({ budget }) => ({ budget, target: resetTargetForBudget(budget) }))
-      .filter((entry) => entry.target !== undefined);
-    const nonResetClaimBudgets = bankClaimBudgets.filter(
-      ({ budget }) => !resetTargetForBudget(budget)
-    );
+    const resetClaimBudgets: Array<{
+      budget: FederalBudget;
+      target: NonNullable<ReturnType<typeof resetTargetForBudget>>;
+    }> = [];
+    const nonResetClaimBudgets: typeof bankClaimBudgets = [];
+    for (const entry of bankClaimBudgets) {
+      const target = resetTargetForBudget(entry.budget);
+      if (target) resetClaimBudgets.push({ budget: entry.budget, target });
+      else nonResetClaimBudgets.push(entry);
+    }
     const [budgetCash, resetCashRows] = bankClaimBudgets.length
       ? await Promise.all([
           nonResetClaimBudgets.length

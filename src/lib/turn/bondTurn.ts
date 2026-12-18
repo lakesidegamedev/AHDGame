@@ -218,6 +218,7 @@ function deferBondHistory({
                 },
               }
             )
+            .batchSize(500)
             .toArray();
           for (const row of rows) {
             const { claim } = row;
@@ -279,11 +280,13 @@ async function processBondTurnInScope(
             { issuerType: "sovereign", issuedAtTurn: turn, reconcile: { $ne: true } },
             { projection: { countryId: 1, totalIssued: 1 } }
           )
+          .batchSize(500)
           .toArray()
       : [],
     config?.treasuryCashLedgerEnabled === true && !poolLedgerContext
       ? exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
           .find({}, { projection: { currencyCode: 1, rate: 1 } })
+          .batchSize(500)
           .toArray()
       : null,
   ]);
@@ -350,9 +353,11 @@ async function processBondTurnInScope(
           primeRate: 1,
           monetaryAuthorityId: 1,
         })
+        .batchSize(500)
         .toArray(),
       indexFundsCollection<Document>(db)
         .find({}, { projection: { anchorCurrencyCode: 1, name: 1 } })
+        .batchSize(500)
         .toArray(),
       loadFrozenBondQuotes(db, turn, worldId, forexEnabled, gameState?.euroMonetaryUnion),
       config?.consumerInflationExpectationsEnabled === true
@@ -408,27 +413,28 @@ async function processBondTurnInScope(
     };
   }
 
-  const sovereignMaturityCandidates = activeBonds.filter(
-    (bond) =>
-      !isCorporateBond(bond) &&
-      bond.issuerType === "sovereign" &&
-      !bond.defaulted &&
-      turn >= bond.maturityTurn
-  );
-  const sovereignMaturityCandidateIds = new Set(
-    sovereignMaturityCandidates.map((bond) => bond._id.toHexString())
-  );
-  const dueSovereignBonds =
-    config?.treasuryCashLedgerEnabled === true
-      ? sovereignMaturityCandidates.filter(
-          (bond) => bond.countryId && !bond.holders.some((holder) => holder.bankTreasuryTradeId)
-        )
-      : [];
+  const sovereignMaturityCandidateIds = new Set<string>();
+  const dueSovereignBonds: Bond[] = [];
+  const corpIdSet = new Set<string>();
+  const treasuryCashEnabled = config?.treasuryCashLedgerEnabled === true;
+  for (const bond of activeBonds) {
+    if (isCorporateBond(bond)) {
+      corpIdSet.add(bond.corporationId.toString());
+    } else if (bond.issuerType === "sovereign" && !bond.defaulted && turn >= bond.maturityTurn) {
+      sovereignMaturityCandidateIds.add(bond._id.toHexString());
+      if (
+        treasuryCashEnabled &&
+        bond.countryId &&
+        !bond.holders.some((holder) => holder.bankTreasuryTradeId)
+      ) {
+        dueSovereignBonds.push(bond);
+      }
+    }
+  }
   const ledgerInputs = prepareBondTurnLedger(db, activeBonds);
   void ledgerInputs.catch(() => undefined);
 
-  const corporateBonds = activeBonds.filter(isCorporateBond);
-  const corpIds = [...new Set(corporateBonds.map((bond) => bond.corporationId.toString()))];
+  const corpIds = [...corpIdSet];
   // Placements can add Treasury cash before maturity settlement.
   const faceDue = config?.treasuryCashLedgerEnabled
     ? upcomingSovereignFace(activeBonds, turn + SOVEREIGN_ISSUANCE_INTERVAL_TURNS)
@@ -776,7 +782,7 @@ async function processBondTurnInScope(
           "corporations",
           turn,
           corpDeltaOps,
-          (tx, ops) => corporationsCollection(tx).bulkWrite(ops),
+          (tx, ops) => corporationsCollection(tx).bulkWrite(ops, { ordered: false }),
           CORPORATE_SETTLEMENT_LANES
         )
       : undefined,
@@ -786,7 +792,7 @@ async function processBondTurnInScope(
           "corporations-bank-coupons",
           turn,
           bankCouponOps,
-          (tx, ops) => corporationsCollection(tx).bulkWrite(ops),
+          (tx, ops) => corporationsCollection(tx).bulkWrite(ops, { ordered: false }),
           CORPORATE_SETTLEMENT_LANES
         )
       : undefined,
@@ -860,6 +866,7 @@ async function processBondTurnInScope(
               liquidCapital: 1,
               shareEscrowBalance: 1,
             })
+            .batchSize(500)
             .toArray();
 
           // Bonds-only escrow fallback: a corp that went negative on bond obligations
@@ -934,7 +941,7 @@ async function processBondTurnInScope(
     }
   }
   if (creditPenaltyOps.length > 0) {
-    await (await getCorporationsCollection(db)).bulkWrite(creditPenaltyOps);
+    await (await getCorporationsCollection(db)).bulkWrite(creditPenaltyOps, { ordered: false });
   }
 
   let bondsMatured = 0;
@@ -1169,7 +1176,7 @@ async function processBondTurnInScope(
           "funds",
           turn,
           fundPaymentOps,
-          (tx, ops) => indexFundsCollection<Document>(tx).bulkWrite(ops),
+          (tx, ops) => indexFundsCollection<Document>(tx).bulkWrite(ops, { ordered: false }),
           CORPORATE_SETTLEMENT_LANES
         )
       : undefined,
@@ -1189,12 +1196,13 @@ async function processBondTurnInScope(
       .get(credit.characterId.toHexString())
       ?.set(credit.currency, credit.net);
   const charNameById = new Map<string, string>();
-  const regularLedgerCharIds = txBondEntries.flatMap((entry) =>
-    entry.subjectType === "character" && !entry.isImperial && entry.charId ? [entry.charId] : []
-  );
-  const couponCharIds = [...new Set([...charPayments.keys(), ...regularLedgerCharIds])].map(
-    (id) => new ObjectId(id)
-  );
+  const couponCharIdSet = new Set<string>(charPayments.keys());
+  for (const entry of txBondEntries) {
+    if (entry.subjectType === "character" && !entry.isImperial && entry.charId) {
+      couponCharIdSet.add(entry.charId);
+    }
+  }
+  const couponCharIds = Array.from(couponCharIdSet, (id) => new ObjectId(id));
   const couponChars =
     couponCharIds.length === 0
       ? []
@@ -1209,6 +1217,7 @@ async function processBondTurnInScope(
                 : { _id: 1, name: 1 },
             }
           )
+          .batchSize(500)
           .toArray();
   const charById = new Map(couponChars.map((char) => [char._id.toString(), char]));
   for (const [id, char] of charById) charNameById.set(id, char.name);
