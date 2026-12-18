@@ -336,7 +336,23 @@ export async function runNppVentureStartsSubhour(
 
   const corpIds = corporations.map((c) => c._id);
   const sectors = await corporateSectorsCollection(db)
-    .find({ corporationId: { $in: corpIds } })
+    .find(
+      { corporationId: { $in: corpIds } },
+      {
+        projection: {
+          corporationId: 1,
+          sectorType: 1,
+          strategyId: 1,
+          capitalStock: 1,
+          plantCount: 1,
+          mothballed: 1,
+          countryId: 1,
+          realizedRevenue: 1,
+          revenue: 1,
+          plantsPnl: 1,
+        },
+      }
+    )
     .toArray();
   const sectorsByCorp = new Map<string, CorporateSector[]>();
   for (const sector of sectors) {
