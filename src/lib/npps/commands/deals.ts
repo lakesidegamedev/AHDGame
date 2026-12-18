@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import type {
   NppDealAskKind,
   NppDealOfferKind,
@@ -423,8 +424,8 @@ export async function proposeNppDeal(
   let askLabel = "Political commitment";
   let ideologyPain = 20;
   let endorsementTarget: {
-    candidacy: Awaited<ReturnType<ReturnType<typeof electionCandidatesCollection>["findOne"]>>;
-    election: Awaited<ReturnType<ReturnType<typeof electionsCollection>["findOne"]>>;
+    candidacy: ElectionCandidate;
+    election: Election;
   } | null = null;
   let withdrawCandidateId: ObjectId | null = null;
 

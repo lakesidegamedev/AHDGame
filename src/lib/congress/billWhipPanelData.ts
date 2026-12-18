@@ -10,7 +10,6 @@ import { type CountryId } from "@/lib/constants/countries";
 import { findPartyBySequentialId, getPartyIdString } from "@/lib/db/partyLookup";
 import type { BillWhip } from "@/lib/db/types/billWhip";
 import type { Bill } from "@/lib/db/types/legislation";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import { getPartyHex } from "@/lib/utils/politics";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
@@ -323,7 +322,7 @@ async function buildV7ChamberWhipOutlooks(args: {
   const demoByState = new Map(demoDocs.map((d) => [d._id, d]));
   const nppById = new Map(nppDocs.map((n) => [n._id.toString(), n]));
   const relByNpp = new Map(relDocs.map((r) => [r.nppId.toString(), r.relationshipScore ?? 0]));
-  const wingProfile = buildPartyWingProfiles(nppDocs).get(args.partyIdStr) ?? null;
+  const wingProfile = buildPartyWingProfiles(nppDocs).get(args.partyIdStr);
   const currentTurn = gameStateDoc?.currentTurn ?? 0;
   const viewerIdStr = args.viewerCharacterId.toString();
 
@@ -372,16 +371,16 @@ async function buildV7ChamberWhipOutlooks(args: {
           currentTurn,
           wingDivergence: wingDist,
         });
-        const chance = calculateNppWhipSuccessChance(npp, "hard", 0, {
+        const { finalChance } = calculateNppWhipSuccessChance(npp, "hard", 0, {
           trustAdjustment: trust.immediateWhipAdjustment,
           minChance: V7_WHIP_MIN_SUCCESS_CHANCE,
         });
         if (dir === "for") {
-          if (chance >= 60) forLikely++;
+          if (finalChance >= 60) forLikely++;
           else forResistant++;
           if (trust.reason) forReasons.set(trust.reason, (forReasons.get(trust.reason) ?? 0) + 1);
         } else {
-          if (chance >= 60) againstLikely++;
+          if (finalChance >= 60) againstLikely++;
           else againstResistant++;
           if (trust.reason) {
             againstReasons.set(trust.reason, (againstReasons.get(trust.reason) ?? 0) + 1);
