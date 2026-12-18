@@ -406,6 +406,20 @@ export interface EconomicSystemReformProvision {
 
 export type EconomicSystemTarget = "command" | "dual_track" | "market";
 
+export type ConstitutionalReformTarget =
+  "parliamentaryRepublic" | "parliamentaryMonarchy" | "presidential";
+
+/**
+ * Legislative constitutional reform targeting a country's system of
+ * government (e.g. parliamentary republic, constitutional monarchy, or
+ * presidential republic). Enacted via two-thirds supermajority by national
+ * legislatures. Applied by `applyConstitutionalReformProvision`.
+ */
+export interface ConstitutionalReformProvision {
+  type: "constitutional_reform";
+  targetGovernmentType: ConstitutionalReformTarget;
+}
+
 export type BillProvision =
   | PolicyProvision
   | TariffProvision
@@ -426,6 +440,7 @@ export type BillProvision =
   | CreateDepartmentProvision
   | ResetLawProvision
   | EconomicSystemReformProvision
+  | ConstitutionalReformProvision
   | DeclareWarProvision
   | JoinConflictProvision;
 
@@ -456,7 +471,8 @@ export function isPolicyProvision(p: BillProvision): p is PolicyProvision {
     p.type !== "central_bank_independence" &&
     p.type !== "create_department" &&
     p.type !== "reset_law" &&
-    p.type !== "economic_system_reform"
+    p.type !== "economic_system_reform" &&
+    p.type !== "constitutional_reform"
   );
 }
 

@@ -266,6 +266,11 @@ const economicSystemReformProvisionSchema = z.object({
   target: z.enum(["dual_track", "market", "command"]),
 });
 
+const constitutionalReformProvisionSchema = z.object({
+  type: z.literal("constitutional_reform"),
+  targetGovernmentType: z.enum(["parliamentaryRepublic", "parliamentaryMonarchy", "presidential"]),
+});
+
 const euroAdoptionProvisionSchema = z.object({
   type: z.literal("euro_adoption"),
 });
@@ -375,6 +380,7 @@ export const proposeBillSchema = z
           electoralLawProvisionSchema,
           centralBankIndependenceProvisionSchema,
           economicSystemReformProvisionSchema,
+          constitutionalReformProvisionSchema,
           euroAdoptionProvisionSchema,
           europeanTreatyProvisionSchema,
           resetLawSelectionSchema,

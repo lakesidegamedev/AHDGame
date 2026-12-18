@@ -34,6 +34,10 @@ import {
 } from "@/components/bills/embargoProvisionTypes";
 
 import { GuidedUnionLawEditor, unionLawLabel } from "./GuidedUnionLawEditor";
+import {
+  constitutionalReformLabel,
+  GuidedConstitutionalReformEditor,
+} from "./GuidedConstitutionalReformEditor";
 import { formatEmbargoProvisionLabel } from "@/lib/legislature/embargoProvisionLabel";
 
 export function renderGuidedLegislationModalView(
@@ -47,6 +51,9 @@ export function renderGuidedLegislationModalView(
     UNION_LAW_DOMAIN,
     unionLaw,
     canOfferUnionLaw,
+    CONSTITUTIONAL_REFORM_DOMAIN,
+    constitutionalReform,
+    canOfferConstitutionalReform,
     addLawToDraft,
     addSubsidyToDraft,
     addTaxToDraft,
@@ -316,13 +323,27 @@ export function renderGuidedLegislationModalView(
               {step === "family" ? (
                 <section className="space-y-4">
                   <h3 className="font-semibold">
-                    {domain === UNION_LAW_DOMAIN ? UNION_LAW_DOMAIN : "Choose a law family"}
+                    {domain === UNION_LAW_DOMAIN
+                      ? UNION_LAW_DOMAIN
+                      : domain === CONSTITUTIONAL_REFORM_DOMAIN
+                        ? CONSTITUTIONAL_REFORM_DOMAIN
+                        : "Choose a law family"}
                   </h3>
                   {path === "domain" && domain === UNION_LAW_DOMAIN && canOfferUnionLaw ? (
                     <GuidedUnionLawEditor
                       initial={unionLaw?.provision}
                       onAdd={(provision) => {
                         setDraft([{ kind: "union_law", provision }]);
+                        setStep("overview");
+                      }}
+                    />
+                  ) : path === "domain" &&
+                    domain === CONSTITUTIONAL_REFORM_DOMAIN &&
+                    canOfferConstitutionalReform ? (
+                    <GuidedConstitutionalReformEditor
+                      initial={constitutionalReform?.provision}
+                      onAdd={(provision) => {
+                        setDraft([{ kind: "constitutional_reform", provision }]);
                         setStep("overview");
                       }}
                     />
@@ -962,7 +983,9 @@ export function renderGuidedLegislationModalView(
                                   ? subsidyTargetKey(provision)
                                   : provision.kind === "union_law"
                                     ? "union_law"
-                                    : provision.tax.existingLegislationTypeId;
+                                    : provision.kind === "constitutional_reform"
+                                      ? "constitutional_reform"
+                                      : provision.tax.existingLegislationTypeId;
                       return (
                         <div
                           key={key}
@@ -990,7 +1013,9 @@ export function renderGuidedLegislationModalView(
                                         ? `${provision.action === "subsidy" ? "Grant subsidy" : "End subsidy"}: ${subsidyTargetLabel(provision)}`
                                         : provision.kind === "union_law"
                                           ? unionLawLabel(provision.provision)
-                                          : `${provision.tax.title}: ${provision.rate}%`}
+                                          : provision.kind === "constitutional_reform"
+                                            ? constitutionalReformLabel(provision.provision)
+                                            : `${provision.tax.title}: ${provision.rate}%`}
                             </p>
                             <p className="mt-1 text-body-sm text-muted">
                               {provision.kind === "tariff"
@@ -1008,7 +1033,8 @@ export function renderGuidedLegislationModalView(
                                         ? provision.action === "subsidy"
                                           ? `+7.5% profit margin${provision.domesticOnly ? ` · ${domesticOnlyLabel}` : ""}`
                                           : "Ends the matching active subsidy"
-                                        : provision.kind === "union_law"
+                                        : provision.kind === "union_law" ||
+                                            provision.kind === "constitutional_reform"
                                           ? "Applies nationally if enacted."
                                           : `Current ${provision.currentRate}%`}
                             </p>

@@ -14,6 +14,7 @@ import { CorporateOperatingLimitEditor } from "@/components/bills/CorporateOpera
 import { EmbargoProvisionEditor } from "@/components/bills/EmbargoProvisionEditor";
 import { SubsidySectorSelect } from "@/components/bills/SubsidySectorSelect";
 import { CentralBankProvisionEditor } from "@/components/bills/CentralBankProvisionEditor";
+import { ConstitutionalReformEditor } from "@/components/bills/ConstitutionalReformEditor";
 import { EconomicSystemReformEditor } from "@/components/bills/EconomicSystemReformEditor";
 
 import { NationalizationProvisionEditor } from "@/components/bills/NationalizationProvisionEditor";
@@ -49,6 +50,7 @@ export function renderLegacyProposeLegislationModalView(
     cbIndependenceAction,
     chamberSelectable,
     chambers,
+    constitutionalReformTarget,
     countryId,
     currentPolicies,
     domesticOnlyLabel,
@@ -62,6 +64,7 @@ export function renderLegacyProposeLegislationModalView(
     handleSubmit,
     hasStandaloneProvision,
     includeCbIndependence,
+    includeConstitutionalReform,
     includeEconomicReform,
     includeEuroAdoption,
     includeJapanShugiinReform,
@@ -85,9 +88,11 @@ export function renderLegacyProposeLegislationModalView(
     selectedProposalWarning,
     setBillChamber,
     setCbIndependenceAction,
+    setConstitutionalReformTarget,
     setEconomicReformTarget,
     setEmbargoRows,
     setIncludeCbIndependence,
+    setIncludeConstitutionalReform,
     setIncludeEconomicReform,
     setIncludeEuroAdoption,
     setIncludeUnionLaw,
@@ -811,6 +816,14 @@ export function renderLegacyProposeLegislationModalView(
                       .join(" ")}
               </p>
             </div>
+          )}
+          {isElectoralCat && (
+            <ConstitutionalReformEditor
+              include={includeConstitutionalReform}
+              onIncludeChange={setIncludeConstitutionalReform}
+              target={constitutionalReformTarget}
+              onTargetChange={setConstitutionalReformTarget}
+            />
           )}
           {submitBlockedByActiveBill && (
             <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-body-sm text-warning">

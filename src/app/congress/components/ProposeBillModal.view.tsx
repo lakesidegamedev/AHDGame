@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { LegacyProposeBillModalViewContext } from "./ProposeBillModal";
 
 import { EuropeanTreatyProvisionEditor } from "@/components/bills/EuropeanTreatyProvisionEditor";
+import { ConstitutionalReformEditor } from "@/components/bills/ConstitutionalReformEditor";
 
 import { ladderBounds } from "@/lib/legislature/policyLadder";
 
@@ -43,6 +44,7 @@ export function renderLegacyProposeBillModalView(
     canDecideTreaty,
     cat,
     categoriesError,
+    constitutionalReformTarget,
     countryId,
     currentPolicies,
     embargoRows,
@@ -52,6 +54,7 @@ export function renderLegacyProposeBillModalView(
     error,
     handleSubmit,
     hasActiveBill,
+    includeConstitutionalReform,
     includeRegAccess,
     includeUnionLaw,
     includeVotingAge,
@@ -79,7 +82,9 @@ export function renderLegacyProposeBillModalView(
     selectedProposalWarning,
     setBillChamber,
     setCat,
+    setConstitutionalReformTarget,
     setEmbargoRows,
+    setIncludeConstitutionalReform,
     setIncludeRegAccess,
     setIncludeUnionLaw,
     setIncludeVotingAge,
@@ -806,6 +811,14 @@ export function renderLegacyProposeBillModalView(
                             .join(" ")}
                     </p>
                   </div>
+                )}
+                {isElectoralCat && (
+                  <ConstitutionalReformEditor
+                    include={includeConstitutionalReform}
+                    onIncludeChange={setIncludeConstitutionalReform}
+                    target={constitutionalReformTarget}
+                    onTargetChange={setConstitutionalReformTarget}
+                  />
                 )}
               </>
             )}

@@ -26,6 +26,8 @@ import type {
 import { getRegionCensusData } from "@/lib/seeds/regionCensusData";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import { economicSystemReformDirection } from "@/lib/economy/economicSystemReformRules";
+import { constitutionalReformAlignment } from "@/lib/constitution/constitutionalReformRules";
+import { getCountryConfig } from "@/lib/constants/countries";
 import { isNewGenerationType } from "@/lib/politicalLegislation/project";
 import type { CrossPressureForces } from "@/lib/db/types/nppVotePrediction";
 
@@ -230,6 +232,22 @@ export function computeIdeologyForce(
     const economic = npp.policies?.economic ?? 0;
     const direction = economicSystemReformDirection(economicReform.target);
     return clamp100(Math.max(-1, Math.min(1, (economic / 5) * direction)) * 100);
+  }
+  const constitutionalReform = bill.provisions?.find(
+    (provision) => provision.type === "constitutional_reform"
+  );
+  if (constitutionalReform) {
+    const social = npp.policies?.social ?? 0;
+    const currentSystem = npp.countryId
+      ? getCountryConfig(npp.countryId)?.governmentType
+      : undefined;
+    return clamp100(
+      constitutionalReformAlignment(
+        social,
+        currentSystem,
+        constitutionalReform.targetGovernmentType
+      ) * 100
+    );
   }
   const alignment = computePolicyAlignment(npp, bill, legislationType);
   if (alignment == null) return 0;

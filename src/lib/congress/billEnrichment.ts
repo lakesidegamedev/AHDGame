@@ -1,11 +1,13 @@
 import { resolveResetLawProvision } from "@/lib/legislature/provisionEnrichment/resetLaw";
 import { describeElectoralLaw } from "@/lib/elections/electoralLaws";
 import { ECONOMIC_SYSTEM_TARGET_LABEL } from "@/lib/economy/economicSystemReformRules";
+import { CONSTITUTIONAL_REFORM_LABELS } from "@/lib/constitution/constitutionalReformRules";
 import { warGoalLabel } from "@/lib/military/warGoals";
 import type { Db } from "mongodb";
 import { getPartyHex, formatBillPositionLabel } from "@/lib/utils/politics";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import {
+  billHasConstitutionalReform,
   billHasDeclareWar,
   billHasNatPrivProvision,
   getBillPassRule,
@@ -548,6 +550,16 @@ export async function resolveBillProvisions(
           continue;
         }
 
+        if (provision.type === "constitutional_reform") {
+          provisionsResolved.push({
+            legislationTypeName: "Constitutional Reform",
+            proposed: { name: CONSTITUTIONAL_REFORM_LABELS[provision.targetGovernmentType] },
+            effectDirection: 0,
+            directionLabel: "Center",
+          });
+          continue;
+        }
+
         if (provision.type === "central_bank_independence") {
           provisionsResolved.push({
             legislationTypeName: "Central Bank Independence",
@@ -752,7 +764,7 @@ export function billToDetail(
       COUNTRY_CONFIGS[resolvedCountryId]?.governmentType,
       billHasNatPrivProvision(bill.provisions),
       billHasDeclareWar(bill.provisions),
-      Boolean(bill.usPresidentialAmendment)
+      Boolean(bill.usPresidentialAmendment) || billHasConstitutionalReform(bill.provisions)
     ),
     title: bill.title,
     summary: bill.summary,

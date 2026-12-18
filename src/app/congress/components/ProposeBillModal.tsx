@@ -43,6 +43,7 @@ import {
   validateRows as validateEmbargoRows,
   type EmbargoProvisionInput,
 } from "@/components/bills/embargoProvisionTypes";
+import type { ConstitutionalReformTarget } from "@/lib/db/types/legislation";
 import type { ChamberTab } from "./CongressConstants";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { useEnabledCountryIds } from "@/lib/hooks/useEnabledCountryIds";
@@ -271,6 +272,9 @@ function useLegacyProposeBillModalContext({
   const [votingAge, setVotingAge] = useState(18);
   const [includeRegAccess, setIncludeRegAccess] = useState(false);
   const [registrationAccess, setRegistrationAccess] = useState(0);
+  const [includeConstitutionalReform, setIncludeConstitutionalReform] = useState(false);
+  const [constitutionalReformTarget, setConstitutionalReformTarget] =
+    useState<ConstitutionalReformTarget>("parliamentaryRepublic");
   // Union ban (player suggestion #93): "bias" = the slider law; "ban"/"repeal_ban"
   // are standalone actions that leave the bias untouched at enactment.
   const [unionLawAction, setUnionLawAction] = useState<"bias" | "ban" | "repeal_ban">("bias");
@@ -377,7 +381,9 @@ function useLegacyProposeBillModalContext({
 
   // Standalone provisions (electoral law, treaty) consume a MAX_PROVISIONS slot, so policy provisions get the remainder or the body schema rejects the bill.
   const standaloneProvisionCount =
-    (isElectoralCat && (includeVotingAge || includeRegAccess) ? 1 : 0) + (includeTreaty ? 1 : 0);
+    (isElectoralCat && (includeVotingAge || includeRegAccess) ? 1 : 0) +
+    (isElectoralCat && includeConstitutionalReform ? 1 : 0) +
+    (includeTreaty ? 1 : 0);
   const maxPolicyProvisions = Math.max(0, MAX_PROVISIONS - standaloneProvisionCount);
 
   const provisionCountForInfluenceCost = isCustomCat
@@ -566,9 +572,10 @@ function useLegacyProposeBillModalContext({
         });
       }
     } else {
-      const policyProvisions = includeTreaty
-        ? provisions.filter((p) => p.legislationTypeId.trim())
-        : provisions;
+      const policyProvisions =
+        standaloneProvisionCount > 0
+          ? provisions.filter((p) => p.legislationTypeId.trim())
+          : provisions;
       const valid = policyProvisions.every((p) => p.legislationTypeId.trim());
       if (!valid) {
         setError("Each provision must have a legislation type selected.");
@@ -634,6 +641,12 @@ function useLegacyProposeBillModalContext({
           ...(includeRegAccess ? { registrationAccess } : {}),
         });
       }
+      if (isElectoralCat && includeConstitutionalReform) {
+        provisionPayload.push({
+          type: "constitutional_reform",
+          targetGovernmentType: constitutionalReformTarget,
+        });
+      }
     }
 
     setLoading(true);
@@ -686,6 +699,7 @@ function useLegacyProposeBillModalContext({
       canDecideTreaty,
       cat,
       categoriesError,
+      constitutionalReformTarget,
       countryId,
       currentPolicies,
       embargoRows,
@@ -695,6 +709,7 @@ function useLegacyProposeBillModalContext({
       error,
       handleSubmit,
       hasActiveBill,
+      includeConstitutionalReform,
       includeRegAccess,
       includeUnionLaw,
       includeVotingAge,
@@ -722,7 +737,9 @@ function useLegacyProposeBillModalContext({
       selectedProposalWarning,
       setBillChamber,
       setCat,
+      setConstitutionalReformTarget,
       setEmbargoRows,
+      setIncludeConstitutionalReform,
       setIncludeRegAccess,
       setIncludeUnionLaw,
       setIncludeVotingAge,
