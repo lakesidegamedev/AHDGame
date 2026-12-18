@@ -502,6 +502,8 @@ export interface CorporationDetail {
     outstandingBondDebt: number;
     parentLiquidCapital: number;
     parentLiquidCurrencyCode: string;
+    /** A group merger or sector transfer is in flight for this company or its parent. */
+    mergeBlockedByPendingGroupTransition?: boolean;
   } | null;
   /** Subsidiary corporations (feature-gated). This corp is a formalized subsidiary. */
   isFormalizedSubsidiary?: boolean;

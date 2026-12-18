@@ -21,6 +21,7 @@ interface HostileTakeoverCardProps {
   outstandingBondDebt: number;
   parentLiquidCapital: number;
   parentLiquidCurrencyCode: string;
+  mergeBlockedByPendingGroupTransition?: boolean;
   onMerged: () => void;
   onBondPayoff?: () => void;
 }
@@ -33,6 +34,7 @@ export function HostileTakeoverCard({
   outstandingBondDebt,
   parentLiquidCapital,
   parentLiquidCurrencyCode,
+  mergeBlockedByPendingGroupTransition = false,
   onMerged,
   onBondPayoff,
 }: HostileTakeoverCardProps) {
@@ -139,16 +141,24 @@ export function HostileTakeoverCard({
             per share).
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void handleMerge()}
-          disabled={busy || outstandingBonds > 0}
-          className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-body-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
-          title={outstandingBonds > 0 ? "Outstanding bonds must be resolved first" : undefined}
-        >
-          {busy ? "Working…" : "Merge corporation"}
-        </button>
+        {!mergeBlockedByPendingGroupTransition && (
+          <button
+            type="button"
+            onClick={() => void handleMerge()}
+            disabled={busy || outstandingBonds > 0}
+            className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-body-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
+            title={outstandingBonds > 0 ? "Outstanding bonds must be resolved first" : undefined}
+          >
+            {busy ? "Working…" : "Merge corporation"}
+          </button>
+        )}
       </div>
+      {mergeBlockedByPendingGroupTransition && (
+        <p className="text-body-sm text-muted">
+          A group merger or sector transfer is already in progress for this company. Wait for it to
+          settle before merging.
+        </p>
+      )}
       {err && <p className="text-body-sm text-error">{err}</p>}
 
       {outstandingBonds > 0 && (

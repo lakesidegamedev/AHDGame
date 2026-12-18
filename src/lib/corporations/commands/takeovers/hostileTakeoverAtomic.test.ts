@@ -190,3 +190,71 @@ it("persists a new referral while refusing to execute the takeover", async () =>
     0, 0,
   ]);
 });
+
+const PENDING_MERGE_TRANSITION = (fromCorpId: string, toCorpId: string) => ({
+  id: "597b9a8f-0726-4a5a-9964-419519104e28",
+  kind: "merge" as const,
+  fromCorpId,
+  toCorpId,
+  fromName: "Synthetic target",
+  toName: "Synthetic acquirer",
+  dealMode: "cash" as const,
+  twoBanks: false,
+  startedTurn: 10,
+  endsTurn: 34,
+  totalTurns: 24,
+  marginPenaltyPts: -10,
+  upfrontFeeAnchor: 1000,
+  buyoutPaidAnchor: 0,
+  advisoryPerTurnAnchor: 10,
+});
+
+it("refuses a hostile takeover while the parent has a timed group merger in flight", async () => {
+  const f = fixture();
+  await f.memory.collection("corporations").updateOne(
+    { _id: f.parentId },
+    {
+      $set: {
+        pendingGroupTransitions: [
+          PENDING_MERGE_TRANSITION(f.targetId.toHexString(), f.parentId.toHexString()),
+        ],
+      },
+    }
+  );
+  vi.mocked(getDb).mockResolvedValue(f.db);
+  const response = await runHostileTakeover(f.request(), { params: Promise.resolve({ id: "1" }) });
+  expect(response.status, JSON.stringify(await response.clone().json())).toBe(409);
+  expect((await response.json()).error).toBe(
+    "One of these corporations already has a merger or sector transfer in progress."
+  );
+  expect(f.memory.collection("corporations").docs).toHaveLength(2);
+  expect((await f.db.collection("corporations").findOne({ _id: f.parentId }))!.liquidCapital).toBe(
+    10000
+  );
+  expect((await f.db.collection("characters").findOne({ _id: f.holderId }))!.cashOnHand).toBe(0);
+});
+
+it("refuses a hostile takeover when another corporation holds a transition covering the parent", async () => {
+  const f = fixture();
+  await f.memory.collection("corporations").insertOne({
+    _id: new ObjectId(),
+    sequentialId: 3,
+    userId: new ObjectId(),
+    name: "Synthetic group parent",
+    countryId: "US",
+    headquartersState: "TX",
+    liquidCurrencyCode: "USD",
+    liquidCapital: 0,
+    totalShares: 100,
+    sharePrice: 1,
+    publicFloat: 0,
+    shareholders: [],
+    pendingGroupTransitions: [
+      PENDING_MERGE_TRANSITION(f.parentId.toHexString(), "6b114f2f0ee304cd1ab888ef"),
+    ],
+  });
+  vi.mocked(getDb).mockResolvedValue(f.db);
+  const response = await runHostileTakeover(f.request(), { params: Promise.resolve({ id: "1" }) });
+  expect(response.status, JSON.stringify(await response.clone().json())).toBe(409);
+  expect(f.memory.collection("corporations").docs).toHaveLength(3);
+});

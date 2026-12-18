@@ -36,6 +36,7 @@ import {
 import { spinOffCooldownTurnsRemaining } from "@/lib/corporations/subsidiaries/constants";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { hasPendingGroupTransitionBetween } from "@/lib/corporations/subsidiaries/groupTransitionGuard";
 
 async function buildHostileTakeoverEligibility(
   db: Db,
@@ -73,6 +74,9 @@ async function buildHostileTakeoverEligibility(
       const parentCurrency = parentCorp
         ? (COUNTRY_CURRENCY_MAP[parentCorp.countryId] ?? "USD")
         : "USD";
+      const mergeBlockedByPendingGroupTransition = parentCorp
+        ? await hasPendingGroupTransitionBetween(db, parentCorp, corporation)
+        : false;
 
       return {
         parentCorporationId: mc._id.toString(),
@@ -81,6 +85,7 @@ async function buildHostileTakeoverEligibility(
         outstandingBondDebt,
         parentLiquidCapital: parentLiquidAnchor,
         parentLiquidCurrencyCode: parentCurrency,
+        mergeBlockedByPendingGroupTransition,
       };
     }
   }

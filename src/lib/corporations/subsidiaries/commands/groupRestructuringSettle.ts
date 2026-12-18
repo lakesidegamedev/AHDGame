@@ -147,7 +147,13 @@ async function abortTransition(
 
   await corps.updateOne(
     { _id: parent._id },
-    { $pull: { pendingGroupTransitions: { id: tr.id } }, $set: { updatedAt: now } }
+    {
+      $pull: {
+        pendingGroupTransitions: { id: tr.id },
+        groupAdvisorySchedules: { id: tr.id },
+      },
+      $set: { updatedAt: now },
+    }
   );
   if (penaltyIds.length > 0) {
     await corps.updateMany(
