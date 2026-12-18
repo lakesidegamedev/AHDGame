@@ -238,6 +238,7 @@ export interface User {
   patreonExpiresAt?: Date | null;
   patreonSince?: Date;
   patreonUserId?: string;
+  appleOriginalTransactionId?: string;
   adsDisabled?: boolean;
   patreonAdPreference?: PatreonAdPreference;
   /** Banner ads this account has chosen not to see. */
