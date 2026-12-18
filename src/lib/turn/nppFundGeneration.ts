@@ -9,7 +9,7 @@ import { withTurnValueSettlement } from "./withTurnValueSettlement";
 import { loadCampaignPriceLevel } from "@/lib/campaigns/campaignCurrency";
 
 import type { Db, ObjectId } from "mongodb";
-import type { NPP, State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types";
 import { projectNppGeneration, calculateTaxAmount } from "@/lib/utils/fundGeneration";
 import {
   campaignAnchorToLocal,
@@ -34,15 +34,7 @@ import { getNppsCollection } from "@/lib/db/collections/npps";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
-/*
- * NPPs receive 2 action points per turn (vs. 3+ for player characters). The
- * reduced rate models that NPPs are autonomous agents without direct player
- * investment — they act less frequently and with less intensity. The 100-point
- * cap (half the player cap of 200) keeps NPP action stockpiles manageable and
- * prevents NPPs from accumulating enough points to dominate expensive actions
- * if left unprocessed for multiple turns.
- */
-const BATCH_SIZE = 100;
+// NPPs receive 2 action points per turn (capped at 100) to keep autonomous stockpiles bounded.
 
 export interface NppFundGenerationResult {
   nppsProcessed: number;
@@ -76,48 +68,75 @@ async function processNppFundGenerationInTransaction(
   //
   // This is the resource half of difficulty, disclosed as a resource bonus. The
   // behaviour half lives in singleplayerDifficulty/rules/behavior.ts.
-  const [difficulty, campaignRates, priceLevel, stateMap, parties, statePartyOrgs, characters] =
-    await Promise.all([
-      loadSingleplayerDifficulty(db),
-      loadCampaignCurrencyRates(db),
-      loadCampaignPriceLevel(db),
-      preloadedStateMap ??
-        getStatesCollection(db).then(
-          async (collection) =>
-            new Map(
-              (
-                await collection
-                  .find({}, { projection: { _id: 1, countryId: 1, population: 1 } })
-                  .toArray()
-              ).map((state) => [state._id, state])
-            )
-        ),
-      getPoliticalPartiesCollection(db).then((collection) =>
-        collection
-          .find(
-            {},
-            {
-              projection: {
-                _id: 1,
-                countryId: 1,
-                sequentialId: 1,
-                nationalTaxRate: 1,
-                name: 1,
-              },
-            }
+  const [
+    difficulty,
+    campaignRates,
+    priceLevel,
+    stateMap,
+    parties,
+    statePartyOrgs,
+    characters,
+    npps,
+  ] = await Promise.all([
+    loadSingleplayerDifficulty(db),
+    loadCampaignCurrencyRates(db),
+    loadCampaignPriceLevel(db),
+    preloadedStateMap ??
+      getStatesCollection(db).then(
+        async (collection) =>
+          new Map(
+            (
+              await collection
+                .find({}, { projection: { _id: 1, countryId: 1, population: 1 } })
+                .toArray()
+            ).map((state) => [state._id, state])
           )
-          .toArray()
       ),
-      statePartyOrgCollection(db)
-        .find({}, { projection: { _id: 1, countryId: 1, stateId: 1, partyId: 1, stateTaxRate: 1 } })
-        .toArray(),
-      getCharactersCollection(db).then((collection) =>
-        collection
-          .find({ party: { $ne: "independent" } })
-          .project<{ homeState: string; party: string }>({ _id: 0, homeState: 1, party: 1 })
-          .toArray()
-      ),
-    ]);
+    getPoliticalPartiesCollection(db).then((collection) =>
+      collection
+        .find(
+          {},
+          {
+            projection: {
+              _id: 1,
+              countryId: 1,
+              sequentialId: 1,
+              nationalTaxRate: 1,
+              name: 1,
+            },
+          }
+        )
+        .toArray()
+    ),
+    statePartyOrgCollection(db)
+      .find({}, { projection: { _id: 1, countryId: 1, stateId: 1, partyId: 1, stateTaxRate: 1 } })
+      .toArray(),
+    getCharactersCollection(db).then((collection) =>
+      collection
+        .find({ party: { $ne: "independent" } })
+        .project<{ homeState: string; party: string }>({ _id: 0, homeState: 1, party: 1 })
+        .toArray()
+    ),
+    // Technocrat NPPs (e.g. autonomous central-bank chairs) are excluded via
+    // isTechnocrat: { $ne: true } — they don't generate political campaign funds.
+    getNppsCollection(db).then((collection) =>
+      collection
+        .find(
+          { retiredAt: null, isTechnocrat: { $ne: true } },
+          {
+            projection: {
+              homeState: 1,
+              countryId: 1,
+              funds: 1,
+              donorBaseLevel: 1,
+              party: 1,
+              actionPoints: 1,
+            },
+          }
+        )
+        .toArray()
+    ),
+  ]);
   const tuning = singleplayerNppTuning(difficulty);
   const partyBySequentialId = new Map(
     parties.map((p) => [`${p.countryId ?? "US"}:${p.sequentialId}`, p])
@@ -134,148 +153,105 @@ async function processNppFundGenerationInTransaction(
   const stateTreasuryUpdates = new Map<string, number>();
   const statePartiesToSetDefaultTax = new Set<string>();
 
-  // Technocrat NPPs (e.g. autonomous central-bank chairs) are excluded via
-  // isTechnocrat: { $ne: true } — they don't generate political campaign funds.
-  const cursor = (await getNppsCollection(db)).find(
-    { retiredAt: null, isTechnocrat: { $ne: true } },
-    {
-      projection: {
-        homeState: 1,
-        countryId: 1,
-        funds: 1,
-        donorBaseLevel: 1,
-        party: 1,
-        actionPoints: 1,
-      },
-    }
-  );
-  let batch: NPP[] = [];
-
-  const processBatch = async (npps: NPP[]) => {
-    const nppOps: {
-      updateOne: {
-        filter: { _id: ObjectId };
-        update: {
-          $inc: { funds: number };
-          $set: { actionPoints: number; lastActionProcessedTurn: number };
-        };
+  const nppOps: {
+    updateOne: {
+      filter: { _id: ObjectId };
+      update: {
+        $inc: { funds: number };
+        $set: { actionPoints: number; lastActionProcessedTurn: number };
       };
-    }[] = [];
+    };
+  }[] = [];
+  const finite = (v: number | undefined | null) => (Number.isFinite(v) ? (v as number) : 0);
 
-    for (const npp of npps) {
-      const state = stateMap.get(npp.homeState);
-      if (!state) continue;
+  for (const npp of npps) {
+    const state = stateMap.get(npp.homeState);
+    if (!state) continue;
 
-      const finite = (v: number | undefined | null) => (Number.isFinite(v) ? (v as number) : 0);
-      // npp.funds is stored in LOCAL home currency. NPP funds are decoupled from
-      // live forex: the anchor generation is denominated to local at the frozen
-      // world-seeded currency basis (US ×1.0). To keep the diminishing-returns soft
-      // cap triggering at the same economic scale in every country, feed the
-      // curve the ANCHOR-EQUIVALENT balance (localFunds ÷ rate).
-      const rate = campaignLocalRate(npp.countryId ?? "US", campaignRates);
-      const currentFundsLocal = finite(npp.funds);
-      const currentFundsAnchor = currentFundsLocal / (rate * priceLevel);
-      const donorBaseLevel = finite(npp.donorBaseLevel);
-      const grossAnchor = projectNppGeneration({
-        population: state.population,
-        donorBaseLevel,
-        currentFundsLocal: currentFundsAnchor,
-        // This phase early-returns when the economy is disabled, so it only
-        // reaches here when enabled.
-        nppEconomyEnabled: true,
-      });
-      const grossFundsLocal =
-        campaignAnchorToLocal(grossAnchor * priceLevel, npp.countryId ?? "US", campaignRates) *
-        tuning.fundMultiplier;
+    // npp.funds is stored in LOCAL home currency. Feed the diminishing-returns
+    // curve the anchor-equivalent balance (localFunds / (rate * priceLevel)).
+    const rate = campaignLocalRate(npp.countryId ?? "US", campaignRates);
+    const currentFundsLocal = finite(npp.funds);
+    const currentFundsAnchor = currentFundsLocal / (rate * priceLevel);
+    const donorBaseLevel = finite(npp.donorBaseLevel);
+    const grossAnchor = projectNppGeneration({
+      population: state.population,
+      donorBaseLevel,
+      currentFundsLocal: currentFundsAnchor,
+      nppEconomyEnabled: true,
+    });
+    const grossFundsLocal =
+      campaignAnchorToLocal(grossAnchor * priceLevel, npp.countryId ?? "US", campaignRates) *
+      tuning.fundMultiplier;
 
-      const currentActions = finite(npp.actionPoints);
-      const newActions = Math.min(
-        tuning.actionPointCap,
-        currentActions + tuning.actionPointsPerTurn
-      );
+    const currentActions = finite(npp.actionPoints);
+    const newActions = Math.min(tuning.actionPointCap, currentActions + tuning.actionPointsPerTurn);
 
-      let stateTaxAmountLocal = 0;
-      let nationalTaxAmountLocal = 0;
+    let stateTaxAmountLocal = 0;
+    let nationalTaxAmountLocal = 0;
 
-      if (npp.party !== "independent") {
-        const partyKey = `${npp.countryId ?? "US"}:${npp.party}`;
-        const party = partyBySequentialId.get(partyKey);
-        const nationalTaxRate = party?.nationalTaxRate ?? 0;
+    if (npp.party !== "independent") {
+      const partyKey = `${npp.countryId ?? "US"}:${npp.party}`;
+      const party = partyBySequentialId.get(partyKey);
+      const nationalTaxRate = party?.nationalTaxRate ?? 0;
 
-        const statePartyKey = `${npp.homeState}_${npp.party}`;
-        const stateParty = statePartyMap.get(statePartyKey);
-        const hasPlayersInStateParty = statePartiesWithPlayers.has(statePartyKey);
-        const currentTaxRate = stateParty?.stateTaxRate ?? 0;
+      const statePartyKey = `${npp.homeState}_${npp.party}`;
+      const stateParty = statePartyMap.get(statePartyKey);
+      const hasPlayersInStateParty = statePartiesWithPlayers.has(statePartyKey);
+      const currentTaxRate = stateParty?.stateTaxRate ?? 0;
 
-        let stateTaxRate = currentTaxRate;
-        if (!hasPlayersInStateParty && currentTaxRate === 0) {
-          stateTaxRate = DEFAULT_NPP_STATE_TAX_RATE;
-          if (stateParty) {
-            statePartiesToSetDefaultTax.add(statePartyKey);
-          }
-        }
-
-        // Tax computed against local income → local tax amount → credited to
-        // local-denominated party treasury. All same currency.
-        stateTaxAmountLocal = calculateTaxAmount(grossFundsLocal, stateTaxRate);
-        nationalTaxAmountLocal = calculateTaxAmount(grossFundsLocal, nationalTaxRate);
-
-        if (stateTaxAmountLocal > 0) {
-          stateTreasuryUpdates.set(
-            statePartyKey,
-            (stateTreasuryUpdates.get(statePartyKey) ?? 0) + stateTaxAmountLocal
-          );
-        }
-
-        if (nationalTaxAmountLocal > 0 && party) {
-          const key = String(party._id);
-          const existing = nationalTreasuryUpdates.get(key);
-          nationalTreasuryUpdates.set(key, {
-            amount: (existing?.amount ?? 0) + nationalTaxAmountLocal,
-            _id: party._id,
-          });
+      let stateTaxRate = currentTaxRate;
+      if (!hasPlayersInStateParty && currentTaxRate === 0) {
+        stateTaxRate = DEFAULT_NPP_STATE_TAX_RATE;
+        if (stateParty) {
+          statePartiesToSetDefaultTax.add(statePartyKey);
         }
       }
 
-      const netFundsLocal = grossFundsLocal - stateTaxAmountLocal - nationalTaxAmountLocal;
+      stateTaxAmountLocal = calculateTaxAmount(grossFundsLocal, stateTaxRate);
+      nationalTaxAmountLocal = calculateTaxAmount(grossFundsLocal, nationalTaxRate);
 
-      totalGenerated += grossFundsLocal;
-      totalStateTax += stateTaxAmountLocal;
-      totalNationalTax += nationalTaxAmountLocal;
+      if (stateTaxAmountLocal > 0) {
+        stateTreasuryUpdates.set(
+          statePartyKey,
+          (stateTreasuryUpdates.get(statePartyKey) ?? 0) + stateTaxAmountLocal
+        );
+      }
 
-      nppOps.push({
-        updateOne: {
-          filter: { _id: npp._id },
-          update: {
-            $inc: { funds: netFundsLocal },
-            $set: { actionPoints: newActions, lastActionProcessedTurn: currentTurn },
-          },
+      if (nationalTaxAmountLocal > 0 && party) {
+        const key = String(party._id);
+        const existing = nationalTreasuryUpdates.get(key);
+        nationalTreasuryUpdates.set(key, {
+          amount: (existing?.amount ?? 0) + nationalTaxAmountLocal,
+          _id: party._id,
+        });
+      }
+    }
+
+    const netFundsLocal = grossFundsLocal - stateTaxAmountLocal - nationalTaxAmountLocal;
+
+    totalGenerated += grossFundsLocal;
+    totalStateTax += stateTaxAmountLocal;
+    totalNationalTax += nationalTaxAmountLocal;
+
+    nppOps.push({
+      updateOne: {
+        filter: { _id: npp._id },
+        update: {
+          $inc: { funds: netFundsLocal },
+          $set: { actionPoints: newActions, lastActionProcessedTurn: currentTurn },
         },
-      });
-    }
-
-    if (nppOps.length > 0) {
-      await (await getNppsCollection(db)).bulkWrite(nppOps);
-    }
-
-    nppsProcessed += nppOps.length;
-  };
-
-  for await (const npp of cursor) {
-    batch.push(npp);
-    if (batch.length >= BATCH_SIZE) {
-      await processBatch(batch);
-      batch = [];
-    }
+      },
+    });
   }
 
-  if (batch.length > 0) {
-    await processBatch(batch);
+  if (nppOps.length > 0) {
+    await (await getNppsCollection(db)).bulkWrite(nppOps, { ordered: false });
+    nppsProcessed = nppOps.length;
   }
 
   const partyDuesTxEntries: Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged">[] = [];
-  const nationalTreasuryTxEntries: BulkTreasuryTransactionArgs[] = [];
-  const stateTreasuryTxEntries: BulkTreasuryTransactionArgs[] = [];
+  const treasuryTxEntries: BulkTreasuryTransactionArgs[] = [];
   const now = new Date();
 
   if (nationalTreasuryUpdates.size > 0) {
@@ -285,14 +261,14 @@ async function processNppFundGenerationInTransaction(
         update: { $inc: { treasury: amount } },
       },
     }));
-    await (await getPoliticalPartiesCollection(db)).bulkWrite(partyOps);
+    await (await getPoliticalPartiesCollection(db)).bulkWrite(partyOps, { ordered: false });
 
     const partyById = new Map(parties.map((p) => [String(p._id), p]));
     for (const { amount, _id } of nationalTreasuryUpdates.values()) {
       const party = partyById.get(String(_id));
       if (!party) continue;
 
-      nationalTreasuryTxEntries.push({
+      treasuryTxEntries.push({
         countryId: (party.countryId ?? "US") as BulkTreasuryTransactionArgs["countryId"],
         partyId: String(party.sequentialId),
         holderType: "party",
@@ -322,23 +298,36 @@ async function processNppFundGenerationInTransaction(
         meta: { scope: "national", source: "npp_national_tax" },
       });
     }
-    await emitTreasuryTransactionsBulk(db, nationalTreasuryTxEntries);
   }
 
-  if (stateTreasuryUpdates.size > 0) {
-    const statePartyOps = [...stateTreasuryUpdates.entries()].map(([statePartyKey, amount]) => ({
-      updateOne: {
-        filter: { _id: statePartyKey },
-        update: { $inc: { treasury: amount } },
-      },
-    }));
-    await statePartyOrgCollection(db).bulkWrite(statePartyOps);
+  const statePartyKeysToUpdate = new Set([
+    ...stateTreasuryUpdates.keys(),
+    ...statePartiesToSetDefaultTax,
+  ]);
+  if (statePartyKeysToUpdate.size > 0) {
+    const statePartyOps = [...statePartyKeysToUpdate].map((statePartyKey) => {
+      const amount = stateTreasuryUpdates.get(statePartyKey) ?? 0;
+      const setDefaultTax = statePartiesToSetDefaultTax.has(statePartyKey);
+      const update: {
+        $inc?: { treasury: number };
+        $set?: { stateTaxRate: number };
+      } = {};
+      if (amount > 0) update.$inc = { treasury: amount };
+      if (setDefaultTax) update.$set = { stateTaxRate: DEFAULT_NPP_STATE_TAX_RATE };
+      return {
+        updateOne: {
+          filter: { _id: statePartyKey },
+          update,
+        },
+      };
+    });
+    await statePartyOrgCollection(db).bulkWrite(statePartyOps, { ordered: false });
 
     for (const [statePartyKey, amount] of stateTreasuryUpdates.entries()) {
       const sp = statePartyMap.get(statePartyKey);
       if (!sp) continue;
 
-      stateTreasuryTxEntries.push({
+      treasuryTxEntries.push({
         countryId: (sp.countryId ?? "US") as BulkTreasuryTransactionArgs["countryId"],
         partyId: sp.partyId,
         holderType: "state_party",
@@ -373,22 +362,15 @@ async function processNppFundGenerationInTransaction(
         },
       });
     }
-    await emitTreasuryTransactionsBulk(db, stateTreasuryTxEntries);
+  }
+
+  if (treasuryTxEntries.length > 0) {
+    await emitTreasuryTransactionsBulk(db, treasuryTxEntries);
   }
 
   if (partyDuesTxEntries.length > 0) {
     const thresholds = await loadTxThresholds(db);
     await emitTxBulk(db, partyDuesTxEntries, thresholds);
-  }
-
-  if (statePartiesToSetDefaultTax.size > 0) {
-    const taxRateOps = [...statePartiesToSetDefaultTax].map((statePartyKey) => ({
-      updateOne: {
-        filter: { _id: statePartyKey },
-        update: { $set: { stateTaxRate: DEFAULT_NPP_STATE_TAX_RATE } },
-      },
-    }));
-    await statePartyOrgCollection(db).bulkWrite(taxRateOps);
   }
 
   return { nppsProcessed, totalGenerated, totalStateTax, totalNationalTax };

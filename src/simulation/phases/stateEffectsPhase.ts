@@ -169,28 +169,31 @@ function startEarlyStateWork(
   let tiers: ReturnType<typeof loadCountryTiers> | undefined;
   const countryTiers = () => (tiers ??= loadCountryTiers(db));
   const uk = runBudget("regionalBudgetProcessing", async () => {
-    const tiers = await countryTiers();
-    const countries = (await getRegisteredCountryIds(db)).filter(
+    const [tiers, registeredCountryIds] = await Promise.all([
+      countryTiers(),
+      getRegisteredCountryIds(db),
+    ]);
+    const countries = registeredCountryIds.filter(
       (id): id is "UK" | "SCO" | "WAL" =>
         (countryHasFeature("ukTurn", id) ||
           countryHasFeature("scoTurn", id) ||
           countryHasFeature("walTurn", id)) &&
         tiers.tierOf(id) !== "background"
     );
-    let regionsProcessed = 0;
-    for (const country of countries) {
-      const result = await processRegionalBudgets(
-        db,
-        newTurn,
-        regionalBudgetCadence,
-        true,
-        resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).legislation === "v2",
-        typeof gameState.resetWorldId === "string" ? gameState.resetWorldId : undefined,
-        country
-      );
-      regionsProcessed += result.regionsProcessed;
-    }
-    return { regionsProcessed };
+    const results = await Promise.all(
+      countries.map((country) =>
+        processRegionalBudgets(
+          db,
+          newTurn,
+          regionalBudgetCadence,
+          true,
+          resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).legislation === "v2",
+          typeof gameState.resetWorldId === "string" ? gameState.resetWorldId : undefined,
+          country
+        )
+      )
+    );
+    return { regionsProcessed: results.reduce((sum, r) => sum + r.regionsProcessed, 0) };
   });
   const runLaenderBudgets = () =>
     runBudget("deRegionalBudgetProcessing", async () => {
@@ -758,22 +761,24 @@ export async function executeStateEffectsAndNationalAggregation(
     regionsProcessed: economicModelResult?.regionsProcessed ?? 0,
   };
 
-  if (gameState.forexEnabled) {
-    const tradeGrowthResult = await runtime.runPhase("tradeGrowthMirror", () =>
-      mirrorTradeGrowth(db)
-    );
-    if (tradeGrowthResult) {
-      phaseResults.tradeGrowthMirror = tradeGrowthResult;
-    }
-  } else {
-    await runtime.markPhaseSkipped(
-      "tradeGrowthMirror",
-      "featureDisabled",
-      "Skipped because the forex system is disabled."
-    );
+  // Disjoint writes: tradeGrowthMirror writes centralBanks.tradeGrowth (from
+  // federalBudget.economicFactors.tradeGrowth); inflationRecalc writes
+  // federalBudget inflationRate/householdPriceIndex and never reads tradeGrowth.
+  const [tradeGrowthResult] = await Promise.all([
+    gameState.forexEnabled
+      ? runtime.runPhase("tradeGrowthMirror", () => mirrorTradeGrowth(db))
+      : runtime
+          .markPhaseSkipped(
+            "tradeGrowthMirror",
+            "featureDisabled",
+            "Skipped because the forex system is disabled."
+          )
+          .then(() => null),
+    runtime.runPhase("inflationRecalc", () => recalculateInflationPerTurn(db, newTurn)),
+  ]);
+  if (tradeGrowthResult) {
+    phaseResults.tradeGrowthMirror = tradeGrowthResult;
   }
-
-  await runtime.runPhase("inflationRecalc", () => recalculateInflationPerTurn(db, newTurn));
 
   // Command-economy macro state (monetary overhang, shortage, black-market
   // premium, second economy). Self-gates on commandEconomyEnabled; no-op for
