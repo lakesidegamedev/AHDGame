@@ -168,7 +168,6 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
         overnightRepoBalance: 1,
         externalBroadMoney: 1,
       })
-      .batchSize(500)
       .toArray(),
     getGameStateCollection(db).then((collection) =>
       collection.findOne(
@@ -277,9 +276,9 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
                   "economicFactors.offTargetInflationStreak": 1,
                   gdp: 1,
                 },
+                batchSize: 500,
               }
             )
-            .batchSize(500)
             .toArray()
         )
       : Promise.resolve([]),
@@ -287,9 +286,11 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
       ? macroMetricsCollection(db)
           .find(
             { _id: { $in: [...nationalDocIdSet] } },
-            { projection: { "economic.gdpGrowth.value": 1, "economic.unemploymentRate.value": 1 } }
+            {
+              projection: { "economic.gdpGrowth.value": 1, "economic.unemploymentRate.value": 1 },
+              batchSize: 500,
+            }
           )
-          .batchSize(500)
           .toArray()
       : Promise.resolve([]),
     nppCountries.length > 0
@@ -305,71 +306,68 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
                   outputTrendGrowth: 1,
                   realOutputStartTurn: 1,
                 },
+                batchSize: 500,
               }
             )
-            .batchSize(500)
             .toArray()
         )
       : Promise.resolve([]),
     nppCountries.length > 0 && nppAutonomyLevelAtLeast(autonomyLevel, NPP_ENGINE_LEVEL)
       ? safeFindArray(
-          exchangeRatesCollection(db)
-            .find(
-              { _id: { $in: nppCountries } },
-              {
-                projection: {
-                  rate: 1,
-                  baseRate: 1,
-                  hardPeg: 1,
-                  fxRegime: 1,
-                  interventionPolicy: 1,
-                  rateHistory: { $slice: -(FX_LOOKBACK_TURNS * 2) },
-                },
-              }
-            )
-            .batchSize(500)
+          exchangeRatesCollection(db).find(
+            { _id: { $in: nppCountries } },
+            {
+              projection: {
+                rate: 1,
+                baseRate: 1,
+                hardPeg: 1,
+                fxRegime: 1,
+                interventionPolicy: 1,
+                rateHistory: { $slice: -(FX_LOOKBACK_TURNS * 2) },
+              },
+              batchSize: 500,
+            }
+          )
         )
       : Promise.resolve([]),
     chairIds.length > 0
       ? safeFindArray(
-          nppsCollection<{ _id: ObjectId; name?: string }>(db)
-            .find({ _id: { $in: chairIds } }, { projection: { name: 1 } })
-            .batchSize(500)
+          nppsCollection<{ _id: ObjectId; name?: string }>(db).find(
+            { _id: { $in: chairIds } },
+            { projection: { name: 1 }, batchSize: 500 }
+          )
         )
       : Promise.resolve([]),
     toolkitBankCountries.length > 0 && autonomyEnabled
       ? safeFindArray(
-          bondsCollection(db)
-            .find(
-              {
-                issuerType: "sovereign",
-                countryId: { $in: toolkitBankCountries },
-                matured: false,
-                defaulted: false,
-                centralBankHoldings: { $gt: 0 },
-              },
-              { projection: { countryId: 1, centralBankHoldings: 1 } }
-            )
-            .batchSize(500)
+          bondsCollection(db).find(
+            {
+              issuerType: "sovereign",
+              countryId: { $in: toolkitBankCountries },
+              matured: false,
+              defaulted: false,
+              centralBankHoldings: { $gt: 0 },
+            },
+            { projection: { countryId: 1, centralBankHoldings: 1 }, batchSize: 500 }
+          )
         )
       : Promise.resolve([]),
     toolkitBankCountries.length > 0 && autonomyEnabled
       ? safeFindArray(
-          moneySupplySnapshotsCollection<MoneySupplySnapshot>(db)
-            .find(
-              {
-                turn: { $gte: Math.max(0, currentTurn - 2), $lte: currentTurn },
+          moneySupplySnapshotsCollection<MoneySupplySnapshot>(db).find(
+            {
+              turn: { $gte: Math.max(0, currentTurn - 2), $lte: currentTurn },
+            },
+            {
+              projection: {
+                currencyCode: 1,
+                turn: 1,
+                accountingVersion: 1,
+                annualizedM2GrowthPct: 1,
               },
-              {
-                projection: {
-                  currencyCode: 1,
-                  turn: 1,
-                  accountingVersion: 1,
-                  annualizedM2GrowthPct: 1,
-                },
-              }
-            )
-            .batchSize(500)
+              batchSize: 500,
+            }
+          )
         )
       : Promise.resolve([]),
   ]);

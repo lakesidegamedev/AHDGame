@@ -218,8 +218,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     }
   );
   const ratesRead = exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
-    .find({}, { projection: { currencyCode: 1, rate: 1 } })
-    .batchSize(500)
+    .find({}, { projection: { currencyCode: 1, rate: 1 }, batchSize: 500 })
     .toArray()
     .then((rates) => new Map(rates.map((rate) => [rate.currencyCode, rate.rate])));
   const couponReads = configRead.then(async (config) => {
@@ -248,9 +247,9 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
               ? { holders: 1, publicFloat: 1 }
               : {}),
           },
+          batchSize: 500,
         }
       )
-      .batchSize(500)
       .toArray()
   );
   const budgetRead = Promise.all([configRead, budgetSeed]).then(([config]) =>
@@ -262,9 +261,9 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
             config?.treasuryCashLedgerEnabled === true,
             normalizeFiscalScaleStage(config?.fiscalScaleStage)
           ),
+          batchSize: 500,
         }
       )
-      .batchSize(500)
       .toArray()
   );
   // The queue is unchanged by fiscal measurement and tax collection. Read
@@ -358,9 +357,9 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
                 "bankCharter.status": 1,
                 "bankCharter.currency": 1,
               },
+              batchSize: 500,
             }
           )
-          .batchSize(500)
           .toArray()
       : Promise.resolve([]);
   void corporationsPromise.catch(() => {});

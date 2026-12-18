@@ -229,22 +229,28 @@ async function runBankingTurn(
     // settlement stamps on the same document are most of its bytes and are
     // only read by the journal, under its own projection.
     corporationsCollection(db)
-      .find({ "bankCharter.status": "active" }, { projection: SETTLEMENT_HISTORY_EXCLUDED })
-      .batchSize(500)
+      .find(
+        { "bankCharter.status": "active" },
+        { projection: SETTLEMENT_HISTORY_EXCLUDED, batchSize: 500 }
+      )
       .toArray(),
     centralBanksCollection(db)
-      .find({})
-      .project({
-        _id: 1,
-        primeRate: 1,
-        inflationHistory: { $slice: -1 },
-        externalBroadMoney: 1,
-        chairInfamy: 1,
-        bankReserveRequirement: 1,
-        iorbRate: 1,
-        discountWindowSpreadPp: 1,
-      })
-      .batchSize(500)
+      .find(
+        {},
+        {
+          projection: {
+            _id: 1,
+            primeRate: 1,
+            inflationHistory: { $slice: -1 },
+            externalBroadMoney: 1,
+            chairInfamy: 1,
+            bankReserveRequirement: 1,
+            iorbRate: 1,
+            discountWindowSpreadPp: 1,
+          },
+          batchSize: 500,
+        }
+      )
       .toArray() as Promise<CbLite[]>,
   ]);
   const cbById = new Map<string, CbLite>();
@@ -383,9 +389,9 @@ async function runBankingTurn(
               strategyId: 1,
               sectorType: 1,
             },
+            batchSize: 500,
           }
         )
-        .batchSize(500)
         .toArray(),
       loadTxThresholds(db),
       loadWorldEraUnitScale(db),

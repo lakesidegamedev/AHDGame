@@ -216,9 +216,9 @@ function deferBondHistory({
                   "claim.anchorRate": 1,
                   bondAmountsAnchor: 1,
                 },
+                batchSize: 500,
               }
             )
-            .batchSize(500)
             .toArray();
           for (const row of rows) {
             const { claim } = row;
@@ -280,13 +280,11 @@ async function processBondTurnInScope(
             { issuerType: "sovereign", issuedAtTurn: turn, reconcile: { $ne: true } },
             { projection: { countryId: 1, totalIssued: 1 } }
           )
-          .batchSize(500)
           .toArray()
       : [],
     config?.treasuryCashLedgerEnabled === true && !poolLedgerContext
       ? exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
-          .find({}, { projection: { currencyCode: 1, rate: 1 } })
-          .batchSize(500)
+          .find({}, { projection: { currencyCode: 1, rate: 1 }, batchSize: 500 })
           .toArray()
       : null,
   ]);
@@ -353,11 +351,9 @@ async function processBondTurnInScope(
           primeRate: 1,
           monetaryAuthorityId: 1,
         })
-        .batchSize(500)
         .toArray(),
       indexFundsCollection<Document>(db)
-        .find({}, { projection: { anchorCurrencyCode: 1, name: 1 } })
-        .batchSize(500)
+        .find({}, { projection: { anchorCurrencyCode: 1, name: 1 }, batchSize: 500 })
         .toArray(),
       loadFrozenBondQuotes(db, turn, worldId, forexEnabled, gameState?.euroMonetaryUnion),
       config?.consumerInflationExpectationsEnabled === true
@@ -782,7 +778,7 @@ async function processBondTurnInScope(
           "corporations",
           turn,
           corpDeltaOps,
-          (tx, ops) => corporationsCollection(tx).bulkWrite(ops, { ordered: false }),
+          (tx, ops) => corporationsCollection(tx).bulkWrite(ops),
           CORPORATE_SETTLEMENT_LANES
         )
       : undefined,
@@ -792,7 +788,7 @@ async function processBondTurnInScope(
           "corporations-bank-coupons",
           turn,
           bankCouponOps,
-          (tx, ops) => corporationsCollection(tx).bulkWrite(ops, { ordered: false }),
+          (tx, ops) => corporationsCollection(tx).bulkWrite(ops),
           CORPORATE_SETTLEMENT_LANES
         )
       : undefined,
@@ -866,7 +862,6 @@ async function processBondTurnInScope(
               liquidCapital: 1,
               shareEscrowBalance: 1,
             })
-            .batchSize(500)
             .toArray();
 
           // Bonds-only escrow fallback: a corp that went negative on bond obligations
@@ -1215,9 +1210,9 @@ async function processBondTurnInScope(
               projection: forexEnabled
                 ? { _id: 1, name: 1, countryId: 1, homeCurrency: 1 }
                 : { _id: 1, name: 1 },
+              batchSize: 500,
             }
           )
-          .batchSize(500)
           .toArray();
   const charById = new Map(couponChars.map((char) => [char._id.toString(), char]));
   for (const [id, char] of charById) charNameById.set(id, char.name);

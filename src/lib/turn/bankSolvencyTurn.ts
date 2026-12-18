@@ -136,9 +136,8 @@ export async function processBankSolvencyTurn(
       },
       // Candidate filtering needs only the charter; the cohort's full docs are
       // loaded together once the candidates are known.
-      { projection: { bankCharter: 1 } }
+      { projection: { bankCharter: 1 }, batchSize: 500 }
     )
-    .batchSize(500)
     .toArray();
 
   const candidates: Corporation[] = [];
@@ -183,9 +182,9 @@ export async function processBankSolvencyTurn(
               bankPropBookRevision: 1,
               bankUnderwritingFunding: 1,
             },
+            batchSize: 500,
           }
         )
-        .batchSize(500)
         .toArray(),
     ]);
     const liveById = new Map(liveCorps.map((corp) => [corp._id.toString(), corp]));
@@ -236,12 +235,13 @@ export async function processBankSolvencyTurn(
         const peers = await (
           await getCorporationsCollection(db)
         )
-          .find({
-            "bankCharter.status": "active",
-            "bankCharter.type": { $in: ["retail", "universal"] },
-          })
-          .project({ _id: 1, bankCharter: 1 })
-          .batchSize(500)
+          .find(
+            {
+              "bankCharter.status": "active",
+              "bankCharter.type": { $in: ["retail", "universal"] },
+            },
+            { projection: { _id: 1, bankCharter: 1 }, batchSize: 500 }
+          )
           .toArray();
 
         for (const [currency, failedIds] of failedByCurrency) {
@@ -350,12 +350,13 @@ export async function processBankSolvencyTurn(
   const unresolved = await (
     await getCorporationsCollection(db)
   )
-    .find({
-      "bankCharter.status": "failed",
-      "bankCharter.depositorsResolvedTurn": { $exists: false },
-    })
-    .project({ _id: 1 })
-    .batchSize(500)
+    .find(
+      {
+        "bankCharter.status": "failed",
+        "bankCharter.depositorsResolvedTurn": { $exists: false },
+      },
+      { projection: { _id: 1 }, batchSize: 500 }
+    )
     .toArray();
 
   const resolutionStarted = Date.now();
