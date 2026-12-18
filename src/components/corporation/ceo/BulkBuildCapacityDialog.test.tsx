@@ -188,10 +188,12 @@ it("auto-quotes pre-selected sectors and supports High run preset including 100%
 
   // High run preset picks both Alabama (95% sold) and England (100% internal).
   fireEvent.click(screen.getByRole("button", { name: /High run/ }));
-  expect(screen.getByRole("button", { name: "Quote 2 sectors" })).toBeTruthy();
+  // The earlier quote stays on screen until the CEO requotes the new selection.
+  expect(screen.getByRole("button", { name: "Requote 2 sectors" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Build plants in/ })).toBeNull();
 });
 
-it("drops a stale quote when the selection or rule changes and shows server errors", async () => {
+it("drops the quote when the rule changes and shows server errors", async () => {
   const onRequest = vi.fn<BulkBuildRequestFn>(async () => ({
     ok: true,
     data: {
@@ -236,6 +238,59 @@ it("drops a stale quote when the selection or rule changes and shows server erro
   await waitFor(() => expect(screen.getByText("Corporation actions are paused")).toBeTruthy());
   expect(onRequest).toHaveBeenLastCalledWith(
     expect.objectContaining({ rule: { kind: "percent", percent: 25 } })
+  );
+});
+
+it("keeps the quote visible when a sector is deselected and requotes the new selection", async () => {
+  const costOf = (id: string) => (id === "s1" ? 300 : id === "s2" ? 200 : 100);
+  const stateOf = (id: string) => (id === "s1" ? "US-AL" : id === "s2" ? "US-CA" : "GB-ENG");
+  const onRequest = vi.fn<BulkBuildRequestFn>(async (body) => {
+    const ids = body.sectorIds ?? [];
+    return {
+      ok: true,
+      data: {
+        mode: "preview",
+        cashLocal: 1000,
+        readyCount: ids.length,
+        readyCostLocal: ids.reduce((sum, id) => sum + costOf(id), 0),
+        cashAfterLocal: 1000 - ids.reduce((sum, id) => sum + costOf(id), 0),
+        rows: ids.map((id) => row(id, stateOf(id), "ready", costOf(id))),
+      },
+    };
+  });
+  render(
+    <BulkBuildCapacityDialog
+      open
+      onClose={() => {}}
+      sectors={sectors}
+      homeCountry="US"
+      countryLabel={(c) => c}
+      fmt={(n) => `$${n}`}
+      cashLocal={1000}
+      onRequest={onRequest}
+      onApplied={() => {}}
+    />
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "All visible (3)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Quote 3 sectors" }));
+  await waitFor(() => expect(screen.getByText("3 of 3 sectors can be built")).toBeTruthy());
+
+  // Deselect California: every quoted cost stays visible so the CEO can compare them.
+  fireEvent.click(screen.getByLabelText("Select California Retail"));
+  expect(screen.getByText("$200")).toBeTruthy();
+  expect(screen.getByText("$300")).toBeTruthy();
+  expect(screen.queryByText("3 of 3 sectors can be built")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Build plants in 3 sectors" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Requote 2 sectors" }));
+  await waitFor(() =>
+    expect(onRequest).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mode: "preview", sectorIds: ["s3", "s1"] })
+    )
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Build plants in 2 sectors" })).toBeTruthy()
   );
 });
 
