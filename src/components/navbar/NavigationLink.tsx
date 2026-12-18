@@ -16,9 +16,6 @@ const NEXT_ONLY_PROPS = new Set([
   "onNavigate",
 ]);
 
-/** Account-relative destinations must resolve at click time, not during prefetch. */
-const MY_CORPORATION_REDIRECT = "/api/corporations/mine";
-
 export default function NavigationLink({
   showPageAlert = true,
   ...props
@@ -34,11 +31,7 @@ export default function NavigationLink({
       Object.entries(props).filter(([key]) => !NEXT_ONLY_PROPS.has(key))
     ) as ComponentProps<"a">;
     // This redirect endpoint must bypass the client router and its prefetch cache.
-    return (
-      <a {...anchorProps} href={MY_CORPORATION_REDIRECT}>
-        {children}
-      </a>
-    );
+    return <a {...anchorProps}>{children}</a>;
   }
   return <NextLink {...props}>{children}</NextLink>;
 }
