@@ -114,6 +114,14 @@ export default function MarketPositionPanel({
   const playerRivals = market.competitors.filter((c) => !c.isNpp);
   const nppRivals = market.competitors.filter((c) => c.isNpp);
   const nppShare = nppRivals.reduce((sum, c) => sum + c.marketShare, 0);
+  const dominantRival = market.competitors.reduce<Competitor | null>((top, comp) => {
+    if (!top || comp.marketShare > top.marketShare) return comp;
+    return top;
+  }, null);
+  const showDominantRivalNote =
+    dominantRival != null &&
+    Number.isFinite(dominantRival.marketShare) &&
+    dominantRival.marketShare >= 50;
 
   const sectorCurrency = COUNTRY_CURRENCY_MAP[(sector.countryId ?? "US") as CountryId] ?? "USD";
   const corpCurrency = (corporation.liquidCurrencyCode ?? sectorCurrency) as CurrencyCode;
@@ -291,6 +299,27 @@ export default function MarketPositionPanel({
           )}
         </div>
       </div>
+
+      {showDominantRivalNote && dominantRival && (
+        <p
+          className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-body-sm leading-snug text-foreground"
+          data-testid="market-dominant-rival-note"
+        >
+          <strong>Concentrated supply:</strong>{" "}
+          {dominantRival.corporationSequentialId != null || dominantRival.corporationId ? (
+            <Link
+              href={`/corporation/${dominantRival.corporationSequentialId ?? dominantRival.corporationId}`}
+              className="font-semibold text-primary hover:underline"
+            >
+              {dominantRival.corporationName}
+            </Link>
+          ) : (
+            <span className="font-semibold">{dominantRival.corporationName}</span>
+          )}{" "}
+          holds {formatPercent(Number(dominantRival.marketShare))} of local supply. A single large
+          producer can shift clearing prices and fill rates regardless of local demand.
+        </p>
+      )}
 
       {market.totalMarket <= 0 && (
         <p className="text-body-sm leading-snug text-muted" data-testid="market-zero-note">
