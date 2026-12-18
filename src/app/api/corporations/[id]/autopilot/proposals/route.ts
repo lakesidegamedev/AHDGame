@@ -47,7 +47,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
         const idle = await gameStateCollection(tx).updateOne(
           {
             _id: "current",
-            isProcessing: { $ne: true },
+            $or: [{ isProcessing: { $ne: true } }, { processingKind: "subhour" }],
             updatedAt: state?.updatedAt ?? { $exists: false },
           },
           {

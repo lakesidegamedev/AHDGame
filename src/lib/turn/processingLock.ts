@@ -79,7 +79,7 @@ export type ProcessingLockSnapshot = Pick<
   | "processingStartedAt"
   | "updatedAt"
 > &
-  Partial<Pick<GameState, "processingAbandonedAt">>;
+  Partial<Pick<GameState, "processingAbandonedAt" | "processingKind">>;
 
 export function getProcessingLockLastTouch(snapshot: ProcessingLockSnapshot): Date | null {
   return (
@@ -122,6 +122,7 @@ export function getProcessingLockState(snapshot: ProcessingLockSnapshot, now = n
  */
 export function isTurnProcessingNow(snapshot: ProcessingLockSnapshot, now = new Date()): boolean {
   if (snapshot.isProcessing !== true) return false;
+  if (snapshot.processingKind === "subhour") return false;
   return !getProcessingLockState(snapshot, now).isStale;
 }
 

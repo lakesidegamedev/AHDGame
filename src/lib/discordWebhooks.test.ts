@@ -34,6 +34,7 @@ import {
   buildBillVetoedDiscordEmbed,
   buildPlayerSuggestionDiscordEmbed,
   DISCORD_COLORS,
+  editNewsEvent,
   notifyNewSuggestionDiscord,
   sendDiscordWebhookMultiple,
   sendNewsEvent,
@@ -74,6 +75,44 @@ describe("sendNewsEvent dedup (#1208)", () => {
     mockInsertOne.mockRejectedValueOnce(new Error("db down"));
     await sendNewsEvent(embed);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("editNewsEvent", () => {
+  const fetchMock = vi.fn(async (_url: string, _init: { method?: string; body?: string }) => ({
+    ok: true,
+    json: async () => ({}),
+    text: async () => "",
+  }));
+  const embed = {
+    title: "Election results",
+    description: "This victory comes after a brutal divide",
+    color: 1,
+    timestamp: "2026-12-17T22:44:35.946Z",
+  };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("fetch", fetchMock);
+    mockGameConfig = { discordNewsWebhookUrl: "http://hook/news" };
+  });
+
+  it("PATCHes the stored message URL with the edited embed", async () => {
+    await expect(editNewsEvent("1583253610568089662", embed)).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("http://hook/news/messages/1583253610568089662");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body!).embeds[0]).toMatchObject({
+      title: "Election results",
+      description: "This victory comes after a brutal divide",
+      timestamp: "2026-12-17T22:44:35.946Z",
+    });
+  });
+
+  it("returns false and skips the request when no news webhook is configured", async () => {
+    mockGameConfig = {};
+    await expect(editNewsEvent("1", embed)).resolves.toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

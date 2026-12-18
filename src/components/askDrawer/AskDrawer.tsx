@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useOptionalAuthMe, useRefetchNav } from "@/contexts/AuthDataContext";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { isChromeHiddenPath, isLightweightLayoutPath } from "@/lib/constants/layoutPaths";
+import { isStoreAppDocument, isStoreAppUserAgent } from "@/lib/displayMode";
 import type { AskDrawerSide } from "@/components/askDrawer/AskDrawerPanel";
 import { KeirAvatar, KeirSprite } from "@/components/askDrawer/KeirSprite";
 import { useNavBottom } from "@/components/askDrawer/useNavBottom";
@@ -160,6 +161,14 @@ export function AskDrawer() {
 
   if (!user) return null;
   if (isChromeHiddenPath(pathname) || isLightweightLayoutPath(pathname)) return null;
+  // The AHDClient mobile app provides a native Ask Keir sheet from its dock;
+  // hide the duplicate web floating button and drawer inside the mobile shell.
+  if (
+    isStoreAppDocument() ||
+    (typeof navigator !== "undefined" && isStoreAppUserAgent(navigator.userAgent))
+  ) {
+    return null;
+  }
   // Experimental: on tablets and desktops Keir lives in the side tray as a tab.
   if (user.experimentalFeatures === true && auth?.navData?.hasCharacter === true && phone === false)
     return (

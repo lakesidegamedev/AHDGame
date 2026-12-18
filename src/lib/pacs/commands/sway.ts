@@ -466,7 +466,9 @@ export async function createSwayOffer(
     createdTurn: time.currentTurn,
     acceptedTurn: autoActive ? time.currentTurn : null,
     resolvedTurn: null,
-    idempotencyKey: input.idempotencyKey,
+    // Omit the key when the caller supplied none: a stored null collides on
+    // the sparse unique idempotencyKey index for the next unkeyed offer.
+    ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -518,7 +520,7 @@ export async function createSwayOffer(
               targetId,
               targetName: target.name,
               billId: bill._id,
-              memo: `Upfront sway payment (${input.direction})`,
+              memo: `Upfront lobby payment to ${input.direction === "for" ? "vote for" : "vote against"}`,
             }),
             opts
           );
@@ -539,7 +541,7 @@ export async function createSwayOffer(
               targetId,
               targetName: target.name,
               billId: bill._id,
-              memo: `Conditional sway escrow (${input.direction})`,
+              memo: `Conditional lobby offer to ${input.direction === "for" ? "vote for" : "vote against"}`,
             }),
             opts
           );
@@ -664,7 +666,7 @@ export async function respondToSwayOffer(
           targetId: offer.targetId,
           targetName: offer.targetName,
           billId: offer.billId,
-          memo: `Upfront sway payment (${offer.direction})`,
+          memo: `Upfront lobby payment to ${offer.direction === "for" ? "vote for" : "vote against"}`,
         }),
         opts
       );
@@ -684,7 +686,7 @@ export async function respondToSwayOffer(
           targetId: offer.targetId,
           targetName: offer.targetName,
           billId: offer.billId,
-          memo: `Conditional sway escrow (${offer.direction})`,
+          memo: `Conditional lobby offer to ${offer.direction === "for" ? "vote for" : "vote against"}`,
         }),
         opts
       );

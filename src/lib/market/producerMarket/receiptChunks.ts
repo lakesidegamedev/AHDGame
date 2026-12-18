@@ -76,8 +76,22 @@ export async function stageReceiptChunks(
   const sizeOf = ({ payload }: ReceiptChunk) =>
     typeof payload === "string" ? Buffer.byteLength(payload) : payload.length();
   const CHUNK_WRITE_LANES = 8;
-  const unique = [...new Map(chunks.map((row) => [row._id, row])).values()];
-  const totalBytes = unique.reduce((sum, chunk) => sum + sizeOf(chunk), 0);
+  let unique: ReceiptChunk[];
+  if (chunks.length <= 1) {
+    unique = chunks as ReceiptChunk[];
+  } else {
+    const seen = new Set<string>();
+    unique = [];
+    for (let i = 0; i < chunks.length; i++) {
+      const chunk = chunks[i];
+      if (!seen.has(chunk._id)) {
+        seen.add(chunk._id);
+        unique.push(chunk);
+      }
+    }
+  }
+  let totalBytes = 0;
+  for (let i = 0; i < unique.length; i++) totalBytes += sizeOf(unique[i]);
   const targetBatches = Math.max(
     1,
     Math.ceil(totalBytes / RECEIPT_WRITE_MAX_BATCH_BYTES),
@@ -160,7 +174,9 @@ export async function stageReceiptChunks(
   if (!verify.length) return;
   const readBack = async (rows: ReceiptChunk[]) => {
     const expected = new Map(rows.map((chunk) => [chunk._id, encodedChunks.get(chunk)]));
-    const stored = collection.find({ _id: { $in: [...expected.keys()] } }).batchSize(64);
+    const stored = collection
+      .find({ _id: { $in: [...expected.keys()] } })
+      .batchSize(Math.max(64, rows.length));
     const found = new Set<string>();
     for await (const chunk of stored) {
       checkBudget?.();
@@ -196,7 +212,7 @@ export async function stageReceiptChunks(
   if (projected.size) {
     const stored = collection
       .find({ _id: { $in: [...projected] } }, { projection: { _id: 1 } })
-      .batchSize(64);
+      .batchSize(Math.max(64, projected.size));
     const found = new Set<string>();
     for await (const { _id } of stored) {
       checkBudget?.();

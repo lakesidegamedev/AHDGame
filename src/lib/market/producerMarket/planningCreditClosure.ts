@@ -13,22 +13,37 @@ interface PreparedCreditPass {
 export function planningCreditSitesChanged(
   tables: ReturnType<typeof buildPlanningTables>,
   cache: ReturnType<typeof createPlanningSiteCache>,
-  output: { deliveredUnits(index: number): number; cost(index: number): number },
+  output: {
+    deliveredUnits(index: number): number;
+    cost(index: number): number;
+    deliveredBySlot?(): Readonly<Float64Array>;
+  },
   routedCosts: Float64Array
 ): boolean {
-  const costOf = (_id: string, index: number) => (index < 0 ? undefined : output.cost(index));
   const deliveredOf = (_id: string, index: number) =>
     index < 0 ? undefined : output.deliveredUnits(index);
-  planningStoreResale(tables, costOf, routedCosts);
-  for (let pi = 0; pi < tables.planned.length; pi++) {
-    const stateIndex = tables.storeStateIndices[pi];
+  const delivered = output.deliveredBySlot?.();
+  if (tables.routedOrderIndices.length > 0) {
+    planningStoreResale(tables, undefined, routedCosts, (index) => output.cost(index));
+  } else if (routedCosts.length > 0) {
+    routedCosts.fill(0);
+  }
+  const {
+    planned,
+    storeStateIndices,
+    storeCapacityValue,
+    stateCapacityValue,
+    resaleValuePerRunUnit,
+  } = tables;
+  for (let pi = 0; pi < planned.length; pi++) {
+    const stateIndex = storeStateIndices[pi];
     const resale =
       stateIndex < 0
         ? undefined
-        : (routedCosts[stateIndex] * tables.storeCapacityValue[pi]) /
-          tables.stateCapacityValue[pi] /
-          tables.resaleValuePerRunUnit[pi];
-    if (!cache.unchanged(pi, tables.planned[pi], resale, deliveredOf)) return true;
+        : (routedCosts[stateIndex] * storeCapacityValue[pi]) /
+          stateCapacityValue[pi] /
+          resaleValuePerRunUnit[pi];
+    if (!cache.unchanged(pi, planned[pi], resale, deliveredOf, delivered)) return true;
   }
   return false;
 }
@@ -65,10 +80,15 @@ export function closePlanningCredit(
   cutCredit: (id: string, cash: number) => boolean,
   onPass: () => void
 ): boolean {
+  const creditAccounts = ready.creditAccounts;
   const applyCuts = (balances: { accountCash(index: number): number }) => {
     let changed = false;
-    for (const { id, index } of ready.creditAccounts) {
-      if (credit[id] == null || !cutCredit(id, balances.accountCash(index))) continue;
+    for (let i = 0; i < creditAccounts.length; i++) {
+      const account = creditAccounts[i];
+      const id = account.id;
+      if (credit[id] == null) continue;
+      const index = account.index;
+      if (!cutCredit(id, balances.accountCash(index))) continue;
       ready.setAccountCredit(index, credit[id] ?? 0);
       changed = true;
     }
@@ -81,20 +101,24 @@ export function closePlanningCredit(
   onPass();
   const check = ready.settlePlanningCreditPass();
   let anyNegative = false;
-  for (const { id, index } of ready.creditAccounts) {
-    if (check.accountCash(index) < -1e-9 && credit[id] != null) {
+  for (let i = 0; i < creditAccounts.length; i++) {
+    const account = creditAccounts[i];
+    const id = account.id;
+    if (check.accountCash(account.index) < -1e-9 && credit[id] != null) {
       delete credit[id];
-      ready.setAccountCredit(index, 0);
+      ready.setAccountCredit(account.index, 0);
       anyNegative = true;
     }
   }
   if (!anyNegative) return true;
   onPass();
   if (!applyCuts(ready.settlePlanningCreditPass())) return true;
-  for (const { id, index } of ready.creditAccounts) {
+  for (let i = 0; i < creditAccounts.length; i++) {
+    const account = creditAccounts[i];
+    const id = account.id;
     if (credit[id] != null) {
       delete credit[id];
-      ready.setAccountCredit(index, 0);
+      ready.setAccountCredit(account.index, 0);
     }
   }
   for (const id of Object.keys(credit)) delete credit[id];
@@ -103,7 +127,11 @@ export function closePlanningCredit(
 
 export function closePlanningCreditAndCheckSites(
   ready: PreparedCreditPass & {
-    readPlanningOutputs(): { deliveredUnits(index: number): number; cost(index: number): number };
+    readPlanningOutputs(): {
+      deliveredUnits(index: number): number;
+      cost(index: number): number;
+      deliveredBySlot?(): Readonly<Float64Array>;
+    };
   },
   credit: Record<string, number>,
   cutCredit: (id: string, cash: number) => boolean,

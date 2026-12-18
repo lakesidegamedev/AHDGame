@@ -1,9 +1,8 @@
 import {
-  appendSectorUpdate,
-  fundedRevenueAdjustments,
+  appendSectorUpdateDirect,
   sectorProductOutput,
-  stampFundedAccounts,
-  writeWorkforceAndTransitionFields,
+  stampFundedAccountsDirect,
+  writeWorkforceAndTransitionFieldsDirect,
   settleSectorAccounts,
 } from "@/lib/turn/corporation/settleSectorAccounts";
 import { operatingCrewFactor } from "@/lib/societyPressures/rules/automation";
@@ -114,6 +113,15 @@ import {
 
 const EMPTY_FUNDED_HEADCOUNT = { desiredWorkers: 0, workers: 0 };
 
+const NEUTRAL_THROUGHPUT_RAW = {
+  throughput: 1,
+  bindingInput: null as CommodityType | null,
+};
+
+const EMPTY_BUILD_QUEUE: NonNullable<CorporateSector["buildQueue"]> = [];
+
+const ZERO_IDLE_RETIREMENT = { streak: 0, retireFraction: 0 };
+
 const UNUSED_TARIFF_MARKET = {
   tariffs: [],
   weights: { globalWeight: 0, nationalWeight: 0, localWeight: 0 },
@@ -177,10 +185,12 @@ function prepareProcessSector(
     sectorFxRate
   );
 
+  const corpIsStateOwned = isStateOwned(corp);
   const embargoSuppressed =
-    lookups.corporateEmbargoSuppression?.has(
+    (lookups.corporateEmbargoSuppression?.size ?? 0) > 0 &&
+    lookups.corporateEmbargoSuppression!.has(
       `${sector.countryId ?? corp.countryId}|${corp.countryId}`
-    ) ?? false;
+    );
   const useTradeExposureEmbargo = lookups.embargoTradeExposureEnabled === true;
   const plantsEnabled = market.plantsEnabled;
   const fundedReceiptPath =
@@ -250,7 +260,7 @@ function prepareProcessSector(
           lookups.ceoBusinessAcumenByCorpId.get(corpId) ?? NEUTRAL_STAT
         ) *
         techEffects.growthCostMultiplier *
-        (isStateOwned(corp)
+        (corpIsStateOwned
           ? 1
           : Math.max(
               getDominanceGrowthCostMultiplier(sectorMarketSharePct),
@@ -276,7 +286,7 @@ function prepareProcessSector(
   // window elapses. Private sectors are unaffected.
   // Live SOCI escalation for the owning country - drives the steady-state
   // overreach penalty below.
-  const soeConcentrationMultiplier = isStateOwned(corp)
+  const soeConcentrationMultiplier = corpIsStateOwned
     ? sociMultiplier(
         lookups.stateOwnershipConcentrationByCountry?.get(corp.countryOwnerId ?? "") ?? 0
       )
@@ -284,7 +294,7 @@ function prepareProcessSector(
   // Transition uses the per-sector snapshot (the SOCI multiplier at taking
   // time), NOT live SOCI - so raising concentration later can't retroactively
   // deepen an already-settled sector's digestion. Absent ⇒ 1 (base shock).
-  const nationalizationTransition = isStateOwned(corp)
+  const nationalizationTransition = corpIsStateOwned
     ? nationalizationProductivityFactor(
         sector.nationalizedAtTurn,
         turn,
@@ -347,7 +357,7 @@ function prepareProcessSector(
     !isOperatingCapacityRestricted(sector) &&
     (nppV6OperationEligible || autopilotOperationEligible) &&
     sector.sectorType !== "media" &&
-    !isStateOwned(corp) &&
+    !corpIsStateOwned &&
     !corp.suspended &&
     !corp.ceoVacant &&
     corp.subsidiaryFormalizedAtTurn == null;
@@ -385,32 +395,8 @@ function prepareProcessSector(
     skipLegacyThroughput &&
     skipLegacyCapital &&
     (ignoresLegacyClearing || !clearingRow);
-  const {
-    clearing,
-    clearingStartTurn,
-    clearingFactor,
-    priceRealization,
-    throughputRaw,
-    throughputStartTurn,
-    throughputFactor,
-    governorCap,
-    nameplateUnits,
-    newCapitalStock,
-    capitalFactor,
-  } = neutralFundedMarket
-    ? {
-        clearing: undefined,
-        clearingStartTurn: sector.clearingStartTurn ?? undefined,
-        clearingFactor: 1,
-        priceRealization: strategy.priceRealization,
-        throughputRaw: { throughput: 1, bindingInput: null },
-        throughputStartTurn: sector.throughputStartTurn ?? undefined,
-        throughputFactor: market.throughputEnabled ? Math.max(1, 1 - governorLimit) : 1,
-        governorCap: governorLimit,
-        nameplateUnits: 0,
-        newCapitalStock: 0,
-        capitalFactor: 1,
-      }
+  const marketTiers = neutralFundedMarket
+    ? null
     : computeMarketTiers({
         skipLegacyThroughput,
         skipLegacyCapital,
@@ -433,6 +419,25 @@ function prepareProcessSector(
         perTurnGrowthRate,
         eraUnitScale: lookups.eraUnitScale,
       });
+  const clearing = marketTiers ? marketTiers.clearing : undefined;
+  const clearingStartTurn = marketTiers
+    ? marketTiers.clearingStartTurn
+    : (sector.clearingStartTurn ?? undefined);
+  const clearingFactor = marketTiers ? marketTiers.clearingFactor : 1;
+  const priceRealization = marketTiers ? marketTiers.priceRealization : strategy.priceRealization;
+  const throughputRaw = marketTiers ? marketTiers.throughputRaw : NEUTRAL_THROUGHPUT_RAW;
+  const throughputStartTurn = marketTiers
+    ? marketTiers.throughputStartTurn
+    : (sector.throughputStartTurn ?? undefined);
+  const throughputFactor = marketTiers
+    ? marketTiers.throughputFactor
+    : market.throughputEnabled
+      ? Math.max(1, 1 - governorLimit)
+      : 1;
+  const governorCap = marketTiers ? marketTiers.governorCap : governorLimit;
+  const nameplateUnits = marketTiers ? marketTiers.nameplateUnits : 0;
+  const newCapitalStock = marketTiers ? marketTiers.newCapitalStock : 0;
+  const capitalFactor = marketTiers ? marketTiers.capitalFactor : 1;
   const canSkipLegacyPlantRevenue =
     skipLegacyMargin &&
     sharedCache?.hasSupplierContracts(corpId) === false &&
@@ -448,17 +453,16 @@ function prepareProcessSector(
     operatingCapacityEligible &&
     sector.mothballed !== true &&
     needsOperatingCapacityBooks(originalActivePercent, sector.plantsPnl?.profit);
-  const throttleLegBalance =
-    needsThrottleBooks || checkCapacity
-      ? (commodity: CommodityType) =>
-          isStateScopedCommodity(commodity)
-            ? stateBalances?.get(commodity)
-            : liftedThrottleBalance(
-                wideCommodityBalances?.get(commodity) ??
-                  lookups.globalCommodityBalances?.get(commodity),
-                foreignDemand?.get(commodity)
-              )
-      : undefined;
+  const throttleLegBalance = needsThrottleBooks
+    ? (commodity: CommodityType) =>
+        isStateScopedCommodity(commodity)
+          ? stateBalances?.get(commodity)
+          : liftedThrottleBalance(
+              wideCommodityBalances?.get(commodity) ??
+                lookups.globalCommodityBalances?.get(commodity),
+              foreignDemand?.get(commodity)
+            )
+    : undefined;
   // Resolve operation where allocated named demand and physical books are known.
   // NPP V6 and owner-enabled autopilot share this reversible rule; ordinary player
   // operation remains manual. Autopilot is owner-opted-in, so it does not depend on
@@ -474,7 +478,15 @@ function prepareProcessSector(
       const commodity = rawCommodity as CommodityType;
       if (!((supplyRates[commodity] ?? 0) > 0)) continue;
       // The book the throttle leg reads, so parking and throttling agree on demand.
-      outputBooks.push(throttleLegBalance?.(commodity));
+      outputBooks.push(
+        isStateScopedCommodity(commodity)
+          ? stateBalances?.get(commodity)
+          : liftedThrottleBalance(
+              wideCommodityBalances?.get(commodity) ??
+                lookups.globalCommodityBalances?.get(commodity),
+              foreignDemand?.get(commodity)
+            )
+      );
     }
     operatingCapacityTarget = nppOperatingCapacityTarget({
       eligible: true,
@@ -499,25 +511,9 @@ function prepareProcessSector(
   // Plants tier: capacity is AUTHORITATIVE, not a haircut.
   //
   const fundedQueue = fundedReceiptPath && (lookups.fundedValuationStage ?? 0) >= 1;
-  const {
-    isFlipTurn,
-    existingQueue,
-    landedBuildUnits,
-    landedBuildCostAnchor,
-    flipGrowthCreditOrder,
-    constructionInProgressAnchor,
-    capacityUnitPriceAnchor,
-  } =
+  const buildQueueTurn =
     fundedQueue && !sector.buildQueue?.length
-      ? {
-          isFlipTurn: sector.plantsStartTurn == null,
-          existingQueue: [],
-          landedBuildUnits: 0,
-          landedBuildCostAnchor: 0,
-          flipGrowthCreditOrder: null,
-          constructionInProgressAnchor: sector.constructionInProgressAnchor ?? 0,
-          capacityUnitPriceAnchor: 0,
-        }
+      ? null
       : (fundedQueue ? resolveFundedBuildQueueUnits : resolveBuildQueueTurn)({
           sector,
           currentTurn,
@@ -529,10 +525,21 @@ function prepareProcessSector(
           preset: lookups.preset,
           worldBuildsSettledTurn: lookups.worldBuildsSettledTurn,
         });
-  const landedOrderCount =
-    !fundedQueue && plantsEnabled
-      ? existingQueue.reduce((n, o) => (o.onlineTurn <= currentTurn ? n + 1 : n), 0)
-      : 0;
+  const isFlipTurn = buildQueueTurn ? buildQueueTurn.isFlipTurn : sector.plantsStartTurn == null;
+  const existingQueue = buildQueueTurn ? buildQueueTurn.existingQueue : EMPTY_BUILD_QUEUE;
+  const landedBuildUnits = buildQueueTurn ? buildQueueTurn.landedBuildUnits : 0;
+  const landedBuildCostAnchor = buildQueueTurn ? buildQueueTurn.landedBuildCostAnchor : 0;
+  const flipGrowthCreditOrder = buildQueueTurn ? buildQueueTurn.flipGrowthCreditOrder : null;
+  const constructionInProgressAnchor = buildQueueTurn
+    ? buildQueueTurn.constructionInProgressAnchor
+    : (sector.constructionInProgressAnchor ?? 0);
+  const capacityUnitPriceAnchor = buildQueueTurn ? buildQueueTurn.capacityUnitPriceAnchor : 0;
+  let landedOrderCount = 0;
+  if (!fundedQueue && plantsEnabled && existingQueue.length > 0) {
+    for (const o of existingQueue) {
+      if (o.onlineTurn <= currentTurn) landedOrderCount++;
+    }
+  }
   const plantsCapacityInput = {
     skipSettlementOwnedCapacity: fundedQueue && (sector.capitalStock ?? 0) > 0,
     sector,
@@ -671,7 +678,7 @@ function prepareProcessSector(
   // less of it. Read from last turn's stored P&L; a missing or stale P&L, a
   // mothball or a restart holds the plant where it was.
   const priorPnl = sector.plantsPnl;
-  const lossRun =
+  const lossRunResult =
     plantsEnabled && explicitPlantCostsEnabled && !mothballed && !restarting
       ? nextLossRun({
           contribution:
@@ -681,7 +688,9 @@ function prepareProcessSector(
           priorShare: sector.lossRunShare,
           priorStreak: sector.lossRunStreak,
         })
-      : { share: sector.lossRunShare ?? 1, streak: sector.lossRunStreak ?? 0 };
+      : null;
+  const lossRunShare = lossRunResult ? lossRunResult.share : (sector.lossRunShare ?? 1);
+  const lossRunStreak = lossRunResult ? lossRunResult.streak : (sector.lossRunStreak ?? 0);
   const emptyFundedOutput =
     skipLegacyMargin &&
     plantsCapacity === 0 &&
@@ -740,7 +749,7 @@ function prepareProcessSector(
           ? sector.producedUnits
           : sector.producedUnits * priorProductionUnitRatio,
       restartRunShare,
-      lossRunShare: lossRun.share,
+      lossRunShare,
     });
   }
   const skipLegacyRevenue = skipLegacyMarket;
@@ -759,7 +768,7 @@ function prepareProcessSector(
   resolvePlantsRevenue({
     skipLegacyRevenue,
     restartRunShare,
-    lossRunShare: lossRun.share,
+    lossRunShare,
     sector,
     corp,
     strategySupply: strategyRates.supply,
@@ -852,7 +861,7 @@ function prepareProcessSector(
   // so the per-unit book stays flat, exactly as depreciation does.
   const idleRetirement =
     fundedReceiptPath && (mothballed || activeFraction < 1 || demandThrottleFactor >= 1)
-      ? { streak: 0, retireFraction: 0 }
+      ? ZERO_IDLE_RETIREMENT
       : idleCapacityRetirement({
           plantsEnabled,
           mothballed,
@@ -945,6 +954,7 @@ function prepareProcessSector(
     automation.crewRetention
   );
   const crewRevenue = plantsNameplateRevenue * activeFraction * plantCrew;
+  const hasFundedHeadcount = fundedHeadcount != null && fundedHeadcount.workers >= 0;
   const noReferenceCrew =
     skipLegacyMargin &&
     skipLegacyRevenue &&
@@ -952,28 +962,34 @@ function prepareProcessSector(
     (fundedHeadcount.workers === 0 || crewRevenue === 0 || fundedHeadcount.desiredWorkers === 0) &&
     Number.isFinite(fundedHeadcount.desiredWorkers) &&
     Number.isFinite(crewRevenue);
-  const headcountBasis = {
-    revenue: plantsEnabled ? crewRevenue : newRevenue,
-    stateId: sector.stateId,
-    rawWorkforceSkillByState: lookups.rawWorkforceSkillByState,
-    politicalBoard,
-    labourPerUnitFactor,
-    econWorkerScale: lookups.econWorkerScaleByCountry?.get(sectorCountryId),
-  };
   const {
     desiredWorkers,
     workers: computedWorkers,
     referenceDesiredWorkers,
-  } = fundedHeadcount && fundedHeadcount.workers >= 0
+  } = hasFundedHeadcount
     ? recordFundedHeadcount(
         env,
         sector,
-        fundedHeadcount,
+        fundedHeadcount!,
         labourPerUnitFactor,
-        noReferenceCrew ? 0 : sectorReferenceWorkers(headcountBasis)
+        noReferenceCrew
+          ? 0
+          : sectorReferenceWorkers({
+              revenue: plantsEnabled ? crewRevenue : newRevenue,
+              stateId: sector.stateId,
+              rawWorkforceSkillByState: lookups.rawWorkforceSkillByState,
+              politicalBoard,
+              labourPerUnitFactor,
+              econWorkerScale: lookups.econWorkerScaleByCountry?.get(sectorCountryId),
+            })
       )
     : resolveSectorHeadcount({
-        ...headcountBasis,
+        revenue: plantsEnabled ? crewRevenue : newRevenue,
+        stateId: sector.stateId,
+        rawWorkforceSkillByState: lookups.rawWorkforceSkillByState,
+        politicalBoard,
+        labourPerUnitFactor,
+        econWorkerScale: lookups.econWorkerScaleByCountry?.get(sectorCountryId),
         staffingFactor,
         labourDemandByState,
         labourDemandWageIndexByState: env.labourDemandWageIndexByState,
@@ -1004,7 +1020,7 @@ function prepareProcessSector(
             totalMarginMod +
             nationalizedMarginPenalty -
             sectorTypeMatchMod +
-            (isStateOwned(corp)
+            (corpIsStateOwned
               ? 0
               : specializationPayrollModifier(operatingSectorType, corp.type, corp.secondaryType))
         ),
@@ -1071,17 +1087,20 @@ function prepareProcessSector(
   });
 
   if (skipLegacyMargin && sectorReceipt) {
-    const productOutput = sectorProductOutput({
-      lookups,
-      corpId,
-      sectorId,
-      plantsEnabled,
-      sector,
-      producedUnits,
-      plantsMixPrice,
-      strategyRates,
-      basePrices,
-    });
+    const productOutput =
+      lookups.productLinesV2Enabled && lookups.manufacturingProductByCorpId?.has(corpId)
+        ? sectorProductOutput({
+            lookups,
+            corpId,
+            sectorId,
+            plantsEnabled,
+            sector,
+            producedUnits,
+            plantsMixPrice,
+            strategyRates,
+            basePrices,
+          })
+        : null;
     const capitalBookAnchor = Math.round(sector.capitalBookAnchor ?? 0);
     const deliveryLimited = market.deliveryLimitedBySectorId?.get(sectorId);
     const sectorUpdate: Record<string, unknown> &
@@ -1143,8 +1162,8 @@ function prepareProcessSector(
     }
     sectorUpdate.plantsStartTurn = plantsStartTurn ?? null;
     sectorUpdate.demandIdleTurns = idleRetirement.streak;
-    sectorUpdate.lossRunShare = lossRun.share;
-    sectorUpdate.lossRunStreak = lossRun.streak;
+    sectorUpdate.lossRunShare = lossRunShare;
+    sectorUpdate.lossRunStreak = lossRunStreak;
     sectorUpdate.plantCrewShare = plantCrew;
     sectorUpdate.idleCapacityRetiredUnits = idleCapacityRetiredUnits;
     if (market.throughputEnabled) {
@@ -1164,69 +1183,56 @@ function prepareProcessSector(
     );
     sectorUpdate.effectiveMarginModelled = false;
     if (market.plantsEnabled) {
-      sectorUpdate.internalSupplyReceipt = {
-        ...(market.internalSupplyReceiptsBySectorId?.get(sectorId) ?? {
-          turn: currentTurn,
-          received: {},
-          reserved: {},
-        }),
-        discountCostAnchor:
-          (market.internalSupplyDiscountCostBySectorId?.get(sectorId) ?? 0) * TURNS_PER_DAY,
-      };
+      const existingInternalReceipt = market.internalSupplyReceiptsBySectorId?.get(sectorId);
+      const discountCostAnchor =
+        (market.internalSupplyDiscountCostBySectorId?.get(sectorId) ?? 0) * TURNS_PER_DAY;
+      sectorUpdate.internalSupplyReceipt = existingInternalReceipt
+        ? { ...existingInternalReceipt, discountCostAnchor }
+        : { turn: currentTurn, received: {}, reserved: {}, discountCostAnchor };
     }
-    writeWorkforceAndTransitionFields(sectorUpdate, {
+    writeWorkforceAndTransitionFieldsDirect(
+      sectorUpdate,
+      sector,
+      turn,
       newUnionization,
       wagePerWorker,
       newWorkerExpectationIndex,
       newStrikeStartedAtTurn,
-      newStrikeCooldownUntilTurn,
-      sector,
-      turn,
-    });
+      newStrikeCooldownUntilTurn
+    );
     const updateDoc: SectorUpdateOp["updateOne"]["update"] = { $set: sectorUpdate };
-    appendSectorUpdate(
-      { sectorOps, sector, operatingCapacityTarget, originalActivePercent },
+    appendSectorUpdateDirect(
+      sectorOps,
+      sector,
+      operatingCapacityTarget,
+      originalActivePercent,
       updateDoc
     );
-    const result = fundedSectorResult(
-      {
-        hourlyRevenue: 0,
-        effectiveMargin: 0,
-        costs: 0,
-        hourlyGrowthCost: hourlyGrowthCost,
-        regulatoryBurden: 0,
-        fundedSizeCostPp: fundedSizeCostPp({
-          stateOwned: isStateOwned(corp),
-          overheadStage: lookups.fundedOverheadStage ?? 0,
-          overheadMod: fundedSizeLegs.overhead,
-          sprawlMod: fundedSizeLegs.sprawl,
-          dominancePenalty: fundedSizeLegs.dominance,
-        }),
-        fundedRegulatoryBurdenRate: embargoLegacyMothball ? 0 : fundedRegulatoryBurdenRate,
-        fundedDominancePenaltyPp:
-          dominanceCostPct > 0 ? -dominanceCostPct : fundedSizeLegs.dominance,
-        ...fundedRevenueAdjustments({
-          embargoLegacyMothball,
-          lookups,
-          revenueEffectLegs,
-          subsidyMod,
-          dominanceCostPct,
-        }),
-        nameplateHourlyGrowthCost: embargoLegacyMothball ? 0 : nameplateHourlyGrowthCost,
-        nameplateHourlyRevenue: nominalHourlyRevenue,
-        // O1c: paid growth cost this turn (0 only under legacy mothball - froze, paid
-        // nothing; the trade-exposure model keeps investing on the domestic remainder).
-        growthInvestmentAnchor: embargoLegacyMothball ? 0 : hourlyGrowthCost,
-      },
-      sectorReceipt
-    );
-    const fundedResult: SectorTurnResult = Object.assign(result, {
+    const legacyInput: Parameters<typeof fundedSectorResult>[0] & Partial<SectorTurnResult> = {
+      hourlyRevenue: 0,
+      effectiveMargin: 0,
+      costs: 0,
+      hourlyGrowthCost,
+      regulatoryBurden: 0,
+      fundedSizeCostPp: fundedSizeCostPp({
+        stateOwned: corpIsStateOwned,
+        overheadStage: lookups.fundedOverheadStage ?? 0,
+        overheadMod: fundedSizeLegs.overhead,
+        sprawlMod: fundedSizeLegs.sprawl,
+        dominancePenalty: fundedSizeLegs.dominance,
+      }),
+      fundedRegulatoryBurdenRate: embargoLegacyMothball ? 0 : fundedRegulatoryBurdenRate,
+      fundedDominancePenaltyPp: dominanceCostPct > 0 ? -dominanceCostPct : fundedSizeLegs.dominance,
+      nameplateHourlyGrowthCost: embargoLegacyMothball ? 0 : nameplateHourlyGrowthCost,
+      nameplateHourlyRevenue: nominalHourlyRevenue,
+      // O1c: paid growth cost this turn (0 only under legacy mothball - froze, paid
+      // nothing; the trade-exposure model keeps investing on the domestic remainder).
+      growthInvestmentAnchor: embargoLegacyMothball ? 0 : hourlyGrowthCost,
       newCurrentGrowthRate,
       plantsUpkeepCost: 0,
       workers: computedWorkers,
       constructionInProgressAnchor,
       npvContribution: market.capitalEnabled ? capitalBookAnchor : 0,
-      ...(plantsMixPrice > 0 ? { outputMixPriceAnchor: plantsMixPrice } : {}),
       commodityMod: 0,
       surplusMod: 0,
       exportPremiumMod,
@@ -1235,9 +1241,31 @@ function prepareProcessSector(
       stateMetricsLegacyTotal: stateMetricMargin.legacyTotal,
       stateId: sector.stateId,
       countryId: sectorCountryId,
-    });
-    stampFundedAccounts(
-      { sector, currentTurn, currentYear, lookups, sectorId, sectorCurrencyCode, sectorFxRate },
+    };
+    if (!embargoLegacyMothball) {
+      if (
+        lookups.revenueEffects?.enabled === true ||
+        lookups.revenueEffects?.monopolyCharge === true
+      ) {
+        legacyInput.fundedRevenueLegs = revenueEffectLegs;
+        legacyInput.fundedSubsidyPp = lookups.revenueEffects?.enabled === true ? subsidyMod : 0;
+      }
+      if (dominanceCostPct > 0) {
+        legacyInput.fundedDominanceCostPct = dominanceCostPct;
+      }
+    }
+    if (plantsMixPrice > 0) {
+      legacyInput.outputMixPriceAnchor = plantsMixPrice;
+    }
+    const fundedResult = fundedSectorResult(legacyInput, sectorReceipt) as SectorTurnResult;
+    stampFundedAccountsDirect(
+      sector,
+      currentTurn,
+      currentYear,
+      lookups.eraUnitScale,
+      sectorId,
+      sectorCurrencyCode,
+      sectorFxRate,
       fundedResult,
       updateDoc,
       sectorReceipt,
@@ -1281,7 +1309,7 @@ function prepareProcessSector(
   // Logistics strength (research grants it, the CEO's logistics budget grows
   // it) cuts the freight bill and the landed surcharge on out-of-state inputs.
   // Haul revenue is not discounted: it is what the haulier earns, not a cost.
-  const shippingCostMultiplier = isStateOwned(corp)
+  const shippingCostMultiplier = corpIsStateOwned
     ? 1
     : getLogisticsShippingMultiplier(corp.logisticsStrength);
   const freightBilling = fundedReceiptPath
@@ -1343,7 +1371,7 @@ function prepareProcessSector(
       landedBuildUnits,
       landedOrderCount,
       lookups,
-      lossRun,
+      lossRun: lossRunResult ?? { share: lossRunShare, streak: lossRunStreak },
       maintenance,
       market,
       mothballed,

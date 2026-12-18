@@ -112,7 +112,7 @@ export function sectionMatchesQuery(section: SectionDef, query: string, localize
     identity: "login sign in oauth connected discord google",
     security: "password authentication login",
     danger: "delete close resign account",
-    profile: "character name bio avatar header image",
+    profile: "character name bio avatar header image border",
     "imperial-profile": "character name avatar",
     politics: "policy election reelection",
     appearance: "theme navigation interface status bar autoplay video",

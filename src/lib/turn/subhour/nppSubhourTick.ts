@@ -4,6 +4,7 @@ import * as Sentry from "@sentry/nextjs";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import type { GameState } from "@/lib/db/types/gameState";
 import { getDb } from "@/lib/mongodb";
 import { runInAuditContext, voidWithCapture } from "@/lib/observability/context";
@@ -29,8 +30,12 @@ const GROUP_PHASES = {
     "nppCorpDecisions",
     "nppSupplyAgreements",
     "nppCeoCareerPasses",
+    "nppProspecting",
+    "nppCorpTreasury",
+    "nppCapitalActions",
     "equityLiquidity",
     "staleCandidateCleanup",
+    "worldEventsMaintenance",
   ],
   groupA: ["nppCorporateAttacks", "nppUnionBehavior"],
   groupB: [
@@ -99,6 +104,23 @@ export async function runNppBillSponsorshipForTurn(
     logger.info("Turn", `NPP bill sponsorship: ${billsProposed} bills introduced`);
   }
   return { billsProposed };
+}
+
+async function loadNppFinanceRefs(db: Db) {
+  const [config, rates] = await Promise.all([
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { prospectingEnabled: 1, ledgerShadow: 1 } }
+    ),
+    exchangeRatesCollection(db)
+      .find({}, { projection: { currencyCode: 1, rate: 1 } })
+      .toArray(),
+  ]);
+  return {
+    prospectingEnabled: config?.prospectingEnabled === true,
+    ledgerShadow: config?.ledgerShadow === true,
+    exchangeRates: new Map(rates.map(({ currencyCode, rate }) => [currencyCode, rate])),
+  };
 }
 
 export async function runNppSubhourTick(
@@ -190,6 +212,7 @@ export async function runNppSubhourTick(
       $set: {
         [attempt]: turn,
         isProcessing: true,
+        processingKind: "subhour",
         processingHolderId,
         processingStartedAt: lockAt,
         processingHeartbeatAt: lockAt,
@@ -199,7 +222,12 @@ export async function runNppSubhourTick(
   );
   if (claim.matchedCount !== 1) return null;
 
-  const owned = { ...generation, isProcessing: true, processingHolderId };
+  const owned = {
+    ...generation,
+    isProcessing: true,
+    processingKind: "subhour" as const,
+    processingHolderId,
+  };
   const heartbeat = setInterval(() => {
     voidWithCapture(collection.updateOne(owned, { $set: { processingHeartbeatAt: new Date() } }), {
       tags: { component: "cron", job: "nppSubhourHeartbeat" },
@@ -215,6 +243,8 @@ export async function runNppSubhourTick(
     });
     const currentYear =
       (state.startingYear ?? STARTING_YEAR) + Math.floor((calendar - 1) / TURNS_PER_YEAR);
+    let financeRefs: ReturnType<typeof loadNppFinanceRefs> | undefined;
+    const financeRefsReady = () => (financeRefs ??= loadNppFinanceRefs(database));
     const run = {
       autoDisasterTurn: async () => {
         await processAutoDisasterTurn(database, turn, {
@@ -251,12 +281,49 @@ export async function runNppSubhourTick(
         ),
       nppCeoCareerPasses: async () =>
         (await import("@/lib/turn/corporation/nppCeoPay")).runNppCeoCareerSubhour(database, turn),
+      nppProspecting: async () => {
+        const refs = await financeRefsReady();
+        return {
+          launched: await (
+            await import("@/lib/turn/npp/nppProspecting")
+          ).processNppProspecting(database, turn, now, {
+            prospectingEnabled: refs.prospectingEnabled,
+          }),
+        };
+      },
+      nppCorpTreasury: async () => {
+        const refs = await financeRefsReady();
+        return {
+          actions: await (
+            await import("@/lib/turn/npp/nppCorpTreasury")
+          ).processNppCorpTreasury(database, turn, now, {
+            exchangeRates: refs.exchangeRates,
+            ledgerShadow: refs.ledgerShadow,
+          }),
+        };
+      },
+      nppCapitalActions: async () => {
+        const refs = await financeRefsReady();
+        return (await import("@/lib/turn/npp/nppCapitalActionsPass")).processNppCapitalActions(
+          database,
+          turn,
+          now,
+          {
+            exchangeRates: refs.exchangeRates,
+          }
+        );
+      },
       equityLiquidity: async () =>
         (await import("@/lib/indexFunds/fundCron")).runEquityLiquiditySubhour(database, turn),
       staleCandidateCleanup: async () => {
         await (await import("@/lib/elections/scheduling")).cleanupStaleElectionCandidates(gameNow);
         return { completed: true };
       },
+      worldEventsMaintenance: async () => ({
+        expiredModifiers: await (
+          await import("@/lib/events/substrate/countryModifiers")
+        ).sweepExpiredCountryModifiers(database, turn),
+      }),
       generateChallengers: async () => ({
         generated: await (
           await import("@/lib/turn/npp/challengerSupply")
@@ -320,6 +387,7 @@ export async function runNppSubhourTick(
     await collection.updateOne(owned, {
       $set: {
         isProcessing: false,
+        processingKind: null,
         processingHolderId: null,
         processingStartedAt: null,
         processingHeartbeatAt: null,

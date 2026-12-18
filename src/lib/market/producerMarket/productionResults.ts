@@ -163,6 +163,14 @@ export function buildProducerOperatingResults({
       })
     : null;
   // Unsold supply per book and ask, read back to name the input that cut a run.
+  const bookKeyCache = new Map<string, Map<string, string>>();
+  const bookKeyOf = (commodity: string, book: string): string => {
+    let byBook = bookKeyCache.get(commodity);
+    if (!byBook) bookKeyCache.set(commodity, (byBook = new Map()));
+    let key = byBook.get(book);
+    if (key === undefined) byBook.set(book, (key = `${commodity}\0${book}`));
+    return key;
+  };
   type UnsoldRow = { id: string; unitPrice: number; units: number };
   type UnsoldBookIndex = {
     rows: UnsoldRow[];
@@ -171,9 +179,10 @@ export function buildProducerOperatingResults({
   };
   const unsoldRawByBook = new Map<string, UnsoldRow[]>();
   const booksWithOffers = new Set<string>();
-  for (const offer of market.tradeReceipt.offers) {
+  for (let i = 0; i < market.tradeReceipt.offers.length; i++) {
+    const offer = market.tradeReceipt.offers[i];
     const settled = offersById.get(offer.id);
-    const key = `${offer.commodity}\0${offer.book}`;
+    const key = bookKeyOf(offer.commodity, offer.book);
     booksWithOffers.add(key);
     const units = settled ? settled.offeredUnits - settled.deliveredUnits : 0;
     if (!(units > 0)) continue;
@@ -258,7 +267,9 @@ export function buildProducerOperatingResults({
     namedByOffer: Map<string, UnfilledDemand[]>;
   };
   const buildSortedPrefix = (prices: Float64Array, demands: UnfilledDemand[]): SortedPrefix => {
-    const indices = Array.from({ length: prices.length }, (_, i) => i);
+    const n = prices.length;
+    const indices = new Array<number>(n);
+    for (let i = 0; i < n; i++) indices[i] = i;
     indices.sort((a, b) => prices[a] - prices[b]);
     const keys = new Float64Array(indices.length);
     const prefixUnits = new Float64Array(indices.length + 1);
@@ -295,7 +306,7 @@ export function buildProducerOperatingResults({
       for (const { posted } of outputOfferTemplates) {
         const sold = offersById.get(posted.id);
         if (sold && sold.offeredUnits - sold.deliveredUnits > 1e-9 * Math.max(1, sold.offeredUnits))
-          unsoldBooks.add(`${posted.commodity}\0${posted.book}`);
+          unsoldBooks.add(bookKeyOf(posted.commodity, posted.book));
       }
       for (let i = 0; i < market.tradeReceipt.orders.length; i++) {
         const order = market.tradeReceipt.orders[i];
@@ -303,7 +314,7 @@ export function buildProducerOperatingResults({
         const res = slot?.id === order.id ? slot : ordersById.get(order.id, i);
         const missingUnits = res ? res.requestedUnits - res.deliveredUnits : 0;
         if (!(missingUnits > 1e-9 * Math.max(1, order.units))) continue;
-        const book = `${order.commodity}\0${order.book}`;
+        const book = bookKeyOf(order.commodity, order.book);
         if (!unsoldBooks.has(book)) continue;
         const rows = ordersByBook.get(book);
         if (rows) rows.push(i);
@@ -312,20 +323,24 @@ export function buildProducerOperatingResults({
     }
     const byElig = new Map<ReadonlySet<string> | null, UnfilledDemand[]>();
     const namedByOffer = new Map<string, UnfilledDemand[]>();
-    for (const i of ordersByBook.get(key) ?? []) {
-      const order = market.tradeReceipt.orders[i];
-      const slot = slots[i];
-      const res = slot?.id === order.id ? slot : ordersById.get(order.id, i);
-      const demand = demandOf(order, res);
-      if (!demand) continue;
-      if (demand.supplierOfferId) {
-        const list = namedByOffer.get(demand.supplierOfferId);
-        if (list) list.push(demand);
-        else namedByOffer.set(demand.supplierOfferId, [demand]);
-      } else {
-        const list = byElig.get(demand.eligible);
-        if (list) list.push(demand);
-        else byElig.set(demand.eligible, [demand]);
+    const bookOrderIndices = ordersByBook.get(key);
+    if (bookOrderIndices) {
+      for (let idx = 0; idx < bookOrderIndices.length; idx++) {
+        const i = bookOrderIndices[idx];
+        const order = market.tradeReceipt.orders[i];
+        const slot = slots[i];
+        const res = slot?.id === order.id ? slot : ordersById.get(order.id, i);
+        const demand = demandOf(order, res);
+        if (!demand) continue;
+        if (demand.supplierOfferId) {
+          const list = namedByOffer.get(demand.supplierOfferId);
+          if (list) list.push(demand);
+          else namedByOffer.set(demand.supplierOfferId, [demand]);
+        } else {
+          const list = byElig.get(demand.eligible);
+          if (list) list.push(demand);
+          else byElig.set(demand.eligible, [demand]);
+        }
       }
     }
     const buckets: DemandBucket[] = [];
@@ -408,30 +423,29 @@ export function buildProducerOperatingResults({
     return demands;
   };
   /** Buyers' unfilled units by why this product's ask missed them; only when some stayed unsold. */
-  const unservedFields = (
+  const unservedOf = (
     offerId: string,
     commodity: string,
     book: string,
     sold: { offeredUnits: number; deliveredUnits: number }
-  ) => {
+  ): Partial<Record<OfferMissReason, number>> | undefined => {
     if (!(sold.offeredUnits - sold.deliveredUnits > 1e-9 * Math.max(1, sold.offeredUnits)))
-      return {};
+      return undefined;
     const ask = postedOffers.get(offerId)?.unitPrice;
-    if (ask == null) return {};
-    const unservedBy = indexedUnservedByReason(`${commodity}\0${book}`, {
+    if (ask == null) return undefined;
+    const unservedBy = indexedUnservedByReason(bookKeyOf(commodity, book), {
       id: offerId,
       unitPrice: ask,
     });
-    return Object.keys(unservedBy).length > 0 ? { unservedBy } : {};
+    return Object.keys(unservedBy).length > 0 ? unservedBy : undefined;
   };
   // Outside sales of each offer by buyer kind, computed once and shared via WeakMap.
   let soldToByOffer: Map<string, Record<string, number>> | null = null;
-  const soldToOf = (offerId: string): { soldTo?: Record<string, number> } => {
+  const soldToOf = (offerId: string): Record<string, number> | undefined => {
     if (!soldToByOffer) {
       soldToByOffer = summarizeProducerTradeFlows(market.tradeReceipt).soldToByOffer;
     }
-    const soldTo = soldToByOffer.get(offerId);
-    return soldTo ? { soldTo } : {};
+    return soldToByOffer.get(offerId);
   };
   const inputRunMaximum = (p: ProductionPlan): number => {
     const maximum = physicalMaximum.get(p.id)!;
@@ -449,7 +463,8 @@ export function buildProducerOperatingResults({
     let binding: string | undefined;
     let lowest = 1 - 1e-9;
     const receipts: InputReceipt[] = [];
-    for (const [k, recipe] of p.inputs.entries()) {
+    for (let k = 0; k < p.inputs.length; k++) {
+      const recipe = p.inputs[k];
       const need = maximum * recipe.unitsPerOutput;
       if (minor[k] || !(need > 0)) continue;
       const stockUnits = stocks.get(recipe.commodity)?.units ?? 0;
@@ -468,7 +483,7 @@ export function buildProducerOperatingResults({
       let unsoldAboveLimitUnits = 0;
       let recorded: { nearestMiss: OfferMissReason | null; bookHadOffers: boolean } | undefined;
       if (short || inputCut) {
-        const bookId = `${recipe.commodity}\0${recipe.book}`;
+        const bookId = bookKeyOf(recipe.commodity, recipe.book);
         const unsoldIdx = getUnsoldIndex(bookId);
         const spare = unsoldIdx ? unsoldWithinLimit(unsoldIdx, recipe.maximumUnitPrice) : 0;
         // A tiny input can bind a cut run even below the receipt's absolute
@@ -647,18 +662,31 @@ export function buildProducerOperatingResults({
     const demand = demandByAccount.get(accountId)?.get(commodity);
     if (demand) demand.shortBid = Math.max(demand.shortBid ?? 0, bid);
   };
+  const runCutReasons = (p: ProductionPlan, inputCut: boolean): RunCutReason[] | undefined => {
+    const cashCut =
+      shareOf(p) < 1 - 1e-12 ||
+      (!inputReserve.has(p.accountId) &&
+        !salesAdvance.has(p.accountId) &&
+        (funding.get(p.accountId) ?? 1) < 1 - 1e-12);
+    if (!cashCut && !inputCut) return undefined;
+    const reasons: RunCutReason[] = [];
+    if (cashCut) reasons.push("cash");
+    if (inputCut) reasons.push("inputs");
+    return reasons;
+  };
   let outputOfferIndex = 0;
-  for (const [pi, p] of plans.entries()) {
+  for (let pi = 0; pi < plans.length; pi++) {
+    const p = plans[pi];
     const stocks = new Map<string, PurchasedStock>();
-    for (const stock of p.inputStock) {
-      const previous = stocks.get(stock.commodity) ?? {
-        commodity: stock.commodity,
-        units: 0,
-        value: 0,
-      };
+    for (let si = 0; si < p.inputStock.length; si++) {
+      const stock = p.inputStock[si];
+      let previous = stocks.get(stock.commodity);
+      if (!previous) {
+        previous = { commodity: stock.commodity, units: 0, value: 0 };
+        stocks.set(stock.commodity, previous);
+      }
       previous.units += stock.units;
       previous.value += stock.value;
-      stocks.set(stock.commodity, previous);
     }
     // Make do: the plant produces its settled plan and uses up to what it has
     // of each input; a short input is used up rather than limiting output.
@@ -689,14 +717,16 @@ export function buildProducerOperatingResults({
     let purchases = 0;
     let internalSupplyCharge = 0;
     let valuationCharge = 0;
-    for (const [k, recipe] of p.inputs.entries()) {
-      const ids = inputOrders[k].orderIds;
+    for (let k = 0; k < p.inputs.length; k++) {
+      const recipe = p.inputs[k];
+      const inputOrderRow = inputOrders[k];
+      const ids = inputOrderRow.orderIds;
       let boughtUnits = 0;
       let boughtCost = 0;
       let boughtInternalCost = 0;
       for (let i = 0; i < ids.length; i++) {
         const id = ids[i];
-        const order = inputResult(inputOrders[k], i)!;
+        const order = inputResult(inputOrderRow, i)!;
         // Count only the first order for demand, but every unfilled bid
         // for captive valuation, while the settled row is already in hand.
         if (i === 0 && order.requestedUnits > 0) {
@@ -711,7 +741,7 @@ export function buildProducerOperatingResults({
           input.captiveShortValue &&
           order.requestedUnits > order.deliveredUnits * (1 + 1e-9) + 1e-9
         ) {
-          const buyer = inputBuyer(inputOrders[k], i);
+          const buyer = inputBuyer(inputOrderRow, i);
           if (buyer) markShort(buyer.accountId, buyer.commodity, buyer.maximumUnitPrice);
         }
         boughtUnits += order.deliveredUnits;
@@ -721,20 +751,20 @@ export function buildProducerOperatingResults({
           (order.internalCost ?? 0) +
           (captiveValue?.chargeByOrder.get(id) ?? 0);
       }
-      const stock = stocks.get(recipe.commodity) ?? {
-        commodity: recipe.commodity,
-        units: 0,
-        value: 0,
-      };
+      let stock = stocks.get(recipe.commodity);
+      if (!stock) {
+        stock = { commodity: recipe.commodity, units: 0, value: 0 };
+        // Plan validation rejects duplicate input commodities. Once all orders
+        // for this recipe have settled, no later recipe can add to this stock.
+        stocks.set(recipe.commodity, stock);
+      }
       stock.units += boughtUnits;
       stock.value += boughtCost;
       purchases += boughtCost;
       internalSupplyCharge += boughtInternalCost;
       if (valuationValue)
-        for (const id of ids) valuationCharge += valuationValue.chargeByOrder.get(id) ?? 0;
-      // Plan validation rejects duplicate input commodities. Once all orders
-      // for this recipe have settled, no later recipe can add to this stock.
-      stocks.set(recipe.commodity, stock);
+        for (let i = 0; i < ids.length; i++)
+          valuationCharge += valuationValue.chargeByOrder.get(ids[i]) ?? 0;
       if (minor[k] && p.operatingRecipientAccountId !== p.accountId)
         minorInputPremium += minorInputShortfallCost({
           produced,
@@ -813,33 +843,31 @@ export function buildProducerOperatingResults({
       // Value-weighted share of this turn's output that went to stock unsold and stayed there.
       unsoldShare = 0;
     const products: ProducerOperatingResult["products"] = [];
-    const outputValue = p.outputs.reduce(
-      (sum, row) => sum + row.unitsPerOutput * row.referenceUnitPrice,
-      0
-    );
-    const openingStock = new Map<
-      string,
-      Map<
-        string,
-        {
-          units: number;
-          knownCost: boolean;
-          value: number;
+    let outputValue = 0;
+    for (let oi = 0; oi < p.outputs.length; oi++) {
+      const row = p.outputs[oi];
+      outputValue += row.unitsPerOutput * row.referenceUnitPrice;
+    }
+    let openingStock:
+      Map<string, Map<string, { units: number; knownCost: boolean; value: number }>> | undefined;
+    if (p.outputStock.length > 0) {
+      openingStock = new Map();
+      for (let si = 0; si < p.outputStock.length; si++) {
+        const stock = p.outputStock[si];
+        let books = openingStock.get(stock.commodity);
+        if (!books) openingStock.set(stock.commodity, (books = new Map()));
+        let row = books.get(stock.book);
+        if (!row) books.set(stock.book, (row = { units: 0, knownCost: true, value: 0 }));
+        row.units += stock.units;
+        if (stock.units > 0) {
+          if (stock.quoteUnitCost == null) row.knownCost = false;
+          else row.value += stock.units * stock.quoteUnitCost;
         }
-      >
-    >();
-    for (const stock of p.outputStock) {
-      let books = openingStock.get(stock.commodity);
-      if (!books) openingStock.set(stock.commodity, (books = new Map()));
-      let row = books.get(stock.book);
-      if (!row) books.set(stock.book, (row = { units: 0, knownCost: true, value: 0 }));
-      row.units += stock.units;
-      if (stock.units > 0) {
-        if (stock.quoteUnitCost == null) row.knownCost = false;
-        else row.value += stock.units * stock.quoteUnitCost;
       }
     }
-    const outputStock = p.outputs.map((output) => {
+    const outputStock: ProducerOperatingResult["outputStock"] = [];
+    for (let oi = 0; oi < p.outputs.length; oi++) {
+      const output = p.outputs[oi];
       const offerId = outputOfferTemplates[outputOfferIndex++].posted.id;
       const sold = offersById.get(offerId)!;
       const marketValue = captiveValue?.incomeByOffer.get(sold.id) ?? 0;
@@ -849,7 +877,7 @@ export function buildProducerOperatingResults({
       offeredUnits += sold.offeredUnits;
       soldUnits += sold.soldUnits;
       deliveredUnits += sold.deliveredUnits;
-      const opening = openingStock.get(output.commodity)?.get(output.book);
+      const opening = openingStock?.get(output.commodity)?.get(output.book);
       const openingUnits = opening?.units ?? 0;
       const available = openingUnits + produced * output.unitsPerOutput;
       const weight =
@@ -901,6 +929,8 @@ export function buildProducerOperatingResults({
       // turn they were made, and finished stock is not capitalized.
       const askBracket = askBrackets?.get(offerId);
       const costPlus = costPlusAsks?.get(offerId);
+      const unservedBy = unservedOf(offerId, output.commodity, output.book, sold);
+      const soldTo = soldToOf(sold.id);
       products.push({
         commodity: output.commodity,
         book: output.book,
@@ -917,18 +947,30 @@ export function buildProducerOperatingResults({
           ? { captiveUnitValue: marketValue / sold.internalDeliveredUnits }
           : {}),
         realizedUnitPrice: sold.soldUnits > 0 ? sold.revenue / sold.soldUnits : null,
-        ...unservedFields(offerId, output.commodity, output.book, sold),
-        ...soldToOf(sold.id),
+        ...(unservedBy ? { unservedBy } : {}),
+        ...(soldTo ? { soldTo } : {}),
         unsoldUnits: unsold,
         lostUnits: unsold - kept,
       });
-      return {
-        commodity: output.commodity,
-        book: output.book,
-        units: kept,
-        ...(quoteUnitCost != null && kept > 0 ? { quoteUnitCost } : {}),
-      };
-    });
+      // A sold-out retained good (no longer in the recipe) leaves no row: next
+      // turn's plan has no output for it, so an empty row would be unrecognized.
+      if (kept > 0 || output.unitsPerOutput > 0) {
+        outputStock.push(
+          quoteUnitCost != null && kept > 0
+            ? {
+                commodity: output.commodity,
+                book: output.book,
+                units: kept,
+                quoteUnitCost,
+              }
+            : {
+                commodity: output.commodity,
+                book: output.book,
+                units: kept,
+              }
+        );
+      }
+    }
     const payableKey = `${p.accountId}\0${p.id}`;
     const arrearsPaid = oldBillsPaidByProducer.get(payableKey) ?? 0;
     accrueProducerPayable(closingPayables, {
@@ -953,10 +995,11 @@ export function buildProducerOperatingResults({
     );
     // A probe that did not pay for itself counts toward its stop; one that
     // paid, or any run that paid, clears the count.
-    const probeFields = (() => {
-      if (!input.restartProbes) return {};
-      const probed = probeShare.has(p.id);
-      const failures = nextProbeFailures({
+    let probed = false;
+    let probeFailures = 0;
+    if (input.restartProbes) {
+      probed = probeShare.has(p.id);
+      probeFailures = nextProbeFailures({
         priorFailures: p.restartProbeFailures,
         probed,
         // At market-valued own-site deliveries, a probe judged on its management
@@ -980,11 +1023,9 @@ export function buildProducerOperatingResults({
           idleOperatingCost: idleUpkeep(p),
         }),
       });
-      return {
-        ...(probed ? { restartProbe: true } : {}),
-        ...(failures > 0 ? { restartProbeFailures: failures } : {}),
-      };
-    })();
+    }
+    const runCutBy = runCutReasons(p, inputCut);
+    const billedShare = billedRunShare.get(p.id);
     results.push({
       id: p.id,
       ...(internalSupplyIncome > 0 ? { internalSupplyIncome } : {}),
@@ -996,22 +1037,12 @@ export function buildProducerOperatingResults({
       plannedUnits: proposedById.get(p.id)!,
       ...(p.plannedRunShare != null ? { plannedRunShare: p.plannedRunShare } : {}),
       ...(p.priorGlutTurns != null ? { priorGlutTurns: p.priorGlutTurns } : {}),
-      ...probeFields,
-      ...(billedRunShare.has(p.id) ? { billedRunShare: billedRunShare.get(p.id)! } : {}),
+      ...(probed ? { restartProbe: true } : {}),
+      ...(probeFailures > 0 ? { restartProbeFailures: probeFailures } : {}),
+      ...(billedShare !== undefined ? { billedRunShare: billedShare } : {}),
       ...(inputReceipts.length > 0 ? { inputReceipts } : {}),
       ...(binding ? { bindingInput: binding } : {}),
-      ...(() => {
-        const reasons: RunCutReason[] = [];
-        if (
-          shareOf(p) < 1 - 1e-12 ||
-          (!inputReserve.has(p.accountId) &&
-            !salesAdvance.has(p.accountId) &&
-            (funding.get(p.accountId) ?? 1) < 1 - 1e-12)
-        )
-          reasons.push("cash");
-        if (inputCut) reasons.push("inputs");
-        return reasons.length > 0 ? { runCutBy: reasons } : {};
-      })(),
+      ...(runCutBy ? { runCutBy } : {}),
       ...(p.idleOperatingCost != null
         ? { idleOperatingCost: Math.min(p.otherOperatingCost, Math.max(0, p.idleOperatingCost)) }
         : {}),
@@ -1045,12 +1076,8 @@ export function buildProducerOperatingResults({
         revenue - consumed - minorInputPremium - inventoryWriteOff - p.labourCost - operatingCost,
       unsoldProductionCost: consumed * Math.min(1, Math.max(0, unsoldShare)),
       cashFlow: revenue - purchases - paid.labour - operatingPaid - premiumPaid - arrearsPaid,
-      inputStock: [...stocks.values()],
-      // A sold-out retained good (no longer in the recipe) leaves no row: next
-      // turn's plan has no output for it, so an empty row would be unrecognized.
-      outputStock: outputStock.filter(
-        (stock, i) => stock.units > 0 || p.outputs[i].unitsPerOutput > 0
-      ),
+      inputStock: stocks.size > 0 ? Array.from(stocks.values()) : [],
+      outputStock,
       products,
     });
   }
@@ -1070,24 +1097,31 @@ export function buildProducerOperatingResults({
           c.debtorAccountId,
           Math.min(priorSince.get(c.debtorAccountId) ?? c.notShrinkingSince, c.notShrinkingSince)
         );
-    for (const [id, claim] of closingPayables)
-      if (creditAccounts.has(claim.debtorAccountId))
-        closingPayables.set(id, {
-          ...claim,
-          notShrinkingSince: payablesNotShrinkingSince({
-            turn: input.turn,
-            openingOwed: opening.get(claim.debtorAccountId) ?? 0,
-            closingOwed: closing.get(claim.debtorAccountId) ?? 0,
-            priorSince: priorSince.get(claim.debtorAccountId),
-          }),
+    const nextSinceByAccount = new Map<string, number | undefined>();
+    for (const [id, claim] of closingPayables) {
+      const debtorId = claim.debtorAccountId;
+      if (!creditAccounts.has(debtorId)) continue;
+      let nextSince = nextSinceByAccount.get(debtorId);
+      if (nextSince === undefined && !nextSinceByAccount.has(debtorId)) {
+        nextSince = payablesNotShrinkingSince({
+          turn: input.turn,
+          openingOwed: opening.get(debtorId) ?? 0,
+          closingOwed: closing.get(debtorId) ?? 0,
+          priorSince: priorSince.get(debtorId),
         });
+        nextSinceByAccount.set(debtorId, nextSince);
+      }
+      closingPayables.set(id, { ...claim, notShrinkingSince: nextSince });
+    }
   }
   const closingAccounts = market.accounts.map((account) => ({
     ...account,
     cash: (freeCash.get(account.id) ?? account.cash) + (heldForPayables.get(account.id) ?? 0),
   }));
-  const openingTotal = [...originalCash.values()].reduce((n, v) => n + v, 0);
-  const closingTotal = closingAccounts.reduce((n, account) => n + account.cash, 0);
+  let openingTotal = 0;
+  for (const v of originalCash.values()) openingTotal += v;
+  let closingTotal = 0;
+  for (let i = 0; i < closingAccounts.length; i++) closingTotal += closingAccounts[i].cash;
   if (
     !Number.isFinite(closingTotal) ||
     Math.abs(openingTotal - closingTotal) > Math.max(1e-7, Math.abs(openingTotal) * 1e-12)
