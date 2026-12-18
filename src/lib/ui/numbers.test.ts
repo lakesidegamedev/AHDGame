@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatCompactAmount,
   formatCount,
   formatCountDelta,
   formatMoney,
@@ -40,6 +41,15 @@ describe("numbers", () => {
     expect(formatPerTurn("+$5")).toBe("+$5/turn");
     expect(formatTurns(1)).toBe("1 turn");
     expect(formatTurns(24)).toBe("24 turns");
+  });
+  it("abbreviates large amounts for tight spaces", () => {
+    expect(formatCompactAmount(24_978_924_394_708)).toBe("24.98T");
+    expect(formatCompactAmount(1_591_248_930_000)).toBe("1.59T");
+    expect(formatCompactAmount(123_460_000_000_000)).toBe("123.5T");
+    expect(formatCompactAmount(-2_500_000_000)).toBe("-2.50B");
+    expect(formatCompactAmount(1_240)).toBe("1.2K");
+    expect(formatCompactAmount(950)).toBe("950");
+    expect(formatCompactAmount(NaN)).toBe("—");
   });
   it("renders unusable input as a placeholder", () => {
     expect(formatMoney(NaN)).toBe("$—");

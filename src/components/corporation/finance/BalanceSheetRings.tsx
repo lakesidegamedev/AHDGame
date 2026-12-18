@@ -117,9 +117,16 @@ function isPositive(n: number | undefined): n is number {
 export function BalanceSheetRings({
   sheet,
   fmt,
+  fmtCompact,
+  currency,
 }: {
   sheet: BalanceSheet;
+  /** Exact amount with its currency, for the legend rows and accessible labels. */
   fmt: (n: number) => string;
+  /** Short amount for the fixed-size ring centres, e.g. "24.98T". */
+  fmtCompact: (n: number) => string;
+  /** Currency code shown under each ring centre figure. */
+  currency: string;
 }) {
   const { assets, claims } = balanceSheetSegments(sheet, fmt);
   const debt = sheet.liabilities.totalDebt;
@@ -129,21 +136,26 @@ export function BalanceSheetRings({
         segments={assets}
         label={`Assets, total ${fmt(sheet.assets.totalAssets)}`}
         centreLabel="Total"
-        centreValue={fmt(sheet.assets.totalAssets)}
+        centreValue={fmtCompact(sheet.assets.totalAssets)}
+        centreSub={currency}
       />
       <div className="min-w-0">
         <RingChart
           segments={claims}
           label={`Liabilities and equity, book value ${fmt(sheet.equity.bookValue)}`}
           centreLabel="Book value"
-          centreValue={fmt(sheet.equity.bookValue)}
+          centreValue={fmtCompact(sheet.equity.bookValue)}
+          centreSub={currency}
         />
-        <p className="mt-2 flex items-center justify-between text-body-sm">
+        <p className="mt-2 flex items-center justify-between gap-2 text-body-sm">
           {isPositive(debt) ? (
             <>
               <span className="text-muted">Total liabilities</span>
-              <span className="font-mono font-semibold tabular-nums text-foreground">
-                {fmt(debt)}
+              <span
+                className="font-mono font-semibold tabular-nums text-foreground"
+                title={fmt(debt)}
+              >
+                {fmtCompact(debt)} {currency}
               </span>
             </>
           ) : (

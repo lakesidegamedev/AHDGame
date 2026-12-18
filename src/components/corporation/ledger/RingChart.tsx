@@ -14,6 +14,7 @@ export function RingChart({
   segments,
   centreLabel,
   centreValue,
+  centreSub,
   label,
   legendExtra,
   legend = true,
@@ -22,6 +23,8 @@ export function RingChart({
   segments: LedgerSegment[];
   centreLabel: string;
   centreValue: string;
+  /** Optional small unit under the centre value, e.g. a currency code. */
+  centreSub?: string;
   label: string;
   legendExtra?: (segment: LedgerSegment) => ReactNode;
   /** False when a table beside the ring already names every segment. */
@@ -77,17 +80,21 @@ export function RingChart({
             />
           ))}
         </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5">
+        <div
+          data-ring-centre
+          className="absolute inset-0 flex flex-col items-center justify-center gap-0.5"
+        >
           {centreLabel && (
             <span className="max-w-[5.5rem] text-center text-body-sm font-semibold uppercase leading-tight tracking-[0.1em] text-muted">
               {centreLabel}
             </span>
           )}
           {centreValue && (
-            <span className="font-mono text-heading font-semibold tabular-nums text-foreground">
+            <span className="max-w-[6rem] break-words text-center font-mono text-heading font-semibold leading-tight tabular-nums text-foreground">
               {centreValue}
             </span>
           )}
+          {centreSub && <span className="text-body-sm leading-tight text-muted">{centreSub}</span>}
         </div>
       </div>
       {legend && (
