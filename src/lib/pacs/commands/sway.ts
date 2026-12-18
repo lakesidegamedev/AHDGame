@@ -466,7 +466,9 @@ export async function createSwayOffer(
     createdTurn: time.currentTurn,
     acceptedTurn: autoActive ? time.currentTurn : null,
     resolvedTurn: null,
-    idempotencyKey: input.idempotencyKey,
+    // Omit the key when the caller supplied none: a stored null collides on
+    // the sparse unique idempotencyKey index for the next unkeyed offer.
+    ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
     createdAt: now,
     updatedAt: now,
   };

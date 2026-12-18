@@ -24,8 +24,13 @@ export function makePoliticalLedgerEntry(input: {
   memo?: string;
   idempotencyKey?: string;
 }): PoliticalGroupLedgerEntry {
-  return {
-    _id: new ObjectId(),
-    ...input,
-  };
+  // Optional fields arrive as explicit `undefined` from callers that pass a
+  // request's Idempotency-Key straight through. The driver serialises those as
+  // null, which collides on the sparse unique idempotencyKey index once a
+  // second unkeyed entry is written. Leave absent fields out entirely.
+  const entry: Record<string, unknown> = { _id: new ObjectId() };
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== undefined) entry[key] = value;
+  }
+  return entry as unknown as PoliticalGroupLedgerEntry;
 }
