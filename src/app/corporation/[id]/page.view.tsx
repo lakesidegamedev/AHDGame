@@ -751,6 +751,13 @@ export function renderCorporationDetailPageView(
                         isCeo={isCeo}
                         myCharacterId={myCharacterId}
                         onRefresh={fetchCorporation}
+                        initialSubTab={
+                          searchParams.get("board") === "director"
+                            ? "director"
+                            : searchParams.get("board") === "seats"
+                              ? "seats"
+                              : undefined
+                        }
                       />
                     </div>
                   )}
@@ -777,6 +784,14 @@ export function renderCorporationDetailPageView(
                         myCashOnHand={myCashOnHand}
                         myCurrencyBalances={myCurrencyBalances}
                         onTabChange={setTab}
+                        myCharacterId={myCharacterId}
+                        onOpenBoard={(sub) => {
+                          const p = new URLSearchParams(searchParams.toString());
+                          p.set("tab", "governance");
+                          p.delete("sub");
+                          p.set("board", sub);
+                          router.replace(`${pathname}?${p.toString()}`, { scroll: false });
+                        }}
                       />
                     </div>
                   )}
