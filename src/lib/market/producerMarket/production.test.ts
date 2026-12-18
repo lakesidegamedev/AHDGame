@@ -1866,6 +1866,56 @@ describe("receipt-backed production", () => {
     }
   );
 
+  it("does not trigger shortageAsk or anchor lag on non-storable auto asks with low sell-through", () => {
+    const lane = "network_services|world";
+    const producer = plant({
+      inputs: [],
+      outputs: [
+        {
+          commodity: "network_services",
+          book: "world",
+          unitsPerOutput: 1,
+          policy: { kind: "automatic", targetMarkup: 0 },
+          referenceUnitPrice: 9170,
+          storable: false,
+        },
+      ],
+      capacityUnits: 20,
+      recentSoldUnits: 1.2,
+      recentSoldByOutput: { [lane]: 1.2 },
+      askBracketByOutput: {
+        [lane]: {
+          ask: 27_687,
+          soldUnits: 1.2,
+          offeredUnits: 20,
+          bracket: { rejectedAsk: 27_687, referenceUnitPrice: 9170, turns: 0 },
+        },
+      },
+    });
+    const result = advanceProducerEconomy({
+      turn: 2,
+      accounts: accounts.map((a) => (a.id === "households" ? { ...a, cash: 1_000_000 } : a)),
+      stockCoverTurns: 1,
+      producers: [producer],
+      clearingPriceByLane: { [lane]: 23_579 },
+      postureAnchorByLane: { [lane]: 24_788 },
+      shortageAsk: { pressureByLane: { [lane]: 1.34 }, maxStep: 0.0625 },
+      externalOrders: [
+        {
+          id: "buyer",
+          accountId: "households",
+          commodity: "network_services",
+          book: "world",
+          units: 20,
+          maximumUnitPrice: 25_000,
+        },
+      ],
+    });
+    // Low sell-through (1.2 / 20) must not read as soldOut, and Auto follows clearing directly.
+    expect(result.producers[0].products[0].askingUnitPrice).toBeCloseTo(23_579);
+    expect(result.producers[0].soldUnits).toBeCloseTo(20);
+  });
+
   it("settles productive input cycles jointly without selling unsupported output", () => {
     const a = plant({
       id: "power",

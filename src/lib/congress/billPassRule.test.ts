@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  billHasConstitutionalReform,
   billHasNatPrivProvision,
   billHasDeclareWar,
   getBillPassRule,
@@ -91,5 +92,20 @@ describe("declare-war passage", () => {
     expect(meetsBillPassRule(2, 1, "twoThirds")).toBe(true);
     expect(meetsBillPassRule(1, 1, "twoThirds")).toBe(false);
     expect(meetsBillPassRule(0, 0, "twoThirds")).toBe(false);
+  });
+});
+
+describe("constitutional reform passage", () => {
+  it("requires a two-thirds supermajority across every government type", () => {
+    for (const gt of [
+      "presidential",
+      "parliamentaryMonarchy",
+      "parliamentaryRepublic",
+      "onePartyState",
+    ] as const) {
+      expect(getBillPassRule(gt, false, false, true).rule).toBe("twoThirds");
+    }
+    expect(billHasConstitutionalReform([{ type: "constitutional_reform" }])).toBe(true);
+    expect(billHasConstitutionalReform([{ type: "electoral_law" }])).toBe(false);
   });
 });

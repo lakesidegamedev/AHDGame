@@ -426,4 +426,11 @@ describe("MarketPositionPanel zero total market explanation", () => {
 
     expect(screen.getAllByText(/Construction Services:/).length).toBe(1);
   });
+
+  it("flags concentrated supply when one rival holds at least half of the market", () => {
+    renderPanel([player("Apex Telecom", 87), player("Small Rival", 7)]);
+    const note = screen.getByTestId("market-dominant-rival-note");
+    expect(note.textContent).toContain("Concentrated supply:");
+    expect(note.textContent).toContain("Apex Telecom holds 87.0% of local supply");
+  });
 });

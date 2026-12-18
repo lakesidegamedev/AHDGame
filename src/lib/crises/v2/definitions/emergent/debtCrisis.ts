@@ -6,13 +6,13 @@ export const debtCrisisDefinition: CrisisDefinition = {
   scope: "national",
   label: "Government debt crisis",
   stages: {
-    signal: { minTurns: 2, maxTurns: 8 },
-    onset: { minTurns: 4, maxTurns: 16 },
-    peak: { minTurns: 6, maxTurns: 36 },
-    aftermath: { minTurns: 8, maxTurns: 32 },
+    signal: { minTurns: 2, maxTurns: 6 },
+    onset: { minTurns: 3, maxTurns: 10 },
+    peak: { minTurns: 4, maxTurns: 18 },
+    aftermath: { minTurns: 4, maxTurns: 14 },
   },
   thresholds: { onset: 25, peak: 55, easing: 40, resolve: 12, surge: 85 },
-  maxRelapses: 2,
+  maxRelapses: 0,
   severity: {
     initial: 22,
     drivers: [

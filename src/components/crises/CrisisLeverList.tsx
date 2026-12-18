@@ -18,6 +18,12 @@ interface Props {
 
 type Pulled = "done" | "bill";
 
+function impactPhrase(mitigation: number): string {
+  if (mitigation >= 6) return "Major push toward containing the crisis.";
+  if (mitigation >= 3) return "Helps bring the crisis under control.";
+  return "Takes some pressure off.";
+}
+
 /**
  * Levers the viewer can pull now. A pull is two clicks (pull, then confirm),
  * disables itself while the request is in flight and shows the server's refusal
@@ -98,7 +104,7 @@ export function CrisisLeverList({ crisisId, levers, corporations, onPulled }: Pr
                 <div className="text-body-sm text-muted">
                   As {ROLE_LABEL[lever.role].toLowerCase()}.
                   {lever.cutsSeverity !== false && Math.round(lever.mitigation) > 0
-                    ? ` Cuts severity by about ${Math.round(lever.mitigation)} per turn.`
+                    ? ` ${impactPhrase(lever.mitigation)}`
                     : ""}
                 </div>
                 {lever.tradeoff && (

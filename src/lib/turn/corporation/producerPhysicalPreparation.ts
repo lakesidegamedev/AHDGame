@@ -997,30 +997,14 @@ export function prepareProducerPhysicalSector(input: {
     ?.products?.length
     ? {}
     : undefined;
-  let advertising: (typeof plan.outputs)[number] | undefined;
-  if (stockCover && shortageAskStage >= 1) {
-    for (let i = 0; i < plan.outputs.length; i++)
-      if (plan.outputs[i].commodity === "advertising") {
-        advertising = plan.outputs[i];
-        break;
-      }
-  }
-  let advertisingOffered = 0;
-  let advertisingFound = false;
+  const recentOfferedByOutput: Record<string, number> | undefined =
+    stockCover && shortageAskStage >= 1 && products?.length ? {} : undefined;
   for (const product of products ?? EMPTY_OUTPUT_STOCK) {
-    if (
-      advertising &&
-      !advertisingFound &&
-      product.commodity === advertising.commodity &&
-      product.book === advertising.book
-    ) {
-      advertisingOffered = product.offeredUnits ?? 0;
-      advertisingFound = true;
-    }
     const soldUnits = product.deliveredUnits ?? product.soldUnits ?? 0;
     const hasAsk = typeof product.askingUnitPrice === "number" && product.askingUnitPrice > 0;
+    const key = `${product.commodity}|${product.book}`;
+    if (recentOfferedByOutput) recentOfferedByOutput[key] = product.offeredUnits ?? 0;
     if (recentSoldByOutput || (hasAsk && (recentAskByOutput || askBracketByOutput))) {
-      const key = `${product.commodity}|${product.book}`;
       if (recentSoldByOutput) recentSoldByOutput[key] = soldUnits;
       if (hasAsk) {
         if (recentAskByOutput) recentAskByOutput[key] = product.askingUnitPrice!;
@@ -1043,10 +1027,7 @@ export function prepareProducerPhysicalSector(input: {
   if (stockCover && shortageAskStage >= 2 && products)
     plan.recentAskByOutput = recentAskByOutput ?? EMPTY_OUTPUT_HISTORY;
   if (askBracketByOutput) plan.askBracketByOutput = askBracketByOutput;
-  if (advertising)
-    plan.recentOfferedByOutput = {
-      [`${advertising.commodity}|${advertising.book}`]: advertisingOffered,
-    };
+  if (recentOfferedByOutput) plan.recentOfferedByOutput = recentOfferedByOutput;
   // Cost-plus asks price off last run's full operating cost per unit made.
   let hasCostPlus = false;
   for (let i = 0; i < plan.outputs.length; i++)

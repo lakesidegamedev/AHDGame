@@ -48,27 +48,10 @@ function formatGdpLossDollars(fraction: number, gdpMillions: number): string | n
   return `$${(lostMillions * 1_000).toFixed(0)}k`;
 }
 
-/** Cadence label: ticks recur each turn, decay margin hits are one sustained-but-fading shock, flats fire once. */
 function effectCadence(effectType: string): string {
-  if (effectType === "tick") return "Per-turn";
-  if (effectType === "decay") return "Sustained · fades";
+  if (effectType === "tick") return "Every turn";
+  if (effectType === "decay") return "Fades over the crisis";
   return "One-time";
-}
-
-/**
- * Current strength (0–1) of a fading effect at `turn`, mirroring the turn engine's
- * linear ramp (`tickDecayFactor` in crisisTurn.ts): full at onset → 0 at expiry.
- * Only `tick`/`decay` effects fade; flats are one-time so this returns 1 for them.
- */
-function liveStrength(
-  effectType: string,
-  turn: number,
-  startTurn: number,
-  duration: number | null
-): number {
-  if (effectType !== "tick" && effectType !== "decay") return 1;
-  if (duration === null || duration <= 0) return 1;
-  return Math.max(0, Math.min(1, 1 - (turn - startTurn) / duration));
 }
 
 const SEV_DOT: Record<"low" | "medium" | "high", string> = {
@@ -345,37 +328,36 @@ export default async function CrisisDetailPage({ params }: { params: Promise<{ i
           <div className="space-y-6 min-w-0">
             {/* Admin actions (resolve) */}
             {admin && <CrisisAdminActions crisisId={id} status={crisis.status} />}
-            {/* Situation */}
-            <div className="relative overflow-hidden rounded-xl border border-card-border bg-card p-6 shadow-card">
+            {/* Situation + breaking dispatch */}
+            <div className="relative overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
               <div
                 className={`absolute inset-y-0 left-0 w-[3px] bg-gradient-to-b ${
                   isActive ? sev.accent : "from-muted/40 to-transparent"
                 }`}
                 aria-hidden
               />
-              <p className="text-body-sm font-medium text-muted mb-2 flex items-center gap-1">
-                The situation
-                <Tooltip content={CRISIS_TOOLTIPS.wire} />
-              </p>
-              <p className="text-body text-foreground/85 leading-relaxed">{description}</p>
+              {wireOnStart && (
+                <div className="border-b border-orange-500/20 bg-orange-500/5 px-6 py-4">
+                  <p className="flex items-center gap-1.5 text-body-sm font-bold uppercase tracking-widest text-orange-400 mb-1">
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-400" aria-hidden />
+                    Breaking wire
+                    <Tooltip content={CRISIS_TOOLTIPS.wire} />
+                  </p>
+                  <p className="text-body italic text-foreground/90 leading-relaxed">
+                    &ldquo;{wireOnStart}&rdquo;
+                  </p>
+                </div>
+              )}
+              <div className="p-6">
+                <p className="text-body-sm font-medium text-muted mb-2 flex items-center gap-1">
+                  What is happening
+                </p>
+                <p className="text-body text-foreground/90 leading-relaxed">{description}</p>
+              </div>
             </div>
 
-            {/* Wire messages */}
-            {wireOnStart && (
-              <div className="rounded-xl border border-orange-500/20 bg-orange-500/5 px-5 py-4">
-                <p className="flex items-center gap-1.5 text-body-sm font-bold uppercase tracking-widest text-orange-400 mb-1.5">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-400" aria-hidden />
-                  Breaking wire
-                  <Tooltip content={CRISIS_TOOLTIPS.wire} />
-                </p>
-                <p className="text-body italic text-foreground/80 leading-relaxed">
-                  &ldquo;{wireOnStart}&rdquo;
-                </p>
-              </div>
-            )}
             {crisis.status === "resolved" && wireOnEnd && (
               <div className="rounded-xl border border-card-border bg-card px-5 py-4">
-                {/* Same label style as the breaking wire, in the resolved colour. */}
                 <p className="flex items-center gap-1.5 text-body-sm font-bold uppercase tracking-widest text-success mb-1.5">
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" aria-hidden />
                   Resolution wire
@@ -388,15 +370,21 @@ export default async function CrisisDetailPage({ params }: { params: Promise<{ i
 
             {crisis.globalResponse?.conflictKey === "arab_uprisings" && (
               <p className="text-body text-muted">
-                The authorities named in the report represent the countries where the uprisings
-                began. The countries listed here are the governments invited to respond.
+                Governments listed below have a formal say in how the international response
+                unfolds.
               </p>
             )}
             {bulletin && (
               <p className="rounded-lg border border-card-border bg-card px-4 py-3 text-body text-muted">
-                This update records a development. It has no direct crisis effects or response.
+                This dispatch records a development in the conflict and requires no separate action.
               </p>
             )}
+
+            {/* Put player decisions and campaign stakes front and center before passive telemetry */}
+            {crisis.interactionDefinition && (
+              <CrisisInteractionPanel crisisId={id} crisisActive={isActive} />
+            )}
+
             {v2Detail && !bulletin && (
               <CrisisV2Detail
                 crisisId={id}
@@ -405,64 +393,24 @@ export default async function CrisisDetailPage({ params }: { params: Promise<{ i
               />
             )}
 
-            {/* Interactive decision panel (interactive crises only) */}
-            {crisis.interactionDefinition && (
-              <CrisisInteractionPanel crisisId={id} crisisActive={isActive} />
-            )}
-
-            {/* Effects: only when there are some; "0 effects" over an empty
-                list said nothing. */}
+            {/* National impact */}
             {crisis.effects.length > 0 && (
               <div className="rounded-xl border border-card-border bg-card shadow-card overflow-hidden">
                 <div className="px-5 py-4 border-b border-card-border">
                   <h2 className="text-body font-semibold text-foreground flex items-center gap-1">
-                    Effects
+                    National impact
                     <Tooltip content={CRISIS_TOOLTIPS.effects} />
                     <span className="ml-1 text-body-sm font-normal text-muted">
                       {crisis.effects.length} {crisis.effects.length === 1 ? "effect" : "effects"}
                     </span>
                   </h2>
-                  {crisis.durationTurns &&
-                  crisis.effects.some((effect) => effect.effectType === "tick") ? (
-                    <p className="mt-0.5 text-body-sm text-muted">
-                      Per-turn effects start at full strength and fall by the same amount each turn,
-                      reaching zero at expiry. Estimated totals assume the full scheduled duration.
-                    </p>
-                  ) : null}
-                  {crisis.templateKey === "war_civil_defense_fever" && (
-                    <p className="mt-1 text-body-sm text-muted">
-                      The retail margin hit starts at the same value in each country and fades over
-                      time. The severity score does not multiply it.
-                    </p>
-                  )}
                 </div>
                 <ul className="divide-y divide-card-border/60">
                   {crisis.effects.map((effect, i) => {
                     const display = describeCrisisEffect(effect);
-                    // Colour follows whether the move hurts; the arrow follows the sign.
                     const negative = display.tone === "bad";
                     const pointsDown = effect.targetType === "gdpLoss" || effect.value < 0;
                     const isGdpLoss = effect.targetType === "gdpLoss";
-                    const isTick = effect.effectType === "tick";
-                    const fades = isTick || effect.effectType === "decay";
-                    const strength =
-                      isActive && fades
-                        ? liveStrength(
-                            effect.effectType,
-                            currentTurn,
-                            crisis.startTurn,
-                            crisis.durationTurns
-                          )
-                        : 1;
-                    // Cumulative drag of a per-turn tick over the whole crisis: the
-                    // decay ramp sums to value × (duration+1)/2 (≈6.5× at D=12). Shown
-                    // so a small per-turn number reads comparably to a one-time flat.
-                    const cumulativeTick =
-                      isTick && crisis.durationTurns
-                        ? (effect.value * (crisis.durationTurns + 1)) / 2
-                        : null;
-                    const amountAt = (value: number) =>
-                      describeCrisisEffect({ ...effect, value }).amount;
                     const pct = Math.abs(effect.value) * 100;
                     const dollars = isGdpLoss
                       ? formatGdpLossDollars(Math.abs(effect.value), affectedGdpMillions)
@@ -520,12 +468,6 @@ export default async function CrisisDetailPage({ params }: { params: Promise<{ i
                                 }
                               />
                               · {effectCadence(effect.effectType)}
-                              {isActive && fades && (
-                                <span className="text-muted/80">
-                                  {" "}
-                                  · {Math.round(strength * 100)}% strength now
-                                </span>
-                              )}
                             </p>
                           </div>
                           {isGdpLoss ? (
@@ -545,20 +487,7 @@ export default async function CrisisDetailPage({ params }: { params: Promise<{ i
                                 negative ? "text-error" : "text-success"
                               }`}
                             >
-                              {cumulativeTick != null
-                                ? `Starts at ${display.amount}`
-                                : display.amount}
-                              {cumulativeTick != null && (
-                                <span className="block text-body-sm font-normal text-muted">
-                                  ≈ {amountAt(cumulativeTick)} total over {crisis.durationTurns}{" "}
-                                  turns
-                                </span>
-                              )}
-                              {!isTick && isActive && fades && strength < 1 && (
-                                <span className="block text-body-sm font-normal text-muted">
-                                  {amountAt(effect.value * strength)} now
-                                </span>
-                              )}
+                              {display.amount}
                             </span>
                           )}
                         </div>

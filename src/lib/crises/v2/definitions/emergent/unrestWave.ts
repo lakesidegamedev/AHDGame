@@ -12,7 +12,7 @@ export const unrestWaveDefinition: CrisisDefinition = {
     aftermath: { minTurns: 4, maxTurns: 14 },
   },
   thresholds: { onset: 25, peak: 55, easing: 40, resolve: 12, surge: 85 },
-  maxRelapses: 1,
+  maxRelapses: 0,
   severity: {
     initial: 20,
     drivers: [

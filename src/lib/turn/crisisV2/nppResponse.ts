@@ -28,7 +28,8 @@ import { crisisLeverUsesCollection } from "@/lib/db/repositories/crisisLeverUses
 const COMPONENT = "crisisV2NppResponse";
 
 /** Lever pulls NPP governments make across the whole world in one turn. */
-export const MAX_NPP_PULLS_PER_TURN = 12;
+export const MAX_NPP_PULLS_PER_TURN = 4;
+const NPP_INTENSITY_SCALE = 0.4;
 
 const DEFAULT_INTERVENTIONISM = 0.5;
 
@@ -188,8 +189,12 @@ export async function runNppCrisisResponse(db: Db, turn: number): Promise<NppRes
     const tiers = await loadCountryTiers(db);
     const countries = await resolveCrisisCountries(db, docs);
 
+    const hasPlayerCountries = (tiers.fullSimulationIds ?? tiers.registeredIds ?? []).some(
+      (id) => tiers.tierOf(id) === "player"
+    );
     const work: { doc: (typeof docs)[number]; countryId: string }[] = [];
     for (const doc of docs) {
+      if (hasPlayerCountries && doc.v2.scope === "global") continue;
       const def = getCrisisDefinition(doc.v2.definitionId);
       if (!def || doc.v2.stage === "resolved") continue;
       if (!def.levers.some((lever) => NPP_EXECUTIVE_ROLES.includes(lever.role))) continue;
@@ -259,6 +264,10 @@ export async function runNppCrisisResponse(db: Db, turn: number): Promise<NppRes
       const pull = async (pick: (typeof picks)[number]) => {
         if (pulls >= MAX_NPP_PULLS_PER_TURN) return;
         try {
+          const scaledIntensity = Math.max(
+            0.1,
+            Math.round(pick.intensity * NPP_INTENSITY_SCALE * 10) / 10
+          );
           const committed = await commitLeverUse(db, {
             crisis: doc,
             lever: pick.lever,
@@ -267,8 +276,9 @@ export async function runNppCrisisResponse(db: Db, turn: number): Promise<NppRes
             attribution: {
               countryId,
               ...(government.partyId ? { partyId: government.partyId } : {}),
+              isNpp: true,
             },
-            intensity: pick.intensity,
+            intensity: scaledIntensity,
             turn,
           });
           if (committed.ok) {

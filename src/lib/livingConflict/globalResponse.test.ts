@@ -25,6 +25,7 @@ import {
   loadCampaignCapability,
   optionsForGlobalResponder,
   prepareGlobalResponseOption,
+  responseWeightForRole,
   scoresForResponses,
   scoresForGlobalResponse,
   selectGlobalResponseOutcome,
@@ -463,4 +464,60 @@ describe("concurrent national campaign commitments", () => {
       ).toBe(true);
     }
   );
+
+  it("weights player presidents and major powers heavily over AI bystanders and defaults", () => {
+    expect(responseWeightForRole("belligerent", true)).toBeGreaterThan(
+      responseWeightForRole("belligerent", false)
+    );
+    expect(responseWeightForRole("bystander", true)).toBeGreaterThan(
+      responseWeightForRole("bystander", false)
+    );
+
+    const interaction: Pick<
+      CrisisInteraction,
+      "currentNodeId" | "decisionTree" | "leaderResponses"
+    > = {
+      currentNodeId: "response",
+      decisionTree: [node],
+      leaderResponses: [
+        {
+          countryId: "US",
+          characterId: new ObjectId(),
+          characterName: "Player President",
+          nodeId: "response",
+          optionId: "commit",
+          optionLabel: "Commit",
+          effects: [],
+          responseScores: { escalation: 2 },
+          respondedAt: new Date(),
+        },
+        {
+          countryId: "IE",
+          characterId: new ObjectId(),
+          characterName: "AI Prime Minister",
+          nodeId: "response",
+          optionId: "mediate",
+          optionLabel: "Mediate",
+          effects: [],
+          responseScores: { mediation: 3 },
+          respondedAt: new Date(),
+        },
+      ],
+    };
+
+    const weights = new Map<string, number>([
+      ["US", responseWeightForRole("backer_a", true)],
+      ["IE", responseWeightForRole("bystander", false)],
+    ]);
+
+    const weightedScores = scoresForGlobalResponse(crisis(), interaction, {
+      weightsByCountry: weights,
+      defaultWeight: 0.15,
+    });
+    expect(weightedScores.escalation).toBeGreaterThan(weightedScores.mediation);
+    expect(weightedScores).toEqual({
+      escalation: 8,
+      mediation: 0.6,
+    });
+  });
 });

@@ -944,3 +944,52 @@ describe("economic system reform provisions", () => {
     }
   });
 });
+
+describe("constitutional reform provisions", () => {
+  let reformDb: MockDb;
+  beforeEach(() => {
+    reformDb = createMockDb();
+  });
+
+  it("accepts constitutional_reform on a social bill in both legacy and v2 worlds", async () => {
+    for (const country of ["DE", "US", "UK"] as const) {
+      const result = await validateBillProvisions(
+        reformDb as unknown as Db,
+        [{ type: "constitutional_reform", targetGovernmentType: "parliamentaryRepublic" }],
+        "social",
+        country
+      );
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.constitutionalReformProvisions).toEqual([
+          { type: "constitutional_reform", targetGovernmentType: "parliamentaryRepublic" },
+        ]);
+      }
+    }
+  });
+
+  it("refuses non-social categories, invalid targets, and duplicate constitutional provisions", async () => {
+    for (const [provisions, category] of [
+      [
+        [{ type: "constitutional_reform", targetGovernmentType: "parliamentaryRepublic" }],
+        "economy",
+      ],
+      [[{ type: "constitutional_reform", targetGovernmentType: "onePartyState" }], "social"],
+      [
+        [
+          { type: "constitutional_reform", targetGovernmentType: "parliamentaryRepublic" },
+          { type: "constitutional_reform", targetGovernmentType: "presidential" },
+        ],
+        "social",
+      ],
+    ] as const) {
+      const result = await validateBillProvisions(
+        reformDb as unknown as Db,
+        provisions as unknown as unknown[],
+        category,
+        "UK"
+      );
+      expect(result.ok).toBe(false);
+    }
+  });
+});

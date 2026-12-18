@@ -25,9 +25,6 @@ import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { COUNTRY_CONFIGS, type CountryId, type CountryConfig } from "@/lib/constants/countries";
 import type { Character } from "@/lib/db/types/character";
 import type { Bill, BillStatus } from "@/lib/db/types/legislation";
-import type { NPP } from "@/lib/db/types/npp";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
-import type { PoliticalParty } from "@/lib/db/types/party";
 import { isPolicyProvision, type AxisPositions } from "@/lib/db/types/legislation";
 import { buildVoteShiftPreview } from "@/lib/legislature/voteShiftPreview";
 import { formatEmbargoProvisionLabel } from "@/lib/legislature/embargoProvisionLabel";
@@ -42,7 +39,6 @@ import {
 } from "@/lib/congress/billEnrichment";
 import { buildBillWhipPanelData } from "@/lib/congress/billWhipPanelData";
 import { getBillWhipWindowStart } from "@/lib/congress/billWhipPhase";
-import type { BillWhip } from "@/lib/db/types/billWhip";
 import {
   buildScopedVoteInputs,
   buildVotesByParty,
@@ -533,16 +529,19 @@ export async function listNationalLegislatureBills(
                                 ? "Central Bank Independence"
                                 : provision.type === "economic_system_reform"
                                   ? "Economic System Reform"
-                                  : // Ahead of the subsidy fallback, which is a catch-all.
-                                    provision.type === "declare_war"
-                                    ? "Declaration of War"
-                                    : provision.type === "join_conflict"
-                                      ? "Entry into the Conflict"
-                                      : provision.type === "create_department"
-                                        ? formatCreateDepartmentLabel(provision).legislationTypeName
-                                        : provision.type === "reset_law"
-                                          ? provision.titleSnapshot
-                                          : describeSubsidyProvision(provision);
+                                  : provision.type === "constitutional_reform"
+                                    ? "Constitutional Reform"
+                                    : // Ahead of the subsidy fallback, which is a catch-all.
+                                      provision.type === "declare_war"
+                                      ? "Declaration of War"
+                                      : provision.type === "join_conflict"
+                                        ? "Entry into the Conflict"
+                                        : provision.type === "create_department"
+                                          ? formatCreateDepartmentLabel(provision)
+                                              .legislationTypeName
+                                          : provision.type === "reset_law"
+                                            ? provision.titleSnapshot
+                                            : describeSubsidyProvision(provision);
           return {
             legislationTypeId: provision.type,
             legislationTypeName,
