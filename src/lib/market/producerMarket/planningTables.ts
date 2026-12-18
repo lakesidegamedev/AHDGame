@@ -57,6 +57,7 @@ export function compareTrialOrders(a: PurchaseOrder, b: PurchaseOrder): number {
  * refer to the original recipe and reservation slots throughout planning. */
 export function sortedInputOrderIndices(inputs: readonly PurchaseOrder[]): number[] {
   const length = inputs.length;
+  if (length <= 1) return length === 0 ? [] : [0];
   const indices: number[] = new Array(length);
   const ids: string[] = new Array(length);
   const priority = new Float64Array(length);
@@ -71,6 +72,29 @@ export function sortedInputOrderIndices(inputs: readonly PurchaseOrder[]): numbe
   return indices.sort((a, b) =>
     compareTrialKeys(priority[b] - priority[a], supplier[b] - supplier[a], ids[a], ids[b])
   );
+}
+
+/** Sort trial orders using pre-extracted keys to avoid repeated property reads in O(N log N). */
+export function sortTrialOrders(orders: readonly PurchaseOrder[]): PurchaseOrder[] {
+  const length = orders.length;
+  if (length <= 1) return orders.slice();
+  const indices = new Array<number>(length);
+  const ids = new Array<string>(length);
+  const priority = new Float64Array(length);
+  const supplier = new Uint8Array(length);
+  for (let i = 0; i < length; i++) {
+    const order = orders[i];
+    indices[i] = i;
+    ids[i] = order.id;
+    priority[i] = order.priority ?? 0;
+    supplier[i] = order.supplierOfferId ? 1 : 0;
+  }
+  indices.sort((a, b) =>
+    compareTrialKeys(priority[b] - priority[a], supplier[b] - supplier[a], ids[a], ids[b])
+  );
+  const sorted = new Array<PurchaseOrder>(length);
+  for (let i = 0; i < length; i++) sorted[i] = orders[indices[i]];
+  return sorted;
 }
 
 export function mergeTrialOrders(
@@ -275,15 +299,26 @@ export function buildPlanningTables(input: {
     }
     return index;
   };
-  const routed = input.consumerOrders.filter((order) => order.storeRouted && order.stateId);
-  const routedOrderIds = routed.map((order) => order.id);
-  const routedStateIndices = Int32Array.from(routed, (order) => stateOf(order.stateId!));
-  const routedOrderIndices = new Int32Array(routed.length).fill(-1);
+  const routedOrderIds: string[] = [];
+  const routedStateList: number[] = [];
+  for (let i = 0; i < input.consumerOrders.length; i++) {
+    const order = input.consumerOrders[i];
+    if (order.storeRouted && order.stateId) {
+      routedOrderIds.push(order.id);
+      routedStateList.push(stateOf(order.stateId));
+    }
+  }
+  const routedStateIndices = Int32Array.from(routedStateList);
+  const routedOrderIndices = new Int32Array(routedOrderIds.length).fill(-1);
   const storeStateIndices = new Int32Array(plans.length).fill(-1);
   const storeCapacityValue = new Float64Array(plans.length);
   const stateCapacityValue = new Float64Array(plans.length);
   const resaleValuePerRunUnit = new Float64Array(plans.length);
-  const storeSiteById = new Map(input.storeSites.map((site) => [site.storeId, site]));
+  const storeSiteById = new Map<string, (typeof input.storeSites)[number]>();
+  for (let i = 0; i < input.storeSites.length; i++) {
+    const site = input.storeSites[i];
+    storeSiteById.set(site.storeId, site);
+  }
   for (let pi = 0; pi < plans.length; pi++) {
     const p = plans[pi];
     const site = storeSiteById.get(p.id);
@@ -298,11 +333,15 @@ export function buildPlanningTables(input: {
     orderIndex: (id: string) => number | undefined,
     merged?: readonly Pick<PurchaseOrder, "id">[]
   ) => {
-    for (const rows of planPlanningInputs) {
-      for (const row of rows) {
-        for (let i = 0; i < row.orderIds.length; i++) {
-          const slot = row.orderIndexOffset + i;
-          const id = row.orderIds[i];
+    for (let pi = 0; pi < planPlanningInputs.length; pi++) {
+      const rows = planPlanningInputs[pi];
+      for (let ri = 0; ri < rows.length; ri++) {
+        const row = rows[ri];
+        const ids = row.orderIds;
+        const baseOffset = row.orderIndexOffset;
+        for (let i = 0; i < ids.length; i++) {
+          const slot = baseOffset + i;
+          const id = ids[i];
           if (merged && merged[orderIndexData[slot]]?.id === id) continue;
           orderIndexData[slot] = orderIndex(id) ?? -1;
         }
@@ -369,7 +408,9 @@ export function updatePlanningPlan(
 }
 
 export function createPlanningSiteCache(tables: ReturnType<typeof buildPlanningTables>) {
-  const deliveries = new Float64Array(tables.orderIndexData.length).fill(NaN);
+  const orderIndexData = tables.orderIndexData;
+  const planningInputs = tables.planningInputs;
+  const deliveries = new Float64Array(orderIndexData.length).fill(NaN);
   const previousPlans = new Float64Array(tables.planned.length);
   const previousResale = new Float64Array(tables.planned.length);
   const stable = new Uint8Array(tables.planned.length);
@@ -381,19 +422,36 @@ export function createPlanningSiteCache(tables: ReturnType<typeof buildPlanningT
       deliveredOf: (id: string, index: number) => number | undefined,
       delivered?: Readonly<Float64Array>
     ) {
-      let same = stable[pi] !== 0 && Object.is(previousPlans[pi], plan);
-      if (!Object.is(previousResale[pi], resale ?? NaN)) same = false;
+      const nextResale = resale ?? NaN;
+      let same =
+        stable[pi] !== 0 &&
+        Object.is(previousPlans[pi], plan) &&
+        Object.is(previousResale[pi], nextResale);
       previousPlans[pi] = plan;
-      previousResale[pi] = resale ?? NaN;
-      const inputs = tables.planningInputs[pi];
-      for (let ri = 0; ri < inputs.length; ri++) {
-        const row = inputs[ri];
-        for (let i = 0; i < row.orderIndexLength; i++) {
-          const offset = row.orderIndexOffset + i;
-          const index = row.orderIndexData[offset];
-          const value = (delivered ? delivered[index] : deliveredOf(row.orderIds[i], index)) ?? NaN;
-          if (!Object.is(deliveries[offset], value)) same = false;
-          deliveries[offset] = value;
+      previousResale[pi] = nextResale;
+      const inputs = planningInputs[pi];
+      if (delivered) {
+        for (let ri = 0; ri < inputs.length; ri++) {
+          const row = inputs[ri];
+          const start = row.orderIndexOffset;
+          const end = start + row.orderIndexLength;
+          for (let offset = start; offset < end; offset++) {
+            const value = delivered[orderIndexData[offset]] ?? NaN;
+            if (!Object.is(deliveries[offset], value)) same = false;
+            deliveries[offset] = value;
+          }
+        }
+      } else {
+        for (let ri = 0; ri < inputs.length; ri++) {
+          const row = inputs[ri];
+          const start = row.orderIndexOffset;
+          const len = row.orderIndexLength;
+          for (let i = 0; i < len; i++) {
+            const offset = start + i;
+            const value = deliveredOf(row.orderIds[i], orderIndexData[offset]) ?? NaN;
+            if (!Object.is(deliveries[offset], value)) same = false;
+            deliveries[offset] = value;
+          }
         }
       }
       stable[pi] = same ? 1 : 0;
@@ -419,9 +477,18 @@ export function planningMakeDoOutput(
     const row = inputs[ri];
     if (row.minor) continue;
     let have = row.stock;
-    for (let oi = 0; oi < row.orderIds.length; oi++) {
-      const index = row.orderIndexData[row.orderIndexOffset + oi];
-      have += (delivered ? delivered[index] : deliveredOf(row.orderIds[oi], index)) ?? 0;
+    const len = row.orderIndexLength;
+    const baseOffset = row.orderIndexOffset;
+    const orderIndexData = row.orderIndexData;
+    if (delivered) {
+      for (let oi = 0; oi < len; oi++) {
+        have += delivered[orderIndexData[baseOffset + oi]] ?? 0;
+      }
+    } else {
+      for (let oi = 0; oi < len; oi++) {
+        const index = orderIndexData[baseOffset + oi];
+        have += deliveredOf(row.orderIds[oi], index) ?? 0;
+      }
     }
     const need = previous * row.unitsPerOutput;
     const fill = need > 0 ? Math.min(1, have / need) : previous > 0 ? 1 : 0;
@@ -434,9 +501,18 @@ export function planningMakeDoOutput(
 export function planningStoreResale(
   tables: ReturnType<typeof buildPlanningTables>,
   costOf: ((id: string, index: number) => number | undefined) | undefined,
-  costs: Float64Array
+  costs: Float64Array,
+  costAt?: (index: number) => number
 ): void {
   costs.fill(0);
+  if (costAt) {
+    const { routedOrderIndices, routedStateIndices } = tables;
+    for (let i = 0; i < routedOrderIndices.length; i++) {
+      const index = routedOrderIndices[i];
+      if (index >= 0) costs[routedStateIndices[i]] += Math.max(0, costAt(index));
+    }
+    return;
+  }
   if (costOf)
     for (let i = 0; i < tables.routedOrderIds.length; i++)
       costs[tables.routedStateIndices[i]] += Math.max(
