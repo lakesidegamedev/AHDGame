@@ -2,7 +2,6 @@ import { inboxVoteFlags } from "@/lib/notifications/inboxVotes";
 import { expireStaleNotifications } from "@/lib/notifications/staleExpiry";
 import {
   isNotificationSummaryStale,
-  isUserActiveInLast24h,
   refreshNotificationSummaryIfStale,
 } from "@/lib/notifications/summaryService";
 import type { User } from "@/lib/db/types/user";
@@ -102,13 +101,14 @@ export const GET = withNoStore(async (request: Request) => {
     const userId = new ObjectId(auth.user.userId);
 
     if (searchParams.get("summary") === "1") {
-      const user = await usersCollection<Pick<User, "_id" | "lastLogin" | "notificationSummary">>(
-        db
-      ).findOne({ _id: userId }, { projection: { _id: 1, lastLogin: 1, notificationSummary: 1 } });
+      const user = await usersCollection<Pick<User, "_id" | "notificationSummary">>(db).findOne(
+        { _id: userId },
+        { projection: { _id: 1, notificationSummary: 1 } }
+      );
       if (!user) return errorResponse(404, "User not found");
       const now = new Date();
       let summary = user.notificationSummary ?? null;
-      if (isUserActiveInLast24h(user.lastLogin, now) && isNotificationSummaryStale(summary, now)) {
+      if (isNotificationSummaryStale(summary, now)) {
         summary = await refreshNotificationSummaryIfStale(db, userId, { now, reason: "view" });
       }
       return NextResponse.json({ summary });
