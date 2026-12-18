@@ -238,10 +238,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                           {tabIcon}
                           <NavItemLabel>{item.label}</NavItemLabel>
                           {menu && (
-                            <PageAlertBadge
-                              hrefs={menuDestinations(menu)}
-                              placement="tab"
-                            />
+                            <PageAlertBadge hrefs={menuDestinations(menu)} placement="tab" />
                           )}
                           <NavItemChevron open={isOpen} />
                         </button>
