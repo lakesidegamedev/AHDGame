@@ -91,6 +91,8 @@ import {
   corporationExchangeRates,
   loadCorporationFederalBudgets,
   loadCorporationLookupInputs,
+  loadLookupsGameState,
+  loadMechanicalLawLevelsForBudgets,
   type loadCorporationExchangeRates,
 } from "./buildLookupsLoad";
 import { buildCommodityBalanceLookups } from "./buildLookupsCommodityBalances";
@@ -184,31 +186,7 @@ export async function buildCorporationLookups(
 ): Promise<CorporationLookups> {
   const opening = substepMarkerWithCpu();
   const supplyStart = appropriationsStartTurn();
-  const gameStateRead =
-    options?.gameState !== undefined
-      ? Promise.resolve(options.gameState)
-      : gameStateCollection(db).findOne(
-          { _id: "current" },
-          {
-            projection: {
-              preset: 1,
-              hardwareInputReliefStartTurn: 1,
-              stockHoldingTaxStartTurn: 1,
-              passThroughOwnerTaxStartTurn: 1,
-              nppCeoPayStartTurn: 1,
-              currentYear: 1,
-              currentTurn: 1,
-              startingYear: 1,
-              resetWorldId: 1,
-              resetVersionSeeds: 1,
-              metricsSystemVersion: 1,
-              cabinetSystemVersion: 1,
-              isProcessing: 1,
-              processingKind: 1,
-              processingTargetTurn: 1,
-            },
-          }
-        );
+  const gameStateRead = loadLookupsGameState(db, options?.gameState);
   const embargoTurnRead =
     options?.embargoTurnRead ?? gameStateRead.then((gs) => gs?.currentTurn ?? 0);
   const reconciliation =
@@ -219,16 +197,7 @@ export async function buildCorporationLookups(
   const annualOwnersRead = Promise.all([federalBudgetsRead, gameStateRead]).then(
     ([storedBudgets, state]) => annualFundingOwners(db, storedBudgets, supplyStart, state)
   );
-  const mechLevelsRead = federalBudgetsRead.then((storedBudgets) => {
-    const countryIds = new Set<CountryId>();
-    for (const stored of storedBudgets) {
-      const budget = supplyStart === null ? stored : withNationalBudgetCountry(stored);
-      if (budget.countryId && typeof budget.taxRates?.domesticCorporateTax === "number") {
-        countryIds.add(budget.countryId as CountryId);
-      }
-    }
-    return countryIds.size > 0 ? getMechanicalLawLevelsByCountry(db, [...countryIds]) : new Map();
-  });
+  const mechLevelsRead = loadMechanicalLawLevelsForBudgets(db, federalBudgetsRead, supplyStart);
   const earlyAutomationPoliciesRead = gameStateRead.then((gs) =>
     presetUsesSocietyPressures(resolvePresetIdFromGameState(gs))
       ? loadAutomationPolicies(db)
@@ -911,12 +880,14 @@ export async function buildCorporationLookups(
     };
   });
   const automationPoliciesRead =
-    (earlyAutomationPoliciesRead ? Promise.resolve(earlyAutomationPolicies) : undefined) ??
+    (earlyAutomationPolicies !== undefined
+      ? Promise.resolve(earlyAutomationPolicies)
+      : undefined) ??
     (presetUsesSocietyPressures(worldPreset)
       ? loadAutomationPolicies(db)
       : Promise.resolve(undefined));
   const blockadeClosureRead =
-    (earlyBlockadeClosureRead ? Promise.resolve(earlyBlockadeClosure) : undefined) ??
+    (earlyBlockadeClosure !== undefined ? Promise.resolve(earlyBlockadeClosure) : undefined) ??
     (fundedTariffsOn ? loadBlockadeClosure(db) : Promise.resolve(undefined));
   // Control-group roots for size costs (contestability plan): every corp
   // resolved to its ultimate controlling owner. Only built when a group size
