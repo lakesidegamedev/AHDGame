@@ -15,6 +15,8 @@ interface StoredTurn {
   turn: number;
   digest: string;
   payload: string;
+  tradeReceiptDigest?: string;
+  tradeReceiptPayload?: string;
 }
 interface ReceiptView {
   version: number;
@@ -73,27 +75,53 @@ async function readCompany(
 ): Promise<SupplyChainData> {
   const stored = await producerEconomyTurnsCollection<StoredTurn>(db).findOne(
     { _id: record._id, digest: record.digest, status: "settled" },
-    { projection: { payload: 1, digest: 1 } }
+    { projection: { payload: 1, digest: 1, tradeReceiptPayload: 1, tradeReceiptDigest: 1 } }
   );
-  if (!stored || !stored.payload) throw new Error("Settled supply-chain receipt is unavailable");
-  const view = (await decodeReceipt(db, stored, (root) => {
-    const frozen = root as {
-      version: number;
-      worldEpoch: string;
-      createdAt: string;
-      request: { turn: number };
-      targets: ReceiptView["targets"];
-      result: { tradeReceipt: ProducerTradeReceipt };
-    };
-    return {
-      version: frozen.version,
-      worldEpoch: frozen.worldEpoch,
-      createdAt: frozen.createdAt,
-      turn: frozen.request.turn,
-      targets: frozen.targets,
-      receipt: frozen.result.tradeReceipt,
-    };
-  })) as ReceiptView;
+  if (!stored || (!stored.payload && !(stored.tradeReceiptPayload && stored.tradeReceiptDigest)))
+    throw new Error("Settled supply-chain receipt is unavailable");
+  const view = (
+    stored.tradeReceiptPayload && stored.tradeReceiptDigest
+      ? await decodeReceipt(
+          db,
+          { payload: stored.tradeReceiptPayload, digest: stored.tradeReceiptDigest },
+          (root) => {
+            const archive = root as {
+              version: number;
+              worldEpoch: string;
+              turn: number;
+              createdAt: string;
+              targets: ReceiptView["targets"];
+              tradeReceipt: ProducerTradeReceipt;
+            };
+            return {
+              version: archive.version,
+              worldEpoch: archive.worldEpoch,
+              createdAt: archive.createdAt,
+              turn: archive.turn,
+              targets: archive.targets,
+              receipt: archive.tradeReceipt,
+            };
+          }
+        )
+      : await decodeReceipt(db, stored, (root) => {
+          const frozen = root as {
+            version: number;
+            worldEpoch: string;
+            createdAt: string;
+            request: { turn: number };
+            targets: ReceiptView["targets"];
+            result: { tradeReceipt: ProducerTradeReceipt };
+          };
+          return {
+            version: frozen.version,
+            worldEpoch: frozen.worldEpoch,
+            createdAt: frozen.createdAt,
+            turn: frozen.request.turn,
+            targets: frozen.targets,
+            receipt: frozen.result.tradeReceipt,
+          };
+        })
+  ) as ReceiptView;
   if (
     view.version !== 1 ||
     view.worldEpoch !== record.worldEpoch ||
@@ -189,7 +217,10 @@ export async function loadCompanySupplyChain(
   if (!world?.worldEpochId) return empty();
   const record = await producerEconomyTurnsCollection<StoredTurn>(db).findOne(
     { worldEpoch: world.worldEpochId, status: "settled", turn: { $lte: world.currentTurn } },
-    { projection: { _id: 1, worldEpoch: 1, turn: 1, digest: 1 }, sort: { turn: -1 } }
+    {
+      projection: { _id: 1, worldEpoch: 1, turn: 1, digest: 1, tradeReceiptDigest: 1 },
+      sort: { turn: -1 },
+    }
   );
   if (!record) return empty();
   // The company's live sector list changes between settlements, so it is part
@@ -203,7 +234,13 @@ export async function loadCompanySupplyChain(
   const siteFingerprint = current
     .map((s) => `${s._id.toString()}:${s.sectorType}:${s.countryId ?? ""}:${s.stateId ?? ""}`)
     .sort();
-  const key = JSON.stringify([record.worldEpoch, record.digest, corporationId, siteFingerprint]);
+  const key = JSON.stringify([
+    record.worldEpoch,
+    record.digest,
+    record.tradeReceiptDigest ?? "",
+    corporationId,
+    siteFingerprint,
+  ]);
   const cache = cached.get(db) ?? new Map<string, SupplyChainData>();
   cached.set(db, cache);
   const hit = cache.get(key);
