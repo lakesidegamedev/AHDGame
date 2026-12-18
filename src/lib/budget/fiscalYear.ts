@@ -301,7 +301,7 @@ async function processFiscalYearWork(
       // Debt interest is charged on the coupons the stock carries: one
       // projected read for the annual pass, never one per country.
       loadSovereignCouponBooks(db),
-      loadSupplySources(db, "national"),
+      loadSupplySources(db, "national", { includeV2Programs: true }),
     ]);
   const moneyWiringEnabled = moneyWiringConfig?.interstateMoneyWiringEnabled === true;
   const sourcedImportsByCountry = moneyWiringEnabled

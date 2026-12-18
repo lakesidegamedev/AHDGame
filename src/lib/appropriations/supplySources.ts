@@ -28,14 +28,24 @@ export interface SupplySources {
   types: Map<string, LegislationType>;
   newPrograms: Map<string, SupplyBudgetLine[]>;
   superseded: Map<string, Set<string>>;
+  appropriationsActive?: boolean;
+}
+
+export interface LoadSupplySourcesOptions {
+  /** Also load v2 replacement allocations & superseded sources when appropriations are off. */
+  includeV2Programs?: boolean;
 }
 
 /** Resolve the fiscal owner of each legacy charge once for all budgets in a turn pass. */
 export async function loadSupplySources(
   db: Db,
-  scope: "national" | "regional"
+  scope: "national" | "regional",
+  options?: LoadSupplySourcesOptions
 ): Promise<SupplySources | null> {
-  if ((await resolveAppropriationsStartTurn(db)) === null) return null;
+  const appropriationsActive = (await resolveAppropriationsStartTurn(db)) !== null;
+  if (!appropriationsActive && (!options?.includeV2Programs || scope !== "national")) {
+    return null;
+  }
   const [world, types] = await Promise.all([
     gameStateCollection(db).findOne(
       { _id: "current" },
@@ -51,34 +61,39 @@ export async function loadSupplySources(
         },
       }
     ),
-    legislationTypesCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            budgetCategory: 1,
-            "administration.fundingSemantics": 1,
-            "policyOptions.id": 1,
-            "policyOptions.implementation.fundingSemantics": 1,
-          },
-        }
-      )
-      .toArray(),
+    appropriationsActive
+      ? legislationTypesCollection(db)
+          .find(
+            {},
+            {
+              projection: {
+                budgetCategory: 1,
+                "administration.fundingSemantics": 1,
+                "policyOptions.id": 1,
+                "policyOptions.implementation.fundingSemantics": 1,
+              },
+            }
+          )
+          .toArray()
+      : Promise.resolve([]),
   ]);
   const sources: SupplySources = {
     owners: new Map(),
     newPrograms: new Map(),
     superseded: new Map(),
     types: new Map(types.map((type) => [type._id, type])),
+    appropriationsActive,
   };
   const countryIds = RESET_V2_COUNTRIES.filter((c) => {
     const version = resetSystemVersionsForCountry(world, RESET_V2_READY, c);
     return version.legislation === "v2" || (scope === "national" && version.cabinet === "v2");
   });
-  if (!world?.resetWorldId || !countryIds.length) return sources;
+  if (!world?.resetWorldId || !countryIds.length) {
+    return appropriationsActive ? sources : null;
+  }
   const filter = { worldId: world.resetWorldId, countryId: { $in: countryIds } };
   const [national, regional, programs] = await Promise.all([
-    scope === "national"
+    appropriationsActive && scope === "national"
       ? resetLawOpeningBoardsCollection<ResetLawOpeningBoard>(db)
           .find(
             { ...filter, scope },
@@ -97,7 +112,7 @@ export async function loadSupplySources(
           )
           .toArray()
       : [],
-    scope === "regional"
+    appropriationsActive && scope === "regional"
       ? resetRegionalOpeningBoardsCollection<ResetRegionalOpeningBoard>(db)
           .find(filter, {
             projection: {

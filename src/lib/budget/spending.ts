@@ -302,7 +302,7 @@ export async function calculateFederalSpending(
     await Promise.all([
       calculateFederalLawAnnualCosts(db, budget, hoistedEraContext),
       hoistedSupplySources === undefined
-        ? loadSupplySources(db, "national")
+        ? loadSupplySources(db, "national", { includeV2Programs: true })
         : Promise.resolve(hoistedSupplySources),
       loadNationalAppropriationReduction(db, budgetCountryId, budget.fiscalYear),
     ]);
@@ -430,7 +430,8 @@ export async function calculateFederalSpending(
     applyAgingCostScale(byCategory, budget.agingCostPressure),
     budget.fiscalConsolidation?.categoryScale
   );
-  const supplyPrograms = !sources
+  const emitSupplyPrograms = sources !== null && sources.appropriationsActive !== false;
+  const supplyPrograms = !emitSupplyPrograms
     ? undefined
     : fundedItems.flatMap(({ law, amount }) => {
         if (law.isGrant || amount <= 0) return [];

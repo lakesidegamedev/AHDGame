@@ -146,4 +146,41 @@ describe("loadInFlightDemandClaims", () => {
     expect(claims.get(key("timber_logging"))).toBeCloseTo(125);
     expect(claims.get(key("natural_gas_drilling"))).toBeCloseTo(500 * (35 / 40));
   });
+
+  it("reads actual unitsDelivered for material_v1 orders even past onlineTurn", async () => {
+    let projected: Record<string, unknown> | undefined;
+    const db = {
+      collection: () => ({
+        find: (_filter: unknown, opts?: { projection?: Record<string, unknown> }) => {
+          projected = opts?.projection;
+          return {
+            toArray: async () => [
+              {
+                stateId: "TX",
+                countryId: "US",
+                sectorType: "manufacturing",
+                buildQueue: [
+                  {
+                    unitsOrdered: 100,
+                    unitsDelivered: 25,
+                    capexMode: "material_v1",
+                    startTurn: 10,
+                    onlineTurn: 20,
+                    smooth: true,
+                  },
+                ],
+              },
+            ],
+          };
+        },
+      }),
+    } as unknown as Db;
+
+    const claims = await loadInFlightDemandClaims(db, new Map(), 50);
+    expect(projected?.["buildQueue.capexMode"]).toBe(1);
+    expect(projected?.["buildQueue.unitsDelivered"]).toBe(1);
+    expect(
+      claims.get(demandClaimKeyOf({ stateId: "TX", countryId: "US", sectorType: "manufacturing" }))
+    ).toBeCloseTo(75);
+  });
 });
