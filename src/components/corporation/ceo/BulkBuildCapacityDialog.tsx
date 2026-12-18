@@ -208,6 +208,7 @@ export default function BulkBuildCapacityDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<BulkBuildResponse | null>(null);
+  const [quotedIds, setQuotedIds] = useState<string[] | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<BulkBuildResponse | null>(null);
 
@@ -298,6 +299,16 @@ export default function BulkBuildCapacityDialog({
     [sectors, selectedIds, homeCountry]
   );
 
+  // The quote stays on screen after the selection changes so the CEO can compare
+  // sector costs. It only prices the current selection when the same sectors
+  // were quoted.
+  const quoteFresh = useMemo(() => {
+    if (!preview || !quotedIds) return false;
+    if (quotedIds.length !== orderedSelected.length) return false;
+    const current = new Set(orderedSelected);
+    return quotedIds.every((id) => current.has(id));
+  }, [preview, quotedIds, orderedSelected]);
+
   const rule = useMemo<BulkBuildRule | null>(() => {
     if (ruleKind === "facilities") {
       const n = wholeIn(facilities, 1, BULK_BUILD_MAX_FACILITIES);
@@ -309,6 +320,7 @@ export default function BulkBuildCapacityDialog({
 
   function invalidate() {
     setPreview(null);
+    setQuotedIds(null);
     setConfirming(false);
     setResult(null);
     setError("");
@@ -322,7 +334,9 @@ export default function BulkBuildCapacityDialog({
 
   function updateSelection(next: Set<string>) {
     setSelectedIds(next);
-    invalidate();
+    setConfirming(false);
+    setResult(null);
+    setError("");
   }
 
   function toggleSector(id: string) {
@@ -384,9 +398,12 @@ export default function BulkBuildCapacityDialog({
       overrideOperatingReserve: true,
     });
     setBusy(false);
-    if (r.ok) setPreview(r.data);
-    else {
+    if (r.ok) {
+      setPreview(r.data);
+      setQuotedIds(ids);
+    } else {
       setPreview(null);
+      setQuotedIds(null);
       setError(r.error);
     }
   }
@@ -421,8 +438,10 @@ export default function BulkBuildCapacityDialog({
         overrideOperatingReserve: true,
       }).then((r) => {
         if (cancelled) return;
-        if (r.ok) setPreview(r.data);
-        else setError(r.error);
+        if (r.ok) {
+          setPreview(r.data);
+          setQuotedIds(ids);
+        } else setError(r.error);
       });
       return () => {
         cancelled = true;
@@ -431,7 +450,7 @@ export default function BulkBuildCapacityDialog({
   }, [open, initialSelectedIds, sectors, homeCountry, rule, onRequest]);
 
   async function runApply() {
-    if (!rule || !preview || orderedSelected.length === 0) return;
+    if (!rule || !preview || !quoteFresh || orderedSelected.length === 0) return;
     setBusy(true);
     setError("");
     const r = await onRequest({
@@ -450,6 +469,7 @@ export default function BulkBuildCapacityDialog({
       return;
     }
     setPreview(null);
+    setQuotedIds(null);
     setResult(r.data);
     setSelectedIds(new Set());
     if ((r.data.builtCount ?? 0) > 0) onApplied();
@@ -889,7 +909,9 @@ export default function BulkBuildCapacityDialog({
           <div className="rounded-lg border border-card-border bg-card-muted/60 p-4 text-body-sm">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="font-semibold text-foreground">
-                {readyCount} of {preview.rows.length} sectors can be built
+                {quoteFresh
+                  ? `${readyCount} of ${preview.rows.length} sectors can be built`
+                  : `Last quote: ${readyCount} of ${preview.rows.length} sectors could be built`}
               </p>
               <p className="text-heading font-bold tabular-nums text-foreground">
                 {fmt(readyCost)}
@@ -898,6 +920,11 @@ export default function BulkBuildCapacityDialog({
             <p className="mt-1 text-muted">
               Cash {fmt(cash)}, leaving {fmt(preview.cashAfterLocal ?? cash - readyCost)}.
             </p>
+            {!quoteFresh && (
+              <p className="mt-1 text-warning">
+                Selection changed since this quote. Requote to price the sectors selected now.
+              </p>
+            )}
             {preview.runCutPercent !== undefined && preview.runCutPercent > 0 && readyCount > 0 && (
               <p className="mt-2 text-body-sm text-warning">
                 {runAfterBuildMessage({
@@ -951,7 +978,9 @@ export default function BulkBuildCapacityDialog({
             </p>
           </div>
           <div>
-            <p className="text-body-sm text-muted">{result ? "Spent" : "Quoted total"}</p>
+            <p className="text-body-sm text-muted">
+              {result ? "Spent" : quoteFresh ? "Quoted total" : "Last quote"}
+            </p>
             <p className="text-body font-bold tabular-nums text-foreground">
               {fmt(result ? (result.spentLocal ?? 0) : readyCost)}
             </p>
@@ -976,13 +1005,27 @@ export default function BulkBuildCapacityDialog({
                 Confirm {fmt(readyCost)}
               </Button>
             ) : preview ? (
-              <Button
-                variant="primary"
-                onClick={() => setConfirming(true)}
-                disabled={busy || readyCount === 0}
-              >
-                Build plants in {readyCount} sector{readyCount === 1 ? "" : "s"}
-              </Button>
+              <>
+                <Button
+                  variant="secondary"
+                  onClick={() => void runPreview()}
+                  disabled={busy || !rule || selectedCount === 0 || tooMany}
+                  isLoading={busy}
+                >
+                  {quoteFresh
+                    ? "Requote"
+                    : `Requote ${selectedCount} sector${selectedCount === 1 ? "" : "s"}`}
+                </Button>
+                {quoteFresh && (
+                  <Button
+                    variant="primary"
+                    onClick={() => setConfirming(true)}
+                    disabled={busy || readyCount === 0}
+                  >
+                    Build plants in {readyCount} sector{readyCount === 1 ? "" : "s"}
+                  </Button>
+                )}
+              </>
             ) : (
               <Button
                 variant="primary"
