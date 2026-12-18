@@ -15,6 +15,7 @@ import { randomBytes } from "crypto";
 import type { Db } from "mongodb";
 import { rollback as rollbackSnapshot, snapshot, ensureBackupIndexes } from "./backup";
 import { evaluateGuards, readTurnLock, type GuardOutcome, type TurnLockState } from "./guards";
+import { redactRemediationValue } from "./redact";
 import {
   checkToken,
   consumeToken,
@@ -367,11 +368,12 @@ export async function listHistory(
   const filter: Record<string, unknown> = {};
   if (args.defectId) filter.defectId = args.defectId;
   if (args.env) filter.env = args.env;
-  return healRunsCollection<HealRun>(db)
+  const rows = await healRunsCollection<HealRun>(db)
     .find(filter)
     .sort({ startedAt: -1 })
     .limit(Math.min(args.limit ?? 25, 200))
     .toArray();
+  return rows.map((row) => redactRemediationValue(row));
 }
 
 export type { HealToken };

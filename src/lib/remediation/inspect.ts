@@ -9,6 +9,7 @@
 // (`$merge` and `$out` write), no `$where`, no eval.
 
 import { ObjectId, type Db, type Filter, type Document, type Sort } from "mongodb";
+import { redactRemediationValue } from "./redact";
 
 export const MAX_QUERY_LIMIT = 200;
 
@@ -91,7 +92,7 @@ export async function runQuery(db: Db, spec: QuerySpec): Promise<QueryResult> {
     collection: spec.collection,
     matched,
     returned: docs.length,
-    docs,
+    docs: docs.map((doc) => redactRemediationValue(doc)),
     truncated: matched > docs.length,
   };
 }
@@ -111,7 +112,7 @@ export async function runDistinct(
   filter: Record<string, unknown> = {}
 ): Promise<unknown[]> {
   const values = await db.collection(collection).distinct(field, readFilter(filter));
-  return values.slice(0, MAX_QUERY_LIMIT);
+  return values.slice(0, MAX_QUERY_LIMIT).map((value) => redactRemediationValue(value));
 }
 
 /** Collection names plus document counts. The "what is even in here" call. */
