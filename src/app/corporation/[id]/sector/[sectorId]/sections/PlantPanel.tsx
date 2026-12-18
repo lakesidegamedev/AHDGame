@@ -29,6 +29,8 @@ import RunReport from "../components/RunReport";
 import StateLabourPool, { poolOversubscribed } from "../components/StateLabourPool";
 import type { StateLabourPoolView } from "@/lib/labour/rules/stateLabourPool";
 import DetailsDisclosure from "../components/DetailsDisclosure";
+import { formatPercent } from "@/lib/ui/numbers";
+import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commodities";
 import { fmtUnits, fmtPct, buildOrderMoney, withAnchorAmount } from "../lib/plants";
 import { plantSizeForSector, sectorPlantCount } from "@/lib/constants/facilityQuantum";
 
@@ -54,6 +56,8 @@ interface PlantPanelProps {
   message: string;
   onOpenBuild?: () => void;
   onCancelOrder: (orderIndex: number) => void;
+  onTopUpOrder?: (orderIndex: number, amountLocal: number) => void | Promise<unknown>;
+  liquidCurrencyCode?: string | null;
   /** Current production policy level, to explain output above capacity. */
   productionPolicyLevel?: number;
   onMothball: () => void;
@@ -80,6 +84,8 @@ export default function PlantPanel({
   busy,
   message,
   onCancelOrder,
+  onTopUpOrder,
+  liquidCurrencyCode,
   productionPolicyLevel = 0,
   onMothball,
   onReactivate,
@@ -88,6 +94,8 @@ export default function PlantPanel({
 }: PlantPanelProps) {
   const t = useTranslations("corporations.sectorInvestment");
   const [retirementOpen, setRetirementOpen] = useState(false);
+  const [topUpOpenIndex, setTopUpOpenIndex] = useState<number | null>(null);
+  const [topUpInput, setTopUpInput] = useState("");
   const plantSizing = {
     sectorType,
     strategyId: plants.strategyId,
@@ -443,20 +451,138 @@ export default function PlantPanel({
                           {`Brought forward to turn ${o.onlineTurn} (was turn ${o.acceleratedFromTurn}): this market is short of what these ${sites} make, so the remaining build time was halved.`}
                         </p>
                       )}
+                      {o.capexMode === "material_v1" && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-body-sm">
+                          <span className="rounded border border-card-border bg-card px-2 py-0.5 text-muted">
+                            Escrow left: {moneyWithAnchor(o.escrowAnchor ?? 0)}
+                            {o.spentOnMaterialsAnchor != null
+                              ? ` · Spent: ${moneyWithAnchor(o.spentOnMaterialsAnchor)}`
+                              : ""}
+                          </span>
+                          {o.awaitingFunding && (
+                            <span className="rounded border border-warning/40 bg-warning/10 px-2 py-0.5 font-semibold text-warning">
+                              Paused: awaiting escrow top-up
+                            </span>
+                          )}
+                          {o.bottleneckCommodity && (
+                            <span className="rounded border border-info/40 bg-info/10 px-2 py-0.5 font-medium text-info">
+                              {`Bottleneck: ${
+                                COMMODITY_LABELS[o.bottleneckCommodity as CommodityType] ??
+                                o.bottleneckCommodity
+                              }`}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    {isCeo && o.turnsRemaining > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => onCancelOrder(o.orderIndex)}
-                        disabled={busy}
-                        title={`Cancel the order placed on turn ${o.startTurn}. You keep what is already built and get 75% of what you paid for the unbuilt part back: ${moneyWithAnchor(orderMoney.refund)}.`}
-                        aria-label={`Cancel the order placed on turn ${o.startTurn}`}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-card-border px-2 py-1 text-body-sm font-medium text-muted transition-colors hover:border-error/40 hover:text-error disabled:opacity-40"
-                      >
-                        <X className="h-3 w-3" aria-hidden /> Cancel
-                      </button>
-                    )}
+                    <div className="flex shrink-0 items-center gap-2">
+                      {isCeo && o.capexMode === "material_v1" && onTopUpOrder && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (topUpOpenIndex === o.orderIndex) {
+                              setTopUpOpenIndex(null);
+                            } else {
+                              const suggested = Math.max(
+                                1000,
+                                Math.round((o.initialEscrowAnchor ?? o.costPaidAnchor) * 0.25)
+                              );
+                              setTopUpInput(String(suggested));
+                              setTopUpOpenIndex(o.orderIndex);
+                            }
+                          }}
+                          disabled={busy}
+                          className="inline-flex shrink-0 items-center rounded-md border border-card-border px-2 py-1 text-body-sm font-medium text-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-40"
+                        >
+                          Top up escrow
+                        </button>
+                      )}
+                      {isCeo && o.turnsRemaining > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => onCancelOrder(o.orderIndex)}
+                          disabled={busy}
+                          title={
+                            o.capexMode === "material_v1"
+                              ? `Cancel the order placed on turn ${o.startTurn}. You keep what is already built and 100% of remaining material escrow (${moneyWithAnchor(o.escrowAnchor ?? 0)}) is refunded.`
+                              : `Cancel the order placed on turn ${o.startTurn}. You keep what is already built and get 75% of what you paid for the unbuilt part back: ${moneyWithAnchor(orderMoney.refund)}.`
+                          }
+                          aria-label={`Cancel the order placed on turn ${o.startTurn}`}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-card-border px-2 py-1 text-body-sm font-medium text-muted transition-colors hover:border-error/40 hover:text-error disabled:opacity-40"
+                        >
+                          <X className="h-3 w-3" aria-hidden /> Cancel
+                        </button>
+                      )}
+                    </div>
                   </div>
+                  {isCeo &&
+                    o.capexMode === "material_v1" &&
+                    onTopUpOrder &&
+                    topUpOpenIndex === o.orderIndex && (
+                      <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-card-border bg-card p-2">
+                        <label className="text-body-sm text-muted">
+                          Add ({liquidCurrencyCode ?? "local"}):
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          step="any"
+                          value={topUpInput}
+                          onChange={(e) => setTopUpInput(e.target.value)}
+                          aria-label="Escrow top-up amount"
+                          className="w-36 rounded border border-card-border bg-background px-2 py-1 text-body-sm tabular-nums text-foreground"
+                        />
+                        <Button
+                          size="sm"
+                          disabled={busy || !(Number(topUpInput) > 0)}
+                          onClick={() => {
+                            const amount = Number(topUpInput);
+                            if (amount > 0) {
+                              void onTopUpOrder(o.orderIndex, amount);
+                              setTopUpOpenIndex(null);
+                            }
+                          }}
+                        >
+                          Fund escrow
+                        </Button>
+                      </div>
+                    )}
+                  {o.capexMode === "material_v1" &&
+                    o.bomTotal &&
+                    Object.keys(o.bomTotal).length > 0 && (
+                      <div className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
+                        {Object.entries(o.bomTotal)
+                          .filter(([, total]) => typeof total === "number" && total > 0)
+                          .map(([commodity, total]) => {
+                            const target = total ?? 0;
+                            const delivered = Math.max(0, o.bomDelivered?.[commodity] ?? 0);
+                            const pct = target > 0 ? Math.min(100, (delivered / target) * 100) : 0;
+                            const label = COMMODITY_LABELS[commodity as CommodityType] ?? commodity;
+                            return (
+                              <div
+                                key={commodity}
+                                className="rounded border border-card-border/70 bg-card/60 px-2 py-1 text-body-sm"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="truncate font-medium text-foreground">
+                                    {label}
+                                  </span>
+                                  <span className="shrink-0 tabular-nums text-muted">
+                                    {fmtUnits(delivered)} / {fmtUnits(target)} (
+                                    {formatPercent(pct, 0)})
+                                  </span>
+                                </div>
+                                <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-track">
+                                  <div
+                                    className="h-full bg-primary transition-[width] duration-300"
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                      </div>
+                    )}
                   <div
                     className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-track"
                     role="progressbar"
