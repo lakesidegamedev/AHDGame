@@ -337,7 +337,7 @@ describe("issue #2168 summary projections", () => {
   it("fills a player candidate's empty portrait from the linked Discord avatar", async () => {
     const { db, election, char } = setupSummaryWorld();
     const userId = new ObjectId();
-    char.avatarUrl = null;
+    char.avatarUrl = undefined;
     char.userId = userId;
     db.collection("users").find.mockReturnValue({
       toArray: async () => [{ _id: userId, discordId: "123456789", discordAvatar: "abc123hash" }],
