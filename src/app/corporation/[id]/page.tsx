@@ -21,7 +21,7 @@ import { ErrorRef } from "@/components/ui/ErrorRef";
 import BackButton from "@/components/BackButton";
 import { useToast } from "@/contexts/ToastContext";
 import { getExchangeForCountry } from "@/lib/stockExchange/rules/exchangeRegistry";
-import type { MoneyPeriod } from "@/lib/constants/moneyTimescale";
+import { MONEY_PERIODS, type MoneyPeriod } from "@/lib/constants/moneyTimescale";
 
 import { useCorporationPageData } from "./useCorporationPageData";
 
@@ -608,7 +608,16 @@ function useCorporationDetailPageContext() {
     }
   }
 
-  const [periodView, setPeriodView] = useState<MoneyPeriod>("turn");
+  const periodView =
+    MONEY_PERIODS.find((period) => period === searchParams.get("period")) ?? "turn";
+  function setPeriodView(period: MoneyPeriod) {
+    if (period === periodView) return;
+    const params = new URLSearchParams(searchParams.toString());
+    if (period === "turn") params.delete("period");
+    else params.set("period", period);
+    const query = params.toString();
+    router.replace(pathname + (query ? "?" + query : "") + window.location.hash, { scroll: false });
+  }
 
   const [strategyUpdatingSectorId, setStrategyUpdatingSectorId] = useState<string | null>(null);
 

@@ -10,6 +10,7 @@ import {
 } from "./rules/treasurySnapshot";
 import { buildResetAuthorityClaims } from "./rules/authorityClaims";
 import { settleLiveDepartmentTurn } from "./rules/liveDepartmentTurn";
+import { ANNUAL_APPROPRIATION_REDUCTION_LINE } from "@/lib/budget/rules/annualAppropriations";
 import { settleResetTreasuryCashTurn } from "./settleCashTurn";
 import type { ResetDepartmentAccountSnapshot } from "./rules/liveDepartmentAccount";
 
@@ -729,6 +730,106 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
       }>
     ).find((op) => op.updateOne.filter._id === "US");
     expect(usWrite?.updateOne.update.$unset).toEqual({ fiscalCrisis: "" });
+  });
+
+  it("debits non-department primary spending so deficit countries draw down cash instead of hoarding revenue", async () => {
+    const { treasuries, accounts, budgets, run } = fixture();
+    const book = treasuries[0]!;
+    book.cash = 10;
+    // Revenue = 960/yr (20/turn), total spending = 1_680/yr (35/turn) with 240/yr (5/turn)
+    // debt interest -> primary spending = 1_440/yr (30/turn), of which Cabinet baseline is 10/turn
+    // and non-department primary spending is 20/turn. Net primary deficit = -10/turn.
+    budgets[0]!.revenue.total = 960;
+    Object.assign(budgets[0]!, {
+      spending: { total: 1_680, debtInterest: 240 },
+    });
+
+    await run();
+    expect(accounts[0]!.lastAuthorityPaid).toBe(10);
+    expect(book.lastPaidByClaim?.["US:non_department_spending"]).toBe(20);
+    expect(book.lastSettlement).toEqual({
+      turn: 2,
+      opening: 10,
+      revenue: 20,
+      authorityPaid: 30,
+      bondNet: 0,
+      financing: 0,
+      closing: 0,
+    });
+    expect(book.cash).toBe(0);
+
+    // Next turn with opening cash 0: deficit records appropriation financing rather than hoarding cash.
+    await run({ gameState: { ...state, currentTurn: 2 }, turn: 3 });
+    expect(book.cash).toBe(0);
+    expect(book.lastAppropriationFinancing).toBe(10);
+    expect(book.lastSettlement).toEqual({
+      turn: 3,
+      previousClosing: 0,
+      opening: 0,
+      revenue: 20,
+      authorityPaid: 30,
+      bondNet: 0,
+      financing: 10,
+      closing: 0,
+    });
+  });
+
+  it("preserves annual appropriation cuts without double-subtracting or re-absorbing them", async () => {
+    const { treasuries, accounts, budgets, enacted, run } = fixture();
+    const book = treasuries[0]!;
+    book.cash = 100;
+    budgets[0]!.revenue.total = 960;
+    // Unreduced primary spending = 1_440/yr (30/turn): 480/yr Cabinet + 960/yr non-department.
+    // Annual discretionary cap cuts Cabinet from 480/yr to 240/yr (-240/yr = -5/turn),
+    // leaving budget.spending.total = 1_200/yr (25/turn).
+    Object.assign(budgets[0]!, {
+      spending: {
+        total: 1_200,
+        debtInterest: 0,
+        byCategory: { [ANNUAL_APPROPRIATION_REDUCTION_LINE]: -240 },
+      },
+    });
+    enacted.mockResolvedValue([
+      {
+        countryId: "US",
+        fiscalYear: 2027,
+        limits: [{ departmentId: "health", discretionaryLimit: 240 }],
+      },
+    ]);
+
+    await run({ enforceAnnualAppropriations: true });
+    expect(accounts[0]!.lastAuthorityPaid).toBe(5);
+    expect(book.lastPaidByClaim?.["US:non_department_spending"]).toBe(20);
+    expect(book.lastSettlement?.authorityPaid).toBe(25);
+    expect(book.cash).toBe(95);
+  });
+
+  it("keeps non-department spending from re-absorbing a lapsed supply cut in non-annual v2 countries", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    try {
+      const { treasuries, accounts, budgets, run } = fixture();
+      for (const treasury of treasuries) treasury.settledThroughTurn = 59;
+      for (const account of accounts) account.accruedThroughTurn = 59;
+      treasuries[1]!.cash = 100;
+      budgets[1]!.revenue.total = 960;
+      // UK unreduced primary spending = 1_440/yr (30/turn) = 10/turn Cabinet + 20/turn non-department.
+      // Under supply lapse, UK:health drops from 10 to 0; non-department stays 20, total paid = 20.
+      Object.assign(budgets[1]!, {
+        spending: { total: 1_440, debtInterest: 0 },
+      });
+
+      await run({
+        gameState: { ...state, currentTurn: 59 },
+        turn: 60,
+        enforceAnnualAppropriations: true,
+      });
+      expect(accounts[1]!.lastAuthorityPaid).toBe(0);
+      expect(treasuries[1]!.lastPaidByClaim?.["UK:non_department_spending"]).toBe(20);
+      expect(treasuries[1]!.lastSettlement?.authorityPaid).toBe(20);
+      expect(treasuries[1]!.cash).toBe(100);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

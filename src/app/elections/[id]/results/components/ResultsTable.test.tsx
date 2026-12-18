@@ -83,6 +83,14 @@ describe("ResultsTable", () => {
     const rows = screen.getAllByRole("row").slice(1);
     const names = rows.map((r) => r.querySelector("td")?.textContent);
     expect(names).toEqual(["California", "Pennsylvania"]);
+    expect(screen.getByRole("button", { name: "State" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("columnheader", { name: "State" }).getAttribute("aria-sort")).toBe(
+      "ascending"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "In" }));
+    expect(screen.getByRole("columnheader", { name: "In" }).getAttribute("aria-sort")).toBe(
+      "descending"
+    );
   });
 
   it("labels called, too-close, and tied races", () => {

@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { pillClass } from "@/components/ui/selectedState";
 import type { ResultsCandidate, ResultsUnit } from "@/lib/elections/liveResults/types";
+import styles from "./ResultsTable.module.css";
 import { formatVotes } from "./resultsFormat";
 
 type SortKey = "margin" | "name" | "reporting";
@@ -58,28 +60,44 @@ export function ResultsTable({ units, candidatesById, unitLabel, title }: Result
   const headerButton = (key: SortKey, label: string, alignRight = false) => (
     <button
       type="button"
+      aria-pressed={sortKey === key}
       onClick={() => setSortKey(key)}
-      className={`text-body-sm font-semibold uppercase tracking-wider transition-colors ${
-        sortKey === key ? "text-foreground" : "text-muted hover:text-foreground"
-      } ${alignRight ? "text-right" : "text-left"}`}
+      className={`px-2 py-1 text-body-sm font-semibold uppercase tracking-wider ${pillClass(
+        sortKey === key
+      )} ${alignRight ? "text-right" : "text-left"}`}
     >
       {label}
-      {sortKey === key ? " ↓" : ""}
+      {sortKey === key && <span aria-hidden="true">{key === "reporting" ? " ↓" : " ↑"}</span>}
     </button>
   );
 
   return (
-    <div className="rounded-xl border border-card-border bg-card p-5">
+    <div className="min-w-0 rounded-xl border border-card-border bg-card p-3 sm:p-5">
       <h3 className="mb-3 text-body-lg font-semibold">{title}</h3>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] text-body">
+      <div className={styles.frame}>
+        <table aria-label={title} className={`${styles.results} w-full text-body`}>
           <thead>
             <tr className="border-b border-card-border">
-              <th className="pb-2 pr-3">{headerButton("name", unitLabel)}</th>
+              <th
+                aria-sort={sortKey === "name" ? "ascending" : undefined}
+                className="pb-2 pr-3 text-left"
+              >
+                {headerButton("name", unitLabel)}
+              </th>
               <th className="pb-2 pr-3 text-left text-body-sm font-medium text-muted">Leader</th>
               <th className="pb-2 pr-3 text-right text-body-sm font-medium text-muted">Votes</th>
-              <th className="pb-2 pr-3 text-right">{headerButton("margin", "Margin", true)}</th>
-              <th className="pb-2 pr-3 text-right">{headerButton("reporting", "In", true)}</th>
+              <th
+                aria-sort={sortKey === "margin" ? "ascending" : undefined}
+                className="pb-2 pr-3 text-right"
+              >
+                {headerButton("margin", "Margin", true)}
+              </th>
+              <th
+                aria-sort={sortKey === "reporting" ? "descending" : undefined}
+                className="pb-2 pr-3 text-right"
+              >
+                {headerButton("reporting", "In", true)}
+              </th>
               <th className="pb-2 text-right text-body-sm font-medium text-muted">Status</th>
             </tr>
           </thead>
@@ -94,24 +112,33 @@ export function ResultsTable({ units, candidatesById, unitLabel, title }: Result
                     {leader ? (
                       <span className="inline-flex items-center gap-1.5">
                         <span
-                          className="h-2 w-2 rounded-full"
+                          className="h-2 w-2 shrink-0 rounded-full"
                           style={{ backgroundColor: leader.partyColor }}
                         />
-                        <span className="truncate">{leader.name}</span>
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{leader.name}</span>
                       </span>
                     ) : (
                       <span className="text-muted">—</span>
                     )}
                   </td>
                   <td className="py-2 pr-3 text-right tabular-nums">
+                    <span aria-hidden="true" className={`${styles.label} text-body-sm text-muted`}>
+                      Votes
+                    </span>
                     {formatVotes(unit.totalVotes)}
                   </td>
                   <td className="py-2 pr-3 text-right tabular-nums">
+                    <span aria-hidden="true" className={`${styles.label} text-body-sm text-muted`}>
+                      Margin
+                    </span>
                     {unit.totalVotes > 0 && !unit.tied
                       ? `${unit.leaderMarginPct.toFixed(1)}%`
                       : "—"}
                   </td>
                   <td className="py-2 pr-3 text-right text-muted tabular-nums">
+                    <span aria-hidden="true" className={`${styles.label} text-body-sm text-muted`}>
+                      Reporting
+                    </span>
                     {unit.reportingPct}%
                   </td>
                   <td className={`py-2 text-right text-body-sm font-medium ${status.className}`}>

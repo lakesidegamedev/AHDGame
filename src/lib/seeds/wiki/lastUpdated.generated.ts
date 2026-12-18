@@ -180,7 +180,7 @@ export const WIKI_LAST_UPDATED: Record<string, string> = {
   "stock-market": "2026-12-15",
   "strategy-guides": "2026-11-11",
   "subsidiary-corporations": "2026-12-01",
-  subsidies: "2026-11-11",
+  subsidies: "2026-12-17",
   "supply-agreements": "2026-12-12",
   tariffs: "2026-11-11",
   "the-game-loop": "2026-12-10",

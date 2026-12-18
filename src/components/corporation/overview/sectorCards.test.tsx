@@ -98,6 +98,43 @@ describe("SectorCards", () => {
     expect(screen.getAllByText("n/a").length).toBeGreaterThan(0);
   });
 
+  it("shows the active sort metric even when plants mode hides share", () => {
+    render(
+      <SectorCards
+        sectors={[sector({})]}
+        corpId="7"
+        plantsMode
+        fogged={false}
+        fmt={fmt}
+        fmtSigned={fmtSigned}
+        scale={(n) => n}
+        maxRevenue={14.2}
+        sortKey="share"
+      />
+    );
+    expect(screen.getByText("Share")).toBeTruthy();
+    expect(screen.getByText("18.2%")).toBeTruthy();
+    expect(screen.queryByText("Plants")).toBeNull();
+  });
+
+  it("shows workers when sorting by workers on a phone", () => {
+    render(
+      <SectorCards
+        sectors={[sector({ workers: 123 })]}
+        corpId="7"
+        plantsMode
+        fogged={false}
+        fmt={fmt}
+        fmtSigned={fmtSigned}
+        scale={(n) => n}
+        maxRevenue={14.2}
+        sortKey="workers"
+      />
+    );
+    expect(screen.getByText("Workers")).toBeTruthy();
+    expect(screen.getByText("123")).toBeTruthy();
+  });
+
   it("reads a sector with no plants yet as not running", () => {
     render(
       <SectorCards

@@ -17,6 +17,7 @@ import {
 } from "@/lib/elections/canonicalVotingElection";
 import { getBannedCharacterIds } from "@/lib/utils/bannedCharacters";
 import { vacateBannedOfficerSeats } from "@/lib/parties/bannedOfficers";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import type {
   NationalCommitteeCandidate,
   NationalCommitteeElection,
@@ -261,11 +262,28 @@ export async function getNationalPartyElectionState(
       : await charactersCollection(db)
           .find(
             { _id: { $in: candidateCharacterIds } },
-            { projection: { _id: 1, sequentialId: 1 } }
+            { projection: { _id: 1, sequentialId: 1, avatarUrl: 1, userId: 1 } }
           )
           .toArray();
-  const charSequentialIdMap = new Map(
-    candidateCharacters.map((character) => [character._id.toString(), character.sequentialId])
+  const candidateBorders = await fetchBordersByUserIds(
+    db,
+    candidateCharacters.flatMap((character) => (character.userId ? [character.userId] : []))
+  );
+  const charProfileMap = new Map(
+    candidateCharacters.map((character) => {
+      const border = character.userId
+        ? candidateBorders.get(character.userId.toString())
+        : undefined;
+      return [
+        character._id.toString(),
+        {
+          sequentialId: character.sequentialId,
+          avatarUrl: character.avatarUrl ?? null,
+          borderKey: border?.borderKey ?? null,
+          tintColor: border?.tintColor ?? null,
+        },
+      ] as const;
+    })
   );
 
   const candidatesByElection = new Map<string, NationalPartyCandidate[]>();
@@ -327,14 +345,20 @@ export async function getNationalPartyElectionState(
     const electionVoteMap = voteCountMap.get(electionId) ?? new Map<string, number>();
     const totalVotes = totalVotesByElection.get(electionId) ?? 0;
     const candidateDisplay = candidates
-      .map((candidate) => ({
-        id: candidate._id.toString(),
-        characterId: candidate.characterId.toString(),
-        characterName: candidate.characterName,
-        voteCount: electionVoteMap.get(candidate.characterId.toString()) ?? 0,
-        isCurrentHolder: candidate.characterId.toString() === holderMap[position],
-        sequentialId: charSequentialIdMap.get(candidate.characterId.toString()),
-      }))
+      .map((candidate) => {
+        const profile = charProfileMap.get(candidate.characterId.toString());
+        return {
+          id: candidate._id.toString(),
+          characterId: candidate.characterId.toString(),
+          characterName: candidate.characterName,
+          voteCount: electionVoteMap.get(candidate.characterId.toString()) ?? 0,
+          isCurrentHolder: candidate.characterId.toString() === holderMap[position],
+          sequentialId: profile?.sequentialId,
+          avatarUrl: profile?.avatarUrl ?? null,
+          borderKey: profile?.borderKey ?? null,
+          tintColor: profile?.tintColor ?? null,
+        };
+      })
       .sort((left, right) => right.voteCount - left.voteCount || left.id.localeCompare(right.id));
 
     const winnerName = election.winnerId
@@ -417,7 +441,7 @@ export async function getNationalCommitteeState(
   }
 
   const committeeIds = party.committeeIds || [];
-  const committeeMembers =
+  const committeeMemberCharacters =
     committeeIds.length === 0
       ? []
       : (
@@ -430,13 +454,22 @@ export async function getNationalCommitteeState(
             (left, right) =>
               committeeIds.findIndex((id) => id.equals(left._id)) -
               committeeIds.findIndex((id) => id.equals(right._id))
-          )
-          .map((member) => ({
-            id: member.sequentialId?.toString() ?? member._id.toString(),
-            sequentialId: member.sequentialId,
-            name: member.name,
-            avatarUrl: member.avatarUrl,
-          }));
+          );
+  const committeeMemberBorders = await fetchBordersByUserIds(
+    db,
+    committeeMemberCharacters.flatMap((member) => (member.userId ? [member.userId] : []))
+  );
+  const committeeMembers = committeeMemberCharacters.map((member) => {
+    const border = member.userId ? committeeMemberBorders.get(member.userId.toString()) : undefined;
+    return {
+      id: member.sequentialId?.toString() ?? member._id.toString(),
+      sequentialId: member.sequentialId,
+      name: member.name,
+      avatarUrl: member.avatarUrl,
+      borderKey: border?.borderKey ?? null,
+      tintColor: border?.tintColor ?? null,
+    };
+  });
 
   const election =
     (await nationalCommitteeElectionsCollection(db).findOne(
@@ -469,11 +502,28 @@ export async function getNationalCommitteeState(
         : await charactersCollection(db)
             .find(
               { _id: { $in: [...new Set(candidates.map((candidate) => candidate.characterId))] } },
-              { projection: { _id: 1, sequentialId: 1 } }
+              { projection: { _id: 1, sequentialId: 1, avatarUrl: 1, userId: 1 } }
             )
             .toArray();
-    const charSequentialIdMap = new Map(
-      candidateCharacters.map((character) => [character._id.toString(), character.sequentialId])
+    const candidateBorders = await fetchBordersByUserIds(
+      db,
+      candidateCharacters.flatMap((character) => (character.userId ? [character.userId] : []))
+    );
+    const charProfileMap = new Map(
+      candidateCharacters.map((character) => {
+        const border = character.userId
+          ? candidateBorders.get(character.userId.toString())
+          : undefined;
+        return [
+          character._id.toString(),
+          {
+            sequentialId: character.sequentialId,
+            avatarUrl: character.avatarUrl ?? null,
+            borderKey: border?.borderKey ?? null,
+            tintColor: border?.tintColor ?? null,
+          },
+        ] as const;
+      })
     );
 
     const votesRaw = await nationalCommitteeVotesCollection(db)
@@ -493,14 +543,20 @@ export async function getNationalCommitteeState(
     }
 
     const candidateDisplay = candidates
-      .map((candidate) => ({
-        id: candidate._id.toString(),
-        characterId: candidate.characterId.toString(),
-        sequentialId: charSequentialIdMap.get(candidate.characterId.toString()),
-        characterName: candidate.characterName,
-        voteCount: voteCountMap.get(candidate.characterId.toString()) ?? 0,
-        isCurrentCommittee: committeeIds.some((id) => id.equals(candidate.characterId)),
-      }))
+      .map((candidate) => {
+        const profile = charProfileMap.get(candidate.characterId.toString());
+        return {
+          id: candidate._id.toString(),
+          characterId: candidate.characterId.toString(),
+          sequentialId: profile?.sequentialId,
+          characterName: candidate.characterName,
+          avatarUrl: profile?.avatarUrl ?? null,
+          borderKey: profile?.borderKey ?? null,
+          tintColor: profile?.tintColor ?? null,
+          voteCount: voteCountMap.get(candidate.characterId.toString()) ?? 0,
+          isCurrentCommittee: committeeIds.some((id) => id.equals(candidate.characterId)),
+        };
+      })
       .sort((left, right) => right.voteCount - left.voteCount || left.id.localeCompare(right.id));
 
     electionDisplay = {

@@ -31,12 +31,12 @@ import {
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import {
-  fxRateForCorpFromMap,
+  fxRateForSectorHostFromMap,
   loadFxRatesByCurrency,
-  resolveCorpLiquidCurrencyCode,
+  resolveSectorHostCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
-import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
+import { resolveCountryCurrencyCode, writeGovBudgetLocal } from "@/lib/currency/govBudgetFields";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -56,8 +56,11 @@ import {
   isPoliticalMetricsCountry,
   type PoliticalMetricsCountryId,
 } from "@/lib/politicalMetrics/types";
-import { SUBSIDY_COST_MULTIPLIER } from "@/lib/subsidies/subsidyBudgetCosts";
-import { SUBSIDY_MARGIN_BONUS } from "@/lib/subsidies/subsidyEffects";
+import {
+  SUBSIDY_MARGIN_BONUS,
+  annualSubsidyCostFromDailyRevenue,
+  annualizeDailySectorRevenue,
+} from "@/lib/subsidies/rules/subsidyCost";
 import { sumRealizedRevenue } from "@/lib/turn/gdpGrowth";
 import { resolveUniversalTaxesEnabled } from "./runtimeFlag";
 import type { ProgramBonusSpec } from "./rules/bonuses";
@@ -266,6 +269,7 @@ export async function loadOmnibusFiscalContext(
         {
           projection: {
             corporationId: 1,
+            countryId: 1,
             sectorType: 1,
             strategyId: 1,
             transitionFromStrategyId: 1,
@@ -357,13 +361,9 @@ export async function loadOmnibusFiscalContext(
       .filter((c) => c.isNationalized === true || Boolean(c.countryOwnerId))
       .map((c) => c._id.toString())
   );
-  const corpFxById = new Map(
-    corporations.map((c) => [
-      c._id.toString(),
-      { code: resolveCorpLiquidCurrencyCode(c), rate: fxRateForCorpFromMap(c, fxByCurrency) },
-    ])
-  );
-  const countryFx = fxByCurrency.get(COUNTRY_CONFIGS[countryId].currencyCode) ?? 1;
+  const corpById = new Map(corporations.map((c) => [c._id.toString(), c]));
+  const countryCurrencyCode = COUNTRY_CONFIGS[countryId].currencyCode;
+  const countryFxRaw = fxByCurrency.get(countryCurrencyCode) ?? 0;
 
   const estimatedSlices: Record<UniversalTaxKey, OmnibusRealEconomyTaxSlice> = {
     exciseDuty: {
@@ -434,10 +434,16 @@ export async function loadOmnibusFiscalContext(
   for (const sector of sectors) {
     const corpId = sector.corporationId.toString();
     if (corpSoeIds.has(corpId)) continue;
-    const fx = corpFxById.get(corpId);
+    const corp = corpById.get(corpId);
     const basis = sumRealizedRevenue([sector], plantsEnabled);
-    const annualRevLocal =
-      readCorpEconomicAnchor(basis, fx?.code, fx?.rate ?? 1) * TURNS_PER_YEAR * countryFx;
+    const hostSector = { countryId: sector.countryId ?? countryId };
+    const hostCode = resolveSectorHostCurrencyCode(hostSector, corp);
+    const hostRate = fxRateForSectorHostFromMap(hostSector, corp, fxByCurrency);
+    const annualRevLocal = writeGovBudgetLocal(
+      annualizeDailySectorRevenue(readCorpEconomicAnchor(basis, hostCode, hostRate)),
+      countryCurrencyCode,
+      countryFxRaw
+    );
     if (annualRevLocal <= 0) continue;
 
     const methodId = operatingMethodId(sector, currentTurn);
@@ -694,10 +700,17 @@ export async function loadOmnibusFiscalContext(
 
   for (const sector of sectors) {
     const corpId = sector.corporationId.toString();
-    const fx = corpFxById.get(corpId);
+    const corp = corpById.get(corpId);
     const basis = sumRealizedRevenue([sector], plantsEnabled);
-    const anchorRev = readCorpEconomicAnchor(basis, fx?.code, fx?.rate ?? 1);
-    const localAnnualAt100 = anchorRev * TURNS_PER_YEAR * SUBSIDY_COST_MULTIPLIER * countryFx;
+    const hostSector = { countryId: sector.countryId ?? countryId };
+    const hostCode = resolveSectorHostCurrencyCode(hostSector, corp);
+    const hostRate = fxRateForSectorHostFromMap(hostSector, corp, fxByCurrency);
+    const anchorRev = readCorpEconomicAnchor(basis, hostCode, hostRate);
+    const localAnnualAt100 = writeGovBudgetLocal(
+      annualSubsidyCostFromDailyRevenue(anchorRev, 100),
+      countryCurrencyCode,
+      countryFxRaw
+    );
     const isDomestic = corpCountryById.get(corpId) === countryId;
 
     totalAllRev += localAnnualAt100;

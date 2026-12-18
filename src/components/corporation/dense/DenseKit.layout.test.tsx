@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
-import { KVList, KVRow } from "./DenseKit";
+import { KVList, KVRow, StatementLine, StatementTable } from "./DenseKit";
 
 describe("KVRow layout", () => {
   it("keeps the label a readable width and lets a long note wrap", () => {
@@ -33,4 +33,17 @@ describe("KVRow layout", () => {
     );
     expect(container.querySelector("dd")?.className).toContain("shrink-0");
   });
+});
+
+it("keeps the share and note with a financial line at narrow widths", () => {
+  const { container } = render(
+    <StatementTable>
+      <StatementLine label="Wages" amount="$18.4M" pct="31%" note="Recorded this turn" />
+    </StatementTable>
+  );
+  const cells = container.querySelectorAll("td");
+  expect(cells).toHaveLength(4);
+  expect(cells[2]?.textContent).toContain("31%");
+  expect(cells[3]?.textContent).toBe("Recorded this turn");
+  expect(Array.from(cells).some((cell) => cell.classList.contains("hidden"))).toBe(false);
 });

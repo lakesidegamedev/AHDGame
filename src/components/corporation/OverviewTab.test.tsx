@@ -164,6 +164,20 @@ describe("OverviewTab", () => {
     expect(within(first).getByText("Region 1")).toBeTruthy();
   });
 
+  it("shows the Share column when sorting by share", () => {
+    renderOverview();
+    const shareButton = screen.getByRole("button", { name: /^Share/ });
+    const shareHeader = shareButton.closest("th")!;
+    expect(shareHeader.className).toContain("hidden");
+    fireEvent.click(shareButton);
+    expect(shareHeader.className).not.toContain("hidden");
+    const shareCell = screen
+      .getAllByText("20.0%")
+      .map((node) => node.closest("td"))
+      .find(Boolean);
+    expect(shareCell?.className).not.toContain("hidden");
+  });
+
   it("shows the viewer's position with a trade action", () => {
     const { onTrade } = renderOverview();
     const ticket = screen.getByRole("heading", { name: "Your position" }).closest("section")!;

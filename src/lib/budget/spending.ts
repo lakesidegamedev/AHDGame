@@ -462,13 +462,30 @@ export async function calculateFederalSpending(
           before !== 0 ? (line.annual * (adjusted[line.category] ?? 0)) / before : line.annual,
       });
     }
+  const byCategoryAfterReduction = applyNationalAppropriationReduction(
+    adjusted,
+    appropriationReduction
+  );
+  // Preserve the live sector-subsidies line across law-book rebuilds (fiscal
+  // year rollover, revenue refresh, bill enactment); processSubsidyBudget owns
+  // updating or clearing it each turn from active subsidy grants.
+  const existingSectorSubsidies = budget.spending?.byCategory?.[SECTOR_SUBSIDIES_SPENDING_KEY];
+  const byCategoryWithSubsidies =
+    typeof existingSectorSubsidies === "number" &&
+    Number.isFinite(existingSectorSubsidies) &&
+    existingSectorSubsidies > 0
+      ? {
+          ...byCategoryAfterReduction,
+          [SECTOR_SUBSIDIES_SPENDING_KEY]: existingSectorSubsidies,
+        }
+      : byCategoryAfterReduction;
   return normalizeFederalSpending({
     ...(supplyPrograms ? { supplyPrograms } : {}),
     // Cuts from an AI government's consolidation package persist as a
     // per-category scale, so they survive this rebuild from enacted laws. In
     // the 2027 world the pension and health lines first follow the age
     // structure (absent elsewhere, so a no-op).
-    byCategory: applyNationalAppropriationReduction(adjusted, appropriationReduction),
+    byCategory: byCategoryWithSubsidies,
     stateGrants,
     debtInterest,
     total: 0,

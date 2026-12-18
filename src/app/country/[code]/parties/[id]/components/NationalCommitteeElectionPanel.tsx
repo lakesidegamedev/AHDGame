@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 
+import { Avatar } from "@/components/Avatar";
 import { getMessageStyle } from "@/lib/utils/formatters";
 import { partyApiUrl } from "@/lib/urls";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
@@ -253,42 +255,63 @@ export function NationalCommitteeElectionPanel({
                       }`}
                     >
                       <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="font-bold text-body text-foreground truncate">
-                              {c.characterName}
-                            </span>
-                            {c.isCurrentCommittee && (
-                              <span className="inline-flex shrink-0 items-center text-body-sm text-muted">
-                                Current
-                              </span>
-                            )}
-                          </div>
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <Link
+                            href={`/character/${c.sequentialId ?? c.characterId}`}
+                            onClick={(event) => event.stopPropagation()}
+                            aria-hidden="true"
+                            tabIndex={-1}
+                            className="shrink-0 rounded-lg"
+                          >
+                            <Avatar
+                              url={c.avatarUrl}
+                              name={c.characterName}
+                              size="h-10 w-10"
+                              borderKey={c.borderKey}
+                              tintColor={c.tintColor}
+                            />
+                          </Link>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 mb-1">
+                              <Link
+                                href={`/character/${c.sequentialId ?? c.characterId}`}
+                                onClick={(event) => event.stopPropagation()}
+                                className="font-bold text-body text-foreground truncate underline-offset-4 hover:text-primary hover:underline"
+                              >
+                                {c.characterName}
+                              </Link>
+                              {c.isCurrentCommittee && (
+                                <span className="inline-flex shrink-0 items-center text-body-sm text-muted">
+                                  Current
+                                </span>
+                              )}
+                            </div>
 
-                          <div className="flex flex-wrap gap-2">
-                            {isTop6 && election.status === "voting" && (
-                              <span className="inline-flex items-center text-body-sm text-muted">
-                                Top 6
-                              </span>
-                            )}
-                            {isSelected && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-body-sm font-medium text-primary">
-                                <svg
-                                  className="h-3 w-3"
-                                  fill="none"
-                                  viewBox="0 0 24 24"
-                                  stroke="currentColor"
-                                  strokeWidth={3}
-                                >
-                                  <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    d="M5 13l4 4L19 7"
-                                  />
-                                </svg>
-                                Selected
-                              </span>
-                            )}
+                            <div className="flex flex-wrap gap-2">
+                              {isTop6 && election.status === "voting" && (
+                                <span className="inline-flex items-center text-body-sm text-muted">
+                                  Top 6
+                                </span>
+                              )}
+                              {isSelected && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-body-sm font-medium text-primary">
+                                  <svg
+                                    className="h-3 w-3"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                    strokeWidth={3}
+                                  >
+                                    <path
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      d="M5 13l4 4L19 7"
+                                    />
+                                  </svg>
+                                  Selected
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
 
