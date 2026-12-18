@@ -266,7 +266,13 @@ export default function LegacyLeaderboardClient({
       header: "Player",
       render: (row) => (
         <div className="flex items-center gap-2 min-w-0">
-          <Avatar url={row.avatarUrl} name={row.displayName} size="h-8 w-8" />
+          <Avatar
+            url={row.avatarUrl}
+            name={row.displayName}
+            size="h-8 w-8"
+            borderKey={row.borderKey}
+            tintColor={row.tintColor}
+          />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="font-medium text-foreground truncate">{row.displayName}</span>

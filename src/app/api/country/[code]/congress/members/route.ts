@@ -6,6 +6,7 @@
  * Vacant ElectedOfficial rows in the DB are ignored entirely.
  */
 import { NextResponse } from "next/server";
+import type { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getPartyHex } from "@/lib/utils/politics";
 import type { NPP } from "@/lib/db/types/npp";
@@ -19,6 +20,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 
 // Re-export for any consumer that still imports types from the route file.
 // New consumers should import from "@/lib/congress/types" directly.
@@ -74,7 +76,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
         ? charactersCollection(db)
             .find(
               { _id: { $in: charIds } },
-              { projection: { _id: 1, avatarUrl: 1, sequentialId: 1 } }
+              { projection: { _id: 1, avatarUrl: 1, sequentialId: 1, userId: 1 } }
             )
             .toArray()
         : Promise.resolve([]),
@@ -82,11 +84,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
         ? nppsCollection(db)
             .find(
               { _id: { $in: nppIds } },
-              { projection: { _id: 1, avatarUrl: 1, sequentialId: 1 } }
+              { projection: { _id: 1, avatarUrl: 1, sequentialId: 1, borderKey: 1, tintColor: 1 } }
             )
             .toArray()
         : Promise.resolve([]),
     ]);
+    const borderMap = await fetchBordersByUserIds(
+      db,
+      (charDocs as { userId?: ObjectId }[])
+        .map((c) => c.userId)
+        .filter((id): id is ObjectId => Boolean(id))
+    );
     const avatarMap = new Map(charDocs.map((c) => [c._id.toString(), c.avatarUrl]));
     const seqIdMap = new Map(charDocs.map((c) => [c._id.toString(), c.sequentialId]));
     const nppAvatarMap = new Map(nppDocs.map((n) => [n._id.toString(), n.avatarUrl]));
@@ -131,6 +139,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
 
       const charIdStr = o.characterId?.toString();
       const nppIdStr = o.nppId?.toString();
+      const charDoc = charIdStr
+        ? (charDocs.find((c) => c._id.toString() === charIdStr) as
+            { userId?: ObjectId } | undefined)
+        : undefined;
+      const border = charDoc?.userId ? borderMap.get(charDoc.userId.toString()) : undefined;
+      const nppDoc = nppIdStr
+        ? (nppDocs.find((n) => n._id.toString() === nppIdStr) as
+            { borderKey?: string | null; tintColor?: string | null } | undefined)
+        : undefined;
       members.push({
         id: o._id.toString(),
         officeType: o.officeType as "senate" | "house",
@@ -150,6 +167,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
           : nppIdStr
             ? (nppAvatarMap.get(nppIdStr) ?? undefined)
             : undefined,
+        borderKey: charIdStr ? (border?.borderKey ?? null) : (nppDoc?.borderKey ?? null),
+        tintColor: charIdStr ? (border?.tintColor ?? null) : (nppDoc?.tintColor ?? null),
         party: resolved.partyId,
         partyName: resolved.name,
         partyColor: resolved.color,

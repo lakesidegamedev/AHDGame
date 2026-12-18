@@ -10,7 +10,11 @@ import type { NPP } from "@/lib/db/types/npp";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { State } from "@/lib/db/types/state";
 import type { User } from "@/lib/db/types/user";
-import { isBorderSeasonallyActive, type ProfileBorderKey } from "@/lib/db/types/patreon";
+import {
+  canUseProfileBorder,
+  isPatreonActive,
+  type ProfileBorderKey,
+} from "@/lib/db/types/patreon";
 import type { PartyData, PartyLeader, PartyMember } from "@/lib/parties/dto/partyView";
 import { resolvePartyPsCap, resolvePartyTier } from "@/lib/parties/partyTier";
 import { nppActionPointCap, nppActionPointRegen } from "@/lib/npp/actionPoints";
@@ -95,6 +99,10 @@ export async function loadPartyLeaders(
               isBanned: 1,
               patreonProfileBorder: 1,
               patreonHighlightColor: 1,
+              patreonTier: 1,
+              patreonExpiresAt: 1,
+              role: 1,
+              isAdmin: 1,
               discordId: 1,
               discordAvatar: 1,
             },
@@ -109,6 +117,13 @@ export async function loadPartyLeaders(
       .map((character) => {
         const user = userById.get(character.userId.toString());
         const rawBorder = (user?.patreonProfileBorder as ProfileBorderKey | undefined) ?? null;
+        const tier = user?.patreonTier ?? null;
+        const isActive = isPatreonActive(tier, user?.patreonExpiresAt ?? null);
+        const isAdmin = user?.role === "admin" || user?.isAdmin === true;
+        const borderKey =
+          rawBorder && canUseProfileBorder(rawBorder, { tier, isActive, isAdmin })
+            ? rawBorder
+            : null;
         return [
           character._id.toString(),
           {
@@ -116,8 +131,8 @@ export async function loadPartyLeaders(
             sequentialId: character.sequentialId,
             name: character.name,
             avatarUrl: resolveCharacterAvatarUrl(character, user) ?? undefined,
-            borderKey: rawBorder && isBorderSeasonallyActive(rawBorder) ? rawBorder : null,
-            tintColor: user?.patreonHighlightColor ?? null,
+            borderKey,
+            tintColor: isActive || isAdmin ? (user?.patreonHighlightColor ?? null) : null,
           },
         ] as const;
       })

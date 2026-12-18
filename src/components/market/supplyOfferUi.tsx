@@ -143,7 +143,6 @@ export function OfferIdentity({ offer }: { offer: SupplyListingView }) {
         logoUrl={offer.corporationLogoUrl}
         name={offer.corporationName}
         size="h-8 w-8"
-        className="rounded-md"
       />
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">
@@ -157,7 +156,13 @@ export function OfferIdentity({ offer }: { offer: SupplyListingView }) {
         </div>
         {!offer.ai && offer.ceoName && (
           <div className="mt-0.5 flex items-center gap-1 text-body-sm text-muted">
-            <Avatar url={offer.ceoAvatarUrl} name={offer.ceoName} size="h-4 w-4" />
+            <Avatar
+              url={offer.ceoAvatarUrl}
+              name={offer.ceoName}
+              size="h-4 w-4"
+              borderKey={offer.ceoBorderKey}
+              tintColor={offer.ceoTintColor}
+            />
             <span className="truncate">{offer.ceoName}</span>
           </div>
         )}

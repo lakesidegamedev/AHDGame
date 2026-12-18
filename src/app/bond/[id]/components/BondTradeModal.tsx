@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { SovereignBondRisk } from "@/components/SovereignBondRisk";
 
 import { InlineError } from "@/components/ui/InlineError";
@@ -566,7 +567,12 @@ export function BondTradeModal({
               Trade bond
             </h2>
             <p className="mt-0.5 text-body text-muted">
-              {bond.corporationName}
+              <Link
+                href={`/corporation/${bond.corporationSequentialId ?? bond.corporationId}`}
+                className="text-primary-ink hover:underline"
+              >
+                {bond.corporationName}
+              </Link>
               <span className="mx-2 text-card-border">·</span>
               Series {bond.maturityLabel}
               <span className="mx-2 text-card-border">·</span>

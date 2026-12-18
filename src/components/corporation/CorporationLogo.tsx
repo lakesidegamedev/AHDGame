@@ -41,6 +41,12 @@ export interface CorporationLogoProps {
   fill?: boolean;
 }
 
+function logoFrameClass(size: string, className: string, fill?: boolean): string {
+  return `inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-card-border bg-white ${
+    fill ? "relative h-full w-full" : size
+  } ${className}`;
+}
+
 function FactoryFallback({
   size,
   className,
@@ -51,12 +57,8 @@ function FactoryFallback({
   fill?: boolean;
 }) {
   const iconClass = ICON_CLASS[size] ?? "h-4 w-4";
-  const base = fill
-    ? "absolute inset-0 flex items-center justify-center text-muted"
-    : `flex items-center justify-center shrink-0 text-muted ${size}`;
-
   return (
-    <span className={`${base} ${className}`} aria-hidden>
+    <span className={`${logoFrameClass(size, className, fill)} text-muted`} aria-hidden>
       <Factory className={iconClass} strokeWidth={1.75} />
     </span>
   );
@@ -82,28 +84,32 @@ export function CorporationLogo({
 
   if (fill) {
     return (
-      <Image
-        src={logoUrl!}
-        alt={name}
-        fill
-        className={`object-cover ${className}`}
-        sizes="64px"
-        unoptimized={bypassNextImageOptimization(logoUrl!)}
-        onError={() => setErrored(true)}
-      />
+      <span className={logoFrameClass(size, className, true)}>
+        <Image
+          src={logoUrl!}
+          alt={name}
+          fill
+          className="object-contain p-1"
+          sizes="64px"
+          unoptimized={bypassNextImageOptimization(logoUrl!)}
+          onError={() => setErrored(true)}
+        />
+      </span>
     );
   }
 
   return (
-    <Image
-      src={logoUrl!}
-      alt={name}
-      width={sizePx}
-      height={sizePx}
-      className={`${size} object-cover shrink-0 ${className}`}
-      sizes={`${sizePx}px`}
-      unoptimized={bypassNextImageOptimization(logoUrl!)}
-      onError={() => setErrored(true)}
-    />
+    <span className={logoFrameClass(size, className)}>
+      <Image
+        src={logoUrl!}
+        alt={name}
+        width={sizePx}
+        height={sizePx}
+        className="h-full w-full object-contain p-1"
+        sizes={`${sizePx}px`}
+        unoptimized={bypassNextImageOptimization(logoUrl!)}
+        onError={() => setErrored(true)}
+      />
+    </span>
   );
 }

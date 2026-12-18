@@ -397,7 +397,13 @@ export function GeneralBlendView({
               justifyContent: i === 0 ? "flex-start" : "flex-end",
             }}
           >
-            <Avatar url={c.avatarUrl} name={c.name} size={scale.avatarSize} />
+            <Avatar
+              url={c.avatarUrl}
+              name={c.name}
+              size={scale.avatarSize}
+              borderKey={c.borderKey}
+              tintColor={c.tintColor}
+            />
             <Link
               href={c.href}
               style={{

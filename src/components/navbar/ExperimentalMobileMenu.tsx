@@ -203,8 +203,18 @@ export function ExperimentalMobileMenu({
           <div className="absolute inset-0 bg-gradient-to-t from-card to-transparent" />
         </div>
         <div className="relative flex items-end gap-3 px-3 pb-3">
-          <div className="-mt-5 shrink-0 rounded-lg border-[3px] border-card bg-card">
-            <Avatar url={characterProfile?.avatarUrl} name={profileDisplayName} size="h-12 w-12" />
+          <div
+            className={`-mt-5 shrink-0 ${
+              characterProfile?.borderKey ? "" : "rounded-lg border-[3px] border-card bg-card"
+            }`}
+          >
+            <Avatar
+              url={characterProfile?.avatarUrl}
+              name={profileDisplayName}
+              size="h-12 w-12"
+              borderKey={characterProfile?.borderKey}
+              tintColor={characterProfile?.tintColor}
+            />
           </div>
           <div className="min-w-0 pb-0.5">
             <Link
@@ -308,12 +318,19 @@ export function ExperimentalMobileMenu({
               <div className="absolute inset-0 bg-gradient-to-t from-card via-card/55 to-transparent" />
             </div>
             <div className="absolute left-3.5 top-20 z-10 -translate-y-1/2">
-              <div className="rounded-lg border-[3px] border-card bg-card shadow-panel">
+              <div
+                className={`${
+                  characterProfile?.borderKey
+                    ? ""
+                    : "rounded-lg border-[3px] border-card bg-card shadow-panel"
+                }`}
+              >
                 <Avatar
                   url={characterProfile?.avatarUrl}
                   name={profileDisplayName}
                   size="h-10 w-10"
-                  className="rounded-md"
+                  borderKey={characterProfile?.borderKey}
+                  tintColor={characterProfile?.tintColor}
                 />
               </div>
             </div>

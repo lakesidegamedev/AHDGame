@@ -34,6 +34,8 @@ interface LeaderboardRow {
     name: string;
     sequentialId: number | null;
     avatarUrl: string | null;
+    borderKey: string | null;
+    tintColor: string | null;
     isNPP: boolean;
   } | null;
   isVacant: boolean;
@@ -409,7 +411,13 @@ export function UnionsClient() {
                             }
                             className="inline-flex items-center gap-2 text-foreground hover:underline"
                           >
-                            <Avatar url={r.leader.avatarUrl} name={r.leader.name} size="h-6 w-6" />
+                            <Avatar
+                              url={r.leader.avatarUrl}
+                              name={r.leader.name}
+                              size="h-6 w-6"
+                              borderKey={r.leader.borderKey}
+                              tintColor={r.leader.tintColor}
+                            />
                             <span className="truncate">{r.leader.name}</span>
                           </Link>
                         ) : (

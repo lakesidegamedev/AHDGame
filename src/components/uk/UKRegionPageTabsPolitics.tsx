@@ -61,6 +61,8 @@ function MPCard({ mp, isVacant }: { mp: SerializedMP; isVacant: boolean }) {
           name={displayName}
           size="h-16 w-16"
           className={isVacant ? "opacity-50 grayscale" : ""}
+          borderKey={mp.borderKey}
+          tintColor={mp.tintColor}
         />
         {mp.isNPP && !isVacant && (
           <span className="absolute -bottom-1 -right-1 rounded-full border border-purple-500/60 bg-card px-1 py-px text-body-sm font-bold leading-none text-purple-400">

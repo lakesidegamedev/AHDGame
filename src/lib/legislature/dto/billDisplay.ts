@@ -19,6 +19,8 @@ export interface BillDisplay {
   sponsorName: string;
   /** Sponsor profile picture; absent when the sponsor has none or is not a player. */
   sponsorAvatarUrl?: string;
+  sponsorBorderKey?: string | null;
+  sponsorTintColor?: string | null;
   sponsorParty: string;
   sponsorPartyName: string;
   sponsorPartyColor: string;

@@ -106,12 +106,19 @@ export function ExperimentalUserMenu({
           <div className="absolute inset-0 bg-gradient-to-t from-card via-card/55 to-transparent" />
         </div>
         <div className="absolute left-4 top-24 z-10 -translate-y-1/2">
-          <div className="rounded-lg border-[3px] border-card bg-card shadow-panel">
+          <div
+            className={`${
+              characterProfile?.borderKey
+                ? ""
+                : "rounded-lg border-[3px] border-card bg-card shadow-panel"
+            }`}
+          >
             <Avatar
               url={characterProfile?.avatarUrl}
               name={profileDisplayName}
               size="h-14 w-14"
-              className="rounded-md"
+              borderKey={characterProfile?.borderKey}
+              tintColor={characterProfile?.tintColor}
             />
           </div>
         </div>

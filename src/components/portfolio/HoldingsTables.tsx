@@ -186,14 +186,11 @@ export function StocksTable({
                       href={`/corporation/${h.sequentialId ?? h.corporationId}`}
                       className="flex items-center gap-3"
                     >
-                      <div className="h-8 w-8 rounded bg-card-elevated flex items-center justify-center border border-card-border shrink-0 overflow-hidden">
-                        <CorporationLogo
-                          logoUrl={h.logoUrl}
-                          name={h.corporationName}
-                          size="h-8 w-8"
-                          className="rounded"
-                        />
-                      </div>
+                      <CorporationLogo
+                        logoUrl={h.logoUrl}
+                        name={h.corporationName}
+                        size="h-8 w-8"
+                      />
                       <span className="font-bold text-foreground group-hover:text-primary transition-colors truncate">
                         {h.corporationName}
                       </span>

@@ -111,6 +111,8 @@ export async function GET(req: NextRequest) {
                 name: owner.name,
                 sequentialId: owner.sequentialId,
                 avatarUrl: owner.avatarUrl,
+                borderKey: owner.borderKey,
+                tintColor: owner.tintColor,
                 isNPP: owner.isNPP,
               }
             : null,

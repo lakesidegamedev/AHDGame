@@ -200,6 +200,7 @@ export function formatTurnsLeftLabel({ dueTurn, currentTurn }: AntitrustOrderSum
 
 export interface BargainingNoticeCampaign {
   campaignId: string;
+  unionId: string;
   unionName: string;
   status: "negotiating" | "dispute" | "settled" | "withdrawn" | "lapsed";
   escalationLevel: "none" | "overtime_ban" | "selective_strike" | "industry_strike";
@@ -221,6 +222,7 @@ export interface BargainingNoticeCampaign {
 export interface BargainingNoticeModel {
   key: string;
   campaignId: string;
+  unionId: string;
   tone: CorpNoticeTone;
   tag: string;
   unionName: string;
@@ -258,6 +260,7 @@ export function buildBargainingNotices(input: {
       notices.push({
         key: `bargaining-${campaign.campaignId}`,
         campaignId: campaign.campaignId,
+        unionId: campaign.unionId,
         tone: "error",
         tag: "Union mediation",
         unionName: campaign.unionName,
@@ -275,6 +278,7 @@ export function buildBargainingNotices(input: {
       notices.push({
         key: `bargaining-${campaign.campaignId}`,
         campaignId: campaign.campaignId,
+        unionId: campaign.unionId,
         tone: "error",
         tag: "Union dispute",
         unionName: campaign.unionName,
@@ -287,6 +291,7 @@ export function buildBargainingNotices(input: {
     notices.push({
       key: `bargaining-${campaign.campaignId}`,
       campaignId: campaign.campaignId,
+      unionId: campaign.unionId,
       tone: "warning",
       tag: "Union offer",
       unionName: campaign.unionName,

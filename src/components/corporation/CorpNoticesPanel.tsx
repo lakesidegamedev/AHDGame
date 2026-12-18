@@ -597,7 +597,15 @@ export function CorpNoticesPanel({
       tag: "Antitrust",
       content: (
         <span>
-          <span className="font-medium">{sale.corporationName}</span> must leave the group{" "}
+          <span className="font-medium">
+            <Link
+              href={`/corporation/${sale.corporationId}`}
+              className="text-primary-ink hover:underline"
+            >
+              {sale.corporationName}
+            </Link>
+          </span>{" "}
+          must leave the group{" "}
           {formatTurnsLeftLabel({
             dueTurn: sale.dueTurn,
             currentTurn: activeAntitrust?.currentTurn,
@@ -629,7 +637,15 @@ export function CorpNoticesPanel({
       tag: unionNotice.tag,
       content: (
         <span>
-          <span className="font-medium">{unionNotice.unionName}</span>: {unionNotice.summary}
+          <span className="font-medium">
+            <Link
+              href={`/unions/${unionNotice.unionId}`}
+              className="text-primary-ink hover:underline"
+            >
+              {unionNotice.unionName}
+            </Link>
+          </span>
+          : {unionNotice.summary}
         </span>
       ),
       action: (

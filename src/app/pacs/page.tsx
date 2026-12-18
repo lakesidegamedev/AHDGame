@@ -9,6 +9,7 @@ import {
   PAC_BTN_SECONDARY,
   PAC_INPUT_CLASS,
   PAC_SELECT_CLASS,
+  PacEntityLink,
   PacSegmentedControl,
 } from "@/components/pacs/PacUi";
 import type { PacGroupCard, PacListResponse } from "@/components/pacs/types";
@@ -523,9 +524,25 @@ export default function PacsPage() {
                       {spent > 0 ? (
                         <span className="text-right font-mono font-medium tabular-nums text-foreground">
                           {formatPacMoney(spent, group.countryId, { compact: true })} spent
-                          {group.topRecipient
-                            ? ` · Top: ${group.topRecipient.name} (${formatPacMoney(group.topRecipient.amount, group.countryId, { compact: true })})`
-                            : ""}
+                          {group.topRecipient ? (
+                            <>
+                              {" "}
+                              · Top:{" "}
+                              <PacEntityLink
+                                kind={group.topRecipient.kind}
+                                id={group.topRecipient.id}
+                                name={group.topRecipient.name}
+                                className="text-primary-ink hover:underline"
+                              />{" "}
+                              (
+                              {formatPacMoney(group.topRecipient.amount, group.countryId, {
+                                compact: true,
+                              })}
+                              )
+                            </>
+                          ) : (
+                            ""
+                          )}
                         </span>
                       ) : (
                         <span className="text-muted">No spending yet</span>
@@ -613,8 +630,14 @@ export default function PacsPage() {
                             </div>
                             {group.topRecipient && (
                               <div className="text-muted">
-                                Top: {group.topRecipient.name} (
-                                {recipientCategoryLabel(group.topRecipient.category).toLowerCase()}{" "}
+                                Top:{" "}
+                                <PacEntityLink
+                                  kind={group.topRecipient.kind}
+                                  id={group.topRecipient.id}
+                                  name={group.topRecipient.name}
+                                  className="font-medium text-primary-ink hover:underline"
+                                />{" "}
+                                ({recipientCategoryLabel(group.topRecipient.category).toLowerCase()}{" "}
                                 ·{" "}
                                 {formatPacMoney(group.topRecipient.amount, group.countryId, {
                                   compact: true,
@@ -634,7 +657,14 @@ export default function PacsPage() {
                         </div>
                         {group.topDonor && (
                           <div className="truncate">
-                            Top: {group.topDonor.name} (
+                            Top:{" "}
+                            <PacEntityLink
+                              kind={group.topDonor.kind}
+                              id={group.topDonor.id}
+                              name={group.topDonor.name}
+                              className="font-medium text-primary-ink hover:underline"
+                            />{" "}
+                            (
                             {formatPacMoney(group.topDonor.amount, group.countryId, {
                               compact: true,
                             })}

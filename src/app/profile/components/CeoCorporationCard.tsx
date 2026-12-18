@@ -24,13 +24,16 @@ export function CeoCorporationCard({
     <section>
       <SectionHeader level="aside">{t("title")}</SectionHeader>
       <div className="flex gap-3">
-        <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md border border-card-border bg-card-elevated">
-          <CorporationLogo logoUrl={logoUrl} name={corporationName} fill className="rounded-md" />
-        </div>
+        <Link href={href} className="shrink-0">
+          <CorporationLogo logoUrl={logoUrl} name={corporationName} size="h-12 w-12" />
+        </Link>
         <div className="min-w-0 flex-1">
-          <p className="break-words text-body-sm font-medium leading-snug text-foreground">
+          <Link
+            href={href}
+            className="block break-words text-body-sm font-medium leading-snug text-foreground hover:underline"
+          >
             {corporationName}
-          </p>
+          </Link>
           {isNationalEnterprise && (
             <p className="mt-0.5 text-body-sm text-muted">{t("nationalEnterprise")}</p>
           )}

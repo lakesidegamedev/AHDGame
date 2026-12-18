@@ -400,9 +400,19 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
               )}
             </div>
             <div className="mt-0.5 truncate text-body-sm text-muted">
-              {group.sponsored && group.sponsor
-                ? `Set by ${group.sponsor.name}`
-                : `Donor vote (>${thresholdPct}% needed)`}
+              {group.sponsored && group.sponsor ? (
+                <>
+                  Set by{" "}
+                  <Link
+                    href={group.sponsor.href}
+                    className="font-medium text-primary-ink hover:underline"
+                  >
+                    {group.sponsor.name}
+                  </Link>
+                </>
+              ) : (
+                `Donor vote (>${thresholdPct}% needed)`
+              )}
             </div>
           </div>
 

@@ -280,10 +280,10 @@ export function ProfileBorder({
         ? "rounded-xl p-[3px]"
         : "rounded-[1.75rem] p-[10px]"
       : sm
-        ? "rounded-lg p-[2px]"
+        ? "rounded-xl p-[2px]"
         : "rounded-[1.45rem] p-[9px]"
   } ${isAnimatedBorder ? "relative overflow-hidden" : ""} ${className}`;
-  const innerRadius = sm ? (isPictureFrame ? "rounded-lg" : "rounded-md") : "rounded-[1.2rem]";
+  const innerRadius = sm ? "rounded-lg" : "rounded-[1.2rem]";
   const innerFrameClassName = isPictureFrame
     ? `${innerRadius} overflow-hidden ${innerClassName}`
     : `${innerRadius} bg-card ${innerClassName}`;

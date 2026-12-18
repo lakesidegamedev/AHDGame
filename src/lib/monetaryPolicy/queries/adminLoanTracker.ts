@@ -6,6 +6,7 @@ import { getPresetMonetaryScope } from "../presetMonetaryScope";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import type { Db } from "mongodb";
 import type { Character } from "@/lib/db/types/character";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import {
   COUNTRY_CURRENCY_MAP,
@@ -165,6 +166,10 @@ export async function loadAdminLoanTracker(params: { db: Db; countryId: CountryI
       ],
     })
     .toArray();
+  const borderMap = await fetchBordersByUserIds(
+    db,
+    characters.map((c) => c.userId).filter((id): id is NonNullable<typeof id> => Boolean(id))
+  );
 
   const borrowers = [];
   for (const character of characters) {
@@ -203,11 +208,14 @@ export async function loadAdminLoanTracker(params: { db: Db; countryId: CountryI
       primeByCountryId,
     });
 
+    const border = character.userId ? borderMap.get(character.userId.toString()) : undefined;
     borrowers.push({
       characterId: character._id.toHexString(),
       sequentialId: character.sequentialId,
       name: character.name,
       avatarUrl: character.avatarUrl,
+      borderKey: border?.borderKey ?? null,
+      tintColor: border?.tintColor ?? null,
       creditLimitInternal,
       outstandingInternal,
       utilization,

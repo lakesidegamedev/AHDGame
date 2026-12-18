@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import Link from "next/link";
 import { useAbortableEffectFetch } from "@/hooks/useAbortableEffectFetch";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { DenseSection, InlineStatus, SmallButton, Td, useCorpMoney } from "./dense/DenseKit";
@@ -229,7 +230,12 @@ export default function IndexCommitteePanel({
                   {inbox.map((petition) => (
                     <tr key={petition.id}>
                       <Td>
-                        <span className="text-foreground">{petition.corporationName}</span>
+                        <Link
+                          href={`/corporation/${petition.corporationId}`}
+                          className="text-primary-ink hover:underline"
+                        >
+                          {petition.corporationName}
+                        </Link>
                         <span className="ml-2 text-body-sm text-muted">
                           filed turn {petition.filedAtTurn}, decide by {petition.deadlineAtTurn},
                           contribution {formatAnchor(petition.contributionAnchor)}

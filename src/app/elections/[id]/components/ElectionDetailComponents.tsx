@@ -184,7 +184,13 @@ export function PartySection({
                   {/* Name row */}
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <Avatar url={c.avatarUrl} name={c.characterName} size="h-5 w-5" />
+                      <Avatar
+                        url={c.avatarUrl}
+                        name={c.characterName}
+                        size="h-5 w-5"
+                        borderKey={c.borderKey}
+                        tintColor={c.tintColor}
+                      />
                       <Link
                         href={href}
                         className={`font-semibold truncate hover:text-primary transition-colors ${

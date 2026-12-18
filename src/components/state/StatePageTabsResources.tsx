@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useTranslations } from "next-intl";
 import { ContractBoardLink } from "@/components/governmentContracts/ContractBoardLink";
@@ -386,7 +387,14 @@ export function ResourcesTab({ stateId, countryId, isAdmin = false }: Props) {
                 {data.contracts.map((c) => (
                   <tr key={c._id} className="border-b border-card-border last:border-0">
                     <td className="px-4 py-3">
-                      {c.corporationName ?? (
+                      {c.corporationName ? (
+                        <Link
+                          href={`/corporation/${c.corporationId}`}
+                          className="font-medium text-primary-ink hover:underline"
+                        >
+                          {c.corporationName}
+                        </Link>
+                      ) : (
                         <span className="font-mono text-body-sm text-muted">{c.corporationId}</span>
                       )}
                     </td>

@@ -34,6 +34,8 @@ export interface MembersData {
     isNPP: boolean;
     seatsHeld: number;
     avatarUrl?: string | null;
+    borderKey?: string | null;
+    tintColor?: string | null;
   }>;
 }
 

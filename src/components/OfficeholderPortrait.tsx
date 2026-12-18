@@ -24,16 +24,21 @@ export function OfficeholderPortrait({
   vacancyLabel?: string;
 }) {
   const aperture = compact ? "h-8 w-8" : "aspect-square h-auto w-20 max-w-full sm:w-24";
+  const hasEquippedBorder = Boolean(holder?.borderKey);
   const layout = compact
     ? "flex items-center gap-2"
     : "grid justify-items-center gap-2 text-center";
   const portrait = (
     <div
       aria-hidden="true"
-      className={`max-w-full shrink-0 rounded-xl border p-1 ${
-        holder
-          ? "border-card-border bg-card-elevated shadow-sm ring-1 ring-inset ring-card-border"
-          : "border-dashed border-card-border bg-card-muted"
+      className={`max-w-full shrink-0 ${
+        hasEquippedBorder
+          ? ""
+          : `rounded-xl border p-1 ${
+              holder
+                ? "border-card-border bg-card-elevated shadow-sm ring-1 ring-inset ring-card-border"
+                : "border-dashed border-card-border bg-card-muted"
+            }`
       }`}
     >
       {holder ? (
@@ -43,7 +48,7 @@ export function OfficeholderPortrait({
           size={aperture}
           borderKey={holder.borderKey}
           tintColor={holder.tintColor}
-          className={compact ? "" : "text-heading"}
+          initialClassName={compact ? "text-body-sm" : "text-heading"}
         />
       ) : (
         <div className={aperture} />

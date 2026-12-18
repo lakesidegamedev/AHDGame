@@ -7,6 +7,8 @@ export interface LegislatureMember {
   sequentialId: number | null;
   characterName: string;
   avatarUrl?: string | null;
+  borderKey?: string | null;
+  tintColor?: string | null;
   region: string;
   party: string;
   partyName: string;

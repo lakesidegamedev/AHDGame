@@ -522,8 +522,8 @@ async function settlePoliticalGroupsTurn(
             type: "npp_affiliate_income",
             direction: "credit",
             amount,
-            actorKind: "npp",
-            actorId: corp.ceoId,
+            actorKind: "corporation",
+            actorId: corp._id,
             actorName: corp.name,
             memo: `Aligned company support from ${corp.name}`,
           })

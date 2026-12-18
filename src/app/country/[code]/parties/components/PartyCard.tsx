@@ -141,7 +141,7 @@ export function PartyCard({
                 url={party.chair.avatarUrl}
                 name={party.chair.name}
                 size="h-7 w-7"
-                className="shrink-0 rounded-md"
+                className="shrink-0"
                 borderKey={party.chair.borderKey}
                 tintColor={party.chair.tintColor}
               />

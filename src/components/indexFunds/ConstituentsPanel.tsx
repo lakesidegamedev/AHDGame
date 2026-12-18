@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { FundPagination, FUND_PAGE_SIZE } from "./FundPagination";
 
 import { useMemo, useState } from "react";
@@ -435,7 +436,11 @@ function ActualDesktopRow({
       }}
     >
       <span className="font-mono text-body-sm text-muted">{i + 1}</span>
-      <NameCell corporationName={r.corporationName} tickerSymbol={r.tickerSymbol} />
+      <NameCell
+        corporationId={r.id}
+        corporationName={r.corporationName}
+        tickerSymbol={r.tickerSymbol}
+      />
       <WeightBar weight={r.weightActual} barPct={barPct} color={colorFor(r.id)} />
       <span className="text-right font-mono tabular-nums text-body-sm">
         {r.shares.toLocaleString("en-US")}
@@ -486,7 +491,11 @@ function ActualMobileCard({
     <div className="px-5 py-3 transition-colors hover:bg-card-elevated">
       <div className="flex items-center gap-3">
         <span className="font-mono text-body-sm text-muted">{i + 1}</span>
-        <NameCell corporationName={r.corporationName} tickerSymbol={r.tickerSymbol} />
+        <NameCell
+          corporationId={r.id}
+          corporationName={r.corporationName}
+          tickerSymbol={r.tickerSymbol}
+        />
       </div>
       <div className="mt-2">
         <WeightBar weight={r.weightActual} barPct={barPct} color={colorFor(r.id)} />
@@ -636,7 +645,11 @@ function TargetDesktopRow({
       style={{ gridTemplateColumns: "26px minmax(0,1.5fr) 170px 110px 110px" }}
     >
       <span className="font-mono text-body-sm text-muted">{i + 1}</span>
-      <NameCell corporationName={r.corporationName} tickerSymbol={r.tickerSymbol} />
+      <NameCell
+        corporationId={r.id}
+        corporationName={r.corporationName}
+        tickerSymbol={r.tickerSymbol}
+      />
       <WeightBar weight={r.targetWeight} barPct={barPct} color={colorFor(r.id)} />
       <span className="text-right font-mono tabular-nums text-body-sm">
         {r.marketCapAnchor != null ? formatAmount(r.marketCapAnchor) : "—"}
@@ -674,7 +687,11 @@ function TargetMobileCard({
     <div className="px-5 py-3 transition-colors hover:bg-card-elevated">
       <div className="flex items-center gap-3">
         <span className="font-mono text-body-sm text-muted">{i + 1}</span>
-        <NameCell corporationName={r.corporationName} tickerSymbol={r.tickerSymbol} />
+        <NameCell
+          corporationId={r.id}
+          corporationName={r.corporationName}
+          tickerSymbol={r.tickerSymbol}
+        />
       </div>
       <div className="mt-2">
         <WeightBar weight={r.targetWeight} barPct={barPct} color={colorFor(r.id)} />
@@ -698,19 +715,29 @@ function TargetMobileCard({
 // ── Shared cells ───────────────────────────────────────────────────────────
 
 function NameCell({
+  corporationId,
   corporationName,
   tickerSymbol,
 }: {
+  corporationId: string;
   corporationName: string;
   tickerSymbol: string | null;
 }) {
   return (
     <div className="flex min-w-0 items-baseline gap-2">
-      <span className="truncate text-body-sm font-semibold">{corporationName}</span>
+      <Link
+        href={`/corporation/${corporationId}`}
+        className="truncate text-body-sm font-semibold text-primary hover:underline"
+      >
+        {corporationName}
+      </Link>
       {tickerSymbol && (
-        <span className="shrink-0 font-mono text-body-sm font-semibold text-primary">
+        <Link
+          href={`/corporation/${corporationId}`}
+          className="shrink-0 font-mono text-body-sm font-semibold text-primary hover:underline"
+        >
           {tickerSymbol}
-        </span>
+        </Link>
       )}
     </div>
   );

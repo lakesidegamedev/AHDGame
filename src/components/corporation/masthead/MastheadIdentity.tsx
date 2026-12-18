@@ -68,7 +68,7 @@ export function MastheadIdentity({
             alt=""
             width={64}
             height={64}
-            className="h-12 w-12 shrink-0 rounded-[calc(var(--corp-rad,6px)+2px)] border border-card-border object-cover lg:h-16 lg:w-16"
+            className="h-12 w-12 shrink-0 rounded-lg border border-card-border bg-white object-contain p-1 lg:h-16 lg:w-16"
             sizes="64px"
             unoptimized={bypassNextImageOptimization(corporation.logoUrl)}
           />
@@ -76,7 +76,7 @@ export function MastheadIdentity({
           <span
             aria-hidden
             data-logo-tile
-            className="grid h-12 w-12 shrink-0 place-items-center rounded-[calc(var(--corp-rad,6px)+2px)] bg-primary text-body font-bold text-primary-foreground lg:h-16 lg:w-16 lg:text-heading"
+            className="grid h-12 w-12 shrink-0 place-items-center rounded-lg border border-card-border bg-primary text-body font-bold text-primary-foreground lg:h-16 lg:w-16 lg:text-heading"
           >
             {ticker}
           </span>
@@ -163,7 +163,6 @@ export function MastheadIdentity({
                 url={ceo.avatarUrl}
                 name={ceo.name}
                 size="h-5 w-5"
-                className="rounded-[3px]"
                 borderKey={ceo.borderKey}
                 tintColor={ceo.tintColor}
               />

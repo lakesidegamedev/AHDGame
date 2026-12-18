@@ -72,6 +72,8 @@ export interface LegacyLeaderboardEntry {
   achievementCount: number;
   highestOffice: string | null;
   avatarUrl: string | null;
+  borderKey: string | null;
+  tintColor: string | null;
   /** True when the displayed identity is a still-active character. */
   isActive: boolean;
   /** Total number of lives (current + retired) this user has on record, across all time regardless of scope. */

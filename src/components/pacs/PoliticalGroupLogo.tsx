@@ -45,7 +45,7 @@ const IMAGE_PX = {
 const PARTY_SIZES = {
   sm: "h-8 w-8",
   md: "h-10 w-10",
-  lg: "h-12 w-12",
+  lg: "h-14 w-14",
 } as const;
 
 const ACCENT_TOKENS = ["--primary", "--info", "--success", "--warning", "--gold"] as const;
@@ -74,7 +74,7 @@ export function PoliticalGroupLogo({
   if (kind === "party" && sponsor?.kind === "party") {
     return (
       <span
-        className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-card-border bg-card p-1 ${BOX_SIZES[size]}`}
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-card-border bg-white p-1 ${BOX_SIZES[size]}`}
         aria-hidden
       >
         <PartyLogo
@@ -90,12 +90,18 @@ export function PoliticalGroupLogo({
 
   if (kind === "union" && sponsor?.kind === "union") {
     return (
-      <UnionEmblem
-        name={sponsor.name}
-        logoUrl={sponsor.logoUrl}
-        sectorType={sponsor.sectorType ?? policyArea}
-        size={size}
-      />
+      <span
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-card-border bg-white p-1 ${BOX_SIZES[size]}`}
+        aria-hidden
+      >
+        <UnionEmblem
+          name={sponsor.name}
+          logoUrl={sponsor.logoUrl}
+          sectorType={sponsor.sectorType ?? policyArea}
+          size={size}
+          framed={false}
+        />
+      </span>
     );
   }
 

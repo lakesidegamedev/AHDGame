@@ -11,6 +11,8 @@ interface PrimaryCandidate {
   id: string;
   name: string;
   avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
   characterId?: string;
   nppId?: string | null;
   isNPP?: boolean;
@@ -73,7 +75,13 @@ function PrimaryCard({
               {/* Candidate Row */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <Avatar url={candidate.avatarUrl} name={candidate.name} size="h-6 w-6" />
+                  <Avatar
+                    url={candidate.avatarUrl}
+                    name={candidate.name}
+                    size="h-6 w-6"
+                    borderKey={candidate.borderKey}
+                    tintColor={candidate.tintColor}
+                  />
                   {href ? (
                     <Link
                       href={href}

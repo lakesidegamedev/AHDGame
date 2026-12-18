@@ -756,7 +756,6 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                                     logoUrl={c.logoUrl}
                                     name={c.name}
                                     size="h-6 w-6"
-                                    className="rounded"
                                   />
                                   <Link
                                     href={

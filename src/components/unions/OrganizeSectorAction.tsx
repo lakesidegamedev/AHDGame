@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { buildOrganizePreview } from "@/lib/labour/rules/peoplePreview";
 
@@ -151,9 +152,12 @@ export function OrganizeSectorAction({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-body-lg font-bold text-foreground">Union organizing</h3>
-          <span className="rounded border border-primary/40 bg-primary/10 px-2 py-0.5 text-body-sm font-semibold text-primary">
+          <Link
+            href={`/unions/${myUnion.id}`}
+            className="rounded border border-primary/40 bg-primary/10 px-2 py-0.5 text-body-sm font-semibold text-primary hover:underline"
+          >
             {myUnion.name}
-          </span>
+          </Link>
         </div>
         <span className="rounded border border-card-border bg-card px-2 py-0.5 text-body-sm font-semibold tabular-nums text-foreground">
           Your union approval: {Math.round(myUnion.approval)}%
@@ -167,9 +171,18 @@ export function OrganizeSectorAction({
         ) : isRaid ? (
           <>
             Currently represented by{" "}
-            <span className="font-medium text-foreground">
-              {representingUnionName ?? "a rival union"}
-            </span>
+            {representingUnionId && representingUnionName ? (
+              <Link
+                href={`/unions/${representingUnionId}`}
+                className="font-medium text-primary-ink hover:underline"
+              >
+                {representingUnionName}
+              </Link>
+            ) : (
+              <span className="font-medium text-foreground">
+                {representingUnionName ?? "a rival union"}
+              </span>
+            )}
             . Organizing here is a raid: your union tries to take representation away from theirs. A
             failed raid still costs the same.
           </>
@@ -204,7 +217,12 @@ export function OrganizeSectorAction({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 tabular-nums">
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <span className="truncate font-medium text-primary">{myUnion.name}</span>
+                <Link
+                  href={`/unions/${myUnion.id}`}
+                  className="truncate font-medium text-primary hover:underline"
+                >
+                  {myUnion.name}
+                </Link>
                 <span className="font-bold text-foreground">{Math.round(myUnion.approval)}%</span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-track">
@@ -216,9 +234,18 @@ export function OrganizeSectorAction({
             </div>
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <span className="truncate font-medium text-muted">
-                  {representingUnionName ?? "Incumbent union"}
-                </span>
+                {representingUnionId && representingUnionName ? (
+                  <Link
+                    href={`/unions/${representingUnionId}`}
+                    className="truncate font-medium text-muted hover:text-primary hover:underline"
+                  >
+                    {representingUnionName}
+                  </Link>
+                ) : (
+                  <span className="truncate font-medium text-muted">
+                    {representingUnionName ?? "Incumbent union"}
+                  </span>
+                )}
                 <span className="font-bold text-foreground">
                   {Math.round(representingUnionApproval)}%
                 </span>

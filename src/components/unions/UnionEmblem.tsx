@@ -34,6 +34,7 @@ export function UnionEmblem({
   sectorType,
   size = "sm",
   suspended = false,
+  framed = true,
   className = "",
 }: {
   /** Seeded union name — the key a real emblem is looked up by. */
@@ -43,6 +44,8 @@ export function UnionEmblem({
   size?: keyof typeof SIZES;
   /** A banned country's unions are frozen — drain the colour to say so. */
   suspended?: boolean;
+  /** Renders its own border/background when true; false lets a parent supply the frame. */
+  framed?: boolean;
   className?: string;
 }) {
   const [failedLogo, setFailedLogo] = useState<string | null>(null);
@@ -52,7 +55,9 @@ export function UnionEmblem({
   if (logo && failedLogo !== logo) {
     return (
       <span
-        className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-card-border bg-white ${s.box} ${className}`}
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden ${
+          framed ? "rounded-full border border-card-border bg-white p-1" : "rounded-full"
+        } ${s.box} ${className}`}
       >
         <Image
           key={logo}
@@ -61,7 +66,7 @@ export function UnionEmblem({
           width={s.px}
           height={s.px}
           sizes="64px"
-          className="h-full w-full object-contain p-1"
+          className={`h-full w-full object-contain ${framed ? "p-1" : ""}`}
           unoptimized={bypassNextImageOptimization(logo)}
           onError={() => setFailedLogo(logo)}
         />
@@ -71,12 +76,14 @@ export function UnionEmblem({
 
   const tone = suspended
     ? "bg-muted/10 text-muted border-muted/30"
-    : getTypeColor(sectorType as OperatingSectorType);
+    : framed
+      ? getTypeColor(sectorType as OperatingSectorType)
+      : "bg-transparent text-foreground";
 
   return (
     <span
       aria-hidden
-      className={`inline-flex shrink-0 items-center justify-center rounded-full border ${s.box} ${tone} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-full ${framed ? "border" : ""} ${s.box} ${tone} ${className}`}
     >
       <SectorGlyph type={sectorType as OperatingSectorType} className={s.icon} />
     </span>

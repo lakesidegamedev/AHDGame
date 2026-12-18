@@ -10,6 +10,8 @@ export type RaceIndexCandidate = Pick<
   | "nppDbId"
   | "characterName"
   | "avatarUrl"
+  | "borderKey"
+  | "tintColor"
   | "party"
   | "partyName"
   | "partyAbbr"
@@ -61,6 +63,8 @@ function raceIndexCandidate(candidate: EnrichedCandidate): RaceIndexCandidate {
     nppDbId: candidate.nppDbId,
     characterName: candidate.characterName,
     avatarUrl: candidate.avatarUrl,
+    ...(candidate.borderKey ? { borderKey: candidate.borderKey } : {}),
+    ...(candidate.tintColor ? { tintColor: candidate.tintColor } : {}),
     party: candidate.party,
     partyName: candidate.partyName,
     partyAbbr: candidate.partyAbbr,

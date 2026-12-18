@@ -405,14 +405,7 @@ export function StockList({
           href={`/corporation/${listing.sequentialId ?? listing._id}`}
           className="flex items-center gap-3"
         >
-          <div className="h-10 w-10 rounded-lg bg-card-elevated flex items-center justify-center border border-card-border shrink-0 shadow-sm group-hover:border-primary/30 transition-colors overflow-hidden">
-            <CorporationLogo
-              logoUrl={listing.logoUrl}
-              name={listing.name}
-              size="h-10 w-10"
-              className="rounded-lg"
-            />
-          </div>
+          <CorporationLogo logoUrl={listing.logoUrl} name={listing.name} size="h-10 w-10" />
           <div className="flex flex-col min-w-0">
             <span className="font-bold text-foreground truncate group-hover:text-primary transition-colors">
               {listing.name}
@@ -635,14 +628,7 @@ export function StockList({
                   d="M9 5l7 7-7 7"
                 />
               </svg>
-              <div className="h-10 w-10 rounded-lg bg-card-elevated flex items-center justify-center border border-card-border shrink-0 shadow-sm overflow-hidden">
-                <CorporationLogo
-                  logoUrl={group.logoUrl}
-                  name={group.countryName}
-                  size="h-10 w-10"
-                  className="rounded-lg"
-                />
-              </div>
+              <CorporationLogo logoUrl={group.logoUrl} name={group.countryName} size="h-10 w-10" />
               <div className="flex flex-col min-w-0">
                 <span className="font-bold text-foreground truncate">{group.countryName}</span>
                 <div className="flex items-center gap-2 text-body-sm text-muted">
