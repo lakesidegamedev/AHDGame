@@ -440,7 +440,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
   // overlapping with the heavier initialReads collections.
   const configAndStateRead = Promise.all([ledgerConfigRead, marketSystemModeRead, presetStateRead]);
   const householdConsumptionEnabledRead = ledgerConfigRead.then(getHouseholdConsumptionEnabled);
-  const financialDemandRead = Promise.all([
+  const financialDemandPromise = Promise.all([
     householdConsumptionEnabledRead,
     allCorporationsRead,
     federalBudgetsRead,
@@ -496,6 +496,12 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
   const marketSystemMode = await marketSystemModeRead;
   const plantsLedgerEnabled = marketAtLeast(marketSystemMode, "plants");
   const householdConsumptionEnabled = await householdConsumptionEnabledRead;
+  const financialDemandRead = householdConsumptionEnabled
+    ? financialDemandPromise.then((res) => {
+        if (!res) throw new Error("Missing financial demand");
+        return res;
+      })
+    : null;
   const countryTiers = await countryTiersRead;
   if (countryTiers.status === "rejected") throw countryTiers.reason;
   const countries = countryTiers.value.registeredIds;

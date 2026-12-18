@@ -348,7 +348,7 @@ async function loadSharePriceRecomputeLookups(
     primeRateSmoothedByCountry,
     honestBalanceSheetsStage,
     fundedValuationStage,
-    marketMode: getMarketSystemMode(cfg),
+    marketMode: await getMarketSystemMode(cfg),
   };
 }
 

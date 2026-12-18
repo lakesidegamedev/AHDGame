@@ -493,7 +493,7 @@ export async function runDemographicFlows(
       if (
         board?.countryId !== demo.countryId ||
         board.regionId !== demo._id ||
-        board.worldId !== gameState.resetWorldId ||
+        board.worldId !== worldId ||
         typeof board.asOfTurn !== "number" ||
         board.asOfTurn > turn - 1 ||
         board.asOfTurn < turn - 1 - HEALTH_INPUT_MAX_LAG_TURNS ||
