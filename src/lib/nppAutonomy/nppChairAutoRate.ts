@@ -47,7 +47,7 @@ import {
   defenceBand,
   type DefenceAction,
 } from "@/lib/nppAutonomy/v6/rules/currencyDefence";
-import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import { NPP_ENGINE_6_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import {
   nppAutonomyAtLeast,
   nppAutonomyLevelAtLeast,
@@ -283,8 +283,8 @@ export async function processNppChairAutoRate(
   if (
     !commonIndicators &&
     (inputs
-      ? nppAutonomyLevelAtLeast(inputs.autonomyLevel, NPP_ENGINE_LEVEL)
-      : await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL))
+      ? nppAutonomyLevelAtLeast(inputs.autonomyLevel, NPP_ENGINE_6_LEVEL)
+      : await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL))
   ) {
     const fx = inputs
       ? inputs.exchangeRate
@@ -438,8 +438,8 @@ export async function processNppCurrencyDefence(
   if (bank.chairMode !== "npp" || commonIndicators || !bank.chairNppId) return "none";
   if (isBankGovernmentControlled(bank, countryId, startingYear)) return "none";
   const enabled = inputs
-    ? nppAutonomyLevelAtLeast(inputs.autonomyLevel, NPP_ENGINE_LEVEL)
-    : await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL);
+    ? nppAutonomyLevelAtLeast(inputs.autonomyLevel, NPP_ENGINE_6_LEVEL)
+    : await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL);
   if (!enabled) return "none";
 
   const writeBand = async (

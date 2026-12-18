@@ -15,7 +15,7 @@ import type { CabinetNomination } from "@/lib/db/types/cabinet";
 import type { StateDemographics } from "@/lib/db/types/demographics";
 import type { SpeakerNomination } from "@/lib/db/types/leadership";
 import type { Bill, LegislationType } from "@/lib/db/types/legislation";
-import type { NPP } from "@/lib/db/types/npp";
+import type { NPP, NppMemoryEvent } from "@/lib/db/types/npp";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { StateBill } from "@/lib/db/types/stateBill";
 import {
@@ -46,6 +46,18 @@ import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 import { impeachmentsCollection } from "@/lib/db/repositories/impeachments";
 import { speakerVacateMotionsCollection } from "@/lib/db/repositories/speakerVacateMotions";
 import { nppVotePredictionsCollection } from "@/lib/db/repositories/nppVotePredictions";
+import { nppRelationshipsCollection } from "@/lib/db/repositories/nppRelationships";
+import { nppsCollection } from "@/lib/db/repositories/npps";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { nppAutonomyAtLeast } from "@/lib/nppAutonomy/featureFlag";
+import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import {
+  V7_WHIP_MIN_SUCCESS_CHANCE,
+  buildHardWhipStrainEvent,
+  computeWhipTrustContext,
+  shouldRecordHardWhipStrain,
+} from "@/lib/nppAutonomy/v7/rules/whipperTrust";
+import { NPP_MEMORY_MAX_EVENTS } from "@/lib/nppAutonomy/v7/rules/politicalMemory";
 import { loadSwayOffersForVoting } from "@/lib/pacs/commands/sway";
 import { consolidateSwayForce } from "@/lib/pacs/rules/sway";
 import { pacRulesForCountry } from "@/lib/pacs/rules/config";
@@ -122,10 +134,12 @@ function pickFallbackCabinetVote(
 export interface ApplyBillWhipResolverContext {
   /** Looked up by `bill.legislationTypeId`. May be null on legacy / non-policy bills. */
   legislationType: LegislationType | null;
-  /** Map of stateId → StateDemographics, used to compute the district force per NPP. */
+  /** Map of stateId -> StateDemographics, used to compute the district force per NPP. */
   stateDemographicsByState: Map<string, StateDemographics>;
   /** Current game turn for the persisted prediction snapshot. */
   currentTurn: number;
+  /** Character who issued this whip (used by engine 7 personal-trust compliance). */
+  whipperCharacterId?: ObjectId;
 }
 
 const LOCAL_BILL_FORCE_WEIGHTS = {
@@ -239,6 +253,18 @@ export async function applyWhipVotesToBill(
   const swayByBill = await loadSwayOffersForVoting(db, [bill]);
   const swayOffersForBill = swayByBill.get(bill._id.toString());
 
+  // Engine 7 (v7): load the whipper's relationships in ONE batched query so
+  // immediate whip compliance reflects personal trust, political memory, and
+  // ideological/district clash (zero extra queries on v6 worlds).
+  const billCountry = (bill.countryId ?? "US") as CountryId;
+  const { isV7Whip, whipperIdStr, relByNpp } = await loadV7WhipTrustSetup(
+    db,
+    billCountry,
+    resolverCtx.whipperCharacterId,
+    nppOfficials
+  );
+  const v7MemoryWrites: Array<{ nppId: ObjectId; event: NppMemoryEvent }> = [];
+
   const seenNppIds = new Set<string>();
   for (const official of nppOfficials) {
     if (!official.nppId) continue;
@@ -293,8 +319,55 @@ export async function applyWhipVotesToBill(
       if (lobbyingForce !== 0) forces.lobbying = lobbyingForce;
     }
     const rawVerdict = verdictFromForces(forces);
-    const whipSuccess = resolveNppWhipSuccess(npp, mode, statecraftBonus);
+    const whipTrust = isV7Whip
+      ? computeWhipTrustContext({
+          npp,
+          whipDirection: direction,
+          ideologyForce: forces.ideology,
+          districtForce: forces.district,
+          whipperRelationshipScore: whipperIdStr ? (relByNpp.get(nppIdStr) ?? 0) : null,
+          whipperCharacterId: whipperIdStr,
+          currentTurn: resolverCtx.currentTurn,
+        })
+      : null;
+    if (whipTrust) {
+      forces.whip = Math.max(
+        -100,
+        Math.min(100, Math.round(forces.whip * whipTrust.crossPressureTrustMultiplier))
+      );
+    }
+    const whipSuccess = resolveNppWhipSuccess(
+      npp,
+      mode,
+      statecraftBonus,
+      whipTrust
+        ? {
+            trustAdjustment: whipTrust.immediateWhipAdjustment,
+            minChance: V7_WHIP_MIN_SUCCESS_CHANCE,
+          }
+        : undefined
+    );
     let vote: "for" | "against" | "abstain" = whipSuccess.success ? direction : rawVerdict;
+    if (
+      isV7Whip &&
+      shouldRecordHardWhipStrain({
+        mode,
+        whipDirection: direction,
+        ideologyForce: forces.ideology,
+        districtForce: forces.district,
+        resolvedVote: vote,
+      })
+    ) {
+      v7MemoryWrites.push({
+        nppId: official.nppId,
+        event: buildHardWhipStrainEvent({
+          whipperCharacterId: whipperIdStr,
+          partyId: npp.party,
+          billTitle: bill.title ?? "a bill",
+          turn: resolverCtx.currentTurn,
+        }),
+      });
+    }
 
     // Override votes don't allow abstain (US veto override or JP Shūgiin override)
     if (overrideForbidsAbstain && vote === "abstain") {
@@ -405,7 +478,61 @@ export async function applyWhipVotesToBill(
     );
   }
 
+  if (v7MemoryWrites.length > 0 && nppsCollection(db)) {
+    const now = new Date();
+    await nppsCollection(db).bulkWrite(
+      v7MemoryWrites.map((entry) => ({
+        updateOne: {
+          filter: { _id: entry.nppId },
+          update: {
+            $push: {
+              politicalMemory: {
+                $each: [entry.event],
+                $slice: -NPP_MEMORY_MAX_EVENTS,
+              },
+            },
+            $set: { updatedAt: now },
+          },
+        },
+      })),
+      { ordered: false }
+    );
+  }
+
   return { fellInLine, ignored };
+}
+
+async function loadV7WhipTrustSetup(
+  db: Db,
+  countryId: CountryId,
+  whipperCharacterId: ObjectId | undefined,
+  nppOfficials: Array<{ nppId?: ObjectId | null }>
+): Promise<{
+  isV7Whip: boolean;
+  whipperIdStr: string | null;
+  relByNpp: Map<string, number>;
+}> {
+  const relByNpp = new Map<string, number>();
+  const whipperIdStr = whipperCharacterId?.toString() ?? null;
+  if (!gameStateCollection(db)) {
+    return { isV7Whip: false, whipperIdStr, relByNpp };
+  }
+  const isV7Whip = await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL);
+  if (isV7Whip && whipperCharacterId && nppRelationshipsCollection(db)) {
+    const targetNppIds = nppOfficials.map((o) => o.nppId).filter((id): id is ObjectId => !!id);
+    if (targetNppIds.length > 0) {
+      const relDocs = await nppRelationshipsCollection(db)
+        .find(
+          { characterId: whipperCharacterId, nppId: { $in: targetNppIds } },
+          { projection: { nppId: 1, relationshipScore: 1 } }
+        )
+        .toArray();
+      for (const doc of relDocs) {
+        relByNpp.set(doc.nppId.toString(), doc.relationshipScore ?? 0);
+      }
+    }
+  }
+  return { isV7Whip, whipperIdStr, relByNpp };
 }
 
 /**
@@ -449,6 +576,15 @@ export async function applyWhipVotesToStateBill(
     resolvedVote: "for" | "against" | "abstain";
   }> = [];
 
+  const billCountry = (bill.countryId ?? "US") as CountryId;
+  const { isV7Whip, whipperIdStr, relByNpp } = await loadV7WhipTrustSetup(
+    db,
+    billCountry,
+    resolverCtx.whipperCharacterId,
+    nppOfficials
+  );
+  const v7MemoryWrites: Array<{ nppId: ObjectId; event: NppMemoryEvent }> = [];
+
   const seenNppIds = new Set<string>();
   for (const official of nppOfficials) {
     if (!official.nppId) continue;
@@ -484,8 +620,55 @@ export async function applyWhipVotesToStateBill(
       weights: LOCAL_BILL_FORCE_WEIGHTS,
     });
     const rawVerdict = verdictFromForces(forces);
-    const whipSuccess = resolveNppWhipSuccess(npp, mode, statecraftBonus);
+    const whipTrust = isV7Whip
+      ? computeWhipTrustContext({
+          npp,
+          whipDirection: direction,
+          ideologyForce: forces.ideology,
+          districtForce: forces.district,
+          whipperRelationshipScore: whipperIdStr ? (relByNpp.get(nppIdStr) ?? 0) : null,
+          whipperCharacterId: whipperIdStr,
+          currentTurn: resolverCtx.currentTurn,
+        })
+      : null;
+    if (whipTrust) {
+      forces.whip = Math.max(
+        -100,
+        Math.min(100, Math.round(forces.whip * whipTrust.crossPressureTrustMultiplier))
+      );
+    }
+    const whipSuccess = resolveNppWhipSuccess(
+      npp,
+      mode,
+      statecraftBonus,
+      whipTrust
+        ? {
+            trustAdjustment: whipTrust.immediateWhipAdjustment,
+            minChance: V7_WHIP_MIN_SUCCESS_CHANCE,
+          }
+        : undefined
+    );
     let vote: "for" | "against" | "abstain" = whipSuccess.success ? direction : rawVerdict;
+    if (
+      isV7Whip &&
+      shouldRecordHardWhipStrain({
+        mode,
+        whipDirection: direction,
+        ideologyForce: forces.ideology,
+        districtForce: forces.district,
+        resolvedVote: vote,
+      })
+    ) {
+      v7MemoryWrites.push({
+        nppId: official.nppId,
+        event: buildHardWhipStrainEvent({
+          whipperCharacterId: whipperIdStr,
+          partyId: npp.party,
+          billTitle: bill.title ?? "a bill",
+          turn: resolverCtx.currentTurn,
+        }),
+      });
+    }
     if (isOverride && vote === "abstain") {
       vote = "against";
     }
@@ -568,6 +751,27 @@ export async function applyWhipVotesToStateBill(
           upsert: true,
         },
       }))
+    );
+  }
+
+  if (v7MemoryWrites.length > 0 && nppsCollection(db)) {
+    const now = new Date();
+    await nppsCollection(db).bulkWrite(
+      v7MemoryWrites.map((entry) => ({
+        updateOne: {
+          filter: { _id: entry.nppId },
+          update: {
+            $push: {
+              politicalMemory: {
+                $each: [entry.event],
+                $slice: -NPP_MEMORY_MAX_EVENTS,
+              },
+            },
+            $set: { updatedAt: now },
+          },
+        },
+      })),
+      { ordered: false }
     );
   }
 

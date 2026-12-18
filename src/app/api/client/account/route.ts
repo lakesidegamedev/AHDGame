@@ -1,4 +1,5 @@
 import { errorResponse } from "@/lib/api/errors";
+import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
 import { clientAvatarUrl } from "@/lib/client/avatarUrl";
 import { NextResponse } from "next/server";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
@@ -56,7 +57,10 @@ export async function GET() {
     user.discordId && user.discordAvatar
       ? `https://cdn.discordapp.com/avatars/${encodeURIComponent(user.discordId)}/${encodeURIComponent(user.discordAvatar)}.png?size=128`
       : null;
-  const avatarUrl = clientAvatarUrl(character?.avatarUrl) ?? clientAvatarUrl(discordAvatar);
+  const avatarUrl =
+    clientAvatarUrl(character?.avatarUrl) ??
+    clientAvatarUrl(discordAvatar) ??
+    clientAvatarUrl(resolveCharacterAvatarUrl(character, user));
   const nowMs = Date.now();
   const supporter = isPatreonActive(user.patreonTier ?? null, user.patreonExpiresAt ?? null);
   const tierActive = tierIncludesSingleplayer(

@@ -36,14 +36,21 @@ import { getSiteUrl } from "@/lib/siteMetadata";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { NppForecastCard } from "./NppForecastCard";
 import { NppCapitalPanel } from "./NppCapitalPanel";
+import { NppDealsPanel } from "./NppDealsPanel";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { NPP_MAX_DONOR_BASE_LEVEL } from "@/lib/npp/actionAi";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import {
+  buildCareerHeadline,
+  decayedMemoryWeight,
+  deriveTopTies,
+} from "@/lib/nppAutonomy/v7/rules/politicalMemory";
 import { loadPublicFinancialDisclosures } from "@/lib/character/financialDisclosures";
 import { PublicFinancialDisclosuresPanel } from "@/components/profile/PublicFinancialDisclosuresPanel";
+import { toneForDelta, toneText } from "@/lib/ui/tone";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -221,7 +228,15 @@ async function getNPPData(id: string) {
     countryId: npp.countryId ?? "US",
   });
 
-  return { npp, homeState, party, ledCorporation, disclosures, db };
+  return {
+    npp,
+    homeState,
+    party,
+    ledCorporation,
+    disclosures,
+    currentTurn: disclosures.currentTurn ?? 0,
+    db,
+  };
 }
 
 export default async function NppProfilePage({ params }: PageProps) {
@@ -232,7 +247,13 @@ export default async function NppProfilePage({ params }: PageProps) {
 
   const viewerHasCharacter = !!viewer && viewer.hasCharacter && !!viewer.character;
 
-  const { npp, homeState, party, ledCorporation, disclosures, db } = data;
+  const { npp, homeState, party, ledCorporation, disclosures, currentTurn, db } = data;
+  const careerHeadline = buildCareerHeadline(npp, currentTurn);
+  const memoryEvents = (npp.politicalMemory ?? [])
+    .map((event) => ({ event, weight: decayedMemoryWeight(event, currentTurn) }))
+    .filter((entry) => entry.weight !== 0)
+    .slice(0, 6);
+  const memoryTies = deriveTopTies(npp.politicalMemory, currentTurn, 3);
   const affiliation = party
     ? await loadProfileCaucusAffiliation(
         db,
@@ -397,7 +418,10 @@ export default async function NppProfilePage({ params }: PageProps) {
 
         {/* Capital actions for authenticated players */}
         {viewerHasCharacter && !npp.retiredAt && (
-          <NppCapitalPanel nppId={npp._id.toString()} nppName={npp.name} />
+          <>
+            <NppCapitalPanel nppId={npp._id.toString()} nppName={npp.name} />
+            <NppDealsPanel nppId={npp._id.toString()} nppName={npp.name} />
+          </>
         )}
 
         {/* Political Standing + Details */}
@@ -626,6 +650,76 @@ export default async function NppProfilePage({ params }: PageProps) {
             )}
           </div>
         )}
+
+        {/* Political Record & Memory (Engine 7) */}
+        <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6">
+          <h2 className="text-section font-semibold text-foreground mb-2">
+            Political Record & Memory
+          </h2>
+          <p className="text-body-sm text-zinc-300 mb-4">{careerHeadline}</p>
+          {memoryEvents.length > 0 ? (
+            <div className="space-y-2">
+              {memoryEvents.map(({ event, weight }, idx) => (
+                <div
+                  key={`${event.kind}-${event.actorId}-${event.turn}-${idx}`}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950/40 px-3 py-2 text-body-sm"
+                >
+                  <span className="text-zinc-200">{event.summary}</span>
+                  <span
+                    className={`shrink-0 font-mono text-caption ${toneText(toneForDelta(weight))}`}
+                  >
+                    {weight >= 0 ? `+${weight}` : weight} (T{event.turn})
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-body-sm text-zinc-500">
+              No recent major political grievances or favors on record.
+            </p>
+          )}
+          {(memoryTies.allies.length > 0 || memoryTies.rivals.length > 0) && (
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-body-sm">
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/30 p-3">
+                <p
+                  className={`text-caption font-semibold uppercase tracking-wider mb-1 ${toneText("gain")}`}
+                >
+                  Trusted Allies
+                </p>
+                {memoryTies.allies.length > 0 ? (
+                  <ul className="space-y-1 text-zinc-300">
+                    {memoryTies.allies.map((ally) => (
+                      <li key={`${ally.actorKind}:${ally.actorId}`}>
+                        {ally.latestSummary} (
+                        {ally.affinity > 0 ? `+${ally.affinity}` : ally.affinity})
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-zinc-500">None yet</p>
+                )}
+              </div>
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/30 p-3">
+                <p
+                  className={`text-caption font-semibold uppercase tracking-wider mb-1 ${toneText("loss")}`}
+                >
+                  Active Grievances
+                </p>
+                {memoryTies.rivals.length > 0 ? (
+                  <ul className="space-y-1 text-zinc-300">
+                    {memoryTies.rivals.map((rival) => (
+                      <li key={`${rival.actorKind}:${rival.actorId}`}>
+                        {rival.latestSummary} ({rival.affinity})
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-zinc-500">None</p>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Economic Data */}
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">

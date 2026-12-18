@@ -48,7 +48,7 @@ import { getFullSimulationCountryIds } from "@/lib/country/countryTier";
 import { isPlannedEconomy, plannedShare } from "@/lib/economy/rules/commandEconomy";
 import { loadConditionsSignal } from "@/lib/turn/npp/billSponsorship";
 import { getNppAutonomyLevel, nppAutonomyAtLeast, nppAutonomyLevelAtLeast } from "./featureFlag";
-import { NPP_ENGINE_LEVEL } from "./engineVersion";
+import { NPP_ENGINE_6_LEVEL } from "./engineVersion";
 import {
   commitGoverningGoals,
   reviewGoverningGoals,
@@ -550,7 +550,7 @@ export async function runNppGovernmentPhases(gameNow: Date, currentTurn: number)
   // for countries ordered before the failure, then the earliest error rethrows.
   // Lanes run only at engine v6; below that a single lane reproduces the serial
   // loop exactly, including caretaker-draw order and failure semantics.
-  const lanes = nppAutonomyLevelAtLeast(await getNppAutonomyLevel(db), NPP_ENGINE_LEVEL)
+  const lanes = nppAutonomyLevelAtLeast(await getNppAutonomyLevel(db), NPP_ENGINE_6_LEVEL)
     ? NPP_GOVERNMENT_LANES
     : 1;
   let failed = false;

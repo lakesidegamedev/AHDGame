@@ -37,8 +37,12 @@ export type IterationType = "Alpha" | "Beta" | "Iteration";
  *          v5 activities and what they cost to run, never what they are allowed
  *          to do or how many resources they get. The running engine version is
  *          stamped on each turn log as `nppEngineVersion`.
+ *   - v7:  v6 + NPP engine 7 behavior (political memory, reciprocal dealmaking,
+ *          factions/coalitions, living campaigns and smarter NPP corporations).
+ *          Legacy intermediate tiers (v0 to v3 and v5) remain recognized for
+ *          stored worlds, while selectors expose off, v4, v6 and v7.
  */
-export type NppAutonomyLevel = "off" | "v0" | "v1" | "v2" | "v3" | "v4" | "v5" | "v6";
+export type NppAutonomyLevel = "off" | "v0" | "v1" | "v2" | "v3" | "v4" | "v5" | "v6" | "v7";
 export type NppForeignPolicyMode = "off" | "shadow" | "active";
 export type NppForeignPolicyStage = "votes" | "proposals" | "trade" | "support" | "war";
 

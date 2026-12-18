@@ -1,7 +1,7 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
-import { NPP_ENGINE_LEVEL, NPP_ENGINE_VERSION } from "./engineVersion";
+import { NPP_ENGINE_6_LEVEL, NPP_ENGINE_LEVEL, NPP_ENGINE_VERSION } from "./engineVersion";
 import { NPP_AUTONOMY_LEVELS } from "./levels";
 
 const changelog = readFileSync(
@@ -35,5 +35,6 @@ describe("NPP engine version", () => {
   it("keeps the engine major on its autonomy tier", () => {
     expect(NPP_AUTONOMY_LEVELS).toContain(NPP_ENGINE_LEVEL);
     expect(NPP_ENGINE_LEVEL).toBe(`v${NPP_ENGINE_VERSION.split(".")[0]}`);
+    expect(NPP_ENGINE_6_LEVEL).toBe("v6");
   });
 });

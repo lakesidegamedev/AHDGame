@@ -14,7 +14,7 @@ import type { NPP } from "@/lib/db/types/npp";
 import type { NppCeoTrackRecord } from "@/lib/db/types/npp";
 import { buildCeoAffiliations, type NppCorpCeoAffiliation } from "@/lib/admin/nppCorpCeoSelection";
 import { nppAutonomyAtLeast } from "@/lib/nppAutonomy/featureFlag";
-import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import { NPP_ENGINE_6_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import type { Document } from "mongodb";
@@ -32,7 +32,7 @@ export async function nppCeoSelectionLane(
   lane: OperatingSectorType | undefined
 ): Promise<OperatingSectorType | undefined> {
   if (!lane) return undefined;
-  return (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL)) ? lane : undefined;
+  return (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL)) ? lane : undefined;
 }
 
 export async function gatherNppCeoAffiliations(

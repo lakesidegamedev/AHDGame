@@ -76,7 +76,7 @@ const SAFE_TOKEN = /^[a-zA-Z0-9_-]{1,64}$/;
  * for a week. worker.ts enforces <=5000 as the hard backstop regardless. */
 const MAX_SIM_TURNS = 1000;
 
-const AUTONOMY_LEVELS = ["v3", "v4", "v5", "v6"] as const;
+const AUTONOMY_LEVELS = ["v3", "v4", "v5", "v6", "v7"] as const;
 
 // ---------------------------------------------------------------------------
 // Tool definitions. Hand-written JSON Schema rather than zod-to-json-schema:

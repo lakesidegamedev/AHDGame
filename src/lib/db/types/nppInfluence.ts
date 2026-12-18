@@ -55,6 +55,33 @@ export interface NPPInfluenceAttempt {
   createdAt: Date;
 }
 
+export type NppDealAskKind = "bill_vote" | "endorsement" | "primary_withdraw";
+export type NppDealOfferKind =
+  "future_bill_support" | "regional_support" | "sector_policy" | "cabinet_consideration";
+
+export interface NppPoliticalDeal {
+  id: string;
+  askKind: NppDealAskKind;
+  /** Target billId (for bill_vote) or electionId/candidacyId (for endorsement/withdraw). */
+  askTargetId: string;
+  /** Direction requested on bill_vote ("for" or "against"). */
+  askDirection?: "for" | "against";
+  askLabel: string;
+  offerKind: NppDealOfferKind;
+  /** Optional policy domain or sector tied to the player's promise. */
+  offerDomain?: string;
+  offerLabel: string;
+  createdTurn: number;
+  /** Creation timestamp for fulfillment verification. */
+  createdAt?: Date;
+  deadlineTurn: number;
+  /** Whether the NPP has already delivered its half of the bargain. */
+  nppDelivered: boolean;
+  /** Whether the player has delivered their half of the bargain. */
+  playerDelivered: boolean;
+  status: "active" | "kept" | "broken" | "expired";
+}
+
 export interface NPPRelationship {
   _id: string;
   characterId: ObjectId;
@@ -63,6 +90,14 @@ export interface NPPRelationship {
   totalAttempts: number;
   successfulAttempts: number;
   lastAttemptTurn: number;
+  /** NPP engine 7: at most one active reciprocal deal per (character, NPP) pair. */
+  activeDeal?: NppPoliticalDeal | null;
+  /** Last turn a reciprocal deal with this NPP settled (enforces per-NPP cooldown). */
+  lastDealSettledTurn?: number;
+  /** Cumulative reciprocal deals honored by this player with this NPP. */
+  dealsKept?: number;
+  /** Cumulative reciprocal deals broken by this player with this NPP. */
+  dealsBroken?: number;
   createdAt: Date;
   updatedAt: Date;
 }

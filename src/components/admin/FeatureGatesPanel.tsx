@@ -5,6 +5,11 @@ import { useCallback, useEffect, useState } from "react";
 import { DEFAULT_GAME_STATE_FLAGS } from "@/lib/seeds/reference/featureFlagDefaults";
 import type { ResetSystem, ResetSystemVersion } from "@/lib/resetVersions/rules";
 import type { NppAutonomyLevel } from "@/lib/db/types/gameState";
+import {
+  isRetiredAutonomyLevel,
+  normalizeSelectableAutonomyLevel,
+  type NppSelectableAutonomyLevel,
+} from "@/lib/nppAutonomy/levels";
 
 type NppForeignPolicyMode = "off" | "shadow" | "active";
 type NppForeignPolicyStage = "votes" | "proposals" | "trade" | "support" | "war";
@@ -105,34 +110,25 @@ const COMMAND_ECONOMY_DEFAULT_TOLERANCE = 0.3;
 const isDefaultOn = (key: string): boolean =>
   (DEFAULT_GAME_STATE_FLAGS as Record<string, unknown>)[key] === true;
 
-const NPP_LEVELS: { value: NppAutonomyLevel; label: string; blurb: string }[] = [
+const NPP_LEVELS: { value: NppSelectableAutonomyLevel; label: string; blurb: string }[] = [
   { value: "off", label: "Off", blurb: "No NPP autonomy anywhere." },
-  { value: "v0", label: "v0 (current)", blurb: "Shipped behavior in non-player countries." },
-  { value: "v1", label: "v1", blurb: "Governing brain in non-player countries." },
-  { value: "v2", label: "v2", blurb: "Comingles with player countries / corps." },
-  {
-    value: "v3",
-    label: "v3 (full agency — non-player countries)",
-    blurb:
-      "Full player-parity, but only in non-player-enabled countries: NPPs campaign, legislate, invest, and found & run their own companies where no players compete.",
-  },
   {
     value: "v4",
-    label: "v4 (full agency — global)",
+    label: "v4 (classic global autonomy)",
     blurb:
-      "Same as v3, applied everywhere — player-enabled countries included. NPPs become fully autonomous economic + political actors in every market.",
-  },
-  {
-    value: "v5",
-    label: "v5 (persistent goals — singleplayer / worldsim beta)",
-    blurb:
-      "Same activities as v4, pursued with follow-through: a government keeps up to five standing goals across agenda recomputes, grades each one, and lets the verdicts steer the next agenda instead of starting over. Adds no new power and no new lever. Beta: validated in singleplayer and worldsim, not yet for live multiplayer worlds.",
+      "Full economic and political NPP agency in every country using the classic pre-engine-6 behavior.",
   },
   {
     value: "v6",
     label: "v6 (NPP engine 6)",
     blurb:
-      "Same activities and the same resources as v5, run by NPP engine 6. Engine 6 changes how well autonomous politicians pursue those activities and what they cost each turn. It adds no stat bonus. Default for new singleplayer and simulation worlds; see the NPP changelog for what each engine version changed.",
+      "Persistent governing goals, smarter candidate placement, vote counting, goal-judged ministers, value investing, CEO track records and plant capacity management. Default for new singleplayer worlds and the current live world tier.",
+  },
+  {
+    value: "v7",
+    label: "v7 (NPP engine 7)",
+    blurb:
+      "Includes all engine 6 behavior plus upcoming engine 7 stages: political memory, reciprocal dealmaking, factions and coalitions, competitive campaigns and smarter NPP corporations.",
   },
 ];
 
@@ -463,8 +459,10 @@ export function FeatureGatesPanel() {
             </span>
           </div>
           <p className="mb-2 text-body-sm text-muted">
-            Fresh seeds start at <span className="font-semibold">v4</span>. {NPP_LEVEL_AXIS_NOTE}{" "}
-            {NPP_LEVELS.find((l) => l.value === state.nppAutonomyLevel)?.blurb}
+            {NPP_LEVEL_AXIS_NOTE}{" "}
+            {isRetiredAutonomyLevel(state.nppAutonomyLevel)
+              ? `This world uses retired legacy tier ${state.nppAutonomyLevel} (recommended equivalent: ${normalizeSelectableAutonomyLevel(state.nppAutonomyLevel)}).`
+              : NPP_LEVELS.find((l) => l.value === state.nppAutonomyLevel)?.blurb}
           </p>
           <div className="inline-flex flex-wrap gap-1 rounded-lg border border-card-border bg-card p-1">
             {NPP_LEVELS.map((lvl) => {

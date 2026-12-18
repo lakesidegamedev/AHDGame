@@ -6,105 +6,145 @@ engine on its own version line, next to the [game changelog](/changelog).
 
 Two settings decide what an NPP does in a world:
 
-- **Autonomy level** (off, v0 to v6) is chosen per world and says which
-  activities NPPs may perform there.
+- **Autonomy level** (supported tiers: off, v4, v6, and v7; legacy tiers v0 to
+  v3 and v5 remain readable for existing worlds) is chosen per world and says
+  which activities NPPs may perform there.
 - **Engine version** is the shipped code and says how NPPs perform those
   activities. Every world on the same build runs the same engine version.
 
-Engine majors follow the autonomy tiers. Engine 6 is the current overhaul, and
-its behavior runs only in worlds set to autonomy v6. A world below v6 keeps the
-engine 5 behavior.
+Engine majors follow the autonomy tiers. Engine 6 behavior runs in worlds set
+to autonomy v6 and above. Engine 7 is the active overhaul line, and its new
+behavior runs only in worlds set to autonomy v7. A world at v6 keeps engine 6
+behavior unchanged.
 
 Version rules: a **minor** version changes an NPP decision (what an NPP chooses,
 when, or how well). A **patch** changes no decision (a fix restoring intended
 behavior, or a cost-only change). A **major** adds an autonomy tier.
 
-Engine 6 follows two fixed constraints:
+Engine 7 keeps the core fairness constraints established in engine 6:
 
-- NPPs get smarter, not stronger. No engine 6 version raises NPP action points,
-  income, starting money or election weight.
-- The existing NPP election modifiers and NPP income rates stay as they are
-  while the decision changes land. Once simulation shows how much stronger the
-  changes make NPPs, the income NPPs receive without acting is stepped down to
-  keep overall NPP strength level with engine 5.
+- NPPs get smarter and more politically grounded without raising NPP action
+  points, passive income rates, starting money, or election weights.
+- Player agency stays protected: NPPs never force player votes or override
+  player party leadership.
 
 ## Roadmap
 
-Planned work in stages, in order. Each stage ships as one or more engine 6
-minor versions behind autonomy v6, and each version is compared against v5 in
-seeded world simulations, with matched starts and more than one era, before it
-is listed as shipped. A shipped version appears below the roadmap with its own
-number.
+Planned engine 7 work in stages. Each stage ships as one or more engine 7 minor
+versions behind autonomy v7, verified with targeted tests and live world data
+checks. A shipped version appears below the roadmap with its own number.
 
-### Stage 1: running for office
+### Stage 0: foundation and tier cleanup
 
-- **Race choice by chance of winning.** NPPs file where their party's strength
-  gives them a real chance. (Strongest NPPs in senior races shipped in 6.1.0;
-  weak parties putting them in winnable local races shipped in 6.12.0.)
-- **Campaigning tied to a race.** Campaign and advertising actions spend on the
-  race the NPP is running in, weighted toward close races, instead of raising
-  general influence and favorability. (Rallies in the NPP's own race shipped in
-  6.2.0.)
-- **Consolidation.** A clearly trailing NPP withdraws before the primary
-  rather than splitting the vote. It does not endorse: NPP endorsements stay
-  something players request. (Shipped in 6.4.0.)
-- **Presidential challengers** in non-player countries, inside the existing
-  limit on how often a player's race can be challenged. (Shipped in 6.3.0.)
+- Add autonomy tier v7 and separate engine 6 gating (v6+) from engine 7 gating
+  (v7+) so live v6 worlds remain unchanged (shipped in 7.0.0).
+- Retire intermediate legacy autonomy tiers (v0 to v3 and v5) from selectors,
+  leaving off, v4, v6, and v7 while preserving read compatibility for existing
+  worlds (shipped in 7.0.0).
+- Record the engine 6 strength accounting baseline and keep passive resource
+  mints under review as engine 7 stages ship.
 
-- **Career ladders.** Ambitious, strong incumbents step up to open senior
-  races (shipped in 6.9.0).
+### Stage 1: memory, identity, and reputation
 
-### Stage 2: governing
+- **Bounded political memory.** NPPs remember a compact, decaying history of
+  notable political events with players, parties, and other NPPs (cabinet
+  dismissals, primary challenges, expulsions, hard whips, endorsements, and
+  shared legislative wins).
+- **Allies and rivals.** Lightweight NPP-to-NPP relationships emerge from real
+  political history.
+- **Readable career profiles.** NPP profiles surface career milestones and why
+  an NPP trusts or resents the viewing player, feeding directly into vote
+  cross-pressure, whip compliance, slates, endorsements, and cabinet stability.
 
-- **Bills that can pass.** Before sponsoring, an NPP counts likely votes and
-  does not introduce a bill that is short. (Shipped in 6.5.0, counting party,
-  district, donor and opposition pressure; whips and caucuses come later.)
-- **Whipping its own program.** A governing party whips co-partisans on the
-  bills that serve its standing goals (shipped in 6.7.0). Opposition
-  coordinates only against a government it can defeat (shipped in 6.11.0).
-- **Ministers judged on their goal.** Cabinet posts go to NPPs ranked on fit
-  with the head of government, competence and the brief; ministers are judged
-  on the standing goal their brief serves (shipped in 6.15.0).
-- **Fewer writes.** Ministerial orders and settings are written in batches
-  per country (shipped in 6.14.3).
+### Stage 2: reciprocal dealmaking
 
-- **Currency defence.** Central banks answer sharp currency moves with rates
-  (6.6.0) and reserve-backed trading bands (6.13.0).
+- **Quid pro quo agreements.** Expand direct player-to-NPP interactions beyond
+  flat stat actions into structured political deals (trading votes,
+  endorsements, or primary withdrawals for bill commitments, cabinet promises,
+  regional support, or sector policy).
+- **Promise tracking and credibility.** Deals carry turn deadlines. Fulfilling
+  promises builds durable trust and lowers the cost of future deals; breaking a
+  deal creates lasting grudges and raises chamber-wide skepticism.
 
-### Stage 3: corporations
+### Stage 3: factions, coalitions, and full legislative reality
 
-- **Investing on value.** NPP share and bond purchases compare price with
-  fundamentals and sell on the same test, instead of fixed-probability rolls
-  (shipped in 6.16.0).
-- **CEO choice by record.** NPP-run companies choose CEOs from NPPs with a
-  track record running companies in the same sector (shipped in 6.17.0).
-- **Consequences across politics and business.** NPP officeholders weigh their
-  holdings in votes (6.8.0), the conflict is shown on their profile (6.13.1),
-  and voters mark down a vote their holdings decided (6.14.0).
-- **Batched purchases.** The share-buying sweep was the largest single NPP
-  cost in a turn (18.0 seconds and 1,465 database round trips on live turn
-  168). Markets now settle in parallel with one pool read per sweep (6.16.1).
-  The bond sweep is still one purchase at a time.
+- **Autonomous party wings.** NPPs organize into ideological and regional wings
+  that push back as a bloc when a party drifts, without overriding
+  player-chaired caucuses.
+- **Multi-party coalitions and no-confidence.** In hung parliaments, NPP parties
+  negotiate coalition agreements with shared governing goals and cabinet seat
+  splits, and opposition blocs coordinate no-confidence votes when a government
+  loses its majority or approval.
+- **Bicameral projection, pledges, and state agendas.** Pre-filing vote counts
+  include upper chambers, coalition partners, and executive veto risk. Party
+  campaign pledges expand across democracies and feed directly into winning
+  governments' standing goals. NPP governors and regional majorities gain a
+  lightweight regional agenda and state-bill loop.
 
-### Stage 4: cost
+### Stage 4: living campaigns and disclosure feedback
 
-- NPP governing passes run countries in bounded parallel lanes instead of one
-  after another (shipped in 6.14.2).
-- Every engine 6 phase gets a per-turn round-trip budget, reported with the
-  turn.
+- **Competitive-race campaigning.** NPPs distinguish close races from safe
+  seats, shift spending and demographic messaging toward competitive contests,
+  and answer rival attacks and endorsements.
+- **Business-politics accountability.** Self-interested votes and public
+  financial disclosures feed into opposition campaign attacks and oversight
+  pressure.
 
-### Stage 5: strength accounting
+### Stage 5: smarter NPP corporations
 
-- Compare v5 and v6 worlds on NPP win rate against players, NPP wealth, and
-  returns on NPP-run companies.
-- Step down the income NPPs receive without acting until those measures match
-  engine 5. The election modifiers are not changed.
+- **Breaking shortage stalls.** When markets face steep shortages and existing
+  local sites are full, NPP corporations scale existing sold-out capacity, use
+  growth financing or public listings where eligible, expand into open foreign
+  markets, and diversify into scarce upstream lanes.
+- **Acquisitions and takeover defense.** Cash-rich NPP corporations bid on
+  distressed NPP rivals, build subsidiary groups, and defend against hostile
+  stake accumulation.
+- **Supply chains, tech, debt, and workforce.** Cross-border supply contracts
+  and glut stockpiling, bottleneck-targeted tech and frontier research,
+  proactive debt refinancing, competitive wages and earlier union bargaining,
+  and corporate lobbying linked to pending sector legislation.
 
-### Stage 6: default for new worlds
+## 7.0.0 (2026-12-18)
 
-- Autonomy v6 becomes the default for new singleplayer and simulation worlds
-  (shipped in 6.14.1). Running worlds never change level on their own. The
-  live multiplayer world moved to v6 with game 1.16.
+NPP engine 7 launch behind autonomy tier `v7`. Every shipped engine 6 behavior
+remains gated on `v6` and continues to run unchanged on `v6` worlds.
+
+- **Autonomy tier v7 and simplified selectors.** Adds tier `v7` above `v6` and
+  retires intermediate legacy tiers (`v0` to `v3` and `v5`) from singleplayer
+  setup, desktop capability manifests, and the admin panel (`off`, `v4`, `v6`,
+  `v7`). Existing worlds stored on legacy tiers remain readable and
+  rank-compatible.
+- **Political memory and readable profiles (v7).** NPPs keep a bounded ledger
+  of up to 10 notable political events (hard-whip strain, broken or honored
+  deals, endorsements, cabinet moves, and self-interested votes) with read-time
+  decay and zero periodic write overhead. Profiles surface a plain-English
+  career headline, recent political memories, and top allies or grievances.
+- **Personal whipper trust and autonomous party wings (v7).** Party whips now
+  weigh ideological and home-district clashes alongside personal relationship
+  and political memory with the person whipping. A right-leaning regional wing
+  resists a party whip on an opposing bill unless leadership has earned their
+  trust; forcing a hard-whipped flip against strong convictions records a
+  `hard_whip_strain` memory event.
+- **Reciprocal political deals (v7).** Players can propose structured quid pro
+  quo deals on NPP profiles (trading bill votes, endorsements, or primary
+  withdrawals for future bill support, regional support, sector policy, or
+  cabinet consideration), capped at 3 active deals per player and 1 per NPP.
+  Overdue deals settle automatically in a single batched pass, rewarding kept
+  promises and penalizing broken promises across the chamber.
+- **Competitive campaign targeting (v7).** Running NPPs use already-loaded
+  candidate support gaps to surge rallies and campaign spend in close toss-up
+  races while conserving funds in safe seats and blowouts.
+- **Smarter NPP corporations (v7).** Sold-out unsaturated plants in steep
+  shortages (1.8x prices and above) scale existing capacity faster instead of
+  stalling when local sites are filled, while respecting order caps, queues,
+  and demand claims. NPP CEOs and caretakers also target tech tree unlocks to
+  their company's operational bottleneck (input pressure, throughput, or
+  quality) instead of blindly picking the most expensive node.
+- **Engine 7 continuation modules.** Ships pure rule foundations for bicameral
+  plus veto vote projection, minimal-winning coalition scoring, anti-thrash
+  no-confidence coordination, pledge-to-goal priority domains, workforce wage
+  posture during shortage booms, debt refinancing triggers, and defensive
+  buybacks on independent public NPP corporations.
 
 ## 6.23.0 (2026-12-17)
 
