@@ -22,7 +22,7 @@ describe("validateTaxRates", () => {
   });
   it("rejects out-of-range rates", () => {
     expect(validateTaxRates({ "uk.tax.incomeTax": -1 }).ok).toBe(false);
-    expect(validateTaxRates({ "uk.tax.incomeTax": 61 }).ok).toBe(false);
+    expect(validateTaxRates({ "uk.tax.incomeTax": 101 }).ok).toBe(false);
   });
   it("uses each law's real rate grid", () => {
     expect(validateTaxRates({ "uk.tax.payrollTax": 10.2 }).ok).toBe(true);

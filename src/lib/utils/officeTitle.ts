@@ -64,6 +64,10 @@ export function getOfficeLabel(office: OfficeLike | null, countryId?: CountryId)
       const gov = cfg?.label ?? "Governor";
       return `${gov} of ${office.state}`;
     }
+    case "lieutenantGovernor": {
+      const deputy = cfg?.label ?? "Lieutenant Governor";
+      return `${deputy} of ${office.state}`;
+    }
     case "premier":
     case "ministerPresident": {
       const sub = cfg?.label ?? (office.type === "premier" ? "Premier" : "Minister-President");

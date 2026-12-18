@@ -78,7 +78,7 @@ const CN_TAX_LAWS: PoliticalLaw[] = [
     "The progressive tax on wages and other personal income.",
     "incomeTax",
     0,
-    60,
+    100,
     1,
     20,
     [
@@ -96,7 +96,7 @@ const CN_TAX_LAWS: PoliticalLaw[] = [
     "The levy on domestic company profits.",
     "domesticCorporateTax",
     0,
-    60,
+    100,
     1,
     25,
     [
@@ -113,7 +113,7 @@ const CN_TAX_LAWS: PoliticalLaw[] = [
     "The levy on profits earned in the country by foreign owned firms.",
     "foreignCorporateTax",
     0,
-    65,
+    100,
     1,
     25,
     [
@@ -130,7 +130,7 @@ const CN_TAX_LAWS: PoliticalLaw[] = [
     "Employer and employee contributions funding pensions, health and unemployment insurance.",
     "payrollTax",
     0,
-    20,
+    100,
     0.2,
     17,
     [
@@ -147,7 +147,7 @@ const CN_TAX_LAWS: PoliticalLaw[] = [
     "The tax on goods and services.",
     "salesTax",
     0,
-    30,
+    100,
     1,
     13,
     [
@@ -164,7 +164,7 @@ const CN_TAX_LAWS: PoliticalLaw[] = [
     "Duties on goods entering the country.",
     "tariffs",
     0,
-    25,
+    100,
     0.5,
     2,
     [

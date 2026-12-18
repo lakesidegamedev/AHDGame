@@ -78,7 +78,7 @@ const JP_TAX_LAWS: PoliticalLaw[] = [
     "The progressive national income tax and the resident tax levied alongside it.",
     "incomeTax",
     0,
-    60,
+    100,
     1,
     33,
     [
@@ -96,7 +96,7 @@ const JP_TAX_LAWS: PoliticalLaw[] = [
     "The levy on domestic company profits, national and prefectural.",
     "domesticCorporateTax",
     0,
-    60,
+    100,
     1,
     30,
     [
@@ -113,7 +113,7 @@ const JP_TAX_LAWS: PoliticalLaw[] = [
     "The levy on profits earned in the country by foreign owned firms.",
     "foreignCorporateTax",
     0,
-    65,
+    100,
     1,
     30,
     [
@@ -130,7 +130,7 @@ const JP_TAX_LAWS: PoliticalLaw[] = [
     "Employer and employee premiums funding pensions, health and employment insurance.",
     "payrollTax",
     0,
-    20,
+    100,
     0.2,
     15,
     [
@@ -147,7 +147,7 @@ const JP_TAX_LAWS: PoliticalLaw[] = [
     "The national tax on goods and services.",
     "salesTax",
     0,
-    30,
+    100,
     1,
     10,
     [
@@ -164,7 +164,7 @@ const JP_TAX_LAWS: PoliticalLaw[] = [
     "Duties on goods entering the country.",
     "tariffs",
     0,
-    25,
+    100,
     0.5,
     0,
     [

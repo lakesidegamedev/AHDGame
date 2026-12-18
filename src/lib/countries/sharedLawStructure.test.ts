@@ -10,13 +10,13 @@ const baseline = {
     },
     laws: {
       length: 110,
-      json: "c41395de8a91810caf8ca70bd7e0fca54b18b399b9e6ee26f40a52cc6d8fb059",
-      ownProperties: "260ecf53d94b9829355972cefdf28531009b54b648126563090c47e020aaa6d9",
+      json: "cb02ab88376b2142dc2cec055274c1530ab3d9cbdb04cebe4d12f63c09bc06eb",
+      ownProperties: "45b725f2c7ee8280c13f6b1fafc4decd07c7b88d88dad0ea8ae95ba14edbe662",
     },
     catalog: {
       length: 151,
-      json: "05792cb7b5a8e3837a07d5ca79731befba49773bf0601812ce6942ed722e8b54",
-      ownProperties: "1e2b6242087dd11cf1f2a3bc0f39f09172f9b7c0f61f4618c703e7734c0ba7da",
+      json: "b59ed4e7157d40e3b94d3012f012ac8a5fc5d5e09383f6732de7db14ba4b3711",
+      ownProperties: "26ebe23727748bbc639c1a61753eecac221fcfaf9d6ada6f298ded8b4615c327",
     },
   },
   DE: {
@@ -27,13 +27,13 @@ const baseline = {
     },
     laws: {
       length: 110,
-      json: "64587aae742db4dd7f407e52164aa5ccdf2dad3e7e8737018962c62b57b2ecb1",
-      ownProperties: "c52b16b74af73b0eeef92c132bb19769d7e8f568e7fee3f71fe252b99ebdc3f1",
+      json: "37c286d23a5630f0a0fed928d0e48940d6de104af1fe225ab3b6b3386ad82ea3",
+      ownProperties: "2d607d08fe8a6178be15bba123a6fb197ef4718eaf2ab415e4c82e3b8f430ba8",
     },
     catalog: {
       length: 151,
-      json: "c4b539cd5193d22f4a0aa6dc1413a02e0c5a8f59d7eab4abe7bc5443c7e42950",
-      ownProperties: "e88b509afee92f0aeb5f2d9c806a911f3a7eaeef132e302c607c10266d4c45ea",
+      json: "ceea5290c14ef1382300de559b24baa494196469ead910f966a535125abef01a",
+      ownProperties: "7e7380fe663d39ba6dbc7e191aefbfa6589a78477327ddcfbe078cea4c1867b4",
     },
   },
   JP: {
@@ -44,13 +44,13 @@ const baseline = {
     },
     laws: {
       length: 110,
-      json: "e8f8c2adc38a12d957b0b0ea9467de212729f85d22b68ad20df61c18dc78b689",
-      ownProperties: "15f88540fa5b0e450794d7c727cfd1ca46562030ba83f112e45e28454194a4c5",
+      json: "29b416e7bf85c9d0b71b6b07ea186c93fe5844fc7655596b2059e643796cf5a4",
+      ownProperties: "0bac0b55789df1b157fae22986ff03dd1daf7f9b79820e6897a5dd67ef820280",
     },
     catalog: {
       length: 151,
-      json: "a2500859b722929e9cd003523a75b6e123b1ec30f5705f590f4a1759256491f0",
-      ownProperties: "d2fe9151d638c83c37734587684e046f8b50fb4302f8b986684b83f314fdab10",
+      json: "1ed57db49cbf650d73adff289c0d4358d28f5203c824be1ed90a6c16912bd94c",
+      ownProperties: "caf3068a5ab3dec4667abf9c57fe7461f3bdcb0d5a5be900048047343febab42",
     },
   },
 };

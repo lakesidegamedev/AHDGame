@@ -94,6 +94,13 @@
         "labelPlural": "Governors"
       },
       {
+        "key": "lieutenantGovernor",
+        "label": "Lieutenant Governor",
+        "isExecutive": false,
+        "isSubNational": true,
+        "labelPlural": "Lieutenant Governors"
+      },
+      {
         "key": "stateSenate",
         "label": "State Senator",
         "isExecutive": false,
