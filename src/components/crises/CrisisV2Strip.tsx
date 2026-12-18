@@ -2,11 +2,17 @@ import type { CrisisV2Summary } from "@/lib/crises/queries/crisisV2View";
 import { CRISIS_STAGES, type CrisisStage } from "@/lib/crises/v2/types";
 import { STAGE_LABEL } from "@/lib/crises/v2/ledgerView";
 import { CrisisLeverList } from "./CrisisLeverList";
-import { SPARKLINE_HEIGHT, SPARKLINE_WIDTH, forecastText, sparklinePoints } from "./crisisV2Format";
+import {
+  SPARKLINE_HEIGHT,
+  SPARKLINE_WIDTH,
+  forecastHeadline,
+  sparklinePoints,
+  threatLevelLabel,
+} from "./crisisV2Format";
 
 const TRACK_STAGES = CRISIS_STAGES.filter((s) => s !== "resolved");
 
-const TREND_TEXT = { rising: "rising", falling: "falling", steady: "steady" } as const;
+const TREND_TEXT = { rising: "Worsening", falling: "Easing", steady: "Holding steady" } as const;
 const TREND_CLASS = {
   rising: "text-error",
   falling: "text-success",
@@ -76,7 +82,7 @@ export function SeveritySparkline({
   );
 }
 
-/** Stage, severity, trend, do-nothing forecast and the viewer's levers for a v2 crisis. */
+/** Stage, plain-English threat pulse, forecast, and the viewer's available moves. */
 export function CrisisV2Strip({
   crisisId,
   v2,
@@ -86,26 +92,25 @@ export function CrisisV2Strip({
   v2: CrisisV2Summary;
   onPulled?: () => void;
 }) {
-  const forecast = forecastText(v2.severity, v2.forecast, v2.graceTurns);
+  const forecast = forecastHeadline(v2.severity, v2.forecast, v2.graceTurns);
+  const threat = threatLevelLabel(v2.severity);
   return (
-    <div className="space-y-2 text-body">
+    <div className="space-y-3 text-body">
       <StageTrack stage={v2.stage} />
-      <div className="flex items-center gap-3">
-        <SeveritySparkline history={v2.history} forecast={v2.forecast} />
-        <div className="min-w-0 text-body-sm text-muted">
-          <span className="text-body font-semibold tabular-nums text-foreground">
-            Severity {Math.round(v2.severity)}
-          </span>{" "}
-          <span className={TREND_CLASS[v2.trend]}>{TREND_TEXT[v2.trend]}</span>
-          {forecast && <div>{forecast}</div>}
+      <div className="rounded-lg border border-card-border/70 bg-card-elevated/40 px-3.5 py-2.5 text-body-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-foreground">{threat} threat</span>
+          <span className="text-muted">·</span>
+          <span className={`font-medium ${TREND_CLASS[v2.trend]}`}>{TREND_TEXT[v2.trend]}</span>
           {v2.turnsUntilExpiry != null && (
-            <div>
+            <span className="ml-auto text-muted">
               {v2.turnsUntilExpiry === 0
-                ? "Scheduled to end this turn."
-                : `Scheduled to end in ${v2.turnsUntilExpiry} ${v2.turnsUntilExpiry === 1 ? "turn" : "turns"}.`}
-            </div>
+                ? "Expected to close this turn"
+                : `About ${v2.turnsUntilExpiry} ${v2.turnsUntilExpiry === 1 ? "turn" : "turns"} left`}
+            </span>
           )}
         </div>
+        {forecast && <p className="mt-1 text-muted">{forecast}</p>}
       </div>
       <CrisisLeverList
         crisisId={crisisId}

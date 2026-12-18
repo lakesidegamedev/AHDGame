@@ -478,14 +478,24 @@ export async function processLivingConflictsTurn(
     if (isFutureConflictFamily(def.key)) await processDefinition(def);
   }
   await flushDirtyStates();
-  await syncCampaignCrises(
-    db,
-    currentTurn,
-    defs.flatMap((def) => {
-      const campaign = campaigns.get(def.key);
-      return campaign ? [campaign] : [];
-    })
-  );
+  const syncedCampaigns = defs.flatMap((def) => {
+    const campaign = campaigns.get(def.key);
+    return campaign ? [campaign] : [];
+  });
+  await syncCampaignCrises(db, currentTurn, syncedCampaigns);
+  const endedConflictKeys = syncedCampaigns
+    .filter(({ state }) => state.status === "settled" || state.status === "closed")
+    .map(({ def }) => def.key);
+  if (endedConflictKeys.length > 0) {
+    try {
+      await crisesCollection(db).updateMany(
+        { status: "active", "globalResponse.conflictKey": { $in: endedConflictKeys } },
+        { $set: { status: "resolved", endTurn: currentTurn, resolvedAt: new Date() } }
+      );
+    } catch {
+      // Best-effort cleanup; expired response windows still close via processCrisisTurn.
+    }
+  }
   return {
     conflictsProcessed,
     eventsOpened,

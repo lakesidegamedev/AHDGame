@@ -18,16 +18,24 @@ export async function loadAccountabilityAttributions(db: Db, holderIds: readonly
       .find({ _id: { $in: ids } }, { projection })
       .toArray(),
   ]);
-  for (const actor of [...npps, ...characters]) {
-    if (!actor.countryId) continue;
-    const office = actor.currentOffice;
-    const stateId =
-      office && typeof office === "object" && "state" in office ? office.state : undefined;
-    result.set(actor._id.toString(), {
-      countryId: actor.countryId,
-      ...(stateId ? { stateId: stateId.toUpperCase() } : {}),
-      ...(actor.party ? { partyId: actor.party } : {}),
-    });
-  }
+  const markActors = (
+    actors: readonly ((typeof characters)[number] | (typeof npps)[number])[],
+    isNpp: boolean
+  ) => {
+    for (const actor of actors) {
+      if (!actor.countryId) continue;
+      const office = actor.currentOffice;
+      const stateId =
+        office && typeof office === "object" && "state" in office ? office.state : undefined;
+      result.set(actor._id.toString(), {
+        countryId: actor.countryId,
+        ...(stateId ? { stateId: stateId.toUpperCase() } : {}),
+        ...(actor.party ? { partyId: actor.party } : {}),
+        ...(isNpp ? { isNpp: true } : {}),
+      });
+    }
+  };
+  markActors(npps, true);
+  markActors(characters, false);
   return result;
 }

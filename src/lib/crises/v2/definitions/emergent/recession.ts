@@ -6,13 +6,13 @@ export const recessionDefinition: CrisisDefinition = {
   scope: "national",
   label: "Recession",
   stages: {
-    signal: { minTurns: 2, maxTurns: 8 },
-    onset: { minTurns: 4, maxTurns: 16 },
-    peak: { minTurns: 6, maxTurns: 40 },
-    aftermath: { minTurns: 6, maxTurns: 24 },
+    signal: { minTurns: 2, maxTurns: 6 },
+    onset: { minTurns: 3, maxTurns: 10 },
+    peak: { minTurns: 4, maxTurns: 20 },
+    aftermath: { minTurns: 4, maxTurns: 14 },
   },
   thresholds: { onset: 25, peak: 55, easing: 40, resolve: 12, surge: 85 },
-  maxRelapses: 2,
+  maxRelapses: 0,
   severity: {
     initial: 18,
     drivers: [

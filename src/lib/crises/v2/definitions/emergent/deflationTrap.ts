@@ -12,7 +12,7 @@ export const deflationTrapDefinition: CrisisDefinition = {
     aftermath: { minTurns: 4, maxTurns: 16 },
   },
   thresholds: { onset: 24, peak: 52, easing: 36, resolve: 12, surge: 82 },
-  maxRelapses: 1,
+  maxRelapses: 0,
   severity: {
     initial: 22,
     drivers: [
