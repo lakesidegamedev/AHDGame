@@ -195,7 +195,9 @@ function WikiAccountMenu({ playUrl }: { playUrl: string }) {
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={profile.name}
-        className={`relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-card-border bg-card transition-opacity hover:opacity-90 ${open ? "ring-2 ring-primary/40" : ""}`}
+        className={`relative flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg transition-opacity hover:opacity-90 ${
+          profile.borderKey ? "" : "border border-card-border bg-card"
+        } ${open ? "ring-2 ring-primary/40" : ""}`}
       >
         <Avatar
           url={profile.avatarUrl}
@@ -203,7 +205,6 @@ function WikiAccountMenu({ playUrl }: { playUrl: string }) {
           size="h-9 w-9"
           borderKey={profile.borderKey}
           tintColor={profile.tintColor}
-          className="rounded-lg"
         />
       </button>
       {open && (

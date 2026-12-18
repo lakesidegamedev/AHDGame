@@ -54,6 +54,7 @@ import { buildPartyIdResolver } from "@/lib/parties/partyMatch";
 import { officePoolTopUpStatus } from "@/lib/actions/officePoolTopUpRules";
 import { resolveRegionOfficeBannerImage } from "@/lib/constants/regionBanner";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -158,7 +159,7 @@ export default async function GovernorOfficePage({ params }: Props) {
     officeHolder?.characterId
       ? charactersCollection(db).findOne(
           { _id: officeHolder.characterId },
-          { projection: { avatarUrl: 1 } }
+          { projection: { avatarUrl: 1, userId: 1 } }
         )
       : Promise.resolve(null),
     hasHolderParty
@@ -267,6 +268,13 @@ export default async function GovernorOfficePage({ params }: Props) {
   ]);
   // Holder chip data, resolved in the batch above.
   const officeHolderAvatarUrl: string | null = holderChar?.avatarUrl ?? null;
+  const holderBorderMap = holderChar?.userId
+    ? await fetchBordersByUserIds(db, [holderChar.userId])
+    : new Map();
+  const officeHolderBorder =
+    holderChar?.userId != null ? holderBorderMap.get(holderChar.userId.toString()) : undefined;
+  const officeHolderBorderKey = officeHolderBorder?.borderKey ?? null;
+  const officeHolderTintColor = officeHolderBorder?.tintColor ?? null;
   const officeHolderPartyName: string | null = holderPartyDoc?.name ?? null;
   const officeHolderPartyAbbreviation: string | null = holderPartyDoc?.abbreviation ?? null;
   const officeHolderPartyColor: string | null = holderPartyDoc?.color ?? null;
@@ -563,6 +571,8 @@ export default async function GovernorOfficePage({ params }: Props) {
         ordersLabel={getExecutiveOrderNamePlural(countryId)}
         officeHolderName={officeHolder?.characterName ?? null}
         officeHolderAvatarUrl={officeHolderAvatarUrl}
+        officeHolderBorderKey={officeHolderBorderKey}
+        officeHolderTintColor={officeHolderTintColor}
         officeHolderPartyName={officeHolderPartyName}
         officeHolderPartyAbbreviation={officeHolderPartyAbbreviation}
         officeHolderPartyColor={officeHolderPartyColor}

@@ -118,12 +118,7 @@ function MarketingBudgets({
               <span className="w-4 shrink-0 text-right font-mono text-body-sm tabular-nums text-muted">
                 {(currentPage - 1) * PAGE_SIZE + i + 1}
               </span>
-              <CorporationLogo
-                logoUrl={c.logoUrl}
-                name={c.name}
-                size="h-5 w-5"
-                className="rounded border border-card-border bg-card-elevated"
-              />
+              <CorporationLogo logoUrl={c.logoUrl} name={c.name} size="h-5 w-5" />
               <span className="truncate font-medium text-foreground">{c.name}</span>
               {c.typeLabel && (
                 <span className="shrink-0 text-body-sm text-muted">{c.typeLabel}</span>
@@ -254,12 +249,7 @@ export default function TopProducersConsumers({
                       <span className="w-4 shrink-0 text-right font-mono text-body-sm tabular-nums text-muted">
                         {rank}
                       </span>
-                      <CorporationLogo
-                        logoUrl={row.logoUrl}
-                        name={row.name}
-                        size="h-5 w-5"
-                        className="rounded border border-card-border bg-card-elevated"
-                      />
+                      <CorporationLogo logoUrl={row.logoUrl} name={row.name} size="h-5 w-5" />
                       <span className="truncate font-medium text-foreground">{row.name}</span>
                       {row.typeLabel && (
                         <span className="shrink-0 text-body-sm text-muted">{row.typeLabel}</span>
@@ -368,12 +358,7 @@ export default function TopProducersConsumers({
                       <span className="w-4 shrink-0 text-right font-mono text-body-sm tabular-nums text-muted">
                         {rank}
                       </span>
-                      <CorporationLogo
-                        logoUrl={row.logoUrl}
-                        name={row.name}
-                        size="h-5 w-5"
-                        className="rounded border border-card-border bg-card-elevated"
-                      />
+                      <CorporationLogo logoUrl={row.logoUrl} name={row.name} size="h-5 w-5" />
                       <span className="truncate font-medium text-foreground">{row.name}</span>
                       {row.typeLabel && (
                         <span className="shrink-0 text-body-sm text-muted">{row.typeLabel}</span>

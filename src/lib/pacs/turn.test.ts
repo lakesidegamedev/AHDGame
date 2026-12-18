@@ -165,6 +165,58 @@ describe("processPoliticalGroupsTurn", () => {
     expect(ledger.some((entry) => entry.type === "disbursement")).toBe(true);
   });
 
+  it("records aligned NPP company support against the corporation, not its CEO", async () => {
+    const memory = createInMemoryDb();
+    const now = new Date("2026-01-02T00:00:00Z");
+    const groupId = new ObjectId();
+    const corpId = new ObjectId();
+    const ceoId = new ObjectId();
+    memory.seed("gameState", [{ _id: "current", currentTurn: 2, preset: "2019-default" }]);
+    memory.seed("gameConfig", [{ _id: "default", campaignEraPriceLevelEnabled: false }]);
+    memory.seed("politicalGroups", [
+      baseGroup({
+        _id: groupId,
+        sourceKey: "established:us:test-manufacturers",
+        name: "Manufacturers Council",
+        kind: "established",
+        alignedSectorTypes: ["manufacturing"],
+      }),
+    ]);
+    memory.seed("corporations", [
+      {
+        _id: corpId,
+        name: "NPP Precision Works",
+        liquidCapital: 5000,
+        countryId: "US",
+        ceoId,
+        ceoType: "npp",
+      },
+    ]);
+    memory.seed("corporateSectors", [
+      {
+        _id: new ObjectId(),
+        corporationId: corpId,
+        sectorType: "manufacturing",
+      },
+    ]);
+
+    const result = await processPoliticalGroupsTurn(memory as unknown as Db, 2, now);
+    expect(result.alignedNppIncome).toBeGreaterThan(0);
+
+    const ledger = (await memory
+      .collection("politicalGroupLedger")
+      .find({ groupId, type: "npp_affiliate_income" })
+      .toArray()) as Array<{
+      actorKind?: string;
+      actorId?: ObjectId;
+      actorName?: string;
+    }>;
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0]?.actorKind).toBe("corporation");
+    expect(ledger[0]?.actorId?.toString()).toBe(corpId.toString());
+    expect(ledger[0]?.actorName).toBe("NPP Precision Works");
+  });
+
   it("settles conditional and upfront sway outcomes, refunds failures, and moves relationships", async () => {
     const memory = createInMemoryDb();
     const now = new Date("2026-01-02T00:00:00Z");

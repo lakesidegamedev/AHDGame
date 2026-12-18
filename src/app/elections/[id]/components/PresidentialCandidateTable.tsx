@@ -169,7 +169,13 @@ export function PresidentialCandidateTable({
 
                   <td className="px-3 py-3">
                     <div className="flex items-center gap-2">
-                      <Avatar url={c.avatarUrl} name={c.characterName} size="h-6 w-6" />
+                      <Avatar
+                        url={c.avatarUrl}
+                        name={c.characterName}
+                        size="h-6 w-6"
+                        borderKey={c.borderKey}
+                        tintColor={c.tintColor}
+                      />
                       <div className="min-w-0">
                         <Link
                           href={href}

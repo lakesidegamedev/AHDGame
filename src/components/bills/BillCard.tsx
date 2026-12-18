@@ -152,7 +152,13 @@ export function BillCard({
     ? `/character/${bill.sponsorSequentialId ?? bill.sponsorId}`
     : null;
   const sponsorAvatar = (
-    <Avatar url={bill.sponsorAvatarUrl} name={bill.sponsorName} size="h-6 w-6" />
+    <Avatar
+      url={bill.sponsorAvatarUrl}
+      name={bill.sponsorName}
+      size="h-6 w-6"
+      borderKey={bill.sponsorBorderKey}
+      tintColor={bill.sponsorTintColor}
+    />
   );
   const displayChamber = isNationalOverride ? bill.overrideChamber! : bill.currentChamber;
   // votingDeadlinePassed shows a muted "Voting Closed" pill; the fallback branch

@@ -20,13 +20,13 @@ function formatWhen(iso: string): string {
 function corporationPortfolioHref(
   holding: Pick<DisclosedHoldingItem, "corporationId" | "sequentialId">
 ) {
-  return `/portfolio/corporation/${holding.sequentialId ?? holding.corporationId}`;
+  return `/corporation/${holding.sequentialId ?? holding.corporationId}`;
 }
 
 function tradeCorporationHref(
   trade: Pick<DisclosedTradeItem, "corporationId" | "corporationSequentialId">
 ) {
-  return `/portfolio/corporation/${trade.corporationSequentialId ?? trade.corporationId}`;
+  return `/corporation/${trade.corporationSequentialId ?? trade.corporationId}`;
 }
 
 function tradeKindLabel(

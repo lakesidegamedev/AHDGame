@@ -35,6 +35,8 @@ export interface BlendCandidateRow {
   name: string;
   profileHref: string | null;
   avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
   isNpp: boolean;
   /** True when this is the viewing player's own candidacy. */
   isYou: boolean;
@@ -66,6 +68,8 @@ function candidateIdentity(candidate: CandidateDisplay) {
   return {
     name: candidate.characterName,
     avatarUrl: candidate.avatarUrl,
+    borderKey: candidate.borderKey ?? null,
+    tintColor: candidate.tintColor ?? null,
     isNpp,
     profileHref: profileId ? (isNpp ? buildNppHref : buildCharacterHref)({ _id: profileId }) : null,
   };

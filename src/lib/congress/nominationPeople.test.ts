@@ -5,7 +5,12 @@ import { loadNominationPeople } from "./nominationPeople";
 function fakeDb(data: Record<string, unknown[]>): Db {
   return {
     collection: (name: string) => ({
-      find: () => ({ toArray: async () => data[name] ?? [] }),
+      find: () => ({
+        project: () => ({
+          toArray: async () => data[name] ?? [],
+        }),
+        toArray: async () => data[name] ?? [],
+      }),
     }),
   } as unknown as Db;
 }
@@ -13,13 +18,28 @@ function fakeDb(data: Record<string, unknown[]>): Db {
 const presidentId = new ObjectId();
 const nomineeCharId = new ObjectId();
 const nomineeNppId = new ObjectId();
+const presidentUserId = new ObjectId();
+const nomineeUserId = new ObjectId();
 
 const db = fakeDb({
   characters: [
-    { _id: presidentId, sequentialId: 12, avatarUrl: "https://cdn/p.png", party: "1" },
-    { _id: nomineeCharId, sequentialId: 40, avatarUrl: "https://cdn/n.png", party: "7" },
+    {
+      _id: presidentId,
+      sequentialId: 12,
+      avatarUrl: "https://cdn/p.png",
+      party: "1",
+      userId: presidentUserId,
+    },
+    {
+      _id: nomineeCharId,
+      sequentialId: 40,
+      avatarUrl: "https://cdn/n.png",
+      party: "7",
+      userId: nomineeUserId,
+    },
   ],
   npps: [{ _id: nomineeNppId, sequentialId: 9, avatarUrl: "https://cdn/npp.png", party: "1" }],
+  users: [],
   politicalParties: [
     { sequentialId: 1, name: "Democratic Party", color: "#3B82F6" },
     { sequentialId: 7, name: "Liberty Party", color: "#f59e0b" },
@@ -42,6 +62,8 @@ describe("loadNominationPeople", () => {
       name: "Low Thia Khiang",
       href: "/character/40",
       avatarUrl: "https://cdn/n.png",
+      borderKey: null,
+      tintColor: null,
       partyName: "Liberty Party",
       partyColor: "#f59e0b",
     });

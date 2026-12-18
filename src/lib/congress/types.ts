@@ -181,6 +181,8 @@ export interface CongressMember {
   sequentialId: number | null;
   characterName: string;
   avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
   party: string;
   partyName: string;
   partyColor: string;

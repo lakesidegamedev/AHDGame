@@ -33,6 +33,7 @@ import { nppsCollection } from "@/lib/db/repositories/npps";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { hydrateCharacterAvatars } from "@/lib/character/avatarHydration";
 import { stateDemographicsCollection } from "@/lib/db/repositories/stateDemographics";
 import { partyBudgetCollection } from "@/lib/db/repositories/partyBudget";
@@ -395,18 +396,22 @@ export async function getRegionPlayers(stateId: string) {
       })
       .toArray();
     const bannedUserIds = new Set(users.filter((u) => u.isBanned).map((u) => u._id.toString()));
+    const borderMap = await fetchBordersByUserIds(db, userIds);
     const userDataMap = new Map(
-      users.map((u) => [
-        u._id.toString(),
-        {
-          borderKey: u.patreonProfileBorder ?? null,
-          tintColor: u.patreonHighlightColor ?? null,
-          discordId: u.discordId ?? null,
-          discordAvatar: u.discordAvatar ?? null,
-          isAdmin: u.isAdmin === true || u.role === "admin",
-          isModerator: u.role === "moderator" || u.role === "admin" || u.isAdmin === true,
-        },
-      ])
+      users.map((u) => {
+        const border = borderMap.get(u._id.toString());
+        return [
+          u._id.toString(),
+          {
+            borderKey: border?.borderKey ?? null,
+            tintColor: border?.tintColor ?? null,
+            discordId: u.discordId ?? null,
+            discordAvatar: u.discordAvatar ?? null,
+            isAdmin: u.isAdmin === true || u.role === "admin",
+            isModerator: u.role === "moderator" || u.role === "admin" || u.isAdmin === true,
+          },
+        ];
+      })
     );
 
     return players
@@ -442,6 +447,8 @@ export async function getRegionNPPs(stateId: string, countryId: CountryId) {
           | "politicalInfluence"
           | "currentOffice"
           | "avatarUrl"
+          | "borderKey"
+          | "tintColor"
           | "sequentialId"
         >
       >({
@@ -451,6 +458,8 @@ export async function getRegionNPPs(stateId: string, countryId: CountryId) {
         politicalInfluence: 1,
         currentOffice: 1,
         avatarUrl: 1,
+        borderKey: 1,
+        tintColor: 1,
         sequentialId: 1,
       })
       .sort({ name: 1 })
@@ -505,9 +514,13 @@ export async function getRegionOfficials(stateId: string, countryId: CountryId) 
         .toArray(),
       nppsCollection(db)
         .find({ _id: { $in: nppIds } })
-        .project<Pick<NPP, "_id" | "name" | "avatarUrl" | "sequentialId">>({
+        .project<
+          Pick<NPP, "_id" | "name" | "avatarUrl" | "borderKey" | "tintColor" | "sequentialId">
+        >({
           name: 1,
           avatarUrl: 1,
+          borderKey: 1,
+          tintColor: 1,
           sequentialId: 1,
         })
         .toArray(),
@@ -533,11 +546,15 @@ export async function getRegionOfficials(stateId: string, countryId: CountryId) 
     );
     const charactersWithAvatars = await hydrateCharacterAvatars(db, characters);
     const characterMap = new Map(charactersWithAvatars.map((c) => [c._id.toString(), c]));
+    const borderMap = await fetchBordersByUserIds(db, userIds);
     const officialUserBorderMap = new Map(
-      users.map((u) => [
-        u._id.toString(),
-        { borderKey: u.patreonProfileBorder ?? null, tintColor: u.patreonHighlightColor ?? null },
-      ])
+      users.map((u) => {
+        const border = borderMap.get(u._id.toString());
+        return [
+          u._id.toString(),
+          { borderKey: border?.borderKey ?? null, tintColor: border?.tintColor ?? null },
+        ];
+      })
     );
 
     const nppMap = new Map(npps.map((n) => [n._id.toString(), n]));
@@ -583,6 +600,8 @@ export async function getRegionOfficials(stateId: string, countryId: CountryId) 
         const npp = nppMap.get(official.nppId.toString());
         avatarUrl = npp?.avatarUrl;
         nppSequentialId = npp?.sequentialId;
+        borderKey = npp?.borderKey ?? null;
+        tintColor = npp?.tintColor ?? null;
       }
       const partyAbbreviation = official.party
         ? (partyAbbrev.get(official.party) ?? official.party)

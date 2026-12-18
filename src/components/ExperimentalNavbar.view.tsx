@@ -521,13 +521,16 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                         onClick={() => toggle("user")}
                         aria-expanded={open === "user"}
                         aria-label={t("common.userMenu")}
-                        className={`relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-card-border bg-card transition-opacity hover:opacity-90 ${open === "user" ? "ring-2 ring-primary/40" : ""}`}
+                        className={`relative flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg transition-opacity hover:opacity-90 ${
+                          characterProfile?.borderKey ? "" : "border border-card-border bg-card"
+                        } ${open === "user" ? "ring-2 ring-primary/40" : ""}`}
                       >
                         <Avatar
                           url={characterProfile?.avatarUrl}
                           name={profileDisplayName}
                           size="h-9 w-9"
-                          className="rounded-lg"
+                          borderKey={characterProfile?.borderKey}
+                          tintColor={characterProfile?.tintColor}
                         />
                       </button>
                       {open === "user" && userMenu}
@@ -594,13 +597,14 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                   }}
                   aria-label={t("common.profile")}
                   aria-expanded={mobileProfileOpen}
-                  className="relative flex h-9 w-9 items-center justify-center rounded-lg"
+                  className="relative flex min-h-9 min-w-9 items-center justify-center rounded-lg"
                 >
                   <Avatar
                     url={characterProfile?.avatarUrl}
                     name={profileDisplayName}
                     size="h-9 w-9"
-                    className="rounded-lg"
+                    borderKey={characterProfile?.borderKey}
+                    tintColor={characterProfile?.tintColor}
                   />
                 </button>
               </div>
@@ -628,13 +632,14 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                     }
                     // No clipping or own border: the avatar draws its supporter frame
                     // around itself, and the clip cut it to a sliver (ticket 1386).
-                    className="relative flex h-9 w-9 items-center justify-center rounded-lg"
+                    className="relative flex min-h-9 min-w-9 items-center justify-center rounded-lg"
                   >
                     <Avatar
                       url={characterProfile?.avatarUrl}
                       name={profileDisplayName}
                       size="h-9 w-9"
-                      className="rounded-lg"
+                      borderKey={characterProfile?.borderKey}
+                      tintColor={characterProfile?.tintColor}
                     />
                   </button>
                 )}

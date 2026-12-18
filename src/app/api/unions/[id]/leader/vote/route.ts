@@ -195,6 +195,8 @@ async function handleGET(_request: Request, { params }: RouteParams) {
             name: leader.name,
             sequentialId: leader.sequentialId,
             avatarUrl: leader.avatarUrl,
+            borderKey: leader.borderKey,
+            tintColor: leader.tintColor,
             isNPP: leader.isNPP,
           }
         : leaderCharacterId
@@ -205,6 +207,8 @@ async function handleGET(_request: Request, { params }: RouteParams) {
               name: "Unknown",
               sequentialId: null,
               avatarUrl: null,
+              borderKey: null,
+              tintColor: null,
               isNPP: union.ownerType === "npp",
             }
           : null,

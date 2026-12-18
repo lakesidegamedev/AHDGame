@@ -176,7 +176,7 @@ export function CorpControls({ groupId, countryId, corp, rules, onDone }: CorpCo
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <Link
               href={`/corporation/${corp.corporationId}`}
-              className="font-medium text-primary-ink hover:underline"
+              className="font-medium text-primary hover:underline"
             >
               {corp.name}
             </Link>

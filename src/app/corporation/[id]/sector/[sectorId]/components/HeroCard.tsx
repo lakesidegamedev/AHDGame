@@ -146,12 +146,7 @@ export default function HeroCard({
             )}
           </div>
         </div>
-        <CorporationLogo
-          logoUrl={corporation.logoUrl}
-          name={corporation.name}
-          size="h-12 w-12"
-          className="rounded-lg border border-card-border bg-card-elevated"
-        />
+        <CorporationLogo logoUrl={corporation.logoUrl} name={corporation.name} size="h-12 w-12" />
       </div>
 
       {/* Stats strip, scrollable on mobile */}

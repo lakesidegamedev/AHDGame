@@ -152,7 +152,7 @@ export function PacOverviewTab({
           <button
             type="button"
             onClick={onOpenLedger}
-            className="text-body-sm font-medium text-primary-ink hover:underline"
+            className="text-body-sm font-medium text-primary hover:underline"
           >
             Full ledger
           </button>
@@ -213,7 +213,7 @@ export function PacOverviewTab({
                               {row.billId && row.detail && (
                                 <Link
                                   href={`/congress/bills/${row.billId}`}
-                                  className="text-body-sm text-primary-ink hover:underline"
+                                  className="text-body-sm text-primary hover:underline"
                                 >
                                   {row.detail}
                                 </Link>
@@ -260,7 +260,7 @@ export function PacOverviewTab({
                               {row.billId && row.detail ? (
                                 <Link
                                   href={`/congress/bills/${row.billId}`}
-                                  className="text-primary-ink hover:underline"
+                                  className="text-primary hover:underline"
                                 >
                                   {row.detail}
                                 </Link>
@@ -293,7 +293,7 @@ export function PacOverviewTab({
                           <div className="min-w-0">
                             <Link
                               href={`/congress/bills/${offer.billId}`}
-                              className="font-medium text-primary-ink hover:underline"
+                              className="font-medium text-primary hover:underline"
                             >
                               {offer.billTitle}
                             </Link>
@@ -337,7 +337,7 @@ export function PacOverviewTab({
                             <td className="py-2 pr-3">
                               <Link
                                 href={`/congress/bills/${offer.billId}`}
-                                className="font-medium text-primary-ink hover:underline"
+                                className="font-medium text-primary hover:underline"
                               >
                                 {offer.billTitle}
                               </Link>
@@ -391,7 +391,7 @@ export function PacOverviewTab({
                     {group.sponsor ? (
                       <Link
                         href={group.sponsor.href}
-                        className="font-medium text-primary-ink hover:underline"
+                        className="font-medium text-primary hover:underline"
                       >
                         {group.sponsor.name}
                       </Link>
@@ -408,7 +408,7 @@ export function PacOverviewTab({
                     {group.headHref ? (
                       <Link
                         href={group.headHref}
-                        className="font-medium text-primary-ink hover:underline"
+                        className="font-medium text-primary hover:underline"
                       >
                         {group.headName ?? "Player"}
                       </Link>
@@ -438,7 +438,7 @@ export function PacOverviewTab({
                               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                                 <Link
                                   href={`/character/${candidate.candidateCharacterId}`}
-                                  className="font-medium text-primary-ink hover:underline"
+                                  className="font-medium text-primary hover:underline"
                                 >
                                   {candidate.name}
                                 </Link>
@@ -570,7 +570,7 @@ export function PacOverviewTab({
                           <div className="flex min-w-0 items-center gap-2">
                             <Link
                               href={`/character/${member.characterId}`}
-                              className="truncate font-medium text-primary-ink hover:underline"
+                              className="truncate font-medium text-primary hover:underline"
                             >
                               {member.name}
                             </Link>
@@ -744,7 +744,7 @@ export function PacOverviewTab({
                 You currently belong to{" "}
                 <Link
                   href={`/pacs/${viewer.memberOfOtherGroup.id}`}
-                  className="font-medium text-primary-ink hover:underline"
+                  className="font-medium text-primary hover:underline"
                 >
                   {viewer.memberOfOtherGroup.name}
                 </Link>

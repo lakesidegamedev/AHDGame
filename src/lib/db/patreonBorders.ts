@@ -1,6 +1,11 @@
 import type { Db } from "@/lib/mongodb";
 import type { User } from "@/lib/db/types/user";
-import { isBorderSeasonallyActive, type ProfileBorderKey } from "@/lib/db/types/patreon";
+import {
+  canUseProfileBorder,
+  isPatreonActive,
+  type PatreonTier,
+  type ProfileBorderKey,
+} from "@/lib/db/types/patreon";
 import { ObjectId } from "mongodb";
 import { usersCollection } from "@/lib/db/repositories/users";
 
@@ -31,23 +36,45 @@ export async function fetchBordersByUserIds(
 
   if (objectIds.length === 0) return EMPTY_MAP;
 
-  const users = await usersCollection(db)
-    .find({ _id: { $in: objectIds } })
-    .project<Pick<User, "_id" | "patreonProfileBorder" | "patreonHighlightColor">>({
-      _id: 1,
-      patreonProfileBorder: 1,
-      patreonHighlightColor: 1,
-    })
-    .toArray();
+  const cursor = usersCollection(db).find({ _id: { $in: objectIds } });
+  const users = await (
+    typeof cursor.project === "function"
+      ? cursor.project<
+          Pick<
+            User,
+            | "_id"
+            | "patreonProfileBorder"
+            | "patreonHighlightColor"
+            | "patreonTier"
+            | "patreonExpiresAt"
+            | "role"
+            | "isAdmin"
+          >
+        >({
+          _id: 1,
+          patreonProfileBorder: 1,
+          patreonHighlightColor: 1,
+          patreonTier: 1,
+          patreonExpiresAt: 1,
+          role: 1,
+          isAdmin: 1,
+        })
+      : cursor
+  ).toArray();
 
   return new Map(
     users.map((u) => {
       const rawBorder = (u.patreonProfileBorder as ProfileBorderKey | undefined) ?? null;
+      const tier = (u.patreonTier ?? null) as PatreonTier;
+      const isActive = isPatreonActive(tier, u.patreonExpiresAt ?? null);
+      const isAdmin = u.role === "admin" || u.isAdmin === true;
+      const borderKey =
+        rawBorder && canUseProfileBorder(rawBorder, { tier, isActive, isAdmin }) ? rawBorder : null;
       return [
         u._id.toString(),
         {
-          borderKey: rawBorder && isBorderSeasonallyActive(rawBorder) ? rawBorder : null,
-          tintColor: u.patreonHighlightColor ?? null,
+          borderKey,
+          tintColor: isActive || isAdmin ? (u.patreonHighlightColor ?? null) : null,
         },
       ];
     })

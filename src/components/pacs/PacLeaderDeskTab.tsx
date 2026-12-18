@@ -406,7 +406,7 @@ export function PacLeaderDeskTab({
                 {effectiveSwayBillId && (
                   <Link
                     href={`/congress/bills/${effectiveSwayBillId}`}
-                    className="font-medium text-primary-ink hover:underline"
+                    className="font-medium text-primary hover:underline"
                   >
                     Open bill
                   </Link>
@@ -766,7 +766,7 @@ export function PacLeaderDeskTab({
                   <div className="min-w-0">
                     <Link
                       href={`/congress/bills/${offer.billId}`}
-                      className="font-medium text-primary-ink hover:underline"
+                      className="font-medium text-primary hover:underline"
                     >
                       {offer.billTitle}
                     </Link>
@@ -823,7 +823,7 @@ export function PacLeaderDeskTab({
                     <td className="py-2 pr-3">
                       <Link
                         href={`/congress/bills/${offer.billId}`}
-                        className="font-medium text-primary-ink hover:underline"
+                        className="font-medium text-primary hover:underline"
                       >
                         {offer.billTitle}
                       </Link>

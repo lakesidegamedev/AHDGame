@@ -330,7 +330,20 @@ export function SectorsPanel() {
                     </Link>
                     <p className="truncate text-body-sm text-muted">
                       {s.stateName} · {s.countryFlag} {s.countryName}
-                      {s.corporationName ? ` · ${s.corporationName}` : ""}
+                      {s.corporationName && s.corporationId ? (
+                        <>
+                          {" "}
+                          ·{" "}
+                          <Link
+                            href={`/corporation/${s.corporationSequentialId ?? s.corporationId}`}
+                            className="text-primary hover:underline"
+                          >
+                            {s.corporationName}
+                          </Link>
+                        </>
+                      ) : s.corporationName ? (
+                        ` · ${s.corporationName}`
+                      ) : null}
                     </p>
                   </div>
                   <div className="flex items-center gap-4 text-body-sm tabular-nums">

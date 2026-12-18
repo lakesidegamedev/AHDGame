@@ -339,6 +339,7 @@ describe("country government contracts board", () => {
         {
           tenderId: "t".repeat(24),
           title: "Rifle order",
+          corporationId: "e".repeat(24),
           corporationName: "Acme Arms",
           ministerName: "Public minister",
           favorabilityPenalty: 2,

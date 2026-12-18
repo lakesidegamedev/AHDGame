@@ -88,6 +88,7 @@ import { mayRuleByDecree } from "@/lib/singleplayerHeadOfState";
 import { loadBillLegislationTypes } from "@/lib/legislature/queries/loadBillLegislationTypes";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
@@ -219,11 +220,17 @@ function describeSubsidyProvision(
 }
 
 function sponsorProfileFields(
-  sponsor: Pick<Character, "sequentialId" | "avatarUrl"> | undefined
-): Pick<BillDisplay, "sponsorSequentialId" | "sponsorAvatarUrl"> {
+  sponsor: Pick<Character, "sequentialId" | "avatarUrl"> | undefined,
+  border?: { borderKey: string | null; tintColor: string | null }
+): Pick<
+  BillDisplay,
+  "sponsorSequentialId" | "sponsorAvatarUrl" | "sponsorBorderKey" | "sponsorTintColor"
+> {
   return {
     ...(sponsor?.sequentialId != null ? { sponsorSequentialId: sponsor.sequentialId } : {}),
     ...(sponsor?.avatarUrl ? { sponsorAvatarUrl: sponsor.avatarUrl } : {}),
+    sponsorBorderKey: border?.borderKey ?? null,
+    sponsorTintColor: border?.tintColor ?? null,
   };
 }
 
@@ -447,11 +454,15 @@ export async function listNationalLegislatureBills(
       ? await charactersCollection(db)
           .find(
             { _id: { $in: sponsorIds.map((id) => new ObjectId(id)) } },
-            { projection: { _id: 1, sequentialId: 1, avatarUrl: 1 } }
+            { projection: { _id: 1, sequentialId: 1, avatarUrl: 1, userId: 1 } }
           )
           .toArray()
       : [];
   const sponsorMap = new Map(sponsorChars.map((c) => [c._id.toString(), c]));
+  const sponsorBorderMap = await fetchBordersByUserIds(
+    db,
+    sponsorChars.map((c) => c.userId).filter((id): id is NonNullable<typeof id> => Boolean(id))
+  );
 
   const billDisplays: BillDisplay[] = bills.map((bill) => {
     const { origin: originTally, other: otherTally } = nationalBillListTallies(
@@ -647,7 +658,12 @@ export async function listNationalLegislatureBills(
       currentChamber: bill.currentChamber,
       sponsorId: bill.sponsorId?.toString() ?? null,
       sponsorName: bill.sponsorName,
-      ...sponsorProfileFields(sponsorMap.get(bill.sponsorId?.toString() ?? "")),
+      ...sponsorProfileFields(
+        sponsorMap.get(bill.sponsorId?.toString() ?? ""),
+        sponsorBorderMap.get(
+          sponsorMap.get(bill.sponsorId?.toString() ?? "")?.userId?.toString() ?? ""
+        )
+      ),
       sponsorParty: partySlug,
       sponsorPartyName: party?.name ?? (partySlug || "Independent"),
       sponsorPartyColor: getPartyHex(partySlug, party?.color),

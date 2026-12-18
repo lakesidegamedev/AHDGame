@@ -171,6 +171,7 @@ describe("formatTurnsLeftLabel", () => {
 describe("buildBargainingNotices", () => {
   const sample = (overrides: Record<string, unknown> = {}) => ({
     campaignId: "camp-1",
+    unionId: "union-1",
     unionName: "UA Zemson",
     status: "negotiating" as const,
     escalationLevel: "none" as const,

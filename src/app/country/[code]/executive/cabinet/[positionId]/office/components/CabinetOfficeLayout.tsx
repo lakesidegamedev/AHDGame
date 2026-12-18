@@ -110,7 +110,7 @@ export function CabinetOfficeLayout({
                     url={member.avatarUrl}
                     name={member.characterName}
                     size="h-6 w-6"
-                    className="shrink-0 rounded-md"
+                    className="shrink-0"
                     borderKey={member.borderKey}
                     tintColor={member.tintColor}
                   />

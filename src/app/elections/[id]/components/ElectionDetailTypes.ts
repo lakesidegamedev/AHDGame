@@ -22,6 +22,8 @@ export interface CandidateDetail {
   characterId: string;
   characterName: string;
   avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
   party: string;
   partyName: string;
   partyColor: string;

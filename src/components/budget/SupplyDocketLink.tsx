@@ -28,7 +28,7 @@ function SupplyDocketLinkAnchor({
       : t("legislativeFundingDocket");
   const anchor = (
     <Link
-      className="text-body-sm text-primary-ink underline"
+      className="text-body-sm text-primary underline"
       href={supplyDocketUrl(countryId, stateId)}
     >
       {label}

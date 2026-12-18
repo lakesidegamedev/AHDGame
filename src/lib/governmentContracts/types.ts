@@ -111,6 +111,7 @@ export interface ContractorStanding {
 export interface MinisterAwardView {
   tenderId: string;
   title: string;
+  corporationId: string;
   corporationName: string;
   ministerName?: string;
   favorabilityPenalty: number;

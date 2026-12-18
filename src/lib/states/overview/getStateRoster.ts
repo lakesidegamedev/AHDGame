@@ -11,6 +11,7 @@ import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParti
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 
 const NEUTRAL_PARTY_COLOR = "#6b6b7a";
 
@@ -81,8 +82,7 @@ interface RosterFacetRow {
   userRole?: string;
   userDiscordId?: string | null;
   userDiscordAvatar?: string | null;
-  borderKey?: string | null;
-  tintColor?: string | null;
+  userId?: ObjectId;
 }
 
 /**
@@ -138,8 +138,7 @@ export async function getStateRoster(
                 userRole: "$user.role",
                 userDiscordId: "$user.discordId",
                 userDiscordAvatar: "$user.discordAvatar",
-                borderKey: "$user.patreonProfileBorder",
-                tintColor: "$user.patreonHighlightColor",
+                userId: "$user._id",
               },
             },
           ],
@@ -159,6 +158,10 @@ export async function getStateRoster(
   // Party names/colors: one bounded fetch (a handful of parties per country).
   const parties = await politicalPartiesCollection(db).find({ countryId }).toArray();
   const partyBySequentialId = new Map(parties.map((p) => [String(p.sequentialId), p]));
+  const borderMap = await fetchBordersByUserIds(
+    db,
+    rows.map((r) => r.userId).filter((id): id is ObjectId => Boolean(id))
+  );
 
   // Active-candidacy lookup, scoped to just this page's characters that
   // don't already hold an office — avoids scanning every candidacy in the
@@ -201,6 +204,7 @@ export async function getStateRoster(
     const positionLabel = r.currentOffice
       ? officeLabelFor(countryId, r.currentOffice)
       : (raceLabelByCharacterId.get(r._id.toString()) ?? "Private Citizen");
+    const border = r.userId ? borderMap.get(r.userId.toString()) : undefined;
     return {
       id: r._id.toString(),
       sequentialId: r.sequentialId ?? null,
@@ -209,8 +213,8 @@ export async function getStateRoster(
         { avatarUrl: r.avatarUrl },
         { discordId: r.userDiscordId, discordAvatar: r.userDiscordAvatar }
       ),
-      borderKey: r.borderKey ?? null,
-      tintColor: r.tintColor ?? null,
+      borderKey: border?.borderKey ?? null,
+      tintColor: border?.tintColor ?? null,
       isAdmin,
       isModerator,
       party: r.party,

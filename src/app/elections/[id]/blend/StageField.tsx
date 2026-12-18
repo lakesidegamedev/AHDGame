@@ -15,6 +15,8 @@ export interface StageFieldRow {
   /** Profile page: the character, or the NPP for a non-player politician. */
   href: string | null;
   avatarUrl: string | null;
+  borderKey?: string | null;
+  tintColor?: string | null;
   partyName: string;
   partyId: string | null;
   partyHref: string | null;
@@ -34,13 +36,26 @@ export interface StageFieldRow {
 export function candidateLinks(
   c: CandidateDetail | undefined,
   race: { id: string; countryId: string }
-): Pick<StageFieldRow, "href" | "avatarUrl" | "partyId" | "partyHref" | "campaignHref"> {
+): Pick<
+  StageFieldRow,
+  "href" | "avatarUrl" | "borderKey" | "tintColor" | "partyId" | "partyHref" | "campaignHref"
+> {
   if (!c)
-    return { href: null, avatarUrl: null, partyId: null, partyHref: null, campaignHref: null };
+    return {
+      href: null,
+      avatarUrl: null,
+      borderKey: null,
+      tintColor: null,
+      partyId: null,
+      partyHref: null,
+      campaignHref: null,
+    };
   const country = race.countryId.toLowerCase();
   return {
     href: c.isNPP && c.nppId ? `/politicians/npp/${c.nppId}` : `/character/${c.characterId}`,
     avatarUrl: c.avatarUrl ?? null,
+    borderKey: c.borderKey ?? null,
+    tintColor: c.tintColor ?? null,
     partyId: c.party ?? null,
     partyHref: c.party ? `/country/${country}/parties/${c.party}` : null,
     campaignHref: c.campaignId
@@ -185,7 +200,13 @@ export function StageField({
             data-field-part="avatar"
             style={{ position: "relative", gridRow: "1 / span 4", marginTop: 1 }}
           >
-            <Avatar url={r.avatarUrl} name={r.name} size="h-9 w-9" tintColor={r.color} />
+            <Avatar
+              url={r.avatarUrl}
+              name={r.name}
+              size="h-9 w-9"
+              borderKey={r.borderKey}
+              tintColor={r.tintColor}
+            />
           </div>
           <div
             data-field-part="identity"

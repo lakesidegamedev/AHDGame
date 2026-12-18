@@ -209,7 +209,15 @@ describe("GET /api/congress/senate-leadership leader reads", () => {
         { _id: playerId, userId, sequentialId: 7, avatarUrl: "/a.png", homeState: "OH" },
       ],
       npps: [{ _id: nppId, sequentialId: 9, avatarUrl: "/n.png", homeState: "TX" }],
-      users: [{ _id: userId, patreonProfileBorder: "gold", patreonHighlightColor: "#abc" }],
+      users: [
+        {
+          _id: userId,
+          patreonProfileBorder: "gold-gradient",
+          patreonHighlightColor: "#abc",
+          patreonTier: "supporter-plus",
+          patreonExpiresAt: null,
+        },
+      ],
     });
 
     expect(res.status).toBe(200);
@@ -223,7 +231,7 @@ describe("GET /api/congress/senate-leadership leader reads", () => {
       sequentialId: 7,
       characterName: "Player Leader",
       avatarUrl: "/a.png",
-      borderKey: "gold",
+      borderKey: "gold-gradient",
       tintColor: "#abc",
       party: "dem",
       partyName: "Democratic",
@@ -385,7 +393,15 @@ describe("GET /api/congress/senate-leadership leader reads", () => {
       houseLeadershipNominations: [nomination("minority_leader", nppNominee, "open")],
       characters: [{ _id: playerNominee, userId, avatarUrl: "/p.png" }],
       npps: [{ _id: nppNominee, avatarUrl: "/n.png" }],
-      users: [{ _id: userId, patreonProfileBorder: "gold", patreonHighlightColor: "#abc" }],
+      users: [
+        {
+          _id: userId,
+          patreonProfileBorder: "gold-gradient",
+          patreonHighlightColor: "#abc",
+          patreonTier: "supporter-plus",
+          patreonExpiresAt: null,
+        },
+      ],
     });
 
     expect(res.status).toBe(200);
@@ -408,7 +424,7 @@ describe("GET /api/congress/senate-leadership leader reads", () => {
     expect(json.proTempore.candidacies[1]).toMatchObject({
       nomineeId: playerNominee.toString(),
       avatarUrl: "/p.png",
-      borderKey: "gold",
+      borderKey: "gold-gradient",
       tintColor: "#abc",
     });
     expect(json.minorityLeader.candidacies.map((c: Doc) => c.id)).toEqual([

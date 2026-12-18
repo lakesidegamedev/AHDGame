@@ -15,6 +15,7 @@ import type { PoliticalParty } from "@/lib/db/types/party";
 import type { State } from "@/lib/db/types/state";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -103,7 +104,7 @@ export async function GET(
         ? charactersCollection(db)
             .find(
               { _id: { $in: characterIds } },
-              { projection: { _id: 1, sequentialId: 1, avatarUrl: 1 } }
+              { projection: { _id: 1, sequentialId: 1, avatarUrl: 1, userId: 1 } }
             )
             .toArray()
         : Promise.resolve([]),
@@ -111,20 +112,29 @@ export async function GET(
         ? nppsCollection(db)
             .find(
               { _id: { $in: nppIds } },
-              { projection: { _id: 1, sequentialId: 1, avatarUrl: 1 } }
+              { projection: { _id: 1, sequentialId: 1, avatarUrl: 1, borderKey: 1, tintColor: 1 } }
             )
             .toArray()
         : Promise.resolve([]),
     ]);
+    const borderMap = await fetchBordersByUserIds(
+      db,
+      characters.map((c) => c.userId).filter((id): id is NonNullable<typeof id> => Boolean(id))
+    );
 
     const characterDataMap = new Map(
-      characters.map((c) => [
-        c._id.toString(),
-        {
-          sequentialId: c.sequentialId,
-          avatarUrl: (c as { avatarUrl?: string }).avatarUrl ?? null,
-        },
-      ])
+      characters.map((c) => {
+        const border = c.userId ? borderMap.get(c.userId.toString()) : undefined;
+        return [
+          c._id.toString(),
+          {
+            sequentialId: c.sequentialId,
+            avatarUrl: (c as { avatarUrl?: string }).avatarUrl ?? null,
+            borderKey: border?.borderKey ?? null,
+            tintColor: border?.tintColor ?? null,
+          },
+        ];
+      })
     );
     const nppDataMap = new Map(
       npps.map((n) => [
@@ -132,6 +142,8 @@ export async function GET(
         {
           sequentialId: n.sequentialId,
           avatarUrl: (n as { avatarUrl?: string }).avatarUrl ?? null,
+          borderKey: (n as { borderKey?: string | null }).borderKey ?? null,
+          tintColor: (n as { tintColor?: string | null }).tintColor ?? null,
         },
       ])
     );
@@ -163,6 +175,8 @@ export async function GET(
           nppId: o.nppId?.toString(),
           sequentialId: data?.sequentialId,
           avatarUrl: data?.avatarUrl ?? null,
+          borderKey: data?.borderKey ?? null,
+          tintColor: data?.tintColor ?? null,
         };
       }),
       governor: governor

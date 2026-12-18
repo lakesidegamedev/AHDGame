@@ -28,6 +28,8 @@ export interface CmCandidate {
   nppDbId: string | null;
   name: string;
   avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
   partyId: string;
   partyName: string;
   /** Short party label for chips and margins ("DEM +4.2"). */
@@ -115,6 +117,8 @@ function toCandidate(c: RaceIndexCandidate, share: number): CmCandidate {
     nppDbId: c.nppDbId ?? null,
     name: c.characterName,
     avatarUrl: c.avatarUrl,
+    ...(c.borderKey ? { borderKey: c.borderKey } : {}),
+    ...(c.tintColor ? { tintColor: c.tintColor } : {}),
     partyId: c.party,
     partyName: c.partyName,
     partyAbbr: c.partyAbbr || initialsOf(c.partyName),

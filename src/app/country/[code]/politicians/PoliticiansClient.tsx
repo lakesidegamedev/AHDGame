@@ -530,7 +530,9 @@ export default function PoliticiansClient({ initialPoliticians, initialStats }: 
                           url={politician.avatarUrl}
                           name={politician.name}
                           size="h-9 w-9"
-                          className="shrink-0 rounded-lg"
+                          className="shrink-0"
+                          borderKey={politician.borderKey}
+                          tintColor={politician.tintColor}
                         />
                         <span className="min-w-0">
                           <span className="flex items-center gap-1.5">

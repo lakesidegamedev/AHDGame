@@ -45,6 +45,8 @@ export function mapElectionResponseToDisplay(election: ElectionResponse): Electi
       characterId: candidate.characterId ?? "",
       characterName: candidate.characterName,
       avatarUrl: candidate.avatarUrl,
+      ...(candidate.borderKey ? { borderKey: candidate.borderKey } : {}),
+      ...(candidate.tintColor ? { tintColor: candidate.tintColor } : {}),
       party: candidate.party,
       partyName: candidate.partyName,
       partyColor: candidate.partyColor,

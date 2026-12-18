@@ -43,6 +43,8 @@ function buildPrimaryGroups(
         id: string;
         name: string;
         avatarUrl?: string;
+        borderKey?: string | null;
+        tintColor?: string | null;
         characterId?: string;
         nppId?: string | null;
         isNPP?: boolean;
@@ -74,6 +76,8 @@ function buildPrimaryGroups(
       id: candidateId,
       name: candidateNames[candidateId] ?? candidate?.characterName ?? t("card.unknownCandidate"),
       avatarUrl: candidate?.avatarUrl,
+      borderKey: candidate?.borderKey ?? null,
+      tintColor: candidate?.tintColor ?? null,
       characterId: candidate?.characterId,
       nppId: candidate?.nppId,
       isNPP: candidate?.isNPP,
@@ -98,6 +102,8 @@ function buildPrimaryGroups(
       id: candidate.id,
       name: candidate.characterName,
       avatarUrl: candidate.avatarUrl,
+      borderKey: candidate.borderKey ?? null,
+      tintColor: candidate.tintColor ?? null,
       characterId: candidate.characterId,
       nppId: candidate.nppId,
       isNPP: candidate.isNPP,
@@ -226,7 +232,13 @@ export function SlateElectionResults({ election }: { election: ElectionDisplay }
 
                     return (
                       <div key={candidateId} className="flex items-center gap-2">
-                        <Avatar url={candidate?.avatarUrl} name={name} size="h-5 w-5" />
+                        <Avatar
+                          url={candidate?.avatarUrl}
+                          name={name}
+                          size="h-5 w-5"
+                          borderKey={candidate?.borderKey}
+                          tintColor={candidate?.tintColor}
+                        />
                         <div className="w-36 shrink-0">
                           {href ? (
                             <Link
