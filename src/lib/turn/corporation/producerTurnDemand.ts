@@ -8,7 +8,6 @@ import {
   markHomeCountryFirst,
   publicHomeFirstOn,
 } from "@/lib/market/producerMarket/publicHomeFirstRules";
-import type { CorporateSector } from "@/lib/db/types";
 import type { Db } from "mongodb";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { COMMODITY_TYPES } from "@/lib/constants/commodities";
