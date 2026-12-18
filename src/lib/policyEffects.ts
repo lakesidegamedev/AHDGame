@@ -523,11 +523,11 @@ export async function processStatePolicyEffects(
   knownLegislationTypes?: readonly LegislationType[],
   turnNumber?: number
 ): Promise<void> {
-  const state = await gameStateCollection(db).findOne(
-    { _id: "current" },
-    { projection: { currentTurn: 1 } }
-  );
-  const turn = turnNumber ?? state?.currentTurn ?? 0;
+  const turn =
+    turnNumber ??
+    (await gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }))
+      ?.currentTurn ??
+    0;
   return withTurnValueSettlement(db, "legacy-policy-metrics", turn, (db) =>
     applyStatePolicyEffects(db, knownLegislationTypes, turn)
   );
@@ -539,37 +539,74 @@ async function applyStatePolicyEffects(
   currentTurn: number
 ): Promise<void> {
   const gameStates = gameStateCollection(db);
-
-  // Get game state for current turn (needed for time-based effect decay)
-  const gameState =
-    (await gameStates.findOne({ _id: "current" })) ?? (await gameStates.findOne({ _id: "main" }));
-
-  // Era gate year (reuses the already-fetched gameState — no extra read). Null
-  // when the flag is off, so every isMetricActive check below returns true.
-  const eraYear = gameState ? resolveGameYear(gameState) : null;
-
+  const gameStateProjection = { currentYear: 1, currentTurn: 1, startingYear: 1 };
   const legacyCountries = {
     countryId: { $nin: [...POLITICAL_METRIC_COUNTRY_IDS, ...NON_PLAYABLE_BOARD_COUNTRY_IDS] },
   };
   // Legacy regions can inherit policies from the federal fallback scope.
-  const [states, allStatePolicies, allLegTypes, allStateMetrics, allStateBaselines] =
-    await Promise.all([
-      statesCollection(db).find(legacyCountries).toArray(),
-      statePoliciesCollection(db)
-        .find({
+  const [
+    gameState,
+    start,
+    states,
+    allStatePolicies,
+    allLegTypes,
+    allStateMetrics,
+    allStateBaselines,
+  ] = await Promise.all([
+    gameStates
+      .findOne({ _id: "current" }, { projection: gameStateProjection })
+      .then(
+        (doc) => doc ?? gameStates.findOne({ _id: "main" }, { projection: gameStateProjection })
+      ),
+    resolveAppropriationsStartTurn(db),
+    statesCollection(db)
+      .find(legacyCountries, { projection: { _id: 1, countryId: 1 } })
+      .toArray(),
+    statePoliciesCollection(db)
+      .find(
+        {
           $or: [
             legacyCountries,
             { stateId: { $in: ["federal", "uk_national", "jp_national", "de_national"] } },
           ],
-        })
-        .toArray(),
-      knownLegislationTypes
-        ? Promise.resolve(knownLegislationTypes)
-        : legislationTypesCollection(db).find({}).toArray(),
-      // SP5: merged two-store view — economic/population inputs live on macroMetrics.
-      findMergedRegionMetricsMany(db, legacyCountries),
-      stateBaselinesCollection(db).find(legacyCountries).toArray(),
-    ]);
+        },
+        {
+          projection: {
+            stateId: 1,
+            legislationTypeId: 1,
+            policyOptionId: 1,
+            policyOptionIndex: 1,
+            effectDirection: 1,
+            enactedTurn: 1,
+          },
+        }
+      )
+      .toArray(),
+    knownLegislationTypes
+      ? Promise.resolve(knownLegislationTypes)
+      : legislationTypesCollection(db)
+          .find(
+            {},
+            {
+              projection: {
+                _id: 1,
+                policyOptions: 1,
+                effectTargetsWeighted: 1,
+                effectTarget: 1,
+              },
+            }
+          )
+          .toArray(),
+    // SP5: merged two-store view — economic/population inputs live on macroMetrics.
+    findMergedRegionMetricsMany(db, legacyCountries),
+    stateBaselinesCollection(db)
+      .find(legacyCountries, { projection: { _id: 1, baselines: 1 } })
+      .toArray(),
+  ]);
+
+  // Era gate year (reuses the already-fetched gameState — no extra read). Null
+  // when the flag is off, so every isMetricActive check below returns true.
+  const eraYear = gameState ? resolveGameYear(gameState) : null;
 
   // Build legislation type map for O(1) lookups
   const legTypeMap: LegislationTypeMap = new Map();
@@ -577,7 +614,6 @@ async function applyStatePolicyEffects(
     legTypeMap.set(legType._id, legType);
   }
 
-  const start = await resolveAppropriationsStartTurn(db);
   const supplyActive = start !== null && currentTurn >= start;
   const legacyFinanceStates = states.filter(
     (state) => supplyActive || (RESET_V2_COUNTRIES as readonly string[]).includes(state.countryId)
@@ -758,6 +794,6 @@ async function applyStatePolicyEffects(
 
   // One bulkWrite instead of N individual updateOne calls
   if (macroBulkOps.length > 0) {
-    await macroMetricsCollection(db).bulkWrite(macroBulkOps);
+    await macroMetricsCollection(db).bulkWrite(macroBulkOps, { ordered: false });
   }
 }

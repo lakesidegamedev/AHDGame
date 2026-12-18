@@ -333,8 +333,8 @@ async function prepareRunMetricEngine(
     ([[states, game], politicalInputs]) =>
       loadDemocraticHealthDrag(db, states, game, politicalInputs)
   );
-  const previousPublicationPromise = regionsAndGame.then(([states, game]) =>
-    states.length === 0 ? null : readMetricPublication(db, turn, metricWorldId(game))
+  const previousPublicationPromise = gameStatePromise.then((game) =>
+    readMetricPublication(db, turn, metricWorldId(game))
   );
 
   const [
@@ -364,7 +364,10 @@ async function prepareRunMetricEngine(
     previousPublication,
   ] = await Promise.all([
     realStatesPromise,
-    macroMetricsCollection(db).find({}).project<PrevMetricsDoc>(PREV_PROJECTION).toArray(),
+    macroMetricsCollection(db)
+      .find({}, { batchSize: 2_000 })
+      .project<PrevMetricsDoc>(PREV_PROJECTION)
+      .toArray(),
     Promise.all([realStatesPromise, previousPublicationPromise]).then(([states, previous]) =>
       states.length === 0 || previous != null
         ? null

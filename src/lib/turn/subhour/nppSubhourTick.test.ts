@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   actions: vi.fn().mockResolvedValue({ actionsExecuted: 1 }),
   supply: vi.fn().mockResolvedValue({ accepted: 1, cancelled: 0, proposed: 0 }),
   decisions: vi.fn().mockResolvedValue({ completed: true, corporations: 2, sectors: 1 }),
+  ventureStarts: vi.fn().mockResolvedValue({ started: 0 }),
   ceo: vi.fn().mockResolvedValue({ completed: true }),
   equity: vi.fn().mockResolvedValue({ quotePairs: 1, depthAnchor: 10 }),
   stale: vi.fn().mockResolvedValue(undefined),
@@ -48,6 +49,7 @@ vi.mock("@/lib/turn/nppActionProcessing", () => ({ processNppActions: mocks.acti
 vi.mock("@/lib/turn/npp/nppSupplyAgreements", () => ({ processNppSupplyAgreements: mocks.supply }));
 vi.mock("@/lib/turn/corporation/corporationTurnSideEffects", () => ({
   runNppCorporationDecisionsSubhour: mocks.decisions,
+  runNppVentureStartsSubhour: mocks.ventureStarts,
 }));
 vi.mock("@/lib/turn/corporation/nppCeoPay", () => ({ runNppCeoCareerSubhour: mocks.ceo }));
 vi.mock("@/lib/turn/npp/nppProspecting", () => ({ processNppProspecting: mocks.prospecting }));
@@ -189,6 +191,7 @@ describe("NPP sub-hour ticks", () => {
         shareBuybacks: 0,
         shareIssues: 0,
       },
+      nppVentureStarts: { started: 0 },
       equityLiquidity: { quotePairs: 1 },
       staleCandidateCleanup: { completed: true },
       worldEventsMaintenance: { expiredModifiers: 0 },
@@ -200,6 +203,7 @@ describe("NPP sub-hour ticks", () => {
         nppProspecting: 57,
         nppCorpTreasury: 57,
         nppCapitalActions: 57,
+        nppVentureStarts: 57,
         equityLiquidity: 57,
         staleCandidateCleanup: 57,
         worldEventsMaintenance: 57,
@@ -216,6 +220,7 @@ describe("NPP sub-hour ticks", () => {
     expect(mocks.capitalActions).toHaveBeenCalledExactlyOnceWith(db, 57, now, {
       exchangeRates: expect.any(Map),
     });
+    expect(mocks.ventureStarts).toHaveBeenCalledExactlyOnceWith(db, 57);
     expect(mocks.worldEventsMaintenance).toHaveBeenCalledExactlyOnceWith(db, 57);
   });
 

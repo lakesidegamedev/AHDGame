@@ -378,8 +378,8 @@ export async function buildExtractionAndPortfolioLookups({
     // previous modern-table figure here was 70-174x smaller than what the
     // ledger books on a 1953 world, so this clamp rationed against a
     // fraction of the sector's real desired output and never bound.
-    const extractionStateIds = [...new Set(extractionSectors.map((s) => s.stateId))];
-    const extractionStateIdSet = new Set(extractionStateIds);
+    const extractionStateIdSet = new Set<string>();
+    for (const s of extractionSectors) extractionStateIdSet.add(s.stateId);
     const [extractionOutputScaleEnabled, activeContracts] = await Promise.all([
       preloadedReads?.outputScaleEnabled ?? getExtractionOutputScaleEnabled(),
       preloadedReads
@@ -389,7 +389,10 @@ export async function buildExtractionAndPortfolioLookups({
         : getExtractionContractsCollection(db).then((collection) =>
             collection
               .find(
-                { stateId: { $in: extractionStateIds }, ...activeExtractionContractFilter() },
+                {
+                  stateId: { $in: [...extractionStateIdSet] },
+                  ...activeExtractionContractFilter(),
+                },
                 { projection: ACTIVE_EXTRACTION_CONTRACT_PROJECTION }
               )
               .toArray()
@@ -409,6 +412,7 @@ export async function buildExtractionAndPortfolioLookups({
     // them for both the capacity clamp input and the revenue-weighted utilization.
     const ratesBySector = new Map<string, Partial<Record<ExtractableResource, number>>>();
     const outputUnitsBySector = new Map<string, Partial<Record<ExtractableResource, number>>>();
+    const priorUtilizationBySector = new Map<string, number | undefined>();
     const extractionInputs: ExtractionSectorInput[] = extractionSectors.map((sector) => {
       const hasStrategy = sector.strategyId && sector.strategyId !== "standard";
       const strategyRates =
@@ -453,6 +457,7 @@ export async function buildExtractionAndPortfolioLookups({
       const sectorId = sector._id.toString();
       ratesBySector.set(sectorId, rates);
       outputUnitsBySector.set(sectorId, revenueBasedOutput);
+      priorUtilizationBySector.set(sectorId, sector.capacityUtilization);
       // Plants: parked or mothballed capacity digs nothing, so it does
       // not claim a share of the deposit. This turn's demand throttle is not
       // known yet here; the ledger caps at real output.
@@ -524,9 +529,6 @@ export async function buildExtractionAndPortfolioLookups({
       const relief = haircutScarcityRelief(bal?.supply, bal?.demand);
       if (relief > 0) reliefByResource[resource] = relief;
     }
-    const priorUtilizationBySector = new Map(
-      extractionSectors.map((sector) => [sector._id.toString(), sector.capacityUtilization])
-    );
     for (const [sectorId, rates] of ratesBySector) {
       // Relief is capped at the raw capacity ratio over the CORRECTED
       // desired-output units: a sector whose desired output exceeds its
@@ -710,18 +712,25 @@ export async function buildExtractionAndPortfolioLookups({
   // engine resolves demolished political signals from these instead of the
   // (stripped) stateMetrics docs. One batch read, one map per region.
   const [cabinetEffects, politicalRows, resetBoards] = await politicalReads;
-  const politicalDocs = politicalRows.map((doc) => ({
-    ...doc,
-    values: applyCabinetPoliticalInputs(
+  const politicalBaseModifiersByState = new Map<
+    string,
+    ReturnType<typeof buildPoliticalBaseModifiers>
+  >();
+  const politicalBoardByState = new Map<string, (typeof politicalRows)[number]["values"]>();
+  const politicalById = new Map<
+    string,
+    { countryId: string; values: (typeof politicalRows)[number]["values"] }
+  >();
+  for (const doc of politicalRows) {
+    const id = String(doc._id);
+    const values = applyCabinetPoliticalInputs(
       doc.values,
-      cabinetEffectsForRegion(cabinetEffects, doc.countryId, String(doc._id))
-    ),
-  }));
-  const politicalBaseModifiersByState = new Map(
-    politicalDocs.map((doc) => [String(doc._id), buildPoliticalBaseModifiers(doc.values)])
-  );
-  const politicalBoardByState = new Map(politicalDocs.map((doc) => [String(doc._id), doc.values]));
-  const politicalById = new Map(politicalDocs.map((doc) => [String(doc._id), doc]));
+      cabinetEffectsForRegion(cabinetEffects, doc.countryId, id)
+    );
+    politicalBaseModifiersByState.set(id, buildPoliticalBaseModifiers(values));
+    politicalBoardByState.set(id, values);
+    politicalById.set(id, { countryId: doc.countryId, values });
+  }
   for (const board of resetBoards) {
     if (board.scope !== "regional" || !board.regionId) continue;
     const prior = politicalById.get(board.regionId);

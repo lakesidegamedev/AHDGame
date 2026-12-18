@@ -45,6 +45,43 @@ export class ActivityCoefficients {
   values() {
     return this.amounts.values();
   }
+
+  /** @internal */
+  countInto(counts: Uint32Array, n: number) {
+    const cols = this.columns;
+    const amts = this.amounts;
+    for (let k = 0; k < cols.length; k++) {
+      const j = cols[k];
+      const v = amts[k];
+      if (!Number.isInteger(j) || j < 0 || j >= n || !Number.isFinite(v))
+        throw new Error("Invalid production resource constraint");
+      if (v !== 0) counts[j]++;
+    }
+  }
+
+  /** @internal */
+  fillSparse(row: number, next: Uint32Array, rowIdx: Uint32Array, vals: Float64Array) {
+    const cols = this.columns;
+    const amts = this.amounts;
+    for (let k = 0; k < cols.length; k++) {
+      const v = amts[k];
+      if (v !== 0) {
+        const pos = next[cols[k]]++;
+        rowIdx[pos] = row;
+        vals[pos] = v;
+      }
+    }
+  }
+
+  /** @internal */
+  rawColumns(): readonly number[] {
+    return this.columns;
+  }
+
+  /** @internal */
+  rawAmounts(): readonly number[] {
+    return this.amounts;
+  }
 }
 
 export interface SparseProductionConstraint {
@@ -82,11 +119,15 @@ export function feasibleProductionSparse(input: {
       if (!Number.isFinite(constraint.available) || constraint.available < 0)
         throw new Error("Invalid production resource constraint");
       available[i] = constraint.available;
-      constraint.entries.forEach((value, j) => {
-        if (!Number.isInteger(j) || j < 0 || j >= n || !Number.isFinite(value))
-          throw new Error("Invalid production resource constraint");
-        if (value !== 0) counts[j]++;
-      });
+      if (constraint.entries instanceof ActivityCoefficients) {
+        constraint.entries.countInto(counts, n);
+      } else {
+        constraint.entries.forEach((value, j) => {
+          if (!Number.isInteger(j) || j < 0 || j >= n || !Number.isFinite(value))
+            throw new Error("Invalid production resource constraint");
+          if (value !== 0) counts[j]++;
+        });
+      }
     }
     const colPtr = new Uint32Array(n + 1);
     for (let j = 0; j < n; j++) colPtr[j + 1] = colPtr[j] + counts[j];
@@ -94,20 +135,27 @@ export function feasibleProductionSparse(input: {
     const vals = new Float64Array(colPtr[n]);
     const next = colPtr.slice(0, n);
     for (let i = 0; i < m; i++) {
-      input.constraints[i].entries.forEach((value, j) => {
-        if (value !== 0) {
-          const k = next[j]++;
-          rowIdx[k] = i;
-          vals[k] = value;
-        }
-      });
+      const entries = input.constraints[i].entries;
+      if (entries instanceof ActivityCoefficients) {
+        entries.fillSparse(i, next, rowIdx, vals);
+      } else {
+        entries.forEach((value, j) => {
+          if (value !== 0) {
+            const k = next[j]++;
+            rowIdx[k] = i;
+            vals[k] = value;
+          }
+        });
+      }
     }
+    const values = new Float64Array(n);
+    for (let j = 0; j < n; j++) values[j] = input.activities[j].value;
     const rust = runRustFeasibleProductionSparse({
       colPtr,
       rowIdx,
       vals,
       available,
-      values: Float64Array.from(input.activities, (a) => a.value),
+      values,
       maximumPivots: input.maximumPivots,
     });
     if (rust) {
@@ -123,9 +171,19 @@ export function feasibleProductionSparse(input: {
     const c = input.constraints[i];
     if (!Number.isFinite(c.available) || c.available < 0)
       throw new Error("Invalid production resource constraint");
-    for (const [j, v] of c.entries) {
-      if (!Number.isFinite(v)) throw new Error("Invalid production resource constraint");
-      if (v !== 0) colNonZeros[j].push(`${i}:${v}`);
+    if (c.entries instanceof ActivityCoefficients) {
+      const cols = c.entries.rawColumns();
+      const amts = c.entries.rawAmounts();
+      for (let k = 0; k < cols.length; k++) {
+        const v = amts[k];
+        if (!Number.isFinite(v)) throw new Error("Invalid production resource constraint");
+        if (v !== 0) colNonZeros[cols[k]].push(`${i}:${v}`);
+      }
+    } else {
+      for (const [j, v] of c.entries) {
+        if (!Number.isFinite(v)) throw new Error("Invalid production resource constraint");
+        if (v !== 0) colNonZeros[j].push(`${i}:${v}`);
+      }
     }
   }
   const groups = new Map<string, number[]>();
@@ -151,8 +209,17 @@ export function feasibleProductionSparse(input: {
   }));
   const groupedConstraints = input.constraints.map((c) => {
     const coefficients = new Array<number>(gCount).fill(0);
-    for (const [j, v] of c.entries) {
-      if (v !== 0) coefficients[groupOfCol[j]] += v;
+    if (c.entries instanceof ActivityCoefficients) {
+      const cols = c.entries.rawColumns();
+      const amts = c.entries.rawAmounts();
+      for (let k = 0; k < cols.length; k++) {
+        const v = amts[k];
+        if (v !== 0) coefficients[groupOfCol[cols[k]]] += v;
+      }
+    } else {
+      for (const [j, v] of c.entries) {
+        if (v !== 0) coefficients[groupOfCol[j]] += v;
+      }
     }
     return { available: c.available, coefficients };
   });
@@ -182,12 +249,23 @@ function reconcileProductionSparse(
   }
   const usedOf = (c: SparseProductionConstraint) => {
     let sum = 0;
-    for (const [j, v] of c.entries) sum += v * result[j];
+    if (c.entries instanceof ActivityCoefficients) {
+      const cols = c.entries.rawColumns();
+      const amts = c.entries.rawAmounts();
+      for (let k = 0; k < cols.length; k++) sum += amts[k] * result[cols[k]];
+    } else {
+      for (const [j, v] of c.entries) sum += v * result[j];
+    }
     return sum;
   };
   const scaleOf = (c: SparseProductionConstraint) => {
     let absSum = 0;
-    for (const v of c.entries.values()) absSum += Math.abs(v);
+    if (c.entries instanceof ActivityCoefficients) {
+      const amts = c.entries.rawAmounts();
+      for (let k = 0; k < amts.length; k++) absSum += Math.abs(amts[k]);
+    } else {
+      for (const v of c.entries.values()) absSum += Math.abs(v);
+    }
     return Math.max(1, c.available, absSum);
   };
   const overBy = (c: SparseProductionConstraint) => (usedOf(c) - c.available) / scaleOf(c);
@@ -202,13 +280,27 @@ function reconcileProductionSparse(
       if (overBy(c) <= NOISE_RESIDUAL) continue;
       let consumed = 0;
       let supplied = 0;
-      for (const [j, value] of c.entries) {
-        if (value > 0) consumed += value * result[j];
-        else supplied += value * result[j];
-      }
-      const factor = Math.max(0, Math.min(1, (c.available - supplied) / consumed));
-      for (const [j, value] of c.entries) {
-        if (value > 0) result[j] *= factor;
+      if (c.entries instanceof ActivityCoefficients) {
+        const cols = c.entries.rawColumns();
+        const amts = c.entries.rawAmounts();
+        for (let k = 0; k < cols.length; k++) {
+          const value = amts[k];
+          if (value > 0) consumed += value * result[cols[k]];
+          else supplied += value * result[cols[k]];
+        }
+        const factor = Math.max(0, Math.min(1, (c.available - supplied) / consumed));
+        for (let k = 0; k < cols.length; k++) {
+          if (amts[k] > 0) result[cols[k]] *= factor;
+        }
+      } else {
+        for (const [j, value] of c.entries) {
+          if (value > 0) consumed += value * result[j];
+          else supplied += value * result[j];
+        }
+        const factor = Math.max(0, Math.min(1, (c.available - supplied) / consumed));
+        for (const [j, value] of c.entries) {
+          if (value > 0) result[j] *= factor;
+        }
       }
       repaired = true;
     }
@@ -268,13 +360,15 @@ export function feasibleProduction(input: {
       }
       colPtr[j + 1] = rowIndices.length;
     }
+    const values = new Float64Array(n);
+    for (let j = 0; j < n; j++) values[j] = input.activities[j].value;
     const rustResult =
       runRustFeasibleProductionSparse({
         colPtr,
         rowIdx: Uint32Array.from(rowIndices),
         vals: Float64Array.from(entries),
         available,
-        values: Float64Array.from(input.activities, (a) => a.value),
+        values,
         maximumPivots: input.maximumPivots,
       }) ?? (m * n <= 200_000 ? runRustFeasibleProduction(input) : null);
     if (rustResult) {
