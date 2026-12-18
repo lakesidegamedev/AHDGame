@@ -10,6 +10,7 @@ import { validateElectoralLawProvision } from "@/lib/elections/electoralLaws";
 import type {
   EuropeanTreatyProvision,
   CentralBankIndependenceProvision,
+  ConstitutionalReformProvision,
   EconomicSystemReformProvision,
   EuroAdoptionProvision,
   ElectoralLawProvision,
@@ -26,9 +27,6 @@ import type {
   LegislationType,
   SubsidyProvision,
   EndSubsidyProvision,
-} from "@/lib/db/types/legislation";
-import type { GameState } from "@/lib/db/types/gameState";
-import type {
   EmbargoProvision,
   EndEmbargoProvision,
   CorporateOperatingLimitProvision,
@@ -45,6 +43,7 @@ import {
   TARIFF_BILL_CATEGORIES,
   UNION_LAW_BILL_CATEGORIES,
   CENTRAL_BANK_INDEPENDENCE_BILL_CATEGORIES,
+  ELECTORAL_LAW_BILL_CATEGORIES,
   type BillCategory,
 } from "@shared/constants/legislation";
 import {
@@ -71,6 +70,10 @@ import { loadUSMediaOutletDelivery } from "@/lib/mediaRegulation/turnData";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
+import {
+  CONSTITUTIONAL_REFORM_TARGETS,
+  isConstitutionalReformTarget,
+} from "@/lib/constitution/constitutionalReformRules";
 import { validateCorporateOperatingLimit } from "@/lib/corporations/foreignOperations/validateOperatingLimit";
 
 // snapshotBillPolicyProvisions now lives in the shared provision-enrichment core
@@ -112,6 +115,7 @@ export type ValidatedProvisions =
       electoralLawProvisions: ElectoralLawProvision[];
       centralBankProvisions: CentralBankIndependenceProvision[];
       economicSystemReformProvisions: EconomicSystemReformProvision[];
+      constitutionalReformProvisions: ConstitutionalReformProvision[];
       euroAdoptionProvisions: EuroAdoptionProvision[];
       europeanTreatyProvisions: EuropeanTreatyProvision[];
       resetLawProvisions: ResetLawProvision[];
@@ -170,6 +174,7 @@ export async function validateBillProvisions(
   const validatedCentralBankProvisions: CentralBankIndependenceProvision[] = [];
   const validatedLegislationTypes: LegislationType[] = [];
   const validatedEconomicSystemReformProvisions: EconomicSystemReformProvision[] = [];
+  const validatedConstitutionalReformProvisions: ConstitutionalReformProvision[] = [];
   const validatedEuroAdoptionProvisions: EuroAdoptionProvision[] = [];
   const validatedEuropeanTreatyProvisions: EuropeanTreatyProvision[] = [];
   const validatedResetLawProvisions: ResetLawProvision[] = [];
@@ -216,6 +221,7 @@ export async function validateBillProvisions(
       rawType !== "embargo" &&
       rawType !== "end_embargo" &&
       rawType !== "corporate_operating_limit" &&
+      rawType !== "constitutional_reform" &&
       !(countryHasFeature("guidedUnionLaw", sourceCountry) && rawType === "union_law")
     ) {
       return {
@@ -604,6 +610,40 @@ export async function validateBillProvisions(
       continue;
     }
 
+    if (rawType === "constitutional_reform") {
+      if (
+        !ELECTORAL_LAW_BILL_CATEGORIES.has(
+          category as Parameters<typeof ELECTORAL_LAW_BILL_CATEGORIES.has>[0]
+        )
+      ) {
+        return {
+          ok: false,
+          status: 400,
+          error: "Constitutional reform can only be included in social bills.",
+        };
+      }
+      const p = rawP as { type: "constitutional_reform"; targetGovernmentType?: unknown };
+      if (!isConstitutionalReformTarget(p.targetGovernmentType)) {
+        return {
+          ok: false,
+          status: 400,
+          error: `Constitutional target must be one of ${CONSTITUTIONAL_REFORM_TARGETS.join(", ")}.`,
+        };
+      }
+      if (validatedConstitutionalReformProvisions.length > 0) {
+        return {
+          ok: false,
+          status: 400,
+          error: "A bill can carry only one constitutional reform provision.",
+        };
+      }
+      validatedConstitutionalReformProvisions.push({
+        type: "constitutional_reform",
+        targetGovernmentType: p.targetGovernmentType,
+      });
+      continue;
+    }
+
     // Handle union-law provisions (v3 Phase 7b)
     if (rawType === "union_law") {
       if (
@@ -890,6 +930,7 @@ export async function validateBillProvisions(
     electoralLawProvisions: validatedElectoralLawProvisions,
     centralBankProvisions: validatedCentralBankProvisions,
     economicSystemReformProvisions: validatedEconomicSystemReformProvisions,
+    constitutionalReformProvisions: validatedConstitutionalReformProvisions,
     euroAdoptionProvisions: validatedEuroAdoptionProvisions,
     europeanTreatyProvisions: validatedEuropeanTreatyProvisions,
     resetLawProvisions: validatedResetLawProvisions,

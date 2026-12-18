@@ -315,8 +315,12 @@ async function proposeNationalBillInTransaction(
       : await electedOfficialsCollection(db).findOne(officialFilter);
   const usingAdminOverride =
     isAdmin && !official && !(isNationalOmnibusSupply && omnibusAuthority?.canDraft);
+  const hasConstitutionalReform = rawProvisions.some(
+    (provision) => (provision as { type?: unknown }).type === "constitutional_reform"
+  );
   const usingSovereignOverride =
     !usPresidentialAmendmentMethod &&
+    !hasConstitutionalReform &&
     !isSupply &&
     !input.proposeViaPartyNpp &&
     mayRuleByDecree(character, countryId);
@@ -618,6 +622,7 @@ async function proposeNationalBillInTransaction(
     electoralLawProvisions: validatedElectoralLawProvisions,
     centralBankProvisions: validatedCentralBankProvisions,
     economicSystemReformProvisions: validatedEconomicSystemReformProvisions,
+    constitutionalReformProvisions: validatedConstitutionalReformProvisions,
     euroAdoptionProvisions: validatedEuroAdoptionProvisions,
     europeanTreatyProvisions: validatedEuropeanTreatyProvisions,
     resetLawProvisions: validatedResetLawProvisions,
@@ -780,6 +785,18 @@ async function proposeNationalBillInTransaction(
     };
   }
 
+  if (
+    validatedConstitutionalReformProvisions.length > 0 &&
+    validatedConstitutionalReformProvisions.some(
+      (p) => p.targetGovernmentType === runtimeState.governmentType
+    )
+  ) {
+    return {
+      status: 409,
+      body: { error: "This country already uses that form of government." },
+    };
+  }
+
   const npiCost = getProvisionCostTotal(
     countProvisionsChargedNationalInfluence({
       policyProvisionCount: validatedPolicyProvisions.length,
@@ -788,6 +805,7 @@ async function proposeNationalBillInTransaction(
       standaloneProvisionCount:
         validatedCentralBankProvisions.length +
         validatedEconomicSystemReformProvisions.length +
+        validatedConstitutionalReformProvisions.length +
         validatedElectoralLawProvisions.length +
         validatedEuroAdoptionProvisions.length +
         validatedEuropeanTreatyProvisions.length +
@@ -854,6 +872,7 @@ async function proposeNationalBillInTransaction(
     ...validatedElectoralLawProvisions,
     ...validatedCentralBankProvisions,
     ...validatedEconomicSystemReformProvisions,
+    ...validatedConstitutionalReformProvisions,
     ...validatedEuroAdoptionProvisions,
     ...validatedEuropeanTreatyProvisions,
     ...validatedResetLawProvisions,
