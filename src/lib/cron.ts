@@ -38,6 +38,7 @@ import {
 } from "@/lib/startupMode";
 import { isTurnWorkerProcess } from "@/lib/turn/turnWorkerHandoff";
 import { PatreonReconcileLockBusyError, runPatreonReconcile } from "@/lib/patreon/reconcile";
+import { refreshActiveUsersNotificationSummaries } from "@/lib/notifications/summaryService";
 import { runtimeConfig } from "@/lib/config/runtime";
 import { servicesConfig } from "@/lib/config/services";
 import { serverEnv } from "@/lib/config/read";
@@ -150,6 +151,7 @@ let lifecycleTail = Promise.resolve();
 let pushDispatchRunning = false;
 let staleLockWatchdogRunning = false;
 let patreonReconcileRunning = false;
+let notificationSummaryRunning = false;
 
 function destroyTasks(tasks: ScheduledTask[]): void {
   const failures: unknown[] = [];
@@ -202,6 +204,9 @@ export const MARKET_TICK_SCHEDULE = "15,45 * * * *";
 
 /** Patreon benefits and grace expiry are reconciled four times each UTC day. */
 export const PATREON_RECONCILIATION_SCHEDULE = "13 */6 * * *";
+
+/** Refreshes stale 6-hour notification briefings for players active in the last 24h. */
+export const NOTIFICATION_SUMMARY_SCHEDULE = "18,48 * * * *";
 
 const HISTORY_RETENTION_SCHEDULE = "42 4 * * *";
 
@@ -985,6 +990,25 @@ function installSchedule(
     );
     logger.info("Cron", "Patreon reconciliation will run every six hours on the hosted worker.");
   }
+
+  register(
+    NOTIFICATION_SUMMARY_SCHEDULE,
+    async () => {
+      if (notificationSummaryRunning) return;
+      notificationSummaryRunning = true;
+      try {
+        const result = await refreshActiveUsersNotificationSummaries(await getDb());
+        if (result.refreshed > 0 || result.failed > 0) {
+          logger.info("Cron", "Notification summary pass completed", result);
+        }
+      } catch (error) {
+        logCronJobError("notificationSummary", "Notification summary pass failed", error);
+      } finally {
+        notificationSummaryRunning = false;
+      }
+    },
+    { timezone: "UTC" }
+  );
 
   logger.info("Cron", "Alt-detection scoring will run every hour at :45 (flag-gated).");
   logger.info(

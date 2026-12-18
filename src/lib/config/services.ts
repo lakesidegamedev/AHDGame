@@ -55,4 +55,8 @@ export const servicesConfig = {
   cronSecret: () => process.env.CRON_SECRET,
   seedSecret: () => process.env.SEED_SECRET,
   cfOriginSecret: () => process.env.CF_ORIGIN_SECRET,
+
+  deepseekApiKey: () => process.env.DEEPSEEK_API_KEY?.trim() || undefined,
+  deepseekBaseUrl: () => process.env.DEEPSEEK_BASE_URL?.trim() || "https://api.deepseek.com",
+  deepseekSummaryModel: () => process.env.DEEPSEEK_SUMMARY_MODEL?.trim() || "deepseek-chat",
 } as const;
