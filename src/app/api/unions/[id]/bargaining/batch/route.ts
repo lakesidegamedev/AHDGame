@@ -76,7 +76,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
       );
       results.push(
         result.ok
-          ? { campaignId, ok: true, ...result }
+          ? { campaignId, ...result }
           : { campaignId, ok: false, status: result.status, error: result.error }
       );
     }
