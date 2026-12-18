@@ -650,6 +650,8 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
     // Simulate absorbed corp being dissolved before the merge finishes.
     await memory.collection("corporations").deleteOne({ _id: bofaId });
 
+    expect((await loadCorp(parentId)).groupAdvisorySchedules ?? []).toHaveLength(1);
+
     const settled = await settleDueGroupTransitions(
       db,
       [await loadCorp(parentId), await loadCorp(jpmId)],
@@ -660,6 +662,7 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
     expect(settled.aborted).toBe(1);
     const parentAfter = await loadCorp(parentId);
     expect(parentAfter.pendingGroupTransitions ?? []).toHaveLength(0);
+    expect(parentAfter.groupAdvisorySchedules ?? []).toHaveLength(0);
     const jpmAfter = await loadCorp(jpmId);
     expect(jpmAfter.groupRestructuringPenalty?.mergeUntilTurn).toBeUndefined();
   });

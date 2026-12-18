@@ -104,6 +104,7 @@ import { attachMergerRemedy } from "@/lib/corporations/mergerReview/lifecycle";
 import { clampProductionPolicy } from "@/lib/utils/productionPolicy";
 import { unplacedIpoShares } from "@/lib/corporations/rules/dividendShares";
 import { payNppSqueezeOut } from "@/lib/corporations/commands/takeovers/payNppSqueezeOut";
+import { hasPendingGroupTransitionBetween } from "@/lib/corporations/subsidiaries/groupTransitionGuard";
 import { getCorporationsCollection } from "@/lib/db/collections/corporations";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -219,6 +220,13 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
 
       if (target.countryOwnerId) {
         return errorResponse(400, "National corporations cannot be merged via hostile takeover.");
+      }
+
+      if (await hasPendingGroupTransitionBetween(db, parent, target)) {
+        return errorResponse(
+          409,
+          "One of these corporations already has a merger or sector transfer in progress."
+        );
       }
 
       const pct = acquirerOwnershipPercent(parent._id, target);
