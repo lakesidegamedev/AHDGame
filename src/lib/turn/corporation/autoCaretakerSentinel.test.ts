@@ -14,7 +14,10 @@ const h = vi.hoisted(() => {
 });
 
 vi.mock("@/lib/nppAutonomy/featureFlag", () => ({ nppAutonomyAtLeast: async () => true }));
-vi.mock("@/lib/nppAutonomy/engineVersion", () => ({ NPP_ENGINE_LEVEL: 6 }));
+vi.mock("@/lib/nppAutonomy/engineVersion", () => ({
+  NPP_ENGINE_6_LEVEL: "v6",
+  NPP_ENGINE_LEVEL: "v7",
+}));
 vi.mock("@/lib/corporations/caretakerCeo", () => ({
   corporationLane: () => undefined,
   gatherCaretakerAffiliations: async () => [

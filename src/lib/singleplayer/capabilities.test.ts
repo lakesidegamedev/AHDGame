@@ -37,7 +37,7 @@ describe("buildSingleplayerCapabilities", () => {
     expect(manifest.defaultPreset).toBe("2027-default");
     expect(manifest.modes).toEqual(["normal", "head-of-state", "worldsim"]);
     expect(manifest.difficulties).toEqual(["easy", "normal", "hard"]);
-    expect(manifest.autonomyLevels).toEqual(["off", "v0", "v1", "v2", "v3", "v4", "v5", "v6"]);
+    expect(manifest.autonomyLevels).toEqual(["off", "v4", "v6", "v7"]);
     expect(manifest.defaultAutonomyLevel).toBe("v6");
     expect(manifest.featureFlags.map((flag) => flag.key)).toEqual(
       SINGLEPLAYER_FEATURE_FLAGS.map((flag) => flag.key)

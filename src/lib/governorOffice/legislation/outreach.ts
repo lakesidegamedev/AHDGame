@@ -16,7 +16,7 @@ import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { GovernorBillOutreach, StateBill } from "@/lib/db/types/stateBill";
 import type { GovernorOutreachView } from "@/lib/legislature/dto/stateBillDetail";
 import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
-import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import { NPP_ENGINE_6_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import { nppAutonomyAtLeast } from "@/lib/nppAutonomy/featureFlag";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { buildEmbeddedVoteTallyUpdate } from "@/lib/votes/embeddedVoteTally";
@@ -52,7 +52,7 @@ async function canGovernorReachOut(
   const holder = await getCurrentOfficeHolder(db, countryId, stateId);
   return (
     holder?.characterId?.equals(character._id) === true &&
-    (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL))
+    (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL))
   );
 }
 

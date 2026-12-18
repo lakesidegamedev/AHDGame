@@ -3,7 +3,12 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { globSync } from "glob";
 import { NPP_AUTONOMY_LEVEL_RANK, nppAutonomyLevelAtLeast } from "../featureFlag";
-import { NPP_AUTONOMY_LEVELS } from "../levels";
+import {
+  isRetiredAutonomyLevel,
+  normalizeSelectableAutonomyLevel,
+  NPP_AUTONOMY_LEVELS,
+  NPP_SELECTABLE_AUTONOMY_LEVELS,
+} from "../levels";
 
 describe("autonomy level rank", () => {
   it("orders every level", () => {
@@ -16,7 +21,26 @@ describe("autonomy level rank", () => {
       v4: 5,
       v5: 6,
       v6: 7,
+      v7: 8,
     });
+  });
+
+  it("exposes only canonical selectable tiers and normalizes retired levels upward", () => {
+    expect(NPP_SELECTABLE_AUTONOMY_LEVELS).toEqual(["off", "v4", "v6", "v7"]);
+    expect(normalizeSelectableAutonomyLevel("off")).toBe("off");
+    expect(normalizeSelectableAutonomyLevel("v0")).toBe("v4");
+    expect(normalizeSelectableAutonomyLevel("v1")).toBe("v4");
+    expect(normalizeSelectableAutonomyLevel("v2")).toBe("v4");
+    expect(normalizeSelectableAutonomyLevel("v3")).toBe("v4");
+    expect(normalizeSelectableAutonomyLevel("v4")).toBe("v4");
+    expect(normalizeSelectableAutonomyLevel("v5")).toBe("v6");
+    expect(normalizeSelectableAutonomyLevel("v6")).toBe("v6");
+    expect(normalizeSelectableAutonomyLevel("v7")).toBe("v7");
+    expect(isRetiredAutonomyLevel("v3")).toBe(true);
+    expect(isRetiredAutonomyLevel("v5")).toBe(true);
+    expect(isRetiredAutonomyLevel("v4")).toBe(false);
+    expect(isRetiredAutonomyLevel("v6")).toBe(false);
+    expect(isRetiredAutonomyLevel("v7")).toBe(false);
   });
 
   it("lists every level in rank order", () => {
@@ -28,13 +52,14 @@ describe("autonomy level rank", () => {
 
   it("treats the top tier as satisfying every lower tier", () => {
     for (const min of NPP_AUTONOMY_LEVELS) {
-      expect(nppAutonomyLevelAtLeast("v6", min)).toBe(true);
+      expect(nppAutonomyLevelAtLeast("v7", min)).toBe(true);
     }
   });
 
-  it("does not let v4 satisfy v5, or v5 satisfy v6", () => {
+  it("does not let v4 satisfy v5, v5 satisfy v6, or v6 satisfy v7", () => {
     expect(nppAutonomyLevelAtLeast("v4", "v5")).toBe(false);
     expect(nppAutonomyLevelAtLeast("v5", "v6")).toBe(false);
+    expect(nppAutonomyLevelAtLeast("v6", "v7")).toBe(false);
   });
 
   it("does not treat a lower level as satisfying a higher one", () => {

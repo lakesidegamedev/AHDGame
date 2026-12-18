@@ -102,7 +102,7 @@ import {
   usesPublicCampaignManifestos,
 } from "@/lib/elections/manifestos/campaigns";
 import { nppAutonomyAtLeast } from "@/lib/nppAutonomy/featureFlag";
-import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import { NPP_ENGINE_6_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import { getStandingPlatformsForCountry } from "@/lib/countries/uk/conference/conferenceCommands";
 import { hydrateVoteTurnMemo } from "@/lib/turn/voteAccumulationPreload";
 import { capturePrimaryOutcome } from "@/lib/analytics/electionAnalytics";
@@ -294,7 +294,7 @@ export async function resolvePrimariesIfNeeded(
       );
       const allowNppManifestos =
         eligibleParties.some((party) => !party.chairId) &&
-        (await nppAutonomyAtLeast(db, manifestoCountry, NPP_ENGINE_LEVEL));
+        (await nppAutonomyAtLeast(db, manifestoCountry, NPP_ENGINE_6_LEVEL));
       const manifestoParties = eligibleParties
         .filter((party) => party.chairId || allowNppManifestos)
         .map((party) => ({

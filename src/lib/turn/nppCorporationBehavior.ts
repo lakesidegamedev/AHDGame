@@ -138,7 +138,7 @@ import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 
 import { loadNppBehaviorConfig } from "@/lib/turn/npp/behaviorConfig";
 import { nppAutonomyAtLeast, withNppAutonomySnapshot } from "@/lib/nppAutonomy/featureFlag";
-import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import { NPP_ENGINE_6_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import {
   boundNppConstructionFinanceCandidates,
   boundNppShortageGrowthFinanceCandidates,
@@ -777,7 +777,7 @@ async function processNppCorporationDecisions(
     withNppAutonomySnapshot(db, async () => {
       const engineSix = new Map<string, boolean>();
       const levels = await Promise.all(
-        cohortCountryIds.map((countryId) => nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL))
+        cohortCountryIds.map((countryId) => nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL))
       );
       cohortCountryIds.forEach((countryId, index) =>
         engineSix.set(countryId, levels[index] === true)

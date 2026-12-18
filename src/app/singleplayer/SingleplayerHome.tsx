@@ -208,13 +208,9 @@ export function SingleplayerHome({ status }: Props) {
                   className="rounded border border-card-border bg-background px-3 py-2"
                 >
                   <option value="off">Off</option>
-                  <option value="v0">Basic</option>
-                  <option value="v1">V1</option>
-                  <option value="v2">V2</option>
-                  <option value="v3">V3</option>
-                  <option value="v4">V4</option>
-                  <option value="v5">V5</option>
-                  <option value="v6">V6 (NPP engine 6)</option>
+                  <option value="v4">V4 (classic)</option>
+                  <option value="v6">V6 (NPP engine 6, recommended)</option>
+                  <option value="v7">V7 (NPP engine 7)</option>
                 </select>
               </label>
             </div>

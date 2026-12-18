@@ -58,7 +58,7 @@ import {
 import { resolveBillVoteField, type BillVoteField } from "@/lib/congress/billVoteField";
 import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
 import { cabinetDisciplineForParty } from "@/lib/resetCabinet/loadDiscipline";
-import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import { NPP_ENGINE_6_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import { committedGoalDomains } from "@/lib/nppAutonomy/v5/rules/governingGoals";
 import {
   governmentWhipApplies,
@@ -223,7 +223,7 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
       if (!(await nppAutonomyAtLeast(db, countryId, "v1"))) continue;
       const gov = await govCol.findOne({ _id: countryId });
       if (!gov || gov.status !== "formed" || !gov.governingPartyId) continue;
-      if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL)) {
+      if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL)) {
         const party = ctx.partyByCompositeKey.get(`${countryId}:${gov.governingPartyId}`);
         const goals = gov.governingGoals?.goals;
         const governmentWhip = nppGovernmentWhipFor({
@@ -245,7 +245,7 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
       if (!opposition) continue;
       // Engine 6.11 (v6): no bloc against a government the bloc cannot defeat.
       if (
-        (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL)) &&
+        (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL)) &&
         !oppositionBlocWorthwhile(seatsByParty, [
           gov.governingPartyId,
           ...(gov.coalitionPartyIds ?? []),
@@ -266,7 +266,8 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
   for (const bill of activeBills) {
     const countryId = (bill.countryId ?? "US") as CountryId;
     if (businessCountries.has(countryId) || !hasBusinessProvision(bill.provisions)) continue;
-    if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL)) businessCountries.add(countryId);
+    if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL))
+      businessCountries.add(countryId);
   }
   let stakesByNpp = new Map<string, NppBusinessStakes>();
   if (businessCountries.size > 0) {

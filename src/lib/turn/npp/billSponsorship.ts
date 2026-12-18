@@ -71,7 +71,7 @@ import { NATIONAL_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
 import { isPolicyProvision, type BillStatus } from "@/lib/db/types/legislation";
 import { getLowerChamberOfficeType } from "@/lib/legislature/chamberOfficeType";
 import { getEraContext } from "@/lib/era/context";
-import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import { NPP_ENGINE_6_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import {
   hasTheVotes,
   projectChamberVote,
@@ -993,7 +993,7 @@ export async function processNppBillSponsorship(ctx: NPPContext): Promise<number
       // Player seats are the live chamber tally (directives) less NPP seats; with
       // no formed government there is no tally and players count as zero.
       let whipCount: PartySponsorshipAttempt["whipCount"];
-      if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL)) {
+      if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL)) {
         const voters: { npp: NPP; seats: number }[] = [];
         const nppSeatsByParty: Record<string, number> = {};
         for (const official of lowerOfficials) {

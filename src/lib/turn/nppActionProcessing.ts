@@ -41,7 +41,7 @@ import { loadTxThresholds, emitTxBulk } from "@/lib/financialTxLog/emit";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import { makeSeededRng } from "@/lib/events/substrate/rng";
 import { getNppAutonomyWorldContext, nppAutonomyLevelAtLeast } from "@/lib/nppAutonomy/featureFlag";
-import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import { NPP_ENGINE_6_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import { NPP_ACTION_INTERVAL, nppActsThisTurn } from "@/lib/nppAutonomy/v6/rules/actionCadence";
 import { planNppRally, type NppRallyWrite } from "@/lib/turn/npp/nppRally";
 import { getAllCountryAccess } from "@/lib/countryAccess";
@@ -188,7 +188,7 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
     getNppAutonomyWorldContext(db),
     gameConfigCollection(db).findOne({ _id: "default" }, { projection: { nppEconomyEnabled: 1 } }),
   ]);
-  const staggered = nppAutonomyLevelAtLeast(level, NPP_ENGINE_LEVEL);
+  const staggered = nppAutonomyLevelAtLeast(level, NPP_ENGINE_6_LEVEL);
   if (!cycleTurn && !staggered) {
     return zeroResult();
   }
