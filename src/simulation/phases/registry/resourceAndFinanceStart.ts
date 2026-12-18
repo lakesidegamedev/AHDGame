@@ -608,6 +608,8 @@ export function getResourceAndFinanceStartPhases(
             );
           }
 
+          const nppFundResult = await partySetupStart;
+          if (nppFundResult) phaseResults.nppFundGeneration = nppFundResult;
           void startPoliticalChain?.(context, runtime, true);
 
           // Creditor servicing takes priority over private facility compensation.
@@ -712,14 +714,12 @@ export function getResourceAndFinanceStartPhases(
               discrepancies: savingsShadowResult.comparison.totalDiscrepancies,
             };
           }
-          const [caucusTaxResult, nppFundResult, prospectResult, macroSphereResult] =
-            await waitForResourceWork([
-              caucusTaxPromise,
-              partySetupStart,
-              prospectingTask,
-              macroSphereTask,
-              unionAndDecolonization,
-            ] as const);
+          const [caucusTaxResult, prospectResult, macroSphereResult] = await waitForResourceWork([
+            caucusTaxPromise,
+            prospectingTask,
+            macroSphereTask,
+            unionAndDecolonization,
+          ] as const);
           if (caucusTaxResult) {
             phaseResults.caucusTax = {
               caucusesProcessed: caucusTaxResult.caucusesProcessed,
@@ -727,7 +727,6 @@ export function getResourceAndFinanceStartPhases(
               totalTaxed: caucusTaxResult.totalTaxed,
             };
           }
-          if (nppFundResult) phaseResults.nppFundGeneration = nppFundResult;
           if (prospectResult) {
             (phaseResults as Record<string, unknown>).prospectingResolution = prospectResult;
           }
