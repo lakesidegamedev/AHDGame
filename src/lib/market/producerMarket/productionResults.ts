@@ -255,14 +255,22 @@ export function buildProducerOperatingResults({
       (salesAdvance.get(order.accountId) ?? 0);
     const cap =
       order.maximumSpend != null ? Math.max(0, order.maximumSpend - (result?.cost ?? 0)) : Infinity;
-    const demand: UnfilledDemand = {
-      missingUnits,
-      maximumUnitPrice: order.maximumUnitPrice,
-      eligible: eligibleSetOf(order),
-    };
-    if (order.supplierOfferId) demand.supplierOfferId = order.supplierOfferId;
-    demand.spendLeft = Math.min(cap, funds);
-    return demand;
+    const spendLeft = Math.min(cap, funds);
+    const eligible = eligibleSetOf(order);
+    return order.supplierOfferId
+      ? {
+          missingUnits,
+          maximumUnitPrice: order.maximumUnitPrice,
+          eligible,
+          supplierOfferId: order.supplierOfferId,
+          spendLeft,
+        }
+      : {
+          missingUnits,
+          maximumUnitPrice: order.maximumUnitPrice,
+          eligible,
+          spendLeft,
+        };
   };
   // Indexed unfilled demands per book: grouped by shared eligible-set reference
   // and pre-sorted on maximumUnitPrice + effective budget ceiling so unservedByReason
@@ -1008,7 +1016,7 @@ export function buildProducerOperatingResults({
       const costPlus = costPlusAsks?.get(offerId);
       const unservedBy = unservedOf(offerId, output.commodity, output.book, sold);
       const soldTo = soldToOf(sold.id);
-      const productRow: ProducerOperatingResult["products"][number] = {
+      const productRow = {
         commodity: output.commodity,
         book: output.book,
         producedUnits: produced * output.unitsPerOutput,
@@ -1018,7 +1026,7 @@ export function buildProducerOperatingResults({
         deliveredUnits: sold.deliveredUnits,
         revenue: sold.revenue,
         askingUnitPrice: postedOffers.get(offerId)!.unitPrice,
-      };
+      } as ProducerOperatingResult["products"][number];
       if (askBracket) productRow.askBracket = askBracket;
       if (costPlus) productRow.costPlus = costPlus;
       if (marketValue > 0 && sold.internalDeliveredUnits > 0) {
