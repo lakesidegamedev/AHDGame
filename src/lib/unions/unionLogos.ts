@@ -83,10 +83,12 @@ export const UNION_LOGOS: Record<string, string> = {
   // The 1953 seeded name for the same union, which the article files under its
   // modern title.
   "American Newspaper Guild": `${WIKIPEDIA}NewsGuildCWALogo20211124.png`,
+  "The Newspaper Guild": `${WIKIPEDIA}NewsGuildCWALogo20211124.png`,
   "NewsGuild-CWA": `${WIKIPEDIA}NewsGuildCWALogo20211124.png`,
   "Nigeria Labour Congress": `${WIKIPEDIA}Nigeria_Labour_Congress_logo.svg`,
   // OCAW is the Oil Workers International Union under its later name.
   "Oil Workers International Union": `${WIKIPEDIA}OCAW_logo.png`,
+  "Oil, Chemical and Atomic Workers Union": `${WIKIPEDIA}OCAW_logo.png`,
   SIPTU: `${WIKIPEDIA}SIPTU_logo.jpg`,
   "Service Employees International Union": `${WIKIPEDIA}Service_Employees_International_Union_logo.svg`,
   "Transport and General Workers' Union": `${WIKIPEDIA}TGWU_logo.png`,

@@ -163,7 +163,7 @@ export default function CommodityCountryDrilldownView({
         <div className="px-4 py-2 bg-card-elevated/30">
           <h4 className="text-body-sm font-medium text-muted">{config.regionLabel} Breakdown</h4>
         </div>
-        <div className="max-h-64 overflow-y-auto">
+        <div className="max-h-64 overflow-auto">
           <table className="w-full text-body">
             <thead className="sticky top-0 bg-card">
               <tr className="border-b border-card-border text-body font-semibold text-foreground">

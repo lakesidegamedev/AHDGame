@@ -223,46 +223,48 @@ export function ElectionComparisonPanel({
             Final general vote shares for the previous race for this seat (
             {formatNum(electionContext.lastElection.totalVotes)} ballots), by party.
           </p>
-          <table className="mt-3 w-full text-body">
-            <thead>
-              <tr className="text-left text-body-sm text-muted">
-                <th scope="col" className="py-1 pr-3 font-medium">
-                  Candidate
-                </th>
-                <th scope="col" className="px-3 py-1 text-right font-medium">
-                  Poll pool
-                </th>
-                <th scope="col" className="py-1 pl-3 text-right font-medium">
-                  Last election
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-card-border">
-              {entries.map((e) => {
-                const last = e.party ? partyVotePct(electionContext.lastElection, e.party) : null;
-                return (
-                  <tr key={e.id}>
-                    <th scope="row" className="py-2 pr-3 text-left font-medium">
-                      <span className="inline-flex items-center gap-2">
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ backgroundColor: partyHex(partyColors, e.party) }}
-                          aria-hidden
-                        />
-                        {e.name}
-                      </span>
-                    </th>
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      {formatPercent(share(e.votes))}
-                    </td>
-                    <td className="py-2 pl-3 text-right tabular-nums text-muted">
-                      {last != null ? formatPercent(last) : "No data"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-body">
+              <thead>
+                <tr className="text-left text-body-sm text-muted">
+                  <th scope="col" className="py-1 pr-3 font-medium">
+                    Candidate
+                  </th>
+                  <th scope="col" className="px-3 py-1 text-right font-medium">
+                    Poll pool
+                  </th>
+                  <th scope="col" className="py-1 pl-3 text-right font-medium">
+                    Last election
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-card-border">
+                {entries.map((e) => {
+                  const last = e.party ? partyVotePct(electionContext.lastElection, e.party) : null;
+                  return (
+                    <tr key={e.id}>
+                      <th scope="row" className="py-2 pr-3 text-left font-medium">
+                        <span className="inline-flex items-center gap-2">
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ backgroundColor: partyHex(partyColors, e.party) }}
+                            aria-hidden
+                          />
+                          {e.name}
+                        </span>
+                      </th>
+                      <td className="px-3 py-2 text-right tabular-nums">
+                        {formatPercent(share(e.votes))}
+                      </td>
+                      <td className="py-2 pl-3 text-right tabular-nums text-muted">
+                        {last != null ? formatPercent(last) : "No data"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </section>

@@ -371,52 +371,54 @@ export function CorporationVoteCard({
                 Funds you direct. An uninstructed fund votes with the majority of everyone else, or
                 abstains when there is none.
               </p>
-              <table className="w-full border-collapse">
-                <tbody>
-                  {directableFunds.map((fund) => (
-                    <tr key={fund.fundId}>
-                      <td className="border-b border-card-border/60 py-1.5 pr-2 text-body-sm text-foreground">
-                        {fund.name}
-                        {fund.tickerSymbol ? (
-                          <span className="ml-1 text-muted">{fund.tickerSymbol}</span>
-                        ) : null}
-                        <span className="ml-2 tabular-nums text-muted">
-                          {fund.votingPower.toLocaleString("en-US")} votes,{" "}
-                          {(fund.unitShare * 100).toFixed(0)}% of units yours
-                        </span>
-                      </td>
-                      <td className="border-b border-card-border/60 py-1.5 text-right">
-                        <span className="inline-flex gap-1">
-                          <SmallButton
-                            disabled={loading}
-                            onClick={() => directFund(fund.fundId, "yes")}
-                            className={
-                              fund.instruction === "yes" ? "border-success text-success" : ""
-                            }
-                          >
-                            Yes
-                          </SmallButton>
-                          <SmallButton
-                            disabled={loading}
-                            onClick={() => directFund(fund.fundId, "no")}
-                            className={fund.instruction === "no" ? "border-error text-error" : ""}
-                          >
-                            No
-                          </SmallButton>
-                          {fund.instruction && (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse">
+                  <tbody>
+                    {directableFunds.map((fund) => (
+                      <tr key={fund.fundId}>
+                        <td className="border-b border-card-border/60 py-1.5 pr-2 text-body-sm text-foreground">
+                          {fund.name}
+                          {fund.tickerSymbol ? (
+                            <span className="ml-1 text-muted">{fund.tickerSymbol}</span>
+                          ) : null}
+                          <span className="ml-2 tabular-nums text-muted">
+                            {fund.votingPower.toLocaleString("en-US")} votes,{" "}
+                            {(fund.unitShare * 100).toFixed(0)}% of units yours
+                          </span>
+                        </td>
+                        <td className="border-b border-card-border/60 py-1.5 text-right">
+                          <span className="inline-flex gap-1">
                             <SmallButton
                               disabled={loading}
-                              onClick={() => directFund(fund.fundId, null)}
+                              onClick={() => directFund(fund.fundId, "yes")}
+                              className={
+                                fund.instruction === "yes" ? "border-success text-success" : ""
+                              }
                             >
-                              Withdraw
+                              Yes
                             </SmallButton>
-                          )}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                            <SmallButton
+                              disabled={loading}
+                              onClick={() => directFund(fund.fundId, "no")}
+                              className={fund.instruction === "no" ? "border-error text-error" : ""}
+                            >
+                              No
+                            </SmallButton>
+                            {fund.instruction && (
+                              <SmallButton
+                                disabled={loading}
+                                onClick={() => directFund(fund.fundId, null)}
+                              >
+                                Withdraw
+                              </SmallButton>
+                            )}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>

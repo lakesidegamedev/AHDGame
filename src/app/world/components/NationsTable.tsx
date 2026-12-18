@@ -257,66 +257,72 @@ export function PlannedNationsTable({
   const countryName = useCountryDisplayName();
   const preset = useActivePreset();
   return (
-    <table className="w-full border-collapse text-body">
-      <thead>
-        <tr>
-          <th scope="col" className={TH}>
-            Nation
-          </th>
-          <th scope="col" className={TH}>
-            Status
-          </th>
-          <th scope="col" className={`${TH} hidden sm:table-cell`}>
-            Government or region
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {hidden.map((row) => {
-          return (
-            <tr key={row.id}>
-              <td className={TD}>
-                <div className="flex items-center gap-2.5">
-                  <CountryFlag country={row.id} size="lg" />
-                  <span className="text-body-lg font-semibold text-muted">
-                    {countryName(row.id)}
-                  </span>
-                </div>
-                <p className="mt-1 text-body-sm text-muted sm:hidden">{row.governmentTypeLabel}</p>
-              </td>
-              <td className={`${TD} whitespace-nowrap text-muted`}>
-                {STATUS_WORD[row.availability.displayState]}
-              </td>
-              <td className={`${TD} hidden text-muted sm:table-cell`}>{row.governmentTypeLabel}</td>
-            </tr>
-          );
-        })}
-        {roadmap.map((country) => {
-          const flagUrl = getCountryFlagUrlForEra(country.id, preset);
-          return (
-            <tr key={country.id}>
-              <td className={TD}>
-                <div className="flex items-center gap-2.5">
-                  <Image
-                    src={flagUrl}
-                    alt={`${country.name} flag`}
-                    width={24}
-                    height={16}
-                    className="inline-block shrink-0 rounded-sm object-cover"
-                    unoptimized={bypassNextImageOptimization(flagUrl)}
-                  />
-                  <span className="text-body-lg font-semibold text-muted">{country.name}</span>
-                </div>
-                <p className="mt-1 text-body-sm text-muted sm:hidden">{country.region}</p>
-              </td>
-              <td className={`${TD} whitespace-nowrap text-muted`}>
-                {country.featured ? "Beta access" : "Planned"}
-              </td>
-              <td className={`${TD} hidden text-muted sm:table-cell`}>{country.region}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-body">
+        <thead>
+          <tr>
+            <th scope="col" className={TH}>
+              Nation
+            </th>
+            <th scope="col" className={TH}>
+              Status
+            </th>
+            <th scope="col" className={`${TH} hidden sm:table-cell`}>
+              Government or region
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {hidden.map((row) => {
+            return (
+              <tr key={row.id}>
+                <td className={TD}>
+                  <div className="flex items-center gap-2.5">
+                    <CountryFlag country={row.id} size="lg" />
+                    <span className="text-body-lg font-semibold text-muted">
+                      {countryName(row.id)}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-body-sm text-muted sm:hidden">
+                    {row.governmentTypeLabel}
+                  </p>
+                </td>
+                <td className={`${TD} whitespace-nowrap text-muted`}>
+                  {STATUS_WORD[row.availability.displayState]}
+                </td>
+                <td className={`${TD} hidden text-muted sm:table-cell`}>
+                  {row.governmentTypeLabel}
+                </td>
+              </tr>
+            );
+          })}
+          {roadmap.map((country) => {
+            const flagUrl = getCountryFlagUrlForEra(country.id, preset);
+            return (
+              <tr key={country.id}>
+                <td className={TD}>
+                  <div className="flex items-center gap-2.5">
+                    <Image
+                      src={flagUrl}
+                      alt={`${country.name} flag`}
+                      width={24}
+                      height={16}
+                      className="inline-block shrink-0 rounded-sm object-cover"
+                      unoptimized={bypassNextImageOptimization(flagUrl)}
+                    />
+                    <span className="text-body-lg font-semibold text-muted">{country.name}</span>
+                  </div>
+                  <p className="mt-1 text-body-sm text-muted sm:hidden">{country.region}</p>
+                </td>
+                <td className={`${TD} whitespace-nowrap text-muted`}>
+                  {country.featured ? "Beta access" : "Planned"}
+                </td>
+                <td className={`${TD} hidden text-muted sm:table-cell`}>{country.region}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }

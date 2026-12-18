@@ -6,6 +6,7 @@ export interface EstablishedGroupTemplate {
   policyArea: string;
   description: string;
   alignedSectorTypes: string[];
+  logoUrl?: string;
 }
 
 const TEMPLATES: Readonly<Partial<Record<string, readonly EstablishedGroupTemplate[]>>> = {

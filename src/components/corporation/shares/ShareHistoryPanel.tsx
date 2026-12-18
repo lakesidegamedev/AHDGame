@@ -81,31 +81,35 @@ function StructureChangeDetail({ entry }: { entry: ShareHistoryEntry }) {
   const ccy = entry.corpCurrencyCode ?? "";
   return (
     <div className="mt-3 grid gap-4 rounded-md border border-card-border/50 bg-card-elevated/40 p-3 md:grid-cols-2">
-      <div>
+      <div className="min-w-0">
         <p className="mb-2 text-body-sm font-medium text-muted">
           Before: {sc.oldTotalShares.toLocaleString("en-US")} shares
           {ccy && ` @ ${sc.oldSharePriceLocal.toLocaleString("en-US")} ${ccy}`}
         </p>
-        <table className="w-full border-collapse">
-          <tbody>
-            {sc.before.map((h, i) => (
-              <HolderRow key={`before-${h.kind}-${h.ownerId ?? "float"}-${i}`} holder={h} />
-            ))}
-          </tbody>
-        </table>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse">
+            <tbody>
+              {sc.before.map((h, i) => (
+                <HolderRow key={`before-${h.kind}-${h.ownerId ?? "float"}-${i}`} holder={h} />
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
-      <div>
+      <div className="min-w-0">
         <p className="mb-2 text-body-sm font-medium text-muted">
           After: {sc.newTotalShares.toLocaleString("en-US")} shares
           {ccy && ` @ ${sc.newSharePriceLocal.toLocaleString("en-US")} ${ccy}`}
         </p>
-        <table className="w-full border-collapse">
-          <tbody>
-            {sc.after.map((h, i) => (
-              <HolderRow key={`after-${h.kind}-${h.ownerId ?? "float"}-${i}`} holder={h} />
-            ))}
-          </tbody>
-        </table>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse">
+            <tbody>
+              {sc.after.map((h, i) => (
+                <HolderRow key={`after-${h.kind}-${h.ownerId ?? "float"}-${i}`} holder={h} />
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

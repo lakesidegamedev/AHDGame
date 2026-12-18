@@ -98,26 +98,28 @@ export function SovereignBondHoldingsPanel({ characterId }: Props) {
         Your contribution to each country&apos;s bond market demand signal.
       </p>
       <AnchorUnitNote className="mt-1" />
-      <table className="mt-3 w-full text-body-sm">
-        <thead className="text-left text-zinc-500">
-          <tr>
-            <th className="py-1">Country</th>
-            <th className="py-1 text-right">Face value</th>
-            <th className="py-1 text-right">Demand +</th>
-          </tr>
-        </thead>
-        <tbody>
-          {holdings.map((h) => (
-            <tr key={h.countryCode} className="border-t border-zinc-100 dark:border-zinc-800">
-              <td className="py-1 font-medium">{h.countryCode}</td>
-              <td className="py-1 text-right tabular-nums">{formatFace(h.faceValue)}</td>
-              <td className="py-1 text-right tabular-nums text-emerald-600">
-                +{h.demandContribution.toFixed(4)}
-              </td>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-body-sm">
+          <thead className="text-left text-zinc-500">
+            <tr>
+              <th className="py-1">Country</th>
+              <th className="py-1 text-right">Face value</th>
+              <th className="py-1 text-right">Demand +</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {holdings.map((h) => (
+              <tr key={h.countryCode} className="border-t border-zinc-100 dark:border-zinc-800">
+                <td className="py-1 font-medium">{h.countryCode}</td>
+                <td className="py-1 text-right tabular-nums">{formatFace(h.faceValue)}</td>
+                <td className="py-1 text-right tabular-nums text-emerald-600">
+                  +{h.demandContribution.toFixed(4)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

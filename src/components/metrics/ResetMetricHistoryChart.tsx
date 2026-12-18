@@ -144,22 +144,24 @@ export function ResetMetricHistoryChart({
       </svg>
       <details className="mt-2 text-body-sm">
         <summary className="cursor-pointer text-muted">View sampled turn values</summary>
-        <table className="mt-2 w-full text-left tabular-nums">
-          <thead>
-            <tr>
-              <th scope="col">Turn</th>
-              <th scope="col">Value</th>
-            </tr>
-          </thead>
-          <tbody>
-            {history.map((point) => (
-              <tr key={point.turn}>
-                <td>{point.turn}</td>
-                <td>{historyValueLabel(metric, countryId, point.value)}</td>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full text-left tabular-nums">
+            <thead>
+              <tr>
+                <th scope="col">Turn</th>
+                <th scope="col">Value</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {history.map((point) => (
+                <tr key={point.turn}>
+                  <td>{point.turn}</td>
+                  <td>{historyValueLabel(metric, countryId, point.value)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </details>
       <div className="flex justify-between gap-4 text-body-sm text-muted">
         <span>

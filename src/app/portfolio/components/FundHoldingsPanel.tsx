@@ -143,111 +143,115 @@ export function FundHoldingsPanel({
         </div>
       ) : (
         <div className="rounded-xl border border-card-border bg-card overflow-hidden shadow-sm">
-          <table className="w-full text-left text-body">
-            <thead className="bg-card-elevated border-b border-card-border text-body font-semibold text-foreground">
-              <tr>
-                <th className="px-4 py-3">Fund</th>
-                <th className="px-4 py-3 text-right">Units</th>
-                <th className="px-4 py-3 text-right hidden sm:table-cell">Avg NAV</th>
-                <th className="px-4 py-3 text-right">Value</th>
-                <th className="px-4 py-3 text-right">P&amp;L</th>
-                <th className="px-4 py-3 w-24" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-card-border">
-              {positions.map((pos) => {
-                const ccy = (pos.anchorCurrencyCode ?? "USD") as CurrencyCode;
-                const adj = legacyAdjFactor(pos);
-                const costBasis =
-                  pos.avgNavAnchor != null ? pos.units * pos.avgNavAnchor * adj : null;
-                const market = (pos.marketValueAnchor ?? 0) * adj;
-                const pnl = costBasis != null && costBasis > 0 ? market - costBasis : null;
-                const pnlPct =
-                  pnl != null && costBasis != null && costBasis > 0
-                    ? (pnl / costBasis) * 100
-                    : null;
-                const isExpanded = expandedFundId === (pos.slug ?? pos.fundId);
-                const fundSlug = pos.slug ?? pos.fundId;
-                const fundDetailHref = stockMarketHref.includes("/stockmarket")
-                  ? stockMarketHref
-                      .replace(/\?.*$/, "")
-                      .replace(/\/stockmarket\/?$/, `/stockmarket/fund/${fundSlug}`)
-                  : `${stockMarketHref.replace(/\?.*$/, "")}/fund/${fundSlug}`;
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-body">
+              <thead className="bg-card-elevated border-b border-card-border text-body font-semibold text-foreground">
+                <tr>
+                  <th className="px-4 py-3">Fund</th>
+                  <th className="px-4 py-3 text-right">Units</th>
+                  <th className="px-4 py-3 text-right hidden sm:table-cell">Avg NAV</th>
+                  <th className="px-4 py-3 text-right">Value</th>
+                  <th className="px-4 py-3 text-right">P&amp;L</th>
+                  <th className="px-4 py-3 w-24" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-card-border">
+                {positions.map((pos) => {
+                  const ccy = (pos.anchorCurrencyCode ?? "USD") as CurrencyCode;
+                  const adj = legacyAdjFactor(pos);
+                  const costBasis =
+                    pos.avgNavAnchor != null ? pos.units * pos.avgNavAnchor * adj : null;
+                  const market = (pos.marketValueAnchor ?? 0) * adj;
+                  const pnl = costBasis != null && costBasis > 0 ? market - costBasis : null;
+                  const pnlPct =
+                    pnl != null && costBasis != null && costBasis > 0
+                      ? (pnl / costBasis) * 100
+                      : null;
+                  const isExpanded = expandedFundId === (pos.slug ?? pos.fundId);
+                  const fundSlug = pos.slug ?? pos.fundId;
+                  const fundDetailHref = stockMarketHref.includes("/stockmarket")
+                    ? stockMarketHref
+                        .replace(/\?.*$/, "")
+                        .replace(/\/stockmarket\/?$/, `/stockmarket/fund/${fundSlug}`)
+                    : `${stockMarketHref.replace(/\?.*$/, "")}/fund/${fundSlug}`;
 
-                return (
-                  <Fragment key={pos.fundId}>
-                    <tr className="hover:bg-card-elevated/40">
-                      <td className="px-4 py-3">
-                        <Link href={fundDetailHref} className="font-semibold hover:text-primary">
-                          <span className="font-mono text-primary text-body-sm mr-2">
-                            {pos.tickerSymbol}
-                          </span>
-                          {pos.name}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums">
-                        {pos.units.toLocaleString("en-US")}
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums hidden sm:table-cell">
-                        {pos.avgNavAnchor != null ? formatAmount(pos.avgNavAnchor * adj, ccy) : "—"}
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums font-medium">
-                        {formatAmount(market, ccy)}
-                      </td>
-                      <td
-                        className={`px-4 py-3 text-right tabular-nums text-body-sm font-semibold ${
-                          pnl != null && pnl >= 0 ? "text-success" : "text-error"
-                        }`}
-                      >
-                        {pnl != null ? (
-                          <>
-                            {pnl >= 0 ? "+" : ""}
-                            {formatAmount(pnl, ccy)}
-                            {pnlPct != null && (
-                              <span className="block text-body-sm opacity-80">
-                                {pnlPct >= 0 ? "+" : ""}
-                                {pnlPct.toFixed(1)}%
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setExpandedFundId(isExpanded ? null : fundSlug)}
-                          className="text-body-sm font-semibold text-primary hover:underline"
+                  return (
+                    <Fragment key={pos.fundId}>
+                      <tr className="hover:bg-card-elevated/40">
+                        <td className="px-4 py-3">
+                          <Link href={fundDetailHref} className="font-semibold hover:text-primary">
+                            <span className="font-mono text-primary text-body-sm mr-2">
+                              {pos.tickerSymbol}
+                            </span>
+                            {pos.name}
+                          </Link>
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          {pos.units.toLocaleString("en-US")}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums hidden sm:table-cell">
+                          {pos.avgNavAnchor != null
+                            ? formatAmount(pos.avgNavAnchor * adj, ccy)
+                            : "—"}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums font-medium">
+                          {formatAmount(market, ccy)}
+                        </td>
+                        <td
+                          className={`px-4 py-3 text-right tabular-nums text-body-sm font-semibold ${
+                            pnl != null && pnl >= 0 ? "text-success" : "text-error"
+                          }`}
                         >
-                          {isExpanded ? "Close" : "Redeem"}
-                        </button>
-                      </td>
-                    </tr>
-                    {isExpanded && pos.currentNav != null && (
-                      <tr>
-                        <td colSpan={6} className="px-4 py-4 bg-card-elevated/30">
-                          <FundTradePanel
-                            fundId={pos.slug ?? pos.fundId}
-                            quotedNav={pos.currentNav}
-                            anchorCurrencyCode={pos.anchorCurrencyCode ?? "USD"}
-                            status={pos.status ?? "active"}
-                            myUnits={pos.units}
-                            myLegacyUnits={pos.legacyUnits ?? pos.units}
-                            defaultMode="redeem"
-                            onSuccess={() => {
-                              setExpandedFundId(null);
-                              void load();
-                            }}
-                          />
+                          {pnl != null ? (
+                            <>
+                              {pnl >= 0 ? "+" : ""}
+                              {formatAmount(pnl, ccy)}
+                              {pnlPct != null && (
+                                <span className="block text-body-sm opacity-80">
+                                  {pnlPct >= 0 ? "+" : ""}
+                                  {pnlPct.toFixed(1)}%
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedFundId(isExpanded ? null : fundSlug)}
+                            className="text-body-sm font-semibold text-primary hover:underline"
+                          >
+                            {isExpanded ? "Close" : "Redeem"}
+                          </button>
                         </td>
                       </tr>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
+                      {isExpanded && pos.currentNav != null && (
+                        <tr>
+                          <td colSpan={6} className="px-4 py-4 bg-card-elevated/30">
+                            <FundTradePanel
+                              fundId={pos.slug ?? pos.fundId}
+                              quotedNav={pos.currentNav}
+                              anchorCurrencyCode={pos.anchorCurrencyCode ?? "USD"}
+                              status={pos.status ?? "active"}
+                              myUnits={pos.units}
+                              myLegacyUnits={pos.legacyUnits ?? pos.units}
+                              defaultMode="redeem"
+                              onSuccess={() => {
+                                setExpandedFundId(null);
+                                void load();
+                              }}
+                            />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

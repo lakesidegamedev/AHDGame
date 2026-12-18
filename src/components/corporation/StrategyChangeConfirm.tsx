@@ -260,112 +260,114 @@ export default function StrategyChangeConfirm({
         </p>
       )}
       {/* Commodity changes table */}
-      <table className="w-full border-collapse">
-        <thead>
-          <tr className="text-body-sm font-semibold text-foreground border-b border-card-border">
-            <th className="text-left py-1 font-semibold">Commodity</th>
-            <th
-              className="text-right py-1 pr-1.5 font-semibold"
-              title="Units produced per 100 units of output, old then new"
-            >
-              Makes
-            </th>
-            <th
-              className="text-right py-1 pr-1.5 font-semibold"
-              title="Units used per 100 units of output, old then new"
-            >
-              Needs
-            </th>
-            <th
-              className="text-right py-1 font-semibold"
-              title="World supply against world demand right now"
-            >
-              World market
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {Array.from(allCommodities.entries()).map(
-            ([commodity, { oldSupply, newSupply, oldDemand, newDemand }]) => {
-              const supplyChanged = oldSupply !== newSupply;
-              const demandChanged = oldDemand !== newDemand;
-              const m = marketData[commodity];
-              const status = m ? getMarketStatus(m.globalSupply, m.globalDemand) : undefined;
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse">
+          <thead>
+            <tr className="text-body-sm font-semibold text-foreground border-b border-card-border">
+              <th className="text-left py-1 font-semibold">Commodity</th>
+              <th
+                className="text-right py-1 pr-1.5 font-semibold"
+                title="Units produced per 100 units of output, old then new"
+              >
+                Makes
+              </th>
+              <th
+                className="text-right py-1 pr-1.5 font-semibold"
+                title="Units used per 100 units of output, old then new"
+              >
+                Needs
+              </th>
+              <th
+                className="text-right py-1 font-semibold"
+                title="World supply against world demand right now"
+              >
+                World market
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from(allCommodities.entries()).map(
+              ([commodity, { oldSupply, newSupply, oldDemand, newDemand }]) => {
+                const supplyChanged = oldSupply !== newSupply;
+                const demandChanged = oldDemand !== newDemand;
+                const m = marketData[commodity];
+                const status = m ? getMarketStatus(m.globalSupply, m.globalDemand) : undefined;
 
-              return (
-                <tr key={commodity} className="text-body-sm border-b border-card-border/30">
-                  <td className="py-0.5 pr-1">
-                    <span className="flex items-center gap-1">
-                      <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-card-elevated text-body-sm font-bold text-muted">
-                        {COMMODITY_ICONS[commodity]}
-                      </span>
-                      <span
-                        className="text-muted truncate max-w-[120px]"
-                        title={COMMODITY_LABELS[commodity]}
-                      >
-                        {COMMODITY_LABELS[commodity]}
-                      </span>
-                    </span>
-                  </td>
-                  <td className="py-0.5 tabular-nums text-right pr-1.5">
-                    {supplyChanged ? (
-                      <span>
-                        <span className="text-muted">{per100(oldSupply)}</span>
-                        <span className="text-muted/50 mx-0.5">→</span>
+                return (
+                  <tr key={commodity} className="text-body-sm border-b border-card-border/30">
+                    <td className="py-0.5 pr-1">
+                      <span className="flex items-center gap-1">
+                        <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-card-elevated text-body-sm font-bold text-muted">
+                          {COMMODITY_ICONS[commodity]}
+                        </span>
                         <span
-                          className={
-                            newSupply > oldSupply
-                              ? "text-blue-400 font-medium"
-                              : newSupply === 0
-                                ? "text-error/70"
-                                : "text-blue-400/60"
-                          }
+                          className="text-muted truncate max-w-[120px]"
+                          title={COMMODITY_LABELS[commodity]}
                         >
-                          {per100(newSupply)}
+                          {COMMODITY_LABELS[commodity]}
                         </span>
                       </span>
-                    ) : oldSupply > 0 ? (
-                      <span className="text-muted/50">{per100(oldSupply)}</span>
-                    ) : (
-                      <span className="text-muted/30">0</span>
-                    )}
-                  </td>
-                  <td className="py-0.5 tabular-nums text-right pr-1.5">
-                    {demandChanged ? (
-                      <span>
-                        <span className="text-muted">{per100(oldDemand)}</span>
-                        <span className="text-muted/50 mx-0.5">→</span>
-                        <span
-                          className={
-                            newDemand > oldDemand
-                              ? "text-amber-400 font-medium"
-                              : newDemand === 0
-                                ? "text-success/70"
-                                : "text-amber-400/60"
-                          }
-                        >
-                          {per100(newDemand)}
+                    </td>
+                    <td className="py-0.5 tabular-nums text-right pr-1.5">
+                      {supplyChanged ? (
+                        <span>
+                          <span className="text-muted">{per100(oldSupply)}</span>
+                          <span className="text-muted/50 mx-0.5">→</span>
+                          <span
+                            className={
+                              newSupply > oldSupply
+                                ? "text-blue-400 font-medium"
+                                : newSupply === 0
+                                  ? "text-error/70"
+                                  : "text-blue-400/60"
+                            }
+                          >
+                            {per100(newSupply)}
+                          </span>
                         </span>
-                      </span>
-                    ) : oldDemand > 0 ? (
-                      <span className="text-muted/50">{per100(oldDemand)}</span>
-                    ) : (
-                      <span className="text-muted/30">0</span>
-                    )}
-                  </td>
-                  <td className="py-0.5 text-right">
-                    {status && (
-                      <span className={`text-body-sm ${STATUS_STYLE[status]}`}>
-                        {STATUS_LABEL[status]}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              );
-            }
-          )}
-        </tbody>
-      </table>
+                      ) : oldSupply > 0 ? (
+                        <span className="text-muted/50">{per100(oldSupply)}</span>
+                      ) : (
+                        <span className="text-muted/30">0</span>
+                      )}
+                    </td>
+                    <td className="py-0.5 tabular-nums text-right pr-1.5">
+                      {demandChanged ? (
+                        <span>
+                          <span className="text-muted">{per100(oldDemand)}</span>
+                          <span className="text-muted/50 mx-0.5">→</span>
+                          <span
+                            className={
+                              newDemand > oldDemand
+                                ? "text-amber-400 font-medium"
+                                : newDemand === 0
+                                  ? "text-success/70"
+                                  : "text-amber-400/60"
+                            }
+                          >
+                            {per100(newDemand)}
+                          </span>
+                        </span>
+                      ) : oldDemand > 0 ? (
+                        <span className="text-muted/50">{per100(oldDemand)}</span>
+                      ) : (
+                        <span className="text-muted/30">0</span>
+                      )}
+                    </td>
+                    <td className="py-0.5 text-right">
+                      {status && (
+                        <span className={`text-body-sm ${STATUS_STYLE[status]}`}>
+                          {STATUS_LABEL[status]}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              }
+            )}
+          </tbody>
+        </table>
+      </div>
 
       {/* Margin estimate */}
       {marginDelta != null && (

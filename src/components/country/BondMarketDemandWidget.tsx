@@ -138,27 +138,29 @@ export function BondMarketDemandWidget({ countryCode, countryLabel }: Props) {
           )}
         </div>
       )}
-      <table className="mt-3 w-full text-body-sm">
-        <tbody>
-          {demand.components.map((c) => (
-            <tr key={c.id} className="border-t border-card-border">
-              <td className="py-1 text-muted">{c.label}</td>
-              <td
-                className={`py-1 text-right tabular-nums ${
-                  c.contribution > 0
-                    ? "text-emerald-600 dark:text-emerald-400"
-                    : c.contribution < 0
-                      ? "text-rose-600 dark:text-rose-400"
-                      : "text-muted"
-                }`}
-              >
-                {c.contribution >= 0 ? "+" : ""}
-                {c.contribution.toFixed(3)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-body-sm">
+          <tbody>
+            {demand.components.map((c) => (
+              <tr key={c.id} className="border-t border-card-border">
+                <td className="py-1 text-muted">{c.label}</td>
+                <td
+                  className={`py-1 text-right tabular-nums ${
+                    c.contribution > 0
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : c.contribution < 0
+                        ? "text-rose-600 dark:text-rose-400"
+                        : "text-muted"
+                  }`}
+                >
+                  {c.contribution >= 0 ? "+" : ""}
+                  {c.contribution.toFixed(3)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

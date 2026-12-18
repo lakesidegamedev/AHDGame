@@ -2,6 +2,7 @@ import { ObjectId, type Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { PoliticalGroup } from "@/lib/db/types/politicalGroup";
 import {
+  billSwayOffersCollection,
   politicalCorporationTargetsCollection,
   politicalGroupContributionsCollection,
   politicalGroupHeadVotesCollection,
@@ -15,6 +16,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { getGameStateCore } from "@/lib/gameState";
 import { findPoliticalGroup, isPoliticalGroupHead } from "./access";
+import { establishedGroupLogoUrl } from "./logos";
 import { loadPacPriceContext, pacLocalPerAnchor } from "./pricing";
 import { anchorToLocalAmount, pacRulesForCountry } from "./rules/config";
 import { votingPowerShares, type ContributionWeight } from "./rules/contributions";
@@ -22,6 +24,165 @@ import { headVoteTally, totalVotingPower, winningHeadCandidate } from "./rules/g
 import { isRestrictedAtTurn } from "./rules/scrutiny";
 import { isSponsoredGroup, partySponsorHead, unionSponsorHead } from "./sponsorControl";
 import { listGroupSwayOffers } from "./commands/sway";
+
+export interface PacRecipientRow {
+  key: string;
+  kind: "character" | "npp" | "candidate";
+  id: string | null;
+  name: string;
+  category: "ad_support" | "ad_oppose" | "lobbying" | "payout";
+  amount: number;
+  count: number;
+  lastTurn: number;
+  detail: string | null;
+  billId: string | null;
+}
+
+export interface PacMoneySummary {
+  totalRaised: number;
+  totalSpent: number;
+  adsSpent: number;
+  lobbyingSpent: number;
+  payoutsPaid: number;
+  pendingOffersTotal: number;
+}
+
+const COMMITTED_SWAY_STATUSES = new Set(["active", "completed", "broken"]);
+
+interface LedgerMoneyInput {
+  type: string;
+  amount: number;
+  turn: number;
+  targetKind?: string | null;
+  targetId?: string | null;
+  targetName?: string | null;
+  candidateId?: string | null;
+  memo?: string | null;
+}
+
+interface SwayMoneyInput {
+  targetKind: "character" | "npp";
+  targetId: string;
+  targetName: string;
+  amount: number;
+  status: string;
+  createdTurn: number;
+  resolvedTurn: number | null;
+  billId: string;
+  billTitle: string;
+}
+
+function summarizePacMoneyFlow(
+  contributionsTotal: number,
+  ledgerRows: readonly LedgerMoneyInput[],
+  swayOffers: readonly SwayMoneyInput[]
+): { summary: PacMoneySummary; recipients: PacRecipientRow[] } {
+  let affiliateIncome = 0;
+  let adsSpent = 0;
+  let payoutsPaid = 0;
+  let lobbyingSpent = 0;
+  let pendingOffersTotal = 0;
+
+  const recipientMap = new Map<string, PacRecipientRow>();
+  const addRecipient = (entry: Omit<PacRecipientRow, "key"> & { key: string }) => {
+    const prev = recipientMap.get(entry.key);
+    if (!prev) {
+      recipientMap.set(entry.key, { ...entry });
+      return;
+    }
+    prev.amount += entry.amount;
+    prev.count += entry.count;
+    if (entry.lastTurn > prev.lastTurn) {
+      prev.lastTurn = entry.lastTurn;
+      if (entry.detail) prev.detail = entry.detail;
+      if (entry.billId) prev.billId = entry.billId;
+    }
+    if (prev.count > 1 && prev.category === "lobbying") {
+      prev.detail = `${prev.count} bills`;
+    }
+  };
+
+  for (const row of ledgerRows) {
+    if (row.type === "npp_affiliate_income") {
+      affiliateIncome += row.amount;
+      continue;
+    }
+    if (row.type === "ad_spend") {
+      adsSpent += row.amount;
+      const isOppose = (row.memo ?? "").toLowerCase().startsWith("oppose");
+      const category = isOppose ? "ad_oppose" : "ad_support";
+      const targetId = row.candidateId ?? row.targetId ?? null;
+      const targetName = row.targetName ?? "Candidate";
+      addRecipient({
+        key: `${category}:${targetId ?? targetName}`,
+        kind: "candidate",
+        id: targetId,
+        name: targetName,
+        category,
+        amount: row.amount,
+        count: 1,
+        lastTurn: row.turn,
+        detail: isOppose ? "Oppose ads" : "Support ads",
+        billId: null,
+      });
+      continue;
+    }
+    if (row.type === "disbursement") {
+      payoutsPaid += row.amount;
+      const targetId = row.targetId ?? null;
+      const targetName = row.targetName ?? "Member";
+      addRecipient({
+        key: `payout:${targetId ?? targetName}`,
+        kind: "character",
+        id: targetId,
+        name: targetName,
+        category: "payout",
+        amount: row.amount,
+        count: 1,
+        lastTurn: row.turn,
+        detail: "Member payout",
+        billId: null,
+      });
+    }
+  }
+
+  for (const offer of swayOffers) {
+    if (offer.status === "pending") {
+      pendingOffersTotal += offer.amount;
+      continue;
+    }
+    if (!COMMITTED_SWAY_STATUSES.has(offer.status)) continue;
+    lobbyingSpent += offer.amount;
+    addRecipient({
+      key: `lobbying:${offer.targetKind}:${offer.targetId}`,
+      kind: offer.targetKind,
+      id: offer.targetId,
+      name: offer.targetName,
+      category: "lobbying",
+      amount: offer.amount,
+      count: 1,
+      lastTurn: offer.resolvedTurn ?? offer.createdTurn,
+      detail: offer.billTitle,
+      billId: offer.billId,
+    });
+  }
+
+  const recipients = [...recipientMap.values()].sort(
+    (a, b) => b.amount - a.amount || b.lastTurn - a.lastTurn
+  );
+
+  return {
+    summary: {
+      totalRaised: contributionsTotal + affiliateIncome,
+      totalSpent: adsSpent + lobbyingSpent + payoutsPaid,
+      adsSpent,
+      lobbyingSpent,
+      payoutsPaid,
+      pendingOffersTotal,
+    },
+    recipients,
+  };
+}
 
 export interface PoliticalGroupSponsor {
   kind: "party" | "union";
@@ -152,7 +313,14 @@ export async function listPoliticalGroupCards(
   const headIds = groups
     .map((group) => group.headCharacterId)
     .filter((id): id is ObjectId => Boolean(id));
-  const [headCharacters, membershipCounts, contributionAgg, viewerMembership] = await Promise.all([
+  const [
+    headCharacters,
+    membershipCounts,
+    contributionRows,
+    ledgerFlowRows,
+    swayOfferRows,
+    viewerMembership,
+  ] = await Promise.all([
     headIds.length
       ? charactersCollection(db)
           .find({ _id: { $in: headIds } }, { projection: { _id: 1, name: 1 } })
@@ -165,16 +333,61 @@ export async function listPoliticalGroupCards(
       ])
       .toArray(),
     politicalGroupContributionsCollection(db)
-      .aggregate<{ _id: ObjectId; total: number; donors: number }>([
-        { $match: { groupId: { $in: groupIds } } },
+      .find(
+        { groupId: { $in: groupIds } },
         {
-          $group: {
-            _id: "$groupId",
-            total: { $sum: "$totalContributed" },
-            donors: { $sum: 1 },
+          projection: {
+            groupId: 1,
+            contributorKind: 1,
+            contributorId: 1,
+            contributorName: 1,
+            totalContributed: 1,
           },
+        }
+      )
+      .sort({ totalContributed: -1 })
+      .toArray(),
+    politicalGroupLedgerCollection(db)
+      .find(
+        {
+          groupId: { $in: groupIds },
+          type: { $in: ["ad_spend", "disbursement", "npp_affiliate_income"] },
         },
-      ])
+        {
+          projection: {
+            groupId: 1,
+            type: 1,
+            amount: 1,
+            turn: 1,
+            targetKind: 1,
+            targetId: 1,
+            targetName: 1,
+            candidateId: 1,
+            memo: 1,
+          },
+        }
+      )
+      .toArray(),
+    billSwayOffersCollection(db)
+      .find(
+        {
+          groupId: { $in: groupIds },
+          status: { $in: ["active", "completed", "broken", "pending"] },
+        },
+        {
+          projection: {
+            groupId: 1,
+            targetKind: 1,
+            targetId: 1,
+            targetName: 1,
+            amount: 1,
+            status: 1,
+            createdTurn: 1,
+            resolvedTurn: 1,
+            billId: 1,
+          },
+        }
+      )
       .toArray(),
     viewerCharacterId
       ? politicalGroupMembershipsCollection(db).findOne(
@@ -185,7 +398,67 @@ export async function listPoliticalGroupCards(
   ]);
   const headById = new Map(headCharacters.map((row) => [row._id.toString(), row.name]));
   const memberCount = new Map(membershipCounts.map((row) => [row._id.toString(), row.count]));
-  const contributionByGroup = new Map(contributionAgg.map((row) => [row._id.toString(), row]));
+  const contributionByGroup = new Map<
+    string,
+    {
+      total: number;
+      donors: number;
+      topDonor: {
+        kind: "character" | "corporation";
+        id: string;
+        name: string;
+        amount: number;
+      } | null;
+    }
+  >();
+  for (const row of contributionRows) {
+    const key = row.groupId.toString();
+    const cur = contributionByGroup.get(key) ?? { total: 0, donors: 0, topDonor: null };
+    cur.total += row.totalContributed;
+    cur.donors += 1;
+    if (!cur.topDonor || row.totalContributed > cur.topDonor.amount) {
+      cur.topDonor = {
+        kind: row.contributorKind,
+        id: row.contributorId.toString(),
+        name: row.contributorName,
+        amount: row.totalContributed,
+      };
+    }
+    contributionByGroup.set(key, cur);
+  }
+  const ledgerByGroup = new Map<string, LedgerMoneyInput[]>();
+  for (const row of ledgerFlowRows) {
+    const key = row.groupId.toString();
+    const list = ledgerByGroup.get(key) ?? [];
+    list.push({
+      type: row.type,
+      amount: row.amount,
+      turn: row.turn,
+      targetKind: row.targetKind ?? null,
+      targetId: row.targetId?.toString() ?? null,
+      targetName: row.targetName ?? null,
+      candidateId: row.candidateId?.toString() ?? null,
+      memo: row.memo ?? null,
+    });
+    ledgerByGroup.set(key, list);
+  }
+  const swayByGroup = new Map<string, SwayMoneyInput[]>();
+  for (const offer of swayOfferRows) {
+    const key = offer.groupId.toString();
+    const list = swayByGroup.get(key) ?? [];
+    list.push({
+      targetKind: offer.targetKind,
+      targetId: offer.targetId.toString(),
+      targetName: offer.targetName,
+      amount: offer.amount,
+      status: offer.status,
+      createdTurn: offer.createdTurn,
+      resolvedTurn: offer.resolvedTurn ?? null,
+      billId: offer.billId.toString(),
+      billTitle: "",
+    });
+    swayByGroup.set(key, list);
+  }
   const [currentTurn, sponsorData] = await Promise.all([
     getGameStateCore(db).then((state) => state?.currentTurn ?? 0),
     loadPoliticalGroupSponsors(db, groups),
@@ -193,8 +466,26 @@ export async function listPoliticalGroupCards(
   const sponsorsByGroup = sponsorData.sponsors;
   return groups.map((group) => {
     const rules = pacRulesForCountry(group.countryId);
+    const gid = group._id.toString();
+    const contribStats = contributionByGroup.get(gid);
+    const flow = summarizePacMoneyFlow(
+      contribStats?.total ?? 0,
+      ledgerByGroup.get(gid) ?? [],
+      swayByGroup.get(gid) ?? []
+    );
+    const topRecipient = flow.recipients[0]
+      ? {
+          kind: flow.recipients[0].kind,
+          id: flow.recipients[0].id,
+          name: flow.recipients[0].name,
+          category: flow.recipients[0].category,
+          amount: flow.recipients[0].amount,
+        }
+      : null;
     return {
-      id: group._id.toString(),
+      id: gid,
+      sourceKey: group.sourceKey,
+      logoUrl: establishedGroupLogoUrl(group.sourceKey, group.name),
       name: group.name,
       kind: group.kind,
       policyArea: group.policyArea,
@@ -211,10 +502,14 @@ export async function listPoliticalGroupCards(
         ? (headById.get(group.headCharacterId.toString()) ?? null)
         : null,
       headHref: group.headCharacterId ? `/character/${group.headCharacterId.toString()}` : null,
-      sponsor: sponsorsByGroup.get(group._id.toString()) ?? null,
-      memberCount: memberCount.get(group._id.toString()) ?? 0,
-      donorCount: contributionByGroup.get(group._id.toString())?.donors ?? 0,
-      votingPower: contributionByGroup.get(group._id.toString())?.total ?? 0,
+      sponsor: sponsorsByGroup.get(gid) ?? null,
+      memberCount: memberCount.get(gid) ?? 0,
+      donorCount: contribStats?.donors ?? 0,
+      votingPower: contribStats?.total ?? 0,
+      totalRaised: flow.summary.totalRaised,
+      totalSpent: flow.summary.totalSpent,
+      topDonor: contribStats?.topDonor ?? null,
+      topRecipient,
       isMember: Boolean(viewerMembership?.groupId.equals(group._id)),
       isHead: viewerCharacterId ? isPoliticalGroupHead(group, viewerCharacterId) : false,
       sponsored: isSponsoredGroup(group.kind),
@@ -233,6 +528,7 @@ export async function getPoliticalGroupDetail(
     contributions,
     memberships,
     ledger,
+    moneyFlowLedger,
     headVotes,
     viewerMembershipAny,
     myCorporations,
@@ -252,6 +548,26 @@ export async function getPoliticalGroupDetail(
       .find({ groupId: group._id })
       .sort({ createdAt: -1 })
       .limit(120)
+      .toArray(),
+    politicalGroupLedgerCollection(db)
+      .find(
+        {
+          groupId: group._id,
+          type: { $in: ["ad_spend", "disbursement", "npp_affiliate_income"] },
+        },
+        {
+          projection: {
+            type: 1,
+            amount: 1,
+            turn: 1,
+            targetKind: 1,
+            targetId: 1,
+            targetName: 1,
+            candidateId: 1,
+            memo: 1,
+          },
+        }
+      )
       .toArray(),
     politicalGroupHeadVotesCollection(db).find({ groupId: group._id }).toArray(),
     viewerCharacterId
@@ -406,10 +722,26 @@ export async function getPoliticalGroupDetail(
     }
   }
 
+  const moneyFlow = summarizePacMoneyFlow(
+    totalPower,
+    moneyFlowLedger.map((entry) => ({
+      type: entry.type,
+      amount: entry.amount,
+      turn: entry.turn,
+      targetKind: entry.targetKind ?? null,
+      targetId: entry.targetId?.toString() ?? null,
+      targetName: entry.targetName ?? null,
+      candidateId: entry.candidateId?.toString() ?? null,
+      memo: entry.memo ?? null,
+    })),
+    swayOffers
+  );
+
   return {
     group: {
       id: group._id.toString(),
       sourceKey: group.sourceKey,
+      logoUrl: establishedGroupLogoUrl(group.sourceKey, group.name),
       name: group.name,
       kind: group.kind,
       policyArea: group.policyArea,
@@ -484,6 +816,8 @@ export async function getPoliticalGroupDetail(
         }
       : null,
     swayOffers,
+    moneySummary: moneyFlow.summary,
+    recipients: moneyFlow.recipients,
     contributions: contributions.map((entry) => ({
       kind: entry.contributorKind,
       id: entry.contributorId.toString(),

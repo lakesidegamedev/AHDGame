@@ -25,14 +25,17 @@ export async function syncCountryPoliticalGroups(
       updateOne: {
         filter: { sourceKey },
         update: {
-          $setOnInsert: {
-            sourceKey,
+          $set: {
             name: template.name,
-            countryId,
-            kind: "established" as const,
             policyArea: template.policyArea,
             description: template.description,
             alignedSectorTypes: template.alignedSectorTypes,
+            updatedAt: now,
+          },
+          $setOnInsert: {
+            sourceKey,
+            countryId,
+            kind: "established" as const,
             headCharacterId: null,
             treasury: 0,
             actionBudget: rules.defaultActionBudget,
@@ -40,7 +43,6 @@ export async function syncCountryPoliticalGroups(
             scrutiny: 0,
             unallocatedReceipts: 0,
             createdAt: now,
-            updatedAt: now,
           },
         },
         upsert: true,

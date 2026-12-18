@@ -472,99 +472,102 @@ export default async function PartyPrimaryStatePage({ params }: PageProps) {
             {hasVoted ? "Actual votes + delegates" : "Pre-vote projection"}
           </span>
         </div>
-        <table className="w-full text-body">
-          <thead>
-            <tr className="border-b border-card-border bg-background text-left text-body font-semibold text-foreground">
-              <th className="px-3 py-2">#</th>
-              <th className="px-3 py-2">Candidate</th>
-              <th className="px-3 py-2">Projection</th>
-              <th className="px-3 py-2 text-right">Votes</th>
-              <th className="px-3 py-2 text-right">Vote %</th>
-              <th
-                className="px-3 py-2 text-right"
-                title={`If this state voted right now, ${
-                  allocationMethod === "WTA"
-                    ? "winner-take-all gives the leader every delegate"
-                    : "proportional allocation splits delegates above the 15% viability threshold"
-                }.`}
-              >
-                {hasVoted ? "Delegates" : "Proj. Del."}
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-card-border">
-            {rows.map((r, i) => {
-              const barPct = maxProjectionPct > 0 ? (r.projectionPct / maxProjectionPct) * 100 : 0;
-              const color = colorForCandidate(r.candidate._id.toString());
-              const stateDelegateCell = hasVoted
-                ? r.delegates > 0
-                  ? r.delegates
-                  : "—"
-                : r.projectedStateDelegates > 0
-                  ? r.projectedStateDelegates
-                  : "—";
-              return (
-                <tr key={r.candidate._id.toString()}>
-                  <td className="px-3 py-2.5">
-                    <span
-                      className={`tabular-nums font-medium ${i === 0 ? "text-yellow-400" : "text-muted"}`}
-                    >
-                      {i + 1}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <Link
-                      href={
-                        r.candidate.isNPP
-                          ? `/politicians/npp/${r.candidate.nppId}`
-                          : `/character/${r.candidate.characterId}`
-                      }
-                      className="font-semibold hover:text-primary transition-colors"
-                    >
-                      {r.candidate.characterName}
-                    </Link>
-                    {r.candidate.isNPP && (
-                      <span className="ml-2 rounded bg-purple-500/20 px-1.5 py-0.5 text-body-sm text-purple-400">
-                        <NppAbbr />
-                      </span>
-                    )}
-                    {r.candidate.primaryCampaignState === stateId && (
-                      <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-body-sm text-amber-400">
-                        📍 camped
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2.5 min-w-[120px]">
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 h-2 rounded-full bg-card-border overflow-hidden">
-                        <div
-                          className="h-full rounded-full"
-                          style={{ width: `${barPct}%`, backgroundColor: color }}
-                        />
-                      </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-body">
+            <thead>
+              <tr className="border-b border-card-border bg-background text-left text-body font-semibold text-foreground">
+                <th className="px-3 py-2">#</th>
+                <th className="px-3 py-2">Candidate</th>
+                <th className="px-3 py-2">Projection</th>
+                <th className="px-3 py-2 text-right">Votes</th>
+                <th className="px-3 py-2 text-right">Vote %</th>
+                <th
+                  className="px-3 py-2 text-right"
+                  title={`If this state voted right now, ${
+                    allocationMethod === "WTA"
+                      ? "winner-take-all gives the leader every delegate"
+                      : "proportional allocation splits delegates above the 15% viability threshold"
+                  }.`}
+                >
+                  {hasVoted ? "Delegates" : "Proj. Del."}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-card-border">
+              {rows.map((r, i) => {
+                const barPct =
+                  maxProjectionPct > 0 ? (r.projectionPct / maxProjectionPct) * 100 : 0;
+                const color = colorForCandidate(r.candidate._id.toString());
+                const stateDelegateCell = hasVoted
+                  ? r.delegates > 0
+                    ? r.delegates
+                    : "—"
+                  : r.projectedStateDelegates > 0
+                    ? r.projectedStateDelegates
+                    : "—";
+                return (
+                  <tr key={r.candidate._id.toString()}>
+                    <td className="px-3 py-2.5">
                       <span
-                        className="tabular-nums text-body-sm w-10 text-right shrink-0"
-                        style={{ color }}
-                        title={`Projected: ~${Math.round(r.projectionScore).toLocaleString()} votes`}
+                        className={`tabular-nums font-medium ${i === 0 ? "text-yellow-400" : "text-muted"}`}
                       >
-                        {r.projectionPct.toFixed(1)}%
+                        {i + 1}
                       </span>
-                    </div>
-                  </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums text-body-sm">
-                    {r.votes > 0 ? r.votes.toLocaleString() : "—"}
-                  </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">
-                    {r.votes > 0 ? `${r.votePct.toFixed(1)}%` : "—"}
-                  </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums font-semibold">
-                    {stateDelegateCell}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <Link
+                        href={
+                          r.candidate.isNPP
+                            ? `/politicians/npp/${r.candidate.nppId}`
+                            : `/character/${r.candidate.characterId}`
+                        }
+                        className="font-semibold hover:text-primary transition-colors"
+                      >
+                        {r.candidate.characterName}
+                      </Link>
+                      {r.candidate.isNPP && (
+                        <span className="ml-2 rounded bg-purple-500/20 px-1.5 py-0.5 text-body-sm text-purple-400">
+                          <NppAbbr />
+                        </span>
+                      )}
+                      {r.candidate.primaryCampaignState === stateId && (
+                        <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-body-sm text-amber-400">
+                          📍 camped
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 min-w-[120px]">
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 h-2 rounded-full bg-card-border overflow-hidden">
+                          <div
+                            className="h-full rounded-full"
+                            style={{ width: `${barPct}%`, backgroundColor: color }}
+                          />
+                        </div>
+                        <span
+                          className="tabular-nums text-body-sm w-10 text-right shrink-0"
+                          style={{ color }}
+                          title={`Projected: ~${Math.round(r.projectionScore).toLocaleString()} votes`}
+                        >
+                          {r.projectionPct.toFixed(1)}%
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-body-sm">
+                      {r.votes > 0 ? r.votes.toLocaleString() : "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">
+                      {r.votes > 0 ? `${r.votePct.toFixed(1)}%` : "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-right tabular-nums font-semibold">
+                      {stateDelegateCell}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
         {!hasVoted && stateDelegates > 0 && (
           <div className="border-t border-card-border bg-background/40 px-4 py-2 text-body-sm text-muted/80">
             <strong className="text-foreground/80">Proj. Del.</strong> applies this state&apos;s
