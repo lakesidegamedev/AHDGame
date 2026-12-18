@@ -29,7 +29,10 @@ export const newReceiptChunk = (id: string, payload: Binary | string): ReceiptCh
 };
 const chunkBytes = (payload: Binary | string): Buffer => {
   if (typeof payload === "string") return Buffer.from(payload, "base64");
-  if (payload instanceof Binary) return Buffer.from(payload.buffer);
+  if (payload instanceof Binary) {
+    const raw = payload.buffer;
+    return Buffer.isBuffer(raw) ? raw : Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
+  }
   // The in-memory DB copies BSON values as plain objects in tests.
   const copied = payload as { buffer?: Record<string, number> };
   if (copied.buffer && typeof copied.buffer === "object")
@@ -56,6 +59,79 @@ function isDuplicateChunkError(error: unknown): boolean {
         !!write && typeof write === "object" && "code" in write && write.code === 11000
     );
   return "code" in error && error.code === 11000;
+}
+
+export function createReceiptChunkFlusher(
+  writeBatch: ((chunks: ReceiptChunk[]) => Promise<void>) | undefined,
+  stageBatchCount: number,
+  stageBatchBytes: number,
+  stageLanes: number
+) {
+  const completed: ReceiptChunk[] = [];
+  let completedHead = 0;
+  let completedBytes = 0;
+  const flushes = new Set<Promise<void>>();
+  let writeFailure: { error: unknown } | undefined;
+  const chunkSize = ({ payload }: ReceiptChunk) =>
+    typeof payload === "string" ? Buffer.byteLength(payload) : payload.length();
+  const takeFlushBatch = () => {
+    const start = completedHead;
+    let end = start;
+    let bytes = 0;
+    const limit = Math.min(completed.length, start + stageBatchCount);
+    while (end < limit) {
+      const size = chunkSize(completed[end]!);
+      if (end > start && bytes + size > RECEIPT_WRITE_MAX_BATCH_BYTES) break;
+      bytes += size;
+      end++;
+    }
+    const batch = completed.slice(start, end);
+    completedHead = end;
+    if (completedHead >= completed.length) {
+      completed.length = 0;
+      completedHead = 0;
+    } else if (completedHead >= 64 && completedHead * 2 >= completed.length) {
+      completed.splice(0, completedHead);
+      completedHead = 0;
+    }
+    completedBytes = Math.max(0, completedBytes - bytes);
+    return batch;
+  };
+  const flush = async (minimumCount: number, minimumBytes = 0) => {
+    if (!writeBatch) return;
+    while (
+      completed.length - completedHead > 0 &&
+      (completed.length - completedHead >= minimumCount || completedBytes >= minimumBytes) &&
+      !writeFailure
+    ) {
+      if (flushes.size >= stageLanes) {
+        await Promise.race(flushes);
+        continue;
+      }
+      const batch = takeFlushBatch();
+      const job: Promise<void> = Promise.resolve()
+        .then(() => writeBatch(batch))
+        .catch((error: unknown) => {
+          writeFailure ??= { error };
+        })
+        .finally(() => {
+          flushes.delete(job);
+        });
+      flushes.add(job);
+    }
+  };
+  const push = async (chunk: ReceiptChunk, size: number) => {
+    if (!writeBatch || writeFailure) return;
+    completed.push(chunk);
+    completedBytes += size;
+    if (completed.length - completedHead >= stageBatchCount || completedBytes >= stageBatchBytes)
+      await flush(stageBatchCount, stageBatchBytes);
+  };
+  const drain = async () => {
+    await flush(1, 1);
+    await Promise.all(flushes);
+  };
+  return { push, drain, failure: () => writeFailure };
 }
 
 /** All chunks land before the caller atomically claims the complete manifest. */

@@ -1,4 +1,77 @@
 import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
+import { bankMayManageFunds } from "./sponsorship/rules/eligibility";
+import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
+
+export async function loadAcceptedPickedStockManagers(
+  db: Db,
+  dueFunds: IndexFund[]
+): Promise<Set<string>> {
+  const pickedSponsorIds = [
+    ...new Map(
+      dueFunds
+        .filter((fund) => fund.mandate?.mode === "picked_stocks" && fund.sponsorCorporationId)
+        .map((fund) => [String(fund.sponsorCorporationId), fund.sponsorCorporationId!])
+    ).values(),
+  ];
+  const acceptedManagers = new Set<string>();
+  if (pickedSponsorIds.length > 0) {
+    const managers = await corporationsCollection<{
+      _id: ObjectId;
+      bankCharter?: Corporation["bankCharter"];
+    }>(db)
+      .find({ _id: { $in: pickedSponsorIds } }, { projection: { bankCharter: 1 } })
+      .toArray();
+    for (const manager of managers) {
+      if (bankMayManageFunds(manager.bankCharter)) acceptedManagers.add(String(manager._id));
+    }
+  }
+  return acceptedManagers;
+}
+
+export async function flushConstituentWrites(
+  db: Db,
+  constituentWrites: AnyBulkWriteOperation<IndexFund>[],
+  settledFunds: Map<string, IndexFund>,
+  dirtyFunds: Set<string>,
+  rebalancedFundIds: Set<string>,
+  updatedRebalanceFunds: Map<string, IndexFund>,
+  errors: string[]
+): Promise<void> {
+  if (constituentWrites.length === 0) return;
+  const markFailed = (id: ObjectId, message: string) => {
+    const key = String(id);
+    dirtyFunds.add(key);
+    rebalancedFundIds.delete(key);
+    updatedRebalanceFunds.delete(key);
+    const slug = settledFunds.get(key)?.slug ?? key;
+    errors.push(`Fund ${slug} rebalance: ${message}`);
+  };
+  try {
+    await indexFundsCollection<IndexFund>(db).bulkWrite(constituentWrites, { ordered: false });
+  } catch (err) {
+    const fallbackMessage = err instanceof Error ? err.message : String(err);
+    const writeErrors =
+      err &&
+      typeof err === "object" &&
+      "writeErrors" in err &&
+      Array.isArray((err as { writeErrors?: unknown[] }).writeErrors)
+        ? (err as { writeErrors: Array<{ index?: number; errmsg?: string }> }).writeErrors
+        : null;
+    if (writeErrors && writeErrors.length > 0) {
+      for (const we of writeErrors) {
+        const op = typeof we.index === "number" ? constituentWrites[we.index] : undefined;
+        if (!op || !("updateOne" in op)) continue;
+        markFailed((op.updateOne.filter as { _id: ObjectId })._id, we.errmsg ?? fallbackMessage);
+      }
+      return;
+    }
+    for (const op of constituentWrites) {
+      if (!("updateOne" in op)) continue;
+      markFailed((op.updateOne.filter as { _id: ObjectId })._id, fallbackMessage);
+    }
+  }
+}
+
 import { loadActiveWaiverIds, resolveDueListingPetitions } from "./petitions/service";
 import { bankFundAcceptsSubscriptions } from "./managerEligibility";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
@@ -8,8 +81,7 @@ import {
   executeFundShareBuys,
   type FundShareBuyBatch,
 } from "./fundFloatBuyExecution";
-import { ObjectId } from "mongodb";
-import type { Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
 import type {
   IndexFund,
@@ -20,7 +92,11 @@ import {
   getFundById,
   updateFundConstituents,
   updateFundHoldings,
+  updateFundNav,
+  updateFundNavsBulk,
+  setFundStatus,
   insertFundTransaction,
+  type FundNavUpdate,
 } from "@/lib/indexFunds/fundQueries";
 import {
   buildIndexFundTargetConstituents,
@@ -287,6 +363,7 @@ export type FundRebalanceReads = {
   resolveSellTurn?: () => Promise<number>;
   resolveSellRates?: () => Promise<Map<CurrencyCode, number>>;
   openBids?: ShareOrder[];
+  pickedStocksAccepted?: boolean;
 };
 
 export async function executeFundTargetFloatTrades(
@@ -303,7 +380,10 @@ export async function executeFundTargetFloatTrades(
   sells: number;
   plan: ReturnType<typeof planFundTargetRebalance>;
 } | null> {
-  if (fund.mandate?.mode === "picked_stocks" && !(await bankFundAcceptsSubscriptions(db, fund)))
+  if (
+    fund.mandate?.mode === "picked_stocks" &&
+    !(shared?.pickedStocksAccepted ?? (await bankFundAcceptsSubscriptions(db, fund)))
+  )
     return null;
   const bondPrincipalAnchor =
     shared?.bondPrincipalAnchor ?? (await sumFundBondHoldingsValueAnchor(db, fund, exchangeRates));
@@ -625,7 +705,10 @@ export async function finalizeFundTargetQuotes(
   const openBids =
     shared?.openBids ??
     (await shareOrdersCollection(db)
-      .find({ placerFundId: fund._id, type: "buy", status: "open" })
+      .find(
+        { placerFundId: fund._id, type: "buy", status: "open" },
+        { projection: { placerFundId: 1, corporationId: 1, createdAt: 1, escrowAnchor: 1 } }
+      )
       .toArray());
   const cancelled = await cancelTargetBids(
     db,
@@ -814,10 +897,19 @@ export async function rebalanceConstituents(
   /** A7 part 2: corporations holding a committee waiver this turn. */
   waivedIds?: Set<string>,
   /** When given, the rebalance record is appended here for one bulk insert by the caller. */
-  txSink?: Omit<IndexFundTransaction, "_id">[]
+  txSink?: Omit<IndexFundTransaction, "_id">[],
+  /** Optional batch sinks and preloaded eligibility for the cron pass. */
+  batch?: {
+    constituentWriteSink?: AnyBulkWriteOperation<IndexFund>[];
+    pickedStocksAccepted?: boolean;
+    updatedFundSink?: Map<string, IndexFund>;
+  }
 ): Promise<RebalanceOutcome> {
   const definition = resolveFundMandate(fund);
-  if (definition.mode === "picked_stocks" && !(await bankFundAcceptsSubscriptions(db, fund)))
+  if (
+    definition.mode === "picked_stocks" &&
+    !(batch?.pickedStocksAccepted ?? (await bankFundAcceptsSubscriptions(db, fund)))
+  )
     return NO_REBALANCE;
   if (definition.kind === "bond") return NO_REBALANCE;
   const removed = findRemovedConstituentHoldings({ ...fund, ...definition }, corps);
@@ -861,7 +953,22 @@ export async function rebalanceConstituents(
           ]
         : [];
     });
-    await updateFundConstituents(db, fund._id, targets, new Date(), [], definition);
+    const now = new Date();
+    const updatedFields = {
+      targetConstituents: targets,
+      lastRebalancedAt: now,
+      listingFailureStreaks: [] as NonNullable<IndexFund["listingFailureStreaks"]>,
+      mandate: definition,
+      updatedAt: now,
+    };
+    if (batch?.constituentWriteSink) {
+      batch.constituentWriteSink.push({
+        updateOne: { filter: { _id: fund._id }, update: { $set: updatedFields } },
+      });
+    } else {
+      await updateFundConstituents(db, fund._id, targets, now, [], definition);
+    }
+    batch?.updatedFundSink?.set(fund._id.toString(), { ...fund, ...updatedFields });
     return { ...NO_REBALANCE, rebalanced: true };
   }
 
@@ -909,14 +1016,29 @@ export async function rebalanceConstituents(
       failures: s.failures,
     }));
 
-  await updateFundConstituents(
-    db,
-    fund._id,
+  const now = new Date();
+  const updatedFields = {
     targetConstituents,
-    new Date(),
+    lastRebalancedAt: now,
     listingFailureStreaks,
-    definition
-  );
+    mandate: definition,
+    updatedAt: now,
+  };
+  if (batch?.constituentWriteSink) {
+    batch.constituentWriteSink.push({
+      updateOne: { filter: { _id: fund._id }, update: { $set: updatedFields } },
+    });
+  } else {
+    await updateFundConstituents(
+      db,
+      fund._id,
+      targetConstituents,
+      now,
+      listingFailureStreaks,
+      definition
+    );
+  }
+  fund = { ...fund, ...updatedFields };
 
   // Divest what ran out of grace. `findRemovedConstituentHoldings` cannot see
   // these: a delisted corp is still mechanically eligible, so without this it
@@ -941,9 +1063,12 @@ export async function rebalanceConstituents(
         note: `Delisted for failing listing standards. ${reasons.join(" ")}`.trim(),
         corporationIds: delistedHoldings.map((h) => h.corporationId),
       });
-      fund = (await getFundById(db, fund._id)) ?? fund;
+      const reloaded = await getFundById(db, fund._id);
+      if (reloaded) fund = { ...reloaded, ...updatedFields };
     }
   }
+
+  batch?.updatedFundSink?.set(fund._id.toString(), fund);
 
   const rebalanceRecord: Omit<IndexFundTransaction, "_id"> = {
     fundId: fund._id,
@@ -986,6 +1111,90 @@ export async function resolveListingWaivers(
     return loadActiveWaiverIds(db, turn);
   if (waivers.status === "rejected") throw waivers.reason;
   return waivers.value;
+}
+
+export type NavPreparation =
+  | {
+      kind: "ready";
+      fund: IndexFund;
+      bondPrincipalAnchor: number;
+      queuedUnits: number;
+      warning?: string;
+      navUpdate: FundNavUpdate;
+      markedHoldings?: IndexFund["holdings"];
+      statusChange?: { status: IndexFund["status"]; reason?: IndexFund["pauseReason"] };
+    }
+  | { kind: "collapsed"; error: string }
+  | { kind: "error"; error: string };
+
+/** Persist NAV updates for Pass 1a funds via unordered bulkWrite with per-fund fallback. */
+export async function publishReadyFundNavs(
+  db: Db,
+  prepared: NavPreparation[]
+): Promise<NavPreparation[]> {
+  const ready = prepared.flatMap((p) => (p.kind === "ready" ? [p] : []));
+  if (ready.length === 0) return prepared;
+  const failed = new Map<string, string>();
+  try {
+    if (ready.some((p) => p.markedHoldings)) {
+      const now = new Date();
+      await indexFundsCollection<IndexFund>(db).bulkWrite(
+        ready.map((p) => ({
+          updateOne: {
+            filter: { _id: p.fund._id },
+            update: {
+              $set: {
+                quotedNav: p.navUpdate.quotedNav,
+                backingRatio: p.navUpdate.backingRatio,
+                updatedAt: now,
+                ...(p.markedHoldings ? { holdings: p.markedHoldings } : {}),
+              },
+            },
+          },
+        })),
+        { ordered: false }
+      );
+    } else {
+      await updateFundNavsBulk(
+        db,
+        ready.map((p) => ({ fundId: p.fund._id, update: p.navUpdate }))
+      );
+    }
+  } catch {
+    await Promise.all(
+      ready.map(async (p) => {
+        try {
+          if (p.markedHoldings) {
+            await updateFundHoldings(db, p.fund._id, p.markedHoldings);
+          }
+          await updateFundNav(db, p.fund._id, p.navUpdate);
+        } catch (err) {
+          failed.set(p.fund._id.toString(), err instanceof Error ? err.message : String(err));
+        }
+      })
+    );
+  }
+  const statusFailed = new Map<string, string>();
+  await Promise.all(
+    ready.map(async (p) => {
+      if (!p.statusChange || failed.has(p.fund._id.toString())) return;
+      try {
+        if (p.statusChange.reason) {
+          await setFundStatus(db, p.fund._id, p.statusChange.status, p.statusChange.reason);
+        } else {
+          await setFundStatus(db, p.fund._id, p.statusChange.status);
+        }
+      } catch (err) {
+        statusFailed.set(p.fund._id.toString(), err instanceof Error ? err.message : String(err));
+      }
+    })
+  );
+  return prepared.map((p): NavPreparation => {
+    if (p.kind !== "ready") return p;
+    const id = p.fund._id.toString();
+    const message = failed.get(id) ?? statusFailed.get(id);
+    return message === undefined ? p : { kind: "error", error: `Fund ${p.fund.slug}: ${message}` };
+  });
 }
 
 export async function refreshFeeBondPrincipal(
