@@ -691,6 +691,7 @@ export function ActiveCharterPanel({
           <RecapitalizePanel
             corporationId={data.corporation.id}
             currency={charter.currency}
+            treasuryAvailable={data.corporation.liquidCapital}
             cashReserves={charter.cashReserves}
             sovereignTreasuryMarkValue={charter.sovereignTreasuryMarkValue ?? 0}
             requiredReservesAmount={charter.requiredReserves}

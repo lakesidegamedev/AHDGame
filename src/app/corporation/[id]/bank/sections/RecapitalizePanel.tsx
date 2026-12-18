@@ -21,6 +21,7 @@ import { apiErrorText } from "@/lib/errors/catalog";
 export function RecapitalizePanel({
   corporationId,
   currency,
+  treasuryAvailable,
   cashReserves,
   requiredReservesAmount,
   withdrawable,
@@ -35,6 +36,8 @@ export function RecapitalizePanel({
 }: {
   corporationId: string;
   currency: CurrencyCode;
+  /** Holding company cash, the source of a capital injection. */
+  treasuryAvailable: number;
   cashReserves: number;
   requiredReservesAmount: number;
   withdrawable: number;
@@ -108,7 +111,7 @@ export function RecapitalizePanel({
       }
       showToast(
         direction === "in"
-          ? `Posted ${formatBankMoney(a, currency)}: it now stands behind depositors and lifts the capital ratio toward the ${minPercent}% minimum.`
+          ? `Posted ${formatBankMoney(a, currency)} from the corporation treasury: it now stands behind depositors and lifts the capital ratio toward the ${minPercent}% minimum.`
           : `Withdrew ${formatBankMoney(a, currency)} to the treasury: only cash above the reserve requirement can leave, and only while capital clears the ${minPercent}% minimum.`,
         "success"
       );
@@ -125,10 +128,11 @@ export function RecapitalizePanel({
     <BankPanel kind="ceoControl" title="Capital adequacy">
       <div className="space-y-2 py-1.5">
         <p className="text-body-sm text-muted">
-          The supervisor requires your own cash, after every borrowed claim on it, to cover at least{" "}
-          {minPercent}% of the loan book plus your own investments. Money moved here crosses into
-          the bank and stands behind the depositors. It can only come back out of reserves the bank
-          holds above its requirement, and only while the supervisor rates it adequate.
+          The supervisor requires the corporation&apos;s own cash, after every borrowed claim on it,
+          to cover at least {minPercent}% of the loan book plus the bank&apos;s own investments.
+          Money moved here comes out of the corporation&apos;s treasury, crosses into the bank and
+          stands behind the depositors. It can only come back out of reserves the bank holds above
+          its requirement, and only while the supervisor rates it adequate.
         </p>
         <p className="text-body-sm text-muted">
           Falling below {minPercent}% starts a {turnsToHours(RECAP_GRACE_TURNS)} clock to post
@@ -225,6 +229,9 @@ export function RecapitalizePanel({
                 </SmallButton>
               )}
             </div>
+            <p className="text-caption text-muted">
+              {`Source: the corporation's treasury. Available: ${formatBankMoney(treasuryAvailable, currency)}.`}
+            </p>
             <div className="mt-4 border-t border-card-border/70 pt-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-body-sm font-medium text-foreground">
