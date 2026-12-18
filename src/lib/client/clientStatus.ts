@@ -43,6 +43,7 @@ import {
 import type { CountryId } from "@/lib/constants/countries";
 
 import { buildTurnBriefing } from "@/lib/client/turnBriefing";
+import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
 import { loadWidgetExtras } from "@/lib/client/widgetExtras";
 import { buildWidgetPerTurn, type WidgetPerTurn } from "@/lib/client/widgetFigures";
 import { getRoundedPublicMarketCap } from "@/lib/corporations/marketQuote";
@@ -104,6 +105,8 @@ export async function handleClientStatus(request: Request) {
             activeCharacterId: 1,
             activeCharacterType: 1,
             activeImperialCharacterId: 1,
+            discordId: 1,
+            discordAvatar: 1,
             ...(includeWidgetExtras ? { notificationPreferences: 1 } : {}),
           },
         }
@@ -330,7 +333,7 @@ export async function handleClientStatus(request: Request) {
       return NextResponse.json(
         {
           name: imperial.name,
-          avatarUrl: imperial.avatarUrl,
+          avatarUrl: resolveCharacterAvatarUrl(imperial, user) ?? undefined,
           actions: 0,
           funds: 0,
           campaignFundsStored: 0,
@@ -400,7 +403,7 @@ export async function handleClientStatus(request: Request) {
           id: character._id.toString(),
           characterId: character._id.toString(),
           name: character.name,
-          avatarUrl: character.avatarUrl,
+          avatarUrl: resolveCharacterAvatarUrl(character, user) ?? undefined,
           actions: character.actions,
           actionCap: minimalActionCap,
           hoardThreshold: minimalHoardThreshold,
@@ -932,7 +935,7 @@ export async function handleClientStatus(request: Request) {
       id: character._id.toString(),
       characterId: character._id.toString(),
       name: character.name,
-      avatarUrl: character.avatarUrl,
+      avatarUrl: resolveCharacterAvatarUrl(character, user) ?? undefined,
       actions: character.actions,
       actionCap,
       hoardThreshold,
