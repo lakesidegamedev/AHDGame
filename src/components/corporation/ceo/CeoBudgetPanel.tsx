@@ -111,7 +111,7 @@ interface CeoBudgetPanelProps {
   setEditRdBudget: (val: string) => void;
   saving: boolean;
   onSaveSettings: () => void;
-  /** Corporation id, used to look up the board chair route for the salary hint. */
+  /** Corporation id for the board chair lookup behind the salary hint. */
   corpId?: string;
   /** Viewer's character id, matched against the board seats. */
   myCharacterId?: string | null;
