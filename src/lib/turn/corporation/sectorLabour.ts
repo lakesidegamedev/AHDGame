@@ -82,18 +82,18 @@ export function resolveSectorLabourProductionEffects(
 ): SectorLabourProductionEffects {
   const banned =
     sectorCountryId !== undefined && labour.unionsBannedByCountry?.has(sectorCountryId) === true;
+  const unionsEnabled = labour.unionsEnabled === true;
   // Settlement takes effect before this turn's revenue is calculated. The
   // strike state machine clears persisted state later in the same sector pass,
   // but labor peace must also suppress the production hit immediately.
   const strikeActive =
-    labour.unionsEnabled === true &&
+    unionsEnabled &&
     sector.strikeStartedAtTurn != null &&
     labour.noStrikeProtectedSectorIds?.has(sectorId) !== true &&
     !banned;
-  const rawIndustrialActionFactor =
-    labour.unionsEnabled === true
-      ? labour.industrialActionOutputFactorBySectorId?.get(sectorId)
-      : undefined;
+  const rawIndustrialActionFactor = unionsEnabled
+    ? labour.industrialActionOutputFactorBySectorId?.get(sectorId)
+    : undefined;
   const priorStaffing = sector.labourStaffingFactor;
   if (
     !strikeActive &&
@@ -497,27 +497,27 @@ export function resolveSectorLabourEconomics(
     unemploymentRate,
     pendingStrikeEvents,
   } = input;
-  if (!labour.wagesEnabled) return { maintenance: input.grossMaintenance, sectorLaborCost: 0 };
+  const wagesEnabled = labour.wagesEnabled;
+  if (!wagesEnabled) return { maintenance: input.grossMaintenance, sectorLaborCost: 0 };
   const wageLevel = sectorWageLevel(sector, labour, sectorId);
-  const unionsBanned =
-    labour.unionsEnabled && labour.unionsBannedByCountry?.has(sectorCountryId) === true;
+  const unionsEnabled = labour.unionsEnabled;
+  const fullEnabled = labour.fullEnabled;
+  const unionsBanned = unionsEnabled && labour.unionsBannedByCountry?.has(sectorCountryId) === true;
   const result = resolveSectorPayroll(input, wageLevel, unionsBanned);
-  if (payrollOnly || !labour.unionsEnabled) return result;
+  if (payrollOnly || !unionsEnabled) return result;
 
   const undergroundStrength =
-    unionsBanned && labour.fullEnabled
+    unionsBanned && fullEnabled
       ? (labour.undergroundStrengthByCountrySector?.get(
           undergroundSectorKey(sectorCountryId, sector.sectorType)
         ) ?? 0)
       : 0;
-  const unionLawBias = labour.fullEnabled
-    ? labour.unionLawBiasByCountry?.get(sectorCountryId)
-    : undefined;
+  const unionLawBias = fullEnabled ? labour.unionLawBiasByCountry?.get(sectorCountryId) : undefined;
   // Resolve the union via the sector's own `representingUnionId`, never by
   // (countryId, sectorType): rival unions can share an industry, and a sector
   // without an id must not inherit another union's approval.
   const representingUnion =
-    labour.fullEnabled && sector.representingUnionId
+    fullEnabled && sector.representingUnionId
       ? labour.unionsById?.get(sector.representingUnionId.toString())
       : undefined;
   let newUnionization = unionsBanned
