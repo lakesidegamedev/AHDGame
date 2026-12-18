@@ -36,7 +36,7 @@ describe("atomic floor decisions", () => {
     const authUser = { userId: new ObjectId().toString(), isAdmin: false } as AuthUser;
     memory.seed("bills", [{ ...bill }]);
     memory.seed("congressLeaders", [
-      { _id: new ObjectId(), role: "majority_leader_house", characterId: leader },
+      { _id: new ObjectId(), role: "speaker_of_the_house", characterId: leader },
     ]);
     memory.seed("electedOfficials", [
       {
@@ -61,5 +61,56 @@ describe("atomic floor decisions", () => {
       status: "floor_denied",
       floorDenial: { chamber: "house", leaderId: leader },
     });
+  });
+
+  it("rejects the House majority leader when the Speaker holds the chair", async () => {
+    const { db, memory } = createTransactionalMemoryDb();
+    const id = new ObjectId();
+    const leader = new ObjectId();
+    const speaker = new ObjectId();
+    const bill = {
+      _id: id,
+      countryId: "US",
+      floorLeadershipGate: true,
+      status: "proposed",
+      originChamber: "house",
+      currentChamber: "house",
+      votes: {},
+      votesFor: 0,
+      votesAgainst: 0,
+      votesAbstain: 0,
+    } as Bill;
+    const character = { _id: leader, countryId: "US" } as Character;
+    const authUser = { userId: new ObjectId().toString(), isAdmin: false } as AuthUser;
+    memory.seed("bills", [{ ...bill }]);
+    memory.seed("congressLeaders", [
+      { _id: new ObjectId(), role: "speaker_of_the_house", characterId: speaker },
+      { _id: new ObjectId(), role: "majority_leader_house", characterId: leader },
+    ]);
+    memory.seed("electedOfficials", [
+      {
+        _id: new ObjectId(),
+        countryId: "US",
+        officeType: "house",
+        characterId: speaker,
+        seatsHeld: 1,
+      },
+      {
+        _id: new ObjectId(),
+        countryId: "US",
+        officeType: "house",
+        characterId: leader,
+        seatsHeld: 1,
+      },
+    ]);
+    const result = await performNationalBillAction(db, {
+      authUser,
+      character,
+      bill,
+      countryId: "US",
+      input: { action: "open_floor_vote" },
+    });
+    expect(result.status).toBe(403);
+    expect((await db.collection("bills").findOne({ _id: id }))?.status).toBe("proposed");
   });
 });

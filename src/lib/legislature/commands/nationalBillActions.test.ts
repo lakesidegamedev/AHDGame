@@ -482,6 +482,69 @@ describe("US floor leadership", () => {
       expect(db.collection("bills").updateOne).not.toHaveBeenCalled();
     }
   );
+  it("opens a House floor vote only for the seated Speaker of the House", async () => {
+    const houseBill = {
+      ...bill,
+      status: "proposed",
+      originChamber: "house",
+      currentChamber: "house",
+      votesFor: 0,
+      votes: {},
+    } as Bill;
+    db.collection("bills").findOne.mockResolvedValue(houseBill);
+    db.collection("congressLeaders").findOne.mockImplementation((query: { role?: string }) =>
+      Promise.resolve(query?.role === "speaker_of_the_house" ? { characterId: leader } : null)
+    );
+    db.collection("electedOfficials").findOne.mockImplementation((query: { officeType?: string }) =>
+      Promise.resolve(query?.officeType === "house" ? { characterId: leader } : null)
+    );
+    const result = await performNationalBillAction(db as unknown as Db, {
+      authUser: user,
+      character,
+      bill: houseBill,
+      countryId: "US",
+      input: { action: "open_floor_vote" },
+    });
+    expect(result.status).toBe(200);
+    expect(db.collection("congressLeaders").updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ role: "speaker_of_the_house", characterId: leader }),
+      expect.anything()
+    );
+    expect(db.collection("electedOfficials").updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ characterId: leader, officeType: "house" }),
+      expect.anything()
+    );
+    expect(db.collection("bills").updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "proposed", currentChamber: "house" }),
+      expect.objectContaining({
+        $set: expect.objectContaining({ status: "active", votingEndsOnTurn: 29 }),
+      })
+    );
+  });
+  it("refuses the House Majority Leader when the Speaker holds the chair", async () => {
+    const houseBill = {
+      ...bill,
+      status: "proposed",
+      originChamber: "house",
+      currentChamber: "house",
+      votesFor: 0,
+      votes: {},
+    } as Bill;
+    db.collection("bills").findOne.mockResolvedValue(houseBill);
+    db.collection("congressLeaders").findOne.mockImplementation((query: { role?: string }) =>
+      Promise.resolve(query?.role === "majority_leader_house" ? { characterId: leader } : null)
+    );
+    const result = await performNationalBillAction(db as unknown as Db, {
+      authUser: user,
+      character,
+      bill: houseBill,
+      countryId: "US",
+      input: { action: "open_floor_vote" },
+    });
+    expect(result.status).toBe(403);
+    expect(result.body.error).toContain("Speaker of the House");
+    expect(db.collection("bills").updateOne).not.toHaveBeenCalled();
+  });
   it("rejects a different player or an unseated former leader", async () => {
     db.collection("electedOfficials").findOne.mockResolvedValue(null);
     const result = await performNationalBillAction(db as unknown as Db, {
