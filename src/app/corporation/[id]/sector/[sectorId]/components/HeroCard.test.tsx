@@ -38,3 +38,27 @@ it.each([0, 4800])(
     expect(html).toContain(income ? "50.0%" : "n/a");
   }
 );
+
+it("rounds fractional market share values cleanly for narrow cells", () => {
+  const html = renderToStaticMarkup(
+    <HeroCard
+      sector={
+        {
+          stateId: "OH",
+          stateName: "Ohio",
+          sectorType: "telecommunications",
+          sectorLabel: "Telecommunications",
+        } as SectorData
+      }
+      corporation={{ _id: "corp", name: "Example Corp", liquidCurrencyCode: "USD" }}
+      ceo={null}
+      market={{ marketShare: 46.51234 } as Market}
+      corpHref="/corporation/corp"
+      stateHref="/state/OH"
+      financials={null}
+      margins={null}
+    />
+  );
+  expect(html).toContain("46.5%");
+  expect(html).not.toContain("46.51234");
+});

@@ -356,7 +356,7 @@ export function MarketHub({ previews }: { previews?: MarketOverviewPreviews | nu
                 }}
                 onKeyDown={(event) => handleTabKeyDown(event, index)}
                 onClick={() => setTab(t.key)}
-                className={`whitespace-nowrap px-3 py-1.5 text-body focus-visible:outline-2 focus-visible:-outline-offset-2 ${pillClass(tab === t.key)}`}
+                className={`h-8 whitespace-nowrap px-3 text-body-sm font-medium sm:text-body focus-visible:outline-2 focus-visible:-outline-offset-2 ${pillClass(tab === t.key)}`}
               >
                 {t.key === "sub-groups" ? groupT("tab") : t.label}
               </button>

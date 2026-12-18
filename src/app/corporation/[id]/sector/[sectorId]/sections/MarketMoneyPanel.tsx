@@ -344,7 +344,7 @@ export default function MarketMoneyPanel({
   const cipRemaining = plants.constructionInProgressAnchor ?? 0;
 
   return (
-    <div className="space-y-5 rounded-xl border border-card-border bg-card p-6 shadow-card">
+    <div className="space-y-5 rounded-xl border border-card-border bg-card p-4 shadow-card sm:p-6">
       {/* Header with compact timescale toggle */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">

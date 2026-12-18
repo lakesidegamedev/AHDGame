@@ -30,6 +30,7 @@ import ExpandMarketModal from "./ExpandMarketModal";
 import { SectorTableHeader, sectorTableGrid } from "./SectorTableHeader";
 import { SectorRow } from "./SectorRow";
 import {
+  sortOptionsFor,
   sortSectors,
   sumSectorDisplayRevenue,
   sectorDisplayProfit,
@@ -51,7 +52,8 @@ import {
 import { SectorTypeDossier } from "./SectorTypeDossier";
 import { SectorStrategyPanel } from "./SectorStrategyPanel";
 import type { SectorTypeMetricContext } from "./sectorTypeMetrics";
-import { DenseSection, InlineStatus, Segmented, SmallButton, signTone } from "./dense/DenseKit";
+import { DenseSection, InlineStatus, Segmented, signTone } from "./dense/DenseKit";
+import { Toolbar, ToolbarButton, ToolbarInput, ToolbarSelect } from "@/components/ui";
 
 interface SectorsTabProps {
   sectors: SectorDetail[];
@@ -362,17 +364,16 @@ export default function SectorsTab({
 
       {/* One control picks the division, so a corp running mines and
           newsrooms can read them as the separate businesses they are. */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <Toolbar justify="between">
         {sectorTypes.length > 0 ? (
           <div className="flex items-center gap-2">
             <label htmlFor={typeSelectId} className="text-body-sm text-muted">
               Sector type
             </label>
-            <select
+            <ToolbarSelect
               id={typeSelectId}
               value={activeTypeFilter}
               onChange={(e) => setFilterType(e.target.value)}
-              className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none"
             >
               <option value="">All types ({sectors.length})</option>
               {sectorTypes.map((t) => (
@@ -380,20 +381,20 @@ export default function SectorsTab({
                   {t.label} ({t.count})
                 </option>
               ))}
-            </select>
+            </ToolbarSelect>
           </div>
         ) : (
           <span />
         )}
         {isCeo && (
-          <SmallButton
+          <ToolbarButton
             tone="primary"
             onClick={() => openExpandModal(operatingDossierType as OperatingSectorType | undefined)}
           >
             + {buildLabel}
-          </SmallButton>
+          </ToolbarButton>
         )}
-      </div>
+      </Toolbar>
 
       {leadPanels}
 
@@ -427,7 +428,7 @@ export default function SectorsTab({
             : `${filteredTypeSectors.length} ${filteredTypeSectors.length === 1 ? "sector" : "sectors"}`
         }
         actions={
-          <>
+          <Toolbar>
             <Segmented
               ariaLabel="Money figures shown per"
               options={MONEY_PERIODS.map((p) => ({
@@ -438,15 +439,42 @@ export default function SectorsTab({
               value={timeScale}
               onChange={setTimeScale}
             />
-            <input
+            {sortedSectors.length > 1 && (
+              <div className="flex items-center gap-1.5 lg:hidden">
+                <ToolbarSelect
+                  aria-label="Sort sectors"
+                  value={sortKey}
+                  onChange={(e) => handleSort(e.target.value as SectorSortKey)}
+                >
+                  {sortOptionsFor(plantsMode).map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </ToolbarSelect>
+                <ToolbarButton onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}>
+                  <span>
+                    {sortKey === "location" || sortKey === "type"
+                      ? sortDir === "asc"
+                        ? "A to Z"
+                        : "Z to A"
+                      : sortDir === "asc"
+                        ? "Lowest first"
+                        : "Highest first"}
+                  </span>
+                  <span aria-hidden>{sortDir === "asc" ? "▲" : "▼"}</span>
+                </ToolbarButton>
+              </div>
+            )}
+            <ToolbarInput
               type="search"
               placeholder="Filter"
               aria-label="Filter sectors by name or state"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
-              className="h-7 w-28 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground placeholder:text-muted focus:border-foreground focus:outline-none"
+              className="w-32 sm:w-28"
             />
-          </>
+          </Toolbar>
         }
       >
         {/* Logistics sprawl */}

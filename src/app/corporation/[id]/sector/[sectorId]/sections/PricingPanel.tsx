@@ -298,9 +298,37 @@ export default function PricingPanel({
 
   const showRulesFooter = sellOutsideFirst !== undefined || inventory !== undefined;
   const isStorableSector = inventory?.hasStorableOutput !== false;
+  const projectionDisplayRows = (projection?.rows ?? []).map((r) => {
+    const lastAskRow =
+      draft == null
+        ? pricing.asks?.find(
+            (a) =>
+              a.commodity === r.commodity &&
+              a.marketUnitPrice != null &&
+              a.marketUnitPrice > 0 &&
+              a.askingUnitPrice > 0
+          )
+        : undefined;
+    const askShown = lastAskRow ? lastAskRow.askingUnitPrice : r.newAsk;
+    const askVsMarketPct = lastAskRow
+      ? ((lastAskRow.askingUnitPrice - r.marketUnitPrice) / r.marketUnitPrice) * 100
+      : r.vsMarketPct;
+    const askTone =
+      Math.abs(askVsMarketPct) < 0.5
+        ? "text-muted"
+        : askVsMarketPct > 0
+          ? "text-warning"
+          : "text-success";
+    const profitTone =
+      r.unitCost == null ? "text-muted" : r.estProfit >= 0 ? "text-success" : "text-error";
+    return { ...r, askShown, askVsMarketPct, askTone, profitTone };
+  });
 
   return (
-    <div id="sector-pricing" className="space-y-5 rounded-xl border border-card-border bg-card p-6">
+    <div
+      id="sector-pricing"
+      className="scroll-mt-16 space-y-5 rounded-xl border border-card-border bg-card p-4 sm:p-6"
+    >
       {/* Header: title, active pill, ? tooltip, and restored Market price | Cost-plus switcher */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
@@ -367,7 +395,7 @@ export default function PricingPanel({
               disabled={saving}
               onClick={() => void save(draft, "market")}
               aria-pressed={pricingMode === "market"}
-              className={`px-2.5 py-0.5 text-body-sm disabled:opacity-50 ${pillClass(pricingMode === "market")}`}
+              className={`h-7 px-2.5 text-body-sm disabled:opacity-50 ${pillClass(pricingMode === "market")}`}
             >
               {costPlusText("marketMode")}
             </button>
@@ -377,7 +405,7 @@ export default function PricingPanel({
                 disabled={saving}
                 onClick={() => void save(draft != null && draft > 0 ? draft : 0.1, "costPlus")}
                 aria-pressed={pricingMode === "costPlus"}
-                className={`px-2.5 py-0.5 text-body-sm disabled:opacity-50 ${pillClass(pricingMode === "costPlus")}`}
+                className={`h-7 px-2.5 text-body-sm disabled:opacity-50 ${pillClass(pricingMode === "costPlus")}`}
               >
                 {costPlusText("costPlusMode")}
               </button>
@@ -433,7 +461,7 @@ export default function PricingPanel({
               aria-pressed={draft === null}
               onClick={() => void save(null, "market")}
               title="Let the sector position itself: narrow in on the clearing price up to 6% per turn."
-              className={`rounded-md border px-2.5 py-1 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
+              className={`h-8 rounded-md border px-3 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
                 draft === null
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-card-border bg-background text-foreground hover:bg-card-elevated"
@@ -462,7 +490,7 @@ export default function PricingPanel({
                             ? "Premium: more revenue per unit sold, but rivals fill first so output can go unsold."
                             : "Sell at the market price."
                     }
-                    className={`rounded-md border px-2.5 py-1 text-body-sm font-medium tabular-nums transition-colors disabled:opacity-50 ${
+                    className={`h-8 rounded-md border px-2.5 text-body-sm font-medium tabular-nums transition-colors disabled:opacity-50 ${
                       active
                         ? "border-primary bg-primary text-primary-foreground"
                         : "border-card-border bg-background text-foreground hover:bg-card-elevated"
@@ -621,8 +649,8 @@ export default function PricingPanel({
         )}
       </div>
 
-      {/* Per-output projection table (replaces lane-jargon ask list) */}
-      {projection && projection.rows.length > 0 ? (
+      {/* Per-output projection: stacked cards on phones, 6-col table from sm up */}
+      {projection && projectionDisplayRows.length > 0 ? (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm">
             <span className="font-semibold uppercase tracking-wider text-muted">
@@ -630,7 +658,53 @@ export default function PricingPanel({
             </span>
             <span className="text-muted">Assumes rivals hold last turn&apos;s asks</span>
           </div>
-          <div className="overflow-x-auto rounded-lg border border-card-border">
+          <div className="space-y-2.5 sm:hidden" data-testid="pricing-projection-cards">
+            {projectionDisplayRows.map((r) => (
+              <div
+                key={r.commodity}
+                className="space-y-2 rounded-lg border border-card-border bg-background/50 p-3 text-body-sm tabular-nums"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="block font-semibold text-foreground">{r.label}</span>
+                    <span className="text-muted">{r.marketTag} market</span>
+                  </div>
+                  <div className="text-right">
+                    <span className="block text-muted">Est. profit</span>
+                    <span className={`font-semibold ${r.profitTone}`}>
+                      {r.unitCost != null ? formatAmount(r.estProfit) : "n/a"}
+                    </span>
+                  </div>
+                </div>
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
+                  <div>
+                    <dt className="text-muted">Market / Cost</dt>
+                    <dd className="text-foreground">{formatPrice(r.marketUnitPrice)}</dd>
+                    <dd className="text-muted">
+                      {r.unitCost != null ? `Cost ${formatPrice(r.unitCost)}` : "Cost n/a"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">Your ask</dt>
+                    <dd className="font-semibold text-foreground">{formatPrice(r.askShown)}</dd>
+                    <dd className={r.askTone}>{fmtPctSigned(r.askVsMarketPct)} vs mkt</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">Est. units sold</dt>
+                    <dd className="font-semibold text-foreground">
+                      {fmtUnits(r.estSoldUnits)} / {fmtUnits(r.offeredUnits)}
+                    </dd>
+                    <dd className="text-muted">{Math.round(r.fillPct)}% fill</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">Est. revenue</dt>
+                    <dd className="font-semibold text-foreground">{formatAmount(r.estRevenue)}</dd>
+                  </div>
+                </dl>
+              </div>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto rounded-lg border border-card-border sm:block">
             <table
               className="w-full min-w-[580px] border-collapse text-body-sm"
               aria-label="Projected pricing by output"
@@ -646,74 +720,42 @@ export default function PricingPanel({
                 </tr>
               </thead>
               <tbody className="divide-y divide-card-border/50 tabular-nums">
-                {projection.rows.map((r) => {
-                  const lastAskRow =
-                    draft == null
-                      ? pricing.asks?.find(
-                          (a) =>
-                            a.commodity === r.commodity &&
-                            a.marketUnitPrice != null &&
-                            a.marketUnitPrice > 0 &&
-                            a.askingUnitPrice > 0
-                        )
-                      : undefined;
-                  const askShown = lastAskRow ? lastAskRow.askingUnitPrice : r.newAsk;
-                  const askVsMarketPct = lastAskRow
-                    ? ((lastAskRow.askingUnitPrice - r.marketUnitPrice) / r.marketUnitPrice) * 100
-                    : r.vsMarketPct;
-                  return (
-                    <tr key={r.commodity}>
-                      <td className="px-3 py-2">
-                        <span className="block font-semibold text-foreground">{r.label}</span>
-                        <span className="text-muted">{r.marketTag} market</span>
-                      </td>
-                      <td className="px-2 py-2 text-right">
-                        <span className="block text-foreground">
-                          {formatPrice(r.marketUnitPrice)}
-                        </span>
-                        <span className="block text-muted">
-                          {r.unitCost != null ? `Cost ${formatPrice(r.unitCost)}` : "Cost n/a"}
-                        </span>
-                      </td>
-                      <td className="px-2 py-2 text-right">
-                        <span className="block font-semibold text-foreground">
-                          {formatPrice(askShown)}
-                        </span>
-                        <span
-                          className={`block ${
-                            Math.abs(askVsMarketPct) < 0.5
-                              ? "text-muted"
-                              : askVsMarketPct > 0
-                                ? "text-warning"
-                                : "text-success"
-                          }`}
-                        >
-                          {fmtPctSigned(askVsMarketPct)} vs mkt
-                        </span>
-                      </td>
-                      <td className="px-2 py-2 text-right">
-                        <span className="block font-semibold text-foreground">
-                          {fmtUnits(r.estSoldUnits)} / {fmtUnits(r.offeredUnits)}
-                        </span>
-                        <span className="block text-muted">{Math.round(r.fillPct)}% fill</span>
-                      </td>
-                      <td className="px-2 py-2 text-right font-semibold text-foreground">
-                        {formatAmount(r.estRevenue)}
-                      </td>
-                      <td
-                        className={`px-3 py-2 text-right font-semibold ${
-                          r.unitCost == null
-                            ? "text-muted"
-                            : r.estProfit >= 0
-                              ? "text-success"
-                              : "text-error"
-                        }`}
-                      >
-                        {r.unitCost != null ? formatAmount(r.estProfit) : "n/a"}
-                      </td>
-                    </tr>
-                  );
-                })}
+                {projectionDisplayRows.map((r) => (
+                  <tr key={r.commodity}>
+                    <td className="px-3 py-2">
+                      <span className="block font-semibold text-foreground">{r.label}</span>
+                      <span className="text-muted">{r.marketTag} market</span>
+                    </td>
+                    <td className="px-2 py-2 text-right">
+                      <span className="block text-foreground">
+                        {formatPrice(r.marketUnitPrice)}
+                      </span>
+                      <span className="block text-muted">
+                        {r.unitCost != null ? `Cost ${formatPrice(r.unitCost)}` : "Cost n/a"}
+                      </span>
+                    </td>
+                    <td className="px-2 py-2 text-right">
+                      <span className="block font-semibold text-foreground">
+                        {formatPrice(r.askShown)}
+                      </span>
+                      <span className={`block ${r.askTone}`}>
+                        {fmtPctSigned(r.askVsMarketPct)} vs mkt
+                      </span>
+                    </td>
+                    <td className="px-2 py-2 text-right">
+                      <span className="block font-semibold text-foreground">
+                        {fmtUnits(r.estSoldUnits)} / {fmtUnits(r.offeredUnits)}
+                      </span>
+                      <span className="block text-muted">{Math.round(r.fillPct)}% fill</span>
+                    </td>
+                    <td className="px-2 py-2 text-right font-semibold text-foreground">
+                      {formatAmount(r.estRevenue)}
+                    </td>
+                    <td className={`px-3 py-2 text-right font-semibold ${r.profitTone}`}>
+                      {r.unitCost != null ? formatAmount(r.estProfit) : "n/a"}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

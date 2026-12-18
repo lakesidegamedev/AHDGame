@@ -160,4 +160,25 @@ describe("SectorCards", () => {
     expect(screen.getByText("No depots yet")).toBeTruthy();
     expect(screen.getByText("Not running yet")).toBeTruthy();
   });
+
+  it("marks losing sector cards with a left error border", () => {
+    render(
+      <SectorCards
+        sectors={[
+          sector({ _id: "win", stateName: "Texas", profit: 100 }),
+          sector({ _id: "lose", stateName: "Ohio", profit: -250 }),
+        ]}
+        corpId="7"
+        plantsMode
+        fogged={false}
+        fmt={fmt}
+        fmtSigned={fmtSigned}
+        scale={(n) => n}
+        maxRevenue={14.2}
+      />
+    );
+    const cards = screen.getAllByRole("listitem");
+    expect(cards[0]!.className).toContain("border-l-transparent");
+    expect(cards[1]!.className).toContain("border-l-error/70");
+  });
 });

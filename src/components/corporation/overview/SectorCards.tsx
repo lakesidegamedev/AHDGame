@@ -2,6 +2,7 @@ import { SectorCrisisEffects } from "@/components/crises/SectorCrisisEffects";
 import { sectorDisplayProfit } from "../sectorSortUtils";
 import Image from "next/image";
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { STATE_FLAGS } from "@/lib/constants";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { signTone } from "../dense/DenseKit";
@@ -63,12 +64,19 @@ export function SectorCards({
         const flag = STATE_FLAGS[s.stateId];
         const margin = sectorMargin(s);
         const hasRevenue = typeof s.revenue === "number";
+        const profit = sectorDisplayProfit(s);
+        const isLosing = typeof s.profit === "number" && profit < 0;
         return (
-          <li key={s._id} className="flex flex-col gap-2.5 py-3.5">
-            <div className="flex items-center justify-between gap-2">
+          <li
+            key={s._id}
+            className={`flex flex-col gap-2.5 border-l-2 py-3.5 pl-3 ${
+              isLosing ? "border-l-error/70" : "border-l-transparent"
+            }`}
+          >
+            <div className="flex items-start justify-between gap-2">
               <Link
                 href={`/corporation/${corpId}/sector/${s._id}`}
-                className="inline-flex min-w-0 items-center gap-2 font-semibold text-foreground hover:underline"
+                className="group flex min-w-0 flex-1 items-center gap-2 font-semibold text-foreground hover:underline"
               >
                 {flag && (
                   <Image
@@ -81,6 +89,10 @@ export function SectorCards({
                   />
                 )}
                 <span className="truncate">{s.displayName ?? s.stateName}</span>
+                <ChevronRight
+                  className="h-3.5 w-3.5 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+                  aria-hidden
+                />
               </Link>
               <span className="shrink-0 text-body-sm text-muted">
                 {s.sectorLabel}

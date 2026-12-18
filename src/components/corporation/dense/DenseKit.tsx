@@ -445,7 +445,7 @@ export function SmallButton({
       title={title}
       aria-label={ariaLabel}
       aria-expanded={ariaExpanded}
-      className={`inline-flex h-7 shrink-0 items-center justify-center gap-1 border px-2.5 font-sans text-body-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`inline-flex h-8 shrink-0 items-center justify-center gap-1 border px-2.5 font-sans text-body-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
         ledger ? "rounded-[calc(var(--corp-rad)-2px)]" : "rounded-md"
       } ${toneClass} ${className}`}
     >
@@ -472,7 +472,7 @@ export function Segmented<T extends string | number>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={`${PILL_TRACK} max-w-full flex-wrap max-sm:rounded-xl`}
+      className={`${PILL_TRACK} max-w-full flex-wrap border border-card-border`}
     >
       {options.map((opt) => {
         const active = opt.value === value;
@@ -485,7 +485,7 @@ export function Segmented<T extends string | number>({
             title={opt.title}
             disabled={disabled}
             onClick={() => onChange(opt.value)}
-            className={`min-h-12 min-w-0 px-2.5 text-body-sm tabular-nums disabled:opacity-50 sm:min-h-6 ${pillClass(active)}`}
+            className={`h-7 min-w-0 px-2.5 text-body-sm tabular-nums disabled:opacity-50 ${pillClass(active)}`}
           >
             {opt.label}
           </button>

@@ -201,7 +201,7 @@ export default function MarketPositionPanel({
     : "";
 
   return (
-    <div className="rounded-xl border border-card-border bg-card p-5 space-y-4">
+    <div className="space-y-4 rounded-xl border border-card-border bg-card p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <h2 className={`${compact ? "text-body-lg" : "text-heading"} font-bold text-foreground`}>

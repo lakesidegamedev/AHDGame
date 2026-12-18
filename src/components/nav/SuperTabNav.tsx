@@ -230,7 +230,7 @@ export function SuperTabNav({
                   onClick={() => setSuperTab(tab.id)}
                   aria-current={isActive ? "page" : undefined}
                   data-folder-tab={isActive ? "active" : "idle"}
-                  className={`flex min-h-10 items-center gap-2 px-4 text-body font-semibold lg:px-5 ${PILL_SHAPE} ${
+                  className={`flex min-h-9 items-center gap-1.5 px-3.5 text-body-sm font-semibold sm:text-body lg:px-4 ${PILL_SHAPE} ${
                     isActive ? PILL_SELECTED : ACCENT_IDLE[accent]
                   }`}
                 >
@@ -254,14 +254,14 @@ export function SuperTabNav({
         >
           {visibleSubTabs.length > 1 && (
             <div
-              className={`-mx-3.5 border-b border-card-border px-3.5 lg:-mx-6 lg:px-6 ${
+              className={`-mx-3.5 border-b border-card-border bg-card-elevated/40 px-3.5 lg:-mx-6 lg:px-6 ${
                 sticky
-                  ? "sticky top-[calc(var(--site-navbar-h,0px)+var(--corp-tabs-h,3.25rem))] z-20 bg-card lg:static"
+                  ? "sticky top-[calc(var(--site-navbar-h,0px)+var(--corp-tabs-h,3.25rem))] z-20 lg:static"
                   : ""
               }`}
               data-sticky-subtabs={sticky ? "" : undefined}
             >
-              <nav className="flex flex-wrap items-center gap-1 py-2">
+              <nav className="flex flex-wrap items-center gap-1 py-1.5">
                 {visibleSubTabs.map((sub) => {
                   const isActive = activeSub === sub.id;
                   const button = (
@@ -269,7 +269,7 @@ export function SuperTabNav({
                       type="button"
                       onClick={() => navigate(activeSuper, sub.id)}
                       aria-current={isActive ? "page" : undefined}
-                      className={`flex min-h-9 items-center gap-1.5 px-3 text-body-sm font-semibold ${pillClass(
+                      className={`flex min-h-7 items-center gap-1.5 px-2.5 text-body-sm font-medium ${pillClass(
                         isActive
                       )}`}
                     >
@@ -286,7 +286,7 @@ export function SuperTabNav({
               </nav>
             </div>
           )}
-          <div className="pt-5">{renderContent(activeSuper, activeSub)}</div>
+          <div className="pt-3.5 sm:pt-4">{renderContent(activeSuper, activeSub)}</div>
         </div>
       </div>
     );
@@ -307,7 +307,7 @@ export function SuperTabNav({
                 type="button"
                 onClick={() => setSuperTab(tab.id)}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex items-center gap-2 px-3 py-1.5 text-body font-medium ${PILL_SHAPE} ${
+                className={`flex min-h-9 items-center gap-1.5 px-3 text-body-sm font-medium sm:text-body ${PILL_SHAPE} ${
                   isActive ? PILL_SELECTED : ACCENT_IDLE[accent]
                 }`}
               >
@@ -327,7 +327,7 @@ export function SuperTabNav({
 
       {/* Sub-tab bar, only when the super-tab has more than one sub-tab */}
       {visibleSubTabs.length > 1 && (
-        <div className="pt-2">
+        <div className="pt-1.5">
           <nav className="flex flex-wrap items-center gap-1">
             {visibleSubTabs.map((sub) => {
               const accent = sub.accent ?? "primary";
@@ -337,7 +337,7 @@ export function SuperTabNav({
                   type="button"
                   onClick={() => navigate(activeSuper, sub.id)}
                   aria-current={isActive ? "page" : undefined}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 text-body-sm ${PILL_SHAPE} ${
+                  className={`flex min-h-7 items-center gap-1.5 px-2.5 text-body-sm ${PILL_SHAPE} ${
                     isActive ? PILL_SELECTED : ACCENT_IDLE[accent]
                   }`}
                 >

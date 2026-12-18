@@ -60,6 +60,7 @@ import {
   signTone,
   useCorpMoney,
 } from "./dense/DenseKit";
+import { ToolbarSelect } from "@/components/ui";
 
 interface FinancialsTabProps {
   corporation: CorporationDetail;
@@ -330,11 +331,10 @@ export default function FinancialsTab({
                     {showCountries && (
                       <label className="flex items-center gap-1.5 text-body-sm text-muted">
                         Country
-                        <select
+                        <ToolbarSelect
                           aria-label="Country"
                           value={selectedCountry ? selectedCountry.countryId : "all"}
                           onChange={(e) => setCountry(e.target.value)}
-                          className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none"
                         >
                           <option value="all">All</option>
                           {countryRows.map((r) => (
@@ -342,7 +342,7 @@ export default function FinancialsTab({
                               {countryName(r.countryId)}
                             </option>
                           ))}
-                        </select>
+                        </ToolbarSelect>
                       </label>
                     )}
                   </div>

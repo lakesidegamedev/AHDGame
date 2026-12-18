@@ -32,7 +32,7 @@ export default function PeriodToggle({ period, onChange, className }: PeriodTogg
             role="tab"
             aria-selected={active}
             onClick={() => onChange(p)}
-            className={`px-2 py-0.5 text-body-sm ${pillClass(active)}`}
+            className={`h-7 px-2.5 text-body-sm ${pillClass(active)}`}
           >
             {MONEY_PERIOD_LABEL[p]}
           </button>
