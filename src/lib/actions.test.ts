@@ -334,4 +334,20 @@ describe("buildBatchResultMessage — local currency", () => {
     expect(msg).toContain("$180,000");
     expect(msg).not.toContain("₳");
   });
+
+  it("rounds accumulated stat deltas to displayed precision", () => {
+    const before = makeCharacter({ politicalInfluence: 10, favorability: 50 });
+    before.infamy = 5;
+    const after = makeCharacter({
+      politicalInfluence: 19.699999999999989,
+      favorability: 53.00000000000001,
+    });
+    after.infamy = 6.200000000000001;
+    const msg = buildBatchResultMessage(10, before, after, "fallback", "USD");
+    expect(msg).toContain("Political influence +9.7% total.");
+    expect(msg).toContain("Favorability +3.0% total.");
+    expect(msg).toContain("Infamy +1.2% total.");
+    expect(msg).not.toContain("999999");
+    expect(msg).not.toContain("000000");
+  });
 });

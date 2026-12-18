@@ -125,6 +125,7 @@ function treasuryBudgetProjection(
     "revenue.total": 1,
     ...(appropriationsStartTurn() !== null ? { legislativeSupply: 1 } : {}),
     spending: 1,
+    surplus: 1,
     "debt.principal": 1,
     taxRates: 1,
     taxRatePhaseIn: 1,
@@ -607,7 +608,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     passableBudgets.push({
       budget,
       anchorRate: anchorRate!,
-      bonds: bondsByCountry.get(String(budget.countryId)) ?? [],
+      bonds: bondsByCountry.get(String(budget.countryId ?? budget._id)) ?? [],
     });
   }
   budgetSteps.mark("budgets.prepare");
@@ -749,7 +750,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       isAnnualAppropriationCountry(countryId) && primaryFiscalSliceOwnedByV2
         ? undefined
         : fiscalSupply(
-            b.countryId,
+            countryId,
             b.legislativeSupply,
             _turn,
             appropriationsStartTurn(),
@@ -917,9 +918,14 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
           .matchedCount === 1
       )
         return publishAccrual(plan, false);
-      const refreshed = await reloadTreasuryBudgetForRetry(db, b._id, treasuryCashLedgerEnabled);
+      const refreshed = await reloadTreasuryBudgetForRetry(
+        db,
+        b._id,
+        treasuryCashLedgerEnabled,
+        fiscalScaleStage
+      );
       if (!refreshed) throw new Error(`Treasury budget ${b._id} disappeared during accrual`);
-      b = refreshed;
+      b = withNationalBudgetCountry(refreshed);
     }
     throw new Error(`Treasury accrual ${b._id}:${_turn} could not claim cash`);
   };
@@ -937,10 +943,15 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     const refreshed = await federalBudgetCollection(db)
       .find(
         { _id: { $in: accrualPlans.flatMap(({ budget, claim }) => (claim ? [budget._id] : [])) } },
-        { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled) }
+        { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled, fiscalScaleStage) }
       )
       .toArray();
-    const byId = new Map(refreshed.map((budget) => [String(budget._id), budget]));
+    const byId = new Map(
+      refreshed.map((budget) => {
+        const normalized = withNationalBudgetCountry(budget);
+        return [String(normalized._id), normalized] as const;
+      })
+    );
     await runInLanes(accrualPlans, TREASURY_LANES, async (plan) => {
       const id = String(plan.budget._id);
       const budget = byId.get(id);
@@ -1151,14 +1162,15 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
         return;
       }
       if (treasuryCashLedgerEnabled) {
+        const couponCountryId = String(b.countryId ?? b._id);
         const { anchorRate } = valuationFor(b);
         if (!Number.isFinite(anchorRate) || (anchorRate ?? 0) <= 0)
           throw new Error(
-            `Cannot fund sovereign coupon claims for ${b.countryId}: missing native FX quote`
+            `Cannot fund sovereign coupon claims for ${couponCountryId}: missing native FX quote`
           );
         const coupons = await settleFundedSovereignCoupons(db, b, {
           turn: _turn,
-          bonds: bondsByCountry.get(String(b.countryId)) ?? [],
+          bonds: bondsByCountry.get(couponCountryId) ?? [],
           anchorRate: anchorRate!,
           forexEnabled,
           corporateQuotes: corporationQuotes,
@@ -1204,10 +1216,11 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
 async function reloadTreasuryBudgetForRetry(
   db: Db,
   id: FederalBudget["_id"],
-  treasuryCashLedgerEnabled: boolean
+  treasuryCashLedgerEnabled: boolean,
+  fiscalScaleStage = 0
 ) {
   return federalBudgetCollection(db).findOne(
     { _id: id },
-    { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled) }
+    { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled, fiscalScaleStage) }
   );
 }

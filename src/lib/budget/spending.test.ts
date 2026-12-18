@@ -446,4 +446,37 @@ describe("calculateFederalSpending", () => {
       ])
     ).toBe(2000);
   });
+
+  it("preserves existing sectorSubsidies across law-book spending rebuilds", async () => {
+    const db = createMockDb();
+    db.collection("enactedLaws").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          legislationTypeId: "cn_medical_insurance",
+          countryId: "CN",
+          scope: "national",
+          budgetCategory: "health",
+          budgetCost: 0,
+          annualCostUsd: 200,
+        },
+      ]),
+    });
+    db.collection("states").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: "HB", countryId: "CN", population: 1000 }]),
+    });
+
+    const budgetWithSubsidies = mockBudget({
+      spending: {
+        byCategory: { [SECTOR_SUBSIDIES_SPENDING_KEY]: 42_500 },
+        stateGrants: 0,
+        debtInterest: 0,
+        total: 42_500,
+      },
+    });
+
+    const spending = await calculateFederalSpending(db as unknown as Db, budgetWithSubsidies, 10);
+    const health = 200 * getGdpIndexedCostScale("CN", 1000);
+    expect(spending.byCategory[SECTOR_SUBSIDIES_SPENDING_KEY]).toBe(42_500);
+    expect(spending.total).toBeCloseTo(health + 42_500 + 10, 6);
+  });
 });

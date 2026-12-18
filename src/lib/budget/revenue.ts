@@ -41,7 +41,7 @@ import {
   type PlantsBudgetContext,
 } from "./publicEnterpriseRevenue";
 import { loadSupplySources } from "@/lib/appropriations/supplySources";
-import { calculateFederalSpending } from "./spending";
+import { calculateFederalSpending, SECTOR_SUBSIDIES_SPENDING_KEY } from "./spending";
 import { loadRefugeeServiceCosts } from "@/lib/livingConflict/refugeeReception";
 import { loadCapacityRepairSpending } from "@/lib/livingConflict/capacityDestruction";
 import { keepLatestActiveLawPerType } from "./keepLatestActiveLawPerType";
@@ -729,8 +729,9 @@ async function refreshNationalBudgetRevenueScoped(db: Db, budgetIds?: string[]):
             gdp: budget.gdp,
             baselineTotal: seededSpendingEnvelope(budget),
             lawTotal:
-              Object.values(spending.byCategory ?? {}).reduce(
-                (a, v) => a + (Number.isFinite(v) ? v : 0),
+              Object.entries(spending.byCategory ?? {}).reduce(
+                (a, [key, v]) =>
+                  key === SECTOR_SUBSIDIES_SPENDING_KEY || !Number.isFinite(v) ? a : a + v,
                 0
               ) + (spending.stateGrants ?? 0),
             annualRevenue: revenue.total,

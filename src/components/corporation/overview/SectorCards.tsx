@@ -44,6 +44,7 @@ export function SectorCards({
   fmtSigned,
   scale,
   maxRevenue,
+  sortKey,
 }: {
   sectors: SectorDetail[];
   corpId: string;
@@ -53,6 +54,7 @@ export function SectorCards({
   fmtSigned: (local: number) => string;
   scale: (daily: number) => number;
   maxRevenue: number;
+  sortKey?: "revenue" | "margin" | "profit" | "share" | "workers";
 }) {
   const est = (text: string) => (fogged ? `~${text}` : text);
   return (
@@ -96,7 +98,7 @@ export function SectorCards({
               </span>
             </div>
             {hasRevenue && <DataBar value={sectorRevenue(s)} max={maxRevenue} />}
-            <div className="grid grid-cols-3 gap-2">
+            <div className={`grid gap-2 ${sortKey === "workers" ? "grid-cols-2" : "grid-cols-3"}`}>
               <Figure label="Margin" className={signTone(margin)}>
                 {margin != null ? `${margin.toFixed(1)}%` : "n/a"}
               </Figure>
@@ -105,7 +107,7 @@ export function SectorCards({
                   ? est(fmtSigned(scale(sectorDisplayProfit(s))))
                   : "n/a"}
               </Figure>
-              {plantsMode ? (
+              {plantsMode && sortKey !== "share" ? (
                 <Figure label="Plants">
                   <PlantCount sector={s} />
                 </Figure>
@@ -114,6 +116,11 @@ export function SectorCards({
                   {typeof s.marketSharePercent === "number"
                     ? `${s.marketSharePercent.toFixed(1)}%`
                     : "n/a"}
+                </Figure>
+              )}
+              {sortKey === "workers" && (
+                <Figure label="Workers" className="text-muted">
+                  {typeof s.workers === "number" ? s.workers.toLocaleString("en-US") : "n/a"}
                 </Figure>
               )}
             </div>

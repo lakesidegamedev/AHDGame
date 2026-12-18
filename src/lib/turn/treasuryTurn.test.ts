@@ -83,6 +83,7 @@ describe("processTreasuryTurn", () => {
       currencyCode: 1,
       "revenue.total": 1,
       spending: 1,
+      surplus: 1,
       "debt.principal": 1,
       taxRates: 1,
       taxRatePhaseIn: 1,
@@ -189,6 +190,48 @@ describe("processTreasuryTurn", () => {
 
     const update = accrualWrites()[0]!.update.$set;
     expect(update.treasuryBalance).toBe(0);
+  });
+
+  it("does not fabricate rounding drift on a fractional Cabinet-v2 balance when all accrual flows are zero", async () => {
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      resetWorldId: "world-1",
+      metricsSystemVersion: "v2",
+      cabinetSystemVersion: "v2",
+      resetVersionSeeds: {
+        metrics: {
+          worldId: "world-1",
+          revision: 3,
+          sourceTurn: 1,
+          completedAt: "2026-10-04T00:00:00.000Z",
+          verificationHash: "metrics",
+        },
+        cabinet: {
+          worldId: "world-1",
+          revision: 8,
+          sourceTurn: 1,
+          completedAt: "2026-10-04T00:00:00.000Z",
+          verificationHash: "cabinet",
+        },
+      },
+    });
+    mockBudgets([budgetDoc({ _id: "US", countryId: "US", treasuryBalance: -43_781.3828125 })]);
+
+    const { processTreasuryTurn } = await import("./treasuryTurn");
+    await processTreasuryTurn(10);
+
+    const update = accrualWrites()[0]!.update.$set;
+    expect(update.treasuryBalance).toBe(-43_781.3828125);
+    expect(update.treasuryAccrual).toMatchObject({
+      cashDelta: 0,
+      components: {
+        revenue: 0,
+        primarySpending: -0,
+        debtService: 0,
+        enforcement: -0,
+        rounding: 0,
+      },
+    });
   });
 
   it("charges crackdown administration once per treasury turn and stops after repeal", async () => {

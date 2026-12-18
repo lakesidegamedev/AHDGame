@@ -11,6 +11,7 @@ import type { FundListItem } from "@/components/indexFunds/types";
 import type { PriceChangeTimeframe } from "./StockList";
 import type { ExchangeFilter } from "../types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import { sortableColumnClass } from "@/lib/ui/tableColumns";
 
 type FundSortField = "aum" | "nav" | "change" | "name" | "ticker";
 type SortDir = "asc" | "desc";
@@ -265,7 +266,9 @@ export function FundTable({
                 <th className="px-4 py-3 text-muted text-body-sm font-medium text-right hidden sm:table-cell">
                   Trend
                 </th>
-                <th className="px-4 py-3 text-muted text-body-sm font-medium text-right hidden md:table-cell">
+                <th
+                  className={`px-4 py-3 text-muted text-body-sm font-medium text-right ${sortableColumnClass(sortField === "aum", "md")}`}
+                >
                   AUM
                 </th>
                 <th className="px-4 py-3 text-muted text-body-sm font-medium text-right hidden lg:table-cell">
@@ -375,7 +378,9 @@ export function FundTable({
                             <FundSparkline history={fund.navSparkline} />
                           </Link>
                         </td>
-                        <td className="px-4 py-3 text-right hidden md:table-cell">
+                        <td
+                          className={`px-4 py-3 text-right ${sortableColumnClass(sortField === "aum", "md")}`}
+                        >
                           <Link href={href} className="block font-medium tabular-nums">
                             {formatAmount(fund.aumAnchor, ccy)}
                           </Link>

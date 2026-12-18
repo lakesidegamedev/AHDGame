@@ -20,6 +20,11 @@ import {
 import { planResetCashTurn } from "./rules/cashTurn";
 import { reconcileSovereignDebtFaceFlows } from "./rules/sovereignProceeds";
 import { buildResetAuthorityClaims } from "./rules/authorityClaims";
+import {
+  buildNonDepartmentPrimarySpendingClaim,
+  nonDepartmentSpendingClaimId,
+} from "./rules/nonDepartmentSpending";
+import { ANNUAL_APPROPRIATION_REDUCTION_LINE } from "@/lib/budget/rules/annualAppropriations";
 import type { ResetNationalTreasurySnapshot } from "./rules/treasurySnapshot";
 import type {
   ResetDepartmentAccountSnapshot,
@@ -80,6 +85,13 @@ export async function settleResetTreasuryCashTurn(input: {
           fiscalYear: 1,
           legislativeSupply: 1,
           "revenue.total": 1,
+          "spending.total": 1,
+          "spending.debtInterest": 1,
+          [`spending.byCategory.${ANNUAL_APPROPRIATION_REDUCTION_LINE}`]: 1,
+          financialCrisisAusterityUntilTurn: 1,
+          "financialCrisisAusterityBaseSpending.total": 1,
+          "financialCrisisAusterityBaseSpending.debtInterest": 1,
+          [`financialCrisisAusterityBaseSpending.byCategory.${ANNUAL_APPROPRIATION_REDUCTION_LINE}`]: 1,
           "debt.ceiling": 1,
           "debt.principal": 1,
         },
@@ -202,13 +214,32 @@ export async function settleResetTreasuryCashTurn(input: {
       : enforcement
         ? plannedDemand
         : undefined;
-    const claims = buildResetAuthorityClaims(
+    const departmentClaims = buildResetAuthorityClaims(
       roster,
       reserve,
       turn,
       effectiveDemand,
       supplyByAccount
     );
+    const unconstrainedCabinetClaimsTotal =
+      !effectiveDemand && supplyByAccount.size === 0
+        ? departmentClaims.reduce((sum, claim) => sum + claim.amount, 0)
+        : buildResetAuthorityClaims(roster, reserve, turn).reduce(
+            (sum, claim) => sum + claim.amount,
+            0
+          );
+    const nonDepartmentClaim = buildNonDepartmentPrimarySpendingClaim({
+      countryId: country,
+      turn,
+      spending: budget.spending,
+      financialCrisisAusterityUntilTurn: budget.financialCrisisAusterityUntilTurn,
+      financialCrisisAusterityBaseSpending: budget.financialCrisisAusterityBaseSpending,
+      unconstrainedCabinetClaimsTotal,
+      priorArrears: opening.claimArrears?.[nonDepartmentSpendingClaimId(country)],
+    });
+    const claims = nonDepartmentClaim
+      ? [...departmentClaims, nonDepartmentClaim]
+      : departmentClaims;
     if (!replaying && enacted && !enforcement) {
       const observedClaims = buildResetAuthorityClaims(
         roster,
@@ -217,7 +248,7 @@ export async function settleResetTreasuryCashTurn(input: {
         plannedDemand,
         supplyByAccount
       );
-      const observedReduction = claims.reduce(
+      const observedReduction = departmentClaims.reduce(
         (sum, claim, index) => sum + claim.amount - observedClaims[index]!.amount,
         0
       );

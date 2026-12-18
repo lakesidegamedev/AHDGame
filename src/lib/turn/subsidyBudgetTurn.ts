@@ -3,18 +3,15 @@
  * spending.byCategory every turn, keeping the figure current between
  * fiscal-year resets.
  *
- * Cost: sum of (qualifying sector.revenue × TURNS_PER_YEAR) per active subsidy,
- * grouped by owning budget (national to federalBudget, state to stateBudgets).
+ * Cost: annualized qualifying sector daily revenue (`TURNS_PER_YEAR / TURNS_PER_DAY`)
+ * times `SUBSIDY_COST_MULTIPLIER` per active subsidy, grouped by owning budget
+ * (national to federalBudget, state to stateBudgets).
  *
- * Currency: per-sector revenue is normalized to ₳ via the owning corp's FX
- * before summation. Budget money fields are stored in the owning country's
- * currency, so the loader re-denominates to that currency. Costs here are
- * therefore same-unit with the budget doc; no conversion here, and none may be
- * added without removing the loader's.
+ * Currency: per-sector revenue is normalized to ₳ via the sector's host FX
+ * before summation, then re-denominated into the granting country's currency.
  */
 
 import type { Db } from "mongodb";
-import type { StateBudget } from "@/lib/db/types";
 import {
   normalizeFederalSpending,
   normalizeStateSpending,

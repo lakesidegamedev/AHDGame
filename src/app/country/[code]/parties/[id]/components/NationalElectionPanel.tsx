@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { Avatar } from "@/components/Avatar";
 import { getMessageStyle } from "@/lib/utils/formatters";
 import { partyApiUrl } from "@/lib/urls";
 import type {
@@ -257,39 +258,55 @@ export function NationalElectionPanel({
                     />
 
                     <div className="relative flex items-center justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <Link
-                            href={`/character/${c.sequentialId ?? c.characterId}`}
-                            className="font-bold text-foreground hover:text-primary hover:underline truncate"
-                          >
-                            {c.characterName}
-                          </Link>
-                          {c.isCurrentHolder && (
-                            <span className="inline-flex shrink-0 items-center text-body-sm text-muted">
-                              Incumbent
-                            </span>
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <Link
+                          href={`/character/${c.sequentialId ?? c.characterId}`}
+                          aria-hidden="true"
+                          tabIndex={-1}
+                          className="shrink-0 rounded-lg"
+                        >
+                          <Avatar
+                            url={c.avatarUrl}
+                            name={c.characterName}
+                            size="h-10 w-10"
+                            borderKey={c.borderKey}
+                            tintColor={c.tintColor}
+                          />
+                        </Link>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <Link
+                              href={`/character/${c.sequentialId ?? c.characterId}`}
+                              className="font-bold text-foreground hover:text-primary hover:underline truncate"
+                            >
+                              {c.characterName}
+                            </Link>
+                            {c.isCurrentHolder && (
+                              <span className="inline-flex shrink-0 items-center text-body-sm text-muted">
+                                Incumbent
+                              </span>
+                            )}
+                          </div>
+
+                          {isMyVote && (
+                            <div className="mt-1 flex items-center gap-1.5 text-body-sm font-medium text-green-400">
+                              <svg
+                                className="h-3 w-3"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                strokeWidth={2}
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  d="M5 13l4 4L19 7"
+                                />
+                              </svg>
+                              Your vote
+                            </div>
                           )}
                         </div>
-
-                        {isMyVote && (
-                          <div className="mt-1 flex items-center gap-1.5 text-body-sm font-medium text-green-400">
-                            <svg
-                              className="h-3 w-3"
-                              fill="none"
-                              viewBox="0 0 24 24"
-                              stroke="currentColor"
-                              strokeWidth={2}
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                d="M5 13l4 4L19 7"
-                              />
-                            </svg>
-                            Your vote
-                          </div>
-                        )}
                       </div>
 
                       <div className="flex items-center gap-4 shrink-0">

@@ -4,6 +4,10 @@ import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { loadOmnibusFiscalContext } from "./omnibusContext";
 import { OMNIBUS_TAX_TYPES, projectOmnibusRevenue } from "./rules/fiscalPackage";
 import { enactOmnibusReconciliationPackage } from "./enactOmnibusPackage";
+import { loadAnnualSubsidyCostMaps } from "@/lib/subsidies/subsidyBudgetCosts";
+import { annualSubsidyCostFromDailyRevenue } from "@/lib/subsidies/rules/subsidyCost";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { resetCorpFxRateCacheForTests } from "@/lib/currency/corporationCapital";
 
 describe("universal country omnibus fiscal context and reconciliation", () => {
   it("synthesizes all 19 universal tax levers for non-catalog countries (Ireland) and reconciles displayed rows to total revenue", async () => {
@@ -151,5 +155,82 @@ describe("universal country omnibus fiscal context and reconciliation", () => {
     const usLaw = await db.collection("enactedLaws").findOne({ countryId: "US" });
     expect(ukLaw?.repealedAt).toBeInstanceOf(Date);
     expect(usLaw?.repealedAt).toBeUndefined();
+  });
+
+  it("reconciles omnibus subsidy cost previews with loadAnnualSubsidyCostMaps including foreign-owned sites", async () => {
+    resetCorpFxRateCacheForTests();
+    const memory = createInMemoryDb();
+    const db = memory as unknown as Db;
+    const usCorpId = new ObjectId();
+    const jpCorpId = new ObjectId();
+    memory.seed("gameState", [
+      { _id: "current", currentTurn: 10, currentYear: 2027, preset: "2027-default" },
+    ]);
+    memory.seed("gameConfig", [{ _id: "default", marketSystemMode: "plants" }]);
+    memory.seed("exchangeRates", [
+      { _id: "USD", currencyCode: "USD", rate: 1.1 },
+      { _id: "JPY", currencyCode: "JPY", rate: 150 },
+    ]);
+    memory.seed("federalBudget", [
+      {
+        _id: "federal",
+        countryId: "US",
+        currencyCode: "USD",
+        gdp: 30_000_000_000_000,
+        revenue: { total: 5_000_000_000_000 },
+        spending: { byCategory: {}, stateGrants: 0, debtInterest: 0, total: 5_000_000_000_000 },
+      },
+    ]);
+    memory.seed("corporations", [
+      { _id: usCorpId, countryId: "US", headquartersState: "CA", liquidCurrencyCode: "USD" },
+      { _id: jpCorpId, countryId: "JP", headquartersState: "TYO", liquidCurrencyCode: "JPY" },
+    ]);
+    memory.seed("corporateSectors", [
+      {
+        _id: new ObjectId(),
+        corporationId: usCorpId,
+        countryId: "US",
+        stateId: "CA",
+        sectorType: "technology",
+        revenue: 100_000_000,
+        realizedRevenue: 200_000_000,
+      },
+      {
+        _id: new ObjectId(),
+        corporationId: jpCorpId,
+        countryId: "US",
+        stateId: "NY",
+        sectorType: "manufacturing",
+        revenue: 50_000_000,
+        realizedRevenue: 100_000_000,
+      },
+    ]);
+    memory.seed("subsidies", [
+      {
+        _id: new ObjectId(),
+        countryId: "US",
+        scope: "national",
+        scopeType: "economy_wide",
+        domesticOnly: false,
+        intensityPercent: 100,
+        active: true,
+      },
+    ]);
+
+    const [ctx, costMaps] = await Promise.all([
+      loadOmnibusFiscalContext(db, "US", new Set()),
+      loadAnnualSubsidyCostMaps(db),
+    ]);
+    const billed = costMaps.nationalCostByBudgetId.get(getNationalBudgetId("US")) ?? 0;
+
+    expect(ctx?.subsidies.economyWide.annualCostAt100All).toBeCloseTo(billed, 6);
+    expect(ctx?.subsidies.economyWide.annualCostAt100All).toBeCloseTo(
+      annualSubsidyCostFromDailyRevenue(300_000_000),
+      6
+    );
+    expect(ctx?.subsidies.economyWide.annualCostAt100Domestic).toBeCloseTo(
+      annualSubsidyCostFromDailyRevenue(200_000_000),
+      6
+    );
   });
 });
