@@ -1,7 +1,8 @@
 import { recipeCostShares } from "./makeDoRules";
 import { dampProducerPlanningStep, tightenProducerPlanningOscillation } from "./rules/planningStep";
 import { producerPlanningSiteChange, type ProducerPlanningSiteChange } from "./planningRules";
-import type { ProducerInputReservation, ProductionPlan } from "./productionPlan";
+import { idleUpkeep, type ProducerInputReservation, type ProductionPlan } from "./productionPlan";
+import { restartProbe, RESTART_PROBE_RUN_SHARE } from "./restartProbeRules";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 import { storeCoverage, storeRoutedShare } from "@/lib/stores/rules/storeRules";
 import { laneKeyOf } from "./laneKey";
@@ -19,14 +20,39 @@ export function buildOutputOfferTemplates(
     stock: number;
     posted: ProducerOffer;
   }> = [];
-  for (const p of plans) {
+  for (let pi = 0; pi < plans.length; pi++) {
+    const p = plans[pi];
+    if (p.outputStock.length === 0) {
+      for (let oi = 0; oi < p.outputs.length; oi++) {
+        templates.push({
+          planId: p.id,
+          unitsPerOutput: p.outputs[oi].unitsPerOutput,
+          stock: 0,
+          posted: offers[externalOfferCount + templates.length],
+        });
+      }
+      continue;
+    }
+    if (p.outputStock.length === 1 && p.outputs.length === 1) {
+      const item = p.outputStock[0];
+      const output = p.outputs[0];
+      templates.push({
+        planId: p.id,
+        unitsPerOutput: output.unitsPerOutput,
+        stock: item.commodity === output.commodity && item.book === output.book ? item.units : 0,
+        posted: offers[externalOfferCount + templates.length],
+      });
+      continue;
+    }
     const stockByLane = new Map<string, Map<string, number>>();
-    for (const item of p.outputStock) {
+    for (let si = 0; si < p.outputStock.length; si++) {
+      const item = p.outputStock[si];
       let books = stockByLane.get(item.commodity);
       if (!books) stockByLane.set(item.commodity, (books = new Map()));
       books.set(item.book, (books.get(item.book) ?? 0) + item.units);
     }
-    for (const output of p.outputs) {
+    for (let oi = 0; oi < p.outputs.length; oi++) {
+      const output = p.outputs[oi];
       const stock = stockByLane.get(output.commodity)?.get(output.book) ?? 0;
       templates.push({
         planId: p.id,
@@ -245,32 +271,43 @@ export function buildPlanningTables(input: {
   const prepared = input.planningRows?.plans === plans ? input.planningRows : undefined;
   let totalOrderIndices = prepared?.orderCount ?? 0;
   const empty = new Int32Array(0);
-  const planPlanningInputs = plans.map((p, pi) => {
+  const planPlanningInputs = new Array<PlanningInputRow[]>(plans.length);
+  for (let pi = 0; pi < plans.length; pi++) {
+    const p = plans[pi];
     let stockByCommodity: Map<string, number> | undefined;
-    refUnitVal[pi] = p.outputs.reduce(
-      (sum, output) => sum + output.unitsPerOutput * output.referenceUnitPrice,
-      0
-    );
+    let refVal = 0;
+    for (let oi = 0; oi < p.outputs.length; oi++) {
+      const output = p.outputs[oi];
+      refVal += output.unitsPerOutput * output.referenceUnitPrice;
+    }
+    refUnitVal[pi] = refVal;
     const start = plannedById.get(p.id)!;
     origPlan[pi] = start > 0 ? start : physicalMaximum.get(p.id)!;
     planned[pi] = origPlan[pi];
     if (!(start > 0)) plannedById.set(p.id, planned[pi]);
-    if (prepared) return prepared.rows[pi];
+    if (prepared) {
+      planPlanningInputs[pi] = prepared.rows[pi];
+      continue;
+    }
     const costs = recipeCostShares(p.inputs, (recipe) => recipe.maximumUnitPrice);
-    return p.inputs.map((recipe, index): PlanningInputRow => {
+    const rowsForPlan = new Array<PlanningInputRow>(p.inputs.length);
+    for (let index = 0; index < p.inputs.length; index++) {
+      const recipe = p.inputs[index];
       const cached = cachedInput(p.id, recipe.commodity);
       if (!cached && !stockByCommodity) {
         stockByCommodity = new Map();
-        for (const item of p.inputStock)
+        for (let si = 0; si < p.inputStock.length; si++) {
+          const item = p.inputStock[si];
           stockByCommodity.set(
             item.commodity,
             (stockByCommodity.get(item.commodity) ?? 0) + item.units
           );
+        }
       }
       const orderIds = cached?.orderIds ?? buildOrderIdsForInput(p.id, recipe.commodity);
       const orderIndexOffset = totalOrderIndices;
       totalOrderIndices += orderIds.length;
-      return {
+      rowsForPlan[index] = {
         unitsPerOutput: recipe.unitsPerOutput,
         maximumUnitPrice: recipe.maximumUnitPrice,
         stock: cached?.stock ?? stockByCommodity?.get(recipe.commodity) ?? 0,
@@ -281,19 +318,31 @@ export function buildPlanningTables(input: {
         minor: costs.minor[index],
         inputShare: costs.shares[index],
       };
-    });
-  });
+    }
+    planPlanningInputs[pi] = rowsForPlan;
+  }
   // Closing and patching need every recipe in its original position. Only
   // positive requirements participate in make-do and its cost weights.
   const orderIndexData = new Int32Array(totalOrderIndices).fill(-1);
-  const planningInputs = planPlanningInputs.map((rows) => {
+  const planningInputs = new Array<PlanningInputRow[]>(planPlanningInputs.length);
+  for (let pi = 0; pi < planPlanningInputs.length; pi++) {
+    const rowsForPlan = planPlanningInputs[pi];
     let allUsed = true;
-    for (const row of rows) {
+    for (let ri = 0; ri < rowsForPlan.length; ri++) {
+      const row = rowsForPlan[ri];
       row.orderIndexData = orderIndexData;
       if (!(row.unitsPerOutput > 0)) allUsed = false;
     }
-    return allUsed ? rows : rows.filter((row) => row.unitsPerOutput > 0);
-  });
+    if (allUsed) {
+      planningInputs[pi] = rowsForPlan;
+    } else {
+      const used: PlanningInputRow[] = [];
+      for (let ri = 0; ri < rowsForPlan.length; ri++) {
+        if (rowsForPlan[ri].unitsPerOutput > 0) used.push(rowsForPlan[ri]);
+      }
+      planningInputs[pi] = used;
+    }
+  }
   const stateIndex = new Map<string, number>();
   const stateOf = (id: string) => {
     let index = stateIndex.get(id);
@@ -440,7 +489,8 @@ export function createPlanningSiteCache(tables: ReturnType<typeof buildPlanningT
           const start = row.orderIndexOffset;
           const end = start + row.orderIndexLength;
           for (let offset = start; offset < end; offset++) {
-            const value = delivered[orderIndexData[offset]] ?? NaN;
+            const idx = orderIndexData[offset];
+            const value = idx >= 0 ? delivered[idx] : NaN;
             if (!Object.is(deliveries[offset], value)) same = false;
             deliveries[offset] = value;
           }
@@ -486,7 +536,8 @@ export function planningMakeDoOutput(
     const orderIndexData = row.orderIndexData;
     if (delivered) {
       for (let oi = 0; oi < len; oi++) {
-        have += delivered[orderIndexData[baseOffset + oi]] ?? 0;
+        const idx = orderIndexData[baseOffset + oi];
+        if (idx >= 0) have += delivered[idx];
       }
     } else {
       for (let oi = 0; oi < len; oi++) {
@@ -506,14 +557,21 @@ export function planningStoreResale(
   tables: ReturnType<typeof buildPlanningTables>,
   costOf: ((id: string, index: number) => number | undefined) | undefined,
   costs: Float64Array,
-  costAt?: (index: number) => number
+  costAt?: ((index: number) => number) | Readonly<Float64Array>
 ): void {
   costs.fill(0);
   if (costAt) {
     const { routedOrderIndices, routedStateIndices } = tables;
-    for (let i = 0; i < routedOrderIndices.length; i++) {
-      const index = routedOrderIndices[i];
-      if (index >= 0) costs[routedStateIndices[i]] += Math.max(0, costAt(index));
+    if (typeof costAt === "function") {
+      for (let i = 0; i < routedOrderIndices.length; i++) {
+        const index = routedOrderIndices[i];
+        if (index >= 0) costs[routedStateIndices[i]] += Math.max(0, costAt(index));
+      }
+    } else {
+      for (let i = 0; i < routedOrderIndices.length; i++) {
+        const index = routedOrderIndices[i];
+        if (index >= 0) costs[routedStateIndices[i]] += Math.max(0, costAt[index]);
+      }
     }
     return;
   }
@@ -593,4 +651,141 @@ export function buildStoreCoverageLookups(
     };
   }
   return { storeSites, storeCoverageByState, storeCapacityByState };
+}
+
+export function computeRestartProbes(params: {
+  plans: readonly ProductionPlan[];
+  plantShare: ReadonlyMap<string, number>;
+  runShare: ReadonlyMap<string, number>;
+  inputReserve: ReadonlyMap<string, number>;
+  cash: ReadonlyMap<string, number>;
+  input: ProducerEconomyInput;
+  openingInputs: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  probeShare: Map<string, number>;
+  salesAdvance: Map<string, number>;
+}): void {
+  const {
+    plans,
+    plantShare,
+    runShare,
+    inputReserve,
+    cash,
+    input,
+    openingInputs,
+    probeShare,
+    salesAdvance,
+  } = params;
+  const candidates: ProductionPlan[] = [];
+  for (let i = 0; i < plans.length; i++) {
+    const p = plans[i];
+    const share = plantShare.get(p.id) ?? runShare.get(p.accountId) ?? 1;
+    if (
+      share < RESTART_PROBE_RUN_SHARE &&
+      !inputReserve.has(p.accountId) &&
+      !((p.expectedUnitRevenue ?? 0) > 0) &&
+      p.capacityUnits * p.activeFraction * p.outputMultiplier > 0
+    ) {
+      candidates.push(p);
+    }
+  }
+  if (candidates.length === 0) return;
+  const bids = new Map<string, Map<string, number>>();
+  const bid = (lane: string, accountId: string, price: number) => {
+    if (!((cash.get(accountId) ?? 0) > 0) || !(price > 0)) return;
+    let row = bids.get(lane);
+    if (!row) bids.set(lane, (row = new Map<string, number>()));
+    row.set(accountId, Math.max(row.get(accountId) ?? 0, price));
+  };
+  const externalOrders = input.externalOrders;
+  if (externalOrders) {
+    for (let i = 0; i < externalOrders.length; i++) {
+      const o = externalOrders[i];
+      if (o.units > 0) bid(laneKeyOf(o.commodity, o.book), o.accountId, o.maximumUnitPrice);
+    }
+  }
+  const households = input.households;
+  if (households) {
+    for (let hi = 0; hi < households.length; hi++) {
+      const h = households[hi];
+      if (!(h.spendFraction > 0)) continue;
+      for (let pi = 0; pi < h.products.length; pi++) {
+        const product = h.products[pi];
+        if (product.weight > 0)
+          bid(laneKeyOf(product.commodity, product.book), h.accountId, product.maximumUnitPrice);
+      }
+    }
+  }
+  for (let i = 0; i < plans.length; i++) {
+    const p = plans[i];
+    if (!(p.capacityUnits * p.activeFraction * p.outputMultiplier > 0)) continue;
+    for (let ri = 0; ri < p.inputs.length; ri++) {
+      const recipe = p.inputs[ri];
+      if (recipe.unitsPerOutput > 0)
+        bid(laneKeyOf(recipe.commodity, recipe.book), p.accountId, recipe.maximumUnitPrice);
+    }
+  }
+  const fundedBuyers = (lane: string, ownAccount: string, price: number) => {
+    const laneBids = bids.get(lane);
+    if (!laneBids) return false;
+    for (const [accountId, top] of laneBids)
+      if (accountId !== ownAccount && top >= price) return true;
+    return false;
+  };
+  for (let ci = 0; ci < candidates.length; ci++) {
+    const p = candidates[ci];
+    const outputs = new Array<{
+      unitsPerOutput: number;
+      marketUnitPrice?: number;
+      fundedBuyers: boolean;
+    }>(p.outputs.length);
+    for (let oi = 0; oi < p.outputs.length; oi++) {
+      const o = p.outputs[oi];
+      const lane = laneKeyOf(o.commodity, o.book);
+      const marketUnitPrice = input.clearingPriceByLane?.[lane];
+      const row: { unitsPerOutput: number; marketUnitPrice?: number; fundedBuyers: boolean } = {
+        unitsPerOutput: o.unitsPerOutput,
+        fundedBuyers:
+          marketUnitPrice != null &&
+          marketUnitPrice > 0 &&
+          fundedBuyers(lane, p.accountId, marketUnitPrice),
+      };
+      if (marketUnitPrice != null) row.marketUnitPrice = marketUnitPrice;
+      outputs[oi] = row;
+    }
+    const ownStock = openingInputs.get(p.id);
+    const probeInputs = new Array<{
+      unitsPerOutput: number;
+      maximumUnitPrice: number;
+      clearingUnitPrice?: number;
+      stockUnits: number;
+    }>(p.inputs.length);
+    for (let ri = 0; ri < p.inputs.length; ri++) {
+      const recipe = p.inputs[ri];
+      const clearingUnitPrice =
+        input.clearingPriceByLane?.[laneKeyOf(recipe.commodity, recipe.book)];
+      const row: {
+        unitsPerOutput: number;
+        maximumUnitPrice: number;
+        clearingUnitPrice?: number;
+        stockUnits: number;
+      } = {
+        unitsPerOutput: recipe.unitsPerOutput,
+        maximumUnitPrice: recipe.maximumUnitPrice,
+        stockUnits: ownStock?.get(recipe.commodity) ?? 0,
+      };
+      if (clearingUnitPrice != null) row.clearingUnitPrice = clearingUnitPrice;
+      probeInputs[ri] = row;
+    }
+    const probe = restartProbe({
+      fullUnits: p.capacityUnits * p.activeFraction * p.outputMultiplier,
+      labourCost: p.labourCost,
+      runningSiteCost: p.otherOperatingCost - idleUpkeep(p),
+      inputs: probeInputs,
+      outputs,
+      priorFailures: p.restartProbeFailures,
+    });
+    if (!probe) continue;
+    probeShare.set(p.id, probe.runShare);
+    salesAdvance.set(p.accountId, (salesAdvance.get(p.accountId) ?? 0) + probe.advance);
+  }
 }

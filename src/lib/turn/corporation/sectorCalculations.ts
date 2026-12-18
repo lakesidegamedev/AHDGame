@@ -41,13 +41,6 @@ import { makeLabourDemandByState } from "@/lib/labour/labourMarket";
 
 // getCountryConfig is needed for the prime rate fallback:
 //   primeRateByCountry.get(sectorCountryId) ?? getCountryConfig(sectorCountryId).centralBank.defaultPrimeRate
-
-// getCountryConfig is needed for the prime rate fallback:
-//   primeRateByCountry.get(sectorCountryId) ?? getCountryConfig(sectorCountryId).centralBank.defaultPrimeRate
-// getCountryConfig is needed for the prime rate fallback:
-//   primeRateByCountry.get(sectorCountryId) ?? getCountryConfig(sectorCountryId).centralBank.defaultPrimeRate
-// getCountryConfig is needed for the prime rate fallback:
-//   primeRateByCountry.get(sectorCountryId) ?? getCountryConfig(sectorCountryId).centralBank.defaultPrimeRate
 import type {
   CorporationLookups,
   CorpSnapshot,
@@ -205,37 +198,45 @@ function prepareProcessSectors(
     string,
     ManufacturingProductAdvertisingObligationV2
   >();
-  const manufacturingAdvertisingActive =
-    lookups.productLinesV2Enabled === true &&
-    [...(lookups.manufacturingProductByCorpId?.values() ?? [])].some(
-      (project) => project.stage === "development" && (project.advertisingAllocationShare ?? 0) > 0
-    );
-  const advertisingSellerDeliveredValues = [
-    ...(market.advertisingSellerDeliveredValueAnchorByCorpId ?? new Map()),
-  ].filter(
-    ([corpId, value]) => lookups.corpById.has(corpId) && Number.isFinite(value) && value > 0
-  );
-  const advertisingSellerCorpIds = new Set(
-    advertisingSellerDeliveredValues.map(([corpId]) => corpId)
-  );
-  const totalAdvertisingDeliveredValueAnchor = advertisingSellerDeliveredValues.reduce(
-    (sum, [, value]) => sum + value,
-    0
-  );
-  const advertisingSellerQuotes = advertisingSellerDeliveredValues.flatMap(([sellerId, value]) => {
-    const seller = lookups.corpById.get(sellerId);
-    if (!seller) return [];
-    return [
-      {
+  let manufacturingAdvertisingActive = false;
+  if (lookups.productLinesV2Enabled === true && lookups.manufacturingProductByCorpId) {
+    for (const project of lookups.manufacturingProductByCorpId.values()) {
+      if (project.stage === "development" && (project.advertisingAllocationShare ?? 0) > 0) {
+        manufacturingAdvertisingActive = true;
+        break;
+      }
+    }
+  }
+  const advertisingSellerDeliveredValues: [string, number][] = [];
+  const advertisingSellerCorpIds = new Set<string>();
+  let totalAdvertisingDeliveredValueAnchor = 0;
+  const advertisingSellerQuotes: Array<
+    {
+      corporationId: string;
+      deliveredValueAnchor: number;
+      currencyCode: CurrencyCode;
+      localPerAnchor: number;
+    } & ReturnType<typeof productAdvertisingDenominationWitness>
+  > = [];
+  if (market.advertisingSellerDeliveredValueAnchorByCorpId) {
+    for (const [sellerId, value] of market.advertisingSellerDeliveredValueAnchorByCorpId) {
+      if (!(Number.isFinite(value) && value > 0)) continue;
+      const seller = lookups.corpById.get(sellerId);
+      if (!seller) continue;
+      advertisingSellerDeliveredValues.push([sellerId, value]);
+      advertisingSellerCorpIds.add(sellerId);
+      totalAdvertisingDeliveredValueAnchor += value;
+      advertisingSellerQuotes.push({
         corporationId: sellerId,
         deliveredValueAnchor: value,
         currencyCode: resolveCorpLiquidCurrencyCode(seller) ?? "USD",
         localPerAnchor: fxRateForCorpFromMap(seller, lookups.exchangeRatesByCurrency),
         ...productAdvertisingDenominationWitness(seller),
-      },
-    ];
-  });
+      });
+    }
+  }
   const marketingOrderWeightByBuyerId = new Map<string, number>();
+  let totalMarketingOrderWeight = 0;
   if (market.clearingEnabled && totalAdvertisingDeliveredValueAnchor > 0) {
     for (const corp of lookups.corporations) {
       const code = resolveCorpLiquidCurrencyCode(corp);
@@ -253,21 +254,21 @@ function prepareProcessSectors(
           )
         )
       );
-      if (funded > 0) marketingOrderWeightByBuyerId.set(corp._id.toString(), funded);
+      if (funded > 0) {
+        marketingOrderWeightByBuyerId.set(corp._id.toString(), funded);
+        totalMarketingOrderWeight += funded;
+      }
     }
   }
-  const totalMarketingOrderWeight = [...marketingOrderWeightByBuyerId.values()].reduce(
-    (sum, weight) => sum + weight,
-    0
-  );
 
+  const preset = lookups.preset ?? "";
   function addToPaymentMap(
     map: Map<string, Map<CurrencyCode, number>>,
     charIdStr: string,
     amountAnchor: number,
     corpCountryId: Corporation["countryId"]
   ) {
-    const currency = getSeedCurrencyCode(corpCountryId, lookups.preset ?? "") ?? "USD";
+    const currency = getSeedCurrencyCode(corpCountryId, preset) ?? "USD";
     // `amountAnchor` is ₳ (same convention as sector revenue / netIncomeBeforeDividends).
     // Character / imperial balances live in currencyBalances.personal.<code>, denominated in
     // the tagged currency — convert before storing so the downstream $inc lands at correct
@@ -275,8 +276,11 @@ function prepareProcessSectors(
     const fxRate = lookups.exchangeRatesByCurrency.get(currency);
     const localAmount =
       Number.isFinite(fxRate) && fxRate && fxRate > 0 ? amountAnchor * fxRate : amountAnchor;
-    if (!map.has(charIdStr)) map.set(charIdStr, new Map());
-    const currMap = map.get(charIdStr)!;
+    let currMap = map.get(charIdStr);
+    if (!currMap) {
+      currMap = new Map();
+      map.set(charIdStr, currMap);
+    }
     currMap.set(currency, (currMap.get(currency) ?? 0) + localAmount);
   }
   const corpSnapshots: CorpSnapshot[] = [];
