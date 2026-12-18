@@ -41,6 +41,7 @@ export type OfficeType =
   | { type: "senate"; state: string; senateClass?: 1 | 2 | 3 }
   | { type: "stateSenate"; state: string; seatsHeld: number }
   | { type: "governor"; state: string }
+  | { type: "lieutenantGovernor"; state: string }
   | { type: "president" }
   | { type: "vicePresident" }
   | { type: "usCabinet"; positionId: string }

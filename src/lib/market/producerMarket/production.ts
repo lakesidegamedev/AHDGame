@@ -803,6 +803,9 @@ export function advanceProducerEconomy(
     const passes = input.maximumPlanningPasses ?? 128;
     if (!Number.isSafeInteger(passes) || passes < 1 || passes > 1024)
       throw new Error("Invalid planning-pass limit");
+    const planningRelativeTolerance = input.planningRelativeTolerance ?? 1e-4;
+    if (!Number.isFinite(planningRelativeTolerance) || planningRelativeTolerance <= 0)
+      throw new Error("Invalid planning relative tolerance");
     if (
       execution &&
       (!Number.isFinite(execution.maximumElapsedMs) || execution.maximumElapsedMs < 0)
@@ -980,7 +983,8 @@ export function advanceProducerEconomy(
           previousPlanningDeltas,
           reversalCount,
           oscillationBound,
-          planning.siteChanges
+          planning.siteChanges,
+          planningRelativeTolerance
         );
         if (!Object.is(planned, previous)) {
           plannedById.set(p.id, planned);

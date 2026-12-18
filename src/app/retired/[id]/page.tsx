@@ -401,68 +401,74 @@ export default function RetiredCharacterProfilePage() {
                   </div>
                 </div>
 
-                <table className="w-full text-body">
-                  <tbody>
-                    <tr>
-                      <td className="py-1.5 pr-2 align-top text-muted font-medium">Office</td>
-                      <td className="py-1.5 text-foreground">
-                        {getOfficeLabel(snap.currentOffice, countryId)}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="py-1.5 pr-2 align-top text-muted font-medium">Party</td>
-                      <td className="py-1.5 text-foreground">{snap.partyName}</td>
-                    </tr>
-                    <tr>
-                      <td className="py-1.5 pr-2 align-top text-muted font-medium">State</td>
-                      <td className="py-1.5 text-foreground">
-                        {displayCanadianRegionCode(snap.homeState)}, {snap.countryId}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="py-1.5 pr-2 align-top text-muted font-medium">Influence</td>
-                      <td className="py-1.5 text-foreground">
-                        {snap.stats.politicalInfluence.toFixed(1)}%
-                      </td>
-                    </tr>
-                    {snap.stats.nationalInfluence != null && (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-body">
+                    <tbody>
                       <tr>
-                        <td className="py-1.5 pr-2 align-top text-muted font-medium">National</td>
+                        <td className="py-1.5 pr-2 align-top text-muted font-medium">Office</td>
                         <td className="py-1.5 text-foreground">
-                          {snap.stats.nationalInfluence.toFixed(1)}%
+                          {getOfficeLabel(snap.currentOffice, countryId)}
                         </td>
                       </tr>
-                    )}
-                    <tr>
-                      <td className="py-1.5 pr-2 align-top text-muted font-medium">Favorability</td>
-                      <td className="py-1.5 text-foreground">
-                        {snap.stats.favorability.toFixed(1)}%
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="py-1.5 pr-2 align-top text-muted font-medium">Infamy</td>
-                      <td className="py-1.5 text-foreground">{snap.stats.infamy.toFixed(1)}%</td>
-                    </tr>
-                    <tr>
-                      <td className="py-1.5 pr-2 align-top text-muted font-medium">Funds</td>
-                      <td className="py-1.5 text-foreground">
-                        ${snap.stats.funds.toLocaleString("en-US")}
-                      </td>
-                    </tr>
-                    {snap.stats.cashOnHand != null && (
                       <tr>
-                        <td className="py-1.5 pr-2 align-top text-muted font-medium">Cash</td>
+                        <td className="py-1.5 pr-2 align-top text-muted font-medium">Party</td>
+                        <td className="py-1.5 text-foreground">{snap.partyName}</td>
+                      </tr>
+                      <tr>
+                        <td className="py-1.5 pr-2 align-top text-muted font-medium">State</td>
                         <td className="py-1.5 text-foreground">
-                          ${snap.stats.cashOnHand.toLocaleString("en-US")}
+                          {displayCanadianRegionCode(snap.homeState)}, {snap.countryId}
                         </td>
                       </tr>
-                    )}
-                    <tr>
-                      <td className="py-1.5 pr-2 align-top text-muted font-medium">Achievements</td>
-                      <td className="py-1.5 text-foreground">{snap.achievementCount}</td>
-                    </tr>
-                  </tbody>
-                </table>
+                      <tr>
+                        <td className="py-1.5 pr-2 align-top text-muted font-medium">Influence</td>
+                        <td className="py-1.5 text-foreground">
+                          {snap.stats.politicalInfluence.toFixed(1)}%
+                        </td>
+                      </tr>
+                      {snap.stats.nationalInfluence != null && (
+                        <tr>
+                          <td className="py-1.5 pr-2 align-top text-muted font-medium">National</td>
+                          <td className="py-1.5 text-foreground">
+                            {snap.stats.nationalInfluence.toFixed(1)}%
+                          </td>
+                        </tr>
+                      )}
+                      <tr>
+                        <td className="py-1.5 pr-2 align-top text-muted font-medium">
+                          Favorability
+                        </td>
+                        <td className="py-1.5 text-foreground">
+                          {snap.stats.favorability.toFixed(1)}%
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-1.5 pr-2 align-top text-muted font-medium">Infamy</td>
+                        <td className="py-1.5 text-foreground">{snap.stats.infamy.toFixed(1)}%</td>
+                      </tr>
+                      <tr>
+                        <td className="py-1.5 pr-2 align-top text-muted font-medium">Funds</td>
+                        <td className="py-1.5 text-foreground">
+                          ${snap.stats.funds.toLocaleString("en-US")}
+                        </td>
+                      </tr>
+                      {snap.stats.cashOnHand != null && (
+                        <tr>
+                          <td className="py-1.5 pr-2 align-top text-muted font-medium">Cash</td>
+                          <td className="py-1.5 text-foreground">
+                            ${snap.stats.cashOnHand.toLocaleString("en-US")}
+                          </td>
+                        </tr>
+                      )}
+                      <tr>
+                        <td className="py-1.5 pr-2 align-top text-muted font-medium">
+                          Achievements
+                        </td>
+                        <td className="py-1.5 text-foreground">{snap.achievementCount}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </aside>

@@ -766,6 +766,18 @@ async function completeMergeTransition(
     if (shellCashDestLocal > 0) {
       toInc.liquidCapital = shellCashDestLocal;
     }
+    // The merge design may give the survivor the absorbed corporation's
+    // ticker; the absorbed document still holds it until the shell is deleted
+    // below. Release it first so the partial unique index on tickerSymbol does
+    // not reject the survivor update with E11000.
+    const nextTicker = toSet.tickerSymbol;
+    if (
+      typeof nextTicker === "string" &&
+      fromCorp.tickerSymbol &&
+      fromCorp.tickerSymbol.toUpperCase() === nextTicker.toUpperCase()
+    ) {
+      await corps.updateOne({ _id: fromId }, { $unset: { tickerSymbol: "" } });
+    }
     const updateSurvivor: Record<string, unknown> = {
       $set: toSet,
       $unset: toUnset,

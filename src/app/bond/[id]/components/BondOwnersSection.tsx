@@ -258,7 +258,7 @@ export function BondOwnersSection({
           </div>
 
           {/* Holder table */}
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0 overflow-x-auto">
             <table className="w-full text-body">
               <thead>
                 <tr className="border-b border-card-border">

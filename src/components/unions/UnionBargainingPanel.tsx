@@ -167,6 +167,8 @@ export function UnionBargainingPanel({
   const [counterDrafts, setCounterDrafts] = useState<Record<string, UnionBargainingOffer>>({});
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [selectedCampaigns, setSelectedCampaigns] = useState<string[]>([]);
+  const [bulkCounterDraft, setBulkCounterDraft] = useState<UnionBargainingOffer | null>(null);
 
   useEffect(() => {
     const currentEmployer = employers.find((employer) => employer.corporationId === employerId);
@@ -184,6 +186,20 @@ export function UnionBargainingPanel({
       return next;
     });
   }, [campaigns]);
+
+  // The bulk counteroffer starts from the first selected campaign's offer and
+  // is then edited once for the whole selection.
+  useEffect(() => {
+    if (selectedCampaigns.length === 0) {
+      setBulkCounterDraft(null);
+      return;
+    }
+    setBulkCounterDraft((current) => {
+      if (current) return current;
+      const first = campaigns.find((campaign) => campaign.campaignId === selectedCampaigns[0]);
+      return first ? { ...first.currentOffer } : null;
+    });
+  }, [selectedCampaigns, campaigns]);
 
   async function request(path: string, method: "POST" | "PATCH", body: unknown, success: string) {
     setPending(true);
@@ -288,6 +304,68 @@ export function UnionBargainingPanel({
         `New strike calls: ${preview.newStrikeLocalCount}`
     );
     if (confirmed) void act(campaign.campaignId, "escalate");
+  };
+
+  const selectedSet = new Set(selectedCampaigns);
+  const selectedData = campaigns.filter((campaign) => selectedSet.has(campaign.campaignId));
+  const openSelected = selectedData.filter(
+    (campaign) => campaign.status === "negotiating" || campaign.status === "dispute"
+  );
+  const canBulkAccept =
+    selectedData.length > 0 &&
+    openSelected.length === selectedData.length &&
+    selectedData.every(
+      (campaign) =>
+        campaign.currentOffer.proposedBy === "employer" && !campaign.ratificationBlockedReason
+    );
+  const canBulkCounter = canBulkAccept;
+  const cooldownSelected = selectedData.filter(
+    (campaign) =>
+      campaign.escalationPreview?.strikeCooldownUntilTurn != null &&
+      campaign.escalationPreview.strikeCooldownUntilTurn > currentTurn
+  );
+  const escalateReady = selectedData.filter(
+    (campaign) => campaign.status === "dispute" && campaign.escalationPreview
+  );
+  const bulkCash = escalateReady.reduce(
+    (total, campaign) => total + (campaign.escalationPreview?.cashCost ?? 0),
+    0
+  );
+  const bulkUpkeep = escalateReady.reduce(
+    (total, campaign) => total + (campaign.escalationPreview?.upkeepPerTurn ?? 0),
+    0
+  );
+  const bulkEscalationBlocked =
+    selectedData.length === 0 ||
+    openSelected.length !== selectedData.length ||
+    escalateReady.length !== selectedData.length ||
+    cooldownSelected.length > 0 ||
+    selectedData.some(
+      (campaign) =>
+        !!campaign.escalationPreview?.blockedReason ||
+        (campaign.escalationPreview?.targetLocals.length ?? 0) === 0
+    ) ||
+    unionTreasury < bulkCash;
+
+  const bulkAct = (action: "accept" | "counter" | "escalate") => {
+    const body: Record<string, unknown> = { campaignIds: selectedCampaigns, action };
+    if (action === "counter" && bulkCounterDraft) {
+      body.terms = {
+        wageLevel: Number(bulkCounterDraft.wageLevel),
+        agreementDurationTurns: Number(bulkCounterDraft.agreementDurationTurns),
+        noStrikeTurns: Number(bulkCounterDraft.noStrikeTurns),
+        pensionContributionRate: bulkCounterDraft.pensionContributionRate,
+      };
+    }
+    setSelectedCampaigns([]);
+    void request(
+      "bargaining/batch",
+      "PATCH",
+      body,
+      action === "escalate"
+        ? `Escalations recorded. Treasury cost ${money(bulkCash)}, then ${money(bulkUpkeep)} per turn to hold.`
+        : "Bargaining action recorded for the selected campaigns."
+    );
   };
 
   return (
@@ -468,6 +546,129 @@ export function UnionBargainingPanel({
               return `${open} open, ${campaigns.length - open} settled or lapsed.`;
             })()}
           </p>
+          {isLeader && selectedData.length > 0 && (
+            <div className="space-y-3 rounded-xl border border-primary/30 bg-card-elevated p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-body font-semibold text-foreground">
+                  {selectedData.length} selected
+                </p>
+                <button
+                  type="button"
+                  className="text-body-sm text-muted hover:text-foreground"
+                  onClick={() => setSelectedCampaigns([])}
+                >
+                  Clear selection
+                </button>
+              </div>
+              <p className="text-body-sm text-muted">
+                Accepting or countering costs no treasury. Accepting opens a member ballot on each
+                offer where organizers hold banked strength.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  className="bg-success hover:bg-success-muted"
+                  disabled={pending || !canBulkAccept}
+                  onClick={() => bulkAct("accept")}
+                >
+                  Accept selected and put to members
+                </Button>
+              </div>
+              {bulkCounterDraft && (
+                <div className="space-y-2">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <NumberField
+                      label="Counter wage"
+                      value={String(Math.round(bulkCounterDraft.wageLevel * 100) / 100)}
+                      step="0.01"
+                      min="0.8"
+                      max="1.5"
+                      onChange={(value) =>
+                        setBulkCounterDraft((current) =>
+                          current ? { ...current, wageLevel: Number(value) } : current
+                        )
+                      }
+                    />
+                    <NumberField
+                      label="Agreement turns"
+                      value={String(bulkCounterDraft.agreementDurationTurns)}
+                      step="1"
+                      min="24"
+                      max="192"
+                      onChange={(value) =>
+                        setBulkCounterDraft((current) =>
+                          current ? { ...current, agreementDurationTurns: Number(value) } : current
+                        )
+                      }
+                    />
+                    <NumberField
+                      label="No-strike turns"
+                      value={String(bulkCounterDraft.noStrikeTurns)}
+                      step="1"
+                      min="0"
+                      max={String(bulkCounterDraft.agreementDurationTurns)}
+                      onChange={(value) =>
+                        setBulkCounterDraft((current) =>
+                          current ? { ...current, noStrikeTurns: Number(value) } : current
+                        )
+                      }
+                    />
+                    <NumberField
+                      label="Pension %"
+                      value={String(
+                        ((bulkCounterDraft.pensionContributionRate ?? 0) * 100).toFixed(1)
+                      )}
+                      step="0.5"
+                      min="0"
+                      max="15"
+                      onChange={(value) =>
+                        setBulkCounterDraft((current) =>
+                          current
+                            ? { ...current, pensionContributionRate: Number(value) / 100 }
+                            : current
+                        )
+                      }
+                    />
+                  </div>
+                  <Button
+                    size="sm"
+                    disabled={pending || !canBulkCounter}
+                    onClick={() => bulkAct("counter")}
+                  >
+                    Send counteroffer to selected
+                  </Button>
+                </div>
+              )}
+              <div className="space-y-1">
+                <p className="text-body-sm text-muted">
+                  Escalating all selected: {money(bulkCash)} strike cash now
+                  {bulkUpkeep > 0 ? `, then ${money(bulkUpkeep)} per turn to hold` : ""}.
+                </p>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={pending || bulkEscalationBlocked}
+                  onClick={() => bulkAct("escalate")}
+                >
+                  Escalate selected
+                </Button>
+                {cooldownSelected.length > 0 && (
+                  <p className="text-body-sm font-medium text-error">
+                    {cooldownSelected.length === 1
+                      ? "One campaign is"
+                      : `${cooldownSelected.length} campaigns are`}{" "}
+                    in strike call cooldown through turn{" "}
+                    {Math.max(
+                      ...cooldownSelected.map(
+                        (campaign) => campaign.escalationPreview?.strikeCooldownUntilTurn ?? 0
+                      )
+                    )}
+                    ; they cannot escalate yet.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
           {campaigns.map((campaign) => {
             const offer = campaign.currentOffer;
             const counter = counterDrafts[campaign.campaignId] ?? offer;
@@ -526,18 +727,36 @@ export function UnionBargainingPanel({
                 className="rounded-xl border border-card-border bg-card p-5 space-y-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <Link
-                      href={`/corporation/${campaign.employerCorporationId}`}
-                      className="font-semibold text-primary hover:underline"
-                    >
-                      {campaign.employerName}
-                    </Link>
-                    <p className="text-body-sm text-muted">
-                      {campaign.sectorCount} {campaign.sectorCount === 1 ? "local" : "locals"} ·
-                      Deadline turn {campaign.deadlineTurn} · {campaign.offers.length}{" "}
-                      {campaign.offers.length === 1 ? "offer" : "offers"}
-                    </p>
+                  <div className="flex items-start gap-2">
+                    {isLeader &&
+                      (campaign.status === "negotiating" || campaign.status === "dispute") && (
+                        <input
+                          type="checkbox"
+                          aria-label={`Select campaign against ${campaign.employerName}`}
+                          className="mt-1"
+                          checked={selectedSet.has(campaign.campaignId)}
+                          onChange={(event) =>
+                            setSelectedCampaigns((current) =>
+                              event.target.checked
+                                ? [...current, campaign.campaignId]
+                                : current.filter((campaignId) => campaignId !== campaign.campaignId)
+                            )
+                          }
+                        />
+                      )}
+                    <div>
+                      <Link
+                        href={`/corporation/${campaign.employerCorporationId}`}
+                        className="font-semibold text-primary hover:underline"
+                      >
+                        {campaign.employerName}
+                      </Link>
+                      <p className="text-body-sm text-muted">
+                        {campaign.sectorCount} {campaign.sectorCount === 1 ? "local" : "locals"} ·
+                        Deadline turn {campaign.deadlineTurn} · {campaign.offers.length}{" "}
+                        {campaign.offers.length === 1 ? "offer" : "offers"}
+                      </p>
+                    </div>
                   </div>
                   <CampaignStatus campaign={campaign} />
                 </div>
@@ -565,6 +784,13 @@ export function UnionBargainingPanel({
                         <p className="text-body-sm text-muted">
                           Current level: {campaign.escalationLevel.replaceAll("_", " ")}
                         </p>
+                        {escalationPreview?.strikeCooldownUntilTurn != null &&
+                          escalationPreview.strikeCooldownUntilTurn > currentTurn && (
+                            <p className="text-body-sm text-muted">
+                              Strike call cooldown through turn{" "}
+                              {escalationPreview.strikeCooldownUntilTurn}.
+                            </p>
+                          )}
                         {heldUpkeep > 0 && (
                           <p className="text-body-sm text-warning">
                             Upkeep {money(heldUpkeep)} per turn · treasury funds {turnsFunded} more{" "}

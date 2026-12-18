@@ -23,34 +23,36 @@ export default function InvestmentForecast({
   return (
     <div>
       <h3 className="text-body-lg font-semibold text-foreground">{t("forecastTitle")}</h3>
-      <table className="mt-1 w-full text-body-sm tabular-nums">
-        <thead>
-          <tr className="text-left text-muted">
-            <th scope="col" className="py-0.5 font-medium" />
-            <th scope="col" className="py-0.5 text-right font-medium">
-              {t("cashReturn")}
-            </th>
-            <th scope="col" className="py-0.5 text-right font-medium">
-              {t("cashAvailable")}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {forecast.map((point) => (
-            <tr key={point.turns} className="border-t border-card-border">
-              <th scope="row" className="py-0.5 text-left font-normal">
-                {t("horizon", { turns: point.turns })}
+      <div className="mt-1 overflow-x-auto">
+        <table className="w-full text-body-sm tabular-nums">
+          <thead>
+            <tr className="text-left text-muted">
+              <th scope="col" className="py-0.5 font-medium" />
+              <th scope="col" className="py-0.5 text-right font-medium">
+                {t("cashReturn")}
               </th>
-              <td
-                className={`py-0.5 text-right ${point.availableCashAnchor > 0 ? "text-success" : "text-warning"}`}
-              >
-                {point.cashReturnPercent.toFixed(1)}%
-              </td>
-              <td className="py-0.5 text-right">{formatAmount(point.availableCashAnchor)}</td>
+              <th scope="col" className="py-0.5 text-right font-medium">
+                {t("cashAvailable")}
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {forecast.map((point) => (
+              <tr key={point.turns} className="border-t border-card-border">
+                <th scope="row" className="py-0.5 text-left font-normal">
+                  {t("horizon", { turns: point.turns })}
+                </th>
+                <td
+                  className={`py-0.5 text-right ${point.availableCashAnchor > 0 ? "text-success" : "text-warning"}`}
+                >
+                  {point.cashReturnPercent.toFixed(1)}%
+                </td>
+                <td className="py-0.5 text-right">{formatAmount(point.availableCashAnchor)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

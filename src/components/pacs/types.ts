@@ -80,9 +80,33 @@ export interface PacGroupRules {
   maxDisbursementPct: number;
 }
 
+export interface PacRecipientRow {
+  key: string;
+  kind: "character" | "npp" | "candidate";
+  id: string | null;
+  name: string;
+  category: "ad_support" | "ad_oppose" | "lobbying" | "payout";
+  amount: number;
+  count: number;
+  lastTurn: number;
+  detail: string | null;
+  billId: string | null;
+}
+
+export interface PacMoneySummary {
+  totalRaised: number;
+  totalSpent: number;
+  adsSpent: number;
+  lobbyingSpent: number;
+  payoutsPaid: number;
+  pendingOffersTotal: number;
+}
+
 export interface PacGroupDetail {
   group: {
     id: string;
+    sourceKey?: string;
+    logoUrl?: string | null;
     name: string;
     kind: string;
     policyArea: string;
@@ -115,6 +139,8 @@ export interface PacGroupDetail {
     corporations: PacCorporationRow[];
   } | null;
   swayOffers: PacSwayOfferRow[];
+  moneySummary?: PacMoneySummary;
+  recipients?: PacRecipientRow[];
   contributions: PacContributionRow[];
   members: Array<{ characterId: string; name: string; joinedTurn: number }>;
   ledger: PacLedgerRow[];
@@ -176,8 +202,10 @@ export interface PacAdQuoteTarget {
   available: boolean;
 }
 
-interface PacGroupCard {
+export interface PacGroupCard {
   id: string;
+  sourceKey?: string;
+  logoUrl?: string | null;
   name: string;
   kind: string;
   policyArea: string;
@@ -196,6 +224,21 @@ interface PacGroupCard {
   memberCount: number;
   donorCount: number;
   votingPower: number;
+  totalRaised?: number;
+  totalSpent?: number;
+  topDonor?: {
+    kind: "character" | "corporation";
+    id: string;
+    name: string;
+    amount: number;
+  } | null;
+  topRecipient?: {
+    kind: "character" | "npp" | "candidate";
+    id: string | null;
+    name: string;
+    category: "ad_support" | "ad_oppose" | "lobbying" | "payout";
+    amount: number;
+  } | null;
   isMember: boolean;
   isHead: boolean;
   sponsored: boolean;

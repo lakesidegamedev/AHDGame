@@ -18,7 +18,7 @@ export const CA_LAWS: PoliticalLaw[] = [
       scope: "federal",
       taxType: "incomeTax",
       minRate: 0,
-      maxRate: 60,
+      maxRate: 100,
       step: 1,
       baselineRate: 26,
       waypoints: [
@@ -62,7 +62,7 @@ export const CA_LAWS: PoliticalLaw[] = [
       scope: "federal",
       taxType: "domesticCorporateTax",
       minRate: 0,
-      maxRate: 60,
+      maxRate: 100,
       step: 1,
       baselineRate: 26,
       waypoints: [
@@ -102,7 +102,7 @@ export const CA_LAWS: PoliticalLaw[] = [
       scope: "federal",
       taxType: "foreignCorporateTax",
       minRate: 0,
-      maxRate: 65,
+      maxRate: 100,
       step: 1,
       baselineRate: 26,
       waypoints: [
@@ -142,7 +142,7 @@ export const CA_LAWS: PoliticalLaw[] = [
       scope: "federal",
       taxType: "payrollTax",
       minRate: 0,
-      maxRate: 20,
+      maxRate: 100,
       step: 0.2,
       baselineRate: 9.8,
       waypoints: [
@@ -182,7 +182,7 @@ export const CA_LAWS: PoliticalLaw[] = [
       scope: "federal",
       taxType: "salesTax",
       minRate: 0,
-      maxRate: 30,
+      maxRate: 100,
       step: 1,
       baselineRate: 9,
       waypoints: [
@@ -222,7 +222,7 @@ export const CA_LAWS: PoliticalLaw[] = [
       scope: "federal",
       taxType: "tariffs",
       minRate: 0,
-      maxRate: 25,
+      maxRate: 100,
       step: 0.5,
       baselineRate: 1,
       waypoints: [

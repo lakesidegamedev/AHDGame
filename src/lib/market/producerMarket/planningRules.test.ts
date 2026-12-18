@@ -17,6 +17,19 @@ describe("bounded supply-chain planning", () => {
     expect(producerPlanningSiteChange("restart", 0, 1, 2)).toBeDefined();
   });
 
+  it("supports custom relativeTolerance while keeping 1e-4 as default", () => {
+    // 0.25% change is above default 1e-4 (0.01%) but within custom 0.005 (0.5%).
+    expect(producerPlanningSiteChange("small-move", 100, 100.25, 2)).toMatchObject({
+      producerId: "small-move",
+      relativeChange: 0.0025,
+      referenceValueChange: 0.5,
+    });
+    expect(producerPlanningSiteChange("small-move", 100, 100.25, 2, 0.005)).toBeUndefined();
+    expect(producerPlanningSiteChange("large-move", 100, 100.6, 2, 0.005)).toMatchObject({
+      producerId: "large-move",
+    });
+  });
+
   it("stops immediately on convergence, otherwise respects either safety limit", () => {
     const base = { passes: 16, maximumPasses: 64, deadlineReached: false };
     expect(producerPlanningStop({ ...base, changed: true })).toBeUndefined();

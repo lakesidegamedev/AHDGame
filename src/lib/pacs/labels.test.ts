@@ -8,6 +8,7 @@ import {
   officeTypeLabel,
   policyAreaLabel,
   politicalGroupKindLabel,
+  recipientCategoryLabel,
   swayDirectionLabel,
   swayModeLabel,
   swayStatusLabel,
@@ -33,6 +34,10 @@ describe("PAC display labels", () => {
     expect(swayModeLabel("conditional")).toBe("Paid on vote");
     expect(swayStatusLabel("refunded")).toBe("Refunded");
     expect(ledgerTypeLabel("npp_affiliate_income")).toBe("Aligned company support");
+    expect(recipientCategoryLabel("ad_support")).toBe("Support ads");
+    expect(recipientCategoryLabel("ad_oppose")).toBe("Oppose ads");
+    expect(recipientCategoryLabel("lobbying")).toBe("Bill lobbying");
+    expect(recipientCategoryLabel("payout")).toBe("Member payout");
   });
 
   it("builds profile and bill links for entities", () => {

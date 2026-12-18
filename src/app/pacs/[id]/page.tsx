@@ -2,10 +2,9 @@
 
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Tooltip } from "@/components/ui";
+import { Badge, Card, HeroStatsStrip, Tooltip } from "@/components/ui";
 import { PoliticalGroupLogo } from "@/components/pacs/PoliticalGroupLogo";
 import { PacLeaderDeskTab } from "@/components/pacs/PacLeaderDeskTab";
-import { PacLeadershipTab } from "@/components/pacs/PacLeadershipTab";
 import { PacLedgerTab } from "@/components/pacs/PacLedgerTab";
 import { PacOverviewTab } from "@/components/pacs/PacOverviewTab";
 import {
@@ -30,7 +29,7 @@ import {
 import { formatPacMoney } from "@/lib/pacs/rules/view";
 import { formatPercent } from "@/lib/ui/numbers";
 
-type DetailTab = "overview" | "leader" | "leadership" | "ledger";
+type DetailTab = "overview" | "leader" | "ledger";
 
 export default function PacDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -206,19 +205,37 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
   const kindDesc = politicalGroupKindDescription(group.kind);
   const focusLabel = policyAreaLabel(group.policyArea);
 
-  const scrutinyTone =
-    group.restricted || group.scrutiny >= rules.scrutinyThreshold
-      ? "text-error"
-      : group.scrutiny >= rules.scrutinyThreshold * 0.7
-        ? "text-warning"
-        : "text-foreground";
+  const totalDonated = detail.contributions.reduce((sum, entry) => sum + entry.amount, 0);
+  const moneySummary = detail.moneySummary ?? {
+    totalRaised: totalDonated,
+    totalSpent: 0,
+    adsSpent: 0,
+    lobbyingSpent: 0,
+    payoutsPaid: 0,
+    pendingOffersTotal: 0,
+  };
+  const thresholdPct = Math.round(rules.headChangeThreshold * 100);
 
   const tabOptions: Array<{ value: DetailTab; label: string; count?: number }> = [
-    { value: "overview", label: "Overview & funding" },
+    { value: "overview", label: "Overview" },
     ...(isHead ? [{ value: "leader" as const, label: "Leader desk" }] : []),
-    { value: "leadership", label: "Leadership & members", count: detail.members.length },
     { value: "ledger", label: "Public ledger", count: detail.ledger.length },
   ];
+
+  const spentParts: string[] = [];
+  if (moneySummary.adsSpent > 0) {
+    spentParts.push(`${formatPacMoney(moneySummary.adsSpent, countryId, { compact: true })} ads`);
+  }
+  if (moneySummary.lobbyingSpent > 0) {
+    spentParts.push(
+      `${formatPacMoney(moneySummary.lobbyingSpent, countryId, { compact: true })} lobbying`
+    );
+  }
+  if (moneySummary.payoutsPaid > 0) {
+    spentParts.push(
+      `${formatPacMoney(moneySummary.payoutsPaid, countryId, { compact: true })} payouts`
+    );
+  }
 
   return (
     <main className="mx-auto max-w-5xl space-y-5 px-4 py-5 sm:px-6">
@@ -231,214 +248,196 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
         </span>
       </div>
 
-      <section className="space-y-4 rounded-xl border border-card-border bg-card p-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex min-w-0 items-start gap-3.5">
-            <PoliticalGroupLogo
-              name={group.name}
-              kind={group.kind}
-              policyArea={group.policyArea}
-              sponsor={group.sponsor}
-              countryId={countryId}
-              size="md"
-            />
-            <div className="min-w-0">
-              <h1 className="break-words text-heading font-semibold text-foreground">
-                {group.name}
-              </h1>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body-sm text-muted">
-                <span className="inline-flex items-center">
-                  <span>{kindLabel}</span>
+      <Card padding="none">
+        <div className="space-y-4 p-4 sm:p-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex min-w-0 items-start gap-3.5">
+              <PoliticalGroupLogo
+                name={group.name}
+                kind={group.kind}
+                policyArea={group.policyArea}
+                sourceKey={group.sourceKey}
+                logoUrl={group.logoUrl}
+                sponsor={group.sponsor}
+                countryId={countryId}
+                size="lg"
+              />
+              <div className="min-w-0">
+                <h1 className="break-words text-heading font-semibold text-foreground">
+                  {group.name}
+                </h1>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-body-sm text-muted">
+                  <Badge color="default">{kindLabel}</Badge>
                   <Tooltip content={kindDesc} label={`About ${kindLabel.toLowerCase()}`} />
-                </span>
-                <span>·</span>
-                <span>{focusLabel}</span>
-                {group.sponsor && (
-                  <>
-                    <span>·</span>
-                    <span>
-                      Sponsored by{" "}
-                      <Link
-                        href={group.sponsor.href}
-                        className="font-medium text-primary-ink hover:underline"
-                      >
-                        {group.sponsor.name}
-                      </Link>
-                    </span>
-                  </>
-                )}
-                <span>·</span>
-                <span>
-                  {headHref ? (
+                  <span>·</span>
+                  <span>{focusLabel}</span>
+                  {group.sponsor && (
                     <>
-                      Led by{" "}
-                      <Link
-                        href={headHref}
-                        className="font-medium text-primary-ink hover:underline"
-                      >
-                        {group.headName ?? "Player"}
-                      </Link>
+                      <span>·</span>
+                      <span>
+                        Sponsored by{" "}
+                        <Link
+                          href={group.sponsor.href}
+                          className="font-medium text-primary-ink hover:underline"
+                        >
+                          {group.sponsor.name}
+                        </Link>
+                      </span>
                     </>
-                  ) : (
-                    "No head yet"
                   )}
-                </span>
+                </div>
+                {group.description && (
+                  <p className="mt-2 max-w-2xl break-words text-body-sm text-muted">
+                    {group.description}
+                  </p>
+                )}
               </div>
-              {group.description && (
-                <p className="mt-2 max-w-2xl break-words text-body-sm text-muted">
-                  {group.description}
-                </p>
+            </div>
+
+            <div className="shrink-0">
+              {!viewer ? (
+                rules.enabled ? (
+                  <Link href="/login" className={PAC_BTN_PRIMARY}>
+                    Sign in to join
+                  </Link>
+                ) : null
+              ) : !rules.enabled ? null : viewer.isMember ? (
+                confirmLeave ? (
+                  <div className="inline-flex flex-wrap items-center gap-1.5 rounded-md border border-error/50 bg-background px-2.5 py-1 text-body-sm">
+                    <span className="font-medium text-error">
+                      Forfeits {formatPacMoney(viewer.contribution.amount, countryId)} (
+                      {formatPercent(viewer.contribution.share * 100, 1)})
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setConfirmLeave(false);
+                        void runAction(
+                          "You left the group. Your personal contributions and voting power were forfeited.",
+                          () => postJson(`/api/pacs/${id}/membership`, "DELETE", undefined)
+                        );
+                      }}
+                      className={PAC_BTN_DANGER}
+                    >
+                      Confirm leave
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirmLeave(false)}
+                      className={PAC_BTN_SECONDARY}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <div className="inline-flex items-center gap-2">
+                    <Badge color={viewer.isHead ? "info" : "default"}>
+                      {viewer.isHead ? "Leader" : "Member"}
+                    </Badge>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirmLeave(true)}
+                      className={`${PAC_BTN_SECONDARY} hover:text-error`}
+                    >
+                      Leave group
+                    </button>
+                  </div>
+                )
+              ) : viewer.memberOfOtherGroup ? (
+                <Link
+                  href={`/pacs/${viewer.memberOfOtherGroup.id}`}
+                  className={PAC_BTN_SECONDARY}
+                  title={`Member of ${viewer.memberOfOtherGroup.name}`}
+                >
+                  Member of another group
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void runAction("You joined the group.", () =>
+                      postJson(`/api/pacs/${id}/membership`, "POST", undefined)
+                    )
+                  }
+                  className={PAC_BTN_PRIMARY}
+                >
+                  Join group
+                </button>
               )}
             </div>
           </div>
 
-          <div className="shrink-0">
-            {!viewer ? (
-              rules.enabled ? (
-                <Link href="/login" className={PAC_BTN_PRIMARY}>
-                  Sign in to join
-                </Link>
-              ) : null
-            ) : !rules.enabled ? null : viewer.isMember ? (
-              confirmLeave ? (
-                <div className="inline-flex flex-wrap items-center gap-1.5 rounded-md border border-error/50 bg-background px-2.5 py-1 text-body-sm">
-                  <span className="font-medium text-error">
-                    Forfeits {formatPacMoney(viewer.contribution.amount, countryId)} (
-                    {formatPercent(viewer.contribution.share * 100, 1)})
-                  </span>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setConfirmLeave(false);
-                      void runAction(
-                        "You left the group. Your personal contributions and voting power were forfeited.",
-                        () => postJson(`/api/pacs/${id}/membership`, "DELETE", undefined)
-                      );
-                    }}
-                    className={PAC_BTN_DANGER}
-                  >
-                    Confirm leave
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setConfirmLeave(false)}
-                    className={PAC_BTN_SECONDARY}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <div className="inline-flex items-center gap-2">
-                  <span className="rounded border border-card-border bg-background px-2 py-0.5 text-body-sm text-muted">
-                    {viewer.isHead ? "Group head" : "Member"}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setConfirmLeave(true)}
-                    className={`${PAC_BTN_SECONDARY} hover:text-error`}
-                  >
-                    Leave group
-                  </button>
-                </div>
-              )
-            ) : viewer.memberOfOtherGroup ? (
-              <Link
-                href={`/pacs/${viewer.memberOfOtherGroup.id}`}
-                className={PAC_BTN_SECONDARY}
-                title={`Member of ${viewer.memberOfOtherGroup.name}`}
-              >
-                Member of another group
-              </Link>
-            ) : (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void runAction("You joined the group.", () =>
-                    postJson(`/api/pacs/${id}/membership`, "POST", undefined)
-                  )
-                }
-                className={PAC_BTN_PRIMARY}
-              >
-                Join group
-              </button>
-            )}
-          </div>
+          {group.restricted && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-error/40 bg-background px-3 py-2 text-body-sm"
+            >
+              <span className="font-medium text-error">
+                Spending restricted until Turn {group.restrictedUntilTurn}: public scrutiny hit{" "}
+                {group.scrutiny}/{rules.scrutinyThreshold}, blocking new ads and lobbying.
+              </span>
+              <span className="font-mono tabular-nums text-muted">
+                Cools down {rules.scrutinyDecayPerTurn} per turn
+              </span>
+            </div>
+          )}
         </div>
 
-        {group.restricted && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-error/40 bg-background px-3 py-2 text-body-sm"
-          >
-            <span className="font-medium text-error">
-              Restricted by public scrutiny ({group.scrutiny}/{rules.scrutinyThreshold}): bill
-              lobbying and campaign ads are blocked through turn T{group.restrictedUntilTurn}.
-            </span>
-            <span className="font-mono tabular-nums text-muted">
-              -{rules.scrutinyDecayPerTurn} scrutiny/turn
-            </span>
+        <HeroStatsStrip layout="grid" className="lg:grid-cols-4 xl:grid-cols-4">
+          <div className="p-4">
+            <div className="text-body-sm text-muted">Controlled by</div>
+            <div className="mt-1 truncate text-body-lg font-semibold text-foreground">
+              {headHref ? (
+                <Link href={headHref} className="text-primary-ink hover:underline">
+                  {group.headName ?? "Player"}
+                </Link>
+              ) : (
+                "No leader yet"
+              )}
+            </div>
+            <div className="mt-0.5 truncate text-body-sm text-muted">
+              {group.sponsored && group.sponsor
+                ? `Set by ${group.sponsor.name}`
+                : `Donor vote (>${thresholdPct}% needed)`}
+            </div>
           </div>
-        )}
 
-        <div className="grid grid-cols-2 border-t border-card-border pt-1 md:grid-cols-4 md:divide-x md:divide-card-border/60">
-          <div className="py-2.5 pr-4">
-            <div className="text-body-sm uppercase tracking-[0.08em] text-muted">Treasury</div>
+          <div className="p-4">
+            <div className="text-body-sm text-muted">Cash on hand</div>
             <div className="mt-1 font-mono text-body-lg font-semibold tabular-nums text-foreground">
               {formatPacMoney(group.treasury, countryId, { compact: true })}
             </div>
             <div className="mt-0.5 font-mono text-body-sm tabular-nums text-muted">
-              {group.unallocatedReceipts > 0
-                ? `${formatPacMoney(group.unallocatedReceipts, countryId, { compact: true })} pending payout`
-                : "No pending receipts"}
+              {formatPacMoney(moneySummary.totalRaised, countryId, { compact: true })} raised total
             </div>
           </div>
 
-          <div className="py-2.5 pl-3 md:px-4">
-            <div className="text-body-sm uppercase tracking-[0.08em] text-muted">Action budget</div>
+          <div className="p-4">
+            <div className="text-body-sm text-muted">Money spent</div>
             <div className="mt-1 font-mono text-body-lg font-semibold tabular-nums text-foreground">
-              {group.actionBudget} / {rules.actionBudgetCap} AP
+              {formatPacMoney(moneySummary.totalSpent, countryId, { compact: true })}
             </div>
-            <div className="mt-0.5 font-mono text-body-sm tabular-nums text-muted">
-              +{rules.actionBudgetRegenPerTurn} AP/turn
-            </div>
-          </div>
-
-          <div className="border-t border-card-border/60 py-2.5 pr-4 md:border-t-0 md:px-4">
-            <div className="text-body-sm uppercase tracking-[0.08em] text-muted">
-              Public scrutiny
-            </div>
-            <div
-              className={`mt-1 font-mono text-body-lg font-semibold tabular-nums ${scrutinyTone}`}
-            >
-              {group.scrutiny} / {rules.scrutinyThreshold}
-            </div>
-            <div
-              className={`mt-0.5 text-body-sm ${group.restricted ? "text-error" : "text-muted"}`}
-            >
-              {group.restricted
-                ? `Restricted until T${group.restrictedUntilTurn}`
-                : `Clear · -${rules.scrutinyDecayPerTurn}/turn`}
+            <div className="mt-0.5 truncate text-body-sm tabular-nums text-muted">
+              {spentParts.length > 0 ? spentParts.join(" · ") : "No money spent yet"}
             </div>
           </div>
 
-          <div className="border-t border-card-border/60 py-2.5 pl-3 md:border-t-0 md:pl-4">
-            <div className="text-body-sm uppercase tracking-[0.08em] text-muted">
-              Payout &amp; roster
-            </div>
+          <div className="p-4">
+            <div className="text-body-sm text-muted">Member payout</div>
             <div className="mt-1 font-mono text-body-lg font-semibold tabular-nums text-foreground">
-              {formatPercent(group.disbursementPct * 100, 0)} to donors
+              {formatPercent(group.disbursementPct * 100, 0)} of new funds
             </div>
             <div className="mt-0.5 text-body-sm tabular-nums text-muted">
               {detail.members.length} member{detail.members.length === 1 ? "" : "s"} ·{" "}
               {detail.contributions.length} donor{detail.contributions.length === 1 ? "" : "s"}
             </div>
           </div>
-        </div>
-      </section>
+        </HeroStatsStrip>
+      </Card>
 
       {notice && (
         <div
@@ -468,7 +467,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
           options={tabOptions}
         />
         <span className="text-body-sm text-muted">
-          All spending and offers are publicly disclosed.
+          All donations, ads, and lobby offers are public.
         </span>
       </div>
 
@@ -483,6 +482,15 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
               postJson(`/api/pacs/${id}/contribute`, "POST", {
                 contributor: "character",
                 amount,
+              })
+            )
+          }
+          onCastHeadVote={(payload) =>
+            runAction(`Recorded leadership vote for ${payload.candidateName}.`, () =>
+              postJson(`/api/pacs/${id}/head-vote`, "POST", {
+                voter: payload.voter,
+                corporationId: payload.corporationId,
+                candidateCharacterId: payload.candidateCharacterId,
               })
             )
           }
@@ -514,22 +522,6 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
               await postJson(`/api/pacs/${id}/ads`, "POST", payload);
               await loadHeadOptions();
             })
-          }
-        />
-      )}
-
-      {effectiveTab === "leadership" && (
-        <PacLeadershipTab
-          detail={detail}
-          busy={busy}
-          onCastHeadVote={(payload) =>
-            runAction(`Recorded leadership vote for ${payload.candidateName}.`, () =>
-              postJson(`/api/pacs/${id}/head-vote`, "POST", {
-                voter: payload.voter,
-                corporationId: payload.corporationId,
-                candidateCharacterId: payload.candidateCharacterId,
-              })
-            )
           }
         />
       )}

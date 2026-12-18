@@ -24,7 +24,7 @@ export function OfficialsList({ officials, getOfficialLabel, onAppoint }: Offici
   if (officials.length === 0) return null;
 
   return (
-    <div className="mb-4 max-h-96 overflow-y-auto rounded-lg border border-card-border">
+    <div className="mb-4 max-h-96 overflow-auto rounded-lg border border-card-border">
       <table className="w-full text-body">
         <thead className="sticky top-0 bg-card">
           <tr className="border-b border-card-border">
