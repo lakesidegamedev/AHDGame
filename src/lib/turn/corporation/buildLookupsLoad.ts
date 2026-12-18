@@ -16,6 +16,10 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { registerGroupCeoTenureKey } from "@/lib/corporations/groups/operator";
 import { registerReservedCorporatePositions } from "@/lib/corporations/corporateOwnership";
 import { loadReservedCorporatePositionsByTarget } from "@/lib/corporations/reservedCorporateHoldings";
+import type { CountryId } from "@/lib/constants/countries";
+import { withNationalBudgetCountry } from "@/lib/db/repositories/federalBudget";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { getMechanicalLawLevelsByCountry } from "@/lib/mechanicalLaws/levels";
 /** The batched reads behind the corporation turn lookups. */
 import type { Db } from "mongodb";
 import type { CommodityPrice, CentralBank, ExchangeRate } from "@/lib/db/types";
@@ -630,6 +634,52 @@ export function corporationExchangeRates(rows: ExchangeRate[], preset: string) {
     rows.map((row) => [row.currencyCode as CurrencyCode, row.rate])
   );
   return withAuthoredEraRates(rates, preset);
+}
+
+export function loadLookupsGameState(
+  db: Db,
+  preloadedGameState: GameState | null | undefined
+): Promise<GameState | null> {
+  if (preloadedGameState !== undefined) return Promise.resolve(preloadedGameState);
+  return gameStateCollection(db).findOne(
+    { _id: "current" },
+    {
+      projection: {
+        preset: 1,
+        hardwareInputReliefStartTurn: 1,
+        stockHoldingTaxStartTurn: 1,
+        passThroughOwnerTaxStartTurn: 1,
+        nppCeoPayStartTurn: 1,
+        currentYear: 1,
+        currentTurn: 1,
+        startingYear: 1,
+        resetWorldId: 1,
+        resetVersionSeeds: 1,
+        metricsSystemVersion: 1,
+        cabinetSystemVersion: 1,
+        isProcessing: 1,
+        processingKind: 1,
+        processingTargetTurn: 1,
+      },
+    }
+  );
+}
+
+export function loadMechanicalLawLevelsForBudgets(
+  db: Db,
+  federalBudgetsRead: ReturnType<typeof loadCorporationFederalBudgets>,
+  supplyStart: number | null
+) {
+  return federalBudgetsRead.then((storedBudgets) => {
+    const countryIds = new Set<CountryId>();
+    for (const stored of storedBudgets) {
+      const budget = supplyStart === null ? stored : withNationalBudgetCountry(stored);
+      if (budget.countryId && typeof budget.taxRates?.domesticCorporateTax === "number") {
+        countryIds.add(budget.countryId as CountryId);
+      }
+    }
+    return countryIds.size > 0 ? getMechanicalLawLevelsByCountry(db, [...countryIds]) : new Map();
+  });
 }
 
 export async function loadCorporationLookupInputs({
