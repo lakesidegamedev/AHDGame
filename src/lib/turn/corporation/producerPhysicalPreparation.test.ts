@@ -367,6 +367,38 @@ describe("physical producer preparation", () => {
     expect(plan.recentAskByOutput).toEqual({ "advertising|world": 10 });
   });
 
+  it("carries last settled offers into recentOfferedByOutput for non-advertising products too", () => {
+    const { input, env, sector } = fixture();
+    sector.sectorType = "telecommunications";
+    env.stockCoverTurns = 1;
+    env.shortageAskStage = 1;
+    (sector as unknown as { producerSettlement: unknown }).producerSettlement = {
+      turn: 0,
+      soldUnits: 1.5,
+      products: [
+        {
+          commodity: "network_services",
+          book: "world",
+          offeredUnits: 20,
+          soldUnits: 1.2,
+          askingUnitPrice: 27_687,
+        },
+        {
+          commodity: "software",
+          book: "world",
+          offeredUnits: 5,
+          soldUnits: 0.3,
+          askingUnitPrice: 2_930,
+        },
+      ],
+    };
+    const { plan } = prepareProducerPhysicalSector(input).prepared;
+    expect(plan.recentOfferedByOutput).toEqual({
+      "network_services|world": 20,
+      "software|world": 5,
+    });
+  });
+
   it("prices a cost-plus sector off last run's unit cost", () => {
     const { input, sector } = fixture();
     const auto = prepareProducerPhysicalSector(input).prepared.plan;

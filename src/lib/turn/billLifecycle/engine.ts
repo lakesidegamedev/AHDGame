@@ -35,6 +35,7 @@ import {
 } from "@/lib/congress/vetoOverrideTally";
 import { getCountryConfig, type CountryId, type GovernmentType } from "@/lib/constants/countries";
 import {
+  billHasConstitutionalReform,
   billHasDeclareWar,
   billHasNatPrivProvision,
   getBillPassRule,
@@ -256,7 +257,7 @@ async function evaluatePassRule(
     governmentType ?? getCountryConfig((bill.countryId ?? "US") as CountryId).governmentType,
     billHasNatPrivProvision(bill.provisions),
     billHasDeclareWar(bill.provisions),
-    Boolean(bill.usPresidentialAmendment)
+    Boolean(bill.usPresidentialAmendment) || billHasConstitutionalReform(bill.provisions)
   );
   if (baseRule === "twoThirds" || rule === "twoThirdsCast")
     return meetsBillPassRule(totals.for, totals.against, "twoThirds");
@@ -1318,7 +1319,7 @@ async function closeConcurrentVoteStage(
           getCountryConfig((bill.countryId ?? "US") as CountryId, preset).governmentType,
         billHasNatPrivProvision(bill.provisions),
         billHasDeclareWar(bill.provisions),
-        Boolean(bill.usPresidentialAmendment)
+        Boolean(bill.usPresidentialAmendment) || billHasConstitutionalReform(bill.provisions)
       );
 
       const chamberOfficeTypes = stage.chambersFor(ctx);

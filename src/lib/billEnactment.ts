@@ -46,10 +46,12 @@ import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { applyElectoralLawProvision } from "@/lib/elections/electoralLaws";
 import type {
   CentralBankIndependenceProvision,
+  ConstitutionalReformProvision,
   EconomicSystemReformProvision,
   ElectoralLawProvision,
 } from "@/lib/db/types/legislation";
 import { applyEconomicSystemReformProvision } from "@/lib/economy/economicSystemReform";
+import { applyConstitutionalReformProvision } from "@/lib/constitution/constitutionalReform";
 import { FOMC_COMMITTEE_COUNTRY_IDS } from "@/lib/db/types/centralBank";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { seedFomcBoards } from "@/lib/centralBank/seedFomcBoard";
@@ -407,6 +409,23 @@ export async function onBillEnacted(
       await applyEconomicSystemReformProvision(
         db,
         p as EconomicSystemReformProvision,
+        enactingCountryId as CountryId,
+        currentTurn,
+        bill._id.toString()
+      );
+    }
+  }
+
+  // Constitutional reform: transition government form across constitutional systems.
+  const constitutionalReformProvisions = (bill.provisions ?? []).filter(
+    (p) => p.type === "constitutional_reform"
+  );
+  if (constitutionalReformProvisions.length > 0 && isNationalBill) {
+    const enactingCountryId = await getResolvedCountry();
+    for (const p of constitutionalReformProvisions) {
+      await applyConstitutionalReformProvision(
+        db,
+        p as ConstitutionalReformProvision,
         enactingCountryId as CountryId,
         currentTurn,
         bill._id.toString()
