@@ -1,5 +1,5 @@
+import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
 import { bankMayManageFunds } from "./sponsorship/rules/eligibility";
-import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 
 export async function loadAcceptedPickedStockManagers(
@@ -15,7 +15,10 @@ export async function loadAcceptedPickedStockManagers(
   ];
   const acceptedManagers = new Set<string>();
   if (pickedSponsorIds.length > 0) {
-    const managers = await corporationsCollection<{ _id: ObjectId; bankCharter?: string }>(db)
+    const managers = await corporationsCollection<{
+      _id: ObjectId;
+      bankCharter?: Corporation["bankCharter"];
+    }>(db)
       .find({ _id: { $in: pickedSponsorIds } }, { projection: { bankCharter: 1 } })
       .toArray();
     for (const manager of managers) {
