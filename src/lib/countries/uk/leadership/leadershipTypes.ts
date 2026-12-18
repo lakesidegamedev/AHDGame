@@ -16,21 +16,29 @@ export interface LeadershipBacker {
   backedAtTurn: number;
 }
 
+/** Challenge format: MP removal vote or member-backed contest against a named challenger. */
+export type LeadershipChallengeKind = "removal" | "contest";
+
 /**
  * One leadership challenge against a sitting party leader.
  *
  * Gathering = collecting letters/nominations toward the ruleset trigger
  * threshold. Ballot = the electorate (MPs or members per ruleset) votes
- * remove (aye) / retain (nay). Terminal states record the outcome.
+ * aye (remove or elect challenger) / nay (retain incumbent). Terminal states record the outcome.
  */
 export interface LeadershipChallenge {
   _id: ObjectId;
   countryId: CountryId;
   /** Party sequentialId as a string. */
   partyId: string;
+  /** Defaults to `"removal"` when absent on legacy documents. */
+  challengeKind?: LeadershipChallengeKind;
   /** Sitting leader under challenge (the party chair at initiation). */
   targetCharacterId: ObjectId;
   targetName: string;
+  /** Named challenger when `challengeKind === "contest"`. */
+  challengerCharacterId?: ObjectId | null;
+  challengerName?: string | null;
   status: LeadershipChallengeStatus;
   backers: LeadershipBacker[];
   /** Snapshot of the ruleset that opened the ballot (immune to later amendments). */

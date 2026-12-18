@@ -33,28 +33,9 @@ interface LeadershipState {
   };
   immunity: { protected: boolean; turnsRemaining: number };
   amendment: { canAmendNow: boolean; turnsUntilAmendable: number };
-  activeChallenge: {
-    challengeId: string;
-    status: string;
-    targetName: string;
-    backers: { characterId: string; characterName: string }[];
-    backersNeeded: number;
-    totalMps: number;
-    ballot: {
-      electorate: "mps" | "members";
-      votesFor: number;
-      votesAgainst: number;
-      closesOnTurn: number;
-      turnsRemaining: number;
-    } | null;
-  } | null;
-  capabilities: {
-    isPartyMember: boolean;
-    isCommitteeMember: boolean;
-    isPartyMp: boolean;
-    canInitiate: boolean;
-    canBack: boolean;
-  };
+  activeChallenge: LeadershipStateView["activeChallenge"];
+  contestCandidates: LeadershipStateView["contestCandidates"];
+  capabilities: LeadershipStateView["capabilities"];
   history: { turn: number; at: string; kind: string; actorName?: string; detail: string }[];
 }
 
@@ -76,6 +57,7 @@ export function LeadershipPanel({
   const [majority, setMajority] = useState("");
   const [immunityTurns, setImmunityTurns] = useState("");
   const [electorate, setElectorate] = useState<"mps" | "members">("mps");
+  const [challengerId, setChallengerId] = useState("");
 
   const baseUrl = `/api/country/${countryCode.toLowerCase()}/parties/${partyId}/leadership`;
 
@@ -100,7 +82,13 @@ export function LeadershipPanel({
   }, [baseUrl]);
 
   useEffect(() => {
-    void fetchState();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void fetchState();
+    });
+    return () => {
+      active = false;
+    };
   }, [fetchState]);
 
   const runAction = useCallback(
@@ -320,44 +308,102 @@ export function LeadershipPanel({
       >
         <h3 className="text-body-lg font-bold">Leadership challenge</h3>
         {!challenge && (
-          <>
-            <p className="mt-1 text-body-sm text-muted">
-              No live challenge. Letters (CON-style) or nominations (LAB-style) come from sitting
-              MPs of this party.
-            </p>
-            <button
-              type="button"
-              disabled={busy || !data.capabilities.canInitiate}
-              title={
-                data.capabilities.canInitiate
-                  ? "File the first letter against the sitting leader"
-                  : !data.capabilities.isPartyMp
-                    ? "Only a sitting MP of this party can challenge"
-                    : !data.leader
-                      ? "There is no sitting leader to challenge"
-                      : data.immunity.protected
-                        ? "The leader is within their survival-immunity window"
-                        : "A challenge is already in progress"
-              }
-              onClick={() =>
-                void runAction(
-                  "initiate",
-                  `${baseUrl}/challenge`,
-                  { method: "POST", headers: { "Content-Type": "application/json" } },
-                  "Challenge filed."
-                )
-              }
-              className="mt-3 rounded-md border border-card-border px-3 py-1.5 text-body-sm font-semibold hover:bg-background disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {acting === "initiate" ? "Filing..." : "Challenge the leader"}
-            </button>
-          </>
+          <div className="mt-1 space-y-4">
+            <div>
+              <p className="text-body-sm text-muted">
+                No live challenge. Letters (CON-style) or nominations (LAB-style) come from sitting
+                MPs of this party, or any party member can nominate a named challenger for a
+                member-backed contest.
+              </p>
+              <button
+                type="button"
+                disabled={busy || !data.capabilities.canInitiate}
+                title={
+                  data.capabilities.canInitiate
+                    ? "File the first letter against the sitting leader"
+                    : !data.capabilities.isPartyMp
+                      ? "Only a sitting MP of this party can challenge"
+                      : !data.leader
+                        ? "There is no sitting leader to challenge"
+                        : data.immunity.protected
+                          ? "The leader is within their survival-immunity window"
+                          : "A challenge is already in progress"
+                }
+                onClick={() =>
+                  void runAction(
+                    "initiate",
+                    `${baseUrl}/challenge`,
+                    { method: "POST", headers: { "Content-Type": "application/json" } },
+                    "Challenge filed."
+                  )
+                }
+                className="mt-3 rounded-md border border-card-border px-3 py-1.5 text-body-sm font-semibold hover:bg-background disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {acting === "initiate" ? "Filing..." : "Challenge the leader"}
+              </button>
+            </div>
+            {data.capabilities.canInitiateContest && (data.contestCandidates?.length ?? 0) > 0 && (
+              <form
+                className="space-y-2 border-t border-card-border pt-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const selected = challengerId || data.contestCandidates[0]?.characterId;
+                  if (!selected) return;
+                  void runAction(
+                    "contest",
+                    `${baseUrl}/challenge`,
+                    {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ challengerCharacterId: selected }),
+                    },
+                    "Member-backed contest launched."
+                  );
+                }}
+              >
+                <h4 className="font-semibold text-body-sm">Member-backed leadership contest</h4>
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="text-body-sm">
+                    Named challenger
+                    <select
+                      className="mt-1 block rounded-md border border-card-border bg-background px-2 py-1"
+                      value={challengerId || data.contestCandidates[0]?.characterId || ""}
+                      onChange={(e) => setChallengerId(e.target.value)}
+                    >
+                      {data.contestCandidates.map((c) => (
+                        <option key={c.characterId} value={c.characterId}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="rounded-md border border-card-border px-3 py-1.5 text-body-sm font-semibold hover:bg-background disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {acting === "contest" ? "Launching..." : "Launch contest"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         )}
         {challenge && (
           <div className="mt-2 space-y-3 text-body-sm">
             <p>
-              <strong>{challenge.targetName}</strong> is under challenge ({challenge.status}).
-              Backers: {challenge.backers.length}/{challenge.totalMps} MPs
+              {challenge.challengeKind === "contest" && challenge.challengerName ? (
+                <>
+                  Leadership contest: <strong>{challenge.challengerName}</strong> vs{" "}
+                  <strong>{challenge.targetName}</strong> ({challenge.status}).
+                </>
+              ) : (
+                <>
+                  <strong>{challenge.targetName}</strong> is under challenge ({challenge.status}).
+                </>
+              )}{" "}
+              Backers: {challenge.backers.length}/{challenge.totalPool ?? challenge.totalMps}{" "}
+              {challenge.backersLabel ?? "MPs"}
               {challenge.status === "gathering" &&
                 `, ${challenge.backersNeeded} more to force a ballot`}
               .
@@ -459,9 +505,13 @@ export function LeadershipPanel({
                     >
                       {acting === `vote-${vote}`
                         ? "Voting..."
-                        : vote === "aye"
-                          ? "Remove"
-                          : "Retain"}
+                        : challenge.challengeKind === "contest" && challenge.challengerName
+                          ? vote === "aye"
+                            ? `Vote ${challenge.challengerName}`
+                            : `Vote ${challenge.targetName}`
+                          : vote === "aye"
+                            ? "Remove"
+                            : "Retain"}
                     </button>
                   ))}
                 </div>
