@@ -249,6 +249,7 @@ function useCorporationDetailPageContext() {
     } else {
       p.delete("sub");
     }
+    p.delete("board");
     router.replace(`${pathname}?${p.toString()}`, { scroll: false });
   };
 

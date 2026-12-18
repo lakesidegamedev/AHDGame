@@ -670,6 +670,7 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     log
   );
   await ensureIndex(db, "users", { isBanned: 1 }, { name: "users_isBanned" }, log);
+  await ensureIndex(db, "users", { lastLogin: -1 }, { name: "users_lastLogin_desc" }, log);
   await ensureIndex(
     db,
     "npps",

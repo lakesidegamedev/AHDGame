@@ -200,11 +200,11 @@ export function OperatorPolicyCard({ corpId }: { corpId: string }) {
         </div>
         <div className="border-y border-card-border">
           <KVRow
-            label="Auto-accept CEO raises up to"
+            label="Auto-accept NPP CEO raises up to"
             mono={false}
             value={
               <select
-                aria-label="Auto-accept CEO raises up to"
+                aria-label="Auto-accept NPP CEO raises up to"
                 className="rounded border border-card-border bg-transparent px-1 py-0.5 text-body-sm"
                 value={String(payShare)}
                 disabled={busy}
@@ -220,6 +220,10 @@ export function OperatorPolicyCard({ corpId }: { corpId: string }) {
               </select>
             }
           />
+          <p className="pb-2 text-body-sm text-muted">
+            Applies only to computer-run CEOs. Your own salary as CEO is set by the board chair in
+            the Board tab, not here.
+          </p>
         </div>
         {confirmDivest && (
           <div className="space-y-2 border-y border-card-border py-2" role="alert">

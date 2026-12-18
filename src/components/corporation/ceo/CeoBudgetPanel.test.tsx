@@ -7,7 +7,7 @@
  * The server now rejects positive overhead at zero revenue; the panel must
  * surface the same rule and never emit scientific-notation budget garbage.
  */
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { useState } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import CeoBudgetPanel, { parseDisplayDigits } from "./CeoBudgetPanel";
@@ -69,6 +69,9 @@ function renderBudget(
     corporation?: Record<string, unknown>;
     financials?: Record<string, unknown>;
     onSaveSettings?: () => void;
+    corpId?: string;
+    myCharacterId?: string | null;
+    onOpenBoard?: (sub: "seats" | "director") => void;
   } = {}
 ) {
   const corporation = { ...baseCorporation, ...(overrides.corporation ?? {}) } as never;
@@ -94,6 +97,9 @@ function renderBudget(
         setEditRdBudget={setRd}
         saving={false}
         onSaveSettings={overrides.onSaveSettings ?? vi.fn()}
+        corpId={overrides.corpId}
+        myCharacterId={overrides.myCharacterId}
+        onOpenBoard={overrides.onOpenBoard}
       />
     );
   }
@@ -164,6 +170,68 @@ describe("CeoBudgetPanel: board-set CEO salary", () => {
     renderBudget({ corporation: { ceoSalary: 500 }, financials: { totalRevenue: 10_000 } });
     expect(screen.queryByLabelText(/CEO salary budget/)).toBeNull();
     expect(screen.getByText(/Set by the board/)).toBeTruthy();
+  });
+});
+
+describe("CeoBudgetPanel: CEO pay route hint (ticket #2023)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function stubBoard(data: Record<string, unknown>) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => data }))
+    );
+  }
+
+  it("keeps a generic route hint without board data", () => {
+    renderBudget();
+    expect(screen.getByText(/Only the board chair can change it/)).toBeTruthy();
+  });
+
+  it("points a board-chair CEO to the Director desk and opens it", async () => {
+    stubBoard({
+      boardChairSeat: 0,
+      board: [
+        { seat: 0, directorCharacterId: "me", directorName: "Chris Hansen" },
+        { seat: 1, directorCharacterId: null, directorName: null },
+      ],
+    });
+    const onOpenBoard = vi.fn();
+    renderBudget({ corpId: "108", myCharacterId: "me", onOpenBoard });
+    expect(await screen.findByText(/You are the board chair/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open Director desk" }));
+    expect(onOpenBoard).toHaveBeenCalledWith("director");
+  });
+
+  it("names the sitting chair and how a director CEO can vote for a chair", async () => {
+    stubBoard({
+      boardChairSeat: 1,
+      board: [
+        { seat: 0, directorCharacterId: "me", directorName: "Chris Hansen" },
+        { seat: 1, directorCharacterId: "other", directorName: "Dana Reed" },
+      ],
+    });
+    const onOpenBoard = vi.fn();
+    renderBudget({ corpId: "108", myCharacterId: "me", onOpenBoard });
+    expect(await screen.findByText(/The board chair, Dana Reed, sets the pay/)).toBeTruthy();
+    expect(screen.getByText(/You hold a board seat and can vote in the chair vote/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open Seats & elections" }));
+    expect(onOpenBoard).toHaveBeenCalledWith("seats");
+  });
+
+  it("tells a CEO with no board seat how to reach the chair vote when there is no chair", async () => {
+    stubBoard({
+      boardChairSeat: null,
+      boardChairVoteResolvesTurn: 700,
+      board: [
+        { seat: 0, directorCharacterId: "other", directorName: "Dana Reed" },
+        { seat: 1, directorCharacterId: null, directorName: null },
+      ],
+    });
+    renderBudget({ corpId: "108", myCharacterId: "me", onOpenBoard: vi.fn() });
+    expect(await screen.findByText(/No one is board chair yet/)).toBeTruthy();
+    expect(screen.getByText(/To vote, run for a seat there first/)).toBeTruthy();
+    expect(screen.getByText(/closes at turn 700/)).toBeTruthy();
   });
 });
 

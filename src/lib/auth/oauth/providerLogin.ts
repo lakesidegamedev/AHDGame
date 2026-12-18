@@ -44,6 +44,7 @@ import { recordHopSkipped, startLakesideHop } from "@/lib/auth/centralLogin/hop"
 import { isHopIssuerReady } from "@/lib/auth/centralLogin/issuerReadiness";
 import type { OAuthCookieStore, OAuthDb, OAuthLoginAdapter } from "./types";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { refreshNotificationSummaryIfStale } from "@/lib/notifications/summaryService";
 import { isProviderSubjectBanned, recordProviderLinkEvent } from "@/lib/auth/providerLinkHistory";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { activityLogCollection } from "@/lib/db/repositories/activityLog";
@@ -198,6 +199,10 @@ async function loginExistingUser(
   }
 
   cookieStore.set(AUTH_COOKIE_NAME, token, await getSessionCookieOptions());
+  void refreshNotificationSummaryIfStale(db, existingUser._id, {
+    now: observedAt,
+    reason: "login",
+  }).catch(() => {});
   shadowRecordProviderLogin(
     existingUser._id.toString(),
     adapter.idField.replace(/Id$/, "") as "apple" | "google" | "discord"

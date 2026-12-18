@@ -87,6 +87,15 @@ describe("OperatorPolicyCard", () => {
     ).toBe("allow");
   });
 
+  it("labels the raise lever as NPP-only and points a player CEO to the board", async () => {
+    render(<OperatorPolicyCard corpId="c1" />);
+    expect(await screen.findByLabelText("Auto-accept NPP CEO raises up to")).toBeTruthy();
+    expect(
+      screen.getByText(/Applies only to computer-run CEOs/, { normalizer: (t) => t })
+    ).toBeTruthy();
+    expect(screen.getByText(/set by the board chair in the Board tab/)).toBeTruthy();
+  });
+
   it("offers Tell me only for actions that can send an advisory", async () => {
     render(<OperatorPolicyCard corpId="c1" />);
     const grow = (await screen.findByLabelText("Grow plants")) as HTMLSelectElement;
