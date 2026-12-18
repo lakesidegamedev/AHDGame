@@ -15,12 +15,24 @@ import { PlayerSelector } from "@/components/PlayerSelector";
 import { useDialogA11y } from "@/components/ui";
 import type { SectorDetail } from "./CorporationPageTypes";
 
+export interface TransferableTechOption {
+  id: string;
+  name: string;
+  decadeLabel: string;
+  lane: "generic" | "sector";
+  minimumAnchor: number;
+}
+
 interface SpinOffModalProps {
   corporationId: string;
   sectors: SectorDetail[];
   subsidiaries?: Array<{ _id: string; name: string; ownershipPct: number }>;
   /** Turns left on the parent's spin-off cooldown; 0 when a spin-off is ready. */
   cooldownTurnsRemaining?: number;
+  /** The parent's primary operating sector type, for filtering tech-lane nodes. */
+  parentSectorType?: string;
+  /** Parent technology the new subsidiary may inherit. */
+  transferableTech?: TransferableTechOption[];
   onClose: () => void;
   onSpunOff: (newCorporationId: string) => void;
 }
@@ -34,6 +46,8 @@ export function SpinOffModal({
   sectors,
   subsidiaries = [],
   cooldownTurnsRemaining = 0,
+  parentSectorType,
+  transferableTech = [],
   onClose,
   onSpunOff,
 }: SpinOffModalProps) {
@@ -50,6 +64,8 @@ export function SpinOffModal({
   const [name, setName] = useState("");
   const [tickerSymbol, setTickerSymbol] = useState("");
   const [startingCashText, setStartingCashText] = useState("");
+  const [transferTech, setTransferTech] = useState(false);
+  const [techPremiumText, setTechPremiumText] = useState("");
   const [ceoType, setCeoType] = useState<"npp" | "character">("npp");
   const [selected, setSelected] = useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -79,6 +95,10 @@ export function SpinOffModal({
   const selectedCount = chosen.length;
   const estimatedCostAnchor = spinOffCostAnchor(selectedCount);
   const onCooldown = cooldownTurnsRemaining > 0;
+  const eligibleTech = transferableTech.filter(
+    (node) => node.lane === "generic" || parentSectorType === sectorType
+  );
+  const techMinimumAnchor = eligibleTech.reduce((sum, node) => sum + node.minimumAnchor, 0);
 
   async function handleSubmit() {
     setBusy(true);
@@ -88,6 +108,18 @@ export function SpinOffModal({
       const startingCashLocal =
         !destinationId && Number.isFinite(parsedStartingCash) && parsedStartingCash > 0
           ? Math.round(parsedStartingCash)
+          : undefined;
+      const parsedTechPremium = Number(techPremiumText.replace(/,/g, "").trim());
+      const techPremiumLocal =
+        !destinationId &&
+        transferTech &&
+        Number.isFinite(parsedTechPremium) &&
+        parsedTechPremium > 0
+          ? Math.round(parsedTechPremium)
+          : undefined;
+      const transferTechNodeIds =
+        !destinationId && transferTech && eligibleTech.length > 0
+          ? eligibleTech.map((node) => node.id)
           : undefined;
       const res = await fetch(`/api/corporations/${corporationId}/subsidiary/spin-off`, {
         method: "POST",
@@ -100,6 +132,8 @@ export function SpinOffModal({
           name: name.trim(),
           tickerSymbol: tickerSymbol.trim() || undefined,
           ...(startingCashLocal != null ? { startingCashLocal } : {}),
+          ...(transferTechNodeIds ? { transferTechNodeIds } : {}),
+          ...(techPremiumLocal != null ? { techTransferPremiumLocal: techPremiumLocal } : {}),
           appointedCeoType: ceoType,
           ...(ceoType === "character" ? { appointedCeoCharacterId: selected?.id } : {}),
         }),
@@ -363,6 +397,56 @@ export function SpinOffModal({
                 operate from turn 1.
               </p>
             </div>
+
+            {eligibleTech.length > 0 && (
+              <div className="space-y-2 rounded-lg border border-card-border p-3">
+                <label className="flex items-center gap-2 text-body">
+                  <input
+                    type="checkbox"
+                    checked={transferTech}
+                    onChange={(e) => setTransferTech(e.target.checked)}
+                  />
+                  Transfer unlocked technology to the new subsidiary
+                </label>
+                <p className="text-body-sm text-muted">
+                  Your corporation loses this technology and must research and buy it again. The
+                  subsidiary pays at least its research cost value (
+                  {formatAmount(techMinimumAnchor)}) from its starting working capital.
+                </p>
+                {transferTech && (
+                  <>
+                    <details className="text-body-sm text-muted">
+                      <summary>
+                        {eligibleTech.length}{" "}
+                        {eligibleTech.length === 1 ? "technology" : "technologies"} will transfer
+                      </summary>
+                      <ul className="max-h-40 overflow-y-auto">
+                        {eligibleTech.map((node) => (
+                          <li key={node.id}>
+                            {node.decadeLabel}: {node.name}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="spin-tech-premium" className="text-body-sm text-muted">
+                        Optional premium above the minimum (parent currency)
+                      </label>
+                      <input
+                        id="spin-tech-premium"
+                        type="number"
+                        min={0}
+                        step={1000}
+                        value={techPremiumText}
+                        onChange={(e) => setTechPremiumText(e.target.value)}
+                        placeholder="0"
+                        className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 font-mono text-body tabular-nums"
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
 
             <div className="space-y-2">
               <label className="flex items-center gap-2 text-body">
