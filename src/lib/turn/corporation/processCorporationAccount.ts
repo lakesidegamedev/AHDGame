@@ -343,8 +343,12 @@ function prepareProcessCorporationAccount(
   const activeMediaProductProject = context.lookups.mediaProductSlatesEnabled
     ? context.lookups.mediaProductDevelopmentByCorpId?.get(corpId)
     : undefined;
-  const developmentProjects: Parameters<typeof allocateProductDevelopmentBudget>[0]["projects"] =
-    [];
+  const developmentProjects: {
+    id: string;
+    stage: string;
+    paidAnchor: number;
+    thresholdAnchor: number;
+  }[] = [];
   if (activeManufacturingProject) {
     developmentProjects.push({
       id: activeManufacturingProject._id,
