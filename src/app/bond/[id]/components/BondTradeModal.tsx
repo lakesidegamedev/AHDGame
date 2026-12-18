@@ -569,7 +569,7 @@ export function BondTradeModal({
             <p className="mt-0.5 text-body text-muted">
               <Link
                 href={`/corporation/${bond.corporationSequentialId ?? bond.corporationId}`}
-                className="text-primary-ink hover:underline"
+                className="text-primary hover:underline"
               >
                 {bond.corporationName}
               </Link>

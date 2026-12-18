@@ -221,7 +221,7 @@ export function OmnibusSubsidyPanel({
             {t("activeCount", { count: activeCount })}
           </span>
           {hasChanges && (
-            <span className="rounded-full border border-primary/35 bg-primary/10 px-2 py-0.5 text-body-sm font-semibold text-primary-ink">
+            <span className="rounded-full border border-primary/35 bg-primary/10 px-2 py-0.5 text-body-sm font-semibold text-primary">
               {t("modified")}
             </span>
           )}

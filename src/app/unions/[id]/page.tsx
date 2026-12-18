@@ -549,13 +549,15 @@ function UnionDashboard({ id }: { id: string }) {
                 href={presidentHref}
                 className="flex min-w-0 items-center gap-2 text-primary hover:opacity-80"
               >
-                <Avatar
-                  url={leader.avatarUrl}
-                  name={leader.name}
-                  size="h-7 w-7"
-                  borderKey={leader.borderKey}
-                  tintColor={leader.tintColor}
-                />
+                <span aria-hidden="true" className="inline-flex shrink-0">
+                  <Avatar
+                    url={leader.avatarUrl}
+                    name={leader.name}
+                    size="h-7 w-7"
+                    borderKey={leader.borderKey}
+                    tintColor={leader.tintColor}
+                  />
+                </span>
                 <span className="truncate text-body-lg font-bold">{leader.name}</span>
               </Link>
             ) : (

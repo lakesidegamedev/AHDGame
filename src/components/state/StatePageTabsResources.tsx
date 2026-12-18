@@ -390,7 +390,7 @@ export function ResourcesTab({ stateId, countryId, isAdmin = false }: Props) {
                       {c.corporationName ? (
                         <Link
                           href={`/corporation/${c.corporationId}`}
-                          className="font-medium text-primary-ink hover:underline"
+                          className="font-medium text-primary hover:underline"
                         >
                           {c.corporationName}
                         </Link>

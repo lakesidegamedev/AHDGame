@@ -336,7 +336,7 @@ export function SectorsPanel() {
                           ·{" "}
                           <Link
                             href={`/corporation/${s.corporationSequentialId ?? s.corporationId}`}
-                            className="text-primary-ink hover:underline"
+                            className="text-primary hover:underline"
                           >
                             {s.corporationName}
                           </Link>

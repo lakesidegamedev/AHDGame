@@ -232,7 +232,7 @@ export default function IndexCommitteePanel({
                       <Td>
                         <Link
                           href={`/corporation/${petition.corporationId}`}
-                          className="text-primary-ink hover:underline"
+                          className="text-primary hover:underline"
                         >
                           {petition.corporationName}
                         </Link>

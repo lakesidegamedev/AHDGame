@@ -600,7 +600,7 @@ export function CorpNoticesPanel({
           <span className="font-medium">
             <Link
               href={`/corporation/${sale.corporationId}`}
-              className="text-primary-ink hover:underline"
+              className="text-primary hover:underline"
             >
               {sale.corporationName}
             </Link>
@@ -638,10 +638,7 @@ export function CorpNoticesPanel({
       content: (
         <span>
           <span className="font-medium">
-            <Link
-              href={`/unions/${unionNotice.unionId}`}
-              className="text-primary-ink hover:underline"
-            >
+            <Link href={`/unions/${unionNotice.unionId}`} className="text-primary hover:underline">
               {unionNotice.unionName}
             </Link>
           </span>

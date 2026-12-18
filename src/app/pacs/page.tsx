@@ -31,7 +31,7 @@ function ControlSummary({ group }: { group: PacGroupCard }) {
       <div className="min-w-0">
         <Link
           href={group.headHref}
-          className="font-medium text-foreground hover:text-primary-ink hover:underline"
+          className="font-medium text-foreground hover:text-primary hover:underline"
         >
           {group.headName ?? "Player"}
         </Link>
@@ -41,7 +41,7 @@ function ControlSummary({ group }: { group: PacGroupCard }) {
               Set by{" "}
               <Link
                 href={group.sponsor.href}
-                className="text-muted hover:text-primary-ink hover:underline"
+                className="text-muted hover:text-primary hover:underline"
               >
                 {group.sponsor.name}
               </Link>
@@ -59,10 +59,7 @@ function ControlSummary({ group }: { group: PacGroupCard }) {
       {group.sponsor ? (
         <div>
           Set by{" "}
-          <Link
-            href={group.sponsor.href}
-            className="text-muted hover:text-primary-ink hover:underline"
-          >
+          <Link href={group.sponsor.href} className="text-muted hover:text-primary hover:underline">
             {group.sponsor.name}
           </Link>
         </div>
@@ -298,7 +295,7 @@ export default function PacsPage() {
                 {createStatus.createdId && (
                   <Link
                     href={`/pacs/${createStatus.createdId}`}
-                    className="font-medium text-primary-ink hover:underline"
+                    className="font-medium text-primary hover:underline"
                   >
                     Open group &rarr;
                   </Link>
@@ -332,14 +329,14 @@ export default function PacsPage() {
                   {viewerCurrentGroup ? (
                     <Link
                       href={`/pacs/${viewerCurrentGroup.id}`}
-                      className="font-medium text-primary-ink hover:underline"
+                      className="font-medium text-primary hover:underline"
                     >
                       {viewerCurrentGroup.name}
                     </Link>
                   ) : (
                     <Link
                       href={`/pacs/${data.viewerGroupId}`}
-                      className="font-medium text-primary-ink hover:underline"
+                      className="font-medium text-primary hover:underline"
                     >
                       another political group
                     </Link>
@@ -488,7 +485,7 @@ export default function PacsPage() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Link
                           href={`/pacs/${group.id}`}
-                          className="font-semibold text-primary-ink hover:underline"
+                          className="font-semibold text-primary hover:underline"
                         >
                           {group.name}
                         </Link>
@@ -532,7 +529,7 @@ export default function PacsPage() {
                                 kind={group.topRecipient.kind}
                                 id={group.topRecipient.id}
                                 name={group.topRecipient.name}
-                                className="text-primary-ink hover:underline"
+                                className="text-primary hover:underline"
                               />{" "}
                               (
                               {formatPacMoney(group.topRecipient.amount, group.countryId, {
@@ -591,7 +588,7 @@ export default function PacsPage() {
                             <div className="flex flex-wrap items-center gap-1.5">
                               <Link
                                 href={`/pacs/${group.id}`}
-                                className="font-semibold text-primary-ink hover:underline"
+                                className="font-semibold text-primary hover:underline"
                               >
                                 {group.name}
                               </Link>
@@ -635,7 +632,7 @@ export default function PacsPage() {
                                   kind={group.topRecipient.kind}
                                   id={group.topRecipient.id}
                                   name={group.topRecipient.name}
-                                  className="font-medium text-primary-ink hover:underline"
+                                  className="font-medium text-primary hover:underline"
                                 />{" "}
                                 ({recipientCategoryLabel(group.topRecipient.category).toLowerCase()}{" "}
                                 ·{" "}
@@ -662,7 +659,7 @@ export default function PacsPage() {
                               kind={group.topDonor.kind}
                               id={group.topDonor.id}
                               name={group.topDonor.name}
-                              className="font-medium text-primary-ink hover:underline"
+                              className="font-medium text-primary hover:underline"
                             />{" "}
                             (
                             {formatPacMoney(group.topDonor.amount, group.countryId, {

@@ -128,7 +128,7 @@ export function UnionEnforcementDesk({
                   {union ? (
                     <Link
                       href={`/unions/${union.unionId}`}
-                      className="font-medium text-primary-ink hover:underline"
+                      className="font-medium text-primary hover:underline"
                     >
                       {union.name}
                     </Link>

@@ -187,7 +187,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
   if (error || !detail) {
     return (
       <main className="mx-auto max-w-5xl space-y-4 px-4 py-5 sm:px-6">
-        <Link href="/pacs" className="text-body-sm font-medium text-primary-ink hover:underline">
+        <Link href="/pacs" className="text-body-sm font-medium text-primary hover:underline">
           &larr; All political groups
         </Link>
         <p role="alert" className="text-body-sm text-error">
@@ -240,7 +240,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
   return (
     <main className="mx-auto max-w-5xl space-y-5 px-4 py-5 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm">
-        <Link href="/pacs" className="font-medium text-primary-ink hover:underline">
+        <Link href="/pacs" className="font-medium text-primary hover:underline">
           &larr; All political groups
         </Link>
         <span className="tabular-nums text-muted">
@@ -278,7 +278,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                         Sponsored by{" "}
                         <Link
                           href={group.sponsor.href}
-                          className="font-medium text-primary-ink hover:underline"
+                          className="font-medium text-primary hover:underline"
                         >
                           {group.sponsor.name}
                         </Link>
@@ -392,7 +392,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
             <div className="text-body-sm text-muted">Controlled by</div>
             <div className="mt-1 truncate text-body-lg font-semibold text-foreground">
               {headHref ? (
-                <Link href={headHref} className="text-primary-ink hover:underline">
+                <Link href={headHref} className="text-primary hover:underline">
                   {group.headName ?? "Player"}
                 </Link>
               ) : (
@@ -405,7 +405,7 @@ export default function PacDetailPage({ params }: { params: Promise<{ id: string
                   Set by{" "}
                   <Link
                     href={group.sponsor.href}
-                    className="font-medium text-primary-ink hover:underline"
+                    className="font-medium text-primary hover:underline"
                   >
                     {group.sponsor.name}
                   </Link>

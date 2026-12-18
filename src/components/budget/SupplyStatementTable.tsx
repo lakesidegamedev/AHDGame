@@ -528,7 +528,7 @@ export function SupplyStatementTable({
           {hasActiveFilters && (
             <button
               type="button"
-              className="text-body-sm font-medium text-primary-ink hover:underline"
+              className="text-body-sm font-medium text-primary hover:underline"
               onClick={() => {
                 setQuery("");
                 setScopeFilter("all");

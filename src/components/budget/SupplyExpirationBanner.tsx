@@ -75,7 +75,7 @@ export function SupplyExpirationBanner({
     ? "border-error/40 bg-error/15 text-error"
     : urgent
       ? "border-warning/40 bg-warning/15 text-warning"
-      : "border-primary/30 bg-primary/10 text-primary-ink";
+      : "border-primary/30 bg-primary/10 text-primary";
 
   const showActiveBillLink =
     Boolean(expiration.activeOmnibusBillId) && expiration.activeOmnibusBillId !== currentBillId;
@@ -141,7 +141,7 @@ export function SupplyExpirationBanner({
             {showActiveBillLink && expiration.activeOmnibusBillId && (
               <Link
                 href={`/congress/bills/${expiration.activeOmnibusBillId}`}
-                className="font-semibold text-primary-ink underline underline-offset-2"
+                className="font-semibold text-primary underline underline-offset-2"
               >
                 {expiration.measureLabel?.toLowerCase().includes("omnibus") ||
                 !expiration.measureLabel

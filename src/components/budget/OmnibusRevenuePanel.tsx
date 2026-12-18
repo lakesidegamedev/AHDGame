@@ -247,7 +247,7 @@ export function OmnibusRevenuePanel({
               {t("scheduleHeading", { scope: scopeAdjectiveCap })}
             </h2>
             {changedTaxCount > 0 && (
-              <span className="rounded-full bg-primary/15 px-2 py-0.5 font-mono text-body-sm font-semibold text-primary-ink tabular-nums">
+              <span className="rounded-full bg-primary/15 px-2 py-0.5 font-mono text-body-sm font-semibold text-primary tabular-nums">
                 {t("adjusted", { count: changedTaxCount })}
               </span>
             )}
@@ -343,7 +343,7 @@ export function OmnibusRevenuePanel({
                                   </span>
                                 )}
                                 {changed && (
-                                  <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-body-sm font-semibold text-primary-ink tabular-nums">
+                                  <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-body-sm font-semibold text-primary tabular-nums">
                                     {t("wasRate", { rate: formatPercent(lever.currentRate, 1) })}
                                   </span>
                                 )}

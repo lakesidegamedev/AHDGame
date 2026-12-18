@@ -389,7 +389,7 @@ function AwardedSummary({ summary }: { summary: AwardedBoardSummary }) {
                     <div className="truncate text-body-sm font-medium text-foreground">
                       <Link
                         href={`/corporation/${c.corporationId}`}
-                        className="text-primary-ink hover:underline"
+                        className="text-primary hover:underline"
                       >
                         {c.name}
                       </Link>
@@ -431,7 +431,7 @@ function AwardedSummary({ summary }: { summary: AwardedBoardSummary }) {
                   <div className="text-body-sm text-muted">
                     <Link
                       href={`/corporation/${award.corporationId}`}
-                      className="text-primary-ink hover:underline"
+                      className="text-primary hover:underline"
                     >
                       {award.corporationName}
                     </Link>
@@ -496,7 +496,7 @@ function ContractorsSummary({ summary }: { summary: AwardedBoardSummary }) {
                   <div className="truncate text-body-sm font-medium text-foreground">
                     <Link
                       href={`/corporation/${c.corporationId}`}
-                      className="text-primary-ink hover:underline"
+                      className="text-primary hover:underline"
                     >
                       {c.name}
                     </Link>
@@ -669,7 +669,7 @@ function TenderDetails({
               <span>
                 <Link
                   href={`/corporation/${b.corporationId}`}
-                  className="text-primary-ink hover:underline"
+                  className="text-primary hover:underline"
                 >
                   {b.corporationName}
                 </Link>
