@@ -931,7 +931,7 @@ export function buildProducerOperatingResults({
       const costPlus = costPlusAsks?.get(offerId);
       const unservedBy = unservedOf(offerId, output.commodity, output.book, sold);
       const soldTo = soldToOf(sold.id);
-      const product: ProducerOperatingResult["products"][number] = {
+      products.push({
         commodity: output.commodity,
         book: output.book,
         producedUnits: produced * output.unitsPerOutput,
@@ -947,12 +947,11 @@ export function buildProducerOperatingResults({
           ? { captiveUnitValue: marketValue / sold.internalDeliveredUnits }
           : {}),
         realizedUnitPrice: sold.soldUnits > 0 ? sold.revenue / sold.soldUnits : null,
-      };
-      if (unservedBy) product.unservedBy = unservedBy;
-      if (soldTo) product.soldTo = soldTo;
-      product.unsoldUnits = unsold;
-      product.lostUnits = unsold - kept;
-      products.push(product);
+        ...(unservedBy ? { unservedBy } : {}),
+        ...(soldTo ? { soldTo } : {}),
+        unsoldUnits: unsold,
+        lostUnits: unsold - kept,
+      });
       // A sold-out retained good (no longer in the recipe) leaves no row: next
       // turn's plan has no output for it, so an empty row would be unrecognized.
       if (kept > 0 || output.unitsPerOutput > 0) {

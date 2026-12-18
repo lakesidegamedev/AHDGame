@@ -3,6 +3,10 @@ import { dampProducerPlanningStep, tightenProducerPlanningOscillation } from "./
 import { producerPlanningSiteChange, type ProducerPlanningSiteChange } from "./planningRules";
 import type { ProducerInputReservation, ProductionPlan } from "./productionPlan";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
+import { storeCoverage, storeRoutedShare } from "@/lib/stores/rules/storeRules";
+import { laneKeyOf } from "./laneKey";
+import type { StoreCoverageRow } from "./storeSalesRules";
+import type { ProducerEconomyInput } from "./productionTypes";
 
 export function buildOutputOfferTemplates(
   plans: readonly ProductionPlan[],
@@ -519,4 +523,74 @@ export function planningStoreResale(
         0,
         costOf(tables.routedOrderIds[i], tables.routedOrderIndices[i]) ?? 0
       );
+}
+
+export function buildStoreCoverageLookups(
+  storeMarkup: number | undefined,
+  plans: readonly ProductionPlan[],
+  households: readonly NonNullable<ProducerEconomyInput["households"]>[number][],
+  clearingPriceByLane: ProducerEconomyInput["clearingPriceByLane"],
+  householdBudgetCash: (household: { accountId: string; spendFraction: number }) => number
+) {
+  const storeRunUnitsByState = new Map<string, number>();
+  const storeCapacityByState = new Map<string, number>();
+  const storeSites: {
+    storeId: string;
+    accountId: string;
+    stateId: string;
+    capacityValue: number;
+  }[] = [];
+  const storeCoverageByState: Record<string, StoreCoverageRow> = {};
+  if (storeMarkup == null) return { storeSites, storeCoverageByState, storeCapacityByState };
+  for (const p of plans) {
+    if (!p.store || !p.stateId) continue;
+    const capacityValue =
+      p.capacityUnits * p.activeFraction * p.outputMultiplier * p.store.resaleValuePerRunUnit;
+    if (!(capacityValue > 0)) continue;
+    storeSites.push({ storeId: p.id, accountId: p.accountId, stateId: p.stateId, capacityValue });
+    storeRunUnitsByState.set(
+      p.stateId,
+      (storeRunUnitsByState.get(p.stateId) ?? 0) +
+        p.capacityUnits * p.activeFraction * p.outputMultiplier
+    );
+    storeCapacityByState.set(p.stateId, (storeCapacityByState.get(p.stateId) ?? 0) + capacityValue);
+  }
+  const routedDemand = new Map<string, number>();
+  for (let hi = 0; hi < households.length; hi++) {
+    const household = households[hi];
+    if (!household.stateId) continue;
+    let total = 0;
+    let routedWeight = 0;
+    const products = household.products;
+    for (let pi = 0; pi < products.length; pi++) {
+      const pr = products[pi];
+      const w = Math.max(0, pr.weight);
+      total += w;
+      if (!(w > 0)) continue;
+      const share = storeRoutedShare(pr.commodity);
+      if (share === 0) continue;
+      const clearing = clearingPriceByLane?.[laneKeyOf(pr.commodity, pr.book)];
+      const spent =
+        clearing != null && clearing > 0 && pr.maximumUnitPrice > 0
+          ? Math.min(1, clearing / pr.maximumUnitPrice)
+          : 1;
+      routedWeight += w * share * spent;
+    }
+    if (!(total > 0)) continue;
+    routedDemand.set(
+      household.stateId,
+      (routedDemand.get(household.stateId) ?? 0) +
+        householdBudgetCash(household) * household.spendFraction * (routedWeight / total)
+    );
+  }
+  for (const [stateId, routedDemandValue] of routedDemand) {
+    const capacityValue = storeCapacityByState.get(stateId) ?? 0;
+    storeCoverageByState[stateId] = {
+      capacityValue,
+      runUnits: storeRunUnitsByState.get(stateId) ?? 0,
+      routedDemandValue,
+      coverage: storeCoverage(capacityValue, routedDemandValue),
+    };
+  }
+  return { storeSites, storeCoverageByState, storeCapacityByState };
 }

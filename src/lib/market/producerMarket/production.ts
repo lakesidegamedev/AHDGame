@@ -16,11 +16,11 @@ import { grantOperatingCash, settleOperatingCash } from "./protectedCashRules";
 import { creditRunShare, producerCreditHeadroom } from "./producerCreditRules";
 import { COMMODITY_SPOILAGE_PER_TURN } from "../inventory";
 import { householdPurchaseOrders } from "./householdRules";
-import { settleStoreSales, type StoreCoverageRow } from "./storeSalesRules";
-import { storeCoverage, storeRoutedShare } from "@/lib/stores/rules/storeRules";
+import { settleStoreSales } from "./storeSalesRules";
 import {
   buildOutputOfferTemplates,
   buildPlanningTables,
+  buildStoreCoverageLookups,
   createPlanningSiteCache,
   indexSpilloverDemand,
   planningMakeDoOutput,
@@ -549,73 +549,13 @@ export function advanceProducerEconomy(
   // demand it covers is fixed from the opening budgets, and the rest is bought
   // direct from producers.
   const storeMarkup = input.storeMarkup;
-  const storeRunUnitsByState = new Map<string, number>();
-  const storeCapacityByState = new Map<string, number>();
-  const storeSites: {
-    storeId: string;
-    accountId: string;
-    stateId: string;
-    capacityValue: number;
-  }[] = [];
-  if (storeMarkup != null)
-    for (const p of plans) {
-      if (!p.store || !p.stateId) continue;
-      const capacityValue =
-        p.capacityUnits * p.activeFraction * p.outputMultiplier * p.store.resaleValuePerRunUnit;
-      if (!(capacityValue > 0)) continue;
-      storeSites.push({ storeId: p.id, accountId: p.accountId, stateId: p.stateId, capacityValue });
-      storeRunUnitsByState.set(
-        p.stateId,
-        (storeRunUnitsByState.get(p.stateId) ?? 0) +
-          p.capacityUnits * p.activeFraction * p.outputMultiplier
-      );
-      storeCapacityByState.set(
-        p.stateId,
-        (storeCapacityByState.get(p.stateId) ?? 0) + capacityValue
-      );
-    }
-  const storeCoverageByState: Record<string, StoreCoverageRow> = {};
-  if (storeMarkup != null) {
-    const routedDemand = new Map<string, number>();
-    const clearingPriceByLane = input.clearingPriceByLane;
-    const households = input.households ?? [];
-    for (let hi = 0; hi < households.length; hi++) {
-      const household = households[hi];
-      if (!household.stateId) continue;
-      let total = 0;
-      let routedWeight = 0;
-      const products = household.products;
-      for (let pi = 0; pi < products.length; pi++) {
-        const pr = products[pi];
-        const w = Math.max(0, pr.weight);
-        total += w;
-        if (!(w > 0)) continue;
-        const share = storeRoutedShare(pr.commodity);
-        if (share === 0) continue;
-        const clearing = clearingPriceByLane?.[laneKeyOf(pr.commodity, pr.book)];
-        const spent =
-          clearing != null && clearing > 0 && pr.maximumUnitPrice > 0
-            ? Math.min(1, clearing / pr.maximumUnitPrice)
-            : 1;
-        routedWeight += w * share * spent;
-      }
-      if (!(total > 0)) continue;
-      routedDemand.set(
-        household.stateId,
-        (routedDemand.get(household.stateId) ?? 0) +
-          householdBudgetCash(household) * household.spendFraction * (routedWeight / total)
-      );
-    }
-    for (const [stateId, routedDemandValue] of routedDemand) {
-      const capacityValue = storeCapacityByState.get(stateId) ?? 0;
-      storeCoverageByState[stateId] = {
-        capacityValue,
-        runUnits: storeRunUnitsByState.get(stateId) ?? 0,
-        routedDemandValue,
-        coverage: storeCoverage(capacityValue, routedDemandValue),
-      };
-    }
-  }
+  const { storeSites, storeCoverageByState, storeCapacityByState } = buildStoreCoverageLookups(
+    storeMarkup,
+    plans,
+    input.households ?? [],
+    input.clearingPriceByLane,
+    householdBudgetCash
+  );
   const householdOrdersFor = (household: NonNullable<typeof input.households>[number]) =>
     householdPurchaseOrders({
       ...household,
