@@ -71,6 +71,30 @@ export interface V7TechBottleneckSignals {
 }
 
 /**
+ * Derive bottleneck signals from a corporation's already-loaded sector stats
+ * (zero DB reads).
+ */
+export function buildV7TechBottleneckSignals(
+  sectors: ReadonlyArray<{ producedUnits?: number; soldUnits?: number }>,
+  rdScore?: number
+): V7TechBottleneckSignals {
+  const inputPressure = sectors.reduce((max, s) => {
+    const prod = s.producedUnits ?? 0;
+    const sold = s.soldUnits ?? 0;
+    return prod > 0 && sold / prod < 0.7 ? Math.max(max, 1.25) : max;
+  }, 1.0);
+  const soldShare =
+    sectors.length > 0
+      ? sectors.reduce((sum, s) => {
+          const prod = s.producedUnits ?? 0;
+          const sold = s.soldUnits ?? 0;
+          return sum + (prod > 0 ? Math.min(1, sold / prod) : 0.8);
+        }, 0) / sectors.length
+      : 0.8;
+  return { inputPressure, soldShare, qualityLagging: (rdScore ?? 0) < 25 };
+}
+
+/**
  * Score a candidate tech tree node against the corporation's actual operational
  * bottleneck instead of blindly picking the most expensive node (NPP engine 7).
  */

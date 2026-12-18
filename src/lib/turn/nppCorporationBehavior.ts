@@ -137,8 +137,7 @@ import { flushNppCapacityWriteback } from "@/lib/turn/npp/capacityWriteback";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 
 import { loadNppBehaviorConfig } from "@/lib/turn/npp/behaviorConfig";
-import { nppAutonomyAtLeast, withNppAutonomySnapshot } from "@/lib/nppAutonomy/featureFlag";
-import { NPP_ENGINE_6_LEVEL, NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import { buildV7TechBottleneckSignals } from "@/lib/nppAutonomy/v7/rules/smarterCorporations";
 import {
   boundNppConstructionFinanceCandidates,
   boundNppShortageGrowthFinanceCandidates,
@@ -149,7 +148,10 @@ import {
   type NppConstructionFinanceCandidate,
   type NppConstructionFinanceRequest,
 } from "@/lib/turn/npp/nppConstructionFinance";
-import { maybePushNppTechUnlock } from "@/lib/turn/npp/corpBehaviorConfig";
+import {
+  loadCountryNppEngineLevels,
+  maybePushNppTechUnlock,
+} from "@/lib/turn/npp/corpBehaviorConfig";
 import type { LegacyTechContext } from "@/lib/techTree/rules/legacyTech";
 import { loadLegacyTechContext } from "@/lib/corporations/techTree/legacyTechContext";
 import {
@@ -774,23 +776,7 @@ async function processNppCorporationDecisions(
     loadNppBehaviorConfig(db, turn),
     loadNppCorporationBondLookups(db, preloaded),
     loadGroupDirectionMembership(db, nppCorps, preloaded?.groupMembership),
-    withNppAutonomySnapshot(db, async () => {
-      const engineSix = new Map<string, boolean>();
-      const engineSeven = new Map<string, boolean>();
-      const [levelsSix, levelsSeven] = await Promise.all([
-        Promise.all(
-          cohortCountryIds.map((countryId) => nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL))
-        ),
-        Promise.all(
-          cohortCountryIds.map((countryId) => nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL))
-        ),
-      ]);
-      cohortCountryIds.forEach((countryId, index) => {
-        engineSix.set(countryId, levelsSix[index] === true);
-        engineSeven.set(countryId, levelsSeven[index] === true);
-      });
-      return { engineSix, engineSeven };
-    }),
+    loadCountryNppEngineLevels(db, cohortCountryIds),
   ]);
 
   if (plantsEnabled && plantsBundle) {
@@ -1291,25 +1277,9 @@ async function processNppCorporationDecisions(
           liquidCapitalDelta: decision.liquidCapitalDelta,
           cashReserve: decision.cashFloorLocal,
           techLedger: researchPermission === "allow" ? techLedger : techScratch,
-          v7Bottleneck:
-            decisionContext.engineSeven === true
-              ? {
-                  inputPressure: sectors.reduce((max, s) => {
-                    const prod = s.producedUnits ?? 0;
-                    const sold = s.soldUnits ?? 0;
-                    return prod > 0 && sold / prod < 0.7 ? Math.max(max, 1.25) : max;
-                  }, 1.0),
-                  soldShare:
-                    sectors.length > 0
-                      ? sectors.reduce((sum, s) => {
-                          const prod = s.producedUnits ?? 0;
-                          const sold = s.soldUnits ?? 0;
-                          return sum + (prod > 0 ? Math.min(1, sold / prod) : 0.8);
-                        }, 0) / sectors.length
-                      : 0.8,
-                  qualityLagging: (corp.rdScore ?? 0) < 25,
-                }
-              : undefined,
+          v7Bottleneck: decisionContext.engineSeven
+            ? buildV7TechBottleneckSignals(sectors, corp.rdScore)
+            : undefined,
         });
       }
 

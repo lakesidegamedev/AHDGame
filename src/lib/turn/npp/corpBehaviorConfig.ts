@@ -1,5 +1,8 @@
-import type { ObjectId } from "mongodb";
+import type { Db, ObjectId } from "mongodb";
+import type { CountryId } from "@/lib/constants/countries";
 import type { Corporation } from "@/lib/db/types";
+import { nppAutonomyAtLeast, withNppAutonomySnapshot } from "@/lib/nppAutonomy/featureFlag";
+import { NPP_ENGINE_6_LEVEL, NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import {
   canUnlock,
   getTreeForType,
@@ -186,5 +189,27 @@ export function maybePushNppTechUnlock(args: {
     marketingGrant: grants.marketingStrength,
     logisticsGrant: grants.logisticsStrength,
     committing,
+  });
+}
+
+/**
+ * Snapshot Engine 6 and Engine 7 flags per country inside one autonomy read.
+ */
+export async function loadCountryNppEngineLevels(
+  db: Db,
+  countryIds: readonly CountryId[]
+): Promise<{ engineSix: Map<string, boolean>; engineSeven: Map<string, boolean> }> {
+  return withNppAutonomySnapshot(db, async () => {
+    const engineSix = new Map<string, boolean>();
+    const engineSeven = new Map<string, boolean>();
+    const [levelsSix, levelsSeven] = await Promise.all([
+      Promise.all(countryIds.map((id) => nppAutonomyAtLeast(db, id, NPP_ENGINE_6_LEVEL))),
+      Promise.all(countryIds.map((id) => nppAutonomyAtLeast(db, id, NPP_ENGINE_LEVEL))),
+    ]);
+    countryIds.forEach((id, index) => {
+      engineSix.set(id, levelsSix[index] === true);
+      engineSeven.set(id, levelsSeven[index] === true);
+    });
+    return { engineSix, engineSeven };
   });
 }
