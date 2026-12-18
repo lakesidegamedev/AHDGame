@@ -324,6 +324,84 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
     expect(rekeyedSavings).toHaveLength(1);
   });
 
+  it("releases the absorbed corporation's ticker before the survivor claims it", async () => {
+    const start = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: bofaId.toString(),
+      toCorpId: jpmId.toString(),
+      dealMode: "stock",
+      design: {
+        name: "Ben Harrison Bank",
+        isPrivate: false,
+        tickerSymbol: "BAC",
+        brandColor: "#10b981",
+        primaryType: "financial",
+        secondaryType: null,
+        ceoSource: "to",
+        dividendFloorPct: 15,
+        directiveSource: "to",
+      },
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(start.ok).toBe(true);
+    if (!start.ok) return;
+
+    // Emulate corporations_tickerSymbol_unique: settlement must never leave
+    // two corporations holding the same ticker, even transiently.
+    const rawCollection = db.collection.bind(db);
+    const guardedDb = {
+      collection: (name: string) => {
+        const col = rawCollection(name);
+        if (name !== "corporations") return col;
+        return new Proxy(col, {
+          get(target, prop, receiver) {
+            if (prop === "updateOne") {
+              return async (
+                filter: Parameters<typeof target.updateOne>[0],
+                update: Parameters<typeof target.updateOne>[1],
+                options?: Parameters<typeof target.updateOne>[2]
+              ) => {
+                const result = await target.updateOne(filter, update, options);
+                const docs = (await target.find({}).toArray()) as Array<{
+                  tickerSymbol?: unknown;
+                }>;
+                const seen = new Set<string>();
+                for (const doc of docs) {
+                  if (typeof doc.tickerSymbol !== "string") continue;
+                  if (seen.has(doc.tickerSymbol)) {
+                    const err = new Error("E11000 duplicate key error") as Error & {
+                      code: number;
+                    };
+                    err.code = 11000;
+                    throw err;
+                  }
+                  seen.add(doc.tickerSymbol);
+                }
+                return result;
+              };
+            }
+            const value = Reflect.get(target, prop, receiver);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+      },
+    } as unknown as Db;
+
+    const settled = await settleDueGroupTransitions(
+      guardedDb,
+      [await loadCorp(parentId), await loadCorp(jpmId), await loadCorp(bofaId)],
+      518,
+      now
+    );
+    expect(settled.failed).toBe(0);
+    expect(settled.mergesCompleted).toBe(1);
+    const merged = await loadCorp(jpmId);
+    expect(merged.tickerSymbol).toBe("BAC");
+    expect(await memory.collection("corporations").findOne({ _id: bofaId })).toBeNull();
+  });
+
   it("cancels a pending handoff once, retaining the fee and cooling down both companies", async () => {
     const site = new ObjectId();
     memory.seed("corporateSectors", [
