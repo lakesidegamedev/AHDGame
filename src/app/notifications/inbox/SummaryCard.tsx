@@ -68,7 +68,7 @@ export function SummaryCard() {
             </span>
             <span>Updated {formatAge(summary.generatedAt)}</span>
             {summary.actionCount > 0 && (
-              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-body-sm font-semibold text-primary">
                 {summary.actionCount} need action
               </span>
             )}

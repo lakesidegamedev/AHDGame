@@ -73,7 +73,7 @@ export function RailItem({ item, selected, compact, onSelect, onArchive }: RailI
           )}
 
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex items-center gap-2 text-body-sm">
               <span className={`truncate ${eyebrowClass}`}>{eyebrow}</span>
               {item.kind === "mail" && item.counterpartName && (
                 <span className="truncate text-muted">from {item.counterpartName}</span>

@@ -167,7 +167,7 @@ function InboxRailRows({
           <span className={`min-w-0 truncate ${unread ? "font-semibold" : "text-muted"}`}>
             {first.title}
           </span>
-          <span className="shrink-0 rounded-full border border-card-border bg-card px-2 py-0.5 text-xs text-muted tabular-nums">
+          <span className="shrink-0 rounded-full border border-card-border bg-card px-2 py-0.5 text-body-sm text-muted tabular-nums">
             {group.length} notifications{unread > 0 ? ` · ${unread} unread` : ""}
           </span>
         </summary>
