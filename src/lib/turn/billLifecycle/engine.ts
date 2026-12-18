@@ -8,7 +8,11 @@ import {
 export { loadCountryBillOpenings, withCountryBillOpenings };
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import type { Document } from "mongodb";
-import { floorOpeningFields, seatedPlayerFloorLeader } from "@/lib/congress/floorLeadership";
+import {
+  floorOpeningFields,
+  floorVoteLeaderRole,
+  seatedPlayerFloorLeader,
+} from "@/lib/congress/floorLeadership";
 import { billStatusTransitions, withBillTransaction } from "./billTransaction";
 import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 /**
@@ -393,7 +397,7 @@ export async function runBillLifecycle(
       await withBillTransaction(db, result, async (tx) => {
         if (await seatedPlayerFloorLeader(tx, chamber)) return;
         await congressLeadersCollection<Document>(tx).updateOne(
-          { role: chamber === "house" ? "majority_leader_house" : "majority_leader_senate" },
+          { role: floorVoteLeaderRole(chamber) },
           { $inc: { floorVoteRevision: 1 } }
         );
         const bills = await billsCollection(tx)
