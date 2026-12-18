@@ -28,9 +28,26 @@ export function makePoliticalLedgerEntry(input: {
   // request's Idempotency-Key straight through. The driver serialises those as
   // null, which collides on the sparse unique idempotencyKey index once a
   // second unkeyed entry is written. Leave absent fields out entirely.
-  const entry: Record<string, unknown> = { _id: new ObjectId() };
-  for (const [key, value] of Object.entries(input)) {
-    if (value !== undefined) entry[key] = value;
-  }
-  return entry as unknown as PoliticalGroupLedgerEntry;
+  const entry: PoliticalGroupLedgerEntry = {
+    _id: new ObjectId(),
+    groupId: input.groupId,
+    countryId: input.countryId,
+    turn: input.turn,
+    createdAt: input.createdAt,
+    type: input.type,
+    direction: input.direction,
+    amount: input.amount,
+  };
+  if (input.actorKind !== undefined) entry.actorKind = input.actorKind;
+  if (input.actorId !== undefined) entry.actorId = input.actorId;
+  if (input.actorName !== undefined) entry.actorName = input.actorName;
+  if (input.targetKind !== undefined) entry.targetKind = input.targetKind;
+  if (input.targetId !== undefined) entry.targetId = input.targetId;
+  if (input.targetName !== undefined) entry.targetName = input.targetName;
+  if (input.billId !== undefined) entry.billId = input.billId;
+  if (input.electionId !== undefined) entry.electionId = input.electionId;
+  if (input.candidateId !== undefined) entry.candidateId = input.candidateId;
+  if (input.memo !== undefined) entry.memo = input.memo;
+  if (input.idempotencyKey !== undefined) entry.idempotencyKey = input.idempotencyKey;
+  return entry;
 }
