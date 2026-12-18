@@ -6,7 +6,10 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 import { getCountryAccessFromDb } from "@/lib/countryAccess";
 import { getSeatIdFromElection } from "@/lib/seats/seatId";
-import { seatActingLieutenantGovernor } from "@/lib/governorOffice/lieutenantGovernor";
+import {
+  reconcileLieutenantGovernorOffices,
+  seatActingLieutenantGovernor,
+} from "@/lib/governorOffice/lieutenantGovernor";
 import { turnToWallClock } from "@/lib/elections/canonicalCycle";
 import { getElectionsCollection } from "@/lib/db/collections/elections";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
@@ -157,6 +160,7 @@ export async function processByElectionWatcher(
           .filter((row) => row.lieutenantGovernor && !row.isActing)
           .map((row) => seatActingLieutenantGovernor(db, row, now))
       );
+      await reconcileLieutenantGovernorOffices(db, now);
     }
     const vacantStates = [...new Set(vacancies.map((row) => row.state!))];
 

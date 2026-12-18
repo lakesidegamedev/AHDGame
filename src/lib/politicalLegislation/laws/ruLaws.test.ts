@@ -23,7 +23,7 @@ describe("RU catalog", () => {
     expect(law.taxPolicy).toMatchObject({
       taxType: "salesTax",
       minRate: 0,
-      maxRate: 45,
+      maxRate: 100,
       step: 1,
       baselineRate: 31,
     });

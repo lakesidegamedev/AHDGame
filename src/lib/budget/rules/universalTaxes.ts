@@ -279,7 +279,7 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     description:
       "Targeted duties on fuel, energy, alcohol, tobacco, freight, and excisable goods. Deducted from excisable corporate sectors and netted against the background economy.",
     minRate: 0,
-    maxRate: 30,
+    maxRate: 100,
     step: 0.5,
     defaultGdpShare: 0.08,
     pullsFromRealEconomy: true,
@@ -303,7 +303,7 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     description:
       "Emissions levy weighted by each plant's active production method. Solar, wind, hydroelectric, nuclear, fusion, and direct air capture pay 0%; gas pays 45%; coal and heavy fossil pay full rate.",
     minRate: 0,
-    maxRate: 35,
+    maxRate: 100,
     step: 0.5,
     defaultGdpShare: 0.06,
     pullsFromRealEconomy: true,
@@ -325,7 +325,7 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     description:
       "Profit surcharge on mining, oil, gas, and energy producers. Only taxes positive profits so struggling producers are never pushed into insolvency.",
     minRate: 0,
-    maxRate: 40,
+    maxRate: 100,
     step: 1,
     defaultGdpShare: 0.025,
     pullsFromRealEconomy: true,
@@ -347,7 +347,7 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     description:
       "Turnover levy on software, AI platforms, cloud data centers, digital media, and online marketplaces. Legacy hardware and broadcast pay reduced shares.",
     minRate: 0,
-    maxRate: 15,
+    maxRate: 100,
     step: 0.5,
     defaultGdpShare: 0.045,
     pullsFromRealEconomy: true,
@@ -368,7 +368,7 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     description:
       "Low-rate levy on financial transactions, securities trades, and property transfers. Pulls from financial corporations, exchange trades, and the background transfer base.",
     minRate: 0,
-    maxRate: 5,
+    maxRate: 100,
     step: 0.1,
     defaultGdpShare: 0.12,
     countryGdpShares: {
@@ -393,7 +393,7 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     description:
       "Annual balance-sheet levy on private chartered banks and financial institutions. Pulls cash from bank reserves and financial corporations, netted against the national banking base.",
     minRate: 0,
-    maxRate: 3,
+    maxRate: 100,
     step: 0.1,
     defaultGdpShare: 0.35,
     pullsFromRealEconomy: true,
@@ -413,7 +413,7 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     description:
       "Progressive tax on large intergenerational household wealth transfers. Raises revenue from accumulated estates without draining active corporate operating cash.",
     minRate: 0,
-    maxRate: 60,
+    maxRate: 100,
     step: 1,
     defaultGdpShare: 0.018,
     pullsFromRealEconomy: false,
@@ -435,7 +435,7 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     description:
       "Annual levy on top-tier household net worth above high exemptions. High rates generate substantial receipts but weigh on investor confidence and capital formation.",
     minRate: 0,
-    maxRate: 5,
+    maxRate: 100,
     step: 0.25,
     defaultGdpShare: 1.6,
     pullsFromRealEconomy: false,

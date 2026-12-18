@@ -110,6 +110,7 @@ function UnionDashboard({ id }: { id: string }) {
   // election panels and is open to everyone, so a shared slot would report a
   // failed vote inside the organize card and vice versa.
   const [organizeResult, setOrganizeResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [selectedStanceBillIds, setSelectedStanceBillIds] = useState<string[]>([]);
   /** Action points in hand, for the affordability hint on organize drives. */
   const [myActions, setMyActions] = useState<number | null>(null);
   const [myVotingPower, setMyVotingPower] = useState(0);
@@ -245,6 +246,74 @@ function UnionDashboard({ id }: { id: string }) {
         text: "Network error. Reload the page to see which drives ran.",
       });
       return [];
+    } finally {
+      setActionPending(false);
+    }
+  }
+
+  /** Runs the open organize drive several times in one request. */
+  async function runOrganizeDrives(times: number) {
+    setActionPending(true);
+    setOrganizeResult(null);
+    try {
+      const res = await fetch(`/api/unions/${id}/organize-batch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ times }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setOrganizeResult({ ok: false, text: apiErrorText(data, "The drives failed.") });
+        return;
+      }
+      const stopped = data.stoppedBy ? ` Stopped: ${data.stoppedBy}` : "";
+      setOrganizeResult({
+        ok: true,
+        text:
+          `Ran ${data.completed} ${data.completed === 1 ? "drive" : "drives"}, spending ` +
+          `${data.actionsSpent} action points. Union strength is now ${Math.round(data.strength)}.` +
+          stopped,
+      });
+      await loadData();
+    } catch {
+      setOrganizeResult({
+        ok: false,
+        text: "Network error. Reload the page to see which drives ran.",
+      });
+    } finally {
+      setActionPending(false);
+    }
+  }
+
+  /** Records one stance on every selected active bill. */
+  async function runStanceBatch(stance: "endorse" | "oppose") {
+    if (selectedStanceBillIds.length === 0) return;
+    setActionPending(true);
+    setActionResult(null);
+    try {
+      const res = await fetch(`/api/unions/${id}/endorse-batch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: selectedStanceBillIds.map((billId) => ({ billId, stance })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setActionResult({ ok: false, text: apiErrorText(data, "No stance was recorded.") });
+        return;
+      }
+      setActionResult({
+        ok: true,
+        text: `Recorded ${stance} on ${data.completed} ${data.completed === 1 ? "bill" : "bills"}.`,
+      });
+      setSelectedStanceBillIds([]);
+      await loadData();
+    } catch {
+      setActionResult({
+        ok: false,
+        text: "Network error. Reload the page to see which stances landed.",
+      });
     } finally {
       setActionPending(false);
     }
@@ -689,16 +758,33 @@ function UnionDashboard({ id }: { id: string }) {
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <button
-                    type="button"
-                    disabled={actionPending || suspended || cannotAffordOrganize}
-                    onClick={() => runAction("organize")}
-                    className="w-fit rounded-lg bg-primary px-4 py-2 text-body font-semibold text-primary-foreground transition-all hover:bg-primary/90 active:scale-95 disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
-                  >
-                    Run organize drive
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={actionPending || suspended || cannotAffordOrganize}
+                      onClick={() => runAction("organize")}
+                      className="w-fit rounded-lg bg-primary px-4 py-2 text-body font-semibold text-primary-foreground transition-all hover:bg-primary/90 active:scale-95 disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
+                    >
+                      Run organize drive
+                    </button>
+                    {[5, 10].map((times) => (
+                      <button
+                        key={times}
+                        type="button"
+                        disabled={
+                          actionPending ||
+                          suspended ||
+                          (myActions != null && myActions < organizeActionCost * times)
+                        }
+                        onClick={() => void runOrganizeDrives(times)}
+                        className="w-fit rounded-lg border border-card-border px-3 py-2 text-body font-semibold transition-colors hover:bg-card-elevated disabled:opacity-50"
+                      >
+                        Run ×{times}
+                      </button>
+                    ))}
+                  </div>
                   <span className="text-body-sm text-muted">
-                    Costs {organizeActionCost} action points
+                    Costs {organizeActionCost} action points each
                     {myActions != null && ` · you have ${myActions}`}
                   </span>
                   {cannotAffordOrganize && (
@@ -1116,22 +1202,75 @@ function UnionDashboard({ id }: { id: string }) {
                   <div className="border-b border-card-border bg-card-elevated px-4 py-3">
                     <h3 className="text-body-lg font-semibold text-muted">Active national bills</h3>
                   </div>
+                  {isLeader && (
+                    <div className="flex flex-wrap items-center gap-3 border-b border-card-border px-4 py-3 text-body-sm">
+                      <label className="flex items-center gap-2 font-medium">
+                        <input
+                          type="checkbox"
+                          checked={
+                            actionableBills.length > 0 &&
+                            actionableBills.every((bill) =>
+                              selectedStanceBillIds.includes(bill.billId)
+                            )
+                          }
+                          onChange={(event) =>
+                            setSelectedStanceBillIds(
+                              event.target.checked ? actionableBills.map((bill) => bill.billId) : []
+                            )
+                          }
+                        />
+                        Select all ({selectedStanceBillIds.length} selected)
+                      </label>
+                      <button
+                        type="button"
+                        disabled={actionPending || suspended || selectedStanceBillIds.length === 0}
+                        onClick={() => void runStanceBatch("endorse")}
+                        className="rounded-lg border border-success px-3 py-1.5 font-semibold text-success transition-colors disabled:opacity-50"
+                      >
+                        Endorse selected
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionPending || suspended || selectedStanceBillIds.length === 0}
+                        onClick={() => void runStanceBatch("oppose")}
+                        className="rounded-lg border border-error px-3 py-1.5 font-semibold text-error transition-colors disabled:opacity-50"
+                      >
+                        Oppose selected
+                      </button>
+                    </div>
+                  )}
                   <ul className="divide-y divide-card-border">
                     {actionableBills.map((bill) => (
                       <li
                         key={bill.billId}
                         className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-body"
                       >
-                        <div className="min-w-0">
-                          <Link
-                            href={`/congress/bills/${bill.billId}`}
-                            className="font-medium text-primary hover:underline"
-                          >
-                            {bill.billTitle}
-                          </Link>
-                          <p className="text-body-sm capitalize text-muted">
-                            {bill.status.replaceAll("_", " ")}
-                          </p>
+                        <div className="flex min-w-0 items-center gap-2">
+                          {isLeader && (
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${bill.billTitle}`}
+                              checked={selectedStanceBillIds.includes(bill.billId)}
+                              onChange={(event) =>
+                                setSelectedStanceBillIds((current) =>
+                                  event.target.checked
+                                    ? [...current, bill.billId]
+                                    : current.filter((billId) => billId !== bill.billId)
+                                )
+                              }
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <Link
+                              href={`/congress/bills/${bill.billId}`}
+                              className="font-medium text-primary hover:underline"
+                            >
+                              {bill.billTitle}
+                            </Link>
+                            <p className="text-body-sm capitalize text-muted">
+                              {bill.status.replaceAll("_", " ")}
+                            </p>
+                          </div>
                         </div>
                         {isLeader ? (
                           <div className="flex gap-2">

@@ -78,7 +78,7 @@ const DE_TAX_LAWS: PoliticalLaw[] = [
     "The progressive income tax and its surcharge, the federal budget's backbone.",
     "incomeTax",
     0,
-    60,
+    100,
     1,
     38,
     [
@@ -96,7 +96,7 @@ const DE_TAX_LAWS: PoliticalLaw[] = [
     "The levy on domestic company profits, federal and municipal.",
     "domesticCorporateTax",
     0,
-    60,
+    100,
     1,
     30,
     [
@@ -113,7 +113,7 @@ const DE_TAX_LAWS: PoliticalLaw[] = [
     "The levy on profits earned in the country by foreign owned firms.",
     "foreignCorporateTax",
     0,
-    65,
+    100,
     1,
     30,
     [
@@ -130,7 +130,7 @@ const DE_TAX_LAWS: PoliticalLaw[] = [
     "Employer and employee contributions funding the social insurance system.",
     "payrollTax",
     0,
-    20,
+    100,
     0.2,
     12,
     [
@@ -147,7 +147,7 @@ const DE_TAX_LAWS: PoliticalLaw[] = [
     "The consumption tax on goods and services.",
     "salesTax",
     0,
-    30,
+    100,
     1,
     19,
     [
@@ -164,7 +164,7 @@ const DE_TAX_LAWS: PoliticalLaw[] = [
     "Duties on goods entering the country from outside the customs union.",
     "tariffs",
     0,
-    25,
+    100,
     0.5,
     0,
     [

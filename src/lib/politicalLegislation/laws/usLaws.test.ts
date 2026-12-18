@@ -28,7 +28,7 @@ describe("US catalog", () => {
     expect(law.taxPolicy).toMatchObject({
       taxType: "incomeTax",
       minRate: 0,
-      maxRate: 60,
+      maxRate: 100,
       step: 1,
       baselineRate: 35,
     });
