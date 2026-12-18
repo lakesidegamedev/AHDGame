@@ -378,6 +378,7 @@
         "hoursLeft": "{count, plural, one {Noch # Stunde} other {Noch # Stunden}}",
         "closingNow": "Endet jetzt",
         "more": "{count, plural, one {# weiterer Punkt} other {# weitere Punkte}}",
+        "openTimeline": "Meine Zeitleiste oeffnen",
         "positions": {
           "chair": "Vorsitz",
           "viceChair": "Stellvertretender Vorsitz",

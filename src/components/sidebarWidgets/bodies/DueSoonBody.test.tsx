@@ -124,4 +124,10 @@ describe("Due soon urgency", () => {
     expect(urgencyOf({ unit: "hours", count: 5 })).toBe("soon");
     expect(urgencyOf(null)).toBe("later");
   });
+
+  it("links to the full My Timeline page", () => {
+    renderBody(data, true);
+    const link = screen.getByRole("link", { name: "Open My Timeline →" });
+    expect(link.getAttribute("href")).toBe("/timeline");
+  });
 });

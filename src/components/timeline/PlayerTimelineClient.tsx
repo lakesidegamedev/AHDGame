@@ -1,0 +1,321 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { formatCount } from "@/lib/ui/numbers";
+import { toneBg, toneText } from "@/lib/ui/tone";
+import { filterTimelineItems, summarizeTimelineCounts } from "@/lib/timeline/rules/timelineRules";
+import type {
+  PlayerTimelineResponse,
+  TimelineCategory,
+  TimelineItem,
+  TimelineRole,
+  TimelineStatus,
+} from "@/lib/timeline/types";
+
+function statusTone(
+  status: TimelineStatus
+): "warning" | "action" | "neutral" | "over-limit" | "gain" {
+  switch (status) {
+    case "action_required":
+      return "warning";
+    case "stalled":
+      return "over-limit";
+    case "completed":
+      return "gain";
+    case "in_progress":
+      return "action";
+    case "waiting":
+    default:
+      return "neutral";
+  }
+}
+
+function ProgressBar({ item }: { item: TimelineItem }) {
+  if (!item.progress || item.progress.total <= 0) return null;
+  const pct = Math.max(
+    0,
+    Math.min(100, Math.round((item.progress.completed / item.progress.total) * 100))
+  );
+  return (
+    <div className="mt-2">
+      <div className="mb-1 flex items-center justify-between text-body-sm text-muted">
+        <span>{item.progress.summary}</span>
+        <span className="tabular-nums font-medium">{pct}%</span>
+      </div>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface">
+        <div
+          className="h-full rounded-full bg-primary transition-all"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export function PlayerTimelineClient({ initial }: { initial?: PlayerTimelineResponse }) {
+  const t = useTranslations("profile.timeline");
+  const [data, setData] = useState<PlayerTimelineResponse | null>(initial ?? null);
+  const [loading, setLoading] = useState(!initial);
+  const [error, setError] = useState<string | null>(null);
+  const [role, setRole] = useState<TimelineRole | "all">("all");
+  const [category, setCategory] = useState<TimelineCategory | "all">("all");
+  const [corporationId, setCorporationId] = useState<string>("all");
+  const [status, setStatus] = useState<TimelineStatus | "all">("all");
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/timeline", { cache: "no-store" });
+      if (res.status === 401) {
+        setError(t("signInRequired"));
+        return;
+      }
+      if (!res.ok) {
+        setError(t("loadError"));
+        return;
+      }
+      const next = (await res.json()) as PlayerTimelineResponse;
+      setData(next);
+    } catch {
+      setError(t("loadError"));
+    } finally {
+      setRefreshing(false);
+    }
+  }, [t]);
+
+  useEffect(() => {
+    if (initial) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/timeline", { cache: "no-store" });
+        if (cancelled) return;
+        if (res.status === 401) {
+          setError(t("signInRequired"));
+          return;
+        }
+        if (!res.ok) {
+          setError(t("loadError"));
+          return;
+        }
+        const next = (await res.json()) as PlayerTimelineResponse;
+        if (!cancelled) setData(next);
+      } catch {
+        if (!cancelled) setError(t("loadError"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [initial, t]);
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="h-10 w-64 animate-pulse rounded-lg bg-card" />
+        <div className="h-24 animate-pulse rounded-xl bg-card" />
+        <div className="h-40 animate-pulse rounded-xl bg-card" />
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <div className="rounded-xl border border-card-border bg-card p-6 text-body text-muted">
+        <p>{error ?? t("loadError")}</p>
+      </div>
+    );
+  }
+
+  const visibleItems = filterTimelineItems(data.items, {
+    role,
+    category,
+    corporationId,
+    status,
+  });
+  const counts = summarizeTimelineCounts(visibleItems);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-title font-bold tracking-tight text-foreground">{t("title")}</h1>
+          <p className="mt-1 text-body text-muted">{t("subtitle", { turn: data.currentTurn })}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void handleRefresh()}
+          disabled={refreshing}
+          className="rounded-lg border border-card-border bg-card px-3.5 py-2 text-body-sm font-medium text-foreground transition-colors hover:bg-surface disabled:opacity-50"
+        >
+          {refreshing ? t("refreshing") : t("refresh")}
+        </button>
+      </div>
+
+      {/* Summary counts */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div className="rounded-xl border border-card-border bg-card p-3.5">
+          <div className="text-body-sm text-muted">{t("summaryTotal")}</div>
+          <div className="mt-1 text-heading font-bold tabular-nums text-foreground">
+            {formatCount(counts.total)}
+          </div>
+        </div>
+        <div className="rounded-xl border border-card-border bg-card p-3.5">
+          <div className="text-body-sm text-muted">{t("summaryActionRequired")}</div>
+          <div className={`mt-1 text-heading font-bold tabular-nums ${toneText("warning")}`}>
+            {formatCount(counts.actionRequired)}
+          </div>
+        </div>
+        <div className="rounded-xl border border-card-border bg-card p-3.5">
+          <div className="text-body-sm text-muted">{t("summaryInProgress")}</div>
+          <div className={`mt-1 text-heading font-bold tabular-nums ${toneText("action")}`}>
+            {formatCount(counts.inProgress)}
+          </div>
+        </div>
+        <div className="rounded-xl border border-card-border bg-card p-3.5">
+          <div className="text-body-sm text-muted">{t("summaryStalled")}</div>
+          <div className={`mt-1 text-heading font-bold tabular-nums ${toneText("over-limit")}`}>
+            {formatCount(counts.stalled)}
+          </div>
+        </div>
+        <div className="rounded-xl border border-card-border bg-card p-3.5">
+          <div className="text-body-sm text-muted">{t("summaryCompleted")}</div>
+          <div className={`mt-1 text-heading font-bold tabular-nums ${toneText("gain")}`}>
+            {formatCount(counts.completed)}
+          </div>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-card-border bg-card p-4">
+        <label className="flex flex-col gap-1 text-body-sm text-muted">
+          <span>{t("filterRole")}</span>
+          <select
+            value={role}
+            onChange={(e) => setRole(e.target.value as TimelineRole | "all")}
+            className="rounded-lg border border-card-border bg-surface px-2.5 py-1.5 text-body-sm text-foreground"
+          >
+            <option value="all">{t("allRoles")}</option>
+            <option value="personal">{t("roles.personal")}</option>
+            <option value="office">{t("roles.office")}</option>
+            <option value="corporation">{t("roles.corporation")}</option>
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1 text-body-sm text-muted">
+          <span>{t("filterCategory")}</span>
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value as TimelineCategory | "all")}
+            className="rounded-lg border border-card-border bg-surface px-2.5 py-1.5 text-body-sm text-foreground"
+          >
+            <option value="all">{t("allCategories")}</option>
+            <option value="politics">{t("categories.politics")}</option>
+            <option value="markets">{t("categories.markets")}</option>
+            <option value="construction">{t("categories.construction")}</option>
+            <option value="government">{t("categories.government")}</option>
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1 text-body-sm text-muted">
+          <span>{t("filterStatus")}</span>
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value as TimelineStatus | "all")}
+            className="rounded-lg border border-card-border bg-surface px-2.5 py-1.5 text-body-sm text-foreground"
+          >
+            <option value="all">{t("allStatuses")}</option>
+            <option value="action_required">{t("statuses.action_required")}</option>
+            <option value="in_progress">{t("statuses.in_progress")}</option>
+            <option value="waiting">{t("statuses.waiting")}</option>
+            <option value="stalled">{t("statuses.stalled")}</option>
+            <option value="completed">{t("statuses.completed")}</option>
+          </select>
+        </label>
+
+        {data.corporations.length > 0 && (
+          <label className="flex flex-col gap-1 text-body-sm text-muted">
+            <span>{t("filterCorporation")}</span>
+            <select
+              value={corporationId}
+              onChange={(e) => setCorporationId(e.target.value)}
+              className="rounded-lg border border-card-border bg-surface px-2.5 py-1.5 text-body-sm text-foreground"
+            >
+              <option value="all">{t("allCorporations")}</option>
+              {data.corporations.map((corp) => (
+                <option key={corp.id} value={corp.id}>
+                  {corp.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+
+      {/* Items */}
+      {visibleItems.length === 0 ? (
+        <div className="rounded-xl border border-card-border bg-card p-6 text-center text-body text-muted">
+          {t("empty")}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {visibleItems.map((item) => {
+            const tone = statusTone(item.status);
+            return (
+              <div
+                key={item.id}
+                className="rounded-xl border border-card-border bg-card p-4 transition-colors hover:border-primary/40"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2 text-body-sm">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-semibold ${toneBg(tone)} ${toneText(tone)}`}
+                      >
+                        {t(`statuses.${item.status}`)}
+                      </span>
+                      <span className="text-muted">{t(`categories.${item.category}`)}</span>
+                      <span className="text-muted">· {item.ownerLabel}</span>
+                    </div>
+                    <h2 className="mt-1.5 text-body-lg font-semibold text-foreground">
+                      <Link href={item.href} className="hover:text-primary hover:underline">
+                        {item.title}
+                      </Link>
+                    </h2>
+                    {item.subtitle && (
+                      <p className="mt-0.5 text-body-sm text-muted">{item.subtitle}</p>
+                    )}
+                    {item.warningNote && (
+                      <p className={`mt-1 text-body-sm font-medium ${toneText("over-limit")}`}>
+                        {item.warningNote}
+                      </p>
+                    )}
+                    <ProgressBar item={item} />
+                  </div>
+
+                  <div className="flex shrink-0 flex-col items-end gap-2">
+                    <span className="rounded-lg border border-card-border bg-surface px-2.5 py-1 text-body-sm font-medium tabular-nums text-foreground">
+                      {item.milestoneLabel}
+                    </span>
+                    <Link
+                      href={item.href}
+                      className="text-body-sm font-medium text-primary hover:underline"
+                    >
+                      {item.actionRequired ? t("actNow") : t("viewDetails")} →
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

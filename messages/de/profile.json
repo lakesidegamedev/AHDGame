@@ -394,6 +394,48 @@
       "campaignLanded": "Wahlkampf {done} von {goal} erledigt. {message}",
       "campaignLandedPlain": "Wahlkampf {done} von {goal} erledigt.",
       "turnProcessing": "Eine Runde wird verarbeitet, daher dauert die Bestätigung einige Sekunden. Jeder Klick kostet Geld, sobald er ankommt; warte auf die Bestätigung, bevor du erneut klickst."
+    },
+    "timeline": {
+      "title": "Meine Zeitleiste",
+      "subtitle": "Bevorstehende Fristen, Projekte und Marktmeilensteine in Runde {turn}.",
+      "refresh": "Aktualisieren",
+      "refreshing": "Aktualisiere...",
+      "signInRequired": "Melde dich an, um deine Zeitleiste zu sehen.",
+      "loadError": "Deine Zeitleiste konnte gerade nicht geladen werden.",
+      "empty": "Keine aktiven Fristen oder Meilensteine passen zu diesen Filtern.",
+      "actNow": "Handeln",
+      "viewDetails": "Details ansehen",
+      "summaryTotal": "Erfasste Eintraege",
+      "summaryActionRequired": "Handlung noetig",
+      "summaryInProgress": "Laufend",
+      "summaryStalled": "Blockiert",
+      "summaryCompleted": "Abgeschlossen",
+      "filterRole": "Rolle",
+      "filterCategory": "Bereich",
+      "filterStatus": "Status",
+      "filterCorporation": "Unternehmen",
+      "allRoles": "Alle Rollen",
+      "allCategories": "Alle Bereiche",
+      "allStatuses": "Alle Status",
+      "allCorporations": "Alle Unternehmen",
+      "roles": {
+        "personal": "Charakter & Partei",
+        "office": "Oeffentliches Amt",
+        "corporation": "Unternehmen"
+      },
+      "categories": {
+        "politics": "Politik & Wahlen",
+        "markets": "Maerkte & Finanzen",
+        "construction": "Bau & Einfuehrungen",
+        "government": "Regierungsprojekte"
+      },
+      "statuses": {
+        "action_required": "Handlung noetig",
+        "in_progress": "Laufend",
+        "waiting": "Wartend",
+        "stalled": "Blockiert",
+        "completed": "Abgeschlossen"
+      }
     }
   }
 }

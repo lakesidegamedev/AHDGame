@@ -526,6 +526,7 @@
         "hoursLeft": "{count, plural, one {# hour left} other {# hours left}}",
         "closingNow": "Closing now",
         "more": "{count, plural, one {# more waiting} other {# more waiting}}",
+        "openTimeline": "Open My Timeline",
         "positions": {
           "chair": "Chair",
           "viceChair": "Vice chair",
