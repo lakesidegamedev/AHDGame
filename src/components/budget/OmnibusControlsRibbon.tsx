@@ -15,6 +15,7 @@ import {
 import type { SupplyDocketView, SupplySponsor } from "@/lib/appropriations/docketView";
 import type { PreviousOmnibusPreset } from "@/lib/appropriations/rules/fiscalPackage";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
+import { TOOLBAR_FIELD_CLASS, ToolbarButton } from "@/components/ui";
 import { BILL_PROPOSE_ACTION_COST } from "@shared/constants/legislation";
 import { formatPercent } from "@/lib/ui/numbers";
 
@@ -66,8 +67,7 @@ interface OmnibusControlsRibbonProps {
   economicInflationRate: number;
 }
 
-const field =
-  "rounded-lg border border-card-border bg-background px-2.5 py-1 text-body-sm text-foreground focus:border-primary focus:outline-none";
+const field = TOOLBAR_FIELD_CLASS;
 
 export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
   const t = useTranslations("appropriations.controls");
@@ -142,13 +142,17 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-card-border px-4 py-2.5 sm:px-5">
         <div className="flex flex-wrap items-center gap-2.5">
           {hasRevenueTab && onTabChange ? (
-            <div className={PILL_TRACK} role="tablist" aria-label={t("sectionsAria")}>
+            <div
+              className={`${PILL_TRACK} border border-card-border`}
+              role="tablist"
+              aria-label={t("sectionsAria")}
+            >
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeTab === "spending"}
                 onClick={() => onTabChange("spending")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 text-body-sm ${pillClass(
+                className={`inline-flex h-7 items-center gap-1.5 px-3 text-body-sm ${pillClass(
                   activeTab === "spending"
                 )}`}
               >
@@ -164,7 +168,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                 role="tab"
                 aria-selected={activeTab === "revenue"}
                 onClick={() => onTabChange("revenue")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 text-body-sm ${pillClass(
+                className={`inline-flex h-7 items-center gap-1.5 px-3 text-body-sm ${pillClass(
                   activeTab === "revenue"
                 )}`}
               >
@@ -181,8 +185,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
           )}
 
           {isUsOmnibus && isOmnibusKind && canInteract && onImportPrevious && (
-            <button
-              type="button"
+            <ToolbarButton
               disabled={busy || !previousOmnibus}
               title={
                 previousOmnibus
@@ -190,10 +193,9 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                   : t("importPreviousNone", { noun: shortMeasureNoun })
               }
               onClick={onImportPrevious}
-              className="rounded-lg border border-card-border bg-card-elevated/40 px-2.5 py-1 text-body-sm font-medium text-foreground transition-colors hover:border-primary/45 hover:bg-card-elevated disabled:cursor-not-allowed disabled:opacity-45"
             >
               {t("importPrevious", { noun: shortMeasureNoun })}
-            </button>
+            </ToolbarButton>
           )}
           {importedLabel && (
             <span className="text-body-sm font-medium text-primary-ink">
@@ -277,7 +279,7 @@ export function OmnibusControlsRibbon(props: OmnibusControlsRibbonProps) {
                       type="button"
                       disabled={busy}
                       title={t("sliderEffectTooltip", { pct, effPct })}
-                      className={`px-2 py-0.5 font-mono text-body-sm tabular-nums ${pillClass(selected)}`}
+                      className={`h-7 px-2 font-mono text-body-sm tabular-nums ${pillClass(selected)}`}
                       onClick={() => onQuickSetAll(pct)}
                     >
                       {pct}%

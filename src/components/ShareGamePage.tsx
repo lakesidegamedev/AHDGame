@@ -52,7 +52,7 @@ export function ShareGamePage({ href }: { href: string }) {
       <button
         type="button"
         aria-haspopup="dialog"
-        className="inline-flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-card-border bg-card px-3 text-body-sm font-medium text-foreground hover:bg-card-elevated lg:min-h-9"
+        className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-card-border bg-card px-2.5 text-body-sm font-medium text-foreground hover:bg-card-elevated"
         onClick={() => {
           const value = shareAddress(window.location.origin, href);
           setUrl(value);

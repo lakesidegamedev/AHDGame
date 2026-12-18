@@ -46,6 +46,7 @@ import { formatPercent } from "@/lib/ui/numbers";
 import type { SectorSortKey } from "./sectorSortUtils";
 import { SectorMarginDrilldown } from "./SectorMarginDrilldown";
 import { CapacityChain } from "./sectors/CapacityChain";
+import { ToolbarButton } from "@/components/ui";
 
 export interface SectorRowProps {
   sector: SectorDetail;
@@ -322,8 +323,8 @@ export function SectorRow({
           }
         }}
         disabled={isUpdating || isTransitioning || cooldownRemaining > 0}
-        className={`h-6 rounded border border-card-border bg-background px-1.5 text-body-sm text-foreground focus:border-foreground focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
-          isMobile ? "" : "w-full"
+        className={`rounded border border-card-border bg-background px-1.5 text-body-sm text-foreground focus:border-foreground focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
+          isMobile ? "h-8" : "h-6 w-full"
         }`}
         title="Change operating strategy"
         aria-label={`Operating strategy, ${sectorName}`}
@@ -794,12 +795,18 @@ export function SectorRow({
       )}
 
       {/* Phone layout */}
-      <div className={`space-y-2 px-2 py-3 lg:hidden ${isMothballed ? "opacity-60" : ""}`}>
+      <div
+        className={`space-y-2.5 border-l-2 py-3 pl-2.5 pr-2 lg:hidden ${
+          typeof shownProfit === "number" && shownProfit < 0
+            ? "border-l-error/70"
+            : "border-l-transparent"
+        } ${isMothballed ? "opacity-60" : ""}`}
+      >
         <div className="flex items-center justify-between gap-2">
           {identityCell}
           <Link
             href={`/corporation/${corpId}/sector/${sector._id}`}
-            className="shrink-0 text-body-sm text-muted hover:text-foreground"
+            className="inline-flex h-8 shrink-0 items-center rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2.5 text-body-sm font-medium text-foreground hover:bg-card-elevated"
           >
             Details
           </Link>
@@ -812,7 +819,7 @@ export function SectorRow({
           </div>
         )}
 
-        <dl className="grid grid-cols-4 gap-x-3 gap-y-2">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-4">
           {plantsMode ? (
             <>
               <div>
@@ -928,65 +935,50 @@ export function SectorRow({
           {plantsMode && isCeo && (
             <Link
               href={sectorBuildUrl(corpId, sector._id)}
-              className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad,6px)-2px)] border border-foreground bg-foreground px-2.5 text-body-sm font-medium text-background hover:bg-foreground/90"
+              className="inline-flex h-8 items-center rounded-[calc(var(--corp-rad,8px)-2px)] border border-foreground bg-foreground px-2.5 text-body-sm font-medium text-background hover:bg-foreground/90"
             >
               Build plants
             </Link>
           )}
           {canMothball && (
-            <button
-              type="button"
+            <ToolbarButton
               onClick={() =>
                 onMothballSector!(sector._id, isMothballed ? "reactivate" : "mothball")
               }
               disabled={mothballBusy}
               aria-busy={mothballBusy}
               title={mothballTitle}
-              className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border px-2.5 text-body-sm text-foreground hover:bg-card-elevated disabled:opacity-50"
             >
               {mothballLabel}
-            </button>
+            </ToolbarButton>
           )}
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            aria-expanded={expanded}
-            className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border px-2.5 text-body-sm text-foreground hover:bg-card-elevated"
-          >
+          <ToolbarButton onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}>
             {expanded ? "Hide margins" : "Margins"}
-          </button>
+          </ToolbarButton>
           {isCeo &&
             (mobileAbandonConfirm ? (
-              <span className="inline-flex items-center gap-2 text-body-sm text-error">
+              <span className="inline-flex flex-wrap items-center gap-2 text-body-sm text-error">
                 Abandon? An NPP operator takes over most of its plants.
-                <button
-                  type="button"
-                  onClick={() => setMobileAbandonConfirm(false)}
-                  className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border px-2.5 text-body-sm text-foreground hover:bg-card-elevated"
-                >
-                  Keep
-                </button>
-                <button
-                  type="button"
+                <ToolbarButton onClick={() => setMobileAbandonConfirm(false)}>Keep</ToolbarButton>
+                <ToolbarButton
+                  tone="danger"
                   onClick={() => {
                     setMobileAbandonConfirm(false);
                     onAbandonSector(sector._id);
                   }}
                   disabled={abandoningSectorId === sector._id}
-                  className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad,6px)-2px)] border border-error/50 px-2.5 text-body-sm font-medium text-error hover:bg-error/10 disabled:opacity-50"
                 >
                   {abandoningSectorId === sector._id ? "Abandoning…" : "Abandon"}
-                </button>
+                </ToolbarButton>
               </span>
             ) : (
-              <button
-                type="button"
+              <ToolbarButton
+                tone="danger"
                 onClick={() => setMobileAbandonConfirm(true)}
                 disabled={abandoningSectorId === sector._id}
-                className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad,6px)-2px)] border border-error/50 px-2.5 text-body-sm font-medium text-error hover:bg-error/10 disabled:opacity-50"
               >
                 {abandoningSectorId === sector._id ? "Abandoning…" : "Abandon"}
-              </button>
+              </ToolbarButton>
             ))}
         </div>
       </div>

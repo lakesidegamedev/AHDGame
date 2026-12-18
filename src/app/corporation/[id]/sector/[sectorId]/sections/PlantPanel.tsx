@@ -155,7 +155,7 @@ export default function PlantPanel({
 
   return (
     <div
-      className={`rounded-xl border bg-card p-6 shadow-card transition-opacity ${
+      className={`rounded-xl border bg-card p-4 shadow-card transition-opacity sm:p-6 ${
         mothballed ? "border-muted/40" : "border-card-border"
       }`}
     >

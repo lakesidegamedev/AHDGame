@@ -50,8 +50,12 @@ vi.mock("@/components/ProfilePictureUpload", () => ({
   ProfilePictureUpload: () => <div data-testid="pfp-upload" />,
 }));
 
+const lightboxProps: Record<string, unknown>[] = [];
 vi.mock("./ProfilePictureLightbox", () => ({
-  ProfilePictureLightbox: () => <div data-testid="pfp-lightbox" />,
+  ProfilePictureLightbox: (props: Record<string, unknown>) => {
+    lightboxProps.push(props);
+    return <div data-testid="pfp-lightbox" />;
+  },
 }));
 
 /** Captures what ProfileHeader hands the badge, so prop forwarding is testable
@@ -261,5 +265,33 @@ describe("ProfileHeader identity block", () => {
     );
     expect(screen.queryByText("Builds railways.")).toBeNull();
     expect(screen.queryByText(/has not published a public biography/)).toBeNull();
+  });
+});
+
+describe("ProfileHeader portrait source", () => {
+  beforeEach(() => {
+    lightboxProps.length = 0;
+  });
+
+  it("shows the resolved portrait on another player's profile", () => {
+    render(
+      <ProfileHeader
+        {...baseProps}
+        portraitUrl="https://cdn.discordapp.com/avatars/111/ca920a12503acd8fa5684e995387aaf1.png"
+      />
+    );
+    expect(lightboxProps.at(-1)?.avatarUrl).toBe(
+      "https://cdn.discordapp.com/avatars/111/ca920a12503acd8fa5684e995387aaf1.png"
+    );
+  });
+
+  it("keeps the uploaded character avatar when no fallback is passed", () => {
+    render(
+      <ProfileHeader
+        {...baseProps}
+        character={{ ...baseCharacter, avatarUrl: "/api/uploads/avatars/upload.png" } as Character}
+      />
+    );
+    expect(lightboxProps.at(-1)?.avatarUrl).toBe("/api/uploads/avatars/upload.png");
   });
 });

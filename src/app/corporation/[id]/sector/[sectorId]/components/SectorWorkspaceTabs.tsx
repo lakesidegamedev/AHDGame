@@ -1,6 +1,7 @@
 "use client";
 
 import { BarChart3, BriefcaseBusiness, Factory, Settings2, UsersRound } from "lucide-react";
+import { pillClass } from "@/components/ui/selectedState";
 
 export type WorkspaceTab = "overview" | "operations" | "market" | "people" | "management";
 
@@ -32,11 +33,7 @@ export default function SectorWorkspaceTabs({
           role="tab"
           aria-selected={activeTab === id}
           onClick={() => onChange(id)}
-          className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-body font-medium transition-colors ${
-            activeTab === id
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "text-muted hover:bg-card-elevated hover:text-foreground"
-          }`}
+          className={`inline-flex h-8 shrink-0 items-center gap-1.5 px-3 text-body-sm font-medium ${pillClass(activeTab === id)}`}
         >
           <Icon className="h-4 w-4" />
           {label}

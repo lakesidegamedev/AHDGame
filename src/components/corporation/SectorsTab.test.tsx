@@ -764,4 +764,35 @@ describe("SectorsTab primary action placement", () => {
     const panel = screen.getByTestId("lead-panel");
     expect(action.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it("provides a mobile sort selector so sectors can be sorted lowest profit first on small screens", () => {
+    render(
+      <SectorsTab
+        {...baseProps}
+        isCeo
+        sectors={[
+          sector({
+            _id: "win",
+            sectorType: "manufacturing",
+            stateName: "Texas",
+            displayName: "Region Grid",
+            profit: 1200,
+          }),
+          sector({
+            _id: "lose",
+            sectorType: "telecommunications",
+            stateName: "Ohio",
+            displayName: "Region Telecom",
+            profit: -800,
+          }),
+        ]}
+      />
+    );
+    const sortSelect = screen.getByRole("combobox", { name: "Sort sectors" });
+    fireEvent.change(sortSelect, { target: { value: "profit" } });
+    fireEvent.click(screen.getByRole("button", { name: /Highest first/ }));
+    const list = screen.getByRole("list", { name: "Sectors list" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items[0]!.textContent).toContain("Region Telecom");
+  });
 });

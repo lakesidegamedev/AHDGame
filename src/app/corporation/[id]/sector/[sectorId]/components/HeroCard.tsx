@@ -77,9 +77,9 @@ export default function HeroCard({
   // Pass undefined as nativeCurrencyCode so the user's wallet preference governs.
   const fmtAnchor = (value: number) => formatAmount(value);
   return (
-    <div className="mb-6 overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
+    <div className="mb-5 overflow-hidden rounded-2xl border border-card-border bg-card shadow-card sm:mb-6">
       {/* Flag + title + metadata */}
-      <div className="flex items-center gap-3 px-5 py-4">
+      <div className="flex items-center gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
         {STATE_FLAGS[sector.stateId] && (
           <Image
             src={STATE_FLAGS[sector.stateId]}
@@ -112,29 +112,37 @@ export default function HeroCard({
               </span>
             )}
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-body-sm">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-muted">
             <Link
               href={stateHref}
-              className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-card-elevated px-2.5 py-1 text-muted transition-colors hover:border-primary/40 hover:text-foreground"
+              className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
             >
-              <MapPin className="h-3 w-3 text-primary" />
+              <MapPin className="h-3.5 w-3.5 text-primary" />
               {sector.stateName}
             </Link>
+            <span aria-hidden className="text-card-border">
+              /
+            </span>
             <Link
               href={corpHref}
-              className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-card-elevated px-2.5 py-1 text-muted transition-colors hover:border-primary/40 hover:text-foreground"
+              className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
             >
-              <Building2 className="h-3 w-3 text-primary" />
+              <Building2 className="h-3.5 w-3.5 text-primary" />
               {corporation.name}
             </Link>
             {ceo && (
-              <Link
-                href={`/character/${ceo.sequentialId}`}
-                className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-card-elevated px-2.5 py-1 text-muted transition-colors hover:border-primary/40 hover:text-foreground"
-              >
-                <UserRound className="h-3 w-3 text-primary" />
-                {ceo.name}
-              </Link>
+              <>
+                <span aria-hidden className="text-card-border">
+                  /
+                </span>
+                <Link
+                  href={`/character/${ceo.sequentialId}`}
+                  className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
+                >
+                  <UserRound className="h-3.5 w-3.5 text-primary" />
+                  {ceo.name}
+                </Link>
+              </>
             )}
           </div>
         </div>
@@ -150,7 +158,7 @@ export default function HeroCard({
       {/* Phones: a two-column grid so every figure is readable without sideways
           scrolling; wider screens keep the single scrolling row. */}
       <div className="grid grid-cols-2 gap-px border-t border-card-border bg-card-border sm:flex sm:gap-0 sm:divide-x sm:divide-card-border sm:overflow-x-auto sm:bg-transparent">
-        <div className="min-w-0 bg-card px-4 py-3 odd:last:col-span-2 sm:min-w-[90px] sm:shrink-0">
+        <div className="min-w-0 bg-card px-3 py-2.5 odd:last:col-span-2 sm:min-w-[90px] sm:shrink-0 sm:px-4 sm:py-3">
           <span className="block text-body-sm font-medium text-muted">Actual revenue</span>
           <span className="text-body font-bold tabular-nums text-success">
             {financials ? (
@@ -163,7 +171,7 @@ export default function HeroCard({
             )}
           </span>
         </div>
-        <div className="min-w-0 bg-card px-4 py-3 odd:last:col-span-2 sm:min-w-[90px] sm:shrink-0">
+        <div className="min-w-0 bg-card px-3 py-2.5 odd:last:col-span-2 sm:min-w-[90px] sm:shrink-0 sm:px-4 sm:py-3">
           <span className="block text-body-sm font-medium text-muted">Net profit</span>
           <span
             className={`text-body font-bold tabular-nums ${financials ? ((financials.siteStatement?.profit ?? financials.profit) >= 0 ? "text-success" : "text-error") : ""}`}
@@ -178,7 +186,7 @@ export default function HeroCard({
             )}
           </span>
         </div>
-        <div className="min-w-0 bg-card px-4 py-3 odd:last:col-span-2 sm:min-w-[90px] sm:shrink-0">
+        <div className="min-w-0 bg-card px-3 py-2.5 odd:last:col-span-2 sm:min-w-[90px] sm:shrink-0 sm:px-4 sm:py-3">
           <span className="block text-body-sm font-medium text-muted">
             {financials?.siteStatement ? "Pre-tax margin, this sector" : "Eff. Margin"}
           </span>
@@ -194,13 +202,16 @@ export default function HeroCard({
                 : hiddenMarker}
           </span>
         </div>
-        <div className="min-w-0 bg-card px-4 py-3 odd:last:col-span-2 sm:min-w-[90px] sm:shrink-0">
+        <div className="min-w-0 bg-card px-3 py-2.5 odd:last:col-span-2 sm:min-w-[90px] sm:shrink-0 sm:px-4 sm:py-3">
           <span className="block text-body-sm font-medium text-muted">Market share</span>
           <span className="text-body font-bold tabular-nums text-primary">
-            {market.marketShare}%
+            {Number.isInteger(market.marketShare)
+              ? market.marketShare
+              : market.marketShare.toFixed(1)}
+            %
           </span>
         </div>
-        <div className="min-w-0 bg-card px-4 py-3 odd:last:col-span-2 sm:min-w-[90px] sm:shrink-0">
+        <div className="min-w-0 bg-card px-3 py-2.5 odd:last:col-span-2 sm:min-w-[90px] sm:shrink-0 sm:px-4 sm:py-3">
           <span className="block text-body-sm font-medium text-muted">Workers</span>
           <span className="text-body font-bold tabular-nums text-foreground">
             {sector.workers != null ? sector.workers.toLocaleString("en-US") : hiddenMarker}

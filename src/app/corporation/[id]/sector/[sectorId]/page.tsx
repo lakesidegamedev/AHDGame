@@ -28,6 +28,7 @@ import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 import { useSectorPageState } from "./useSectorPageState";
 import { submitSectorPurchase } from "./lib/sectorBuyQuote";
 import HeroCard from "./components/HeroCard";
+import SectorAttentionBanner from "./components/SectorAttentionBanner";
 import FinancialVisibilityNotice from "./components/FinancialVisibilityNotice";
 import AdminViewLabel from "@/components/corporation/AdminViewLabel";
 import FinancialsPanel from "./sections/FinancialsPanel";
@@ -832,7 +833,7 @@ export default function SectorDetailPage() {
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-8">
+      <main className="mx-auto max-w-5xl px-3 py-5 sm:px-6 sm:py-8">
         <nav
           className="mb-4 flex flex-wrap items-center justify-between gap-3"
           aria-label="Sector navigation"
@@ -894,7 +895,7 @@ export default function SectorDetailPage() {
           />
         )}
 
-        <div className="sticky top-0 z-20 mb-6 -mx-4 border-y border-card-border bg-background/95 px-4 py-2 shadow-sm backdrop-blur sm:mx-0 sm:rounded-xl sm:border sm:bg-card/95">
+        <div className="sticky top-0 z-20 -mx-3 mb-5 border-y border-card-border bg-background/95 px-3 py-2 shadow-sm backdrop-blur sm:mx-0 sm:mb-6 sm:rounded-xl sm:border sm:bg-card/95 sm:px-4">
           <SectorWorkspaceTabs
             activeTab={activeTab}
             onChange={setActiveTab}
@@ -904,8 +905,8 @@ export default function SectorDetailPage() {
         </div>
 
         {activeTab === "overview" && (
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
-            <div className="space-y-6">
+          <div className="grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+            <div className="space-y-4 sm:space-y-6">
               {/* When the money figures are withheld, the plant/money panels and
                   the FinancialsPanel below all fall away (their data is null),
                   leaving an unexplained gap that reads as "this sector is
@@ -920,6 +921,25 @@ export default function SectorDetailPage() {
                   plants this branch never runs and the page is unchanged. */}
               {plantsEnabled && plants && (
                 <>
+                  {managesOperations && !plants.mothballed && (
+                    <SectorAttentionBanner
+                      unsoldUnits={plants.unsoldUnits ?? 0}
+                      supplies={commodities?.supplies ?? []}
+                      operatingProfitDaily={financials?.profit ?? null}
+                      deliveryLimited={(plants.truth?.deliveryLimitedFraction ?? 0) >= 0.05}
+                      market={market}
+                      liquidCurrencyCode={corporation.liquidCurrencyCode}
+                      onOpenPricing={
+                        pricing
+                          ? () => {
+                              setFocusPricing(true);
+                              setActiveTab("operations");
+                            }
+                          : undefined
+                      }
+                      onOpenMarket={() => setActiveTab("market")}
+                    />
+                  )}
                   {plants.retoolHint && (
                     <RetoolHintBanner
                       hint={plants.retoolHint}

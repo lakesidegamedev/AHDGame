@@ -50,6 +50,7 @@ import {
   signTone,
   useCorpMoney,
 } from "./dense/DenseKit";
+import { Toolbar, ToolbarButton, ToolbarSelect } from "@/components/ui";
 import { Meter } from "./dense/InlineViz";
 import { TransitionReviewCard } from "./TransitionReviewCard";
 import { SectorHealthAlert } from "./overview/SectorHealthAlert";
@@ -172,6 +173,35 @@ function SectorTable({
   return (
     <>
       <div className="md:hidden">
+        {sectors.length > 1 && (
+          <Toolbar justify="between" className="mb-2 border-b border-card-border pb-2.5">
+            <label className="flex items-center gap-2 text-body-sm text-muted">
+              <span>Sort</span>
+              <ToolbarSelect
+                aria-label="Sort sectors"
+                value={sortKey}
+                onChange={(e) => {
+                  const key = e.target.value as SectorSortKey;
+                  setSortKey(key);
+                  setSortDir("desc");
+                }}
+              >
+                {hasMoney && <option value="revenue">Revenue</option>}
+                {hasMoney && <option value="profit">Profit</option>}
+                <option value="margin">Margin</option>
+                <option value="share">Share</option>
+                {hasMoney && <option value="workers">Workers</option>}
+              </ToolbarSelect>
+            </label>
+            <ToolbarButton
+              onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+              aria-label={`Sort direction: ${sortDir === "asc" ? "lowest first" : "highest first"}`}
+            >
+              <span>{sortDir === "asc" ? "Lowest first" : "Highest first"}</span>
+              <span aria-hidden>{sortDir === "asc" ? "▲" : "▼"}</span>
+            </ToolbarButton>
+          </Toolbar>
+        )}
         <SectorCards
           sectors={visible}
           corpId={corpId}
