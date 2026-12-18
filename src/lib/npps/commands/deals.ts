@@ -30,19 +30,20 @@ import { nppsCollection } from "@/lib/db/repositories/npps";
 import { nppRelationshipsCollection } from "@/lib/db/repositories/nppRelationships";
 
 const ACTIVE_BILL_STATUSES = ["active", "active_both", "active_other", "veto_override"] as const;
-const EXECUTIVE_OFFICES = new Set([
+const EXECUTIVE_OFFICE_TYPES = new Set([
   "president",
-  "prime_minister",
+  "primeMinister",
   "chancellor",
   "premier",
   "governor",
+  "ministerPresident",
 ]);
 
 function computeOfferMatchesInterest(args: {
   offerKind: NppDealOfferKind;
   character: {
     homeState?: string;
-    currentOffice?: string | null;
+    currentOffice?: { type: string } | null;
     policies?: { economic?: number };
   };
   npp: {
@@ -235,7 +236,7 @@ export async function proposeNppDeal(
 
   if (
     params.offerKind === "cabinet_consideration" &&
-    (!character.currentOffice || !EXECUTIVE_OFFICES.has(character.currentOffice))
+    (!character.currentOffice || !EXECUTIVE_OFFICE_TYPES.has(character.currentOffice.type))
   ) {
     return {
       error: "Only a sitting executive can offer cabinet consideration",
