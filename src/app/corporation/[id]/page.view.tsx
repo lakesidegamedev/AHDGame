@@ -401,6 +401,9 @@ export function renderCorporationDetailPageView(
               parentLiquidCurrencyCode={
                 corporation.hostileTakeoverEligibility.parentLiquidCurrencyCode
               }
+              mergeBlockedByPendingGroupTransition={
+                corporation.hostileTakeoverEligibility.mergeBlockedByPendingGroupTransition === true
+              }
               onMerged={() => {
                 const pid = corporation.hostileTakeoverEligibility?.parentCorporationId;
                 if (pid) {
