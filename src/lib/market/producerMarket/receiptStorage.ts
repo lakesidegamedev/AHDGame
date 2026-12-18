@@ -70,7 +70,7 @@ const NATIVE_MIN_CHUNK_BYTES = 64 * 1024;
 const NATIVE_CONCURRENCY = 2;
 const STAGE_BATCH_COUNT = 12;
 const STAGE_BATCH_BYTES = 9 * 1024 * 1024;
-const STAGE_LANES = 4;
+const STAGE_LANES = 8;
 const ZSTD_CHUNK_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: -3 } };
 const ZSTD_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: -1 } };
 const ZSTD_DOCUMENT_FALLBACK = { params: { [constants.ZSTD_c_compressionLevel]: 1 } };
@@ -872,18 +872,16 @@ export async function encodeReceiptAsync(
   const chunkBytes = ({ payload }: ReceiptChunk) =>
     typeof payload === "string" ? Buffer.byteLength(payload) : payload.length();
   const takeFlushBatch = () => {
-    const batch: ReceiptChunk[] = [];
+    let count = 0;
     let bytes = 0;
-    while (completed.length && batch.length < stageBatchCount) {
-      const next = completed[0]!;
-      const size = chunkBytes(next);
-      if (batch.length > 0 && bytes + size > RECEIPT_WRITE_MAX_BATCH_BYTES) break;
-      completed.shift();
-      completedBytes = Math.max(0, completedBytes - size);
-      batch.push(next);
+    while (count < completed.length && count < stageBatchCount) {
+      const size = chunkBytes(completed[count]!);
+      if (count > 0 && bytes + size > RECEIPT_WRITE_MAX_BATCH_BYTES) break;
       bytes += size;
+      count++;
     }
-    return batch;
+    completedBytes = Math.max(0, completedBytes - bytes);
+    return completed.splice(0, count);
   };
   const flush = async (minimumCount: number, minimumBytes = 0) => {
     if (!writeBatch) return;
@@ -1084,9 +1082,9 @@ export async function encodeReceiptAsync(
       )
         return;
       if (!hasTrustedPlainRows(rows, trusted)) {
-        for (let start = 0; start < rows.length; start += 512) {
+        for (let start = 0; start < rows.length; start += 4096) {
           checkBudget?.();
-          if (!canStagePlainRows(rows, start, Math.min(start + 512, rows.length))) return;
+          if (!canStagePlainRows(rows, start, Math.min(start + 4096, rows.length))) return;
           await setImmediate();
         }
         markTrustedPlainRows(rows, trusted);
