@@ -14,6 +14,7 @@
  * order clears; spin off and keep it and the order stands.
  */
 
+import { logger } from "@/lib/observability/logger";
 import { ObjectId, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { CorporationType } from "@/lib/constants/corporations";
@@ -105,11 +106,21 @@ export async function settleDivestitureIfSatisfied(
         obligation.sectorType,
         false
       );
-  if (share >= obligation.thresholdPercent) return false;
+  if (
+    !obligation.countryId ||
+    !Number.isFinite(obligation.thresholdPercent) ||
+    share >= obligation.thresholdPercent
+  ) {
+    return false;
+  }
 
   await corporationsCollection(db).updateOne(
     { _id: corporation._id },
     { $unset: { pendingDivestiture: "" }, $set: { updatedAt: new Date() } }
+  );
+  logger.info(
+    "mergerReview",
+    `cleared satisfied divestiture order for corp ${corporation._id.toString()} (${obligation.countryId} ${obligation.sectorType}: ${share}% < ${obligation.thresholdPercent}%)`
   );
   return true;
 }
