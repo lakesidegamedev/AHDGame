@@ -449,3 +449,36 @@ it("shows unavailable recorded tax assessments without inventing zero payments",
   expect(screen.getAllByText("n/a").length).toBeGreaterThanOrEqual(5);
   expect(screen.queryByText("Mnull")).toBeNull();
 });
+
+describe("MarketMoneyPanel unsold reason and pricing shortcut", () => {
+  it("explains an above-market ask on Overview and links to pricing", () => {
+    const onOpenPricing = vi.fn();
+    const { container } = render(
+      <MarketMoneyPanel
+        plants={plants}
+        sectorType="manufacturing"
+        financials={null}
+        corporation={{ _id: "corp-1", name: "Ohio Bell" }}
+        outputs={[
+          {
+            label: "Network Services",
+            soldFraction: 0.06,
+            unsold: {
+              reason: "ask_above_market",
+              unsoldShare: 0.94,
+              askUnitPrice: 27687,
+              marketUnitPrice: 24788,
+            },
+          },
+        ]}
+        onOpenPricing={onOpenPricing}
+      />
+    );
+    expect(container.textContent).toContain("94% of your Network Services went unsold last turn.");
+    expect(container.textContent).toContain(
+      "You asked M27687, but buyers in this market paid M24788 on average"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Adjust your pricing" }));
+    expect(onOpenPricing).toHaveBeenCalledTimes(1);
+  });
+});

@@ -94,6 +94,7 @@
         "other": "Noch kein Gewinn und keine Amortisation: Die Ergebnisse der letzten Runde sind für diesen Sektor unvollständig. Die Anzeige erscheint nach seiner nächsten abgerechneten Runde."
       },
       "noExtraBuyersNote": "Die Prognose rechnet für die zusätzliche Kapazität mit laufenden Kosten und keinen zusätzlichen Verkäufen. Sektoren desselben Typs mit ähnlichen Kosten zeigen denselben Wert.",
+      "profitBasisNote": "Gewinn und Amortisation gehen davon aus, dass Preis, Absatz und Auslastung des letzten Zuges unverändert bleiben; zusätzliche Konkurrenzkapazität wird nicht eingerechnet.",
       "warnFreight": "Die Fracht in {state} ist zu {share}% ausgelastet. Produktion für andere Bundesstaaten wird erst versandt, wenn wieder Fracht frei ist. Lokale Verkäufe sind nicht betroffen.",
       "invalidBuildCount": "Gib eine ganze Zahl zwischen 1 und {max, number} ein.",
       "liveBomAdjustment": "Aktueller Materialpreisindex",

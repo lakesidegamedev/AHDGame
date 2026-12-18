@@ -123,6 +123,7 @@ export default function SectorDetailPage() {
   const sectorId = params.sectorId as string;
   const gameTurn = useGameTurnStatus();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("overview");
+  const [focusPricing, setFocusPricing] = useState(false);
   // Plants tier: capacity commands (build / cancel / mothball / reactivate) all
   // hit one endpoint, so they share one in-flight flag and one error slot.
   // `?build=1` opens the dialog on arrival. Every "build plants" affordance
@@ -257,6 +258,25 @@ export default function SectorDetailPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [corpId, sectorId]);
+
+  // Overview's unsold alert points at the Pricing panel; bring it into view
+  // once the Operations tab has rendered it.
+  useEffect(() => {
+    if (activeTab !== "operations" || !focusPricing) return;
+    let tries = 0;
+    let raf = 0;
+    const tick = () => {
+      const el = document.getElementById("sector-pricing");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        setFocusPricing(false);
+        return;
+      }
+      if (tries++ < 60) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [activeTab, focusPricing]);
 
   useEffect(() => {
     fetchData();
@@ -973,6 +993,14 @@ export default function SectorDetailPage() {
                     stateName={sector.stateName}
                     outputCount={commodities?.supplies.length}
                     outputs={commodities?.supplies}
+                    onOpenPricing={
+                      managesOperations
+                        ? () => {
+                            setFocusPricing(true);
+                            setActiveTab("operations");
+                          }
+                        : undefined
+                    }
                   />
                 </>
               )}
