@@ -115,7 +115,7 @@ export function scoreV7TechNode(
     } else if (effect.kind === "plantOutput" || effect.kind === "outputRate") {
       throughputGain += effect.pct;
     } else if (effect.kind === "growthCostReduction" || effect.kind === "logisticsStrength") {
-      growthDiscount += effect.kind === "growthCostReduction" ? effect.pct : effect.amount * 0.02;
+      growthDiscount += effect.kind === "growthCostReduction" ? effect.pct : effect.flat * 0.02;
     } else if (effect.kind === "unlockStrategy") {
       unlocksMethod = true;
     }

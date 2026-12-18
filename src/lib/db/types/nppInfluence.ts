@@ -72,6 +72,8 @@ export interface NppPoliticalDeal {
   offerDomain?: string;
   offerLabel: string;
   createdTurn: number;
+  /** Creation timestamp for fulfillment verification. */
+  createdAt?: Date;
   deadlineTurn: number;
   /** Whether the NPP has already delivered its half of the bargain. */
   nppDelivered: boolean;
@@ -90,6 +92,8 @@ export interface NPPRelationship {
   lastAttemptTurn: number;
   /** NPP engine 7: at most one active reciprocal deal per (character, NPP) pair. */
   activeDeal?: NppPoliticalDeal | null;
+  /** Last turn a reciprocal deal with this NPP settled (enforces per-NPP cooldown). */
+  lastDealSettledTurn?: number;
   /** Cumulative reciprocal deals honored by this player with this NPP. */
   dealsKept?: number;
   /** Cumulative reciprocal deals broken by this player with this NPP. */

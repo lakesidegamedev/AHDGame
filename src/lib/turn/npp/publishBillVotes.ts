@@ -5,6 +5,7 @@ import { billsCollection } from "@/lib/db/repositories/bills";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { nppVotePredictionsCollection } from "@/lib/db/repositories/nppVotePredictions";
 import { INTEREST_VOTE_FAVORABILITY_COST } from "@/lib/nppAutonomy/v6/rules/businessInterest";
+import { NPP_MEMORY_MAX_EVENTS } from "@/lib/nppAutonomy/v7/rules/politicalMemory";
 
 export interface NppBillVotePublication {
   billId: ObjectId;
@@ -17,8 +18,8 @@ export interface NppBillVotePublication {
     "nppId" | "forces" | "donorsLabel" | "verdict" | "resolvedVote"
   >[];
   interestNppIds: ObjectId[];
-  /** Engine 7: bounded political-memory updates folded into the same npps bulkWrite. */
-  memoryUpdates?: Array<{ nppId: ObjectId; memory: NppMemoryEvent[] }>;
+  /** Engine 7: atomic political-memory events folded into the same npps bulkWrite. */
+  memoryEvents?: Array<{ nppId: ObjectId; events: NppMemoryEvent[] }>;
   votesCast: number;
 }
 const BILL_BATCH = 16;
@@ -76,10 +77,14 @@ async function publishBatch(
     );
     if (predictions.length) await nppVotePredictionsCollection(db).bulkWrite(predictions);
     const interests = [...new Set(accepted.flatMap((plan) => plan.interestNppIds.map(String)))];
-    const memoryByNpp = new Map<string, NppMemoryEvent[]>();
+    const eventsByNpp = new Map<string, NppMemoryEvent[]>();
     for (const plan of accepted) {
-      for (const entry of plan.memoryUpdates ?? []) {
-        memoryByNpp.set(entry.nppId.toString(), entry.memory);
+      for (const entry of plan.memoryEvents ?? []) {
+        if (entry.events.length === 0) continue;
+        const key = entry.nppId.toString();
+        const existing = eventsByNpp.get(key) ?? [];
+        existing.push(...entry.events);
+        eventsByNpp.set(key, existing);
       }
     }
     const nppOps: AnyBulkWriteOperation<NPP>[] = interests.map((id) => ({
@@ -108,11 +113,19 @@ async function publishBatch(
         ],
       },
     }));
-    for (const [id, memory] of memoryByNpp) {
+    for (const [id, events] of eventsByNpp) {
       nppOps.push({
         updateOne: {
           filter: { _id: new ObjectId(id) },
-          update: { $set: { politicalMemory: memory, updatedAt: now } },
+          update: {
+            $push: {
+              politicalMemory: {
+                $each: events,
+                $slice: -NPP_MEMORY_MAX_EVENTS,
+              },
+            },
+            $set: { updatedAt: now },
+          },
         },
       });
     }

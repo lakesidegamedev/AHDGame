@@ -118,6 +118,16 @@ describe("v7 reciprocal deals", () => {
     expect(broken.nextStatus).toBe("broken");
     expect(broken.memoryEvent?.kind).toBe("deal_broken");
 
+    const unfulfilledByNpp = evaluateDealSettlement({
+      deal: { ...deal, nppDelivered: false },
+      characterId: "p1",
+      currentTurn: 101,
+      playerHonored: true,
+    });
+    expect(unfulfilledByNpp.nextStatus).toBe("expired");
+    expect(unfulfilledByNpp.relationshipDelta).toBe(0);
+    expect(unfulfilledByNpp.memoryEvent).toBeNull();
+
     const kept = evaluateDealSettlement({
       deal,
       characterId: "p1",

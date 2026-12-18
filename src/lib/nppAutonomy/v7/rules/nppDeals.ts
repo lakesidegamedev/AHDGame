@@ -12,6 +12,15 @@ export const MAX_ACTIVE_DEALS_PER_PLAYER = 3;
 /** Default turn window before an unfulfilled promise breaks. */
 export const DEFAULT_DEAL_DEADLINE_TURNS = 36;
 
+/** Per-NPP cooldown in turns after a deal settles before negotiating another. */
+export const DEAL_COOLDOWN_TURNS = 24;
+
+/** Action-point cost to propose a deal (prevents spam probing). */
+export const DEAL_PROPOSE_ACTION_COST = 1;
+
+/** Action-point cost to execute a non-bill/non-cabinet backing commitment. */
+export const DEAL_FULFILL_ACTION_COST = 2;
+
 /** Signed cross-pressure vote commitment force when an NPP has an active bill_vote deal. */
 export const DEAL_BILL_VOTE_FORCE = 75;
 
@@ -171,6 +180,16 @@ export function evaluateDealSettlement(args: {
   currentTurn: number;
   playerHonored: boolean;
 }): DealSettlementResult {
+  // If the NPP never delivered its half (e.g. bill died or NPP voted the other way),
+  // expire cleanly: the player is neither rewarded for self-certifying nor punished.
+  if (!args.deal.nppDelivered) {
+    return {
+      nextStatus: "expired",
+      relationshipDelta: 0,
+      memoryEvent: null,
+    };
+  }
+
   if (args.playerHonored) {
     return {
       nextStatus: "kept",
@@ -183,15 +202,6 @@ export function evaluateDealSettlement(args: {
         turn: args.currentTurn,
         summary: `Honored political deal: ${args.deal.offerLabel}`.slice(0, 140),
       },
-    };
-  }
-
-  // If the NPP never even got to deliver (e.g. bill died before voting), expire cleanly.
-  if (!args.deal.nppDelivered) {
-    return {
-      nextStatus: "expired",
-      relationshipDelta: 0,
-      memoryEvent: null,
     };
   }
 

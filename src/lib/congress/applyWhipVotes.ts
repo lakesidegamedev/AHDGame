@@ -15,7 +15,7 @@ import type { CabinetNomination } from "@/lib/db/types/cabinet";
 import type { StateDemographics } from "@/lib/db/types/demographics";
 import type { SpeakerNomination } from "@/lib/db/types/leadership";
 import type { Bill, LegislationType } from "@/lib/db/types/legislation";
-import type { NPP } from "@/lib/db/types/npp";
+import type { NPP, NppMemoryEvent } from "@/lib/db/types/npp";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { StateBill } from "@/lib/db/types/stateBill";
 import {
@@ -57,7 +57,7 @@ import {
   computeWhipTrustContext,
   shouldRecordHardWhipStrain,
 } from "@/lib/nppAutonomy/v7/rules/whipperTrust";
-import { recordMemoryEvent } from "@/lib/nppAutonomy/v7/rules/politicalMemory";
+import { NPP_MEMORY_MAX_EVENTS } from "@/lib/nppAutonomy/v7/rules/politicalMemory";
 import { loadSwayOffersForVoting } from "@/lib/pacs/commands/sway";
 import { consolidateSwayForce } from "@/lib/pacs/rules/sway";
 import { pacRulesForCountry } from "@/lib/pacs/rules/config";
@@ -263,7 +263,7 @@ export async function applyWhipVotesToBill(
     resolverCtx.whipperCharacterId,
     nppOfficials
   );
-  const v7MemoryWrites: Array<{ nppId: ObjectId; memory: NPP["politicalMemory"] }> = [];
+  const v7MemoryWrites: Array<{ nppId: ObjectId; event: NppMemoryEvent }> = [];
 
   const seenNppIds = new Set<string>();
   for (const official of nppOfficials) {
@@ -360,16 +360,12 @@ export async function applyWhipVotesToBill(
     ) {
       v7MemoryWrites.push({
         nppId: official.nppId,
-        memory: recordMemoryEvent(
-          npp.politicalMemory,
-          buildHardWhipStrainEvent({
-            whipperCharacterId: whipperIdStr,
-            partyId: npp.party,
-            billTitle: bill.title ?? "a bill",
-            turn: resolverCtx.currentTurn,
-          }),
-          resolverCtx.currentTurn
-        ),
+        event: buildHardWhipStrainEvent({
+          whipperCharacterId: whipperIdStr,
+          partyId: npp.party,
+          billTitle: bill.title ?? "a bill",
+          turn: resolverCtx.currentTurn,
+        }),
       });
     }
 
@@ -488,7 +484,15 @@ export async function applyWhipVotesToBill(
       v7MemoryWrites.map((entry) => ({
         updateOne: {
           filter: { _id: entry.nppId },
-          update: { $set: { politicalMemory: entry.memory, updatedAt: now } },
+          update: {
+            $push: {
+              politicalMemory: {
+                $each: [entry.event],
+                $slice: -NPP_MEMORY_MAX_EVENTS,
+              },
+            },
+            $set: { updatedAt: now },
+          },
         },
       })),
       { ordered: false }
@@ -502,7 +506,7 @@ async function loadV7WhipTrustSetup(
   db: Db,
   countryId: CountryId,
   whipperCharacterId: ObjectId | undefined,
-  nppOfficials: Array<{ nppId?: ObjectId }>
+  nppOfficials: Array<{ nppId?: ObjectId | null }>
 ): Promise<{
   isV7Whip: boolean;
   whipperIdStr: string | null;
@@ -579,7 +583,7 @@ export async function applyWhipVotesToStateBill(
     resolverCtx.whipperCharacterId,
     nppOfficials
   );
-  const v7MemoryWrites: Array<{ nppId: ObjectId; memory: NPP["politicalMemory"] }> = [];
+  const v7MemoryWrites: Array<{ nppId: ObjectId; event: NppMemoryEvent }> = [];
 
   const seenNppIds = new Set<string>();
   for (const official of nppOfficials) {
@@ -657,16 +661,12 @@ export async function applyWhipVotesToStateBill(
     ) {
       v7MemoryWrites.push({
         nppId: official.nppId,
-        memory: recordMemoryEvent(
-          npp.politicalMemory,
-          buildHardWhipStrainEvent({
-            whipperCharacterId: whipperIdStr,
-            partyId: npp.party,
-            billTitle: bill.title ?? "a bill",
-            turn: resolverCtx.currentTurn,
-          }),
-          resolverCtx.currentTurn
-        ),
+        event: buildHardWhipStrainEvent({
+          whipperCharacterId: whipperIdStr,
+          partyId: npp.party,
+          billTitle: bill.title ?? "a bill",
+          turn: resolverCtx.currentTurn,
+        }),
       });
     }
     if (isOverride && vote === "abstain") {
@@ -760,7 +760,15 @@ export async function applyWhipVotesToStateBill(
       v7MemoryWrites.map((entry) => ({
         updateOne: {
           filter: { _id: entry.nppId },
-          update: { $set: { politicalMemory: entry.memory, updatedAt: now } },
+          update: {
+            $push: {
+              politicalMemory: {
+                $each: [entry.event],
+                $slice: -NPP_MEMORY_MAX_EVENTS,
+              },
+            },
+            $set: { updatedAt: now },
+          },
         },
       })),
       { ordered: false }

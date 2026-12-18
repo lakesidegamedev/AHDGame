@@ -11,6 +11,7 @@ interface DealsView {
   activeDeal: {
     id: string;
     askLabel: string;
+    offerKind?: string;
     offerLabel: string;
     deadlineTurn: number;
     nppDelivered: boolean;
@@ -149,15 +150,23 @@ export function NppDealsPanel({ nppId, nppName }: { nppId: string; nppName: stri
           <p className="text-zinc-200">Your promise: {view.activeDeal.offerLabel}</p>
           <p className="text-zinc-400">
             Deadline: Turn {view.activeDeal.deadlineTurn} (
-            {view.activeDeal.nppDelivered ? "NPP delivered" : "Awaiting vote"})
+            {view.activeDeal.nppDelivered
+              ? "NPP delivered; verify your end to settle"
+              : "Awaiting NPP vote"}
+            )
           </p>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || !view.activeDeal.nppDelivered}
             onClick={() => void markHonored()}
             className={`rounded-md border px-3 py-1.5 font-semibold disabled:opacity-50 ${toneBorder("gain")} ${toneBg("gain")} ${toneText("gain")}`}
           >
-            {busy ? "Settling..." : "Mark promise fulfilled"}
+            {busy
+              ? "Verifying..."
+              : view.activeDeal.offerKind === "future_bill_support" ||
+                  view.activeDeal.offerKind === "cabinet_consideration"
+                ? "Verify fulfilled promise"
+                : "Deliver backing (2 AP)"}
           </button>
         </div>
       ) : view.eligibleBills.length > 0 ? (
@@ -209,7 +218,7 @@ export function NppDealsPanel({ nppId, nppName }: { nppId: string; nppName: stri
             onClick={() => void submitProposal()}
             className="rounded-md border border-cyan-500/60 bg-cyan-500/15 px-4 py-2 font-semibold text-cyan-100 hover:bg-cyan-500/25 disabled:opacity-50"
           >
-            {busy ? "Negotiating..." : "Propose political deal"}
+            {busy ? "Negotiating..." : "Propose political deal (1 AP)"}
           </button>
         </div>
       ) : (

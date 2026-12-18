@@ -10,18 +10,67 @@ import { isSameCountry } from "@/lib/api/sameCountry";
 import { nppAutonomyAtLeast } from "@/lib/nppAutonomy/featureFlag";
 import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import {
+  DEAL_COOLDOWN_TURNS,
+  DEAL_FULFILL_ACTION_COST,
+  DEAL_PROPOSE_ACTION_COST,
   DEFAULT_DEAL_DEADLINE_TURNS,
   MAX_ACTIVE_DEALS_PER_PLAYER,
   computePlayerDealReliability,
   evaluateDealOffer,
   evaluateDealSettlement,
 } from "@/lib/nppAutonomy/v7/rules/nppDeals";
-import { recordMemoryEvent } from "@/lib/nppAutonomy/v7/rules/politicalMemory";
+import { NPP_MEMORY_MAX_EVENTS } from "@/lib/nppAutonomy/v7/rules/politicalMemory";
 import { billsCollection } from "@/lib/db/repositories/bills";
+import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
+import { cabinetNominationsCollection } from "@/lib/db/repositories/cabinetNominations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { nppRelationshipsCollection } from "@/lib/db/repositories/nppRelationships";
+
+const ACTIVE_BILL_STATUSES = ["active", "active_both", "active_other", "veto_override"] as const;
+const EXECUTIVE_OFFICES = new Set([
+  "president",
+  "prime_minister",
+  "chancellor",
+  "premier",
+  "governor",
+]);
+
+function computeOfferMatchesInterest(args: {
+  offerKind: NppDealOfferKind;
+  character: {
+    homeState?: string;
+    currentOffice?: string | null;
+    policies?: { economic?: number };
+  };
+  npp: {
+    homeState?: string;
+    policies?: { economic?: number };
+    personality?: { ambition?: number };
+    ceoTrackRecord?: Record<string, unknown>;
+  };
+}): boolean {
+  switch (args.offerKind) {
+    case "regional_support":
+      return Boolean(
+        args.character.homeState &&
+        args.npp.homeState &&
+        args.character.homeState === args.npp.homeState
+      );
+    case "sector_policy":
+      return (
+        Object.keys(args.npp.ceoTrackRecord ?? {}).length > 0 ||
+        Math.abs((args.npp.policies?.economic ?? 0) - (args.character.policies?.economic ?? 0)) <=
+          1.5
+      );
+    case "cabinet_consideration":
+      return (args.npp.personality?.ambition ?? 50) >= 60;
+    case "future_bill_support":
+      return Boolean(args.character.currentOffice);
+  }
+}
 
 export async function getNppDealsView(db: Db, params: { characterId: ObjectId; nppId: ObjectId }) {
   const relationshipKey = `${params.characterId.toString()}_${params.nppId.toString()}`;
@@ -67,7 +116,7 @@ export async function getNppDealsView(db: Db, params: { characterId: ObjectId; n
         .find(
           {
             countryId,
-            status: { $in: ["active", "active_both", "active_other", "veto_override"] },
+            status: { $in: [...ACTIVE_BILL_STATUSES] },
           },
           { projection: { _id: 1, title: 1, status: 1 } }
         )
@@ -115,17 +164,29 @@ export async function proposeNppDeal(
           name: 1,
           countryId: 1,
           party: 1,
+          homeState: 1,
           retiredAt: 1,
           personality: 1,
           policies: 1,
           politicalMemory: 1,
           currentOffice: 1,
+          ceoTrackRecord: 1,
         },
       }
     ),
     charactersCollection(db).findOne(
       { _id: params.characterId },
-      { projection: { _id: 1, countryId: 1, party: 1, policies: 1 } }
+      {
+        projection: {
+          _id: 1,
+          countryId: 1,
+          party: 1,
+          homeState: 1,
+          currentOffice: 1,
+          policies: 1,
+          actions: 1,
+        },
+      }
     ),
     nppRelationshipsCollection(db).findOne({ _id: relationshipKey }),
     nppRelationshipsCollection(db)
@@ -160,6 +221,28 @@ export async function proposeNppDeal(
     };
   }
 
+  const currentTurn = gameStateDoc?.currentTurn ?? 0;
+  if (
+    typeof relDoc?.lastDealSettledTurn === "number" &&
+    currentTurn - relDoc.lastDealSettledTurn < DEAL_COOLDOWN_TURNS
+  ) {
+    const remaining = DEAL_COOLDOWN_TURNS - (currentTurn - relDoc.lastDealSettledTurn);
+    return {
+      error: `Wait ${remaining} more turn${remaining === 1 ? "" : "s"} before negotiating another deal with this politician`,
+      status: 400 as const,
+    };
+  }
+
+  if (
+    params.offerKind === "cabinet_consideration" &&
+    (!character.currentOffice || !EXECUTIVE_OFFICES.has(character.currentOffice))
+  ) {
+    return {
+      error: "Only a sitting executive can offer cabinet consideration",
+      status: 400 as const,
+    };
+  }
+
   let totalKept = 0;
   let totalBroken = 0;
   let openDealCount = 0;
@@ -181,11 +264,27 @@ export async function proposeNppDeal(
     if (!ObjectId.isValid(params.askTargetId)) {
       return { error: "Invalid bill ID", status: 400 as const };
     }
-    const bill = await billsCollection(db).findOne(
-      { _id: new ObjectId(params.askTargetId), countryId },
-      { projection: { _id: 1, title: 1, status: 1, provisions: 1 } }
-    );
-    if (!bill) return { error: "Bill not found in this country", status: 404 as const };
+    const [bill, seatedOfficial] = await Promise.all([
+      billsCollection(db).findOne(
+        {
+          _id: new ObjectId(params.askTargetId),
+          countryId,
+          status: { $in: [...ACTIVE_BILL_STATUSES] },
+        },
+        { projection: { _id: 1, title: 1, status: 1, provisions: 1 } }
+      ),
+      electedOfficialsCollection(db).findOne(
+        { nppId: params.nppId, countryId },
+        { projection: { _id: 1 } }
+      ),
+    ]);
+    if (!bill) return { error: "Active bill not found in this country", status: 404 as const };
+    if (!seatedOfficial) {
+      return {
+        error: "This politician does not currently hold a legislative seat to vote on bills",
+        status: 400 as const,
+      };
+    }
     const dir = params.askDirection ?? "for";
     askLabel = `Vote ${dir.toUpperCase()} on ${(bill.title ?? "bill").slice(0, 60)}`;
     const econGap = Math.abs((npp.policies?.economic ?? 0) - (character.policies?.economic ?? 0));
@@ -199,15 +298,30 @@ export async function proposeNppDeal(
     ideologyPain = 35;
   }
 
-  const currentTurn = gameStateDoc?.currentTurn ?? 0;
+  // Deduct 1 AP atomically to prevent spam-probing deal acceptance thresholds.
+  const charged = await charactersCollection(db).findOneAndUpdate(
+    { _id: params.characterId, actions: { $gte: DEAL_PROPOSE_ACTION_COST } },
+    { $inc: { actions: -DEAL_PROPOSE_ACTION_COST } },
+    { projection: { _id: 1 } }
+  );
+  if (!charged) {
+    return {
+      error: `You need at least ${DEAL_PROPOSE_ACTION_COST} Action Point to negotiate a political deal`,
+      status: 400 as const,
+    };
+  }
+
   const evaluation = evaluateDealOffer({
     npp,
     characterId: params.characterId.toString(),
     askKind: params.askKind,
     offerKind: params.offerKind,
     ideologyPain,
-    offerMatchesInterest:
-      params.offerKind === "regional_support" || params.offerKind === "sector_policy",
+    offerMatchesInterest: computeOfferMatchesInterest({
+      offerKind: params.offerKind,
+      character,
+      npp,
+    }),
     relationshipScore: relDoc?.relationshipScore ?? 0,
     playerReliability: computePlayerDealReliability(totalKept, totalBroken),
     currentTurn,
@@ -232,6 +346,7 @@ export async function proposeNppDeal(
     offerKind: params.offerKind,
     offerLabel: params.offerLabel.trim().slice(0, 120),
     createdTurn: currentTurn,
+    createdAt: now,
     deadlineTurn: currentTurn + DEFAULT_DEAL_DEADLINE_TURNS,
     nppDelivered: false,
     playerDelivered: false,
@@ -265,13 +380,119 @@ export async function proposeNppDeal(
   };
 }
 
+async function verifyPlayerFulfillmentEvidence(
+  db: Db,
+  args: {
+    deal: NppPoliticalDeal;
+    characterId: ObjectId;
+    nppId: ObjectId;
+    nppParty: string;
+    countryId: CountryId;
+    currentTurn: number;
+  }
+): Promise<{ ok: true; spentActions: number } | { ok: false; error: string }> {
+  const sinceDate = args.deal.createdAt ?? new Date(0);
+
+  if (args.deal.offerKind === "future_bill_support") {
+    const charKey = args.characterId.toString();
+    const nppKey = `npp_${args.nppId.toString()}`;
+    const excludedBillId = ObjectId.isValid(args.deal.askTargetId)
+      ? new ObjectId(args.deal.askTargetId)
+      : null;
+    const matchBill = await billsCollection(db).findOne(
+      {
+        countryId: args.countryId,
+        ...(excludedBillId ? { _id: { $ne: excludedBillId } } : {}),
+        updatedAt: { $gte: sinceDate },
+        $and: [
+          {
+            $or: [
+              { [`votes.${charKey}`]: "for" },
+              { [`otherChamberVotes.${charKey}`]: "for" },
+              { [`overrideVotes.${charKey}`]: "for" },
+            ],
+          },
+          {
+            $or: [
+              { sponsorParty: args.nppParty },
+              { [`votes.${nppKey}`]: "for" },
+              { [`otherChamberVotes.${nppKey}`]: "for" },
+            ],
+          },
+        ],
+      },
+      { projection: { _id: 1 } }
+    );
+    if (!matchBill) {
+      return {
+        ok: false,
+        error:
+          "Vote FOR another bill alongside this politician or sponsored by their party first to verify your promise",
+      };
+    }
+    return { ok: true, spentActions: 0 };
+  }
+
+  if (args.deal.offerKind === "cabinet_consideration") {
+    const [nomination, member] = await Promise.all([
+      cabinetNominationsCollection(db).findOne(
+        {
+          countryId: args.countryId,
+          nomineeNppId: args.nppId,
+          proposedByPresidentId: args.characterId,
+          proposedAt: { $gte: sinceDate },
+        },
+        { projection: { _id: 1 } }
+      ),
+      cabinetMembersCollection(db).findOne(
+        {
+          countryId: args.countryId,
+          nppId: args.nppId,
+          $or: [
+            { appointedByCharacterId: args.characterId },
+            { appointedByPresidentId: args.characterId },
+          ],
+        },
+        { projection: { _id: 1 } }
+      ),
+    ]);
+    if (!nomination && !member) {
+      return {
+        ok: false,
+        error: "Nominate or appoint this politician to a cabinet post first to verify your promise",
+      };
+    }
+    return { ok: true, spentActions: 0 };
+  }
+
+  // regional_support / sector_policy: require a real turn advance and 2 AP commitment.
+  if (args.currentTurn <= args.deal.createdTurn) {
+    return {
+      ok: false,
+      error: "Wait until after the politician delivers on the next turn before fulfilling",
+    };
+  }
+  const charged = await charactersCollection(db).findOneAndUpdate(
+    { _id: args.characterId, actions: { $gte: DEAL_FULFILL_ACTION_COST } },
+    { $inc: { actions: -DEAL_FULFILL_ACTION_COST } },
+    { projection: { _id: 1 } }
+  );
+  if (!charged) {
+    return {
+      ok: false,
+      error: `Executing this commitment requires ${DEAL_FULFILL_ACTION_COST} Action Points`,
+    };
+  }
+  return { ok: true, spentActions: DEAL_FULFILL_ACTION_COST };
+}
+
 export async function fulfillNppDeal(db: Db, params: { characterId: ObjectId; nppId: ObjectId }) {
   const relationshipKey = `${params.characterId.toString()}_${params.nppId.toString()}`;
   const [relDoc, npp, gameStateDoc] = await Promise.all([
     nppRelationshipsCollection(db).findOne({ _id: relationshipKey }),
     nppsCollection(db).findOne(
       { _id: params.nppId },
-      { projection: { _id: 1, politicalMemory: 1 } }
+      { projection: { _id: 1, countryId: 1, party: 1 } }
     ),
     gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }),
   ]);
@@ -280,8 +501,27 @@ export async function fulfillNppDeal(db: Db, params: { characterId: ObjectId; np
   if (!relDoc?.activeDeal || relDoc.activeDeal.status !== "active") {
     return { error: "No active deal with this politician", status: 404 as const };
   }
+  if (!relDoc.activeDeal.nppDelivered) {
+    return {
+      error: "Wait for this politician to deliver their promised vote before settling this deal",
+      status: 400 as const,
+    };
+  }
 
   const currentTurn = gameStateDoc?.currentTurn ?? 0;
+  const countryId = (npp.countryId ?? "US") as CountryId;
+  const evidence = await verifyPlayerFulfillmentEvidence(db, {
+    deal: relDoc.activeDeal,
+    characterId: params.characterId,
+    nppId: params.nppId,
+    nppParty: npp.party,
+    countryId,
+    currentTurn,
+  });
+  if (!evidence.ok) {
+    return { error: evidence.error, status: 400 as const };
+  }
+
   const settlement = evaluateDealSettlement({
     deal: relDoc.activeDeal,
     characterId: params.characterId.toString(),
@@ -289,37 +529,60 @@ export async function fulfillNppDeal(db: Db, params: { characterId: ObjectId; np
     playerHonored: true,
   });
   const now = new Date();
+  const currentScore = relDoc.relationshipScore ?? 0;
+  const clampedNext = Math.max(-100, Math.min(100, currentScore + settlement.relationshipDelta));
+  const boundedDelta = clampedNext - currentScore;
 
   const updated = await nppRelationshipsCollection(db).findOneAndUpdate(
-    { _id: relationshipKey, "activeDeal.id": relDoc.activeDeal.id, "activeDeal.status": "active" },
+    {
+      _id: relationshipKey,
+      "activeDeal.id": relDoc.activeDeal.id,
+      "activeDeal.status": "active",
+      "activeDeal.nppDelivered": true,
+    },
     {
       $set: {
         "activeDeal.status": settlement.nextStatus,
         "activeDeal.playerDelivered": true,
+        lastDealSettledTurn: currentTurn,
         updatedAt: now,
       },
       $inc: {
         dealsKept: 1,
-        relationshipScore: settlement.relationshipDelta,
+        ...(boundedDelta !== 0 ? { relationshipScore: boundedDelta } : {}),
       },
     },
     { returnDocument: "after" }
   );
   if (!updated) {
+    // Refund AP if a concurrent request already settled this deal.
+    if (evidence.spentActions > 0) {
+      await charactersCollection(db).updateOne(
+        { _id: params.characterId },
+        { $inc: { actions: evidence.spentActions } }
+      );
+    }
     return { error: "Deal was already settled", status: 409 as const };
   }
 
   if (settlement.memoryEvent) {
-    const nextMemory = recordMemoryEvent(npp.politicalMemory, settlement.memoryEvent, currentTurn);
     await nppsCollection(db).updateOne(
-      { _id: npp._id },
-      { $set: { politicalMemory: nextMemory, updatedAt: now } }
+      { _id: params.nppId },
+      {
+        $push: {
+          politicalMemory: {
+            $each: [settlement.memoryEvent],
+            $slice: -NPP_MEMORY_MAX_EVENTS,
+          },
+        },
+        $set: { updatedAt: now },
+      }
     );
   }
 
   return {
     settled: true as const,
     status: settlement.nextStatus,
-    relationshipDelta: settlement.relationshipDelta,
+    relationshipDelta: boundedDelta,
   };
 }
