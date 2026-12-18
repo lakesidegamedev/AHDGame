@@ -10,8 +10,9 @@ export const LEADERSHIP_FLAVOR: Record<LeadershipRole, LeadershipFlavor> = {
   speaker_of_the_house: {
     role: "speaker_of_the_house",
     blurb:
-      "House members elect the Speaker. Eligible House bills open for a floor vote when filed, without scheduling or committee assignments by the Speaker.",
+      "House members elect the Speaker. The Speaker decides which eligible House bills open for a floor vote and which are declined.",
     responsibilities: [
+      "Decides which House bills open for a floor vote",
       "Can issue whips for their party on House votes",
       "Receives 3 extra actions per turn on top of the House seat bonus",
       "Qualifies for the 2.0 national influence tier",
@@ -22,7 +23,7 @@ export const LEADERSHIP_FLAVOR: Record<LeadershipRole, LeadershipFlavor> = {
     blurb:
       "The House Majority Leader is the second-ranking member of the majority party, responsible for marshaling votes and coordinating the party's legislative strategy. They work closely with the Speaker to move the majority's agenda through the chamber.",
     responsibilities: [
-      "Schedules legislation for floor consideration",
+      "Coordinates the House floor agenda with the Speaker",
       "Whips votes and counts support for key bills",
       "Coordinates with committee chairs on priorities",
       "Leads the majority caucus in strategy sessions",

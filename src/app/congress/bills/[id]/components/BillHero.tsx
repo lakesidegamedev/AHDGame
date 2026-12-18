@@ -239,8 +239,9 @@ export function BillHero({
 
         {bill.awaitingFloorLeadership && (
           <p className="text-body-sm text-muted">
-            Awaiting the {bill.currentChamber === "house" ? "House" : "Senate"} majority leader to
-            open the floor vote.
+            {bill.currentChamber === "house"
+              ? "Awaiting the Speaker of the House to open the floor vote."
+              : "Awaiting the Senate Majority Leader to open the floor vote."}
           </p>
         )}
         {/* At a glance */}

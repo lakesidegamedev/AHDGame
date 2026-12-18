@@ -181,6 +181,58 @@ describe("runBillLifecycle — chamberVote stages (US)", () => {
     }
   );
 
+  it.each([true, false])(
+    "%s: only auto-opens a queued House bill without a seated Speaker",
+    async (hasLeader) => {
+      const leader = new ObjectId();
+      const bill = {
+        _id: new ObjectId(),
+        countryId: "US",
+        status: "proposed",
+        floorLeadershipGate: true,
+        originChamber: "house",
+        currentChamber: "house",
+        votes: {},
+        votesFor: 0,
+        votesAgainst: 0,
+        votesAbstain: 0,
+        sponsorId: new ObjectId(),
+        coSponsors: [],
+      };
+      db.collectionMocks["bills"]!.find.mockImplementation(
+        (q: { floorLeadershipGate?: unknown; currentChamber?: string }) =>
+          cursor(q.floorLeadershipGate === true && q.currentChamber === "house" ? [bill] : [])
+      );
+      db.collectionMocks["bills"]!.bulkWrite.mockResolvedValue({
+        matchedCount: 1,
+        modifiedCount: 1,
+      });
+      db.collection("congressLeaders").findOne.mockImplementation((q: { role: string }) =>
+        Promise.resolve(
+          hasLeader && q.role === "speaker_of_the_house" ? { characterId: leader } : null
+        )
+      );
+      db.collectionMocks["electedOfficials"]!.findOne.mockResolvedValue(
+        hasLeader ? { characterId: leader } : null
+      );
+      await runBillLifecycle(db as unknown as Db, US_NATIONAL_CONFIG, NOW, 10);
+      if (hasLeader) expect(db.collectionMocks["bills"]!.bulkWrite).not.toHaveBeenCalled();
+      else
+        expect(db.collectionMocks["bills"]!.bulkWrite).toHaveBeenCalledWith([
+          expect.objectContaining({
+            updateOne: expect.objectContaining({
+              update: {
+                $set: expect.objectContaining({
+                  status: "active",
+                  votingEndsOnTurn: 34,
+                }),
+              },
+            }),
+          }),
+        ]);
+    }
+  );
+
   it("leaves an expired bill active when its votes change before the final claim", async () => {
     const voterId = new ObjectId();
     const bill = {
