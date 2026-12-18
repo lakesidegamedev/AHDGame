@@ -276,7 +276,7 @@ export function PlayerTimelineClient({ initial }: { initial?: PlayerTimelineResp
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-body-sm">
                       <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-semibold ${toneBg(tone)} ${toneText(tone)}`}
+                        className={`rounded-full px-2 py-0.5 text-body-sm font-semibold ${toneBg(tone)} ${toneText(tone)}`}
                       >
                         {t(`statuses.${item.status}`)}
                       </span>
