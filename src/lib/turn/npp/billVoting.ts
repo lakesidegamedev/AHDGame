@@ -58,7 +58,21 @@ import {
 import { resolveBillVoteField, type BillVoteField } from "@/lib/congress/billVoteField";
 import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
 import { cabinetDisciplineForParty } from "@/lib/resetCabinet/loadDiscipline";
-import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import { NPP_ENGINE_6_LEVEL, NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
+import {
+  buildPartyWingProfiles,
+  computePartyWingPushback,
+  nppWingDivergence,
+} from "@/lib/nppAutonomy/v7/rules/partyWings";
+import {
+  buildHardWhipStrainEvent,
+  computeWhipTrustContext,
+  shouldRecordHardWhipStrain,
+} from "@/lib/nppAutonomy/v7/rules/whipperTrust";
+import { dealVoteForceForBill } from "@/lib/nppAutonomy/v7/rules/nppDeals";
+import type { NppMemoryEvent } from "@/lib/db/types/npp";
+import type { NppPoliticalDeal } from "@/lib/db/types/nppInfluence";
+import { nppRelationshipsCollection } from "@/lib/db/repositories/nppRelationships";
 import { committedGoalDomains } from "@/lib/nppAutonomy/v5/rules/governingGoals";
 import {
   governmentWhipApplies,
@@ -223,7 +237,7 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
       if (!(await nppAutonomyAtLeast(db, countryId, "v1"))) continue;
       const gov = await govCol.findOne({ _id: countryId });
       if (!gov || gov.status !== "formed" || !gov.governingPartyId) continue;
-      if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL)) {
+      if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL)) {
         const party = ctx.partyByCompositeKey.get(`${countryId}:${gov.governingPartyId}`);
         const goals = gov.governingGoals?.goals;
         const governmentWhip = nppGovernmentWhipFor({
@@ -245,7 +259,7 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
       if (!opposition) continue;
       // Engine 6.11 (v6): no bloc against a government the bloc cannot defeat.
       if (
-        (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL)) &&
+        (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL)) &&
         !oppositionBlocWorthwhile(seatsByParty, [
           gov.governingPartyId,
           ...(gov.coalitionPartyIds ?? []),
@@ -266,7 +280,8 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
   for (const bill of activeBills) {
     const countryId = (bill.countryId ?? "US") as CountryId;
     if (businessCountries.has(countryId) || !hasBusinessProvision(bill.provisions)) continue;
-    if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL)) businessCountries.add(countryId);
+    if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_6_LEVEL))
+      businessCountries.add(countryId);
   }
   let stakesByNpp = new Map<string, NppBusinessStakes>();
   if (businessCountries.size > 0) {
@@ -311,9 +326,77 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
   const publications: NppBillVotePublication[] = [];
   const swayOffersByBill = await loadSwayOffersForVoting(db, activeBills);
 
+  // Engine 7 (v7): batched whipper relationships, active bill deals, and party wings.
+  // Skipped completely when no active bill sits in a v7 country (zero extra cost on v6).
+  const v7Countries = new Set<CountryId>();
+  for (const bill of activeBills) {
+    const countryId = (bill.countryId ?? "US") as CountryId;
+    if (v7Countries.has(countryId)) continue;
+    if (await nppAutonomyAtLeast(db, countryId, NPP_ENGINE_LEVEL)) {
+      v7Countries.add(countryId);
+    }
+  }
+  const wingProfiles = v7Countries.size > 0 ? buildPartyWingProfiles(ctx.allNPPs) : new Map();
+  const relScoreByPair = new Map<string, number>();
+  const activeDealByBillAndNpp = new Map<string, { relId: string; deal: NppPoliticalDeal }>();
+  if (v7Countries.size > 0) {
+    const whipperCharIds: ObjectId[] = [];
+    const seenChar = new Set<string>();
+    const v7BillIdStrs: string[] = [];
+    for (const bill of activeBills) {
+      const countryId = (bill.countryId ?? "US") as CountryId;
+      if (!v7Countries.has(countryId)) continue;
+      v7BillIdStrs.push(bill._id.toString());
+      for (const w of billWhips.get(bill._id.toString()) ?? []) {
+        const cid = w.issuedByCharacterId;
+        if (cid && !seenChar.has(cid.toString())) {
+          seenChar.add(cid.toString());
+          whipperCharIds.push(cid);
+        }
+      }
+    }
+    const relOr: Record<string, unknown>[] = [];
+    if (whipperCharIds.length > 0) relOr.push({ characterId: { $in: whipperCharIds } });
+    if (v7BillIdStrs.length > 0) {
+      relOr.push({
+        "activeDeal.status": "active",
+        "activeDeal.askKind": "bill_vote",
+        "activeDeal.askTargetId": { $in: v7BillIdStrs },
+      });
+    }
+    if (relOr.length > 0) {
+      const relDocs = await nppRelationshipsCollection(db)
+        .find(
+          { $or: relOr },
+          { projection: { _id: 1, characterId: 1, nppId: 1, relationshipScore: 1, activeDeal: 1 } }
+        )
+        .toArray();
+      for (const doc of relDocs) {
+        const pairKey = `${doc.characterId.toString()}:${doc.nppId.toString()}`;
+        relScoreByPair.set(pairKey, doc.relationshipScore ?? 0);
+        if (
+          doc.activeDeal &&
+          doc.activeDeal.status === "active" &&
+          doc.activeDeal.askKind === "bill_vote"
+        ) {
+          activeDealByBillAndNpp.set(`${doc.activeDeal.askTargetId}:${doc.nppId.toString()}`, {
+            relId: doc._id,
+            deal: doc.activeDeal,
+          });
+        }
+      }
+    }
+  }
+  const deliveredDealsByBill = new Map<string, Set<string>>();
+  const renegedDealsByBill = new Map<string, Set<string>>();
+  const voteTurn = currentTurn ?? 0;
+
   for (const bill of activeBills) {
     const votesBeforeBill = votescast;
     const billInterestVotes = new Set<string>();
+    const billMemoryEvents = new Map<string, NppMemoryEvent[]>();
+    const billDeliveredDeals = new Set<string>();
+    const billRenegedDeals = new Set<string>();
     const isOtherChamber = bill.status === "active_other";
     const isVetoOverride = bill.status === "veto_override";
     const isJPShugiinOverride = bill.status === "override_shugiin";
@@ -511,7 +594,9 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
 
       // Compute the four cross-pressure forces and the resulting verdict.
       const homeStateDemographics = stateDemographicsMap.get(npp.homeState) ?? null;
-      const { forces, donorsLabel: baseDonorsLabel } = computeCrossPressureForces(npp, bill, {
+      const isV7Bill = v7Countries.has(billCountry);
+      const wingProfile = isV7Bill ? wingProfiles.get(`${billCountry}:${npp.party}`) : undefined;
+      const baseCross = computeCrossPressureForces(npp, bill, {
         legislationType,
         homeStateDemographics,
         whips: {
@@ -528,6 +613,50 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
           caucusWhip: null,
         },
       });
+      let forces = baseCross.forces;
+      const baseDonorsLabel = baseCross.donorsLabel;
+
+      if (isV7Bill) {
+        // Engine 7: ideological party-wing pushback on own-party bills when no player caucus manages the NPP.
+        const wingPush = computePartyWingPushback({
+          npp,
+          profile: wingProfile,
+          sponsorParty: bill.sponsorParty,
+          billIdeologyForce: forces.ideology,
+          hasPlayerCaucus: !!npp.factionId,
+        });
+        if (wingPush !== 0) {
+          forces = {
+            ...forces,
+            ideology: Math.max(-100, Math.min(100, forces.ideology + wingPush)),
+          };
+        }
+
+        // Engine 7: scale whip pull by personal trust/memory with the whipper and ideological clash.
+        if (applicableWhip) {
+          const whipperIdStr = applicableWhip.issuedByCharacterId?.toString() ?? null;
+          const relScore = whipperIdStr
+            ? (relScoreByPair.get(`${whipperIdStr}:${nppIdStr}`) ?? 0)
+            : null;
+          const trust = computeWhipTrustContext({
+            npp,
+            whipDirection: applicableWhip.direction,
+            ideologyForce: forces.ideology,
+            districtForce: forces.district,
+            whipperRelationshipScore: relScore,
+            whipperCharacterId: whipperIdStr,
+            currentTurn: voteTurn,
+            wingDivergence: nppWingDivergence(npp, wingProfile),
+          });
+          forces = {
+            ...forces,
+            whip: Math.max(
+              -100,
+              Math.min(100, Math.round(forces.whip * trust.crossPressureTrustMultiplier))
+            ),
+          };
+        }
+      }
 
       if (bill.referendumConsent)
         forces.ideology = constitutionalConsentForce(bill.referendumConsent, npp.party);
@@ -629,6 +758,18 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
         if (lobbyingForce !== 0) forces.lobbying = lobbyingForce;
       }
 
+      // Engine 7: apply active reciprocal bill-vote deal after PAC sway so it is additive.
+      const activeDealEntry = isV7Bill
+        ? activeDealByBillAndNpp.get(`${bill._id.toString()}:${nppIdStr}`)
+        : undefined;
+      const dealForce = dealVoteForceForBill(activeDealEntry?.deal, bill._id.toString());
+      if (dealForce !== 0 && activeDealEntry) {
+        forces = {
+          ...forces,
+          lobbying: Math.max(-100, Math.min(100, (forces.lobbying ?? 0) + dealForce)),
+        };
+      }
+
       const rawVerdict = verdictFromForces(forces);
       // Engine 6.14 (v6): voters notice when an NPP's own companies decided
       // its vote, i.e. the verdict without the interest would differ.
@@ -637,6 +778,42 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
         verdictFromForces({ ...forces, donors: forces.donors - businessInterest }) !== rawVerdict
       ) {
         billInterestVotes.add(nppIdStr);
+        if (isV7Bill) {
+          const list = billMemoryEvents.get(nppIdStr) ?? [];
+          list.push({
+            kind: "self_interested_vote",
+            actorKind: "party",
+            actorId: npp.party,
+            weight: -6,
+            turn: voteTurn,
+            summary: `Business holdings decided vote on ${(bill.title ?? "a sector bill").slice(0, 60)}`,
+          });
+          billMemoryEvents.set(nppIdStr, list);
+        }
+      }
+
+      // Engine 7: hard whip overriding strong ideology+district opposition leaves a strain memory.
+      if (
+        isV7Bill &&
+        applicableWhip &&
+        shouldRecordHardWhipStrain({
+          mode: applicableWhip.mode ?? "hard",
+          whipDirection: applicableWhip.direction,
+          ideologyForce: forces.ideology,
+          districtForce: forces.district,
+          resolvedVote: rawVerdict,
+        })
+      ) {
+        const list = billMemoryEvents.get(nppIdStr) ?? [];
+        list.push(
+          buildHardWhipStrainEvent({
+            whipperCharacterId: applicableWhip.issuedByCharacterId?.toString() ?? null,
+            partyId: npp.party,
+            billTitle: bill.title ?? "a bill",
+            turn: voteTurn,
+          })
+        );
+        billMemoryEvents.set(nppIdStr, list);
       }
 
       // Override votes don't allow abstain (US veto override or JP Shugiin override).
@@ -646,6 +823,16 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
       }
 
       if (reconsider && vote === previousVote) continue;
+
+      // Record deal delivery only when the actual cast vote matches the promised direction.
+      if (activeDealEntry && dealForce !== 0) {
+        const promisedDir = activeDealEntry.deal.askDirection ?? "for";
+        if (vote === promisedDir) {
+          billDeliveredDeals.add(activeDealEntry.relId);
+        } else {
+          billRenegedDeals.add(activeDealEntry.relId);
+        }
+      }
       const b = bucket(officialField);
       if (reconsider) b.abstainW -= weight;
       b.updates[nppKey] = vote;
@@ -695,6 +882,12 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
       if (abstainKey) incFields[abstainKey] = b.abstainW;
     }
 
+    if (billDeliveredDeals.size > 0) {
+      deliveredDealsByBill.set(bill._id.toHexString(), billDeliveredDeals);
+    }
+    if (billRenegedDeals.size > 0) {
+      renegedDealsByBill.set(bill._id.toHexString(), billRenegedDeals);
+    }
     publications.push({
       billId: bill._id,
       status: bill.status,
@@ -703,6 +896,14 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
       incFields,
       predictions: predictionOps,
       interestNppIds: [...billInterestVotes].map((id) => new ObjectId(id)),
+      ...(billMemoryEvents.size > 0
+        ? {
+            memoryEvents: [...billMemoryEvents.entries()].map(([id, events]) => ({
+              nppId: new ObjectId(id),
+              events,
+            })),
+          }
+        : {}),
       votesCast: votescast - votesBeforeBill,
     });
   }
@@ -715,6 +916,45 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
     now,
     { staleBillIds }
   );
+
+  // Engine 7: update deal delivery status only for accepted (non-stale) bills.
+  const dealRelOps: Array<{
+    updateOne: {
+      filter: Record<string, unknown>;
+      update: Record<string, unknown>;
+    };
+  }> = [];
+  for (const [billIdHex, relIds] of deliveredDealsByBill) {
+    if (staleBillIds.has(billIdHex)) continue;
+    for (const relId of relIds) {
+      dealRelOps.push({
+        updateOne: {
+          filter: { _id: relId, "activeDeal.status": "active" },
+          update: { $set: { "activeDeal.nppDelivered": true, updatedAt: now } },
+        },
+      });
+    }
+  }
+  for (const [billIdHex, relIds] of renegedDealsByBill) {
+    if (staleBillIds.has(billIdHex)) continue;
+    for (const relId of relIds) {
+      dealRelOps.push({
+        updateOne: {
+          filter: { _id: relId, "activeDeal.status": "active" },
+          update: {
+            $set: {
+              "activeDeal.status": "expired",
+              "activeDeal.nppDelivered": false,
+              updatedAt: now,
+            },
+          },
+        },
+      });
+    }
+  }
+  if (dealRelOps.length > 0) {
+    await nppRelationshipsCollection(db).bulkWrite(dealRelOps, { ordered: false });
+  }
   if (staleBillIds.size === 0 || publicationAttempt >= 2) return published;
   const freshBills = await billsCollection(db)
     .find({

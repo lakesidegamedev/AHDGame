@@ -57,7 +57,7 @@ import { loadDomainHealth } from "./governingMetrics";
 import { nppAutonomyAtLeast } from "./featureFlag";
 import { ministerialCommitmentHolds, type GoverningGoalRecord } from "./v5/rules/governingGoals";
 import { judgeMinisterOnGoals, reshuffleThresholdMet } from "./v6/rules/ministerGoalJudgement";
-import { NPP_ENGINE_LEVEL } from "./engineVersion";
+import { NPP_ENGINE_6_LEVEL } from "./engineVersion";
 import {
   evaluateReshuffleEligibility,
   governmentKeyForReshuffle,
@@ -620,7 +620,7 @@ export async function runMinisterialGovernance(
   const standingGoals: GoverningGoalRecord[] = (await nppAutonomyAtLeast(
     db,
     countryId,
-    NPP_ENGINE_LEVEL
+    NPP_ENGINE_6_LEVEL
   ))
     ? (gov.governingGoals?.goals ?? [])
     : [];

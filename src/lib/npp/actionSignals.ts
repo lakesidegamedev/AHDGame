@@ -36,6 +36,8 @@ export interface NppRaceSignal {
   rallyEligible: boolean;
   /** Current candidate Support, 0 to 100 (50 when unset). */
   support: number;
+  /** Highest support of any other candidate in the same race, or null if unopposed. */
+  strongestRivalSupport?: number | null;
   /** Turn of the last rally on this row, if any. */
   lastRallyTurn: number | null;
 }
@@ -65,6 +67,8 @@ export interface NppContextSignals {
   partyTreasuryRatio: number | null;
   /** The race this NPP is an active candidate in; null when not running. */
   race?: NppRaceSignal | null;
+  /** NPP engine 7: enable competitiveness-weighted campaign targeting. */
+  v7CompetitiveCampaigning?: boolean;
 }
 
 export const NEUTRAL_SIGNALS: NppContextSignals = {
@@ -157,6 +161,31 @@ export async function buildNppSignalLookup(
   const candidateElectionByNpp = new Map<string, string>();
   const candidatePartyByNpp = new Map<string, string>();
   const samePartyCounts = new Map<string, number>();
+  // Track top two candidate supports per election so each candidate can read its
+  // strongest rival's support in O(1) without another query.
+  const topTwoByElection = new Map<
+    string,
+    { firstId: string; firstSupport: number; secondSupport: number | null }
+  >();
+  for (const candidate of candidates) {
+    const electionId = candidate.electionId.toString();
+    const candId = candidate._id.toString();
+    const support = Number.isFinite(candidate.support) ? (candidate.support as number) : 50;
+    const entry = topTwoByElection.get(electionId);
+    if (!entry) {
+      topTwoByElection.set(electionId, {
+        firstId: candId,
+        firstSupport: support,
+        secondSupport: null,
+      });
+    } else if (support > entry.firstSupport) {
+      entry.secondSupport = entry.firstSupport;
+      entry.firstSupport = support;
+      entry.firstId = candId;
+    } else if (entry.secondSupport == null || support > entry.secondSupport) {
+      entry.secondSupport = support;
+    }
+  }
   for (const candidate of candidates) {
     if (!candidate.nppId) continue;
     const nppId = (candidate.nppId as ObjectId).toString();
@@ -165,11 +194,19 @@ export async function buildNppSignalLookup(
     candidatePartyByNpp.set(nppId, candidate.party);
     const election = electionsById.get(electionId);
     if (election?.electionType) {
+      const ownSupport = Number.isFinite(candidate.support) ? (candidate.support as number) : 50;
+      const topTwo = topTwoByElection.get(electionId);
+      const strongestRivalSupport = topTwo
+        ? topTwo.firstId === candidate._id.toString()
+          ? topTwo.secondSupport
+          : topTwo.firstSupport
+        : null;
       raceByNpp.set(nppId, {
         candidateRowId: candidate._id,
         electionType: election.electionType,
         rallyEligible: election.status === "active" && isCampaignEligibleElection(election),
-        support: Number.isFinite(candidate.support) ? (candidate.support as number) : 50,
+        support: ownSupport,
+        strongestRivalSupport,
         lastRallyTurn: Number.isFinite(candidate.lastRallyTurn)
           ? (candidate.lastRallyTurn as number)
           : null,

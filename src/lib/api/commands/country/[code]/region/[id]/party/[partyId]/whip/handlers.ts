@@ -338,6 +338,7 @@ export async function POST(request: Request, { params }: RouteParams) {
             legislationType,
             stateDemographicsByState,
             currentTurn: gameStateDoc?.currentTurn ?? 0,
+            whipperCharacterId: characterId,
           },
           mode,
           whipStatecraftBonus
@@ -380,6 +381,7 @@ export async function POST(request: Request, { params }: RouteParams) {
             legislationType,
             stateDemographicsByState,
             currentTurn: gameStateDoc?.currentTurn ?? 0,
+            whipperCharacterId: characterId,
           },
           mode,
           whipStatecraftBonus

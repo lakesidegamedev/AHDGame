@@ -71,6 +71,7 @@ import {
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 import { existingPlantGrowthStep, existingPlantGrowthUnits } from "./rules/existingPlantGrowth";
+import { computeV7ShortageScaling } from "@/lib/nppAutonomy/v7/rules/smarterCorporations";
 import { sizeShortageGrowthFinance } from "@/lib/turn/npp/rules/shortageGrowthFinance";
 import { growthEvidenceGate } from "./rules/growthEvidenceGate";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
@@ -431,10 +432,22 @@ export function decideNppCapacityReinvestment({
       const challengerPull = autopilot
         ? 1
         : Math.max(1, ctx.challengerBoostOf?.(sector.sectorType, corp._id.toString()) ?? 1);
+      // Engine 7 (v7): break shortage stalls on sold-out unsaturated plants by
+      // scaling existing-site growth steps and surplus deployment cleanly within
+      // existing order and queue caps.
+      const v7Shortage = ctx.engineSeven
+        ? computeV7ShortageScaling({
+            peakShortageScore: peakStateShortage,
+            fillRate: fill,
+            isSaturated: isMarketSaturated(placementSignals?.marketSaturationOf?.(sector)),
+            autopilot,
+            hasNoEnterableMarket: false,
+          })
+        : { active: false, stepMultiplier: 1, deployFractionBonus: 0 };
       const growthBudgetLocal = autopilot
         ? autopilotCapexBudgetTurn * AUTOPILOT_CAPEX_SIZING_SLACK
         : Math.max(0, cashLocal - effectiveCashFloor) *
-          Math.min(1, NPP_GROWTH_DEPLOY_FRACTION * challengerPull);
+          Math.min(1, NPP_GROWTH_DEPLOY_FRACTION * challengerPull + v7Shortage.deployFractionBonus);
       // Demand anchor: grow by at most this share of proven throughput a turn
       // (at least one unit for demand-side sectors), not the whole treasury
       // at once. Extraction growth is additionally scaled by finite deposit
@@ -442,7 +455,7 @@ export function decideNppCapacityReinvestment({
       // support one.
       const growthStepOfRun = autopilot
         ? AUTOPILOT_GROWTH_STEP_OF_RUN
-        : Math.min(1, NPP_GROWTH_MAX_STEP_OF_RUN * challengerPull);
+        : Math.min(1, NPP_GROWTH_MAX_STEP_OF_RUN * challengerPull * v7Shortage.stepMultiplier);
       const growthStepUnits =
         sector.sectorType === "extraction"
           ? extractionDemandBoundUnits(
