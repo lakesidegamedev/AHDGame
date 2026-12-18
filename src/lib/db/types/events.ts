@@ -97,6 +97,19 @@ export interface EventDefinitionOption {
   outcomeTable?: OutcomeTier[];
 }
 
+export type EventDeciderRole =
+  | "executive"
+  | "foreign"
+  | "finance"
+  | "health"
+  | "defense"
+  | "energy"
+  | "justice"
+  | "interior"
+  | "education"
+  | "commerce"
+  | "labor";
+
 export interface EventDefinition {
   _id: ObjectId;
   kind: string;
@@ -149,12 +162,11 @@ export interface EventDefinition {
    */
   broadcast?: "country" | "global";
   /**
-   * Country-scope definitions only. Marks the resolve route to authorize the
-   * character currently holding the country's national executive office
-   * rather than the offer's `scopeId` (which is the countryId for scope
-   * "country"). No other decider roles exist in v1.
+   * Country-scope definitions only. Marks the office responsible for deciding the
+   * event (minister matching the portfolio when filled by a character, falling
+   * back to the country's national executive when vacant).
    */
-  deciderRole?: "executive";
+  deciderRole?: EventDeciderRole;
   /** Country-scope only. Absent = admin-trigger-only (Phase 0 behavior), unchanged. */
   schedule?: EventSchedule;
   approvedBy?: ObjectId;

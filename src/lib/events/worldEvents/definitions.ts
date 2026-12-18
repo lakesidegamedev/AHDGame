@@ -99,7 +99,7 @@ export const WORLD_EVENT_SEED_DEFINITIONS: Omit<
     baseWeight: 8,
     cooldownTurnsMin: 20,
     cooldownTurnsMax: 36,
-    deciderRole: "executive",
+    deciderRole: "finance",
     defaultOptionId: "steady",
     options: [
       {
@@ -138,7 +138,7 @@ export const WORLD_EVENT_SEED_DEFINITIONS: Omit<
     baseWeight: 8,
     cooldownTurnsMin: 16,
     cooldownTurnsMax: 32,
-    deciderRole: "executive",
+    deciderRole: "health",
     defaultOptionId: "acknowledge",
     options: [
       {
@@ -212,7 +212,7 @@ export const WORLD_EVENT_SEED_DEFINITIONS: Omit<
     baseWeight: 8,
     cooldownTurnsMin: 8,
     cooldownTurnsMax: 20,
-    deciderRole: "executive",
+    deciderRole: "foreign",
     defaultOptionId: "standard",
     options: [
       { id: "lavish", label: "Host lavishly", description: "A full state occasion." },
@@ -237,7 +237,7 @@ export const WORLD_EVENT_SEED_DEFINITIONS: Omit<
     baseWeight: 8,
     cooldownTurnsMin: 10,
     cooldownTurnsMax: 24,
-    deciderRole: "executive",
+    deciderRole: "foreign",
     defaultOptionId: "moderate",
     options: [
       {
@@ -401,7 +401,7 @@ export const WORLD_EVENT_SEED_DEFINITIONS: Omit<
     baseWeight: 8,
     cooldownTurnsMin: 96,
     cooldownTurnsMax: 200,
-    deciderRole: "executive",
+    deciderRole: "defense",
     defaultOptionId: "downplay",
     options: [
       {
@@ -437,7 +437,7 @@ export const WORLD_EVENT_SEED_DEFINITIONS: Omit<
     baseWeight: 8,
     cooldownTurnsMin: 150,
     cooldownTurnsMax: 300,
-    deciderRole: "executive",
+    deciderRole: "foreign",
     defaultOptionId: "moscow",
     options: [
       {
@@ -473,7 +473,7 @@ export const WORLD_EVENT_SEED_DEFINITIONS: Omit<
     baseWeight: 8,
     cooldownTurnsMin: 150,
     cooldownTurnsMax: 300,
-    deciderRole: "executive",
+    deciderRole: "defense",
     defaultOptionId: "cede",
     options: [
       {
@@ -509,7 +509,7 @@ export const WORLD_EVENT_SEED_DEFINITIONS: Omit<
     baseWeight: 8,
     cooldownTurnsMin: 150,
     cooldownTurnsMax: 288,
-    deciderRole: "executive",
+    deciderRole: "energy",
     defaultOptionId: "ride",
     options: [
       {
@@ -544,7 +544,7 @@ export const WORLD_EVENT_SEED_DEFINITIONS: Omit<
     baseWeight: 8,
     cooldownTurnsMin: 200,
     cooldownTurnsMax: 350,
-    deciderRole: "executive",
+    deciderRole: "foreign",
     defaultOptionId: "decline",
     options: [
       {
@@ -586,7 +586,7 @@ export const WORLD_EVENT_SEED_DEFINITIONS: Omit<
     baseWeight: 10,
     cooldownTurnsMin: 10,
     cooldownTurnsMax: 24,
-    deciderRole: "executive",
+    deciderRole: "finance",
     defaultOptionId: "calm",
     options: [
       {
@@ -622,7 +622,7 @@ export const WORLD_EVENT_SEED_DEFINITIONS: Omit<
     baseWeight: 8,
     cooldownTurnsMin: 16,
     cooldownTurnsMax: 32,
-    deciderRole: "executive",
+    deciderRole: "finance",
     defaultOptionId: "standBy",
     options: [
       {
@@ -657,7 +657,7 @@ export const WORLD_EVENT_SEED_DEFINITIONS: Omit<
     baseWeight: 8,
     cooldownTurnsMin: 36,
     cooldownTurnsMax: 60,
-    deciderRole: "executive",
+    deciderRole: "defense",
     defaultOptionId: "drills",
     options: [
       {
