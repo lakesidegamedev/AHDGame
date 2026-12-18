@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Search, X } from "lucide-react";
 import { ProfilePictureUpload } from "@/components/ProfilePictureUpload";
 import { ProfileHeaderImageUpload } from "@/components/ProfileHeaderImageUpload";
+import { ProfileBorderPicker } from "@/components/settings/ProfileBorderPicker";
 
 import { SectionIcon, MessageBanner } from "./components/shared";
 
@@ -183,7 +184,7 @@ export function renderSettingsPageContentView(context: SettingsPageContentViewCo
                     bucket.id === "game" &&
                     !!effectiveCharacter &&
                     (!normalizedSearch ||
-                      "profile avatar photo header image recommendations".includes(
+                      "profile avatar photo header image border frame recommendations".includes(
                         normalizedSearch
                       ));
                   const bucketContainsActive =
@@ -269,6 +270,14 @@ export function renderSettingsPageContentView(context: SettingsPageContentViewCo
                                 </p>
                               </div>
                             </div>
+                            {(!normalizedSearch || "border frame".includes(normalizedSearch)) && (
+                              <div className="mt-5 border-t border-card-border pt-4">
+                                <ProfileBorderPicker
+                                  previewUrl={effectiveCharacter.avatarUrl}
+                                  previewName={effectiveCharacter.name}
+                                />
+                              </div>
+                            )}
                           </div>
                         )}
 
