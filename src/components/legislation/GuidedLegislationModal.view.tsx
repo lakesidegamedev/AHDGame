@@ -6,6 +6,8 @@ import { OptionLeanBadges, TaxLeanBadges } from "./LegislationLeanBadges";
 import { changeClass, metricDirectionClass, money } from "./guidedLegislationFormat";
 
 import type { CountryId } from "@/lib/constants/countriesCore";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
+import { formatLocalAmount } from "@/lib/utils/formatters";
 
 import {
   BILL_PROPOSE_ACTION_COST,
@@ -129,6 +131,7 @@ export function renderGuidedLegislationModalView(
     taxEstimate,
     taxRate,
     taxRateValid,
+    taxRevenueDelta,
     title,
   } = context;
 
@@ -648,6 +651,22 @@ export function renderGuidedLegislationModalView(
                       </label>
                     </div>
                   </div>
+                  {taxRate !== "" &&
+                    Number.isFinite(taxRate) &&
+                    taxRevenueDelta != null &&
+                    taxRate !== taxEstimate.currentRate && (
+                      <p
+                        data-testid="tax-revenue-preview"
+                        className={`text-body font-medium ${taxRevenueDelta > 0 ? "text-success" : "text-error"}`}
+                      >
+                        Projected annual revenue change: {taxRevenueDelta > 0 ? "+" : "−"}
+                        {formatLocalAmount(
+                          Math.abs(taxRevenueDelta),
+                          COUNTRY_CURRENCY_MAP[countryId]
+                        )}
+                        /yr
+                      </p>
+                    )}
                   {taxRate !== "" && Number.isFinite(taxRate) && (
                     <TaxLeanBadges estimate={taxEstimate} rate={taxRate} countryId={countryId} />
                   )}
@@ -850,6 +869,19 @@ export function renderGuidedLegislationModalView(
                       <p className="mt-2 text-body">
                         Current rate {taxEstimate.currentRate}% → proposed rate {taxRate}%
                       </p>
+                      {taxRevenueDelta != null && taxRevenueDelta !== 0 ? (
+                        <p
+                          data-testid="tax-revenue-preview"
+                          className={`mt-1 text-body font-medium ${taxRevenueDelta > 0 ? "text-success" : "text-error"}`}
+                        >
+                          Projected annual revenue change: {taxRevenueDelta > 0 ? "+" : "−"}
+                          {formatLocalAmount(
+                            Math.abs(taxRevenueDelta),
+                            COUNTRY_CURRENCY_MAP[countryId]
+                          )}
+                          /yr
+                        </p>
+                      ) : null}
                     </div>
                   ) : null}
                   <div className="flex gap-2">
