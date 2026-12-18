@@ -5,13 +5,18 @@ import { useRouter } from "next/navigation";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { toneBg, toneBorder, toneForDelta, toneText } from "@/lib/ui/tone";
 
+type DealAskKind = "bill_vote" | "endorsement" | "primary_withdraw";
+type DealOfferKind =
+  "future_bill_support" | "regional_support" | "sector_policy" | "cabinet_consideration";
+
 interface DealsView {
   enabled: boolean;
   currentTurn: number;
   activeDeal: {
     id: string;
+    askKind?: DealAskKind;
     askLabel: string;
-    offerKind?: string;
+    offerKind?: DealOfferKind;
     offerLabel: string;
     deadlineTurn: number;
     nppDelivered: boolean;
@@ -22,16 +27,30 @@ interface DealsView {
   maxActiveDeals: number;
   reliability: { score: number; kept: number; broken: number };
   eligibleBills: { id: string; title: string }[];
+  eligibleEndorsements?: { id: string; label: string }[];
+  eligiblePrimaryWithdrawals?: { id: string; label: string }[];
+}
+
+function defaultAskSelection(data: DealsView): { kind: DealAskKind; targetId: string } {
+  if (data.eligibleBills.length > 0) {
+    return { kind: "bill_vote", targetId: data.eligibleBills[0].id };
+  }
+  if ((data.eligibleEndorsements?.length ?? 0) > 0) {
+    return { kind: "endorsement", targetId: data.eligibleEndorsements![0].id };
+  }
+  if ((data.eligiblePrimaryWithdrawals?.length ?? 0) > 0) {
+    return { kind: "primary_withdraw", targetId: data.eligiblePrimaryWithdrawals![0].id };
+  }
+  return { kind: "bill_vote", targetId: "" };
 }
 
 export function NppDealsPanel({ nppId, nppName }: { nppId: string; nppName: string }) {
   const router = useRouter();
   const [view, setView] = useState<DealsView | null>(null);
-  const [askBillId, setAskBillId] = useState("");
+  const [askKind, setAskKind] = useState<DealAskKind>("bill_vote");
+  const [askTargetId, setAskTargetId] = useState("");
   const [askDirection, setAskDirection] = useState<"for" | "against">("for");
-  const [offerKind, setOfferKind] = useState<
-    "future_bill_support" | "regional_support" | "sector_policy" | "cabinet_consideration"
-  >("regional_support");
+  const [offerKind, setOfferKind] = useState<DealOfferKind>("regional_support");
   const [offerLabel, setOfferLabel] = useState("Back regional infrastructure and party support");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
@@ -41,8 +60,10 @@ export function NppDealsPanel({ nppId, nppName }: { nppId: string; nppName: stri
     if (!res.ok) return;
     const data = (await res.json()) as DealsView;
     setView(data);
-    if (!askBillId && data.eligibleBills.length > 0) {
-      setAskBillId(data.eligibleBills[0].id);
+    if (!askTargetId) {
+      const next = defaultAskSelection(data);
+      setAskKind(next.kind);
+      setAskTargetId(next.targetId);
     }
   }
 
@@ -53,7 +74,9 @@ export function NppDealsPanel({ nppId, nppName }: { nppId: string; nppName: stri
       .then((data) => {
         if (cancelled || !data) return;
         setView(data);
-        setAskBillId((prev) => (prev ? prev : (data.eligibleBills[0]?.id ?? "")));
+        const next = defaultAskSelection(data);
+        setAskKind(next.kind);
+        setAskTargetId((prev) => (prev ? prev : next.targetId));
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -70,8 +93,26 @@ export function NppDealsPanel({ nppId, nppName }: { nppId: string; nppName: stri
 
   if (!view || !view.enabled) return null;
 
+  const eligibleEndorsements = view.eligibleEndorsements ?? [];
+  const eligiblePrimaryWithdrawals = view.eligiblePrimaryWithdrawals ?? [];
+  const hasAnyEligibleAsk =
+    view.eligibleBills.length > 0 ||
+    eligibleEndorsements.length > 0 ||
+    eligiblePrimaryWithdrawals.length > 0;
+
+  function handleAskKindChange(nextKind: DealAskKind) {
+    setAskKind(nextKind);
+    if (nextKind === "bill_vote") {
+      setAskTargetId(view?.eligibleBills[0]?.id ?? "");
+    } else if (nextKind === "endorsement") {
+      setAskTargetId(eligibleEndorsements[0]?.id ?? "");
+    } else {
+      setAskTargetId(eligiblePrimaryWithdrawals[0]?.id ?? "");
+    }
+  }
+
   async function submitProposal() {
-    if (!askBillId || !offerLabel.trim()) return;
+    if (!askTargetId || !offerLabel.trim()) return;
     setBusy(true);
     setFeedback(null);
     try {
@@ -80,9 +121,9 @@ export function NppDealsPanel({ nppId, nppName }: { nppId: string; nppName: stri
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "propose_deal",
-          askKind: "bill_vote",
-          askTargetId: askBillId,
-          askDirection,
+          askKind,
+          askTargetId,
+          ...(askKind === "bill_vote" ? { askDirection } : {}),
           offerKind,
           offerLabel: offerLabel.trim(),
         }),
@@ -131,6 +172,13 @@ export function NppDealsPanel({ nppId, nppName }: { nppId: string; nppName: stri
     }
   }
 
+  const currentOptions =
+    askKind === "bill_vote"
+      ? view.eligibleBills.map((b) => ({ id: b.id, label: b.title }))
+      : askKind === "endorsement"
+        ? eligibleEndorsements
+        : eligiblePrimaryWithdrawals;
+
   return (
     <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -152,7 +200,7 @@ export function NppDealsPanel({ nppId, nppName }: { nppId: string; nppName: stri
             Deadline: Turn {view.activeDeal.deadlineTurn} (
             {view.activeDeal.nppDelivered
               ? "NPP delivered; verify your end to settle"
-              : "Awaiting NPP vote"}
+              : "Awaiting NPP delivery"}
             )
           </p>
           <button
@@ -169,33 +217,50 @@ export function NppDealsPanel({ nppId, nppName }: { nppId: string; nppName: stri
                 : "Deliver backing (2 AP)"}
           </button>
         </div>
-      ) : view.eligibleBills.length > 0 ? (
+      ) : hasAnyEligibleAsk ? (
         <div className="space-y-3 text-body-sm">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <select
-              value={askBillId}
-              onChange={(e) => setAskBillId(e.target.value)}
-              className="sm:col-span-2 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-foreground"
+              value={askKind}
+              onChange={(e) => handleAskKindChange(e.target.value as DealAskKind)}
+              className="rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-foreground"
             >
-              {view.eligibleBills.map((bill) => (
-                <option key={bill.id} value={bill.id}>
-                  {bill.title}
+              <option value="bill_vote" disabled={view.eligibleBills.length === 0}>
+                Ask for bill vote ({view.eligibleBills.length})
+              </option>
+              <option value="endorsement" disabled={eligibleEndorsements.length === 0}>
+                Ask for campaign endorsement ({eligibleEndorsements.length})
+              </option>
+              <option value="primary_withdraw" disabled={eligiblePrimaryWithdrawals.length === 0}>
+                Ask for primary withdrawal ({eligiblePrimaryWithdrawals.length})
+              </option>
+            </select>
+            <select
+              value={askTargetId}
+              onChange={(e) => setAskTargetId(e.target.value)}
+              className={`${askKind === "bill_vote" ? "sm:col-span-1" : "sm:col-span-2"} rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-foreground`}
+            >
+              {currentOptions.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
                 </option>
               ))}
             </select>
-            <select
-              value={askDirection}
-              onChange={(e) => setAskDirection(e.target.value as "for" | "against")}
-              className="rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-foreground"
-            >
-              <option value="for">Ask for AYE vote</option>
-              <option value="against">Ask for NAY vote</option>
-            </select>
+            {askKind === "bill_vote" && (
+              <select
+                value={askDirection}
+                onChange={(e) => setAskDirection(e.target.value as "for" | "against")}
+                className="rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-foreground"
+              >
+                <option value="for">Ask for AYE vote</option>
+                <option value="against">Ask for NAY vote</option>
+              </select>
+            )}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <select
               value={offerKind}
-              onChange={(e) => setOfferKind(e.target.value as typeof offerKind)}
+              onChange={(e) => setOfferKind(e.target.value as DealOfferKind)}
               className="rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-foreground"
             >
               <option value="regional_support">Offer regional support</option>
@@ -214,7 +279,7 @@ export function NppDealsPanel({ nppId, nppName }: { nppId: string; nppName: stri
           </div>
           <button
             type="button"
-            disabled={busy || view.openDealCount >= view.maxActiveDeals}
+            disabled={busy || !askTargetId || view.openDealCount >= view.maxActiveDeals}
             onClick={() => void submitProposal()}
             className="rounded-md border border-cyan-500/60 bg-cyan-500/15 px-4 py-2 font-semibold text-cyan-100 hover:bg-cyan-500/25 disabled:opacity-50"
           >
@@ -223,7 +288,7 @@ export function NppDealsPanel({ nppId, nppName }: { nppId: string; nppName: stri
         </div>
       ) : (
         <p className="text-body-sm text-zinc-500">
-          No open legislative bills available for a bill-vote deal right now.
+          No open bills, active campaigns, or shared primaries are available for a deal right now.
         </p>
       )}
 
