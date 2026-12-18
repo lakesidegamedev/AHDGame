@@ -323,7 +323,49 @@ export const UK_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
         higherIsBetter: true,
       },
     ],
-    comingSoon: true,
+    tierSetting: {
+      name: "Diplomatic & Trade Posture",
+      description:
+        "Set Foreign Office priorities. Commercial outreach accelerates growth while raising living-cost pressure; supply-chain diplomacy eases cost of living at some growth cost.",
+      defaultTier: "balanced",
+      options: [
+        {
+          id: "commercial",
+          label: "Commercial Outreach",
+          description:
+            "Prioritise export promotion and bilateral trade pacts. Raises GDP growth with mild upward cost-of-living pressure.",
+          effects: { gdpGrowth: 0.02, costOfLiving: 0.01 },
+        },
+        {
+          id: "balanced",
+          label: "Balanced",
+          description:
+            "Pragmatic diplomatic posture across allies and partners. No additional metric effects.",
+          effects: {},
+        },
+        {
+          id: "supply_relief",
+          label: "Supply-Chain Relief",
+          description:
+            "Focus diplomatic missions on import corridors and commodity access, easing cost of living with a slight drag on export growth.",
+          effects: { costOfLiving: -0.02, gdpGrowth: -0.01 },
+        },
+      ],
+    },
+    regionalTarget: {
+      name: "Regional Export & Investment Mission",
+      description:
+        "Direct Foreign Office trade envoys and inward investment promotion to one nation or region.",
+      effects: { gdpGrowth: 0.04 },
+    },
+    emergency: {
+      name: "Crisis Diplomacy & Supply Response",
+      description:
+        "Activate emergency diplomatic and supply-corridor coordination for a target region, lifting output and easing local cost pressures.",
+      cost: 1,
+      duration: 24,
+      effects: { gdpGrowth: 0.05, costOfLiving: -0.04 },
+    },
   },
 
   // ── 3. Home Secretary ─────────────────────────────────────────────────────

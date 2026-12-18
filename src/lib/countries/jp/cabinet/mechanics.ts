@@ -168,8 +168,58 @@ export const JP_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
         higherIsBetter: true,
       },
     ],
-    regionalMetrics: [],
-    comingSoon: true,
+    regionalMetrics: [
+      {
+        category: "economic",
+        metricId: "gdpGrowth",
+        label: "GDP Growth",
+        format: "percent",
+        higherIsBetter: true,
+      },
+    ],
+    tierSetting: {
+      name: "Diplomatic & Trade Posture",
+      description:
+        "Set the Ministry of Foreign Affairs' international stance. Export-first diplomacy boosts growth; open multilateralism strengthens governance transparency.",
+      defaultTier: "balanced",
+      options: [
+        {
+          id: "mercantile",
+          label: "Export-First",
+          description:
+            "Prioritize commercial treaties and export corridors. Boosts GDP growth with modest diplomatic rigidity.",
+          effects: { gdpGrowth: 0.02, governmentTransparency: -0.01 },
+        },
+        {
+          id: "balanced",
+          label: "Balanced",
+          description:
+            "Balanced bilateral and multilateral engagement. No additional metric effects.",
+          effects: {},
+        },
+        {
+          id: "multilateral",
+          label: "Multilateral",
+          description:
+            "Deepen treaty commitments and transparency cooperation. Boosts government transparency with slower commercial concessions.",
+          effects: { governmentTransparency: 0.02, gdpGrowth: -0.01 },
+        },
+      ],
+    },
+    regionalTarget: {
+      name: "Prefectural Export Mission",
+      description:
+        "Direct diplomatic trade promotion and overseas buyer missions toward one region to stimulate growth.",
+      effects: { gdpGrowth: 0.04 },
+    },
+    emergency: {
+      name: "Diplomatic & Trade Crisis Response",
+      description:
+        "Deploy emergency diplomatic channels and supply-chain coordination to stabilize regional commerce and public confidence.",
+      cost: 1,
+      duration: 24,
+      effects: { gdpGrowth: 0.05, governmentTransparency: 0.04 },
+    },
   },
 
   justice_minister: {
