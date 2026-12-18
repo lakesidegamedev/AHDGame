@@ -11,8 +11,8 @@ import {
   refreshNotificationSummaryIfStale,
 } from "./summaryService";
 
-vi.mock("@/lib/ai/deepseekClient", () => ({
-  callDeepSeekChat: vi.fn(),
+vi.mock("@/lib/ai/ollamaClient", () => ({
+  callOllamaChat: vi.fn(),
   parseJsonObjectFromText: (text: string) => {
     try {
       return JSON.parse(text) as Record<string, unknown>;
@@ -46,8 +46,8 @@ describe("summaryService", () => {
     ).toBe(false);
   });
 
-  it("skips DeepSeek when there are fewer than 3 unread items and resets timer for 6h", async () => {
-    const { callDeepSeekChat } = await import("@/lib/ai/deepseekClient");
+  it("skips Ollama Cloud when there are fewer than 3 unread items and resets timer for 6h", async () => {
+    const { callOllamaChat } = await import("@/lib/ai/ollamaClient");
     const db = createMockDb();
     const userId = new ObjectId();
     const now = new Date("2026-12-18T12:00:00Z");
@@ -77,15 +77,15 @@ describe("summaryService", () => {
       reason: "login",
     });
 
-    expect(callDeepSeekChat).not.toHaveBeenCalled();
+    expect(callOllamaChat).not.toHaveBeenCalled();
     expect(result).not.toBeNull();
     expect(result?.model).toBe("local");
     expect(result?.actionCount).toBe(1);
     expect(result?.nextRefreshAt.getTime()).toBe(now.getTime() + SUMMARY_REFRESH_INTERVAL_MS);
   });
 
-  it("skips DeepSeek when source fingerprint is unchanged and only resets the 6h timer", async () => {
-    const { callDeepSeekChat } = await import("@/lib/ai/deepseekClient");
+  it("skips Ollama Cloud when source fingerprint is unchanged and only resets the 6h timer", async () => {
+    const { callOllamaChat } = await import("@/lib/ai/ollamaClient");
     const db = createMockDb();
     const userId = new ObjectId();
     const now = new Date("2026-12-18T12:00:00Z");
@@ -119,18 +119,18 @@ describe("summaryService", () => {
       reason: "cron",
     });
 
-    expect(callDeepSeekChat).not.toHaveBeenCalled();
+    expect(callOllamaChat).not.toHaveBeenCalled();
     expect(result?.nextRefreshAt.getTime()).toBe(now.getTime() + SUMMARY_REFRESH_INTERVAL_MS);
   });
 
-  it("calls DeepSeek for 3+ unread alerts and strips any em/en dashes from output", async () => {
-    const { callDeepSeekChat } = await import("@/lib/ai/deepseekClient");
-    vi.mocked(callDeepSeekChat).mockResolvedValue({
+  it("calls Ollama Cloud for 3+ unread alerts and strips any em/en dashes from output", async () => {
+    const { callOllamaChat } = await import("@/lib/ai/ollamaClient");
+    vi.mocked(callOllamaChat).mockResolvedValue({
       content: JSON.stringify({
         headline: "Two votes open \u2014 act soon",
         bullets: ["Vote on Tax Bill \u2013 closes soon", "3 corporate bond updates"],
       }),
-      model: "deepseek-chat",
+      model: "deepseek-v4.1-flash:1214",
       promptTokens: 80,
       completionTokens: 40,
     });
@@ -181,8 +181,8 @@ describe("summaryService", () => {
       reason: "login",
     });
 
-    expect(callDeepSeekChat).toHaveBeenCalledOnce();
-    expect(result?.model).toBe("deepseek-chat");
+    expect(callOllamaChat).toHaveBeenCalledOnce();
+    expect(result?.model).toBe("deepseek-v4.1-flash:1214");
     expect(result?.headline).not.toContain("\u2014");
     expect(result?.bullets[0]).not.toContain("\u2013");
     expect(result?.nextRefreshAt.getTime()).toBe(now.getTime() + SUMMARY_REFRESH_INTERVAL_MS);

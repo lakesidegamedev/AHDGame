@@ -56,7 +56,7 @@ export const servicesConfig = {
   seedSecret: () => process.env.SEED_SECRET,
   cfOriginSecret: () => process.env.CF_ORIGIN_SECRET,
 
-  deepseekApiKey: () => process.env.DEEPSEEK_API_KEY?.trim() || undefined,
-  deepseekBaseUrl: () => process.env.DEEPSEEK_BASE_URL?.trim() || "https://api.deepseek.com",
-  deepseekSummaryModel: () => process.env.DEEPSEEK_SUMMARY_MODEL?.trim() || "deepseek-chat",
+  ollamaApiKey: () => process.env.OLLAMA_API_KEY?.trim() || undefined,
+  ollamaBaseUrl: () => process.env.OLLAMA_BASE_URL?.trim() || "https://ollama.com/v1",
+  ollamaSummaryModel: () => process.env.OLLAMA_SUMMARY_MODEL?.trim() || "deepseek-v4.1-flash:1214",
 } as const;

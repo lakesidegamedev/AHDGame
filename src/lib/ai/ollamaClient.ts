@@ -1,48 +1,49 @@
 import { servicesConfig } from "@/lib/config/services";
 
-export interface DeepSeekChatMessage {
+export interface OllamaChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
 }
 
-export interface DeepSeekCompletionOptions {
-  messages: DeepSeekChatMessage[];
+export interface OllamaCompletionOptions {
+  messages: OllamaChatMessage[];
   model?: string;
   maxTokens?: number;
   temperature?: number;
   timeoutMs?: number;
 }
 
-export interface DeepSeekCompletionResult {
+export interface OllamaCompletionResult {
   content: string;
   model: string;
   promptTokens: number;
   completionTokens: number;
 }
 
-function normalizedBaseUrl(raw: string): string {
-  return raw.endsWith("/") ? raw.slice(0, -1) : raw;
+function chatCompletionsEndpoint(rawBaseUrl: string): string {
+  const trimmed = rawBaseUrl.endsWith("/") ? rawBaseUrl.slice(0, -1) : rawBaseUrl;
+  return trimmed.endsWith("/v1") ? `${trimmed}/chat/completions` : `${trimmed}/v1/chat/completions`;
 }
 
 /**
- * Calls DeepSeek's OpenAI-compatible chat completions endpoint with strict
- * timeouts and token bounds. Returns null when unconfigured or on failure so
- * callers can fall back cheaply without interrupting requests.
+ * Calls Ollama Cloud's OpenAI-compatible chat completions endpoint (same
+ * provider used by Andy) with strict timeouts and token bounds. Returns null
+ * when unconfigured or on failure so callers fall back cleanly.
  */
-export async function callDeepSeekChat(
-  options: DeepSeekCompletionOptions
-): Promise<DeepSeekCompletionResult | null> {
-  const apiKey = servicesConfig.deepseekApiKey();
+export async function callOllamaChat(
+  options: OllamaCompletionOptions
+): Promise<OllamaCompletionResult | null> {
+  const apiKey = servicesConfig.ollamaApiKey();
   if (!apiKey) return null;
 
-  const baseUrl = normalizedBaseUrl(servicesConfig.deepseekBaseUrl());
-  const model = options.model ?? servicesConfig.deepseekSummaryModel();
-  const timeoutMs = options.timeoutMs ?? 8000;
+  const endpoint = chatCompletionsEndpoint(servicesConfig.ollamaBaseUrl());
+  const model = options.model ?? servicesConfig.ollamaSummaryModel();
+  const timeoutMs = options.timeoutMs ?? 12000;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const response = await fetch(`${baseUrl}/v1/chat/completions`, {
+    const response = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -53,6 +54,9 @@ export async function callDeepSeekChat(
         messages: options.messages,
         max_tokens: options.maxTokens ?? 220,
         temperature: options.temperature ?? 0.2,
+        reasoning_effort: "none",
+        stream: false,
+        response_format: { type: "json_object" },
       }),
       signal: controller.signal,
     });

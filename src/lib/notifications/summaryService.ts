@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import { callDeepSeekChat, parseJsonObjectFromText } from "@/lib/ai/deepseekClient";
+import { callOllamaChat, parseJsonObjectFromText } from "@/lib/ai/ollamaClient";
 import { notificationsCollection } from "@/lib/db/repositories/notifications";
 import { usersCollection } from "@/lib/db/repositories/users";
 import type { Notification } from "@/lib/db/types/notifications";
@@ -158,7 +158,7 @@ export function buildDeterministicNotificationSummary(
   };
 }
 
-async function generateWithDeepSeek(
+async function generateWithOllama(
   rows: Notification[],
   now: Date
 ): Promise<UserNotificationSummary> {
@@ -174,7 +174,7 @@ async function generateWithDeepSeek(
     return `- [${tag}] ${item.title}${count}: ${item.snippet}`;
   });
 
-  const completion = await callDeepSeekChat({
+  const completion = await callOllamaChat({
     maxTokens: 220,
     temperature: 0.2,
     messages: [
@@ -333,7 +333,7 @@ export async function refreshNotificationSummaryIfStale(
         nextRefreshAt,
       };
     } else {
-      nextSummary = await generateWithDeepSeek(unreadRows, now);
+      nextSummary = await generateWithOllama(unreadRows, now);
     }
 
     await users.updateOne(
