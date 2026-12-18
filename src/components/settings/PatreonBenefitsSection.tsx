@@ -2,20 +2,9 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import Link from "next/link";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import {
-  PATREON_BORDER_OPTIONS,
-  PATREON_HIGHLIGHT_COLORS,
-  getBorderRequiredTier,
-} from "@/lib/db/types/patreon";
-import type {
-  PatreonBorderOption,
-  ProfileBorderKey,
-  PatreonTier,
-  SupporterProvider,
-} from "@/lib/db/types/patreon";
-import { useHolidaySeason } from "@/lib/ui/holidaySeason";
-import { ProfileBorder } from "@/components/patreon/ProfileBorder";
+import { useEffect, useState, type ReactNode } from "react";
+import { PATREON_HIGHLIGHT_COLORS } from "@/lib/db/types/patreon";
+import type { ProfileBorderKey, PatreonTier, SupporterProvider } from "@/lib/db/types/patreon";
 import { LocalTime } from "@/components/time/LocalTime";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import {
@@ -61,46 +50,6 @@ function getAccessLevel(
   if (state.patreonTier === "supporter-plus-plus") return "supporter-plus-plus";
   if (state.patreonTier === "supporter-plus") return "supporter-plus";
   return "supporter";
-}
-
-function isBorderUnlocked(
-  option: PatreonBorderOption,
-  accessLevel: ReturnType<typeof getAccessLevel>
-) {
-  if (accessLevel === "signed-out") return false;
-  const required = getBorderRequiredTier(option);
-  if (required === "free") return true;
-  if (accessLevel === "supporter-plus-plus") return true;
-  if (accessLevel === "supporter-plus") return required !== "supporter-plus-plus";
-  if (accessLevel === "supporter") return required === "supporter";
-  return false;
-}
-
-function borderSubtitle(option: PatreonBorderOption): string {
-  if (option.seasonal === "winter") {
-    const required = getBorderRequiredTier(option);
-    if (required === "free") return "Free for everyone during the winter holidays.";
-    if (required === "supporter") return "Supporter winter holiday border.";
-    if (required === "supporter-plus") return "Supporter+ animated/frame holiday border.";
-    return "Champion exclusive winter holiday border.";
-  }
-  return option.tintable ? "Uses your selected tint color." : "Fixed theme style.";
-}
-
-function borderLockLabel(
-  option: PatreonBorderOption,
-  accessLevel: ReturnType<typeof getAccessLevel>
-): string {
-  const required = getBorderRequiredTier(option);
-  if (accessLevel === "signed-out") return "Sign in to equip";
-  if (required === "supporter-plus-plus") return "Champion only";
-  if (required === "supporter-plus") {
-    if (accessLevel === "supporter") return "Supporter+ only";
-    if (option.group === "animated") return "Supporter+ animated";
-    if (option.group === "frame") return "Supporter+ frames";
-    return "Supporter+ only";
-  }
-  return "Supporter unlock";
 }
 
 function FrostedOverlay({
@@ -250,22 +199,6 @@ export function PatreonBenefitsSection() {
       })
       .catch(() => undefined);
   }, []);
-
-  const isHolidaySeason = useHolidaySeason();
-  const showSeasonalBorders = isHolidaySeason || Boolean(state?.isAdmin);
-
-  const groups = useMemo(
-    () => [
-      ...(showSeasonalBorders
-        ? [{ id: "seasonal", label: "Winter Holiday (Dec 1 to Jan 6)" }]
-        : []),
-      { id: "default", label: "Default" },
-      { id: "static", label: "Tinted static" },
-      { id: "animated", label: "Animated" },
-      { id: "frame", label: "Frames" },
-    ],
-    [showSeasonalBorders]
-  );
 
   async function save(patch: Partial<PatreonState>) {
     if (!state) return;
@@ -504,68 +437,16 @@ export function PatreonBenefitsSection() {
         <div>
           <label className="block text-heading font-semibold text-foreground">Profile border</label>
           <p className="mt-1 text-body text-muted">
-            Everyone gets free seasonal holiday borders during the winter window. Supporter unlocks
-            default, tinted static, and festive borders; Supporter+ unlocks animated and frame
-            borders; Champion unlocks exclusive seasonal styles.
+            Your portrait border is chosen in Game settings, under Public profile media, beside your
+            profile picture.
           </p>
+          <a
+            href="#settings-game"
+            className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 py-1.5 text-body-sm font-medium text-primary transition-colors hover:bg-primary/16"
+          >
+            Open profile media
+          </a>
         </div>
-
-        {groups.map((group) => {
-          const options = PATREON_BORDER_OPTIONS.filter((option) => option.group === group.id);
-          if (options.length === 0) return null;
-
-          return (
-            <div key={group.id} className="space-y-3">
-              <p className="text-body-sm font-medium text-muted">{group.label}</p>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {options.map((option) => {
-                  const selected = state?.patreonProfileBorder === option.key;
-                  const unlocked = isBorderUnlocked(option, accessLevel);
-                  const showLock = !unlocked;
-
-                  return (
-                    <div key={option.key} className="relative overflow-hidden rounded-2xl">
-                      <button
-                        type="button"
-                        disabled={!unlocked}
-                        onClick={() =>
-                          void save({
-                            patreonProfileBorder: selected ? null : option.key,
-                          })
-                        }
-                        className={`w-full rounded-2xl border p-4 text-left transition ${
-                          selected
-                            ? "border-primary/50 bg-primary/10 shadow-sm"
-                            : "border-card-border/80 bg-background/50 hover:border-primary/30"
-                        } ${showLock ? "opacity-65" : ""} ${!unlocked ? "cursor-default" : ""}`}
-                      >
-                        <div className="mb-3 flex items-center justify-center rounded-2xl bg-background/45 py-4">
-                          <ProfileBorder borderKey={option.key} tintColor={tintColor}>
-                            <div className="flex h-16 w-16 items-center justify-center rounded-[1.1rem] bg-card text-heading font-bold text-foreground">
-                              A
-                            </div>
-                          </ProfileBorder>
-                        </div>
-                        <p className="text-body font-medium text-foreground">{option.label}</p>
-                        <p className="mt-1 text-body-sm leading-relaxed text-muted">
-                          {borderSubtitle(option)}
-                        </p>
-                      </button>
-
-                      {showLock && (
-                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-2xl bg-background/38 backdrop-blur-[2px]">
-                          <div className="rounded-full border border-white/10 bg-background/70 px-3 py-1 text-body-sm font-medium text-foreground shadow">
-                            {borderLockLabel(option, accessLevel)}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
       </div>
 
       {(error || saved) && state && (

@@ -69,11 +69,15 @@ export async function internalSupplyPolicy(request: Request, { params }: Params)
       ),
       gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }),
     ]);
-    const groupCoordinationActive =
-      mode === "plants" && config?.groupSupplyCoordinationEnabled === true;
     // Funded worlds settle own-company fills as free transfers, so a discount has nothing to act on.
     const liveFrom = config?.producerMarketLiveFromTurn;
     const fundedMarket = typeof liveFrom === "number" && (world?.currentTurn ?? 0) >= liveFrom;
+    // The legacy group supply engine replaces internal priority only on
+    // non-funded plants worlds. Funded worlds always run funded group supply and
+    // still read this policy for own-site priority and transfer pricing, so the
+    // legacy coordination flag must not lock it there.
+    const groupCoordinationActive =
+      mode === "plants" && !fundedMarket && config?.groupSupplyCoordinationEnabled === true;
     const available = marketAtLeast(mode, "plants") && !groupCoordinationActive;
     const owners = await corporationsCollection(db)
       .find(

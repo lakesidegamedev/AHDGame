@@ -12,6 +12,7 @@ let ownedDb: Db;
 vi.mock("@/lib/mongodb", () => ({ getDb: async () => ownedDb }));
 vi.mock("@/lib/discordWebhooks", () => ({
   sendNewsEvent: vi.fn(),
+  editNewsEvent: vi.fn(),
   DISCORD_COLORS: { newsPost: 1 },
 }));
 vi.mock("@/lib/achievements/triggers", () => ({ checkNewsPostAchievements: vi.fn() }));
@@ -19,7 +20,7 @@ vi.mock("@/lib/notifications", () => ({ createNotification: vi.fn() }));
 vi.mock("@/lib/db/patreonBorders", () => ({ fetchBordersByUserIds: async () => new Map() }));
 vi.mock("@/lib/siteMetadata", () => ({ getSiteUrl: () => "https://example.com" }));
 vi.mock("@/lib/audit/recordAudit", () => ({ recordAudit: vi.fn(), recordAuditBulk: vi.fn() }));
-import { sendNewsEvent } from "@/lib/discordWebhooks";
+import { sendNewsEvent, editNewsEvent } from "@/lib/discordWebhooks";
 import { checkNewsPostAchievements } from "@/lib/achievements/triggers";
 const user = new ObjectId(),
   inactive = new ObjectId(),
@@ -28,6 +29,7 @@ function fixture() {
   const f = createTransactionalMemoryDb();
   ownedDb = f.db;
   vi.mocked(sendNewsEvent).mockClear();
+  vi.mocked(editNewsEvent).mockClear();
   vi.mocked(checkNewsPostAchievements).mockClear();
   f.memory.seed("gameState", [
     { _id: "current", currentTurn: 100, isProcessing: false, preset: "2027-default" },
@@ -136,6 +138,52 @@ describe("sponsored publication and active author", () => {
     await db.collection("gameState").updateOne({}, { $set: { isProcessing: true } });
     await expect(run(db)).rejects.toMatchObject({ status: 409 });
     expect((await db.collection("characters").findOne({ _id: active }))?.actions).toBe(20);
+  });
+});
+
+describe("discord embed sync on edit", () => {
+  it("updates the linked Discord message in place with the edited text", async () => {
+    const { db } = fixture();
+    const inserted = await db.collection("newsPosts").insertOne({
+      authorId: active,
+      title: "Election results",
+      content: "This vixtoru comes after a brutal divide",
+      feedType: "article",
+      createdAt: new Date("2026-12-17T22:44:35.946Z"),
+      discordMessageId: "1583253610568089662",
+    });
+    vi.mocked(editNewsEvent).mockResolvedValue(true);
+    await editNewsPost(db, {
+      userId: String(user),
+      postId: String(inserted.insertedId),
+      title: "Election results",
+      content: "This victory comes after a brutal divide",
+    });
+    await vi.waitFor(() => expect(editNewsEvent).toHaveBeenCalled());
+    expect(editNewsEvent).toHaveBeenCalledWith(
+      "1583253610568089662",
+      expect.objectContaining({
+        title: "Election results",
+        description: "This victory comes after a brutal divide",
+      })
+    );
+  });
+
+  it("does nothing when the post has no linked Discord message", async () => {
+    const { db } = fixture();
+    const inserted = await db.collection("newsPosts").insertOne({
+      authorId: active,
+      content: "Old text",
+      feedType: "article",
+      createdAt: new Date("2026-12-17T22:44:35.946Z"),
+    });
+    await editNewsPost(db, {
+      userId: String(user),
+      postId: String(inserted.insertedId),
+      content: "New text",
+    });
+    await Promise.resolve();
+    expect(editNewsEvent).not.toHaveBeenCalled();
   });
 });
 

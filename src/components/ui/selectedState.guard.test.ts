@@ -75,6 +75,7 @@ export const EXEMPT: Record<string, string> = {
   "components/navbar/NavCustomizeDialog.tsx": "navigation customise dialog",
   "components/navbar/NavbarMobileMenu.tsx": "site navigation menu",
   "components/navbar/mobileDockModel.tsx": "site navigation menu",
+  "components/settings/ProfileBorderPicker.tsx": "portrait border choice cards",
   "components/state/economy/SectorBoard.tsx": "selectable sector tiles",
   "components/tutorial/TutorialCoach.tsx": "chapter progress dots, not tabs",
   "components/tutorial/TutorialWelcome.tsx": "choice cards in the welcome dialog",

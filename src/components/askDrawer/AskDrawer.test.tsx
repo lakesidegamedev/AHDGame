@@ -59,6 +59,17 @@ describe("AskDrawer", () => {
     expect(container.innerHTML).toBe("");
   });
 
+  it("stays hidden inside the AHDClient mobile app shell", () => {
+    auth.user = {};
+    document.documentElement.dataset.storeApp = "true";
+    try {
+      const { container } = render(<AskDrawer />);
+      expect(container.innerHTML).toBe("");
+    } finally {
+      delete document.documentElement.dataset.storeApp;
+    }
+  });
+
   it("shows the tab on the chosen side", () => {
     auth.user = { askDrawerSide: "left" };
     render(<AskDrawer />);

@@ -139,6 +139,75 @@ describe("PAC group commands", () => {
     expect(updatedGroup?.headCharacterId?.toString()).toBe(candidateId.toString());
   });
 
+  it("writes unkeyed contributions without a null idempotencyKey", async () => {
+    const memory = createInMemoryDb();
+    const now = new Date("2026-01-01T00:00:00Z");
+    const groupId = new ObjectId();
+    const voterId = new ObjectId();
+    memory.seed("politicalGroups", [
+      {
+        _id: groupId,
+        sourceKey: "player:test-unkeyed",
+        name: "Unkeyed Group",
+        countryId: "US",
+        kind: "player",
+        policyArea: "business",
+        headCharacterId: voterId,
+        treasury: 0,
+        actionBudget: 10,
+        disbursementPct: 0,
+        scrutiny: 0,
+        restrictedUntilTurn: null,
+        unallocatedReceipts: 0,
+        raceSpend: {},
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    memory.seed("characters", [
+      {
+        _id: voterId,
+        name: "Voter",
+        countryId: "US",
+        currencyBalances: { campaign: 5000 },
+        funds: 5000,
+        actions: 5,
+      },
+    ]);
+    memory.seed("politicalGroupMemberships", [
+      {
+        _id: new ObjectId(),
+        groupId,
+        countryId: "US",
+        characterId: voterId,
+        characterName: "Voter",
+        joinedTurn: 1,
+        joinedAt: now,
+      },
+    ]);
+
+    const db = memory as unknown as Db;
+    const voter = { _id: voterId, name: "Voter", countryId: "US" as const };
+    await contributeToPoliticalGroup(db, voter as never, groupId, {
+      contributor: "character",
+      amount: 300,
+    });
+    await contributeToPoliticalGroup(db, voter as never, groupId, {
+      contributor: "character",
+      amount: 300,
+    });
+
+    const ledger = await memory
+      .collection("politicalGroupLedger")
+      .find({ groupId, type: "contribution" })
+      .toArray();
+    expect(ledger).toHaveLength(2);
+    for (const entry of ledger) {
+      // A stored null would collide on the sparse unique idempotencyKey index.
+      expect(Object.prototype.hasOwnProperty.call(entry, "idempotencyKey")).toBe(false);
+    }
+  });
+
   it("rejects member head votes on sponsored PACs", async () => {
     const memory = createInMemoryDb();
     const now = new Date("2026-01-01T00:00:00Z");

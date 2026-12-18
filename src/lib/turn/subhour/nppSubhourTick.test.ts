@@ -16,11 +16,21 @@ const mocks = vi.hoisted(() => ({
   ceo: vi.fn().mockResolvedValue({ completed: true }),
   equity: vi.fn().mockResolvedValue({ quotePairs: 1, depthAnchor: 10 }),
   stale: vi.fn().mockResolvedValue(undefined),
+  worldEventsMaintenance: vi.fn().mockResolvedValue(0),
   challengers: vi.fn().mockResolvedValue(2),
   renewal: vi.fn().mockResolvedValue({ countries: 0 }),
   fundInvesting: vi.fn().mockResolvedValue({ nppsProcessed: 1, totalInvested: 10, errors: [] }),
   autoDisaster: vi.fn().mockResolvedValue(undefined),
   autoCrisis: vi.fn().mockResolvedValue(undefined),
+  prospecting: vi.fn().mockResolvedValue(0),
+  treasury: vi.fn().mockResolvedValue(0),
+  capitalActions: vi.fn().mockResolvedValue({
+    workingCapitalLoans: 0,
+    ordinaryBonds: 0,
+    sectorAcquisitions: 0,
+    shareBuybacks: 0,
+    shareIssues: 0,
+  }),
   singleplayer: vi.fn().mockReturnValue(false),
 }));
 
@@ -40,11 +50,19 @@ vi.mock("@/lib/turn/corporation/corporationTurnSideEffects", () => ({
   runNppCorporationDecisionsSubhour: mocks.decisions,
 }));
 vi.mock("@/lib/turn/corporation/nppCeoPay", () => ({ runNppCeoCareerSubhour: mocks.ceo }));
+vi.mock("@/lib/turn/npp/nppProspecting", () => ({ processNppProspecting: mocks.prospecting }));
+vi.mock("@/lib/turn/npp/nppCorpTreasury", () => ({ processNppCorpTreasury: mocks.treasury }));
+vi.mock("@/lib/turn/npp/nppCapitalActionsPass", () => ({
+  processNppCapitalActions: mocks.capitalActions,
+}));
 vi.mock("@/lib/indexFunds/fundCron", () => ({
   runEquityLiquiditySubhour: mocks.equity,
   runNppFundInvestingSubhour: mocks.fundInvesting,
 }));
 vi.mock("@/lib/elections/scheduling", () => ({ cleanupStaleElectionCandidates: mocks.stale }));
+vi.mock("@/lib/events/substrate/countryModifiers", () => ({
+  sweepExpiredCountryModifiers: mocks.worldEventsMaintenance,
+}));
 vi.mock("@/lib/turn/npp/challengerSupply", () => ({
   processChallengerGeneration: mocks.challengers,
 }));
@@ -162,18 +180,43 @@ describe("NPP sub-hour ticks", () => {
       nppCorpDecisions: { completed: true, corporations: 2, sectors: 1 },
       nppSupplyAgreements: { accepted: 1 },
       nppCeoCareerPasses: { error: "career failed" },
+      nppProspecting: { launched: 0 },
+      nppCorpTreasury: { actions: 0 },
+      nppCapitalActions: {
+        workingCapitalLoans: 0,
+        ordinaryBonds: 0,
+        sectorAcquisitions: 0,
+        shareBuybacks: 0,
+        shareIssues: 0,
+      },
       equityLiquidity: { quotePairs: 1 },
       staleCandidateCleanup: { completed: true },
+      worldEventsMaintenance: { expiredModifiers: 0 },
     });
     expect((await state())?.subhourNppTurns).toMatchObject({
       completed: {
         nppCorpDecisions: 57,
         nppSupplyAgreements: 57,
+        nppProspecting: 57,
+        nppCorpTreasury: 57,
+        nppCapitalActions: 57,
         equityLiquidity: 57,
         staleCandidateCleanup: 57,
+        worldEventsMaintenance: 57,
       },
     });
     expect(mocks.decisions).toHaveBeenCalledExactlyOnceWith(db, 57, now, undefined);
+    expect(mocks.prospecting).toHaveBeenCalledExactlyOnceWith(db, 57, now, {
+      prospectingEnabled: false,
+    });
+    expect(mocks.treasury).toHaveBeenCalledExactlyOnceWith(db, 57, now, {
+      exchangeRates: expect.any(Map),
+      ledgerShadow: false,
+    });
+    expect(mocks.capitalActions).toHaveBeenCalledExactlyOnceWith(db, 57, now, {
+      exchangeRates: expect.any(Map),
+    });
+    expect(mocks.worldEventsMaintenance).toHaveBeenCalledExactlyOnceWith(db, 57);
   });
 
   it("claims post-turn decisions only once and skips their hourly phase after completion", async () => {

@@ -340,17 +340,25 @@ export async function buildProducerTurnDemand(
   const hostRateByCurrency = legacyBySectorId.size ? new Map<CurrencyCode, number>() : null;
   const buildingSectors: BuildingSector[] = [];
   const materialCapexSectors: ReturnType<typeof toMaterialCapexSectorInput>[] = [];
+  const carryPlants = carry?.plants;
+  const freightGapsByCountry = input.freightGapsByCountry;
+  const exchangeRatesByCurrency = lookups.exchangeRatesByCurrency;
+  const turn = input.turn;
+  const openingTurnsBySector = env.producerOpeningTurnsBySector;
+  const producerOpeningTurn = env.producerOpeningTurn;
   for (const corp of lookups.corporations) {
     const corpId = sectorIdHex(corp._id);
     const internalSupplyPolicy = pricingPolicies?.get(corpId)?.policy;
     for (const sector of lookups.sectorsByCorp.get(corpId) ?? []) {
       const sectorCountry = String(sector.countryId ?? corp.countryId ?? "");
       const sectorId = sectorIdHex(sector._id);
+      const stateId = sector.stateId;
+      const sectorType = sector.sectorType;
       if (sector.buildQueue?.length) {
         buildingSectors.push({
           countryId: sectorCountry,
-          stateId: String(sector.stateId ?? ""),
-          sectorType: sector.sectorType,
+          stateId: String(stateId ?? ""),
+          sectorType,
           buildQueue: sector.buildQueue,
         });
         materialCapexSectors.push(
@@ -358,12 +366,7 @@ export async function buildProducerTurnDemand(
         );
       }
       try {
-        const openedSector = shadowOpeningSector(
-          sector,
-          worldEpoch,
-          input.turn,
-          carry?.plants[sectorId]
-        );
+        const openedSector = shadowOpeningSector(sector, worldEpoch, turn, carryPlants?.[sectorId]);
         const {
           prepared,
           walletScopes: scopes,
@@ -395,12 +398,8 @@ export async function buildProducerTurnDemand(
             utilization: extractionCeilingFactor,
             weight: activeValueAddedAnchor,
           });
-        const freightGap = input.freightGapsByCountry?.get(sectorCountry);
-        if (
-          freightGap &&
-          sector.sectorType === "logistics" &&
-          sector.strategyId === "freight_only"
-        ) {
+        const freightGap = freightGapsByCountry?.get(sectorCountry);
+        if (freightGap && sectorType === "logistics" && sector.strategyId === "freight_only") {
           const output = plan.outputs.find((row) => row.commodity === "freight");
           const freightUnits =
             plan.capacityUnits *
@@ -420,10 +419,7 @@ export async function buildProducerTurnDemand(
         }
         preparedSectors.push(prepared);
         const settled = openedSector.producerSettlement;
-        const openingTurn =
-          env.producerOpeningTurnsBySector?.get(sectorId) ??
-          env.producerOpeningTurn ??
-          input.turn - 1;
+        const openingTurn = openingTurnsBySector?.get(sectorId) ?? producerOpeningTurn ?? turn - 1;
         if (settled && settled.worldEpoch === worldEpoch && settled.turn === openingTurn)
           for (const line of settled.products ?? []) {
             const offered = Math.max(0, line.offeredUnits ?? 0);
@@ -452,13 +448,13 @@ export async function buildProducerTurnDemand(
         }
         {
           const plant = {
-            stateId: sector.stateId,
+            stateId,
             workers: headcount.workers,
             wageMultiplier: clampWageLevel(sector.wageLevel ?? 1) * techLaborCostMultiplier,
           };
-          const list = spendingPowerPlants.get(sector.stateId);
+          const list = spendingPowerPlants.get(stateId);
           if (list) list.push(plant);
-          else spendingPowerPlants.set(sector.stateId, [plant]);
+          else spendingPowerPlants.set(stateId, [plant]);
         }
         // Legacy plantsPnl is daily and in the sector host's currency; the
         // shadow is per turn in anchor units, so convert before comparing.
@@ -467,7 +463,7 @@ export async function buildProducerTurnDemand(
         if (hostRateByCurrency && legacyLocal) {
           let rate = hostRateByCurrency.get(hostCurrency);
           if (rate === undefined) {
-            rate = lookups.exchangeRatesByCurrency.get(hostCurrency) ?? 0;
+            rate = exchangeRatesByCurrency.get(hostCurrency) ?? 0;
             hostRateByCurrency.set(hostCurrency, rate);
           }
           if (rate > 0)
@@ -476,7 +472,7 @@ export async function buildProducerTurnDemand(
               profit: legacyLocal.profit / rate / TURNS_PER_DAY,
             };
         }
-        producers.push({ plan, sectorType: sector.sectorType, legacy });
+        producers.push({ plan, sectorType, legacy });
         if (legacy)
           legacyRevenueByCountry.set(
             sectorCountry,
@@ -486,9 +482,7 @@ export async function buildProducerTurnDemand(
           const carried = carry?.accounts[plan.accountId];
           if (carried != null) cashByCorp.set(plan.accountId, carried);
           else {
-            const rate = lookups.exchangeRatesByCurrency.get(
-              (corp.liquidCurrencyCode ?? "USD") as never
-            );
+            const rate = exchangeRatesByCurrency.get((corp.liquidCurrencyCode ?? "USD") as never);
             const live = rate && rate > 0 ? Math.max(0, (corp.liquidCapital ?? 0) / rate) : 0;
             cashByCorp.set(plan.accountId, live);
             newCompanyCash.total += live;
@@ -500,10 +494,10 @@ export async function buildProducerTurnDemand(
         }
         planCountry.set(plan.id, sectorCountry);
         planSector.set(plan.id, sectorId);
-        if (!householdWallets.has(plan.labourRecipientAccountId) || sector.stateId == null)
+        if (!householdWallets.has(plan.labourRecipientAccountId) || stateId == null)
           householdWallets.set(plan.labourRecipientAccountId, {
             accountId: plan.labourRecipientAccountId,
-            stateId: sector.stateId,
+            stateId,
             countryId: sectorCountry,
           });
         wageBillByWallet.set(
@@ -511,30 +505,27 @@ export async function buildProducerTurnDemand(
           (wageBillByWallet.get(plan.labourRecipientAccountId) ?? 0) + plan.labourCost
         );
         activePlantVaByState.set(
-          sector.stateId,
-          (activePlantVaByState.get(sector.stateId) ?? 0) + activeValueAddedAnchor
+          stateId,
+          (activePlantVaByState.get(stateId) ?? 0) + activeValueAddedAnchor
         );
         // Track full-run consumer-goods output value per state for the residual
         // external national consumer buyer cap (consumer goods only).
+        const consumerRunUnits = plan.capacityUnits * plan.activeFraction * plan.outputMultiplier;
         let consumerOutAnchor = 0;
         for (const outRow of plan.outputs) {
           if (!((CONSUMER_ECONOMY_BASKET[outRow.commodity as CommodityType] ?? 0) > 0)) continue;
-          const units =
-            plan.capacityUnits *
-            plan.activeFraction *
-            plan.outputMultiplier *
-            Math.max(0, outRow.unitsPerOutput);
+          const units = consumerRunUnits * Math.max(0, outRow.unitsPerOutput);
           if (!(units > 0)) continue;
           const px =
             outRow.referenceUnitPrice > 0
               ? outRow.referenceUnitPrice
-              : (refPrice(outRow.commodity as CommodityType, sector.stateId) ?? 0);
+              : (refPrice(outRow.commodity as CommodityType, stateId) ?? 0);
           if (px > 0) consumerOutAnchor += units * px;
         }
         if (consumerOutAnchor > 0) {
           activeConsumerOutputByState.set(
-            sector.stateId,
-            (activeConsumerOutputByState.get(sector.stateId) ?? 0) + consumerOutAnchor
+            stateId,
+            (activeConsumerOutputByState.get(stateId) ?? 0) + consumerOutAnchor
           );
         }
         if (!householdForPayee.has(plan.operatingRecipientAccountId))

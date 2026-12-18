@@ -91,7 +91,7 @@ describe.each([false, true])("atomic political fund generation: npp=%s", (npp) =
       const fault = withInjectedCrash(memory, {
         collection,
         op,
-        onCall: npp && target === "actor" ? 2 : 1,
+        onCall: 1,
         afterWrite: true,
       });
       await expect(run(fault.db, actors)).rejects.toThrow();

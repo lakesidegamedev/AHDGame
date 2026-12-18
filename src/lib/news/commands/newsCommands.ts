@@ -8,7 +8,12 @@ import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
 import { ApiError, badRequest, forbidden, notFound } from "@/lib/api/errors";
 import { createNotification } from "@/lib/notifications";
-import { sendNewsEvent, DISCORD_COLORS, type DiscordEmbed } from "@/lib/discordWebhooks";
+import {
+  sendNewsEvent,
+  editNewsEvent,
+  DISCORD_COLORS,
+  type DiscordEmbed,
+} from "@/lib/discordWebhooks";
 import { getSiteUrl } from "@/lib/siteMetadata";
 import { containsSlur } from "@/lib/moderation";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
@@ -323,6 +328,17 @@ export async function editNewsPost(
   const postBorder = postBorderMap.get(userId);
   invalidateNewsFeedCache(unboundDb(db));
 
+  if (post.discordMessageId) {
+    void updateNewsDiscordWebhook(
+      unboundDb(db),
+      character,
+      updatedPost,
+      postOid,
+      post.discordMessageId,
+      post.createdAt
+    );
+  }
+
   return {
     post: serializeNewsPost(
       updatedPost,
@@ -550,6 +566,69 @@ async function autoReactFromDiscordLinkedUser(
   }
 }
 
+async function buildNewsPostDiscordEmbed(
+  db: Db,
+  character: Character,
+  post: Omit<NewsPost, "_id">,
+  resultId: ObjectId,
+  timestamp: Date
+): Promise<DiscordEmbed> {
+  let partyName: string | undefined;
+  const partyId = character.party ? parseInt(String(character.party), 10) : Number.NaN;
+  if (!Number.isNaN(partyId)) {
+    const partyDoc = await politicalPartiesCollection(db).findOne(
+      { sequentialId: partyId, countryId: character.countryId } as Record<string, unknown>,
+      { projection: { name: 1 } }
+    );
+    partyName = partyDoc?.name ?? String(character.party);
+  }
+
+  const publicBase = getSiteUrl().replace(/\/$/, "");
+  const avatarUrl = toAbsoluteUrl(
+    publicBase,
+    character.avatarUrl
+      ? character.avatarUrl.startsWith("http")
+        ? character.avatarUrl
+        : character.avatarUrl.startsWith("/")
+          ? character.avatarUrl
+          : `/${character.avatarUrl}`
+      : undefined
+  );
+  const hero = toAbsoluteUrl(
+    publicBase,
+    post.imageUrl != null
+      ? post.imageUrl.startsWith("http")
+        ? post.imageUrl
+        : post.imageUrl.startsWith("/")
+          ? post.imageUrl
+          : `/${post.imageUrl}`
+      : undefined
+  );
+  const permalink = `${publicBase}/news/post/${resultId.toString()}`;
+  const isAd = post.feedType === "advertisement";
+
+  const embed: DiscordEmbed = {
+    author: {
+      name: `${post.publisher ? post.publisher.name + " by " : ""}${character.name}${partyName ? ` (${partyName})` : ""}`,
+      ...(avatarUrl ? { icon_url: avatarUrl } : {}),
+    },
+    title: isAd ? (post.title ?? "Sponsored Post") : (post.title ?? "New News Post!"),
+    url: permalink,
+    description: post.content.length > 300 ? `${post.content.slice(0, 300)}…` : post.content,
+    color: isAd ? DISCORD_COLORS.electionOpen : DISCORD_COLORS.newsPost,
+    footer: { text: isAd ? "A House Divided — Sponsored" : "A House Divided — News Feed" },
+    timestamp: timestamp.toISOString(),
+  };
+
+  if (hero && discordCanFetch(hero)) {
+    embed.image = { url: hero };
+  } else if (avatarUrl && discordCanFetch(avatarUrl)) {
+    embed.thumbnail = { url: avatarUrl };
+  }
+
+  return embed;
+}
+
 async function sendNewsDiscordWebhook(
   db: Db,
   character: Character,
@@ -558,59 +637,7 @@ async function sendNewsDiscordWebhook(
   now: Date
 ): Promise<void> {
   try {
-    let partyName: string | undefined;
-    const partyId = character.party ? parseInt(String(character.party), 10) : Number.NaN;
-    if (!Number.isNaN(partyId)) {
-      const partyDoc = await politicalPartiesCollection(db).findOne(
-        { sequentialId: partyId, countryId: character.countryId } as Record<string, unknown>,
-        { projection: { name: 1 } }
-      );
-      partyName = partyDoc?.name ?? String(character.party);
-    }
-
-    const publicBase = getSiteUrl().replace(/\/$/, "");
-    const avatarUrl = toAbsoluteUrl(
-      publicBase,
-      character.avatarUrl
-        ? character.avatarUrl.startsWith("http")
-          ? character.avatarUrl
-          : character.avatarUrl.startsWith("/")
-            ? character.avatarUrl
-            : `/${character.avatarUrl}`
-        : undefined
-    );
-    const hero = toAbsoluteUrl(
-      publicBase,
-      post.imageUrl != null
-        ? post.imageUrl.startsWith("http")
-          ? post.imageUrl
-          : post.imageUrl.startsWith("/")
-            ? post.imageUrl
-            : `/${post.imageUrl}`
-        : undefined
-    );
-    const permalink = `${publicBase}/news/post/${resultId.toString()}`;
-    const isAd = post.feedType === "advertisement";
-
-    const embed: DiscordEmbed = {
-      author: {
-        name: `${post.publisher ? post.publisher.name + " by " : ""}${character.name}${partyName ? ` (${partyName})` : ""}`,
-        ...(avatarUrl ? { icon_url: avatarUrl } : {}),
-      },
-      title: isAd ? (post.title ?? "Sponsored Post") : (post.title ?? "New News Post!"),
-      url: permalink,
-      description: post.content.length > 300 ? `${post.content.slice(0, 300)}…` : post.content,
-      color: isAd ? DISCORD_COLORS.electionOpen : DISCORD_COLORS.newsPost,
-      footer: { text: isAd ? "A House Divided — Sponsored" : "A House Divided — News Feed" },
-      timestamp: now.toISOString(),
-    };
-
-    if (hero && discordCanFetch(hero)) {
-      embed.image = { url: hero };
-    } else if (avatarUrl && discordCanFetch(avatarUrl)) {
-      embed.thumbnail = { url: avatarUrl };
-    }
-
+    const embed = await buildNewsPostDiscordEmbed(db, character, post, resultId, now);
     const discordMsgId = await sendNewsEvent(embed);
     if (discordMsgId) {
       await newsPostsCollection<Document>(db).updateOne(
@@ -618,6 +645,22 @@ async function sendNewsDiscordWebhook(
         { $set: { discordMessageId: discordMsgId } }
       );
     }
+  } catch {
+    // non-fatal
+  }
+}
+
+async function updateNewsDiscordWebhook(
+  db: Db,
+  character: Character,
+  post: Omit<NewsPost, "_id">,
+  postId: ObjectId,
+  messageId: string,
+  createdAt: Date
+): Promise<void> {
+  try {
+    const embed = await buildNewsPostDiscordEmbed(db, character, post, postId, createdAt);
+    await editNewsEvent(messageId, embed);
   } catch {
     // non-fatal
   }

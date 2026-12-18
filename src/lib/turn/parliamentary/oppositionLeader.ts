@@ -5,6 +5,7 @@
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { PoliticalParty } from "@/lib/db/types";
+import type { Coalition } from "@/lib/db/types/coalition";
 import type { CountryId } from "@/lib/constants/countries";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
 import { getNppsCollection } from "@/lib/db/collections/npps";
@@ -29,7 +30,9 @@ export async function resolveOppositionLeader(
   countryId: CountryId,
   seatsByParty: Record<string, number>,
   govPartyIds: Set<string>,
-  partyBySeq: Map<string, PoliticalParty>
+  partyBySeq: Map<string, PoliticalParty>,
+  /** Preloaded coalition docs; when set the per-country coalition read is skipped. */
+  coalitions?: ReadonlyArray<Coalition>
 ): Promise<{ chairId: ObjectId | null; nppId?: ObjectId; partyDoc: PoliticalParty | null } | null> {
   let bestSeats = 0;
   let bestChairId: ObjectId | null = null;
@@ -62,9 +65,11 @@ export async function resolveOppositionLeader(
   }
 
   // Opposition coalitions (by combined seat total)
-  const coalitions = await coalitionsCollection(db).find({ countryId }).toArray();
+  const byCountry =
+    coalitions?.filter((coalition) => coalition.countryId === countryId) ??
+    (await coalitionsCollection(db).find({ countryId }).toArray());
 
-  for (const coalition of coalitions) {
+  for (const coalition of byCountry) {
     const memberIds = coalition.members.map((m) => m.partySequentialId.toString());
     if (memberIds.some((id) => excludedPartyIds.has(id))) continue;
 

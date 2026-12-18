@@ -249,34 +249,44 @@ async function processBondTurnInScope(
 ): Promise<BondTurnResult> {
   const steps = substepMarker();
   const now = new Date();
+  // Start sovereign-crisis reads immediately; they overlap issuance and pool
+  // loading and are only consumed after recovery finishes.
+  const sovereignActionCandidates = readSovereignActionCandidates(db);
+  void sovereignActionCandidates.catch(() => undefined);
   const [forexEnabled, gameState] = await Promise.all([isForexEnabled(), getGameState(db)]);
-  const resetTreasuryTargets =
-    config?.treasuryCashLedgerEnabled === true
-      ? await loadResetTreasuryCashTargetsFromGameState(db, gameState)
-      : new Map();
   const corporationActionsPaused = gameState?.corporationActionsPaused === true;
   const captureSovereignCashProceeds = config?.captureSovereignCashProceeds === true;
 
-  const [, , poolLedgerContext] = await Promise.all([
+  const [, , poolLedgerContext, resetTreasuryTargets] = await Promise.all([
     corporationsCollection(db).updateMany(
       { bondDefaultCreditPenaltyUntilTurn: { $lte: turn } },
       { $unset: { bondDefaultCreditPenaltyUntilTurn: "" }, $set: { updatedAt: now } }
     ),
     issueScheduledSovereignBondSeries(db, turn, now, { preset: gameState?.preset }),
     loadBondPoolLedgerContext(db, turn),
+    config?.treasuryCashLedgerEnabled === true
+      ? loadResetTreasuryCashTargetsFromGameState(db, gameState)
+      : new Map(),
   ]);
   steps.mark("sovereignIssuance");
   // Snapshot new at-par issuance before the placement sweep can add cash to
   // those same bonds. Reconcile tranches convert existing debt, not proceeds.
   const atParIssues: { countryId: string; face: number }[] = [];
-  const issued = captureSovereignCashProceeds
-    ? await bondsCollection(db)
-        .find(
-          { issuerType: "sovereign", issuedAtTurn: turn, reconcile: { $ne: true } },
-          { projection: { countryId: 1, totalIssued: 1 } }
-        )
-        .toArray()
-    : [];
+  const [issued, treasuryCashRateRows] = await Promise.all([
+    captureSovereignCashProceeds
+      ? bondsCollection(db)
+          .find(
+            { issuerType: "sovereign", issuedAtTurn: turn, reconcile: { $ne: true } },
+            { projection: { countryId: 1, totalIssued: 1 } }
+          )
+          .toArray()
+      : [],
+    config?.treasuryCashLedgerEnabled === true && !poolLedgerContext
+      ? exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
+          .find({}, { projection: { currencyCode: 1, rate: 1 } })
+          .toArray()
+      : null,
+  ]);
   for (const bond of issued) {
     if (!bond.countryId || !Number.isSafeInteger(bond.totalIssued) || bond.totalIssued < 0) {
       throw new Error("Sovereign cash capture found an invalid at-par issue");
@@ -285,20 +295,10 @@ async function processBondTurnInScope(
   }
   // Funded Treasury cash needs a currency valuation even when shadow-ledger
   // publication is off. Keep this additional read strictly behind its flag.
-  const treasuryCashRates =
-    config?.treasuryCashLedgerEnabled === true && !poolLedgerContext
-      ? new Map(
-          (
-            await exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
-              .find({}, { projection: { currencyCode: 1, rate: 1 } })
-              .toArray()
-          ).map((rate) => [rate.currencyCode, rate.rate])
-        )
-      : null;
+  const treasuryCashRates = treasuryCashRateRows
+    ? new Map(treasuryCashRateRows.map((rate) => [rate.currencyCode, rate.rate]))
+    : null;
   const authoritativeRates = poolLedgerContext?.rates ?? treasuryCashRates;
-  // Pool appetite reads fiscal metrics; IMF servicing changes facility balances.
-  const sovereignActionCandidates = readSovereignActionCandidates(db);
-  void sovereignActionCandidates.catch(() => undefined);
   const beforeRecoveryWrite = waitForBondWork([
     processBondMarketPoolTurn(db, turn, now, poolLedgerContext, {
       treasuryCashLedgerEnabled: config?.treasuryCashLedgerEnabled,
@@ -767,28 +767,30 @@ async function processBondTurnInScope(
       },
     });
   }
-  if (corpDeltaOps.length > 0) {
-    await settleBondTurnBatches(
-      db,
-      "corporations",
-      turn,
-      corpDeltaOps,
-      (tx, ops) => corporationsCollection(tx).bulkWrite(ops),
-      CORPORATE_SETTLEMENT_LANES
-    );
-  }
   // Bank prop-book coupon legs were planned straight after accrual so a lapsed
   // charter's coupon could be returned to company cash before this settlement.
-  if (bankCouponOps.length > 0) {
-    await settleBondTurnBatches(
-      db,
-      "corporations-bank-coupons",
-      turn,
-      bankCouponOps,
-      (tx, ops) => corporationsCollection(tx).bulkWrite(ops),
-      CORPORATE_SETTLEMENT_LANES
-    );
-  }
+  await waitForBondWork([
+    corpDeltaOps.length > 0
+      ? settleBondTurnBatches(
+          db,
+          "corporations",
+          turn,
+          corpDeltaOps,
+          (tx, ops) => corporationsCollection(tx).bulkWrite(ops),
+          CORPORATE_SETTLEMENT_LANES
+        )
+      : undefined,
+    bankCouponOps.length > 0
+      ? settleBondTurnBatches(
+          db,
+          "corporations-bank-coupons",
+          turn,
+          bankCouponOps,
+          (tx, ops) => corporationsCollection(tx).bulkWrite(ops),
+          CORPORATE_SETTLEMENT_LANES
+        )
+      : undefined,
+  ]);
   // Coupon-fee history covers every coupon income leg, bank holdings included.
   const couponIncomeForFees = new Map(corpPayments);
   for (const [bankIdStr, amountAnchor] of bankCouponPayments) {
