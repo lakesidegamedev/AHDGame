@@ -42,6 +42,7 @@ import type {
   ElectionDeps,
 } from "./electionResponseTypes";
 import { _enrichElection, fetchDepsForElection } from "./enrichElection";
+import { hydrateCharacterAvatars } from "@/lib/character/avatarHydration";
 import { adjacentElectionsQuery } from "./adjacentElections";
 import { resolvedSeatsEstimate } from "@/lib/elections/resolvedSeatsEstimate";
 import { buildActiveVisibleNppEndorsementFilter } from "@/lib/nppEndorsements";
@@ -282,7 +283,7 @@ export async function resolveElections(
   const [
     gameState,
     gameTime,
-    characters,
+    charactersRaw,
     npps,
     parties,
     talliesRaw,
@@ -341,6 +342,10 @@ export async function resolveElections(
           .toArray()
       : Promise.resolve([] as NPP[]),
   ]);
+
+  // Fill empty player portraits with the linked Discord avatar once for the
+  // whole batch (one users lookup instead of per election).
+  const characters = await hydrateCharacterAvatars(db, charactersRaw);
 
   const adOwners = new Map(characters.map((character) => [character._id.toString(), character]));
   for (const candidates of candidatesByElection.values()) applyStandingAds(candidates, adOwners);

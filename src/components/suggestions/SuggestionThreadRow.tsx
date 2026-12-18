@@ -24,6 +24,7 @@ export interface SuggestionThreadItem {
   reactions?: { like: number; dislike: number };
   userReaction?: "like" | "dislike" | null;
   discordUrl?: string | null;
+  reporterCharacterId?: string | null;
   reporterCharacterName?: string | null;
   reporterAvatarUrl?: string | null;
   reporterPartyAbbrev?: string | null;
@@ -115,9 +116,18 @@ export function SuggestionThreadRow({ item, selectMode, selected, onToggleSelect
           />
           <span className="inline-flex items-center gap-1">
             by
-            <span className="font-medium text-foreground/90">
-              {item.reporterCharacterName ?? "Unknown player"}
-            </span>
+            {item.reporterCharacterId ? (
+              <Link
+                href={`/character/${item.reporterCharacterId}`}
+                className="relative z-10 font-medium text-foreground/90 underline-offset-4 hover:underline"
+              >
+                {item.reporterCharacterName ?? "Unknown player"}
+              </Link>
+            ) : (
+              <span className="font-medium text-foreground/90">
+                {item.reporterCharacterName ?? "Unknown player"}
+              </span>
+            )}
             <PlayerBadge
               partyAbbrev={item.reporterPartyAbbrev ?? null}
               stateCode={item.reporterStateCode ?? null}

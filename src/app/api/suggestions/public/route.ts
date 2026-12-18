@@ -171,6 +171,7 @@ function serializeListItem(
     },
     userReaction,
     discordUrl,
+    reporterCharacterId: rep?.characterId ?? null,
     reporterCharacterName: rep?.characterName ?? discordOnlyName,
     reporterDiscordUsername: rep?.discordUsername ?? discordOnlyHandle,
     reporterUsername: rep?.username ?? null,

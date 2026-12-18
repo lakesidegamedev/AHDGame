@@ -527,8 +527,6 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                           url={characterProfile?.avatarUrl}
                           name={profileDisplayName}
                           size="h-9 w-9"
-                          borderKey={characterProfile?.borderKey}
-                          tintColor={characterProfile?.tintColor}
                           className="rounded-lg"
                         />
                       </button>
@@ -602,8 +600,6 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                     url={characterProfile?.avatarUrl}
                     name={profileDisplayName}
                     size="h-9 w-9"
-                    borderKey={characterProfile?.borderKey}
-                    tintColor={characterProfile?.tintColor}
                     className="rounded-lg"
                   />
                 </button>
@@ -638,8 +634,6 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                       url={characterProfile?.avatarUrl}
                       name={profileDisplayName}
                       size="h-9 w-9"
-                      borderKey={characterProfile?.borderKey}
-                      tintColor={characterProfile?.tintColor}
                       className="rounded-lg"
                     />
                   </button>

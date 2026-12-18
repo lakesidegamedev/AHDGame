@@ -46,6 +46,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { stateRolesByPerson } from "@/lib/parties/rules/stateRoles";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -94,6 +95,8 @@ export async function loadPartyLeaders(
               isBanned: 1,
               patreonProfileBorder: 1,
               patreonHighlightColor: 1,
+              discordId: 1,
+              discordAvatar: 1,
             },
           }
         )
@@ -112,7 +115,7 @@ export async function loadPartyLeaders(
             id: character._id.toString(),
             sequentialId: character.sequentialId,
             name: character.name,
-            avatarUrl: character.avatarUrl,
+            avatarUrl: resolveCharacterAvatarUrl(character, user),
             borderKey: rawBorder && isBorderSeasonallyActive(rawBorder) ? rawBorder : null,
             tintColor: user?.patreonHighlightColor ?? null,
           },
