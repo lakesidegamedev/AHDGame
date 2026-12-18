@@ -120,7 +120,7 @@ function TabButton({
     <button
       type="button"
       onClick={onClick}
-      className={`px-3 py-1.5 text-body font-medium ${pillClass(active)}`}
+      className={`inline-flex h-8 items-center px-3 text-body-sm font-medium ${pillClass(active)}`}
     >
       {label}
     </button>

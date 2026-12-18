@@ -25,7 +25,7 @@ import {
   loadValuationFxRates,
 } from "@/lib/currency/corporationCapital";
 import { authoritativeCurrencyRates } from "@/lib/currency/rules/authoritativeCurrencyRates";
-import { getDiscordAvatarUrl } from "@/lib/discord";
+import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
 import { getPublicShareQuote } from "@/lib/corporations/marketQuote";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import type { CountryId } from "@/lib/constants/countries";
@@ -149,20 +149,6 @@ function resolveCountryId(character: Pick<Character, "countryId">): CountryId {
   return character.countryId as CountryId;
 }
 
-function resolveWealthAvatarUrl(
-  character: Pick<Character, "avatarUrl">,
-  user: Pick<User, "discordId" | "discordAvatar" | "googleAvatar"> | undefined
-): string | null {
-  const charUrl = character.avatarUrl?.trim();
-  if (charUrl) return charUrl;
-  const google = user?.googleAvatar?.trim();
-  if (google) return google;
-  if (user?.discordId) {
-    return getDiscordAvatarUrl(user.discordId, user.discordAvatar ?? null);
-  }
-  return null;
-}
-
 async function loadWealthFxRates(
   db: Db,
   forexEnabled: boolean
@@ -223,12 +209,11 @@ export async function generateWealthListSnapshots(currentTurn: number, db?: Db):
   const [users, { exchangeRates, fxByCurrency }] = await Promise.all([
     usersCollection(database)
       .find({ _id: { $in: userIds } })
-      .project<Pick<User, "_id" | "isBanned" | "discordId" | "discordAvatar" | "googleAvatar">>({
+      .project<Pick<User, "_id" | "isBanned" | "discordId" | "discordAvatar">>({
         _id: 1,
         isBanned: 1,
         discordId: 1,
         discordAvatar: 1,
-        googleAvatar: 1,
       })
       .toArray(),
     loadWealthFxRates(database, forexEnabled),
@@ -341,7 +326,7 @@ export async function generateWealthListSnapshots(currentTurn: number, db?: Db):
         characterId: charId,
         sequentialId: character.sequentialId ?? null,
         name: character.name,
-        avatarUrl: resolveWealthAvatarUrl(character, user),
+        avatarUrl: resolveCharacterAvatarUrl(character, user),
         state: stateNameMap.get(character.homeState) ?? character.homeState,
         country: countryName,
         corporation: ceoCorpByCharId.get(charId) ?? null,

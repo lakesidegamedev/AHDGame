@@ -20,6 +20,10 @@ import { PROFILE_BUTTON_CLASS, PROFILE_LINK_CLASS } from "./profileStyles";
 
 interface ProfileHeaderProps {
   character: Character;
+  /** Portrait shown in the header: the uploaded avatar, else the linked
+   *  Google/ Discord picture. Falls back to character.avatarUrl so callers
+   *  that do not resolve one keep working. */
+  portraitUrl?: string | null;
   party: PoliticalParty | null;
   user: { username: string; isAdmin: boolean | undefined; isModerator: boolean | undefined };
   memberSince: string;
@@ -53,6 +57,7 @@ interface ProfileHeaderProps {
  */
 export function ProfileHeader({
   character,
+  portraitUrl,
   party,
   user,
   memberSince,
@@ -73,6 +78,7 @@ export function ProfileHeader({
   bioHidden = false,
 }: ProfileHeaderProps) {
   const t = useTranslations("profile.header");
+  const portraitSrc = portraitUrl ?? character.avatarUrl ?? null;
   const partyHex = getPartyHex(character.party, party?.color ?? undefined);
   // Prefer persisted countryId; fall back to URL slug from the page (avoids crashes when legacy
   // character docs omit countryId; getCountryConfig(undefined) is undefined).
@@ -120,7 +126,7 @@ export function ProfileHeader({
         <div className="sm:row-span-2">
           {ownProfileHref ? (
             <ProfilePictureUpload
-              currentUrl={character.avatarUrl}
+              currentUrl={portraitSrc}
               characterName={character.name}
               size="header"
               borderKey={patreonProfileBorder}
@@ -130,7 +136,7 @@ export function ProfileHeader({
             />
           ) : (
             <ProfilePictureLightbox
-              avatarUrl={character.avatarUrl}
+              avatarUrl={portraitSrc}
               characterName={character.name}
               size="header"
               borderKey={patreonProfileBorder}

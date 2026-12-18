@@ -437,6 +437,22 @@ describe("OverviewTab", () => {
     expect(within(secondary).queryByRole("heading", { name: "Operations" })).toBeNull();
   });
 
+  it("lets mobile users sort sectors by profit lowest first", () => {
+    renderOverview({
+      sectors: [
+        { ...sector(1, 5000), stateName: "Profit State", profit: 1000 },
+        { ...sector(2, 5000), stateName: "Loss State", profit: -2500 },
+      ],
+    });
+    const sortSelect = screen.getByRole("combobox", { name: "Sort sectors" });
+    fireEvent.change(sortSelect, { target: { value: "profit" } });
+    fireEvent.click(screen.getByRole("button", { name: /Sort direction/ }));
+    const mobileList = document.querySelector(".md\\:hidden ul");
+    expect(mobileList).toBeTruthy();
+    const firstLink = mobileList!.querySelector("li a");
+    expect(firstLink?.textContent).toContain("Loss State");
+  });
+
   it("surfaces low-sales and losing sectors on Overview for hand-run CEOs without inbox spam", () => {
     renderOverview({
       isCeo: true,
