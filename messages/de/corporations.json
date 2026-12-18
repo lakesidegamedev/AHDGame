@@ -7,7 +7,10 @@
       "cleared": "Diese Beteiligung ist bereits genehmigt. Wähle Kaufen, um den Handel auszuführen.",
       "notRequired": "Diese Beteiligung muss nicht geprüft werden. Wähle Kaufen, um den Handel auszuführen.",
       "case": "Antrag auf Beteiligung: bis zu {shares, number} Aktien ({stake, number, percent} des Unternehmens). Der Käuferkonzern hält {marketShare, number, percent} des Marktes im Sektor {sector}.",
-      "noDefault": "Bis zur Entscheidung des US-Justizministers gibt es keine Freigabe. Es gibt keine automatische Entscheidung."
+      "noDefault": "Bis zur Entscheidung des US-Justizministers gibt es keine Freigabe. Es gibt keine automatische Entscheidung.",
+      "clearedCeiling": "Der US-Justizminister hat deinem Unternehmen genehmigt, bis zu {maxShares, number} Aktien an {targetName} zu halten. Es hält bereits {currentShares, number} und kann daher bis zu {remainingShares, number} weitere kaufen.",
+      "pendingCeiling": "Dein Antrag, bis zu {maxShares, number} Aktien an {targetName} zu halten, wartet auf die Entscheidung des US-Justizministers.",
+      "blockedCeiling": "Der US-Justizminister hat einen Antrag auf bis zu {maxShares, number} Aktien an {targetName} abgelehnt."
     },
     "supplyAgreements": {
       "directDeskNote": "Sende direkte Liefervertragsanfragen über das CEO-Büro oder nutze oben den Button Vertrag vorschlagen.",
