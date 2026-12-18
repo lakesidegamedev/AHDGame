@@ -736,6 +736,15 @@ export interface PlantBuildOrderView {
   acceleratedFromTurn?: number | null;
   /** 0 to 1 share of capacity delivered so far. */
   progress: number;
+  /** Set on material-gated Phase 2 build orders. */
+  capexMode?: "material_v1";
+  escrowAnchor?: number;
+  initialEscrowAnchor?: number;
+  spentOnMaterialsAnchor?: number;
+  awaitingFunding?: boolean;
+  bottleneckCommodity?: string | null;
+  bomTotal?: Partial<Record<string, number>>;
+  bomDelivered?: Partial<Record<string, number>>;
 }
 
 export interface PlantsData {

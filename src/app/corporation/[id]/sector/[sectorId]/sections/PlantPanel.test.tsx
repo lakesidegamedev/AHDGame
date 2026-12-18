@@ -573,6 +573,67 @@ describe("PlantPanel shortage build speed-up", () => {
   });
 });
 
+describe("PlantPanel material_v1 BOM progress and escrow top-up", () => {
+  it("renders BOM progress rows, bottleneck badge, awaitingFunding alert, and top-up control", async () => {
+    const { fireEvent } = await import("@testing-library/react");
+    const onTopUpOrder = vi.fn();
+    const materialPlants = {
+      ...plants,
+      buildQueue: [
+        {
+          orderIndex: 0,
+          startTurn: 100,
+          onlineTurn: 120,
+          turnsRemaining: 20,
+          smooth: true,
+          unitsPerTurn: 1,
+          unitsOrdered: 40,
+          unitsDelivered: 10,
+          costPaidAnchor: 1_000_000,
+          progress: 0.25,
+          capexMode: "material_v1" as const,
+          escrowAnchor: 25_000,
+          initialEscrowAnchor: 100_000,
+          spentOnMaterialsAnchor: 75_000,
+          awaitingFunding: true,
+          bottleneckCommodity: "steel",
+          bomTotal: { steel: 200, building_materials: 100 },
+          bomDelivered: { steel: 50, building_materials: 80 },
+        },
+      ],
+    } as unknown as PlantsData;
+
+    render(
+      <PlantPanel
+        plants={materialPlants}
+        sectorType="manufacturing"
+        averageWageLevel={1}
+        isCeo={true}
+        busy={false}
+        message=""
+        liquidCurrencyCode="USD"
+        onOpenBuild={noop}
+        onCancelOrder={noop}
+        onTopUpOrder={onTopUpOrder}
+        onMothball={noop}
+        onReactivate={noop}
+      />
+    );
+
+    expect(screen.getByText("Paused: awaiting escrow top-up")).toBeTruthy();
+    expect(screen.getByText("Bottleneck: Steel & Metals")).toBeTruthy();
+    expect(screen.getByText("50 / 200 (25%)")).toBeTruthy();
+    expect(screen.getByText("80 / 100 (80%)")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Top up escrow" }));
+    const input = screen.getByLabelText("Escrow top-up amount") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "40000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fund escrow" }));
+
+    expect(onTopUpOrder).toHaveBeenCalledWith(0, 40_000);
+  });
+});
+
 function render(ui: ReactElement) {
   return renderView(
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
