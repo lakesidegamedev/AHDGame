@@ -20,7 +20,7 @@ export async function loadConstructionTimelineItems(ctx: TimelineContext): Promi
             corporationId: 1,
             sectorType: 1,
             countryId: 1,
-            stateCode: 1,
+            stateId: 1,
             buildQueue: 1,
           },
         }
@@ -71,7 +71,7 @@ export async function loadConstructionTimelineItems(ctx: TimelineContext): Promi
         ownerLabel: corp.name,
         corporationId: corp._id.toString(),
         corporationName: corp.name,
-        title: `${corp.name}: ${sector.sectorType} build (${sector.countryId} ${sector.stateCode})`,
+        title: `${corp.name}: ${sector.sectorType} build (${sector.countryId} ${sector.stateId})`,
         subtitle: order.acceleratedFromTurn
           ? `Accelerated from turn ${order.acceleratedFromTurn}`
           : isMaterial
@@ -107,7 +107,9 @@ export async function loadConstructionTimelineItems(ctx: TimelineContext): Promi
     const corp = corpById.get(project.corporationId);
     if (!corp) continue;
     const corpPath = corp.sequentialId ?? corp._id.toString();
-    const isCompleted = project.stage === "launched" && project.developmentCompletedTurn != null;
+    const isCompleted =
+      (project.stage === "launch" || project.stage === "growth" || project.stage === "mature") &&
+      project.developmentCompletedTurn != null;
     const paid = Math.round(project.developmentPaidAnchor ?? 0);
     const threshold = Math.max(1, Math.round(project.paidThresholdAnchor ?? 1));
 

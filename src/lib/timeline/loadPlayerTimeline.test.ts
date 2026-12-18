@@ -169,7 +169,7 @@ describe("collectPlayerTimeline", () => {
           corporationId: corpId,
           sectorType: "manufacturing",
           countryId: "US",
-          stateCode: "OH",
+          stateId: "OH",
           buildQueue: [
             {
               unitsOrdered: 100,

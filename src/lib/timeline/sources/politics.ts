@@ -76,7 +76,7 @@ export async function loadPoliticalTimelineItems(ctx: TimelineContext): Promise<
       .find(
         {
           _id: { $in: electionIds },
-          status: { $in: ["active", "upcoming", "primary"] },
+          status: { $in: ["active", "upcoming"] },
         },
         {
           projection: {
@@ -94,7 +94,7 @@ export async function loadPoliticalTimelineItems(ctx: TimelineContext): Promise<
       .toArray();
 
     for (const race of races) {
-      const isPrimary = race.status === "primary";
+      const isPrimary = race.primaryEndTurn != null && ctx.currentTurn < race.primaryEndTurn;
       const dueTurn = (isPrimary ? race.primaryEndTurn : race.endTurn) ?? race.endTurn ?? null;
       const rawDate = (isPrimary ? race.primaryEndTime : race.endTime) ?? race.endTime;
       const dueAt = rawDate ? rawDate.toISOString() : null;

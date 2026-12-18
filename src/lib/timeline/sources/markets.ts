@@ -107,15 +107,15 @@ export async function loadMarketTimelineItems(ctx: TimelineContext): Promise<Tim
         defaulted: false,
         $or: [
           { "holders.characterId": ctx.characterId },
-          ...(ceoCorpIds.length > 0 ? [{ issuerCorporationId: { $in: ceoCorpIds } }] : []),
+          ...(ceoCorpIds.length > 0 ? [{ corporationId: { $in: ceoCorpIds } }] : []),
         ],
       },
       {
         projection: {
-          name: 1,
-          bondType: 1,
+          issuerName: 1,
+          issuerType: 1,
           maturityTurn: 1,
-          issuerCorporationId: 1,
+          corporationId: 1,
           countryId: 1,
         },
       }
@@ -267,8 +267,8 @@ export async function loadMarketTimelineItems(ctx: TimelineContext): Promise<Tim
   }
 
   for (const bond of bonds) {
-    const issuerCorp = bond.issuerCorporationId
-      ? ceoCorpById.get(bond.issuerCorporationId.toString())
+    const issuerCorp = bond.corporationId
+      ? ceoCorpById.get(bond.corporationId.toString())
       : undefined;
     items.push({
       id: `bond:${bond._id.toString()}`,
@@ -277,7 +277,9 @@ export async function loadMarketTimelineItems(ctx: TimelineContext): Promise<Tim
       ownerLabel: issuerCorp ? issuerCorp.name : ctx.characterName,
       corporationId: issuerCorp?._id.toString(),
       corporationName: issuerCorp?.name,
-      title: bond.name ?? `${bond.countryId} ${bond.bondType} bond maturity`,
+      title:
+        bond.issuerName ??
+        `${bond.countryId ?? ""} ${bond.issuerType ?? "sovereign"} bond maturity`.trim(),
       subtitle: issuerCorp ? "Corporate bond repayment" : "Bond maturity",
       status: "in_progress",
       actionRequired: false,
