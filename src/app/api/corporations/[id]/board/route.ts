@@ -52,6 +52,7 @@ import {
   BOARD_VOTE_MIN_TURNS,
   boardRemovalCooldownRemaining,
   boardVoteResolvesTurn,
+  chairVoteMinTurns,
   tallyBoardRemovalVotes,
 } from "@/lib/corporations/board/voteRules";
 import {
@@ -375,7 +376,12 @@ export async function GET(request: Request, { params }: RouteParams) {
         : null;
     const rawChairVoteOpenedTurn = corporation.boardChairVoteOpenedTurn ?? null;
     const chairVoteResolvesTurn =
-      Object.keys(rawChairVotes).length > 0 ? boardVoteResolvesTurn(rawChairVoteOpenedTurn) : null;
+      Object.keys(rawChairVotes).length > 0
+        ? boardVoteResolvesTurn(
+            rawChairVoteOpenedTurn,
+            chairVoteMinTurns({ votes: rawChairVotes, board })
+          )
+        : null;
     const isSeatedDirector =
       character != null &&
       board.some((s) => String(s.directorCharacterId) === character._id.toString());

@@ -911,6 +911,7 @@
       "chairNoSeated": "Keine besetzten Sitze für die Vorsitzwahl.",
       "chairTermEnds": "Amtszeit endet T{turn}",
       "chairVoteHint": "Die besetzten Sitze wählen den Vorsitz. Die Wahl bleibt mindestens 6 Runden offen, die Amtszeit beträgt eine halbe Ratsperiode.",
+      "chairVoteSoleDirectorHint": "Nur ein Ratssitz ist besetzt. Die Vorsitzstimme des einzigen Direktors ist unumstritten und bestätigt ihn bei der nächsten Runde als Vorsitzenden.",
       "chairVotes": "{count, plural, one {# Stimme} other {# Stimmen}}",
       "dividendTitle": "Dividendenpolitik",
       "dividendCurrentRate": "Aktuelle Quote",

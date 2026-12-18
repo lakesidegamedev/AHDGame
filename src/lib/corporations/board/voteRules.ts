@@ -52,6 +52,37 @@ export function boardVoteTurnsRemaining(
   return Math.max(0, openedTurn + minTurns - currentTurn);
 }
 
+/** A sole seated director's chair vote is uncontested, so it needs one turn. */
+export const SOLE_DIRECTOR_CHAIR_VOTE_TURNS = 1;
+
+export interface ChairVoteBoardSeat {
+  seat: number;
+  directorCharacterId?: unknown;
+}
+
+/** True when the only seated director has voted for their own seat. */
+export function soleDirectorChairVoteUncontested(opts: {
+  votes: Record<string, number>;
+  board: ChairVoteBoardSeat[];
+}): boolean {
+  const seated = opts.board.filter(
+    (s) => s.directorCharacterId != null && String(s.directorCharacterId) !== ""
+  );
+  if (seated.length !== 1) return false;
+  const sole = seated[0];
+  const vote = opts.votes?.[String(sole.directorCharacterId)];
+  return vote != null && Number(vote) === sole.seat;
+}
+
+export function chairVoteMinTurns(opts: {
+  votes: Record<string, number>;
+  board: ChairVoteBoardSeat[];
+}): number {
+  return soleDirectorChairVoteUncontested(opts)
+    ? SOLE_DIRECTOR_CHAIR_VOTE_TURNS
+    : BOARD_VOTE_MIN_TURNS;
+}
+
 export function boardRemovalCooldownRemaining(
   cooldownUntilTurn: number | null | undefined,
   currentTurn: number
