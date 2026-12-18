@@ -204,16 +204,16 @@ export function ExperimentalMobileMenu({
         </div>
         <div className="relative flex items-end gap-3 px-3 pb-3">
           <div className="-mt-5 shrink-0 rounded-lg border-[3px] border-card bg-card">
-            <Avatar
-              url={characterProfile?.avatarUrl}
-              name={profileDisplayName}
-              size="h-12 w-12"
-              borderKey={characterProfile?.borderKey}
-              tintColor={characterProfile?.tintColor}
-            />
+            <Avatar url={characterProfile?.avatarUrl} name={profileDisplayName} size="h-12 w-12" />
           </div>
           <div className="min-w-0 pb-0.5">
-            <div className="truncate text-body font-semibold">{profileDisplayName}</div>
+            <Link
+              href="/profile"
+              onClick={onClose}
+              className="block truncate text-body font-semibold underline-offset-4 hover:underline"
+            >
+              {profileDisplayName}
+            </Link>
             <div className="truncate text-body-sm text-muted">@{user.username}</div>
           </div>
         </div>
@@ -313,17 +313,19 @@ export function ExperimentalMobileMenu({
                   url={characterProfile?.avatarUrl}
                   name={profileDisplayName}
                   size="h-10 w-10"
-                  borderKey={characterProfile?.borderKey}
-                  tintColor={characterProfile?.tintColor}
                   className="rounded-md"
                 />
               </div>
             </div>
             <div className="flex items-center gap-3 px-3.5 pb-3.5 pt-9">
               <div className="min-w-0 flex-1 pl-12">
-                <div className="truncate text-body font-semibold text-foreground">
+                <Link
+                  href="/profile"
+                  onClick={onClose}
+                  className="block truncate text-body font-semibold text-foreground underline-offset-4 hover:underline"
+                >
                   {profileDisplayName}
-                </div>
+                </Link>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                   <Link
                     href="/profile"

@@ -21,7 +21,7 @@ import { PROFILE_BUTTON_CLASS, PROFILE_LINK_CLASS } from "./profileStyles";
 interface ProfileHeaderProps {
   character: Character;
   /** Portrait shown in the header: the uploaded avatar, else the linked
-   *  Google/ Discord picture. Falls back to character.avatarUrl so callers
+   *  Discord picture. Falls back to character.avatarUrl so callers
    *  that do not resolve one keep working. */
   portraitUrl?: string | null;
   party: PoliticalParty | null;

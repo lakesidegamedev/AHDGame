@@ -334,6 +334,23 @@ describe("issue #2168 summary projections", () => {
     expect(resolved.incumbent).toBeNull();
   });
 
+  it("fills a player candidate's empty portrait from the linked Discord avatar", async () => {
+    const { db, election, char } = setupSummaryWorld();
+    const userId = new ObjectId();
+    char.avatarUrl = undefined;
+    char.userId = userId;
+    db.collection("users").find.mockReturnValue({
+      toArray: async () => [{ _id: userId, discordId: "123456789", discordAvatar: "abc123hash" }],
+    });
+
+    const [resolved] = await resolveElections(db as unknown as Db, [election], {
+      view: "summary",
+      userId: null,
+    });
+    const player = resolved.candidates.find((c) => c.characterName === "Player One");
+    expect(player?.avatarUrl).toBe("https://cdn.discordapp.com/avatars/123456789/abc123hash.png");
+  });
+
   it("fetchDepsForElection full view keeps character and NPP reads unprojected", async () => {
     const { db, election } = setupSummaryWorld();
     await fetchDepsForElection(db as unknown as Db, election, "full");

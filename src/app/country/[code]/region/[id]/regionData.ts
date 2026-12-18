@@ -32,6 +32,8 @@ import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParti
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
+import { hydrateCharacterAvatars } from "@/lib/character/avatarHydration";
 import { stateDemographicsCollection } from "@/lib/db/repositories/stateDemographics";
 import { partyBudgetCollection } from "@/lib/db/repositories/partyBudget";
 
@@ -372,7 +374,14 @@ export async function getRegionPlayers(stateId: string) {
       .project<
         Pick<
           User,
-          "_id" | "isBanned" | "patreonProfileBorder" | "patreonHighlightColor" | "role" | "isAdmin"
+          | "_id"
+          | "isBanned"
+          | "patreonProfileBorder"
+          | "patreonHighlightColor"
+          | "role"
+          | "isAdmin"
+          | "discordId"
+          | "discordAvatar"
         >
       >({
         _id: 1,
@@ -381,6 +390,8 @@ export async function getRegionPlayers(stateId: string) {
         patreonHighlightColor: 1,
         role: 1,
         isAdmin: 1,
+        discordId: 1,
+        discordAvatar: 1,
       })
       .toArray();
     const bannedUserIds = new Set(users.filter((u) => u.isBanned).map((u) => u._id.toString()));
@@ -390,6 +401,8 @@ export async function getRegionPlayers(stateId: string) {
         {
           borderKey: u.patreonProfileBorder ?? null,
           tintColor: u.patreonHighlightColor ?? null,
+          discordId: u.discordId ?? null,
+          discordAvatar: u.discordAvatar ?? null,
           isAdmin: u.isAdmin === true || u.role === "admin",
           isModerator: u.role === "moderator" || u.role === "admin" || u.isAdmin === true,
         },
@@ -401,6 +414,7 @@ export async function getRegionPlayers(stateId: string) {
       .map((p) => {
         const userData = userDataMap.get(p.userId.toString());
         return Object.assign(p, {
+          avatarUrl: resolveCharacterAvatarUrl(p, userData) ?? p.avatarUrl,
           borderKey: userData?.borderKey ?? null,
           tintColor: userData?.tintColor ?? null,
           isAdmin: userData?.isAdmin ?? false,
@@ -517,7 +531,8 @@ export async function getRegionOfficials(stateId: string, countryId: CountryId) 
     const bannedCharacterIds = new Set(
       characters.filter((c) => bannedUserIds.has(c.userId.toString())).map((c) => c._id.toString())
     );
-    const characterMap = new Map(characters.map((c) => [c._id.toString(), c]));
+    const charactersWithAvatars = await hydrateCharacterAvatars(db, characters);
+    const characterMap = new Map(charactersWithAvatars.map((c) => [c._id.toString(), c]));
     const officialUserBorderMap = new Map(
       users.map((u) => [
         u._id.toString(),

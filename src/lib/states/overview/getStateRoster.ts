@@ -10,6 +10,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
 
 const NEUTRAL_PARTY_COLOR = "#6b6b7a";
 
@@ -78,6 +79,8 @@ interface RosterFacetRow {
   currentOffice: Character["currentOffice"];
   userIsAdmin?: boolean;
   userRole?: string;
+  userDiscordId?: string | null;
+  userDiscordAvatar?: string | null;
   borderKey?: string | null;
   tintColor?: string | null;
 }
@@ -133,6 +136,8 @@ export async function getStateRoster(
                 currentOffice: 1,
                 userIsAdmin: "$user.isAdmin",
                 userRole: "$user.role",
+                userDiscordId: "$user.discordId",
+                userDiscordAvatar: "$user.discordAvatar",
                 borderKey: "$user.patreonProfileBorder",
                 tintColor: "$user.patreonHighlightColor",
               },
@@ -200,7 +205,10 @@ export async function getStateRoster(
       id: r._id.toString(),
       sequentialId: r.sequentialId ?? null,
       name: r.name,
-      avatarUrl: r.avatarUrl ?? null,
+      avatarUrl: resolveCharacterAvatarUrl(
+        { avatarUrl: r.avatarUrl },
+        { discordId: r.userDiscordId, discordAvatar: r.userDiscordAvatar }
+      ),
       borderKey: r.borderKey ?? null,
       tintColor: r.tintColor ?? null,
       isAdmin,
