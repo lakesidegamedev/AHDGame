@@ -20,8 +20,7 @@ export interface VerifiedAppleTransaction {
 }
 
 export type AppleVerifyResult =
-  | { ok: true; transaction: VerifiedAppleTransaction }
-  | { ok: false; reason: string };
+  { ok: true; transaction: VerifiedAppleTransaction } | { ok: false; reason: string };
 
 function decodeBase64Url(input: string): Buffer | null {
   if (!input || input.length > 65536) return null;
@@ -151,7 +150,9 @@ export function verifyAppleSignedTransaction(
     return { ok: false, reason: "unknown_product" };
   }
   const transactionId =
-    typeof payload.transactionId === "string" ? payload.transactionId : String(payload.transactionId ?? "");
+    typeof payload.transactionId === "string"
+      ? payload.transactionId
+      : String(payload.transactionId ?? "");
   const originalTransactionId =
     typeof payload.originalTransactionId === "string"
       ? payload.originalTransactionId
@@ -161,8 +162,10 @@ export function verifyAppleSignedTransaction(
   }
 
   const expiresDateMs = typeof payload.expiresDate === "number" ? payload.expiresDate : null;
-  const expiresAt = expiresDateMs !== null && Number.isFinite(expiresDateMs) ? new Date(expiresDateMs) : null;
-  const revoked = typeof payload.revocationDate === "number" && Number.isFinite(payload.revocationDate);
+  const expiresAt =
+    expiresDateMs !== null && Number.isFinite(expiresDateMs) ? new Date(expiresDateMs) : null;
+  const revoked =
+    typeof payload.revocationDate === "number" && Number.isFinite(payload.revocationDate);
   const environment = typeof payload.environment === "string" ? payload.environment : "Production";
 
   return {

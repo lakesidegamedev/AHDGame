@@ -187,7 +187,8 @@ export async function runReconcile(
     // never downgraded or left unchanged by Patreon: higher tier wins. If the
     // Patreon tier is equal or lower, leave the Stripe grant untouched so the
     // Lakeside webhook stays the source of truth for their benefits/expiry.
-    const externalManaged = user.supporterProvider === "stripe" || user.supporterProvider === "apple";
+    const externalManaged =
+      user.supporterProvider === "stripe" || user.supporterProvider === "apple";
     if (externalManaged && tierRank(patron.tier) <= tierRank(current)) {
       continue;
     }

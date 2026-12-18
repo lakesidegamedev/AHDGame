@@ -6,7 +6,11 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { verifyAppleSignedTransaction } from "@/lib/appleIap";
-import { applyPatreonStatus, getGracePeriodEnd, startPatreonGracePeriod } from "@/lib/patreon/service";
+import {
+  applyPatreonStatus,
+  getGracePeriodEnd,
+  startPatreonGracePeriod,
+} from "@/lib/patreon/service";
 import { usersCollection } from "@/lib/db/repositories/users";
 
 const NO_STORE = { "Cache-Control": "no-store" };
