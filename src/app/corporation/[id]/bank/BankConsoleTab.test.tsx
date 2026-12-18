@@ -477,6 +477,21 @@ describe("bank action visibility", () => {
     expect(screen.getByRole("button", { name: "Move into bank" })).toBeTruthy();
   });
 
+  it("names the corporation treasury as the source and shows the balance beside the amount", async () => {
+    global.fetch = vi.fn(async () =>
+      ok({ ...payload, corporation: { ...payload.corporation, liquidCapital: 594_799_803 } })
+    ) as unknown as typeof fetch;
+    render(<BankConsoleTab corporationId="corp1" isCeo />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Treasury/ }));
+    await screen.findByText("Capital adequacy");
+
+    expect(screen.getByText(/requires the corporation's own cash/)).toBeTruthy();
+    expect(
+      screen.getByText(/Source: the corporation's treasury\. Available: \$594\.80M\./)
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Move into bank" })).toBeTruthy();
+  });
+
   it("does not advertise investing while proprietary trading is unavailable", async () => {
     global.fetch = vi.fn(async () =>
       ok({ ...payload, charter: { ...payload.charter, type: "universal" } })
