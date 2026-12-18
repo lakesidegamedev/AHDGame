@@ -18,6 +18,23 @@ vi.mock("@/lib/db/repositories/corporations", () => ({
 }));
 vi.mock("./NppForecastCard", () => ({ NppForecastCard: () => null }));
 vi.mock("./NppCapitalPanel", () => ({ NppCapitalPanel: () => null }));
+vi.mock("@/lib/character/financialDisclosures", () => ({
+  loadPublicFinancialDisclosures: async () => ({
+    subjectKind: "npp",
+    subjectId: "npp1",
+    currentTurn: 0,
+    disclosureDelayTurns: 0,
+    disclosedThroughTurn: 0,
+    pendingDelayedCount: 0,
+    totalDisclosedHoldingsValueAnchor: 0,
+    holdings: [],
+    trades: [],
+    tradeHistorySupported: false,
+  }),
+}));
+vi.mock("@/components/profile/PublicFinancialDisclosuresPanel", () => ({
+  PublicFinancialDisclosuresPanel: () => null,
+}));
 
 it.each([
   [1_500_000, "£1.5M"],
