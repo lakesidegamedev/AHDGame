@@ -40,6 +40,7 @@ export type ProducerEconomyInput = {
   eligibleOffersByOrder?: Readonly<Record<string, readonly string[]>>;
   inputRoutes?: import("./routeRules").InputRoutes;
   maximumPlanningPasses?: number;
+  planningRelativeTolerance?: number;
   /**
    * Accounts that may not buy this turn: their orders and input credit are
    * dropped before clearing. Set only when a first settlement would have
