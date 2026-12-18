@@ -21,6 +21,14 @@ export function billHasDeclareWar(provisions: { type?: string }[] | undefined): 
 }
 
 /**
+ * A legislative constitutional reform altering a country's system of government.
+ * Requires a two-thirds supermajority regardless of government type.
+ */
+export function billHasConstitutionalReform(provisions: { type?: string }[] | undefined): boolean {
+  return !!provisions?.some((p) => p.type === "constitutional_reform");
+}
+
+/**
  * Resolve the passage rule + a human label for a bill in a country. A nat/priv
  * bill needs a two-thirds supermajority everywhere EXCEPT one-party states (which
  * keep a simple majority). Every other bill keeps a simple majority.

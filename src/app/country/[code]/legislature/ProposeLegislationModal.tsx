@@ -29,7 +29,7 @@ import type { BillCategory } from "@shared/constants/legislation";
 import { type CentralBankIndependenceAction } from "@/components/bills/CentralBankProvisionEditor";
 
 import { canLegislateEconomicSystem } from "@/lib/economy/economicSystemReformRules";
-import type { EconomicSystemTarget } from "@/lib/db/types/legislation";
+import type { ConstitutionalReformTarget, EconomicSystemTarget } from "@/lib/db/types/legislation";
 import {
   toNatPayload,
   validateNatRows,
@@ -250,6 +250,9 @@ function useLegacyProposeLegislationModalContext({
   const [includeEconomicReform, setIncludeEconomicReform] = useState(false);
   const [economicReformTarget, setEconomicReformTarget] =
     useState<EconomicSystemTarget>("dual_track");
+  const [includeConstitutionalReform, setIncludeConstitutionalReform] = useState(false);
+  const [constitutionalReformTarget, setConstitutionalReformTarget] =
+    useState<ConstitutionalReformTarget>("parliamentaryRepublic");
   // Union ban (player suggestion #93): "bias" = the slider law; "ban"/"repeal_ban"
   // are standalone actions that leave the bias untouched at enactment.
   const [unionLawAction, setUnionLawAction] = useState<"bias" | "ban" | "repeal_ban">("bias");
@@ -263,7 +266,8 @@ function useLegacyProposeLegislationModalContext({
     (includeTreaty ? 1 : 0) +
     (isCentralBankCat && includeCbIndependence ? 1 : 0) +
     (canReformEconomicSystem && includeEconomicReform ? 1 : 0) +
-    (isElectoralCat && (includeVotingAge || includeRegAccess) ? 1 : 0);
+    (isElectoralCat && (includeVotingAge || includeRegAccess) ? 1 : 0) +
+    (isElectoralCat && includeConstitutionalReform ? 1 : 0);
   const hasStandaloneProvision = standaloneProvisionCount > 0;
   // A standalone provision occupies one of the bill's MAX_PROVISIONS slots, so
   // the policy rows get what is left.
@@ -487,6 +491,12 @@ function useLegacyProposeLegislationModalContext({
           target: economicReformTarget,
         });
       }
+      if (isElectoralCat && includeConstitutionalReform) {
+        provisionsPayload.push({
+          type: "constitutional_reform",
+          targetGovernmentType: constitutionalReformTarget,
+        });
+      }
     }
 
     setSubmitting(true);
@@ -576,6 +586,7 @@ function useLegacyProposeLegislationModalContext({
       cbIndependenceAction,
       chamberSelectable,
       chambers,
+      constitutionalReformTarget,
       countryId,
       currentPolicies,
       domesticOnlyLabel,
@@ -589,6 +600,7 @@ function useLegacyProposeLegislationModalContext({
       handleSubmit,
       hasStandaloneProvision,
       includeCbIndependence,
+      includeConstitutionalReform,
       includeEconomicReform,
       includeEuroAdoption,
       includeJapanShugiinReform,
@@ -612,9 +624,11 @@ function useLegacyProposeLegislationModalContext({
       selectedProposalWarning,
       setBillChamber,
       setCbIndependenceAction,
+      setConstitutionalReformTarget,
       setEconomicReformTarget,
       setEmbargoRows,
       setIncludeCbIndependence,
+      setIncludeConstitutionalReform,
       setIncludeEconomicReform,
       setIncludeEuroAdoption,
       setIncludeUnionLaw,

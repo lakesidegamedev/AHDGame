@@ -452,4 +452,54 @@ describe("OverviewTab", () => {
     const firstLink = mobileList!.querySelector("li a");
     expect(firstLink?.textContent).toContain("Loss State");
   });
+
+  it("surfaces low-sales and losing sectors on Overview for hand-run CEOs without inbox spam", () => {
+    renderOverview({
+      isCeo: true,
+      sectors: [
+        {
+          ...sector(1, 2400),
+          stateName: "California",
+          sectorLabel: "Telecommunications",
+          profit: -24_000,
+          producedUnits: 100,
+          fillRate: 0.06,
+          ownSiteShare: 0,
+          deliveryLimitedFraction: 0,
+        },
+        {
+          ...sector(2, 4800),
+          stateName: "Kyushu",
+          sectorLabel: "Telecommunications",
+          profit: 12_000,
+          producedUnits: 100,
+          fillRate: 0.9,
+          ownSiteShare: 0,
+        },
+      ],
+    });
+    const alert = screen.getByTestId("corp-sector-health-alert");
+    expect(alert.textContent).toContain("1 of 2 active sectors sold under half of output");
+    expect(alert.textContent).toContain("California Telecommunications at 6% placed");
+    expect(alert.textContent).toContain("1 sector is losing money");
+    expect(alert.textContent).toContain("-$1000/turn");
+    const links = within(alert).getAllByRole("link", { name: "California Telecommunications" });
+    expect(links.length).toBeGreaterThanOrEqual(1);
+    expect(links[0].getAttribute("href")).toBe("/corporation/7/sector/s1");
+  });
+
+  it("hides the operations attention banner when sectors are healthy or viewer is not CEO", () => {
+    renderOverview({
+      isCeo: false,
+      sectors: [
+        {
+          ...sector(1, 2400),
+          profit: -24_000,
+          producedUnits: 100,
+          fillRate: 0.06,
+        },
+      ],
+    });
+    expect(screen.queryByTestId("corp-sector-health-alert")).toBeNull();
+  });
 });

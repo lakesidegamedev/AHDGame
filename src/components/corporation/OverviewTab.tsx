@@ -53,6 +53,7 @@ import {
 import { Toolbar, ToolbarButton, ToolbarSelect } from "@/components/ui";
 import { Meter } from "./dense/InlineViz";
 import { TransitionReviewCard } from "./TransitionReviewCard";
+import { SectorHealthAlert } from "./overview/SectorHealthAlert";
 import { KeyStatistics } from "./overview/KeyStatistics";
 import { RevenueMixStrip } from "./overview/RevenueMixStrip";
 import { SectorCards } from "./overview/SectorCards";
@@ -931,6 +932,15 @@ export default function OverviewTab({
           <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_300px]">
             <div className="min-w-0 space-y-6">
               <TransitionReviewCard corpId={corpId} sectors={sectors} isCeo={isCeo} />
+              <SectorHealthAlert
+                corpId={corpId}
+                sectors={sectors}
+                isCeo={isCeo}
+                fogged={fogged}
+                periodView={periodView}
+                onTabChange={onTabChange}
+                fmt={fmt}
+              />
               <DenseSection
                 title="Key statistics"
                 meta={fogged ? "~ estimated from the last quarterly report" : undefined}
