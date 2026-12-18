@@ -10,6 +10,11 @@ import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { isFtaActive, type FtaCoverage, type FtaPairSet } from "@/lib/tariffs/ftaOverrides";
 import type { CorporationProductInputs } from "./buildLookupsLoad";
 import { sectorIdHex } from "./sectorTurnSharedCache";
+import type { CommodityType } from "@/lib/constants/commodities";
+import type { SourcingNetworkDoc } from "@/lib/logistics/sourcingLedger";
+import { readFreightBillingSnapshot } from "@/lib/logistics/freightBillingSnapshot";
+import { ownRouteKey, recordedGroupRouteMembers } from "@/lib/market/internalSupply/rules";
+import type { CommodityPrice } from "@/lib/db/types";
 
 function add<K>(totals: Map<K, number>, key: K, amount: number) {
   totals.set(key, (totals.get(key) ?? 0) + amount);
@@ -53,13 +58,11 @@ export function indexCorporationTurnSectors({
   const localTotals = new Map<string, number>();
   const nationalTotals = new Map<string, number>();
   const corpNationalTotals = new Map<string, number>();
-  const shares: {
-    id: string;
-    local: string;
-    national: string;
-    corpNational: string;
-    anchor: number;
-  }[] = [];
+  const shareIds: string[] = [];
+  const shareLocals: string[] = [];
+  const shareNationals: string[] = [];
+  const shareCorpNationals: string[] = [];
+  const shareAnchors: number[] = [];
   const corporateDailyAnchorByCountry = new Map<string, number>();
   const foreignByCountry = new Map<CountryId, { all: number; partner: number }>();
   const foreignBySector = new Map<string, { all: number; partner: number }>();
@@ -82,7 +85,11 @@ export function indexCorporationTurnSectors({
     add(localTotals, local, anchor);
     if (stateCountryMap.has(sector.stateId) && national) add(nationalTotals, national, anchor);
     if (corpNational) add(corpNationalTotals, corpNational, anchor);
-    shares.push({ id, local, national, corpNational, anchor });
+    shareIds.push(id);
+    shareLocals.push(local);
+    shareNationals.push(national);
+    shareCorpNationals.push(corpNational);
+    shareAnchors.push(anchor);
 
     if (
       sumActiveRevenue &&
@@ -122,20 +129,27 @@ export function indexCorporationTurnSectors({
 
   const marketShareBySectorId = new Map<string, number>();
   const nationalDominanceShareBySectorId = new Map<string, number>();
-  for (const { id, local, national, corpNational, anchor } of shares) {
-    marketShareBySectorId.set(id, computeMarketSharePercent(anchor, localTotals.get(local) ?? 0));
+  for (let i = 0; i < shareIds.length; i++) {
+    const id = shareIds[i];
+    const anchor = shareAnchors[i];
+    marketShareBySectorId.set(
+      id,
+      computeMarketSharePercent(anchor, localTotals.get(shareLocals[i]) ?? 0)
+    );
     nationalDominanceShareBySectorId.set(
       id,
       computeMarketSharePercent(
-        corpNationalTotals.get(corpNational) ?? 0,
-        nationalTotals.get(national) ?? 0
+        corpNationalTotals.get(shareCorpNationals[i]) ?? 0,
+        nationalTotals.get(shareNationals[i]) ?? 0
       )
     );
   }
+  const corpHqByCorpId = new Map<string, CountryId>();
+  for (const [id, corp] of corpById) corpHqByCorpId.set(id, corp.countryId);
   const ftaCoverage: FtaCoverage = {
     byCountryEconomyWide: ftaShares(foreignByCountry),
     bySectorType: ftaShares(foreignBySector),
-    corpHqByCorpId: new Map([...corpById].map(([id, corp]) => [id, corp.countryId])),
+    corpHqByCorpId,
     pairs: activeFtaPairs,
   };
   return {
@@ -145,5 +159,103 @@ export function indexCorporationTurnSectors({
     corporateDailyAnchorByCountry,
     ftaCoverage,
     sectorPresenceKeys,
+  };
+}
+
+export function buildNetworkRouteLookups(input: {
+  doc: SourcingNetworkDoc | undefined;
+  corporations: readonly Corporation[];
+  commodityPrices: readonly CommodityPrice[];
+  moneyWiringEnabled?: boolean;
+  canonicalFreightBillingEnabled?: boolean;
+}) {
+  const { doc, corporations, commodityPrices } = input;
+  const landedPremiumByState = new Map<string, Map<CommodityType, number>>();
+  const freightChargesByDestState = new Map<string, Map<CommodityType, number>>();
+  const freightHaulRevenueByOriginState = new Map<string, number>();
+  const freightDemandByDestState = new Map<string, Map<CommodityType, number>>();
+  const freightUnitPriceByDestState = new Map<string, Map<CommodityType, number>>();
+  const freightSupplyByOriginState = new Map<string, number>();
+  const ownRouteDeliveredByKey = new Map<string, number>();
+  const ownRouteFreightByCorp = new Map<string, Map<string, Map<CommodityType, number>>>();
+  let ownRouteGroupMembersByRoot = new Map<string, Set<string>>();
+  const routes = doc?.ownRouteDelivered ?? [];
+  const routeCorpIds: string[] = [];
+  for (const r of routes) {
+    if (input.canonicalFreightBillingEnabled) routeCorpIds.push(r.corporationId);
+    if (typeof r.units === "number" && r.units > 0) {
+      const key = ownRouteKey(r.commodity, r.corporationId, r.originStateId, r.destStateId);
+      ownRouteDeliveredByKey.set(key, (ownRouteDeliveredByKey.get(key) ?? 0) + r.units);
+    }
+    if (input.canonicalFreightBillingEnabled) {
+      const charge = r.freightCharge;
+      if (typeof charge === "number" && Number.isFinite(charge) && charge > 0) {
+        let byDest = ownRouteFreightByCorp.get(r.corporationId);
+        if (!byDest) ownRouteFreightByCorp.set(r.corporationId, (byDest = new Map()));
+        let byCommodity = byDest.get(r.destStateId);
+        if (!byCommodity) byDest.set(r.destStateId, (byCommodity = new Map()));
+        byCommodity.set(r.commodity, (byCommodity.get(r.commodity) ?? 0) + charge);
+      }
+    }
+  }
+  if (input.canonicalFreightBillingEnabled) {
+    ownRouteGroupMembersByRoot = recordedGroupRouteMembers(
+      corporations.map((corp) => ({
+        id: corp._id.toString(),
+        totalShares: corp.totalShares,
+        holders: (corp.shareholders ?? []).map((holder) => ({
+          corporationId: holder.corporationId?.toString(),
+          shares: holder.shares,
+        })),
+        policy: corp.internalSupplyPolicy,
+      })),
+      routeCorpIds
+    );
+  }
+  if (input.moneyWiringEnabled && doc?.landedPremiums) {
+    for (const [stateId, byCommodity] of Object.entries(doc.landedPremiums)) {
+      const m = new Map<CommodityType, number>();
+      for (const [commodity, premium] of Object.entries(byCommodity)) {
+        if (typeof premium === "number" && premium > 0) m.set(commodity as CommodityType, premium);
+      }
+      if (m.size > 0) landedPremiumByState.set(stateId, m);
+    }
+  }
+  if (input.canonicalFreightBillingEnabled) {
+    const priceBookByCommodity = new Map(commodityPrices.map((cp) => [cp.commodity, cp]));
+    for (const [stateId, byCommodity] of Object.entries(doc?.freightCharges ?? {})) {
+      const m = new Map<CommodityType, number>();
+      for (const [commodity, charge] of Object.entries(byCommodity)) {
+        if (typeof charge === "number" && charge > 0) m.set(commodity as CommodityType, charge);
+      }
+      if (m.size > 0) freightChargesByDestState.set(stateId, m);
+      const prices = new Map<CommodityType, number>();
+      for (const commodity of m.keys()) {
+        const book = priceBookByCommodity.get(commodity);
+        const price = book?.statePrices?.[stateId] ?? book?.globalPrice;
+        if (typeof price === "number" && price > 0) prices.set(commodity, price);
+      }
+      if (prices.size > 0) freightUnitPriceByDestState.set(stateId, prices);
+    }
+    for (const [stateId, revenue] of Object.entries(doc?.freightHaulRevenue ?? {})) {
+      if (typeof revenue === "number" && revenue > 0)
+        freightHaulRevenueByOriginState.set(stateId, revenue);
+    }
+    const billingSnapshot = readFreightBillingSnapshot(doc, commodityPrices);
+    for (const [stateId, demand] of billingSnapshot.demandByDestState)
+      freightDemandByDestState.set(stateId, demand);
+    for (const [stateId, supply] of billingSnapshot.supplyByOriginState)
+      freightSupplyByOriginState.set(stateId, supply);
+  }
+  return {
+    landedPremiumByState,
+    freightChargesByDestState,
+    freightHaulRevenueByOriginState,
+    freightDemandByDestState,
+    freightUnitPriceByDestState,
+    freightSupplyByOriginState,
+    ownRouteDeliveredByKey,
+    ownRouteFreightByCorp,
+    ownRouteGroupMembersByRoot,
   };
 }
