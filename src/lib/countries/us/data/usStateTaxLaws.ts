@@ -58,7 +58,7 @@ export const US_STATE_TAX_LAWS: PoliticalLaw[] = [
     description:
       "The state's levy on personal incomes, from a no-income-tax commonwealth to a steeply graduated schedule.",
     minRate: 0,
-    maxRate: 25,
+    maxRate: 100,
     step: 0.5,
     baselineRate: US_STATE_TAX_BASELINES.incomeTax,
     waypoints: [
@@ -78,7 +78,7 @@ export const US_STATE_TAX_LAWS: PoliticalLaw[] = [
     description:
       "The state's tax on retail purchases, from a sales-tax-free commonwealth to a consumption-first revenue base.",
     minRate: 0,
-    maxRate: 15,
+    maxRate: 100,
     step: 0.5,
     baselineRate: US_STATE_TAX_BASELINES.salesTax,
     waypoints: [
@@ -96,7 +96,7 @@ export const US_STATE_TAX_LAWS: PoliticalLaw[] = [
     title: "State Corporate Tax Rate",
     description: "The state's tax on profits of corporations headquartered in the United States.",
     minRate: 0,
-    maxRate: 20,
+    maxRate: 100,
     step: 0.5,
     baselineRate: US_STATE_TAX_BASELINES.domesticCorporateTax,
     waypoints: [
@@ -115,7 +115,7 @@ export const US_STATE_TAX_LAWS: PoliticalLaw[] = [
     description:
       "The state's tax on profits of corporations headquartered outside the United States.",
     minRate: 0,
-    maxRate: 20,
+    maxRate: 100,
     step: 0.5,
     baselineRate: US_STATE_TAX_BASELINES.foreignCorporateTax,
     waypoints: [
@@ -134,7 +134,7 @@ export const US_STATE_TAX_LAWS: PoliticalLaw[] = [
     description:
       "The state's levy on assessed property value, funding local services and capital works.",
     minRate: 0,
-    maxRate: 4,
+    maxRate: 100,
     step: 0.1,
     baselineRate: US_STATE_TAX_BASELINES.propertyTax,
     waypoints: [

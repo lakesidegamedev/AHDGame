@@ -14,6 +14,12 @@ import { ObjectId, type Db } from "mongodb";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import { encodeReceiptAsync, decodeReceipt, stageReceiptChunks } from "./receiptStorage";
+import {
+  buildSyncFrozenPayload,
+  maybeDeferTradeReceiptArchival,
+  publishIdleProducerSectors,
+} from "./deferredTradeReceipt";
+export { publishIdleProducerSectors };
 import { addStageTiming, roundStageTimings, stageClock, type StageTimings } from "./stageTimings";
 import { verifyOpeningProducerPayables, publishProducerPayables } from "./payablesSettlement";
 import { producerPayableReceiptKeys, type ProducerPayable } from "./payablesRules";
@@ -42,7 +48,6 @@ import { producerEconomyTurnsCollection } from "@/lib/db/repositories/producerEc
 
 import { fundedShortageBuildOps } from "@/lib/turn/corporation/sectorTurn/shortageBuildSpeedup";
 import { bookPressure, plantPressure } from "./shortageGrowthRules";
-import { fundedInputThroughput } from "./fundedSectorRules";
 
 type ClosingCapacity = ReturnType<typeof advanceProducerCapacity>;
 type SectorTailFields = Record<string, Record<string, unknown>> & {
@@ -410,35 +415,6 @@ function coalesceFundedBuilds(
       buildAcceleratedAt: now.toISOString(),
     };
   }
-}
-
-export async function publishIdleProducerSectors(
-  db: Db,
-  worldEpoch: string,
-  turn: number,
-  { ids, openingTurn }: { ids: readonly string[]; openingTurn: number }
-) {
-  const sectors = corporateSectorsCollection(db);
-  const unique = [...new Set(ids)];
-  const batches: string[][] = [];
-  for (let i = 0; i < unique.length; i += 500) batches.push(unique.slice(i, i + 500));
-  await runInLanes(batches, 8, async (batch) => {
-    await sectors.updateMany(
-      {
-        _id: { $in: batch.map((id) => new ObjectId(id)) },
-        "producerCapacity.worldEpoch": worldEpoch,
-        "producerCapacity.turn": { $gte: openingTurn, $lt: turn },
-      },
-      {
-        $set: {
-          producerCapacity: { worldEpoch, turn },
-          "producerInventory.worldEpoch": worldEpoch,
-          "producerInventory.turn": turn,
-          ...fundedInputThroughput(null),
-        },
-      }
-    );
-  });
 }
 
 function indexClosingProducers(frozen: FrozenProducerTurn) {
@@ -987,6 +963,8 @@ export async function settleProducerTurn(
     ) => SectorTailFields;
     /** Timing-only sink the caller may read afterwards; never part of the receipt or digest. */
     stageTimingsMs?: StageTimings;
+    deferTradeReceiptArchival?: boolean;
+    defer?: (label: string, run: () => Promise<void>) => void;
   }
 ): Promise<SettledEconomyResult> {
   const timings: StageTimings = input.stageTimingsMs ?? {};
@@ -1153,12 +1131,8 @@ export async function settleProducerTurn(
         if (!fields?.idleSectorPublication) return fields;
         const { sectorIds, openingTurn, buildFactor } = fields.idleSectorPublication;
         if (sectorIds) {
-          const targetIds = new Set<string>();
-          for (let i = 0; i < payload.targets.length; i++)
-            targetIds.add(payload.targets[i].sectorId);
-          const parts = sectorIds.split(",");
-          const kept: string[] = [];
-          for (let i = 0; i < parts.length; i++) if (!targetIds.has(parts[i])) kept.push(parts[i]);
+          const targetIds = new Set(payload.targets.map((t) => t.sectorId));
+          const kept = sectorIds.split(",").filter((id) => !targetIds.has(id));
           fields.idleSectorPublication = { sectorIds: kept.join(","), openingTurn };
         } else fields.idleSectorPublication = { sectorIds, openingTurn };
         coalesceFundedBuilds(fields, payload, verification, buildFactor);
@@ -1167,10 +1141,12 @@ export async function settleProducerTurn(
       let stageMs = 0;
       let activeStages = 0;
       let stageStarted = 0;
-      const encoding = encodeReceiptAsync(payload, undefined, {
+      const syncPayload =
+        input.deferTradeReceiptArchival && input.defer ? buildSyncFrozenPayload(payload) : payload;
+      const encoding = encodeReceiptAsync(syncPayload, undefined, {
         timings,
         trustedPlain: true,
-        stageBatchSize: 8,
+        stageBatchSize: 64,
         sectorTailFields: tail,
         onCompressedBatch: async (chunks) => {
           if (activeStages++ === 0) stageStarted = performance.now();
@@ -1471,6 +1447,7 @@ export async function settleProducerTurn(
     ],
   };
   await turnPublished;
+  maybeDeferTradeReceiptArchival(db, input, key, turn, claimedPayload);
   phaseSteps.mark("producerMarket.publish");
   return withPublicationMetadata(result, frozen.sectorTailFields, publishedSectors);
 }

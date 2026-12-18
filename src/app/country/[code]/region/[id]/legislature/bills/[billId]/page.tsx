@@ -275,31 +275,33 @@ function StateBillDetailContent() {
               />
               <details className="rounded-lg border border-card-border bg-card px-4 py-3 text-body-sm">
                 <summary className="cursor-pointer font-medium">District changes</summary>
-                <table className="mt-2 w-full text-left">
-                  <thead>
-                    <tr>
-                      <th>District</th>
-                      <th>Before</th>
-                      <th>Proposed</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {bill.redistricting.proposed.map(({ left, right, grey }, i) => {
-                      const before = bill.redistricting!.before[i];
-                      return (
-                        <tr key={i} className="border-t border-card-border">
-                          <td>{i + 1}</td>
-                          <td>
-                            {before.left} left, {before.grey} swing, {before.right} right
-                          </td>
-                          <td>
-                            {left} left, {grey} swing, {right} right
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                <div className="mt-2 overflow-x-auto">
+                  <table className="w-full text-left">
+                    <thead>
+                      <tr>
+                        <th>District</th>
+                        <th>Before</th>
+                        <th>Proposed</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {bill.redistricting.proposed.map(({ left, right, grey }, i) => {
+                        const before = bill.redistricting!.before[i];
+                        return (
+                          <tr key={i} className="border-t border-card-border">
+                            <td>{i + 1}</td>
+                            <td>
+                              {before.left} left, {before.grey} swing, {before.right} right
+                            </td>
+                            <td>
+                              {left} left, {grey} swing, {right} right
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </details>
               {bill.redistricting.outcome === "map_changed" && (
                 <p className="text-body-sm text-muted">

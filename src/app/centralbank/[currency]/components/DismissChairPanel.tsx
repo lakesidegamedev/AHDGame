@@ -62,18 +62,20 @@ export function DismissChairPanel({
         with 75% of its scrutiny. There is no arrangement of people that erases the record.
       </p>
 
-      <table className="mt-3 w-full text-body-sm">
-        <tbody>
-          {INDEPENDENCE_COSTS.map((cost) => (
-            <tr key={cost.action} className="border-t border-card-border/60">
-              <td className="py-1.5 pr-2 text-foreground">{cost.action}</td>
-              <td className="py-1.5 text-right font-semibold tabular-nums text-warning">
-                +{cost.scrutiny}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-body-sm">
+          <tbody>
+            {INDEPENDENCE_COSTS.map((cost) => (
+              <tr key={cost.action} className="border-t border-card-border/60">
+                <td className="py-1.5 pr-2 text-foreground">{cost.action}</td>
+                <td className="py-1.5 text-right font-semibold tabular-nums text-warning">
+                  +{cost.scrutiny}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       {err && <p className="mt-2 text-body-sm text-error">{err}</p>}
 

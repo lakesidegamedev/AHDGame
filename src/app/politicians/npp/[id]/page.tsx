@@ -428,51 +428,53 @@ export default async function NppProfilePage({ params }: PageProps) {
 
           <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
             <h2 className="text-body font-semibold text-zinc-500 mb-4">Details</h2>
-            <table className="w-full text-body">
-              <tbody>
-                <tr>
-                  <td className="py-1.5 pr-2 align-top text-zinc-500 font-medium">Office</td>
-                  <td className="py-1.5 text-foreground">{officeLabel}</td>
-                </tr>
-                <tr>
-                  <td className="py-1.5 pr-2 align-top text-zinc-500 font-medium">Party</td>
-                  <td className="py-1.5 text-foreground">{partyName}</td>
-                </tr>
-                <tr>
-                  <td className="py-1.5 pr-2 align-top text-zinc-500 font-medium">State</td>
-                  <td className="py-1.5 text-foreground">{stateName}</td>
-                </tr>
-                <tr>
-                  <td className="py-1.5 pr-2 align-top text-zinc-500 font-medium">Type</td>
-                  <td className="py-1.5 text-foreground">Non-player politician</td>
-                </tr>
-                {ledCorporation && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-body">
+                <tbody>
                   <tr>
-                    <td className="py-1.5 pr-2 align-top text-zinc-500 font-medium">CEO of</td>
-                    <td className="py-1.5 text-foreground">
-                      <Link
-                        href={`/corporation/${ledCorporation.sequentialId ?? ""}`}
-                        className="text-cyan-400 hover:text-cyan-300 transition-colors"
-                      >
-                        {ledCorporation.name}
-                      </Link>
-                      {ledCorporation.tenureStartTurn != null && (
-                        <span className="text-zinc-500">
-                          {" "}
-                          · since turn {ledCorporation.tenureStartTurn}
-                        </span>
-                      )}
-                    </td>
+                    <td className="py-1.5 pr-2 align-top text-zinc-500 font-medium">Office</td>
+                    <td className="py-1.5 text-foreground">{officeLabel}</td>
                   </tr>
-                )}
-                {ledCorporation && ceoStyleLabel && (
                   <tr>
-                    <td className="py-1.5 pr-2 align-top text-zinc-500 font-medium">CEO style</td>
-                    <td className="py-1.5 text-foreground">{ceoStyleLabel}</td>
+                    <td className="py-1.5 pr-2 align-top text-zinc-500 font-medium">Party</td>
+                    <td className="py-1.5 text-foreground">{partyName}</td>
                   </tr>
-                )}
-              </tbody>
-            </table>
+                  <tr>
+                    <td className="py-1.5 pr-2 align-top text-zinc-500 font-medium">State</td>
+                    <td className="py-1.5 text-foreground">{stateName}</td>
+                  </tr>
+                  <tr>
+                    <td className="py-1.5 pr-2 align-top text-zinc-500 font-medium">Type</td>
+                    <td className="py-1.5 text-foreground">Non-player politician</td>
+                  </tr>
+                  {ledCorporation && (
+                    <tr>
+                      <td className="py-1.5 pr-2 align-top text-zinc-500 font-medium">CEO of</td>
+                      <td className="py-1.5 text-foreground">
+                        <Link
+                          href={`/corporation/${ledCorporation.sequentialId ?? ""}`}
+                          className="text-cyan-400 hover:text-cyan-300 transition-colors"
+                        >
+                          {ledCorporation.name}
+                        </Link>
+                        {ledCorporation.tenureStartTurn != null && (
+                          <span className="text-zinc-500">
+                            {" "}
+                            · since turn {ledCorporation.tenureStartTurn}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                  {ledCorporation && ceoStyleLabel && (
+                    <tr>
+                      <td className="py-1.5 pr-2 align-top text-zinc-500 font-medium">CEO style</td>
+                      <td className="py-1.5 text-foreground">{ceoStyleLabel}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
 

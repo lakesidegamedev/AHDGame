@@ -16,7 +16,10 @@ function makeDetailFixture(): PacGroupDetail {
   return {
     group: {
       id: "group-1",
-      name: "National Business Council",
+      sourceKey: "established:us:national-business-council",
+      logoUrl:
+        "https://upload.wikimedia.org/wikipedia/commons/c/c2/United_States_Chamber_of_Commerce_logo.svg",
+      name: "U.S. Chamber of Commerce",
       kind: "established",
       policyArea: "business",
       description: "Advocates for competitive tax policy.",
@@ -86,6 +89,28 @@ function makeDetailFixture(): PacGroupDetail {
         acceptedTurn: null,
         resolvedTurn: null,
         resolutionNote: null,
+      },
+    ],
+    moneySummary: {
+      totalRaised: 50000,
+      totalSpent: 600,
+      adsSpent: 600,
+      lobbyingSpent: 0,
+      payoutsPaid: 0,
+      pendingOffersTotal: 6000,
+    },
+    recipients: [
+      {
+        key: "ad_support:cand-1",
+        kind: "candidate",
+        id: "cand-1",
+        name: "Clara Vance",
+        category: "ad_support",
+        amount: 600,
+        count: 1,
+        lastTurn: 566,
+        detail: "Support ads",
+        billId: null,
       },
     ],
     contributions: [
@@ -256,21 +281,24 @@ describe("Political Groups UI", () => {
       );
     });
 
-    await waitFor(() => expect(screen.getByText("National Business Council")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("U.S. Chamber of Commerce")).toBeTruthy());
 
-    // Local currency formatting and explicit /turn units on the masthead ledger strip
+    // Local currency formatting and explicit control/spending summary on the hero strip
     expect(screen.getByText("$185K")).toBeTruthy();
-    expect(screen.getByText("+10 AP/turn")).toBeTruthy();
-    expect(screen.getByText("$50,000 total", { exact: false })).toBeTruthy();
+    expect(screen.getAllByText("$50,000 total", { exact: false }).length).toBeGreaterThan(0);
+    expect(screen.getByText("Who gets the money & how much")).toBeTruthy();
+    expect(screen.getByText("Who controls this group")).toBeTruthy();
+    expect(screen.getAllByText("Clara Vance").length).toBeGreaterThan(0);
 
     // Inline confirmation before leaving group shows exact forfeited amount & share
     fireEvent.click(screen.getByRole("button", { name: "Leave group" }));
     expect(screen.getByText(/Forfeits \$15,000 \(30\.0%\)/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
-    // Switch to Leader desk: check reconciled payout split ($3,100 + $9,300 = $12,400)
+    // Switch to Leader desk: check action points/scrutiny strip and reconciled payout split ($3,100 + $9,300 = $12,400)
     fireEvent.click(screen.getByRole("button", { name: "Leader desk" }));
     await waitFor(() => expect(screen.getByText("Member payout share")).toBeTruthy());
+    expect(screen.getByText("34 / 50")).toBeTruthy();
     expect(screen.getByText("$3,100")).toBeTruthy();
     expect(screen.getByText("$9,300")).toBeTruthy();
 
@@ -280,14 +308,14 @@ describe("Political Groups UI", () => {
 
     // Pending player sway offer is visible in the Active & recent lobby offers table
     expect(screen.getByText("Active & recent lobby offers")).toBeTruthy();
-    expect(screen.getByText("Waiting for response")).toBeTruthy();
+    expect(screen.getAllByText("Waiting for response").length).toBeGreaterThan(0);
 
     // Switch to Public ledger and filter by Ads
     fireEvent.click(screen.getByRole("button", { name: /Public ledger/ }));
-    expect(screen.getByText("+$2,500")).toBeTruthy();
+    expect(screen.getAllByText("+$2,500").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /Ads \(1\)/ }));
     expect(screen.queryByText("+$2,500")).toBeNull();
-    expect(screen.getByText("-$600")).toBeTruthy();
+    expect(screen.getAllByText("-$600").length).toBeGreaterThan(0);
   });
 
   it("renders compact directory table and warns when founding while already in a group", async () => {
@@ -298,7 +326,10 @@ describe("Political Groups UI", () => {
       groups: [
         {
           id: "group-1",
-          name: "National Business Council",
+          sourceKey: "established:us:national-business-council",
+          logoUrl:
+            "https://upload.wikimedia.org/wikipedia/commons/c/c2/United_States_Chamber_of_Commerce_logo.svg",
+          name: "U.S. Chamber of Commerce",
           kind: "established",
           policyArea: "business",
           description: null,
@@ -316,6 +347,16 @@ describe("Political Groups UI", () => {
           memberCount: 5,
           donorCount: 6,
           votingPower: 50000,
+          totalRaised: 50000,
+          totalSpent: 600,
+          topDonor: { kind: "corporation", id: "corp-1", name: "Ben Harrison Inc", amount: 35000 },
+          topRecipient: {
+            kind: "candidate",
+            id: "cand-1",
+            name: "Clara Vance",
+            category: "ad_support",
+            amount: 600,
+          },
           isMember: true,
           isHead: true,
           sponsored: false,
@@ -341,6 +382,10 @@ describe("Political Groups UI", () => {
           memberCount: 3,
           donorCount: 3,
           votingPower: 15000,
+          totalRaised: 15000,
+          totalSpent: 0,
+          topDonor: null,
+          topRecipient: null,
           isMember: false,
           isHead: false,
           sponsored: false,
@@ -366,16 +411,18 @@ describe("Political Groups UI", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => listResponse }));
 
     render(<PacsPage />);
-    await waitFor(() => expect(screen.getByText("National Business Council")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getAllByText("U.S. Chamber of Commerce").length).toBeGreaterThan(0)
+    );
 
     // Combined treasury reconciles: 184500 + 32400 = 216900 -> $217K
-    expect(screen.getByText(/\$217K combined treasury/)).toBeTruthy();
-    expect(screen.getByText("Restricted (64)")).toBeTruthy();
+    expect(screen.getByText(/\$217K cash on hand/)).toBeTruthy();
+    expect(screen.getByText(/Restricted until Turn 590/)).toBeTruthy();
 
     // Filter to Member-founded only
     fireEvent.click(screen.getByRole("button", { name: "Member-founded" }));
-    expect(screen.queryByText("National Business Council")).toBeNull();
-    expect(screen.getByText("Civic Future Fund")).toBeTruthy();
+    expect(screen.queryByText("U.S. Chamber of Commerce")).toBeNull();
+    expect(screen.getAllByText("Civic Future Fund").length).toBeGreaterThan(0);
 
     // Opening Found group warns the player they already belong to a group
     fireEvent.click(screen.getByRole("button", { name: "+ Found group" }));

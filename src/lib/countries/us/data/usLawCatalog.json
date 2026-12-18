@@ -8,7 +8,7 @@
       "scope": "federal",
       "taxType": "incomeTax",
       "minRate": 0,
-      "maxRate": 60,
+      "maxRate": 100,
       "step": 1,
       "baselineRate": 35,
       "waypoints": [
@@ -34,7 +34,7 @@
       "scope": "federal",
       "taxType": "domesticCorporateTax",
       "minRate": 0,
-      "maxRate": 60,
+      "maxRate": 100,
       "step": 1,
       "baselineRate": 40,
       "waypoints": [
@@ -59,7 +59,7 @@
       "scope": "federal",
       "taxType": "foreignCorporateTax",
       "minRate": 0,
-      "maxRate": 60,
+      "maxRate": 100,
       "step": 1,
       "baselineRate": 32,
       "waypoints": [
@@ -84,7 +84,7 @@
       "scope": "federal",
       "taxType": "payrollTax",
       "minRate": 0,
-      "maxRate": 12,
+      "maxRate": 100,
       "step": 0.5,
       "baselineRate": 3,
       "waypoints": [
@@ -109,7 +109,7 @@
       "scope": "federal",
       "taxType": "salesTax",
       "minRate": 0,
-      "maxRate": 10,
+      "maxRate": 100,
       "step": 0.5,
       "baselineRate": 0,
       "waypoints": [
@@ -134,7 +134,7 @@
       "scope": "federal",
       "taxType": "tariffs",
       "minRate": 0,
-      "maxRate": 15,
+      "maxRate": 100,
       "step": 0.5,
       "baselineRate": 0,
       "waypoints": [

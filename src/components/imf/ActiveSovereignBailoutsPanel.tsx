@@ -30,36 +30,38 @@ export function ActiveSovereignBailoutsPanel({ bailouts }: Props) {
       {bailouts.length === 0 ? (
         <p className="mt-2 text-body-sm text-zinc-500">No active sovereign IMF facilities.</p>
       ) : (
-        <table className="mt-3 w-full text-body-sm">
-          <thead className="border-b border-zinc-200 dark:border-zinc-700">
-            <tr className="text-left text-zinc-500">
-              <th className="py-1">Country</th>
-              <th className="py-1 text-right">Principal</th>
-              <th className="py-1 text-right">Rate</th>
-              <th className="py-1 text-right">Income share</th>
-              <th className="py-1 text-right">Paid to date</th>
-              <th className="py-1 text-right">Turns left</th>
-            </tr>
-          </thead>
-          <tbody>
-            {bailouts.map((b) => (
-              <tr key={b.countryCode} className="border-t border-zinc-100 dark:border-zinc-800">
-                <td className="py-1 font-medium">{b.countryCode}</td>
-                <td className="py-1 text-right tabular-nums">
-                  {formatBig(b.principalOutstanding)}
-                </td>
-                <td className="py-1 text-right tabular-nums">{b.annualRate.toFixed(1)}%</td>
-                <td className="py-1 text-right tabular-nums">
-                  {(b.incomeCaptureFraction * 100).toFixed(0)}%
-                </td>
-                <td className="py-1 text-right tabular-nums">
-                  {formatBig(b.cumulativePaidAnchor)}
-                </td>
-                <td className="py-1 text-right tabular-nums">{b.amortizationTurnsRemaining}</td>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-body-sm">
+            <thead className="border-b border-zinc-200 dark:border-zinc-700">
+              <tr className="text-left text-zinc-500">
+                <th className="py-1">Country</th>
+                <th className="py-1 text-right">Principal</th>
+                <th className="py-1 text-right">Rate</th>
+                <th className="py-1 text-right">Income share</th>
+                <th className="py-1 text-right">Paid to date</th>
+                <th className="py-1 text-right">Turns left</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {bailouts.map((b) => (
+                <tr key={b.countryCode} className="border-t border-zinc-100 dark:border-zinc-800">
+                  <td className="py-1 font-medium">{b.countryCode}</td>
+                  <td className="py-1 text-right tabular-nums">
+                    {formatBig(b.principalOutstanding)}
+                  </td>
+                  <td className="py-1 text-right tabular-nums">{b.annualRate.toFixed(1)}%</td>
+                  <td className="py-1 text-right tabular-nums">
+                    {(b.incomeCaptureFraction * 100).toFixed(0)}%
+                  </td>
+                  <td className="py-1 text-right tabular-nums">
+                    {formatBig(b.cumulativePaidAnchor)}
+                  </td>
+                  <td className="py-1 text-right tabular-nums">{b.amortizationTurnsRemaining}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

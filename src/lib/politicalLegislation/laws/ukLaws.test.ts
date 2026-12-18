@@ -32,7 +32,7 @@ describe("UK catalog", () => {
     expect(law.taxPolicy).toMatchObject({
       taxType: "payrollTax",
       minRate: 0,
-      maxRate: 20,
+      maxRate: 100,
       step: 0.2,
       baselineRate: 7.2,
     });

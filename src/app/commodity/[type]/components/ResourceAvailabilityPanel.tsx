@@ -133,22 +133,24 @@ export default function ResourceAvailabilityPanel({
               </button>
 
               {!isCollapsed && (
-                <table className="w-full text-body-sm">
-                  <tbody>
-                    {rows.map((row) => (
-                      <tr key={row.stateId} className="border-t border-card-border/50">
-                        <td className="py-1.5 pl-4 font-medium text-body-sm">{row.name}</td>
-                        <td className="py-1.5 pr-4 text-right tabular-nums text-body-sm">
-                          {row.capacity.toLocaleString("en-US")}{" "}
-                          <span className="text-muted">{unit}</span>
-                        </td>
-                        <td className="py-1.5 pr-3 text-right tabular-nums text-body-sm text-muted w-14">
-                          {(row.share * 100).toFixed(1)}%
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-body-sm">
+                    <tbody>
+                      {rows.map((row) => (
+                        <tr key={row.stateId} className="border-t border-card-border/50">
+                          <td className="py-1.5 pl-4 font-medium text-body-sm">{row.name}</td>
+                          <td className="py-1.5 pr-4 text-right tabular-nums text-body-sm">
+                            {row.capacity.toLocaleString("en-US")}{" "}
+                            <span className="text-muted">{unit}</span>
+                          </td>
+                          <td className="py-1.5 pr-3 text-right tabular-nums text-body-sm text-muted w-14">
+                            {(row.share * 100).toFixed(1)}%
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           );

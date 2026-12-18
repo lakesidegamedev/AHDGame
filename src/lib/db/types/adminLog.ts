@@ -108,6 +108,7 @@ export type AdminLogAction =
   | "turn_hold_released"
   | "corporation_actions_paused"
   | "corporation_actions_resumed"
+  | "corporation_capital_adjusted"
   | "ip_ban_added"
   | "ip_allowance_added"
   | "ip_rule_deleted"

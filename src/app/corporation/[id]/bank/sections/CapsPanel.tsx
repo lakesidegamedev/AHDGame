@@ -41,41 +41,43 @@ export function CapsPanel({ data }: { data: ConsolePayload }) {
         </Link>
       }
     >
-      <table className="w-full border-collapse">
-        <thead>
-          <tr>
-            <Th>Limit</Th>
-            <Th align="right">Value</Th>
-            <Th>What moves it</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {caps.map((cap) => (
-            <tr key={cap.key} className="align-top">
-              <Td className="text-foreground">
-                {cap.label}
-                <Tooltip
-                  content={t("tooltips.capFormula", {
-                    formula: cap.formula,
-                    inputs: cap.inputs
-                      .map((input) =>
-                        input.unit === "percent"
-                          ? `${input.label} ${(input.value * 100).toFixed(1)}%`
-                          : `${input.label} ${formatBankMoney(input.value, currency)}`
-                      )
-                      .join("; "),
-                  })}
-                  label={t("tooltips.capFormulaLabel", { label: cap.label })}
-                />
-              </Td>
-              <Td align="right">{formatBankMoney(cap.value, currency)}</Td>
-              <Td wrap className="text-body-sm text-muted">
-                {cap.lever}
-              </Td>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse">
+          <thead>
+            <tr>
+              <Th>Limit</Th>
+              <Th align="right">Value</Th>
+              <Th>What moves it</Th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {caps.map((cap) => (
+              <tr key={cap.key} className="align-top">
+                <Td className="text-foreground">
+                  {cap.label}
+                  <Tooltip
+                    content={t("tooltips.capFormula", {
+                      formula: cap.formula,
+                      inputs: cap.inputs
+                        .map((input) =>
+                          input.unit === "percent"
+                            ? `${input.label} ${(input.value * 100).toFixed(1)}%`
+                            : `${input.label} ${formatBankMoney(input.value, currency)}`
+                        )
+                        .join("; "),
+                    })}
+                    label={t("tooltips.capFormulaLabel", { label: cap.label })}
+                  />
+                </Td>
+                <Td align="right">{formatBankMoney(cap.value, currency)}</Td>
+                <Td wrap className="text-body-sm text-muted">
+                  {cap.lever}
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </BankPanel>
   );
 }

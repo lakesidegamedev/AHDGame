@@ -157,91 +157,93 @@ function EarningsBreakdown({
         </>
       }
     >
-      <table className="w-full border-collapse">
-        <tbody>
-          <EarningsRow
-            label="Interest earned"
-            detail={`loans ${formatBankMoney(loanInterest, currency)}, interbank received ${formatBankMoney(ibReceived, currency)}`}
-            value={formatBankMoney(earned, currency)}
-            tooltip={t("tooltips.interestEarned")}
-            aboutLabel={t("about", { label: "Interest earned" })}
-          />
-          <EarningsRow
-            label="Bond coupons"
-            detail="Coupon payments on bonds the bank holds in its own book"
-            value={formatBankMoney(sovereignCouponIncome, currency)}
-            tooltip={t("tooltips.interestEarned")}
-            aboutLabel="Bond coupons"
-          />
-          {treasuryRealizedGain !== 0 && (
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse">
+          <tbody>
             <EarningsRow
-              label="Treasury realized gain / loss"
-              detail="Paid bill sale or redemption proceeds less known purchase basis"
-              value={formatBankMoney(treasuryRealizedGain, currency)}
+              label="Interest earned"
+              detail={`loans ${formatBankMoney(loanInterest, currency)}, interbank received ${formatBankMoney(ibReceived, currency)}`}
+              value={formatBankMoney(earned, currency)}
               tooltip={t("tooltips.interestEarned")}
-              aboutLabel="Treasury realized gain / loss"
+              aboutLabel={t("about", { label: "Interest earned" })}
             />
-          )}
-          <EarningsRow
-            label="Interest paid"
-            detail={`deposits ${formatBankMoney(depositInterest, currency)}, interbank paid ${formatBankMoney(ibPaid, currency)}, central-bank facilities ${formatBankMoney(facility, currency)}${costOfFunds != null ? `, cost of funds ${costOfFunds.toFixed(2)}%` : ""}`}
-            value={formatBankMoney(paid, currency)}
-            tooltip={t("tooltips.interestPaid")}
-            aboutLabel={t("about", { label: "Interest paid" })}
-          />
-          <EarningsRow
-            label="Net interest"
-            detail={
-              charter.lastBankingIncomeTurn != null
-                ? `banking pass T${charter.lastBankingIncomeTurn}${nim != null ? `, margin ${nim.toFixed(2)}%` : ""}`
-                : "awaiting first banking pass"
-            }
-            value={formatBankMoney(net, currency)}
-            tone={net < 0 ? "text-error" : "text-success"}
-            tooltip={t("tooltips.netInterest")}
-            aboutLabel={t("about", { label: "Net interest" })}
-            strong
-          />
-          <EarningsRow
-            label="Insurance and write-offs"
-            detail={`premium ${formatBankMoney(premium, currency)}, defaults ${formatBankMoney(writeoffs, currency)}`}
-            value={formatBankMoney(premium + writeoffs, currency)}
-            tooltip={t("tooltips.otherCharges")}
-            aboutLabel={t("about", { label: "Insurance and write-offs" })}
-          />
-          <EarningsRow
-            label={t("originationFees")}
-            detail={
-              namedFees > 0
-                ? `named ${formatBankMoney(namedFees, currency)}, household ${formatBankMoney(householdFees, currency)}; all loans since charter ${formatBankMoney(charter.loanOriginationFeesLifetime ?? 0, currency)}`
-                : t("originationFeesDetail", {
-                    lifetime: formatBankMoney(charter.loanOriginationFeesLifetime ?? 0, currency),
-                  })
-            }
-            value={formatBankMoney(fees, currency)}
-            tooltip={t("originationFeesTooltip")}
-            aboutLabel={t("about", { label: t("originationFees") })}
-          />
-          {showUnderwritingRow && (
             <EarningsRow
-              label="Underwriting fees"
-              detail="Funded IPO and corporate bond placements"
-              value={formatBankMoney(underwritingFees, currency)}
-              tooltip="Fees are counted only for proceeds funded by completed market fills."
-              aboutLabel="Underwriting fees"
+              label="Bond coupons"
+              detail="Coupon payments on bonds the bank holds in its own book"
+              value={formatBankMoney(sovereignCouponIncome, currency)}
+              tooltip={t("tooltips.interestEarned")}
+              aboutLabel="Bond coupons"
             />
-          )}
-          <EarningsRow
-            label="Bottom line"
-            detail={t("feeBottomLine")}
-            value={formatBankMoney(charter.lastBankingIncome, currency)}
-            tone={charter.lastBankingIncome < 0 ? "text-error" : "text-success"}
-            tooltip={t("tooltips.otherCharges")}
-            aboutLabel={t("about", { label: "Bottom line" })}
-            strong
-          />
-        </tbody>
-      </table>
+            {treasuryRealizedGain !== 0 && (
+              <EarningsRow
+                label="Treasury realized gain / loss"
+                detail="Paid bill sale or redemption proceeds less known purchase basis"
+                value={formatBankMoney(treasuryRealizedGain, currency)}
+                tooltip={t("tooltips.interestEarned")}
+                aboutLabel="Treasury realized gain / loss"
+              />
+            )}
+            <EarningsRow
+              label="Interest paid"
+              detail={`deposits ${formatBankMoney(depositInterest, currency)}, interbank paid ${formatBankMoney(ibPaid, currency)}, central-bank facilities ${formatBankMoney(facility, currency)}${costOfFunds != null ? `, cost of funds ${costOfFunds.toFixed(2)}%` : ""}`}
+              value={formatBankMoney(paid, currency)}
+              tooltip={t("tooltips.interestPaid")}
+              aboutLabel={t("about", { label: "Interest paid" })}
+            />
+            <EarningsRow
+              label="Net interest"
+              detail={
+                charter.lastBankingIncomeTurn != null
+                  ? `banking pass T${charter.lastBankingIncomeTurn}${nim != null ? `, margin ${nim.toFixed(2)}%` : ""}`
+                  : "awaiting first banking pass"
+              }
+              value={formatBankMoney(net, currency)}
+              tone={net < 0 ? "text-error" : "text-success"}
+              tooltip={t("tooltips.netInterest")}
+              aboutLabel={t("about", { label: "Net interest" })}
+              strong
+            />
+            <EarningsRow
+              label="Insurance and write-offs"
+              detail={`premium ${formatBankMoney(premium, currency)}, defaults ${formatBankMoney(writeoffs, currency)}`}
+              value={formatBankMoney(premium + writeoffs, currency)}
+              tooltip={t("tooltips.otherCharges")}
+              aboutLabel={t("about", { label: "Insurance and write-offs" })}
+            />
+            <EarningsRow
+              label={t("originationFees")}
+              detail={
+                namedFees > 0
+                  ? `named ${formatBankMoney(namedFees, currency)}, household ${formatBankMoney(householdFees, currency)}; all loans since charter ${formatBankMoney(charter.loanOriginationFeesLifetime ?? 0, currency)}`
+                  : t("originationFeesDetail", {
+                      lifetime: formatBankMoney(charter.loanOriginationFeesLifetime ?? 0, currency),
+                    })
+              }
+              value={formatBankMoney(fees, currency)}
+              tooltip={t("originationFeesTooltip")}
+              aboutLabel={t("about", { label: t("originationFees") })}
+            />
+            {showUnderwritingRow && (
+              <EarningsRow
+                label="Underwriting fees"
+                detail="Funded IPO and corporate bond placements"
+                value={formatBankMoney(underwritingFees, currency)}
+                tooltip="Fees are counted only for proceeds funded by completed market fills."
+                aboutLabel="Underwriting fees"
+              />
+            )}
+            <EarningsRow
+              label="Bottom line"
+              detail={t("feeBottomLine")}
+              value={formatBankMoney(charter.lastBankingIncome, currency)}
+              tone={charter.lastBankingIncome < 0 ? "text-error" : "text-success"}
+              tooltip={t("tooltips.otherCharges")}
+              aboutLabel={t("about", { label: "Bottom line" })}
+              strong
+            />
+          </tbody>
+        </table>
+      </div>
       {onTreasury && (
         <p className="pt-1.5 text-body-sm text-muted">
           {t("tooltips.takeProfits")}{" "}

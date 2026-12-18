@@ -430,7 +430,8 @@ export function updatePlanningPlan(
   previousDeltas: Float64Array,
   reversalCount: Uint8Array,
   oscillationBound: Float64Array,
-  siteChanges: ProducerPlanningSiteChange[]
+  siteChanges: ProducerPlanningSiteChange[],
+  relativeTolerance = 1e-4
 ): number {
   const previous = tables.planned[pi];
   const previousDelta = previousDeltas[pi];
@@ -452,7 +453,13 @@ export function updatePlanningPlan(
     oscillationBound[pi]
   );
   const next = damped < tables.origPlan[pi] * 1e-9 ? 0 : damped;
-  const siteChange = producerPlanningSiteChange(planId, previous, next, tables.refUnitVal[pi]);
+  const siteChange = producerPlanningSiteChange(
+    planId,
+    previous,
+    next,
+    tables.refUnitVal[pi],
+    relativeTolerance
+  );
   if (siteChange) siteChanges.push(siteChange);
   const planned = Math.max(0, Math.min(tables.origPlan[pi], next));
   previousDeltas[pi] = planned - previous;

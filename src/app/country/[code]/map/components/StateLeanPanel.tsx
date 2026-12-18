@@ -162,41 +162,47 @@ export function StateLeanPanel({
           {sections.map((cat) => (
             <div
               key={cat.id}
-              className="rounded-lg border border-card-border/60 bg-card-elevated/40 p-3"
+              className="min-w-0 rounded-lg border border-card-border/60 bg-card-elevated/40 p-3"
             >
               <h3 className="text-body-lg font-semibold text-muted">{cat.name}</h3>
-              <table className="mt-2 w-full text-body-sm">
-                <thead>
-                  <tr className="text-left text-body-sm font-medium text-muted">
-                    <th className="pb-1 font-medium">Group</th>
-                    <th className="pb-1 font-medium text-right">Share</th>
-                    <th className="pb-1 font-medium text-right">Turnout</th>
-                    <th className="pb-1 font-medium text-right">Econ</th>
-                    <th className="pb-1 font-medium text-right">Social</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {cat.rows.map((r) => (
-                    <tr key={r.id} className="border-t border-card-border/40">
-                      <td className="py-1 pr-2">{r.name}</td>
-                      <td className="py-1 text-right tabular-nums">{r.population.toFixed(0)}%</td>
-                      <td className="py-1 text-right tabular-nums text-muted">
-                        {r.turnout !== null ? `${r.turnout.toFixed(0)}%` : "-"}
-                      </td>
-                      <td className="py-1 pl-2 text-right">
-                        <LeanValue
-                          value={r.economicLean}
-                          axis="economic"
-                          halfRange={groupHalfRange}
-                        />
-                      </td>
-                      <td className="py-1 pl-2 text-right">
-                        <LeanValue value={r.socialLean} axis="social" halfRange={groupHalfRange} />
-                      </td>
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full text-body-sm">
+                  <thead>
+                    <tr className="text-left text-body-sm font-medium text-muted">
+                      <th className="pb-1 font-medium">Group</th>
+                      <th className="pb-1 font-medium text-right">Share</th>
+                      <th className="pb-1 font-medium text-right">Turnout</th>
+                      <th className="pb-1 font-medium text-right">Econ</th>
+                      <th className="pb-1 font-medium text-right">Social</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {cat.rows.map((r) => (
+                      <tr key={r.id} className="border-t border-card-border/40">
+                        <td className="py-1 pr-2">{r.name}</td>
+                        <td className="py-1 text-right tabular-nums">{r.population.toFixed(0)}%</td>
+                        <td className="py-1 text-right tabular-nums text-muted">
+                          {r.turnout !== null ? `${r.turnout.toFixed(0)}%` : "-"}
+                        </td>
+                        <td className="py-1 pl-2 text-right">
+                          <LeanValue
+                            value={r.economicLean}
+                            axis="economic"
+                            halfRange={groupHalfRange}
+                          />
+                        </td>
+                        <td className="py-1 pl-2 text-right">
+                          <LeanValue
+                            value={r.socialLean}
+                            axis="social"
+                            halfRange={groupHalfRange}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ))}
         </div>

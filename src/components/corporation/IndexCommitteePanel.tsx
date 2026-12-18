@@ -223,31 +223,36 @@ export default function IndexCommitteePanel({
             <p className="font-medium text-foreground">
               Index listing requests waiting for you as {seatName}
             </p>
-            <table className="w-full border-collapse">
-              <tbody>
-                {inbox.map((petition) => (
-                  <tr key={petition.id}>
-                    <Td>
-                      <span className="text-foreground">{petition.corporationName}</span>
-                      <span className="ml-2 text-body-sm text-muted">
-                        filed turn {petition.filedAtTurn}, decide by {petition.deadlineAtTurn},
-                        contribution {formatAnchor(petition.contributionAnchor)}
-                      </span>
-                    </Td>
-                    <Td align="right" numeric={false}>
-                      <span className="inline-flex gap-1.5">
-                        <SmallButton disabled={loading} onClick={() => decide(petition.id, true)}>
-                          Grant
-                        </SmallButton>
-                        <SmallButton disabled={loading} onClick={() => decide(petition.id, false)}>
-                          Refuse
-                        </SmallButton>
-                      </span>
-                    </Td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse">
+                <tbody>
+                  {inbox.map((petition) => (
+                    <tr key={petition.id}>
+                      <Td>
+                        <span className="text-foreground">{petition.corporationName}</span>
+                        <span className="ml-2 text-body-sm text-muted">
+                          filed turn {petition.filedAtTurn}, decide by {petition.deadlineAtTurn},
+                          contribution {formatAnchor(petition.contributionAnchor)}
+                        </span>
+                      </Td>
+                      <Td align="right" numeric={false}>
+                        <span className="inline-flex gap-1.5">
+                          <SmallButton disabled={loading} onClick={() => decide(petition.id, true)}>
+                            Grant
+                          </SmallButton>
+                          <SmallButton
+                            disabled={loading}
+                            onClick={() => decide(petition.id, false)}
+                          >
+                            Refuse
+                          </SmallButton>
+                        </span>
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 

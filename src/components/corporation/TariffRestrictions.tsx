@@ -91,24 +91,26 @@ export function TariffRestrictions({
   }
 
   return (
-    <table className="w-full border-collapse">
-      <tbody>
-        {countries.flatMap((country) =>
-          tariffsByCountry[country].map((t) => (
-            <tr key={t.id}>
-              <td className="border-b border-card-border/60 py-1.5 pr-2 text-body-sm text-muted">
-                {country}, {SCOPE_LABELS[t.scopeType] ?? t.scopeType}
-                {t.targetSectorType
-                  ? `, ${OPERATING_SECTOR_TYPE_LABELS[t.targetSectorType as OperatingSectorType] ?? t.targetSectorType}`
-                  : ""}
-              </td>
-              <td className="whitespace-nowrap border-b border-card-border/60 py-1.5 text-right font-mono text-body-sm text-warning">
-                {t.rate}% tariff
-              </td>
-            </tr>
-          ))
-        )}
-      </tbody>
-    </table>
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse">
+        <tbody>
+          {countries.flatMap((country) =>
+            tariffsByCountry[country].map((t) => (
+              <tr key={t.id}>
+                <td className="border-b border-card-border/60 py-1.5 pr-2 text-body-sm text-muted">
+                  {country}, {SCOPE_LABELS[t.scopeType] ?? t.scopeType}
+                  {t.targetSectorType
+                    ? `, ${OPERATING_SECTOR_TYPE_LABELS[t.targetSectorType as OperatingSectorType] ?? t.targetSectorType}`
+                    : ""}
+                </td>
+                <td className="whitespace-nowrap border-b border-card-border/60 py-1.5 text-right font-mono text-body-sm text-warning">
+                  {t.rate}% tariff
+                </td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
   );
 }

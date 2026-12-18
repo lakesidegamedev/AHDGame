@@ -249,51 +249,53 @@ export default function FinancialsTab({
             parent see the live books.
           </p>
           {lastQ && (
-            <table className="w-full max-w-lg border-collapse">
-              <thead>
-                <tr>
-                  <Th />
-                  <Th align="right">Last report</Th>
-                  <Th align="right">Estimate now</Th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <Td className="text-muted">Revenue</Td>
-                  <Td align="right">
-                    {lastQ.revenue != null
-                      ? money.fmt(scale(lastQ.revenue * TURNS_PER_DAY))
-                      : "n/a"}
-                  </Td>
-                  <Td align="right">~{money.fmt(scale(revenue))}</Td>
-                </tr>
-                <tr>
-                  <Td
-                    className="text-muted"
-                    title="Operating costs plus bond interest. Tax is not included."
-                  >
-                    Total costs
-                  </Td>
-                  <Td align="right">
-                    {lastQ.totalCosts != null
-                      ? `(${money.fmt(scale(lastQ.totalCosts * TURNS_PER_DAY))})`
-                      : "n/a"}
-                  </Td>
-                  <Td align="right">~({money.fmt(scale(financials.totalCosts))})</Td>
-                </tr>
-                <tr>
-                  <Td className="text-muted">Net income</Td>
-                  <Td align="right" className={signTone(lastQ.income)}>
-                    {lastQ.income != null
-                      ? money.fmtSigned(scale(lastQ.income * TURNS_PER_DAY))
-                      : "n/a"}
-                  </Td>
-                  <Td align="right" className={signTone(financials.income)}>
-                    ~{money.fmtSigned(scale(financials.income))}
-                  </Td>
-                </tr>
-              </tbody>
-            </table>
+            <div className="overflow-x-auto">
+              <table className="w-full max-w-lg border-collapse">
+                <thead>
+                  <tr>
+                    <Th />
+                    <Th align="right">Last report</Th>
+                    <Th align="right">Estimate now</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <Td className="text-muted">Revenue</Td>
+                    <Td align="right">
+                      {lastQ.revenue != null
+                        ? money.fmt(scale(lastQ.revenue * TURNS_PER_DAY))
+                        : "n/a"}
+                    </Td>
+                    <Td align="right">~{money.fmt(scale(revenue))}</Td>
+                  </tr>
+                  <tr>
+                    <Td
+                      className="text-muted"
+                      title="Operating costs plus bond interest. Tax is not included."
+                    >
+                      Total costs
+                    </Td>
+                    <Td align="right">
+                      {lastQ.totalCosts != null
+                        ? `(${money.fmt(scale(lastQ.totalCosts * TURNS_PER_DAY))})`
+                        : "n/a"}
+                    </Td>
+                    <Td align="right">~({money.fmt(scale(financials.totalCosts))})</Td>
+                  </tr>
+                  <tr>
+                    <Td className="text-muted">Net income</Td>
+                    <Td align="right" className={signTone(lastQ.income)}>
+                      {lastQ.income != null
+                        ? money.fmtSigned(scale(lastQ.income * TURNS_PER_DAY))
+                        : "n/a"}
+                    </Td>
+                    <Td align="right" className={signTone(financials.income)}>
+                      ~{money.fmtSigned(scale(financials.income))}
+                    </Td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           )}
         </DenseSection>
       )}
@@ -839,22 +841,24 @@ export default function FinancialsTab({
                 {costMix.length === 0 ? (
                   <p className="py-1 text-body-sm text-muted">No costs this period.</p>
                 ) : (
-                  <table className="w-full border-collapse">
-                    <tbody>
-                      {costMix.map((c) => (
-                        <tr key={c.key}>
-                          <Td className="text-muted">{c.label}</Td>
-                          <Td align="right">{fmt(c.value)}</Td>
-                          <Td align="right" className="w-24 text-muted">
-                            <span className="inline-flex items-center gap-2">
-                              {c.pct.toFixed(1)}%
-                              <MixBar pct={c.pct} />
-                            </span>
-                          </Td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse">
+                      <tbody>
+                        {costMix.map((c) => (
+                          <tr key={c.key}>
+                            <Td className="text-muted">{c.label}</Td>
+                            <Td align="right">{fmt(c.value)}</Td>
+                            <Td align="right" className="w-24 text-muted">
+                              <span className="inline-flex items-center gap-2">
+                                {c.pct.toFixed(1)}%
+                                <MixBar pct={c.pct} />
+                              </span>
+                            </Td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </DenseSection>
 

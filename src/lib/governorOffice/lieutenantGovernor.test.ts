@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { resolveOfficeAccess } from "@/lib/governorOffice/access";
 import { processByElectionWatcher } from "@/lib/turn/byElections";
-import { setLieutenantGovernor } from "./lieutenantGovernor";
+import { reconcileLieutenantGovernorOffices, setLieutenantGovernor } from "./lieutenantGovernor";
 
 function world() {
   const w = createTransactionalMemoryDb();
@@ -54,6 +54,9 @@ describe("lieutenant governors", () => {
       status: 403,
     });
     expect(await setLieutenantGovernor(w.db, w.args)).toEqual({ ok: true, name: "Alex" });
+    expect(await w.db.collection("characters").findOne({ _id: w.appointeeId })).toMatchObject({
+      currentOffice: { type: "lieutenantGovernor", state: "CA" },
+    });
     expect(await resolveOfficeAccess(w.db, "US", "CA", w.appointeeId)).toMatchObject({
       viewerIsHolder: false,
       canManage: false,
@@ -100,6 +103,73 @@ describe("lieutenant governors", () => {
     expect(await setLieutenantGovernor(w.db, { ...w.args, actorId: w.appointeeId })).toMatchObject({
       ok: false,
       status: 403,
+    });
+  });
+
+  it("moves the office title to the new appointee and clears the old one", async () => {
+    const w = world();
+    const secondId = new ObjectId();
+    w.memory.seed("characters", [
+      {
+        _id: secondId,
+        name: "Blair",
+        countryId: "US",
+        homeState: "CA",
+        party: "2",
+        currentOffice: null,
+      },
+    ]);
+    await setLieutenantGovernor(w.db, w.args);
+    expect(
+      await setLieutenantGovernor(w.db, {
+        ...w.args,
+        appointee: { holderId: secondId, kind: "character" },
+      })
+    ).toEqual({ ok: true, name: "Blair" });
+    expect(await w.db.collection("characters").findOne({ _id: w.appointeeId })).toMatchObject({
+      currentOffice: null,
+    });
+    expect(await w.db.collection("characters").findOne({ _id: secondId })).toMatchObject({
+      currentOffice: { type: "lieutenantGovernor", state: "CA" },
+    });
+    await setLieutenantGovernor(w.db, { ...w.args, appointee: null });
+    expect(await w.db.collection("characters").findOne({ _id: secondId })).toMatchObject({
+      currentOffice: null,
+    });
+  });
+
+  it("drops the title when the appointee takes another office and clears orphan titles", async () => {
+    const w = world();
+    const orphanId = new ObjectId();
+    w.memory.seed("characters", [
+      {
+        _id: orphanId,
+        name: "Casey",
+        countryId: "US",
+        homeState: "CA",
+        party: "2",
+        currentOffice: { type: "lieutenantGovernor", state: "CA" },
+      },
+    ]);
+    await setLieutenantGovernor(w.db, w.args);
+    await w.db
+      .collection("characters")
+      .updateOne(
+        { _id: w.appointeeId },
+        { $set: { currentOffice: { type: "stateSenate", state: "CA", seatsHeld: 1 } } }
+      );
+    expect(await reconcileLieutenantGovernorOffices(w.db, w.now)).toEqual({
+      clearedAppointments: 1,
+      clearedOffices: 1,
+    });
+    expect(await w.db.collection("electedOfficials").findOne({ _id: w.seatId })).not.toHaveProperty(
+      "lieutenantGovernor"
+    );
+    expect(await w.db.collection("characters").findOne({ _id: w.appointeeId })).toMatchObject({
+      currentOffice: { type: "stateSenate", state: "CA" },
+    });
+    expect(await w.db.collection("characters").findOne({ _id: orphanId })).toMatchObject({
+      currentOffice: null,
     });
   });
 });

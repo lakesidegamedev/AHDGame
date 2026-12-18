@@ -23,11 +23,11 @@ export function producerPlanningSiteChange(
   producerId: string,
   previousUnits: number,
   plannedUnits: number,
-  referenceUnitValue: number
+  referenceUnitValue: number,
+  relativeTolerance = 1e-4
 ): ProducerPlanningSiteChange | undefined {
   const difference = Math.abs(plannedUnits - previousUnits);
-  // Retain the existing convergence tolerance rather than changing the balance.
-  if (difference <= Math.max(1e-9, previousUnits * 1e-4)) return undefined;
+  if (difference <= Math.max(1e-9, previousUnits * relativeTolerance)) return undefined;
   return {
     producerId,
     previousUnits,
