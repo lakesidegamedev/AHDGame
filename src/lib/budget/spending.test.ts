@@ -10,6 +10,8 @@ import {
   SECTOR_SUBSIDIES_SPENDING_KEY,
 } from "./spending";
 import { getGdpIndexedCostScale } from "./costs";
+import { RESET_V2_SEED_REVISION } from "@/lib/resetVersions/rules";
+import { loadSupplySources } from "@/lib/appropriations/supplySources";
 
 describe("normalizeFederalSpending", () => {
   it("returns a safe zeroed structure when spending is missing", () => {
@@ -478,5 +480,83 @@ describe("calculateFederalSpending", () => {
     const health = 200 * getGdpIndexedCostScale("CN", 1000);
     expect(spending.byCategory[SECTOR_SUBSIDIES_SPENDING_KEY]).toBe(42_500);
     expect(spending.total).toBeCloseTo(health + 42_500 + 10, 6);
+  });
+
+  it("reconciles v2 reset law programs and drops superseded laws even when appropriations are off", async () => {
+    const db = createMockDb();
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      resetWorldId: "world-v2",
+      preset: "2027-default",
+      currentTurn: 10,
+      appropriationsEnabled: false,
+      legislationSystemVersion: "v2",
+      metricsSystemVersion: "v2",
+      cabinetSystemVersion: "v1",
+      resetVersionSeeds: Object.fromEntries(
+        (["metrics", "legislation"] as const).map((system) => [
+          system,
+          {
+            worldId: "world-v2",
+            sourceTurn: 1,
+            revision: RESET_V2_SEED_REVISION[system],
+            completedAt: "ready",
+            verificationHash: "ready",
+          },
+        ])
+      ),
+    });
+    db.collection("enactedLaws").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          legislationTypeId: "us_public_health",
+          countryId: "US",
+          scope: "national",
+          budgetCategory: "healthcare",
+          annualCostUsd: 500,
+        },
+        {
+          legislationTypeId: "us_retained_bridge",
+          countryId: "US",
+          scope: "national",
+          budgetCategory: "infrastructure",
+          annualCostUsd: 100,
+        },
+      ]),
+    });
+    db.collection("states").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: "NY", countryId: "US", population: 1000 }]),
+    });
+    db.collection("resetLawPrograms").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          country: "US",
+          scope: "national",
+          familyId: "L18",
+          choice: "center",
+          annualAgencyAllocation: 720,
+          supersededSourceIds: ["us_public_health"],
+        },
+      ]),
+    });
+
+    expect(await loadSupplySources(db as unknown as Db, "national")).toBeNull();
+
+    const spending = await calculateFederalSpending(
+      db as unknown as Db,
+      mockBudget({
+        _id: "US",
+        countryId: "US",
+        baselineSpendingByCategory: {},
+        baselineStateGrants: 0,
+      }),
+      0
+    );
+
+    const infrastructure = 100 * getGdpIndexedCostScale("US", 1000);
+    expect(spending.supplyPrograms).toBeUndefined();
+    expect(spending.byCategory.healthcare).toBe(720);
+    expect(spending.byCategory.infrastructure).toBeCloseTo(infrastructure);
+    expect(spending.total).toBeCloseTo(720 + infrastructure);
   });
 });

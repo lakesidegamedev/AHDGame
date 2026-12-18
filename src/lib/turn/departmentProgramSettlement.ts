@@ -134,7 +134,7 @@ async function processGeneralizedDepartmentSettlement(
             }
           )
           .toArray();
-  const sources = await loadSupplySources(db, "national");
+  const sources = await loadSupplySources(db, "national", { includeV2Programs: true });
   const types = withLawAdministration(storedTypes);
   const enabledSeats = new Set(gameState.manuallyEnabledSeats ?? []);
   let countriesProcessed = 0;
