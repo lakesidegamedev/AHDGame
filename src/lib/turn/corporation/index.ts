@@ -769,9 +769,8 @@ async function processCorporationTurnWithProducts(
     const qCorps: import("./brandQualityTurn").QualityCorpInput[] = [];
     for (const [corpId, sectors] of lookups.sectorsByCorp) {
       const corp = lookups.corpById.get(corpId);
-      const qSectors: import("./brandQualityTurn").QualityCorpInput["sectors"] = new Array(
-        sectors.length
-      );
+      const qSectors: Array<import("./brandQualityTurn").QualityCorpInput["sectors"][number]> =
+        new Array(sectors.length);
       for (let i = 0; i < sectors.length; i++) {
         const sector = sectors[i];
         const transitioning =

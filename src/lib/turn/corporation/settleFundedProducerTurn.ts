@@ -1194,7 +1194,7 @@ async function completeFundedPublication(
     // state/regional budget, never burned and never credited to federal cash.
     const returnStatePublicWallets = async () => {
       if (!context.statePublicFunded) return;
-      const statePublicReturnRows: Parameters<typeof statePublicReturnMoves>[2] = [];
+      const statePublicReturnRows: Array<Parameters<typeof statePublicReturnMoves>[2][number]> = [];
       for (const w of statePublicReturnWallets) {
         const left = heldLocal.get(w.id) ?? 0;
         if (!(Number.isFinite(left) && left > 0)) continue;
@@ -1405,7 +1405,6 @@ async function completeFundedPublication(
           replaceOne: {
             filter: { _id },
             replacement: {
-              _id,
               worldEpoch: context.worldEpoch,
               turn: context.turn,
               commodity,
