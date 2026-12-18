@@ -201,6 +201,30 @@ it("disables internal priority while group coordination is active without deleti
   expect(db.collectionMocks.corporations.updateOne).not.toHaveBeenCalled();
 });
 
+it("keeps internal priority editable on a funded world even when legacy group coordination is flagged", async () => {
+  db.collection("gameConfig");
+  db.collection("gameState");
+  db.collectionMocks.gameConfig.findOne.mockResolvedValue({
+    groupSupplyCoordinationEnabled: true,
+    producerMarketLiveFromTurn: 2,
+  });
+  db.collectionMocks.gameState.findOne.mockResolvedValue({ currentTurn: 10 });
+  const read = await GET(request("GET"), { params });
+  expect(await read.json()).toMatchObject({
+    available: true,
+    groupCoordinationActive: false,
+    fundedMarket: true,
+  });
+  expect(
+    (
+      await POST(request("POST", { priority: "market", discount: 0, transferPricing: "cost" }), {
+        params,
+      })
+    ).status
+  ).toBe(200);
+  expect(db.collectionMocks.corporations.updateOne).toHaveBeenCalled();
+});
+
 it("persists the opt-in and rejects non-boolean settings", async () => {
   expect(
     (
