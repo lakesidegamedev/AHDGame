@@ -12,7 +12,7 @@ export const inflationCrisisDefinition: CrisisDefinition = {
     aftermath: { minTurns: 4, maxTurns: 16 },
   },
   thresholds: { onset: 25, peak: 54, easing: 38, resolve: 12, surge: 84 },
-  maxRelapses: 1,
+  maxRelapses: 0,
   severity: {
     initial: 22,
     drivers: [

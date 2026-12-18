@@ -33,7 +33,33 @@ export function leverCooldownText(cooldownTurns: number): string {
   return `Then waits ${cooldownTurns} ${cooldownTurns === 1 ? "turn" : "turns"} before reuse`;
 }
 
+export function threatLevelLabel(severity: number): "Critical" | "High" | "Moderate" {
+  if (severity >= 70) return "Critical";
+  if (severity >= 40) return "High";
+  return "Moderate";
+}
+
 export function forecastText(
+  severity: number,
+  forecast: readonly number[],
+  graceTurns?: number | null
+): string | null {
+  if (forecast.length === 0) return null;
+  const end = Math.round(forecast[forecast.length - 1]);
+  const now = Math.round(severity);
+  const turns = forecast.length;
+  const period = `${turns} ${turns === 1 ? "turn" : "turns"}`;
+  const grace =
+    graceTurns != null && graceTurns > 0
+      ? ` After ${graceTurns} idle ${graceTurns === 1 ? "turn" : "turns"}, inaction can add to severity.`
+      : "";
+  if (Math.abs(end - now) <= 1) {
+    return `If nobody acts: holds near ${now} for ${period}.`;
+  }
+  return `If nobody acts: ${now} now, about ${end} in ${period}.${grace}`;
+}
+
+export function forecastHeadline(
   severity: number,
   forecast: readonly number[],
   graceTurns?: number | null
@@ -42,14 +68,18 @@ export function forecastText(
   const end = forecast[forecast.length - 1];
   const turns = forecast.length;
   const period = `${turns} ${turns === 1 ? "turn" : "turns"}`;
-  const now = Math.round(severity);
-  const later = Math.round(end);
-  const grace =
-    graceTurns != null && graceTurns > 0
-      ? ` After ${graceTurns} idle ${graceTurns === 1 ? "turn" : "turns"}, inaction can add to severity.`
+  const delta = end - severity;
+  const delayNote =
+    graceTurns != null && graceTurns > 0 && delta > 1
+      ? ` Delaying longer than ${graceTurns} ${graceTurns === 1 ? "turn" : "turns"} lets it worsen.`
       : "";
-  if (Math.abs(later - now) < 1) return `If nobody acts: holds near ${now} for ${period}.${grace}`;
-  return `If nobody acts: ${now} now, about ${later} in ${period}.${grace}`;
+  if (delta >= 4) {
+    return `If leaders stay on the sidelines, pressure builds over the next ${period}.${delayNote}`;
+  }
+  if (delta <= -4) {
+    return `Pressure is fading and on track to ease over the next ${period}.`;
+  }
+  return `Holding steady over the next ${period}.${delayNote}`;
 }
 
 export interface ResponderView {

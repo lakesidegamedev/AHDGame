@@ -20,6 +20,7 @@ import {
   phaseFor,
   scheduledPressureDeltas,
   selectEvents,
+  settleExpiredConflict,
   tickConflict,
 } from "./engine";
 import { advanceCampaignTurn, normalizeCampaignState } from "./campaign";
@@ -133,6 +134,12 @@ export async function driveConflictTurn(
   let state = normalizeConflictState(def, preloadedState ?? (await loadConflictState(db, def.key)));
   if (state.lastProcessedTurn === turn) return { state, events: [] };
   if (state.status === "closed") return { state, events: [] };
+  const sunset = settleExpiredConflict(def, state, year);
+  if (sunset.expired) {
+    state = { ...sunset.state, lastProcessedTurn: turn };
+    if (persist) await saveConflictState(db, state);
+    return { state, events: [] };
+  }
   if (participants.representedActors)
     state = { ...state, representedActors: participants.representedActors };
   if (def.key === "russia_ukraine_security" && participants.belligerents[0]) {

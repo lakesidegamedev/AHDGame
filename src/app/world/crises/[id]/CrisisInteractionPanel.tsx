@@ -259,10 +259,10 @@ function CampaignBriefPanel({ brief }: { brief: CampaignBrief }) {
     <div className="rounded-lg border border-primary/20 bg-primary/[0.03] p-3 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-body-sm font-medium text-primary">Campaign cycle {brief.cycle}</p>
+          <p className="text-body-sm font-medium text-primary">Active standoff</p>
           <p className="text-body font-semibold text-foreground">{brief.stageLabel}</p>
         </div>
-        <p className="text-body-sm text-muted">{brief.stageTurns} turns in this stage</p>
+        <p className="text-body-sm text-muted">{treasuryLabel}</p>
       </div>
       <div className="grid grid-cols-5 gap-1">
         {CAMPAIGN_STAGES.map((stage, index) => (
@@ -278,34 +278,7 @@ function CampaignBriefPanel({ brief }: { brief: CampaignBrief }) {
           </div>
         ))}
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <div className="rounded-md border border-card-border bg-card p-2.5">
-          <p className="text-body-sm font-medium text-muted">Intelligence estimate</p>
-          <p className="mt-1 text-body-sm font-medium text-foreground">
-            {campaignLabel(brief.intelligence.riskBand)} risk
-          </p>
-          <p className="text-body-sm text-muted">
-            Range {brief.intelligence.estimatedRiskMin} to {brief.intelligence.estimatedRiskMax},{" "}
-            {brief.intelligence.confidence} confidence
-          </p>
-        </div>
-        <div className="rounded-md border border-card-border bg-card p-2.5">
-          <p className="text-body-sm font-medium text-muted">National memory</p>
-          <p className="mt-1 text-body-sm text-muted">
-            Credibility {Math.round(brief.countryMemory.credibility)} · War weariness{" "}
-            {Math.round(brief.countryMemory.warWeariness)}
-          </p>
-          <p className="text-body-sm text-muted">
-            Military {Math.round(brief.countryMemory.militaryCommitment)} · Relief{" "}
-            {Math.round(brief.countryMemory.humanitarianCommitment)}
-          </p>
-        </div>
-      </div>
       <div>
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-body-sm font-medium text-muted">National capacity</p>
-          <p className="text-body-sm text-muted">{treasuryLabel}</p>
-        </div>
         <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-4">
           {capacity.map(([label, value]) => (
             <div key={label}>
@@ -329,7 +302,30 @@ function CampaignBriefPanel({ brief }: { brief: CampaignBrief }) {
           first, then adds debt.
         </p>
       </div>
-      {scars.length > 0 ? (
+      <details className="rounded-md border border-card-border bg-card/60 px-2.5 py-2 text-body-sm">
+        <summary className="cursor-pointer font-medium text-muted hover:text-foreground">
+          Intelligence &amp; background ({campaignLabel(brief.intelligence.riskBand)} risk)
+        </summary>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <div>
+            <p className="font-medium text-muted">Intelligence estimate</p>
+            <p className="text-muted">
+              Range {brief.intelligence.estimatedRiskMin} to {brief.intelligence.estimatedRiskMax},{" "}
+              {brief.intelligence.confidence} confidence
+            </p>
+          </div>
+          <div>
+            <p className="font-medium text-muted">Track record</p>
+            <p className="text-muted">
+              Credibility {Math.round(brief.countryMemory.credibility)} · War weariness{" "}
+              {Math.round(brief.countryMemory.warWeariness)} · Military{" "}
+              {Math.round(brief.countryMemory.militaryCommitment)} · Relief{" "}
+              {Math.round(brief.countryMemory.humanitarianCommitment)}
+            </p>
+          </div>
+        </div>
+      </details>
+      {scars.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {scars.map(([key, band]) => (
             <span
@@ -340,8 +336,6 @@ function CampaignBriefPanel({ brief }: { brief: CampaignBrief }) {
             </span>
           ))}
         </div>
-      ) : (
-        <p className="text-body-sm text-muted">No major lasting damage has accumulated yet.</p>
       )}
     </div>
   );
@@ -707,12 +701,6 @@ export default function CrisisInteractionPanel({
                   : "Response complete"}
               </span>
             </div>
-            {crisisActive && (
-              <p className="mt-2 text-caption text-muted">
-                The response window is closed. This event stays on the active list until its
-                scheduled end.
-              </p>
-            )}
             {terminalNode?.outcomeMessage ? (
               <p className="text-body text-foreground/80 mt-2 leading-relaxed">
                 {terminalNode.outcomeMessage}
@@ -772,19 +760,24 @@ export default function CrisisInteractionPanel({
                   </p>
                 ) : null}
                 {Object.keys(interaction.globalResponseOutcome.scores).length > 0 ? (
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {Object.entries(interaction.globalResponseOutcome.scores).map(
-                      ([axis, value]) => (
-                        <span
-                          key={axis}
-                          className="rounded-full border border-card-border bg-card px-2 py-0.5 text-body-sm text-muted"
-                        >
-                          {axis.replaceAll("_", " ")} {value > 0 ? "+" : ""}
-                          {value}
-                        </span>
-                      )
-                    )}
-                  </div>
+                  <details className="mt-2 text-body-sm text-muted">
+                    <summary className="cursor-pointer hover:text-foreground">
+                      Outcome breakdown
+                    </summary>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {Object.entries(interaction.globalResponseOutcome.scores).map(
+                        ([axis, value]) => (
+                          <span
+                            key={axis}
+                            className="rounded-full border border-card-border bg-card px-2 py-0.5 text-body-sm text-muted"
+                          >
+                            {axis.replaceAll("_", " ")} {value > 0 ? "+" : ""}
+                            {value}
+                          </span>
+                        )
+                      )}
+                    </div>
+                  </details>
                 ) : null}
               </div>
             ) : null}
@@ -803,13 +796,25 @@ export default function CrisisInteractionPanel({
         {(interaction.leaderResponses?.length ?? 0) > 0 && (
           <div className="pt-3 border-t border-card-border">
             <p className="text-body-sm font-medium text-muted mb-2">
-              Leadership responses · {interaction.leaderResponses!.length}
+              Government responses · {interaction.leaderResponses!.length}
             </p>
             <ul className="space-y-1.5">
-              {interaction.leaderResponses!.map((r) => {
+              {interaction.leaderResponses!.slice(0, 6).map((r) => {
                 return <LeaderResponseRow key={r.countryId} r={r} effects={r.effects ?? []} />;
               })}
             </ul>
+            {interaction.leaderResponses!.length > 6 && (
+              <details className="mt-2">
+                <summary className="cursor-pointer text-body-sm text-primary hover:underline">
+                  Show {interaction.leaderResponses!.length - 6} more government responses
+                </summary>
+                <ul className="mt-2 space-y-1.5">
+                  {interaction.leaderResponses!.slice(6).map((r) => {
+                    return <LeaderResponseRow key={r.countryId} r={r} effects={r.effects ?? []} />;
+                  })}
+                </ul>
+              </details>
+            )}
           </div>
         )}
 

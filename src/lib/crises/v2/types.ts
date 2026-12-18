@@ -218,6 +218,7 @@ export interface AccountabilityAttribution {
   countryId: string;
   stateId?: string;
   partyId?: string;
+  isNpp?: boolean;
 }
 
 export interface AccountabilityEntry {

@@ -78,6 +78,7 @@ import {
   type CampaignIntelligenceAssessment,
   type CampaignRequirementResult,
 } from "./campaign";
+import { loadCountryTiers } from "@/lib/country/countryTier";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -407,14 +408,53 @@ export function visibleGlobalResponses(
   });
 }
 
+export interface GlobalResponseScoreOptions {
+  weightsByCountry?: ReadonlyMap<string, number>;
+  defaultWeight?: number;
+}
+
+const DEFAULT_FALLBACK_WEIGHT = 0.15;
+
+export function responseWeightForRole(role: GlobalResponseRole, isPlayerCountry: boolean): number {
+  if (isPlayerCountry) {
+    if (role === "belligerent" || role === "backer_a" || role === "backer_b") return 4;
+    if (role === "neighbor" || role === "bloc") return 2.5;
+    return 1.5;
+  }
+  if (role === "belligerent" || role === "backer_a" || role === "backer_b") return 1;
+  if (role === "neighbor" || role === "bloc") return 0.4;
+  return 0.2;
+}
+
+export async function buildGlobalResponseWeights(
+  db: Db,
+  roleByCountry: Record<string, GlobalResponseRole>
+): Promise<Map<string, number>> {
+  const weights = new Map<string, number>();
+  try {
+    const tiers = await loadCountryTiers(db);
+    for (const [countryId, role] of Object.entries(roleByCountry)) {
+      const isPlayer = tiers.tierOf(countryId) === "player";
+      weights.set(countryId, responseWeightForRole(role, isPlayer));
+    }
+  } catch {
+    for (const [countryId, role] of Object.entries(roleByCountry)) {
+      weights.set(countryId, responseWeightForRole(role, false));
+    }
+  }
+  return weights;
+}
+
 export function scoresForResponses(
-  responses: NonNullable<CrisisInteraction["leaderResponses"]>
+  responses: NonNullable<CrisisInteraction["leaderResponses"]>,
+  options?: GlobalResponseScoreOptions
 ): Record<string, number> {
   const scores: Record<string, number> = {};
   for (const response of responses) {
+    const weight = options?.weightsByCountry?.get(response.countryId) ?? 1;
     for (const [axis, value] of Object.entries(response.responseScores ?? {})) {
       if (!Number.isFinite(value)) continue;
-      scores[axis] = (scores[axis] ?? 0) + value;
+      scores[axis] = Math.round(((scores[axis] ?? 0) + value * weight) * 100) / 100;
     }
   }
   return scores;
@@ -422,9 +462,10 @@ export function scoresForResponses(
 
 export function scoresForGlobalResponse(
   crisis: Pick<Crisis, "globalResponse">,
-  interaction: Pick<CrisisInteraction, "leaderResponses" | "decisionTree" | "currentNodeId">
+  interaction: Pick<CrisisInteraction, "leaderResponses" | "decisionTree" | "currentNodeId">,
+  options?: GlobalResponseScoreOptions
 ): Record<string, number> {
-  const scores = scoresForResponses(interaction.leaderResponses ?? []);
+  const scores = scoresForResponses(interaction.leaderResponses ?? [], options);
   const responded = new Set(
     (interaction.leaderResponses ?? []).map((response) => response.countryId)
   );
@@ -433,6 +474,7 @@ export function scoresForGlobalResponse(
   );
   if (!node || !crisis.globalResponse) return scores;
 
+  const fallbackWeight = options?.defaultWeight ?? 1;
   for (const [countryId, role] of Object.entries(crisis.globalResponse.roleByCountry)) {
     if (responded.has(countryId)) continue;
     const defaultId = crisis.globalResponse.defaultOptionIdByRole[role];
@@ -440,7 +482,9 @@ export function scoresForGlobalResponse(
       (candidate) => candidate.optionId === defaultId
     );
     for (const [axis, value] of Object.entries(option?.responseScores ?? {})) {
-      if (Number.isFinite(value)) scores[axis] = (scores[axis] ?? 0) + value;
+      if (Number.isFinite(value)) {
+        scores[axis] = Math.round(((scores[axis] ?? 0) + value * fallbackWeight) * 100) / 100;
+      }
     }
   }
   return scores;
@@ -702,10 +746,18 @@ async function resolveGlobalResponseInTransaction(
     return interaction.globalResponseOutcome;
   }
 
+  const weightsByCountry = await buildGlobalResponseWeights(
+    db,
+    crisis.globalResponse.roleByCountry
+  );
+  const scoreOptions: GlobalResponseScoreOptions = {
+    weightsByCountry,
+    defaultWeight: DEFAULT_FALLBACK_WEIGHT,
+  };
   const scores =
     crisis.globalResponse.conflictKey === PANDEMIC_KEY
-      ? scoresForResponses(interaction.leaderResponses ?? [])
-      : scoresForGlobalResponse(crisis, interaction);
+      ? scoresForResponses(interaction.leaderResponses ?? [], scoreOptions)
+      : scoresForGlobalResponse(crisis, interaction, scoreOptions);
   let outcome = selectGlobalResponseOutcome(
     crisis.globalResponse.outcomes,
     crisis.globalResponse.defaultOutcomeId,

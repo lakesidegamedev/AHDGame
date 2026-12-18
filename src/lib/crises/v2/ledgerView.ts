@@ -17,11 +17,11 @@ export const ROLE_LABEL: Record<CrisisRole, string> = {
 };
 
 export const STAGE_LABEL: Record<ActiveCrisisStage | "resolved", string> = {
-  signal: "Early warning",
-  onset: "Onset",
-  peak: "Peak",
-  aftermath: "Aftermath",
-  resolved: "Resolved",
+  signal: "Developing",
+  onset: "Escalating",
+  peak: "Flashpoint",
+  aftermath: "Winding down",
+  resolved: "Ended",
 };
 
 export interface LedgerRowView {
@@ -33,6 +33,7 @@ export interface LedgerRowView {
   /** Lever label, or null when the holder could act and did nothing. */
   action: string | null;
   severity: number;
+  isNpp?: boolean;
 }
 
 /**
@@ -47,7 +48,11 @@ export function ledgerView(
 ): LedgerRowView[] {
   const labels = new Map((def?.levers ?? []).map((lever) => [lever.id, lever.label]));
   return [...ledger]
-    .sort((a, b) => b.turn - a.turn)
+    .sort(
+      (a, b) =>
+        b.turn - a.turn ||
+        Number(Boolean(a.attribution?.isNpp)) - Number(Boolean(b.attribution?.isNpp))
+    )
     .slice(0, limit)
     .map((entry) => ({
       turn: entry.turn,
@@ -57,6 +62,7 @@ export function ledgerView(
       holderName: names.get(entry.holderId) ?? ROLE_LABEL[entry.role],
       action: entry.leverId === null ? null : (labels.get(entry.leverId) ?? entry.leverId),
       severity: Math.round(entry.severity),
+      ...(entry.attribution?.isNpp ? { isNpp: true } : {}),
     }));
 }
 

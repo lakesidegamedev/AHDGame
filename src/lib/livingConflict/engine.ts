@@ -363,6 +363,60 @@ export function tickConflict(state: LivingConflictState): LivingConflictState {
   };
 }
 
+/** Latest in-game year this conflict definition remains active. */
+export function effectiveConflictUntilYear(
+  def: Pick<LivingConflictDef, "untilYear" | "presetOpeningWindows">,
+  state: Pick<LivingConflictState, "openingProvenance" | "openingDisposition">
+): number | undefined {
+  let until = def.untilYear;
+  for (const window of def.presetOpeningWindows ?? []) {
+    if (
+      state.openingProvenance?.preset === window.preset &&
+      state.openingDisposition === window.disposition
+    ) {
+      until = until === undefined ? window.untilYear : Math.max(until, window.untilYear);
+    }
+  }
+  return until;
+}
+
+/**
+ * Winds down and settles an open living conflict once the world moves clearly
+ * past its authored historical window (`untilYear + 1`), preventing old
+ * conflicts from lingering decades later.
+ */
+export function settleExpiredConflict(
+  def: Pick<LivingConflictDef, "untilYear" | "presetOpeningWindows" | "phases">,
+  state: LivingConflictState,
+  currentYear: number | null | undefined
+): { state: LivingConflictState; expired: boolean } {
+  const untilYear = effectiveConflictUntilYear(def, state);
+  if (
+    untilYear === undefined ||
+    typeof currentYear !== "number" ||
+    !Number.isFinite(currentYear) ||
+    currentYear <= untilYear + 1
+  ) {
+    return { state, expired: false };
+  }
+  if (!state.hasOpened || state.status === "settled" || state.status === "closed") {
+    return { state, expired: state.status === "settled" || state.status === "closed" };
+  }
+  const finalPhaseLevel = def.phases.reduce((max, p) => Math.max(max, p.level), state.phaseLevel);
+  return {
+    expired: true,
+    state: {
+      ...state,
+      status: "settled",
+      phaseLevel: finalPhaseLevel,
+      phaseTurns: 0,
+      intensity: 0,
+      pressure: {},
+      updatedAt: new Date(),
+    },
+  };
+}
+
 export function adjustIntensity(state: LivingConflictState, delta: number): LivingConflictState {
   return { ...state, intensity: clamp01to100(state.intensity + delta), updatedAt: new Date() };
 }
