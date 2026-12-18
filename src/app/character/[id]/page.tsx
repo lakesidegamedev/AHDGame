@@ -267,6 +267,7 @@ export default async function CharacterPage({ params }: PageProps) {
     discordId,
     discordUsername,
     discordAvatar,
+    portraitUrl,
     patreonTier,
     patreonExpiresAt,
     patreonSince,
@@ -647,6 +648,7 @@ export default async function CharacterPage({ params }: PageProps) {
             )}
             <ProfileHeader
               character={character}
+              portraitUrl={portraitUrl}
               party={party}
               user={{ username, isAdmin, isModerator }}
               memberSince={memberSince}

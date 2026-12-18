@@ -28,6 +28,7 @@ import { gameDateAnchorFromState } from "@/lib/utils/gameDate";
 import { parseCharacterId } from "@/lib/utils/profileUrls";
 import type { CountryId } from "@/lib/constants/countries";
 import { getNationalNpiOrdinalRank } from "@/lib/character/nationalNpiOrdinalRank";
+import { resolveCharacterAvatarUrl } from "@/lib/character/avatarUrl";
 import { resolveMemberSince } from "@/lib/character/memberSince";
 import { isAdditionalCharacter } from "@/lib/character/additionalCharacter";
 import { loadCharacterByUrlId } from "./characterLoaders";
@@ -320,6 +321,7 @@ export async function getCharacterById(characterId: string) {
       discordId: user?.discordId ?? null,
       discordUsername: user?.discordUsername ?? null,
       discordAvatar: user?.discordAvatar ?? null,
+      portraitUrl: resolveCharacterAvatarUrl(character, user),
       patreonTier: patreonActive ? patreonTier : null,
       patreonExpiresAt: patreonActive ? patreonExpiresAt : null,
       patreonSince: patreonActive ? (user?.patreonSince ?? null) : null,
