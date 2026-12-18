@@ -28,6 +28,8 @@ import {
   type CeoBallot,
 } from "@/lib/corporations/board/ceoVoteRules";
 import {
+  UNCONTESTED_BOARD_VOTE_TURNS,
+  boardVoteMinTurns,
   boardVoteReady,
   chairVoteMinTurns,
   tallyBoardRemovalVotes,
@@ -146,7 +148,10 @@ export async function processBoardTurn(
         const seatVacant = corp.ceoVacant === true || corp.ceoId == null;
         return seatVacant && !corp.pendingCeoCharacterId;
       }
-      return boardVoteReady(corp.ceoVoteOpenedTurn, turn);
+      if (boardVoteReady(corp.ceoVoteOpenedTurn, turn)) return true;
+      // Load ballots for open votes old enough to settle so an uncontested
+      // ballot (every seated director has voted) can resolve on the next turn.
+      return turn - corp.ceoVoteOpenedTurn >= UNCONTESTED_BOARD_VOTE_TURNS;
     })
     .map((corp) => corp._id);
   if (ceoElectionCorpIds.length > 0) {
@@ -218,7 +223,15 @@ export async function processBoardTurn(
         if (seat.directorCharacterId) directorIds.add(seat.directorCharacterId.toString());
       }
       const { counts } = tallyDirectorCeoBallots(ceoBallots, directorIds);
-      const candidateId = majorityCeoCandidate(counts, directorIds.size);
+      const ballotVoterIds = ceoBallots
+        .filter((ballot) => !ballot.voterIsCorporation && directorIds.has(ballot.voterKey))
+        .map((ballot) => ballot.voterKey);
+      const ceoVoteReady = boardVoteReady(
+        corp.ceoVoteOpenedTurn,
+        turn,
+        boardVoteMinTurns({ seatedDirectorIds: directorIds, voterIds: ballotVoterIds })
+      );
+      const candidateId = ceoVoteReady ? majorityCeoCandidate(counts, directorIds.size) : null;
       const incumbentId =
         corp.ceoVacant === true || corp.ceoType === "imperial" || corp.ceoType === "npp"
           ? null
@@ -670,6 +683,9 @@ export async function processBoardTurn(
       seat,
       directorCharacterId: directorId,
     }));
+    const seatedIds = seatedBoard
+      .map((seat) => seat.directorCharacterId)
+      .filter((id): id is string => id != null && id !== "");
     if (
       !chairStanding &&
       Object.keys(chairVotes).length > 0 &&
@@ -738,6 +754,7 @@ export async function processBoardTurn(
             rate?: number;
             superShareMultiplier?: number | null;
             targetCeoId?: string | null;
+            votes?: Record<string, string> | null;
           }>;
         }
       ).boardAgenda ?? [];
@@ -746,8 +763,18 @@ export async function processBoardTurn(
     const pendingItems = agenda.filter((a) => a.status === "pending");
     let ceoAlreadyOusted = corp.ceoVacant === true;
     for (const item of pendingItems) {
-      // Board votes stay open for at least the minimum vote window.
-      if (!boardVoteReady(item.proposedTurn, currentTurn)) continue;
+      // Board votes stay open for the minimum vote window, or settle on the
+      // next turn once every seated director has voted.
+      const itemVoterIds = Object.keys(item.votes ?? {});
+      if (
+        !boardVoteReady(
+          item.proposedTurn,
+          currentTurn,
+          boardVoteMinTurns({ seatedDirectorIds: seatedIds, voterIds: itemVoterIds })
+        )
+      ) {
+        continue;
+      }
 
       // Require a quorum (majority of filled seats voting) and a majority of
       // yes over no votes. A single director cannot pass a change alone.

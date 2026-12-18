@@ -55,6 +55,8 @@ export interface BoardAgendaItem {
   yesVotes: number;
   noVotes: number;
   abstentions: number;
+  /** Director votes recorded so far: director characterId -> yes, no or abstain. */
+  votes?: Record<string, string>;
   /** Proposed dividend rate (only for dividend_change items). */
   rate?: number;
   /** Bound CEO id (only for ceo_confidence items). */

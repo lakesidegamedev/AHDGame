@@ -89,6 +89,7 @@ export interface BoardAgendaItem {
   yesVotes: number;
   noVotes: number;
   abstentions: number;
+  voteMinTurns?: number;
   superShareMultiplier?: number | null;
   targetCeoId?: string | null;
 }
