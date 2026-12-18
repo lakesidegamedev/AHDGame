@@ -42,14 +42,19 @@ function sanitizeSummaryText(text: string, maxLen: number): string {
   return `${clean.slice(0, maxLen - 1).trimEnd()}...`;
 }
 
-export function isUserActiveInLast24h(
-  lastLogin: Date | string | null | undefined,
-  now = new Date()
-): boolean {
-  if (!lastLogin) return false;
-  const ts = lastLogin instanceof Date ? lastLogin.getTime() : Date.parse(String(lastLogin));
+function isRecentTimestamp(value: Date | string | null | undefined, now: Date): boolean {
+  if (!value) return false;
+  const ts = value instanceof Date ? value.getTime() : Date.parse(String(value));
   if (!Number.isFinite(ts)) return false;
   return now.getTime() - ts <= ACTIVE_LOGIN_WINDOW_MS;
+}
+
+export function isUserActiveInLast24h(
+  lastLogin: Date | string | null | undefined,
+  now = new Date(),
+  lastActivity?: Date | string | null | undefined
+): boolean {
+  return isRecentTimestamp(lastLogin, now) || isRecentTimestamp(lastActivity, now);
 }
 
 export function isNotificationSummaryStale(
@@ -238,6 +243,7 @@ export async function refreshNotificationSummaryIfStale(
         _id: 1,
         isBanned: 1,
         lastLogin: 1,
+        lastActivity: 1,
         notificationBundleUserIds: 1,
         notificationPreferences: 1,
         notificationSummary: 1,
@@ -247,8 +253,8 @@ export async function refreshNotificationSummaryIfStale(
   );
   if (!user || user.isBanned) return null;
 
-  const isLogin = options.reason === "login";
-  if (!isLogin && !isUserActiveInLast24h(user.lastLogin, now)) {
+  const isLoginOrView = options.reason === "login" || options.reason === "view";
+  if (!isLoginOrView && !isUserActiveInLast24h(user.lastLogin, now, user.lastActivity)) {
     return user.notificationSummary ?? null;
   }
   if (!options.force && !isNotificationSummaryStale(user.notificationSummary, now)) {
@@ -365,15 +371,21 @@ export async function refreshActiveUsersNotificationSummaries(
     .find(
       {
         isBanned: { $ne: true },
-        lastLogin: { $gte: cutoff },
-        $or: [
-          { notificationSummary: { $exists: false } },
-          { "notificationSummary.nextRefreshAt": { $lte: now } },
+        $and: [
+          {
+            $or: [{ lastLogin: { $gte: cutoff } }, { lastActivity: { $gte: cutoff } }],
+          },
+          {
+            $or: [
+              { notificationSummary: { $exists: false } },
+              { "notificationSummary.nextRefreshAt": { $lte: now } },
+            ],
+          },
         ],
       },
       {
         projection: { _id: 1 },
-        sort: { lastLogin: -1 },
+        sort: { lastActivity: -1, lastLogin: -1 },
         limit: CRON_BATCH_LIMIT,
       }
     )
