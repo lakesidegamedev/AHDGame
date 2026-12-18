@@ -197,8 +197,8 @@ export function buildMobileDock({
     shortLabel: t("dock.nation"),
     icon: { kind: "flag", country: pageCountry },
     sheet: "nation",
-    active: !onState && pathActive(pathname, nationHref),
-    activePrefixes: [nationHref.split("?")[0]!],
+    active: !onState && (pathActive(pathname, nationHref) || pathActive(pathname, "/pacs")),
+    activePrefixes: [nationHref.split("?")[0]!, "/pacs"],
   });
   // The Campaign tab keeps the Actions slot (and id) and opens a sheet with
   // Actions and the Campaign Manager.
@@ -275,7 +275,7 @@ export function buildMobileDock({
     ...(!singleplayer
       ? [link("contests", t("common.contests"), "/contests", { icon: "star" })]
       : []),
-    link("whatsNew", t("dock.whatsNew"), "/changelog", { icon: "book" }),
+    link("whatsNew", t("dock.whatsNew"), "/changelog", { icon: "sparkle" }),
   ];
   sheets.more = {
     title: t("dock.everything"),

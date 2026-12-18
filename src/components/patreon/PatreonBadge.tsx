@@ -44,6 +44,8 @@ export function PatreonBadge({
   const titleParts = [label];
   if (provider === "stripe") {
     titleParts.push("(Lakeside subscription)");
+  } else if (provider === "apple") {
+    titleParts.push("(App Store subscription)");
   }
   if (since) {
     const sinceDate = new Date(since);
